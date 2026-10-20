@@ -2,6 +2,8 @@
 
 This file provides comprehensive guidance for AI coding agents (Claude Code, Gemini, etc.) working with the Sellf repository.
 
+Terminy domenowe → [docs/domain-glossary.md](docs/domain-glossary.md); używaj ich w kodzie, UI i rozmowie; nowy termin dopisz tam.
+
 ## Project Overview
 
 Sellf is a self-hostable monetization platform built on Next.js, Supabase, and Stripe. It consists of two main components:
