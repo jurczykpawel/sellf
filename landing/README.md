@@ -1,0 +1,56 @@
+# Sellf landing
+
+Independent Astro marketing site. Static HTML at `/` (Polski) and `/en/` (English), with reciprocal hreflang, canonical URLs, generated OG cards, sitemap and a real 404 page. No database, Stripe SDK or application server is needed.
+
+```sh
+cd landing
+bun install --frozen-lockfile
+bun run dev                 # http://127.0.0.1:4404
+bun run typecheck
+bun run lint
+bun run build
+bun run test
+bun run preview             # built artifact, including Pages headers
+```
+
+Node 22.18+ is required for the test runner's TypeScript support. Use Bun 1.3.14 for the lockfile. The build output is `landing/dist/`. Run commands from this directory independently of the admin panel.
+
+The copy in `src/messages/{pl,en}.json` originated in the application's `/about` route. The components now render without React hydration. Screenshots come from `admin-panel/public/screenshots/` and are optimized to responsive AVIF/WebP at build time. The fee calculator works locally. Checkout, login wall and subscription flows are explicitly marked static previews; the live demo is at `https://demo.sellf.app`. Deployment links go to the maintained documentation. Pro pricing links to the current offer.
+
+## Optional analytics
+
+Defaults: disabled, no external analytics requests, no consent banner. Copy `.env.example` to `.env` and set build-time variables only after choosing the landing's measurement accounts. Preview hosts and localhost cannot send events even when configured. Umami is the primary optional tool; GTM is separately optional and requires marketing consent. No identifiers are embedded in source.
+
+- `PUBLIC_ANALYTICS_ENABLED=true` explicitly enables configuration.
+- `PUBLIC_UMAMI_WEBSITE_ID` and `PUBLIC_UMAMI_SCRIPT_URL` enable Umami together (HTTPS).
+- `PUBLIC_GTM_ID` enables a GTM container.
+- `ANALYTICS_EXTRA_ORIGINS` lists additional HTTPS origins required by that container, separated by spaces, for the generated CSP. Do not add a wildcard.
+
+Nothing loads before consent. Reject and accept have equal prominence. Visitors can save granular choices, reopen settings, or withdraw consent. The choice is kept in local storage for 180 days. CTA and section events carry a shared `event_id` across Umami/GTM. Configure server-side deduplication in the chosen container. Withdrawal reloads the page and clears common first-party measurement cookies. Complete provider/retention disclosures in the privacy pages before enabling a real container; container tags and server-side destinations require separate verification.
+
+## Verification
+
+`bun run test` checks the built PL/EN documents, local assets, anchor targets, metadata, fee examples and publishing files. Browser checks use installed Chrome and WebKit. On a shared machine, acquire the coordinator's browser slot before running them:
+
+```sh
+bun run preview
+bun run test:browser
+```
+
+Artifacts, screenshots and recordings go to ignored `artifacts/`. Analytics tests use a separate build and local fixtures; all requests to the simulated site and trackers are intercepted, with no remote traffic:
+
+```sh
+PUBLIC_ANALYTICS_ENABLED=true PUBLIC_UMAMI_WEBSITE_ID=00000000-0000-0000-0000-000000000000 PUBLIC_UMAMI_SCRIPT_URL=https://metrics.example.test/script.js PUBLIC_GTM_ID=GTM-TEST bunx astro build --outDir artifacts/analytics-dist
+PUBLIC_ANALYTICS_ENABLED=true PUBLIC_UMAMI_WEBSITE_ID=00000000-0000-0000-0000-000000000000 PUBLIC_UMAMI_SCRIPT_URL=https://metrics.example.test/script.js PUBLIC_GTM_ID=GTM-TEST PUBLISH_DIR=../artifacts/analytics-dist/ node scripts/publishing.mjs
+bun run test:consent
+```
+
+## Future hosting
+
+Cloudflare Pages: root directory `landing`, install `bun install --frozen-lockfile`, build `bun run build`, output `dist`. The generated `_headers` sets CSP, HSTS, framing restrictions, content-type/referrer/permissions policies and immutable caching for fingerprinted assets. Pages preview hosts receive `noindex`; `X-Sellf-Build` uses `CF_PAGES_COMMIT_SHA`. Plain local preview defaults to `local`.
+
+This change does not deploy the site, change DNS, add redirects or remove the application's `/about` route. Domain cutover and old-URL redirects must be coordinated separately. Do not enable a general redirect from `demo.sellf.app/` to this site: the demo CTA must still open the application.
+
+The current demo-mode root redirects to `/about` in the application. Change that entry to an application route before redirecting the old demo `/about` URL during cutover, or the demo CTA will return to the marketing site.
+
+The local HTTP preview excludes the HTTPS-upgrade directive from its response headers: it has no local TLS endpoint. All other generated policies remain active. The generated Pages `_headers` retains `upgrade-insecure-requests` for the HTTPS deployment.

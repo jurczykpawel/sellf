@@ -1,0 +1,94 @@
+---
+import SectionHeading from './SectionHeading.astro';
+import { links, deployUrl } from '../content';
+import type { Copy, Locale } from '../content';
+interface Props {
+  t: Copy;
+  locale: Locale;
+}
+const { t, locale } = Astro.props;
+const docs = `${links.docs}/${locale === 'pl' ? 'pl/' : ''}`;
+const routes = {
+  vps: 'deployment/',
+  vercel: 'deployment-vercel-netlify/',
+  netlify: 'deployment-vercel-netlify/',
+};
+---
+
+<section
+  class="section container"
+  id="how-it-works"
+  data-section="how-it-works"
+>
+  <SectionHeading
+    label={t.howItWorks.categoryLabel}
+    title={t.howItWorks.title}
+    subtitle={t.howItWorks.subtitle}
+  />
+  <ol class="grid three steps">
+    {
+      (['step1', 'step2', 'step3'] as const).map((key, i) => (
+        <li>
+          <>
+            <span class="step-number" aria-hidden="true">
+              {i + 1}
+            </span>
+            <h3>{t.howItWorks[key].title}</h3>
+            <p>{t.howItWorks[key].desc}</p>
+          </>
+        </li>
+      ))
+    }
+  </ol>
+  <p class="note">{t.howItWorks.disclaimer}</p>
+</section>
+<section class="section tinted" id="deploy-paths" data-section="deploy-paths">
+  <div class="container">
+    <SectionHeading
+      label={t.deployPaths.categoryLabel}
+      title={t.deployPaths.title}
+      subtitle={t.deployPaths.subtitle}
+    />
+    <p class="note">
+      Supabase · Stripe {
+        locale === 'pl' ? '(do płatnych produktów)' : '(for paid products)'
+      } · SMTP
+    </p>
+    <div class="grid three">
+      {
+        (['vps', 'vercel', 'netlify'] as const).map((key) => (
+          <article class:list={['card', { highlighted: key === 'vps' }]}>
+            <>
+              <p class="eyebrow">{key === 'vps' ? 'SELF-HOSTED' : 'CLOUD'}</p>
+              <h3>{t.deployPaths[key].name}</h3>
+              <p>{t.deployPaths[key].tagline}</p>
+            </>
+            <p>
+              <strong>{t.deployPaths.bestForLabel}:</strong>{' '}
+              {t.deployPaths[key].bestFor}
+            </p>
+            <details>
+              <>
+                <summary>{t.deployPaths.stepsLabel}</summary>
+                <ol>
+                  {t.deployPaths[key].steps.map((step) => (
+                    <li>{step}</li>
+                  ))}
+                </ol>
+              </>
+            </details>
+            <p class="note">{t.deployPaths[key].footnote}</p>
+            <a
+              class="button"
+              href={`${docs}${routes[key]}`}
+              data-cta={`deploy-${key}`}
+            >
+              {t.deployPaths[key].ctaLabel} <span aria-hidden="true">↗</span>
+            </a>
+          </article>
+        ))
+      }
+    </div>
+    <a class="text-link" href={deployUrl(locale)}>{t.selfHosted.guideCta} →</a>
+  </div>
+</section>

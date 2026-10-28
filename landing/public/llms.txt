@@ -1,0 +1,12 @@
+# Sellf
+
+> Self-hosted, source-available platform for digital products, subscriptions and content access, with Stripe payments. No Sellf platform commission. Hosting and provider charges are separate. Elastic License 2.0, with Free, Registered, Pro and negotiated Business tiers.
+
+- [Polski](https://sellf.app/)
+- [English](https://sellf.app/en/)
+- [Documentation](https://docs.sellf.app)
+- [Deployment](https://docs.sellf.app/deployment/)
+- [Demo](https://demo.sellf.app)
+- [Source](https://github.com/jurczykpawel/sellf)
+
+The marketing site has no checkout, user accounts or search API. Login wall is browser-side gating; confidential backend actions require independent access verification. The seller remains responsible for taxes and infrastructure.

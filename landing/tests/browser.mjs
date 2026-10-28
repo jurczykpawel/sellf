@@ -1,0 +1,328 @@
+/** Local-only browser checks. Run only after acquiring the shared browser slot. */
+import assert from 'node:assert/strict';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { chromium, webkit, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+const base = process.env.LANDING_URL || 'http://127.0.0.1:4404';
+const artifacts = new URL('../artifacts/', import.meta.url);
+await mkdir(artifacts, { recursive: true });
+const profile = `/private/tmp/sellf-w104-chrome-${process.pid}`;
+const context = await chromium.launchPersistentContext(profile, {
+  channel: 'chrome',
+  headless: true,
+  viewport: { width: 1440, height: 900 },
+  recordVideo: { dir: new URL('video/', artifacts).pathname },
+});
+const results = [];
+try {
+  for (const [lang, path] of [
+    ['pl', '/'],
+    ['en', '/en/'],
+  ]) {
+    for (const width of [1440, 390]) {
+      const page = await context.newPage();
+      const errors = [];
+      const external = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => {
+        if (message.type() === 'error') errors.push(message.text());
+      });
+      page.on('response', (response) => {
+        if (response.status() >= 400)
+          errors.push(`${response.status()} ${response.url()}`);
+      });
+      await page.route('**/*', async (route) => {
+        if (!route.request().url().startsWith(base)) {
+          external.push(route.request().url());
+          await route.abort();
+        } else await route.continue();
+      });
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.goto(base + path);
+      await page.waitForLoadState('networkidle');
+      await page.evaluate(() => document.fonts.ready);
+      assert.equal(await page.locator('html').getAttribute('lang'), lang);
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+        'horizontal overflow',
+      );
+      await page.screenshot({
+        path: new URL(`${lang}-${width}-hero.png`, artifacts).pathname,
+      });
+      // Load below-the-fold images before taking the complete page capture.
+      await page.locator('#start').scrollIntoViewIfNeeded();
+      await page.evaluate(() =>
+        Promise.all(
+          [...document.images].map(async (img) => {
+            img.loading = 'eager';
+            await img.decode().catch(() => {});
+          }),
+        ),
+      );
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      await page.screenshot({
+        path: new URL(`${lang}-${width}-full.png`, artifacts).pathname,
+        fullPage: true,
+      });
+      for (const section of ['pricing', 'deploy-paths', 'checkout', 'faq']) {
+        await page
+          .locator('#' + section)
+          .evaluate((el) =>
+            el.scrollIntoView({ block: 'start', behavior: 'instant' }),
+          );
+        await page.screenshot({
+          path: new URL(`${lang}-${width}-${section}.png`, artifacts).pathname,
+        });
+      }
+      const axe = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+        .analyze();
+      assert.deepEqual(
+        axe.violations.map((v) => ({
+          id: v.id,
+          nodes: v.nodes.map((n) => n.target),
+        })),
+        [],
+      );
+      await page.locator('#revenue').focus();
+      await page.locator('#revenue').press('End');
+      await expect
+        .poll(async () =>
+          (await page.locator('[data-fee="sellf"]').textContent()).replace(
+            /\D/g,
+            '',
+          ),
+        )
+        .toBe('3400');
+      await page.locator('#faq summary').first().click();
+      await expect(page.locator('#faq details').first()).toHaveAttribute(
+        'open',
+        '',
+      );
+      await page.locator('.theme-toggle').click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+      const light = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+        .analyze();
+      assert.deepEqual(
+        light.violations.map((v) => v.id),
+        [],
+      );
+      await page.screenshot({
+        path: new URL(`${lang}-${width}-light.png`, artifacts).pathname,
+      });
+      await page.locator('.theme-toggle').click();
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press('Tab');
+      // Test the skip link directly from a clean document focus sequence.
+      await page.reload();
+      const restoredRevenue = Number(
+        await page.locator('#revenue').inputValue(),
+      );
+      await expect
+        .poll(async () =>
+          (await page.locator('#revenue-output').textContent()).replace(
+            /\D/g,
+            '',
+          ),
+        )
+        .toBe(String(restoredRevenue));
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.skip-link')).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#main-content')).toBeFocused();
+      const focusOrder = new Set();
+      for (let n = 0; n < 150; n++) {
+        await page.keyboard.press('Tab');
+        const focus = await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body) return null;
+          const r = el.getBoundingClientRect();
+          return {
+            key: [
+              ...document.querySelectorAll('a,button,input,summary'),
+            ].indexOf(el),
+            width: r.width,
+            height: r.height,
+            left: r.left,
+            right: r.right,
+          };
+        });
+        if (!focus) continue;
+        if (focusOrder.has(focus.key)) break;
+        assert.ok(
+          focus.width > 0 &&
+            focus.height > 0 &&
+            focus.left >= 0 &&
+            focus.right <= width + 1,
+          'keyboard focus stays visible',
+        );
+        focusOrder.add(focus.key);
+      }
+      assert.ok(focusOrder.size >= 35, 'keyboard reaches the complete page');
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.addStyleTag({ content: 'html{font-size:200%}' });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+        'zoom overflow',
+      );
+      for (const section of ['fee-comparison', 'technology']) {
+        await page
+          .locator('#' + section)
+          .evaluate((el) =>
+            el.scrollIntoView({ block: 'start', behavior: 'instant' }),
+          );
+        await page.screenshot({
+          path: new URL(`${lang}-${width}-${section}-zoom.png`, artifacts)
+            .pathname,
+        });
+      }
+      assert.deepEqual(errors, []);
+      assert.deepEqual(external, []);
+      results.push({
+        lang,
+        width,
+        axe: axe.violations.length,
+        lightAxe: light.violations.length,
+        consoleErrors: errors,
+        externalRequests: external,
+      });
+      await page.close();
+    }
+  }
+  for (const fontState of [
+    'normal',
+    'missing',
+    'delayed',
+    'heading-first',
+    'body-first',
+  ]) {
+    const fontPage = await context.newPage();
+    await fontPage.setViewportSize({ width: 390, height: 844 });
+    await fontPage.route('**/*.woff2', async (route) => {
+      if (fontState === 'missing') return route.abort();
+      const delay =
+        fontState === 'delayed' ||
+        (fontState === 'heading-first' &&
+          route.request().url().includes('dm-sans')) ||
+        (fontState === 'body-first' && route.request().url().includes('geist'));
+      if (delay) await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.continue();
+    });
+    await fontPage.goto(base);
+    await fontPage.evaluate(() => document.fonts.ready);
+    for (const size of ['20px', '24px', '200%']) {
+      await fontPage.addStyleTag({ content: `html{font-size:${size}}` });
+      assert.equal(
+        await fontPage.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+        `Chrome ${fontState} ${size}`,
+      );
+    }
+    results.push({
+      engine: 'chrome',
+      width: 390,
+      fontState,
+      textSizes: ['20px', '24px', '200%'],
+      overflow: false,
+    });
+    await fontPage.close();
+  }
+  const page = await context.newPage();
+  await page.goto(base + '/does-not-exist/');
+  assert.equal(
+    (await page.request.get(base + '/does-not-exist/')).status(),
+    404,
+  );
+  await page.close();
+} finally {
+  await context.close();
+  await rm(profile, { recursive: true, force: true });
+}
+// WebKit, no-JS and delayed/unavailable font states share the same local artifact.
+const wk = await webkit.launch({ headless: true });
+try {
+  for (const width of [390, 760, 1440]) {
+    for (const fontState of [
+      'normal',
+      'missing',
+      'delayed',
+      'heading-first',
+      'body-first',
+    ]) {
+      const ctx = await wk.newContext({ viewport: { width, height: 900 } });
+      if (fontState === 'missing')
+        await ctx.route('**/*.woff2', (route) => route.abort());
+      if (fontState === 'delayed')
+        await ctx.route('**/*.woff2', async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          await route.continue();
+        });
+      if (fontState === 'heading-first' || fontState === 'body-first') {
+        await ctx.route('**/*.woff2', async (route) => {
+          const delayed = fontState === 'heading-first' ? 'dm-sans' : 'geist';
+          if (route.request().url().includes(delayed))
+            await new Promise((resolve) => setTimeout(resolve, 300));
+          await route.continue();
+        });
+      }
+      const page = await ctx.newPage();
+      await page.goto(base);
+      await page.evaluate(() => document.fonts.ready);
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        ),
+        false,
+      );
+      for (const size of ['20px', '24px', '200%']) {
+        await page.addStyleTag({ content: `html{font-size:${size}}` });
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth > innerWidth,
+          ),
+          false,
+          `WebKit ${width} ${fontState} ${size}`,
+        );
+      }
+      results.push({ engine: 'webkit', width, fontState, overflow: false });
+      await ctx.close();
+    }
+  }
+  const ctx = await wk.newContext({
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await ctx.newPage();
+  await page.goto(base);
+  await expect(page.locator('h1')).toBeVisible();
+  await expect(page.locator('#faq summary').first()).toBeVisible();
+  await page.locator('#faq summary').first().click();
+  await expect(page.locator('#faq details').first()).toHaveAttribute(
+    'open',
+    '',
+  );
+  results.push({
+    engine: 'webkit',
+    javaScript: false,
+    content: true,
+    faq: true,
+  });
+  await ctx.close();
+} finally {
+  await wk.close();
+}
+await writeFile(
+  new URL('browser-results.json', artifacts),
+  JSON.stringify(results, null, 2),
+);
+console.log(JSON.stringify(results, null, 2));

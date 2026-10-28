@@ -1,0 +1,78 @@
+---
+import analyticsUrl from '../scripts/analytics.js?url';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const pl = locale === 'pl';
+const enabled = import.meta.env.PUBLIC_ANALYTICS_ENABLED === 'true';
+const umamiId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID || '';
+const umamiSrc = import.meta.env.PUBLIC_UMAMI_SCRIPT_URL || '';
+const gtmId = import.meta.env.PUBLIC_GTM_ID || '';
+const configured = enabled && ((umamiId && umamiSrc) || gtmId);
+---
+
+{
+  configured && (
+    <div
+      data-analytics-config
+      data-umami-id={umamiId}
+      data-umami-src={umamiSrc}
+      data-gtm-id={gtmId}
+    >
+      <button class="consent-reopen" type="button" data-open-consent>
+        {pl ? 'Ustawienia cookies' : 'Cookie settings'}
+      </button>
+      <dialog id="consent-dialog" aria-labelledby="consent-title">
+        <form method="dialog">
+          <h2 id="consent-title">
+            {pl ? 'Twój wybór prywatności' : 'Your privacy choices'}
+          </h2>
+          <p>
+            {pl
+              ? 'Opcjonalne narzędzia uruchomimy dopiero po Twojej zgodzie. Wybór możesz zmienić w każdej chwili.'
+              : 'Optional tools only run after your consent. You can change your choice at any time.'}
+          </p>
+          {umamiId && umamiSrc && (
+            <label class="consent-option">
+              <input id="consent-analytics" type="checkbox" />
+              {pl ? 'Analityka (Umami)' : 'Analytics (Umami)'}
+            </label>
+          )}
+          {gtmId && (
+            <label class="consent-option">
+              <input id="consent-marketing" type="checkbox" />
+              {pl
+                ? 'Marketing i pomiar konwersji (Google Tag Manager)'
+                : 'Marketing and conversion measurement (Google Tag Manager)'}
+            </label>
+          )}
+          <p>
+            <a href={pl ? '/privacy/' : '/en/privacy/'}>
+              {pl ? 'Polityka prywatności' : 'Privacy policy'}
+            </a>
+          </p>
+          <div class="consent-actions">
+            <>
+              <button class="button" type="button" data-consent="reject">
+                {pl ? 'Odrzuć opcjonalne' : 'Reject optional'}
+              </button>
+              <button class="button" type="button" data-consent="accept">
+                {pl ? 'Akceptuj wszystkie' : 'Accept all'}
+              </button>
+              <button class="button" type="button" data-consent="save">
+                {pl ? 'Zapisz wybór' : 'Save choices'}
+              </button>
+            </>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  )
+}
+{
+  configured && (
+    <script is:inline defer src={analyticsUrl} data-analytics-bootstrap />
+  )
+}

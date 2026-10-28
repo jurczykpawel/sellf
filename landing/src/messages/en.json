@@ -1,0 +1,450 @@
+{
+  "nav": {
+    "home": "Home",
+    "docs": "Docs"
+  },
+  "hero": {
+    "badge": "Source available · Self-hosted · Zero platform fees",
+    "headlineTop": "Sell courses, ebooks, subscriptions",
+    "headlineBottom": "without platform fees.",
+    "metaDescription": "Sell courses, ebooks and subscriptions on your terms. Sellf is a self-hosted platform with Stripe payments and no platform commission.",
+    "subtitle": "Your shop, your Stripe account and your data. Sell digital products without a Sellf commission on every transaction.",
+    "subtitleBottom": "On your own server. With source code you can inspect.",
+    "ctaDeploy": "Deploy",
+    "ctaDemo": "See demo",
+    "trustNoFees": "Zero platform fees",
+    "trustOwnData": "Your data stays yours",
+    "trustDeployAnywhere": "Runs on any VPS"
+  },
+  "socialProof": {
+    "headline": "Code you can inspect",
+    "githubLine": "Source-available · Elastic License 2.0",
+    "stripeLine": "Payments directly to your Stripe account"
+  },
+  "features": {
+    "title": "Everything you need to sell digital products",
+    "subtitle": "Payments, content delivery and sales tools in one place.",
+    "dashboard": {
+      "title": "See your revenue at a glance",
+      "desc": "Revenue, sales, and trends in one dashboard. 20+ currencies, sales goals, and performance at your fingertips."
+    },
+    "payments": {
+      "title": "Take payments through Stripe",
+      "desc": "Buyers pay on your page, including as guests. Available methods and currencies depend on your Stripe configuration."
+    },
+    "subscriptions": {
+      "title": "Charge customers on a schedule",
+      "desc": "Sell memberships and recurring access alongside one-time products. Free trials, Stripe-native coupon duration (once, N cycles, forever), and webhooks on every lifecycle event."
+    },
+    "orderBumps": {
+      "title": "Offer something extra",
+      "desc": "Offer a complementary product at checkout. Buyers choose whether to add it to their order."
+    },
+    "embed": {
+      "title": "Sell on your existing site",
+      "desc": "Paste a script to render Stripe Embedded Checkout inside your existing page."
+    },
+    "checkoutTemplates": {
+      "title": "Switch checkout layout per product",
+      "desc": "Default, tip jar, or one-time offer (OTO) layout per product. Add custom fields to capture exactly the data you need at checkout."
+    },
+    "coupons": {
+      "title": "Run promos that sell",
+      "desc": "Create discount codes and automatic promos. Set usage limits and expiry dates to protect your margins."
+    },
+    "webhooks": {
+      "title": "Connect with your tools",
+      "desc": "Connect Sellf to Zapier, Make, n8n, or your mailer. Send signed events for purchases, refunds, waitlists, subscriptions, and failed invoices."
+    },
+    "leads": {
+      "title": "Build your audience for free",
+      "desc": "Offer a free product and collect emails. Buyers log in with one click from email, no passwords. Then sell them premium content."
+    },
+    "waitlist": {
+      "title": "Validate before you build",
+      "desc": "Add a waitlist to upcoming products. Capture emails before launch, signups fire a webhook to your mailer (n8n, Make, Listmonk). Signed-in users see their email pre-filled with one-click override."
+    },
+    "delivery": {
+      "title": "Deliver content your way",
+      "desc": "Serve downloads, redirect buyers to your platform, or embed protected video through the self-hosted Playerstack bundle."
+    },
+    "omnibus": {
+      "title": "Keep a price history",
+      "desc": "Sellf records price changes and shows the lowest price from the last 30 days for promotions."
+    },
+    "saleLimits": {
+      "title": "Create real urgency",
+      "desc": "Set time or quantity limits. Live countdowns motivate faster purchases."
+    },
+    "funnels": {
+      "title": "Turn buyers into repeat customers",
+      "desc": "After purchase, route buyers through a One-Time Offer or fallback Downsell. Drive return visits with post-purchase coupons. Build a path from first sale to lifetime value."
+    },
+    "refunds": {
+      "title": "Handle refunds without headaches",
+      "desc": "Set refund rules per product, approve requests, handle partial refunds, and trigger signed refund webhooks automatically."
+    },
+    "security": {
+      "title": "Keep control of your configuration",
+      "desc": "Stripe keys stay server-side. You can opt out of anonymous telemetry. Buyer data lives in your Supabase database."
+    },
+    "gus": {
+      "title": "Auto-fill company data",
+      "desc": "Enter NIP. GUS API auto-fills company data."
+    },
+    "categoryLabel": "FEATURES",
+    "oto": {
+      "title": "One-time offer pages",
+      "desc": "Post-purchase OTO with its own discount and analytics. Connect any product as the upsell."
+    },
+    "webhookRetry": {
+      "title": "Retry webhook deliveries",
+      "desc": "Inspect failed deliveries in the dashboard and retry them without recreating events."
+    },
+    "pwyw": {
+      "title": "Let buyers choose their price",
+      "desc": "Set a minimum amount or let buyers pay what they want."
+    },
+    "tipJar": {
+      "title": "Tip Jar template",
+      "desc": "Accept support through a dedicated checkout layout with buyer-chosen pricing and an optional message."
+    },
+    "loginWall": {
+      "title": "Login wall and element gating",
+      "desc": "Check active access before showing a page or element. Sensitive files and actions need verification on your backend."
+    },
+    "magicLink": {
+      "title": "Buy without a password",
+      "desc": "Buyers can check out as guests. After confirming the same email address, their purchases join their account."
+    },
+    "mcp": {
+      "title": "Manage your shop from chat",
+      "desc": "Connect an AI agent through the MCP server for products, payments and analytics."
+    }
+  },
+  "useCases": {
+    "title": "Who Sellf is built for",
+    "subtitle": "If you sell digital goods online, Sellf likely fits",
+    "courses": {
+      "title": "Online Courses",
+      "desc": "Share video courses with time-limited access. Simple and effective content delivery.",
+      "feature1": "Protected video embeds",
+      "feature2": "Access for 30 or 90 days",
+      "feature3": "Fast video via Bunny.net"
+    },
+    "subscriptions": {
+      "title": "Subscriptions & Memberships",
+      "desc": "Sell recurring access instead of one-time. Monthly, yearly, with or without a trial. Customers cancel themselves and invoices arrive automatically.",
+      "feature1": "Recurring billing on month, year, or any Stripe interval",
+      "feature2": "Optional free trial per product",
+      "feature3": "Customer portal: cancel, resume, update card"
+    },
+    "digital": {
+      "title": "Digital Products",
+      "desc": "Sell ebooks, templates, software licenses and files without a Sellf commission.",
+      "feature1": "Instant delivery",
+      "feature2": "Unlimited products",
+      "feature3": "Coupon system"
+    },
+    "leads": {
+      "title": "Free Products & Sales Funnels",
+      "desc": "A free ebook collects emails, then you sell a premium course. One-click login from email, no passwords.",
+      "feature1": "Free products to collect contacts",
+      "feature2": "No forms, no passwords needed",
+      "feature3": "All in one database"
+    },
+    "categoryLabel": "USE CASES"
+  },
+  "howItWorks": {
+    "title": "Up and running in 3 steps",
+    "subtitle": "From deployment to your first product, step by step.",
+    "step1": {
+      "title": "Deploy",
+      "desc": "Choose your VPS or a supported application host. Connect your Supabase database."
+    },
+    "step2": {
+      "title": "Connect Stripe",
+      "desc": "Add your Stripe API keys. Payments go directly to your account. No middlemen."
+    },
+    "step3": {
+      "title": "Start Selling",
+      "desc": "Create products, set prices, share links. Your store is live."
+    },
+    "categoryLabel": "QUICK START",
+    "disclaimer": "You need hosting and a Supabase database, plus a Stripe account for paid products. Setup time depends on your accounts and domain."
+  },
+  "deployPaths": {
+    "categoryLabel": "Deploy",
+    "title": "Pick the path that fits you",
+    "subtitle": "Choose a host and follow the guide. Every path runs the same Sellf application.",
+    "bestForLabel": "Best for",
+    "stepsLabel": "What you'll click through",
+    "vercel": {
+      "name": "Vercel + Supabase",
+      "tagline": "Application hosting with Supabase integration. Choose an appropriate plan for commercial use.",
+      "bestFor": "Hobby projects, first store, side gigs, validating an idea",
+      "steps": [
+        "Open the guide and check hosting requirements.",
+        "Connect a Supabase project and configure application variables.",
+        "Deploy the app, configure email and test sign-in.",
+        "For paid products, connect Stripe and register the webhook."
+      ],
+      "footnote": "Costs and limits depend on your provider plan. Read the guide before commercial deployment.",
+      "ctaLabel": "Deploy to Vercel"
+    },
+    "netlify": {
+      "name": "Netlify + Supabase",
+      "tagline": "An alternative application host with a separate Supabase project.",
+      "bestFor": "Netlify users, JAMstack-style preferences, alternative if Vercel ToS is a worry",
+      "steps": [
+        "Open the guide and check hosting requirements.",
+        "Connect a Supabase project and configure application variables.",
+        "Deploy the app, configure email and test sign-in.",
+        "For paid products, connect Stripe and register the webhook."
+      ],
+      "footnote": "Costs and limits depend on your provider plan. Read the guide before commercial deployment.",
+      "ctaLabel": "Deploy to Netlify"
+    },
+    "vps": {
+      "name": "Your own VPS",
+      "tagline": "True self-hosted. Best fit when the shop is your livelihood.",
+      "bestFor": "Commercial shops, full control, custom domain, no platform ToS to worry about",
+      "steps": [
+        "Open the guide and check hosting requirements.",
+        "Connect a Supabase project and configure application variables.",
+        "Deploy the app, configure email and test sign-in.",
+        "For paid products, connect Stripe and register the webhook."
+      ],
+      "footnote": "Costs and limits depend on your provider plan. Read the guide before commercial deployment.",
+      "ctaLabel": "Self-host guide"
+    }
+  },
+  "tax": {
+    "categoryLabel": "PAYMENTS",
+    "title": "Tax handling under your control",
+    "subtitle": "Payments go to your Stripe account. You remain the seller and handle your tax obligations.",
+    "steps": [
+      {
+        "title": "Start with your obligations",
+        "desc": "Confirm VAT, invoicing and cross-border requirements for your business with your accountant."
+      },
+      {
+        "title": "Enable the tools you need",
+        "desc": "Sellf supports Stripe Tax. Confirm service fees, tax registrations and filing requirements with Stripe and your accountant."
+      },
+      {
+        "title": "Connect accounting",
+        "desc": "Export payment data on Registered or above and connect your tools through webhooks."
+      }
+    ]
+  },
+  "selfHosted": {
+    "categoryLabel": "DEPLOYMENT",
+    "title": "Deploy anywhere, your way",
+    "subtitle": "Choose your infrastructure and maintain your own shop.",
+    "quickStart": {
+      "title": "Quick Start",
+      "subtitle": "mikr.us (free SSL) or any VPS + Caddy",
+      "pm2": "PM2 process manager",
+      "ssl": "Auto SSL included",
+      "supabase": "Supabase Cloud"
+    },
+    "production": {
+      "title": "Production",
+      "subtitle": "Best price/performance ratio",
+      "pm2": "PM2 or Docker",
+      "db": "Managed database",
+      "deploy": "Updates under your control"
+    },
+    "guideCta": "View deployment guides"
+  },
+  "techStack": {
+    "title": "Built on technology you can trust",
+    "subtitle": "Reliable, proven tools for performance, security, and growth",
+    "nextjs": {
+      "name": "Next.js 16",
+      "desc": "React framework with Turbopack"
+    },
+    "typescript": {
+      "name": "TypeScript",
+      "desc": "Type-safe development"
+    },
+    "supabase": {
+      "name": "Supabase",
+      "desc": "PostgreSQL + Auth + Realtime"
+    },
+    "tailwind": {
+      "name": "Tailwind CSS",
+      "desc": "Utility-first styling"
+    },
+    "stripe": {
+      "name": "Stripe",
+      "desc": "Payment processing"
+    },
+    "docker": {
+      "name": "Docker",
+      "desc": "Containerization"
+    },
+    "postgresql": {
+      "name": "PostgreSQL",
+      "desc": "Reliable database"
+    },
+    "bunny": {
+      "name": "Bunny.net",
+      "desc": "CDN & Video hosting"
+    },
+    "viewStack": "View full tech stack on GitHub",
+    "categoryLabel": "TECHNOLOGY",
+    "mcp": {
+      "name": "MCP",
+      "desc": "AI agent integration"
+    },
+    "bun": {
+      "name": "Bun",
+      "desc": "Runtime + package manager — faster dev cycles"
+    }
+  },
+  "faq": {
+    "title": "Frequently Asked Questions",
+    "items": [
+      {
+        "q": "Is Sellf free?",
+        "a": "Free is a no-cost tier with source code under Elastic License 2.0. Registered adds features through free registration. Pro is a paid license. Hosting and provider services are separate."
+      },
+      {
+        "q": "Will I pay a commission on sales?",
+        "a": "Sellf charges no platform commission. Stripe charges according to your agreement, country and payment method."
+      },
+      {
+        "q": "Can I deploy it myself?",
+        "a": "The docs cover VPS, Vercel and Netlify. You need a Supabase project, hosting and email configuration. Connect Stripe for paid products."
+      },
+      {
+        "q": "Can I sell subscriptions?",
+        "a": "Yes. Products support one-time or recurring payments through Stripe Billing, with optional trials and a customer portal."
+      },
+      {
+        "q": "Can I use Sellf on my existing site?",
+        "a": "Yes. Embed checkout, add a login wall to a page or use element gating for parts of it. Verify confidential content and server actions independently on your backend."
+      },
+      {
+        "q": "What if a webhook fails?",
+        "a": "The dashboard shows failed deliveries and lets you retry them. Events can connect the shop to n8n, Make or your own system."
+      },
+      {
+        "q": "Does Sellf file my taxes?",
+        "a": "No. You remain the seller. Stripe Tax and data export can help, but confirm registrations and filing with your accountant."
+      },
+      {
+        "q": "Can I manage the shop with AI?",
+        "a": "Yes. The MCP server gives agents product, payment and analytics operations within the permissions you grant."
+      },
+      {
+        "q": "How can I try Sellf before buying a license?",
+        "a": "Open the demo or deploy the Free tier. Review the paid license offer and its terms before purchasing."
+      }
+    ],
+    "githubIssues": "GitHub Issues →"
+  },
+  "finalCta": {
+    "title": "Ready to Start?",
+    "subtitle": "Explore the demo. When you are ready, deploy your own shop."
+  },
+  "footer": {
+    "description": "Source-available platform for digital product sales. Self-hosted, secure, and fully customizable.",
+    "product": "Product",
+    "features": "Features",
+    "resources": "Resources",
+    "deployGuide": "Deploy Guide",
+    "support": "Support",
+    "legal": "Legal",
+    "privacy": "Privacy",
+    "sellfPro": "Sellf Pro"
+  },
+  "licenseTier": {
+    "title": "Pick the tier that fits where you are",
+    "subtitle": "Start with Free. Registered adds API keys, webhooks and export. Pro adds more control over appearance and integrations.",
+    "categoryLabel": "License",
+    "free": {
+      "name": "Free",
+      "tagline": "Elastic License 2.0 (source-available). No limits on products, sales, or buyers. Forever.",
+      "cta": "Self-host now",
+      "price": "$0",
+      "priceNote": "no license charge"
+    },
+    "registered": {
+      "name": "Registered",
+      "tagline": "Free + payment CSV export, API keys and webhooks after free registration.",
+      "cta": "Register install",
+      "price": "$0",
+      "priceNote": "free upgrade"
+    },
+    "pro": {
+      "name": "Pro",
+      "tagline": "Hide \"Powered by Sellf\", save custom themes, expand API key scopes.",
+      "cta": "Go Pro",
+      "price": "View offer",
+      "priceNote": "terms on the product page"
+    },
+    "business": {
+      "name": "Business",
+      "tagline": "Custom needs, enterprise support, volume licensing — talk to us.",
+      "cta": "Talk to us",
+      "price": "Contact",
+      "priceNote": "tailored"
+    },
+    "rows": {
+      "products": "Unlimited products",
+      "buyers": "Unlimited buyers",
+      "payments": "Stripe payments",
+      "apiKeys": "REST API keys",
+      "webhooks": "Webhooks + DLQ + retry",
+      "csvExport": "Payment CSV export",
+      "watermark": "Hide \"Powered by Sellf\"",
+      "themes": "Save custom themes",
+      "apiScopes": "Expanded API scopes"
+    }
+  },
+  "conversionStack": {
+    "categoryLabel": "Checkout walkthrough",
+    "subtitle": "Order bumps, coupons via URL, one-time offers — all of it on a single page.",
+    "stages": {
+      "product": "1. Product",
+      "checkout": "2. Checkout",
+      "bump": "3. Order bump",
+      "coupon": "4. Coupon",
+      "pay": "5. Pay",
+      "oto": "6. One-time offer",
+      "done": "Done"
+    }
+  },
+  "loginWallDemo": {
+    "categoryLabel": "Lock premium content",
+    "title": "Lock any page behind your Sellf product.",
+    "subtitle": "Paste one line on your existing course page. Sellf checks the buyer's access before content shows.",
+    "demoNote": "This is a static preview. The login wall hides a page in the browser. Use access verification on your backend for confidential files and actions."
+  },
+  "subscriptionsDemo": {
+    "categoryLabel": "Recurring revenue",
+    "demoNote": "A static subscription lifecycle example. Stripe Billing handles billing; payment retries depend on your Stripe settings."
+  },
+  "objections": {
+    "categoryLabel": "Honest answers",
+    "title": "Before you run your own shop",
+    "subtitle": "Your own infrastructure gives you control and needs maintenance.",
+    "items": [
+      {
+        "title": "I have never run a server",
+        "body": "The guide covers deployment and configuration. You still maintain updates, backups and hosting availability."
+      },
+      {
+        "title": "What if my server stops working?",
+        "body": "Back up your database and configuration, and test restoration. Stripe payment records and shop data need separate recovery plans."
+      },
+      {
+        "title": "What does it cost to run?",
+        "body": "Sellf charges no platform commission. Hosting, domain, database, email and Stripe charges depend on your chosen plans."
+      }
+    ]
+  }
+}

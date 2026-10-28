@@ -1,0 +1,450 @@
+{
+  "nav": {
+    "home": "Strona główna",
+    "docs": "Dokumentacja"
+  },
+  "hero": {
+    "badge": "Dostępny kod źródłowy · Self-hosted · Bez prowizji",
+    "headlineTop": "Sprzedawaj kursy, e‑booki, subskrypcje",
+    "headlineBottom": "bez prowizji platformy.",
+    "metaDescription": "Sprzedawaj kursy, e-booki i subskrypcje na własnych zasadach. Sellf to platforma self-hosted z płatnościami Stripe, bez prowizji platformy.",
+    "subtitle": "Twój sklep, Twoje konto Stripe i Twoje dane. Sprzedawaj produkty cyfrowe bez prowizji Sellf od każdej transakcji.",
+    "subtitleBottom": "Na własnym serwerze. Z dostępnym kodem źródłowym.",
+    "ctaDeploy": "Wdróż",
+    "ctaDemo": "Zobacz demo",
+    "trustNoFees": "Bez prowizji platformy",
+    "trustOwnData": "Twoje dane zostają u Ciebie",
+    "trustDeployAnywhere": "Działa na dowolnym VPS"
+  },
+  "socialProof": {
+    "headline": "Kod, który możesz sprawdzić",
+    "githubLine": "Dostępny kod źródłowy · Elastic License 2.0",
+    "stripeLine": "Płatności bezpośrednio na Twoje konto Stripe"
+  },
+  "features": {
+    "title": "Wszystko, czego potrzebujesz do sprzedaży produktów cyfrowych",
+    "subtitle": "Płatności, dostarczanie treści i narzędzia sprzedaży w jednym miejscu.",
+    "dashboard": {
+      "title": "Zobacz przychody jednym rzutem oka",
+      "desc": "Przychody, sprzedaż i trendy w jednym panelu. Obsługa 20+ walut i cele sprzedażowe na wyciągnięcie ręki."
+    },
+    "payments": {
+      "title": "Przyjmuj płatności przez Stripe",
+      "desc": "Klient płaci na Twojej stronie, także bez zakładania konta. Dostępne metody i waluty zależą od konfiguracji Stripe."
+    },
+    "subscriptions": {
+      "title": "Pobieraj opłaty cyklicznie",
+      "desc": "Sprzedawaj członkostwa i dostęp cykliczny obok produktów jednorazowych. Okresy próbne, kupony Stripe (raz, N cykli, na zawsze) i webhooki na każde zdarzenie cyklu życia."
+    },
+    "orderBumps": {
+      "title": "Zaproponuj coś jeszcze",
+      "desc": "Dodaj produkt uzupełniający przy płatności. Kupujący sam wybiera, czy dodać go do zamówienia."
+    },
+    "embed": {
+      "title": "Sprzedawaj na swojej stronie",
+      "desc": "Wklej skrypt, aby wyświetlić Stripe Embedded Checkout w istniejącej stronie."
+    },
+    "checkoutTemplates": {
+      "title": "Zmień układ kasy per produkt",
+      "desc": "Layout domyślny, tip jar albo one-time offer (OTO) per produkt. Dodaj własne pola, żeby zebrać przy zakupie dokładnie te dane, których potrzebujesz."
+    },
+    "coupons": {
+      "title": "Prowadź promocje, które sprzedają",
+      "desc": "Twórz kody rabatowe i automatyczne promocje. Ustaw limity użyć i daty ważności, żeby zachować marżę."
+    },
+    "webhooks": {
+      "title": "Połącz z innymi narzędziami",
+      "desc": "Połącz Sellf z Zapier, Make, n8n albo swoim mailerem. Wysyłaj podpisane zdarzenia dla zakupów, zwrotów, waitlist, subskrypcji i nieudanych faktur."
+    },
+    "leads": {
+      "title": "Buduj listę mailingową za darmo",
+      "desc": "Oferuj darmowy produkt i zbieraj adresy e-mail. Klienci logują się linkiem z wiadomości, bez haseł. Potem możesz zaproponować im płatne treści."
+    },
+    "waitlist": {
+      "title": "Sprawdź zainteresowanie, zanim zbudujesz",
+      "desc": "Zbieraj adresy e-mail przy produkcie w przygotowaniu. Zapis może uruchomić webhook do Twojego mailera."
+    },
+    "delivery": {
+      "title": "Dostarczaj treści po swojemu",
+      "desc": "Udostępniaj pliki, przekieruj kupujących na swoją platformę albo osadzaj wideo przez PlayerStack."
+    },
+    "omnibus": {
+      "title": "Zapisuj historię cen",
+      "desc": "Sellf zapisuje zmiany cen i pokazuje najniższą cenę z ostatnich 30 dni przy promocjach."
+    },
+    "saleLimits": {
+      "title": "Buduj prawdziwe poczucie pilności",
+      "desc": "Ustaw limit czasu lub liczby sztuk. Odliczanie na żywo motywuje do szybszego zakupu."
+    },
+    "funnels": {
+      "title": "Zamień kupujących w stałych klientów",
+      "desc": "Po zakupie poprowadź klienta przez One-Time Offer albo zapasowy Downsell. Zwiększ powroty kuponem po zakupie. Buduj ścieżkę od pierwszej sprzedaży do długoterminowej wartości klienta."
+    },
+    "refunds": {
+      "title": "Obsługuj zwroty bez bólu głowy",
+      "desc": "Ustaw zasady zwrotów per produkt, zatwierdzaj wnioski, obsługuj zwroty częściowe i automatycznie wysyłaj podpisane webhooki zwrotów."
+    },
+    "security": {
+      "title": "Zachowaj kontrolę nad konfiguracją",
+      "desc": "Klucze Stripe zapisujesz po stronie serwera. Anonimową telemetrię możesz wyłączyć. Dane kupujących przechowujesz w swojej bazie Supabase."
+    },
+    "gus": {
+      "title": "Auto-uzupełnianie danych firmy",
+      "desc": "Klient wpisuje NIP, a dane firmy uzupełniają się automatycznie z bazy GUS."
+    },
+    "categoryLabel": "FUNKCJE",
+    "oto": {
+      "title": "Strony one-time-offer",
+      "desc": "Post-purchase OTO z własnym rabatem i analityką. Podpinasz dowolny produkt jako upsell."
+    },
+    "webhookRetry": {
+      "title": "Ponawiaj wysyłkę webhooków",
+      "desc": "Sprawdzaj nieudane wysyłki w panelu i ponawiaj je bez ręcznego odtwarzania zdarzeń."
+    },
+    "pwyw": {
+      "title": "Pozwól kupującemu wybrać cenę",
+      "desc": "Ustaw minimalną kwotę lub pozwól klientom zapłacić tyle, ile chcą."
+    },
+    "tipJar": {
+      "title": "Szablon Tip Jar",
+      "desc": "Przyjmuj wsparcie przez dedykowany układ checkoutu z ceną wybraną przez kupującego i opcjonalną wiadomością."
+    },
+    "loginWall": {
+      "title": "Login wall i element gating",
+      "desc": "Sprawdzaj aktywny dostęp przed pokazaniem strony lub elementu. Wrażliwe pliki i działania wymagają weryfikacji na Twoim backendzie."
+    },
+    "magicLink": {
+      "title": "Zakupy bez hasła",
+      "desc": "Klient kupuje bez konta. Po potwierdzeniu tego samego adresu e-mail jego zakupy trafiają na konto."
+    },
+    "mcp": {
+      "title": "Zarządzaj sklepem z czatu",
+      "desc": "Podłącz agenta AI przez serwer MCP: produkty, płatności i analityka w jednym połączeniu."
+    }
+  },
+  "useCases": {
+    "title": "Dla kogo jest Sellf",
+    "subtitle": "Jeśli sprzedajesz cyfrowo, Sellf się sprawdzi",
+    "courses": {
+      "title": "Kursy Online",
+      "desc": "Udostępniaj kursy wideo z ograniczeniem czasowym. Prosta i skuteczna dostawa treści.",
+      "feature1": "Chronione osadzanie wideo",
+      "feature2": "Dostęp na 30 lub 90 dni",
+      "feature3": "Szybkie wideo przez Bunny.net"
+    },
+    "subscriptions": {
+      "title": "Subskrypcje i członkostwa",
+      "desc": "Sprzedawaj dostęp cykliczny zamiast jednorazowego. Miesięcznie, rocznie, z okresem próbnym lub bez. Klient anuluje sam, faktury wpadają automatycznie.",
+      "feature1": "Płatności cykliczne (miesiąc, rok, dowolny interwał Stripe)",
+      "feature2": "Opcjonalny okres próbny per produkt",
+      "feature3": "Panel klienta: anuluj, wznów, zmień kartę"
+    },
+    "digital": {
+      "title": "Produkty Cyfrowe",
+      "desc": "Sprzedawaj e-booki, szablony, licencje oprogramowania i pliki bez prowizji Sellf.",
+      "feature1": "Natychmiastowa dostawa",
+      "feature2": "Nieograniczona liczba produktów",
+      "feature3": "System kuponów"
+    },
+    "leads": {
+      "title": "Darmowe produkty i lejki sprzedażowe",
+      "desc": "Darmowy ebook zbiera emaile, a potem sprzedajesz kurs premium. Logowanie jednym kliknięciem z maila, bez haseł.",
+      "feature1": "Darmowe produkty do zbierania kontaktów",
+      "feature2": "Bez formularzy, bez haseł",
+      "feature3": "Wszystko w jednej bazie"
+    },
+    "categoryLabel": "ZASTOSOWANIA"
+  },
+  "howItWorks": {
+    "title": "Gotowy w 3 krokach",
+    "subtitle": "Od wdrożenia do pierwszego produktu, krok po kroku.",
+    "step1": {
+      "title": "Wdróż",
+      "desc": "Wybierz własny VPS albo obsługiwany hosting aplikacji. Połącz swoją bazę Supabase."
+    },
+    "step2": {
+      "title": "Połącz Stripe",
+      "desc": "Dodaj klucze API Stripe. Płatności trafiają bezpośrednio na Twoje konto. Bez pośredników."
+    },
+    "step3": {
+      "title": "Zacznij Sprzedawać",
+      "desc": "Stwórz produkty, ustaw ceny, udostępnij linki. Twój sklep jest online."
+    },
+    "categoryLabel": "SZYBKI START",
+    "disclaimer": "Potrzebujesz hostingu i bazy Supabase. Do płatnych produktów także konta Stripe. Czas konfiguracji zależy od gotowości kont i domeny."
+  },
+  "deployPaths": {
+    "categoryLabel": "Wdrożenie",
+    "title": "Wybierz ścieżkę, która Ci pasuje",
+    "subtitle": "Wybierz hosting i przejdź do instrukcji. Każda ścieżka korzysta z tej samej aplikacji Sellf.",
+    "bestForLabel": "Dla kogo",
+    "stepsLabel": "Co konkretnie klikasz",
+    "vercel": {
+      "name": "Vercel + Supabase",
+      "tagline": "Hosting aplikacji z integracją Supabase. Do zastosowań komercyjnych wybierz odpowiedni plan.",
+      "bestFor": "Hobby, pierwszy sklep, projekt po godzinach, sprawdzenie pomysłu",
+      "steps": [
+        "Otwórz przewodnik i sprawdź wymagania hostingu.",
+        "Połącz projekt Supabase i ustaw zmienne aplikacji.",
+        "Wdróż aplikację, skonfiguruj pocztę i sprawdź logowanie.",
+        "Dla płatnych produktów podłącz Stripe i zarejestruj webhook."
+      ],
+      "footnote": "Koszty i limity zależą od planu dostawcy. Sprawdź przewodnik przed wdrożeniem komercyjnym.",
+      "ctaLabel": "Deploy na Vercel"
+    },
+    "netlify": {
+      "name": "Netlify + Supabase",
+      "tagline": "Alternatywny hosting aplikacji z osobnym projektem Supabase.",
+      "bestFor": "Jeśli już używasz Netlify albo regulamin Vercela Ci nie pasuje",
+      "steps": [
+        "Otwórz przewodnik i sprawdź wymagania hostingu.",
+        "Połącz projekt Supabase i ustaw zmienne aplikacji.",
+        "Wdróż aplikację, skonfiguruj pocztę i sprawdź logowanie.",
+        "Dla płatnych produktów podłącz Stripe i zarejestruj webhook."
+      ],
+      "footnote": "Koszty i limity zależą od planu dostawcy. Sprawdź przewodnik przed wdrożeniem komercyjnym.",
+      "ctaLabel": "Deploy na Netlify"
+    },
+    "vps": {
+      "name": "Własny VPS",
+      "tagline": "Prawdziwy self-hosting. Wybór gdy sklep to Twoje główne źródło dochodu.",
+      "bestFor": "Sklep komercyjny, pełna kontrola, własna domena, bez regulaminu platformy nad głową",
+      "steps": [
+        "Otwórz przewodnik i sprawdź wymagania hostingu.",
+        "Połącz projekt Supabase i ustaw zmienne aplikacji.",
+        "Wdróż aplikację, skonfiguruj pocztę i sprawdź logowanie.",
+        "Dla płatnych produktów podłącz Stripe i zarejestruj webhook."
+      ],
+      "footnote": "Koszty i limity zależą od planu dostawcy. Sprawdź przewodnik przed wdrożeniem komercyjnym.",
+      "ctaLabel": "Przewodnik self-host"
+    }
+  },
+  "tax": {
+    "categoryLabel": "PŁATNOŚCI",
+    "title": "Podatki pod Twoją kontrolą",
+    "subtitle": "Płatności trafiają na Twoje konto Stripe. To Ty jesteś sprzedawcą i odpowiadasz za rozliczenia.",
+    "steps": [
+      {
+        "title": "Zacznij od swoich obowiązków",
+        "desc": "Ustal z księgowym zasady VAT, faktur i sprzedaży zagranicznej dla swojej firmy."
+      },
+      {
+        "title": "Włącz potrzebne narzędzia",
+        "desc": "Sellf obsługuje Stripe Tax. Koszty usługi, rejestracje podatkowe i sposób rozliczeń sprawdź w Stripe i z księgowym."
+      },
+      {
+        "title": "Połącz księgowość",
+        "desc": "Eksportuj dane płatności w planie Registered lub wyższym i podłącz narzędzia przez webhooki."
+      }
+    ]
+  },
+  "selfHosted": {
+    "categoryLabel": "WDROŻENIE",
+    "title": "Wdróż gdzie chcesz, jak chcesz",
+    "subtitle": "Wybierasz infrastrukturę i utrzymujesz własny sklep.",
+    "quickStart": {
+      "title": "Szybki Start",
+      "subtitle": "mikr.us (darmowy SSL) lub inny VPS + Caddy",
+      "pm2": "Menedżer procesów PM2",
+      "ssl": "Automatyczny SSL",
+      "supabase": "Supabase Cloud"
+    },
+    "production": {
+      "title": "Produkcja",
+      "subtitle": "Najlepszy stosunek ceny do wydajności",
+      "pm2": "PM2 lub Docker",
+      "db": "Zarządzana baza danych",
+      "deploy": "Aktualizacje pod Twoją kontrolą"
+    },
+    "guideCta": "Zobacz przewodniki wdrażania"
+  },
+  "techStack": {
+    "title": "Zbudowane na technologii, której możesz zaufać",
+    "subtitle": "Niezawodne, sprawdzone narzędzia do wydajności, bezpieczeństwa i wzrostu",
+    "nextjs": {
+      "name": "Next.js 16",
+      "desc": "Framework React z Turbopack"
+    },
+    "typescript": {
+      "name": "TypeScript",
+      "desc": "Bezpieczne typy"
+    },
+    "supabase": {
+      "name": "Supabase",
+      "desc": "PostgreSQL + Auth + Realtime"
+    },
+    "tailwind": {
+      "name": "Tailwind CSS",
+      "desc": "Stylowanie utility-first"
+    },
+    "stripe": {
+      "name": "Stripe",
+      "desc": "Przetwarzanie płatności"
+    },
+    "docker": {
+      "name": "Docker",
+      "desc": "Konteneryzacja"
+    },
+    "postgresql": {
+      "name": "PostgreSQL",
+      "desc": "Niezawodna baza danych"
+    },
+    "bunny": {
+      "name": "Bunny.net",
+      "desc": "CDN i hosting wideo"
+    },
+    "viewStack": "Zobacz pełny stack na GitHub",
+    "categoryLabel": "TECHNOLOGIA",
+    "mcp": {
+      "name": "MCP",
+      "desc": "Integracja z Claude Desktop przez serwer MCP (45 narzędzi)"
+    },
+    "bun": {
+      "name": "Bun",
+      "desc": "Runtime i menedżer pakietów"
+    }
+  },
+  "faq": {
+    "title": "Najczęściej zadawane pytania",
+    "items": [
+      {
+        "q": "Czy Sellf jest darmowy?",
+        "a": "Plan Free jest darmowy, z kodem na Elastic License 2.0. Registered to bezpłatna rejestracja z dodatkowymi funkcjami. Pro to płatna licencja. Hosting i usługi dostawców rozliczasz osobno."
+      },
+      {
+        "q": "Czy zapłacę prowizję od sprzedaży?",
+        "a": "Sellf nie pobiera prowizji platformy. Stripe pobiera opłaty zgodnie z Twoją umową, krajem i metodą płatności."
+      },
+      {
+        "q": "Czy poradzę sobie z wdrożeniem?",
+        "a": "W dokumentacji znajdziesz instrukcje dla VPS, Vercel i Netlify. Potrzebujesz własnego projektu Supabase, hostingu i konfiguracji poczty. Dla płatnych produktów podłączasz Stripe."
+      },
+      {
+        "q": "Czy mogę sprzedawać subskrypcje?",
+        "a": "Tak. Produkty mogą mieć płatności jednorazowe albo cykliczne przez Stripe Billing, z opcjonalnym okresem próbnym i portalem klienta."
+      },
+      {
+        "q": "Czy mogę używać Sellf na istniejącej stronie?",
+        "a": "Tak. Osadź checkout, dodaj login wall do strony lub element gating do jej fragmentów. Poufne treści i działania na serwerze sprawdzaj dodatkowo po stronie swojego backendu."
+      },
+      {
+        "q": "Co się stanie, jeśli webhook nie dotrze?",
+        "a": "Panel pokazuje nieudane wysyłki i pozwala je ponawiać. Zdarzenia mogą połączyć sklep z n8n, Make lub Twoim własnym systemem."
+      },
+      {
+        "q": "Czy Sellf rozliczy za mnie podatki?",
+        "a": "Nie. Jesteś sprzedawcą. Możesz korzystać ze Stripe Tax oraz eksportu danych, ale rejestracje i rozliczenia ustalasz ze swoim księgowym."
+      },
+      {
+        "q": "Czy mogę zarządzać sklepem przez AI?",
+        "a": "Tak. Serwer MCP udostępnia agentom operacje na produktach, płatnościach i analityce zgodnie z nadanymi uprawnieniami."
+      },
+      {
+        "q": "Jak sprawdzę Sellf przed wyborem licencji?",
+        "a": "Otwórz demo albo postaw plan Free. Warunki płatnej licencji sprawdź na stronie oferty przed zakupem."
+      }
+    ],
+    "githubIssues": "GitHub Issues →"
+  },
+  "finalCta": {
+    "title": "Gotowy na start?",
+    "subtitle": "Zobacz demo. Gdy będziesz gotowy, postaw sklep u siebie."
+  },
+  "footer": {
+    "description": "Platforma z dostępnym kodem źródłowym do sprzedaży produktów cyfrowych. Self-hosted, bezpieczna i w pełni konfigurowalna.",
+    "product": "Produkt",
+    "features": "Funkcje",
+    "resources": "Zasoby",
+    "deployGuide": "Przewodnik wdrażania",
+    "support": "Wsparcie",
+    "legal": "Prawne",
+    "privacy": "Prywatność",
+    "sellfPro": "Sellf Pro"
+  },
+  "licenseTier": {
+    "title": "Wybierz wariant pasujący do tego gdzie jesteś",
+    "subtitle": "Free na start. Registered dodaje API, webhooki i eksport. Pro daje więcej kontroli nad wyglądem i integracjami.",
+    "categoryLabel": "Licencja",
+    "free": {
+      "name": "Free",
+      "tagline": "Elastic License 2.0 (dostępny kod źródłowy). Bez limitów na produkty, sprzedaż, kupujących. Na zawsze.",
+      "cta": "Postaw u siebie",
+      "price": "$0",
+      "priceNote": "bez opłaty za licencję"
+    },
+    "registered": {
+      "name": "Registered",
+      "tagline": "Free + eksport płatności CSV, klucze API i webhooki po bezpłatnej rejestracji.",
+      "cta": "Zarejestruj instalację",
+      "price": "$0",
+      "priceNote": "darmowy upgrade"
+    },
+    "pro": {
+      "name": "Pro",
+      "tagline": "Ukryj \"Powered by Sellf\", zapisuj własne motywy, szersze uprawnienia API.",
+      "cta": "Wejdź na Pro",
+      "price": "Sprawdź ofertę",
+      "priceNote": "warunki na stronie produktu"
+    },
+    "business": {
+      "name": "Business",
+      "tagline": "Niestandardowe potrzeby i licencje dla zespołu. Ustalmy warunki.",
+      "cta": "Pogadajmy",
+      "price": "Kontakt",
+      "priceNote": "dopasowane"
+    },
+    "rows": {
+      "products": "Nielimitowane produkty",
+      "buyers": "Nielimitowani kupujący",
+      "payments": "Płatności Stripe",
+      "apiKeys": "Klucze REST API",
+      "webhooks": "Webhooki + DLQ + retry",
+      "csvExport": "Eksport płatności do CSV",
+      "watermark": "Ukrycie \"Powered by Sellf\"",
+      "themes": "Zapis własnych motywów",
+      "apiScopes": "Szersze uprawnienia API"
+    }
+  },
+  "conversionStack": {
+    "categoryLabel": "Demo checkoutu",
+    "subtitle": "Order bump, kupony z linku i oferty po zakupie.",
+    "stages": {
+      "product": "1. Produkt",
+      "checkout": "2. Checkout",
+      "bump": "3. Order bump",
+      "coupon": "4. Kupon",
+      "pay": "5. Płatność",
+      "oto": "6. One-time offer",
+      "done": "Gotowe"
+    }
+  },
+  "loginWallDemo": {
+    "categoryLabel": "Zablokuj premium content",
+    "title": "Zablokuj dowolną stronę za swoim produktem Sellf.",
+    "subtitle": "Wklejasz jedną linijkę na istniejącą stronę kursu. Sellf sprawdza dostęp kupującego zanim treść się pokaże.",
+    "demoNote": "To statyczny podgląd. Login wall ukrywa stronę w przeglądarce. Dla poufnych plików i działań użyj weryfikacji dostępu na swoim backendzie."
+  },
+  "subscriptionsDemo": {
+    "categoryLabel": "Stałe przychody",
+    "demoNote": "Statyczny przykład cyklu subskrypcji. Rozliczenia obsługuje Stripe Billing; ponawianie płatności zależy od ustawień Stripe."
+  },
+  "objections": {
+    "categoryLabel": "Szczere odpowiedzi",
+    "title": "Zanim postawisz własny sklep",
+    "subtitle": "Własna infrastruktura daje kontrolę i wymaga utrzymania.",
+    "items": [
+      {
+        "title": "Nie znam się na serwerach",
+        "body": "Przewodnik opisuje wdrożenie i konfigurację. Wciąż odpowiadasz za aktualizacje, kopie zapasowe i działanie swojego hostingu."
+      },
+      {
+        "title": "Co, jeśli serwer przestanie działać?",
+        "body": "Przygotuj kopie zapasowe bazy i konfiguracji oraz sprawdź odtwarzanie. Dane płatności w Stripe i dane sklepu wymagają osobnego podejścia."
+      },
+      {
+        "title": "Ile kosztuje utrzymanie?",
+        "body": "Sellf nie pobiera prowizji platformy. Osobno opłacasz hosting, domenę, bazę, pocztę i opłaty Stripe zgodnie z wybranymi planami."
+      }
+    ]
+  }
+}

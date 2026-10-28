@@ -4,10 +4,11 @@ This file provides comprehensive guidance for AI coding agents (Claude Code, Gem
 
 ## Project Overview
 
-Sellf is a self-hostable monetization platform built on Next.js, Supabase, and Stripe. It consists of two main components:
+Sellf is a self-hostable monetization platform built on Next.js, Supabase, and Stripe. It consists of three main components:
 
 1. **Admin Panel** (`admin-panel/`): Next.js 16 dashboard for product/user management and checkout
 2. **Database Layer** (`supabase/`): PostgreSQL with Row Level Security (RLS)
+3. **Marketing Landing** (`landing/`): independent static Astro site for `sellf.app`, Polish at `/` and English at `/en/`; no database or application runtime. Build from `landing/` with `bun run build`, verify with `bun run typecheck`, `bun run lint`, and `bun run test`. `bun run preview` serves the artifact locally on port 4404 with the Pages headers adapted to local HTTP. Analytics is disabled unless explicitly configured at build time.
 
 Sellers ship a small loader snippet (`/embed/v1/checkout.js`) on their own pages to render the Stripe Embedded Checkout for a Sellf product.
 

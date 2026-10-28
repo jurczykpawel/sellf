@@ -1,0 +1,175 @@
+---
+import { Picture } from 'astro:assets';
+import checkout from '../assets/checkout.png';
+import SectionHeading from './SectionHeading.astro';
+import { links } from '../content';
+import type { Copy, Locale } from '../content';
+interface Props {
+  t: Copy;
+  locale: Locale;
+}
+const { t, locale } = Astro.props;
+const pl = locale === 'pl';
+---
+
+<section class="section container" id="checkout" data-section="checkout">
+  <div class="split">
+    <div>
+      <p class="eyebrow">{t.conversionStack.categoryLabel}</p><h2>
+        {pl ? 'Od produktu do płatności' : 'From product to payment'}
+      </h2><p>{t.conversionStack.subtitle}</p>
+      <ol class="flow">
+        {
+          ['product', 'checkout', 'bump', 'coupon', 'pay', 'oto'].map((key) => (
+            <li>
+              {
+                t.conversionStack.stages[
+                  key as keyof typeof t.conversionStack.stages
+                ]
+              }
+            </li>
+          ))
+        }
+      </ol>
+      <p class="note">
+        {
+          pl
+            ? 'Statyczny podgląd. Tutaj nie pobieramy płatności ani danych kupującego.'
+            : 'Static preview. No payments or buyer data are collected here.'
+        }
+      </p>
+      <a class="button primary" href={links.demo} data-cta="checkout-demo"
+        >{t.hero.ctaDemo} ↗</a
+      >
+    </div>
+    <figure class="product-window compact">
+      <Picture
+        src={checkout}
+        formats={['avif', 'webp']}
+        fallbackFormat="png"
+        widths={[480, 800]}
+        sizes="(max-width: 700px) 94vw, 540px"
+        alt={pl
+          ? 'Przykładowa strona płatności Sellf'
+          : 'Example Sellf checkout page'}
+        loading="lazy"
+      /><figcaption>
+        {pl ? 'Przykładowy checkout Sellf' : 'Sample Sellf checkout'}
+      </figcaption>
+    </figure>
+  </div>
+</section>
+<section class="section tinted" id="login-wall" data-section="login-wall">
+  <div class="container split">
+    <div>
+      <p class="eyebrow">{t.loginWallDemo.categoryLabel}</p><h2>
+        {t.loginWallDemo.title}
+      </h2><p>{t.loginWallDemo.subtitle}</p><p class="note">
+        {t.loginWallDemo.demoNote}
+      </p><a
+        class="text-link"
+        href={`${links.docs}/${pl ? 'pl/' : ''}configuration/`}
+        >{t.nav.docs} →</a
+      >
+    </div>
+    <div class="card access-preview">
+      <p class="eyebrow">
+        {pl ? 'PODGLĄD STANÓW DOSTĘPU' : 'ACCESS STATES PREVIEW'}
+      </p>
+      <h3>{pl ? 'Lekcja premium' : 'Premium lesson'}</h3>
+      <div class="access-state">
+        <span aria-hidden="true">○</span><div>
+          <strong>{pl ? 'Gość' : 'Guest'}</strong><p>
+            {
+              pl
+                ? 'Zaloguj się, aby sprawdzić dostęp.'
+                : 'Sign in to check your access.'
+            }
+          </p>
+        </div>
+      </div>
+      <div class="access-state">
+        <span aria-hidden="true">◐</span><div>
+          <strong
+            >{
+              pl ? 'Zalogowany bez dostępu' : 'Signed in without access'
+            }</strong
+          ><p>
+            {
+              pl
+                ? 'Zobacz produkt i warunki zakupu.'
+                : 'See the product and purchase options.'
+            }
+          </p>
+        </div>
+      </div>
+      <div class="access-state active">
+        <span aria-hidden="true">✓</span><div>
+          <strong
+            >{
+              pl ? 'Kupujący z aktywnym dostępem' : 'Buyer with active access'
+            }</strong
+          ><p>
+            {pl ? 'Może przejść do lekcji.' : 'Can continue to the lesson.'}
+          </p>
+        </div>
+      </div>
+      <a class="button" href={links.demo}>{t.hero.ctaDemo} ↗</a>
+    </div>
+  </div>
+</section>
+<section
+  class="section container"
+  id="subscriptions"
+  data-section="subscriptions"
+>
+  <SectionHeading
+    label={t.subscriptionsDemo.categoryLabel}
+    title={pl ? 'Dostęp na kolejne miesiące' : 'Access that renews each month'}
+    subtitle={pl
+      ? 'Okres próbny, płatności cykliczne i anulowanie przez portal klienta.'
+      : 'Trials, recurring payments and cancellation through the customer portal.'}
+  />
+  <ol class="grid four timeline">
+    {
+      (pl
+        ? [
+            ['01', 'Okres próbny', 'Opcjonalny trial dla produktu.'],
+            [
+              '02',
+              'Aktywna subskrypcja',
+              'Kolejne opłaty przez Stripe Billing.',
+            ],
+            ['03', 'Nieudana płatność', 'Ponowienie według ustawień Stripe.'],
+            ['04', 'Anulowanie', 'Kupujący zarządza subskrypcją w portalu.'],
+          ]
+        : [
+            ['01', 'Free trial', 'An optional trial for the product.'],
+            [
+              '02',
+              'Active subscription',
+              'Recurring charges through Stripe Billing.',
+            ],
+            ['03', 'Failed payment', 'Retries follow your Stripe settings.'],
+            [
+              '04',
+              'Cancellation',
+              'Buyers manage subscriptions in their portal.',
+            ],
+          ]
+      ).map(([n, title, desc]) => (
+        <li class="card">
+          <>
+            <p class="index" aria-hidden="true">
+              {n}
+            </p>
+            <h3>{title}</h3>
+            <p>{desc}</p>
+          </>
+        </li>
+      ))
+    }
+  </ol>
+  <p class="note">{t.subscriptionsDemo.demoNote}</p>
+  <a class="text-link" href={links.demo}>{t.hero.ctaDemo} →</a>
+</section>

@@ -1,0 +1,93 @@
+---
+import { Picture } from 'astro:assets';
+import products from '../assets/products-dark.png';
+import SectionHeading from './SectionHeading.astro';
+import { links } from '../content';
+import type { Copy, Locale } from '../content';
+interface Props {
+  t: Copy;
+  locale: Locale;
+}
+const { t, locale } = Astro.props;
+const cases = ['courses', 'subscriptions', 'digital', 'leads'] as const;
+const features = Object.entries(t.features).filter(
+  (entry): entry is [string, { title: string; desc: string }] =>
+    typeof entry[1] === 'object',
+);
+---
+
+<section class="section container" id="use-cases" data-section="use-cases">
+  <SectionHeading
+    label={t.useCases.categoryLabel}
+    title={t.useCases.title}
+    subtitle={t.useCases.subtitle}
+  />
+  <div class="grid four">
+    {
+      cases.map((key, i) => (
+        <article class="card">
+          <>
+            <p class="index" aria-hidden="true">
+              0{i + 1}
+            </p>
+            <h3>{t.useCases[key].title}</h3>
+            <p>{t.useCases[key].desc}</p>
+            <ul>
+              {[1, 2, 3].map((n) => (
+                <li>
+                  {
+                    t.useCases[key][
+                      `feature${n}` as 'feature1' | 'feature2' | 'feature3'
+                    ]
+                  }
+                </li>
+              ))}
+            </ul>
+          </>
+        </article>
+      ))
+    }
+  </div>
+</section>
+<section class="section tinted" id="features" data-section="features">
+  <div class="container">
+    <SectionHeading
+      label={t.features.categoryLabel}
+      title={t.features.title}
+      subtitle={t.features.subtitle}
+    />
+    <figure class="product-window compact">
+      <div class="window-bar">
+        <span>Sellf / {locale === 'pl' ? 'Produkty' : 'Products'}</span><a
+          href={links.demo}>{t.hero.ctaDemo} ↗</a
+        >
+      </div>
+      <Picture
+        src={products}
+        formats={['avif', 'webp']}
+        fallbackFormat="png"
+        widths={[480, 800, 1200]}
+        sizes="(max-width: 700px) 94vw, 1120px"
+        alt={locale === 'pl'
+          ? 'Lista produktów w panelu Sellf z cenami i dostępnością'
+          : 'Sellf product list with prices and availability'}
+        loading="lazy"
+      />
+    </figure>
+    <div class="grid three feature-grid">
+      {
+        features.map(([key, item], i) => (
+          <article class="feature" id={`feature-${key}`}>
+            <>
+              <p class="index" aria-hidden="true">
+                {String(i + 1).padStart(2, '0')}
+              </p>
+              <h3>{item.title}</h3>
+              <p>{item.desc}</p>
+            </>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
