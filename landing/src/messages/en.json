@@ -32,6 +32,35 @@
       "title": "Take payments through Stripe",
       "desc": "Buyers pay on your page, including as guests. Available methods and currencies depend on your Stripe configuration."
     },
+    "orders": {
+      "title": "Orders and bank transfers",
+      "desc": "Buyers can pay by traditional bank transfer. Sellf reserves the seat or item for a set time, sends payment reminders and releases orders that stay unpaid. You can accept a late payment with an action in the panel. Invoices can optionally be issued through Fakturownia."
+    },
+    "events": {
+      "title": "Events with sessions and participants",
+      "desc": "Sell events with sessions and ticket tiers, reserve seats and handle sold-out events. After paying, buyers add their own participants: from a link in the email, with two reminder emails, by pasting a list or importing a CSV file."
+    },
+    "checkoutProfiles": {
+      "title": "Checkout for businesses and group orders",
+      "desc": "Add modules to the checkout: buyer, recipient, participants and quantity. Tax identifiers are handled per country: Polish NIP with checksum, EU VAT format, or other. Optional VIES verification and reverse charge. Set-price coupons are included."
+    },
+    "templates": {
+      "title": "Storefront templates",
+      "desc": "Three storefront templates (A, B, C) with a section editor, private previews and change history. Each product can have its own offer page."
+    },
+    "affiliate": {
+      "title": "Affiliate program",
+      "desc": "Accept partner applications, set rules per product and settle commissions through coupons. Partners get their own earnings portal, and you run payouts manually."
+    },
+    "licenses": {
+      "title": "Licenses for your own apps",
+      "desc": "On purchase Sellf issues a signed license key (ECDSA) that your app verifies offline with a public key. After a full refund, cancellation or lost dispute the license is revoked automatically, and the revocation list protects buyers' privacy.",
+      "linkLabel": "Guide: licenses in your app"
+    },
+    "tutorials": {
+      "title": "Tutorials in the panel",
+      "desc": "Interactive guides in the admin panel walk you through the features step by step."
+    },
     "subscriptions": {
       "title": "Charge customers on a schedule",
       "desc": "Sell memberships and recurring access alongside one-time products. Free trials, Stripe-native coupon duration (once, N cycles, forever), and webhooks on every lifecycle event."
@@ -310,6 +339,10 @@
       {
         "q": "Is Sellf free?",
         "a": "Free is a no-cost tier with source code under Elastic License 2.0. Registered adds features through free registration. Pro is a paid license. Hosting and provider services are separate."
+      },
+      {
+        "q": "Can buyers pay by traditional bank transfer?",
+        "a": "Yes. The order waits for payment for a set time while the seat or item is reserved. Sellf sends reminders and releases unpaid orders automatically. A transfer order can also be paid online from its pay link."
       },
       {
         "q": "Will I pay a commission on sales?",

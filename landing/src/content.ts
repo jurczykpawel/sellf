@@ -14,6 +14,9 @@ export const links = {
 export function deployUrl(locale: Locale): string {
   return `${links.docs}/${locale === 'pl' ? 'pl/' : ''}deployment/`;
 }
+export function licenseGuide(locale: Locale): string {
+  return `${links.docs}/${locale === 'pl' ? 'pl/' : ''}license-integration/`;
+}
 export function pageUrl(locale: Locale): string {
   return `https://sellf.app/${locale === 'en' ? 'en/' : ''}`;
 }

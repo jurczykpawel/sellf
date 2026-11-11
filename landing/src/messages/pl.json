@@ -32,6 +32,35 @@
       "title": "Przyjmuj płatności przez Stripe",
       "desc": "Klient płaci na Twojej stronie, także bez zakładania konta. Dostępne metody i waluty zależą od konfiguracji Stripe."
     },
+    "orders": {
+      "title": "Zamówienia i przelewy tradycyjne",
+      "desc": "Kupujący może zapłacić zwykłym przelewem. Sellf rezerwuje miejsce lub sztukę na ustalony czas, wysyła przypomnienia o płatności i zwalnia zamówienia, które nie zostały opłacone. Spóźnioną wpłatę przyjmiesz akcją w panelu. Opcjonalnie faktury wystawia Fakturownia."
+    },
+    "events": {
+      "title": "Wydarzenia z terminami i uczestnikami",
+      "desc": "Sprzedawaj wydarzenia z terminami i wariantami biletów, rezerwuj miejsca i pokazuj, że bilety się skończyły. Po zapłacie kupujący sam dodaje uczestników: z linku w wiadomości, z dwoma przypomnieniami e-mail, przez wklejenie listy lub plik CSV."
+    },
+    "checkoutProfiles": {
+      "title": "Kasa dla firm i zamówień grupowych",
+      "desc": "Do kasy dodajesz moduły: nabywca, odbiorca, uczestnicy i liczba sztuk. Numer podatkowy sprawdza się zależnie od kraju: polski NIP z sumą kontrolną, format VAT UE albo inny. Opcjonalnie weryfikacja w VIES i odwrotne obciążenie. Do tego kupony ustawiające stałą cenę."
+    },
+    "templates": {
+      "title": "Szablony sklepu",
+      "desc": "Trzy szablony witryny sklepu (A, B, C) z edytorem sekcji, prywatnym podglądem i historią zmian. Każdy produkt może mieć własną stronę oferty."
+    },
+    "affiliate": {
+      "title": "Program partnerski",
+      "desc": "Przyjmuj zgłoszenia partnerów, ustalaj zasady dla poszczególnych produktów i rozliczaj prowizje przez kupony. Partner ma własny portal z zarobkami, a wypłaty prowadzisz ręcznie."
+    },
+    "licenses": {
+      "title": "Licencje do własnych aplikacji",
+      "desc": "Przy zakupie Sellf wystawia podpisany klucz licencyjny (ECDSA), który Twoja aplikacja sprawdza offline kluczem publicznym. Po pełnym zwrocie, anulowaniu lub przegranym sporze licencja jest unieważniana automatycznie, a lista unieważnień chroni prywatność kupujących.",
+      "linkLabel": "Poradnik: licencje w Twojej aplikacji"
+    },
+    "tutorials": {
+      "title": "Samouczki w panelu",
+      "desc": "Interaktywne przewodniki w panelu administratora pokazują krok po kroku, jak korzystać z poszczególnych funkcji."
+    },
     "subscriptions": {
       "title": "Pobieraj opłaty cyklicznie",
       "desc": "Sprzedawaj członkostwa i dostęp cykliczny obok produktów jednorazowych. Okresy próbne, kupony Stripe (raz, N cykli, na zawsze) i webhooki na każde zdarzenie cyklu życia."
@@ -310,6 +339,10 @@
       {
         "q": "Czy Sellf jest darmowy?",
         "a": "Plan Free jest darmowy, z kodem na Elastic License 2.0. Registered to bezpłatna rejestracja z dodatkowymi funkcjami. Pro to płatna licencja. Hosting i usługi dostawców rozliczasz osobno."
+      },
+      {
+        "q": "Czy kupujący może zapłacić przelewem tradycyjnym?",
+        "a": "Tak. Zamówienie czeka na wpłatę przez ustalony czas, w którym rezerwujesz miejsce lub sztukę. Sellf wysyła przypomnienia, a nieopłacone zamówienia zwalnia automatycznie. Zamówienie z przelewem można też opłacić online z jego linku."
       },
       {
         "q": "Czy zapłacę prowizję od sprzedaży?",

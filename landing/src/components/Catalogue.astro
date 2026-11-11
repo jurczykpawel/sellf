@@ -2,7 +2,7 @@
 import { Picture } from 'astro:assets';
 import products from '../assets/products-dark.png';
 import SectionHeading from './SectionHeading.astro';
-import { links } from '../content';
+import { links, licenseGuide } from '../content';
 import type { Copy, Locale } from '../content';
 interface Props {
   t: Copy;
@@ -11,7 +11,9 @@ interface Props {
 const { t, locale } = Astro.props;
 const cases = ['courses', 'subscriptions', 'digital', 'leads'] as const;
 const features = Object.entries(t.features).filter(
-  (entry): entry is [string, { title: string; desc: string }] =>
+  (
+    entry,
+  ): entry is [string, { title: string; desc: string; linkLabel?: string }] =>
     typeof entry[1] === 'object',
 );
 ---
@@ -84,6 +86,11 @@ const features = Object.entries(t.features).filter(
               </p>
               <h3>{item.title}</h3>
               <p>{item.desc}</p>
+              {item.linkLabel && (
+                <p>
+                  <a href={licenseGuide(locale)}>{item.linkLabel} ↗</a>
+                </p>
+              )}
             </>
           </article>
         ))
