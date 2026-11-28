@@ -12,9 +12,9 @@ import { WizardFooter } from '@/components/ProductFormModal/wizard/WizardFooter'
 import { initialFormData } from '@/components/ProductFormModal/types';
 
 afterEach(cleanup);
-const footer = (isSubmitting: boolean) => createElement(WizardFooter, {
+const footer = (isSubmitting: boolean, shopConfigLoaded = true) => createElement(WizardFooter, {
   isFirstSection: true, isLastSection: false, isSubmitting, isEditMode: true, formData: initialFormData, priceDisplayValue: '',
-  shopConfigLoaded: true, saveBlocked: false, onBack: () => {}, onContinue: () => {}, onSubmit: () => {}, onCancel: () => {}, t: (key: string) => key,
+  shopConfigLoaded, saveBlocked: false, onBack: () => {}, onContinue: () => {}, onSubmit: () => {}, onCancel: () => {}, t: (key: string) => key,
 });
 
 it('returns focus to the save button after a refused save', () => {
@@ -41,4 +41,15 @@ it('does not take focus on first render or when focus is already elsewhere', () 
   view.rerender(footer(false));
   expect(document.activeElement).toBe(outside);
   outside.remove();
+});
+
+it('marks the save button busy while the editor is still loading or saving, and not once it is ready', () => {
+  const view = render(footer(false, false));
+  const save = () => view.getByRole('button', { name: 'updateProduct' });
+  expect(save().getAttribute('aria-busy')).toBe('true');
+  view.rerender(footer(false));
+  expect(save().hasAttribute('aria-busy')).toBe(false);
+  expect(save().hasAttribute('disabled')).toBe(false);
+  view.rerender(footer(true));
+  expect(save().getAttribute('aria-busy')).toBe('true');
 });
