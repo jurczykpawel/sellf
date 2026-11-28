@@ -34,6 +34,16 @@ const focused = (page: Page) => page.evaluate(() => {
   return { body: element === document.body, id: element?.id ?? '', tag: element?.tagName ?? '', inDialog: !!element?.closest('[role="dialog"]') };
 });
 
+// The editor reads the stored record, then the shop settings and the product's relations; the save
+// button is busy until they arrive (a slow runner queues the settings read behind other server actions).
+const EDITOR_LOAD_MS = 30_000;
+async function readySave(page: Page, name: string) {
+  const save = page.getByRole('button', { name, exact: true });
+  await expect(save).toBeVisible({ timeout: EDITOR_LOAD_MS });
+  await expect(save).not.toHaveAttribute('aria-busy', 'true', { timeout: EDITOR_LOAD_MS });
+  return save;
+}
+
 test.afterAll(async () => {
   for (const id of webhookIds) await db.from('webhook_endpoints').delete().eq('id', id);
   await db.from('bundle_items').delete().in('bundle_product_id', productIds);
@@ -58,7 +68,7 @@ for (const locale of ['pl', 'en'] as const) {
     const id = await product({ is_active: true });
     await tutorialAdmin(page, 'editor-feedback', false);
     await page.goto(`/${locale}/dashboard/products?open=${id}`);
-    await expect(page.getByRole('button', { name: p.form.updateProduct, exact: true })).toBeEnabled();
+    await expect(await readySave(page, p.form.updateProduct)).toBeEnabled();
     const historyLength = await page.evaluate(() => history.length);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -94,7 +104,7 @@ for (const locale of ['pl', 'en'] as const) {
     expect((await db.from('products').update({ archived_at: new Date().toISOString() }).eq('id', id)).error).toBeNull();
     await tutorialAdmin(page, 'editor-feedback', false);
     await page.goto(`/${locale}/dashboard/products?open=${id}&section=sales`);
-    const save = page.getByRole('button', { name: p.form.updateProduct, exact: true });
+    const save = await readySave(page, p.form.updateProduct);
     await expect(save).toBeEnabled();
     await page.locator('#is_active').check();
     const refused = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes(`/api/v1/products/${id}`));

@@ -11649,7 +11649,8 @@ CREATE FUNCTION public.queue_auth_mail_retry(p_email text, p_redirect_to text, p
     AS $$
   WITH parked AS (
   INSERT INTO public.auth_mail_retries(email, redirect_to, data, kind, next_attempt_at, last_error)
-  VALUES (lower(btrim(p_email)), p_redirect_to, coalesce(p_data, '{}'::jsonb), p_kind, now() + interval '2 minutes', left(p_error, 40))
+  VALUES (lower(btrim(p_email)), p_redirect_to, coalesce(p_data, '{}'::jsonb), p_kind,
+    now() + CASE WHEN p_error = 'purchase_pending' THEN interval '20 seconds' ELSE interval '2 minutes' END, left(p_error, 40))
   -- A link scheduled by a paid order (W336) keeps its order key, so a redelivered payment does not schedule it again.
   ON CONFLICT (email, redirect_to) DO UPDATE SET data = CASE WHEN public.auth_mail_retries.kind='license' AND EXCLUDED.kind='post_checkout' THEN public.auth_mail_retries.data
       WHEN public.auth_mail_retries.kind='post_checkout' AND EXCLUDED.kind='post_checkout' AND public.auth_mail_retries.data ? 'order'
