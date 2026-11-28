@@ -1032,7 +1032,10 @@
     "none — accessibility and formatting of the daily address-limit notice on the login form (announced to screen readers, time without seconds); no documented step changes."
   ],
   "d0102e62acf6c4b1b1d6116c3a53372ad6ee3492": [
-    "api.md (EN/PL): the archived-bundle 409 now names error.details.code bundle_archived, and activating an archived product product_archived; panel wording, focus and ?open= handling need no documented step changes."
+    "api.md"
+  ],
+  "e4a68e2a4e6dace3417a0c01661d751b38c65c93": [
+    "none — internal retry-worker robustness: a failed product read keeps the parked first purchase link waiting for the next attempt instead of dropping it; buyer-emails.md already describes the wait and retry."
   ],
   "f1c5cea829666d0856a272906e2c0541fef43b0c": [
     "none — the admin panel now loads the late-transfer preview through the already documented GET /api/v1/payments/{id}/late-transfer-preview (api.md, bank-transfers.md unchanged); the rest are test fixes (auth mail interval helper, J184 wait)."
