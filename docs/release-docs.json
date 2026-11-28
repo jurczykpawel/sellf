@@ -1045,5 +1045,8 @@
   ],
   "6003bff5abe33b221027c521d70f85b7330e3721": [
     "none — admin dialogs now close on Escape pressed the moment they appear (e.g. right after Duplicate opens the editor); no documented step changes."
+  ],
+  "cbb494874eefc4f5b049104121b39702595af622": [
+    "none — the busy state of loading buttons is now announced to assistive technology (aria-busy); no documented step or screen changes."
   ]
 }
