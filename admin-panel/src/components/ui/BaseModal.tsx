@@ -49,8 +49,9 @@ const BaseModal: React.FC<BaseModalProps> = ({
     if (focusSession.isOpen) previousFocusRef.current = focusSession.opener;
   }, [focusSession]);
 
-  // Handle ESC key
-  useEffect(() => {
+  // Handle ESC key. A layout effect listens from the commit that shows the dialog: a dialog opened
+  // after an awaited load renders at normal priority, and its passive effects can run after a key press.
+  useLayoutEffect(() => {
     if (!isOpen || !closeOnEscape) return;
 
     const handleEscapeKey = (event: KeyboardEvent) => {

@@ -1039,5 +1039,8 @@
   ],
   "08110d71c37027dbe53c9e518e2b9b128b424b48": [
     "none — test-only: component tests stub the v1 API client (no real network calls)."
+  ],
+  "6003bff5abe33b221027c521d70f85b7330e3721": [
+    "none — admin dialogs now close on Escape pressed the moment they appear (e.g. right after Duplicate opens the editor); no documented step changes."
   ]
 }
