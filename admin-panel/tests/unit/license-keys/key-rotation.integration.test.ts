@@ -113,6 +113,16 @@ describe('planned signing-key change', () => {
     expect(JSON.stringify(keys)).not.toMatch(/PRIVATE KEY|encrypted/i);
   });
 
+  it('a PUBLIC key uploaded as the own key is refused and the current key keeps signing licenses (W363)', async () => {
+    const [current] = await activeKids();
+    expect(current).toBeTruthy();
+    const res = await uploadSellerLicenseKey(generateSellerKeypair().publicKeyPem);
+    expect(res).toMatchObject({ success: false, errorCode: 'INVALID_KEY' });
+    expect(await activeKids()).toEqual([current]);
+    const issued = await issueLicense(db, { productId: product, email: 'buyer@example.com', userId: null, orderId: `order_${randomUUID()}` });
+    expect(issued?.kid).toBe(current);
+  });
+
   it('a key change that fails to save keeps the current key signing licenses @J631', async () => {
     const [current] = await activeKids();
     expect(current).toBeTruthy();

@@ -1,5 +1,5 @@
 /** Seller changes the license signing key in the panel; a license signed before the change still verifies through the JWKS URL. */
-import { createPublicKey, randomUUID } from 'node:crypto';
+import { createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { test, expect, type Page } from '@playwright/test';
 import { createTestAdmin, setAuthSession, supabaseAdmin as db } from './helpers/admin-auth';
 import { issueLicense } from '@/lib/license-keys/issue';
@@ -65,6 +65,32 @@ test('seller changes the signing key; the old key stays published as retired and
   await expect(dialog.getByText(/keeps publishing it with status "retired"/)).toBeVisible();
   await expect(dialog.getByText(/license\.token|does not email/)).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('license-how-to-use-en.png') });
+});
+
+test('a public key pasted as the own key is refused at the field and the current key keeps signing (W363)', async ({ page, request }) => {
+  const admin = await createTestAdmin('license-public-key-admin');
+  try {
+    await setAuthSession(page, admin.email, admin.password);
+    await page.goto('/en/dashboard/settings?tab=license');
+    await page.getByRole('button', { name: 'Generate key' }).click();
+    const current = await shownKey(page);
+    kids.push(current.kid);
+
+    const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256', publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+    await page.getByRole('button', { name: 'Upload key' }).click();
+    await page.getByLabel('Paste a PEM-encoded EC P-256 private key').fill(publicKey);
+    await page.getByRole('button', { name: 'Save key' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: /Paste an EC P-256 private key in PEM format/ })).toBeVisible({ timeout: 30000 });
+    await expect(page.getByLabel('Paste a PEM-encoded EC P-256 private key')).toHaveAttribute('aria-invalid', 'true');
+
+    await page.reload();
+    expect((await shownKey(page)).kid).toBe(current.kid);
+    const seller = new URL(current.jwksUrl).searchParams.get('seller')!;
+    const { keys } = await (await request.get(`/api/licenses/jwks?seller=${seller}`)).json();
+    expect(keys.map((k: { kid: string; status: string }) => [k.kid, k.status])).toEqual([[current.kid, 'active']]);
+  } finally {
+    await admin.cleanup();
+  }
 });
 
 test('Polish panel explains the planned key change @J630', async ({ page }) => {
