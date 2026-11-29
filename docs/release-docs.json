@@ -1054,5 +1054,8 @@
   ],
   "0c0e05d7bcd2874ab84153c73b8ac57af3c0a3ca": [
     "docs-site/src/content/docs/custom-checkout.md (EN+PL): a paid payment of this installation whose product changed during payment (promotion ended or price changed, order bump deleted) or whose saved order differs is saved at the charged amount and listed in Payments with its reason and a link to the order; a lower charge with no earlier price explaining it, a charge below the new Pay What You Want minimum or in another currency grants nothing and is listed without an order (refund in Stripe or grant manually)."
+  ],
+  "e1a299ace02a031b061c400094a7fd39034df9f0": [
+    "docs-site/src/content/docs/license-integration.md (EN+PL): an uploaded signing key must be an EC P-256 private key; a public key, another curve or RSA, a passphrase-protected key or a damaged PEM is refused at the field, and the key is trial-signed before saving so a failed check leaves the existing signing key in use."
   ]
 }
