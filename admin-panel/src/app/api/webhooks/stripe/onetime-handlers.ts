@@ -11,7 +11,7 @@
 import { getStripeServer } from '@/lib/stripe/server';
 import { fulfillStripeOrder } from '@/lib/services/fulfill-paid-order';
 import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
-import { reconcilePaymentForMissingProduct } from '@/lib/stripe/payment-reconciliation';
+import { reconcilePaymentForMissingProduct, recordHeldPayment } from '@/lib/stripe/payment-reconciliation';
 import { isOwnStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { readCartVersion } from '@/lib/stripe/checkout-session-update';
 import type { createAdminClient } from '@/lib/supabase/admin';
@@ -157,10 +157,10 @@ export async function handleCheckoutSessionCompleted(
       sessionId, productId, redactEmail(customerEmail), couponId ?? 'none',
       session.amount_total, result?.error ?? 'unknown'
     );
-    const reconciled = result?.error === PRODUCT_UNAVAILABLE ? await reconcilePaymentForMissingProduct(supabase, {
-      productId, sessionId, paymentIntentId: stripePaymentIntentId ?? null, amount: session.amount_total || 0,
-      currency: session.currency || 'usd', customerEmail, eventType: 'checkout.session',
-    }) : null;
+    const payment = { productId, sessionId, paymentIntentId: stripePaymentIntentId ?? null, amount: session.amount_total || 0,
+      currency: session.currency || 'usd', customerEmail, eventType: 'checkout.session' };
+    const reconciled = result?.error === PRODUCT_UNAVAILABLE ? await reconcilePaymentForMissingProduct(supabase, payment) : null;
+    if (!reconciled) await recordHeldPayment(supabase, payment, result?.reconciliation_reason);
     return reconciled ?? { processed: false, message: (result?.error as string) || 'Payment processing failed' };
   }
 
@@ -288,10 +288,10 @@ export async function handlePaymentIntentSucceeded(
       paymentIntent.id, productId, redactEmail(customerEmail), couponId ?? 'none',
       paymentIntent.amount, result?.error ?? 'unknown'
     );
-    const reconciled = result?.error === PRODUCT_UNAVAILABLE ? await reconcilePaymentForMissingProduct(supabase, {
-      productId, sessionId: ownerSession?.id ?? null, paymentIntentId: paymentIntent.id, amount: paymentIntent.amount,
-      currency: paymentIntent.currency, customerEmail, eventType: 'payment_intent',
-    }) : null;
+    const payment = { productId, sessionId: ownerSession?.id ?? null, paymentIntentId: paymentIntent.id, amount: paymentIntent.amount,
+      currency: paymentIntent.currency, customerEmail, eventType: 'payment_intent' };
+    const reconciled = result?.error === PRODUCT_UNAVAILABLE ? await reconcilePaymentForMissingProduct(supabase, payment) : null;
+    if (!reconciled) await recordHeldPayment(supabase, payment, result?.reconciliation_reason);
     return reconciled ?? { processed: false, message: (result?.error as string) || 'Payment processing failed' };
   }
 

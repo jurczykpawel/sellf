@@ -1051,5 +1051,8 @@
   ],
   "0636890f035d83eae591efb4735d68d94ead799f": [
     "docs-site/src/content/docs/custom-checkout.md (EN+PL): an embedded payment whose coupon can only be checked after payment (e-mail collected in Stripe, e.g. per-person limit used) is saved as an order without counting the coupon and listed in Payments for a decision (Coupon not counted, link to the order for a refund); pass data-email to check the limit before payment."
+  ],
+  "0c0e05d7bcd2874ab84153c73b8ac57af3c0a3ca": [
+    "docs-site/src/content/docs/custom-checkout.md (EN+PL): a paid payment of this installation whose product changed during payment (promotion ended or price changed, order bump deleted) or whose saved order differs is saved at the charged amount and listed in Payments with its reason and a link to the order; a lower charge with no earlier price explaining it, a charge below the new Pay What You Want minimum or in another currency grants nothing and is listed without an order (refund in Stripe or grant manually)."
   ]
 }
