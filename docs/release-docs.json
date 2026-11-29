@@ -1057,5 +1057,8 @@
   ],
   "f099035eaaf6420f0e408ea81cabd4ca0214f8a7": [
     "docs-site/src/content/docs/custom-checkout.md (EN+PL): a held payment (below the price with no earlier price explaining it, below the new PWYW minimum, other currency) is acknowledged to Stripe, which does not resend it; the seller decides (full refund in Stripe removes it from the Payments list, a later completed order gets its link). AGENTS.md Stripe instance section updated."
+  ],
+  "eb5b74dcbacf5958646020b239746c3b74293e04": [
+    "none — reviewer fix inside the W362 change: a fully refunded held payment is never completed later; custom-checkout reconciliation docs already describe refunds of held payments."
   ]
 }
