@@ -82,6 +82,8 @@ Zastosowanie lub usunięcie kodu rabatowego również zachowuje tę samą sesję
 
 Automatycznie dobrane kupony zachowują zweryfikowany zakres produktów. Rabat OTO ograniczony do produktu głównego nie zmienia cen wybranych dodatków. Wolniejszy dobór po adresie e-mail nie zastępuje kuponu już wybranego przez kupującego lub zweryfikowanego dla oferty OTO. Potwierdzenie automatycznego doboru zawiera kod zastosowanego kuponu.
 
+Gdy embed zbiera adres e-mail kupującego dopiero w Stripe, limit kuponu na osobę (i jego pozostałe zasady) da się sprawdzić dopiero po płatności. Sellf nigdy nie porzuca takiego opłaconego zamówienia: zapisuje je w kwocie, którą zapłacił kupujący, nie nalicza kuponu, a **Płatności** pokazują je wśród opłaconych płatności czekających na Twoją decyzję (powód „Kod rabatowy nienaliczony”, z odnośnikiem do zamówienia, w którym możesz zrobić zwrot). Jeśli limit ma być sprawdzony przed płatnością, przekaż e-mail kupującego do embedu (`data-email`).
+
 Zmiany koszyka wykonane podczas ładowania pól karty czekają na gotowość formularza płatności. Płatność staje się dostępna po odświeżeniu kwoty, z zachowaniem wpisanych danych karty.
 
 Po potwierdzeniu zakupu przez serwer przekierowanie pod ustawiony adres działa także wtedy, gdy przeglądarka chwilowo nie może sprawdzić sesji.

@@ -3163,8 +3163,10 @@
       "unpaidTutorialEmpty": "There is no unpaid bank transfer order. Enable bank transfers in Payment settings and place a test order using bank transfer. Then start this tutorial again.",
       "reconciliation": {
         "title": "{count, plural, one {# paid payment needs your decision} other {# paid payments need your decision}}",
-        "help": "Stripe charged the buyer for a product that was deleted from this shop, so access could not be granted. Refund the payment in Stripe or recreate the product and grant access manually.",
-        "payment": "Stripe payment", "email": "Buyer", "amount": "Amount", "product": "Deleted product", "recorded": "Recorded"
+        "help": "Stripe charged these payments, but each needs your decision. Product deleted: access could not be granted, so refund the payment in Stripe or recreate the product and grant access manually. Coupon not counted: the order is saved at the price the buyer paid, but the code was no longer valid for them (for example, they had already used their limit per person), so keep the order or refund it from its details.",
+        "payment": "Stripe payment", "email": "Buyer", "amount": "Amount", "product": "Product", "reason": "Reason", "recorded": "Recorded",
+        "reasons": { "productDeleted": "Product deleted", "couponNotRedeemed": "Coupon not counted" },
+        "openOrder": "Open order #{number}"
       },
       "missingParticipants": {
         "title": "{count, plural, one {# order is missing participants} other {# orders are missing participants}}",

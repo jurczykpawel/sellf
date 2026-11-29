@@ -787,6 +787,7 @@ CREATE FUNCTION public._redeem_coupon_for_order(coupon_id_param uuid, current_us
 DECLARE
   tx public.payment_transactions%ROWTYPE;
   reservation jsonb;
+  coupon_error text;
 BEGIN
     IF coupon_id_param IS NOT NULL THEN
       SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id = transaction_id_var;
@@ -798,7 +799,19 @@ BEGIN
         reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency);
         IF NOT coalesce((reservation->>'valid')::boolean, false)
           OR (reservation->>'id')::uuid IS DISTINCT FROM coupon_id_param THEN
-          RAISE EXCEPTION 'Coupon is not available for this order';
+          coupon_error := left(coalesce(reservation->>'error', 'Coupon is not available for this order'), 200);
+          UPDATE public.payment_transactions
+            SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('coupon_not_redeemed', coupon_error)
+            WHERE id = tx.id;
+          INSERT INTO public.admin_actions (action, target_type, target_id, details)
+          VALUES ('stripe_payment_needs_reconciliation', 'stripe_payment', coalesce(tx.stripe_payment_intent_id, tx.session_id),
+            jsonb_build_object('reason', 'coupon_not_redeemed', 'coupon_error', coupon_error, 'coupon_id', coupon_id_param,
+              'transaction_id', tx.id, 'order_number', tx.order_number, 'product_id', tx.product_id, 'session_id', tx.session_id,
+              'payment_intent_id', tx.stripe_payment_intent_id, 'amount', tx.amount, 'currency', upper(tx.currency),
+              'customer_email', customer_email_param, 'event_type', 'completion', 'severity', 'WARNING',
+              'context', 'payment_reconciliation'))
+          ON CONFLICT (target_id) WHERE action = 'stripe_payment_needs_reconciliation' DO NOTHING;
+          RETURN;
         END IF;
       END IF;
 
@@ -831,7 +844,6 @@ BEGIN
         0
       );
     END IF;
-
 END;
 $$;
 

@@ -81,6 +81,8 @@ Applying or removing a discount code also keeps the same eligible session and th
 
 Automatically selected coupons retain their verified product scope. An OTO discount limited to the main product leaves selected order bumps at their own prices. A slower email-based lookup cannot replace a coupon already selected by the buyer or verified for an OTO offer. Automatic coupon confirmations include the applied code.
 
+When the embedded checkout collects the buyer's email only inside Stripe, a coupon's limit per person (and its other rules) can be checked only after the payment. Sellf never drops such a paid order: it is saved at the price the buyer paid, the coupon is not counted, and **Payments** lists it among paid payments waiting for your decision (reason "Coupon not counted", with a link to the order, where you can refund it). To have the limit checked before payment, pass the buyer's email to the embed (`data-email`).
+
 Cart changes made while the card fields are loading wait for the payment form to become ready. Payment becomes available after the updated total has synchronized, keeping the entered card details.
 
 A server-confirmed receipt follows the configured success URL even if the browser's session check is temporarily unavailable.

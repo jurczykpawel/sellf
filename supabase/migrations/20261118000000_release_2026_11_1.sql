@@ -4142,6 +4142,83 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.verify_coupon(text, uuid, text, text, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_coupon(text, uuid, text, text, boolean) TO service_role;
 
+-- ===== A paid Stripe order is never dropped over its coupon =====
+-- Completion runs after Stripe has taken the money. When the embedded checkout collects the e-mail only in Stripe,
+-- the coupon limit per person (or the total limit, product, e-mail or currency rule) can first fail here; raising
+-- dropped the whole order, so the payment stayed in Stripe with no order, access or refund in the panel (E1-B1).
+-- Now the order is completed at the charged price, the coupon is not counted (limits stay intact), the order
+-- carries metadata.coupon_not_redeemed, and the payment is listed for the administrator (reconciliation record,
+-- one per payment, with the order to refund). Bank transfer placement keeps rejecting before any payment.
+-- @see admin-panel/src/lib/stripe/payment-reconciliation.ts
+CREATE OR REPLACE FUNCTION public._redeem_coupon_for_order(
+  coupon_id_param uuid, current_user_id uuid, existing_user_id uuid,
+  customer_email_param text, transaction_id_var uuid
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  reservation jsonb;
+  coupon_error text;
+BEGIN
+    IF coupon_id_param IS NOT NULL THEN
+      SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id = transaction_id_var;
+      PERFORM 1 FROM public.coupons WHERE id = coupon_id_param FOR UPDATE;
+      IF tx.payment_provider = 'stripe' AND NOT EXISTS (
+        SELECT 1 FROM public.coupon_reservations
+        WHERE coupon_id = coupon_id_param AND customer_email = customer_email_param AND expires_at > now()
+      ) THEN
+        reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency);
+        IF NOT coalesce((reservation->>'valid')::boolean, false)
+          OR (reservation->>'id')::uuid IS DISTINCT FROM coupon_id_param THEN
+          coupon_error := left(coalesce(reservation->>'error', 'Coupon is not available for this order'), 200);
+          UPDATE public.payment_transactions
+            SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('coupon_not_redeemed', coupon_error)
+            WHERE id = tx.id;
+          INSERT INTO public.admin_actions (action, target_type, target_id, details)
+          VALUES ('stripe_payment_needs_reconciliation', 'stripe_payment', coalesce(tx.stripe_payment_intent_id, tx.session_id),
+            jsonb_build_object('reason', 'coupon_not_redeemed', 'coupon_error', coupon_error, 'coupon_id', coupon_id_param,
+              'transaction_id', tx.id, 'order_number', tx.order_number, 'product_id', tx.product_id, 'session_id', tx.session_id,
+              'payment_intent_id', tx.stripe_payment_intent_id, 'amount', tx.amount, 'currency', upper(tx.currency),
+              'customer_email', customer_email_param, 'event_type', 'completion', 'severity', 'WARNING',
+              'context', 'payment_reconciliation'))
+          ON CONFLICT (target_id) WHERE action = 'stripe_payment_needs_reconciliation' DO NOTHING;
+          RETURN;
+        END IF;
+      END IF;
+
+      DELETE FROM public.coupon_reservations
+      WHERE coupon_id = coupon_id_param
+        AND customer_email = customer_email_param
+        AND expires_at > NOW();
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'No valid coupon reservation found. Coupon may have expired or reached limit.';
+      END IF;
+
+      UPDATE public.coupons
+      SET current_usage_count = COALESCE(current_usage_count, 0) + 1
+      WHERE id = coupon_id_param
+        AND (tx.payment_provider = 'stripe' OR is_active = true)
+        AND (usage_limit_global IS NULL OR COALESCE(current_usage_count, 0) < usage_limit_global);
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Coupon limit reached despite reservation (system error)';
+      END IF;
+
+      INSERT INTO public.coupon_redemptions (
+        coupon_id, user_id, customer_email, transaction_id, discount_amount
+      ) VALUES (
+        coupon_id_param,
+        COALESCE(current_user_id, existing_user_id),
+        customer_email_param,
+        transaction_id_var,
+        0
+      );
+    END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._redeem_coupon_for_order(uuid,uuid,uuid,text,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._redeem_coupon_for_order(uuid,uuid,uuid,text,uuid) TO service_role;
+
 -- ===== Mail retry queue: license mails first, a re-sent link keeps its attempts =====
 -- Refused license mails are claimed ahead of post-payment links. Re-sending a post-payment link
 -- whose retries ran out puts it back with its attempt count and a fresh wait, so it is not due at

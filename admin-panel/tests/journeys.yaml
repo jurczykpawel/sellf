@@ -5158,6 +5158,30 @@
       ]
     },
     {
+      "id": "J612",
+      "title": "Seller sees a second paid embed purchase whose coupon the buyer had already used saved as an order waiting for a decision",
+      "values": {
+        "persona": "admin",
+        "entry": "embed",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Both payments are saved as completed orders at the charged price; the redelivered webhook keeps one order.",
+        "seller": "Payments lists the second payment once with the reason Coupon not counted and a link that opens the order (refund there); the coupon is counted once.",
+        "integrator": "Not asserted here; the usual purchase.completed path runs."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
       "id": "J620",
       "title": "Standard checkout invoice section: person, Polish company (GUS), EU company, company outside the EU and organization without a NIP",
       "values": {

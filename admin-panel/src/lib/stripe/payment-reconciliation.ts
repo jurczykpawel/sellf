@@ -1,7 +1,11 @@
 /**
- * Our paid Stripe payment for a product that no longer exists in this database: nothing can be granted
- * and redeliveries would never succeed, so the payment is stored in the admin-readable audit log
- * (admin_actions) for the administrator to reconcile (refund or manual access) and the webhook is acknowledged.
+ * Paid Stripe payments waiting for the administrator, stored in the admin-readable audit log (admin_actions):
+ * - `product_deleted`: our paid payment for a product that no longer exists in this database. Nothing can be
+ *   granted and redeliveries would never succeed, so it is recorded here (refund or manual access) and the
+ *   webhook is acknowledged.
+ * - `coupon_not_redeemed`: the order was completed at the charged price, but its coupon could no longer be counted
+ *   (e.g. the per-person limit, known only once Stripe collected the e-mail). Written by the completion RPC
+ *   (`_redeem_coupon_for_order`); the administrator keeps or refunds the order (`orderNumber` opens it).
  * One record per payment, enforced by the database (unique index on the payment id, shared by Checkout Session
  * and PaymentIntent deliveries); log retention keeps these records (migration 20261118000000_release_2026_11_1.sql).
  * @see src/app/api/webhooks/stripe/onetime-handlers.ts
@@ -26,6 +30,8 @@ export interface MissingProductPayment {
   eventType: string;
 }
 
+export type PaymentReconciliationReason = 'product_deleted' | 'coupon_not_redeemed';
+
 export interface PaymentToReconcile {
   id: string;
   paymentId: string;
@@ -34,12 +40,15 @@ export interface PaymentToReconcile {
   amount: number;
   currency: string;
   customerEmail: string;
-  reason: 'product_deleted';
+  reason: PaymentReconciliationReason;
+  /** Completed order of a `coupon_not_redeemed` payment (deep link `?order=`). */
+  orderNumber: number | null;
   recordedAt: string;
 }
 
 interface ReconciliationDetails {
-  reason: 'product_deleted';
+  reason: PaymentReconciliationReason;
+  order_number?: number | null;
   product_id: string;
   session_id: string | null;
   payment_intent_id: string | null;
@@ -89,7 +98,7 @@ export async function listPaymentsNeedingReconciliation(db: Db, limit = 100): Pr
     return {
       id: row.id, paymentId: row.target_id, sessionId: details.session_id, productId: details.product_id,
       amount: details.amount, currency: details.currency, customerEmail: details.customer_email,
-      reason: details.reason, recordedAt: row.created_at,
+      reason: details.reason, orderNumber: details.order_number ?? null, recordedAt: row.created_at,
     };
   });
 }
