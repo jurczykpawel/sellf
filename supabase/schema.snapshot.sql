@@ -415,6 +415,16 @@ DECLARE
   saved_tx public.payment_transactions%ROWTYPE;
   saved_main public.payment_line_items%ROWTYPE;
   saved_total numeric;
+  -- A paid payment of this installation (its Stripe marker) that no longer matches the product or its saved order
+  -- is completed at the charged amount and recorded for the administrator (mismatch = the reason); any other
+  -- payment is rejected as before. A charge below what the product or saved order requires that no earlier price
+  -- explains (underpaid) is never granted automatically: it is returned with its reason, the webhook records it
+  -- for the administrator and Stripe keeps retrying.
+  own_payment boolean := coalesce(allow_inactive_product_param, false);
+  mismatch text;
+  underpaid boolean := false;
+  missing_bumps uuid[] := '{}';
+  free_bumps boolean := false;  -- bump lines at 0 when the charge cannot be split across them
 
 BEGIN
   IF NOT public.check_rate_limit('process_stripe_payment_completion', 100, 3600) THEN
@@ -468,20 +478,34 @@ BEGIN
     IF saved_tx.payment_provider <> 'stripe' OR saved_tx.product_id IS DISTINCT FROM product_id_param
       OR saved_main.product_id IS DISTINCT FROM product_id_param
       OR (SELECT count(*) FROM public.payment_line_items WHERE transaction_id = saved_tx.id AND item_type = 'main_product') <> 1
-      OR saved_tx.coupon_id IS DISTINCT FROM coupon_id_param
       OR upper(saved_tx.currency) IS DISTINCT FROM upper(currency_param)
-      OR EXISTS (SELECT 1 FROM unnest(bump_product_ids_param) bid WHERE NOT EXISTS (
-        SELECT 1 FROM public.payment_line_items li WHERE li.transaction_id = saved_tx.id
-          AND li.item_type = 'order_bump' AND li.product_id = bid))
       OR EXISTS (SELECT 1 FROM public.payment_line_items WHERE transaction_id = saved_tx.id
         AND (discounted_total IS NULL OR upper(currency) IS DISTINCT FROM upper(currency_param))) THEN
       RETURN jsonb_build_object('success', false, 'error', 'Saved order details do not match', 'error_kind', 'data');
+    END IF;
+    -- A different coupon, order bump or amount than the saved order: the saved order (priced by the server) is
+    -- what gets completed and granted.
+    IF saved_tx.coupon_id IS DISTINCT FROM coupon_id_param
+      OR EXISTS (SELECT 1 FROM unnest(bump_product_ids_param) bid WHERE NOT EXISTS (
+        SELECT 1 FROM public.payment_line_items li WHERE li.transaction_id = saved_tx.id
+          AND li.item_type = 'order_bump' AND li.product_id = bid)) THEN
+      IF NOT own_payment THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Saved order details do not match', 'error_kind', 'data');
+      END IF;
+      mismatch := 'order_mismatch';
     END IF;
     SELECT round(sum(discounted_total) * minor_factor) INTO saved_total
       FROM public.payment_line_items WHERE transaction_id = saved_tx.id;
     charge_basis := CASE WHEN saved_main.tax_behavior = 'exclusive' THEN coalesce(amount_subtotal_param, amount_total) ELSE amount_total END;
     IF charge_basis IS DISTINCT FROM saved_total THEN
-      RETURN jsonb_build_object('success', false, 'error', 'Saved order amount does not match', 'error_kind', 'data');
+      IF NOT own_payment THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Saved order amount does not match', 'error_kind', 'data');
+      END IF;
+      mismatch := 'order_mismatch';
+      IF charge_basis < saved_total THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Paid amount needs review', 'error_kind', 'data',
+          'reconciliation_reason', mismatch);
+      END IF;
     END IF;
     IF saved_tx.status = 'pending' THEN
       SELECT id INTO existing_user_id FROM auth.users
@@ -490,8 +514,13 @@ BEGIN
       UPDATE public.payment_transactions SET status = 'completed', fulfillment_pending = true,
         user_id = current_user_id, customer_email = customer_email_param, updated_at = now()
         WHERE id = saved_tx.id;
+      IF mismatch IS NOT NULL THEN
+        PERFORM public._record_payment_reconciliation(saved_tx.id, mismatch, jsonb_build_object(
+          'paid_coupon_id', coupon_id_param, 'paid_bump_product_ids', coalesce(bump_product_ids_param, '{}'::uuid[]),
+          'saved_amount', saved_total));
+      END IF;
       RETURN public._order_grant_and_record(saved_tx.id, current_user_id, existing_user_id,
-        user_id_param, coupon_id_param, 'consume_reservation') || jsonb_build_object('pricing_source', 'snapshot');
+        user_id_param, saved_tx.coupon_id, 'consume_reservation') || jsonb_build_object('pricing_source', 'snapshot');
     END IF;
   END IF;
 
@@ -579,11 +608,13 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'Product not found or inactive');
   END IF;
 
-  IF product_record.currency IS NOT NULL THEN
-    IF upper(currency_param) != upper(product_record.currency) THEN
+  IF product_record.currency IS NOT NULL AND upper(currency_param) != upper(product_record.currency) THEN
+    IF NOT own_payment THEN
       RAISE EXCEPTION 'Currency mismatch: expected %, got %',
         product_record.currency, currency_param;
     END IF;
+    mismatch := 'currency_changed';
+    underpaid := true;  -- not comparable with the product price
   END IF;
 
   effective_unit_price := CASE
@@ -618,6 +649,12 @@ BEGIN
       bump_count := bump_count + 1;
       bump_ids_found := array_append(bump_ids_found, bump_rec.id);
     END LOOP;
+    -- An inactive bump stays payable for this installation; a deleted one cannot be granted.
+    SELECT coalesce(array_agg(DISTINCT bid), '{}') INTO missing_bumps
+      FROM unnest(bump_product_ids_param) bid WHERE bid <> ALL (bump_ids_found);
+    IF own_payment AND cardinality(missing_bumps) > 0 THEN
+      mismatch := coalesce(mismatch, 'bump_unavailable');
+    END IF;
   END IF;
 
   charge_basis := CASE
@@ -627,7 +664,7 @@ BEGIN
     ELSE amount_total
   END;
 
-  IF product_record.price IS NOT NULL THEN
+  IF product_record.price IS NOT NULL AND mismatch IS DISTINCT FROM 'currency_changed' THEN
     DECLARE
       expected_total NUMERIC;   -- full price + bumps (upper bound)
       effective_total NUMERIC;  -- effective (sale-aware) price + bumps (lower bound)
@@ -637,17 +674,27 @@ BEGIN
 
       IF product_record.allow_custom_price = true THEN
         IF charge_basis < ((COALESCE(product_record.custom_price_min, 0) + total_bump_price) * minor_factor) THEN
-          RAISE EXCEPTION 'Amount below minimum: got % (minor units), minimum is % (minor units)',
-            charge_basis, ((COALESCE(product_record.custom_price_min, 0) + total_bump_price) * minor_factor);
+          IF NOT own_payment THEN
+            RAISE EXCEPTION 'Amount below minimum: got % (minor units), minimum is % (minor units)',
+              charge_basis, ((COALESCE(product_record.custom_price_min, 0) + total_bump_price) * minor_factor);
+          END IF;
+          mismatch := coalesce(mismatch, 'below_minimum');
+          underpaid := true;
         END IF;
       ELSIF coupon_id_param IS NULL THEN
         IF charge_basis < (effective_total * minor_factor) OR charge_basis > (expected_total * minor_factor) THEN
-          RAISE EXCEPTION 'Amount mismatch: expected between % and % (minor units) (effective % + bumps %), got % (minor units)',
-            (effective_total * minor_factor),
-            (expected_total * minor_factor),
-            (effective_unit_price * minor_factor),
-            (total_bump_price * minor_factor),
-            charge_basis;
+          IF NOT own_payment THEN
+            RAISE EXCEPTION 'Amount mismatch: expected between % and % (minor units) (effective % + bumps %), got % (minor units)',
+              (effective_total * minor_factor),
+              (expected_total * minor_factor),
+              (effective_unit_price * minor_factor),
+              (total_bump_price * minor_factor),
+              charge_basis;
+          END IF;
+          mismatch := coalesce(mismatch, 'price_changed');
+          -- Below the price only when it is exactly the promotional price of a promotion that has ended since.
+          underpaid := charge_basis < (effective_total * minor_factor) AND (product_record.sale_price IS NULL
+            OR charge_basis IS DISTINCT FROM ((product_record.sale_price + total_bump_price) * minor_factor));
         END IF;
       ELSE
         IF charge_basis <= 0 THEN
@@ -655,14 +702,26 @@ BEGIN
         END IF;
 
         IF charge_basis > (expected_total * minor_factor) THEN
-          RAISE EXCEPTION 'Amount too high with coupon: got % (minor units) but max possible is % (minor units)',
-            charge_basis, (expected_total * minor_factor);
+          IF NOT own_payment THEN
+            RAISE EXCEPTION 'Amount too high with coupon: got % (minor units) but max possible is % (minor units)',
+              charge_basis, (expected_total * minor_factor);
+          END IF;
+          mismatch := coalesce(mismatch, 'price_changed');
         END IF;
       END IF;
     END;
   END IF;
 
-  IF product_record.allow_custom_price = true THEN
+  IF underpaid THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Paid amount needs review', 'error_kind', 'data',
+      'reconciliation_reason', mismatch);
+  END IF;
+
+  IF mismatch IS NOT NULL THEN
+    -- The order keeps the charged amount: the main line takes what the granted bumps do not.
+    free_bumps := mismatch = 'currency_changed' OR charge_basis < total_bump_price * minor_factor;
+    main_line_item_price := (charge_basis / minor_factor) - CASE WHEN free_bumps THEN 0 ELSE total_bump_price END;
+  ELSIF product_record.allow_custom_price = true THEN
     main_line_item_price := (charge_basis / minor_factor) - total_bump_price;
     IF main_line_item_price < 0 THEN
       RAISE EXCEPTION 'Invalid PWYW line item amount: amount % (minor units) is lower than bump total %',
@@ -752,13 +811,18 @@ BEGIN
           currency, product_name, order_bump_id, access_duration_override
         ) VALUES (
           transaction_id_var, bump_rec.id, 'order_bump', 1,
-          bump_rec.price, bump_rec.price,
-          upper(COALESCE(bump_rec.currency, currency_param)), bump_rec.name,
+          CASE WHEN free_bumps THEN 0 ELSE bump_rec.price END, CASE WHEN free_bumps THEN 0 ELSE bump_rec.price END,
+          upper(CASE WHEN mismatch IS NULL THEN COALESCE(bump_rec.currency, currency_param) ELSE currency_param END), bump_rec.name,
           bump_rec.order_bump_id, bump_rec.access_duration_override
         );
       END LOOP;
     END IF;
 
+    IF mismatch IS NOT NULL THEN
+      PERFORM public._record_payment_reconciliation(transaction_id_var, mismatch, jsonb_build_object(
+        'product_price', effective_unit_price, 'product_currency', upper(product_record.currency),
+        'missing_bump_product_ids', missing_bumps));
+    END IF;
     RETURN public._order_grant_and_record(transaction_id_var, current_user_id, existing_user_id,
       user_id_param, coupon_id_param, 'consume_reservation');
 
@@ -775,6 +839,34 @@ $_$;
 
 
 ALTER FUNCTION public._process_stripe_payment_completion_with_bump_impl(session_id_param text, product_id_param uuid, customer_email_param text, amount_total numeric, currency_param text, stripe_payment_intent_id text, user_id_param uuid, bump_product_ids_param uuid[], coupon_id_param uuid, amount_subtotal_param numeric, allow_inactive_product_param boolean) OWNER TO postgres;
+
+--
+-- Name: _record_payment_reconciliation(uuid, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._record_payment_reconciliation(p_transaction_id uuid, p_reason text, p_details jsonb DEFAULT '{}'::jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+BEGIN
+  UPDATE public.payment_transactions
+    SET metadata = jsonb_build_object('reconciliation_reason', p_reason) || coalesce(metadata, '{}'::jsonb)
+    WHERE id = p_transaction_id RETURNING * INTO STRICT tx;
+  INSERT INTO public.admin_actions (action, target_type, target_id, details)
+  VALUES ('stripe_payment_needs_reconciliation', 'stripe_payment', coalesce(tx.stripe_payment_intent_id, tx.session_id),
+    coalesce(p_details, '{}'::jsonb) || jsonb_build_object('reason', p_reason, 'transaction_id', tx.id,
+      'order_number', tx.order_number, 'product_id', tx.product_id, 'session_id', tx.session_id,
+      'payment_intent_id', tx.stripe_payment_intent_id, 'amount', tx.amount, 'currency', upper(tx.currency),
+      'customer_email', tx.customer_email, 'event_type', 'completion', 'severity', 'WARNING',
+      'context', 'payment_reconciliation'))
+  ON CONFLICT (target_id) WHERE action = 'stripe_payment_needs_reconciliation' DO NOTHING;
+END;
+$$;
+
+
+ALTER FUNCTION public._record_payment_reconciliation(p_transaction_id uuid, p_reason text, p_details jsonb) OWNER TO postgres;
 
 --
 -- Name: _redeem_coupon_for_order(uuid, uuid, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -803,14 +895,8 @@ BEGIN
           UPDATE public.payment_transactions
             SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('coupon_not_redeemed', coupon_error)
             WHERE id = tx.id;
-          INSERT INTO public.admin_actions (action, target_type, target_id, details)
-          VALUES ('stripe_payment_needs_reconciliation', 'stripe_payment', coalesce(tx.stripe_payment_intent_id, tx.session_id),
-            jsonb_build_object('reason', 'coupon_not_redeemed', 'coupon_error', coupon_error, 'coupon_id', coupon_id_param,
-              'transaction_id', tx.id, 'order_number', tx.order_number, 'product_id', tx.product_id, 'session_id', tx.session_id,
-              'payment_intent_id', tx.stripe_payment_intent_id, 'amount', tx.amount, 'currency', upper(tx.currency),
-              'customer_email', customer_email_param, 'event_type', 'completion', 'severity', 'WARNING',
-              'context', 'payment_reconciliation'))
-          ON CONFLICT (target_id) WHERE action = 'stripe_payment_needs_reconciliation' DO NOTHING;
+          PERFORM public._record_payment_reconciliation(tx.id, 'coupon_not_redeemed',
+            jsonb_build_object('coupon_error', coupon_error, 'coupon_id', coupon_id_param));
           RETURN;
         END IF;
       END IF;
@@ -23708,6 +23794,8 @@ function | public._place_order_without_event(p_order jsonb, p_lines jsonb) | pos
 function | public._price_order_lines(p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -
 function | public._process_stripe_payment_completion_with_bump_impl(session_id_param text, product_id_param uuid, customer_email_param text, amount_total numeric, currency_param text, stripe_payment_intent_id text, user_id_param uuid, bump_product_ids_param uuid[], coupon_id_param uuid, amount_subtotal_param numeric, allow_inactive_product_param boolean) | postgres | EXECUTE | postgres | -
 function | public._process_stripe_payment_completion_with_bump_impl(session_id_param text, product_id_param uuid, customer_email_param text, amount_total numeric, currency_param text, stripe_payment_intent_id text, user_id_param uuid, bump_product_ids_param uuid[], coupon_id_param uuid, amount_subtotal_param numeric, allow_inactive_product_param boolean) | service_role | EXECUTE | postgres | -
+function | public._record_payment_reconciliation(p_transaction_id uuid, p_reason text, p_details jsonb) | postgres | EXECUTE | postgres | -
+function | public._record_payment_reconciliation(p_transaction_id uuid, p_reason text, p_details jsonb) | service_role | EXECUTE | postgres | -
 function | public._redeem_coupon_for_order(coupon_id_param uuid, current_user_id uuid, existing_user_id uuid, customer_email_param text, transaction_id_var uuid) | postgres | EXECUTE | postgres | -
 function | public._redeem_coupon_for_order(coupon_id_param uuid, current_user_id uuid, existing_user_id uuid, customer_email_param text, transaction_id_var uuid) | service_role | EXECUTE | postgres | -
 function | public._reopen_cancelled_transfer(p_id uuid) | postgres | EXECUTE | postgres | -

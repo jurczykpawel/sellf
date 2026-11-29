@@ -1,7 +1,7 @@
 'use server';
 
 /**
- * Paid Stripe payments that could not be fulfilled because their product was deleted.
+ * Paid Stripe payments waiting for the administrator's decision (deleted product, or an order not saved as priced).
  * @see src/lib/stripe/payment-reconciliation.ts
  */
 import { withAdminClient } from '@/lib/actions/admin-auth';

@@ -1,11 +1,17 @@
 'use client';
 
-/** Paid Stripe payments waiting for the admin: deleted product (refund in Stripe or manual access) or an order whose coupon could not be counted (keep or refund the order). @see lib/stripe/payment-reconciliation.ts */
+/** Paid Stripe payments waiting for the admin: deleted product (refund in Stripe or manual access) or an order saved at the charged amount but not as priced (keep or refund the order). @see lib/stripe/payment-reconciliation.ts */
 import { useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { getPaymentsNeedingReconciliation } from '@/lib/actions/payments-reconciliation';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
-import type { PaymentToReconcile } from '@/lib/stripe/payment-reconciliation';
+import type { PaymentReconciliationReason, PaymentToReconcile } from '@/lib/stripe/payment-reconciliation';
+
+const REASON_LABELS = {
+  product_deleted: 'reasons.productDeleted', coupon_not_redeemed: 'reasons.couponNotRedeemed',
+  price_changed: 'reasons.priceChanged', bump_unavailable: 'reasons.bumpUnavailable',
+  currency_changed: 'reasons.currencyChanged', below_minimum: 'reasons.belowMinimum', order_mismatch: 'reasons.orderMismatch',
+} as const satisfies Record<PaymentReconciliationReason, string>;
 
 export default function PaymentsReconciliationPanel() {
   const t = useTranslations('admin.payments.reconciliation');
@@ -33,7 +39,7 @@ export default function PaymentsReconciliationPanel() {
             <th scope="row" className="text-left p-2 font-mono text-xs break-all">{p.paymentId}</th>
             <td className="p-2">{p.customerEmail}</td><td className="p-2 tabular-nums">{money(p)}</td>
             <td className="p-2 font-mono text-xs break-all">{p.productId}</td>
-            <td className="p-2">{t(p.reason === 'coupon_not_redeemed' ? 'reasons.couponNotRedeemed' : 'reasons.productDeleted')}{p.orderNumber !== null && <>
+            <td className="p-2">{t(REASON_LABELS[p.reason] ?? REASON_LABELS.product_deleted)}{p.orderNumber !== null && <>
               {' '}{/* Full load: the payments dashboard reads `?order=` when it mounts. */}<a className="underline" href={`?order=${p.orderNumber}`}>{t('openOrder', { number: p.orderNumber })}</a></>}</td>
             <td className="p-2">{date(p.recordedAt)}</td>
           </tr>)}</tbody>

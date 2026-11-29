@@ -5182,6 +5182,30 @@
       ]
     },
     {
+      "id": "J613",
+      "title": "Seller sees a paid purchase whose promotion ended while the buyer was paying saved as an order waiting for a decision",
+      "values": {
+        "persona": "admin",
+        "entry": "embed",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_edit",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "The payment is saved once as a completed order at the charged amount with access to the product and one access e-mail, however many times Stripe delivers it.",
+        "seller": "Payments lists the payment once with the reason Price changed during payment and a link that opens the order (refund there).",
+        "integrator": "Not asserted here; the usual purchase.completed path runs."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
       "id": "J620",
       "title": "Standard checkout invoice section: person, Polish company (GUS), EU company, company outside the EU and organization without a NIP",
       "values": {

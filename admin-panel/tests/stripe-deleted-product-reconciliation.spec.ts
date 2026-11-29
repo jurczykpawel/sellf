@@ -4,6 +4,8 @@
  * A product that still exists but was deactivated after checkout started is fulfilled instead.
  * A paid payment whose coupon can no longer be counted (E1-B1: the embed collects the e-mail only in Stripe, the
  * buyer already used the code) is saved as an order and listed for the seller with a link to it (refund there).
+ * A paid payment whose promotion ended while the buyer was paying is saved at the charged amount, granted once and
+ * listed for the seller with its reason, however many times Stripe delivers it.
  * Real sandbox events (`stripe trigger`) carrying this installation's marker.
  * @see src/lib/stripe/payment-reconciliation.ts
  */
@@ -23,8 +25,18 @@ let paymentIntentId = '';
 let inactiveSessionId = '';
 let inactiveProductId = '';
 const couponCleanup: { productId: string; couponId: string; sessions: string[]; payments: string[] } = { productId: '', couponId: '', sessions: [], payments: [] };
+const priceCleanup = { productId: '', sessionId: '', paymentId: '', email: '' };
 
 test.afterAll(async () => {
+  if (priceCleanup.paymentId) await db.from('admin_actions').delete().eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', priceCleanup.paymentId);
+  if (priceCleanup.email) await db.from('auth_mail_retries').delete().eq('email', priceCleanup.email);
+  if (priceCleanup.sessionId) await clearPaidCheckout(priceCleanup.sessionId);
+  if (priceCleanup.productId) {
+    await db.from('guest_purchases').delete().eq('product_id', priceCleanup.productId);
+    await db.from('payment_line_items').delete().eq('product_id', priceCleanup.productId);
+    await db.from('payment_transactions').delete().eq('product_id', priceCleanup.productId);
+    await db.from('products').delete().eq('id', priceCleanup.productId);
+  }
   if (couponCleanup.payments.length) await db.from('admin_actions').delete().eq('action', PAYMENT_RECONCILIATION_ACTION).in('target_id', couponCleanup.payments);
   for (const id of couponCleanup.sessions) await clearPaidCheckout(id);
   if (couponCleanup.couponId) {
@@ -146,6 +158,48 @@ test('a second paid purchase with a coupon already used by that e-mail is saved 
     await expect(row).toContainText('44,99');
     await row.getByRole('link', { name: `Otwórz zamówienie #${second.order_number}` }).click();
     await expect(page).toHaveURL(new RegExp(`[?&]order=${second.order_number}(?:&|$)`));
+    await expect(page.getByRole('dialog', { name: 'Szczegóły transakcji' })).toBeVisible({ timeout: 30000 });
+  } finally { await admin.cleanup(); }
+});
+
+test('a paid purchase at a promotion that ended during payment is saved once and shown with its reason @J613', async ({ request, page }) => {
+  test.setTimeout(240000);
+  const { data: product, error } = await db.from('products').insert({ name: 'Kurs w promocji', slug: `sale-ended-${randomUUID()}`,
+    price: 49.99, sale_price: 39.99, sale_price_until: new Date(Date.now() + 3600_000).toISOString(), currency: 'usd', is_active: true })
+    .select('id').single();
+  expect(error).toBeNull();
+  priceCleanup.productId = product!.id;
+  priceCleanup.email = `sale-ended-${Date.now()}@example.com`;
+  const event = await paidCheckoutEvent(product!.id, priceCleanup.email, 3999, { sellf_instance: await getStripeInstanceId() });
+  const session = event.data.object as Stripe.Checkout.Session;
+  priceCleanup.sessionId = session.id;
+  priceCleanup.paymentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent!.id;
+  // The promotion ends after the buyer was charged and before Sellf receives the payment.
+  expect((await db.from('products').update({ sale_price_until: new Date(Date.now() - 60_000).toISOString() }).eq('id', product!.id)).error).toBeNull();
+
+  for (let delivery = 0; delivery < 2; delivery++) {
+    const response = await sendStripeEvent(request, event);
+    expect(response.status()).toBe(200);
+    expect(await response.json()).not.toHaveProperty('skipped');
+  }
+  const { data: orders } = await db.from('payment_transactions').select('id, status, amount, order_number, metadata').eq('session_id', session.id);
+  expect(orders).toEqual([expect.objectContaining({ status: 'completed', amount: 3999, metadata: expect.objectContaining({ reconciliation_reason: 'price_changed' }) })]);
+  const { data: access } = await db.from('guest_purchases').select('product_id').eq('transaction_id', orders![0].id);
+  expect(access).toEqual([{ product_id: product!.id }]);
+  const { data: mails } = await db.from('auth_mail_retries').select('id').eq('email', priceCleanup.email);
+  expect(mails).toHaveLength(1);
+  const { data: records } = await db.from('admin_actions').select('details').eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', priceCleanup.paymentId);
+  expect(records).toEqual([expect.objectContaining({ details: expect.objectContaining({ reason: 'price_changed', order_number: orders![0].order_number, amount: 3999 }) })]);
+
+  const admin = await createTestAdmin('price-changed-panel');
+  try {
+    await loginAsAdmin(page, admin.email, admin.password);
+    await page.goto('/pl/dashboard/payments');
+    const row = page.getByTestId('payments-reconciliation').locator('tr', { hasText: priceCleanup.paymentId });
+    await expect(row).toContainText('Cena zmieniła się w trakcie płatności', { timeout: 30000 });
+    await expect(row).toContainText('39,99');
+    await row.getByRole('link', { name: `Otwórz zamówienie #${orders![0].order_number}` }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]order=${orders![0].order_number}(?:&|$)`));
     await expect(page.getByRole('dialog', { name: 'Szczegóły transakcji' })).toBeVisible({ timeout: 30000 });
   } finally { await admin.cleanup(); }
 });

@@ -464,6 +464,7 @@ describe.skipIf(!hasSupabase)('Stripe webhook — our paid session for an existi
   it('inactive product keeps the amount check: a paid amount below the price is not fulfilled', async () => {
     const productId = await createProduct(false);
     const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });
+    reconciliationTargets.push(event.data.object.payment_intent as string);
     Object.assign(event.data.object, { amount_total: 100, amount_subtotal: 100 });
     expect(await post(event)).toBe(500);
     expect(await txCount(event.data.object.id as string)).toBe(0);
@@ -473,10 +474,29 @@ describe.skipIf(!hasSupabase)('Stripe webhook — our paid session for an existi
   it('inactive product keeps the currency check', async () => {
     const productId = await createProduct(false);
     const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });
+    reconciliationTargets.push(event.data.object.payment_intent as string);
     Object.assign(event.data.object, { currency: 'eur' });
     expect(await post(event)).toBe(500);
     expect(await txCount(event.data.object.id as string)).toBe(0);
   });
+
+  it.each([['price_changed', { amount_total: 100, amount_subtotal: 100 }], ['currency_changed', { currency: 'eur' }]] as const)(
+    'a held payment (%s) grants nothing, keeps Stripe retrying and is recorded once for the admin', async (reason, charge) => {
+      const productId = await createProduct();
+      const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });
+      const paymentIntent = event.data.object.payment_intent as string;
+      reconciliationTargets.push(paymentIntent);
+      Object.assign(event.data.object, charge);
+      expect(await post(event)).toBe(500);
+      expect(await post(event)).toBe(500);
+      expect(await txCount(event.data.object.id as string)).toBe(0);
+      expect(await guestPurchases(event, productId)).toBe(0);
+      const { data: rows } = await db!.from('admin_actions').select('details').eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', paymentIntent);
+      expect(rows).toEqual([expect.objectContaining({ details: expect.objectContaining({ reason, product_id: productId,
+        session_id: event.data.object.id, payment_intent_id: paymentIntent }) })]);
+      const listed = await listPaymentsNeedingReconciliation(db as never);
+      expect(listed.find((item) => item.paymentId === paymentIntent)).toMatchObject({ reason, orderNumber: null });
+    });
 
   it('payment_intent.succeeded with our marker for an inactive product → fulfilled', async () => {
     const productId = await createProduct(false);
