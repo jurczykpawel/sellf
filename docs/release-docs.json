@@ -1050,16 +1050,16 @@
     "none — the busy state of loading buttons is now announced to assistive technology (aria-busy); no documented step or screen changes."
   ],
   "0636890f035d83eae591efb4735d68d94ead799f": [
-    "docs-site/src/content/docs/custom-checkout.md (EN+PL): an embedded payment whose coupon can only be checked after payment (e-mail collected in Stripe, e.g. per-person limit used) is saved as an order without counting the coupon and listed in Payments for a decision (Coupon not counted, link to the order for a refund); pass data-email to check the limit before payment."
+    "custom-checkout.md"
   ],
   "0c0e05d7bcd2874ab84153c73b8ac57af3c0a3ca": [
-    "docs-site/src/content/docs/custom-checkout.md (EN+PL): a paid payment of this installation whose product changed during payment (promotion ended or price changed, order bump deleted) or whose saved order differs is saved at the charged amount and listed in Payments with its reason and a link to the order; a lower charge with no earlier price explaining it, a charge below the new Pay What You Want minimum or in another currency grants nothing and is listed without an order (refund in Stripe or grant manually)."
+    "custom-checkout.md"
   ],
   "e1a299ace02a031b061c400094a7fd39034df9f0": [
-    "docs-site/src/content/docs/license-integration.md (EN+PL): an uploaded signing key must be an EC P-256 private key; a public key, another curve or RSA, a passphrase-protected key or a damaged PEM is refused at the field, and the key is trial-signed before saving so a failed check leaves the existing signing key in use."
+    "license-integration.md"
   ],
   "f099035eaaf6420f0e408ea81cabd4ca0214f8a7": [
-    "docs-site/src/content/docs/custom-checkout.md (EN+PL): a held payment (below the price with no earlier price explaining it, below the new PWYW minimum, other currency) is acknowledged to Stripe, which does not resend it; the seller decides (full refund in Stripe removes it from the Payments list, a later completed order gets its link). AGENTS.md Stripe instance section updated."
+    "custom-checkout.md"
   ],
   "eb5b74dcbacf5958646020b239746c3b74293e04": [
     "none — reviewer fix inside the W362 change: a fully refunded held payment is never completed later; custom-checkout reconciliation docs already describe refunds of held payments."
