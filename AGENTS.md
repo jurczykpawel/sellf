@@ -1673,8 +1673,12 @@ raised) or its saved order: when the charge is not below what is required (or eq
 promotion) it completes the order at Stripe's amount, grants as usual and calls `_record_payment_reconciliation`
 (reason on the order + the same reconciliation record with the order number; the coupon that can no longer be
 counted uses it too). An unexplained underpayment, a PWYW charge below the minimum or another currency is held:
-the RPC returns `reconciliation_reason`, the webhook records it without an order (`recordHeldPayment`), answers
-500 and grants nothing. Unmarked payments keep the old rejections. Any new Stripe create call for a payment object must spread the marker
+the RPC returns `reconciliation_reason`, the webhook records it without an order (`recordHeldPayment`), grants
+nothing and answers 200 (owner decision 29.11, W362: a data state, the seller decides; transient failures and a
+failed record write stay 500). A later completion of that payment adds its order to the record
+(`_attach_order_to_held_payment`, or `_record_payment_reconciliation` ON CONFLICT DO UPDATE); `charge.refunded` for a
+payment with a record and no order answers 200 and a full refund resolves the record (`resolution: 'refunded'`,
+hidden from the list) via `resolveRefundedPaymentWithoutOrder`. Unmarked payments keep the old rejections. Any new Stripe create call for a payment object must spread the marker
 (guard: `tests/unit/stripe/instance-marker.test.ts`).
 
 ### Maintenance mode ("Przerwa w działaniu")

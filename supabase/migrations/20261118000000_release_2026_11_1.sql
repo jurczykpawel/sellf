@@ -1376,7 +1376,10 @@ DROP FUNCTION public._process_stripe_payment_completion_with_bump_impl(text,uuid
 -- coupon could not be counted), the order is still completed at the charged amount and this records it for the
 -- administrator: the reason on the order (metadata.reconciliation_reason, the first reason stays) and one
 -- reconciliation record per payment (unique on the payment id, so a redelivery adds nothing) with the order to
--- keep or refund. Payments for a deleted product are recorded by the webhook (no order exists).
+-- keep or refund. Payments for a deleted product are recorded by the webhook (no order exists). A payment the
+-- webhook held earlier (record without an order) and completed later, e.g. on a manual redelivery after the price
+-- was restored, gets its order added to that record, so the record no longer says nothing was granted: by the
+-- conflict update below when completion records a reason, otherwise by _attach_order_to_held_payment.
 -- @see admin-panel/src/lib/stripe/payment-reconciliation.ts
 CREATE FUNCTION public._record_payment_reconciliation(p_transaction_id uuid, p_reason text, p_details jsonb DEFAULT '{}'::jsonb)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
@@ -1393,11 +1396,40 @@ BEGIN
       'payment_intent_id', tx.stripe_payment_intent_id, 'amount', tx.amount, 'currency', upper(tx.currency),
       'customer_email', tx.customer_email, 'event_type', 'completion', 'severity', 'WARNING',
       'context', 'payment_reconciliation'))
-  ON CONFLICT (target_id) WHERE action = 'stripe_payment_needs_reconciliation' DO NOTHING;
+  ON CONFLICT (target_id) WHERE action = 'stripe_payment_needs_reconciliation' DO UPDATE
+    SET details = public.admin_actions.details || jsonb_build_object('reason', p_reason, 'transaction_id', tx.id,
+      'order_number', tx.order_number)
+    WHERE public.admin_actions.details->>'order_number' IS NULL AND tx.order_number IS NOT NULL;
 END;
 $$;
 REVOKE ALL ON FUNCTION public._record_payment_reconciliation(uuid,text,jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._record_payment_reconciliation(uuid,text,jsonb) TO service_role;
+
+-- Completed order of a payment the webhook held earlier (p_payment_ids: its PaymentIntent and session ids): the
+-- order joins the held record and carries the held reason (metadata.reconciliation_reason, the first reason stays).
+CREATE FUNCTION public._attach_order_to_held_payment(p_transaction_id uuid, p_payment_ids text[])
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  held_reason text;
+BEGIN
+  SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id = p_transaction_id;
+  WITH attached AS (
+    UPDATE public.admin_actions
+      SET details = details || jsonb_build_object('transaction_id', tx.id, 'order_number', tx.order_number)
+      WHERE action = 'stripe_payment_needs_reconciliation' AND target_id = ANY(p_payment_ids)
+        AND details->>'order_number' IS NULL
+      RETURNING details->>'reason' AS reason)
+  SELECT reason INTO held_reason FROM attached LIMIT 1;
+  IF held_reason IS NOT NULL THEN
+    UPDATE public.payment_transactions
+      SET metadata = jsonb_build_object('reconciliation_reason', held_reason) || coalesce(metadata, '{}'::jsonb)
+      WHERE id = tx.id;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._attach_order_to_held_payment(uuid,text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._attach_order_to_held_payment(uuid,text[]) TO service_role;
 
 CREATE FUNCTION public._process_stripe_payment_completion_with_bump_impl(
   session_id_param TEXT,
@@ -1536,6 +1568,8 @@ BEGIN
         PERFORM public._record_payment_reconciliation(saved_tx.id, mismatch, jsonb_build_object(
           'paid_coupon_id', coupon_id_param, 'paid_bump_product_ids', coalesce(bump_product_ids_param, '{}'::uuid[]),
           'saved_amount', saved_total));
+      ELSE
+        PERFORM public._attach_order_to_held_payment(saved_tx.id, ARRAY[pi_param, session_id_param]);
       END IF;
       RETURN public._order_grant_and_record(saved_tx.id, current_user_id, existing_user_id,
         user_id_param, saved_tx.coupon_id, 'consume_reservation') || jsonb_build_object('pricing_source', 'snapshot');
@@ -1839,6 +1873,8 @@ BEGIN
       PERFORM public._record_payment_reconciliation(transaction_id_var, mismatch, jsonb_build_object(
         'product_price', effective_unit_price, 'product_currency', upper(product_record.currency),
         'missing_bump_product_ids', missing_bumps));
+    ELSE
+      PERFORM public._attach_order_to_held_payment(transaction_id_var, ARRAY[pi_param, session_id_param]);
     END IF;
     RETURN public._order_grant_and_record(transaction_id_var, current_user_id, existing_user_id,
       user_id_param, coupon_id_param, 'consume_reservation');
