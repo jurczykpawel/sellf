@@ -351,7 +351,8 @@ describe.skipIf(!hasSupabase)('Stripe webhook — POST routing & gates', () => {
   });
 
   // A deleted product is acknowledged and recorded for reconciliation; an inactive one is fulfilled.
-  it('non-terminal completion failure (our marker, amount below the price) → 500 so Stripe retries', async () => {
+  // Owner decision 29.11 (W362): a held payment is acknowledged and recorded; the seller decides, Stripe does not retry.
+  it('held completion (our marker, amount below the price) → 200 (acknowledged; the seller decides)', async () => {
     const email = uniq('buyer') + '@example.com';
     const product = await createProduct({ price: 49.99 });
     const { status } = await post(
@@ -366,7 +367,7 @@ describe.skipIf(!hasSupabase)('Stripe webhook — POST routing & gates', () => {
         currency: 'usd',
       }),
     );
-    expect(status).toBe(500);
+    expect(status).toBe(200);
   });
 });
 
@@ -638,7 +639,7 @@ describe.skipIf(!hasSupabase)('payment_intent.succeeded — handler behavior', (
     expect(calls).toHaveLength(0);
   });
 
-  it('RPC failure (our marker, amount below the price) → 500 so Stripe retries', async () => {
+  it('held completion (our marker, amount below the price) → 200 (W362: acknowledged, the seller decides)', async () => {
     const email = uniq('guest') + '@example.com';
     const product = await createProduct({ price: 49.99 });
     const { status } = await post(
@@ -650,7 +651,7 @@ describe.skipIf(!hasSupabase)('payment_intent.succeeded — handler behavior', (
         metadata: { product_id: product.id, sellf_instance: OURS },
       }),
     );
-    expect(status).toBe(500);
+    expect(status).toBe(200);
   });
 
   it('comma-separated bump_product_ids → all bumps granted (registered)', async () => {

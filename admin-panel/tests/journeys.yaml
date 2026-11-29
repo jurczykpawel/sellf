@@ -5158,6 +5158,78 @@
       ]
     },
     {
+      "id": "J612",
+      "title": "Seller sees a second paid embed purchase whose coupon the buyer had already used saved as an order waiting for a decision",
+      "values": {
+        "persona": "admin",
+        "entry": "embed",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Both payments are saved as completed orders at the charged price; the redelivered webhook keeps one order.",
+        "seller": "Payments lists the second payment once with the reason Coupon not counted and a link that opens the order (refund there); the coupon is counted once.",
+        "integrator": "Not asserted here; the usual purchase.completed path runs."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
+      "id": "J613",
+      "title": "Seller sees a paid purchase whose promotion ended while the buyer was paying saved as an order waiting for a decision",
+      "values": {
+        "persona": "admin",
+        "entry": "embed",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_edit",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "The payment is saved once as a completed order at the charged amount with access to the product and one access e-mail, however many times Stripe delivers it.",
+        "seller": "Payments lists the payment once with the reason Price changed during payment and a link that opens the order (refund there).",
+        "integrator": "Not asserted here; the usual purchase.completed path runs."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
+      "id": "J734",
+      "title": "Seller decides on a paid purchase held because the buyer paid less than the current price; Stripe is not asked to resend it and a full refund closes it",
+      "values": {
+        "persona": "admin",
+        "entry": "webhook",
+        "product": "paid",
+        "payment": "refund",
+        "moment": "after_hold",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Nothing is granted and no order is saved, however many times Stripe delivers the payment; a full refund in Stripe is acknowledged.",
+        "seller": "Payments lists the payment once without an order; after the full refund it leaves the list.",
+        "integrator": "Not asserted here; no purchase.completed is sent for a held payment."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
       "id": "J620",
       "title": "Standard checkout invoice section: person, Polish company (GUS), EU company, company outside the EU and organization without a NIP",
       "values": {

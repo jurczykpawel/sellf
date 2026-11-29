@@ -461,22 +461,43 @@ describe.skipIf(!hasSupabase)('Stripe webhook — our paid session for an existi
     expect(await guestPurchases(event, productId)).toBe(1);
   });
 
-  it('inactive product keeps the amount check: a paid amount below the price is not fulfilled', async () => {
+  // Owner decision 29.11 (W362): a held payment is acknowledged (200), the seller decides; Stripe no longer retries.
+  it('inactive product keeps the amount check: a paid amount below the price is not fulfilled (held, acknowledged)', async () => {
     const productId = await createProduct(false);
     const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });
+    reconciliationTargets.push(event.data.object.payment_intent as string);
     Object.assign(event.data.object, { amount_total: 100, amount_subtotal: 100 });
-    expect(await post(event)).toBe(500);
+    expect(await post(event)).toBe(200);
     expect(await txCount(event.data.object.id as string)).toBe(0);
     expect(await guestPurchases(event, productId)).toBe(0);
   });
 
-  it('inactive product keeps the currency check', async () => {
+  it('inactive product keeps the currency check (held, acknowledged)', async () => {
     const productId = await createProduct(false);
     const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });
+    reconciliationTargets.push(event.data.object.payment_intent as string);
     Object.assign(event.data.object, { currency: 'eur' });
-    expect(await post(event)).toBe(500);
+    expect(await post(event)).toBe(200);
     expect(await txCount(event.data.object.id as string)).toBe(0);
   });
+
+  it.each([['price_changed', { amount_total: 100, amount_subtotal: 100 }], ['currency_changed', { currency: 'eur' }]] as const)(
+    'a held payment (%s) grants nothing, is acknowledged (Stripe stops retrying) and is recorded once for the admin', async (reason, charge) => {
+      const productId = await createProduct();
+      const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });
+      const paymentIntent = event.data.object.payment_intent as string;
+      reconciliationTargets.push(paymentIntent);
+      Object.assign(event.data.object, charge);
+      expect(await post(event)).toBe(200);
+      expect(await post(event)).toBe(200);
+      expect(await txCount(event.data.object.id as string)).toBe(0);
+      expect(await guestPurchases(event, productId)).toBe(0);
+      const { data: rows } = await db!.from('admin_actions').select('details').eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', paymentIntent);
+      expect(rows).toEqual([expect.objectContaining({ details: expect.objectContaining({ reason, product_id: productId,
+        session_id: event.data.object.id, payment_intent_id: paymentIntent }) })]);
+      const listed = await listPaymentsNeedingReconciliation(db as never);
+      expect(listed.find((item) => item.paymentId === paymentIntent)).toMatchObject({ reason, orderNumber: null });
+    });
 
   it('payment_intent.succeeded with our marker for an inactive product → fulfilled', async () => {
     const productId = await createProduct(false);
@@ -495,5 +516,99 @@ describe.skipIf(!hasSupabase)('Stripe webhook — our paid session for an existi
     const event = sessionEvent({ product_id: productId });
     expect(await post(event)).toBe(500);
     expect(await txCount(event.data.object.id as string)).toBe(0);
+  });
+});
+
+// W362, owner decision 29.11: a held payment is a data state the seller decides on; the webhook acknowledges it.
+describe.skipIf(!hasSupabase)('Stripe webhook — a held payment (acknowledged, seller decides)', () => {
+  async function heldPayment() {
+    const productId = await createProduct();
+    const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });
+    const paymentIntent = event.data.object.payment_intent as string;
+    reconciliationTargets.push(paymentIntent);
+    Object.assign(event.data.object, { amount_total: 100, amount_subtotal: 100 });
+    return { productId, event, paymentIntent, sessionId: event.data.object.id as string,
+      email: (event.data.object.customer_details as { email: string }).email };
+  }
+  const records = async (paymentIntent: string) => (await db!.from('admin_actions').select('details')
+    .eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', paymentIntent)).data ?? [];
+  const access = async (email: string, productId: string) => (await db!.from('guest_purchases')
+    .select('id', { count: 'exact', head: true }).eq('customer_email', email).eq('product_id', productId)).count;
+  function refundEvent(paymentIntent: string, amountRefunded: number) {
+    const charge = { id: uniq('ch'), object: 'charge', payment_intent: paymentIntent, amount: 100, amount_refunded: amountRefunded, refunded: amountRefunded >= 100 };
+    Object.assign(h.stripe, { charges: { retrieve: vi.fn(async () => charge) } });
+    return { id: uniq('evt'), type: 'charge.refunded', created: Math.floor(Date.now() / 1000), data: { object: charge } };
+  }
+
+  it('held → 200, no order, no access, one record; a redelivery → still one record', async () => {
+    const { productId, event, paymentIntent, sessionId, email } = await heldPayment();
+    expect(await postFull(event)).toEqual({ status: 200, body: { received: true } });
+    expect(await post(event)).toBe(200);
+    expect(await txCount(sessionId)).toBe(0);
+    expect(await access(email, productId)).toBe(0);
+    expect(await records(paymentIntent)).toEqual([expect.objectContaining({ details: expect.objectContaining({ reason: 'price_changed' }) })]);
+  });
+
+  it('the held record cannot be written → 500 so Stripe retries, nothing recorded', async () => {
+    const { event, paymentIntent } = await heldPayment();
+    h.admin = (realFactory) => {
+      const real = realFactory();
+      return Object.assign(Object.create(real), { from: (table: string) => table === 'admin_actions'
+        ? { insert: async () => ({ error: { code: '08006', message: 'connection reset' } }) } : real.from(table) });
+    };
+    expect(await post(event)).toBe(500);
+    h.admin = null;
+    expect(await records(paymentIntent)).toEqual([]);
+  });
+
+  it('charge.refunded for a held payment → 200; a partial refund keeps it open, the full refund resolves it', async () => {
+    const { event, paymentIntent } = await heldPayment();
+    expect(await post(event)).toBe(200);
+    expect(await post(refundEvent(paymentIntent, 40))).toBe(200);
+    expect((await listPaymentsNeedingReconciliation(db as never)).some((item) => item.paymentId === paymentIntent)).toBe(true);
+    expect(await post(refundEvent(paymentIntent, 100))).toBe(200);
+    expect(await post(refundEvent(paymentIntent, 100))).toBe(200);
+    expect(await records(paymentIntent)).toEqual([expect.objectContaining({ details: expect.objectContaining({ resolution: 'refunded' }) })]);
+    expect((await listPaymentsNeedingReconciliation(db as never)).some((item) => item.paymentId === paymentIntent)).toBe(false);
+  });
+
+  it('price restored, then a manual redelivery completes the order → the held record gets the order (no second record)', async () => {
+    const { productId, event, paymentIntent, sessionId, email } = await heldPayment();
+    expect(await post(event)).toBe(200);
+    expect((await db!.from('products').update({ price: 1 }).eq('id', productId)).error).toBeNull();
+    expect(await post(event)).toBe(200);
+    const { data: tx } = await db!.from('payment_transactions').select('id, order_number, status, metadata').eq('session_id', sessionId).single();
+    expect(tx).toMatchObject({ status: 'completed', metadata: expect.objectContaining({ reconciliation_reason: 'price_changed' }) });
+    expect(await access(email, productId)).toBe(1);
+    expect(await records(paymentIntent)).toEqual([expect.objectContaining({ details: expect.objectContaining({
+      reason: 'price_changed', transaction_id: tx!.id, order_number: tx!.order_number }) })]);
+    expect((await listPaymentsNeedingReconciliation(db as never)).find((item) => item.paymentId === paymentIntent))
+      .toMatchObject({ orderNumber: tx!.order_number });
+  });
+
+  it('a held payment fully refunded is never fulfilled later (price restored + redelivery) → no order, no access', async () => {
+    const { productId, event, paymentIntent, sessionId, email } = await heldPayment();
+    expect(await post(event)).toBe(200);
+    expect(await post(refundEvent(paymentIntent, 100))).toBe(200);
+    expect((await db!.from('products').update({ price: 1 }).eq('id', productId)).error).toBeNull();
+    expect(await post(event)).toBe(200);
+    expect(await txCount(sessionId)).toBe(0);
+    expect(await access(email, productId)).toBe(0);
+    expect(await records(paymentIntent)).toEqual([expect.objectContaining({ details: expect.objectContaining({ resolution: 'refunded' }) })]);
+  });
+
+  it('completion records a reason for a payment already held without an order → the record gets the order (ON CONFLICT DO UPDATE)', async () => {
+    const productId = await createProduct();
+    const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });
+    const paymentIntent = event.data.object.payment_intent as string;
+    reconciliationTargets.push(paymentIntent);
+    expect(await post(event)).toBe(200);
+    const { data: tx } = await db!.from('payment_transactions').select('id, order_number').eq('session_id', event.data.object.id as string).single();
+    expect((await db!.from('admin_actions').insert({ action: PAYMENT_RECONCILIATION_ACTION, target_type: 'stripe_payment',
+      target_id: paymentIntent, details: { reason: 'below_minimum', order_number: null } })).error).toBeNull();
+    expect((await db!.rpc('_record_payment_reconciliation' as never, { p_transaction_id: tx!.id, p_reason: 'order_mismatch' } as never)).error).toBeNull();
+    expect(await records(paymentIntent)).toEqual([{ details: expect.objectContaining({ reason: 'order_mismatch', transaction_id: tx!.id, order_number: tx!.order_number }) }]);
+    expect((await db!.rpc('_record_payment_reconciliation' as never, { p_transaction_id: tx!.id, p_reason: 'price_changed' } as never)).error).toBeNull();
+    expect(await records(paymentIntent)).toEqual([{ details: expect.objectContaining({ reason: 'order_mismatch' }) }]);
   });
 });

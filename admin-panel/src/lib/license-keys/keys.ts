@@ -1,4 +1,4 @@
-import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, createSign, createVerify, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { decryptSecret, encryptSecret } from '@/lib/services/secret-encryption';
@@ -24,24 +24,52 @@ export function generateSellerKeypair(): SellerKeypair {
   return { publicKeyPem: publicKey, privateKeyPem: privateKey, kid: deriveKid(publicKey) };
 }
 
+/**
+ * Derives the SPKI public key from a seller-supplied signing key. Accepts only an unencrypted
+ * EC P-256 PRIVATE key: `createPublicKey` alone would also accept a public key, which used to
+ * let a public key be saved as the signing key and break every later license issuance (W363).
+ */
 export function publicFromPrivate(privateKeyPem: string): string {
-  const keyObject = createPublicKey(privateKeyPem);
-  if (keyObject.asymmetricKeyType !== 'ec' || keyObject.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
+  let privateKey: KeyObject;
+  try {
+    privateKey = createPrivateKey(privateKeyPem);
+  } catch {
+    throw new Error('license key must be an unencrypted PEM private key');
+  }
+  if (privateKey.type !== 'private') throw new Error('license key must be a private key');
+  if (privateKey.asymmetricKeyType !== 'ec' || privateKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
     throw new Error('license key must be an EC P-256 (prime256v1) key');
   }
-  return keyObject.export({ type: 'spki', format: 'pem' }).toString();
+  const publicKeyPem = createPublicKey(privateKey).export({ type: 'spki', format: 'pem' }).toString();
+  assertSigningPair(privateKeyPem, publicKeyPem);
+  return publicKeyPem;
+}
+
+/** Trial ES256 signature: throws unless the private key signs data the public key verifies. */
+function assertSigningPair(privateKeyPem: string, publicKeyPem: string): void {
+  const probe = 'sellf-license-key-check';
+  let ok = false;
+  try {
+    const sig = createSign('SHA256').update(probe).end().sign(privateKeyPem);
+    ok = createVerify('SHA256').update(probe).end().verify(publicKeyPem, sig);
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new Error('license private key does not sign for its public key');
 }
 
 /**
  * Makes the given key the seller's signing key. The private key is encrypted first; then one
  * server-only database call retires the current active key and saves this one in a single
- * transaction, so a failed save leaves the current key signing. Saving a key the seller
- * already has makes it active again.
+ * transaction, so a failed save leaves the current key signing. The pair is trial-signed
+ * before anything is saved. Saving a key the seller already has makes it active again.
  */
 export async function storeSellerKey(
   admin: SupabaseClient,
   input: { sellerId: string; publicKeyPem: string; privateKeyPem: string; custody: Custody },
 ): Promise<{ kid: string }> {
+  // A pair that cannot sign must never replace the working key.
+  assertSigningPair(input.privateKeyPem, input.publicKeyPem);
   const kid = deriveKid(input.publicKeyPem);
   const enc = await encryptSecret(input.privateKeyPem);
   const { error } = await admin.rpc('replace_seller_license_key', {

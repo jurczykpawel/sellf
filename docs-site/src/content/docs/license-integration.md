@@ -522,7 +522,7 @@ start. Then report what you changed and how to try it with a real key from Sellf
 
 The issued-license list and license lifecycle webhooks report the tier saved in the issued token. Editing the product tier or deleting the product does not change that license tier. Listing licenses does not return their tokens; revealing a token remains a separate admin action.
 
-An invalid imported signing key shows an English or Polish message beside the private-key field and returns focus there. Paste an EC P-256 private key in PKCS8 PEM format. Validation leaves the existing signing key unchanged.
+An invalid imported signing key shows an English or Polish message beside the private-key field and returns focus there. Paste an EC P-256 private key in PKCS8 PEM format. A public key, a key on another curve or RSA, a passphrase-protected key and a damaged PEM are refused. Before saving, Sellf signs a test value with the key and checks it against the derived public key; if that fails, nothing is saved and the existing signing key keeps signing licenses.
 
 The buyer product page and content API prefer a current license over newer revoked or expired keys, including when a refunded bundle previously issued another key for the same product. Account ownership is required; unassigned guest keys are matched only to the confirmed account email. When no valid key remains, Sellf shows the state of the latest key assigned to the account, falling back to the latest unassigned key for its confirmed email.
 
