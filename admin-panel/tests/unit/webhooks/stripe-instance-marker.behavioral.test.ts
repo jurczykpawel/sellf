@@ -586,6 +586,17 @@ describe.skipIf(!hasSupabase)('Stripe webhook — a held payment (acknowledged, 
       .toMatchObject({ orderNumber: tx!.order_number });
   });
 
+  it('a held payment fully refunded is never fulfilled later (price restored + redelivery) → no order, no access', async () => {
+    const { productId, event, paymentIntent, sessionId, email } = await heldPayment();
+    expect(await post(event)).toBe(200);
+    expect(await post(refundEvent(paymentIntent, 100))).toBe(200);
+    expect((await db!.from('products').update({ price: 1 }).eq('id', productId)).error).toBeNull();
+    expect(await post(event)).toBe(200);
+    expect(await txCount(sessionId)).toBe(0);
+    expect(await access(email, productId)).toBe(0);
+    expect(await records(paymentIntent)).toEqual([expect.objectContaining({ details: expect.objectContaining({ resolution: 'refunded' }) })]);
+  });
+
   it('completion records a reason for a payment already held without an order → the record gets the order (ON CONFLICT DO UPDATE)', async () => {
     const productId = await createProduct();
     const event = sessionEvent({ product_id: productId, [STRIPE_INSTANCE_METADATA_KEY]: ours });

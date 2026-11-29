@@ -456,6 +456,7 @@ DECLARE
   underpaid boolean := false;
   missing_bumps uuid[] := '{}';
   free_bumps boolean := false;  -- bump lines at 0 when the charge cannot be split across them
+  held_refunded_reason text;
 
 BEGIN
   IF NOT public.check_rate_limit('process_stripe_payment_completion', 100, 3600) THEN
@@ -498,6 +499,19 @@ BEGIN
     SELECT 1 FROM auth.users WHERE id = current_user_id AND email_confirmed_at IS NOT NULL
   ) THEN
     current_user_id := NULL;
+  END IF;
+
+  -- A held payment fully refunded in Stripe (record resolved as refunded, no order) is never completed later, e.g.
+  -- on a manual redelivery or buyer verification after the price was restored: the refund was acknowledged, so no
+  -- later refund event would revoke the access. The held reason is returned, so the webhook acknowledges it.
+  SELECT details->>'reason' INTO held_refunded_reason FROM public.admin_actions
+    WHERE action = 'stripe_payment_needs_reconciliation' AND target_id IN (session_id_param, pi_param)
+      AND details->>'resolution' = 'refunded' AND details->>'order_number' IS NULL
+      AND details->>'reason' <> 'product_deleted'
+    LIMIT 1;
+  IF held_refunded_reason IS NOT NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Payment refunded', 'error_kind', 'data',
+      'reconciliation_reason', held_refunded_reason);
   END IF;
 
   SELECT * INTO saved_tx FROM public.payment_transactions
