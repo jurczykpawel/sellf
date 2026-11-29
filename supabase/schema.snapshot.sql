@@ -104,6 +104,37 @@ $$;
 ALTER FUNCTION public._apply_cart_version(p_transaction_id uuid, p_version integer) OWNER TO postgres;
 
 --
+-- Name: _attach_order_to_held_payment(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._attach_order_to_held_payment(p_transaction_id uuid, p_payment_ids text[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  held_reason text;
+BEGIN
+  SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id = p_transaction_id;
+  WITH attached AS (
+    UPDATE public.admin_actions
+      SET details = details || jsonb_build_object('transaction_id', tx.id, 'order_number', tx.order_number)
+      WHERE action = 'stripe_payment_needs_reconciliation' AND target_id = ANY(p_payment_ids)
+        AND details->>'order_number' IS NULL
+      RETURNING details->>'reason' AS reason)
+  SELECT reason INTO held_reason FROM attached LIMIT 1;
+  IF held_reason IS NOT NULL THEN
+    UPDATE public.payment_transactions
+      SET metadata = jsonb_build_object('reconciliation_reason', held_reason) || coalesce(metadata, '{}'::jsonb)
+      WHERE id = tx.id;
+  END IF;
+END;
+$$;
+
+
+ALTER FUNCTION public._attach_order_to_held_payment(p_transaction_id uuid, p_payment_ids text[]) OWNER TO postgres;
+
+--
 -- Name: _claim_guest_purchases_before_disputes(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -425,6 +456,7 @@ DECLARE
   underpaid boolean := false;
   missing_bumps uuid[] := '{}';
   free_bumps boolean := false;  -- bump lines at 0 when the charge cannot be split across them
+  held_refunded_reason text;
 
 BEGIN
   IF NOT public.check_rate_limit('process_stripe_payment_completion', 100, 3600) THEN
@@ -467,6 +499,19 @@ BEGIN
     SELECT 1 FROM auth.users WHERE id = current_user_id AND email_confirmed_at IS NOT NULL
   ) THEN
     current_user_id := NULL;
+  END IF;
+
+  -- A held payment fully refunded in Stripe (record resolved as refunded, no order) is never completed later, e.g.
+  -- on a manual redelivery or buyer verification after the price was restored: the refund was acknowledged, so no
+  -- later refund event would revoke the access. The held reason is returned, so the webhook acknowledges it.
+  SELECT details->>'reason' INTO held_refunded_reason FROM public.admin_actions
+    WHERE action = 'stripe_payment_needs_reconciliation' AND target_id IN (session_id_param, pi_param)
+      AND details->>'resolution' = 'refunded' AND details->>'order_number' IS NULL
+      AND details->>'reason' <> 'product_deleted'
+    LIMIT 1;
+  IF held_refunded_reason IS NOT NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Payment refunded', 'error_kind', 'data',
+      'reconciliation_reason', held_refunded_reason);
   END IF;
 
   SELECT * INTO saved_tx FROM public.payment_transactions
@@ -518,6 +563,8 @@ BEGIN
         PERFORM public._record_payment_reconciliation(saved_tx.id, mismatch, jsonb_build_object(
           'paid_coupon_id', coupon_id_param, 'paid_bump_product_ids', coalesce(bump_product_ids_param, '{}'::uuid[]),
           'saved_amount', saved_total));
+      ELSE
+        PERFORM public._attach_order_to_held_payment(saved_tx.id, ARRAY[pi_param, session_id_param]);
       END IF;
       RETURN public._order_grant_and_record(saved_tx.id, current_user_id, existing_user_id,
         user_id_param, saved_tx.coupon_id, 'consume_reservation') || jsonb_build_object('pricing_source', 'snapshot');
@@ -822,6 +869,8 @@ BEGIN
       PERFORM public._record_payment_reconciliation(transaction_id_var, mismatch, jsonb_build_object(
         'product_price', effective_unit_price, 'product_currency', upper(product_record.currency),
         'missing_bump_product_ids', missing_bumps));
+    ELSE
+      PERFORM public._attach_order_to_held_payment(transaction_id_var, ARRAY[pi_param, session_id_param]);
     END IF;
     RETURN public._order_grant_and_record(transaction_id_var, current_user_id, existing_user_id,
       user_id_param, coupon_id_param, 'consume_reservation');
@@ -861,7 +910,10 @@ BEGIN
       'payment_intent_id', tx.stripe_payment_intent_id, 'amount', tx.amount, 'currency', upper(tx.currency),
       'customer_email', tx.customer_email, 'event_type', 'completion', 'severity', 'WARNING',
       'context', 'payment_reconciliation'))
-  ON CONFLICT (target_id) WHERE action = 'stripe_payment_needs_reconciliation' DO NOTHING;
+  ON CONFLICT (target_id) WHERE action = 'stripe_payment_needs_reconciliation' DO UPDATE
+    SET details = public.admin_actions.details || jsonb_build_object('reason', p_reason, 'transaction_id', tx.id,
+      'order_number', tx.order_number)
+    WHERE public.admin_actions.details->>'order_number' IS NULL AND tx.order_number IS NOT NULL;
 END;
 $$;
 
@@ -23784,6 +23836,8 @@ default privileges | for supabase_auth_admin in auth on tables | postgres | UPDA
 function | postgrest.pre_config() | authenticator | EXECUTE | postgres | -
 function | postgrest.pre_config() | postgres | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
+function | public._attach_order_to_held_payment(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -
+function | public._attach_order_to_held_payment(p_transaction_id uuid, p_payment_ids text[]) | service_role | EXECUTE | postgres | -
 function | public._claim_guest_purchases_before_disputes(p_user_id uuid) | postgres | EXECUTE | postgres | -
 function | public._event_line_seats(p_transaction_id uuid, p_session_id uuid, p_tier_id uuid, p_at timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public._event_line_seats(p_transaction_id uuid, p_session_id uuid, p_tier_id uuid, p_at timestamp with time zone) | service_role | EXECUTE | postgres | -

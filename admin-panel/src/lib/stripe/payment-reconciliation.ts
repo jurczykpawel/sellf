@@ -12,7 +12,11 @@
  *   `order_mismatch` (the saved order differs from the charge; the saved order is granted).
  * - the same reasons without an order: the charge is below what the product or saved order requires and no earlier
  *   price explains it (or the currency differs), so nothing is granted automatically. The RPC rejects it with
- *   `reconciliation_reason`; the webhook records it here (`recordHeldPayment`) and Stripe keeps retrying.
+ *   `reconciliation_reason`; the webhook records it here (`recordHeldPayment`) and acknowledges the event: the
+ *   decision is the seller's, Stripe does not retry. If a later completion (manual redelivery, buyer verification)
+ *   saves the order, the completion RPC adds the order to this record.
+ * A record without an order whose payment is fully refunded in Stripe is resolved (`resolution: 'refunded'`) and
+ * leaves the list (`resolveRefundedPaymentWithoutOrder`).
  * One record per payment, enforced by the database (unique index on the payment id, shared by Checkout Session
  * and PaymentIntent deliveries); log retention keeps these records (migration 20261118000000_release_2026_11_1.sql).
  * @see src/app/api/webhooks/stripe/onetime-handlers.ts
@@ -66,6 +70,8 @@ interface ReconciliationDetails {
   event_type: string;
   severity: 'WARNING';
   context: 'payment_reconciliation';
+  resolution?: 'refunded';
+  resolved_at?: string;
 }
 
 const REASONS: ReadonlySet<string> = new Set<PaymentReconciliationReason>(['product_deleted', 'coupon_not_redeemed',
@@ -108,17 +114,41 @@ export async function reconcilePaymentForMissingProduct(
 
 /**
  * Records a payment the completion RPC held (`reconciliation_reason`: charge below the price with no earlier price
- * explaining it). Nothing is granted; the caller still answers 500 so Stripe keeps retrying (a later delivery
- * completes normally once the charge matches again). Returns false when the rejection carries no such reason.
+ * explaining it). Nothing is granted; once recorded (true) the caller acknowledges the event, so Stripe stops
+ * retrying and the seller decides. Returns false when the rejection carries no such reason (the caller keeps the
+ * retry); throws when the record cannot be written.
  */
 export async function recordHeldPayment(db: Db, payment: ReconciliationPayment, reason: unknown): Promise<boolean> {
   if (typeof reason !== 'string' || !REASONS.has(reason) || reason === 'product_deleted') return false;
   return recordPaymentWithoutOrder(db, payment, reason as PaymentReconciliationReason);
 }
 
+/**
+ * A refund for a payment without an order (held, or for a deleted product): nothing was granted, so there is
+ * nothing to revoke. Returns the acknowledged result when such a record exists (a full refund resolves it), or null
+ * when the payment has no record. Throws when the database cannot be read or written.
+ */
+export async function resolveRefundedPaymentWithoutOrder(
+  db: Db, paymentIntentId: string, fullyRefunded: boolean,
+): Promise<{ processed: true; message: string } | null> {
+  const { data, error } = await db.from('admin_actions').select('id, details')
+    .eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', paymentIntentId).maybeSingle();
+  if (error) throw new Error('Reconciliation record unavailable');
+  const details = data?.details as unknown as ReconciliationDetails | undefined;
+  if (!data || !details || details.order_number != null) return null;
+  if (!fullyRefunded) return { processed: true, message: 'Partial refund of a payment without an order' };
+  if (details.resolution !== 'refunded') {
+    const resolved: ReconciliationDetails = { ...details, resolution: 'refunded', resolved_at: new Date().toISOString() };
+    const update = await db.from('admin_actions').update({ details: { ...resolved } }).eq('id', data.id);
+    if (update.error) throw new Error('Reconciliation record unavailable');
+  }
+  return { processed: true, message: 'Refunded payment without an order; reconciliation resolved' };
+}
+
 export async function listPaymentsNeedingReconciliation(db: Db, limit = 100): Promise<PaymentToReconcile[]> {
   const { data, error } = await db.from('admin_actions').select('id, target_id, details, created_at')
-    .eq('action', PAYMENT_RECONCILIATION_ACTION).order('created_at', { ascending: false }).limit(limit);
+    .eq('action', PAYMENT_RECONCILIATION_ACTION).is('details->>resolution', null)
+    .order('created_at', { ascending: false }).limit(limit);
   if (error) throw new Error('Reconciliation records unavailable');
   return (data ?? []).map((row) => {
     const details = row.details as unknown as ReconciliationDetails;

@@ -6,15 +6,17 @@
  * buyer already used the code) is saved as an order and listed for the seller with a link to it (refund there).
  * A paid payment whose promotion ended while the buyer was paying is saved at the charged amount, granted once and
  * listed for the seller with its reason, however many times Stripe delivers it.
+ * A paid payment below the current price that no earlier price explains is held (nothing granted, listed without an
+ * order) and acknowledged, so Stripe does not resend it; its full refund is acknowledged and closes it (W362).
  * Real sandbox events (`stripe trigger`) carrying this installation's marker.
  * @see src/lib/stripe/payment-reconciliation.ts
  */
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin, createTestAdmin, supabaseAdmin as db } from './helpers/admin-auth';
-import { paidCheckoutEvent, clearPaidCheckout, sendStripeEvent } from './helpers/stripe-test-events';
+import { paidCheckoutEvent, clearPaidCheckout, refundEvent, sendStripeEvent } from './helpers/stripe-test-events';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
-import { PAYMENT_RECONCILIATION_ACTION } from '@/lib/stripe/payment-reconciliation';
+import { listPaymentsNeedingReconciliation, PAYMENT_RECONCILIATION_ACTION } from '@/lib/stripe/payment-reconciliation';
 import type Stripe from 'stripe';
 
 test.describe.configure({ mode: 'serial' });
@@ -26,8 +28,15 @@ let inactiveSessionId = '';
 let inactiveProductId = '';
 const couponCleanup: { productId: string; couponId: string; sessions: string[]; payments: string[] } = { productId: '', couponId: '', sessions: [], payments: [] };
 const priceCleanup = { productId: '', sessionId: '', paymentId: '', email: '' };
+const heldCleanup = { productId: '', sessionId: '', paymentId: '' };
 
 test.afterAll(async () => {
+  if (heldCleanup.paymentId) await db.from('admin_actions').delete().eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', heldCleanup.paymentId);
+  if (heldCleanup.sessionId) await clearPaidCheckout(heldCleanup.sessionId);
+  if (heldCleanup.productId) {
+    await db.from('payment_transactions').delete().eq('product_id', heldCleanup.productId);
+    await db.from('products').delete().eq('id', heldCleanup.productId);
+  }
   if (priceCleanup.paymentId) await db.from('admin_actions').delete().eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', priceCleanup.paymentId);
   if (priceCleanup.email) await db.from('auth_mail_retries').delete().eq('email', priceCleanup.email);
   if (priceCleanup.sessionId) await clearPaidCheckout(priceCleanup.sessionId);
@@ -201,5 +210,44 @@ test('a paid purchase at a promotion that ended during payment is saved once and
     await row.getByRole('link', { name: `Otwórz zamówienie #${orders![0].order_number}` }).click();
     await expect(page).toHaveURL(new RegExp(`[?&]order=${orders![0].order_number}(?:&|$)`));
     await expect(page.getByRole('dialog', { name: 'Szczegóły transakcji' })).toBeVisible({ timeout: 30000 });
+  } finally { await admin.cleanup(); }
+});
+
+test('a paid purchase below the current price is held, acknowledged once, and its full refund closes it @J734', async ({ request, page }) => {
+  test.setTimeout(240000);
+  const { data: product, error } = await db.from('products').insert({ name: 'Kurs po podwyżce', slug: `held-${randomUUID()}`,
+    price: 49.99, currency: 'usd', is_active: true }).select('id').single();
+  expect(error).toBeNull();
+  heldCleanup.productId = product!.id;
+  // The buyer was charged 29.99 although the price (49.99) is higher and no earlier price explains it.
+  const event = await paidCheckoutEvent(product!.id, `held-${Date.now()}@example.com`, 2999, { sellf_instance: await getStripeInstanceId() });
+  const session = event.data.object as Stripe.Checkout.Session;
+  heldCleanup.sessionId = session.id;
+  heldCleanup.paymentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent!.id;
+
+  for (let delivery = 0; delivery < 2; delivery++) {
+    const response = await sendStripeEvent(request, event);
+    expect(response.status()).toBe(200);
+    expect(await response.json()).not.toHaveProperty('skipped');
+  }
+  const { data: orders } = await db.from('payment_transactions').select('id').eq('session_id', session.id);
+  expect(orders).toEqual([]);
+  expect((await db.from('guest_purchases').select('id').eq('product_id', product!.id)).data).toEqual([]);
+  const records = async () => (await db.from('admin_actions').select('details').eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', heldCleanup.paymentId)).data;
+  expect(await records()).toEqual([expect.objectContaining({ details: expect.objectContaining({ reason: 'price_changed', amount: 2999 }) })]);
+  expect((await records())![0].details).not.toHaveProperty('order_number');
+
+  const admin = await createTestAdmin('held-payment-panel');
+  try {
+    await loginAsAdmin(page, admin.email, admin.password);
+    await page.goto('/pl/dashboard/payments');
+    const row = page.getByTestId('payments-reconciliation').locator('tr', { hasText: heldCleanup.paymentId });
+    await expect(row).toContainText('Cena zmieniła się w trakcie płatności', { timeout: 30000 });
+    await expect(row.getByRole('link')).toHaveCount(0);
+
+    const { event: refunded } = await refundEvent(heldCleanup.paymentId, 2999, 2999);
+    expect((await sendStripeEvent(request, refunded)).status()).toBe(200);
+    expect(await records()).toEqual([expect.objectContaining({ details: expect.objectContaining({ resolution: 'refunded' }) })]);
+    expect((await listPaymentsNeedingReconciliation(db as never)).some(item => item.paymentId === heldCleanup.paymentId)).toBe(false);
   } finally { await admin.cleanup(); }
 });

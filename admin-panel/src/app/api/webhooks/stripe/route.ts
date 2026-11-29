@@ -30,6 +30,7 @@ import { verifyWebhookSignature, getStripeServer } from '@/lib/stripe/server';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import { emitRefundIssuedWebhook } from '@/lib/services/refund-webhook-payload';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
+import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
 import { getPaymentRefundStatus } from '@/lib/refunds/payment-status';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
@@ -91,11 +92,14 @@ async function handleChargeRefunded(
     'id, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
   );
 
-  if (!transaction) {
+  if (!transaction || transaction.status === 'pending') {
+    // A payment held for reconciliation (or for a deleted product) has no completed order and never will by itself.
+    const fullyRefunded = currentCharge.refunded || currentCharge.amount_refunded >= currentCharge.amount;
+    const resolved = await resolveRefundedPaymentWithoutOrder(supabase, paymentIntentId, fullyRefunded);
+    if (resolved) return resolved;
+    if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(supabase, stripe, paymentIntentId);
   }
-
-  if (transaction.status === 'pending') return { processed: false, message: 'Payment awaiting completion' };
 
   return await processRefundForTransaction(transaction, currentCharge, stripe, supabase, eventCreated, eventRefund, initialRefundStatus);
 }
