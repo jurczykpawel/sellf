@@ -91,7 +91,7 @@ const baseShape = {
   // Waitlist on inactive products
   enable_waitlist: z.boolean().optional(),
   // VAT / EU Omnibus
-  vat_rate: z.number().nonnegative().nullable().optional(),
+  vat_rate: z.number().min(0).max(100).nullable().optional(),
   price_includes_vat: z.boolean().optional(),
   omnibus_exempt: z.boolean().optional(),
   vat_exempt: z.boolean().optional(),

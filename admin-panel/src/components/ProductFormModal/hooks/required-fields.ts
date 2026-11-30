@@ -86,6 +86,9 @@ function collectVatErrors(formData: FormDataForValidation, taxMode: TaxMode | un
   if (taxMode === 'local' && isPaid && !formData.vat_exempt && formData.price_includes_vat && formData.vat_rate == null) {
     errors.vat_rate = 'required';
   }
+  if (!formData.vat_exempt && formData.vat_rate != null && (formData.vat_rate < 0 || formData.vat_rate > 100)) {
+    errors.vat_rate = 'invalid';
+  }
   return errors;
 }
 
@@ -124,7 +127,7 @@ function serverFieldCode(field: string, messages: string[]): string {
 }
 export function serverFieldErrors(details: Record<string, string[]> | undefined): Record<string, string> {
   const errors: Record<string, string> = {};
-  const fields = ['name', 'slug', 'price', 'recurring_price', 'trial_days', 'license_tier', 'license_duration_days', 'custom_price_presets', 'bundleItemIds'];
+  const fields = ['name', 'slug', 'price', 'recurring_price', 'vat_rate', 'trial_days', 'license_tier', 'license_duration_days', 'custom_price_presets', 'bundleItemIds'];
   for (const key of fields) if (details?.[key]) errors[key] = serverFieldCode(key, details[key]);
   for (const message of details?._errors ?? []) {
     const field = fields.find(key => message.toLowerCase().startsWith(key));
