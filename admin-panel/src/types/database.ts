@@ -5249,6 +5249,10 @@ export type Database = {
         Args: { p_transaction_id: string; p_version: number }
         Returns: undefined
       }
+      _attach_order_to_held_payment: {
+        Args: { p_payment_ids: string[]; p_transaction_id: string }
+        Returns: undefined
+      }
       _claim_guest_purchases_before_disputes: {
         Args: { p_user_id: string }
         Returns: Json
@@ -5305,6 +5309,10 @@ export type Database = {
           user_id_param?: string
         }
         Returns: Json
+      }
+      _record_payment_reconciliation: {
+        Args: { p_details?: Json; p_reason: string; p_transaction_id: string }
+        Returns: undefined
       }
       _redeem_coupon_for_order: {
         Args: {
