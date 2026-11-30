@@ -139,7 +139,9 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       setShowProductForm(true);
     } catch (err) {
       if (isExpectedApiError(err)) return;
-      toast.error(t('loadError'));
+      // A link to a deleted product (404) or a mangled id (400) will not load on retry either.
+      const missing = err instanceof ApiError && (err.status === 404 || err.code === 'INVALID_INPUT');
+      toast.error(t(missing ? 'notFoundError' : 'loadError'));
       clearEditorParams();
     }
   }, [loadStoredProduct, t, clearEditorParams]);
@@ -169,6 +171,16 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     if (document.activeElement && document.activeElement !== document.body) return;
     (document.getElementById(`product-edit-${productId}`) ?? headingRef.current)?.focus();
   }, [showProductForm]);
+
+  // Closing after Cancel or a saved edit alike: no ?open= left to reopen it on refresh, focus back on the page.
+  const closeEditor = () => {
+    // Opened from a link, the editor had no control to return focus to.
+    if (editingProduct?.id && !storedProduct.opener) focusAfterClose.current = editingProduct.id;
+    setShowProductForm(false);
+    setEditingProduct(null);
+    setNewAsBundle(false);
+    clearEditorParams();
+  };
 
   // CRUD Handlers
   const handleCreateProduct = async (formData: ProductFormData) => {
@@ -200,8 +212,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       // Use the v1 API hook to update the product (OTO is handled inside the hook)
       await updateProduct(editingProduct.id, formData);
 
-      setShowProductForm(false);
-      setEditingProduct(null);
+      closeEditor();
       void fetchProducts();
       toast.success(t('updateSuccess', { name: formData.name }));
     } catch (err) {
@@ -409,12 +420,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
           onClose={() => {
             // A save in flight closes the wizard itself once it is confirmed.
             if (submitting) return;
-            // Opened from a link, the editor had no control to return focus to.
-            if (editingProduct?.id && !storedProduct.opener) focusAfterClose.current = editingProduct.id;
-            setShowProductForm(false);
-            setEditingProduct(null);
-            setNewAsBundle(false);
-            clearEditorParams();
+            closeEditor();
           }}
           onSubmit={handleProductSubmit}
           product={editingProduct}

@@ -1758,6 +1758,7 @@
       "updateSuccess": "Product \"{name}\" was successfully updated",
       "updateError": "Failed to update product",
       "loadError": "Could not load the product. Try again.",
+      "notFoundError": "Product not found (it may have been deleted).",
       "bundleArchivedError": "This bundle is in the archive. Restore it before changing its contents.",
       "productArchivedError": "This product is in the archive. Restore it before activating it.",
       "deleteSuccess": "Product \"{name}\" was successfully deleted",

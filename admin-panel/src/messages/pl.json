@@ -1758,6 +1758,7 @@
       "updateSuccess": "Produkt \"{name}\" został pomyślnie zaktualizowany",
       "updateError": "Nie udało się zaktualizować produktu",
       "loadError": "Nie udało się wczytać produktu. Spróbuj ponownie.",
+      "notFoundError": "Nie znaleziono produktu (mógł zostać usunięty).",
       "bundleArchivedError": "Ten pakiet jest w archiwum. Przywróć go, zanim zmienisz jego skład.",
       "productArchivedError": "Ten produkt jest w archiwum. Przywróć go, zanim go aktywujesz.",
       "deleteSuccess": "Produkt \"{name}\" został pomyślnie usunięty",
