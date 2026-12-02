@@ -23,14 +23,14 @@ function assertSafeSlug(value: string, name: string): void {
 /** Product page URL */
 export function productUrl(slug: string, locale?: string): string {
   assertSafeSlug(slug, 'slug');
-  const prefix = locale === 'pl' || locale === 'en' ? `/${locale}` : '';
+  const prefix = locale === 'pl' || locale === 'en' || locale === 'fr' ? `/${locale}` : '';
   return `${prefix}/p/${slug}`;
 }
 
 /** Checkout page URL */
 export function checkoutUrl(slug: string, locale?: string): string {
   assertSafeSlug(slug, 'slug');
-  const prefix = locale === 'pl' || locale === 'en' ? `/${locale}` : '';
+  const prefix = locale === 'pl' || locale === 'en' || locale === 'fr' ? `/${locale}` : '';
   return `${prefix}/checkout/${slug}`;
 }
 

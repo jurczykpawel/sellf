@@ -13,7 +13,7 @@ import { resolvePublicTheme } from '@/lib/storefront-templates/public-theme';
 import type { Metadata } from 'next';
 import type { Product } from '@/types';
 
-export function offerMetadata(product: Pick<Product, 'slug' | 'name' | 'description' | 'is_active' | 'is_listed' | 'available_from' | 'available_until'>, locale: 'en' | 'pl'): Metadata {
+export function offerMetadata(product: Pick<Product, 'slug' | 'name' | 'description' | 'is_active' | 'is_listed' | 'available_from' | 'available_until'>, locale: 'en' | 'pl' | 'fr'): Metadata {
   const path = `/offer/${encodeURIComponent(product.slug)}`;
   return { title: product.name, description: product.description, alternates: {
     canonical: getLocalizedUrl(path, locale), languages: { en: getLocalizedUrl(path, 'en'), pl: getLocalizedUrl(path, 'pl') },
@@ -21,7 +21,7 @@ export function offerMetadata(product: Pick<Product, 'slug' | 'name' | 'descript
 }
 
 /** Only published presentation enters the shared cache; commerce stays authoritative. */
-export const loadPublicOffer = cache(async (locale: 'en' | 'pl', slug: string) => {
+export const loadPublicOffer = cache(async (locale: 'en' | 'pl' | 'fr', slug: string) => {
   if (!/^[a-zA-Z0-9_-]{1,100}$/.test(slug)) return null;
   try {
     const client = createAdminClient();

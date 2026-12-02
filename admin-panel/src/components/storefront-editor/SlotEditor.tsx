@@ -58,11 +58,11 @@ interface SlotEditorProps { taskCategories?: string[]; comparisonProducts?: stri
 export default function SlotEditor({ id, value, onChange, comparisonProducts = [], taskCategories = [] }: SlotEditorProps) {
   const t = useTranslations('storefrontEditor');
   const uiLocale = useLocale() === 'pl' ? 'pl' : 'en';
-  const [locale, setLocale] = useState<'en' | 'pl'>(value?.[uiLocale] ? uiLocale : value?.sourceLocale ?? uiLocale);
+  const [locale, setLocale] = useState<'en' | 'pl' | 'fr'>(value?.[uiLocale] ? uiLocale : value?.sourceLocale ?? uiLocale);
   const section = id === 'offer.hero' ? 'hero' : id === 'offer.faq' ? 'faq' : id === 'offer.closing' ? 'closing' : SLOT_SECTIONS[id];
   const name = id === 'home.author' ? t('authorHero') : id === 'home.search' ? t('search-hero') : t(`sectionNames.${section}`);
   const current = value ?? { sourceLocale: uiLocale, [uiLocale]: emptyContent(id) } as NonNullable<typeof value>;
-  const content = current[locale] ?? emptyContent(id);
+  const content = current[locale as 'en' | 'pl'] ?? emptyContent(id);
   const prefix = `${name} · ${locale.toUpperCase()}`;
   const update = (next: SlotContent) => onChange({ ...current, [locale]: next } as NonNullable<typeof value>);
   const textField = (field: 'heading' | 'eyebrow' | 'body', max: number) => {
@@ -73,10 +73,10 @@ export default function SlotEditor({ id, value, onChange, comparisonProducts = [
   return <fieldset className="min-w-0 space-y-5">
     <legend className="sr-only">{t('contentTitle', { name })}</legend>
     <div className="flex items-center gap-1 rounded-xl bg-sf-raised p-1" aria-label={t('contentTab')}>
-      {(['en', 'pl'] as const).map(language => <button key={language} type="button" data-add-locale={!current[language] ? language : undefined} aria-pressed={locale === language}
-        aria-label={!current[language] ? t('addLocale', { locale: language.toUpperCase() }) : t(language === 'en' ? 'languageEn' : 'languagePl')}
+      {(['en', 'pl', 'fr'] as const).map(language => <button key={language} type="button" data-add-locale={!current[language as 'en' | 'pl'] ? language : undefined} aria-pressed={locale === language}
+        aria-label={!current[language as 'en' | 'pl'] ? t('addLocale', { locale: language.toUpperCase() }) : t(language === 'en' ? 'languageEn' : 'languagePl')}
         className={`min-h-11 flex-1 rounded-lg px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-sf-accent ${locale === language ? 'bg-sf-base text-sf-heading shadow-sm' : 'text-sf-muted hover:text-sf-heading'}`}
-        onClick={() => { if (!current[language]) onChange({ ...current, [language]: emptyContent(id) } as NonNullable<typeof value>); setLocale(language); }}>
+        onClick={() => { if (!current[language as 'en' | 'pl']) onChange({ ...current, [language]: emptyContent(id) } as NonNullable<typeof value>); setLocale(language); }}>
         {t(language === 'en' ? 'languageEn' : 'languagePl')}
       </button>)}
     </div>
@@ -140,8 +140,8 @@ export default function SlotEditor({ id, value, onChange, comparisonProducts = [
     </div>
     <div className="space-y-3 border-t border-sf-border pt-4 text-sm text-sf-muted">
       <p>{t('translationHint')}</p>
-      <label className="flex flex-wrap items-center gap-3">{t('source')}<select aria-label={`${name} · ${t('source')}`} className="rounded-md border border-sf-muted bg-sf-input p-2 text-sf-heading" value={current.sourceLocale} onChange={event => onChange({ ...current, sourceLocale: event.target.value } as NonNullable<typeof value>)}>{(['en', 'pl'] as const).map(language => <option key={language} value={language} disabled={!current[language]}>{t(language === 'en' ? 'languageEn' : 'languagePl')}</option>)}</select></label>
-      {locale !== current.sourceLocale && current[locale] && <button type="button" className={editorButton} onClick={() => { const next = { ...current }; delete next[locale]; onChange(next as NonNullable<typeof value>); setLocale(current.sourceLocale); }}>{t('removeLocale', { locale: locale.toUpperCase() })}</button>}
+      <label className="flex flex-wrap items-center gap-3">{t('source')}<select aria-label={`${name} · ${t('source')}`} className="rounded-md border border-sf-muted bg-sf-input p-2 text-sf-heading" value={current.sourceLocale} onChange={event => onChange({ ...current, sourceLocale: event.target.value } as NonNullable<typeof value>)}>{(['en', 'pl', 'fr'] as const).map(language => <option key={language} value={language} disabled={!current[language as 'en' | 'pl']}>{t(language === 'en' ? 'languageEn' : 'languagePl')}</option>)}</select></label>
+      {locale !== current.sourceLocale && current[locale as 'en' | 'pl'] && <button type="button" className={editorButton} onClick={() => { const next = { ...current }; delete next[locale as 'en' | 'pl']; onChange(next as NonNullable<typeof value>); setLocale(current.sourceLocale); }}>{t('removeLocale', { locale: locale.toUpperCase() })}</button>}
     </div>
   </fieldset>;
 }

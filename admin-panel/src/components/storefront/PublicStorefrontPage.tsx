@@ -9,7 +9,7 @@ import StorefrontComposition from '@/components/storefront/StorefrontComposition
 import PublicThemeShell from '@/components/storefront/PublicThemeShell';
 import type { StorefrontSearchParams } from '@/lib/storefront-templates/public-page';
 
-export default async function PublicStorefrontPage({ locale, searchParams }: { locale: 'en' | 'pl'; searchParams: StorefrontSearchParams }) {
+export default async function PublicStorefrontPage({ locale, searchParams }: { locale: 'en' | 'pl' | 'fr'; searchParams: StorefrontSearchParams }) {
   const [result, shopConfig] = await Promise.all([loadPublicStorefront(locale, searchParams), getShopConfig()]);
   if (!result.success) redirect(`/api/storefront/unavailable?locale=${locale}`);
   const year = new Date().getFullYear(), showSellfBranding = !checkPublicFeature('watermark-removal');

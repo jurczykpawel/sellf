@@ -74,7 +74,7 @@ function calculateFees(revenue: number, cfg: LocaleConfig): PlatformFee[] {
 export function FeeComparisonSection() {
   const t = useTranslations('landing');
   const locale = useLocale();
-  const cfg = LOCALE_CONFIGS[locale] ?? LOCALE_CONFIGS.en;
+  const cfg = LOCALE_CONFIGS[locale as 'en' | 'pl'] ?? LOCALE_CONFIGS.en;
   const [revenue, setRevenue] = useState(cfg.initial);
 
   const fmt = new Intl.NumberFormat(cfg.intlLocale, {

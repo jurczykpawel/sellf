@@ -34,11 +34,11 @@ export type ResolvedSection =
   | { id: string; type: 'faq/1'; props: FaqProps }
   | { id: string; type: 'product-cta/1'; props: ProductCtaProps | CatalogueLinkProps };
 export interface PresentationModel<TemplateId extends string = StorefrontConfig['templateId']> {
-  locale: 'en' | 'pl'; templateId: TemplateId; sections: ResolvedSection[];
+  locale: 'en' | 'pl' | 'fr'; templateId: TemplateId; sections: ResolvedSection[];
   catalogue: Pick<CatalogueProps, 'groups'>;
 }
 export interface PublicInputs {
-  locale: 'en' | 'pl'; productsById: Record<string, PublicProductInfo>;
+  locale: 'en' | 'pl' | 'fr'; productsById: Record<string, PublicProductInfo>;
   categoriesById: Record<string, PublicCategoryInfo>; catalogue: CatalogueProps;
   pathProductsById?: Record<string, PublicProductInfo | null>;
   mediaById?: Record<string, NonNullable<PublicProductInfo['image']>>;
@@ -67,7 +67,7 @@ export function resolveSelection(input: unknown, availableTemplateIds: readonly 
 /** Canonical and future experimental callers share current public commercial inputs. */
 export function resolvePresentation(selection: StorefrontSelection, publicInputs: PublicInputs): PresentationModel {
   const slots: Record<string, SlotContent> = {};
-  for (const [id, slot] of Object.entries(selection.content)) if (slot) slots[id] = slot[publicInputs.locale] ?? slot[slot.sourceLocale]!;
+  for (const [id, slot] of Object.entries(selection.content)) if (slot) slots[id] = slot[publicInputs.locale as 'en' | 'pl'] ?? slot[slot.sourceLocale]!;
   const inputs = { ...publicInputs, mediaById: publicInputs.mediaById ?? {}, settings: selection.settings, slots };
   const sections: ResolvedSection[] = [];
   for (const spec of selection.recipe.sections) {

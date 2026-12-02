@@ -18,7 +18,7 @@ export interface IssueLicenseInput {
   email: string;
   userId: string | null;
   orderId: string;
-  locale?: 'pl' | 'en';
+  locale?: 'pl' | 'en' | 'fr';
   customFieldValues?: Record<string, string>;
   domain?: string;
   source?: 'purchase' | 'manual' | 'api';

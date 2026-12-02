@@ -15,6 +15,7 @@ import { checkoutUrl, productUrl } from '@/lib/utils/product-urls';
 import { marketingFieldsSchema, productFormatSchema } from '@/lib/validations/product-marketing';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProductMarketingFields } from '@/lib/validations/product-marketing';
 import type { Database } from '@/types/database';
@@ -39,7 +40,7 @@ type ReadResult<T> = { success: true; data: T } | { success: false; error: 'INVA
 const uuid = z.uuid().transform(value => value.toLowerCase());
 const ids = (max: number) => z.array(uuid).max(max).refine(v => new Set(v).size === v.length);
 const filtersSchema = z.strictObject({
-  locale: z.enum(['en', 'pl']),
+  locale: z.enum(['en', 'pl', 'fr']),
   search: z.string().transform(v => v.trim().normalize('NFC')).refine(v => Array.from(v).length <= 100 && !v.includes('\0')).default(''),
   categoryIds: ids(12).transform(v => v.sort()).default([]),
   priceKind: z.enum(['free', 'one-time', 'subscription', 'pwyw']).nullable().default(null),
@@ -67,6 +68,7 @@ type Filters = z.infer<typeof filtersSchema>;
 const AVAILABILITY_FORMATTERS = {
   en: new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
   pl: new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
+  fr: new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
 };
 
 function digestFilters(filters: Filters): string {
@@ -81,8 +83,8 @@ function image(row: ProductRow): PublicProductInfo['image'] {
     return { src: url.href, alt: row.name, width: 800, height: 500 };
   } catch { return null; }
 }
-function projectProduct(row: ProductRow, locale: 'en' | 'pl'): CatalogueProduct {
-  const messages = locale === 'pl' ? pl : en;
+function projectProduct(row: ProductRow, locale: 'en' | 'pl' | 'fr'): CatalogueProduct {
+  const messages = locale === 'pl' ? pl : locale === 'fr' ? fr : en;
   const kind: PublicPriceInfo['kind'] = row.event_mode ? 'one-time' : row.product_type === 'subscription' ? 'subscription' : row.allow_custom_price ? 'pwyw' : row.price === 0 ? 'free' : 'one-time';
   const effectiveAmount = getEffectiveUnitPrice(row);
   const amount = formatPrice(effectiveAmount, row.currency, locale);
@@ -106,7 +108,7 @@ function projectProduct(row: ProductRow, locale: 'en' | 'pl'): CatalogueProduct 
 }
 
 /** Availability is read after shared catalogue caches so holds and tier deadlines stay live. */
-async function resolveCatalogueProducts(client: SupabaseClient<Database>, products: CatalogueProduct[], locale: 'en' | 'pl'): Promise<PublicProductInfo[]> {
+async function resolveCatalogueProducts(client: SupabaseClient<Database>, products: CatalogueProduct[], locale: 'en' | 'pl' | 'fr'): Promise<PublicProductInfo[]> {
   const live = await Promise.all(products.map(async product => {
     const { event, ...visible } = product;
     if (!event) return visible;
@@ -118,7 +120,7 @@ async function resolveCatalogueProducts(client: SupabaseClient<Database>, produc
     if (!nearest?.currentTier) return { ...visible, price, availability: 'unavailable' as const };
     const amount = formatPrice(nearest.currentTier.price, event.currency, locale);
     price.display = new Set(sessions.map(s => s.currentTier!.price)).size > 1
-      ? (locale === 'pl' ? pl : en).events.fromPrice.replace('{price}', amount) : amount;
+      ? (locale === 'pl' ? pl : locale === 'fr' ? fr : en).events.fromPrice.replace('{price}', amount) : amount;
     return { ...visible, price, eventDateLabel: formatEventDate(nearest.startsAt, nearest.timezone, locale) };
   }));
   return resolveOfferDetails(client, live, locale);
@@ -186,7 +188,7 @@ export async function loadCatalogueGroups(client: SupabaseClient<Database>, inpu
   return { success: true, data: Object.fromEntries(pages.map((page, i) => [groups[i], page.success ? page.data : null])) };
 }
 
-const bindingsSchema = z.strictObject({ locale: z.enum(['en', 'pl']), heroProduct: uuid.nullable().default(null), closingProduct: uuid.nullable().default(null), starterProducts: ids(3).default([]), comparisonProducts: ids(2).refine(value => value.length === 0 || value.length === 2).default([]), featuredProducts: ids(6).default([]), pathProducts: ids(4).default([]), mediaProducts: ids(4).default([]), taskCategories: ids(12).default([]), target: idSchema });
+const bindingsSchema = z.strictObject({ locale: z.enum(['en', 'pl', 'fr']), heroProduct: uuid.nullable().default(null), closingProduct: uuid.nullable().default(null), starterProducts: ids(3).default([]), comparisonProducts: ids(2).refine(value => value.length === 0 || value.length === 2).default([]), featuredProducts: ids(6).default([]), pathProducts: ids(4).default([]), mediaProducts: ids(4).default([]), taskCategories: ids(12).default([]), target: idSchema });
 interface StorefrontBindings {
   hero: PublicProductInfo | null; closing: PublicProductInfo | null; starters: PublicProductInfo[]; comparison: PublicProductInfo[]; featured: PublicProductInfo[]; paths: Record<string, PublicProductInfo | null>; mediaById: Record<string, NonNullable<PublicProductInfo['image']>>; categories: PublicCategoryInfo[];
 }

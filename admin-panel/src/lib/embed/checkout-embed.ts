@@ -14,7 +14,7 @@ const PAID_CHECKOUT_KEYS = new Set(['productSlug', 'email', 'couponCode', 'turns
 const FREE_ACCESS_KEYS = new Set(['productSlug', 'email', 'website', 'turnstileToken', 'attribution', 'locale']);
 
 export interface EmbedCheckoutBody {
-  locale?: 'pl' | 'en' | 'auto';
+  locale?: 'pl' | 'en' | 'fr' | 'auto';
   productSlug: string;
   email?: string;
   couponCode?: string;
@@ -24,7 +24,7 @@ export interface EmbedCheckoutBody {
 }
 
 export interface EmbedFreeAccessBody {
-  locale?: 'pl' | 'en';
+  locale?: 'pl' | 'en' | 'fr';
   productSlug: string;
   email: string;
   honeypot: string;
@@ -217,7 +217,7 @@ export function parseEmbedCheckoutBody(body: unknown): ParseResult<EmbedCheckout
     ok: true,
     value: {
       productSlug,
-      locale: body.locale === 'pl' || body.locale === 'en' ? body.locale : 'auto',
+      locale: body.locale === 'pl' || body.locale === 'en' || body.locale === 'fr' ? body.locale : 'auto',
       ...(email ? { email } : {}),
       ...(couponCode ? { couponCode } : {}),
       ...(turnstileToken ? { turnstileToken } : {}),
@@ -245,7 +245,7 @@ export function parseEmbedFreeAccessBody(body: unknown): ParseResult<EmbedFreeAc
       productSlug,
       email,
       honeypot,
-      ...(body.locale === 'pl' || body.locale === 'en' ? { locale: body.locale } : {}),
+      ...(body.locale === 'pl' || body.locale === 'en' || body.locale === 'fr' ? { locale: body.locale } : {}),
       ...(turnstileToken ? { turnstileToken } : {}),
       ...(isRecord(body.attribution) ? { attribution: body.attribution } : {}),
     },
@@ -257,7 +257,7 @@ export function getSellfBaseUrl(): string {
 }
 
 export function buildEmbedReturnUrl(productSlug: string, locale?: string): string {
-  const prefix = locale === 'pl' || locale === 'en' ? `/${locale}` : '';
+  const prefix = locale === 'pl' || locale === 'en' || locale === 'fr' ? `/${locale}` : '';
   return `${getSellfBaseUrl()}${prefix}/p/${encodeURIComponent(productSlug)}/payment-status?session_id={CHECKOUT_SESSION_ID}`;
 }
 

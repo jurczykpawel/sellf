@@ -4,13 +4,14 @@ import { hasCoreProductActions } from '@/lib/storefront-templates/faq-closing';
 import { PublicProductPrice } from '@/components/storefront/PublicProductFacts';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import type { CatalogueLinkProps } from '@/lib/storefront-templates/phase2-contracts';
 import type { ProductCtaProps } from '@/lib/storefront-templates/faq-closing';
 import styles from './FaqClosing.module.css';
 
 export default function ProductCta(props: ProductCtaProps | CatalogueLinkProps) {
   const headingId = useId();
-  const messages = props.locale === 'pl' ? pl : en;
+  const messages = props.locale === 'pl' ? pl : props.locale === 'fr' ? fr : en;
   if ('target' in props) return <section className={`${styles.closing} ${styles.catalogueLink}`} aria-labelledby={headingId}>
     <div className={styles.wrap}><h2 id={headingId}>{props.content?.heading.trim() || messages.storefrontClosing.catalogue}</h2>
       {props.content?.body.trim() && <p className={styles.body}>{props.content.body}</p>}

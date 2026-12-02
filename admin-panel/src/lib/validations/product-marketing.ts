@@ -27,8 +27,8 @@ export type ProductFormat = z.infer<typeof productFormatSchema>;
 export const marketingProjectionSchema = z.object({ id: z.uuid(), marketing_fields: marketingFieldsSchema });
 export type ProductMarketingProjection = z.infer<typeof marketingProjectionSchema>;
 
-export function resolveMarketingCopy(fields: ProductMarketingFields, locale: 'en' | 'pl'): { locale: 'en' | 'pl'; fallback: boolean; copy: ProductMarketingCopy } {
-  const copy = fields[locale];
+export function resolveMarketingCopy(fields: ProductMarketingFields, locale: 'en' | 'pl' | 'fr'): { locale: 'en' | 'pl' | 'fr'; fallback: boolean; copy: ProductMarketingCopy } {
+  const copy = fields[locale as 'en' | 'pl'];
   if (copy) return { locale, fallback: false, copy };
   const source = fields.sourceLocale === 'en' ? fields.en : fields.pl;
   return { locale: fields.sourceLocale, fallback: true, copy: source };

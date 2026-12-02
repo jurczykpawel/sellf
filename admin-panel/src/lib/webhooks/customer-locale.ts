@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { defaultLocale, type Locale } from '@/lib/locales';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export const customerLocaleSchema = z.enum(['pl', 'en']);
+export const customerLocaleSchema = z.enum(['pl', 'en', 'fr']);
 export const buyerWebhookCustomerSchema = z.object({ locale: customerLocaleSchema }).catchall(z.unknown());
 export interface BuyerWebhookCustomer { email: string | null; userId?: string | null; locale: Locale }
 

@@ -16,10 +16,10 @@ export const OFFER_RECIPE = offerRecipeSchema.parse({ format: 1, surface: 'offer
 ] });
 
 /** Adapt the frozen offer grammar to the existing shared section resolvers. */
-export function resolveOffer(config: OfferPageConfig, locale: 'en' | 'pl', productId: string, product: PublicProductInfo | null): PresentationModel<'offer-default'> {
+export function resolveOffer(config: OfferPageConfig, locale: 'en' | 'pl' | 'fr', productId: string, product: PublicProductInfo | null): PresentationModel<'offer-default'> {
   const localized = <K extends keyof OfferPageConfig['content']>(key: K) => {
     const slot = config.content[key];
-    return slot ? slot[locale] ?? slot[slot.sourceLocale] : undefined;
+    return slot ? slot[locale as 'en' | 'pl'] ?? slot[slot.sourceLocale] : undefined;
   };
   const slots: Record<string, SlotContent> = {};
   for (const [offer, home] of [['offer.hero', 'home.hero'], ['offer.faq', 'home.faq'], ['offer.closing', 'home.closing']] as const) {

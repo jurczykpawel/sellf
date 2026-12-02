@@ -5,9 +5,9 @@ import { portalMessages } from '@/components/affiliates/portal/messages';
 import type { PortalData, PortalResult } from '@/lib/affiliates/portal/model';
 import styles from './AffiliatePortal.module.css';
 
-interface Props { data: PortalData; locale: 'en' | 'pl'; currency?: string; memberId?: string }
+interface Props { data: PortalData; locale: 'en' | 'pl' | 'fr'; currency?: string; memberId?: string }
 export default function AffiliatePortal({ data, locale, currency, memberId }: Props): React.JSX.Element {
-  const m = portalMessages[locale];
+  const m = portalMessages[locale as 'en' | 'pl'];
   const money = (amount: string, code: string): string => {
     const result = formatMinorDisplay(amount, code);
     return `${result.success ? locale === 'pl' ? result.data.replace('.', ',') : result.data : amount} ${code}${result.success ? '' : ` (${m.minorUnit})`}`;
@@ -68,6 +68,6 @@ export default function AffiliatePortal({ data, locale, currency, memberId }: Pr
   </section>;
 }
 
-export function AffiliatePortalError({ error, locale }: { error: Extract<PortalResult, { success: false }>['error']; locale: 'en' | 'pl' }): React.JSX.Element {
-  return <p role="alert" lang={locale}>{portalMessages[locale][error]}</p>;
+export function AffiliatePortalError({ error, locale }: { error: Extract<PortalResult, { success: false }>['error']; locale: 'en' | 'pl' | 'fr' }): React.JSX.Element {
+  return <p role="alert" lang={locale}>{portalMessages[locale as 'en' | 'pl'][error]}</p>;
 }

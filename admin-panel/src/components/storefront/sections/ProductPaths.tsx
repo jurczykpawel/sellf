@@ -6,13 +6,14 @@ import { PublicProductFacts, PublicProductPrice } from '@/components/storefront/
 import { productListLabels } from '@/lib/storefront-templates/sections/product-list';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import type { ReactElement } from 'react';
 import type { ProductPathsProps } from '@/lib/storefront-templates/phase2-contracts';
 import styles from './ProductPaths.module.css';
 
 export default function ProductPaths({ heading, body, eyebrow, actionLabel, items, locale }: ProductPathsProps): ReactElement | null {
   if (!items.length) return null;
-  const messages = locale === 'pl' ? pl : en;
+  const messages = locale === 'pl' ? pl : locale === 'fr' ? fr : en;
   return <section className={styles.paths} lang={locale} data-section="product-paths/1">
     {(eyebrow || heading || body) && <div className={styles.heading}><div>{eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}{heading && <h2>{heading}</h2>}</div>{body && <p>{body}</p>}</div>}
     {items.map(({ id, situation, body, label, product }, index) => <article className={styles.path} key={id}>
@@ -26,7 +27,7 @@ export default function ProductPaths({ heading, body, eyebrow, actionLabel, item
           <div className={styles.buyrow}><div className={styles.price} data-price-kind={product.price.kind}>
             <PublicProductPrice price={product.price} locale={locale} />
             {product.price.taxNote && <small>{product.price.taxNote}</small>}{product.price.omnibus && <small>{product.price.omnibus}</small>}
-          </div><a href={product.actions.details}>{actionLabel || productListLabels[locale].details}<span className={styles.srOnly}>: {product.title}</span></a></div>
+          </div><a href={product.actions.details}>{actionLabel || productListLabels[locale as 'en' | 'pl'].details}<span className={styles.srOnly}>: {product.title}</span></a></div>
           <PublicProductFacts product={product} locale={locale} />
         </div>
       </div>

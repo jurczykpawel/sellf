@@ -44,7 +44,7 @@ export async function POST(
     let couponCode: string | null = null;
     let customFieldValues: Record<string, string> | undefined;
     let attribution: unknown;
-    let locale: 'pl' | 'en' | undefined;
+    let locale: 'pl' | 'en' | 'fr' | undefined;
     try {
       const contentType = request.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
@@ -58,7 +58,7 @@ export async function POST(
             couponCode = normalizeCouponCode(rawCoupon);
           }
           const requestedLocale = (body as { locale?: unknown }).locale;
-          if (requestedLocale === 'pl' || requestedLocale === 'en') locale = requestedLocale;
+          if (requestedLocale === 'pl' || requestedLocale === 'en' || requestedLocale === 'fr') locale = requestedLocale;
           attribution = (body as { attribution?: unknown }).attribution;
           const rawFields = (body as { customFieldValues?: unknown }).customFieldValues;
           if (rawFields && typeof rawFields === 'object' && !Array.isArray(rawFields)) {

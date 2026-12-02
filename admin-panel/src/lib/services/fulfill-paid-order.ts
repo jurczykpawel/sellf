@@ -103,7 +103,7 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   if (invoice) payload.invoice = { ...payload.invoice, ...invoice };
   await WebhookService.trigger('purchase.completed', payload, args.supabase, [...productIds]);
   if (licenses.length) {
-    const locale = metadata.locale === 'pl' || metadata.locale === 'en' ? metadata.locale : undefined;
+    const locale = metadata.locale === 'pl' || metadata.locale === 'en' || metadata.locale === 'fr' ? metadata.locale : undefined;
     await mailOrderLicenses(args.supabase, { email: tx.customer_email || args.customerEmail, userId: tx.user_id, licenses, mailData: { ...await purchaseEventMail(tx.customer_email || args.customerEmail, args.productId, undefined, undefined, locale ?? 'en', { allowPending: true, transactionId: tx.id }), ...(provider.kind === 'offline' ? { payment_received: 'true' } : {}) }, ...(locale ? { locale } : {}) });
   }
   await issueInvoiceForTransaction(tx.id, { client: args.supabase });

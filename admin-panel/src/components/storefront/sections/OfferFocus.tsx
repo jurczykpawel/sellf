@@ -4,11 +4,12 @@ import { PublicProductPrice } from '@/components/storefront/PublicProductFacts';
 import { resolveMarketingCopy } from '@/lib/validations/product-marketing';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import type { OfferFocusProps } from '@/lib/storefront-templates/phase2-contracts';
 import styles from './HeroProduct.module.css';
 
 export default function OfferFocus({ product, content, locale }: OfferFocusProps) {
-  const messages = locale === 'pl' ? pl : en;
+  const messages = locale === 'pl' ? pl : locale === 'fr' ? fr : en;
   const available = product?.availability === 'available';
   const editorial = product ? resolveMarketingCopy(product.marketing, locale) : null;
   const lines = (content?.heading.trim() || product?.title || messages.availabilityBanner.productUnavailable).split('\n');

@@ -5,15 +5,16 @@ import { resolveMarketingCopy } from '@/lib/validations/product-marketing';
 import { PublicProductFacts, PublicProductPrice } from '@/components/storefront/PublicProductFacts';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import type { PublicProductInfo } from '@/lib/storefront-templates/catalogue';
 import type { ExtendedProductListProps, ProductListProps } from '@/lib/storefront-templates/sections/product-list';
 import styles from './ProductList.module.css';
 
 function ProductMetadata({ product, locale, detail = false }: { product: PublicProductInfo; locale: ProductListProps['locale']; detail?: boolean }) {
-  const labels = productListLabels[locale];
+  const labels = productListLabels[locale as 'en' | 'pl'];
   const editorial = resolveMarketingCopy(product.marketing, locale);
   const { result, tools, requirements } = editorial.copy;
-  const format = product.marketing.format ? (locale === 'pl' ? pl : en).admin.products.form.marketing.formats[product.marketing.format] : null;
+  const format = product.marketing.format ? (locale === 'pl' ? pl : locale === 'fr' ? fr : en).admin.products.form.marketing.formats[product.marketing.format] : null;
   if (detail) return <>
     {result && <p className={styles.outcome} lang={editorial.locale}>{result}</p>}
     <div className={styles.metadata}>
@@ -22,7 +23,7 @@ function ProductMetadata({ product, locale, detail = false }: { product: PublicP
     </div>
   </>;
   return <dl className={styles.metadata}>
-    {product.marketing.format && <><dt>{labels.format}</dt><dd>{(locale === 'pl' ? pl : en).admin.products.form.marketing.formats[product.marketing.format]}</dd></>}
+    {product.marketing.format && <><dt>{labels.format}</dt><dd>{(locale === 'pl' ? pl : locale === 'fr' ? fr : en).admin.products.form.marketing.formats[product.marketing.format]}</dd></>}
     {result && <><dt>{labels.result}</dt><dd lang={editorial.locale}>{result}</dd></>}
     {tools.length > 0 && <><dt>{labels.tools}</dt><dd lang={editorial.locale}>{tools.join(' · ')}</dd></>}
     {requirements.length > 0 && <><dt>{labels.requirements}</dt><dd lang={editorial.locale}>{requirements.join(' · ')}</dd></>}
@@ -35,7 +36,7 @@ export default function ProductList(props: ExtendedProductListProps) {
   if (props.variant === 'comparison') return <Comparison {...props} />;
   const starters = availableStarters(products);
   if (!starters.length) return null;
-  const labels = productListLabels[locale];
+  const labels = productListLabels[locale as 'en' | 'pl'];
   const ProductHeading = content?.heading ? 'h3' : 'h2';
   return <section className={styles.section} data-section="product-list/1" data-variant={variant}>
     {content && (content.heading || content.body) && <header className={styles.heading}>
@@ -73,14 +74,14 @@ export default function ProductList(props: ExtendedProductListProps) {
 function Featured({ products, content, locale }: Extract<ExtendedProductListProps, { variant: 'featured-grid' }>) {
   const available = availableStarters(products, 6);
   if (!available.length) return null;
-  const labels = productListLabels[locale];
+  const labels = productListLabels[locale as 'en' | 'pl'];
   const Heading = content?.heading ? 'h3' : 'h2';
   return <section className={`${styles.section} ${styles.featured}`} data-section="product-list/1" data-variant="featured-grid">
     {content && <header className={styles.heading}><div>{content.eyebrow && <p className={styles.eyebrow}>{content.eyebrow}</p>}<h2>{content.heading}</h2></div><p>{content.body}</p></header>}
     <div className={styles.grid}>{available.map(product => {
       const copy = content?.items?.find(item => item.productId === product.id);
       const editorial = resolveMarketingCopy(product.marketing, locale);
-      const format = product.marketing.format ? (locale === 'pl' ? pl : en).admin.products.form.marketing.formats[product.marketing.format] : null;
+      const format = product.marketing.format ? (locale === 'pl' ? pl : locale === 'fr' ? fr : en).admin.products.form.marketing.formats[product.marketing.format] : null;
       return <article className={styles.card} key={product.id}>
         {product.image && <div className={styles.cover}><Image unoptimized src={product.image.src} alt={product.image.alt} width={product.image.width} height={product.image.height} loading="lazy" />{format && <span className={styles.tag}>{copy?.descriptor || format}</span>}</div>}
         <div className={styles.body}>
@@ -121,7 +122,7 @@ function Comparison({ products, content, locale }: Extract<ExtendedProductListPr
           {copy?.bullets.length ? <ul>{copy.bullets.map((bullet, index) => <li key={index}>{bullet}</li>)}</ul> : null}
           <div className={styles.buyrow}><div className={styles.price} data-price-kind={product.price.kind}><PublicProductPrice price={product.price} locale={locale} />
             {product.price.taxNote && <small>{product.price.taxNote}</small>}{product.price.omnibus && <small>{product.price.omnibus}</small>}
-          </div><a href={product.actions.details}>{content?.actionLabel || productListLabels[locale].details}<span className={styles.srOnly}>: {product.title}</span></a></div>
+          </div><a href={product.actions.details}>{content?.actionLabel || productListLabels[locale as 'en' | 'pl'].details}<span className={styles.srOnly}>: {product.title}</span></a></div>
           <PublicProductFacts product={product} locale={locale} />
         </article>;
       })}</div>

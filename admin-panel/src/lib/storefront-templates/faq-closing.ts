@@ -5,15 +5,15 @@ import type { z } from 'zod';
 import type { PublicProductInfo } from '@/lib/storefront-templates/catalogue';
 import type { SlotContent, TemplateSettings } from '@/lib/storefront-templates/schemas';
 
-export interface FaqProps { content: z.infer<typeof faqContentSchema> | null; locale: 'en' | 'pl' }
-export interface ProductCtaProps { product: PublicProductInfo | null; content: z.infer<typeof ctaContentSchema> | null; action: 'details' | 'buy'; locale: 'en' | 'pl' }
+export interface FaqProps { content: z.infer<typeof faqContentSchema> | null; locale: 'en' | 'pl' | 'fr' }
+export interface ProductCtaProps { product: PublicProductInfo | null; content: z.infer<typeof ctaContentSchema> | null; action: 'details' | 'buy'; locale: 'en' | 'pl' | 'fr' }
 interface SectionInputs {
-  locale: 'en' | 'pl'; settings: TemplateSettings;
+  locale: 'en' | 'pl' | 'fr'; settings: TemplateSettings;
   productsById: Record<string, PublicProductInfo>; slots: Record<string, SlotContent>;
 }
 type Result<T> = { success: true; data: T } | { success: false; error: 'INVALID' };
 
-export function hasCoreProductActions(product: PublicProductInfo, locale: 'en' | 'pl'): boolean {
+export function hasCoreProductActions(product: PublicProductInfo, locale: 'en' | 'pl' | 'fr'): boolean {
   if (!/^[a-zA-Z0-9_-]+$/.test(product.slug)) return false;
   return [ `/${locale}${productUrl(product.slug)}`, `/${locale}/offer/${product.slug}` ].includes(product.actions.details) && product.actions.buy === `/${locale}${checkoutUrl(product.slug)}`;
 }
