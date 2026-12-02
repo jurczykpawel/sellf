@@ -9,7 +9,7 @@ import type { PublicCategoryInfo, PublicProductInfo } from '@/lib/storefront-tem
 import type { CatalogueLinkProps, OfferFocusProps, SearchHeroProps } from '@/lib/storefront-templates/phase2-contracts';
 
 interface Inputs {
-  locale: 'en' | 'pl'; settings: unknown; slots: Record<string, unknown>;
+  locale: 'en' | 'pl' | 'fr'; settings: unknown; slots: Record<string, unknown>;
   productsById: Record<string, PublicProductInfo>; categoriesById: Record<string, PublicCategoryInfo>;
 }
 type SharedSection = { id: string; type: 'hero-product/1'; props: OfferFocusProps }

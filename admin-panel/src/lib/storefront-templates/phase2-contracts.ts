@@ -113,17 +113,17 @@ export interface Phase2PublicInputs extends Omit<PublicInputs, 'catalogue'> {
   mediaById: Record<string, NonNullable<PublicProductInfo['image']>>;
 }
 export interface OfferFocusProps extends Omit<HeroProductProps, 'variant' | 'content'> { variant: 'offer-focus'; content: z.infer<typeof phase2HeroContentSchema> | null }
-export interface ComparisonProps { variant: 'comparison'; content: z.infer<typeof comparisonContentSchema> | null; products: PublicProductInfo[]; locale: 'en' | 'pl' }
-export interface SearchHeroProps { variant: 'search-hero'; content: z.infer<typeof searchContentSchema> | null; categories: PublicCategoryInfo[]; target: string; locale: 'en' | 'pl' }
-export interface CatalogueLinkProps { variant: 'catalogue-link'; content: z.infer<typeof ctaContentSchema> | null; target: string; locale: 'en' | 'pl' }
-export interface AuthorHeroProps { content: z.infer<typeof authorContentSchema> | null; portrait: NonNullable<PublicProductInfo['image']> | null; pathsTarget: string; catalogueTarget: string; locale: 'en' | 'pl' }
-export interface AuthorStoryProps { content: z.infer<typeof biographyContentSchema> | null; locale: 'en' | 'pl' }
-export interface ProductPathsProps { heading: string; body: string; eyebrow?: string; actionLabel?: string; items: { id: string; situation: string; body: string; label?: string; product: PublicProductInfo }[]; locale: 'en' | 'pl' }
-export interface ProjectShowcaseProps { heading: string; items: { id: string; name: string; body: string; url: string; media: NonNullable<PublicProductInfo['image']> | null }[]; locale: 'en' | 'pl' }
+export interface ComparisonProps { variant: 'comparison'; content: z.infer<typeof comparisonContentSchema> | null; products: PublicProductInfo[]; locale: 'en' | 'pl' | 'fr' }
+export interface SearchHeroProps { variant: 'search-hero'; content: z.infer<typeof searchContentSchema> | null; categories: PublicCategoryInfo[]; target: string; locale: 'en' | 'pl' | 'fr' }
+export interface CatalogueLinkProps { variant: 'catalogue-link'; content: z.infer<typeof ctaContentSchema> | null; target: string; locale: 'en' | 'pl' | 'fr' }
+export interface AuthorHeroProps { content: z.infer<typeof authorContentSchema> | null; portrait: NonNullable<PublicProductInfo['image']> | null; pathsTarget: string; catalogueTarget: string; locale: 'en' | 'pl' | 'fr' }
+export interface AuthorStoryProps { content: z.infer<typeof biographyContentSchema> | null; locale: 'en' | 'pl' | 'fr' }
+export interface ProductPathsProps { heading: string; body: string; eyebrow?: string; actionLabel?: string; items: { id: string; situation: string; body: string; label?: string; product: PublicProductInfo }[]; locale: 'en' | 'pl' | 'fr' }
+export interface ProjectShowcaseProps { heading: string; items: { id: string; name: string; body: string; url: string; media: NonNullable<PublicProductInfo['image']> | null }[]; locale: 'en' | 'pl' | 'fr' }
 export type Phase2ResolvedSection = ResolvedSection
   | { id: string; type: 'hero-product/1'; props: OfferFocusProps }
   | { id: string; type: 'catalogue/1'; props: Omit<CatalogueProps, 'variant'> & { variant: 'compact' } }
-  | { id: string; type: 'product-list/1'; props: ComparisonProps | { variant: 'featured-grid'; products: PublicProductInfo[]; content: z.infer<typeof featuredContentSchema> | null; locale: 'en' | 'pl' } }
+  | { id: string; type: 'product-list/1'; props: ComparisonProps | { variant: 'featured-grid'; products: PublicProductInfo[]; content: z.infer<typeof featuredContentSchema> | null; locale: 'en' | 'pl' | 'fr' } }
   | { id: string; type: 'task-nav/1'; props: SearchHeroProps }
   | { id: string; type: 'product-cta/1'; props: CatalogueLinkProps }
   | { id: string; type: 'author-hero/1'; props: AuthorHeroProps }

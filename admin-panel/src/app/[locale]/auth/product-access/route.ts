@@ -28,7 +28,7 @@ function safeRedirect(url: string, returnUrl?: string | null) {
 export async function GET(request: Request) {
   const { searchParams, pathname } = new URL(request.url);
   const requestedLocale = pathname.split('/')[1];
-  const prefix = requestedLocale === 'pl' || requestedLocale === 'en' ? `/${requestedLocale}` : '';
+  const prefix = requestedLocale === 'pl' || requestedLocale === 'en' || requestedLocale === 'fr' ? `/${requestedLocale}` : '';
   const slug = searchParams.get('product');
   const returnUrl = searchParams.get('return_url');
   const successUrl = searchParams.get('success_url');
@@ -93,7 +93,7 @@ export async function GET(request: Request) {
         user: { id: user.id, email: user.email ?? '' },
         couponCode: couponCode ?? undefined,
         grantRequestId,
-        ...(requestedLocale === 'pl' || requestedLocale === 'en' ? { locale: requestedLocale } : {}),
+        ...(requestedLocale === 'pl' || requestedLocale === 'en' || requestedLocale === 'fr' ? { locale: requestedLocale } : {}),
       });
 
       if (!result.accessGranted) {

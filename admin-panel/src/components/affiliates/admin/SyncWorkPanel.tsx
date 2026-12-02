@@ -7,8 +7,8 @@ import { workRetrySchema } from '@/lib/affiliates/admin/contracts';
 import { affiliateAdminMessages } from '@/components/affiliates/admin/messages';
 import type { SyncOverview } from '@/lib/affiliates/admin/contracts';
 
-export default function SyncWorkPanel({ locale }: { locale: 'en' | 'pl' }) {
-  const t = affiliateAdminMessages[locale];
+export default function SyncWorkPanel({ locale }: { locale: 'en' | 'pl' | 'fr' }) {
+  const t = affiliateAdminMessages[locale as 'en' | 'pl'];
   const [data, setData] = useState<SyncOverview>();
   const [overdue, setOverdue] = useState(false);
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState('');

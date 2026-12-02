@@ -31,7 +31,7 @@ interface StorefrontEditorProps { initial: TemplateReadResult | null }
 export default function StorefrontEditor({ initial }: StorefrontEditorProps) {
   const locale = useLocale() === 'pl' ? 'pl' : 'en';
   const t = useTranslations('storefrontEditor');
-  const templateName = (id: string) => id === 'storefront-a' || id === 'storefront-b' || id === 'storefront-c' ? STOREFRONT_TEMPLATES[id].label[locale] : t(id === 'd' ? 'dName' : 'defaultName');
+  const templateName = (id: string) => id === 'storefront-a' || id === 'storefront-b' || id === 'storefront-c' ? STOREFRONT_TEMPLATES[id].label[locale as 'en' | 'pl'] : t(id === 'd' ? 'dName' : 'defaultName');
   const appearance = useTranslations('storefrontAppearance');
   const sectionListId = useId();
   const sectionListRef = useRef<HTMLOListElement>(null);

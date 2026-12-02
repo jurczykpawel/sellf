@@ -31,9 +31,9 @@ import type { CatalogueProps } from '@/lib/storefront-templates/catalogue-sectio
 
 export const PREVIEW_HEADERS = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex, nofollow' };
 export const PREVIEW_FIXTURES = ['standard', 'empty', 'long', 'unavailable', 'published-products'] as const;
-export const previewSchema = z.strictObject({ revision: revisionSchema, locale: z.enum(['en', 'pl']), fixture: z.string().max(40).regex(/^[a-z][a-z-]*$/) });
+export const previewSchema = z.strictObject({ revision: revisionSchema, locale: z.enum(['en', 'pl', 'fr']), fixture: z.string().max(40).regex(/^[a-z][a-z-]*$/) });
 export interface PreviewResult {
-  revision: number; locale: 'en' | 'pl'; fixture: string; expiresAt: string;
+  revision: number; locale: 'en' | 'pl' | 'fr'; fixture: string; expiresAt: string;
   validation: ValidationResult; effectiveTokens: EffectiveToken[]; unusedSlots: string[];
 }
 export type PreviewResponse = { success: true; data: PreviewResult } | Extract<StorefrontMutationResult, { success: false }>;

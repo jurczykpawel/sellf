@@ -9,10 +9,10 @@ export type HeroContent = z.infer<typeof heroContentSchema>;
 export type HeroProductSpec = z.infer<typeof heroProductSectionSchema>;
 export interface HeroProductProps {
   variant: 'split-process' | 'simple'; product: PublicProductInfo | null;
-  content: HeroContent | null; locale: 'en' | 'pl'; action?: 'details' | 'buy';
+  content: HeroContent | null; locale: 'en' | 'pl' | 'fr'; action?: 'details' | 'buy';
 }
 export interface HeroProductInputs {
-  locale: 'en' | 'pl'; settings: TemplateSettings;
+  locale: 'en' | 'pl' | 'fr'; settings: TemplateSettings;
   productsById: Record<string, PublicProductInfo>; slots: Record<string, SlotContent>;
 }
 

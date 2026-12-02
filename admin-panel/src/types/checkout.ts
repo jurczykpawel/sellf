@@ -97,7 +97,7 @@ export interface CheckoutSessionOptions {
   embedSessionId?: string;
   /** Purchase attribution reference pinned in Stripe metadata (@see lib/attribution/store.ts). */
   attributionRef?: string;
-  locale?: 'pl' | 'en' | 'auto';
+  locale?: 'pl' | 'en' | 'fr' | 'auto';
   coupon?: {
     id: string;
     code: string;

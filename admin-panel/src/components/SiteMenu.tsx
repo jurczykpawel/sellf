@@ -21,6 +21,7 @@ const MENU_ITEM_SELECTOR = '[role="menuitem"]:not([disabled])'
 const languages = {
   en: { name: 'English', flag: '🇺🇸' },
   pl: { name: 'Polski', flag: '🇵🇱' },
+  fr: { name: 'Français', flag: '🇫🇷' },
 }
 
 interface SiteMenuProps {

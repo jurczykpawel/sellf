@@ -169,7 +169,7 @@ export async function POST(request: NextRequest) {
       { firstName, lastName, fullName, termsAccepted, needsInvoice, nip: taxId, companyName, address, city, postalCode, country },
       'checkout',
     );
-    const localeMetadata: Record<string, string> = locale === 'pl' || locale === 'en' ? { locale } : {};
+    const localeMetadata: Record<string, string> = locale === 'pl' || locale === 'en' || locale === 'fr' ? { locale } : {};
     const metadata = {
       ...localeMetadata,
       first_name: buyer.first_name,

@@ -14,7 +14,7 @@ export interface RefundProductSummary {
 }
 
 export interface RefundCustomerSummary {
-  locale: 'pl' | 'en';
+  locale: 'pl' | 'en' | 'fr';
   email: string;
   userId: string | null;
 }

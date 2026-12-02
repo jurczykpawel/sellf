@@ -6,7 +6,7 @@ import type { PublicCategoryInfo } from '@/lib/storefront-templates/catalogue';
 import type { SlotContent, TemplateRecipe, TemplateSettings } from '@/lib/storefront-templates/schemas';
 
 interface TaskNavInputs {
-  locale: 'en' | 'pl'; settings: TemplateSettings;
+  locale: 'en' | 'pl' | 'fr'; settings: TemplateSettings;
   categoriesById: Record<string, PublicCategoryInfo>; slots: Record<string, SlotContent>;
 }
 const categorySchema = z.strictObject({ id: z.uuid(), label: z.string().min(1).refine(v => Array.from(v).length <= 100), filterTarget: idSchema });

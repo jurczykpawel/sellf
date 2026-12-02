@@ -42,7 +42,7 @@ function buildProductAccessPath(productSlug: string, params?: Record<string, str
       if (v) parts.push(`${k}=${encodeURIComponent(v)}`);
     }
   }
-  const prefix = locale === 'pl' || locale === 'en' ? `/${locale}` : '';
+  const prefix = locale === 'pl' || locale === 'en' || locale === 'fr' ? `/${locale}` : '';
   return `${prefix}/auth/product-access?${parts.join('&')}`;
 }
 

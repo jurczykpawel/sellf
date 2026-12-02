@@ -27,7 +27,7 @@ export const licenseRequestSchema = z.object({
   domain: z.string().trim().max(253).refine((value) => !value || Boolean(normalizeLicenseDomain(value)), 'Invalid domain').optional(),
   customFieldValues: z.record(z.string(), z.string().max(500)).optional(),
   sendEmail: z.boolean().optional(),
-  locale: z.enum(['pl', 'en']).optional(),
+  locale: z.enum(['pl', 'en', 'fr']).optional(),
 }).strict();
 
 export type LicenseRequestInput = z.infer<typeof licenseRequestSchema>;
@@ -63,7 +63,7 @@ export async function issueRequestedLicense(
   const values = validateCustomFieldValues(definitions.value, inputValues);
   if (!values.ok) return { ok: false, status: 400, error: 'Invalid form values', fieldErrors: values.errors };
 
-  let locale: 'pl' | 'en';
+  let locale: 'pl' | 'en' | 'fr';
   let result;
   try {
     locale = await resolveBuyerLocale(admin, input.email, input.locale);
@@ -100,7 +100,7 @@ export async function issueRequestedLicense(
 }
 
 /** Sign-in mail carrying the key and a link to the product page; the key is removed from account data after delivery. */
-async function mailLicenseToBuyer(input: { email: string; token: string; productSlug: string; productName: string | null; locale: 'pl' | 'en' }): Promise<boolean> {
+async function mailLicenseToBuyer(input: { email: string; token: string; productSlug: string; productName: string | null; locale: 'pl' | 'en' | 'fr' }): Promise<boolean> {
   const admin = createAdminClient();
   try {
     const exp = parseLicenseClaims(input.token)?.exp;
@@ -119,8 +119,8 @@ async function mailLicenseToBuyer(input: { email: string; token: string; product
 }
 
 /** Buyer's own language (latest order, then account) wins; the seller panel language is only a fallback. */
-export async function resolveBuyerLocale(admin: ReturnType<typeof createAdminClient>, email: string, fallback?: 'pl' | 'en'): Promise<'pl' | 'en'> {
+export async function resolveBuyerLocale(admin: ReturnType<typeof createAdminClient>, email: string, fallback?: 'pl' | 'en' | 'fr'): Promise<'pl' | 'en' | 'fr'> {
   const { data, error } = await admin.rpc('buyer_mail_locale', { p_email: email });
-  if (!error && (data === 'pl' || data === 'en')) return data;
+  if (!error && (data === 'pl' || data === 'en' || data === 'fr')) return data;
   return resolveCustomerLocale(admin, fallback);
 }

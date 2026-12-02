@@ -9,7 +9,7 @@ import StorefrontComposition from '@/components/storefront/StorefrontComposition
 import { checkPublicFeature } from '@/lib/license/public-snapshot';
 import type { Metadata } from 'next';
 
-interface PageProps { params: Promise<{ locale: 'en' | 'pl'; slug: string }> }
+interface PageProps { params: Promise<{ locale: 'en' | 'pl' | 'fr'; slug: string }> }
 export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale, slug } = await params;

@@ -5,10 +5,10 @@
 import { authorContentSchema, pathsContentSchema, projectsContentSchema } from '@/lib/storefront-templates/phase2-contracts';
 import type { StorefrontSelection } from '@/lib/storefront-templates/resolver';
 
-export function collectAuthorBindings(selection: StorefrontSelection, locale: 'en' | 'pl'): { pathProducts: string[]; mediaProducts: string[] } {
+export function collectAuthorBindings(selection: StorefrontSelection, locale: 'en' | 'pl' | 'fr'): { pathProducts: string[]; mediaProducts: string[] } {
   const localized = (id: keyof StorefrontSelection['content']) => {
     const slot = selection.content[id];
-    return slot?.[locale] ?? (slot && slot[slot.sourceLocale]);
+    return slot?.[locale as 'en' | 'pl'] ?? (slot && slot[slot.sourceLocale]);
   };
   const visible = new Set(selection.recipe.sections.map(section => section.type));
   const paths = visible.has('product-paths/1') ? pathsContentSchema.safeParse(localized('home.paths')) : null;

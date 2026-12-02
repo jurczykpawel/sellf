@@ -256,7 +256,7 @@ export class CheckoutService {
         metadata: {
           product_id: options.product.id,
           product_slug: options.product.slug,
-          ...(options.locale === 'pl' || options.locale === 'en' ? { locale: options.locale } : {}),
+          ...(options.locale === 'pl' || options.locale === 'en' || options.locale === 'fr' ? { locale: options.locale } : {}),
           user_id: options.userId || null,
           // Add bump product metadata (multi-bump support)
           ...(bumpList.length > 0 && {

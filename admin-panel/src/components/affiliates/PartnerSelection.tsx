@@ -8,7 +8,7 @@ import ProgramSetupNotice from '@/components/affiliates/ProgramSetupNotice';
 import PayoutPicker from '@/components/affiliates/payouts/PayoutPicker';
 import { getPayoutChoices } from '@/lib/affiliates/payouts/reads';
 import type { PayoutChoices } from '@/lib/affiliates/payouts/contracts';
-export default function PartnerSelection({ member, locale }: { member?: string; locale: 'en' | 'pl' }) {
+export default function PartnerSelection({ member, locale }: { member?: string; locale: 'en' | 'pl' | 'fr' }) {
   const t = useTranslations('affiliates'); const router = useRouter(); const pathname = usePathname();
   const [search, setSearch] = useState(''); const [choices, setChoices] = useState<PayoutChoices['members']>([]); const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);

@@ -2,12 +2,13 @@
 import Image from 'next/image';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import type { ReactElement } from 'react';
 import type { AuthorHeroProps } from '@/lib/storefront-templates/phase2-contracts';
 import styles from './AuthorHero.module.css';
 
 export default function AuthorHero({ content, portrait, pathsTarget, catalogueTarget, locale }: AuthorHeroProps): ReactElement {
-  const messages = locale === 'pl' ? pl : en;
+  const messages = locale === 'pl' ? pl : locale === 'fr' ? fr : en;
   const [first, ...rest] = (content?.heading.trim() || content?.name.trim() || messages.storefrontClosing.catalogue).split('\n');
   return <section className={styles.hero} lang={locale} data-section="author-hero/1">
     <div className={`${styles.layout} ${portrait ? '' : styles.withoutPortrait}`}>

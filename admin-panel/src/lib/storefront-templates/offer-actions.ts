@@ -5,7 +5,7 @@ import type { Database } from '@/types/database';
 import type { PublicProductInfo } from '@/lib/storefront-templates/catalogue';
 
 /** At most one bounded status read per page/binding batch, never one read per card. */
-export async function resolveOfferDetails(client: SupabaseClient<Database>, products: PublicProductInfo[], locale: 'en' | 'pl'): Promise<PublicProductInfo[]> {
+export async function resolveOfferDetails(client: SupabaseClient<Database>, products: PublicProductInfo[], locale: 'en' | 'pl' | 'fr'): Promise<PublicProductInfo[]> {
   if (!products.length) return products;
   try {
     const ids = [...new Set(products.map(product => product.id))];

@@ -20,7 +20,7 @@ export interface FreeProductInput {
   couponCode?: string;
   customFieldValues?: Record<string, string>;
   grantRequestId?: string;
-  locale?: 'pl' | 'en';
+  locale?: 'pl' | 'en' | 'fr';
   deferLeadEvent?: boolean;
 }
 
