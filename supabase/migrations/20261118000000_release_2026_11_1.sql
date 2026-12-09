@@ -4692,7 +4692,11 @@ BEGIN
     END IF;
 
     -- Customers only see their own purchases; anything else reads as not found.
-    SELECT pt.*, p.is_refundable, p.refund_period_days, p.name as product_name
+    -- The refund policy is the one the order was sold with; orders saved before the snapshot
+    -- read the current product setting.
+    SELECT pt.*, coalesce(pt.refund_policy_is_refundable, p.is_refundable) AS is_refundable,
+        CASE WHEN pt.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE pt.refund_policy_period_days END AS refund_period_days,
+        p.name as product_name
     INTO transaction_record
     FROM public.payment_transactions pt
     JOIN public.products p ON pt.product_id = p.id
@@ -4968,20 +4972,23 @@ BEGIN
         pt.created_at as purchase_date,
         pt.status,
         pt.refunded_amount,
-        p.is_refundable,
-        p.refund_period_days,
+        pol.is_refundable,
+        pol.refund_period_days,
         EXTRACT(DAY FROM NOW() - pt.created_at)::INTEGER as days_since_purchase,
         CASE
             WHEN pt.status NOT IN ('completed', 'partially_refunded') THEN false
-            WHEN NOT p.is_refundable THEN false
-            WHEN p.refund_period_days IS NOT NULL AND
-                 EXTRACT(DAY FROM NOW() - pt.created_at) > p.refund_period_days THEN false
+            WHEN NOT pol.is_refundable THEN false
+            WHEN pol.refund_period_days IS NOT NULL AND
+                 EXTRACT(DAY FROM NOW() - pt.created_at) > pol.refund_period_days THEN false
             ELSE true
         END as refund_eligible,
         rr.status as refund_request_status,
         rr.id as refund_request_id
     FROM public.payment_transactions pt
     JOIN public.products p ON pt.product_id = p.id
+    -- The policy the order was sold with; the current product setting for older orders.
+    CROSS JOIN LATERAL (SELECT coalesce(pt.refund_policy_is_refundable, p.is_refundable) AS is_refundable,
+        CASE WHEN pt.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE pt.refund_policy_period_days END AS refund_period_days) pol
     LEFT JOIN public.refund_requests rr ON pt.id = rr.transaction_id AND rr.status IN ('pending', 'approved', 'rejected')
     WHERE pt.user_id = target_user_id
     ORDER BY pt.created_at DESC;
@@ -5087,3 +5094,38 @@ BEGIN
   RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.end_refunded_subscription_access() FROM PUBLIC,anon,authenticated,service_role;
+
+
+-- ===== Refund right as of the purchase (QA4 AO-S5) =====
+-- The refund policy was read from the product at request time, so turning refunds off (or
+-- shortening the period) after a sale took the right away from buyers who bought with it, and
+-- turning it on granted it backwards. An order and each of its lines now keep the product's policy
+-- from the moment they are saved. NULL marks an order saved before this release: it reads the
+-- current product setting, as before.
+ALTER TABLE public.payment_transactions
+  ADD COLUMN refund_policy_is_refundable boolean,
+  ADD COLUMN refund_policy_period_days integer;
+ALTER TABLE public.payment_line_items
+  ADD COLUMN refund_policy_is_refundable boolean,
+  ADD COLUMN refund_policy_period_days integer;
+COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.11.1, read the product.';
+COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
+COMMENT ON COLUMN public.payment_line_items.refund_policy_is_refundable IS 'Product is_refundable when the line was saved; NULL = saved before 2026.11.1, read the product.';
+COMMENT ON COLUMN public.payment_line_items.refund_policy_period_days IS 'Product refund_period_days when the line was saved (NULL with a set policy = no time limit).';
+
+CREATE FUNCTION public.snapshot_refund_policy() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NEW.refund_policy_is_refundable IS NULL AND NEW.product_id IS NOT NULL THEN
+    SELECT p.is_refundable, p.refund_period_days INTO NEW.refund_policy_is_refundable, NEW.refund_policy_period_days
+    FROM public.products p WHERE p.id = NEW.product_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.snapshot_refund_policy() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER payment_transactions_snapshot_refund_policy BEFORE INSERT ON public.payment_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.snapshot_refund_policy();
+CREATE TRIGGER payment_line_items_snapshot_refund_policy BEFORE INSERT ON public.payment_line_items
+  FOR EACH ROW EXECUTE FUNCTION public.snapshot_refund_policy();

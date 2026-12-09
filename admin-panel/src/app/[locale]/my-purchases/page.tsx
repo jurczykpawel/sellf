@@ -18,6 +18,7 @@ import {
   hasMixedRefundPolicies,
   normalizePurchaseLineItems,
   requiresManualRefundReview,
+  withPurchaseRefundPolicy,
   type NormalizedPurchaseLineItem,
   type PurchaseLineItem,
   type PurchaseLineItemProduct,
@@ -83,7 +84,7 @@ export default function MyPurchasesPage() {
       const [{ data: rawLineItems, error: lineItemsError }, { data: transactionMetadata, error: transactionMetadataError }] = await Promise.all([
         supabase
           .from('payment_line_items')
-          .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt')
+          .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt, refund_policy_is_refundable, refund_policy_period_days')
           .in('transaction_id', transactionIds),
         supabase
           .from('payment_transactions')
@@ -126,7 +127,7 @@ export default function MyPurchasesPage() {
       for (const purchase of visiblePurchases) {
         const purchaseLineItems = lineItems
           .filter(item => item.transaction_id === purchase.transaction_id)
-          .map(item => ({ ...item, product: productsById.get(item.product_id) || null }));
+          .map(item => ({ ...item, product: withPurchaseRefundPolicy(item, productsById.get(item.product_id) || null) }));
 
         grouped[purchase.transaction_id] = normalizePurchaseLineItems(
           purchaseLineItems,

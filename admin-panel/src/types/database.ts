@@ -2455,6 +2455,8 @@ export type Database = {
           product_id: string | null
           product_name: string | null
           quantity: number
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           session_id: string | null
           session_label: string | null
           session_starts_at: string | null
@@ -2483,6 +2485,8 @@ export type Database = {
           product_id?: string | null
           product_name?: string | null
           quantity?: number
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           session_id?: string | null
           session_label?: string | null
           session_starts_at?: string | null
@@ -2511,6 +2515,8 @@ export type Database = {
           product_id?: string | null
           product_name?: string | null
           quantity?: number
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           session_id?: string | null
           session_label?: string | null
           session_starts_at?: string | null
@@ -2745,6 +2751,8 @@ export type Database = {
           product_id: string | null
           product_name: string | null
           refund_id: string | null
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           refund_reason: string | null
           refund_status: string | null
           refunded_amount: number | null
@@ -2815,6 +2823,8 @@ export type Database = {
           product_id?: string | null
           product_name?: string | null
           refund_id?: string | null
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           refund_reason?: string | null
           refund_status?: string | null
           refunded_amount?: number | null
@@ -2885,6 +2895,8 @@ export type Database = {
           product_id?: string | null
           product_name?: string | null
           refund_id?: string | null
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           refund_reason?: string | null
           refund_status?: string | null
           refunded_amount?: number | null
@@ -7470,6 +7482,8 @@ export type Database = {
           product_id: string | null
           product_name: string | null
           refund_id: string | null
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           refund_reason: string | null
           refund_status: string | null
           refunded_amount: number | null

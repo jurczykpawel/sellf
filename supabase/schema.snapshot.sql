@@ -4200,7 +4200,11 @@ BEGIN
     END IF;
 
     -- Customers only see their own purchases; anything else reads as not found.
-    SELECT pt.*, p.is_refundable, p.refund_period_days, p.name as product_name
+    -- The refund policy is the one the order was sold with; orders saved before the snapshot
+    -- read the current product setting.
+    SELECT pt.*, coalesce(pt.refund_policy_is_refundable, p.is_refundable) AS is_refundable,
+        CASE WHEN pt.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE pt.refund_policy_period_days END AS refund_period_days,
+        p.name as product_name
     INTO transaction_record
     FROM public.payment_transactions pt
     JOIN public.products p ON pt.product_id = p.id
@@ -7720,20 +7724,23 @@ BEGIN
         pt.created_at as purchase_date,
         pt.status,
         pt.refunded_amount,
-        p.is_refundable,
-        p.refund_period_days,
+        pol.is_refundable,
+        pol.refund_period_days,
         EXTRACT(DAY FROM NOW() - pt.created_at)::INTEGER as days_since_purchase,
         CASE
             WHEN pt.status NOT IN ('completed', 'partially_refunded') THEN false
-            WHEN NOT p.is_refundable THEN false
-            WHEN p.refund_period_days IS NOT NULL AND
-                 EXTRACT(DAY FROM NOW() - pt.created_at) > p.refund_period_days THEN false
+            WHEN NOT pol.is_refundable THEN false
+            WHEN pol.refund_period_days IS NOT NULL AND
+                 EXTRACT(DAY FROM NOW() - pt.created_at) > pol.refund_period_days THEN false
             ELSE true
         END as refund_eligible,
         rr.status as refund_request_status,
         rr.id as refund_request_id
     FROM public.payment_transactions pt
     JOIN public.products p ON pt.product_id = p.id
+    -- The policy the order was sold with; the current product setting for older orders.
+    CROSS JOIN LATERAL (SELECT coalesce(pt.refund_policy_is_refundable, p.is_refundable) AS is_refundable,
+        CASE WHEN pt.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE pt.refund_policy_period_days END AS refund_period_days) pol
     LEFT JOIN public.refund_requests rr ON pt.id = rr.transaction_id AND rr.status IN ('pending', 'approved', 'rejected')
     WHERE pt.user_id = target_user_id
     ORDER BY pt.created_at DESC;
@@ -9502,6 +9509,8 @@ CREATE TABLE public.payment_transactions (
     transfer_paid_mail_delivery_unknown boolean DEFAULT false NOT NULL,
     transfer_paid_mail_retry_at timestamp with time zone,
     transfer_paid_mail_attempts integer DEFAULT 0 NOT NULL,
+    refund_policy_is_refundable boolean,
+    refund_policy_period_days integer,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
     CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
@@ -9602,6 +9611,20 @@ COMMENT ON COLUMN public.payment_transactions.order_details IS 'Versioned order 
 --
 
 COMMENT ON COLUMN public.payment_transactions.refund_status IS 'Status returned by Stripe for refund_id; NULL when not observed. Never inferred from payment status.';
+
+
+--
+-- Name: COLUMN payment_transactions.refund_policy_is_refundable; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.11.1, read the product.';
+
+
+--
+-- Name: COLUMN payment_transactions.refund_policy_period_days; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
 
 
 --
@@ -13704,6 +13727,26 @@ END $$;
 ALTER FUNCTION public.snapshot_purchase_product_name() OWNER TO postgres;
 
 --
+-- Name: snapshot_refund_policy(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.snapshot_refund_policy() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NEW.refund_policy_is_refundable IS NULL AND NEW.product_id IS NOT NULL THEN
+    SELECT p.is_refundable, p.refund_period_days INTO NEW.refund_policy_is_refundable, NEW.refund_policy_period_days
+    FROM public.products p WHERE p.id = NEW.product_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+
+ALTER FUNCTION public.snapshot_refund_policy() OWNER TO postgres;
+
+--
 -- Name: snapshot_subscription_product(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15814,6 +15857,8 @@ CREATE TABLE public.payment_line_items (
     session_label text,
     session_starts_at timestamp with time zone,
     tier_label text,
+    refund_policy_is_refundable boolean,
+    refund_policy_period_days integer,
     CONSTRAINT payment_line_items_access_duration_override_check CHECK (((access_duration_override IS NULL) OR ((access_duration_override >= 0) AND (access_duration_override <= 3650)))),
     CONSTRAINT payment_line_items_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text))),
     CONSTRAINT payment_line_items_discounted_total_check CHECK (((discounted_total >= (0)::numeric) AND (discounted_total <= (99999999)::numeric))),
@@ -15853,6 +15898,20 @@ COMMENT ON COLUMN public.payment_line_items.net_amount IS 'MINOR units (cents). 
 --
 
 COMMENT ON COLUMN public.payment_line_items.discounted_total IS 'MAJOR units after coupon; NULL for legacy lines.';
+
+
+--
+-- Name: COLUMN payment_line_items.refund_policy_is_refundable; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_line_items.refund_policy_is_refundable IS 'Product is_refundable when the line was saved; NULL = saved before 2026.11.1, read the product.';
+
+
+--
+-- Name: COLUMN payment_line_items.refund_policy_period_days; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_line_items.refund_policy_period_days IS 'Product refund_period_days when the line was saved (NULL with a set policy = no time limit).';
 
 
 --
@@ -20198,6 +20257,13 @@ CREATE TRIGGER participant_recordings_release AFTER UPDATE OF status ON public.p
 
 
 --
+-- Name: payment_line_items payment_line_items_snapshot_refund_policy; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER payment_line_items_snapshot_refund_policy BEFORE INSERT ON public.payment_line_items FOR EACH ROW EXECUTE FUNCTION public.snapshot_refund_policy();
+
+
+--
 -- Name: payment_method_config payment_method_config_protect_created_at; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -20209,6 +20275,13 @@ CREATE TRIGGER payment_method_config_protect_created_at BEFORE UPDATE ON public.
 --
 
 CREATE TRIGGER payment_method_config_updated_at BEFORE UPDATE ON public.payment_method_config FOR EACH ROW EXECUTE FUNCTION public.update_payment_method_config_timestamp();
+
+
+--
+-- Name: payment_transactions payment_transactions_snapshot_refund_policy; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER payment_transactions_snapshot_refund_policy BEFORE INSERT ON public.payment_transactions FOR EACH ROW EXECUTE FUNCTION public.snapshot_refund_policy();
 
 
 --
@@ -24495,6 +24568,8 @@ function | public.snapshot_purchase_attribution_row(n payment_transactions) | po
 function | public.snapshot_purchase_attribution_row(n payment_transactions) | service_role | EXECUTE | postgres | -
 function | public.snapshot_purchase_product_name() | postgres | EXECUTE | postgres | -
 function | public.snapshot_purchase_product_name() | service_role | EXECUTE | postgres | -
+function | public.snapshot_refund_policy() | postgres | EXECUTE | postgres | -
+function | public.snapshot_refund_policy() | service_role | EXECUTE | postgres | -
 function | public.snapshot_subscription_product() | postgres | EXECUTE | postgres | -
 function | public.snapshot_subscription_product() | service_role | EXECUTE | postgres | -
 function | public.stamp_original_seller_id() | postgres | EXECUTE | postgres | -
