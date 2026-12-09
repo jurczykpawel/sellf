@@ -1102,5 +1102,17 @@
   ],
   "92d1dbc715fa80fecbbbd98766bd913575b5de64": [
     "none — reviewer fix inside the E3-B10 change: the confirmation page link request accepts every order id the page itself verifies; buyer-emails.md unchanged."
+  ],
+  "b0b99948aba3b10a6e56891068dc0262b67525dc": [
+    "buyer-emails.md"
+  ],
+  "3593528a28f3b6df2fe43a7edf4efd8362805a3b": [
+    "none — internal cleanup: refunded and disputed orders already never offered the payment page link; no documented behaviour changes."
+  ],
+  "65e8108b72795db0ba14255a58f05ecbc54b5a78": [
+    "buyer-emails.md"
+  ],
+  "46ec862b068be988606dd9b48630879413ee4b89": [
+    "none — input validation fix: addresses with a leading, trailing or doubled dot in the local part are rejected; no documented step changes."
   ]
 }
