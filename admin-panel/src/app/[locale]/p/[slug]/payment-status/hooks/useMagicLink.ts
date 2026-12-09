@@ -14,6 +14,11 @@ interface UseMagicLinkParams {
   captchaToken: string | null;
   captchaReset: () => void;
   showInteractiveWarning: boolean;
+  /**
+   * The link could not be sent (not parked in the queue). The page re-reads the payment: a purchase
+   * refunded or disputed meanwhile then shows its own state instead of "paid; link not sent".
+   */
+  onSendFailed?: () => void;
 }
 
 export function useMagicLink({
@@ -25,6 +30,7 @@ export function useMagicLink({
   captchaToken,
   captchaReset,
   showInteractiveWarning,
+  onSendFailed,
 }: UseMagicLinkParams): MagicLinkState & { sendMagicLink: () => Promise<void>; error: string | null; retryCountdown: number } {
   const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
@@ -97,16 +103,18 @@ export function useMagicLink({
           setRetryCountdown(60);
         } else {
           setError(t('paidLinkSendError'));
+          onSendFailed?.();
         }
       }
     } catch (err) {
       console.error('Exception sending magic link:', err);
       setError(t('paidLinkSendError'));
+      onSendFailed?.();
     } finally {
       requestInFlight.current = false;
       setSendingMagicLink(false);
     }
-  }, [locale, customerEmail, sessionId, paymentIntentId, product.slug, captchaToken, captchaReset, retryCountdown, t, tDemo, tAuth]);
+  }, [locale, customerEmail, sessionId, paymentIntentId, product.slug, captchaToken, captchaReset, retryCountdown, t, tDemo, tAuth, onSendFailed]);
 
   // Auto-send magic link when conditions are met. Terms are always accepted
   // in checkout before reaching this page, so no terms check is needed here.
