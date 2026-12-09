@@ -1093,5 +1093,8 @@
   ],
   "55bc69e34628040cf1482d3447083fbc97e17c06": [
     "none — test-only: the e2e for a link to a missing product expects the not-found message."
+  ],
+  "74b857e6552a6d893defa65d06e2881341aedacd": [
+    "none — follow-up inside the W368 bundle change: the remove dialog keeps the Delete label for a component of an active bundle; api.md already updated."
   ]
 }
