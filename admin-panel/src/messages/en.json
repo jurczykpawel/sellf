@@ -914,7 +914,14 @@
     },
     "messages": {
       "saveSuccess": "Profile updated successfully",
-      "saveError": "Error updating profile: {error}"
+      "saveError": "Error updating profile: {error}",
+      "fixFields": "Profile not saved. Correct the highlighted fields."
+    },
+    "fieldErrors": {
+      "first_name": "First name can have at most 100 characters.",
+      "last_name": "Last name can have at most 100 characters.",
+      "tax_id": "Tax ID is too short. Enter at least 5 letters or digits.",
+      "zip_code": "Postal code can have at most 20 characters."
     },
     "invalidTaxIdFormat": "Invalid tax ID format",
     "validPolishNIP": "✓ Valid Polish NIP",

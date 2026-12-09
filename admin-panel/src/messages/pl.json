@@ -914,7 +914,14 @@
     },
     "messages": {
       "saveSuccess": "Profil został pomyślnie zaktualizowany",
-      "saveError": "Błąd podczas aktualizacji profilu: {error}"
+      "saveError": "Błąd podczas aktualizacji profilu: {error}",
+      "fixFields": "Nie zapisano profilu. Popraw zaznaczone pola."
+    },
+    "fieldErrors": {
+      "first_name": "Imię może mieć najwyżej 100 znaków.",
+      "last_name": "Nazwisko może mieć najwyżej 100 znaków.",
+      "tax_id": "NIP jest za krótki. Wpisz co najmniej 5 cyfr lub liter.",
+      "zip_code": "Kod pocztowy może mieć najwyżej 20 znaków."
     },
     "invalidTaxIdFormat": "Nieprawidłowy format NIP/ID podatkowego",
     "validPolishNIP": "✓ Prawidłowy NIP",
