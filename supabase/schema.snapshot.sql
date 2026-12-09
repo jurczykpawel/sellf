@@ -5416,6 +5416,8 @@ BEGIN
     RETURNING id INTO new_request_id;
 
     IF new_request_id IS NULL THEN
+        -- unique_pending_request is deferred; checking it now turns a lost race into the friendly error below.
+        SET CONSTRAINTS public.unique_pending_request IMMEDIATE;
         INSERT INTO public.refund_requests (
             transaction_id, user_id, customer_email, product_id, reason,
             requested_amount, currency, status

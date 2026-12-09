@@ -10,7 +10,7 @@
 
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -272,11 +272,19 @@ describe('refund requests', () => {
   });
 });
 
-// ===== RAW SQL (legacy data fix) =====
+// ===== RAW SQL (legacy data fix, concurrent requests) =====
 
 const PSQL = () => ['exec', '-i', getTestDatabaseContainer(), 'psql', '-XAtq', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'];
 function sql(body: string): string {
   return execFileSync('docker', PSQL(), { input: body, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+}
+function psqlAsync(body: string): Promise<{ code: number | null; out: string; err: string }> {
+  const child = spawn('docker', PSQL());
+  let out = ''; let err = '';
+  child.stdout.on('data', chunk => { out += chunk; });
+  child.stderr.on('data', chunk => { err += chunk; });
+  child.stdin.end(body);
+  return new Promise(resolve => child.on('close', code => resolve({ code, out: out.trim(), err })));
 }
 const MIGRATION = readFileSync(new URL('../../../../supabase/migrations/20261118000000_release_2026_11_1.sql', import.meta.url), 'utf8');
 
@@ -318,5 +326,37 @@ describe('legacy refund approvals on unpaid orders (release data fix)', () => {
       stripePaid: 'approved',
       refundedThroughStripe: 'approved',
     });
+  });
+});
+
+describe('concurrent refund requests', () => {
+  it('answers a request that loses a race with the friendly error', async () => {
+    const user = randomUUID(); const tx = randomUUID();
+    sql(`INSERT INTO auth.users(id,email,email_confirmed_at) VALUES('${user}','race-${user}@example.com',now());
+      INSERT INTO public.payment_transactions(id,session_id,user_id,product_id,customer_email,amount,currency,status)
+      VALUES('${tx}','cs_race_${tx.replaceAll('-', '')}','${user}','${productId}','race-${user}@example.com',5000,'USD','completed');`);
+    const claims = `SET request.jwt.claims='{"sub":"${user}","role":"authenticated"}';`;
+    try {
+      // Another transaction holds an uncommitted request row while the buyer's call runs. (Two calls by the same
+      // buyer already queue on the rate-limit row, so the competing row is written directly.)
+      const marker = `race_${tx.replaceAll('-', '')}`;
+      const first = psqlAsync(`BEGIN;
+        INSERT INTO public.refund_requests(transaction_id,user_id,customer_email,product_id,requested_amount,currency,status)
+        VALUES('${tx}','${user}','race-${user}@example.com','${productId}',5000,'USD','pending');
+        SELECT pg_sleep(2), '${marker}'; COMMIT;`);
+      for (let tries = 0; sql(`SELECT count(*) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(2), ''${marker}''%' AND pid<>pg_backend_pid();`) !== '1'; tries++) {
+        if (tries > 100) throw new Error('competing transaction did not start');
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      const second = await psqlAsync(`${claims} SELECT public.create_refund_request('${tx}')->>'error';`);
+
+      expect((await first).code).toBe(0);
+      expect(second.err).not.toMatch(/duplicate key/);
+      expect(second).toMatchObject({ code: 0, out: 'A refund request already exists for this transaction' });
+      expect(sql(`SELECT count(*) FROM public.refund_requests WHERE transaction_id='${tx}';`)).toBe('1');
+    } finally {
+      sql(`DELETE FROM public.refund_requests WHERE transaction_id='${tx}'; DELETE FROM public.payment_transactions WHERE id='${tx}';
+        DELETE FROM auth.users WHERE id='${user}';`);
+    }
   });
 });
