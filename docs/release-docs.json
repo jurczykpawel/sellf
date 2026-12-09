@@ -1090,5 +1090,8 @@
   ],
   "4daeeba47ff1f0ae5cbae8c035af334ae679cf17": [
     "none — the product editor opened from a link now closes like Cancel after saving and a link to a deleted product says not found; no documented step changes."
+  ],
+  "55bc69e34628040cf1482d3447083fbc97e17c06": [
+    "none — test-only: the e2e for a link to a missing product expects the not-found message."
   ]
 }
