@@ -853,6 +853,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 customFieldValues={customFieldValues}
                 onCustomFieldValuesChange={setCustomFieldValues}
                 customFieldErrors={customFieldErrors}
+                onCustomFieldErrorsChange={setCustomFieldErrors}
                 isGuest={!user}
                 collectTermsOfService={collectTermsOfService}
                 collectInvoiceRecipient={collectInvoiceRecipient}

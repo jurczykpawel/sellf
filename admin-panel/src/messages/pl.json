@@ -321,6 +321,7 @@
       "invalidValue": "Usuń niedozwolone znaki i spróbuj ponownie.",
       "unknownField": "To pole nie należy do tego formularza."
     },
+    "customFieldsInvalid": "Popraw zaznaczone pola powyżej.",
     "trial": {
       "today": "Dzisiaj",
       "freeDays": "{days, plural, one {# dzień za darmo} other {# dni za darmo}}",
