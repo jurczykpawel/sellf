@@ -49,6 +49,15 @@ it('opens the order number from the URL @J191', async () => {
   expect(screen.getByTestId('tx').textContent).toBe('tx-a');
 });
 
+it('opens a transaction id from the URL whatever its letter case', async () => {
+  const id = 'aaaaaaaa-0000-4000-a000-0000000000bc';
+  params.value = new URLSearchParams(`order=${id.toUpperCase()}`);
+  vi.stubGlobal('fetch', fetchMock([]));
+  page.mockResolvedValue({ transactions: [{ id, order_number: 1301 }], nextCursor: null, hasMore: false });
+  await act(async () => { render(createElement(PaymentsDashboard)); });
+  expect(screen.getByTestId('tx').textContent).toBe(id);
+});
+
 it('lists all orders with a type filter on the Orders tab @J190', async () => {
   const fetch = fetchMock([
     { id: 'access:a2', type: 'free', status: 'active', createdAt: '2026-11-01T10:00:00Z', orderNumber: null, email: 'free@x.pl', productName: 'Poradnik', productId: 'p', productSlug: 'p', amount: null, currency: null, transactionId: null },

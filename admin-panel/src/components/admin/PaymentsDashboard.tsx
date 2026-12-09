@@ -219,7 +219,7 @@ export default function PaymentsDashboard() {
 
   const deepLinkNumber = Number(deepLinkOrder.replace(/^#/, ''));
   const deepLinkTransactionId = deepLinkOrder
-    ? transactions.find(transaction => transaction.order_number === deepLinkNumber || transaction.id === deepLinkOrder)?.id ?? null
+    ? transactions.find(transaction => transaction.order_number === deepLinkNumber || transaction.id.toLowerCase() === deepLinkOrder.toLowerCase())?.id ?? null
     : unpaidTarget ?? null;
   // The order from `?order=` is not among the results of its own search: it does not exist (or the link is mangled).
   const linkedOrderMissing = !unpaidRequested && !loading && !!orderParam && deepLinkOrder === orderParam
