@@ -4545,6 +4545,7 @@
     "statusPaymentPending": "Payment pending",
     "notRefundable": "Not refundable",
     "refundPeriodExpired": "Refund period expired",
+    "refundApproved": "Refund approved",
     "refundRejectedContactSeller": "Refund rejected. Contact the seller directly if you need more help.",
     "requestRefund": "Request Refund",
     "daysRemaining": "{days} days left",

@@ -4230,8 +4230,7 @@ BEGIN
     SELECT * INTO existing_request
     FROM public.refund_requests rr
     WHERE rr.transaction_id = transaction_id_param
-      AND (rr.status IN ('pending', 'rejected')
-        OR (rr.status = 'approved' AND COALESCE(transaction_record.refunded_amount, 0) > 0));
+      AND rr.status IN ('pending', 'rejected', 'approved');
 
     IF FOUND THEN
         RETURN jsonb_build_object(
@@ -5406,14 +5405,14 @@ BEGIN
         RETURN jsonb_build_object('success', false, 'error', 'You can only request refunds for your own purchases');
     END IF;
 
-    -- A non-blocking row (approval that returned nothing, cancelled request) is reopened as a new request.
+    -- A cancelled request is reopened as the new one (one row per order).
     UPDATE public.refund_requests SET
         status = 'pending', reason = reason_param,
         requested_amount = transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
         currency = transaction_record.currency,
         admin_id = NULL, admin_response = NULL, processed_at = NULL,
         created_at = NOW(), updated_at = NOW()
-    WHERE transaction_id = transaction_id_param
+    WHERE transaction_id = transaction_id_param AND status = 'cancelled'
     RETURNING id INTO new_request_id;
 
     IF new_request_id IS NULL THEN

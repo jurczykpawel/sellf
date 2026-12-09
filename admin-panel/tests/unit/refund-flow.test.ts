@@ -37,6 +37,12 @@ describe('refund flow rules', () => {
         .toBe('payment_not_refundable');
     });
 
+  it.each(['completed', 'partially_refunded'])('treats an approved request as final on a %s order', status => {
+    // A transfer order is paid back outside Sellf, so its approved request may show no refunded amount.
+    expect(getCustomerRefundAction({ status, refund_request_status: 'approved', is_refundable: true, refund_eligible: true }))
+      .toEqual({ type: 'approved' });
+  });
+
   it('keeps the refund request button for a partially refunded order', () => {
     expect(getCustomerRefundAction({
       status: 'partially_refunded', refund_request_status: null, is_refundable: true, refund_eligible: true,

@@ -578,7 +578,7 @@ Supported outgoing event types include purchases, leads, waitlist signups, `refu
 Buyers can file a refund request only for a paid order (`completed` or `partially_refunded`); an order awaiting
 a bank transfer, cancelled or disputed offers no request. Approving a request whose payment is not refundable
 returns `409 CONFLICT` with `details.reason = ["payment_not_refundable"]` and leaves it `pending`; reject it instead.
-Each order has one request: a pending or rejected request, or an approved one that returned money, blocks a new one.
+Each order has one request: a pending, rejected or approved request blocks a new one; only a cancelled request can be filed again.
 
 ### Licenses (Pro)
 

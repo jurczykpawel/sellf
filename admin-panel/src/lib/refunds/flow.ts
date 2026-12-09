@@ -16,12 +16,15 @@ export type CustomerRefundAction =
   | { type: 'not_refundable' }
   | { type: 'period_expired' }
   | { type: 'pending' }
+  | { type: 'approved' }
   | { type: 'rejected_contact' };
 
 export function getCustomerRefundAction(purchase: CustomerRefundStateInput): CustomerRefundAction {
   if (purchase.status === 'refunded') return { type: 'none' };
   if (purchase.refund_request_status === 'pending') return { type: 'pending' };
   if (purchase.refund_request_status === 'rejected') return { type: 'rejected_contact' };
+  // Final: a transfer order is paid back outside Sellf, so its refunded amount may stay 0.
+  if (purchase.refund_request_status === 'approved') return { type: 'approved' };
   if (!isRefundablePaymentStatus(purchase.status)) return { type: 'none' };
   if (!purchase.is_refundable) return { type: 'not_refundable' };
   if (!purchase.refund_eligible) return { type: 'period_expired' };

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** W365: an unpaid transfer order offers no refund — no request button, no "Refundable" line label. */
+/** W365: an unpaid transfer order offers no refund (no request button, no "Refundable" line label); an approved request is final. */
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -38,4 +38,17 @@ it.each(['pl', 'en'] as const)('offers no refund for an unpaid transfer order in
   expect(screen.queryByRole('button', { name: messages.myPurchases.requestRefund })).toBeNull();
   expect(screen.queryByText(messages.myPurchases.lineItemRefundable)).toBeNull();
   expect(screen.queryByText(messages.myPurchases.refundPeriodExpired)).toBeNull();
+});
+
+it.each(['pl', 'en'] as const)('shows an approved request on a paid order as final in %s', async locale => {
+  const messages = locale === 'pl' ? pl : en;
+  const unpaid = { ...purchase };
+  Object.assign(purchase, { status: 'completed', refund_eligible: true, refund_request_status: 'approved' });
+  try {
+    render(createElement(NextIntlClientProvider, { locale, messages, timeZone: 'UTC' }, createElement(MyPurchasesPage)));
+    await screen.findByText(messages.myPurchases.refundApproved);
+    expect(screen.queryByRole('button', { name: messages.myPurchases.requestRefund })).toBeNull();
+  } finally {
+    Object.assign(purchase, unpaid);
+  }
 });

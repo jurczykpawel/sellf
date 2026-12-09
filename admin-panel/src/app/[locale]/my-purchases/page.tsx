@@ -264,6 +264,7 @@ export default function MyPurchasesPage() {
   const getRefundButton = (purchase: UserPurchase, lineItems: NormalizedPurchaseLineItem[] = []) => {
     const action = getCustomerRefundAction(purchase);
     if (action.type === 'none' || action.type === 'pending') return null;
+    if (action.type === 'approved') return <span className="text-xs text-sf-muted">{t('refundApproved', { defaultValue: 'Refund approved' })}</span>;
     if (requiresManualRefundReview(lineItems)) {
       return (
         <span className="max-w-[240px] text-right text-xs text-sf-muted">

@@ -4670,8 +4670,8 @@ GRANT EXECUTE ON FUNCTION public.mark_post_checkout_mail_sent(text, text[]) TO s
 -- ===== Refund requests only for paid orders (W365) =====
 -- A request needs a payment that can be refunded: completed or partially_refunded (the same set as
 -- REFUNDABLE_PAYMENT_STATUSES in admin-panel/src/lib/refunds/payment-status.ts). One request row per order
--- (unique_pending_request): pending, rejected, or approved with money actually returned blocks a new one; an
--- approval that returned nothing (approved before the order was paid) or a cancelled request is reopened as pending.
+-- (unique_pending_request): pending, rejected and approved block a new one (an approved transfer order is paid back
+-- outside Sellf, so refunded_amount can stay 0); only a cancelled request is reopened as pending.
 CREATE OR REPLACE FUNCTION public.check_refund_eligibility(transaction_id_param uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -4722,8 +4722,7 @@ BEGIN
     SELECT * INTO existing_request
     FROM public.refund_requests rr
     WHERE rr.transaction_id = transaction_id_param
-      AND (rr.status IN ('pending', 'rejected')
-        OR (rr.status = 'approved' AND COALESCE(transaction_record.refunded_amount, 0) > 0));
+      AND rr.status IN ('pending', 'rejected', 'approved');
 
     IF FOUND THEN
         RETURN jsonb_build_object(
@@ -4801,14 +4800,14 @@ BEGIN
         RETURN jsonb_build_object('success', false, 'error', 'You can only request refunds for your own purchases');
     END IF;
 
-    -- A non-blocking row (approval that returned nothing, cancelled request) is reopened as a new request.
+    -- A cancelled request is reopened as the new one (one row per order).
     UPDATE public.refund_requests SET
         status = 'pending', reason = reason_param,
         requested_amount = transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
         currency = transaction_record.currency,
         admin_id = NULL, admin_response = NULL, processed_at = NULL,
         created_at = NOW(), updated_at = NOW()
-    WHERE transaction_id = transaction_id_param
+    WHERE transaction_id = transaction_id_param AND status = 'cancelled'
     RETURNING id INTO new_request_id;
 
     IF new_request_id IS NULL THEN
@@ -4835,6 +4834,25 @@ EXCEPTION WHEN unique_violation THEN
     RETURN jsonb_build_object('success', false, 'error', 'A refund request already exists for this transaction');
 END;
 $$;
+
+-- Cancel unpaid legacy refund approvals.
+-- Before W365 an admin could approve a request while the order still awaited payment; that approval returned no
+-- money. Approved now always blocks a new request, so these rows are closed as cancelled and the buyer can file a
+-- real request once the order is paid. "Not paid at approval" uses server-side times only (paid_at is the bank
+-- date an admin enters and can be backdated): the order is still unpaid, or its completion was recorded in
+-- audit_log (mark-paid, paid online, late acceptance) after the approval was processed.
+UPDATE public.refund_requests rr SET status = 'cancelled', updated_at = now()
+FROM public.payment_transactions pt
+WHERE pt.id = rr.transaction_id
+  AND rr.status = 'approved'
+  AND COALESCE(pt.refunded_amount, 0) = 0
+  AND (pt.status IN ('awaiting_payment', 'pending', 'abandoned', 'cancelled')
+    OR EXISTS (SELECT 1 FROM public.audit_log l
+      WHERE l.table_name = 'payment_transactions'
+        AND l.new_values->>'transaction_id' = pt.id::text
+        AND l.new_values->>'action' IN ('mark-paid', 'order.paid_online', 'order.reopened')
+        AND l.performed_at > COALESCE(rr.processed_at, rr.updated_at)));
+-- End unpaid legacy refund approvals.
 
 CREATE OR REPLACE FUNCTION public.process_refund_request(
     request_id_param uuid,
