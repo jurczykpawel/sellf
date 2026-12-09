@@ -1099,5 +1099,8 @@
   ],
   "67bb9d0ed9fad065ef1d1a79ab80cd4249596b98": [
     "none — buyer panel fix: an expired session while managing a subscription shows the localized session-expired notice with a sign-in link instead of \"Unauthorized\"; no documented step changes."
+  ],
+  "92d1dbc715fa80fecbbbd98766bd913575b5de64": [
+    "none — reviewer fix inside the E3-B10 change: the confirmation page link request accepts every order id the page itself verifies; buyer-emails.md unchanged."
   ]
 }
