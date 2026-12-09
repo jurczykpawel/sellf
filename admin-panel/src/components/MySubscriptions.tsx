@@ -215,7 +215,7 @@ export default function MySubscriptions() {
                     id={`subscription-action-${row.id}`}
                     onClick={() => callAction(row.id, 'resume')}
                     disabled={isBusy}
-                    className="inline-flex items-center px-3 py-1.5 text-sm border border-sf-accent bg-sf-accent text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center px-3 py-1.5 text-sm border border-sf-accent bg-sf-accent-bg text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isBusy && <ActionSpinner />}
                     {isBusy
