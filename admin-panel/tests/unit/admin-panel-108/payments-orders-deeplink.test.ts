@@ -88,3 +88,23 @@ it('preserves the open transaction component during a post-payment refresh', asy
   await act(async () => { finish(result); });
   expect(screen.getByText('refresh-state-preserved')).toBeTruthy();
 });
+
+it('opens a full transaction id from the URL, not a truncated one', async () => {
+  const id = '0e45add1-1c2b-4d3e-8f9a-0123456789ab';
+  params.value = new URLSearchParams(`order=${id}`);
+  vi.stubGlobal('fetch', fetchMock([]));
+  page.mockResolvedValue({ transactions: [{ id, order_number: 2084 }], nextCursor: null, hasMore: false });
+  await act(async () => { render(createElement(PaymentsDashboard)); });
+  expect(page).toHaveBeenCalledWith(undefined, expect.objectContaining({ search: id }));
+  expect(screen.getByTestId('tx').textContent).toBe(id);
+  expect(screen.queryByText('orderNotFound')).toBeNull();
+});
+
+it('says the order was not found when the linked order does not exist', async () => {
+  params.value = new URLSearchParams('order=999999');
+  vi.stubGlobal('fetch', fetchMock([]));
+  page.mockResolvedValue({ transactions: [], nextCursor: null, hasMore: false });
+  await act(async () => { render(createElement(PaymentsDashboard)); });
+  expect(screen.getByText('orderNotFound').getAttribute('role')).toBe('status');
+  expect(screen.getByTestId('tx').textContent).toBe('none');
+});

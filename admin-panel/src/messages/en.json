@@ -3162,6 +3162,7 @@
         }
       },
       "unpaidTutorialEmpty": "There is no unpaid bank transfer order. Enable bank transfers in Payment settings and place a test order using bank transfer. Then start this tutorial again.",
+      "orderNotFound": "Order not found. Check the number in the link.",
       "reconciliation": {
         "title": "{count, plural, one {# paid payment needs your decision} other {# paid payments need your decision}}",
         "help": "Stripe charged these payments, but each needs your decision. With an order link: the order is saved at the amount the buyer paid and access is granted, but not exactly as priced (for example, the coupon was no longer valid for the buyer, or the price, an order bump or the saved order changed while they were paying), so keep the order or refund it from its details. Without an order link: nothing was granted (the product was deleted, or the buyer paid less than the price or in another currency and no earlier price explains it), so refund the payment in Stripe (a full refund removes it from this list) or grant access manually.",

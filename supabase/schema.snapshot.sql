@@ -13032,7 +13032,8 @@ BEGIN
   RETURN QUERY SELECT t.* FROM public.payment_transactions t
   WHERE strpos(lower(t.customer_email), lower(p_search)) > 0
     OR (p_include_identifiers AND (strpos(lower(t.session_id), lower(p_search)) > 0
-      OR strpos(lower(t.stripe_payment_intent_id), lower(p_search)) > 0))
+      OR strpos(lower(t.stripe_payment_intent_id), lower(p_search)) > 0
+      OR (trim(p_search) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND t.id = trim(p_search)::uuid)))
     OR (trim(p_search) ~ '^#?[0-9]{1,15}$' AND t.order_number::text = ltrim(trim(p_search), '#0'))
     OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id
       AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0));

@@ -51,9 +51,10 @@ function fieldMatchesSearch(value: unknown, searchLower: string): boolean {
 export default function PaymentsDashboard() {
   const t = useTranslations('admin.payments');
   const searchParams = useSearchParams();
-  // `?order=1300` (or `#1300`) deep-links to one order: it seeds the search and opens its details.
+  // `?order=1300` (or `#1300`, or the transaction id) deep-links to one order: it seeds the search and opens its details.
   const unpaidRequested = searchParams?.get('tutorial') === 'unpaid-orders';
-  const orderParam = searchParams?.get('order')?.trim().slice(0, 32) ?? '';
+  // Bounded by the server's search limit; a transaction id (36 characters) must survive intact.
+  const orderParam = searchParams?.get('order')?.trim().slice(0, 200) ?? '';
   const [activeTab, setActiveTab] = useState<'transactions' | 'orders' | 'sessions'>('transactions');
   const [deepLinkOrder, setDeepLinkOrder] = useState(orderParam);
   const [openedFromLink] = useState(Boolean(orderParam));
@@ -220,6 +221,9 @@ export default function PaymentsDashboard() {
   const deepLinkTransactionId = deepLinkOrder
     ? transactions.find(transaction => transaction.order_number === deepLinkNumber || transaction.id === deepLinkOrder)?.id ?? null
     : unpaidTarget ?? null;
+  // The order from `?order=` is not among the results of its own search: it does not exist (or the link is mangled).
+  const linkedOrderMissing = !unpaidRequested && !loading && !!orderParam && deepLinkOrder === orderParam
+    && filters.searchTerm === orderParam && !deepLinkTransactionId;
 
   // Mirror the open order in the URL so the seller can copy a link straight to it.
   const handleDetailsChange = useCallback((transaction: PaymentTransaction | null) => {
@@ -252,6 +256,7 @@ export default function PaymentsDashboard() {
       {/* An order opened from a link (`?order=`) keeps its own window; the list tutorial would point behind it. */}
       <TutorialTrigger id="payments-orders" auto={!openedFromLink && !unpaidRequested} />
       {unpaidRequested && !loading && !deepLinkTransactionId && <p role="status" className="rounded border border-sf-border p-4">{t('unpaidTutorialEmpty')}</p>}
+      {linkedOrderMissing && <p role="status" className="rounded border border-sf-border p-4">{t('orderNotFound')}</p>}
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>

@@ -4666,3 +4666,23 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION public.mark_post_checkout_mail_sent(text, text[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mark_post_checkout_mail_sent(text, text[]) TO service_role;
+
+-- ===== Payment search matches an exact transaction id (W368: ?order=<id> in the Payments page) =====
+CREATE OR REPLACE FUNCTION public.search_payment_transactions(p_search text, p_include_identifiers boolean DEFAULT true)
+RETURNS SETOF public.payment_transactions LANGUAGE plpgsql STABLE SET search_path = '' AS $$
+BEGIN
+  IF p_search IS NULL OR length(p_search) > 200 THEN
+    RAISE EXCEPTION 'Search must contain at most 200 characters' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY SELECT t.* FROM public.payment_transactions t
+  WHERE strpos(lower(t.customer_email), lower(p_search)) > 0
+    OR (p_include_identifiers AND (strpos(lower(t.session_id), lower(p_search)) > 0
+      OR strpos(lower(t.stripe_payment_intent_id), lower(p_search)) > 0
+      OR (trim(p_search) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND t.id = trim(p_search)::uuid)))
+    OR (trim(p_search) ~ '^#?[0-9]{1,15}$' AND t.order_number::text = ltrim(trim(p_search), '#0'))
+    OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id
+      AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.search_payment_transactions(text, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.search_payment_transactions(text, boolean) TO service_role;

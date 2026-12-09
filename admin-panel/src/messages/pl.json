@@ -3162,6 +3162,7 @@
         }
       },
       "unpaidTutorialEmpty": "Brak nieopłaconego zamówienia przelewem. Włącz przelewy w Ustawieniach płatności i złóż zamówienie testowe, wybierając przelew bankowy. Następnie uruchom ten samouczek ponownie.",
+      "orderNotFound": "Nie znaleziono zamówienia. Sprawdź numer w linku.",
       "reconciliation": {
         "title": "{count, plural, one {# opłacona płatność czeka na Twoją decyzję} few {# opłacone płatności czekają na Twoją decyzję} many {# opłaconych płatności czeka na Twoją decyzję} other {# opłaconej płatności czeka na Twoją decyzję}}",
         "help": "Stripe pobrał te płatności, ale każda czeka na Twoją decyzję. Z odnośnikiem do zamówienia: zamówienie zapisano w kwocie, którą zapłacił kupujący, i nadano dostęp, ale nie dokładnie tak, jak je wyceniono (na przykład kod rabatowy nie był już dla niego ważny albo w trakcie płatności zmieniła się cena, dodatek lub zapisane zamówienie), więc zostaw zamówienie albo zwróć je w jego szczegółach. Bez odnośnika: niczego nie nadano (produkt usunięto albo kupujący zapłacił mniej niż cena lub w innej walucie i żadna wcześniejsza cena tego nie wyjaśnia), więc zwróć płatność w Stripe (pełny zwrot usuwa ją z tej listy) albo nadaj dostęp ręcznie.",
