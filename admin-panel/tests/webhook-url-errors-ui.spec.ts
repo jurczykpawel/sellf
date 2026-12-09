@@ -24,7 +24,10 @@ test.describe('Webhook form shows URL errors in the interface language', () => {
       await page.locator('#webhook-form input[type="url"]').fill(url);
       await page.locator('#webhook-form label', { hasText: event }).locator('input[type="checkbox"]').check();
       await page.locator('button[type="submit"][form="webhook-form"]').click();
-      await expect(page.getByText(message)).toBeVisible({ timeout: 10000 });
+      // The refusal stays at the URL field (W368, E3-B5), not in a toast over the form buttons.
+      await expect(page.locator('#webhook-form #webhook-url-error')).toHaveText(message, { timeout: 10000 });
+      await expect(page.locator('#webhook-url')).toHaveAttribute('aria-invalid', 'true');
+      await expect(page.locator('#webhook-url')).toBeFocused();
       await expect(page.getByText('URL must use HTTPS protocol')).toHaveCount(0);
     });
   }
