@@ -18,6 +18,7 @@ import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFields
 import { getCheckoutRequestError } from '@/lib/checkout/request-error';
 import { getTrialDays } from '@/lib/checkout/trial-display';
 import TrialTerms from '@/components/checkout/TrialTerms';
+import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import type { useInvoiceData } from '@/hooks/useInvoiceData';
 import type { useCheckoutProfileValues } from '@/components/checkout/CheckoutProfileFields';
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
@@ -61,6 +62,8 @@ interface CustomPaymentFormProps {
   customFieldValues?: CustomFieldValues;
   onCustomFieldValuesChange?: (next: CustomFieldValues) => void;
   customFieldErrors?: Record<string, string>;
+  /** Field error codes to show beside the custom fields (client check or server reply). */
+  onCustomFieldErrorsChange?: (errors: Record<string, string>) => void;
   /** The applied discount code was used up before payment; the parent drops it and re-prices. */
   onCouponUnavailable?: () => void;
   onSessionExpired?: () => void;
@@ -104,6 +107,7 @@ export default function CustomPaymentForm({
   customFieldValues = {},
   onCustomFieldValuesChange,
   customFieldErrors,
+  onCustomFieldErrorsChange,
   onCouponUnavailable, onSessionExpired, onRegisterServerUpdate,
 }: CustomPaymentFormProps) {
   const t = useTranslations('checkout');
@@ -233,6 +237,15 @@ export default function CustomPaymentForm({
       return;
     }
 
+    if (customFieldDefs.length > 0) {
+      const fieldCheck = validateCustomFieldValues(customFieldDefs, customFieldValues, { requireAll: true });
+      if (!fieldCheck.ok) {
+        onCustomFieldErrorsChange?.(fieldCheck.errors);
+        setErrorMessage(t('customFieldsInvalid'));
+        return;
+      }
+    }
+
     submitting.current = true;
     setIsProcessing(true);
     setErrorMessage('');
@@ -294,11 +307,8 @@ export default function CustomPaymentForm({
             return;
           }
           if (errorBody?.error === 'Invalid custom field values' && errorBody.details) {
-            setErrorMessage(
-              t('customFieldsInvalid', {
-                defaultValue: 'Please fill the required information fields.',
-              }),
-            );
+            onCustomFieldErrorsChange?.(errorBody.details);
+            setErrorMessage(t('customFieldsInvalid'));
             setIsProcessing(false);
             return;
           }
@@ -541,7 +551,10 @@ export default function CustomPaymentForm({
         <CustomCheckoutFieldsForm
           fields={customFieldDefs}
           values={customFieldValues}
-          onChange={onCustomFieldValuesChange}
+          onChange={next => {
+            onCustomFieldValuesChange(next);
+            if (customFieldErrors && Object.keys(customFieldErrors).length > 0) onCustomFieldErrorsChange?.({});
+          }}
           errors={customFieldErrors}
           disabled={isProcessing}
         />

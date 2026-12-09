@@ -419,7 +419,7 @@ export function PriceVatInline({
       ) : priceErrorMessage ? (
         <p id="price-error" role="alert" className="mt-1.5 text-xs text-sf-danger">{priceErrorMessage}</p>
       ) : fieldErrors.vat_rate ? (
-        <p id="vat-rate-error" role="alert" className="mt-1.5 text-xs text-sf-danger">{t('vatRateRequired', { defaultValue: 'VAT rate is required (no default set in Tax settings)' })}</p>
+        <p id="vat-rate-error" role="alert" className="mt-1.5 text-xs text-sf-danger">{fieldErrors.vat_rate === 'invalid' ? productFieldErrorMessage('vat_rate', locale) : t('vatRateRequired', { defaultValue: 'VAT rate is required (no default set in Tax settings)' })}</p>
       ) : (
         <p className="mt-1.5 text-xs text-sf-muted">
           {t('priceHint')}

@@ -321,6 +321,7 @@
       "invalidValue": "Remove unsupported characters and try again.",
       "unknownField": "This field does not belong to this form."
     },
+    "customFieldsInvalid": "Please fix the highlighted fields above.",
     "trial": {
       "today": "Today",
       "freeDays": "{days, plural, one {# day free} other {# days free}}",
@@ -4541,6 +4542,7 @@
     "statusRefunded": "Refunded",
     "statusPendingRefund": "Refund Pending",
     "statusRefundRejected": "Refund Rejected",
+    "statusDisputed": "Payment disputed",
     "statusCompleted": "Paid",
     "statusPaymentPending": "Payment pending",
     "notRefundable": "Not refundable",

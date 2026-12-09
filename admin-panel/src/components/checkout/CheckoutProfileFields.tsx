@@ -32,6 +32,24 @@ const toSectionErrors = (errors: FieldError[]) => errors
   .map(error => ({ field: SECTION_FIELD[error.field] ?? error.field, code: error.code }))
   .filter(error => error.field.startsWith('invoice.') || error.field.startsWith('recipient.'));
 
+const valueAt = (values: unknown, field: string) => field.split('.').reduce<unknown>((node, key) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[key] : undefined), values);
+/**
+ * Messages after an edit: shown fields take the current client verdict (cleared when fixed);
+ * an error the client cannot reproduce (from the server) stays until its own field changes.
+ * Fields without a message get none until the next submit.
+ */
+function recheckShownErrors(profile: CheckoutProfile, shown: FieldError[], before: unknown, after: Record<string, unknown>, quantity: number): FieldError[] {
+  const result = validateModuleValues(profile, after, { locale: 'en', currency: '', quantity });
+  const current = result.success ? [] : result.errors;
+  const shownFields = new Set(shown.map(error => error.field));
+  const currentFields = new Set(current.map(error => error.field));
+  const untouched = (field: string) => JSON.stringify(valueAt(before, field)) === JSON.stringify(valueAt(after, field));
+  return [
+    ...current.filter(error => shownFields.has(error.field)),
+    ...shown.filter(error => !currentFields.has(error.field) && untouched(error.field)),
+  ];
+}
+
 export function useCheckoutProfileValues(profile: CheckoutProfile | null, invoice: UseInvoiceDataReturn, email: string, quantity: number) {
   const [errors, setErrorsState] = useState<FieldError[]>([]);
   const buyerConfig = profile?.modules.find(module => module.id === 'buyer');
@@ -79,6 +97,16 @@ export function useCheckoutProfileValues(profile: CheckoutProfile | null, invoic
     setErrors(result.success ? [] : result.errors);
     return result.success;
   };
+  // Once messages are shown, every edit re-checks them so a fixed field clears at once (REG-A U-1).
+  const valuesKey = JSON.stringify(values);
+  const checkedKey = useRef(valuesKey);
+  useEffect(() => {
+    const previousKey = checkedKey.current;
+    if (previousKey === valuesKey) return;
+    checkedKey.current = valuesKey;
+    if (!profile || errors.length === 0) return;
+    setErrors(recheckShownErrors(profile, errors, JSON.parse(previousKey), JSON.parse(valuesKey), quantity));
+  }, [valuesKey, errors, profile, quantity, setErrors]);
   return { validate, errors, setErrors, values, buyerType, setBuyerType, person, setNames, invoiceSection, phone, setPhone, people, setParticipants, includeParticipants, setIncludeParticipants, later, setLater };
 }
 
@@ -127,12 +155,7 @@ export default function CheckoutProfileFields({ profile, state, errors, disabled
     participants: config => config.id === 'participants' && <ParticipantsEditor people={state.people as Person[]} required={config.required} allowLater={!!config.allow_later} later={state.later} setLater={state.setLater}
         includeParticipants={state.includeParticipants} setIncludeParticipants={state.setIncludeParticipants} errorText={errorText} inputClass={inputClass}
         update={(index, key, value) => state.setParticipants(previous => ({ ...previous, [index]: { ...previous[index], [key]: value } }))}
-        fill={rows => {
-          state.setParticipants(Object.fromEntries(rows.map((row, index) => [index, row])));
-          if (!errors.some(error => error.field.startsWith('participants'))) return;
-          const result = validateModuleValues(profile, { ...state.values, participants: state.people.map((_, index) => rows[index] ?? { first_name: '', last_name: '', email: '' }) }, { locale: 'en', currency: '', quantity: state.people.length });
-          state.setErrors([...errors.filter(error => !error.field.startsWith('participants')), ...(result.success ? [] : result.errors.filter(error => error.field.startsWith('participants')))]);
-        }} />,
+        fill={rows => state.setParticipants(Object.fromEntries(rows.map((row, index) => [index, row])))} />,
   };
   return <div ref={fieldsRef} className="space-y-6">{profile.modules.map(config => {
     // The recipient is part of the organization's invoice section (rendered by the buyer module).

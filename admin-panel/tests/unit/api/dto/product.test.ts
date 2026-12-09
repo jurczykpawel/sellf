@@ -217,4 +217,11 @@ describe('features sections', () => {
       mapApiInputToProductRow({ ...validBase, features: [{ title: 'Ok', items: [42] }] }, 'create'),
     ).toThrowError();
   });
+
+  it('accepts a VAT rate between 0 and 100 and rejects one above 100', () => {
+    expect(mapApiInputToProductRow({ ...validBase, vat_rate: 0 }, 'create').vat_rate).toBe(0);
+    expect(mapApiInputToProductRow({ ...validBase, vat_rate: 100 }, 'create').vat_rate).toBe(100);
+    expect(() => mapApiInputToProductRow({ ...validBase, vat_rate: 150 }, 'create')).toThrowError();
+    expect(() => mapApiInputToProductRow({ vat_rate: 100.5 }, 'update')).toThrowError();
+  });
 });

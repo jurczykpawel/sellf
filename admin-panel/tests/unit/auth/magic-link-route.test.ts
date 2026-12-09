@@ -33,6 +33,29 @@ describe('POST /api/auth/magic-link', () => {
     expect(requestMagicLink).toHaveBeenCalledWith(expect.objectContaining({ redirectTo: '/pl/affiliates/apply' }));
   });
 
+  it('accepts a paid order reference instead of an address for the post-payment link (E3-B10)', async () => {
+    requestMagicLink.mockResolvedValue({ ok: true });
+    const res = await POST(jsonRequest({ paymentRef: 'pi_3abc', captchaToken: 't', flow: 'post_checkout', productSlug: 'course', resend: true }));
+    expect(res.status).toBe(200);
+    expect(requestMagicLink).toHaveBeenCalledWith(expect.objectContaining({ paymentRef: 'pi_3abc', email: undefined, resend: true }));
+  });
+  it('accepts any order id the payment page can show, not only Stripe test/live session prefixes', async () => {
+    requestMagicLink.mockResolvedValue({ ok: true });
+    const res = await POST(jsonRequest({ paymentRef: 'cs_3f2a9c0d1e', captchaToken: 't', flow: 'post_checkout', productSlug: 'course' }));
+    expect(res.status).toBe(200);
+  });
+  it.each([
+    { paymentRef: 'pi_3abc', email: 'a@b.com', flow: 'post_checkout' },
+    { paymentRef: 'pi_3abc', flow: 'login' },
+    { paymentRef: 'not-a-ref', flow: 'post_checkout' },
+    { paymentRef: 'cs_' + 'a'.repeat(300), flow: 'post_checkout' },
+    { flow: 'post_checkout' },
+  ])('rejects %j', async body => {
+    const res = await POST(jsonRequest({ captchaToken: 't', productSlug: 'course', ...body }));
+    expect(res.status).toBe(400);
+    expect(requestMagicLink).not.toHaveBeenCalled();
+  });
+
   it.each(['en', 'pl'])('retains %s checkout context at the gateway', async locale => {
     requestMagicLink.mockResolvedValue({ ok: true });
     const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'post_checkout', productSlug: 'course', locale }));

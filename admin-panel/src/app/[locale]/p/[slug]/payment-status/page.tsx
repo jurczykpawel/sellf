@@ -9,6 +9,8 @@ import { buildOtoRedirectUrl, buildSuccessRedirectUrl, hasHideBumpParam } from '
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
+import { wasPostCheckoutMailAttempted, wasPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
+import { maskEmail } from '@/lib/utils/mask-email';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect';
@@ -67,12 +69,14 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   let customerEmail = '';
   let purchaseSessionId = session_id;
   let otoInfo: OtoInfo | undefined = undefined;
+  let paidAt: Date | null = null;
 
   try {
     if (isStripePayment && session_id) {
       // Handle paid product with Stripe Checkout Session (embedded checkout flow)
       const result = verification as Awaited<ReturnType<typeof verifyPaymentSession>>;
       customerEmail = result.customer_email || '';
+      paidAt = result.created ? new Date(result.created * 1000) : null;
       // Subscription receipts are stored under invoice IDs, not Checkout Session IDs.
       if (result.scenario === 'subscription_guest') purchaseSessionId = undefined;
 
@@ -99,6 +103,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       // Handle Payment Intent flow (custom payment form)
       const result = verification as Awaited<ReturnType<typeof verifyPaymentIntent>>;
       customerEmail = result.customer_email || '';
+      paidAt = result.created ? new Date(result.created * 1000) : null;
 
       // Capture OTO info (both active and skipped)
       if (result.oto_info?.has_oto || result.oto_info?.reason) {
@@ -154,6 +159,21 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     errorMessage = 'An error occurred while verifying payment status';
   }
 
+  // The URL carries the order id and travels in links and history (verify-payment shows such a caller no
+  // buyer details): the first return from payment sends the sign-in link, later visits only offer the
+  // resend, and a visitor who is not signed in sees a masked address (E3-B10, C-U7).
+  const linkAlreadySent = paymentStatus === 'magic_link_sent' && !!customerEmail && !!paidAt
+    && await wasPostCheckoutMailSent(customerEmail, product.slug, paidAt);
+  const isSignedInBuyer = !!user?.email && !!customerEmail && user.email.toLowerCase() === customerEmail.toLowerCase();
+  const maskShownEmail = !isSignedInBuyer && !!customerEmail;
+  // Only the genuine first return forwards the buyer's address and name into the offer or thank-you
+  // URL; once a link for this purchase was attempted in any state (sent, queued, refused), a visitor
+  // who is not the signed-in buyer may be replaying the URL.
+  const forwardBuyerDetails = isSignedInBuyer || (!!customerEmail && !(paidAt
+    ? await wasPostCheckoutMailAttempted(customerEmail, product.slug, paidAt)
+    : true));
+  const forwardedEmail = forwardBuyerDetails ? customerEmail || undefined : undefined;
+
   // Calculate Funnel/OTO Redirect URL.
   // OTO flow: when an active offer is present and the buyer doesn't already
   // own the upsell product, we ALWAYS redirect server-side to the OTO
@@ -195,7 +215,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     // checkout pre-fills it. Profile lookup would also work for logged-in
     // users, but reading from payment metadata covers guests too.
     let customerName: string | undefined;
-    if (session_id || payment_intent) {
+    if (forwardBuyerDetails && (session_id || payment_intent)) {
       const txQuery = supabase
         .from('payment_transactions')
         .select('metadata')
@@ -217,7 +237,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       const otoRedirect = buildOtoRedirectUrl({
         locale: resolvedParams.locale,
         otoProductSlug: otoInfo.oto_product_slug!,
-        customerEmail: customerEmail || undefined,
+        customerEmail: forwardedEmail,
         customerName,
         couponCode: otoInfo.coupon_code,
         baseUrl: getPublicBaseUrl(),
@@ -239,7 +259,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       // verify-payment confirmed the Stripe session/intent, so no additional
       // captcha check is needed here — still per-email rate limited, since this
       // page can be reloaded any number of times with the same session_id.
-      if (paymentStatus === 'magic_link_sent' && customerEmail) {
+      if (paymentStatus === 'magic_link_sent' && customerEmail && !linkAlreadySent) {
         const magicResult = await sendTrustedMagicLink({
           retry: 'post_checkout',
           email: customerEmail,
@@ -286,7 +306,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
           targetUrl,
           baseUrl: getPublicBaseUrl(),
           passParams: product.pass_params_to_redirect || false,
-          customerEmail: customerEmail || undefined,
+          customerEmail: forwardedEmail,
           productId: product.id,
           sessionId: session_id,
           additionalParams: resolvedSearchParams as Record<string, string | undefined>
@@ -303,7 +323,9 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       accessGranted={accessGranted}
       paymentStatus={paymentStatus}
       errorMessage={errorMessage}
-      customerEmail={customerEmail}
+      customerEmail={maskShownEmail ? maskEmail(customerEmail) : customerEmail}
+      customerEmailMasked={maskShownEmail}
+      autoSendMagicLink={!linkAlreadySent}
       sessionId={session_id}
       paymentIntentId={payment_intent}
       redirectUrl={finalRedirectUrl}

@@ -321,6 +321,7 @@
       "invalidValue": "Usuń niedozwolone znaki i spróbuj ponownie.",
       "unknownField": "To pole nie należy do tego formularza."
     },
+    "customFieldsInvalid": "Popraw zaznaczone pola powyżej.",
     "trial": {
       "today": "Dzisiaj",
       "freeDays": "{days, plural, one {# dzień za darmo} other {# dni za darmo}}",
@@ -4541,6 +4542,7 @@
     "statusRefunded": "Zwrócono",
     "statusPendingRefund": "Oczekuje na zwrot",
     "statusRefundRejected": "Zwrot odrzucony",
+    "statusDisputed": "Płatność sporna",
     "statusCompleted": "Opłacono",
     "statusPaymentPending": "Oczekuje na płatność",
     "notRefundable": "Bez możliwości zwrotu",
