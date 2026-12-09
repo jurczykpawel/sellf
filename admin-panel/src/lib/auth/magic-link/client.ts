@@ -2,7 +2,9 @@ import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { MagicLinkErrorCode, MagicLinkFlow, MagicLinkResult } from './types';
 
 export interface MagicLinkClientRequest {
-  email: string;
+  /** Absent only for a post_checkout link that names its paid order (`paymentRef`). */
+  email?: string;
+  paymentRef?: string;
   captchaToken: string | null;
   flow: MagicLinkFlow;
   redirectTo?: string;
@@ -35,7 +37,7 @@ function isFieldErrors(value: unknown): value is Record<string, string> {
 
 export async function sendMagicLinkRequest(req: MagicLinkClientRequest): Promise<MagicLinkResult> {
   const body: Record<string, unknown> = {
-    email: req.email,
+    ...(req.paymentRef ? { paymentRef: req.paymentRef } : { email: req.email }),
     captchaToken: req.captchaToken,
     flow: req.flow,
   };

@@ -11,7 +11,9 @@ export interface MagicLinkSubmitCaptcha {
 }
 
 export interface SubmitMagicLinkInput {
-  email: string;
+  /** Absent only for a post_checkout link that names its paid order (`paymentRef`). */
+  email?: string;
+  paymentRef?: string;
   captcha: MagicLinkSubmitCaptcha;
   flow: MagicLinkFlow;
   redirectTo?: string;
@@ -40,7 +42,7 @@ export async function submitMagicLink(input: SubmitMagicLinkInput): Promise<Magi
   }
 
   const result = await sendMagicLinkRequest({
-    email: input.email,
+    ...(input.paymentRef ? { paymentRef: input.paymentRef } : { email: input.email }),
     captchaToken: input.captcha.token,
     flow: input.flow,
     ...(input.redirectTo ? { redirectTo: input.redirectTo } : {}),

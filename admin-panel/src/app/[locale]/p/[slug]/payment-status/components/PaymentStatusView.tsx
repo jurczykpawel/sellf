@@ -23,9 +23,11 @@ export default function PaymentStatusView({
   errorMessage,
   paymentStatus,
   customerEmail,
+  customerEmailMasked = false,
   sessionId,
   paymentIntentId,
   redirectUrl,
+  autoSendMagicLink,
 }: PaymentStatusViewProps) {
   const t = useTranslations('paymentStatus');
   const [switching, setSwitching] = useState(false);
@@ -54,6 +56,7 @@ export default function PaymentStatusView({
     accessGranted,
     redirectUrl,
     disableAutoRedirect: !redirectUrl,
+    autoSendMagicLink,
   });
 
   const statusInfo = getStatusInfo(paymentStatus, t);
@@ -86,9 +89,10 @@ export default function PaymentStatusView({
         price: product.price,
         quantity: 1,
       }],
-      userEmail: customerEmail || undefined,
+      // A masked address is for display only; the server-side purchase event carries the real one.
+      userEmail: customerEmailMasked ? undefined : customerEmail || undefined,
     }, purchaseEventId);
-  }, [paymentStatus, accessGranted, product, sessionId, paymentIntentId, customerEmail, track]);
+  }, [paymentStatus, accessGranted, product, sessionId, paymentIntentId, customerEmail, customerEmailMasked, track]);
 
   if (paymentStatus === 'account_mismatch') {
     return <PaymentStatusLayout product={product} statusInfo={statusInfo}>

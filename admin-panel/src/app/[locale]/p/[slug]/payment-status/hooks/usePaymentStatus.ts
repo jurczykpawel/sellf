@@ -15,6 +15,7 @@ interface UsePaymentStatusParams {
   redirectUrl?: string;
   /** Disable auto-redirect countdown (when OTO is shown) */
   disableAutoRedirect?: boolean;
+  autoSendMagicLink?: boolean;
 }
 
 export function usePaymentStatus({
@@ -26,6 +27,7 @@ export function usePaymentStatus({
   accessGranted,
   redirectUrl,
   disableAutoRedirect = false,
+  autoSendMagicLink,
 }: UsePaymentStatusParams) {
   const terms = useTerms();
   const turnstile = useTurnstile();
@@ -40,6 +42,7 @@ export function usePaymentStatus({
     captchaToken: turnstile.token,
     captchaReset: turnstile.reset,
     showInteractiveWarning: turnstile.showInteractiveWarning,
+    autoSend: autoSendMagicLink,
   });
 
   const countdown = useCountdown({

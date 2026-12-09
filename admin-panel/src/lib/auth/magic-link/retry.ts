@@ -126,6 +126,19 @@ export async function markPostCheckoutMailSent(email: string, redirectTo: string
   return !error;
 }
 
+/**
+ * Whether this purchase's post-payment link was already delivered (by the page or the queue) at or
+ * after `since`, the time the order was paid. The payment page then sends nothing by itself on a
+ * later visit; the buyer's explicit resend still does (E3-B10, C-U7). Unknown state reads as false.
+ */
+export async function wasPostCheckoutMailSent(email: string, productSlug: string, since: Date, db: SupabaseClient = createAdminClient()): Promise<boolean> {
+  const { data, error } = await db.from('auth_mail_retries').select('email').eq('email', email.trim().toLowerCase())
+    .eq('kind', 'post_checkout').eq('last_error', 'sent').gte('given_up_at', since.toISOString())
+    .in('redirect_to', [postCheckoutRedirect(productSlug, 'pl'), postCheckoutRedirect(productSlug, 'en')]).limit(1);
+  if (error) console.error('[auth-mail-retry] Sent marker unavailable:', error.message);
+  return !error && (data?.length ?? 0) > 0;
+}
+
 /** Cron worker: delivers due parked mails; never throws. */
 export async function runAuthMailRetries(db: SupabaseClient = createAdminClient()): Promise<{ processed: number; errors: number }> {
   const { data: claimed, error } = await db.rpc('claim_auth_mail_retries', { p_limit: 20 });
