@@ -10,6 +10,7 @@ import { Tooltip } from '@/components/ui/Tooltip';
 import WebhookSecretRotation from '@/components/webhooks/WebhookSecretRotation';
 import { WEBHOOK_EVENTS, WEBHOOK_EVENT_CATEGORIES } from '@/types/webhooks';
 import type { WebhookEndpoint } from '@/types/webhooks';
+import type { WebhookFormError } from '@/hooks/useWebhooks';
 
 interface WebhookFormModalProps {
   isOpen: boolean;
@@ -22,6 +23,8 @@ interface WebhookFormModalProps {
   customizationLocked?: boolean;
   /** Control to refocus on close when focus moved elsewhere before the form opened (stored-record load). */
   returnFocusTo?: HTMLElement | null;
+  /** The server refused the save: shown at the URL field or at the end of the form, never over its buttons. */
+  submitError?: WebhookFormError | null;
 }
 
 export default function WebhookFormModal({
@@ -34,6 +37,7 @@ export default function WebhookFormModal({
   scopingLocked = false,
   customizationLocked = false,
   returnFocusTo,
+  submitError = null,
 }: WebhookFormModalProps) {
   const t = useTranslations('admin.webhooks');
   const tCommon = useTranslations('common');
@@ -52,6 +56,12 @@ export default function WebhookFormModal({
   const [formData, setFormData] = useState(() => buildFormData(editingEndpoint));
   const [productFilter, setProductFilter] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ description?: string; events?: string; headers?: string }>({});
+  const urlError = submitError?.field === 'url' ? submitError.message : undefined;
+  const formError = submitError && submitError.field !== 'url' ? submitError.message : undefined;
+  // A refusal moves focus to where it is explained, so it is seen without a toast covering the buttons.
+  useEffect(() => {
+    if (submitError) document.getElementById(submitError.field === 'url' ? 'webhook-url' : 'webhook-form-error')?.focus();
+  }, [submitError]);
 
   const buildCustomState = (endpoint: typeof editingEndpoint) => ({
     payloadFieldsSelected: endpoint?.payload_field_selection ?? [...PAYLOAD_TOP_LEVEL_KEYS],
@@ -171,18 +181,22 @@ export default function WebhookFormModal({
           {/* URL & Secret Row */}
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-sf-body mb-1">
+              <label htmlFor="webhook-url" className="block text-sm font-medium text-sf-body mb-1">
                 {t('url')}
               </label>
               <input
+                id="webhook-url"
                 type="url"
                 required
+                aria-invalid={urlError ? true : undefined}
+                aria-describedby={urlError ? 'webhook-url-error webhook-url-warning' : 'webhook-url-warning'}
                 value={formData.url}
                 onChange={(e) => setFormData({ ...formData, url: e.target.value })}
-                className="w-full px-3 py-2 bg-sf-input text-sf-heading border-2 border-sf-border-medium focus:ring-2 focus:ring-sf-accent focus:border-transparent outline-none transition-all"
+                className={`w-full px-3 py-2 bg-sf-input text-sf-heading border-2 focus:ring-2 focus:ring-sf-accent focus:border-transparent outline-none transition-all ${urlError ? 'border-sf-danger' : 'border-sf-border-medium'}`}
                 placeholder={t('urlPlaceholder')}
               />
-              <p className="mt-1.5 text-xs text-amber-600">
+              {urlError && <p id="webhook-url-error" role="alert" className="mt-1 text-xs text-sf-danger">{urlError}</p>}
+              <p id="webhook-url-warning" className="mt-1.5 text-xs text-amber-600">
                 {t('urlSensitiveDataWarning', {
                   defaultValue:
                     'Outbound payloads contain customer email, Stripe identifiers, and invoice URLs. Use a domain you control.',
@@ -467,6 +481,7 @@ export default function WebhookFormModal({
               </div>
             )}
           </div>
+          {formError && <p id="webhook-form-error" role="alert" tabIndex={-1} className="text-sm text-sf-danger">{formError}</p>}
         </form>
       </ModalBody>
       <ModalFooter>

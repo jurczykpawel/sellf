@@ -411,9 +411,10 @@ In the panel, open **Products** and select the **Archive** filter to see retired
 
 Orders, invoices and licenses are never deleted together with a product.
 
-A product used as a **bundle component** cannot be archived or deleted, including permanently from the archive.
+A product used as a component of an **active bundle** cannot be archived or deleted, including permanently from the archive.
 The panel names the containing bundles and disables confirmation; API DELETE returns **409 CONFLICT** with their names.
-First remove the component from those bundles explicitly. A refused operation leaves the product and bundle contents unchanged.
+First remove the component from those bundles explicitly.
+A component of an **archived bundle** can be archived: the bundle keeps its composition for its buyers, so Delete moves the component to the archive even when it has no sales. Deleting it permanently stays refused (**409**) until you restore the component, then that bundle, and remove the component from it. Restoring a bundle whose components are archived returns **409** `CONFLICT` with `error.details.code: ["bundle_components_archived"]` and the component names in the message and in `error.details.components`; the panel names them too. A refused operation leaves the product and bundle contents unchanged.
 Archived products cannot be added to a bundle (including through `bundleItemIds`); restore the component first. Invalid replacements leave the previous composition unchanged. If a containing bundle is archived, restore that bundle before editing its contents. Changing `bundleItemIds` of an archived bundle returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]` and saves nothing (activating an archived product: `["product_archived"]`); sending its saved list unchanged is accepted.
 
 An existing active bundle containing an already archived component can still be purchased and grants access to that component. Its checkout shows every component, including archived ones; archiving a standalone offer does not remove bundle entitlements.
@@ -435,7 +436,7 @@ An existing active bundle containing an already archived component can still be 
   a **reservation for an upcoming session** (confirmed or still held, session not yet ended) or recorded partner commissions.
 - `GET /products/{id}/deletion-impact` returns the `impact` object above without changing anything, plus
   `activeSubscriptions`, `futureReservations`, `affiliateRules`, `affiliateCommissions`, `bundles` (count) and
-  `bundleReferences` (array of `{ "id": "…", "name": "…" }` identifying every containing bundle, including inactive or archived bundles).
+  `bundleReferences` (array of `{ "id": "…", "name": "…", "archived": false }` identifying every containing bundle, including inactive or archived bundles; `archived: true` marks a bundle that blocks only permanent deletion).
 - Licenses (`GET /licenses`, `/licenses/{id}`) and payments of a permanently deleted product return `product.name`
   from the time of purchase.
 

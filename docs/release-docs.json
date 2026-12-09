@@ -1128,5 +1128,44 @@
   ],
   "46ec862b068be988606dd9b48630879413ee4b89": [
     "none — input validation fix: addresses with a leading, trailing or doubled dot in the local part are rejected; no documented step changes."
+  ],
+  "3c5cf18cccec0bc1ac3101b496672aa3ac215cb1": [
+    "none — toasts open at the top on phone-width screens; no documented step changes."
+  ],
+  "20d63fb48e10d8faab714ce04422bb73c49a9961": [
+    "none — profile field errors are shown beside each field in the interface language; no documented step changes."
+  ],
+  "b25cfaf470f21f5e32a610b6afc2eadf0ae30dff": [
+    "none — a refused webhook save is shown at the URL field instead of a toast; webhooks.md does not describe the form errors."
+  ],
+  "e9739fa854f70c74bb42520785e20639a9001589": [
+    "none — a bank-transfer action after the session ended elsewhere shows the session message with a sign-in link; no documented step changes."
+  ],
+  "58207b82b31522b7a3e6371b7531cc956228cfb6": [
+    "none — the API key list declines the request count by number; wording only."
+  ],
+  "1763bf667f432af16db7324b66aba9765ccb7f2e": [
+    "api.md"
+  ],
+  "2eb5966b079b1fd7bf403f52abc706954900475c": [
+    "none — a Payments page link with a transaction id opens the order and a link to a missing order says so; the payment search also matches an exact transaction id (route description updated); no documented step changes."
+  ],
+  "d767b04a9d9e5359a8398ec88c4d4e480c84088b": [
+    "none — test-only: the retry-time check follows the machine's time zone and the J185 sandbox suite skips without a Stripe test key."
+  ],
+  "4daeeba47ff1f0ae5cbae8c035af334ae679cf17": [
+    "none — the product editor opened from a link now closes like Cancel after saving and a link to a deleted product says not found; no documented step changes."
+  ],
+  "55bc69e34628040cf1482d3447083fbc97e17c06": [
+    "none — test-only: the e2e for a link to a missing product expects the not-found message."
+  ],
+  "74b857e6552a6d893defa65d06e2881341aedacd": [
+    "none — follow-up inside the W368 bundle change: the remove dialog keeps the Delete label for a component of an active bundle; api.md already updated."
+  ],
+  "cc9f0ca015e7491c914725b319b892ed95b527d8": [
+    "none — panel fix: a payments deep link with an upper-case transaction id opens that order; no documented step changes."
+  ],
+  "1acfa9746f100365216eaded1de7f899de7a7441": [
+    "api.md"
   ]
 }

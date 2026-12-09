@@ -59,7 +59,8 @@ for (const locale of ['pl', 'en'] as const) {
     page.on('console', message => { if (message.text().includes('MISSING_MESSAGE')) missing.push(message.text()); });
     await tutorialAdmin(page, 'editor-feedback', false);
     await page.goto(`/${locale}/dashboard/products?open=00000000-0000-4000-8000-000000000000`);
-    await expect(page.locator('[data-sonner-toast]').filter({ hasText: p.loadError })).toBeVisible();
+    // A deleted product will not load on retry either: say it is not found (W368, REG-R remark 2).
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: p.notFoundError })).toBeVisible();
     await expect(page).not.toHaveURL(/[?&]open=/);
     expect(missing).toEqual([]);
   });

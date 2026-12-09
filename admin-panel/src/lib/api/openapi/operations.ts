@@ -195,7 +195,7 @@ const PRODUCTS: ApiOperation[] = [
   },
   {
     operationId: 'restore_product', method: 'POST', path: '/products/{id}/restore', tag: 'Products', scope: S.PRODUCTS_WRITE, noBody: true,
-    summary: 'Restore an archived product', description: 'The product returns to the list but stays inactive until activated.', response: ProductResponseDTO,
+    summary: 'Restore an archived product', description: 'The product returns to the list but stays inactive until activated. A bundle whose components are archived is refused (409, details.code bundle_components_archived, details.components) until those components are restored.', response: ProductResponseDTO,
   },
   {
     operationId: 'get_product_cocreator', method: 'GET', path: '/products/{id}/cocreator', tag: 'Products', scope: S.PRODUCTS_READ,
