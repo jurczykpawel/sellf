@@ -54,7 +54,7 @@ it('masks the address for an anonymous visitor and sends the link only until it 
     state.props = [];
     await visit();
     expect(state.props[0]).toMatchObject({ paymentStatus: 'magic_link_sent', autoSendMagicLink: true });
-    expect(state.props[0].customerEmail).toMatch(/^s\*+@example\.com$/);
+    expect(state.props[0].customerEmail).toMatch(/^s\*+@e\*+\.com$/);
     expect(state.props[0].customerEmailMasked).toBe(true);
     expect(JSON.stringify(state.props[0])).not.toContain(state.email);
 
