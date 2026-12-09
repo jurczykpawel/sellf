@@ -1,6 +1,6 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
-import { Toaster } from 'sonner';
+import AppToaster from '@/components/AppToaster';
 import SessionExpiryNotice from '@/components/SessionExpiryNotice';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { locales, Locale } from '@/lib/locales';
@@ -44,19 +44,7 @@ export default async function LocaleLayout({
             {children}
           </div>
         </WhitelabelProvider>
-        <Toaster
-          position="bottom-right"
-          toastOptions={{
-            classNames: {
-              toast: 'bg-sf-raised border border-sf-border backdrop-blur-sm text-sf-heading',
-              success: '!bg-sf-success-soft !border-sf-success/20 !text-sf-success',
-              error: '!bg-sf-danger-soft !border-sf-danger/20 !text-sf-danger',
-              warning: '!bg-sf-warning-soft !border-sf-warning/20 !text-sf-warning',
-              info: '!bg-sf-accent-soft !border-sf-accent/20 !text-sf-accent',
-              closeButton: '!bg-sf-raised !border-sf-border !text-sf-muted',
-            },
-          }}
-        />
+        <AppToaster />
       </AuthProvider>
     </NextIntlClientProvider>
   );
