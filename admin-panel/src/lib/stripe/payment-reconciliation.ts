@@ -127,11 +127,6 @@ export async function recordHeldPayment(db: Db, payment: ReconciliationPayment, 
 }
 
 /**
- * A refund for a payment without an order (held, or for a deleted product): nothing was granted, so there is
- * nothing to revoke. Returns the acknowledged result when such a record exists (a full refund resolves it), or null
- * when the payment has no record. Throws when the database cannot be read or written.
- */
-/**
  * True when this payment is held for the administrator without an order. Its dispute is
  * acknowledged: there is nothing to suspend, and if the order is completed later fulfillment
  * reads the open disputes from Stripe and applies them (fulfill-paid-order.ts).
@@ -144,6 +139,11 @@ export async function isHeldPaymentWithoutOrder(db: Db, paymentIntentId: string)
   return Boolean(details && details.order_number == null);
 }
 
+/**
+ * A refund for a payment without an order (held, or for a deleted product): nothing was granted, so there is
+ * nothing to revoke. Returns the acknowledged result when such a record exists (a full refund resolves it), or null
+ * when the payment has no record. Throws when the database cannot be read or written.
+ */
 export async function resolveRefundedPaymentWithoutOrder(
   db: Db, paymentIntentId: string, fullyRefunded: boolean,
 ): Promise<{ processed: true; message: string } | null> {
