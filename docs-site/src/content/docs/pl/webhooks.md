@@ -161,7 +161,9 @@ subskrypcji w Stripe, niezależnie od terminu dostępu.
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase, daty
 ISO 8601 UTC), a `changedFields` wymienia ich nazwy. Surowe obiekty Stripe (`items`, `plan`, faktury)
-nie są przekazywane. Zmiana pól spoza tej listy daje puste `changedFields`.
+nie są przekazywane. Aktualizacja Stripe zmieniająca tylko pola spoza tej listy (np. ostatnią fakturę
+albo metodę płatności zaraz po zakupie) nie wysyła `subscription.updated`, więc `changedFields`
+zawsze wymienia co najmniej jedno pole.
 
 `subscription.renewal_upcoming` przychodzi **3 dni przed odnowieniem** (`invoice.nextPaymentAttempt`
 albo koniec okresu). Stripe zapowiada nadchodzącą fakturę, gdy tylko odnowienie wejdzie w okno konta,

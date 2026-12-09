@@ -807,6 +807,11 @@ export async function handleSubscriptionUpdated(
     paidPeriodEnd: canceled ? canceled.paidPeriodEnd : await resolvePaidSubscriptionEnd(current, stripe),
     previousAttributes,
   });
+  // Stripe also reports changes outside the contract (latest_invoice, default_payment_method,
+  // e.g. right after checkout); with nothing an integrator can read there is no event to send.
+  if (previousAttributes !== undefined && payload.subscription.changedFields.length === 0) {
+    return { processed: true, message: `Subscription updated without contract changes: ${sub.id}` };
+  }
   await WebhookService.trigger('subscription.updated', payload, supabase, payload.product.id);
 
   return { processed: true, message: `Subscription updated: ${sub.id}` };

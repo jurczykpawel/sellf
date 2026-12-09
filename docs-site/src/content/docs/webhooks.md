@@ -217,8 +217,9 @@ still describes Stripe's termination independently of the access deadline.
 fields that changed** — `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase,
 dates as ISO 8601 UTC) — and `changedFields` lists their names. Raw Stripe objects (`items`,
-`plan`, invoices) are never forwarded. Fields that changed outside this list produce an empty
-`changedFields`.
+`plan`, invoices) are never forwarded. A Stripe update that changes only fields outside this
+list (for example the latest invoice or payment method right after checkout) sends no
+`subscription.updated`, so `changedFields` always names at least one field.
 
 `subscription.renewal_upcoming` arrives **3 days before the renewal** (`invoice.nextPaymentAttempt`,
 or the period end). Stripe announces the upcoming invoice as soon as the renewal enters the
