@@ -7,6 +7,7 @@ import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-pa
 import { WebhookService } from '@/lib/services/webhook-service';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
+import { isHeldPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
@@ -36,8 +37,13 @@ export async function handleChargeDispute(
   const transaction = await findTransactionByOrderId<{ id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
     db,paymentIntentId,'id, order_number, product_id, session_id, status, refunded_amount',
   );
-  if (!transaction) return pendingPaymentResult(db,stripe,paymentIntentId);
-  if (transaction.status === 'pending') return { processed: false, message: 'Payment awaiting completion' };
+  if (!transaction || transaction.status === 'pending') {
+    if (await isHeldPaymentWithoutOrder(db, paymentIntentId)) {
+      return { processed: true, message: 'Dispute on a held payment without an order' };
+    }
+    if (transaction) return { processed: false, message: 'Payment awaiting completion' };
+    return pendingPaymentResult(db,stripe,paymentIntentId);
+  }
   if (charge.amount_refunded !== (transaction.refunded_amount ?? 0)) {
     return { processed: false, message: 'Refund state awaiting reconciliation' };
   }
