@@ -9,7 +9,8 @@ import 'server-only';
 import { mapVerifiedPaymentToStatus, verifyPaymentIntent, verifyPaymentSession } from '@/lib/payment/verify-payment';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PAYMENT_REF_PATTERN } from './types';
-const PAID_SESSION_STATES = ['paid', 'refunded', 'disputed'];
+// A refunded or disputed order never offers the link (mapVerifiedPaymentToStatus), so only a paid one is read.
+const PAID_SESSION_STATES = ['paid'];
 
 /** The buyer's address when the order is a paid guest purchase of this product (the page offers the link); otherwise null. */
 export async function resolvePaymentRefEmail(paymentRef: string, productSlug: string): Promise<string | null> {
