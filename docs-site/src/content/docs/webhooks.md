@@ -273,7 +273,13 @@ refunded amount so you can issue a credit note (faktura korygująca):
   and cumulative `refund.amount` in minor units.
 - `net` / `tax` / `vatRate` are the refund's VAT split — present only when the original order
   had a tax snapshot. Across a sequence of partial refunds the credited `tax` sums exactly to
-  the order's VAT. `vatRate` is the order's effective (blended) rate.
+  the order's VAT. `vatRate` is the rate recorded on the order lines when they share one
+  (for example `23`). A mixed-rate order reports the blended rate. An order without rate lines
+  (subscription invoices) reports the simplest rate the rounded totals allow, so `23` and not `22.99`.
+- A refunded **subscription payment** adds `subscription` (`id` = Sellf subscription,
+  `stripeSubscriptionId`, `stripeCustomerId`) and `payment.stripeInvoiceId` (the paid invoice).
+  Its `payment.sessionId` is `null`: `sessionId` names only a Stripe Checkout session. One-time
+  payments are unchanged.
 - `vatExempt: true` marks a **"zw."** order (legal exemption) — distinct from a 0% rate — and
   `taxabilityReason` carries Stripe's reason under Stripe Tax (`reverse_charge`, `customer_exempt`,
   …). Both are omitted when not applicable. Use them to label the credit note correctly.

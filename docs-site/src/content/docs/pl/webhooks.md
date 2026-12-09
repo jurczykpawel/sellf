@@ -122,6 +122,14 @@ ani z późniejszej aktualizacji subskrypcji.
 `payment.orderNumber` to numer zamówienia Sellf zwracanej płatności (`null`, gdy nie
 jest dostępny); `payment.id` pozostaje identyfikatorem transakcji Sellf.
 
+Zwrot **płatności subskrypcji** dodaje `subscription` (`id` subskrypcji Sellf,
+`stripeSubscriptionId`, `stripeCustomerId`) i `payment.stripeInvoiceId` (opłacona faktura).
+Jego `payment.sessionId` ma wartość `null`: `sessionId` wskazuje tylko sesję Stripe Checkout.
+Płatności jednorazowe się nie zmieniają. `refund.vatRate` to stawka zapisana na pozycjach
+zamówienia, gdy wszystkie mają tę samą (np. `23`); zamówienie z różnymi stawkami podaje stawkę
+uśrednioną, a zamówienie bez pozycji ze stawką (faktury subskrypcji) najprostszą stawkę zgodną
+z zaokrąglonymi kwotami, więc `23`, a nie `22.99`.
+
 `refund.issued` przekazuje `data.refund.stripeRefundId` i rzeczywisty `status`
 Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
 Potwierdzenie pełnego zwrotu wymaga statusu `succeeded`, `isFullRefund: true`
