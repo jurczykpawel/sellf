@@ -6,6 +6,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { locales, Locale } from '@/lib/locales';
 import { notFound } from 'next/navigation';
 import LocalizedFormValidation from '@/components/providers/LocalizedFormValidation';
+import DocumentLang from '@/components/providers/DocumentLang';
 import WhitelabelProvider from '@/components/providers/whitelabel-provider';
 import { loadThemeData } from '@/lib/theme-loader';
 
@@ -36,6 +37,7 @@ export default async function LocaleLayout({
 
   return (
     <NextIntlClientProvider locale={locale} messages={messages}>
+      <DocumentLang />
       <LocalizedFormValidation />
       <SessionExpiryNotice />
       <AuthProvider>
