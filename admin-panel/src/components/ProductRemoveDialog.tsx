@@ -57,8 +57,6 @@ export default function ProductRemoveDialog({ product, mode, onClose, onDone }: 
     return () => { cancelled = true; };
   }, [product.id]);
 
-  // A component of an archived bundle goes to the archive even without sales: the bundle keeps its composition.
-  const archives = mode === 'remove' && (impact?.hasHistory === true || (impact?.bundles ?? 0) > 0);
   // Active subscriptions, upcoming reservations and partner commissions keep the product in the archive.
   const blockers = impact ? [
     impact.activeSubscriptions > 0 && t('blockedSubscriptions', { count: impact.activeSubscriptions }),
@@ -67,6 +65,8 @@ export default function ProductRemoveDialog({ product, mode, onClose, onDone }: 
   ].filter((text): text is string => Boolean(text)) : [];
   const blockingBundles = (impact?.bundleReferences ?? []).filter(bundle => mode === 'permanent' || !bundle.archived);
   const bundleBlocked = blockingBundles.length > 0;
+  // A component only of archived bundles goes to the archive even without sales: those bundles keep their composition.
+  const archives = mode === 'remove' && (impact?.hasHistory === true || ((impact?.bundles ?? 0) > 0 && !bundleBlocked));
   const blocked = bundleBlocked || (mode === 'permanent' && blockers.length > 0);
 
   const confirm = async () => {

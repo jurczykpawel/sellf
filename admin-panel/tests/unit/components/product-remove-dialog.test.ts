@@ -57,3 +57,15 @@ for (const [locale, messages] of [['en', en], ['pl', pl]] as const) {
     expect((view.getByRole('button', { name: messages.admin.products.remove.permanentConfirm }) as HTMLButtonElement).disabled).toBe(true);
   });
 }
+
+// An unsold component of an active bundle stays a plain "Delete" (blocked), not "Move to archive" (W368 e2e @J602).
+it('keeps the Delete label for an unsold component of an active bundle', async () => {
+  getCustom.mockResolvedValue({ orders: 0, invoices: 0, licenses: 0, accesses: 0, subscriptions: 0,
+    activeSubscriptions: 0, futureReservations: 0, affiliateRules: 0, affiliateCommissions: 0,
+    bundles: 1, bundleReferences: [{ id: 'bundle', name: 'Live course', archived: false }], hasHistory: false });
+  const product = { ...initialFormData, id: 'component', name: 'Lesson', slug: 'lesson', created_at: '', updated_at: '', layout_template: 'default' } as Product;
+  const view = render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en },
+    React.createElement(ProductRemoveDialog, { product, mode: 'remove', onClose: vi.fn(), onDone: vi.fn() })));
+  await waitFor(() => expect(view.getByTestId('product-remove-dialog').textContent).toContain('Live course'));
+  expect(view.queryByRole('button', { name: en.admin.products.remove.archiveConfirm })).toBeNull();
+});
