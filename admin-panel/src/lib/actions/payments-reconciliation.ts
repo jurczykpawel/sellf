@@ -33,5 +33,5 @@ export async function resolvePaymentReconciliation(id: string): Promise<ActionRe
       console.error('[resolvePaymentReconciliation] Update failed:', error instanceof Error ? error.message : 'Unknown error');
       return { success: false, error: 'Unable to update payment' };
     }
-  });
+  }, { mutating: true });
 }
