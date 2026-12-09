@@ -10,6 +10,16 @@ describe('isValidEmailFormat', () => {
     expect(isValidEmailFormat('not-an-email')).toBe(false);
   });
 
+  it.each(['<script>@x.pl', 'a b@x.pl', 'user@exa mple.com', 'user@-x.pl', 'user@x..pl', 'user@x.pl>'])(
+    'rejects %s, which Stripe refuses as a customer email (E1-B4)', email => {
+      expect(isValidEmailFormat(email)).toBe(false);
+    },
+  );
+
+  it.each(['first.last+tag@sub.example.co.uk', "o'neil@x.pl", 'user_1@my-shop.pl'])('accepts %s', email => {
+    expect(isValidEmailFormat(email)).toBe(true);
+  });
+
   it('rejects an empty string', () => {
     expect(isValidEmailFormat('')).toBe(false);
   });

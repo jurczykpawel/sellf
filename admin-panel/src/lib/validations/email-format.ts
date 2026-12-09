@@ -9,7 +9,10 @@
  * longer is rejected before it ever reaches the regex.
  */
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Unquoted RFC 5322 local part and dot-separated ASCII domain labels: the shape
+// Stripe accepts as a customer email, so a checkout never fails there with 500
+// on an address like `<script>@x.pl` that passed here (E1-B4).
+const EMAIL_REGEX = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/;
 export const MAX_EMAIL_LENGTH = 254;
 
 export function isValidEmailFormat(email: string, maxLength = MAX_EMAIL_LENGTH): boolean {
