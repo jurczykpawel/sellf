@@ -678,14 +678,25 @@ END $$;
 REVOKE ALL ON FUNCTION public.remove_product_as(jsonb, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.remove_product_as(jsonb, uuid, uuid, boolean) TO service_role;
 
--- Restored products stay inactive until the seller activates them.
+-- Restored products stay inactive until the seller activates them. A bundle comes back only with
+-- every component out of the archive: a live bundle with an archived component would fail
+-- validate_bundle_item on its next edit (W368). The refusal (2BP01) names those components.
 CREATE FUNCTION public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS $$
-DECLARE archived timestamptz;
+DECLARE
+  archived timestamptz;
+  archived_components text;
 BEGIN
   SELECT archived_at INTO archived FROM public.products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002'; END IF;
   IF archived IS NOT NULL THEN
+    SELECT string_agg(c.name, ', ' ORDER BY c.name) INTO archived_components
+    FROM public.bundle_items bi JOIN public.products c ON c.id = bi.component_product_id
+    WHERE bi.bundle_product_id = p_product_id AND c.archived_at IS NOT NULL;
+    IF archived_components IS NOT NULL THEN
+      RAISE EXCEPTION 'Restore the archived bundle components first: %', archived_components
+        USING ERRCODE = '2BP01', DETAIL = archived_components;
+    END IF;
     PERFORM public.mutate_product_as(event_actor, 'UPDATE', jsonb_build_object('archived_at', NULL), p_product_id, actor_id);
   END IF;
   RETURN jsonb_build_object('result', 'restored');

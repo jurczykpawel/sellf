@@ -1733,6 +1733,7 @@
       "archiveSuccess": "Product \"{name}\" moved to the archive",
       "restoreSuccess": "Product \"{name}\" restored. It is inactive — turn it on when it should be on sale again.",
       "restoreError": "Could not restore the product",
+      "restoreBlockedComponents": "Restore the archived products in this bundle first: {names}. A bundle cannot come back with archived contents.",
       "remove": {
         "loading": "Checking orders and access…",
         "loadError": "Could not check the product's orders. Close this window and try again.",

@@ -12388,11 +12388,20 @@ CREATE FUNCTION public.restore_product_as(event_actor jsonb, p_product_id uuid, 
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-DECLARE archived timestamptz;
+DECLARE
+  archived timestamptz;
+  archived_components text;
 BEGIN
   SELECT archived_at INTO archived FROM public.products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002'; END IF;
   IF archived IS NOT NULL THEN
+    SELECT string_agg(c.name, ', ' ORDER BY c.name) INTO archived_components
+    FROM public.bundle_items bi JOIN public.products c ON c.id = bi.component_product_id
+    WHERE bi.bundle_product_id = p_product_id AND c.archived_at IS NOT NULL;
+    IF archived_components IS NOT NULL THEN
+      RAISE EXCEPTION 'Restore the archived bundle components first: %', archived_components
+        USING ERRCODE = '2BP01', DETAIL = archived_components;
+    END IF;
     PERFORM public.mutate_product_as(event_actor, 'UPDATE', jsonb_build_object('archived_at', NULL), p_product_id, actor_id);
   END IF;
   RETURN jsonb_build_object('result', 'restored');

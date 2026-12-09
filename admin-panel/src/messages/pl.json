@@ -1733,6 +1733,7 @@
       "archiveSuccess": "Produkt \"{name}\" przeniesiono do archiwum",
       "restoreSuccess": "Produkt \"{name}\" przywrócono. Jest nieaktywny — włącz go, gdy ma znów być w sprzedaży.",
       "restoreError": "Nie udało się przywrócić produktu",
+      "restoreBlockedComponents": "Najpierw przywróć z archiwum produkty z tego pakietu: {names}. Pakiet nie może wrócić z zarchiwizowaną zawartością.",
       "remove": {
         "loading": "Sprawdzanie zamówień i dostępów…",
         "loadError": "Nie udało się sprawdzić zamówień produktu. Zamknij okno i spróbuj ponownie.",

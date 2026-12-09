@@ -247,8 +247,9 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       await restoreProduct(product.id);
       await fetchProducts();
       toast.success(t('restoreSuccess', { name: product.name }));
-    } catch {
-      toast.error(t('restoreError'));
+    } catch (err) {
+      const blocked = err instanceof ApiError && err.details?.code?.[0] === 'bundle_components_archived';
+      toast.error(blocked ? t('restoreBlockedComponents', { names: err.details?.components?.[0] ?? '' }) : t('restoreError'));
     }
   };
 

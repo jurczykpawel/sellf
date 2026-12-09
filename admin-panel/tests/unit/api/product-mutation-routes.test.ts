@@ -11,6 +11,7 @@ vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 
 import { POST } from '@/app/api/v1/products/route';
 import { PATCH, DELETE } from '@/app/api/v1/products/[id]/route';
+import { POST as RESTORE } from '@/app/api/v1/products/[id]/restore/route';
 
 const actor = 'dddddddd-0000-4000-a000-000000000000';
 const product = { id: 'aaaaaaaa-0000-4000-a000-000000000001', name: 'Course', slug: 'course', price: 49, currency: 'USD', product_type: 'digital', is_active: true };
@@ -215,4 +216,14 @@ it('activating an archived product answers 409 with a code the panel can word', 
   const response = await PATCH(new NextRequest('http://localhost/api/v1/products/'+product.id, { method: 'PATCH', body: JSON.stringify({ is_active: true }) }), context);
   expect(response.status).toBe(409);
   expect((await response.json()).error.details).toEqual({ code: ['product_archived'] });
+});
+
+it('refuses to restore a bundle with archived components and names them for the panel', async () => {
+  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '2BP01', message: 'Restore the archived bundle components first: Course A, Course B', details: 'Course A, Course B' } });
+  const response = await RESTORE(new NextRequest(`http://localhost/api/v1/products/${product.id}/restore`, { method: 'POST' }), context);
+  expect(response.status).toBe(409);
+  const { error } = await response.json();
+  expect(error.message).toContain('Course A, Course B');
+  expect(error.details).toEqual({ code: ['bundle_components_archived'], components: ['Course A, Course B'] });
 });

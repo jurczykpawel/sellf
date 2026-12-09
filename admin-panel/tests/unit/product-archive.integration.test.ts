@@ -252,3 +252,28 @@ it('a direct archive of a component is refused only while a containing bundle is
     EXCEPTION WHEN SQLSTATE '2BP01' THEN NULL; END $$;
     SELECT 'contract passed';`)).toContain('contract passed');
 });
+
+// A component may go to the archive while its bundle is archived; the bundle then comes back only
+// after those components, so a live bundle never holds an archived component (W368).
+it('restoring a bundle with archived components is refused and names them', () => {
+  expect(sql(`${soldProduct}
+    CREATE TEMP TABLE b AS SELECT gen_random_uuid() AS id;
+    INSERT INTO public.products(id,name,slug,price,is_bundle) SELECT id,'Old bundle','bundle-'||id,99,true FROM b;
+    INSERT INTO public.bundle_items(bundle_product_id,component_product_id) SELECT b.id,p.id FROM b,p;
+    UPDATE public.products SET archived_at=now(),is_active=false WHERE id=(SELECT id FROM b);
+    UPDATE public.products SET archived_at=now(),is_active=false WHERE id=(SELECT id FROM p);
+    DO $$ DECLARE msg text; detail text; BEGIN
+      PERFORM public.restore_product_as('{"type":"api_key","id":"00000000-0000-4000-8000-000000000250"}', (SELECT id FROM b), (SELECT admin FROM p));
+      RAISE EXCEPTION 'restoring a bundle with an archived component must be refused';
+    EXCEPTION WHEN SQLSTATE '2BP01' THEN
+      GET STACKED DIAGNOSTICS msg = MESSAGE_TEXT, detail = PG_EXCEPTION_DETAIL;
+      IF msg NOT LIKE '%Archive course (renamed)%' OR detail <> 'Archive course (renamed)' THEN
+        RAISE EXCEPTION 'refusal must name the archived component, got % / %', msg, detail;
+      END IF;
+    END $$;
+    ${assert(`(SELECT archived_at IS NOT NULL FROM public.products,b WHERE products.id=b.id)`, 'bundle stays archived')}
+    SELECT public.restore_product_as('{"type":"api_key","id":"00000000-0000-4000-8000-000000000250"}', id, admin) FROM p;
+    ${assert(`(SELECT public.restore_product_as('{"type":"api_key","id":"00000000-0000-4000-8000-000000000250"}', b.id, p.admin)->>'result'='restored' FROM b,p)`, 'bundle restored after its component')}
+    ${assert(`(SELECT archived_at IS NULL FROM public.products,b WHERE products.id=b.id)`, 'bundle is live')}
+    SELECT 'contract passed';`)).toContain('contract passed');
+});
