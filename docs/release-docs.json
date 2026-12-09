@@ -1077,5 +1077,41 @@
   ],
   "f17f13e3d311bdb79397aa807188ee5c7f514d2c": [
     "none — internal race handling: a lost race already returned the documented \"A refund request already exists\" error message; no API or webhook change."
+  ],
+  "4eb5e89b948d735ca1649b6ef0ef64c2993cf048": [
+    "api.md"
+  ],
+  "18f26bcae39c59445b71f299283dac97e7e92fc4": [
+    "webhooks.md"
+  ],
+  "6424354dce3b83824df29b308d739d283ed034e3": [
+    "webhooks.md"
+  ],
+  "7d3b76aa2ca5035ef5cb09e161289da375ab3c6a": [
+    "webhooks.md"
+  ],
+  "16770d15684b2281ae94e2cfb38ef3a0673797f8": [
+    "webhooks.md"
+  ],
+  "715df278d620fe48d078da098ace3e1e9cd6636c": [
+    "custom-checkout.md"
+  ],
+  "5a0f69ab11b5448fe38d60c09198e41995945077": [
+    "webhooks.md"
+  ],
+  "39c2a9b0af8df552f77375b26ecdf153b5756b2b": [
+    "webhooks.md"
+  ],
+  "7fe96d1a2301935164f3ab432d342b46c2e20d0f": [
+    "none — the payment status page now shows the already documented refunded state after a full refund (custom-checkout.md); no docs change."
+  ],
+  "14fffa13c6c9033930bb44e1a28b07dd968b8d6b": [
+    "email-setup.md"
+  ],
+  "eb77bc2a6f9ca94582aec43ea0d9192e3147aa9c": [
+    "configuration.md"
+  ],
+  "72662bb57f89416e52fbc1b3eab03ea6ae79d9c1": [
+    "custom-checkout.md"
   ]
 }
