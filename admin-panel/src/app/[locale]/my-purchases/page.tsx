@@ -264,6 +264,7 @@ export default function MyPurchasesPage() {
   const getRefundButton = (purchase: UserPurchase, lineItems: NormalizedPurchaseLineItem[] = []) => {
     const action = getCustomerRefundAction(purchase);
     if (action.type === 'none' || action.type === 'pending') return null;
+    if (action.type === 'approved') return <span className="text-xs text-sf-muted">{t('refundApproved', { defaultValue: 'Refund approved' })}</span>;
     if (requiresManualRefundReview(lineItems)) {
       return (
         <span className="max-w-[240px] text-right text-xs text-sf-muted">
@@ -502,9 +503,11 @@ export default function MyPurchasesPage() {
                                   {getLineItemBadge(item)}
                                 </span>
                               </div>
-                              <div className="mt-1 text-xs text-sf-muted">
-                                {getLineItemRefundLabel(item)}
-                              </div>
+                              {item.refundState !== 'payment_not_refundable' && (
+                                <div className="mt-1 text-xs text-sf-muted">
+                                  {getLineItemRefundLabel(item)}
+                                </div>
+                              )}
                             </div>
                             <div className="shrink-0 text-sm font-semibold text-sf-heading">
                               {formatPriceLocalized(locale, item.grossTotal, item.currency, t('naLabel'), t('invalidPrice'))}

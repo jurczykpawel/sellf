@@ -21,7 +21,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { emitRefundIssuedWebhook } from '@/lib/services/refund-webhook-payload';
-import { getPaymentRefundStatus } from '@/lib/refunds/payment-status';
+import { getPaymentRefundStatus, isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 import { buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
 import { accessActor } from '@/lib/services/business-events';
 
@@ -222,6 +222,17 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     if (txError || !transaction) {
       return apiError(request, 'INTERNAL_ERROR', 'Transaction not found');
+    }
+
+    // An approval must be able to return money: approving an unpaid or cancelled order would leave an
+    // "approved" request with nothing refunded (W365).
+    if (action === 'approve' && !isRefundablePaymentStatus(transaction.status)) {
+      return apiError(
+        request,
+        'CONFLICT',
+        `Cannot approve a refund for a payment with status '${transaction.status}'.`,
+        { reason: ['payment_not_refundable'] }
+      );
     }
 
     // The refund amount always comes from the transaction, never from the request row.

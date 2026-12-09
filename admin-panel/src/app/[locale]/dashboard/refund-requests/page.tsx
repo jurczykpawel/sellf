@@ -130,7 +130,13 @@ export default function RefundRequestsPage() {
 
       const data = await response.json();
 
-      if (!response.ok) throw new Error(data.error?.message || 'Failed to process');
+      if (!response.ok) {
+        if (data.error?.details?.reason?.includes('payment_not_refundable')) {
+          toast.error(t('paymentNotRefundableError'));
+          return;
+        }
+        throw new Error(data.error?.message || 'Failed to process');
+      }
 
       setActionModalOpen(false);
       setSelectedRequest(null);

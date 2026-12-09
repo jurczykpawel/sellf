@@ -1066,5 +1066,16 @@
   ],
   "2bed5f181346f6d25e9044dde30d7d91676660df": [
     "none — test helper only: J612 Stripe e2e no longer reuses the first payment for the second trigger; no product behaviour or docs change."
+  ],
+  "122f6aa8352a73f37d439ede9d7d2420f25882ad": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "2c045893351d2f802a21050a56dd1e41be1a0c9c": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "f17f13e3d311bdb79397aa807188ee5c7f514d2c": [
+    "none — internal race handling: a lost race already returned the documented \"A refund request already exists\" error message; no API or webhook change."
   ]
 }

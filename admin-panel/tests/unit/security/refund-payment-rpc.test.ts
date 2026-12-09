@@ -470,6 +470,30 @@ describe('process_refund_request RPC', () => {
     expect(data.success).toBe(false);
     expect(data.error).toBe('Refund request not found');
   });
+
+  it('10. Approving a request for an unpaid transfer order is refused and leaves it pending', async () => {
+    const transaction = await createTestTransaction(testProduct.id, {
+      status: 'awaiting_payment', payment_provider: 'bank_transfer',
+      session_id: null, stripe_payment_intent_id: null, pricing_snapshot_version: 1,
+    });
+    const request = await createTestRefundRequest(transaction.id, testProduct.id);
+
+    const { data, error } = await adminUser.client.rpc('process_refund_request', {
+      request_id_param: request.id,
+      action_param: 'approve',
+    });
+
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ success: false, error: 'payment_not_refundable', payment_status: 'awaiting_payment' });
+    const { data: row } = await supabaseAdmin.from('refund_requests').select('status').eq('id', request.id).single();
+    expect(row?.status).toBe('pending');
+
+    const rejected = await adminUser.client.rpc('process_refund_request', {
+      request_id_param: request.id,
+      action_param: 'reject',
+    });
+    expect(rejected.data?.success).toBe(true);
+  });
 });
 
 // =============================================================================

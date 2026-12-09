@@ -4666,3 +4666,324 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION public.mark_post_checkout_mail_sent(text, text[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mark_post_checkout_mail_sent(text, text[]) TO service_role;
+
+-- ===== Refund requests only for paid orders (W365) =====
+-- A request needs a payment that can be refunded: completed or partially_refunded (the same set as
+-- REFUNDABLE_PAYMENT_STATUSES in admin-panel/src/lib/refunds/payment-status.ts). One request row per order
+-- (unique_pending_request): pending, rejected and approved block a new one (an approved transfer order is paid back
+-- outside Sellf, so refunded_amount can stay 0); only a cancelled request is reopened as pending.
+CREATE OR REPLACE FUNCTION public.check_refund_eligibility(transaction_id_param uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '5s'
+AS $$
+DECLARE
+    transaction_record RECORD;
+    days_since_purchase INTEGER;
+    existing_request RECORD;
+    is_service BOOLEAN;
+BEGIN
+    is_service := (select auth.role()) = 'service_role';
+
+    IF NOT is_service AND NOT public.check_rate_limit('check_refund_eligibility', 60, 3600) THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'rate_limited');
+    END IF;
+
+    -- Customers only see their own purchases; anything else reads as not found.
+    SELECT pt.*, p.is_refundable, p.refund_period_days, p.name as product_name
+    INTO transaction_record
+    FROM public.payment_transactions pt
+    JOIN public.products p ON pt.product_id = p.id
+    WHERE pt.id = transaction_id_param
+      AND (is_service OR (
+        (select auth.uid()) IS NOT NULL
+        AND pt.user_id IS NOT DISTINCT FROM (select auth.uid())
+      ));
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'transaction_not_found');
+    END IF;
+
+    IF transaction_record.status = 'refunded' THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'already_refunded');
+    END IF;
+
+    IF transaction_record.status NOT IN ('completed', 'partially_refunded') THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'payment_not_refundable',
+            'payment_status', transaction_record.status);
+    END IF;
+
+    IF NOT transaction_record.is_refundable THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'product_not_refundable');
+    END IF;
+
+    SELECT * INTO existing_request
+    FROM public.refund_requests rr
+    WHERE rr.transaction_id = transaction_id_param
+      AND rr.status IN ('pending', 'rejected', 'approved');
+
+    IF FOUND THEN
+        RETURN jsonb_build_object(
+            'eligible', false,
+            'reason', 'request_already_exists',
+            'existing_request_id', existing_request.id,
+            'existing_request_status', existing_request.status
+        );
+    END IF;
+
+    days_since_purchase := EXTRACT(DAY FROM NOW() - transaction_record.created_at);
+
+    IF transaction_record.refund_period_days IS NOT NULL AND
+       days_since_purchase > transaction_record.refund_period_days THEN
+        RETURN jsonb_build_object(
+            'eligible', false,
+            'reason', 'refund_period_expired',
+            'refund_period_days', transaction_record.refund_period_days,
+            'days_since_purchase', days_since_purchase
+        );
+    END IF;
+
+    RETURN jsonb_build_object(
+        'eligible', true,
+        'transaction_id', transaction_record.id,
+        'product_name', transaction_record.product_name,
+        'amount', transaction_record.amount,
+        'currency', transaction_record.currency,
+        'refund_period_days', transaction_record.refund_period_days,
+        'days_since_purchase', days_since_purchase,
+        'days_remaining', CASE
+            WHEN transaction_record.refund_period_days IS NOT NULL
+            THEN transaction_record.refund_period_days - days_since_purchase
+            ELSE NULL
+        END
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.create_refund_request(transaction_id_param uuid, reason_param text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '10s'
+AS $$
+DECLARE
+    current_user_id UUID;
+    transaction_record RECORD;
+    eligibility JSONB;
+    new_request_id UUID;
+BEGIN
+    IF NOT public.check_rate_limit('create_refund_request', 10, 3600) THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Rate limit exceeded. Please try again later.');
+    END IF;
+
+    current_user_id := auth.uid();
+
+    IF current_user_id IS NULL THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Authentication required');
+    END IF;
+
+    eligibility := public.check_refund_eligibility(transaction_id_param);
+
+    IF NOT (eligibility->>'eligible')::boolean THEN
+        RETURN jsonb_build_object('success', false, 'error', eligibility->>'reason', 'details', eligibility);
+    END IF;
+
+    SELECT pt.*
+    INTO transaction_record
+    FROM public.payment_transactions pt
+    WHERE pt.id = transaction_id_param;
+
+    IF NOT FOUND OR transaction_record.user_id IS DISTINCT FROM current_user_id THEN
+        RETURN jsonb_build_object('success', false, 'error', 'You can only request refunds for your own purchases');
+    END IF;
+
+    -- A cancelled request is reopened as the new one (one row per order).
+    UPDATE public.refund_requests SET
+        status = 'pending', reason = reason_param,
+        requested_amount = transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
+        currency = transaction_record.currency,
+        admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        created_at = NOW(), updated_at = NOW()
+    WHERE transaction_id = transaction_id_param AND status = 'cancelled'
+    RETURNING id INTO new_request_id;
+
+    IF new_request_id IS NULL THEN
+        -- unique_pending_request is deferred; checking it now turns a lost race into the friendly error below.
+        SET CONSTRAINTS public.unique_pending_request IMMEDIATE;
+        INSERT INTO public.refund_requests (
+            transaction_id, user_id, customer_email, product_id, reason,
+            requested_amount, currency, status
+        ) VALUES (
+            transaction_id_param, current_user_id, transaction_record.customer_email,
+            transaction_record.product_id, reason_param,
+            transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
+            transaction_record.currency, 'pending'
+        )
+        RETURNING id INTO new_request_id;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'request_id', new_request_id,
+        'status', 'pending',
+        'message', 'Refund request submitted successfully'
+    );
+
+EXCEPTION WHEN unique_violation THEN
+    RETURN jsonb_build_object('success', false, 'error', 'A refund request already exists for this transaction');
+END;
+$$;
+
+-- Cancel unpaid legacy refund approvals.
+-- Before W365 an admin could approve a request while the order still awaited payment; that approval returned no
+-- money. Approved now always blocks a new request, so these rows are closed as cancelled and the buyer can file a
+-- real request once the order is paid. "Not paid at approval" uses server-side times only (paid_at is the bank
+-- date an admin enters and can be backdated): the order is still unpaid, or its completion was recorded in
+-- audit_log (mark-paid, paid online, late acceptance) after the approval was processed.
+UPDATE public.refund_requests rr SET status = 'cancelled', updated_at = now()
+FROM public.payment_transactions pt
+WHERE pt.id = rr.transaction_id
+  AND rr.status = 'approved'
+  AND COALESCE(pt.refunded_amount, 0) = 0
+  AND (pt.status IN ('awaiting_payment', 'pending', 'abandoned', 'cancelled')
+    OR EXISTS (SELECT 1 FROM public.audit_log l
+      WHERE l.table_name = 'payment_transactions'
+        AND l.new_values->>'transaction_id' = pt.id::text
+        AND l.new_values->>'action' IN ('mark-paid', 'order.paid_online', 'order.reopened')
+        AND l.performed_at > COALESCE(rr.processed_at, rr.updated_at)));
+-- End unpaid legacy refund approvals.
+
+CREATE OR REPLACE FUNCTION public.process_refund_request(
+    request_id_param uuid,
+    action_param text,
+    admin_response_param text DEFAULT NULL::text
+) RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '10s'
+AS $$
+DECLARE
+    current_admin_id UUID;
+    request_record RECORD;
+BEGIN
+    current_admin_id := auth.uid();
+
+    IF NOT (select public.is_admin()) THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Admin privileges required');
+    END IF;
+
+    IF action_param NOT IN ('approve', 'reject') THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Invalid action. Must be "approve" or "reject"');
+    END IF;
+
+    SELECT rr.*, pt.stripe_payment_intent_id, pt.status AS payment_status
+    INTO request_record
+    FROM public.refund_requests rr
+    JOIN public.payment_transactions pt ON rr.transaction_id = pt.id
+    WHERE rr.id = request_id_param
+    FOR UPDATE OF rr;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Refund request not found');
+    END IF;
+
+    IF request_record.status != 'pending' THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Request already processed', 'current_status', request_record.status);
+    END IF;
+
+    -- An approval has to be able to return money; otherwise it would block a later real refund.
+    IF action_param = 'approve' AND request_record.payment_status NOT IN ('completed', 'partially_refunded') THEN
+        RETURN jsonb_build_object('success', false, 'error', 'payment_not_refundable',
+            'payment_status', request_record.payment_status);
+    END IF;
+
+    UPDATE public.refund_requests
+    SET
+        status = CASE WHEN action_param = 'approve' THEN 'approved' ELSE 'rejected' END,
+        admin_id = current_admin_id,
+        admin_response = admin_response_param,
+        processed_at = NOW(),
+        updated_at = NOW()
+    WHERE id = request_id_param;
+
+    IF action_param = 'approve' THEN
+        RETURN jsonb_build_object(
+            'success', true,
+            'status', 'approved',
+            'message', 'Refund request approved. Process refund via Stripe.',
+            'transaction_id', request_record.transaction_id,
+            'stripe_payment_intent_id', request_record.stripe_payment_intent_id,
+            'amount', request_record.requested_amount,
+            'currency', request_record.currency
+        );
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'status', 'rejected',
+        'message', 'Refund request rejected',
+        'admin_response', admin_response_param
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_user_purchases_with_refund_status(user_id_param uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(transaction_id uuid, product_id uuid, product_name text, product_slug text, product_icon text, amount numeric,
+   currency text, purchase_date timestamp with time zone, status text, refunded_amount numeric, is_refundable boolean,
+   refund_period_days integer, days_since_purchase integer, refund_eligible boolean, refund_request_status text, refund_request_id uuid)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '10s'
+AS $$
+DECLARE
+    target_user_id UUID;
+BEGIN
+    target_user_id := COALESCE(user_id_param, auth.uid());
+
+    IF target_user_id IS NULL THEN
+        RETURN;
+    END IF;
+
+    -- Only allow users to view their own purchases (or admins to view any)
+    IF target_user_id != auth.uid() THEN
+        IF NOT ( select public.is_admin() ) THEN
+            RETURN;
+        END IF;
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        pt.id as transaction_id,
+        p.id as product_id,
+        p.name as product_name,
+        p.slug as product_slug,
+        p.icon as product_icon,
+        pt.amount,
+        pt.currency,
+        pt.created_at as purchase_date,
+        pt.status,
+        pt.refunded_amount,
+        p.is_refundable,
+        p.refund_period_days,
+        EXTRACT(DAY FROM NOW() - pt.created_at)::INTEGER as days_since_purchase,
+        CASE
+            WHEN pt.status NOT IN ('completed', 'partially_refunded') THEN false
+            WHEN NOT p.is_refundable THEN false
+            WHEN p.refund_period_days IS NOT NULL AND
+                 EXTRACT(DAY FROM NOW() - pt.created_at) > p.refund_period_days THEN false
+            ELSE true
+        END as refund_eligible,
+        rr.status as refund_request_status,
+        rr.id as refund_request_id
+    FROM public.payment_transactions pt
+    JOIN public.products p ON pt.product_id = p.id
+    LEFT JOIN public.refund_requests rr ON pt.id = rr.transaction_id AND rr.status IN ('pending', 'approved', 'rejected')
+    WHERE pt.user_id = target_user_id
+    ORDER BY pt.created_at DESC;
+END;
+$$;

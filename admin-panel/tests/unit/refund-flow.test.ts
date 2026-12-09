@@ -6,6 +6,7 @@ import {
   getCustomerRefundAction,
   remainingRefundableAmount,
 } from '@/lib/refunds/flow';
+import { getLineItemRefundState } from '@/lib/purchases/line-items';
 
 describe('refund flow rules', () => {
   it('hides the customer refund request button after a rejection', () => {
@@ -24,6 +25,34 @@ describe('refund flow rules', () => {
       is_refundable: true,
       refund_eligible: true,
     })).toEqual({ type: 'request' });
+  });
+
+  it.each(['awaiting_payment', 'pending', 'cancelled', 'disputed', 'processing'])(
+    'offers no refund for an order that is not paid: %s', status => {
+      for (const refund_eligible of [true, false]) {
+        expect(getCustomerRefundAction({ status, refund_request_status: null, is_refundable: true, refund_eligible }))
+          .toEqual({ type: 'none' });
+      }
+      expect(getLineItemRefundState({ product: { is_refundable: true, refund_period_days: 14 } }, new Date().toISOString(), status))
+        .toBe('payment_not_refundable');
+    });
+
+  it.each(['completed', 'partially_refunded'])('treats an approved request as final on a %s order', status => {
+    // A transfer order is paid back outside Sellf, so its approved request may show no refunded amount.
+    expect(getCustomerRefundAction({ status, refund_request_status: 'approved', is_refundable: true, refund_eligible: true }))
+      .toEqual({ type: 'approved' });
+  });
+
+  it('keeps the refund request button for a partially refunded order', () => {
+    expect(getCustomerRefundAction({
+      status: 'partially_refunded', refund_request_status: null, is_refundable: true, refund_eligible: true,
+    })).toEqual({ type: 'request' });
+  });
+
+  it('still shows a pending request on an unpaid order', () => {
+    expect(getCustomerRefundAction({
+      status: 'awaiting_payment', refund_request_status: 'pending', is_refundable: true, refund_eligible: false,
+    })).toEqual({ type: 'pending' });
   });
 
   it('allows admins to approve a rejected refund request', () => {

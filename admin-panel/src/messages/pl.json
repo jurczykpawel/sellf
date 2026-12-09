@@ -4545,6 +4545,7 @@
     "statusPaymentPending": "Oczekuje na płatność",
     "notRefundable": "Bez możliwości zwrotu",
     "refundPeriodExpired": "Okres zwrotu minął",
+    "refundApproved": "Zwrot zatwierdzony",
     "refundRejectedContactSeller": "Zwrot został odrzucony. Jeśli potrzebujesz dalszej pomocy, skontaktuj się bezpośrednio ze sprzedawcą.",
     "requestRefund": "Poproś o zwrot",
     "daysRemaining": "Zostało {days} dni",
@@ -4640,7 +4641,8 @@
     "confirmReject": "Odrzuć prośbę",
     "naLabel": "N/D",
     "invalidPrice": "Nieprawidłowa cena",
-    "processError": "Nie udało się przetworzyć prośby o zwrot"
+    "processError": "Nie udało się przetworzyć prośby o zwrot",
+    "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę."
   },
   "demo": {
     "authBlocked": "Tryb demo: rejestracja, linki logowania, reset hasła oraz zmiana hasła i adresu e-mail są wyłączone. Użyj loginu i hasła demo.",
