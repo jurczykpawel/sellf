@@ -856,10 +856,11 @@ async function applyCanceledSubscription(
   } else {
     const result = await revokeUserProductAccessForSubscription(supabase, ctx.userId, ctx.productId, subscriptionRowId);
     if (!result.ok) return { processed: false, message: `Access revoke failed: ${result.reason}` };
-    // Only a refunded payment's license is revoked as `refund`; the subscription's other invoice
-    // licenses end with it as `subscription_cancelled` (E3-B9).
-    const refundedOrders = (payments ?? []).flatMap(payment =>
-      payment.stripe_invoice_id && (payment.refunded_amount ?? 0) > 0 ? [payment.stripe_invoice_id] : []);
+    // A cancellation caused by a refund or dispute revokes only the refunded payments' licenses as
+    // `refund`; every other invoice license, and all of them on a natural end, ends as
+    // `subscription_cancelled` (E3-B9).
+    const refundedOrders = reversed ? (payments ?? []).flatMap(payment =>
+      payment.stripe_invoice_id && (payment.refunded_amount ?? 0) > 0 ? [payment.stripe_invoice_id] : []) : [];
     try {
       if (refundedOrders.length) await revokeLicensesForOrder(supabase, { productId: ctx.productId, orderIds: refundedOrders, reason: 'refund' });
     } catch {

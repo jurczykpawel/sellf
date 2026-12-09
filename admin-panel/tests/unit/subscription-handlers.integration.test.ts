@@ -1810,6 +1810,35 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
     expect((access ?? []).filter(a => a.access_expires_at === null || new Date(a.access_expires_at) > new Date())).toEqual([]);
   });
 
+  it('a natural subscription end revokes the license of an earlier partly refunded invoice as subscription_cancelled', async () => {
+    const email = `del-partial-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@sellf-test.local`;
+    const product = await createSubscriptionProduct();
+    const customer = await createConfirmedCustomer(email);
+    createdStripeCustomerIds.push(customer.id);
+    const subStripe = makeFakeSubscription(customer.id, product.id);
+    const stripeShim = {
+      ...stripe!,
+      subscriptions: { ...stripe!.subscriptions, retrieve: async () => subStripe },
+      customers: stripe!.customers,
+    } as unknown as Stripe;
+    await handleSubscriptionCreated(subStripe, supabaseSeller as never, platformClient as never, stripeShim);
+    const inv = makeFakeInvoice(subStripe.id, customer.id, email);
+    await handleInvoicePaid(inv, supabaseSeller as never, platformClient as never, stripeShim);
+    const partial = await supabaseSeller!.from('payment_transactions').update({ refunded_amount: 1000 }).eq('stripe_invoice_id', inv.id!);
+    expect(partial.error).toBeNull();
+    const { data: seller } = await supabaseSeller!.from('admin_users').select('user_id').limit(1).single();
+    const license = await supabaseSeller!.from('issued_licenses').insert({ seller_id: seller!.user_id, original_seller_id: seller!.user_id,
+      product_id: product.id, email, order_id: inv.id!, kid: 'kid-natural-end', license_key: `natural-end-${inv.id}` }).select('id').single();
+    expect(license.error).toBeNull();
+
+    const subCanceled = { ...subStripe, status: 'canceled' as const, canceled_at: Math.floor(Date.now() / 1000), ended_at: Math.floor(Date.now() / 1000) };
+    expect((await handleSubscriptionDeleted(subCanceled, supabaseSeller as never, platformClient as never, stripeShim)).processed).toBe(true);
+    const { data: revoked } = await supabaseSeller!.from('issued_licenses').select('revoked_at, revocation_reason').eq('id', license.data!.id).single();
+    expect(revoked).toMatchObject({ revocation_reason: 'subscription_cancelled' });
+    expect(revoked!.revoked_at).not.toBeNull();
+    await supabaseSeller!.from('issued_licenses').delete().eq('id', license.data!.id);
+  });
+
   it('handleSubscriptionDeleted revokes product access', async () => {
     const email = `del-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@sellf-test.local`;
     const product = await createSubscriptionProduct();
