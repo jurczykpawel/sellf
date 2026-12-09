@@ -2863,7 +2863,7 @@
       "statusRevoked": "Unieważniony",
       "statusExpired": "Wygasły",
       "neverUsed": "Nigdy nie użyty",
-      "requests": "żądań",
+      "requests": "{count, plural, one {# żądanie} few {# żądania} many {# żądań} other {# żądania}}",
       "noKeys": "Brak kluczy API",
       "noKeysDescription": "Utwórz pierwszy klucz API aby włączyć zewnętrzne integracje",
       "fetchError": "Nie udało się pobrać kluczy API",

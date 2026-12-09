@@ -2863,7 +2863,7 @@
       "statusRevoked": "Revoked",
       "statusExpired": "Expired",
       "neverUsed": "Never used",
-      "requests": "requests",
+      "requests": "{count, plural, one {# request} other {# requests}}",
       "noKeys": "No API Keys",
       "noKeysDescription": "Create your first API key to enable external integrations",
       "fetchError": "Failed to fetch API keys",
