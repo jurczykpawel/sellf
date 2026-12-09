@@ -1063,5 +1063,8 @@
   ],
   "eb5b74dcbacf5958646020b239746c3b74293e04": [
     "none — reviewer fix inside the W362 change: a fully refunded held payment is never completed later; custom-checkout reconciliation docs already describe refunds of held payments."
+  ],
+  "122f6aa8352a73f37d439ede9d7d2420f25882ad": [
+    "api.md"
   ]
 }
