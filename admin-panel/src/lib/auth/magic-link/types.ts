@@ -6,8 +6,11 @@
 export const MAGIC_LINK_FLOWS = ['login', 'free_product', 'post_checkout'] as const;
 export type MagicLinkFlow = (typeof MAGIC_LINK_FLOWS)[number];
 
-/** A paid order a post-payment link may name instead of an address: Checkout Session or PaymentIntent id. */
-export const PAYMENT_REF_PATTERN = /^(cs_(test|live)_|pi_)[a-zA-Z0-9]+$/;
+/**
+ * A paid order a post-payment link may name instead of an address: a Checkout Session or PaymentIntent
+ * id, in the same shape the payment status page accepts (the server verifies it before any send).
+ */
+export const PAYMENT_REF_PATTERN = /^(cs|pi)_[a-zA-Z0-9_]{1,255}$/;
 
 export type MagicLinkErrorCode =
   | 'demo_mode'

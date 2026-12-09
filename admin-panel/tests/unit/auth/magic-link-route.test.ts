@@ -39,10 +39,16 @@ describe('POST /api/auth/magic-link', () => {
     expect(res.status).toBe(200);
     expect(requestMagicLink).toHaveBeenCalledWith(expect.objectContaining({ paymentRef: 'pi_3abc', email: undefined, resend: true }));
   });
+  it('accepts any order id the payment page can show, not only Stripe test/live session prefixes', async () => {
+    requestMagicLink.mockResolvedValue({ ok: true });
+    const res = await POST(jsonRequest({ paymentRef: 'cs_3f2a9c0d1e', captchaToken: 't', flow: 'post_checkout', productSlug: 'course' }));
+    expect(res.status).toBe(200);
+  });
   it.each([
     { paymentRef: 'pi_3abc', email: 'a@b.com', flow: 'post_checkout' },
     { paymentRef: 'pi_3abc', flow: 'login' },
     { paymentRef: 'not-a-ref', flow: 'post_checkout' },
+    { paymentRef: 'cs_' + 'a'.repeat(300), flow: 'post_checkout' },
     { flow: 'post_checkout' },
   ])('rejects %j', async body => {
     const res = await POST(jsonRequest({ captchaToken: 't', productSlug: 'course', ...body }));
