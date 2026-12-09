@@ -130,6 +130,11 @@ zamówienia, gdy wszystkie mają tę samą (np. `23`); zamówienie z różnymi s
 uśrednioną, a zamówienie bez pozycji ze stawką (faktury subskrypcji) najprostszą stawkę zgodną
 z zaokrąglonymi kwotami, więc `23`, a nie `22.99`.
 
+`refund.source` wskazuje, kto zlecił zwrot: `admin` (panel), `api` (`POST /api/v1/payments/{id}/refund`),
+`refund_request` (zatwierdzona prośba kupującego) albo `stripe_webhook` (zwrot spoza Sellf, np. z panelu
+Stripe). Sellf zapisuje zlecającego na zwrocie w Stripe, więc źródło jest poprawne także wtedy, gdy
+webhook zwrotu od Stripe zostanie obsłużony pierwszy.
+
 `refund.issued` przekazuje `data.refund.stripeRefundId` i rzeczywisty `status`
 Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
 Potwierdzenie pełnego zwrotu wymaga statusu `succeeded`, `isFullRefund: true`

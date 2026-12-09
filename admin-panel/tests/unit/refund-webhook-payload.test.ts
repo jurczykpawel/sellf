@@ -3,6 +3,7 @@ import failedRefund from '../fixtures/stripe/refund_failed_current.json';
 import {
   buildRefundIssuedPayload,
   buildRefundIssuedPayloadFromTransaction,
+  refundInitiatorFromStripe,
 } from '@/lib/services/refund-webhook-payload';
 
 /** Mock supabase: products + payment_transactions(net_total,tax_total) + payment_line_items(main). */
@@ -270,4 +271,18 @@ it('reports 23 for a subscription refund, whose order has no line rows to read t
     statusBefore: 'completed', statusAfter: 'refunded', refundedAt: '2026-12-09T00:00:00Z', source: 'admin',
   });
   expect(payload.refund.vatRate).toBe(23);
+});
+
+describe('refund initiator recorded on the Stripe refund (QA4 AF-S7)', () => {
+  const admin = '11111111-1111-4111-8111-111111111111';
+  const request = '22222222-2222-4222-8222-222222222222';
+  it.each([
+    [{ sellf_refund_source: 'api', refunded_by: admin }, { source: 'api', initiatedByAdminId: admin }],
+    [{ sellf_refund_source: 'admin', refunded_by: admin }, { source: 'admin', initiatedByAdminId: admin }],
+    [{ refund_request_id: request, refunded_by: admin }, { source: 'refund_request', initiatedByAdminId: admin, refundRequestId: request }],
+    [{}, { source: 'stripe_webhook' }],
+    [{ sellf_refund_source: 'evil', refunded_by: 'not-a-uuid' }, { source: 'stripe_webhook' }],
+  ])('reads %j as %j', (metadata, expected) => {
+    expect(refundInitiatorFromStripe({ metadata } as never)).toEqual(expected);
+  });
 });

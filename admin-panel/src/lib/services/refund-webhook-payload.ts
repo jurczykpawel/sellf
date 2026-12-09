@@ -155,6 +155,35 @@ function simplestRateFor(tax: number, net: number): number {
   return Math.round((tax / net) * 10000) / 100;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SELLF_INITIATED_SOURCES = new Set(['admin', 'api']);
+
+/** Metadata Sellf writes on every refund it creates, so a Stripe webhook that wins the race reports the real initiator. */
+export function refundInitiatorMetadata(source: 'admin' | 'api', adminId: string): Record<string, string> {
+  return { sellf_refund_source: source, refunded_by: adminId };
+}
+
+/**
+ * Who started a refund, read from the metadata Sellf put on it. A refund created in the Stripe
+ * Dashboard has none and stays `stripe_webhook`.
+ */
+export function refundInitiatorFromStripe(refund: { metadata?: Record<string, string> | null }): {
+  source: RefundIssuedPayload['refund']['source'];
+  initiatedByAdminId?: string;
+  refundRequestId?: string;
+} {
+  const metadata = refund.metadata ?? {};
+  const adminId = UUID_RE.test(metadata.refunded_by ?? '') ? metadata.refunded_by : undefined;
+  if (UUID_RE.test(metadata.refund_request_id ?? '')) {
+    return { source: 'refund_request', ...(adminId && { initiatedByAdminId: adminId }), refundRequestId: metadata.refund_request_id };
+  }
+  const source = metadata.sellf_refund_source;
+  if (source && SELLF_INITIATED_SOURCES.has(source)) {
+    return { source: source as 'admin' | 'api', ...(adminId && { initiatedByAdminId: adminId }) };
+  }
+  return { source: 'stripe_webhook' };
+}
+
 export function buildRefundIssuedPayload(input: BuildRefundIssuedPayloadInput): RefundIssuedPayload {
   return {
     customer: input.customer,

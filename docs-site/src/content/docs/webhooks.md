@@ -281,6 +281,10 @@ refunded amount so you can issue a credit note (faktura korygująca):
   `stripeSubscriptionId`, `stripeCustomerId`) and `payment.stripeInvoiceId` (the paid invoice).
   Its `payment.sessionId` is `null`: `sessionId` names only a Stripe Checkout session. One-time
   payments are unchanged.
+- `source` names who started the refund: `admin` (panel), `api` (`POST /api/v1/payments/{id}/refund`),
+  `refund_request` (an approved buyer request) or `stripe_webhook` (created outside Sellf, for example
+  in the Stripe Dashboard). Sellf records the initiator on the Stripe refund, so the source stays
+  correct when Stripe's own refund webhook is processed first.
 - `vatExempt: true` marks a **"zw."** order (legal exemption) — distinct from a 0% rate — and
   `taxabilityReason` carries Stripe's reason under Stripe Tax (`reverse_charge`, `customer_exempt`,
   …). Both are omitted when not applicable. Use them to label the credit note correctly.
