@@ -490,8 +490,10 @@ Stripe dla tego samego okresu nie dają kolejnych aktualizacji. Gdy zwrot lub an
 `access.revoked` i `access.expired` podają `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` albo `expired` (subskrypcja zakończona bez zapłaty lub naturalny koniec).
 `reason` zachowuje dotychczasowe znaczenie (skąd był dostęp: `purchase`, `subscription`…).
-`sourceOrders` zawiera powiązane zapisane zamówienia; `sourceOrder` jest wypełnione tylko przy jednym
-jednoznacznym zamówieniu. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
+`sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
+sporne), od najnowszego; porzucone i nieopłacone koszyki się tu nie pojawiają. `sourceOrder` jest
+wypełnione tylko przy jednym jednoznacznym zamówieniu; język kupującego pochodzi wtedy z niego,
+a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
 opisuje zmianę, a timestamp koperty przygotowanie dostawy. Nie należy wyliczać dostępu ze stanu
 płatności ani z chwili odebrania webhooka — służą do tego jawny stan i zapisane daty.
 

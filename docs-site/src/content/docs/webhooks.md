@@ -727,8 +727,10 @@ Stripe events for the same period do not produce further updates. When a refund 
 `access.revoked` and `access.expired` carry `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` or `expired` (a subscription that ended unpaid, or a natural expiry).
 `reason` keeps its original meaning (where the access came from: `purchase`, `subscription`, …).
-`sourceOrders` contains related saved orders; `sourceOrder` is populated only when there is one
-unambiguous order. Manual or unlinked grants may have no order. `occurredAt` records the change,
+`sourceOrders` contains the related orders that were paid (completed, partially refunded, refunded or
+disputed), newest first; abandoned and unpaid checkouts are not listed. `sourceOrder` is populated only
+when there is one unambiguous order; the buyer language then comes from it, and otherwise from the
+newest order in `sourceOrders`. Manual or unlinked grants may have no order. `occurredAt` records the change,
 while the envelope timestamp records delivery preparation. Consumers should use the explicit
 state and dates, not infer access from payment status or from the time a webhook arrives.
 
