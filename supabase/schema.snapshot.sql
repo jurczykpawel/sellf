@@ -12411,6 +12411,34 @@ COMMENT ON FUNCTION public.replace_seller_license_key(p_seller_id uuid, p_kid te
 
 
 --
+-- Name: resolve_payment_reconciliation(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) RETURNS boolean
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  payment_id text;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF p_id IS NULL OR p_admin IS NULL THEN RAISE EXCEPTION 'Invalid decision' USING ERRCODE='22023'; END IF;
+  UPDATE public.admin_actions
+    SET details = details || jsonb_build_object('resolution', 'resolved', 'resolved_at', now(), 'resolved_by', p_admin)
+    WHERE id = p_id AND action = 'stripe_payment_needs_reconciliation' AND details->>'resolution' IS NULL
+    RETURNING target_id INTO payment_id;
+  IF payment_id IS NULL THEN RETURN false; END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, new_values)
+    VALUES('admin_actions', 'UPDATE', p_admin,
+      jsonb_build_object('event', 'payment_reconciliation_resolved', 'record_id', p_id, 'payment_id', payment_id));
+  RETURN true;
+END;
+$$;
+
+
+ALTER FUNCTION public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) OWNER TO postgres;
+
+--
 -- Name: restore_product_as(jsonb, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -24491,6 +24519,8 @@ function | public.replace_bundle_items(p_bundle_id uuid, p_component_ids uuid[])
 function | public.replace_bundle_items(p_bundle_id uuid, p_component_ids uuid[]) | service_role | EXECUTE | postgres | -
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | postgres | EXECUTE | postgres | -
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
+function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | postgres | EXECUTE | postgres | -
+function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | service_role | EXECUTE | postgres | -
 function | public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid) | postgres | EXECUTE | postgres | -
 function | public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid) | service_role | EXECUTE | postgres | -
 function | public.retain_disputed_access() | postgres | EXECUTE | postgres | -

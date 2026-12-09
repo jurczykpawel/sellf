@@ -163,21 +163,15 @@ export async function resolveRefundedPaymentWithoutOrder(
 
 /**
  * The administrator decided an awaiting payment (kept the order, refunded it, granted access manually): the record
- * keeps the decision, its time and who made it, and leaves the list. Returns false when there is no open record of
- * this kind with this id; throws when the database cannot be read or written.
+ * keeps the decision, its time and who made it, and leaves the list; audit_log records the decision. Both are written
+ * by one database call that merges the decision into the record. Returns false when there is no open record of this
+ * kind with this id; throws when the database cannot be written.
  */
 export async function markPaymentReconciliationResolved(db: Db, id: string, adminId: string): Promise<boolean> {
   if (!UUID.test(id)) return false;
-  const { data, error } = await db.from('admin_actions').select('id, details')
-    .eq('id', id).eq('action', PAYMENT_RECONCILIATION_ACTION).maybeSingle();
+  const { data, error } = await db.rpc('resolve_payment_reconciliation', { p_id: id, p_admin: adminId });
   if (error) throw new Error('Reconciliation record unavailable');
-  const details = data?.details as unknown as ReconciliationDetails | undefined;
-  if (!data || !details || details.resolution) return false;
-  const resolved: ReconciliationDetails = { ...details, resolution: 'resolved', resolved_at: new Date().toISOString(), resolved_by: adminId };
-  const update = await db.from('admin_actions').update({ details: { ...resolved } })
-    .eq('id', id).eq('action', PAYMENT_RECONCILIATION_ACTION).is('details->>resolution', null).select('id');
-  if (update.error) throw new Error('Reconciliation record unavailable');
-  return (update.data ?? []).length === 1;
+  return data === true;
 }
 
 export async function listPaymentsNeedingReconciliation(db: Db, limit = 100): Promise<PaymentToReconcile[]> {

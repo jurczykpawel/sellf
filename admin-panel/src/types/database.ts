@@ -7316,6 +7316,10 @@ export type Database = {
         }
         Returns: string
       }
+      resolve_payment_reconciliation: {
+        Args: { p_admin: string; p_id: string }
+        Returns: boolean
+      }
       restore_product_as: {
         Args: { actor_id: string; event_actor: Json; p_product_id: string }
         Returns: Json

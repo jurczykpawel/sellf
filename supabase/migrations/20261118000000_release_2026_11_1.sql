@@ -1431,6 +1431,30 @@ $$;
 REVOKE ALL ON FUNCTION public._attach_order_to_held_payment(uuid,text[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._attach_order_to_held_payment(uuid,text[]) TO service_role;
 
+-- The administrator marks a payment awaiting a decision as decided (Payments, "Paid payments need your decision").
+-- The decision is merged into the record in one statement, so a key another writer adds meanwhile is kept, and the
+-- audit_log entry (who, when, which payment) commits with it. False when no open record of this kind has this id.
+CREATE FUNCTION public.resolve_payment_reconciliation(p_id uuid, p_admin uuid)
+RETURNS boolean LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  payment_id text;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF p_id IS NULL OR p_admin IS NULL THEN RAISE EXCEPTION 'Invalid decision' USING ERRCODE='22023'; END IF;
+  UPDATE public.admin_actions
+    SET details = details || jsonb_build_object('resolution', 'resolved', 'resolved_at', now(), 'resolved_by', p_admin)
+    WHERE id = p_id AND action = 'stripe_payment_needs_reconciliation' AND details->>'resolution' IS NULL
+    RETURNING target_id INTO payment_id;
+  IF payment_id IS NULL THEN RETURN false; END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, new_values)
+    VALUES('admin_actions', 'UPDATE', p_admin,
+      jsonb_build_object('event', 'payment_reconciliation_resolved', 'record_id', p_id, 'payment_id', payment_id));
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.resolve_payment_reconciliation(uuid,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_payment_reconciliation(uuid,uuid) TO service_role;
+
 CREATE FUNCTION public._process_stripe_payment_completion_with_bump_impl(
   session_id_param TEXT,
   product_id_param UUID,
