@@ -109,6 +109,7 @@ Zmiana jest addytywna: dotychczasowe pola się nie zmieniają.
 
 `invoice.paid` wiąże `data.invoice.stripeInvoiceId` z
 `data.subscription.stripeSubscriptionId`, `data.product.id` i `data.customer.userId`.
+`data.subscription` zawiera też `status` i `stripeCustomerId`, jak w `subscription.created`.
 `invoice.orderId` i `invoice.orderNumber` wskazują zamówienie Sellf przypisane do tej
 faktury; `invoice.stripeInvoiceId` pozostaje identyfikatorem Stripe.
 Faktura zawiera `amountPaid` (główna jednostka waluty), `currency` i `paidAt`.

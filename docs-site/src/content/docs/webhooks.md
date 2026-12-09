@@ -198,7 +198,8 @@ each invoice at purchase (so they don't change if the buyer later edits their pr
 
 For an `invoice.paid` receiver to extend access, use `data.subscription.stripeSubscriptionId`,
 `data.invoice.stripeInvoiceId`, `data.product.id`, `data.customer.userId`, `amountPaid`,
-`currency` and `paidAt`. The subscription also carries `currentPeriodStart` and
+`currency` and `paidAt`. `data.subscription` also carries `status` and `stripeCustomerId`,
+as in `subscription.created`. The subscription also carries `currentPeriodStart` and
 `currentPeriodEnd` (ISO 8601 UTC) from the **paid invoice's recurring line** for that
 subscription. They are omitted if no unambiguous non-proration line with a valid period
 exists. Do not infer paid access from delivery time or a later subscription update.

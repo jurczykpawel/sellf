@@ -219,6 +219,8 @@ export function buildInvoicePaidPayload(input: BaseInput & {
   order?: { id: string; orderNumber: number | null };
   invoice: Stripe.Invoice;
   subscriptionId: string;
+  /** The paid subscription; adds status and stripeCustomerId as in subscription.created. */
+  subscription?: Stripe.Subscription;
   /** Order-level VAT snapshot for this invoice (net/tax in MAJOR units, matching amountPaid). */
   taxSnapshot?: OrderTaxSnapshot;
 }) {
@@ -237,6 +239,11 @@ export function buildInvoicePaidPayload(input: BaseInput & {
     product: input.product,
     subscription: {
       stripeSubscriptionId: input.subscriptionId,
+      ...(input.subscription && {
+        stripeCustomerId: typeof input.subscription.customer === 'string'
+          ? input.subscription.customer : input.subscription.customer.id,
+        status: input.subscription.status,
+      }),
       ...(period && {
         currentPeriodStart: toIso(period.start),
         currentPeriodEnd: toIso(period.end),

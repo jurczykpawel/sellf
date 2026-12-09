@@ -1203,6 +1203,7 @@ export async function handleInvoicePaid(
     customer: customerSummary(ctx.userId, ctx.email),
     product: ctx.product,
     subscriptionId: sub.id,
+    subscription: sub,
     invoice,
     order: { id: insertedTx.id, orderNumber: insertedTx.order_number },
     taxSnapshot,
