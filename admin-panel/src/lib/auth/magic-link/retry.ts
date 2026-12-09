@@ -139,6 +139,21 @@ export async function wasPostCheckoutMailSent(email: string, productSlug: string
   return !error && (data?.length ?? 0) > 0;
 }
 
+/**
+ * Whether this purchase's post-payment link was already attempted at or after `since` (sent, queued,
+ * refused or waiting for the purchase), as opposed to only scheduled by the order for a buyer who
+ * never returns. Only the genuine first return reads false, so a payment page URL replayed later by
+ * someone else forwards no buyer details. Unknown state reads as true.
+ */
+export async function wasPostCheckoutMailAttempted(email: string, productSlug: string, since: Date, db: SupabaseClient = createAdminClient()): Promise<boolean> {
+  const { data, error } = await db.from('auth_mail_retries').select('email').eq('email', email.trim().toLowerCase())
+    .eq('kind', 'post_checkout').neq('last_error', 'awaiting_return')
+    .or(`given_up_at.is.null,given_up_at.gte.${since.toISOString()}`)
+    .in('redirect_to', [postCheckoutRedirect(productSlug, 'pl'), postCheckoutRedirect(productSlug, 'en')]).limit(1);
+  if (error) console.error('[auth-mail-retry] Mail state unavailable:', error.message);
+  return !!error || (data?.length ?? 0) > 0;
+}
+
 /** Cron worker: delivers due parked mails; never throws. */
 export async function runAuthMailRetries(db: SupabaseClient = createAdminClient()): Promise<{ processed: number; errors: number }> {
   const { data: claimed, error } = await db.rpc('claim_auth_mail_retries', { p_limit: 20 });

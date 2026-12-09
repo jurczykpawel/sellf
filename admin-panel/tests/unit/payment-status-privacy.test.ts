@@ -34,7 +34,7 @@ vi.mock('@/lib/utils/canonical-url', () => ({ getPublicBaseUrl: () => process.en
 vi.mock('@/app/[locale]/p/[slug]/payment-status/components/PaymentStatusView', () => ({ default: () => null }));
 
 import PaymentStatusPage from '@/app/[locale]/p/[slug]/payment-status/page';
-import { markPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
+import { markPostCheckoutMailSent, queueAuthMailRetry, scheduleGuestAccessMail } from '@/lib/auth/magic-link/retry';
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 
 it('masks the address for an anonymous visitor and sends the link only until it was delivered', async () => {
@@ -78,6 +78,48 @@ it('masks the address for an anonymous visitor and sends the link only until it 
   } finally {
     state.oto = false;
     await db.from('auth_mail_retries').delete().eq('email', state.email);
+    await db.from('products').delete().eq('id', state.productId);
+  }
+});
+
+it('forwards the buyer address and name into the offer URL only on the genuine first return', async () => {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const slug = `status-forward-${crypto.randomUUID()}`;
+  const fullName = 'Jan Kowalski';
+  state.email = `status-forward-${crypto.randomUUID()}@example.com`;
+  state.sessionId = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`;
+  state.created = Math.floor(Date.now() / 1000) - 60;
+  state.oto = true;
+  const product = await db.from('products').insert({ name: 'Status forward', slug, price: 10, currency: 'PLN', is_active: true }).select('id').single();
+  expect(product.error).toBeNull();
+  state.productId = product.data!.id;
+  const tx = await db.from('payment_transactions').insert({ session_id: state.sessionId, product_id: state.productId, customer_email: state.email,
+    amount: 1000, currency: 'PLN', status: 'completed', metadata: { full_name: fullName } }).select('id').single();
+  expect(tx.error).toBeNull();
+  const redirectOf = () => PaymentStatusPage({ params: Promise.resolve({ locale: 'pl', slug }), searchParams: Promise.resolve({ session_id: state.sessionId }) })
+    .then(() => '', (error: Error) => decodeURIComponent(error.message));
+  const offerParams = (redirect: string) => new URL(redirect.replace(/^redirect:/, '')).searchParams;
+  try {
+    // The order scheduled the fallback link before the buyer came back: still the first return.
+    expect(await scheduleGuestAccessMail(db, { email: state.email, productSlug: slug, locale: 'pl', order: state.sessionId })).toBe(true);
+    const redirectTo = buildPostCheckoutMagicLinkRedirect({ origin: process.env.SITE_URL!, productSlug: slug, locale: 'pl', sessionId: undefined, paymentIntentId: undefined });
+    const first = offerParams(await redirectOf());
+    expect(first.get('email')).toBe(state.email);
+    expect(first.get('name')).toBe(fullName);
+
+    // The first attempt was refused and queued (not sent): a later anonymous visit forwards neither
+    // address nor name.
+    await db.from('auth_mail_retries').delete().eq('email', state.email);
+    await queueAuthMailRetry({ email: state.email, redirectTo, kind: 'post_checkout', code: 'rate_limited' });
+    const replay = await redirectOf();
+    expect(replay).toMatch(/^redirect:/);
+    expect(replay).not.toContain(state.email);
+    expect(replay).not.toContain(fullName);
+    expect(offerParams(replay).get('name')).toBeNull();
+  } finally {
+    state.oto = false;
+    await db.from('auth_mail_retries').delete().eq('email', state.email);
+    await db.from('payment_transactions').delete().eq('id', tx.data?.id ?? '');
     await db.from('products').delete().eq('id', state.productId);
   }
 });

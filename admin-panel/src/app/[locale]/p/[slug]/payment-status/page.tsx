@@ -9,7 +9,7 @@ import { buildOtoRedirectUrl, buildSuccessRedirectUrl, hasHideBumpParam } from '
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
-import { wasPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
+import { wasPostCheckoutMailAttempted, wasPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
 import { maskEmail } from '@/lib/utils/mask-email';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
@@ -164,9 +164,15 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
   // resend, and a visitor who is not signed in sees a masked address (E3-B10, C-U7).
   const linkAlreadySent = paymentStatus === 'magic_link_sent' && !!customerEmail && !!paidAt
     && await wasPostCheckoutMailSent(customerEmail, product.slug, paidAt);
-  const maskShownEmail = !user && !!customerEmail;
-  // A later anonymous visit forwards no address into the offer or thank-you URL either.
-  const forwardedEmail = linkAlreadySent && !user ? undefined : customerEmail || undefined;
+  const isSignedInBuyer = !!user?.email && !!customerEmail && user.email.toLowerCase() === customerEmail.toLowerCase();
+  const maskShownEmail = !isSignedInBuyer && !!customerEmail;
+  // Only the genuine first return forwards the buyer's address and name into the offer or thank-you
+  // URL; once a link for this purchase was attempted in any state (sent, queued, refused), a visitor
+  // who is not the signed-in buyer may be replaying the URL.
+  const forwardBuyerDetails = isSignedInBuyer || (!!customerEmail && !(paidAt
+    ? await wasPostCheckoutMailAttempted(customerEmail, product.slug, paidAt)
+    : true));
+  const forwardedEmail = forwardBuyerDetails ? customerEmail || undefined : undefined;
 
   // Calculate Funnel/OTO Redirect URL.
   // OTO flow: when an active offer is present and the buyer doesn't already
@@ -209,7 +215,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     // checkout pre-fills it. Profile lookup would also work for logged-in
     // users, but reading from payment metadata covers guests too.
     let customerName: string | undefined;
-    if (session_id || payment_intent) {
+    if (forwardBuyerDetails && (session_id || payment_intent)) {
       const txQuery = supabase
         .from('payment_transactions')
         .select('metadata')
