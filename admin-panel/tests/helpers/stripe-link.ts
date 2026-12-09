@@ -19,7 +19,13 @@ export async function declineLinkSignup(scope: Page | FrameLocator | Locator): P
     if (await checked()) await scope.locator('label[for$="linkOptInInput"]').first().click({ timeout: 5000 }).catch(() => undefined);
   }
   const phone = scope.getByRole('textbox', { name: /mobile number|phone number|numer telefonu/i }).first();
-  if (await phone.isVisible().catch(() => false)) await phone.fill('2015550123', bound).catch(() => undefined);
+  if (await phone.isVisible().catch(() => false)) {
+    // The test number is a US one: Link picks the phone country from the egress (PL locally), where it is invalid
+    // and blocks the payment even in the optional field (J660 locally). Its country select is styled, hence force.
+    const phoneCountry = scope.locator('select[name="linkMobilePhoneCountry"]').first();
+    if (await phoneCountry.count().catch(() => 0)) await phoneCountry.selectOption('US', { ...bound, force: true }).catch(() => undefined);
+    await phone.fill('2015550123', bound).catch(() => undefined);
+  }
   const postal = scope.locator('input[name="postalCode"], input[name="billingPostalCode"]').or(scope.getByRole('textbox', { name: /^ZIP/i })).first();
   if (await postal.isVisible().catch(() => false)) {
     const empty = !(await postal.inputValue(bound).catch(() => 'x'));
