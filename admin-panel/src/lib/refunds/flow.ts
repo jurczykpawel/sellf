@@ -17,7 +17,8 @@ export type CustomerRefundAction =
   | { type: 'rejected_contact' };
 
 export function getCustomerRefundAction(purchase: CustomerRefundStateInput): CustomerRefundAction {
-  if (purchase.status === 'refunded') return { type: 'none' };
+  // A disputed payment is settled through the card issuer, not by a refund request (QA4 AF-S1).
+  if (purchase.status === 'refunded' || purchase.status === 'disputed') return { type: 'none' };
   if (purchase.refund_request_status === 'pending') return { type: 'pending' };
   if (purchase.refund_request_status === 'rejected') return { type: 'rejected_contact' };
   if (!purchase.is_refundable) return { type: 'not_refundable' };

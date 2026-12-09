@@ -4542,6 +4542,7 @@
     "statusRefunded": "Zwrócono",
     "statusPendingRefund": "Oczekuje na zwrot",
     "statusRefundRejected": "Zwrot odrzucony",
+    "statusDisputed": "Płatność sporna",
     "statusCompleted": "Opłacono",
     "statusPaymentPending": "Oczekuje na płatność",
     "notRefundable": "Bez możliwości zwrotu",

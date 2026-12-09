@@ -4542,6 +4542,7 @@
     "statusRefunded": "Refunded",
     "statusPendingRefund": "Refund Pending",
     "statusRefundRejected": "Refund Rejected",
+    "statusDisputed": "Payment disputed",
     "statusCompleted": "Paid",
     "statusPaymentPending": "Payment pending",
     "notRefundable": "Not refundable",
