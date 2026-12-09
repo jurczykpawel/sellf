@@ -4199,8 +4199,7 @@ BEGIN
         RETURN jsonb_build_object('eligible', false, 'reason', 'rate_limited');
     END IF;
 
-    -- Get transaction details with product info. Customers only see their own
-    -- purchases; anything else reads as not found.
+    -- Customers only see their own purchases; anything else reads as not found.
     SELECT pt.*, p.is_refundable, p.refund_period_days, p.name as product_name
     INTO transaction_record
     FROM public.payment_transactions pt
@@ -4219,15 +4218,20 @@ BEGIN
         RETURN jsonb_build_object('eligible', false, 'reason', 'already_refunded');
     END IF;
 
+    IF transaction_record.status NOT IN ('completed', 'partially_refunded') THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'payment_not_refundable',
+            'payment_status', transaction_record.status);
+    END IF;
+
     IF NOT transaction_record.is_refundable THEN
         RETURN jsonb_build_object('eligible', false, 'reason', 'product_not_refundable');
     END IF;
 
-    -- Check for existing pending request
     SELECT * INTO existing_request
-    FROM public.refund_requests
-    WHERE refund_requests.transaction_id = transaction_id_param
-      AND status IN ('pending', 'approved');
+    FROM public.refund_requests rr
+    WHERE rr.transaction_id = transaction_id_param
+      AND (rr.status IN ('pending', 'rejected')
+        OR (rr.status = 'approved' AND COALESCE(transaction_record.refunded_amount, 0) > 0));
 
     IF FOUND THEN
         RETURN jsonb_build_object(
@@ -4238,10 +4242,8 @@ BEGIN
         );
     END IF;
 
-    -- Calculate days since purchase
     days_since_purchase := EXTRACT(DAY FROM NOW() - transaction_record.created_at);
 
-    -- Check refund period
     IF transaction_record.refund_period_days IS NOT NULL AND
        days_since_purchase > transaction_record.refund_period_days THEN
         RETURN jsonb_build_object(
@@ -4252,7 +4254,6 @@ BEGIN
         );
     END IF;
 
-    -- Transaction is eligible
     RETURN jsonb_build_object(
         'eligible', true,
         'transaction_id', transaction_record.id,
@@ -5380,7 +5381,6 @@ DECLARE
     eligibility JSONB;
     new_request_id UUID;
 BEGIN
-    -- Rate limiting
     IF NOT public.check_rate_limit('create_refund_request', 10, 3600) THEN
         RETURN jsonb_build_object('success', false, 'error', 'Rate limit exceeded. Please try again later.');
     END IF;
@@ -5391,36 +5391,43 @@ BEGIN
         RETURN jsonb_build_object('success', false, 'error', 'Authentication required');
     END IF;
 
-    -- Check eligibility first
     eligibility := public.check_refund_eligibility(transaction_id_param);
 
     IF NOT (eligibility->>'eligible')::boolean THEN
         RETURN jsonb_build_object('success', false, 'error', eligibility->>'reason', 'details', eligibility);
     END IF;
 
-    -- Get transaction for ownership check
-    SELECT pt.*, p.name as product_name
+    SELECT pt.*
     INTO transaction_record
     FROM public.payment_transactions pt
-    JOIN public.products p ON pt.product_id = p.id
     WHERE pt.id = transaction_id_param;
 
-    -- Verify ownership
     IF NOT FOUND OR transaction_record.user_id IS DISTINCT FROM current_user_id THEN
         RETURN jsonb_build_object('success', false, 'error', 'You can only request refunds for your own purchases');
     END IF;
 
-    -- Create the refund request
-    INSERT INTO public.refund_requests (
-        transaction_id, user_id, customer_email, product_id, reason,
-        requested_amount, currency, status
-    ) VALUES (
-        transaction_id_param, current_user_id, transaction_record.customer_email,
-        transaction_record.product_id, reason_param,
-        transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
-        transaction_record.currency, 'pending'
-    )
+    -- A non-blocking row (approval that returned nothing, cancelled request) is reopened as a new request.
+    UPDATE public.refund_requests SET
+        status = 'pending', reason = reason_param,
+        requested_amount = transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
+        currency = transaction_record.currency,
+        admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        created_at = NOW(), updated_at = NOW()
+    WHERE transaction_id = transaction_id_param
     RETURNING id INTO new_request_id;
+
+    IF new_request_id IS NULL THEN
+        INSERT INTO public.refund_requests (
+            transaction_id, user_id, customer_email, product_id, reason,
+            requested_amount, currency, status
+        ) VALUES (
+            transaction_id_param, current_user_id, transaction_record.customer_email,
+            transaction_record.product_id, reason_param,
+            transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
+            transaction_record.currency, 'pending'
+        )
+        RETURNING id INTO new_request_id;
+    END IF;
 
     RETURN jsonb_build_object(
         'success', true,
@@ -7712,7 +7719,7 @@ BEGIN
         p.refund_period_days,
         EXTRACT(DAY FROM NOW() - pt.created_at)::INTEGER as days_since_purchase,
         CASE
-            WHEN pt.status = 'refunded' THEN false
+            WHEN pt.status NOT IN ('completed', 'partially_refunded') THEN false
             WHEN NOT p.is_refundable THEN false
             WHEN p.refund_period_days IS NOT NULL AND
                  EXTRACT(DAY FROM NOW() - pt.created_at) > p.refund_period_days THEN false
@@ -11420,7 +11427,6 @@ DECLARE
 BEGIN
     current_admin_id := auth.uid();
 
-    -- Check admin permission
     IF NOT (select public.is_admin()) THEN
         RETURN jsonb_build_object('success', false, 'error', 'Admin privileges required');
     END IF;
@@ -11429,13 +11435,12 @@ BEGIN
         RETURN jsonb_build_object('success', false, 'error', 'Invalid action. Must be "approve" or "reject"');
     END IF;
 
-    -- Get request details
-    SELECT rr.*, pt.stripe_payment_intent_id, p.name as product_name
+    SELECT rr.*, pt.stripe_payment_intent_id, pt.status AS payment_status
     INTO request_record
     FROM public.refund_requests rr
     JOIN public.payment_transactions pt ON rr.transaction_id = pt.id
-    JOIN public.products p ON rr.product_id = p.id
-    WHERE rr.id = request_id_param;
+    WHERE rr.id = request_id_param
+    FOR UPDATE OF rr;
 
     IF NOT FOUND THEN
         RETURN jsonb_build_object('success', false, 'error', 'Refund request not found');
@@ -11445,7 +11450,12 @@ BEGIN
         RETURN jsonb_build_object('success', false, 'error', 'Request already processed', 'current_status', request_record.status);
     END IF;
 
-    -- Update request status
+    -- An approval has to be able to return money; otherwise it would block a later real refund.
+    IF action_param = 'approve' AND request_record.payment_status NOT IN ('completed', 'partially_refunded') THEN
+        RETURN jsonb_build_object('success', false, 'error', 'payment_not_refundable',
+            'payment_status', request_record.payment_status);
+    END IF;
+
     UPDATE public.refund_requests
     SET
         status = CASE WHEN action_param = 'approve' THEN 'approved' ELSE 'rejected' END,
@@ -11465,14 +11475,14 @@ BEGIN
             'amount', request_record.requested_amount,
             'currency', request_record.currency
         );
-    ELSE
-        RETURN jsonb_build_object(
-            'success', true,
-            'status', 'rejected',
-            'message', 'Refund request rejected',
-            'admin_response', admin_response_param
-        );
     END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'status', 'rejected',
+        'message', 'Refund request rejected',
+        'admin_response', admin_response_param
+    );
 END;
 $$;
 

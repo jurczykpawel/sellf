@@ -614,6 +614,74 @@ test.describe('Refund System - Non-refundable Products', () => {
   });
 });
 
+// W365: a transfer order awaiting payment offers no refund — no button, no "Refundable" label, no request row.
+test.describe('Refund System - Unpaid Transfer Order', () => {
+  let testUser: any;
+  let testProduct: any;
+  let testTransaction: any;
+  const testPassword = 'TestPassword123!';
+
+  test.beforeAll(async () => {
+    testUser = await createTestUser(`unpaid-refund-test-${Date.now()}@test.com`, testPassword);
+    testProduct = await createRefundableProduct(true, 30);
+    const { data, error } = await supabaseAdmin
+      .from('payment_transactions')
+      .insert({
+        user_id: testUser.id,
+        product_id: testProduct.id,
+        amount: 10000,
+        currency: 'PLN',
+        status: 'awaiting_payment',
+        payment_provider: 'bank_transfer',
+        pricing_snapshot_version: 1,
+        customer_email: testUser.email,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    testTransaction = data;
+    const { error: lineError } = await supabaseAdmin.from('payment_line_items').insert({
+      transaction_id: data.id, product_id: testProduct.id, item_type: 'main_product', product_name: testProduct.name,
+      quantity: 1, unit_price: 100, total_price: 100, currency: 'PLN',
+    });
+    if (lineError) throw lineError;
+  });
+
+  test.afterAll(async () => {
+    if (testUser) {
+      await supabaseAdmin.from('refund_requests').delete().eq('user_id', testUser.id);
+      await supabaseAdmin.from('payment_transactions').delete().eq('user_id', testUser.id);
+      await supabaseAdmin.from('profiles').delete().eq('id', testUser.id);
+      await supabaseAdmin.auth.admin.deleteUser(testUser.id);
+    }
+    if (testProduct) {
+      await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
+    }
+  });
+
+  test('should not offer a refund for a transfer awaiting payment', async ({ page }) => {
+    await signInUser(page, testUser.email, testPassword);
+
+    await page.goto('/en/my-purchases');
+    await expect(page.getByText(testProduct.name, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Awaiting bank transfer', { exact: true })).toBeVisible();
+    await expect(page.locator('button:has-text("Request Refund")')).toHaveCount(0);
+    await expect(page.getByText('Refundable', { exact: true })).toHaveCount(0);
+  });
+
+  test('create_refund_request refuses the unpaid order and records nothing', async () => {
+    const client = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error: signInError } = await client.auth.signInWithPassword({ email: testUser.email, password: testPassword });
+    expect(signInError).toBeNull();
+
+    const { data } = await client.rpc('create_refund_request', { transaction_id_param: testTransaction.id });
+
+    expect(data).toMatchObject({ success: false, error: 'payment_not_refundable' });
+    const { data: rows } = await supabaseAdmin.from('refund_requests').select('id').eq('transaction_id', testTransaction.id);
+    expect(rows).toEqual([]);
+  });
+});
+
 test.describe('Refund System - Expired Refund Period', () => {
   let testUser: any;
   let testProduct: any;

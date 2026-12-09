@@ -1,5 +1,6 @@
 /** Purchase display values use saved prices and tax snapshots. @see lib/orders/local-tax.ts */
 import { fromMinorUnits, toMinorUnits } from '@/lib/currency/minor-units';
+import { isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 
 export type PurchaseLineItemType = 'main_product' | 'order_bump' | string;
 
@@ -30,7 +31,8 @@ export interface PurchaseLineItem {
   product?: PurchaseLineItemProduct | null;
 }
 
-export type LineItemRefundState = 'refundable' | 'not_refundable' | 'period_expired' | 'refunded';
+/** payment_not_refundable: the payment is not in a refundable state (unpaid transfer, cancelled, disputed), so no refund label applies. */
+export type LineItemRefundState = 'refundable' | 'not_refundable' | 'period_expired' | 'refunded' | 'payment_not_refundable';
 
 export interface NormalizedPurchaseLineItem extends PurchaseLineItem {
   displayName: string;
@@ -54,6 +56,7 @@ export function getLineItemRefundState(
   transactionStatus: string
 ): LineItemRefundState {
   if (transactionStatus === 'refunded') return 'refunded';
+  if (!isRefundablePaymentStatus(transactionStatus)) return 'payment_not_refundable';
   if (item.product?.is_refundable !== true) return 'not_refundable';
 
   const refundPeriodDays = item.product.refund_period_days;

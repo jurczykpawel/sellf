@@ -1,3 +1,5 @@
+import { isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
+
 export type RefundRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | string | null;
 export type RefundAdminAction = 'approve' | 'reject';
 
@@ -20,6 +22,7 @@ export function getCustomerRefundAction(purchase: CustomerRefundStateInput): Cus
   if (purchase.status === 'refunded') return { type: 'none' };
   if (purchase.refund_request_status === 'pending') return { type: 'pending' };
   if (purchase.refund_request_status === 'rejected') return { type: 'rejected_contact' };
+  if (!isRefundablePaymentStatus(purchase.status)) return { type: 'none' };
   if (!purchase.is_refundable) return { type: 'not_refundable' };
   if (!purchase.refund_eligible) return { type: 'period_expired' };
   return { type: 'request' };

@@ -575,6 +575,11 @@ Supported outgoing event types include purchases, leads, waitlist signups, `refu
 | GET | `/refund-requests/{id}` | `refund-requests:read` | Get request details |
 | PATCH | `/refund-requests/{id}` | `refund-requests:write` | Process (approve/deny) |
 
+Buyers can file a refund request only for a paid order (`completed` or `partially_refunded`); an order awaiting
+a bank transfer, cancelled or disputed offers no request. Approving a request whose payment is not refundable
+returns `409 CONFLICT` with `details.reason = ["payment_not_refundable"]` and leaves it `pending`; reject it instead.
+Each order has one request: a pending or rejected request, or an approved one that returned money, blocks a new one.
+
 ### Licenses (Pro)
 
 The `tier` in license lists and details comes from the stored issued token. It keeps its issuance-time value after a product tier changes or the product is permanently deleted; a license without a tier returns `null`. Lists omit tokens; the single-license response includes its token.
