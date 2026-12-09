@@ -28,7 +28,8 @@ export interface ProductDeletionImpact {
   affiliateCommissions: number;
   /** Bundles that contain this product. */
   bundles: number;
-  bundleReferences: { id: string; name: string }[];
+  /** An archived bundle keeps its composition: it blocks only a permanent delete, not the archive. */
+  bundleReferences: { id: string; name: string; archived: boolean }[];
   hasHistory: boolean;
 }
 
@@ -56,14 +57,16 @@ export default function ProductRemoveDialog({ product, mode, onClose, onDone }: 
     return () => { cancelled = true; };
   }, [product.id]);
 
-  const archives = mode === 'remove' && impact?.hasHistory === true;
+  // A component of an archived bundle goes to the archive even without sales: the bundle keeps its composition.
+  const archives = mode === 'remove' && (impact?.hasHistory === true || (impact?.bundles ?? 0) > 0);
   // Active subscriptions, upcoming reservations and partner commissions keep the product in the archive.
   const blockers = impact ? [
     impact.activeSubscriptions > 0 && t('blockedSubscriptions', { count: impact.activeSubscriptions }),
     impact.futureReservations > 0 && t('blockedReservations', { count: impact.futureReservations }),
     impact.affiliateCommissions > 0 && t('blockedCommissions', { count: impact.affiliateCommissions }),
   ].filter((text): text is string => Boolean(text)) : [];
-  const bundleBlocked = (impact?.bundles ?? 0) > 0;
+  const blockingBundles = (impact?.bundleReferences ?? []).filter(bundle => mode === 'permanent' || !bundle.archived);
+  const bundleBlocked = blockingBundles.length > 0;
   const blocked = bundleBlocked || (mode === 'permanent' && blockers.length > 0);
 
   const confirm = async () => {
@@ -92,7 +95,7 @@ export default function ProductRemoveDialog({ product, mode, onClose, onDone }: 
         <div className="space-y-3 text-sm text-sf-body" data-testid="product-remove-dialog">
           {!impact && !loadFailed && <p>{t('loading')}</p>}
           {loadFailed && <Message type="error" message={t('loadError')} />}
-          {impact && bundleBlocked && <Message type="warning" message={t('blockedBundles', { names: impact.bundleReferences.map(bundle => bundle.name).join(', ') })} />}
+          {impact && bundleBlocked && <Message type="warning" message={t('blockedBundles', { names: blockingBundles.map(bundle => bundle.name).join(', ') })} />}
           {impact && !bundleBlocked && mode === 'remove' && !archives && <p>{t('deleteBody', { name: product.name })}</p>}
           {archives && !bundleBlocked && counts && (
             <>

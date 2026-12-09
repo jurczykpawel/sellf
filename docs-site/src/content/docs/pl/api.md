@@ -106,9 +106,10 @@ W panelu otwórz **Produkty**, a potem wybierz filtr **Archiwum**, aby zobaczyć
 
 Zamówienia, faktury i licencje nigdy nie są usuwane razem z produktem.
 
-Produktu będącego **składnikiem pakietu** nie można przenieść do archiwum ani usunąć, również trwale z archiwum.
+Produktu będącego składnikiem **aktywnego pakietu** nie można przenieść do archiwum ani usunąć, również trwale z archiwum.
 Panel pokazuje nazwy powiązanych pakietów i blokuje potwierdzenie; API DELETE zwraca **409 CONFLICT** z ich nazwami.
-Najpierw jawnie usuń składnik z tych pakietów. Odmowa pozostawia produkt i skład pakietów bez zmian.
+Najpierw jawnie usuń składnik z tych pakietów.
+Składnik **pakietu z archiwum** można przenieść do archiwum: pakiet zachowuje skład dla swoich kupujących, więc Usuń przenosi składnik do archiwum, nawet jeśli nie ma sprzedaży. Trwałe usunięcie pozostaje zablokowane (**409**), dopóki nie przywrócisz pakietu i nie usuniesz z niego składnika. Odmowa pozostawia produkt i skład pakietów bez zmian.
 Produktu z archiwum nie można dodać do pakietu (także przez `bundleItemIds`); najpierw przywróć składnik. Odrzucona zmiana pozostawia dotychczasowy skład bez zmian. Jeśli powiązany pakiet jest w archiwum, najpierw przywróć pakiet, aby zmienić jego skład. Zmiana `bundleItemIds` pakietu z archiwum zwraca **409** `CONFLICT` z `error.details.code: ["bundle_archived"]` i niczego nie zapisuje (włączenie produktu z archiwum: `["product_archived"]`); wysłanie zapisanej listy bez zmian jest przyjmowane.
 
 Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić — kupujący otrzymuje dostęp także do tego składnika. Strona zakupu pokazuje wszystkie składniki, również archiwalne. Archiwizacja samodzielnej oferty nie odbiera uprawnień wynikających z pakietu.
@@ -130,7 +131,7 @@ Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić �
   **rezerwacją na nadchodzący termin** (potwierdzoną lub jeszcze trzymaną, termin się nie skończył) albo naliczonymi prowizjami partnerów.
 - `GET /products/{id}/deletion-impact` zwraca obiekt `impact` bez żadnej zmiany, z polami `activeSubscriptions`,
   `futureReservations`, `affiliateRules`, `affiliateCommissions`, `bundles` (liczba) i `bundleReferences`
-  (tablica `{ "id": "…", "name": "…" }` wskazująca wszystkie powiązane pakiety, także nieaktywne i archiwalne).
+  (tablica `{ "id": "…", "name": "…", "archived": false }` wskazująca wszystkie powiązane pakiety, także nieaktywne i archiwalne; `archived: true` oznacza pakiet, który blokuje tylko trwałe usunięcie).
 - Licencje (`GET /licenses`, `/licenses/{id}`) i płatności trwale usuniętego produktu zwracają `product.name` z chwili zakupu.
 
 Webhooki: archiwizacja i przywrócenie wysyłają `product.updated` (`changedFields` zawiera `archivedAt`; archiwizacja aktywnego

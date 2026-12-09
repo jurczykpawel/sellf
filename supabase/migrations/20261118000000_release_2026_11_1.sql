@@ -822,16 +822,23 @@ RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   current_row public.products;
   impact jsonb;
+  active_bundles text;
+  all_bundles text;
 BEGIN
   SELECT * INTO current_row FROM public.products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002'; END IF;
   impact := public.product_deletion_impact(p_product_id);
-  IF (impact->>'bundles')::int > 0 THEN
+  -- An active bundle keeps its components out of the archive; an archived one only keeps them from
+  -- permanent deletion (its composition stays for its buyers), so a component of an archived bundle is
+  -- archived instead of deleted (W368).
+  SELECT string_agg(r->>'name', ', ' ORDER BY r->>'name') FILTER (WHERE NOT (r->>'archived')::boolean),
+         string_agg(r->>'name', ', ' ORDER BY r->>'name')
+    INTO active_bundles, all_bundles FROM jsonb_array_elements(impact->'bundleReferences') r;
+  IF active_bundles IS NOT NULL OR (p_permanent AND all_bundles IS NOT NULL) THEN
     RAISE EXCEPTION 'Product belongs to bundles' USING ERRCODE = '2BP01',
-      DETAIL = (SELECT string_agg(r->>'name', ', ' ORDER BY r->>'name')
-        FROM jsonb_array_elements(impact->'bundleReferences') r);
+      DETAIL = CASE WHEN p_permanent THEN all_bundles ELSE active_bundles END;
   END IF;
-  IF (impact->>'hasHistory')::boolean AND NOT p_permanent THEN
+  IF ((impact->>'hasHistory')::boolean OR all_bundles IS NOT NULL) AND NOT p_permanent THEN
     IF current_row.archived_at IS NULL THEN
       PERFORM public.mutate_product_as(event_actor, 'UPDATE',
         jsonb_build_object('archived_at', now(), 'is_active', false), p_product_id, actor_id);
@@ -2791,7 +2798,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT jsonb_build_object('orders', orders, 'invoices', invoices, 'licenses', licenses, 'accesses', accesses,
     'subscriptions', subscriptions, 'activeSubscriptions', active_subscriptions, 'futureReservations', future_reservations,
     'affiliateRules', affiliate_rules, 'affiliateCommissions', affiliate_commissions, 'bundles', bundles,
-    'bundleReferences', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name) ORDER BY p.name,p.id),'[]'::jsonb)
+    'bundleReferences', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'archived',p.archived_at IS NOT NULL) ORDER BY p.name,p.id),'[]'::jsonb)
       FROM public.bundle_items bi JOIN public.products p ON p.id=bi.bundle_product_id WHERE bi.component_product_id=p_product_id),
     'hasHistory', orders > 0 OR licenses > 0 OR accesses > 0 OR subscriptions > 0 OR affiliate_rules > 0)
   FROM counts;
@@ -4476,7 +4483,8 @@ CREATE FUNCTION public.keep_bundle_component_available() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
   IF OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL
-    AND EXISTS (SELECT 1 FROM public.bundle_items WHERE component_product_id = NEW.id) THEN
+    AND EXISTS (SELECT 1 FROM public.bundle_items bi JOIN public.products b ON b.id = bi.bundle_product_id
+      WHERE bi.component_product_id = NEW.id AND b.archived_at IS NULL) THEN
     RAISE EXCEPTION 'Product belongs to bundles' USING ERRCODE = '2BP01';
   END IF;
   RETURN NEW;

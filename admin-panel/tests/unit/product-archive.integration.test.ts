@@ -171,7 +171,7 @@ it('permanent delete keeps ended subscriptions and past reservations, removes ru
 });
 
 for (const state of ['unsold', 'sold', 'archived']) {
-  it(`bundle membership blocks removing a ${state} component without changing its state or composition @J602`, () => {
+  it(`active bundle membership blocks removing a ${state} component without changing its state or composition @J602`, () => {
     expect(sql(`${soldProduct}
       ${state === 'unsold' ? `
         DELETE FROM public.issued_licenses WHERE product_id=(SELECT id FROM p);
@@ -185,7 +185,6 @@ for (const state of ['unsold', 'sold', 'archived']) {
       INSERT INTO public.products(id,name,slug,price,is_bundle) SELECT id,'Complete bundle','bundle-'||id,99,true FROM b;
       INSERT INTO public.bundle_items(bundle_product_id,component_product_id) SELECT b.id,p.id FROM b,p;
       ${state === 'archived' ? 'ALTER TABLE public.products DISABLE TRIGGER keep_bundle_component_available; UPDATE public.products SET archived_at=now(),is_active=false WHERE id=(SELECT id FROM p); ALTER TABLE public.products ENABLE TRIGGER keep_bundle_component_available;' : ''}
-      ${state === 'sold' ? 'UPDATE public.products SET archived_at=now(),is_active=false WHERE id=(SELECT id FROM b);' : ''}
       CREATE TEMP TABLE before_product AS SELECT products.* FROM public.products,p WHERE products.id=p.id;
       CREATE TEMP TABLE before_events AS SELECT count(*) AS n FROM public.business_events;
       DO $$ BEGIN
@@ -205,3 +204,51 @@ for (const state of ['unsold', 'sold', 'archived']) {
       SELECT 'contract passed';`)).toContain('contract passed');
   });
 }
+
+// An archived bundle keeps its composition for its buyers, but it no longer sells: it does not keep
+// its components out of the archive (W368, E1-B5). Deleting a component permanently stays refused.
+for (const state of ['unsold', 'sold']) {
+  it(`an archived bundle lets its ${state} component go to the archive and keeps its composition @J602`, () => {
+    expect(sql(`${soldProduct}
+      ${state === 'unsold' ? `
+        DELETE FROM public.issued_licenses WHERE product_id=(SELECT id FROM p);
+        DELETE FROM public.invoices WHERE transaction_id=(SELECT tx FROM p);
+        DELETE FROM public.refund_requests WHERE transaction_id=(SELECT tx FROM p);
+        DELETE FROM public.payment_line_items WHERE transaction_id=(SELECT tx FROM p);
+        DELETE FROM public.payment_transactions WHERE id=(SELECT tx FROM p);
+        DELETE FROM public.user_product_access WHERE product_id=(SELECT id FROM p);
+      ` : ''}
+      CREATE TEMP TABLE b AS SELECT gen_random_uuid() AS id;
+      INSERT INTO public.products(id,name,slug,price,is_bundle) SELECT id,'Old bundle','bundle-'||id,99,true FROM b;
+      INSERT INTO public.bundle_items(bundle_product_id,component_product_id) SELECT b.id,p.id FROM b,p;
+      UPDATE public.products SET archived_at=now(),is_active=false WHERE id=(SELECT id FROM b);
+      ${assert(`(SELECT i->'bundleReferences' @> jsonb_build_array(jsonb_build_object('id',b.id,'name','Old bundle','archived',true)) FROM (SELECT public.product_deletion_impact(id) AS i FROM p) x,b)`, 'impact marks the bundle as archived')}
+      ${assert(`(SELECT public.remove_product_as('{"type":"api_key","id":"00000000-0000-4000-8000-000000000250"}', id, admin, false)->>'result'='archived' FROM p)`, 'component archived')}
+      ${assert(`(SELECT archived_at IS NOT NULL AND NOT is_active FROM public.products,p WHERE products.id=p.id)`, 'component is in the archive')}
+      ${assert(`(SELECT count(*)=1 FROM public.bundle_items,b,p WHERE bundle_product_id=b.id AND component_product_id=p.id)`, 'composition unchanged')}
+      DO $$ BEGIN
+        PERFORM public.remove_product_as('{"type":"api_key","id":"00000000-0000-4000-8000-000000000250"}', (SELECT id FROM p), (SELECT admin FROM p), true);
+        RAISE EXCEPTION 'permanent delete of a component of an archived bundle must be refused';
+      EXCEPTION WHEN SQLSTATE '2BP01' THEN NULL; END $$;
+      ${assert(`(SELECT count(*)=1 FROM public.products,p WHERE products.id=p.id)`, 'component kept')}
+      SELECT 'contract passed';`)).toContain('contract passed');
+  });
+}
+
+it('a direct archive of a component is refused only while a containing bundle is active', () => {
+  expect(sql(`${soldProduct}
+    CREATE TEMP TABLE b AS SELECT gen_random_uuid() AS active, gen_random_uuid() AS archived;
+    INSERT INTO public.products(id,name,slug,price,is_bundle) SELECT archived,'Archived bundle','bundle-a-'||archived,99,true FROM b;
+    INSERT INTO public.bundle_items(bundle_product_id,component_product_id) SELECT b.archived,p.id FROM b,p;
+    UPDATE public.products SET archived_at=now(),is_active=false WHERE id=(SELECT archived FROM b);
+    SAVEPOINT s;
+    UPDATE public.products SET archived_at=now(),is_active=false WHERE id=(SELECT id FROM p);
+    ROLLBACK TO SAVEPOINT s;
+    INSERT INTO public.products(id,name,slug,price,is_bundle) SELECT active,'Active bundle','bundle-b-'||active,99,true FROM b;
+    INSERT INTO public.bundle_items(bundle_product_id,component_product_id) SELECT b.active,p.id FROM b,p;
+    DO $$ BEGIN
+      UPDATE public.products SET archived_at=now(),is_active=false WHERE id=(SELECT id FROM p);
+      RAISE EXCEPTION 'archiving a component of an active bundle must be refused';
+    EXCEPTION WHEN SQLSTATE '2BP01' THEN NULL; END $$;
+    SELECT 'contract passed';`)).toContain('contract passed');
+});
