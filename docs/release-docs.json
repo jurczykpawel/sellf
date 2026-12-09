@@ -1096,5 +1096,11 @@
   ],
   "74b857e6552a6d893defa65d06e2881341aedacd": [
     "none — follow-up inside the W368 bundle change: the remove dialog keeps the Delete label for a component of an active bundle; api.md already updated."
+  ],
+  "cc9f0ca015e7491c914725b319b892ed95b527d8": [
+    "none — panel fix: a payments deep link with an upper-case transaction id opens that order; no documented step changes."
+  ],
+  "1acfa9746f100365216eaded1de7f899de7a7441": [
+    "api.md"
   ]
 }
