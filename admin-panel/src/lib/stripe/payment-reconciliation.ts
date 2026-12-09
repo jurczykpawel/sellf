@@ -16,7 +16,8 @@
  *   decision is the seller's, Stripe does not retry. If a later completion (manual redelivery, buyer verification)
  *   saves the order, the completion RPC adds the order to this record.
  * A record without an order whose payment is fully refunded in Stripe is resolved (`resolution: 'refunded'`) and
- * leaves the list (`resolveRefundedPaymentWithoutOrder`).
+ * leaves the list (`resolveRefundedPaymentWithoutOrder`). Any other record leaves the list when the administrator
+ * marks it decided (`resolution: 'resolved'`, `resolved_by`; `markPaymentReconciliationResolved`).
  * One record per payment, enforced by the database (unique index on the payment id, shared by Checkout Session
  * and PaymentIntent deliveries); log retention keeps these records (migration 20261118000000_release_2026_11_1.sql).
  * @see src/app/api/webhooks/stripe/onetime-handlers.ts
@@ -70,8 +71,10 @@ interface ReconciliationDetails {
   event_type: string;
   severity: 'WARNING';
   context: 'payment_reconciliation';
-  resolution?: 'refunded';
+  resolution?: 'refunded' | 'resolved';
   resolved_at?: string;
+  /** Administrator who marked the payment decided. */
+  resolved_by?: string;
 }
 
 const REASONS: ReadonlySet<string> = new Set<PaymentReconciliationReason>(['product_deleted', 'coupon_not_redeemed',
@@ -156,6 +159,25 @@ export async function resolveRefundedPaymentWithoutOrder(
     if (update.error) throw new Error('Reconciliation record unavailable');
   }
   return { processed: true, message: 'Refunded payment without an order; reconciliation resolved' };
+}
+
+/**
+ * The administrator decided an awaiting payment (kept the order, refunded it, granted access manually): the record
+ * keeps the decision, its time and who made it, and leaves the list. Returns false when there is no open record of
+ * this kind with this id; throws when the database cannot be read or written.
+ */
+export async function markPaymentReconciliationResolved(db: Db, id: string, adminId: string): Promise<boolean> {
+  if (!UUID.test(id)) return false;
+  const { data, error } = await db.from('admin_actions').select('id, details')
+    .eq('id', id).eq('action', PAYMENT_RECONCILIATION_ACTION).maybeSingle();
+  if (error) throw new Error('Reconciliation record unavailable');
+  const details = data?.details as unknown as ReconciliationDetails | undefined;
+  if (!data || !details || details.resolution) return false;
+  const resolved: ReconciliationDetails = { ...details, resolution: 'resolved', resolved_at: new Date().toISOString(), resolved_by: adminId };
+  const update = await db.from('admin_actions').update({ details: { ...resolved } })
+    .eq('id', id).eq('action', PAYMENT_RECONCILIATION_ACTION).is('details->>resolution', null).select('id');
+  if (update.error) throw new Error('Reconciliation record unavailable');
+  return (update.data ?? []).length === 1;
 }
 
 export async function listPaymentsNeedingReconciliation(db: Db, limit = 100): Promise<PaymentToReconcile[]> {
