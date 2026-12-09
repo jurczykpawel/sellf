@@ -180,7 +180,7 @@ Gdy subskrypcja kończy się **bez zwrotu**, istniejący dostęp i licencje jej 
 z końcem opłaconego okresu, emitując `access.expired` i `license.expired`. Zmiana terminu
 licencji emituje `license.updated`. Wydane tokeny zachowują podpis: odbiorca musi odświeżać
 CRL, która uwzględnia zamówienia po upływie terminu z rejestru. Pełny lub częściowy zwrot
-po anulowaniu kończy dostęp z tej subskrypcji i odwołuje licencje jej faktur od razu, również gdy zwrot przychodzi później. Dostęp kupiony osobno i nadania administratora zostają.
+po anulowaniu kończy dostęp z tej subskrypcji i odwołuje licencje jej faktur od razu, również gdy zwrot przychodzi później. Tylko licencja zwróconej płatności ma `revocationReason: "refund"`; licencje pozostałych, opłaconych faktur tej subskrypcji kończą się z `subscription_cancelled`. Dostęp kupiony osobno i nadania administratora zostają.
 Saldo kredytowe lub oczekujące rozliczenie proporcjonalne samo nie potwierdza zwrotu pieniędzy;
 rejestr zwrotów aktualizują webhooki Stripe. Spór nadal zawiesza dostęp od razu.
 Subskrypcje zakończone **bez zapłaty** (`unpaid` albo `incomplete_expired`) zachowują

@@ -233,7 +233,8 @@ at the paid period end, emitting `access.expired` and `license.expired`. A chang
 deadline emits `license.updated`. Previously issued tokens retain their signature: consumers
 must refresh the CRL, which includes orders whose ledger deadline has elapsed. Full or partial
 refunds after cancellation end that subscription's access and revoke its invoice licenses immediately, including later
-refunds. Separately purchased access and administrator grants remain. A credit balance or pending proration alone is not proof of a money refund; Stripe
+refunds. Only the refunded payment's license carries `revocationReason: "refund"`; licenses of the
+subscription's other, paid invoices end with `subscription_cancelled`. Separately purchased access and administrator grants remain. A credit balance or pending proration alone is not proof of a money refund; Stripe
 refund webhooks reconcile the refund ledger. Disputes still suspend access immediately.
 Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `access.revoked` /
 `license.revoked` with `revocationReason: "expired"`.

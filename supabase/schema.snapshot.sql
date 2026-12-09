@@ -5669,17 +5669,21 @@ CREATE FUNCTION public.end_refunded_subscription_access() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE sub public.subscriptions; ids uuid[];
+DECLARE sub public.subscriptions; refunded_ids uuid[]; other_ids uuid[];
 BEGIN
   IF NEW.subscription_id IS NULL OR coalesce(NEW.refunded_amount,0)<=0 THEN RETURN NEW; END IF;
   SELECT * INTO sub FROM public.subscriptions WHERE id=NEW.subscription_id;
   IF sub.status<>'canceled' OR EXISTS(SELECT 1 FROM public.payment_transactions t
     WHERE t.subscription_id=sub.id AND t.created_at>NEW.created_at AND t.status='completed') THEN RETURN NEW; END IF;
   PERFORM public.reconcile_refunded_subscription_access(NEW.id);
-  SELECT array_agg(l.id) INTO ids FROM public.issued_licenses l
+  SELECT array_agg(l.id) FILTER (WHERE coalesce(t.refunded_amount,0)>0),
+         array_agg(l.id) FILTER (WHERE coalesce(t.refunded_amount,0)<=0)
+    INTO refunded_ids, other_ids
+    FROM public.issued_licenses l
     JOIN public.payment_transactions t ON t.stripe_invoice_id=l.order_id AND t.product_id=l.product_id
     WHERE t.subscription_id=sub.id;
-  IF ids IS NOT NULL THEN PERFORM public.revoke_issued_licenses(ids,p_reason=>'refund'); END IF;
+  IF refunded_ids IS NOT NULL THEN PERFORM public.revoke_issued_licenses(refunded_ids,p_reason=>'refund'); END IF;
+  IF other_ids IS NOT NULL THEN PERFORM public.revoke_issued_licenses(other_ids,p_reason=>'subscription_cancelled'); END IF;
   RETURN NEW;
 END $$;
 

@@ -856,7 +856,16 @@ async function applyCanceledSubscription(
   } else {
     const result = await revokeUserProductAccessForSubscription(supabase, ctx.userId, ctx.productId, subscriptionRowId);
     if (!result.ok) return { processed: false, message: `Access revoke failed: ${result.reason}` };
-    if (!await revokeSubscriptionLicenses(supabase, subscriptionRowId, ctx.productId, refunded ? 'refund' : 'subscription_cancelled')) {
+    // Only a refunded payment's license is revoked as `refund`; the subscription's other invoice
+    // licenses end with it as `subscription_cancelled` (E3-B9).
+    const refundedOrders = (payments ?? []).flatMap(payment =>
+      payment.stripe_invoice_id && (payment.refunded_amount ?? 0) > 0 ? [payment.stripe_invoice_id] : []);
+    try {
+      if (refundedOrders.length) await revokeLicensesForOrder(supabase, { productId: ctx.productId, orderIds: refundedOrders, reason: 'refund' });
+    } catch {
+      return { processed: false, message: 'Subscription license revocation failed' };
+    }
+    if (!await revokeSubscriptionLicenses(supabase, subscriptionRowId, ctx.productId, 'subscription_cancelled')) {
       return { processed: false, message: 'Subscription license revocation failed' };
     }
   }
