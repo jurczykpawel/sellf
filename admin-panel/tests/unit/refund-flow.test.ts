@@ -7,6 +7,8 @@ import {
   remainingRefundableAmount,
 } from '@/lib/refunds/flow';
 import { getLineItemRefundState } from '@/lib/purchases/line-items';
+import en from '@/messages/en.json';
+import pl from '@/messages/pl.json';
 
 describe('refund flow rules', () => {
   it('hides the customer refund request button after a rejection', () => {
@@ -16,6 +18,15 @@ describe('refund flow rules', () => {
       is_refundable: true,
       refund_eligible: true,
     })).toEqual({ type: 'rejected_contact' });
+  });
+
+  // QA4 AF-S1: a disputed payment is settled through the card issuer; a refund request is not offered.
+  it('offers no refund request for a disputed payment', () => {
+    expect(getCustomerRefundAction({ status: 'disputed', refund_request_status: null, is_refundable: true, refund_eligible: true })).toEqual({ type: 'none' });
+  });
+
+  it.each([en, pl])('names the disputed status in both languages', messages => {
+    expect(messages.myPurchases.statusDisputed).toBeTruthy();
   });
 
   it('keeps the customer refund request button for refundable purchases without a request', () => {

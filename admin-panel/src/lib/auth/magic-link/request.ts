@@ -18,12 +18,16 @@ import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 import { allowMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import { deliverMagicLink } from './deliver';
+import { resolvePaymentRefEmail } from './payment-ref';
 import { markPostCheckoutMailSent, PURCHASE_PENDING_CODE, queueAuthMailRetry } from './retry';
 import type { AuthMailRetryKind } from './retry';
 import type { MagicLinkFlow, MagicLinkResult } from './types';
 
 export interface MagicLinkRequestInput {
-  email: string;
+  /** Absent only for a post_checkout link that names its paid order in `paymentRef`. */
+  email?: string;
+  /** post_checkout: the paid order (Checkout Session or PaymentIntent id); its stored address is used. */
+  paymentRef?: string;
   captchaToken: string | null | undefined;
   flow: MagicLinkFlow;
   redirectTo?: string;
@@ -131,14 +135,19 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   const captchaResult = await verifyCaptchaToken(input.captchaToken);
   if (!captchaResult.success) return { ok: false, code: 'captcha_failed' };
 
-  const emailValidation = await validateEmailAction(input.email);
+  // A post-payment link for a named order goes to the address stored with that paid order (E3-B10).
+  const paymentRef = input.flow === 'post_checkout' ? input.paymentRef : undefined;
+  const email = paymentRef && input.productSlug ? await resolvePaymentRefEmail(paymentRef, input.productSlug) : input.email;
+  if (!email) return { ok: false, code: 'invalid_request' };
+
+  const emailValidation = await validateEmailAction(email);
   if (!emailValidation.isValid) return { ok: false, code: 'invalid_email' };
 
   const origin = getSellfBaseUrl();
 
   if (input.flow === 'login') {
     return sendTrustedMagicLink({
-      email: input.email,
+      email,
       redirectTo: buildLoginMagicLinkRedirect(origin, input.redirectTo, input.locale),
       data: { locale: input.locale === 'pl' ? 'pl' : 'en' },
     });
@@ -149,7 +158,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   if (input.flow === 'free_product') {
     return sendTrustedMagicLink({
       freeGrant: { productSlug: input.productSlug, locale: input.locale, couponCode: input.couponCode, successUrl: input.successUrl, customFieldValues: input.customFieldValues },
-      email: input.email,
+      email,
       redirectTo: buildFreeProductMagicLinkRedirect({
         origin,
         productSlug: input.productSlug,
@@ -166,8 +175,8 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   return sendTrustedMagicLink({
     retry: 'post_checkout',
     ...(input.resend ? { resend: true } : {}),
-    data: { ...await eventMailForSlug(input.email, input.productSlug, input.locale), locale: input.locale === 'pl' ? 'pl' : 'en' },
-    email: input.email,
+    data: { ...await eventMailForSlug(email, input.productSlug, input.locale), locale: input.locale === 'pl' ? 'pl' : 'en' },
+    email,
     redirectTo: buildPostCheckoutMagicLinkRedirect({
       origin,
       productSlug: input.productSlug,

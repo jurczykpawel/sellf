@@ -57,3 +57,27 @@ it('lists the purchase with the policy it was sold with', () => {
     SELECT to_jsonb(x) FROM public.get_user_purchases_with_refund_status((SELECT uid FROM p)) x WHERE x.transaction_id=(SELECT tx FROM p);`);
   expect(r).toMatchObject({ is_refundable: true, refund_period_days: 14, refund_eligible: true });
 });
+
+// The buyer files the request (create_refund_request): it follows the purchase-time policy (QA4 AO-S5)
+// and still accepts only a paid order (W365) — both rules hold in the same live function.
+const buyerRequest = `
+  SELECT tx, json_build_object('sub',uid,'role','authenticated')::text AS claims FROM p \\gset
+  SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claims = :'claims';
+  SELECT public.create_refund_request(:'tx'::uuid, 'policy at purchase') AS result \\gset
+  RESET ROLE;
+  SELECT jsonb_build_object('result', :'result'::jsonb,
+    'requests', (SELECT coalesce(jsonb_agg(status), '[]') FROM public.refund_requests WHERE transaction_id = :'tx'::uuid));`;
+
+it('accepts a buyer request on a paid purchase whose product later stopped being refundable', () => {
+  const r = sql(`${purchase(true, '14')} UPDATE public.products SET is_refundable=false, refund_period_days=NULL WHERE id=(SELECT id FROM p); ${buyerRequest}`);
+  expect(r.result).toMatchObject({ success: true, status: 'pending' });
+  expect(r.requests).toEqual(['pending']);
+});
+
+it('refuses a buyer request on an unpaid order even though it was sold as refundable', () => {
+  const r = sql(`${purchase(true, '14')}
+    UPDATE public.payment_transactions SET status='awaiting_payment' WHERE id=(SELECT tx FROM p);
+    UPDATE public.products SET is_refundable=false, refund_period_days=NULL WHERE id=(SELECT id FROM p); ${buyerRequest}`);
+  expect(r.result).toMatchObject({ success: false, error: 'payment_not_refundable' });
+  expect(r.requests).toEqual([]);
+});

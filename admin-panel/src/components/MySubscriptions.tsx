@@ -72,6 +72,16 @@ function ActionSpinner() {
   );
 }
 
+/**
+ * A 401 means the buyer signed out (e.g. in another tab): the shared notice says so in the page
+ * language with a sign-in link (SessionExpiryNotice), instead of the server's English text (E1-B3).
+ */
+function reportedSessionExpiry(res: Response): boolean {
+  if (res.status !== 401) return false;
+  window.dispatchEvent(new Event('sellf:session-expired'));
+  return true;
+}
+
 export default function MySubscriptions() {
   const t = useTranslations('myPurchases.subscriptions');
   const locale = useLocale();
@@ -84,6 +94,7 @@ export default function MySubscriptions() {
 
     try {
       const res = await fetch('/api/subscriptions', { credentials: 'include' });
+      if (reportedSessionExpiry(res)) return;
       if (!res.ok) throw new Error('Failed to load subscriptions');
       const json = (await res.json()) as { subscriptions: SubscriptionRow[] };
       setRows(json.subscriptions ?? []);
@@ -108,6 +119,7 @@ export default function MySubscriptions() {
         // Required by validateCrossOriginRequest (CSRF guard).
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       });
+      if (reportedSessionExpiry(res)) return;
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(json.error ?? `Failed to ${action} subscription`);
@@ -215,7 +227,7 @@ export default function MySubscriptions() {
                     id={`subscription-action-${row.id}`}
                     onClick={() => callAction(row.id, 'resume')}
                     disabled={isBusy}
-                    className="inline-flex items-center px-3 py-1.5 text-sm border border-sf-accent bg-sf-accent text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center px-3 py-1.5 text-sm border border-sf-accent bg-sf-accent-bg text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {isBusy && <ActionSpinner />}
                     {isBusy

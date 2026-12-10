@@ -227,6 +227,14 @@ export default function MyPurchasesPage() {
       );
     }
 
+    if (purchase.status === 'disputed') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-info-soft text-sf-info">
+          {t('statusDisputed')}
+        </span>
+      );
+    }
+
     if (purchase.refund_request_status === 'pending') {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-warning-soft text-sf-warning">
@@ -239,14 +247,6 @@ export default function MyPurchasesPage() {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-danger-soft text-sf-danger">
           {t('statusRefundRejected', { defaultValue: 'Refund Rejected' })}
-        </span>
-      );
-    }
-
-    if (purchase.status === 'disputed') {
-      return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-info-soft text-sf-info">
-          {t('statusDisputed', { defaultValue: 'Disputed' })}
         </span>
       );
     }

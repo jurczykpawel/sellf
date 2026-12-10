@@ -81,6 +81,16 @@ export function isExpectedApiError(error: unknown): boolean {
   }
   return false;
 }
+/**
+ * Panel server actions report a missing session as `errorCode: 'UNAUTHORIZED'` (withAdminAuth). This
+ * announces it like a 401 from the API (SessionExpiryNotice offers sign-in) and tells the caller to show
+ * the session message instead of its own failure text.
+ */
+export function announceSessionExpiry(result: { errorCode?: unknown } | null | undefined): boolean {
+  if (result?.errorCode !== 'UNAUTHORIZED') return false;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('sellf:session-expired'));
+  return true;
+}
 let sessionRefresh: Promise<boolean> | null = null;
 async function request(url: string, options: RequestInit): Promise<Response> {
   let response = await fetch(url, options);

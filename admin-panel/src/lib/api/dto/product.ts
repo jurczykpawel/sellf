@@ -91,7 +91,7 @@ const baseShape = {
   // Waitlist on inactive products
   enable_waitlist: z.boolean().optional(),
   // VAT / EU Omnibus
-  vat_rate: z.number().nonnegative().nullable().optional(),
+  vat_rate: z.number().min(0).max(100).nullable().optional(),
   price_includes_vat: z.boolean().optional(),
   omnibus_exempt: z.boolean().optional(),
   vat_exempt: z.boolean().optional(),
@@ -144,8 +144,9 @@ export const ProductDeletionImpactDTO = z.object({
   orders: z.number().int(), invoices: z.number().int(), licenses: z.number().int(), accesses: z.number().int(), subscriptions: z.number().int(),
   activeSubscriptions: z.number().int(), futureReservations: z.number().int(),
   affiliateRules: z.number().int(), affiliateCommissions: z.number().int(), bundles: z.number().int(),
-  bundleReferences: z.array(z.object({ id: z.uuid(), name: z.string() })).describe('Bundles that block archiving and deletion'),
-  hasHistory: z.boolean().describe('true: DELETE archives unless bundle membership blocks it'),
+  bundleReferences: z.array(z.object({ id: z.uuid(), name: z.string(), archived: z.boolean().describe('An archived bundle blocks only permanent deletion') }))
+    .describe('Bundles that contain the product: an active one blocks archiving and deletion'),
+  hasHistory: z.boolean().describe('true: DELETE archives unless an active bundle blocks it (a component of an archived bundle is archived too)'),
 });
 
 /** DELETE /api/v1/products/:id of a product with history: archived, not deleted (200). */

@@ -678,14 +678,25 @@ END $$;
 REVOKE ALL ON FUNCTION public.remove_product_as(jsonb, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.remove_product_as(jsonb, uuid, uuid, boolean) TO service_role;
 
--- Restored products stay inactive until the seller activates them.
+-- Restored products stay inactive until the seller activates them. A bundle comes back only with
+-- every component out of the archive: a live bundle with an archived component would fail
+-- validate_bundle_item on its next edit (W368). The refusal (2BP01) names those components.
 CREATE FUNCTION public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS $$
-DECLARE archived timestamptz;
+DECLARE
+  archived timestamptz;
+  archived_components text;
 BEGIN
   SELECT archived_at INTO archived FROM public.products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002'; END IF;
   IF archived IS NOT NULL THEN
+    SELECT string_agg(c.name, ', ' ORDER BY c.name) INTO archived_components
+    FROM public.bundle_items bi JOIN public.products c ON c.id = bi.component_product_id
+    WHERE bi.bundle_product_id = p_product_id AND c.archived_at IS NOT NULL;
+    IF archived_components IS NOT NULL THEN
+      RAISE EXCEPTION 'Restore the archived bundle components first: %', archived_components
+        USING ERRCODE = '2BP01', DETAIL = archived_components;
+    END IF;
     PERFORM public.mutate_product_as(event_actor, 'UPDATE', jsonb_build_object('archived_at', NULL), p_product_id, actor_id);
   END IF;
   RETURN jsonb_build_object('result', 'restored');
@@ -822,16 +833,23 @@ RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   current_row public.products;
   impact jsonb;
+  active_bundles text;
+  all_bundles text;
 BEGIN
   SELECT * INTO current_row FROM public.products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002'; END IF;
   impact := public.product_deletion_impact(p_product_id);
-  IF (impact->>'bundles')::int > 0 THEN
+  -- An active bundle keeps its components out of the archive; an archived one only keeps them from
+  -- permanent deletion (its composition stays for its buyers), so a component of an archived bundle is
+  -- archived instead of deleted (W368).
+  SELECT string_agg(r->>'name', ', ' ORDER BY r->>'name') FILTER (WHERE NOT (r->>'archived')::boolean),
+         string_agg(r->>'name', ', ' ORDER BY r->>'name')
+    INTO active_bundles, all_bundles FROM jsonb_array_elements(impact->'bundleReferences') r;
+  IF active_bundles IS NOT NULL OR (p_permanent AND all_bundles IS NOT NULL) THEN
     RAISE EXCEPTION 'Product belongs to bundles' USING ERRCODE = '2BP01',
-      DETAIL = (SELECT string_agg(r->>'name', ', ' ORDER BY r->>'name')
-        FROM jsonb_array_elements(impact->'bundleReferences') r);
+      DETAIL = CASE WHEN p_permanent THEN all_bundles ELSE active_bundles END;
   END IF;
-  IF (impact->>'hasHistory')::boolean AND NOT p_permanent THEN
+  IF ((impact->>'hasHistory')::boolean OR all_bundles IS NOT NULL) AND NOT p_permanent THEN
     IF current_row.archived_at IS NULL THEN
       PERFORM public.mutate_product_as(event_actor, 'UPDATE',
         jsonb_build_object('archived_at', now(), 'is_active', false), p_product_id, actor_id);
@@ -2890,7 +2908,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT jsonb_build_object('orders', orders, 'invoices', invoices, 'licenses', licenses, 'accesses', accesses,
     'subscriptions', subscriptions, 'activeSubscriptions', active_subscriptions, 'futureReservations', future_reservations,
     'affiliateRules', affiliate_rules, 'affiliateCommissions', affiliate_commissions, 'bundles', bundles,
-    'bundleReferences', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name) ORDER BY p.name,p.id),'[]'::jsonb)
+    'bundleReferences', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'archived',p.archived_at IS NOT NULL) ORDER BY p.name,p.id),'[]'::jsonb)
       FROM public.bundle_items bi JOIN public.products p ON p.id=bi.bundle_product_id WHERE bi.component_product_id=p_product_id),
     'hasHistory', orders > 0 OR licenses > 0 OR accesses > 0 OR subscriptions > 0 OR affiliate_rules > 0)
   FROM counts;
@@ -4578,7 +4596,8 @@ CREATE FUNCTION public.keep_bundle_component_available() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
   IF OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL
-    AND EXISTS (SELECT 1 FROM public.bundle_items WHERE component_product_id = NEW.id) THEN
+    AND EXISTS (SELECT 1 FROM public.bundle_items bi JOIN public.products b ON b.id = bi.bundle_product_id
+      WHERE bi.component_product_id = NEW.id AND b.archived_at IS NULL) THEN
     RAISE EXCEPTION 'Product belongs to bundles' USING ERRCODE = '2BP01';
   END IF;
   RETURN NEW;
@@ -5097,6 +5116,25 @@ BEGIN
 END;
 $$;
 
+-- ===== Payment search matches an exact transaction id (W368: ?order=<id> in the Payments page) =====
+CREATE OR REPLACE FUNCTION public.search_payment_transactions(p_search text, p_include_identifiers boolean DEFAULT true)
+RETURNS SETOF public.payment_transactions LANGUAGE plpgsql STABLE SET search_path = '' AS $$
+BEGIN
+  IF p_search IS NULL OR length(p_search) > 200 THEN
+    RAISE EXCEPTION 'Search must contain at most 200 characters' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY SELECT t.* FROM public.payment_transactions t
+  WHERE strpos(lower(t.customer_email), lower(p_search)) > 0
+    OR (p_include_identifiers AND (strpos(lower(t.session_id), lower(p_search)) > 0
+      OR strpos(lower(t.stripe_payment_intent_id), lower(p_search)) > 0
+      OR (trim(p_search) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND t.id = trim(p_search)::uuid)))
+    OR (trim(p_search) ~ '^#?[0-9]{1,15}$' AND t.order_number::text = ltrim(trim(p_search), '#0'))
+    OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id
+      AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.search_payment_transactions(text, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.search_payment_transactions(text, boolean) TO service_role;
 
 -- ===== access.* events name only paid source orders (E3-B4) =====
 -- sourceOrders listed every saved checkout of the buyer for the product, including abandoned and

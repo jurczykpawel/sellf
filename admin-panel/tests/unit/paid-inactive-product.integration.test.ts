@@ -24,7 +24,7 @@ it.each(['inactive', 'archived'] as const)('finishes the guest receipt and claim
     const anonymous = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!); state.buyer = anonymous;
     state.result = { session_id: session, status: 'complete', payment_status: 'paid', customer_email: email, is_guest_purchase: true, send_magic_link: true, metadata: { product_id: product.id } };
     const view = await PaymentStatusPage({ params: Promise.resolve({ locale: 'pl', slug: product.slug }), searchParams: Promise.resolve({ session_id: session }) });
-    expect(view.props).toMatchObject({ product: { id: product.id }, paymentStatus: 'magic_link_sent', customerEmail: email });
+    expect(view.props).toMatchObject({ product: { id: product.id }, paymentStatus: 'magic_link_sent', customerEmail: `${email[0]}***@e***.com`, customerEmailMasked: true });
     const buyer = (await checked(await db.auth.admin.createUser({ email, password: `Password-${id}!`, email_confirm: true }))).user!; userId = buyer.id;
     expect(await checked(await db.from('user_product_access').select('product_id').eq('user_id', buyer.id))).toEqual([{ product_id: product.id }]);
     const owner = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!);

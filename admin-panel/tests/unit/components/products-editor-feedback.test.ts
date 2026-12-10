@@ -61,10 +61,31 @@ it.each([
   ['en', 'Could not load the product. Try again.'],
 ] as const)('a product that cannot be loaded is reported in %s, not as a message key', async (locale, text) => {
   mocks.params = new URLSearchParams('open=00000000-0000-4000-8000-000000000000');
+  mocks.get.mockRejectedValue(new ApiError('INTERNAL_ERROR', 'Database error', 500));
+  show(locale);
+  await act(async () => {});
+  expect(mocks.toastError).toHaveBeenCalledWith(text);
+});
+
+it.each([
+  ['pl', 'Nie znaleziono produktu (mógł zostać usunięty).'],
+  ['en', 'Product not found (it may have been deleted).'],
+] as const)('a link to a product that does not exist says so in %s instead of asking to try again', async (locale, text) => {
+  mocks.params = new URLSearchParams('open=00000000-0000-4000-8000-000000000000');
+  window.history.replaceState(null, '', '/pl/dashboard/products?open=00000000-0000-4000-8000-000000000000');
   mocks.get.mockRejectedValue(new ApiError('NOT_FOUND', 'Product not found', 404));
   show(locale);
   await act(async () => {});
   expect(mocks.toastError).toHaveBeenCalledWith(text);
+  expect(window.location.search).toBe('');
+});
+
+it('a link with a malformed product id is reported as not found too', async () => {
+  mocks.params = new URLSearchParams('open=not-a-uuid');
+  mocks.get.mockRejectedValue(new ApiError('INVALID_INPUT', 'Invalid product ID format', 400));
+  show('en');
+  await act(async () => {});
+  expect(mocks.toastError).toHaveBeenCalledWith('Product not found (it may have been deleted).');
 });
 
 it.each([
@@ -106,4 +127,17 @@ it('when that product is not on the list, focus goes to the page heading', async
   await act(async () => {});
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'close' })); });
   expect(document.activeElement).toBe(view.getByRole('heading', { level: 1 }));
+});
+
+it('saving an editor opened from a link removes ?open= from the URL and focuses that product row', async () => {
+  mocks.get.mockResolvedValue(product);
+  mocks.update.mockResolvedValue(product);
+  mocks.params = new URLSearchParams('open=p1&page=2');
+  window.history.replaceState(null, '', '/pl/dashboard/products?open=p1&page=2');
+  const view = show('pl');
+  await act(async () => {});
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
+  expect(view.queryByRole('dialog')).toBeNull();
+  expect(window.location.pathname + window.location.search).toBe('/pl/dashboard/products?page=2');
+  expect(document.activeElement).toBe(document.getElementById('product-edit-p1'));
 });

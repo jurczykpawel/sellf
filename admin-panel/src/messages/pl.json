@@ -321,6 +321,7 @@
       "invalidValue": "Usuń niedozwolone znaki i spróbuj ponownie.",
       "unknownField": "To pole nie należy do tego formularza."
     },
+    "customFieldsInvalid": "Popraw zaznaczone pola powyżej.",
     "trial": {
       "today": "Dzisiaj",
       "freeDays": "{days, plural, one {# dzień za darmo} other {# dni za darmo}}",
@@ -914,7 +915,14 @@
     },
     "messages": {
       "saveSuccess": "Profil został pomyślnie zaktualizowany",
-      "saveError": "Błąd podczas aktualizacji profilu: {error}"
+      "saveError": "Błąd podczas aktualizacji profilu: {error}",
+      "fixFields": "Nie zapisano profilu. Popraw zaznaczone pola."
+    },
+    "fieldErrors": {
+      "first_name": "Imię może mieć najwyżej 100 znaków.",
+      "last_name": "Nazwisko może mieć najwyżej 100 znaków.",
+      "tax_id": "NIP jest za krótki. Wpisz co najmniej 5 cyfr lub liter.",
+      "zip_code": "Kod pocztowy może mieć najwyżej 20 znaków."
     },
     "invalidTaxIdFormat": "Nieprawidłowy format NIP/ID podatkowego",
     "validPolishNIP": "✓ Prawidłowy NIP",
@@ -1726,6 +1734,7 @@
       "archiveSuccess": "Produkt \"{name}\" przeniesiono do archiwum",
       "restoreSuccess": "Produkt \"{name}\" przywrócono. Jest nieaktywny — włącz go, gdy ma znów być w sprzedaży.",
       "restoreError": "Nie udało się przywrócić produktu",
+      "restoreBlockedComponents": "Najpierw przywróć z archiwum produkty z tego pakietu: {names}. Pakiet nie może wrócić z zarchiwizowaną zawartością.",
       "remove": {
         "loading": "Sprawdzanie zamówień i dostępów…",
         "loadError": "Nie udało się sprawdzić zamówień produktu. Zamknij okno i spróbuj ponownie.",
@@ -1758,6 +1767,7 @@
       "updateSuccess": "Produkt \"{name}\" został pomyślnie zaktualizowany",
       "updateError": "Nie udało się zaktualizować produktu",
       "loadError": "Nie udało się wczytać produktu. Spróbuj ponownie.",
+      "notFoundError": "Nie znaleziono produktu (mógł zostać usunięty).",
       "bundleArchivedError": "Ten pakiet jest w archiwum. Przywróć go, zanim zmienisz jego skład.",
       "productArchivedError": "Ten produkt jest w archiwum. Przywróć go, zanim go aktywujesz.",
       "deleteSuccess": "Produkt \"{name}\" został pomyślnie usunięty",
@@ -2862,7 +2872,7 @@
       "statusRevoked": "Unieważniony",
       "statusExpired": "Wygasły",
       "neverUsed": "Nigdy nie użyty",
-      "requests": "żądań",
+      "requests": "{count, plural, one {# żądanie} few {# żądania} many {# żądań} other {# żądania}}",
       "noKeys": "Brak kluczy API",
       "noKeysDescription": "Utwórz pierwszy klucz API aby włączyć zewnętrzne integracje",
       "fetchError": "Nie udało się pobrać kluczy API",
@@ -3161,6 +3171,7 @@
         }
       },
       "unpaidTutorialEmpty": "Brak nieopłaconego zamówienia przelewem. Włącz przelewy w Ustawieniach płatności i złóż zamówienie testowe, wybierając przelew bankowy. Następnie uruchom ten samouczek ponownie.",
+      "orderNotFound": "Nie znaleziono zamówienia. Sprawdź numer w linku.",
       "reconciliation": {
         "title": "{count, plural, one {# opłacona płatność czeka na Twoją decyzję} few {# opłacone płatności czekają na Twoją decyzję} many {# opłaconych płatności czeka na Twoją decyzję} other {# opłaconej płatności czeka na Twoją decyzję}}",
         "help": "Stripe pobrał te płatności, ale każda czeka na Twoją decyzję. Z odnośnikiem do zamówienia: zamówienie zapisano w kwocie, którą zapłacił kupujący, i nadano dostęp, ale nie dokładnie tak, jak je wyceniono (na przykład kod rabatowy nie był już dla niego ważny albo w trakcie płatności zmieniła się cena, dodatek lub zapisane zamówienie), więc zostaw zamówienie albo zwróć je w jego szczegółach. Bez odnośnika: niczego nie nadano (produkt usunięto albo kupujący zapłacił mniej niż cena lub w innej walucie i żadna wcześniejsza cena tego nie wyjaśnia), więc zwróć płatność w Stripe (pełny zwrot usuwa ją z tej listy) albo nadaj dostęp ręcznie. Po decyzji (zamówienie zostaje, zwrot albo ręczny dostęp) oznacz płatność jako rozstrzygniętą, aby zniknęła z tej listy.",
@@ -4544,6 +4555,7 @@
     "statusRefunded": "Zwrócono",
     "statusPendingRefund": "Oczekuje na zwrot",
     "statusRefundRejected": "Zwrot odrzucony",
+    "statusDisputed": "Płatność sporna",
     "statusCompleted": "Opłacono",
     "statusPaymentPending": "Oczekuje na płatność",
     "notRefundable": "Bez możliwości zwrotu",

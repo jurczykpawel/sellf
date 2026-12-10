@@ -17,6 +17,7 @@ interface UsePaymentStatusParams {
   disableAutoRedirect?: boolean;
   /** @see useMagicLink onSendFailed */
   onSendFailed?: () => void;
+  autoSendMagicLink?: boolean;
 }
 
 export function usePaymentStatus({
@@ -29,6 +30,7 @@ export function usePaymentStatus({
   redirectUrl,
   disableAutoRedirect = false,
   onSendFailed,
+  autoSendMagicLink,
 }: UsePaymentStatusParams) {
   const terms = useTerms();
   const turnstile = useTurnstile();
@@ -44,6 +46,7 @@ export function usePaymentStatus({
     captchaReset: turnstile.reset,
     showInteractiveWarning: turnstile.showInteractiveWarning,
     onSendFailed,
+    autoSend: autoSendMagicLink,
   });
 
   const countdown = useCountdown({

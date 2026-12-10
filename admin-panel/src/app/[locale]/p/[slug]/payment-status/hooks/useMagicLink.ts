@@ -19,6 +19,11 @@ interface UseMagicLinkParams {
    * refunded or disputed meanwhile then shows its own state instead of "paid; link not sent".
    */
   onSendFailed?: () => void;
+  /**
+   * The page sends the first link by itself only while this purchase has none yet; on a later
+   * visit the link counts as sent and only the explicit resend mails it (E3-B10, C-U7).
+   */
+  autoSend?: boolean;
 }
 
 export function useMagicLink({
@@ -31,8 +36,9 @@ export function useMagicLink({
   captchaReset,
   showInteractiveWarning,
   onSendFailed,
+  autoSend = true,
 }: UseMagicLinkParams): MagicLinkState & { sendMagicLink: () => Promise<void>; error: string | null; retryCountdown: number } {
-  const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [magicLinkSent, setMagicLinkSent] = useState(!autoSend);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [showSpinnerForMinTime, setShowSpinnerForMinTime] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,8 +69,9 @@ export function useMagicLink({
     requestInFlight.current = true;
 
     try {
+      // The order, not the address: an anonymous visitor's page holds only a masked address (E3-B10).
       const result = await submitMagicLink({
-        email: customerEmail,
+        paymentRef: paymentId,
         captcha: { token: captchaToken, reset: captchaReset },
         flow: 'post_checkout',
         locale,

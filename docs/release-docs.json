@@ -1140,5 +1140,95 @@
   ],
   "813777f98d8194738eebaff9ea03eef66ca36170": [
     "none — custom-checkout.md already states that a recorded dispute is applied when the order is completed later; it now happens in the completion transaction, and an older Stripe event no longer overwrites a newer recorded status."
+  ],
+  "e5ec241b675c774da9ad7bfb591e897544878798": [
+    "none — validation fix: VAT rates above 100% are now refused by the API and the product form with a field message; no documented step changes."
+  ],
+  "66ed4c1e1387c144b59804495e7ad8fbdb61db65": [
+    "none — storefront robustness: unusable hand-edited shop filter values are ignored instead of failing the shop, and ?category= also accepts a category slug; no documented step changes."
+  ],
+  "2736166107e900b52ab3514ef4be761424f776f8": [
+    "none — checkout validation: email addresses Stripe refuses (e.g. with < or >) are rejected with 400 before a payment is created instead of failing with 500; no documented step changes."
+  ],
+  "3303c6304a38846342783e1fbb26f12944ed6ca9": [
+    "none — accessibility fix: <html lang> follows a client-side language switch; no documented step or screen changes."
+  ],
+  "e64ecb65b2391a29c33b45d410be83365887872c": [
+    "none — checkout UI fix: an empty required custom field (e.g. license domain) is marked beside the field with a translated message instead of a raw key; no documented step changes."
+  ],
+  "c528755a45cd7cd94df5b5eefe07c439636cea52": [
+    "none — checkout UI fix: the free claim button stays busy (aria-busy) until the request and redirect finish; no documented step changes."
+  ],
+  "8fffe2e786e753d8c0b7c7ae654464892c94e5ce": [
+    "none — checkout UI fix: B2B cart field messages clear as soon as the field is corrected; no documented step changes."
+  ],
+  "54b6909985e078df001a32d45113906e5d323ba9": [
+    "buyer-emails.md"
+  ],
+  "328fec8b0d2554e0faa48c7c1b28d5fef649f4bc": [
+    "none — accessibility fix: embed checkout buttons use a darker blue (AA contrast); no documented step changes."
+  ],
+  "6955ccbb0168a68336a24a938c0dada6453b8c35": [
+    "none — accessibility fix: dark-theme contrast of the buyer panel resume button and access dates; no documented step changes."
+  ],
+  "470670fc84d041db13592311e31c3bcb67c5b3a8": [
+    "none — buyer panel fix: a disputed payment is labelled in PL/EN and offers no refund request; no documented step changes."
+  ],
+  "67bb9d0ed9fad065ef1d1a79ab80cd4249596b98": [
+    "none — buyer panel fix: an expired session while managing a subscription shows the localized session-expired notice with a sign-in link instead of \"Unauthorized\"; no documented step changes."
+  ],
+  "92d1dbc715fa80fecbbbd98766bd913575b5de64": [
+    "none — reviewer fix inside the E3-B10 change: the confirmation page link request accepts every order id the page itself verifies; buyer-emails.md unchanged."
+  ],
+  "b0b99948aba3b10a6e56891068dc0262b67525dc": [
+    "buyer-emails.md"
+  ],
+  "3593528a28f3b6df2fe43a7edf4efd8362805a3b": [
+    "none — internal cleanup: refunded and disputed orders already never offered the payment page link; no documented behaviour changes."
+  ],
+  "65e8108b72795db0ba14255a58f05ecbc54b5a78": [
+    "buyer-emails.md"
+  ],
+  "46ec862b068be988606dd9b48630879413ee4b89": [
+    "none — input validation fix: addresses with a leading, trailing or doubled dot in the local part are rejected; no documented step changes."
+  ],
+  "3c5cf18cccec0bc1ac3101b496672aa3ac215cb1": [
+    "none — toasts open at the top on phone-width screens; no documented step changes."
+  ],
+  "20d63fb48e10d8faab714ce04422bb73c49a9961": [
+    "none — profile field errors are shown beside each field in the interface language; no documented step changes."
+  ],
+  "b25cfaf470f21f5e32a610b6afc2eadf0ae30dff": [
+    "none — a refused webhook save is shown at the URL field instead of a toast; webhooks.md does not describe the form errors."
+  ],
+  "e9739fa854f70c74bb42520785e20639a9001589": [
+    "none — a bank-transfer action after the session ended elsewhere shows the session message with a sign-in link; no documented step changes."
+  ],
+  "58207b82b31522b7a3e6371b7531cc956228cfb6": [
+    "none — the API key list declines the request count by number; wording only."
+  ],
+  "1763bf667f432af16db7324b66aba9765ccb7f2e": [
+    "api.md"
+  ],
+  "2eb5966b079b1fd7bf403f52abc706954900475c": [
+    "none — a Payments page link with a transaction id opens the order and a link to a missing order says so; the payment search also matches an exact transaction id (route description updated); no documented step changes."
+  ],
+  "d767b04a9d9e5359a8398ec88c4d4e480c84088b": [
+    "none — test-only: the retry-time check follows the machine's time zone and the J185 sandbox suite skips without a Stripe test key."
+  ],
+  "4daeeba47ff1f0ae5cbae8c035af334ae679cf17": [
+    "none — the product editor opened from a link now closes like Cancel after saving and a link to a deleted product says not found; no documented step changes."
+  ],
+  "55bc69e34628040cf1482d3447083fbc97e17c06": [
+    "none — test-only: the e2e for a link to a missing product expects the not-found message."
+  ],
+  "74b857e6552a6d893defa65d06e2881341aedacd": [
+    "none — follow-up inside the W368 bundle change: the remove dialog keeps the Delete label for a component of an active bundle; api.md already updated."
+  ],
+  "cc9f0ca015e7491c914725b319b892ed95b527d8": [
+    "none — panel fix: a payments deep link with an upper-case transaction id opens that order; no documented step changes."
+  ],
+  "1acfa9746f100365216eaded1de7f899de7a7441": [
+    "api.md"
   ]
 }

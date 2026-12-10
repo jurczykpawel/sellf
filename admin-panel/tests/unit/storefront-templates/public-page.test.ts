@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { D_CONFIG, DEFAULT_CONFIG, PUBLIC_FIXTURE } from '@/lib/storefront-templates/fixtures';
 import { loadPublicStorefront } from '@/lib/storefront-templates/public-page';
 import { STOREFRONT_TEMPLATES } from '@/lib/storefront-templates/registry';
-const mocks = vi.hoisted(() => ({ rate: vi.fn(), client: vi.fn(), config: vi.fn(), groups: vi.fn(), bindings: vi.fn(), page: vi.fn(), tier: vi.fn(), keys: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rate: vi.fn(), client: vi.fn(), config: vi.fn(), groups: vi.fn(), bindings: vi.fn(), page: vi.fn(), slugs: vi.fn(), tier: vi.fn(), keys: vi.fn() }));
 vi.mock('@/components/storefront/PublicStorefrontPage', () => ({ default: () => null }));
 vi.mock('@/lib/storefront-templates/template-license-snapshot', () => ({ getLocalTemplateIds: mocks.keys }));
 vi.mock('@/lib/license/public-snapshot', () => ({ getPublicLicenseTier: mocks.tier }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: mocks.rate }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client }));
 vi.mock('@/lib/storefront-templates/repository', () => ({ readPublishedConfig: mocks.config }));
-vi.mock('@/lib/storefront-templates/catalogue', () => ({ loadCatalogueGroups: mocks.groups, loadStorefrontBindings: mocks.bindings, loadCataloguePage: mocks.page }));
+vi.mock('@/lib/storefront-templates/catalogue', () => ({ loadCatalogueGroups: mocks.groups, loadStorefrontBindings: mocks.bindings, loadCataloguePage: mocks.page, resolveCategorySlugs: mocks.slugs }));
 vi.mock('@/components/storefront/sections/HeroProduct.module.css', () => ({ default: {} }));
 beforeEach(() => {
   vi.clearAllMocks(); mocks.keys.mockReturnValue([]); mocks.tier.mockReturnValue('pro'); mocks.rate.mockResolvedValue(true); mocks.client.mockReturnValue({});
@@ -18,6 +18,7 @@ beforeEach(() => {
   mocks.groups.mockImplementation(async (_client, _query, variant) => ({ success: true, data: Object.fromEntries((variant === 'default-groups' ? ['featured', 'free', 'paid'] : ['all']).map(g => [g, { products: [], nextCursor: null }])) }));
   mocks.bindings.mockResolvedValue({ success: true, data: { hero: null, closing: null, starters: [], comparison: [], featured: [], categories: [] } });
   mocks.page.mockResolvedValue({ success: true, data: { products: [], nextCursor: null } });
+  mocks.slugs.mockResolvedValue([]);
 });
 describe('public storefront loader', () => {
   it('renders when the limiter is exhausted or unavailable without calling it', async () => {
@@ -71,10 +72,22 @@ describe('public storefront loader', () => {
     const neutral = await loadPublicStorefront('pl', { experiment: 'neutral', arm: 'same-config' });
     expect(neutral).toEqual(canonical);
   });
-  it('does not turn failed reads into coming-soon or serialize invalid filters', async () => {
+  it('does not turn failed reads into coming-soon', async () => {
     mocks.groups.mockResolvedValue({ success: false, error: 'UNAVAILABLE' });
     expect(await loadPublicStorefront('en', {})).toEqual({ success: false });
-    expect(await loadPublicStorefront('en', { search: ['a', 'b'] })).toEqual({ success: false });
+  });
+  it.each(['en', 'pl'] as const)('%s: ignores filter values it cannot use instead of failing the whole shop', async locale => {
+    const result = await loadPublicStorefront(locale, { search: 'x'.repeat(300), priceKind: 'bogus', format: 'unknown', category: 'no-such-category' });
+    expect(result).toMatchObject({ success: true });
+    expect(mocks.groups).toHaveBeenCalledWith({}, expect.objectContaining({ search: '', categoryIds: [], priceKind: null, format: null }), 'default-groups');
+    expect(await loadPublicStorefront(locale, { search: ['a', 'b'] })).toMatchObject({ success: true });
+  });
+  it('filters by a category slug as well as by its id', async () => {
+    const id = '66666666-6666-4666-8666-666666666666';
+    mocks.slugs.mockResolvedValue([id]);
+    expect(await loadPublicStorefront('pl', { category: 'kursy', priceKind: 'free' })).toMatchObject({ success: true });
+    expect(mocks.slugs).toHaveBeenCalledWith({}, ['kursy']);
+    expect(mocks.groups).toHaveBeenCalledWith({}, expect.objectContaining({ categoryIds: [id], priceKind: 'free' }), 'default-groups');
   });
 });
 

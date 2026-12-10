@@ -84,7 +84,11 @@ describe('magicLinkRetryAt', () => {
       expect(text).toMatch(/\d{1,2}:\d{2}(?!:\d)/);
       expect(text).not.toMatch(/\d{1,2}:\d{2}:\d{2}/);
       expect(text).toMatch(/2026/);
-      expect(text).toMatch(/GMT|UTC|CES?T/);
+      // The zone name of the machine running the test (PST, GMT+1, CET…), not a fixed list (W352r).
+      const zone = new Intl.DateTimeFormat(locale, { timeZoneName: 'short' })
+        .formatToParts(new Date(Date.now() + 3600 * 1000)).find(part => part.type === 'timeZoneName')?.value;
+      expect(zone).toBeTruthy();
+      expect(text).toContain(zone);
     } finally {
       vi.useRealTimers();
     }

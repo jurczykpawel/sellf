@@ -34,10 +34,14 @@ export interface PaymentStatusViewProps {
   accessGranted: boolean;
   errorMessage: string;
   paymentStatus: PaymentStatus;
+  /** Masked for a visitor who is not signed in (E3-B10); then `customerEmailMasked` is true. */
   customerEmail?: string;
+  customerEmailMasked?: boolean;
   sessionId?: string;
   paymentIntentId?: string;
   redirectUrl?: string;
+  /** False when this purchase's sign-in link was already delivered: no automatic send on this visit. */
+  autoSendMagicLink?: boolean;
 }
 
 export interface MagicLinkState {
