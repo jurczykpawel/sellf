@@ -55,7 +55,7 @@ export interface RefundIssuedPayload {
     refundedAt: string;
     initiatedByAdminId?: string | null;
     refundRequestId?: string | null;
-    source: 'admin' | 'api' | 'refund_request' | 'stripe_webhook';
+    source: 'admin' | 'api' | 'refund_request' | 'duplicate_payment' | 'stripe_webhook';
     /**
      * VAT breakdown of the refunded amount, for issuing a credit note (faktura
      * korygująca). MINOR units; net + tax sum to `amount`. vatRate is the order's
@@ -158,6 +158,9 @@ function simplestRateFor(tax: number, net: number): number {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SELLF_INITIATED_SOURCES = new Set(['admin', 'api']);
 
+/** Source Sellf writes on the automatic refund of a duplicate payment for an order already paid or cancelled (quick pay). */
+export const DUPLICATE_PAYMENT_REFUND_SOURCE = 'duplicate_payment';
+
 /** Metadata Sellf writes on every refund it creates, so a Stripe webhook that wins the race reports the real initiator. */
 export function refundInitiatorMetadata(source: 'admin' | 'api', adminId: string): Record<string, string> {
   return { sellf_refund_source: source, refunded_by: adminId };
@@ -181,6 +184,7 @@ export function refundInitiatorFromStripe(refund: { metadata?: Record<string, st
   if (source && SELLF_INITIATED_SOURCES.has(source)) {
     return { source: source as 'admin' | 'api', ...(adminId && { initiatedByAdminId: adminId }) };
   }
+  if (source === DUPLICATE_PAYMENT_REFUND_SOURCE) return { source: DUPLICATE_PAYMENT_REFUND_SOURCE };
   return { source: 'stripe_webhook' };
 }
 

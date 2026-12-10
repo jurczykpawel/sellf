@@ -280,6 +280,7 @@ describe('refund initiator recorded on the Stripe refund (QA4 AF-S7)', () => {
     [{ sellf_refund_source: 'api', refunded_by: admin }, { source: 'api', initiatedByAdminId: admin }],
     [{ sellf_refund_source: 'admin', refunded_by: admin }, { source: 'admin', initiatedByAdminId: admin }],
     [{ refund_request_id: request, refunded_by: admin }, { source: 'refund_request', initiatedByAdminId: admin, refundRequestId: request }],
+    [{ sellf_refund_source: 'duplicate_payment', sellf_payment_attempt: 'attempt-1' }, { source: 'duplicate_payment' }],
     [{}, { source: 'stripe_webhook' }],
     [{ sellf_refund_source: 'evil', refunded_by: 'not-a-uuid' }, { source: 'stripe_webhook' }],
   ])('reads %j as %j', (metadata, expected) => {

@@ -131,7 +131,8 @@ uśrednioną, a zamówienie bez pozycji ze stawką (faktury subskrypcji) najpros
 z zaokrąglonymi kwotami, więc `23`, a nie `22.99`.
 
 `refund.source` wskazuje, kto zlecił zwrot: `admin` (panel), `api` (`POST /api/v1/payments/{id}/refund`),
-`refund_request` (zatwierdzona prośba kupującego) albo `stripe_webhook` (zwrot spoza Sellf, np. z panelu
+`refund_request` (zatwierdzona prośba kupującego), `duplicate_payment` (Sellf sam zwrócił drugą płatność
+za zamówienie już opłacone albo anulowane) albo `stripe_webhook` (zwrot spoza Sellf, np. z panelu
 Stripe). Sellf zapisuje zlecającego na zwrocie w Stripe, więc źródło jest poprawne także wtedy, gdy
 webhook zwrotu od Stripe zostanie obsłużony pierwszy.
 

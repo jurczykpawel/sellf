@@ -283,7 +283,8 @@ refunded amount so you can issue a credit note (faktura korygująca):
   Its `payment.sessionId` is `null`: `sessionId` names only a Stripe Checkout session. One-time
   payments are unchanged.
 - `source` names who started the refund: `admin` (panel), `api` (`POST /api/v1/payments/{id}/refund`),
-  `refund_request` (an approved buyer request) or `stripe_webhook` (created outside Sellf, for example
+  `refund_request` (an approved buyer request), `duplicate_payment` (Sellf refunded automatically a second
+  payment for an order that was already paid or cancelled) or `stripe_webhook` (created outside Sellf, for example
   in the Stripe Dashboard). Sellf records the initiator on the Stripe refund, so the source stays
   correct when Stripe's own refund webhook is processed first.
 - `vatExempt: true` marks a **"zw."** order (legal exemption) — distinct from a 0% rate — and
