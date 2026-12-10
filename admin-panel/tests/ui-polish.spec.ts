@@ -79,6 +79,36 @@ for (const action of ['mark-paid', 'cancel'] as const) {
     await expect(transfer.getByRole('button', { name: 'Anuluj zamówienie', exact: true })).toHaveCount(0);
     await expect(transfer.getByRole('button', { name: 'Oznacz jako opłacone', exact: true })).toHaveCount(0);
     await expect(row).toContainText(pl.admin.payments.transactions.statuses[action === 'mark-paid' ? 'completed' : 'cancelled']);
-    await expect(page).toHaveURL(/\/pl\/dashboard\/payments$/);
+    // Still the payments page; the open order stays in the address as `?order=<number>` (copyable link).
+    await expect(page).toHaveURL(/\/pl\/dashboard\/payments(\?order=\d+)?$/);
   });
 }
+
+// Next runs a page's server actions one at a time. Opening the details dialog starts several detail reads; the
+// transfer decision must not wait behind them, or a busy server leaves the seller's click hanging (gate 48554757675).
+test('mark-paid is not held behind slow detail reads of the payment dialog', async ({ page }) => {
+  const email = `${prefix}-slow-reads@example.com`;
+  const { data, error } = await db.from('payment_transactions').insert({ product_id: productId, customer_email: email, amount: 3000, currency: 'PLN',
+    pricing_snapshot_version: 1, status: 'awaiting_payment', payment_provider: 'bank_transfer', payment_due_at: '2099-01-01T00:00:00Z',
+    metadata: { customer_email: email },
+  }).select('id').single();
+  if (error) throw error;
+  transactionIds.push(data!.id);
+  await acceptAllCookies(page);
+  await setAuthSession(page, admin.email, admin.password);
+  await page.goto('/pl/dashboard/payments');
+  const row = page.getByRole('row').filter({ hasText: email });
+  await expect(row).toContainText(pl.admin.payments.transactions.statuses.awaiting_payment);
+  await page.route('**/pl/dashboard/payments', async route => {
+    if (route.request().method() === 'POST' && route.request().headers()['next-action']) await new Promise(resolve => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await row.getByRole('button', { name: /szczegóły/i }).click();
+  const transfer = page.getByRole('region', { name: 'Przelew tradycyjny', exact: true });
+  await transfer.getByLabel('Data wpływu').fill(new Date().toISOString().slice(0, 10));
+  const started = Date.now();
+  await transfer.getByRole('button', { name: 'Oznacz jako opłacone' }).click();
+  await expect(page.getByRole('dialog', { name: pl.admin.payments.transactions.transactionDetails }))
+    .toContainText(pl.admin.payments.transactions.statuses.completed, { timeout: 4000 });
+  expect(Date.now() - started).toBeLessThan(4000);
+});

@@ -1,12 +1,13 @@
 'use client';
-/** Transfer administration uses the same operations as API v1. @see lib/orders/bank-transfer-actions.ts, app/api/v1/payments/[id]/late-transfer-preview/route.ts */
+/** Transfer administration uses the same operations as API v1. @see lib/orders/bank-transfer-client.ts, app/api/v1/payments/[id]/late-transfer-preview/route.ts */
 import { useEffect, useState, useId, useRef } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import TutorialHelpButton from '@/components/tutorials/TutorialHelpButton';
 import TutorialTrigger from '@/components/tutorials/TutorialTrigger';
 import TransferInstructions from '@/components/checkout/TransferInstructions';
-import { updateBankTransfer, retryOrderNotice } from '@/lib/orders/bank-transfer-actions';
+import { retryOrderNotice } from '@/lib/orders/bank-transfer-actions';
+import { decideBankTransfer } from '@/lib/orders/bank-transfer-client';
 import { announceSessionExpiry, api } from '@/lib/api/client';
 import { formatPrice } from '@/lib/constants';
 import { fromMinorUnits, toMinorUnits, currencyExponent } from '@/lib/currency/minor-units';
@@ -81,14 +82,13 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
       // The receipt date is only parsed for payment actions; an empty date field must not break cancellation.
       const paid = () => ({ amount: toMinorUnits(Number(amount), tx.currency), paidAt: new Date(`${paidAt}T00:00:00Z`).toISOString() });
       const body = action === 'cancel' ? { action, reason } : action === 'invoice-issued' ? { action }
-        : action === 'accept-late' ? { action: 'mark-paid', ...paid(), acceptCancelled: true, reason: lateReason, acceptOversold: overLimit && acceptOversold } : { action, ...paid() };
-      const r = await updateBankTransfer(tx.id, body);
+        : action === 'accept-late' ? { action: 'mark-paid' as const, ...paid(), acceptCancelled: true, reason: lateReason, acceptOversold: overLimit && acceptOversold } : { action, ...paid() };
+      const r = await decideBankTransfer(tx.id, body);
       if (r.success) await onRefresh();
-      else if (announceSessionExpiry(r)) setSignedOut(true);
+      else if (r.errorCode === 'UNAUTHORIZED') setSignedOut(true);
       else {
-        const code = 'code' in r && typeof r.code === 'string' ? r.code : undefined;
-        if (code === 'oversold_confirmation_required') setOverLimitRefused(true);
-        setMessage(failure(code));
+        if (r.code === 'oversold_confirmation_required') setOverLimitRefused(true);
+        setMessage(failure(r.code));
       }
     } catch { setMessage(t('operationError')); } finally { lock.current = false; setPending(null); }
   }

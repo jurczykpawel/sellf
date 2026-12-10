@@ -6,7 +6,6 @@ import { withAdminAuth } from '@/lib/actions/admin-auth';
 import { bankTransferConfigSchema } from '@/lib/orders/bank-transfer-config';
 import { recordAuditEntry } from '@/lib/audit/audit-entry';
 import { sendOrderNotice } from '@/lib/orders/transfer-mail';
-import { operateTransfer } from '@/lib/orders/bank-transfer-admin';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export async function saveBankTransferConfig(input: unknown) {
@@ -24,13 +23,6 @@ export async function getBankTransferConfig() {
     const { data, error } = await createAdminClient().from('bank_transfer_config').select('*').single();
     return error ? { success: false, error: 'Settings unavailable' } : { success: true, data };
   });
-}
-export async function updateBankTransfer(id: string, input: unknown) {
-  return withAdminAuth(async ({ user }) => {
-    const result = await operateTransfer(createAdminClient(), user.id, id, input);
-    if (result.success) revalidatePath('/dashboard');
-    return result;
-  }, { mutating: true });
 }
 export async function getOverdueTransferCount() {
   return withAdminAuth(async () => {
