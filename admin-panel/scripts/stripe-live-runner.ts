@@ -46,6 +46,17 @@ async function until(check: () => boolean | Promise<boolean>, description: strin
 function logText(name: string): string {
   try { return readFileSync(`${dir}/${name}.jsonl`, 'utf8'); } catch { return ''; }
 }
+/** Last lines of a child log (already redacted when written), for the lane output. */
+function logTail(name: string, lines = 5): string {
+  return logText(name).trim().split('\n').filter(Boolean).slice(-lines)
+    .map(row => { try { return String(JSON.parse(row).line); } catch { return ''; } }).join(' | ');
+}
+function exited(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+// The startup step in progress and the child log that explains its failure (GHA 48485726983: the lane
+// ended after 62 s with no report and no reason).
+let step = { name: 'preflight', log: '' };
 async function cleanup(): Promise<void> {
   if (cleaning) return;
   cleaning = true;
@@ -84,9 +95,13 @@ try {
   const configs = await db.from('stripe_configurations').select('id').eq('is_active', true);
   if (configs.error) throw new Error(configs.error.message);
   if (configs.data.length) throw new Error('Reset disposable Supabase first: active DB Stripe configuration overrides the listener secret');
+  step = { name: 'Stripe signing secret', log: '' };
   const secret = spawnSync('stripe', ['listen', '--api-key', key, '--print-secret'], { encoding: 'utf8', timeout: 30000 });
   const match = secret.stdout?.match(/whsec_[\w]+/);
-  if (secret.status !== 0 || !match) throw new Error('Stripe CLI could not obtain a signing secret');
+  if (secret.status !== 0 || !match) {
+    const detail = (secret.error?.message ?? secret.stderr ?? '').trim().split('\n').slice(-3).join(' | ');
+    throw new Error(`Stripe CLI could not obtain a signing secret (exit ${secret.status ?? secret.signal})${detail ? `: ${detail}` : ''}`);
+  }
   process.env.STRIPE_WEBHOOK_SECRET = match[0];
   const receiverToken = randomUUID();
   receiver = createServer(async (request, response) => {
@@ -102,12 +117,30 @@ try {
       response.writeHead(200, { 'content-type': 'application/json' }).end('{"received":true}');
     } catch { response.writeHead(400).end(); }
   });
+  step = { name: 'receiver', log: '' };
   await new Promise<void>((resolve, reject) => { receiver!.once('error', reject); receiver!.listen(receiverPort, '127.0.0.1', resolve); });
-  start('cloudflared', ['tunnel', '--url', `http://127.0.0.1:${receiverPort}`, '--no-autoupdate', '--no-prechecks', '--protocol', 'http2'], 'tunnel');
-  await until(() => /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.test(logText('tunnel')), 'receiver tunnel');
-  const tunnel = logText('tunnel').match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/)![0];
+  // A quick tunnel is a free third-party service that sometimes refuses a request: cloudflared then
+  // exits without a URL. Start a fresh process, up to three times (same policy as tests/helpers/webhook-tunnel.ts).
+  step = { name: 'receiver tunnel', log: 'tunnel' };
+  const quickTunnel = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+  for (let attempt = 1; !quickTunnel.test(logText('tunnel')); attempt++) {
+    const cloudflared = start('cloudflared', ['tunnel', '--url', `http://127.0.0.1:${receiverPort}`, '--no-autoupdate', '--no-prechecks', '--protocol', 'http2'], 'tunnel');
+    try {
+      await until(() => {
+        if (quickTunnel.test(logText('tunnel'))) return true;
+        if (exited(cloudflared)) throw new Error(`cloudflared exited (${cloudflared.exitCode ?? cloudflared.signalCode}) before announcing a URL (attempt ${attempt}/3)`);
+        return false;
+      }, `receiver tunnel (attempt ${attempt}/3)`, 45000);
+    } catch (error) {
+      if (cloudflared.pid) { try { process.kill(-cloudflared.pid, 'SIGKILL'); } catch { /* Already exited. */ } }
+      if (attempt === 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 5000 * attempt));
+    }
+  }
+  const tunnel = logText('tunnel').match(quickTunnel)![0];
   process.env.STRIPE_LIVE_RECEIVER_URL = `${tunnel}/${receiverToken}`;
   // Check the public URL in the same Node runtime as Next and Playwright.
+  step = { name: 'public receiver', log: 'tunnel' };
   await until(() => new Promise<boolean>(resolve => {
     const probe = spawn('node', ['-e',
     `fetch(${JSON.stringify(tunnel + '/health')}, { signal: AbortSignal.timeout(3000) }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))`,
@@ -117,6 +150,7 @@ try {
   }), 'public receiver', 300000);
   // The webhook URL guard resolves through dns.resolve4/6, which can still miss a fresh tunnel host
   // after fetch succeeds; wait until that path resolves several times in a row.
+  step = { name: 'receiver tunnel DNS', log: 'tunnel' };
   const tunnelHost = new URL(tunnel).hostname;
   let resolvedInARow = 0;
   await until(async () => {
@@ -124,13 +158,17 @@ try {
     if (resolvedInARow < 5) await new Promise(resolve => setTimeout(resolve, 1000));
     return resolvedInARow >= 5;
   }, 'receiver tunnel DNS', 300000);
-  start('stripe', ['listen', '--all-snapshot', '--api-key', key, '--forward-to', `${appUrl}/api/webhooks/stripe`], 'stripe');
+  step = { name: 'Stripe listener', log: 'stripe' };
+  const listener = start('stripe', ['listen', '--all-snapshot', '--api-key', key, '--forward-to', `${appUrl}/api/webhooks/stripe`], 'stripe');
   await until(() => {
     const log = logText('stripe');
-    if (log.includes('must specify') || log.includes('Invalid API Key')) throw new Error('Stripe listener rejected its configuration; see stripe.jsonl');
-    return log.includes('Ready!');
+    if (log.includes('must specify') || log.includes('Invalid API Key')) throw new Error('Stripe listener rejected its configuration');
+    if (log.includes('Ready!')) return true;
+    if (exited(listener)) throw new Error(`stripe listen exited (${listener.exitCode ?? listener.signalCode}) before it was ready`);
+    return false;
   }, 'Stripe listener');
   // Reuse the Playwright commands, including FX stub, captcha settings and memory limit.
+  step = { name: 'local servers', log: 'server' };
   const servers = Array.isArray(config.webServer) ? config.webServer : [config.webServer!];
   for (const server of servers) {
     await waitForLiveServer({
@@ -140,6 +178,7 @@ try {
     });
   }
   console.log(`Stripe test-mode artifacts: ${dir}`);
+  step = { name: 'playwright', log: '' };
   const pw = spawn('bunx', ['playwright', 'test', '--project=stripe-live', '--max-failures=1', ...process.argv.slice(2)], { env: { ...process.env, PW_REUSE_SERVER: '1' }, detached: true, stdio: 'inherit' });
   children.push(pw);
   status = await new Promise<number>(resolve => { pw.once('exit', code => resolve(code ?? 1)); pw.once('error', () => resolve(1)); });
@@ -150,7 +189,9 @@ try {
     console.log(`| ${name} | ${rows.length} | ${rows.filter(row => row.pass).length} | ${[...new Set(rows.map(row => row.order))].join('; ') || 'not run'} |`);
   }
 } catch (error) {
-  console.error(redact(error instanceof Error ? error.message : 'Stripe live runner failed'));
+  const reason = error instanceof Error ? error.message : 'Stripe live runner failed';
+  const tail = step.log ? logTail(step.log) : '';
+  console.error(redact(`[stripe-live] failed at ${step.name}: ${reason}${tail ? ` | last ${step.log} log lines: ${tail}` : ''}`));
 } finally {
   await cleanup();
 }
