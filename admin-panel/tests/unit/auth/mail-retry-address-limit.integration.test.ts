@@ -32,6 +32,16 @@ const callsFor = (email: string) => deliverMagicLink.mock.calls.filter(([input])
 const otherLink = (email: string, i: number) => sendTrustedMagicLink({ retry: 'post_checkout', email, data: { ...purchase, locale: 'pl' },
   redirectTo: buildPostCheckoutMagicLinkRedirect({ origin: 'https://shop.example.com', productSlug: `other-${i}`, locale: 'pl', sessionId: undefined, paymentIntentId: undefined }) });
 const paidLink = (email: string) => sendTrustedMagicLink({ retry: 'post_checkout', email, redirectTo, data: { ...purchase, locale: 'pl' } });
+// One worker cycle claims at most 20 due rows, oldest first, and other files leave due rows in the
+// shared database: cycle until this address has no due row left, as the minute cron would.
+async function runRetriesUntilClaimed(email: string): Promise<void> {
+  for (let cycle = 0; cycle < 20; cycle++) {
+    await runAuthMailRetries(db);
+    const due = await db.from('auth_mail_retries').select('id').eq('email', email).is('given_up_at', null).lte('next_attempt_at', new Date().toISOString());
+    if (!due.data?.length) return;
+  }
+  throw new Error(`Retry rows for ${email} were never claimed`);
+}
 
 beforeEach(() => {
   vi.stubEnv('DEMO_MODE', 'false');
@@ -58,7 +68,7 @@ describe('daily per-address limit on queued purchase mails @J292', () => {
     expect(callsFor(email)).toHaveLength(5);
 
     await db.from('auth_mail_retries').update({ next_attempt_at: new Date(Date.now() - 1000).toISOString() }).eq('email', email);
-    await runAuthMailRetries(db);
+    await runRetriesUntilClaimed(email);
 
     expect(callsFor(email)).toHaveLength(5);
     // The delivered links left sent markers (W336); the parked link is the row for its own redirect.
@@ -73,7 +83,7 @@ describe('daily per-address limit on queued purchase mails @J292', () => {
     for (let i = 0; i < 5; i++) expect(await paidLink(email)).toEqual({ ok: true });
     expect(await paidLink(email)).toEqual({ ok: true, skipped: true });
     await db.from('auth_mail_retries').update({ next_attempt_at: new Date(Date.now() - 1000).toISOString() }).eq('email', email);
-    await runAuthMailRetries(db);
+    await runRetriesUntilClaimed(email);
     expect(callsFor(email)).toHaveLength(5);
     expect((await db.from('auth_mail_retries').select('id').eq('email', email).is('given_up_at', null)).data).toEqual([]);
   });
