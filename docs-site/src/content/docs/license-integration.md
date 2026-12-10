@@ -401,7 +401,7 @@ def sellf_verify_license(token: str, keys: list, product: str,
 
 A key keeps a valid signature forever, so Sellf publishes a list of revoked orders. An order lands on it after:
 
-- a full refund or order cancellation (partial refunds keep the license),
+- a full refund or order cancellation (partial refunds keep the license); when Stripe later fails or cancels that refund, the license is restored (`license.restored`),
 - a chargeback (dispute); a won dispute can restore the license, unless it was revoked independently, for example after a full refund or a manual decision by the seller,
 - manual revocation in **Licenses** or `DELETE /api/v1/licenses/{id}`,
 - a subscription that ended unpaid, or whose paid period ended after cancellation.

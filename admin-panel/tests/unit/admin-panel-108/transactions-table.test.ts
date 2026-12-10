@@ -86,3 +86,10 @@ it('retains the refund action for a bank-transfer order paid online through Stri
   render(createElement(PaymentTransactionsTable, { transactions: [{ ...tx, payment_provider: 'bank_transfer' }] }));
   expect(screen.getByRole('button', { name: 'refund' })).toBeTruthy();
 });
+
+it('shows a refund that Stripe failed on the order row and in its details @J34', async () => {
+  // W376: the full refund failed, the money stayed with the seller and the order reads completed again.
+  const failedRefund = { ...tx, refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
+  await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failedRefund], initialDetailsId: tx.id })); });
+  expect(screen.getAllByText('refundFailed:{"id":"re_failed"}').length).toBe(2);
+});

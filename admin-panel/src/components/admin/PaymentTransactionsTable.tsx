@@ -35,6 +35,12 @@ interface PaymentTransactionsTableProps {
 }
 
 /** `#1300` when the order has a number, otherwise the short id. */
+/** A refund Stripe failed or canceled: the order keeps the money, so the panel names it. */
+function failedRefund(transaction: PaymentTransaction): { id: string } | null {
+  const refund = transaction.refund;
+  return refund && (refund.status === 'failed' || refund.status === 'canceled') ? refund : null;
+}
+
 function orderLabel(transaction: PaymentTransaction): string {
   return transaction.order_number ? `#${transaction.order_number}` : `${transaction.id.slice(0, 8)}...`;
 }
@@ -238,6 +244,11 @@ export default function PaymentTransactionsTable({
                         ? t('statuses.partialRefunded', { defaultValue: 'Partially refunded' })
                         : t(`statuses.${transaction.status}`)}
                     </span>
+                    {failedRefund(transaction) && (
+                      <div className="mt-1 max-w-48 whitespace-normal text-xs text-sf-danger">
+                        {t('refundFailed', { id: failedRefund(transaction)!.id })}
+                      </div>
+                    )}
                     {(transaction.status === 'pending' || transaction.status === 'abandoned') && (
                       <div className="mt-1 max-w-48 whitespace-normal text-xs text-sf-muted">
                         {t(`attemptNote.${transaction.status}`)}
@@ -408,6 +419,9 @@ export default function PaymentTransactionsTable({
                   {formatCurrency(detailsTransaction.amount, detailsTransaction.currency)}
                 </span>
               </div>
+              {failedRefund(detailsTransaction) && (
+                <p role="status" className="text-sf-danger">{t('refundFailed', { id: failedRefund(detailsTransaction)!.id })}</p>
+              )}
               {detailsTransaction.refunded_amount > 0 && (
                 <>
                   <div className="flex justify-between gap-4">

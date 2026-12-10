@@ -10,8 +10,8 @@
  * - checkout.session.completed: Process successful checkout payments
  * - payment_intent.succeeded: Process successful direct payments
  * - charge.refunded: Revoke access when refund is processed externally
- * - refund.created / refund.updated: Revoke access when dashboard refunds
- *   are created or changed externally
+ * - refund.created / refund.updated / refund.failed: Revoke access when dashboard refunds
+ *   are created or changed externally; restore it when Stripe fails a full refund
  * - charge.dispute.created: Revoke access when chargeback is initiated
  *
  * Several installations may share one Stripe account: events of another installation are
@@ -59,6 +59,21 @@ import { readBodyWithByteLimit, ApiPayloadTooLargeError, DEFAULT_MAX_BODY_BYTES 
 // through, while still bounding how much is read into memory before the
 // signature check runs.
 const STRIPE_WEBHOOK_MAX_BODY_BYTES = DEFAULT_MAX_BODY_BYTES * 5;
+
+/**
+ * Card refunds can read succeeded and fail later (refund.failed, amount_refunded back to 0). The
+ * database re-reads the order under its lock and gives back what a full refund took when the
+ * refund that made it full failed or was canceled; otherwise it changes nothing.
+ * @see supabase/migrations/20261118000000_release_2026_11_1.sql (restore_order_after_failed_refund)
+ */
+async function restoreAfterFailedRefund(
+  supabase: ReturnType<typeof createAdminClient>,
+  transactionId: string,
+): Promise<boolean> {
+  const { error } = await supabase.rpc('restore_order_after_failed_refund', { p_transaction_id: transactionId });
+  if (error) console.error('[Stripe Webhook] Failed refund restore failed:', error);
+  return !error;
+}
 
 /**
  * Handle refund - revoke product access
@@ -178,6 +193,8 @@ async function processRefundForTransaction(
   // Deliveries run concurrently: a refund read taken before another delivery recorded the failure
   // must not reopen it (real Stripe run: failed -> succeeded -> failed notifications).
   if (latestRefund.id === transaction.refund_id && isStaleFinalRefundRead(transaction.refund_status, latestRefund.status)) {
+    // The delivery that recorded the failure may have stopped before giving the access back.
+    if (!await restoreAfterFailedRefund(supabase, transaction.id)) return { processed: false, message: 'Failed refund restore failed' };
     return { processed: true, message: `Refund already ${transaction.refund_status}; stale ${latestRefund.status} read ignored` };
   }
 
@@ -243,6 +260,10 @@ async function processRefundForTransaction(
   });
 
   if (!isFullRefund) {
+    if ((latestRefund.status === 'failed' || latestRefund.status === 'canceled')
+      && !await restoreAfterFailedRefund(supabase, transaction.id)) {
+      return { processed: false, message: 'Failed refund restore failed' };
+    }
     return { processed: true, message: `Partial refund recorded (${charge.amount_refunded}/${charge.amount} cents)` };
   }
 
@@ -261,6 +282,9 @@ async function processRefundForTransaction(
     console.error('[Stripe Webhook] Subscription cancel scheduling failed:', cancelResult.reason);
     return { processed: false, message: cancelResult.reason };
   }
+  // A delivery of the refund's failure can commit while this one revokes; the re-check under the
+  // order's lock leaves the access matching the money Stripe reports now (no-op while refunded).
+  if (!await restoreAfterFailedRefund(supabase, transaction.id)) return { processed: false, message: 'Failed refund restore failed' };
 
   return { processed: true, message: 'Full refund processed and access revoked (main + bumps)' };
 }

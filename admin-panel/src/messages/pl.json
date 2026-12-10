@@ -3372,6 +3372,7 @@
         "subtotal": "Suma częściowa",
         "paid": "Zapłacono",
         "total": "Razem",
+        "refundFailed": "Zwrot {id} nie powiódł się w Stripe: pieniądze wróciły na Twoje saldo Stripe. Jeśli nadal jesteś winien kupującemu zwrot, wypłać go poza Stripe.",
         "refundedTotal": "Zwrócono",
         "remaining": "Pozostało",
         "close": "Zamknij",
