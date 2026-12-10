@@ -1137,5 +1137,8 @@
   ],
   "6b93ac6153d4c2d8f611d9928a93b76404864258": [
     "none — order.abandoned lines return to their documented fields; no docs change."
+  ],
+  "813777f98d8194738eebaff9ea03eef66ca36170": [
+    "none — custom-checkout.md already states that a recorded dispute is applied when the order is completed later; it now happens in the completion transaction, and an older Stripe event no longer overwrites a newer recorded status."
   ]
 }
