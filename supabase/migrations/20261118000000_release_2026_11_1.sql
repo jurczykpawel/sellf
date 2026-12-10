@@ -5414,3 +5414,28 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid) TO service_role;
+
+-- ===== A redelivered completion of a refunded or disputed order is final (W376) =====
+-- Stripe redelivers checkout.session.completed / payment_intent.succeeded for days while a delivery
+-- fails. For an order of the same payment that is already refunded or disputed the redelivery found
+-- 'Order details do not match' (a status mismatch), the webhook answered 500 and Stripe kept
+-- retrying. The same payment now gets its own final outcome, which the webhook acknowledges; a
+-- different payment still reads as a mismatch.
+-- @see admin-panel/src/app/api/webhooks/stripe/retriable-events.ts (ORDER_ALREADY_SETTLED)
+DO $$
+DECLARE definition text;
+  previous text := E'  IF tx.id IS NOT NULL THEN\n    IF tx.payment_provider <> ''stripe''';
+BEGIN
+  definition := pg_get_functiondef('public.process_stripe_payment_completion_with_bump(text,uuid,text,numeric,text,text,uuid,uuid[],uuid,numeric,boolean,integer)'::regprocedure);
+  IF (length(definition) - length(replace(definition, previous, ''))) / length(previous) <> 1 THEN
+    RAISE EXCEPTION 'Unexpected payment completion definition';
+  END IF;
+  EXECUTE replace(definition, previous, E'  IF tx.id IS NOT NULL THEN\n'
+    || E'    IF tx.status IN (''refunded'', ''partially_refunded'', ''disputed'') AND tx.payment_provider = ''stripe''\n'
+    || E'       AND tx.product_id IS NOT DISTINCT FROM product_id_param AND upper(tx.currency) = upper(currency_param)\n'
+    || E'       AND tx.amount = amount_total AND lower(tx.customer_email) = lower(trim(customer_email_param))\n'
+    || E'       AND (tx.session_id = session_id_param OR (pi_param IS NOT NULL AND tx.stripe_payment_intent_id = pi_param)) THEN\n'
+    || E'      RETURN jsonb_build_object(''success'', false, ''error'', ''Order already refunded or disputed'', ''error_kind'', ''final'', ''status'', tx.status);\n'
+    || E'    END IF;\n'
+    || E'    IF tx.payment_provider <> ''stripe''');
+END $$;

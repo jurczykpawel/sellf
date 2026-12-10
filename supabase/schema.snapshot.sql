@@ -11581,6 +11581,12 @@ BEGIN
     ORDER BY (pt.session_id = session_id_param) DESC LIMIT 1 FOR UPDATE;
 
   IF tx.id IS NOT NULL THEN
+    IF tx.status IN ('refunded', 'partially_refunded', 'disputed') AND tx.payment_provider = 'stripe'
+       AND tx.product_id IS NOT DISTINCT FROM product_id_param AND upper(tx.currency) = upper(currency_param)
+       AND tx.amount = amount_total AND lower(tx.customer_email) = lower(trim(customer_email_param))
+       AND (tx.session_id = session_id_param OR (pi_param IS NOT NULL AND tx.stripe_payment_intent_id = pi_param)) THEN
+      RETURN jsonb_build_object('success', false, 'error', 'Order already refunded or disputed', 'error_kind', 'final', 'status', tx.status);
+    END IF;
     IF tx.payment_provider <> 'stripe'
        OR tx.product_id IS DISTINCT FROM product_id_param
        OR upper(tx.currency) IS DISTINCT FROM upper(currency_param)
