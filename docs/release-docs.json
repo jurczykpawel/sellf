@@ -1230,5 +1230,20 @@
   ],
   "1acfa9746f100365216eaded1de7f899de7a7441": [
     "api.md"
+  ],
+  "5264401a9d2fd656a4766d62539dc8467d106c97": [
+    "none — test-only: J292 integration test cycles the retry worker; product behaviour unchanged."
+  ],
+  "d0a60ed7d6c8747a6d67d3ae84c06adde1f7e19e": [
+    "none — transitive dependency patch (cross-spawn, ws); no documented workflow changes."
+  ],
+  "d0a32848c1bc94210e0840def3e6651e5672cc18": [
+    "none — test-only: J81 expects the masked address already documented in buyer-emails.md."
+  ],
+  "be729d5516294de39b683e097d69dd2a38cbcf5b": [
+    "none — test-only: webhook test tunnel retries; product behaviour unchanged."
+  ],
+  "8730c4638c94d54de4c3c6c5c482471eb800b5d9": [
+    "none — test-only: admin smoke split per page; product behaviour unchanged."
   ]
 }
