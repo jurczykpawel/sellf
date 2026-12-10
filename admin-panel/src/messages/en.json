@@ -3166,7 +3166,10 @@
         "help": "Stripe charged these payments, but each needs your decision. With an order link: the order is saved at the amount the buyer paid and access is granted, but not exactly as priced (for example, the coupon was no longer valid for the buyer, or the price, an order bump or the saved order changed while they were paying), so keep the order or refund it from its details. Without an order link: nothing was granted (the product was deleted, or the buyer paid less than the price or in another currency and no earlier price explains it), so refund the payment in Stripe (a full refund removes it from this list) or grant access manually. After you decide (kept the order, refunded it or granted access), mark the payment as decided to remove it from this list.",
         "payment": "Stripe payment", "email": "Buyer", "amount": "Amount", "product": "Product", "reason": "Reason", "recorded": "Recorded",
         "reasons": { "productDeleted": "Product deleted", "couponNotRedeemed": "Coupon not counted", "priceChanged": "Price changed during payment", "bumpUnavailable": "Order bump removed during payment", "currencyChanged": "Product currency changed during payment", "belowMinimum": "Amount below the new minimum", "orderMismatch": "Order details do not match" },
-        "openOrder": "Open order #{number}", "decision": "Decision", "markResolved": "Mark as decided", "resolveFailed": "Could not mark the payment as decided. Try again."
+        "openOrder": "Open order #{number}", "decision": "Decision", "markResolved": "Mark as decided", "resolveFailed": "Could not mark the payment as decided. Try again.",
+        "dispute": "Dispute: {status}, {amount}, reason: {reason}, opened {date}",
+        "disputeStatuses": { "warning_needs_response": "inquiry, needs response", "warning_under_review": "inquiry under review", "warning_closed": "inquiry closed", "needs_response": "needs response", "under_review": "under review", "won": "won", "lost": "lost", "prevented": "prevented" },
+        "disputeOpen": "Dispute open: decide after it closes in Stripe"
       },
       "missingParticipants": {
         "title": "{count, plural, one {# order is missing participants} other {# orders are missing participants}}",

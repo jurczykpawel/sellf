@@ -10,13 +10,13 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/actions/payments-reconciliation', () => actions);
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string, values?: Record<string, unknown>) => values ? `${key} ${JSON.stringify(values)}` : key,
   useFormatter: () => ({ dateTime: () => 'date', number: () => 'amount' }),
 }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const payment = (id: string) => ({ id, paymentId: `pi_${id}`, sessionId: null, productId: 'prod', amount: 1000, currency: 'PLN',
-  customerEmail: `${id}@example.com`, reason: 'product_deleted', orderNumber: null, recordedAt: '2026-12-01T10:00:00Z' });
+  customerEmail: `${id}@example.com`, reason: 'product_deleted', orderNumber: null, recordedAt: '2026-12-01T10:00:00Z', disputes: [], disputeOpen: false });
 
 it('removes a payment the admin marked as decided and keeps it when that fails', async () => {
   const { default: Panel } = await import('@/components/admin/PaymentsReconciliationPanel');
@@ -32,4 +32,19 @@ it('removes a payment the admin marked as decided and keeps it when that fails',
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'markResolved' })); });
   expect(screen.getByText('b@example.com')).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toBe('resolveFailed');
+});
+
+it('shows a dispute recorded on the payment and holds the decision while it is open', async () => {
+  const { default: Panel } = await import('@/components/admin/PaymentsReconciliationPanel');
+  const dispute = { id: 'dp_1', status: 'needs_response', closed: false, amount: 1000, currency: 'PLN', reason: 'fraudulent', created: '2026-12-02T10:00:00Z' };
+  actions.getPaymentsNeedingReconciliation.mockResolvedValue({ success: true,
+    data: [{ ...payment('open'), disputes: [dispute], disputeOpen: true }, { ...payment('closed'), disputes: [{ ...dispute, id: 'dp_2', status: 'lost', closed: true }] }] });
+  render(createElement(Panel));
+  await act(async () => {});
+  const items = screen.getAllByTestId('reconciliation-dispute').map(item => item.textContent);
+  expect(items[0]).toContain('disputeStatuses.needs_response');
+  expect(items[0]).toContain('"reason":"fraudulent"');
+  expect(items[1]).toContain('disputeStatuses.lost');
+  expect(screen.getAllByRole('button', { name: 'markResolved' })).toHaveLength(1);
+  expect(screen.getByText('disputeOpen')).toBeTruthy();
 });

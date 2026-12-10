@@ -1433,7 +1433,8 @@ GRANT EXECUTE ON FUNCTION public._attach_order_to_held_payment(uuid,text[]) TO s
 
 -- The administrator marks a payment awaiting a decision as decided (Payments, "Paid payments need your decision").
 -- The decision is merged into the record in one statement, so a key another writer adds meanwhile is kept, and the
--- audit_log entry (who, when, which payment) commits with it. False when no open record of this kind has this id.
+-- audit_log entry (who, when, which payment) commits with it. False when no open record of this kind has this id, or
+-- while a dispute recorded on a payment without an order is open (record_held_payment_dispute).
 CREATE FUNCTION public.resolve_payment_reconciliation(p_id uuid, p_admin uuid)
 RETURNS boolean LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
@@ -1444,6 +1445,7 @@ BEGIN
   UPDATE public.admin_actions
     SET details = details || jsonb_build_object('resolution', 'resolved', 'resolved_at', now(), 'resolved_by', p_admin)
     WHERE id = p_id AND action = 'stripe_payment_needs_reconciliation' AND details->>'resolution' IS NULL
+      AND NOT (coalesce((details->>'dispute_open')::boolean, false) AND details->>'order_number' IS NULL)
     RETURNING target_id INTO payment_id;
   IF payment_id IS NULL THEN RETURN false; END IF;
   INSERT INTO public.audit_log(table_name, operation, performed_by, new_values)
@@ -1454,6 +1456,41 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.resolve_payment_reconciliation(uuid,uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.resolve_payment_reconciliation(uuid,uuid) TO service_role;
+
+-- A dispute on a payment held for the administrator (record without an order). The webhook acknowledges it, so
+-- Stripe does not redeliver it: it is recorded here first (details.disputes, keyed by dispute id, merged into the
+-- record) so the Payments list shows it and a later completion applies it (fulfill-paid-order.ts). A closed dispute
+-- is never reopened by a late event. details.dispute_open: a recorded dispute is still open; while the record has
+-- no order it stays listed (also when already resolved) and cannot be marked decided. False when the payment has no
+-- record without an order (the webhook keeps its retry).
+CREATE FUNCTION public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb)
+RETURNS boolean LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  recorded boolean;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF p_payment_id IS NULL OR jsonb_typeof(p_dispute) IS DISTINCT FROM 'object' OR coalesce(p_dispute->>'id', '') = ''
+     OR jsonb_typeof(p_dispute->'closed') IS DISTINCT FROM 'boolean' THEN
+    RAISE EXCEPTION 'Invalid dispute' USING ERRCODE='22023';
+  END IF;
+  WITH held AS (
+    SELECT a.id, coalesce(a.details->'disputes', '{}'::jsonb) || jsonb_build_object(p_dispute->>'id',
+        CASE WHEN (a.details->'disputes'->(p_dispute->>'id')->>'closed')::boolean AND NOT (p_dispute->>'closed')::boolean
+          THEN a.details->'disputes'->(p_dispute->>'id') ELSE p_dispute END) AS disputes
+      FROM public.admin_actions a
+      WHERE a.action = 'stripe_payment_needs_reconciliation' AND a.target_id = p_payment_id
+        AND a.details->>'order_number' IS NULL
+      FOR UPDATE)
+  UPDATE public.admin_actions a
+    SET details = a.details || jsonb_build_object('disputes', held.disputes, 'dispute_open',
+      EXISTS (SELECT 1 FROM jsonb_each(held.disputes) d WHERE NOT coalesce((d.value->>'closed')::boolean, false)))
+    FROM held WHERE a.id = held.id
+    RETURNING true INTO recorded;
+  RETURN coalesce(recorded, false);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.record_held_payment_dispute(text,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_held_payment_dispute(text,jsonb) TO service_role;
 
 CREATE FUNCTION public._process_stripe_payment_completion_with_bump_impl(
   session_id_param TEXT,

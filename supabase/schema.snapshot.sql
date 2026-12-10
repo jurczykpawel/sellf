@@ -11995,6 +11995,42 @@ END $$;
 ALTER FUNCTION public.record_free_attribution_from_ref(p_product uuid, p_user uuid, p_ref text) OWNER TO postgres;
 
 --
+-- Name: record_held_payment_dispute(text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb) RETURNS boolean
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  recorded boolean;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF p_payment_id IS NULL OR jsonb_typeof(p_dispute) IS DISTINCT FROM 'object' OR coalesce(p_dispute->>'id', '') = ''
+     OR jsonb_typeof(p_dispute->'closed') IS DISTINCT FROM 'boolean' THEN
+    RAISE EXCEPTION 'Invalid dispute' USING ERRCODE='22023';
+  END IF;
+  WITH held AS (
+    SELECT a.id, coalesce(a.details->'disputes', '{}'::jsonb) || jsonb_build_object(p_dispute->>'id',
+        CASE WHEN (a.details->'disputes'->(p_dispute->>'id')->>'closed')::boolean AND NOT (p_dispute->>'closed')::boolean
+          THEN a.details->'disputes'->(p_dispute->>'id') ELSE p_dispute END) AS disputes
+      FROM public.admin_actions a
+      WHERE a.action = 'stripe_payment_needs_reconciliation' AND a.target_id = p_payment_id
+        AND a.details->>'order_number' IS NULL
+      FOR UPDATE)
+  UPDATE public.admin_actions a
+    SET details = a.details || jsonb_build_object('disputes', held.disputes, 'dispute_open',
+      EXISTS (SELECT 1 FROM jsonb_each(held.disputes) d WHERE NOT coalesce((d.value->>'closed')::boolean, false)))
+    FROM held WHERE a.id = held.id
+    RETURNING true INTO recorded;
+  RETURN coalesce(recorded, false);
+END;
+$$;
+
+
+ALTER FUNCTION public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb) OWNER TO postgres;
+
+--
 -- Name: record_invoice_correction(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12426,6 +12462,7 @@ BEGIN
   UPDATE public.admin_actions
     SET details = details || jsonb_build_object('resolution', 'resolved', 'resolved_at', now(), 'resolved_by', p_admin)
     WHERE id = p_id AND action = 'stripe_payment_needs_reconciliation' AND details->>'resolution' IS NULL
+      AND NOT (coalesce((details->>'dispute_open')::boolean, false) AND details->>'order_number' IS NULL)
     RETURNING target_id INTO payment_id;
   IF payment_id IS NULL THEN RETURN false; END IF;
   INSERT INTO public.audit_log(table_name, operation, performed_by, new_values)
@@ -24493,6 +24530,8 @@ function | public.record_free_attribution(p_product uuid, p_user uuid, p_payload
 function | public.record_free_attribution(p_product uuid, p_user uuid, p_payload jsonb) | service_role | EXECUTE | postgres | -
 function | public.record_free_attribution_from_ref(p_product uuid, p_user uuid, p_ref text) | postgres | EXECUTE | postgres | -
 function | public.record_free_attribution_from_ref(p_product uuid, p_user uuid, p_ref text) | service_role | EXECUTE | postgres | -
+function | public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb) | postgres | EXECUTE | postgres | -
+function | public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb) | service_role | EXECUTE | postgres | -
 function | public.record_invoice_correction(p_transaction uuid, p_actor uuid) | postgres | EXECUTE | postgres | -
 function | public.record_invoice_correction(p_transaction uuid, p_actor uuid) | service_role | EXECUTE | postgres | -
 function | public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer) | postgres | EXECUTE | postgres | -

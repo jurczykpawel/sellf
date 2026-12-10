@@ -17,7 +17,10 @@
  *   saves the order, the completion RPC adds the order to this record.
  * A record without an order whose payment is fully refunded in Stripe is resolved (`resolution: 'refunded'`) and
  * leaves the list (`resolveRefundedPaymentWithoutOrder`). Any other record leaves the list when the administrator
- * marks it decided (`resolution: 'resolved'`, `resolved_by`; `markPaymentReconciliationResolved`).
+ * marks it decided (`resolution: 'resolved'`, `resolved_by`; `markPaymentReconciliationResolved`, audited).
+ * A dispute on a payment without an order is recorded on its record (`disputes`, `dispute_open`;
+ * `recordHeldPaymentDispute`) before the webhook acknowledges it. While it is open the record stays listed (even when
+ * resolved) and cannot be marked decided; a later completion applies it (`recordedHeldPaymentDisputes`).
  * One record per payment, enforced by the database (unique index on the payment id, shared by Checkout Session
  * and PaymentIntent deliveries); log retention keeps these records (migration 20261118000000_release_2026_11_1.sql).
  * @see src/app/api/webhooks/stripe/onetime-handlers.ts
@@ -57,6 +60,21 @@ export interface PaymentToReconcile {
   /** Completed order of the payment, null for a deleted product (deep link `?order=`). */
   orderNumber: number | null;
   recordedAt: string;
+  /** Disputes Stripe reported while the payment had no order, oldest first. */
+  disputes: RecordedDispute[];
+  /** A recorded dispute is open and the payment has no order: wait for its outcome before deciding. */
+  disputeOpen: boolean;
+}
+
+/** A dispute recorded on a payment without an order (amount in minor units, `created` ISO). */
+export interface RecordedDispute {
+  id: string;
+  status: string;
+  closed: boolean;
+  amount: number;
+  currency: string;
+  reason: string;
+  created: string;
 }
 
 interface ReconciliationDetails {
@@ -75,6 +93,12 @@ interface ReconciliationDetails {
   resolved_at?: string;
   /** Administrator who marked the payment decided. */
   resolved_by?: string;
+}
+
+/** Written only by record_held_payment_dispute (kept out of ReconciliationDetails, which this module writes). */
+interface RecordedDisputes {
+  disputes?: Record<string, RecordedDispute>;
+  dispute_open?: boolean;
 }
 
 const REASONS: ReadonlySet<string> = new Set<PaymentReconciliationReason>(['product_deleted', 'coupon_not_redeemed',
@@ -127,16 +151,23 @@ export async function recordHeldPayment(db: Db, payment: ReconciliationPayment, 
 }
 
 /**
- * True when this payment is held for the administrator without an order. Its dispute is
- * acknowledged: there is nothing to suspend, and if the order is completed later fulfillment
- * reads the open disputes from Stripe and applies them (fulfill-paid-order.ts).
+ * Records a dispute on a payment held for the administrator without an order (merged in the database, a closed
+ * dispute is never reopened). True once recorded: the caller acknowledges the event, since there is nothing to
+ * suspend and Stripe does not redeliver it; the record keeps the dispute visible and a later completion applies it.
+ * False when the payment has no such record. Throws when the database cannot be written.
  */
-export async function isHeldPaymentWithoutOrder(db: Db, paymentIntentId: string): Promise<boolean> {
-  const { data, error } = await db.from('admin_actions').select('id, details')
+export async function recordHeldPaymentDispute(db: Db, paymentIntentId: string, dispute: RecordedDispute): Promise<boolean> {
+  const { data, error } = await db.rpc('record_held_payment_dispute', { p_payment_id: paymentIntentId, p_dispute: { ...dispute } });
+  if (error) throw new Error('Reconciliation record unavailable');
+  return data === true;
+}
+
+/** Ids of the disputes recorded on this payment's reconciliation record (none without a record). Throws on a read error. */
+export async function recordedHeldPaymentDisputes(db: Db, paymentIntentId: string): Promise<string[]> {
+  const { data, error } = await db.from('admin_actions').select('details')
     .eq('action', PAYMENT_RECONCILIATION_ACTION).eq('target_id', paymentIntentId).maybeSingle();
   if (error) throw new Error('Reconciliation record unavailable');
-  const details = data?.details as unknown as ReconciliationDetails | undefined;
-  return Boolean(details && details.order_number == null);
+  return Object.keys((data?.details as unknown as RecordedDisputes | undefined)?.disputes ?? {});
 }
 
 /**
@@ -176,15 +207,18 @@ export async function markPaymentReconciliationResolved(db: Db, id: string, admi
 
 export async function listPaymentsNeedingReconciliation(db: Db, limit = 100): Promise<PaymentToReconcile[]> {
   const { data, error } = await db.from('admin_actions').select('id, target_id, details, created_at')
-    .eq('action', PAYMENT_RECONCILIATION_ACTION).is('details->>resolution', null)
+    .eq('action', PAYMENT_RECONCILIATION_ACTION)
+    .or('details->>resolution.is.null,and(details->>dispute_open.eq.true,details->>order_number.is.null)')
     .order('created_at', { ascending: false }).limit(limit);
   if (error) throw new Error('Reconciliation records unavailable');
   return (data ?? []).map((row) => {
-    const details = row.details as unknown as ReconciliationDetails;
+    const details = row.details as unknown as ReconciliationDetails & RecordedDisputes;
     return {
       id: row.id, paymentId: row.target_id, sessionId: details.session_id, productId: details.product_id,
       amount: details.amount, currency: details.currency, customerEmail: details.customer_email,
       reason: details.reason, orderNumber: details.order_number ?? null, recordedAt: row.created_at,
+      disputes: Object.values(details.disputes ?? {}).sort((a, b) => a.created.localeCompare(b.created)),
+      disputeOpen: details.dispute_open === true && details.order_number == null,
     };
   });
 }

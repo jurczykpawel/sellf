@@ -7264,6 +7264,10 @@ export type Database = {
         Args: { p_product: string; p_ref: string; p_user: string }
         Returns: undefined
       }
+      record_held_payment_dispute: {
+        Args: { p_dispute: Json; p_payment_id: string }
+        Returns: boolean
+      }
       record_invoice_correction: {
         Args: { p_actor: string; p_transaction: string }
         Returns: boolean

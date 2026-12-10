@@ -7,7 +7,7 @@ import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-pa
 import { WebhookService } from '@/lib/services/webhook-service';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
-import { isHeldPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
+import { recordHeldPaymentDispute } from '@/lib/stripe/payment-reconciliation';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
@@ -38,8 +38,12 @@ export async function handleChargeDispute(
     db,paymentIntentId,'id, order_number, product_id, session_id, status, refunded_amount',
   );
   if (!transaction || transaction.status === 'pending') {
-    if (await isHeldPaymentWithoutOrder(db, paymentIntentId)) {
-      return { processed: true, message: 'Dispute on a held payment without an order' };
+    // Held for the administrator without an order: recorded on its reconciliation record, then acknowledged (W362).
+    if (await recordHeldPaymentDispute(db, paymentIntentId, {
+      id: dispute.id, status: dispute.status, closed: outcomeClosed, amount: dispute.amount,
+      currency: (dispute.currency ?? '').toUpperCase(), reason: dispute.reason, created: new Date(dispute.created * 1000).toISOString(),
+    })) {
+      return { processed: true, message: 'Dispute recorded on a held payment without an order' };
     }
     if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(db,stripe,paymentIntentId);

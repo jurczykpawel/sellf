@@ -13,9 +13,9 @@ import { handleChargeDispute } from '@/app/api/webhooks/stripe/dispute-handlers'
 const dispute = { id: 'dp_held', charge: 'ch_held', status: 'needs_response', created: 1 } as Stripe.Dispute;
 const stripe = { charges: { retrieve: async () => ({ id: 'ch_held', payment_intent: 'pi_held', amount_refunded: 0 }) } } as unknown as Stripe;
 
+/** record_held_payment_dispute records the dispute only on a held record without an order. */
 function dbWithRecord(details: Record<string, unknown> | null) {
-  const chain = { eq: () => chain, maybeSingle: async () => ({ data: details && { id: 'rec', details }, error: null }) };
-  return { from: () => ({ select: () => chain }) } as unknown as ReturnType<typeof createAdminClient>;
+  return { rpc: async () => ({ data: Boolean(details && details.order_number == null), error: null }) } as unknown as ReturnType<typeof createAdminClient>;
 }
 
 describe('dispute on a held payment', () => {
