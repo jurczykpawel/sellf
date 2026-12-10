@@ -1276,5 +1276,8 @@
   ],
   "46ca9b3b62b13a69afa9c8962980db1f00b9a8f5": [
     "none — profile form shows one translated tax ID message instead of a translated and an English one; no behaviour change."
+  ],
+  "89c6d3519ee68530967fd3ca160c520fe548e969": [
+    "none — test-only: the license.updated guard lists the failed-refund restore, which emits license.restored."
   ]
 }
