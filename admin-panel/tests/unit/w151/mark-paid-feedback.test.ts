@@ -10,7 +10,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ update: vi.fn() }));
-vi.mock('@/lib/orders/bank-transfer-actions', () => ({ updateBankTransfer: h.update }));
+vi.mock('@/lib/orders/bank-transfer-actions', () => ({ retryOrderNotice: vi.fn() }));
+vi.mock('@/lib/orders/bank-transfer-client', () => ({ decideBankTransfer: h.update }));
 vi.mock('@/components/tutorials/TutorialHelpButton', () => ({ default: () => null }));
 vi.mock('@/components/tutorials/TutorialTrigger', () => ({ default: () => null }));
 import BankTransferSection from '@/components/admin/BankTransferSection';

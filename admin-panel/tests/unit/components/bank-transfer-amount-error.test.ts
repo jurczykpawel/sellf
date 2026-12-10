@@ -9,7 +9,8 @@ vi.mock('@/components/tutorials/TutorialHelpButton', () => ({ default: () => nul
 vi.mock('@/components/tutorials/TutorialTrigger', () => ({ default: () => null }));
 vi.mock('@/components/checkout/TransferInstructions', () => ({ default: () => null }));
 const { update } = vi.hoisted(() => ({ update: vi.fn() }));
-vi.mock('@/lib/orders/bank-transfer-actions', () => ({ updateBankTransfer: update }));
+vi.mock('@/lib/orders/bank-transfer-actions', () => ({ retryOrderNotice: vi.fn() }));
+vi.mock('@/lib/orders/bank-transfer-client', () => ({ decideBankTransfer: update }));
 // The late-transfer preview is read over the v1 API: keep it pending instead of calling a real server.
 vi.mock('@/lib/api/client', () => ({ api: { getCustom: () => new Promise(() => {}) } }));
 afterEach(() => { cleanup(); update.mockReset(); });

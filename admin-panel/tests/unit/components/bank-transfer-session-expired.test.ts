@@ -9,7 +9,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ update: vi.fn() }));
-vi.mock('@/lib/orders/bank-transfer-actions', () => ({ updateBankTransfer: h.update, retryOrderNotice: vi.fn() }));
+vi.mock('@/lib/orders/bank-transfer-actions', () => ({ retryOrderNotice: vi.fn() }));
+vi.mock('@/lib/orders/bank-transfer-client', () => ({ decideBankTransfer: h.update }));
 vi.mock('@/components/tutorials/TutorialHelpButton', () => ({ default: () => null }));
 vi.mock('@/components/tutorials/TutorialTrigger', () => ({ default: () => null }));
 vi.mock('@/components/checkout/TransferInstructions', () => ({ default: () => null }));
@@ -23,7 +24,8 @@ const tx = { id: '10000000-0000-4000-8000-000000000001', payment_provider: 'bank
   currency: 'PLN', created_at: '2026-11-03T10:00:00Z', transfer_details: null } as unknown as PaymentTransaction;
 
 it.each([['en', en], ['pl', pl]] as const)('a cancel refused for a lost session says so and links to sign-in (%s)', async (locale, messages) => {
-  h.update.mockResolvedValue({ success: false, error: 'Unauthorized - no user session', errorCode: 'UNAUTHORIZED' });
+  // The API client announces the lost session (once) before the decision resolves. @see lib/api/client.ts request()
+  h.update.mockImplementation(async () => { window.dispatchEvent(new Event('sellf:session-expired')); return { success: false, errorCode: 'UNAUTHORIZED' }; });
   const expired = vi.fn();
   window.addEventListener('sellf:session-expired', expired);
   const onRefresh = vi.fn();

@@ -16,7 +16,8 @@ vi.mock('@/components/tutorials/TutorialHelpButton', () => ({ default: () => nul
 vi.mock('@/components/tutorials/TutorialTrigger', () => ({ default: () => null }));
 vi.mock('@/components/checkout/TransferInstructions', () => ({ default: () => null }));
 // A busy action queue: no server action called from the panel ever answers.
-vi.mock('@/lib/orders/bank-transfer-actions', () => ({ updateBankTransfer: () => new Promise(() => {}), retryOrderNotice: () => new Promise(() => {}) }));
+vi.mock('@/lib/orders/bank-transfer-actions', () => ({ retryOrderNotice: () => new Promise(() => {}) }));
+vi.mock('@/lib/orders/bank-transfer-client', () => ({ decideBankTransfer: () => new Promise(() => {}) }));
 const getCustom = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/client', () => ({ api: { getCustom } }));
 afterEach(() => { cleanup(); getCustom.mockReset(); });

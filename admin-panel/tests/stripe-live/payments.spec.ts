@@ -381,7 +381,14 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         }
         return false;
       }, { timeout: 60000, message: 'Stripe test authentication challenge' }).toBe(true);
-      await challenge!.getByRole('button', { name: /Complete/ }).click();
+      // Stripe's test ACS page can show Complete before its challenge script handles the submit; a click that lands
+      // that early is dropped and the challenge stays open. Click again until the challenge page goes away.
+      const complete = challenge!.getByRole('button', { name: /Complete/ });
+      await expect(async () => {
+        if (challenge!.isDetached() || !await complete.count()) return;
+        await complete.click({ timeout: 5000 });
+        await expect.poll(async () => challenge!.isDetached() || !await complete.count().catch(() => 0), { timeout: 5000 }).toBe(true);
+      }).toPass({ timeout: 60000 });
     }
     if (options.declined) {
       await expect(page.getByText(/Your card (?:was|has been) declined/i)).toBeVisible({ timeout: 60000 });

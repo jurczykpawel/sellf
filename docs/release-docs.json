@@ -1257,5 +1257,11 @@
   ],
   "c28b9c22101153fd4b7eefb58594df5b756fd76d": [
     "none — internal: ALTCHA widget CDN pin and SRI follow the 3.8.0 dependency bump; no configuration change."
+  ],
+  "2ba278bdba658071cb3339135c76a5e65d165e31": [
+    "none — internal: the payment dialog's transfer decisions call the existing API v1 operations instead of a server action; same outcome for the seller, the open order's ?order= link now stays in the address."
+  ],
+  "394e36f4a28c9f28bf22450feb31e32f92011cb7": [
+    "none — test-only: stripe-live 3DS spec repeats a dropped Complete click on Stripe's test challenge page."
   ]
 }
