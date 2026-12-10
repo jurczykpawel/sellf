@@ -2,7 +2,8 @@
  * Products API v1 - restore from the archive
  *
  * POST /api/v1/products/:id/restore - Move an archived product back to the product list.
- * The product stays inactive until the seller activates it.
+ * The product stays inactive until the seller activates it. A bundle with archived components is
+ * refused (409, details.code bundle_components_archived) until those components are restored.
  *
  * @see supabase/migrations/20261118000000_release_2026_11_1.sql (restore_product_as)
  */
@@ -46,6 +47,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     });
     if (restoreError) {
       if (restoreError.code === 'P0002') return apiError(request, 'NOT_FOUND', 'Product not found');
+      if (restoreError.code === '2BP01') {
+        // The panel words the refusal in its own language from the code and the component names.
+        return apiError(request, 'CONFLICT',
+          `This bundle contains archived products: ${restoreError.details}. Restore them from the archive first.`,
+          { code: ['bundle_components_archived'], components: [restoreError.details ?? ''] });
+      }
       console.error('[products.restore]', restoreError);
       return apiError(request, 'INTERNAL_ERROR', 'Failed to restore product');
     }

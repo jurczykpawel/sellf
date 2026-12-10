@@ -12,6 +12,12 @@ import { useTranslations } from 'next-intl';
 import { WEBHOOK_URL_REASONS, type WebhookUrlReason } from '@/lib/webhooks/customization-form';
 import { api, ApiError, isExpectedApiError } from '@/lib/api/client';
 
+/** A refused save, shown in the form (at the URL field when the URL is the reason), not as a toast. */
+export interface WebhookFormError {
+  field?: 'url';
+  message: string;
+}
+
 export function useWebhooks() {
   const t = useTranslations('admin.webhooks');
   const tCommon = useTranslations('common');
@@ -22,6 +28,10 @@ export function useWebhooks() {
       ? t(`urlErrors.${reason as WebhookUrlReason}`)
       : err.message;
   };
+  const saveError = (err: unknown): WebhookFormError => err instanceof ApiError
+    ? { ...(err.details?.url_reason?.length ? { field: 'url' as const } : {}), message: errorMessage(err) }
+    : { message: tCommon('error') };
+  const [formError, setFormError] = useState<WebhookFormError | null>(null);
 
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +59,7 @@ export function useWebhooks() {
 
   const createEndpoint = async (data: Partial<WebhookEndpoint>) => {
     setSubmitting(true);
+    setFormError(null);
     try {
       await api.create<WebhookEndpoint>('webhooks', data as Record<string, unknown>);
       toast.success(t('createSuccess'));
@@ -56,11 +67,7 @@ export function useWebhooks() {
       return true;
     } catch (err) {
       if (isExpectedApiError(err)) return false;
-      if (err instanceof ApiError) {
-        toast.error(errorMessage(err));
-      } else {
-        toast.error(tCommon('error'));
-      }
+      setFormError(saveError(err));
       return false;
     } finally {
       setSubmitting(false);
@@ -69,6 +76,7 @@ export function useWebhooks() {
 
   const updateEndpoint = async (id: string, data: Partial<WebhookEndpoint>) => {
     setSubmitting(true);
+    setFormError(null);
     try {
       await api.update<WebhookEndpoint>('webhooks', id, data as Record<string, unknown>);
       toast.success(t('updateSuccess'));
@@ -76,11 +84,7 @@ export function useWebhooks() {
       return true;
     } catch (err) {
       if (isExpectedApiError(err)) return false;
-      if (err instanceof ApiError) {
-        toast.error(errorMessage(err));
-      } else {
-        toast.error(tCommon('error'));
-      }
+      setFormError(saveError(err));
       return false;
     } finally {
       setSubmitting(false);
@@ -150,6 +154,8 @@ export function useWebhooks() {
     fetchEndpoints,
     createEndpoint,
     updateEndpoint,
+    formError,
+    clearFormError: () => setFormError(null),
     deleteEndpoint,
     setEndpointActive,
     testEndpoint

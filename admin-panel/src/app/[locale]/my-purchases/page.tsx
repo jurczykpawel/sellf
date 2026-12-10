@@ -18,6 +18,7 @@ import {
   hasMixedRefundPolicies,
   normalizePurchaseLineItems,
   requiresManualRefundReview,
+  withPurchaseRefundPolicy,
   type NormalizedPurchaseLineItem,
   type PurchaseLineItem,
   type PurchaseLineItemProduct,
@@ -83,7 +84,7 @@ export default function MyPurchasesPage() {
       const [{ data: rawLineItems, error: lineItemsError }, { data: transactionMetadata, error: transactionMetadataError }] = await Promise.all([
         supabase
           .from('payment_line_items')
-          .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt')
+          .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt, refund_policy_is_refundable, refund_policy_period_days')
           .in('transaction_id', transactionIds),
         supabase
           .from('payment_transactions')
@@ -126,7 +127,7 @@ export default function MyPurchasesPage() {
       for (const purchase of visiblePurchases) {
         const purchaseLineItems = lineItems
           .filter(item => item.transaction_id === purchase.transaction_id)
-          .map(item => ({ ...item, product: productsById.get(item.product_id) || null }));
+          .map(item => ({ ...item, product: withPurchaseRefundPolicy(item, productsById.get(item.product_id) || null) }));
 
         grouped[purchase.transaction_id] = normalizePurchaseLineItems(
           purchaseLineItems,
@@ -226,6 +227,14 @@ export default function MyPurchasesPage() {
       );
     }
 
+    if (purchase.status === 'disputed') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-info-soft text-sf-info">
+          {t('statusDisputed')}
+        </span>
+      );
+    }
+
     if (purchase.refund_request_status === 'pending') {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-warning-soft text-sf-warning">
@@ -238,14 +247,6 @@ export default function MyPurchasesPage() {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-danger-soft text-sf-danger">
           {t('statusRefundRejected', { defaultValue: 'Refund Rejected' })}
-        </span>
-      );
-    }
-
-    if (purchase.status === 'disputed') {
-      return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-info-soft text-sf-info">
-          {t('statusDisputed', { defaultValue: 'Disputed' })}
         </span>
       );
     }
@@ -264,6 +265,7 @@ export default function MyPurchasesPage() {
   const getRefundButton = (purchase: UserPurchase, lineItems: NormalizedPurchaseLineItem[] = []) => {
     const action = getCustomerRefundAction(purchase);
     if (action.type === 'none' || action.type === 'pending') return null;
+    if (action.type === 'approved') return <span className="text-xs text-sf-muted">{t('refundApproved', { defaultValue: 'Refund approved' })}</span>;
     if (requiresManualRefundReview(lineItems)) {
       return (
         <span className="max-w-[240px] text-right text-xs text-sf-muted">
@@ -502,9 +504,11 @@ export default function MyPurchasesPage() {
                                   {getLineItemBadge(item)}
                                 </span>
                               </div>
-                              <div className="mt-1 text-xs text-sf-muted">
-                                {getLineItemRefundLabel(item)}
-                              </div>
+                              {item.refundState !== 'payment_not_refundable' && (
+                                <div className="mt-1 text-xs text-sf-muted">
+                                  {getLineItemRefundLabel(item)}
+                                </div>
+                              )}
                             </div>
                             <div className="shrink-0 text-sm font-semibold text-sf-heading">
                               {formatPriceLocalized(locale, item.grossTotal, item.currency, t('naLabel'), t('invalidPrice'))}

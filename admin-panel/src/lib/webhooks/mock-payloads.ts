@@ -198,7 +198,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
   'invoice.paid': {
     customer: { locale: 'en', email: 'subscriber@example.com', userId: 'user_123abc' },
     product: { id: 'prod_sub_123', name: 'Monthly Plan', slug: 'monthly-plan', currency: 'PLN' },
-    subscription: { stripeSubscriptionId: 'sub_test_123' },
+    subscription: { stripeSubscriptionId: 'sub_test_123', stripeCustomerId: 'cus_test_123', status: 'active' },
     invoice: {
       stripeInvoiceId: 'in_test_123',
       orderId: '00000000-0000-4000-8000-000000000001', orderNumber: 1001,

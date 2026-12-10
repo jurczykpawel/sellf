@@ -235,7 +235,7 @@ ${buildAttributionRuntime()}
     captchaSlot.className = 'sellf-captcha';
     button.type = 'submit';
     button.textContent = language === 'pl' ? 'Uzyskaj dostęp' : 'Get access';
-    button.style.cssText = 'width:100%;padding:12px 24px;background:#5b8def;color:#fff;border:0;border-radius:9999px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(91,141,239,0.35);';
+    button.style.cssText = 'width:100%;padding:12px 24px;background:#3567d6;color:#fff;border:0;border-radius:9999px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(53,103,214,0.35);';
     status.style.cssText = 'font-size:13px;color:#475569;text-align:center;min-height:20px;';
 
     form.appendChild(input);
@@ -307,7 +307,7 @@ ${buildAttributionRuntime()}
     style.textContent =
       '@keyframes sellf-spin{to{transform:rotate(360deg)}}' +
       '.sellf-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:380px;color:#64748b;font-family:system-ui,-apple-system,sans-serif;font-size:14px}' +
-      '.sellf-loader__ring{width:32px;height:32px;border:3px solid #e2e8f0;border-top-color:#5b8def;border-radius:50%;animation:sellf-spin 0.8s linear infinite}' +
+      '.sellf-loader__ring{width:32px;height:32px;border:3px solid #e2e8f0;border-top-color:#3567d6;border-radius:50%;animation:sellf-spin 0.8s linear infinite}' +
       '.sellf-mini-ring{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,0.4);border-top-color:#fff;border-radius:50%;animation:sellf-spin 0.8s linear infinite;vertical-align:middle}';
     document.head.appendChild(style);
   }
@@ -438,7 +438,7 @@ ${buildAttributionRuntime()}
         applyButton.type = 'submit';
         applyButton.disabled = true;
         applyButton.textContent = polish ? 'Zastosuj' : 'Apply';
-        applyButton.style.cssText = 'padding:8px 16px;background:#5b8def;color:#fff;border:0;border-radius:9999px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;';
+        applyButton.style.cssText = 'padding:8px 16px;background:#3567d6;color:#fff;border:0;border-radius:9999px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;';
         status = document.createElement('div');
         status.setAttribute('role', 'status');
         status.setAttribute('aria-live', 'polite');
@@ -539,7 +539,7 @@ ${buildAttributionRuntime()}
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'sellf-embed-button';
-    button.style.cssText = 'display:inline-flex;align-items:center;gap:8px;padding:12px 24px;background:#5b8def;color:#fff;border:0;border-radius:9999px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(91,141,239,0.35);';
+    button.style.cssText = 'display:inline-flex;align-items:center;gap:8px;padding:12px 24px;background:#3567d6;color:#fff;border:0;border-radius:9999px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(53,103,214,0.35);';
 
     var baseLabel = options.buttonLabel || (languageFor(root) === 'pl' ? 'Kup' : 'Buy');
 

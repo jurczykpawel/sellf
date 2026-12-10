@@ -33,7 +33,8 @@ export async function withCustomerLocale(event: string, input: unknown, db: Supa
   if (!input || typeof input !== 'object' || !('customer' in input) || !input.customer || typeof input.customer !== 'object') return input;
   const data = input as Record<string, any>;
   let saved = data.customer.locale;
-  const orderId = data.order?.orderId ?? data.payment?.id ?? data.license?.orderId ?? data.sourceOrder?.id;
+  // sourceOrders lists the newest order first; with several (repeat purchase) it still gives the language.
+  const orderId = data.order?.orderId ?? data.payment?.id ?? data.license?.orderId ?? data.sourceOrder?.id ?? data.sourceOrders?.[0]?.id;
   if (typeof orderId === 'string') {
     saved = await orderCustomerLocale(db, orderId);
   } else if (event.startsWith('license.') && typeof data.license?.order === 'string') {

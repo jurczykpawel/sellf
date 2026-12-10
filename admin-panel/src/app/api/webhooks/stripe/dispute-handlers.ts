@@ -7,13 +7,18 @@ import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-pa
 import { WebhookService } from '@/lib/services/webhook-service';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
+import { recordHeldPaymentDispute } from '@/lib/stripe/payment-reconciliation';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
+/**
+ * @param eventCreated Stripe event time (seconds) of `eventDispute`; a dispute recorded on a held payment keeps the
+ *   newest event. Defaults to now for a dispute just retrieved from Stripe.
+ */
 export async function handleChargeDispute(
   eventDispute: Stripe.Dispute, db: ReturnType<typeof createAdminClient>, stripe: Stripe,
-  closed: boolean,
+  closed: boolean, eventCreated: number = Math.floor(Date.now() / 1000),
 ): Promise<{ processed: boolean; message: string }> {
   let dispute = eventDispute.charge ? eventDispute : await stripe.disputes.retrieve(eventDispute.id);
   const chargeId = typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id;
@@ -36,9 +41,22 @@ export async function handleChargeDispute(
   const transaction = await findTransactionByOrderId<{ id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
     db,paymentIntentId,'id, order_number, product_id, session_id, status, refunded_amount',
   );
-  if (!transaction) return pendingPaymentResult(db,stripe,paymentIntentId);
-  if (transaction.status === 'pending') return { processed: false, message: 'Payment awaiting completion' };
-  if (charge.amount_refunded !== (transaction.refunded_amount ?? 0)) {
+  if (!transaction || transaction.status === 'pending') {
+    // Held for the administrator without an order: recorded on its reconciliation record, then acknowledged (W362).
+    if (await recordHeldPaymentDispute(db, paymentIntentId, {
+      id: dispute.id, status: dispute.status, closed: outcomeClosed, amount: dispute.amount,
+      currency: (dispute.currency ?? '').toUpperCase(), reason: dispute.reason, created: new Date(dispute.created * 1000).toISOString(),
+      event_created: new Date(eventCreated * 1000).toISOString(),
+    })) {
+      return { processed: true, message: 'Dispute recorded on a held payment without an order' };
+    }
+    if (transaction) return { processed: false, message: 'Payment awaiting completion' };
+    return pendingPaymentResult(db,stripe,paymentIntentId);
+  }
+  // The refund state decides what a new dispute state suspends; a state already stored (e.g. applied by the
+  // completion of a held payment) changes nothing, so only its notification is sent.
+  if (charge.amount_refunded !== (transaction.refunded_amount ?? 0)
+    && !await isDisputeStateStored(db, dispute.id, transaction.id, dispute.status, outcomeClosed)) {
     return { processed: false, message: 'Refund state awaiting reconciliation' };
   }
   const { data, error } = await db.rpc('apply_payment_dispute', {
@@ -81,4 +99,14 @@ export async function handleChargeDispute(
     ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
   },db,transaction.product_id);
   return { processed: true, message: 'Dispute outcome recorded and integrations notified' };
+}
+
+/** True when this dispute is already stored on the order with this status and outcome. Throws on a read error. */
+async function isDisputeStateStored(
+  db: ReturnType<typeof createAdminClient>, disputeId: string, transactionId: string, status: string, closed: boolean,
+): Promise<boolean> {
+  const { data, error } = await db.from('payment_disputes').select('transaction_id, status, closed')
+    .eq('stripe_dispute_id', disputeId).maybeSingle();
+  if (error) throw new Error('Dispute state unavailable');
+  return data?.transaction_id === transactionId && data.status === status && data.closed === closed;
 }

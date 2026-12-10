@@ -30,6 +30,8 @@ export default function WebhooksPageContent({ scopingLocked = false, customizati
     fetchEndpoints,
     createEndpoint,
     updateEndpoint,
+    formError,
+    clearFormError,
     deleteEndpoint,
     setEndpointActive,
     testEndpoint
@@ -72,6 +74,7 @@ export default function WebhooksPageContent({ scopingLocked = false, customizati
   const handleOpenCreate = () => {
     storedEndpoint.cancel();
     setActiveEndpoint(null);
+    clearFormError();
     setShowFormModal(true);
   };
 
@@ -81,6 +84,7 @@ export default function WebhooksPageContent({ scopingLocked = false, customizati
       const stored = await storedEndpoint.load(endpoint.id);
       if (!stored) return;
       setActiveEndpoint(stored);
+      clearFormError();
       setShowFormModal(true);
     } catch (err) {
       if (!isExpectedApiError(err)) toast.error(t('loadError'));
@@ -276,6 +280,7 @@ export default function WebhooksPageContent({ scopingLocked = false, customizati
         scopingLocked={scopingLocked}
         customizationLocked={customizationLocked}
         returnFocusTo={activeEndpoint ? storedEndpoint.opener : undefined}
+        submitError={formError}
       />
 
       <WebhookTestModal

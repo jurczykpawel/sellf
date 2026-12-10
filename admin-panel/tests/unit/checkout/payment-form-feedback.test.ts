@@ -152,3 +152,41 @@ it.each(['en','pl'] as const)('marks the pending cart in %s and explains a quant
   expect((await screen.findByRole('alert')).textContent).toContain(locale==='pl'?'Koszyk się zmienił':'Your cart has changed');
   expect(stripe.confirm).not.toHaveBeenCalled();
 });
+
+// E3-B3: an empty required custom field (license domain) showed the raw key `checkout.customFieldsInvalid`
+// above the button and no error beside the field.
+const domainField = { id: '_sellf_license_domain', type: 'domain', label: { en: 'License domain', pl: 'Domena licencji' }, required: true, max_length: 253 };
+function FieldsHarness({ locale, initial = {} }: { locale: 'en' | 'pl'; initial?: Record<string, string> }) {
+  const [values, setValues] = React.useState<Record<string, string>>(initial);
+  const [errors, setErrors] = React.useState<Record<string, string>>({});
+  return tree(locale, { customFieldDefs: [domainField], customFieldValues: values, onCustomFieldValuesChange: setValues, customFieldErrors: errors, onCustomFieldErrorsChange: setErrors });
+}
+it.each(['en', 'pl'] as const)('explains an empty required custom field beside it in %s before saving details', async locale => {
+  const fetcher = vi.fn(async () => Response.json({ success: true, data: { isValid: true } })); vi.stubGlobal('fetch', fetcher);
+  const view = render(React.createElement(FieldsHarness, { locale }));
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  fireEvent.submit(view.container.querySelector('form')!);
+  const messages = locale === 'pl' ? pl.checkout : en.checkout;
+  const input = await screen.findByLabelText(new RegExp(domainField.label[locale]));
+  await waitFor(() => expect(input.getAttribute('aria-invalid')).toBe('true'));
+  expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(messages.customFieldErrors.required);
+  expect(screen.getAllByRole('alert').map(a => a.textContent).join(' ')).toContain(messages.customFieldsInvalid);
+  expect(view.container.textContent).not.toContain('customFieldsInvalid');
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: 'buyer.example.com' } });
+  expect(input.getAttribute('aria-invalid')).toBe('false');
+});
+it.each(['en', 'pl'] as const)('shows a custom field the server refused beside it in %s', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/validate-email'
+    ? Response.json({ success: true, data: { isValid: true } })
+    : Response.json({ success: false, error: 'Invalid custom field values', details: { _sellf_license_domain: 'invalid_domain' } }, { status: 400 })));
+  const view = render(React.createElement(FieldsHarness, { locale, initial: { _sellf_license_domain: 'buyer.example.com' } }));
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  fireEvent.submit(view.container.querySelector('form')!);
+  const messages = locale === 'pl' ? pl.checkout : en.checkout;
+  const input = screen.getByLabelText(new RegExp(domainField.label[locale]));
+  await waitFor(() => expect(input.getAttribute('aria-invalid')).toBe('true'));
+  expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(messages.customFieldErrors.invalidDomain);
+  expect(screen.getAllByRole('alert').map(a => a.textContent).join(' ')).toContain(messages.customFieldsInvalid);
+  expect(stripe.confirm).not.toHaveBeenCalled();
+});

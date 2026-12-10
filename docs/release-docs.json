@@ -1050,18 +1050,185 @@
     "none — the busy state of loading buttons is now announced to assistive technology (aria-busy); no documented step or screen changes."
   ],
   "0636890f035d83eae591efb4735d68d94ead799f": [
-    "docs-site/src/content/docs/custom-checkout.md (EN+PL): an embedded payment whose coupon can only be checked after payment (e-mail collected in Stripe, e.g. per-person limit used) is saved as an order without counting the coupon and listed in Payments for a decision (Coupon not counted, link to the order for a refund); pass data-email to check the limit before payment."
+    "custom-checkout.md"
   ],
   "0c0e05d7bcd2874ab84153c73b8ac57af3c0a3ca": [
-    "docs-site/src/content/docs/custom-checkout.md (EN+PL): a paid payment of this installation whose product changed during payment (promotion ended or price changed, order bump deleted) or whose saved order differs is saved at the charged amount and listed in Payments with its reason and a link to the order; a lower charge with no earlier price explaining it, a charge below the new Pay What You Want minimum or in another currency grants nothing and is listed without an order (refund in Stripe or grant manually)."
+    "custom-checkout.md"
   ],
   "e1a299ace02a031b061c400094a7fd39034df9f0": [
-    "docs-site/src/content/docs/license-integration.md (EN+PL): an uploaded signing key must be an EC P-256 private key; a public key, another curve or RSA, a passphrase-protected key or a damaged PEM is refused at the field, and the key is trial-signed before saving so a failed check leaves the existing signing key in use."
+    "license-integration.md"
   ],
   "f099035eaaf6420f0e408ea81cabd4ca0214f8a7": [
-    "docs-site/src/content/docs/custom-checkout.md (EN+PL): a held payment (below the price with no earlier price explaining it, below the new PWYW minimum, other currency) is acknowledged to Stripe, which does not resend it; the seller decides (full refund in Stripe removes it from the Payments list, a later completed order gets its link). AGENTS.md Stripe instance section updated."
+    "custom-checkout.md"
   ],
   "eb5b74dcbacf5958646020b239746c3b74293e04": [
     "none — reviewer fix inside the W362 change: a fully refunded held payment is never completed later; custom-checkout reconciliation docs already describe refunds of held payments."
+  ],
+  "2bed5f181346f6d25e9044dde30d7d91676660df": [
+    "none — test helper only: J612 Stripe e2e no longer reuses the first payment for the second trigger; no product behaviour or docs change."
+  ],
+  "122f6aa8352a73f37d439ede9d7d2420f25882ad": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "2c045893351d2f802a21050a56dd1e41be1a0c9c": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "f17f13e3d311bdb79397aa807188ee5c7f514d2c": [
+    "none — internal race handling: a lost race already returned the documented \"A refund request already exists\" error message; no API or webhook change."
+  ],
+  "4eb5e89b948d735ca1649b6ef0ef64c2993cf048": [
+    "api.md"
+  ],
+  "18f26bcae39c59445b71f299283dac97e7e92fc4": [
+    "webhooks.md"
+  ],
+  "6424354dce3b83824df29b308d739d283ed034e3": [
+    "webhooks.md"
+  ],
+  "7d3b76aa2ca5035ef5cb09e161289da375ab3c6a": [
+    "webhooks.md"
+  ],
+  "16770d15684b2281ae94e2cfb38ef3a0673797f8": [
+    "webhooks.md"
+  ],
+  "715df278d620fe48d078da098ace3e1e9cd6636c": [
+    "custom-checkout.md"
+  ],
+  "5a0f69ab11b5448fe38d60c09198e41995945077": [
+    "webhooks.md"
+  ],
+  "39c2a9b0af8df552f77375b26ecdf153b5756b2b": [
+    "webhooks.md"
+  ],
+  "7fe96d1a2301935164f3ab432d342b46c2e20d0f": [
+    "none — the payment status page now shows the already documented refunded state after a full refund (custom-checkout.md); no docs change."
+  ],
+  "14fffa13c6c9033930bb44e1a28b07dd968b8d6b": [
+    "email-setup.md"
+  ],
+  "eb77bc2a6f9ca94582aec43ea0d9192e3147aa9c": [
+    "configuration.md"
+  ],
+  "72662bb57f89416e52fbc1b3eab03ea6ae79d9c1": [
+    "custom-checkout.md"
+  ],
+  "b218f9f0fe0645862177e959569ca548974e9d7c": [
+    "none — demo mode now blocks an admin action that writes data; no documented behaviour changes."
+  ],
+  "b043d655983763935acc2e5c880ceefa70dead37": [
+    "none — a naturally ended subscription now reports the revocationReason webhooks.md already documents (subscription_cancelled); no docs change."
+  ],
+  "2fe48e59d5234ee38fc682a3089ac11c7106a077": [
+    "none — code comment moved; no behaviour change."
+  ],
+  "ece798e118a17d3962ee67c672ad2a9c2c9c7ffb": [
+    "none — internal: the decision is merged in SQL and audited; the documented Mark as decided behaviour (custom-checkout.md) is unchanged."
+  ],
+  "8453520cd15ed241fdc6c34a8db2ffc06f8fa610": [
+    "custom-checkout.md"
+  ],
+  "d72e21af688d2961b77dde3dad07b35c37c805ec": [
+    "webhooks.md"
+  ],
+  "cc1d00f7c9cb4cf1626cb093164cd507ca532b1e": [
+    "none — configuration.md already states that existing commission snapshots retain the original refund policy; the hold now follows it."
+  ],
+  "6b93ac6153d4c2d8f611d9928a93b76404864258": [
+    "none — order.abandoned lines return to their documented fields; no docs change."
+  ],
+  "813777f98d8194738eebaff9ea03eef66ca36170": [
+    "none — custom-checkout.md already states that a recorded dispute is applied when the order is completed later; it now happens in the completion transaction, and an older Stripe event no longer overwrites a newer recorded status."
+  ],
+  "e5ec241b675c774da9ad7bfb591e897544878798": [
+    "none — validation fix: VAT rates above 100% are now refused by the API and the product form with a field message; no documented step changes."
+  ],
+  "66ed4c1e1387c144b59804495e7ad8fbdb61db65": [
+    "none — storefront robustness: unusable hand-edited shop filter values are ignored instead of failing the shop, and ?category= also accepts a category slug; no documented step changes."
+  ],
+  "2736166107e900b52ab3514ef4be761424f776f8": [
+    "none — checkout validation: email addresses Stripe refuses (e.g. with < or >) are rejected with 400 before a payment is created instead of failing with 500; no documented step changes."
+  ],
+  "3303c6304a38846342783e1fbb26f12944ed6ca9": [
+    "none — accessibility fix: <html lang> follows a client-side language switch; no documented step or screen changes."
+  ],
+  "e64ecb65b2391a29c33b45d410be83365887872c": [
+    "none — checkout UI fix: an empty required custom field (e.g. license domain) is marked beside the field with a translated message instead of a raw key; no documented step changes."
+  ],
+  "c528755a45cd7cd94df5b5eefe07c439636cea52": [
+    "none — checkout UI fix: the free claim button stays busy (aria-busy) until the request and redirect finish; no documented step changes."
+  ],
+  "8fffe2e786e753d8c0b7c7ae654464892c94e5ce": [
+    "none — checkout UI fix: B2B cart field messages clear as soon as the field is corrected; no documented step changes."
+  ],
+  "54b6909985e078df001a32d45113906e5d323ba9": [
+    "buyer-emails.md"
+  ],
+  "328fec8b0d2554e0faa48c7c1b28d5fef649f4bc": [
+    "none — accessibility fix: embed checkout buttons use a darker blue (AA contrast); no documented step changes."
+  ],
+  "6955ccbb0168a68336a24a938c0dada6453b8c35": [
+    "none — accessibility fix: dark-theme contrast of the buyer panel resume button and access dates; no documented step changes."
+  ],
+  "470670fc84d041db13592311e31c3bcb67c5b3a8": [
+    "none — buyer panel fix: a disputed payment is labelled in PL/EN and offers no refund request; no documented step changes."
+  ],
+  "67bb9d0ed9fad065ef1d1a79ab80cd4249596b98": [
+    "none — buyer panel fix: an expired session while managing a subscription shows the localized session-expired notice with a sign-in link instead of \"Unauthorized\"; no documented step changes."
+  ],
+  "92d1dbc715fa80fecbbbd98766bd913575b5de64": [
+    "none — reviewer fix inside the E3-B10 change: the confirmation page link request accepts every order id the page itself verifies; buyer-emails.md unchanged."
+  ],
+  "b0b99948aba3b10a6e56891068dc0262b67525dc": [
+    "buyer-emails.md"
+  ],
+  "3593528a28f3b6df2fe43a7edf4efd8362805a3b": [
+    "none — internal cleanup: refunded and disputed orders already never offered the payment page link; no documented behaviour changes."
+  ],
+  "65e8108b72795db0ba14255a58f05ecbc54b5a78": [
+    "buyer-emails.md"
+  ],
+  "46ec862b068be988606dd9b48630879413ee4b89": [
+    "none — input validation fix: addresses with a leading, trailing or doubled dot in the local part are rejected; no documented step changes."
+  ],
+  "3c5cf18cccec0bc1ac3101b496672aa3ac215cb1": [
+    "none — toasts open at the top on phone-width screens; no documented step changes."
+  ],
+  "20d63fb48e10d8faab714ce04422bb73c49a9961": [
+    "none — profile field errors are shown beside each field in the interface language; no documented step changes."
+  ],
+  "b25cfaf470f21f5e32a610b6afc2eadf0ae30dff": [
+    "none — a refused webhook save is shown at the URL field instead of a toast; webhooks.md does not describe the form errors."
+  ],
+  "e9739fa854f70c74bb42520785e20639a9001589": [
+    "none — a bank-transfer action after the session ended elsewhere shows the session message with a sign-in link; no documented step changes."
+  ],
+  "58207b82b31522b7a3e6371b7531cc956228cfb6": [
+    "none — the API key list declines the request count by number; wording only."
+  ],
+  "1763bf667f432af16db7324b66aba9765ccb7f2e": [
+    "api.md"
+  ],
+  "2eb5966b079b1fd7bf403f52abc706954900475c": [
+    "none — a Payments page link with a transaction id opens the order and a link to a missing order says so; the payment search also matches an exact transaction id (route description updated); no documented step changes."
+  ],
+  "d767b04a9d9e5359a8398ec88c4d4e480c84088b": [
+    "none — test-only: the retry-time check follows the machine's time zone and the J185 sandbox suite skips without a Stripe test key."
+  ],
+  "4daeeba47ff1f0ae5cbae8c035af334ae679cf17": [
+    "none — the product editor opened from a link now closes like Cancel after saving and a link to a deleted product says not found; no documented step changes."
+  ],
+  "55bc69e34628040cf1482d3447083fbc97e17c06": [
+    "none — test-only: the e2e for a link to a missing product expects the not-found message."
+  ],
+  "74b857e6552a6d893defa65d06e2881341aedacd": [
+    "none — follow-up inside the W368 bundle change: the remove dialog keeps the Delete label for a component of an active bundle; api.md already updated."
+  ],
+  "cc9f0ca015e7491c914725b319b892ed95b527d8": [
+    "none — panel fix: a payments deep link with an upper-case transaction id opens that order; no documented step changes."
+  ],
+  "1acfa9746f100365216eaded1de7f899de7a7441": [
+    "api.md"
   ]
 }

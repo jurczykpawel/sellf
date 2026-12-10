@@ -109,6 +109,7 @@ Zmiana jest addytywna: dotychczasowe pola się nie zmieniają.
 
 `invoice.paid` wiąże `data.invoice.stripeInvoiceId` z
 `data.subscription.stripeSubscriptionId`, `data.product.id` i `data.customer.userId`.
+`data.subscription` zawiera też `status` i `stripeCustomerId`, jak w `subscription.created`.
 `invoice.orderId` i `invoice.orderNumber` wskazują zamówienie Sellf przypisane do tej
 faktury; `invoice.stripeInvoiceId` pozostaje identyfikatorem Stripe.
 Faktura zawiera `amountPaid` (główna jednostka waluty), `currency` i `paidAt`.
@@ -120,6 +121,20 @@ ani z późniejszej aktualizacji subskrypcji.
 
 `payment.orderNumber` to numer zamówienia Sellf zwracanej płatności (`null`, gdy nie
 jest dostępny); `payment.id` pozostaje identyfikatorem transakcji Sellf.
+
+Zwrot **płatności subskrypcji** dodaje `subscription` (`id` subskrypcji Sellf,
+`stripeSubscriptionId`, `stripeCustomerId`) i `payment.stripeInvoiceId` (opłacona faktura).
+Jego `payment.sessionId` ma wartość `null`: `sessionId` wskazuje tylko sesję Stripe Checkout.
+Płatności jednorazowe się nie zmieniają. `refund.vatRate` to stawka zapisana na pozycjach
+zamówienia, gdy wszystkie mają tę samą (np. `23`); zamówienie z różnymi stawkami podaje stawkę
+uśrednioną, a zamówienie bez pozycji ze stawką (faktury subskrypcji) najprostszą stawkę zgodną
+z zaokrąglonymi kwotami, więc `23`, a nie `22.99`.
+
+`refund.source` wskazuje, kto zlecił zwrot: `admin` (panel), `api` (`POST /api/v1/payments/{id}/refund`),
+`refund_request` (zatwierdzona prośba kupującego), `duplicate_payment` (Sellf sam zwrócił drugą płatność
+za zamówienie już opłacone albo anulowane) albo `stripe_webhook` (zwrot spoza Sellf, np. z panelu
+Stripe). Sellf zapisuje zlecającego na zwrocie w Stripe, więc źródło jest poprawne także wtedy, gdy
+webhook zwrotu od Stripe zostanie obsłużony pierwszy.
 
 `refund.issued` przekazuje `data.refund.stripeRefundId` i rzeczywisty `status`
 Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
@@ -152,7 +167,9 @@ subskrypcji w Stripe, niezależnie od terminu dostępu.
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase, daty
 ISO 8601 UTC), a `changedFields` wymienia ich nazwy. Surowe obiekty Stripe (`items`, `plan`, faktury)
-nie są przekazywane. Zmiana pól spoza tej listy daje puste `changedFields`.
+nie są przekazywane. Aktualizacja Stripe zmieniająca tylko pola spoza tej listy (np. ostatnią fakturę
+albo metodę płatności zaraz po zakupie) nie wysyła `subscription.updated`, więc `changedFields`
+zawsze wymienia co najmniej jedno pole.
 
 `subscription.renewal_upcoming` przychodzi **3 dni przed odnowieniem** (`invoice.nextPaymentAttempt`
 albo koniec okresu). Stripe zapowiada nadchodzącą fakturę, gdy tylko odnowienie wejdzie w okno konta,
@@ -164,7 +181,7 @@ Gdy subskrypcja kończy się **bez zwrotu**, istniejący dostęp i licencje jej 
 z końcem opłaconego okresu, emitując `access.expired` i `license.expired`. Zmiana terminu
 licencji emituje `license.updated`. Wydane tokeny zachowują podpis: odbiorca musi odświeżać
 CRL, która uwzględnia zamówienia po upływie terminu z rejestru. Pełny lub częściowy zwrot
-po anulowaniu kończy dostęp z tej subskrypcji i odwołuje licencje jej faktur od razu, również gdy zwrot przychodzi później. Dostęp kupiony osobno i nadania administratora zostają.
+po anulowaniu kończy dostęp z tej subskrypcji i odwołuje licencje jej faktur od razu, również gdy zwrot przychodzi później. Tylko licencja zwróconej płatności ma `revocationReason: "refund"`; licencje pozostałych, opłaconych faktur tej subskrypcji kończą się z `subscription_cancelled`. Dostęp kupiony osobno i nadania administratora zostają.
 Saldo kredytowe lub oczekujące rozliczenie proporcjonalne samo nie potwierdza zwrotu pieniędzy;
 rejestr zwrotów aktualizują webhooki Stripe. Spór nadal zawiesza dostęp od razu.
 Subskrypcje zakończone **bez zapłaty** (`unpaid` albo `incomplete_expired`) zachowują
@@ -474,8 +491,10 @@ Stripe dla tego samego okresu nie dają kolejnych aktualizacji. Gdy zwrot lub an
 `access.revoked` i `access.expired` podają `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` albo `expired` (subskrypcja zakończona bez zapłaty lub naturalny koniec).
 `reason` zachowuje dotychczasowe znaczenie (skąd był dostęp: `purchase`, `subscription`…).
-`sourceOrders` zawiera powiązane zapisane zamówienia; `sourceOrder` jest wypełnione tylko przy jednym
-jednoznacznym zamówieniu. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
+`sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
+sporne), od najnowszego; porzucone i nieopłacone koszyki się tu nie pojawiają. `sourceOrder` jest
+wypełnione tylko przy jednym jednoznacznym zamówieniu; język kupującego pochodzi wtedy z niego,
+a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
 opisuje zmianę, a timestamp koperty przygotowanie dostawy. Nie należy wyliczać dostępu ze stanu
 płatności ani z chwili odebrania webhooka — służą do tego jawny stan i zapisane daty.
 

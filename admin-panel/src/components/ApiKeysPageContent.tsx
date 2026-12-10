@@ -304,7 +304,7 @@ export default function ApiKeysPageContent({ scopesLocked = false }: { scopesLoc
                     <td className="px-6 py-4 text-sm text-sf-muted">
                       {key.last_used_at ? formatDate(key.last_used_at) : t('neverUsed')}
                       {key.usage_count > 0 && (
-                        <span className="block text-xs">({key.usage_count} {t('requests')})</span>
+                        <span className="block text-xs">({t('requests', { count: key.usage_count })})</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-sm text-sf-muted">

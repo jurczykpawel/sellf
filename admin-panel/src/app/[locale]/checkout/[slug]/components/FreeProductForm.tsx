@@ -118,6 +118,8 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
 
   const handleFreeAccess = async () => {
     if (user) {
+      // On success the page moves on; the button stays busy until it does (E3-B11).
+      let leaving = false;
       // Logged in user - grant access directly (ToS accepted at registration)
       const hasCustomFields = customFieldDefs.length > 0;
       if (hasCustomFields) {
@@ -172,6 +174,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
             customerEmail: user.email || undefined,
             couponCode: data.otoInfo.coupon_code,
           });
+          leaving = true;
           router.push(otoUrl);
           return;
         }
@@ -180,11 +183,12 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
         const statusBase = paymentStatusUrl(product.slug);
         const sep = statusBase.includes('?') ? '&' : '?';
         const redirectPath = successUrl ? `${statusBase}${sep}success_url=${encodeURIComponent(successUrl)}` : statusBase;
+        leaving = true;
         router.push(redirectPath);
       } catch {
         toast.error(t('unexpectedError'));
       } finally {
-        setLoading(false);
+        if (!leaving) setLoading(false);
       }
     } else {
       // Not logged in - send magic link
@@ -377,6 +381,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
 
           <button
             type="submit"
+            aria-busy={loading}
             disabled={
               loading ||
               (!user && captcha.isLoading) ||

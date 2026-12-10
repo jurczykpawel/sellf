@@ -195,7 +195,7 @@ const PRODUCTS: ApiOperation[] = [
   },
   {
     operationId: 'restore_product', method: 'POST', path: '/products/{id}/restore', tag: 'Products', scope: S.PRODUCTS_WRITE, noBody: true,
-    summary: 'Restore an archived product', description: 'The product returns to the list but stays inactive until activated.', response: ProductResponseDTO,
+    summary: 'Restore an archived product', description: 'The product returns to the list but stays inactive until activated. A bundle whose components are archived is refused (409, details.code bundle_components_archived, details.components) until those components are restored.', response: ProductResponseDTO,
   },
   {
     operationId: 'get_product_cocreator', method: 'GET', path: '/products/{id}/cocreator', tag: 'Products', scope: S.PRODUCTS_READ,
@@ -316,6 +316,7 @@ const REFUNDS: ApiOperation[] = [
     query: z.object({ ...page, status: z.string().optional(), user_id: uuid.optional(), product_id: uuid.optional() }) },
   { operationId: 'get_refund_request', method: 'GET', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, summary: 'Get a refund request' },
   { operationId: 'review_refund_request', method: 'PATCH', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_WRITE, summary: 'Approve or reject a refund request',
+    description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending.',
     bodyHint: 'action approve|reject (required), admin_response? (message to the buyer)' },
 ];
 

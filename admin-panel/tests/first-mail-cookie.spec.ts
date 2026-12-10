@@ -56,7 +56,7 @@ for (const locale of ['pl', 'en']) test(`first queued subscription email confirm
     expect(process.env.CRON_SECRET).toBeTruthy();
     const retried = await page.request.get('/api/cron?job=auth-mail-retry', { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } }); expect(retried.status(), await retried.text()).toBe(200);
     const mail = await waitForEmail(email);
-    expect(mail.Subject).toBe((locale === 'pl' ? 'Potwierdź swój email' : 'Confirm your email') + ': Queued subscription');
+    expect(mail.Subject).toBe((locale === 'pl' ? 'Dziękujemy za zakup' : 'Thank you for your purchase') + ': Queued subscription');
     expect(mail.HTML).toContain(locale === 'pl' ? 'Produkt: Queued subscription' : 'Product: Queued subscription');
     expect(mail.HTML).toContain(locale === 'pl' ? '17,00\u00a0zł' : 'PLN\u00a017.00');
     expect(await searchMessages(email)).toHaveLength(1);
@@ -91,7 +91,7 @@ for (const locale of ['pl', 'en']) test(`a subscription stored seconds after the
     expect(await response.json()).toEqual({ ok: true });
     expect(Date.now() - started).toBeLessThan(10_000);
     const mail = await waitForEmail(email);
-    expect(mail.Subject).toBe((locale === 'pl' ? 'Potwierdź swój email' : 'Confirm your email') + ': Late subscription');
+    expect(mail.Subject).toBe((locale === 'pl' ? 'Dziękujemy za zakup' : 'Thank you for your purchase') + ': Late subscription');
     expect(mail.HTML).toContain(locale === 'pl' ? '17,00\u00a0zł' : 'PLN\u00a017.00');
     // Delivered by the page itself: nothing parked for the queue.
     expect((await db.from('auth_mail_retries').select('id').eq('email', email).neq('last_error', 'sent')).data).toHaveLength(0);
@@ -118,7 +118,7 @@ test('first new-buyer email from payment status contains the paid product and am
     await page.goto(`/pl/p/${product!.slug}/payment-status?session_id=${session}`);
     await expect(page.getByRole('heading', { name: 'Magiczny link wysłany!' })).toBeVisible();
     const mail = await waitForEmail(email);
-    expect(mail.Subject).toBe('Potwierdź swój email: First email workshop');
+    expect(mail.Subject).toBe('Dziękujemy za zakup: First email workshop');
     expect(mail.HTML).toContain('First email workshop');
     expect(mail.HTML).toContain('11,00\u00a0zł');
     expect(mail.HTML).toContain('type=signup');

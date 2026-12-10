@@ -807,6 +807,11 @@ export async function handleSubscriptionUpdated(
     paidPeriodEnd: canceled ? canceled.paidPeriodEnd : await resolvePaidSubscriptionEnd(current, stripe),
     previousAttributes,
   });
+  // Stripe also reports changes outside the contract (latest_invoice, default_payment_method,
+  // e.g. right after checkout); with nothing an integrator can read there is no event to send.
+  if (previousAttributes !== undefined && payload.subscription.changedFields.length === 0) {
+    return { processed: true, message: `Subscription updated without contract changes: ${sub.id}` };
+  }
   await WebhookService.trigger('subscription.updated', payload, supabase, payload.product.id);
 
   return { processed: true, message: `Subscription updated: ${sub.id}` };
@@ -851,7 +856,17 @@ async function applyCanceledSubscription(
   } else {
     const result = await revokeUserProductAccessForSubscription(supabase, ctx.userId, ctx.productId, subscriptionRowId);
     if (!result.ok) return { processed: false, message: `Access revoke failed: ${result.reason}` };
-    if (!await revokeSubscriptionLicenses(supabase, subscriptionRowId, ctx.productId, refunded ? 'refund' : 'subscription_cancelled')) {
+    // A cancellation caused by a refund or dispute revokes only the refunded payments' licenses as
+    // `refund`; every other invoice license, and all of them on a natural end, ends as
+    // `subscription_cancelled` (E3-B9).
+    const refundedOrders = reversed ? (payments ?? []).flatMap(payment =>
+      payment.stripe_invoice_id && (payment.refunded_amount ?? 0) > 0 ? [payment.stripe_invoice_id] : []) : [];
+    try {
+      if (refundedOrders.length) await revokeLicensesForOrder(supabase, { productId: ctx.productId, orderIds: refundedOrders, reason: 'refund' });
+    } catch {
+      return { processed: false, message: 'Subscription license revocation failed' };
+    }
+    if (!await revokeSubscriptionLicenses(supabase, subscriptionRowId, ctx.productId, 'subscription_cancelled')) {
       return { processed: false, message: 'Subscription license revocation failed' };
     }
   }
@@ -1203,6 +1218,7 @@ export async function handleInvoicePaid(
     customer: customerSummary(ctx.userId, ctx.email),
     product: ctx.product,
     subscriptionId: sub.id,
+    subscription: sub,
     invoice,
     order: { id: insertedTx.id, orderNumber: insertedTx.order_number },
     taxSnapshot,

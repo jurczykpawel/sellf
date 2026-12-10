@@ -678,14 +678,25 @@ END $$;
 REVOKE ALL ON FUNCTION public.remove_product_as(jsonb, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.remove_product_as(jsonb, uuid, uuid, boolean) TO service_role;
 
--- Restored products stay inactive until the seller activates them.
+-- Restored products stay inactive until the seller activates them. A bundle comes back only with
+-- every component out of the archive: a live bundle with an archived component would fail
+-- validate_bundle_item on its next edit (W368). The refusal (2BP01) names those components.
 CREATE FUNCTION public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS $$
-DECLARE archived timestamptz;
+DECLARE
+  archived timestamptz;
+  archived_components text;
 BEGIN
   SELECT archived_at INTO archived FROM public.products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002'; END IF;
   IF archived IS NOT NULL THEN
+    SELECT string_agg(c.name, ', ' ORDER BY c.name) INTO archived_components
+    FROM public.bundle_items bi JOIN public.products c ON c.id = bi.component_product_id
+    WHERE bi.bundle_product_id = p_product_id AND c.archived_at IS NOT NULL;
+    IF archived_components IS NOT NULL THEN
+      RAISE EXCEPTION 'Restore the archived bundle components first: %', archived_components
+        USING ERRCODE = '2BP01', DETAIL = archived_components;
+    END IF;
     PERFORM public.mutate_product_as(event_actor, 'UPDATE', jsonb_build_object('archived_at', NULL), p_product_id, actor_id);
   END IF;
   RETURN jsonb_build_object('result', 'restored');
@@ -822,16 +833,23 @@ RETURNS jsonb LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   current_row public.products;
   impact jsonb;
+  active_bundles text;
+  all_bundles text;
 BEGIN
   SELECT * INTO current_row FROM public.products WHERE id = p_product_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002'; END IF;
   impact := public.product_deletion_impact(p_product_id);
-  IF (impact->>'bundles')::int > 0 THEN
+  -- An active bundle keeps its components out of the archive; an archived one only keeps them from
+  -- permanent deletion (its composition stays for its buyers), so a component of an archived bundle is
+  -- archived instead of deleted (W368).
+  SELECT string_agg(r->>'name', ', ' ORDER BY r->>'name') FILTER (WHERE NOT (r->>'archived')::boolean),
+         string_agg(r->>'name', ', ' ORDER BY r->>'name')
+    INTO active_bundles, all_bundles FROM jsonb_array_elements(impact->'bundleReferences') r;
+  IF active_bundles IS NOT NULL OR (p_permanent AND all_bundles IS NOT NULL) THEN
     RAISE EXCEPTION 'Product belongs to bundles' USING ERRCODE = '2BP01',
-      DETAIL = (SELECT string_agg(r->>'name', ', ' ORDER BY r->>'name')
-        FROM jsonb_array_elements(impact->'bundleReferences') r);
+      DETAIL = CASE WHEN p_permanent THEN all_bundles ELSE active_bundles END;
   END IF;
-  IF (impact->>'hasHistory')::boolean AND NOT p_permanent THEN
+  IF ((impact->>'hasHistory')::boolean OR all_bundles IS NOT NULL) AND NOT p_permanent THEN
     IF current_row.archived_at IS NULL THEN
       PERFORM public.mutate_product_as(event_actor, 'UPDATE',
         jsonb_build_object('archived_at', now(), 'is_active', false), p_product_id, actor_id);
@@ -1430,6 +1448,99 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public._attach_order_to_held_payment(uuid,text[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._attach_order_to_held_payment(uuid,text[]) TO service_role;
+
+-- The administrator marks a payment awaiting a decision as decided (Payments, "Paid payments need your decision").
+-- The decision is merged into the record in one statement, so a key another writer adds meanwhile is kept, and the
+-- audit_log entry (who, when, which payment) commits with it. False when no open record of this kind has this id, or
+-- while a dispute recorded on a payment without an order is open (record_held_payment_dispute).
+CREATE FUNCTION public.resolve_payment_reconciliation(p_id uuid, p_admin uuid)
+RETURNS boolean LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  payment_id text;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF p_id IS NULL OR p_admin IS NULL THEN RAISE EXCEPTION 'Invalid decision' USING ERRCODE='22023'; END IF;
+  UPDATE public.admin_actions
+    SET details = details || jsonb_build_object('resolution', 'resolved', 'resolved_at', now(), 'resolved_by', p_admin)
+    WHERE id = p_id AND action = 'stripe_payment_needs_reconciliation' AND details->>'resolution' IS NULL
+      AND NOT (coalesce((details->>'dispute_open')::boolean, false) AND details->>'order_number' IS NULL)
+    RETURNING target_id INTO payment_id;
+  IF payment_id IS NULL THEN RETURN false; END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, new_values)
+    VALUES('admin_actions', 'UPDATE', p_admin,
+      jsonb_build_object('event', 'payment_reconciliation_resolved', 'record_id', p_id, 'payment_id', payment_id));
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.resolve_payment_reconciliation(uuid,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_payment_reconciliation(uuid,uuid) TO service_role;
+
+-- A dispute on a payment held for the administrator (record without an order). The webhook acknowledges it, so
+-- Stripe does not redeliver it: it is recorded here first (details.disputes, keyed by dispute id, merged into the
+-- record) so the Payments list shows it and the completion of the order applies it (_apply_held_payment_disputes).
+-- Each entry keeps the time of the Stripe event it came from (event_created): an event older than the stored one
+-- never overwrites it, and a closed dispute is never reopened by a late event. details.dispute_open: a recorded
+-- dispute is still open; while the record has no order it stays listed (also when already resolved) and cannot be
+-- marked decided. False when the payment has no record without an order (the webhook keeps its retry).
+CREATE FUNCTION public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb)
+RETURNS boolean LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  recorded boolean;
+  event_at timestamptz;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF p_payment_id IS NULL OR jsonb_typeof(p_dispute) IS DISTINCT FROM 'object' OR coalesce(p_dispute->>'id', '') = ''
+     OR jsonb_typeof(p_dispute->'closed') IS DISTINCT FROM 'boolean'
+     OR jsonb_typeof(p_dispute->'event_created') IS DISTINCT FROM 'string' THEN
+    RAISE EXCEPTION 'Invalid dispute' USING ERRCODE='22023';
+  END IF;
+  event_at := (p_dispute->>'event_created')::timestamptz;
+  WITH held AS (
+    SELECT a.id, coalesce(a.details->'disputes', '{}'::jsonb) AS disputes, a.details->'disputes'->(p_dispute->>'id') AS stored
+      FROM public.admin_actions a
+      WHERE a.action = 'stripe_payment_needs_reconciliation' AND a.target_id = p_payment_id
+        AND a.details->>'order_number' IS NULL
+      FOR UPDATE),
+  merged AS (
+    SELECT held.id, held.disputes || jsonb_build_object(p_dispute->>'id',
+        CASE WHEN (coalesce((held.stored->>'closed')::boolean, false) AND NOT (p_dispute->>'closed')::boolean)
+            OR (held.stored->>'event_created')::timestamptz > event_at
+          THEN held.stored ELSE p_dispute END) AS disputes
+      FROM held)
+  UPDATE public.admin_actions a
+    SET details = a.details || jsonb_build_object('disputes', merged.disputes, 'dispute_open',
+      EXISTS (SELECT 1 FROM jsonb_each(merged.disputes) d WHERE NOT coalesce((d.value->>'closed')::boolean, false)))
+    FROM merged WHERE a.id = merged.id
+    RETURNING true INTO recorded;
+  RETURN coalesce(recorded, false);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.record_held_payment_dispute(text,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_held_payment_dispute(text,jsonb) TO service_role;
+
+-- Applies the disputes recorded on a held payment (record_held_payment_dispute) to its order, oldest first, by the
+-- rules of a dispute on any order (apply_payment_dispute). The completion RPC calls it after the order is saved and
+-- granted, in the same transaction: the order completes with its disputes applied, or nothing commits. A dispute
+-- already stored on an order (payment_disputes) is skipped: its later events reach that order through the webhook.
+CREATE FUNCTION public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[])
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  dispute jsonb;
+BEGIN
+  FOR dispute IN
+    SELECT d.value FROM public.admin_actions a CROSS JOIN LATERAL jsonb_each(coalesce(a.details->'disputes', '{}'::jsonb)) d
+      WHERE a.action = 'stripe_payment_needs_reconciliation' AND a.target_id = ANY(p_payment_ids)
+        AND NOT EXISTS (SELECT 1 FROM public.payment_disputes pd WHERE pd.stripe_dispute_id = d.key)
+      ORDER BY d.value->>'created', d.key
+  LOOP
+    PERFORM public.apply_payment_dispute(p_transaction_id, dispute->>'id', dispute->>'status',
+      (dispute->>'closed')::boolean, dispute->>'reason', (dispute->>'amount')::integer, dispute->>'currency',
+      (dispute->>'created')::timestamptz);
+  END LOOP;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._apply_held_payment_disputes(uuid,text[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._apply_held_payment_disputes(uuid,text[]) TO service_role;
 
 CREATE FUNCTION public._process_stripe_payment_completion_with_bump_impl(
   session_id_param TEXT,
@@ -2324,7 +2435,10 @@ BEGIN
    WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.enabled
     AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
   IF NOT waiting AND NOT net_missing THEN
-   FOR li IN SELECT l.*,p.is_refundable,p.refund_period_days,p.product_type FROM public.payment_line_items l
+   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.11.1, the product).
+   FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
+    CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
+    p.product_type FROM public.payment_line_items l
     JOIN public.products p ON p.id=l.product_id WHERE l.transaction_id=p_payment ORDER BY l.id LOOP
     IF li.product_type<>'one_time' THEN CONTINUE; END IF;
     SELECT * INTO rule FROM public.affiliate_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
@@ -2379,7 +2493,10 @@ BEGIN
     RETURN false;
    END IF;
    paid:=coalesce(red.redeemed_at,pt.paid_at,pt.created_at);
-   FOR li IN SELECT l.*,p.is_refundable,p.refund_period_days,p.product_type FROM public.payment_line_items l
+   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.11.1, the product).
+   FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
+    CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
+    p.product_type FROM public.payment_line_items l
     JOIN public.products p ON p.id=l.product_id WHERE l.transaction_id=p_payment ORDER BY l.id LOOP
     IF li.product_type<>'one_time' THEN CONTINUE; END IF;
     crule:=NULL;
@@ -2791,7 +2908,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT jsonb_build_object('orders', orders, 'invoices', invoices, 'licenses', licenses, 'accesses', accesses,
     'subscriptions', subscriptions, 'activeSubscriptions', active_subscriptions, 'futureReservations', future_reservations,
     'affiliateRules', affiliate_rules, 'affiliateCommissions', affiliate_commissions, 'bundles', bundles,
-    'bundleReferences', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name) ORDER BY p.name,p.id),'[]'::jsonb)
+    'bundleReferences', (SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'archived',p.archived_at IS NOT NULL) ORDER BY p.name,p.id),'[]'::jsonb)
       FROM public.bundle_items bi JOIN public.products p ON p.id=bi.bundle_product_id WHERE bi.component_product_id=p_product_id),
     'hasHistory', orders > 0 OR licenses > 0 OR accesses > 0 OR subscriptions > 0 OR affiliate_rules > 0)
   FROM counts;
@@ -3153,6 +3270,9 @@ BEGIN
     IF NOT coalesce((result->>'success')::boolean, false) THEN
       RAISE EXCEPTION USING MESSAGE = 'Completion not accepted', DETAIL = result::text;
     END IF;
+    -- Disputes recorded while the payment was held apply in this transaction, after the grant they act on.
+    PERFORM public._apply_held_payment_disputes(pt.id, ARRAY[pi_param, session_id_param])
+      FROM public.payment_transactions pt WHERE pt.session_id = session_id_param;
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM = 'Completion not accepted' THEN
       GET STACKED DIAGNOSTICS result = PG_EXCEPTION_DETAIL;
@@ -4476,7 +4596,8 @@ CREATE FUNCTION public.keep_bundle_component_available() RETURNS trigger
 LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
   IF OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL
-    AND EXISTS (SELECT 1 FROM public.bundle_items WHERE component_product_id = NEW.id) THEN
+    AND EXISTS (SELECT 1 FROM public.bundle_items bi JOIN public.products b ON b.id = bi.bundle_product_id
+      WHERE bi.component_product_id = NEW.id AND b.archived_at IS NULL) THEN
     RAISE EXCEPTION 'Product belongs to bundles' USING ERRCODE = '2BP01';
   END IF;
   RETURN NEW;
@@ -4666,3 +4787,487 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION public.mark_post_checkout_mail_sent(text, text[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mark_post_checkout_mail_sent(text, text[]) TO service_role;
+
+-- ===== Refund requests only for paid orders (W365) =====
+-- A request needs a payment that can be refunded: completed or partially_refunded (the same set as
+-- REFUNDABLE_PAYMENT_STATUSES in admin-panel/src/lib/refunds/payment-status.ts). One request row per order
+-- (unique_pending_request): pending, rejected and approved block a new one (an approved transfer order is paid back
+-- outside Sellf, so refunded_amount can stay 0); only a cancelled request is reopened as pending.
+CREATE OR REPLACE FUNCTION public.check_refund_eligibility(transaction_id_param uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '5s'
+AS $$
+DECLARE
+    transaction_record RECORD;
+    days_since_purchase INTEGER;
+    existing_request RECORD;
+    is_service BOOLEAN;
+BEGIN
+    is_service := (select auth.role()) = 'service_role';
+
+    IF NOT is_service AND NOT public.check_rate_limit('check_refund_eligibility', 60, 3600) THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'rate_limited');
+    END IF;
+
+    -- Customers only see their own purchases; anything else reads as not found.
+    -- The refund policy is the one the order was sold with; orders saved before the snapshot
+    -- read the current product setting.
+    SELECT pt.*, coalesce(pt.refund_policy_is_refundable, p.is_refundable) AS is_refundable,
+        CASE WHEN pt.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE pt.refund_policy_period_days END AS refund_period_days,
+        p.name as product_name
+    INTO transaction_record
+    FROM public.payment_transactions pt
+    JOIN public.products p ON pt.product_id = p.id
+    WHERE pt.id = transaction_id_param
+      AND (is_service OR (
+        (select auth.uid()) IS NOT NULL
+        AND pt.user_id IS NOT DISTINCT FROM (select auth.uid())
+      ));
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'transaction_not_found');
+    END IF;
+
+    IF transaction_record.status = 'refunded' THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'already_refunded');
+    END IF;
+
+    IF transaction_record.status NOT IN ('completed', 'partially_refunded') THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'payment_not_refundable',
+            'payment_status', transaction_record.status);
+    END IF;
+
+    IF NOT transaction_record.is_refundable THEN
+        RETURN jsonb_build_object('eligible', false, 'reason', 'product_not_refundable');
+    END IF;
+
+    SELECT * INTO existing_request
+    FROM public.refund_requests rr
+    WHERE rr.transaction_id = transaction_id_param
+      AND rr.status IN ('pending', 'rejected', 'approved');
+
+    IF FOUND THEN
+        RETURN jsonb_build_object(
+            'eligible', false,
+            'reason', 'request_already_exists',
+            'existing_request_id', existing_request.id,
+            'existing_request_status', existing_request.status
+        );
+    END IF;
+
+    days_since_purchase := EXTRACT(DAY FROM NOW() - transaction_record.created_at);
+
+    IF transaction_record.refund_period_days IS NOT NULL AND
+       days_since_purchase > transaction_record.refund_period_days THEN
+        RETURN jsonb_build_object(
+            'eligible', false,
+            'reason', 'refund_period_expired',
+            'refund_period_days', transaction_record.refund_period_days,
+            'days_since_purchase', days_since_purchase
+        );
+    END IF;
+
+    RETURN jsonb_build_object(
+        'eligible', true,
+        'transaction_id', transaction_record.id,
+        'product_name', transaction_record.product_name,
+        'amount', transaction_record.amount,
+        'currency', transaction_record.currency,
+        'refund_period_days', transaction_record.refund_period_days,
+        'days_since_purchase', days_since_purchase,
+        'days_remaining', CASE
+            WHEN transaction_record.refund_period_days IS NOT NULL
+            THEN transaction_record.refund_period_days - days_since_purchase
+            ELSE NULL
+        END
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.create_refund_request(transaction_id_param uuid, reason_param text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '10s'
+AS $$
+DECLARE
+    current_user_id UUID;
+    transaction_record RECORD;
+    eligibility JSONB;
+    new_request_id UUID;
+BEGIN
+    IF NOT public.check_rate_limit('create_refund_request', 10, 3600) THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Rate limit exceeded. Please try again later.');
+    END IF;
+
+    current_user_id := auth.uid();
+
+    IF current_user_id IS NULL THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Authentication required');
+    END IF;
+
+    eligibility := public.check_refund_eligibility(transaction_id_param);
+
+    IF NOT (eligibility->>'eligible')::boolean THEN
+        RETURN jsonb_build_object('success', false, 'error', eligibility->>'reason', 'details', eligibility);
+    END IF;
+
+    SELECT pt.*
+    INTO transaction_record
+    FROM public.payment_transactions pt
+    WHERE pt.id = transaction_id_param;
+
+    IF NOT FOUND OR transaction_record.user_id IS DISTINCT FROM current_user_id THEN
+        RETURN jsonb_build_object('success', false, 'error', 'You can only request refunds for your own purchases');
+    END IF;
+
+    -- A cancelled request is reopened as the new one (one row per order).
+    UPDATE public.refund_requests SET
+        status = 'pending', reason = reason_param,
+        requested_amount = transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
+        currency = transaction_record.currency,
+        admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        created_at = NOW(), updated_at = NOW()
+    WHERE transaction_id = transaction_id_param AND status = 'cancelled'
+    RETURNING id INTO new_request_id;
+
+    IF new_request_id IS NULL THEN
+        -- unique_pending_request is deferred; checking it now turns a lost race into the friendly error below.
+        SET CONSTRAINTS public.unique_pending_request IMMEDIATE;
+        INSERT INTO public.refund_requests (
+            transaction_id, user_id, customer_email, product_id, reason,
+            requested_amount, currency, status
+        ) VALUES (
+            transaction_id_param, current_user_id, transaction_record.customer_email,
+            transaction_record.product_id, reason_param,
+            transaction_record.amount - COALESCE(transaction_record.refunded_amount, 0),
+            transaction_record.currency, 'pending'
+        )
+        RETURNING id INTO new_request_id;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'request_id', new_request_id,
+        'status', 'pending',
+        'message', 'Refund request submitted successfully'
+    );
+
+EXCEPTION WHEN unique_violation THEN
+    RETURN jsonb_build_object('success', false, 'error', 'A refund request already exists for this transaction');
+END;
+$$;
+
+-- Cancel unpaid legacy refund approvals.
+-- Before W365 an admin could approve a request while the order still awaited payment; that approval returned no
+-- money. Approved now always blocks a new request, so these rows are closed as cancelled and the buyer can file a
+-- real request once the order is paid. "Not paid at approval" uses server-side times only (paid_at is the bank
+-- date an admin enters and can be backdated): the order is still unpaid, or its completion was recorded in
+-- audit_log (mark-paid, paid online, late acceptance) after the approval was processed.
+UPDATE public.refund_requests rr SET status = 'cancelled', updated_at = now()
+FROM public.payment_transactions pt
+WHERE pt.id = rr.transaction_id
+  AND rr.status = 'approved'
+  AND COALESCE(pt.refunded_amount, 0) = 0
+  AND (pt.status IN ('awaiting_payment', 'pending', 'abandoned', 'cancelled')
+    OR EXISTS (SELECT 1 FROM public.audit_log l
+      WHERE l.table_name = 'payment_transactions'
+        AND l.new_values->>'transaction_id' = pt.id::text
+        AND l.new_values->>'action' IN ('mark-paid', 'order.paid_online', 'order.reopened')
+        AND l.performed_at > COALESCE(rr.processed_at, rr.updated_at)));
+-- End unpaid legacy refund approvals.
+
+CREATE OR REPLACE FUNCTION public.process_refund_request(
+    request_id_param uuid,
+    action_param text,
+    admin_response_param text DEFAULT NULL::text
+) RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '10s'
+AS $$
+DECLARE
+    current_admin_id UUID;
+    request_record RECORD;
+BEGIN
+    current_admin_id := auth.uid();
+
+    IF NOT (select public.is_admin()) THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Admin privileges required');
+    END IF;
+
+    IF action_param NOT IN ('approve', 'reject') THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Invalid action. Must be "approve" or "reject"');
+    END IF;
+
+    SELECT rr.*, pt.stripe_payment_intent_id, pt.status AS payment_status
+    INTO request_record
+    FROM public.refund_requests rr
+    JOIN public.payment_transactions pt ON rr.transaction_id = pt.id
+    WHERE rr.id = request_id_param
+    FOR UPDATE OF rr;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Refund request not found');
+    END IF;
+
+    IF request_record.status != 'pending' THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Request already processed', 'current_status', request_record.status);
+    END IF;
+
+    -- An approval has to be able to return money; otherwise it would block a later real refund.
+    IF action_param = 'approve' AND request_record.payment_status NOT IN ('completed', 'partially_refunded') THEN
+        RETURN jsonb_build_object('success', false, 'error', 'payment_not_refundable',
+            'payment_status', request_record.payment_status);
+    END IF;
+
+    UPDATE public.refund_requests
+    SET
+        status = CASE WHEN action_param = 'approve' THEN 'approved' ELSE 'rejected' END,
+        admin_id = current_admin_id,
+        admin_response = admin_response_param,
+        processed_at = NOW(),
+        updated_at = NOW()
+    WHERE id = request_id_param;
+
+    IF action_param = 'approve' THEN
+        RETURN jsonb_build_object(
+            'success', true,
+            'status', 'approved',
+            'message', 'Refund request approved. Process refund via Stripe.',
+            'transaction_id', request_record.transaction_id,
+            'stripe_payment_intent_id', request_record.stripe_payment_intent_id,
+            'amount', request_record.requested_amount,
+            'currency', request_record.currency
+        );
+    END IF;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'status', 'rejected',
+        'message', 'Refund request rejected',
+        'admin_response', admin_response_param
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_user_purchases_with_refund_status(user_id_param uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(transaction_id uuid, product_id uuid, product_name text, product_slug text, product_icon text, amount numeric,
+   currency text, purchase_date timestamp with time zone, status text, refunded_amount numeric, is_refundable boolean,
+   refund_period_days integer, days_since_purchase integer, refund_eligible boolean, refund_request_status text, refund_request_id uuid)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = ''
+ SET statement_timeout TO '10s'
+AS $$
+DECLARE
+    target_user_id UUID;
+BEGIN
+    target_user_id := COALESCE(user_id_param, auth.uid());
+
+    IF target_user_id IS NULL THEN
+        RETURN;
+    END IF;
+
+    -- Only allow users to view their own purchases (or admins to view any)
+    IF target_user_id != auth.uid() THEN
+        IF NOT ( select public.is_admin() ) THEN
+            RETURN;
+        END IF;
+    END IF;
+
+    RETURN QUERY
+    SELECT
+        pt.id as transaction_id,
+        p.id as product_id,
+        p.name as product_name,
+        p.slug as product_slug,
+        p.icon as product_icon,
+        pt.amount,
+        pt.currency,
+        pt.created_at as purchase_date,
+        pt.status,
+        pt.refunded_amount,
+        pol.is_refundable,
+        pol.refund_period_days,
+        EXTRACT(DAY FROM NOW() - pt.created_at)::INTEGER as days_since_purchase,
+        CASE
+            WHEN pt.status NOT IN ('completed', 'partially_refunded') THEN false
+            WHEN NOT pol.is_refundable THEN false
+            WHEN pol.refund_period_days IS NOT NULL AND
+                 EXTRACT(DAY FROM NOW() - pt.created_at) > pol.refund_period_days THEN false
+            ELSE true
+        END as refund_eligible,
+        rr.status as refund_request_status,
+        rr.id as refund_request_id
+    FROM public.payment_transactions pt
+    JOIN public.products p ON pt.product_id = p.id
+    -- The policy the order was sold with; the current product setting for older orders.
+    CROSS JOIN LATERAL (SELECT coalesce(pt.refund_policy_is_refundable, p.is_refundable) AS is_refundable,
+        CASE WHEN pt.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE pt.refund_policy_period_days END AS refund_period_days) pol
+    LEFT JOIN public.refund_requests rr ON pt.id = rr.transaction_id AND rr.status IN ('pending', 'approved', 'rejected')
+    WHERE pt.user_id = target_user_id
+    ORDER BY pt.created_at DESC;
+END;
+$$;
+
+-- ===== Payment search matches an exact transaction id (W368: ?order=<id> in the Payments page) =====
+CREATE OR REPLACE FUNCTION public.search_payment_transactions(p_search text, p_include_identifiers boolean DEFAULT true)
+RETURNS SETOF public.payment_transactions LANGUAGE plpgsql STABLE SET search_path = '' AS $$
+BEGIN
+  IF p_search IS NULL OR length(p_search) > 200 THEN
+    RAISE EXCEPTION 'Search must contain at most 200 characters' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY SELECT t.* FROM public.payment_transactions t
+  WHERE strpos(lower(t.customer_email), lower(p_search)) > 0
+    OR (p_include_identifiers AND (strpos(lower(t.session_id), lower(p_search)) > 0
+      OR strpos(lower(t.stripe_payment_intent_id), lower(p_search)) > 0
+      OR (trim(p_search) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND t.id = trim(p_search)::uuid)))
+    OR (trim(p_search) ~ '^#?[0-9]{1,15}$' AND t.order_number::text = ltrim(trim(p_search), '#0'))
+    OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id
+      AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.search_payment_transactions(text, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.search_payment_transactions(text, boolean) TO service_role;
+
+-- ===== access.* events name only paid source orders (E3-B4) =====
+-- sourceOrders listed every saved checkout of the buyer for the product, including abandoned and
+-- unpaid ones, so a single real order came with sourceOrder=null and the buyer language fell back to
+-- the shop default. Only orders that took money are listed now, newest first.
+CREATE OR REPLACE FUNCTION public.capture_business_event() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  r jsonb := CASE WHEN TG_OP='DELETE' THEN to_jsonb(OLD) ELSE to_jsonb(NEW) END;
+  previous jsonb := CASE WHEN TG_OP='INSERT' THEN '{}'::jsonb ELSE to_jsonb(OLD) END;
+  context jsonb := coalesce(nullif(current_setting('sellf.event_context',true),'')::jsonb,'{}');
+  actor jsonb; payload jsonb; product jsonb; orders jsonb; tx public.payment_transactions;
+  pid uuid; uid uuid; email text; event text; reason text; before_status text; after_status text; key text; session public.product_sessions;
+BEGIN
+  actor := coalesce(context->'actor',jsonb_build_object('type',CASE WHEN auth.uid() IS NULL THEN 'system' ELSE 'user' END,'id',auth.uid()));
+  IF TG_TABLE_NAME='user_product_access' THEN
+    IF TG_OP='UPDATE' AND NEW.access_expires_at IS NOT DISTINCT FROM OLD.access_expires_at
+      AND NEW.custom_field_values IS NOT DISTINCT FROM OLD.custom_field_values AND NEW.access_granted_at=OLD.access_granted_at AND NEW.access_duration_days IS NOT DISTINCT FROM OLD.access_duration_days
+      AND NEW.subscription_id IS NOT DISTINCT FROM OLD.subscription_id AND NEW.transfer_transaction_id IS NOT DISTINCT FROM OLD.transfer_transaction_id THEN
+      IF NEW.expiry_notified_at IS NOT DISTINCT FROM OLD.expiry_notified_at OR NEW.access_expires_at IS NULL OR NEW.access_expires_at>now() THEN RETURN NEW; END IF;
+      event := 'access.expired'; reason := 'expired'; key := event||':'||NEW.id||':'||NEW.access_expires_at;
+    ELSE
+      event := CASE TG_OP WHEN 'INSERT' THEN 'access.granted' WHEN 'DELETE' THEN 'access.revoked' ELSE 'access.updated' END;
+    END IF;
+    pid := (r->>'product_id')::uuid; uid := (r->>'user_id')::uuid;
+    SELECT u.email INTO email FROM auth.users u WHERE u.id=uid;
+    SELECT jsonb_agg(jsonb_build_object('id',t.id,'orderNumber',t.order_number) ORDER BY t.created_at DESC,t.id) INTO orders FROM public.payment_transactions t
+      WHERE t.id=(r->>'transfer_transaction_id')::uuid OR (t.status IN ('completed','partially_refunded','refunded','disputed') AND
+        (t.product_id=pid OR EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=t.product_id AND b.component_product_id=pid)
+          OR EXISTS(SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id=t.id AND (l.product_id=pid OR EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=l.product_id AND b.component_product_id=pid))))
+        AND (t.user_id=uid OR EXISTS(SELECT 1 FROM public.guest_purchases g WHERE (g.transaction_id=t.id OR (g.transaction_id IS NULL AND g.session_id=t.session_id)) AND g.claimed_by_user_id=uid AND g.claimed_at=transaction_timestamp())));
+    reason := coalesce(reason,context->>'reason',CASE
+      WHEN EXISTS(SELECT 1 FROM public.guest_purchases g WHERE g.claimed_by_user_id=uid AND g.claimed_at=transaction_timestamp() AND (g.product_id=pid OR EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=g.product_id AND b.component_product_id=pid) OR EXISTS(SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id=g.transaction_id AND l.product_id=pid))) THEN 'guest_purchase_claimed'
+      WHEN r->>'transfer_transaction_id' IS NOT NULL THEN 'bank_transfer'
+      WHEN r->>'subscription_id' IS NOT NULL THEN 'subscription'
+      WHEN orders IS NOT NULL THEN 'purchase'
+      WHEN EXISTS(SELECT 1 FROM public.products p WHERE p.id=pid AND (p.price=0 OR (p.allow_custom_price AND p.custom_price_min=0))) THEN 'free_product' ELSE 'access_change' END);
+    before_status := CASE WHEN TG_OP='INSERT' THEN 'none' WHEN event='access.expired' THEN 'active'
+      WHEN previous->>'access_expires_at' IS NULL OR (previous->>'access_expires_at')::timestamptz>now() THEN 'active' ELSE 'expired' END;
+    after_status := CASE WHEN TG_OP='DELETE' THEN 'revoked' WHEN event='access.expired' THEN 'expired'
+      WHEN r->>'access_expires_at' IS NULL OR (r->>'access_expires_at')::timestamptz>now() THEN 'active' ELSE 'expired' END;
+    payload := jsonb_build_object('customFieldValues',r->'custom_field_values','customer',jsonb_build_object('userId',uid,'email',email),
+      'sourceOrder',CASE WHEN jsonb_array_length(orders)=1 THEN orders->0 ELSE NULL END,'sourceOrders',coalesce(orders,'[]'),
+      'accessGrantedAt',r->'access_granted_at','accessExpiresAt',r->'access_expires_at',
+      'access',jsonb_build_object('id',r->'id','grantedAt',r->'access_granted_at','expiresAt',r->'access_expires_at',
+        'expiredAt',CASE WHEN event='access.expired' THEN r->'access_expires_at' ELSE NULL END,'durationDays',r->'access_duration_days','subscriptionId',r->'subscription_id','statusBefore',before_status,'statusAfter',after_status,
+        'revokedAt',CASE WHEN TG_OP='DELETE' THEN to_jsonb(clock_timestamp()) ELSE NULL END));
+  ELSIF TG_TABLE_NAME='seat_reservations' THEN
+    IF TG_OP='UPDATE' AND NEW.status=OLD.status THEN RETURN NEW; END IF;
+    SELECT * INTO session FROM public.product_sessions WHERE id=(r->>'session_id')::uuid;
+    pid := session.product_id;
+    SELECT * INTO tx FROM public.payment_transactions WHERE id=(r->>'transaction_id')::uuid;
+    event := 'seats.'||(r->>'status');
+    reason := CASE r->>'status' WHEN 'confirmed' THEN 'payment_confirmed' WHEN 'held' THEN 'checkout_started'
+      ELSE CASE tx.status WHEN 'abandoned' THEN 'order_abandoned' WHEN 'refunded' THEN 'payment_refunded' WHEN 'cancelled' THEN 'order_cancelled' ELSE CASE WHEN (r->>'expires_at')::timestamptz<=now() THEN 'hold_expired' ELSE 'reservation_released' END END END;
+    payload := jsonb_build_object('customer',jsonb_build_object('userId',tx.user_id,'email',tx.customer_email),
+      'order',jsonb_build_object('orderId',tx.id,'orderNumber',tx.order_number),
+      'reservation',jsonb_build_object('id',r->'id','sessionId',r->'session_id','tierId',r->'tier_id','quantity',r->'quantity',
+        'sessionStartsAt',session.starts_at,'sessionLabel',session.title,'statusBefore',previous->'status','statusAfter',r->'status',
+        'expiresAt',r->'expires_at','confirmedAt',r->'confirmed_at','releasedAt',r->'released_at'));
+  ELSE
+    IF TG_OP<>'UPDATE' OR OLD.status=NEW.status OR NEW.status<>'abandoned' THEN RETURN NEW; END IF;
+    pid := NEW.product_id; event := 'order.abandoned'; reason := 'checkout_expired';
+    payload := jsonb_build_object('amountUnit','minor','customer',jsonb_build_object('userId',NEW.user_id,'email',NEW.customer_email),
+      'order',jsonb_build_object('orderId',NEW.id,'orderNumber',NEW.order_number,'paymentProvider',NEW.payment_provider,
+        'sessionId',NEW.session_id,'paymentIntentId',NEW.stripe_payment_intent_id,'amount',NEW.amount,'grossTotal',NEW.amount,
+        'currency',NEW.currency,'netTotal',NEW.net_total,'taxTotal',NEW.tax_total,'taxSnapshotStatus',NEW.tax_snapshot_status,
+        'statusBefore',OLD.status,'statusAfter',NEW.status),
+      -- The documented line fields: internal columns (metadata, the refund policy snapshot) stay out.
+      'lines',(SELECT coalesce(jsonb_agg(to_jsonb(l)-'metadata'-'refund_policy_is_refundable'-'refund_policy_period_days'),'[]')
+        FROM public.payment_line_items l WHERE l.transaction_id=NEW.id));
+  END IF;
+  SELECT jsonb_build_object('id',p.id,'name',p.name,'slug',p.slug) INTO product FROM public.products p WHERE p.id=pid;
+  payload := payload||jsonb_build_object('product',coalesce(product,jsonb_build_object('id',pid)),'reason',reason,'actor',actor,'occurredAt',clock_timestamp());
+  INSERT INTO public.business_events(event_type,product_id,payload,deduplication_key) VALUES(event,pid,payload,key) ON CONFLICT(deduplication_key) DO NOTHING;
+  RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+END $$;
+
+-- ===== A refund revokes as `refund` only the refunded payment's license (E3-B9) =====
+-- A full refund of one renewal ends the subscription and its access. The licenses of the
+-- subscription's other, paid invoices end with it, but as `subscription_cancelled`: reporting them
+-- as refunded told integrators that money came back for a payment that was not refunded.
+CREATE OR REPLACE FUNCTION public.end_refunded_subscription_access() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE sub public.subscriptions; refunded_ids uuid[]; other_ids uuid[];
+BEGIN
+  IF NEW.subscription_id IS NULL OR coalesce(NEW.refunded_amount,0)<=0 THEN RETURN NEW; END IF;
+  SELECT * INTO sub FROM public.subscriptions WHERE id=NEW.subscription_id;
+  IF sub.status<>'canceled' OR EXISTS(SELECT 1 FROM public.payment_transactions t
+    WHERE t.subscription_id=sub.id AND t.created_at>NEW.created_at AND t.status='completed') THEN RETURN NEW; END IF;
+  PERFORM public.reconcile_refunded_subscription_access(NEW.id);
+  SELECT array_agg(l.id) FILTER (WHERE coalesce(t.refunded_amount,0)>0),
+         array_agg(l.id) FILTER (WHERE coalesce(t.refunded_amount,0)<=0)
+    INTO refunded_ids, other_ids
+    FROM public.issued_licenses l
+    JOIN public.payment_transactions t ON t.stripe_invoice_id=l.order_id AND t.product_id=l.product_id
+    WHERE t.subscription_id=sub.id;
+  IF refunded_ids IS NOT NULL THEN PERFORM public.revoke_issued_licenses(refunded_ids,p_reason=>'refund'); END IF;
+  IF other_ids IS NOT NULL THEN PERFORM public.revoke_issued_licenses(other_ids,p_reason=>'subscription_cancelled'); END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.end_refunded_subscription_access() FROM PUBLIC,anon,authenticated,service_role;
+
+
+-- ===== Refund right as of the purchase (QA4 AO-S5) =====
+-- The refund policy was read from the product at request time, so turning refunds off (or
+-- shortening the period) after a sale took the right away from buyers who bought with it, and
+-- turning it on granted it backwards. An order and each of its lines now keep the product's policy
+-- from the moment they are saved. NULL marks an order saved before this release: it reads the
+-- current product setting, as before.
+ALTER TABLE public.payment_transactions
+  ADD COLUMN refund_policy_is_refundable boolean,
+  ADD COLUMN refund_policy_period_days integer;
+ALTER TABLE public.payment_line_items
+  ADD COLUMN refund_policy_is_refundable boolean,
+  ADD COLUMN refund_policy_period_days integer;
+COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.11.1, read the product.';
+COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
+COMMENT ON COLUMN public.payment_line_items.refund_policy_is_refundable IS 'Product is_refundable when the line was saved; NULL = saved before 2026.11.1, read the product.';
+COMMENT ON COLUMN public.payment_line_items.refund_policy_period_days IS 'Product refund_period_days when the line was saved (NULL with a set policy = no time limit).';
+
+CREATE FUNCTION public.snapshot_refund_policy() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NEW.refund_policy_is_refundable IS NULL AND NEW.product_id IS NOT NULL THEN
+    SELECT p.is_refundable, p.refund_period_days INTO NEW.refund_policy_is_refundable, NEW.refund_policy_period_days
+    FROM public.products p WHERE p.id = NEW.product_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.snapshot_refund_policy() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER payment_transactions_snapshot_refund_policy BEFORE INSERT ON public.payment_transactions
+  FOR EACH ROW EXECUTE FUNCTION public.snapshot_refund_policy();
+CREATE TRIGGER payment_line_items_snapshot_refund_policy BEFORE INSERT ON public.payment_line_items
+  FOR EACH ROW EXECUTE FUNCTION public.snapshot_refund_policy();

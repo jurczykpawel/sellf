@@ -198,7 +198,8 @@ each invoice at purchase (so they don't change if the buyer later edits their pr
 
 For an `invoice.paid` receiver to extend access, use `data.subscription.stripeSubscriptionId`,
 `data.invoice.stripeInvoiceId`, `data.product.id`, `data.customer.userId`, `amountPaid`,
-`currency` and `paidAt`. The subscription also carries `currentPeriodStart` and
+`currency` and `paidAt`. `data.subscription` also carries `status` and `stripeCustomerId`,
+as in `subscription.created`. The subscription also carries `currentPeriodStart` and
 `currentPeriodEnd` (ISO 8601 UTC) from the **paid invoice's recurring line** for that
 subscription. They are omitted if no unambiguous non-proration line with a valid period
 exists. Do not infer paid access from delivery time or a later subscription update.
@@ -216,8 +217,9 @@ still describes Stripe's termination independently of the access deadline.
 fields that changed** — `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase,
 dates as ISO 8601 UTC) — and `changedFields` lists their names. Raw Stripe objects (`items`,
-`plan`, invoices) are never forwarded. Fields that changed outside this list produce an empty
-`changedFields`.
+`plan`, invoices) are never forwarded. A Stripe update that changes only fields outside this
+list (for example the latest invoice or payment method right after checkout) sends no
+`subscription.updated`, so `changedFields` always names at least one field.
 
 `subscription.renewal_upcoming` arrives **3 days before the renewal** (`invoice.nextPaymentAttempt`,
 or the period end). Stripe announces the upcoming invoice as soon as the renewal enters the
@@ -231,7 +233,8 @@ at the paid period end, emitting `access.expired` and `license.expired`. A chang
 deadline emits `license.updated`. Previously issued tokens retain their signature: consumers
 must refresh the CRL, which includes orders whose ledger deadline has elapsed. Full or partial
 refunds after cancellation end that subscription's access and revoke its invoice licenses immediately, including later
-refunds. Separately purchased access and administrator grants remain. A credit balance or pending proration alone is not proof of a money refund; Stripe
+refunds. Only the refunded payment's license carries `revocationReason: "refund"`; licenses of the
+subscription's other, paid invoices end with `subscription_cancelled`. Separately purchased access and administrator grants remain. A credit balance or pending proration alone is not proof of a money refund; Stripe
 refund webhooks reconcile the refund ledger. Disputes still suspend access immediately.
 Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `access.revoked` /
 `license.revoked` with `revocationReason: "expired"`.
@@ -272,7 +275,18 @@ refunded amount so you can issue a credit note (faktura korygująca):
   and cumulative `refund.amount` in minor units.
 - `net` / `tax` / `vatRate` are the refund's VAT split — present only when the original order
   had a tax snapshot. Across a sequence of partial refunds the credited `tax` sums exactly to
-  the order's VAT. `vatRate` is the order's effective (blended) rate.
+  the order's VAT. `vatRate` is the rate recorded on the order lines when they share one
+  (for example `23`). A mixed-rate order reports the blended rate. An order without rate lines
+  (subscription invoices) reports the simplest rate the rounded totals allow, so `23` and not `22.99`.
+- A refunded **subscription payment** adds `subscription` (`id` = Sellf subscription,
+  `stripeSubscriptionId`, `stripeCustomerId`) and `payment.stripeInvoiceId` (the paid invoice).
+  Its `payment.sessionId` is `null`: `sessionId` names only a Stripe Checkout session. One-time
+  payments are unchanged.
+- `source` names who started the refund: `admin` (panel), `api` (`POST /api/v1/payments/{id}/refund`),
+  `refund_request` (an approved buyer request), `duplicate_payment` (Sellf refunded automatically a second
+  payment for an order that was already paid or cancelled) or `stripe_webhook` (created outside Sellf, for example
+  in the Stripe Dashboard). Sellf records the initiator on the Stripe refund, so the source stays
+  correct when Stripe's own refund webhook is processed first.
 - `vatExempt: true` marks a **"zw."** order (legal exemption) — distinct from a 0% rate — and
   `taxabilityReason` carries Stripe's reason under Stripe Tax (`reverse_charge`, `customer_exempt`,
   …). Both are omitted when not applicable. Use them to label the credit note correctly.
@@ -715,8 +729,10 @@ Stripe events for the same period do not produce further updates. When a refund 
 `access.revoked` and `access.expired` carry `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` or `expired` (a subscription that ended unpaid, or a natural expiry).
 `reason` keeps its original meaning (where the access came from: `purchase`, `subscription`, …).
-`sourceOrders` contains related saved orders; `sourceOrder` is populated only when there is one
-unambiguous order. Manual or unlinked grants may have no order. `occurredAt` records the change,
+`sourceOrders` contains the related orders that were paid (completed, partially refunded, refunded or
+disputed), newest first; abandoned and unpaid checkouts are not listed. `sourceOrder` is populated only
+when there is one unambiguous order; the buyer language then comes from it, and otherwise from the
+newest order in `sourceOrders`. Manual or unlinked grants may have no order. `occurredAt` records the change,
 while the envelope timestamp records delivery preparation. Consumers should use the explicit
 state and dates, not infer access from payment status or from the time a webhook arrives.
 
@@ -772,7 +788,7 @@ the receiver gets it once; still deduplicate by envelope `id`.
 | `product.price_changed` | Price, sale price, sale end, recurring price or currency changed. | `price.before/after` with `price`, `salePrice`, `salePriceUntil`, `recurringPrice`, `currency` in minor units. |
 | `product.sold_out` | Held (unexpired) plus confirmed seats reached an event session's capacity. | `session.id/label/startsAt/capacity/taken/remaining`, the `reservation` that filled it. Seats freed later are reported by `seats.released`. |
 
-`actor` is the authenticated admin (`user`) or API key (`api_key`) for changes made through the admin panel or the v1 API, and `system` for automatic changes (sync, scheduled jobs, buyer actions report `user`). A refund request returned to `pending` after a failed Stripe refund is announced again as `refund.requested` with `statusBefore = "approved"`.
+`actor` is the authenticated admin (`user`) or API key (`api_key`) for changes made through the admin panel or the v1 API, and `system` for automatic changes (sync, scheduled jobs, buyer actions report `user`). A refund request returned to `pending` after a failed Stripe refund is announced again as `refund.requested` with `statusBefore = "approved"`. Upgrading to 2026.11.1 cancels approvals recorded before the order was paid (`refund.request_cancelled`, actor `system`); the buyer can then file the request again once the order is paid, announced as `refund.requested` with `statusBefore = "cancelled"`. No refund request event is sent for an unpaid order: such a request is refused.
 
 A partner commission becomes payable when `eligibleAt` passes; Sellf does not send a separate event
 for that moment, the approval point is `payout.reserved`. Publication windows (`availableFrom/Until`)

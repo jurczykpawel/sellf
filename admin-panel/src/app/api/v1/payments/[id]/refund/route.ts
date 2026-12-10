@@ -20,7 +20,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
-import { emitRefundIssuedWebhook } from '@/lib/services/refund-webhook-payload';
+import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
 import { remainingRefundableAmount } from '@/lib/refunds/flow';
 import { getPaymentRefundStatus, supportsStripeRefund, isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
@@ -157,7 +157,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const stripe = await getStripeServer();
 
     const refundData: Stripe.RefundCreateParams = {
-      metadata: await stripeInstanceMetadata(),
+      metadata: { ...refundInitiatorMetadata('api', auth.admin.userId), ...(await stripeInstanceMetadata()) },
       payment_intent: payment.stripe_payment_intent_id,
     };
 

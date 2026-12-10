@@ -315,7 +315,7 @@ export default function MyProductsPage() {
           {product.description}
         </p>
 
-        <div className="space-y-1 text-sm text-sf-muted mb-4">
+        <div className="space-y-1 text-sm text-sf-body mb-4">
           {expiresAt && (
             <div className="font-medium text-sf-warning">
               {t('accessExpires', { date: formatDateTimeLocalized(expiresAt, locale) })}

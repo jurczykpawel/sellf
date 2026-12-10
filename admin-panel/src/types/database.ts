@@ -2455,6 +2455,8 @@ export type Database = {
           product_id: string | null
           product_name: string | null
           quantity: number
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           session_id: string | null
           session_label: string | null
           session_starts_at: string | null
@@ -2483,6 +2485,8 @@ export type Database = {
           product_id?: string | null
           product_name?: string | null
           quantity?: number
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           session_id?: string | null
           session_label?: string | null
           session_starts_at?: string | null
@@ -2511,6 +2515,8 @@ export type Database = {
           product_id?: string | null
           product_name?: string | null
           quantity?: number
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           session_id?: string | null
           session_label?: string | null
           session_starts_at?: string | null
@@ -2745,6 +2751,8 @@ export type Database = {
           product_id: string | null
           product_name: string | null
           refund_id: string | null
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           refund_reason: string | null
           refund_status: string | null
           refunded_amount: number | null
@@ -2815,6 +2823,8 @@ export type Database = {
           product_id?: string | null
           product_name?: string | null
           refund_id?: string | null
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           refund_reason?: string | null
           refund_status?: string | null
           refunded_amount?: number | null
@@ -2885,6 +2895,8 @@ export type Database = {
           product_id?: string | null
           product_name?: string | null
           refund_id?: string | null
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           refund_reason?: string | null
           refund_status?: string | null
           refunded_amount?: number | null
@@ -5249,6 +5261,14 @@ export type Database = {
         Args: { p_transaction_id: string; p_version: number }
         Returns: undefined
       }
+      _apply_held_payment_disputes: {
+        Args: { p_payment_ids: string[]; p_transaction_id: string }
+        Returns: undefined
+      }
+      _attach_order_to_held_payment: {
+        Args: { p_payment_ids: string[]; p_transaction_id: string }
+        Returns: undefined
+      }
       _claim_guest_purchases_before_disputes: {
         Args: { p_user_id: string }
         Returns: Json
@@ -5305,6 +5325,10 @@ export type Database = {
           user_id_param?: string
         }
         Returns: Json
+      }
+      _record_payment_reconciliation: {
+        Args: { p_details?: Json; p_reason: string; p_transaction_id: string }
+        Returns: undefined
       }
       _redeem_coupon_for_order: {
         Args: {
@@ -7244,6 +7268,10 @@ export type Database = {
         Args: { p_product: string; p_ref: string; p_user: string }
         Returns: undefined
       }
+      record_held_payment_dispute: {
+        Args: { p_dispute: Json; p_payment_id: string }
+        Returns: boolean
+      }
       record_invoice_correction: {
         Args: { p_actor: string; p_transaction: string }
         Returns: boolean
@@ -7295,6 +7323,10 @@ export type Database = {
           p_seller_id: string
         }
         Returns: string
+      }
+      resolve_payment_reconciliation: {
+        Args: { p_admin: string; p_id: string }
+        Returns: boolean
       }
       restore_product_as: {
         Args: { actor_id: string; event_actor: Json; p_product_id: string }
@@ -7462,6 +7494,8 @@ export type Database = {
           product_id: string | null
           product_name: string | null
           refund_id: string | null
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           refund_reason: string | null
           refund_status: string | null
           refunded_amount: number | null

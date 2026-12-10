@@ -91,7 +91,7 @@ const baseShape = {
   // Waitlist on inactive products
   enable_waitlist: z.boolean().optional(),
   // VAT / EU Omnibus
-  vat_rate: z.number().nonnegative().nullable().optional(),
+  vat_rate: z.number().min(0).max(100).nullable().optional(),
   price_includes_vat: z.boolean().optional(),
   omnibus_exempt: z.boolean().optional(),
   vat_exempt: z.boolean().optional(),
@@ -144,8 +144,9 @@ export const ProductDeletionImpactDTO = z.object({
   orders: z.number().int(), invoices: z.number().int(), licenses: z.number().int(), accesses: z.number().int(), subscriptions: z.number().int(),
   activeSubscriptions: z.number().int(), futureReservations: z.number().int(),
   affiliateRules: z.number().int(), affiliateCommissions: z.number().int(), bundles: z.number().int(),
-  bundleReferences: z.array(z.object({ id: z.uuid(), name: z.string() })).describe('Bundles that block archiving and deletion'),
-  hasHistory: z.boolean().describe('true: DELETE archives unless bundle membership blocks it'),
+  bundleReferences: z.array(z.object({ id: z.uuid(), name: z.string(), archived: z.boolean().describe('An archived bundle blocks only permanent deletion') }))
+    .describe('Bundles that contain the product: an active one blocks archiving and deletion'),
+  hasHistory: z.boolean().describe('true: DELETE archives unless an active bundle blocks it (a component of an archived bundle is archived too)'),
 });
 
 /** DELETE /api/v1/products/:id of a product with history: archived, not deleted (200). */
@@ -232,7 +233,38 @@ function applyCreateDefaults(row: Record<string, unknown>): Record<string, unkno
   return row;
 }
 
+const BILLING_FIELDS = ['recurring_price', 'billing_interval', 'billing_interval_count', 'trial_days'] as const;
+
+function hasBillingValue(row: Record<string, unknown>, field: (typeof BILLING_FIELDS)[number]): boolean {
+  const value = row[field];
+  if (value == null || value === '') return false;
+  // A plain count of 1 or a zero trial/price is what clients send for "no subscription".
+  if (field === 'billing_interval_count') return Number(value) !== 1;
+  if (field === 'recurring_price' || field === 'trial_days') return Number(value) !== 0;
+  return true;
+}
+
+/**
+ * Billing fields describe a subscription. On create, and whenever the caller names a
+ * non-subscription product_type, they are rejected instead of being dropped, so the caller
+ * learns they would have got a one-time product. A PATCH without product_type keeps the old
+ * behaviour (fields are cleared), because the stored type is not known here.
+ */
+function assertBillingFieldsMatchType(row: Record<string, unknown>, context: 'create' | 'update'): void {
+  if (row.product_type === 'subscription') return;
+  if (context === 'update' && row.product_type === undefined) return;
+  const offending = BILLING_FIELDS.filter((field) => hasBillingValue(row, field));
+  if (!offending.length) return;
+  throw new z.ZodError(offending.map((field) => ({
+    code: 'custom' as const,
+    path: [field],
+    message: `${field} requires product_type 'subscription'`,
+    input: row[field],
+  })));
+}
+
 function normaliseSubscriptionFields(row: Record<string, unknown>, context: 'create' | 'update'): Record<string, unknown> {
+  assertBillingFieldsMatchType(row, context);
   if (row.product_type !== 'subscription') {
     if (row.product_type !== undefined) row.product_type = 'one_time';
     if ('recurring_price' in row) row.recurring_price = null;

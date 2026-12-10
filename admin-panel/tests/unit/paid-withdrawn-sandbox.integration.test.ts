@@ -12,10 +12,13 @@ import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting';
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
 vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
 vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true } }));
-useSupabaseBuyerEmails();
-const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+// Like the other sandbox suites: runs only with a Stripe test key and a local database (W356).
+const canRun = !!process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')
+  && !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (canRun) useSupabaseBuyerEmails();
+const db = canRun ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!) : null!;
 async function checked<T>({ data, error }: { data: T; error: unknown }): Promise<T> { if (error) throw error; return data; }
-it('confirms a real paid intent before its webhook, sends the first mail and claims withdrawn content @J185', async () => {
+it.skipIf(!canRun)('confirms a real paid intent before its webhook, sends the first mail and claims withdrawn content @J185', async () => {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
   const id = randomUUID(), email = `withdrawn-sandbox-${id}@example.com`;
   const product = (await checked(await db.from('products').insert({ name: 'Paid sandbox course', slug: `paid-sandbox-${id}`, price: 20, currency: 'PLN', is_active: true }).select('id,slug').single()))!;

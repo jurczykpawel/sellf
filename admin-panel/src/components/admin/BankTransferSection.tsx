@@ -7,7 +7,7 @@ import TutorialHelpButton from '@/components/tutorials/TutorialHelpButton';
 import TutorialTrigger from '@/components/tutorials/TutorialTrigger';
 import TransferInstructions from '@/components/checkout/TransferInstructions';
 import { updateBankTransfer, retryOrderNotice } from '@/lib/orders/bank-transfer-actions';
-import { api } from '@/lib/api/client';
+import { announceSessionExpiry, api } from '@/lib/api/client';
 import { formatPrice } from '@/lib/constants';
 import { fromMinorUnits, toMinorUnits, currencyExponent } from '@/lib/currency/minor-units';
 import { ORDER_NOTICES, NOTICE_RETRY_DELAY, noticeMatchesStatus } from '@/lib/orders/notice-state';
@@ -18,7 +18,7 @@ const buttonStyle = 'inline-flex min-h-11 items-center justify-center gap-2 roun
 const primaryButton = `${buttonStyle} bg-sf-accent-bg text-sf-inverse hover:bg-sf-accent-hover`;
 const input = 'block rounded border border-sf-border bg-sf-input p-2';
 export default function BankTransferSection({ transaction: tx, onRefresh }: { transaction: PaymentTransaction; onRefresh(): void | Promise<void> }) {
-  const t = useTranslations('bankTransfer'), locale = useLocale();
+  const t = useTranslations('bankTransfer'), nav = useTranslations('navigation'), locale = useLocale();
   const [amount, setAmount] = useState(String(fromMinorUnits(tx.amount, tx.currency))), [paidAt, setPaidAt] = useState(''), [reason, setReason] = useState('');
   const amountErrorId = useId();
   const [amountError, setAmountError] = useState('');
@@ -43,6 +43,9 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
     return () => clearTimeout(timer);
   }, [tx, now]);
   const [message, setMessage] = useState('');
+  // Signed out in another tab: the refusal names the lost session and links to sign-in, back to this page.
+  const [signedOut, setSignedOut] = useState(false);
+  const loginHref = () => `/${locale}/login?redirect_to=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`;
   const lateDecision = tx.payment_provider === 'bank_transfer' && tx.status === 'cancelled' && tx.invoice?.status !== 'corrected';
   const [preview, setPreview] = useState<LateTransferPreview | null | 'error'>(null);
   const [declined, setDeclined] = useState(false);
@@ -67,6 +70,7 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
   async function run(action: 'mark-paid' | 'cancel' | 'invoice-issued' | 'accept-late') {
     if (lock.current) return;
     setMessage('');
+    setSignedOut(false);
     setAmountError('');
     if ((action === 'mark-paid' || action === 'accept-late') && toMinorUnits(Number(amount), tx.currency) !== tx.amount) { setAmountError(t('amountMismatch')); setAmountRefusals(n => n + 1); return; }
     if ((action === 'mark-paid' || action === 'accept-late') && orderDay && paidAt && paidAt < orderDay) { setMessage(failure('paid_at_before_order')); return; }
@@ -80,6 +84,7 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
         : action === 'accept-late' ? { action: 'mark-paid', ...paid(), acceptCancelled: true, reason: lateReason, acceptOversold: overLimit && acceptOversold } : { action, ...paid() };
       const r = await updateBankTransfer(tx.id, body);
       if (r.success) await onRefresh();
+      else if (announceSessionExpiry(r)) setSignedOut(true);
       else {
         const code = 'code' in r && typeof r.code === 'string' ? r.code : undefined;
         if (code === 'oversold_confirmation_required') setOverLimitRefused(true);
@@ -101,8 +106,8 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
       return tx[spec.state] && noticeMatchesStatus(notice, tx.status) && <div key={notice} className="my-3 text-sf-warning" role="status"><p>{t('mailUnknown', { notice: t(`mailNotice_${notice}`) })}</p>
         {retryAt <= now && <button type="button" disabled={busy} className={primaryButton} onClick={async () => {
           if (lock.current) return;
-          lock.current = true; setPending('mail'); setMessage('');
-          try { const r = await retryOrderNotice(tx.id, notice); await onRefresh(); if (!r.success) setMessage(t('operationError')); }
+          lock.current = true; setPending('mail'); setMessage(''); setSignedOut(false);
+          try { const r = await retryOrderNotice(tx.id, notice); if (announceSessionExpiry(r)) { setSignedOut(true); return; } await onRefresh(); if (!r.success) setMessage(t('operationError')); }
           catch { setMessage(t('operationError')); } finally { lock.current = false; setPending(null); }
         }}>{t('retryMail')}</button>}</div>;
     })}
@@ -118,6 +123,7 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
       </form>
     </div>}
     {message && <p role="status">{message}</p>}
+    {signedOut && <p role="status">{nav('sessionExpired')} <a className="underline" href={loginHref()}>{nav('login')}</a></p>}
     <ul data-tour="unpaid-lifecycle" className="my-3 space-y-1 text-sm" aria-label={t('lifecycle')}>
       {tx.status === 'awaiting_payment' && tx.invoice_hold_at && <li>{t('invoiceHoldAdmin')}</li>}
       {tx.status === 'awaiting_payment' && tx.release_at && <li>{t('releaseAt', { date: date(tx.release_at) })}{tx.reminder_at ? ` · ${t('reminderAt', { date: date(tx.reminder_at) })}` : ''}</li>}

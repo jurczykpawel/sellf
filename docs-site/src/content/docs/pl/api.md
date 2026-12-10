@@ -98,6 +98,8 @@ Poniższe starsze pola są rozpoznawane i walidowane, ale **ignorowane**, poniew
 
 To nie są aliasy: v1 nie mapuje ich na alternatywne pola, nie zapisuje ich ani nie zwraca. Narzędzia MCP powstają z tego samego walidatora, więc ich schemat też zawiera te dawne pola; są przyjmowane i pomijane tak samo. Zachowujemy zgodność z klientami v1 bez przekazywania nieobsługiwanych kolumn do bazy.
 
+Pola rozliczenia subskrypcji (`recurring_price`, `billing_interval`, `billing_interval_count` inne niż 1, `trial_days` inne niż 0) wymagają `"product_type": "subscription"`. W `POST` albo przy `product_type: "one_time"` zwracają **400** z nazwą każdego pola (`recurring_price requires product_type 'subscription'`). Sellf nie zgaduje typu, więc z danych subskrypcji nie powstanie przypadkiem produkt jednorazowy.
+
 `categories`, `tags` i `bundleItemIds` są obsługiwanymi polami relacji, zapisywanymi osobno od wiersza produktu. Nie są polami nieznanymi. Pozostałe endpointy mają własne reguły walidacji.
 
 ## Usuwanie produktów i archiwum
@@ -106,9 +108,10 @@ W panelu otwórz **Produkty**, a potem wybierz filtr **Archiwum**, aby zobaczyć
 
 Zamówienia, faktury i licencje nigdy nie są usuwane razem z produktem.
 
-Produktu będącego **składnikiem pakietu** nie można przenieść do archiwum ani usunąć, również trwale z archiwum.
+Produktu będącego składnikiem **aktywnego pakietu** nie można przenieść do archiwum ani usunąć, również trwale z archiwum.
 Panel pokazuje nazwy powiązanych pakietów i blokuje potwierdzenie; API DELETE zwraca **409 CONFLICT** z ich nazwami.
-Najpierw jawnie usuń składnik z tych pakietów. Odmowa pozostawia produkt i skład pakietów bez zmian.
+Najpierw jawnie usuń składnik z tych pakietów.
+Składnik **pakietu z archiwum** można przenieść do archiwum: pakiet zachowuje skład dla swoich kupujących, więc Usuń przenosi składnik do archiwum, nawet jeśli nie ma sprzedaży. Trwałe usunięcie pozostaje zablokowane (**409**), dopóki nie przywrócisz składnika, potem pakietu, i nie usuniesz z niego składnika. Przywrócenie pakietu, którego składniki są w archiwum, zwraca **409** `CONFLICT` z `error.details.code: ["bundle_components_archived"]` oraz nazwami składników w komunikacie i w `error.details.components`; panel również je wymienia. Odmowa pozostawia produkt i skład pakietów bez zmian.
 Produktu z archiwum nie można dodać do pakietu (także przez `bundleItemIds`); najpierw przywróć składnik. Odrzucona zmiana pozostawia dotychczasowy skład bez zmian. Jeśli powiązany pakiet jest w archiwum, najpierw przywróć pakiet, aby zmienić jego skład. Zmiana `bundleItemIds` pakietu z archiwum zwraca **409** `CONFLICT` z `error.details.code: ["bundle_archived"]` i niczego nie zapisuje (włączenie produktu z archiwum: `["product_archived"]`); wysłanie zapisanej listy bez zmian jest przyjmowane.
 
 Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić — kupujący otrzymuje dostęp także do tego składnika. Strona zakupu pokazuje wszystkie składniki, również archiwalne. Archiwizacja samodzielnej oferty nie odbiera uprawnień wynikających z pakietu.
@@ -130,7 +133,7 @@ Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić �
   **rezerwacją na nadchodzący termin** (potwierdzoną lub jeszcze trzymaną, termin się nie skończył) albo naliczonymi prowizjami partnerów.
 - `GET /products/{id}/deletion-impact` zwraca obiekt `impact` bez żadnej zmiany, z polami `activeSubscriptions`,
   `futureReservations`, `affiliateRules`, `affiliateCommissions`, `bundles` (liczba) i `bundleReferences`
-  (tablica `{ "id": "…", "name": "…" }` wskazująca wszystkie powiązane pakiety, także nieaktywne i archiwalne).
+  (tablica `{ "id": "…", "name": "…", "archived": false }` wskazująca wszystkie powiązane pakiety, także nieaktywne i archiwalne; `archived: true` oznacza pakiet, który blokuje tylko trwałe usunięcie).
 - Licencje (`GET /licenses`, `/licenses/{id}`) i płatności trwale usuniętego produktu zwracają `product.name` z chwili zakupu.
 
 Webhooki: archiwizacja i przywrócenie wysyłają `product.updated` (`changedFields` zawiera `archivedAt`; archiwizacja aktywnego

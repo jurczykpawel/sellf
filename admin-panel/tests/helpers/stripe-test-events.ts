@@ -48,6 +48,8 @@ export function saveStripeRecording(name: string, event: Event): void {
   mkdirSync('tests/fixtures/stripe', { recursive: true });
   writeFileSync(`tests/fixtures/stripe/${name}.json`, JSON.stringify(clean(event), null, 2) + '\n');
 }
+/** Payments already handed out: a second trigger for the same product must not get the earlier one back. */
+const returnedCheckoutEvents = new Set<string>();
 export async function paidCheckoutEvent(productId: string, email: string, amount = 4999, metadata: Record<string, string> = {}): Promise<Event> {
   const since = Math.floor(Date.now() / 1000) - 1;
   const result = spawnSync('stripe', ['trigger', 'checkout.session.completed',
@@ -61,7 +63,9 @@ export async function paidCheckoutEvent(productId: string, email: string, amount
     ...Object.entries(metadata).flatMap(([key, value]) => ['--add', `checkout_session:metadata.${key}=${value}`]),
   ], { env: { ...process.env, STRIPE_API_KEY: process.env.STRIPE_SECRET_KEY }, encoding: 'utf8', timeout: 60000 });
   if (result.status !== 0) throw new Error((result.stderr || result.stdout).replace(/(?:sk|pk|rk)_(?:test|live)_[\w]+|whsec_[\w]+/g, '[redacted]'));
-  const event = await recordedEvent('checkout.session.completed', item => (item.data.object as Stripe.Checkout.Session).metadata?.product_id === productId, since);
+  const event = await recordedEvent('checkout.session.completed', item => !returnedCheckoutEvents.has(item.id)
+    && (item.data.object as Stripe.Checkout.Session).metadata?.product_id === productId, since);
+  returnedCheckoutEvents.add(event.id);
   const session = event.data.object as Stripe.Checkout.Session;
   if (session.amount_total !== amount || session.customer_details?.email !== email) {
     await clearPaidCheckout(session.id);
