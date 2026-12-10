@@ -1113,5 +1113,29 @@
   ],
   "72662bb57f89416e52fbc1b3eab03ea6ae79d9c1": [
     "custom-checkout.md"
+  ],
+  "b218f9f0fe0645862177e959569ca548974e9d7c": [
+    "none — demo mode now blocks an admin action that writes data; no documented behaviour changes."
+  ],
+  "b043d655983763935acc2e5c880ceefa70dead37": [
+    "none — a naturally ended subscription now reports the revocationReason webhooks.md already documents (subscription_cancelled); no docs change."
+  ],
+  "2fe48e59d5234ee38fc682a3089ac11c7106a077": [
+    "none — code comment moved; no behaviour change."
+  ],
+  "ece798e118a17d3962ee67c672ad2a9c2c9c7ffb": [
+    "none — internal: the decision is merged in SQL and audited; the documented Mark as decided behaviour (custom-checkout.md) is unchanged."
+  ],
+  "8453520cd15ed241fdc6c34a8db2ffc06f8fa610": [
+    "custom-checkout.md"
+  ],
+  "d72e21af688d2961b77dde3dad07b35c37c805ec": [
+    "webhooks.md"
+  ],
+  "cc1d00f7c9cb4cf1626cb093164cd507ca532b1e": [
+    "none — configuration.md already states that existing commission snapshots retain the original refund policy; the hold now follows it."
+  ],
+  "6b93ac6153d4c2d8f611d9928a93b76404864258": [
+    "none — order.abandoned lines return to their documented fields; no docs change."
   ]
 }
