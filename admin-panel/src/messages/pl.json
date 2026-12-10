@@ -924,7 +924,7 @@
       "tax_id": "NIP jest za krótki. Wpisz co najmniej 5 cyfr lub liter.",
       "zip_code": "Kod pocztowy może mieć najwyżej 20 znaków."
     },
-    "invalidTaxIdFormat": "Nieprawidłowy format NIP/ID podatkowego",
+    "taxIdChecksum": "Ten NIP ma błąd w cyfrach. Sprawdź, czy nie ma literówki.",
     "validPolishNIP": "✓ Prawidłowy NIP",
     "validPolishNIPWithCode": "✓ Prawidłowy NIP ({code})",
     "validTaxId": "✓ Prawidłowy NIP/ID podatkowy",

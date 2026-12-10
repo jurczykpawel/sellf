@@ -924,7 +924,7 @@
       "tax_id": "Tax ID is too short. Enter at least 5 letters or digits.",
       "zip_code": "Postal code can have at most 20 characters."
     },
-    "invalidTaxIdFormat": "Invalid tax ID format",
+    "taxIdChecksum": "This NIP has a typo in its digits. Please check it.",
     "validPolishNIP": "✓ Valid Polish NIP",
     "validPolishNIPWithCode": "✓ Valid Polish NIP ({code})",
     "validTaxId": "✓ Valid tax ID",

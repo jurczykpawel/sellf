@@ -21,18 +21,18 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
   const [formData, setFormData] = useState<ProfileInput>(initialData)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null)
+  // Tax ID / NIP validation state
+  const [taxIdError, setTaxIdError] = useState<string | null>(null)
+  const [taxIdSuccess, setTaxIdSuccess] = useState<string | null>(null)
   // Fields the server refused (validateProfile): each is named beside its input, in the interface language.
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ProfileErrorField, true>>>({})
-  const fieldError = (field: ProfileErrorField, id: string) => fieldErrors[field]
+  const fieldError = (field: ProfileErrorField, id: string) => fieldErrors[field] || (field === 'tax_id' && taxIdError)
     ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-error` }
     : {}
   const fieldErrorText = (field: ProfileErrorField, id: string) => fieldErrors[field]
     ? <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-sf-danger">{t(`fieldErrors.${field}`)}</p>
     : null
 
-  // Tax ID / NIP validation state
-  const [taxIdError, setTaxIdError] = useState<string | null>(null)
-  const [taxIdSuccess, setTaxIdSuccess] = useState<string | null>(null)
 
   // GUS integration state
   const [isLoadingGUS, setIsLoadingGUS] = useState(false)
@@ -97,7 +97,8 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
     const validation = validateTaxId(taxId, true)
 
     if (!validation.isValid) {
-      setTaxIdError(validation.error || t('invalidTaxIdFormat'))
+      // One message in the interface language: the same text the server uses for a short tax ID.
+      setTaxIdError(validation.isPolish ? t('taxIdChecksum') : t('fieldErrors.tax_id'))
       setTaxIdSuccess(null)
       return
     }
@@ -267,8 +268,8 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
                 )}
               </div>
               {fieldErrorText('tax_id', 'profile-tax-id')}
-              {taxIdError && (
-                <p className="mt-1 text-xs text-sf-danger">{taxIdError}</p>
+              {taxIdError && !fieldErrors.tax_id && (
+                <p id="profile-tax-id-error" role="alert" className="mt-1 text-xs text-sf-danger">{taxIdError}</p>
               )}
               {taxIdSuccess && !taxIdError && (
                 <p className="mt-1 text-xs text-sf-success">{taxIdSuccess}</p>
