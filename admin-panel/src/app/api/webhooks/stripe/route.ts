@@ -31,7 +31,7 @@ import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import { emitRefundIssuedWebhook, refundInitiatorFromStripe } from '@/lib/services/refund-webhook-payload';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
-import { getPaymentRefundStatus } from '@/lib/refunds/payment-status';
+import { getPaymentRefundStatus, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
@@ -174,6 +174,11 @@ async function processRefundForTransaction(
   }
   if (!latestRefund?.id || !latestRefund.status) {
     return { processed: false, message: 'Refund details unavailable' };
+  }
+  // Deliveries run concurrently: a refund read taken before another delivery recorded the failure
+  // must not reopen it (real Stripe run: failed -> succeeded -> failed notifications).
+  if (latestRefund.id === transaction.refund_id && isStaleFinalRefundRead(transaction.refund_status, latestRefund.status)) {
+    return { processed: true, message: `Refund already ${transaction.refund_status}; stale ${latestRefund.status} read ignored` };
   }
 
   // Update transaction status

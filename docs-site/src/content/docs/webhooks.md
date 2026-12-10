@@ -303,6 +303,9 @@ or credit note; VAT adjustments belong to `refund.issued`. Status versions and p
 notifications are persisted, and each endpoint/version has one durable delivery key.
 Receivers should retain the highest `statusVersion` per refund ID and ignore older
 versions; deliveries and retries may arrive out of order.
+`failed` and `canceled` are final, as in Stripe: after one of them no later
+`refund.updated` arrives for that refund, even when older Stripe events are delivered
+late. `succeeded` can still change to `failed` or `requires_action`.
 
 ### `dispute.created` / `dispute.closed` — payment disputes
 
