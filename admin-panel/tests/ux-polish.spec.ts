@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, setAuthSession, supabaseAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
+import { maskEmail } from '@/lib/utils/mask-email';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 
@@ -58,7 +59,9 @@ for (const locale of ['en', 'pl'] as const) {
     await page.getByTestId('oto-decline-button').click();
     await expect(page).toHaveURL(new RegExp(`/p/${slug}/payment-status.*offer_declined=1`));
     await expect(page.getByRole('heading', { name: /Sellf Admin/ })).toHaveCount(0);
-    await expect(page.getByText(labels.paymentStatus.step1CheckEmail.replace('{email}', `(${email})`), { exact: true })).toBeVisible();
+    // The URL carries the order ID, so a visitor who is not signed in sees only the masked address (E3-B10).
+    await expect(page.getByText(labels.paymentStatus.step1CheckEmail.replace('{email}', `(${maskEmail(email)})`), { exact: true })).toBeVisible();
+    await expect(page.getByText(email)).toHaveCount(0);
   });
   test(`${locale}: payment details explain the coupon and discount`, async ({ page }) => {
     await setAuthSession(page, admin.email, admin.password);
