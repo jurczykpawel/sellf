@@ -189,6 +189,20 @@ describe('Stripe refund authoritative data', () => {
     expect(transaction.refund_status).toBe('failed');
     expect(confirmsFullRefund(mocks.trigger.mock.calls[0][1])).toBe(false);
   });
+  it('keeps a recorded failed refund when a concurrent delivery read the refund before Stripe failed it @J34', async () => {
+    // Real-Stripe run: the refund read returned succeeded, the later charge read already showed the
+    // reversal, and another delivery had committed failed in between (refund.updated statusVersion 3).
+    mocks.retrieve.mockResolvedValue(recordedFailedCharge);
+    mocks.refundRetrieve.mockResolvedValue({ ...recordedFailed, status: 'succeeded' });
+    Object.assign(transaction, { status: 'completed', refund_id: recordedFailed.id, refund_status: 'failed', refunded_amount: 0 });
+    observations.set(recordedFailed.id, [
+      { status: 'succeeded', previous_status: null, refund_version: 1, notified_version: 1 },
+      { status: 'failed', previous_status: 'succeeded', refund_version: 2, notified_version: 2 },
+    ]);
+    expect((await deliver('refund.updated', recordedFailed)).status).toBe(200);
+    expect(transaction).toMatchObject({ refund_status: 'failed', refunded_amount: 0, status: 'completed' });
+    expect(mocks.trigger).not.toHaveBeenCalled();
+  });
   it('does not restore a stale refunded total when an older charge event follows a failed refund @J34', async () => {
     mocks.retrieve.mockResolvedValue(recordedFailedCharge);
     mocks.list.mockResolvedValue({ data: [recordedFailed] });

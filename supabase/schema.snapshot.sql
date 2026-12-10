@@ -11145,7 +11145,8 @@ BEGIN
   END IF;
   INSERT INTO public.payment_refund_events(stripe_refund_id,version,status,previous_status)
   VALUES(p_refund_id,v_refund.version,v_refund.status,v_refund.previous_status) ON CONFLICT DO NOTHING;
-  IF v_refund.status IS DISTINCT FROM p_status THEN
+  IF v_refund.status IS DISTINCT FROM p_status AND v_refund.status IS DISTINCT FROM 'failed'
+     AND v_refund.status IS DISTINCT FROM 'canceled' THEN
     UPDATE public.payment_refunds SET previous_status=v_refund.status,status=p_status,
       version=version+1,updated_at=now() WHERE stripe_refund_id=p_refund_id RETURNING * INTO v_refund;
     INSERT INTO public.payment_refund_events(stripe_refund_id,version,status,previous_status)

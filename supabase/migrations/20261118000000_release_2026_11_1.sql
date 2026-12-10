@@ -5271,3 +5271,42 @@ CREATE TRIGGER payment_transactions_snapshot_refund_policy BEFORE INSERT ON publ
   FOR EACH ROW EXECUTE FUNCTION public.snapshot_refund_policy();
 CREATE TRIGGER payment_line_items_snapshot_refund_policy BEFORE INSERT ON public.payment_line_items
   FOR EACH ROW EXECUTE FUNCTION public.snapshot_refund_policy();
+
+
+-- ===== A failed or canceled refund stays final (W371) =====
+-- Stripe deliveries run concurrently; a delivery that read the refund before Stripe failed it could
+-- record succeeded over the newer failed status and notify failed -> succeeded -> failed. Stripe
+-- never moves a refund out of failed or canceled (succeeded can still become failed or
+-- requires_action), so a different status observed for a final refund is a stale read.
+CREATE OR REPLACE FUNCTION public.observe_payment_refund(
+  p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text,
+  p_initial_status text DEFAULT NULL
+) RETURNS TABLE(refund_version integer, previous_status text, notified_version integer, refund_status text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE v_refund public.payment_refunds%ROWTYPE;
+BEGIN
+  INSERT INTO public.payment_refunds(stripe_refund_id,transaction_id,amount,currency,status)
+  VALUES(p_refund_id,p_transaction_id,p_amount,upper(p_currency),coalesce(p_initial_status,p_status))
+  ON CONFLICT (stripe_refund_id) DO NOTHING;
+  SELECT * INTO STRICT v_refund FROM public.payment_refunds WHERE stripe_refund_id=p_refund_id FOR UPDATE;
+  IF v_refund.transaction_id<>p_transaction_id OR v_refund.amount<>p_amount OR v_refund.currency<>upper(p_currency) THEN
+    RAISE EXCEPTION 'Refund binding does not match';
+  END IF;
+  INSERT INTO public.payment_refund_events(stripe_refund_id,version,status,previous_status)
+  VALUES(p_refund_id,v_refund.version,v_refund.status,v_refund.previous_status) ON CONFLICT DO NOTHING;
+  IF v_refund.status IS DISTINCT FROM p_status AND v_refund.status IS DISTINCT FROM 'failed'
+     AND v_refund.status IS DISTINCT FROM 'canceled' THEN
+    UPDATE public.payment_refunds SET previous_status=v_refund.status,status=p_status,
+      version=version+1,updated_at=now() WHERE stripe_refund_id=p_refund_id RETURNING * INTO v_refund;
+    INSERT INTO public.payment_refund_events(stripe_refund_id,version,status,previous_status)
+    VALUES(p_refund_id,v_refund.version,v_refund.status,v_refund.previous_status);
+  END IF;
+  RETURN QUERY SELECT e.version,e.previous_status,0,e.status FROM public.payment_refund_events e
+    WHERE e.stripe_refund_id=p_refund_id AND NOT e.notified ORDER BY e.version;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT v_refund.version,v_refund.previous_status,v_refund.notified_version,v_refund.status;
+  END IF;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.observe_payment_refund(uuid,text,integer,text,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.observe_payment_refund(uuid,text,integer,text,text,text) TO service_role;

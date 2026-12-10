@@ -148,7 +148,10 @@ oraz `payment.statusAfter`. Zmiana statusu nie oznacza kolejnej korekty faktury;
 dane VAT dotyczą `refund.issued`. Rejestr zmian i unikalny klucz dostawy na
 endpoint/wersję eliminują identyczne potwierdzenia. Odbiorca powinien zachować
 najwyższe `statusVersion` dla ID zwrotu i pomijać starsze wersje, ponieważ dostawy
-i ponowienia mogą nadejść w innej kolejności. Częściowy zwrot ustawia
+i ponowienia mogą nadejść w innej kolejności. Statusy `failed` i `canceled` są
+ostateczne, tak jak w Stripe: po nich nie przychodzi już żadne `refund.updated` dla tego
+zwrotu, nawet gdy starsze zdarzenia Stripe dotrą z opóźnieniem; `succeeded` może jeszcze
+zmienić się na `failed` albo `requires_action`. Częściowy zwrot ustawia
 `partially_refunded` w DB, API płatności, panelu i payloadzie.
 `GET /api/v1/payments/{id}` zwraca `refund.id`, `refund.status` (null, jeśli nie
 został zaobserwowany) i łączną kwotę `refund.amount`.
