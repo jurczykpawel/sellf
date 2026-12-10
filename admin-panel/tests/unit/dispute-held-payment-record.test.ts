@@ -50,7 +50,8 @@ it('records the dispute on the held payment before acknowledging it, keeping the
   const recorded = await details(id);
   expect(recorded).toMatchObject({ reason: 'below_minimum', amount: 1000, dispute_open: true });
   expect(recorded.disputes.dp_held_1).toEqual({ id: 'dp_held_1', status: 'needs_response', closed: false, amount: 1000,
-    currency: 'PLN', reason: 'fraudulent', created: new Date(1765000000 * 1000).toISOString() });
+    currency: 'PLN', reason: 'fraudulent', created: new Date(1765000000 * 1000).toISOString(),
+    event_created: expect.any(String) });
 });
 
 it('updates the recorded dispute when it closes and never reopens a closed one', async () => {

@@ -104,6 +104,33 @@ $$;
 ALTER FUNCTION public._apply_cart_version(p_transaction_id uuid, p_version integer) OWNER TO postgres;
 
 --
+-- Name: _apply_held_payment_disputes(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  dispute jsonb;
+BEGIN
+  FOR dispute IN
+    SELECT d.value FROM public.admin_actions a CROSS JOIN LATERAL jsonb_each(coalesce(a.details->'disputes', '{}'::jsonb)) d
+      WHERE a.action = 'stripe_payment_needs_reconciliation' AND a.target_id = ANY(p_payment_ids)
+        AND NOT EXISTS (SELECT 1 FROM public.payment_disputes pd WHERE pd.stripe_dispute_id = d.key)
+      ORDER BY d.value->>'created', d.key
+  LOOP
+    PERFORM public.apply_payment_dispute(p_transaction_id, dispute->>'id', dispute->>'status',
+      (dispute->>'closed')::boolean, dispute->>'reason', (dispute->>'amount')::integer, dispute->>'currency',
+      (dispute->>'created')::timestamptz);
+  END LOOP;
+END;
+$$;
+
+
+ALTER FUNCTION public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) OWNER TO postgres;
+
+--
 -- Name: _attach_order_to_held_payment(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11605,6 +11632,9 @@ BEGIN
     IF NOT coalesce((result->>'success')::boolean, false) THEN
       RAISE EXCEPTION USING MESSAGE = 'Completion not accepted', DETAIL = result::text;
     END IF;
+    -- Disputes recorded while the payment was held apply in this transaction, after the grant they act on.
+    PERFORM public._apply_held_payment_disputes(pt.id, ARRAY[pi_param, session_id_param])
+      FROM public.payment_transactions pt WHERE pt.session_id = session_id_param;
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM = 'Completion not accepted' THEN
       GET STACKED DIAGNOSTICS result = PG_EXCEPTION_DETAIL;
@@ -12012,24 +12042,31 @@ CREATE FUNCTION public.record_held_payment_dispute(p_payment_id text, p_dispute 
     AS $$
 DECLARE
   recorded boolean;
+  event_at timestamptz;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
   IF p_payment_id IS NULL OR jsonb_typeof(p_dispute) IS DISTINCT FROM 'object' OR coalesce(p_dispute->>'id', '') = ''
-     OR jsonb_typeof(p_dispute->'closed') IS DISTINCT FROM 'boolean' THEN
+     OR jsonb_typeof(p_dispute->'closed') IS DISTINCT FROM 'boolean'
+     OR jsonb_typeof(p_dispute->'event_created') IS DISTINCT FROM 'string' THEN
     RAISE EXCEPTION 'Invalid dispute' USING ERRCODE='22023';
   END IF;
+  event_at := (p_dispute->>'event_created')::timestamptz;
   WITH held AS (
-    SELECT a.id, coalesce(a.details->'disputes', '{}'::jsonb) || jsonb_build_object(p_dispute->>'id',
-        CASE WHEN (a.details->'disputes'->(p_dispute->>'id')->>'closed')::boolean AND NOT (p_dispute->>'closed')::boolean
-          THEN a.details->'disputes'->(p_dispute->>'id') ELSE p_dispute END) AS disputes
+    SELECT a.id, coalesce(a.details->'disputes', '{}'::jsonb) AS disputes, a.details->'disputes'->(p_dispute->>'id') AS stored
       FROM public.admin_actions a
       WHERE a.action = 'stripe_payment_needs_reconciliation' AND a.target_id = p_payment_id
         AND a.details->>'order_number' IS NULL
-      FOR UPDATE)
+      FOR UPDATE),
+  merged AS (
+    SELECT held.id, held.disputes || jsonb_build_object(p_dispute->>'id',
+        CASE WHEN (coalesce((held.stored->>'closed')::boolean, false) AND NOT (p_dispute->>'closed')::boolean)
+            OR (held.stored->>'event_created')::timestamptz > event_at
+          THEN held.stored ELSE p_dispute END) AS disputes
+      FROM held)
   UPDATE public.admin_actions a
-    SET details = a.details || jsonb_build_object('disputes', held.disputes, 'dispute_open',
-      EXISTS (SELECT 1 FROM jsonb_each(held.disputes) d WHERE NOT coalesce((d.value->>'closed')::boolean, false)))
-    FROM held WHERE a.id = held.id
+    SET details = a.details || jsonb_build_object('disputes', merged.disputes, 'dispute_open',
+      EXISTS (SELECT 1 FROM jsonb_each(merged.disputes) d WHERE NOT coalesce((d.value->>'closed')::boolean, false)))
+    FROM merged WHERE a.id = merged.id
     RETURNING true INTO recorded;
   RETURN coalesce(recorded, false);
 END;
@@ -23997,6 +24034,8 @@ default privileges | for supabase_auth_admin in auth on tables | postgres | UPDA
 function | postgrest.pre_config() | authenticator | EXECUTE | postgres | -
 function | postgrest.pre_config() | postgres | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
+function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -
+function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | service_role | EXECUTE | postgres | -
 function | public._attach_order_to_held_payment(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -
 function | public._attach_order_to_held_payment(p_transaction_id uuid, p_payment_ids text[]) | service_role | EXECUTE | postgres | -
 function | public._claim_guest_purchases_before_disputes(p_user_id uuid) | postgres | EXECUTE | postgres | -

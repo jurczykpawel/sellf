@@ -20,7 +20,8 @@
  * marks it decided (`resolution: 'resolved'`, `resolved_by`; `markPaymentReconciliationResolved`, audited).
  * A dispute on a payment without an order is recorded on its record (`disputes`, `dispute_open`;
  * `recordHeldPaymentDispute`) before the webhook acknowledges it. While it is open the record stays listed (even when
- * resolved) and cannot be marked decided; a later completion applies it (`recordedHeldPaymentDisputes`).
+ * resolved) and cannot be marked decided; a later completion applies it in the completion transaction (SQL
+ * `_apply_held_payment_disputes`).
  * One record per payment, enforced by the database (unique index on the payment id, shared by Checkout Session
  * and PaymentIntent deliveries); log retention keeps these records (migration 20261118000000_release_2026_11_1.sql).
  * @see src/app/api/webhooks/stripe/onetime-handlers.ts
@@ -66,7 +67,7 @@ export interface PaymentToReconcile {
   disputeOpen: boolean;
 }
 
-/** A dispute recorded on a payment without an order (amount in minor units, `created` ISO). */
+/** A dispute recorded on a payment without an order (amount in minor units; `created`, `event_created` ISO). */
 export interface RecordedDispute {
   id: string;
   status: string;
@@ -75,6 +76,8 @@ export interface RecordedDispute {
   currency: string;
   reason: string;
   created: string;
+  /** Time of the Stripe event this state came from: an older event never overwrites it. */
+  event_created: string;
 }
 
 interface ReconciliationDetails {
@@ -153,7 +156,8 @@ export async function recordHeldPayment(db: Db, payment: ReconciliationPayment, 
 /**
  * Records a dispute on a payment held for the administrator without an order (merged in the database, a closed
  * dispute is never reopened). True once recorded: the caller acknowledges the event, since there is nothing to
- * suspend and Stripe does not redeliver it; the record keeps the dispute visible and a later completion applies it.
+ * suspend and Stripe does not redeliver it; the record keeps the dispute visible and a later completion applies it
+ * in its own transaction.
  * False when the payment has no such record. Throws when the database cannot be written.
  */
 export async function recordHeldPaymentDispute(db: Db, paymentIntentId: string, dispute: RecordedDispute): Promise<boolean> {

@@ -404,7 +404,7 @@ export async function POST(request: NextRequest) {
       case 'charge.dispute.created': {
         const dispute = event.data.object as Stripe.Dispute;
         const stripe = await getStripeServer();
-        result = await handleChargeDispute(dispute, supabase, stripe, event.type === 'charge.dispute.closed');
+        result = await handleChargeDispute(dispute, supabase, stripe, event.type === 'charge.dispute.closed', event.created);
         break;
       }
 

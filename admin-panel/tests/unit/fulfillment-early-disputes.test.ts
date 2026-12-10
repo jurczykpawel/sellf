@@ -1,7 +1,8 @@
 /**
- * A later completion applies disputes opened before the order existed (fulfill-paid-order.ts). A dispute recorded on a
- * held payment was acknowledged, so Stripe never redelivers it: completion applies it even when Stripe's dispute list
- * misses it, and a failure keeps the order pending (thrown) instead of being only logged.
+ * After completion, disputes opened before the order existed are applied and notified (fulfill-paid-order.ts). A
+ * dispute recorded on a held payment is already applied by the completion RPC (held-payment-dispute-completion
+ * integration test); here it is notified even when Stripe's dispute list misses it, and a failure is only logged,
+ * so it never keeps the order pending.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Stripe from 'stripe';
@@ -26,12 +27,15 @@ describe('early disputes at completion', () => {
     expect(handle.mock.calls[0][0]).toEqual({ id: 'dp_rec' });
   });
 
-  it('keeps the order pending when a recorded dispute cannot be applied', async () => {
+  it('only logs a failure for a recorded dispute (the completion already applied it)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const failing = { disputes: { list: async () => { throw new Error('Stripe down'); } } } as unknown as Stripe;
-    await expect(reconcileEarlyDisputes(failing, dbWithRecord(recorded), 'pi_1')).rejects.toThrow();
+    await expect(reconcileEarlyDisputes(failing, dbWithRecord(recorded), 'pi_1')).resolves.toBeUndefined();
     const listed = { disputes: { list: async () => ({ data: [{ id: 'dp_rec' }] }) } } as unknown as Stripe;
-    handle.mockResolvedValueOnce({ processed: false, message: 'Refund state awaiting reconciliation' });
-    await expect(reconcileEarlyDisputes(listed, dbWithRecord(recorded), 'pi_1')).rejects.toThrow();
+    handle.mockResolvedValueOnce({ processed: false, message: 'Dispute state unavailable' });
+    await expect(reconcileEarlyDisputes(listed, dbWithRecord(recorded), 'pi_1')).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it('only logs a failure when nothing was recorded (the 500 answer makes Stripe redeliver)', async () => {

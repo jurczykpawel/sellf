@@ -5261,6 +5261,10 @@ export type Database = {
         Args: { p_transaction_id: string; p_version: number }
         Returns: undefined
       }
+      _apply_held_payment_disputes: {
+        Args: { p_payment_ids: string[]; p_transaction_id: string }
+        Returns: undefined
+      }
       _attach_order_to_held_payment: {
         Args: { p_payment_ids: string[]; p_transaction_id: string }
         Returns: undefined
