@@ -1251,5 +1251,11 @@
   ],
   "763c6dbefd44ebfc79cf9db4d7efc1d6ae346ee5": [
     "none — test-only: stripe-live runner tunnel retry and startup diagnostics; product behaviour unchanged."
+  ],
+  "4175adc3be752d637fc451f39f41ebd50734c43f": [
+    "none — internal: OG image route switched from the deprecated Edge Runtime to Node.js; same image, no seller-facing change."
+  ],
+  "c28b9c22101153fd4b7eefb58594df5b756fd76d": [
+    "none — internal: ALTCHA widget CDN pin and SRI follow the 3.8.0 dependency bump; no configuration change."
   ]
 }
