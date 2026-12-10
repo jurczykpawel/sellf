@@ -3,7 +3,9 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { formatPrice } from '@/lib/constants';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { eventMailData } from '@/lib/events/presentation';
-import { trialMailAmount } from '@/lib/checkout/trial-display';
+import { subscriptionMailAmount, trialMailAmount } from '@/lib/checkout/trial-display';
+import { formatBillingIntervalLabel } from '@/lib/product-pricing-display';
+import type { Product } from '@/types';
 interface PurchaseMailOptions { allowPending?: boolean; transactionId?: string; /** Poll briefly for a payment still being stored (default); false reads once. */ wait?: boolean }
 async function readPurchaseEventMail(email: string, productId: string, sessionId?: string, paymentIntentId?: string, locale = 'en', options: PurchaseMailOptions = {}): Promise<Record<string, string>> {
   const db = createAdminClient();
@@ -15,13 +17,14 @@ async function readPurchaseEventMail(email: string, productId: string, sessionId
   // A failed read means the purchase is not known yet, not that there is none (W336r P3-2).
   const { data: tx, error } = await q.maybeSingle(); if (error) return { purchase_mail_pending: 'true' }; if (!tx) return {};
   if (tx.fulfillment_pending === true && !options.allowPending) return { purchase_mail_pending: 'true' };
-  const { data: product, error: productError } = await db.from('products').select('name').eq('id', productId).maybeSingle();
+  const { data: product, error: productError } = await db.from('products').select('name,billing_interval,billing_interval_count').eq('id', productId).maybeSingle();
   // An unreadable product is not a missing purchase: the retry worker would drop the parked link (W351r).
   if (productError) return { purchase_mail_pending: 'true' };
   const receipt: Record<string, string> = product ? { purchase_product: product.name, purchase_amount: formatPrice(fromMinorUnits(tx.amount, tx.currency), tx.currency, locale) } : {};
-  if (product && tx.amount === 0 && tx.subscription_id) {
-    const { data: subscription } = await db.from('subscriptions').select('status,current_period_start,trial_end').eq('id', tx.subscription_id).eq('product_id', productId).maybeSingle();
-    if (subscription?.status === 'trialing') receipt.purchase_amount = trialMailAmount(receipt.purchase_amount, subscription.current_period_start, subscription.trial_end, locale);
+  if (product && tx.subscription_id) {
+    const { data: subscription } = await db.from('subscriptions').select('status,current_period_start,current_period_end,trial_end').eq('id', tx.subscription_id).eq('product_id', productId).maybeSingle();
+    if (tx.amount === 0 && subscription?.status === 'trialing') receipt.purchase_amount = trialMailAmount(receipt.purchase_amount, subscription.current_period_start, subscription.trial_end, locale);
+    else if (tx.amount > 0) receipt.purchase_amount = subscriptionMailAmount(receipt.purchase_amount, formatBillingIntervalLabel(product.billing_interval as Product['billing_interval'], product.billing_interval_count, locale), subscription?.status === 'active' ? subscription.current_period_end : null, locale);
   }
   // Fulfillment already sent (or queued) the combined license and sign-in mail.
   const orderIds = [tx.id, tx.session_id, tx.stripe_payment_intent_id, tx.stripe_invoice_id].filter((id): id is string => Boolean(id));

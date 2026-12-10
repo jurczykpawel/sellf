@@ -98,6 +98,8 @@ Poniższe starsze pola są rozpoznawane i walidowane, ale **ignorowane**, poniew
 
 To nie są aliasy: v1 nie mapuje ich na alternatywne pola, nie zapisuje ich ani nie zwraca. Narzędzia MCP powstają z tego samego walidatora, więc ich schemat też zawiera te dawne pola; są przyjmowane i pomijane tak samo. Zachowujemy zgodność z klientami v1 bez przekazywania nieobsługiwanych kolumn do bazy.
 
+Pola rozliczenia subskrypcji (`recurring_price`, `billing_interval`, `billing_interval_count` inne niż 1, `trial_days` inne niż 0) wymagają `"product_type": "subscription"`. W `POST` albo przy `product_type: "one_time"` zwracają **400** z nazwą każdego pola (`recurring_price requires product_type 'subscription'`). Sellf nie zgaduje typu, więc z danych subskrypcji nie powstanie przypadkiem produkt jednorazowy.
+
 `categories`, `tags` i `bundleItemIds` są obsługiwanymi polami relacji, zapisywanymi osobno od wiersza produktu. Nie są polami nieznanymi. Pozostałe endpointy mają własne reguły walidacji.
 
 ## Usuwanie produktów i archiwum

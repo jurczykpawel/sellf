@@ -43,7 +43,7 @@ const VERBS = new Set([...tools, ...OLD_SERVER_TOOLS].map((name) => name.split('
 /** Database identifiers (functions, tables, columns, enum values) are not tools. */
 const SQL_NAMES = new Set(readFileSync(path.join(REPO, 'supabase/schema.snapshot.sql'), 'utf8').match(/\b[a-z][a-z0-9_]+\b/g));
 /** Backticked identifiers outside the schema that start with a verb but are not tools. */
-const NOT_TOOLS = new Set(['compare_at_price']);
+const NOT_TOOLS = new Set(['compare_at_price', /* refund.issued `source` values */ 'refund_request', 'duplicate_payment']);
 
 function files(rel: string, ext = /\.(md|mdx|txt)$/): string[] {
   const full = path.join(REPO, rel);

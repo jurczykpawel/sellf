@@ -6,6 +6,7 @@
 import { revalidateTag } from 'next/cache';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { handleChargeDispute } from '@/app/api/webhooks/stripe/dispute-handlers';
+import { recordedHeldPaymentDisputes } from '@/lib/stripe/payment-reconciliation';
 import { issuedInvoice, issueInvoiceForTransaction } from '@/lib/invoicing/service';
 import { snapshotFromRows } from '@/lib/orders/local-tax';
 import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
@@ -141,15 +142,23 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
 }
 
 /**
- * A dispute opened before the payment row existed was answered "awaiting storage" and waits
- * for Stripe's redelivery. Apply it now so access, licenses and dispute.created follow the
- * stored payment immediately. Fail-safe: the redelivered event remains the fallback.
+ * Applies disputes opened before this order existed and notifies integrations (dispute.created / dispute.closed):
+ * - a dispute recorded on a payment held for the administrator (acknowledged, never redelivered) is already applied
+ *   by the completion RPC in the same transaction as the order (SQL `_apply_held_payment_disputes`), so access and
+ *   licenses are consistent before this runs; here it is only notified, also when Stripe's list misses it;
+ * - a dispute on a payment not stored yet was answered "awaiting storage" (500), so Stripe redelivers it; applying it
+ *   here only makes it take effect sooner.
+ * A failure is logged and never keeps the order pending: the order's dispute state does not depend on it.
  */
-async function reconcileEarlyDisputes(stripe: Stripe, supabase: OrderClient, paymentIntentId: string): Promise<void> {
+export async function reconcileEarlyDisputes(stripe: Stripe, supabase: OrderClient, paymentIntentId: string): Promise<void> {
   try {
+    const recorded = await recordedHeldPaymentDisputes(supabase as never, paymentIntentId);
     const disputes = await stripe.disputes.list({ payment_intent: paymentIntentId, limit: 10 });
-    for (const dispute of disputes.data) {
-      await handleChargeDispute(dispute, supabase as never, stripe, false);
+    const listed = new Set(disputes.data.map(dispute => dispute.id));
+    const missing = await Promise.all(recorded.filter(id => !listed.has(id)).map(id => stripe.disputes.retrieve(id)));
+    for (const dispute of [...disputes.data, ...missing]) {
+      const result = await handleChargeDispute(dispute, supabase as never, stripe, false);
+      if (!result.processed) console.error('[fulfillPaidOrder] Early dispute deferred:', dispute.id, result.message);
     }
   } catch (error) {
     console.error('[fulfillPaidOrder] Early dispute reconciliation deferred:', error instanceof Error ? error.message : 'Unknown error');

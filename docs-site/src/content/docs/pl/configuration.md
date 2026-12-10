@@ -217,6 +217,10 @@ Formularz kuponu pokazuje błędy przy polach, a po próbie zapisu przewija do p
 
 Pola współtwórcy sprawdzają osobno e-mail i udział. Udział procentowy musi mieścić się w zakresie 0,01–100%, z najwyżej dwoma miejscami po przecinku. Udział kwotowy musi być dodatni, zachowywać dokładność wybranej waluty i nie przekraczać maksymalnej wartości podanej przy błędnym polu. Błędne pola blokują zapis; komunikaty o stanie konta pojawiają się wyłącznie po odpowiedzi serwera.
 
+## Prawo do zwrotu zamówienia
+
+Zamówienie zachowuje ustawienie zwrotu produktu (czy zwrot jest możliwy i w jakim okresie) z chwili zakupu. Późniejsza zmiana produktu dotyczy tylko nowych zakupów: kupujący zachowują prawo, z którym kupili, a włączenie zwrotów nie otwiera ich dla wcześniejszych zamówień. Zamówienia złożone przed 2026.11.1 nie mają zapisanego ustawienia i stosują bieżące ustawienie produktu.
+
 ## Dostęp po zwrotach
 
 Zwrot usuwa tylko okres zwróconego zamówienia. Nadania administratora i ręczne przedłużenia, także bezterminowe, zostają również po powtórzeniu powiadomienia o zwrocie. Niezależne zakupy, darmowy dostęp i wczesny dostęp z innych oczekujących przelewów zachowują własne ważne okresy. Anulowanie przelewu z dostępem od złożenia usuwa jego okres także po późniejszym zakupie; zwrot faktury subskrypcji zachowuje okresy kupione osobno. Zobacz [dostęp z kilku zakupów](/pl/custom-checkout/#dostęp-z-kilku-zakupów) oraz opis ostrożnego zachowania starych terminów podczas aktualizacji do 2026.11.1.

@@ -130,6 +130,8 @@ These legacy fields are recognized and validated but **ignored**, because they h
 
 These are not aliases: v1 does not map them to the alternative fields, store them or return them. MCP tools are generated from the same validator, so their schema lists these legacy fields too; they are accepted and ignored in the same way. This keeps existing v1 callers compatible without forwarding unsupported columns to storage.
 
+Subscription billing fields (`recurring_price`, `billing_interval`, `billing_interval_count` other than 1, `trial_days` other than 0) need `"product_type": "subscription"`. On `POST`, or with `product_type: "one_time"`, they return **400** naming each field (`recurring_price requires product_type 'subscription'`). Sellf does not infer the type, so a one-time product is never created by accident from a subscription payload.
+
 `categories`, `tags` and `bundleItemIds` are supported relation inputs, handled separately from the product row. They are not unknown fields. Other endpoints have their own validation rules.
 
 ---

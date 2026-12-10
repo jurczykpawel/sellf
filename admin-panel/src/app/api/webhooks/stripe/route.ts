@@ -28,7 +28,7 @@ import Stripe from 'stripe';
 import { abandonPendingCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { verifyWebhookSignature, getStripeServer } from '@/lib/stripe/server';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
-import { emitRefundIssuedWebhook } from '@/lib/services/refund-webhook-payload';
+import { emitRefundIssuedWebhook, refundInitiatorFromStripe } from '@/lib/services/refund-webhook-payload';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
 import { getPaymentRefundStatus } from '@/lib/refunds/payment-status';
@@ -234,7 +234,7 @@ async function processRefundForTransaction(
     statusBefore: transaction.status,
     statusAfter: nextStatus,
     refundedAt,
-    source: 'stripe_webhook',
+    ...refundInitiatorFromStripe(latestRefund),
   });
 
   if (!isFullRefund) {
@@ -404,7 +404,7 @@ export async function POST(request: NextRequest) {
       case 'charge.dispute.created': {
         const dispute = event.data.object as Stripe.Dispute;
         const stripe = await getStripeServer();
-        result = await handleChargeDispute(dispute, supabase, stripe, event.type === 'charge.dispute.closed');
+        result = await handleChargeDispute(dispute, supabase, stripe, event.type === 'charge.dispute.closed', event.created);
         break;
       }
 

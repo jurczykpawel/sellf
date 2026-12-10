@@ -28,7 +28,22 @@ export interface PurchaseLineItem {
   vat_rate?: number | null;
   vat_exempt?: boolean | null;
   currency: string;
+  /** Product refund policy when the line was saved; null for lines saved before 2026.11.1. */
+  refund_policy_is_refundable?: boolean | null;
+  refund_policy_period_days?: number | null;
   product?: PurchaseLineItemProduct | null;
+}
+
+/**
+ * The refund policy a line was sold with replaces the current product setting (QA4 AO-S5); a line
+ * saved before the snapshot keeps reading the product.
+ */
+export function withPurchaseRefundPolicy<T extends PurchaseLineItemProduct>(
+  item: Pick<PurchaseLineItem, 'refund_policy_is_refundable' | 'refund_policy_period_days'>,
+  product: T | null
+): T | PurchaseLineItemProduct | null {
+  if (item.refund_policy_is_refundable == null) return product;
+  return { ...product, is_refundable: item.refund_policy_is_refundable, refund_period_days: item.refund_policy_period_days ?? null };
 }
 
 /** payment_not_refundable: the payment is not in a refundable state (unpaid transfer, cancelled, disputed), so no refund label applies. */

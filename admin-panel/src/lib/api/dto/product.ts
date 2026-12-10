@@ -233,7 +233,38 @@ function applyCreateDefaults(row: Record<string, unknown>): Record<string, unkno
   return row;
 }
 
+const BILLING_FIELDS = ['recurring_price', 'billing_interval', 'billing_interval_count', 'trial_days'] as const;
+
+function hasBillingValue(row: Record<string, unknown>, field: (typeof BILLING_FIELDS)[number]): boolean {
+  const value = row[field];
+  if (value == null || value === '') return false;
+  // A plain count of 1 or a zero trial/price is what clients send for "no subscription".
+  if (field === 'billing_interval_count') return Number(value) !== 1;
+  if (field === 'recurring_price' || field === 'trial_days') return Number(value) !== 0;
+  return true;
+}
+
+/**
+ * Billing fields describe a subscription. On create, and whenever the caller names a
+ * non-subscription product_type, they are rejected instead of being dropped, so the caller
+ * learns they would have got a one-time product. A PATCH without product_type keeps the old
+ * behaviour (fields are cleared), because the stored type is not known here.
+ */
+function assertBillingFieldsMatchType(row: Record<string, unknown>, context: 'create' | 'update'): void {
+  if (row.product_type === 'subscription') return;
+  if (context === 'update' && row.product_type === undefined) return;
+  const offending = BILLING_FIELDS.filter((field) => hasBillingValue(row, field));
+  if (!offending.length) return;
+  throw new z.ZodError(offending.map((field) => ({
+    code: 'custom' as const,
+    path: [field],
+    message: `${field} requires product_type 'subscription'`,
+    input: row[field],
+  })));
+}
+
 function normaliseSubscriptionFields(row: Record<string, unknown>, context: 'create' | 'update'): Record<string, unknown> {
+  assertBillingFieldsMatchType(row, context);
   if (row.product_type !== 'subscription') {
     if (row.product_type !== undefined) row.product_type = 'one_time';
     if ('recurring_price' in row) row.recurring_price = null;

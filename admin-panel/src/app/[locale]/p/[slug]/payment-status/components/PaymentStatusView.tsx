@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Confetti from 'react-confetti';
 import { useTranslations } from 'next-intl';
@@ -38,6 +38,7 @@ export default function PaymentStatusView({
     const timer = setInterval(() => router.refresh(), 3000);
     return () => clearInterval(timer);
   }, [paymentStatus, router]);
+  const refreshPayment = useCallback(() => router.refresh(), [router]);
   const { track } = useTracking();
   const purchaseTracked = useRef(false);
 
@@ -56,6 +57,8 @@ export default function PaymentStatusView({
     accessGranted,
     redirectUrl,
     disableAutoRedirect: !redirectUrl,
+    // A failed link re-verifies the payment: a refund made meanwhile shows the refunded state.
+    onSendFailed: refreshPayment,
     autoSendMagicLink,
   });
 

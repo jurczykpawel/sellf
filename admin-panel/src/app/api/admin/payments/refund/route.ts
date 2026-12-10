@@ -10,7 +10,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminApiWithRequest } from '@/lib/auth-server';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
-import { emitRefundIssuedWebhook } from '@/lib/services/refund-webhook-payload';
+import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
 import { remainingRefundableAmount } from '@/lib/refunds/flow';
 import { getPaymentRefundStatus, supportsStripeRefund, isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
     // Process refund through Stripe
     // SECURITY: Use payment intent from DB, not client-supplied value
     const refundData: Stripe.RefundCreateParams = {
-      metadata: await stripeInstanceMetadata(),
+      metadata: { ...refundInitiatorMetadata('admin', user.id), ...(await stripeInstanceMetadata()) },
       payment_intent: transaction.stripe_payment_intent_id ?? undefined,
     };
 

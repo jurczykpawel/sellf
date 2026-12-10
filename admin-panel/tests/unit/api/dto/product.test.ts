@@ -69,6 +69,38 @@ describe('mapApiInputToProductRow', () => {
       .toMatchObject(money);
   });
 
+  describe('subscription fields need product_type subscription (QA4 AO-S1)', () => {
+    const recurring = { recurring_price: 19, billing_interval: 'month', billing_interval_count: 1 };
+
+    it('rejects billing fields on create when product_type is omitted, instead of saving a one-time product', () => {
+      expect(() => mapApiInputToProductRow({ ...validBase, ...recurring }, 'create'))
+        .toThrow(/product_type 'subscription'/);
+    });
+
+    it.each(['create', 'update'] as const)('rejects billing fields with product_type one_time on %s', (context) => {
+      expect(() => mapApiInputToProductRow({ ...validBase, ...recurring, product_type: 'one_time' }, context))
+        .toThrow(/product_type 'subscription'/);
+    });
+
+    it('rejects a trial on a one-time product', () => {
+      expect(() => mapApiInputToProductRow({ ...validBase, trial_days: 7 }, 'create'))
+        .toThrow(/product_type 'subscription'/);
+    });
+
+    it('still accepts empty billing fields on a one-time product and clears them', () => {
+      const row = mapApiInputToProductRow(
+        { ...validBase, product_type: 'one_time', recurring_price: null, billing_interval: null, trial_days: null },
+        'create',
+      );
+      expect(row).toMatchObject({ product_type: 'one_time', recurring_price: null, billing_interval: null });
+    });
+
+    it('accepts billing fields with product_type subscription', () => {
+      expect(mapApiInputToProductRow({ ...validBase, ...recurring, product_type: 'subscription' }, 'create'))
+        .toMatchObject({ product_type: 'subscription', ...recurring });
+    });
+  });
+
   it('lowercases slug and uppercases currency', () => {
     const result = mapApiInputToProductRow(
       { ...validBase, slug: 'AbC', currency: 'usd' },

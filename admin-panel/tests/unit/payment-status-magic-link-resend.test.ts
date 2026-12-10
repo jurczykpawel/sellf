@@ -119,6 +119,31 @@ it('marks only the button resend as explicit; the automatic send is not (W343mr 
   expect(JSON.parse(fetchMock.mock.calls[1][1].body).resend).toBe(true);
 });
 
+it('re-reads the payment when the link cannot be sent, so a refunded purchase shows as refunded (QA4 AF-S9)', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => ({ code: 'send_failed' }) }));
+  const onSendFailed = vi.fn();
+  const { result } = renderHook(() => useMagicLink({
+    paymentStatus: 'magic_link_sent', customerEmail: 'buyer@example.com', sessionId: 'cs_test',
+    product: { id: 'p', name: 'Product', slug: 'product', price: 10, currency: 'PLN' },
+    termsAccepted: true, captchaToken: 'fresh', captchaReset: vi.fn(), showInteractiveWarning: false, onSendFailed,
+  }));
+  await act(async () => {});
+  expect(result.current.error).toBe('paidLinkSendError');
+  expect(onSendFailed).toHaveBeenCalledOnce();
+});
+
+it('does not re-read the payment for a link parked in the queue', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => ({ code: 'send_failed', queued: true }) }));
+  const onSendFailed = vi.fn();
+  renderHook(() => useMagicLink({
+    paymentStatus: 'magic_link_sent', customerEmail: 'buyer@example.com', sessionId: 'cs_test',
+    product: { id: 'p', name: 'Product', slug: 'product', price: 10, currency: 'PLN' },
+    termsAccepted: true, captchaToken: 'fresh', captchaReset: vi.fn(), showInteractiveWarning: false, onSendFailed,
+  }));
+  await act(async () => {});
+  expect(onSendFailed).not.toHaveBeenCalled();
+});
+
 // E3-B10: the page names the paid order instead of sending the buyer's address, and a link already
 // delivered for this purchase is not sent again on every visit; the explicit resend still works.
 describe('payment status link for a named order', () => {
@@ -140,5 +165,15 @@ describe('payment status link for a named order', () => {
     expect(result.current.sending).toBe(false);
     await act(async () => { await result.current.sendMagicLink(); });
     expect(bodies(fetchMock)).toEqual([expect.objectContaining({ paymentRef: 'pi_3abc', resend: true })]);
+  });
+  it('on a later visit a failed explicit resend still re-reads the payment', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 502, json: async () => ({ code: 'send_failed' }) }); vi.stubGlobal('fetch', fetchMock);
+    const onSendFailed = vi.fn();
+    const { result } = renderHook(() => useMagicLink({ paymentStatus: 'magic_link_sent', customerEmail: 'b***@example.com', paymentIntentId: 'pi_3abc', product, termsAccepted: true, captchaToken: 'token', captchaReset: vi.fn(), showInteractiveWarning: false, autoSend: false, onSendFailed }));
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+    await act(async () => { await result.current.sendMagicLink(); });
+    expect(bodies(fetchMock)).toEqual([expect.objectContaining({ paymentRef: 'pi_3abc', resend: true })]);
+    expect(onSendFailed).toHaveBeenCalledOnce();
   });
 });
