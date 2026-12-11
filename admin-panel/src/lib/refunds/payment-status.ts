@@ -13,7 +13,7 @@ export function getPaymentRefundStatus(refundedAmount: number, amount: number): 
 /**
  * Stripe never moves a refund out of failed or canceled; succeeded can still become failed or
  * requires_action. A different status read for a refund recorded as final is a stale read.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (observe_payment_refund)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (observe_payment_refund)
  */
 export function isStaleFinalRefundRead(recordedStatus: string | null | undefined, readStatus: string): boolean {
   return (recordedStatus === 'failed' || recordedStatus === 'canceled') && readStatus !== recordedStatus;

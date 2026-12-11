@@ -3,7 +3,7 @@
  * payment's license is revoked as `refund`; a license of another, paid invoice of the same
  * subscription ends as `subscription_cancelled`.
  *
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql
  */
 import { execFileSync } from 'node:child_process';
 import { expect, it } from 'vitest';

@@ -3,7 +3,7 @@
  * later refund.failed, charge.amount_refunded back to 0) gives the order back what the refund took:
  * the buyer's access with its original term, the guest claim, and the refund-revoked licenses.
  * A failed partial refund changes nothing, so a timed access is never extended.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (restore_order_after_failed_refund)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (restore_order_after_failed_refund)
  */
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';

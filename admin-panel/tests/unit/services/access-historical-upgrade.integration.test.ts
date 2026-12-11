@@ -77,7 +77,7 @@ beforeAll(() => {
   }
   const updater = readFileSync(path.join(root, 'admin-panel/scripts/upgrade.sh'), 'utf8');
   const start = updater.indexOf('build_migration_batch() {'), end = updater.indexOf('\n}\n', start) + 3;
-  const version = '20261118000000_release_2026_11_1', batch = path.join(work, 'batch.sql');
+  const version = '20261118000000_release_2026_12_0', batch = path.join(work, 'batch.sql');
   run('bash', ['-s', '--', batch, version], `set -euo pipefail\nINSTALL_DIR="$PWD"\n${updater.slice(start, end)}\nlog() { echo "$@" >&2; }\nbuild_migration_batch "$1" "$2"\n`);
   const batchSql = readFileSync(batch, 'utf8');
   const checksum = createHash('sha256').update(batchSql).digest('hex');

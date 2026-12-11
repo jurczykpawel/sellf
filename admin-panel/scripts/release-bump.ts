@@ -2,7 +2,7 @@
 /**
  * Release version bump: one command changes the Sellf version everywhere it is written.
  *
- *   bun run release:bump 2026.11.2      — check the version (CalVer YYYY.M.patch[-rc.N], newer than the
+ *   bun run release:bump 2026.12.1      — check the version (CalVer YYYY.M.patch[-rc.N], newer than the
  *                                          current one, new month starts at .0, no existing tag,
  *                                          all files agree today) and write it to every location.
  *   bun run release:bump --check [ver]  — exit 1 unless every location holds the same valid CalVer

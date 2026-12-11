@@ -3,7 +3,7 @@
  * the order keeps the policy it was sold with, so changing the product later changes only new
  * purchases. Orders saved before the snapshot existed fall back to the current product setting.
  *
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql
  */
 import { execFileSync } from 'node:child_process';
 import { expect, it } from 'vitest';

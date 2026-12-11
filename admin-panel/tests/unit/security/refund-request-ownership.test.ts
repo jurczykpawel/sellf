@@ -5,7 +5,7 @@
  * REQUIRES: Supabase running locally (npx supabase start)
  *
  * @see supabase/migrations/20260924000000_access_scope_tightening.sql
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (requests only for paid orders)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (requests only for paid orders)
  */
 
 import { readFileSync } from 'node:fs';
@@ -286,7 +286,7 @@ function psqlAsync(body: string): Promise<{ code: number | null; out: string; er
   child.stdin.end(body);
   return new Promise(resolve => child.on('close', code => resolve({ code, out: out.trim(), err })));
 }
-const MIGRATION = readFileSync(new URL('../../../../supabase/migrations/20261118000000_release_2026_11_1.sql', import.meta.url), 'utf8');
+const MIGRATION = readFileSync(new URL('../../../../supabase/migrations/20261118000000_release_2026_12_0.sql', import.meta.url), 'utf8');
 
 describe('legacy refund approvals on unpaid orders (release data fix)', () => {
   // Replays the migration block on private copies, so shared fixtures are untouched.

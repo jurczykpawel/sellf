@@ -60,7 +60,7 @@ export const RETRIABLE_EVENTS: ReadonlySet<string> = new Set<string>([
 /**
  * A redelivered checkout.session.completed / payment_intent.succeeded for an order of the same
  * payment that is already refunded or disputed: nothing is left to fulfil, so Stripe stops retrying.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (process_stripe_payment_completion_with_bump)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (process_stripe_payment_completion_with_bump)
  */
 export const ORDER_ALREADY_SETTLED = 'Order already refunded or disputed';
 

@@ -4,7 +4,7 @@
  * completes with the dispute applied (access suspended, payment disputed) or nothing commits. The notification step
  * after completion (reconcileEarlyDisputes) still ends consistent when the payment is already partly refunded in
  * Stripe. A recorded dispute keeps the state of the newest Stripe event.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql
  * @see src/lib/services/fulfill-paid-order.ts
  */
 import { createClient } from '@supabase/supabase-js';

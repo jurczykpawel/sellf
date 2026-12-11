@@ -127,7 +127,7 @@ bun run tttt           # supabase db reset + API integration + all Playwright E2
 ### Test isolation (MANDATORY for every new or touched test)
 
 The full release gate runs ~2,100 tests against ONE shared database, after earlier stages have filled it.
-In 2026.11.1 six gate runs in a row (r17–r22) went red on a single test each, mostly tests that read
+In 2026.12.0 six gate runs in a row (r17–r22) went red on a single test each, mostly tests that read
 other tests' data; each red cost a fix package plus a 2–4 h re-run. A reviewer rejects a test that:
 
 - picks "the first active product/user/order" (or any row without `ORDER BY` on its own key) instead of
@@ -655,7 +655,7 @@ the migration history must stay reviewable. Rules:
    The snapshot needs the pinned Supabase CLI (`PINNED_SUPABASE_CLI` in `scripts/schema-snapshot.ts`); point
    `SUPABASE_BIN` at that binary when the one on PATH differs.
 2. **Before the release gate** the release branch is tidied: all migrations added since the last
-   release tag are consolidated into **as few files as practical, sensibly grouped by area** (2026.11.1: one file,
+   release tag are consolidated into **as few files as practical, sensibly grouped by area** (2026.12.0: one file,
    with area headings inside; the lint limit of **8** is only a safety net). Fix-ups of a migration from
    the same cycle (e.g. `*_repair`, `*_followup`) are folded into the file they fix. This is the
    only moment a migration may be rewritten — it has not been released yet. The entries after the
@@ -694,7 +694,7 @@ the migration history must stay reviewable. Rules:
 8. **Transport size:** the updater shipped with 2026.11.0 and later streams SQL and JSON from
    files, so it has no per-file size limit. Releases requiring it set `MIN_UPDATER_VERSION=2`;
    CI then publishes only the v2 signed manifest. Installations on **2026.10.6 or earlier must
-   first update to 2026.11.0**, then to 2026.11.1. The 11.0 bridge retains SQL ≤120000 bytes and
+   first update to 2026.11.0**, then to 2026.12.0. The 11.0 bridge retains SQL ≤120000 bytes and
    complete JSON RPC payload ≤128000 bytes: its first hop still runs the installed 10.6 runner,
    whose `jq --arg` / `curl -d` arguments are limited by Linux `MAX_ARG_STRLEN` (131072 bytes).
 9. **Before release, rehearse locally on a disposable copy of the production backup on Linux.**
@@ -718,13 +718,13 @@ same token, installation, log/progress paths and inherited flock descriptor 200.
 Backup, migrations, swap, health and code rollback therefore use that release's
 runner. Packages without that marker use the installed fallback. The stage-2
 arguments are an internal protocol for an already-verified private extraction.
-`MIN_UPDATER_VERSION=2` in 2026.11.1 requires the bootstrap shipped with 2026.11.0;
+`MIN_UPDATER_VERSION=2` in 2026.12.0 requires the bootstrap shipped with 2026.11.0;
 11.0 used minimum 1 as the bridge for unversioned 10.6. `UPDATER_VERSION=2` identifies the new bootstrap. Both update APIs
 check the signed minimum before launch; the shell checks again before extraction.
 A first hop from an already-installed 10.6/4982c3de still uses that old runner:
 new release code cannot retrofit delegation or version checks into a running old
-script. Update to 2026.11.0 first; 2026.11.1 deliberately has no legacy signed manifest.
-Since 2026.11.1 both runners (Sellf stage 2 `migration-batch` block, Stackpilot
+script. Update to 2026.11.0 first; 2026.12.0 deliberately has no legacy signed manifest.
+Since 2026.12.0 both runners (Sellf stage 2 `migration-batch` block, Stackpilot
 `apps/sellf/apply-migrations.sh`) send all pending files in ONE `apply_migration`
 call: each file is wrapped in a `DO` block whose exception names the file, the
 batch inserts the registry rows of all but the last file and the RPC records the
@@ -773,7 +773,7 @@ has no time-window rate limit: it refuses only while a request is still checking
 the release, within 10 s of a launch whose progress has not failed, or while
 `flock` reports the instance lock held (`src/lib/system/upgrade-lock.ts`).
 
-Since 2026.11.1 the runner applies only the files listed in the release's
+Since 2026.12.0 the runner applies only the files listed in the release's
 `supabase/migrations/` and replaces the installed `supabase/` directory as a
 whole (`supabase.next`, then swap). Before backup, PM2 stop or any RPC write it
 stops with a plain error when a timestamp repeats in the release, or when the
@@ -1246,7 +1246,7 @@ enabled program, while deductions from already-paid commissions always count. On
 (`affiliate_entry_eligible`) decides entries for preview, reservation and CSV export (`affiliate_payout_exportable`). Paid line inserts of a co-creator product enqueue `affiliate_work`
 (`affiliate_cocreator_candidate`); unpaid orders are queued by their later status change. Panel: product "Sales and
 settlement" (co-creator), Affiliate program (creator terms), Partner earnings `/my-affiliate` (acceptance). API: `/api/v1/products/{id}/cocreator`.
-`commission.*` webhooks carry `commission.kind`. Migration `20261118000000_release_2026_11_1.sql`.
+`commission.*` webhooks carry `commission.kind`. Migration `20261118000000_release_2026_12_0.sql`.
 
 Lock order: payment IDs ascending → member/currency advisory lock → commission/payout.
 Triggers enqueue under the payment lock without taking the member lock. Shared SQL
@@ -1721,7 +1721,7 @@ paid complete. Products and settings never change.
 `src/lib/maintenance/surfaces.ts` (pure path list: add new payment-starting routes there),
 `file.ts`, `state.ts`, `response.ts`, `setting.ts`; panel `MaintenanceSettings` (Settings → System),
 action `lib/actions/maintenance.ts`, API `GET/PATCH /api/v1/system/maintenance`, migration
-`20261118000000_release_2026_11_1.sql`. Docs: `docs-site/.../maintenance.md` (PL/EN).
+`20261118000000_release_2026_12_0.sql`. Docs: `docs-site/.../maintenance.md` (PL/EN).
 
 ### Stable Versions & Known Issues
 

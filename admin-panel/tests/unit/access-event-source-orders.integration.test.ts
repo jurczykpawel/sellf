@@ -3,7 +3,7 @@
  * same buyer is no source order, so a single paid order fills sourceOrder and the buyer language
  * comes from it; with repeat purchases the newest order is first.
  *
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql
  */
 import { execFileSync } from 'node:child_process';
 import { expect, it } from 'vitest';

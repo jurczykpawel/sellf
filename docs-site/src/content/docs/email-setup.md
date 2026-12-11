@@ -92,7 +92,7 @@ Use the HTML files in [`supabase/templates/`](https://github.com/jurczykpawel/se
 
 Open **Authentication → Emails → Templates** ([menu layout](https://github.com/supabase/supabase/blob/master/apps/studio/components/layouts/AuthLayout/AuthEmailsLayout.tsx), [Email Templates documentation](https://supabase.com/docs/guides/auth/auth-email-templates)). For each template, paste the **entire HTML file** into the body editor, set a suitable subject, and save.
 
-Since 2026.11.1 a purchase mail thanks the buyer for the purchase (also an existing account) instead of welcoming a new sign-up, and a subscription shows its billing period and next renewal date. After upgrading, paste both HTML files again and set the subjects listed in [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md).
+Since 2026.12.0 a purchase mail thanks the buyer for the purchase (also an existing account) instead of welcoming a new sign-up, and a subscription shows its billing period and next renewal date. After upgrading, paste both HTML files again and set the subjects listed in [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md).
 
 | File | Authentication template | Management API field |
 |---|---|---|

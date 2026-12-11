@@ -6,7 +6,7 @@
  * keep or refund). A charge below the price that no earlier price explains (or in another currency) is never
  * granted: completion rejects it with its reason, which the webhook records (stripe-instance-marker.behavioral).
  * Payments without this installation's marker and broken orders keep being rejected.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (_record_payment_reconciliation)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (_record_payment_reconciliation)
  * @see src/lib/stripe/payment-reconciliation.ts
  */
 import { createClient } from '@supabase/supabase-js';

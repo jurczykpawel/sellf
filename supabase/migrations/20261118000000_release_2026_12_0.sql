@@ -1,4 +1,4 @@
--- Sellf 2026.11.1
+-- Sellf 2026.12.0
 -- Requires the updater shipped with 2026.11.0 or later.
 -- Sections retain dependency order; later function definitions take precedence.
 
@@ -710,7 +710,7 @@ GRANT EXECUTE ON FUNCTION public.restore_product_as(jsonb, uuid, uuid) TO servic
 -- * an archived product is hidden from the public (waitlist included) but its buyers keep the content;
 -- * a permanent delete is blocked only by active subscriptions and future event reservations;
 --   ended subscriptions and past reservations stay as history, affiliate rules and bundle links go.
--- @see supabase/migrations/20261118000000_release_2026_11_1.sql
+-- @see supabase/migrations/20261118000000_release_2026_12_0.sql
 
 -- ===== VISIBILITY =====
 GRANT SELECT (archived_at) ON public.products TO anon, authenticated;
@@ -873,7 +873,7 @@ END $$;
 
 -- ===== Queues and retries =====
 -- ===== Source: 20261115100000_queue_retries.sql =====
--- Sellf 2026.11.1: queue retries.
+-- Sellf 2026.12.0: queue retries.
 --
 -- 1. Abandoned license mails can be resumed. A repeated license grant puts a given-up
 --    auth_mail_retries row back in the queue (application side). When the worker purges a
@@ -2437,7 +2437,7 @@ BEGIN
    WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.enabled
     AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
   IF NOT waiting AND NOT net_missing THEN
-   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.11.1, the product).
+   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
    FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
     CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
     p.product_type FROM public.payment_line_items l
@@ -2495,7 +2495,7 @@ BEGIN
     RETURN false;
    END IF;
    paid:=coalesce(red.redeemed_at,pt.paid_at,pt.created_at);
-   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.11.1, the product).
+   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
    FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
     CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
     p.product_type FROM public.payment_line_items l
@@ -5257,9 +5257,9 @@ ALTER TABLE public.payment_transactions
 ALTER TABLE public.payment_line_items
   ADD COLUMN refund_policy_is_refundable boolean,
   ADD COLUMN refund_policy_period_days integer;
-COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.11.1, read the product.';
+COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Product is_refundable when the order was saved; NULL = saved before 2026.12.0, read the product.';
 COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
-COMMENT ON COLUMN public.payment_line_items.refund_policy_is_refundable IS 'Product is_refundable when the line was saved; NULL = saved before 2026.11.1, read the product.';
+COMMENT ON COLUMN public.payment_line_items.refund_policy_is_refundable IS 'Product is_refundable when the line was saved; NULL = saved before 2026.12.0, read the product.';
 COMMENT ON COLUMN public.payment_line_items.refund_policy_period_days IS 'Product refund_period_days when the line was saved (NULL with a set policy = no time limit).';
 
 CREATE FUNCTION public.snapshot_refund_policy() RETURNS trigger

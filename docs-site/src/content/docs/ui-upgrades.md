@@ -34,7 +34,7 @@ systemd-only installs use their existing deployment procedure instead.
 
 **The in-place updater does not upload templates to hosted Supabase Auth.** It updates application files and SQL using the project's service-role key; changing hosted Auth configuration needs a separate Management API access token. Copying the release's HTML files to the server does not update the hosted templates. Stackpilot can upload them only when it has that token, the project reference and the template files; verify the result even after a Stackpilot update.
 
-After updating to **2026.11.1**:
+After updating to **2026.12.0**:
 
 1. In Supabase **Authentication → Emails → Templates**, save a private copy of the current body and subject of all five templates before changing anything. Keep the copy outside your repository, accessible only to the operator. Compare any shop-specific wording with the new files.
 2. From the **same release you installed**, replace the complete bodies using the file-to-template table in [email setup](/email-setup/#5-upload-sellfs-templates). Use `supabase/templates/` in the release package or tagged source. Update both **Confirm sign up** (`confirmation.html`) and **Magic link** (`magic-link.html`); a new recipient and an existing recipient use different templates. Preserve the supplied authentication links and the `access_on_placement` conditions. Reapplying identical bodies is safe. Leave SMTP, transport and unrelated Auth settings unchanged.
@@ -78,7 +78,7 @@ temporary directory. It then executes the downloaded release's `scripts/upgrade.
 (stage 2) with the same token, installation, progress/log paths and instance lock.
 The panel shows the same steps. Packages without stage 2 use the installed fallback.
 
-Since 2026.11.1 the runner sends all pending migrations of a release in one RPC
+Since 2026.12.0 the runner sends all pending migrations of a release in one RPC
 call, so PostgreSQL applies them in one transaction. If any file fails, none of
 them and none of their registry entries remain; the panel names the failing file
 and the database error, and the previous code is restored before it starts.
@@ -132,12 +132,12 @@ You can retry immediately after a failed attempt. The panel refuses a new attemp
 only while an update holds the instance lock, or within a few seconds of a launch
 (double click), unless that launch has already failed.
 
-These changes take effect from the update that follows installing 2026.11.1: the
+These changes take effect from the update that follows installing 2026.12.0: the
 first hop still runs the previously installed updater.
 
 ## Updating from 2026.10.6 or earlier
 
-2026.11.1 requires updater 2, installed by 2026.11.0. For an existing PM2
+2026.12.0 requires updater 2, installed by 2026.11.0. For an existing PM2
 installation on 2026.10.6 or earlier, first install the **2026.11.0 package**
 from an up-to-date local Stackpilot checkout. Replace `<server>` with your SSH
 alias; for multiple shops, add `--instance=<instance>` to select the shop:
@@ -149,8 +149,8 @@ curl -fL -o ./sellf-build-2026.11.0.tar.gz \
 ```
 
 After 2026.11.0 is running, use the normal update in the admin panel to install
-2026.11.1. Pin the first package as above: `--update` without `--build-file`
-downloads the latest release, which may already be 2026.11.1.
+2026.12.0. Pin the first package as above: `--update` without `--build-file`
+downloads the latest release, which may already be 2026.12.0.
 
 On 2026.10.6, “No sellf-build.manifest asset found in latest release…” is expected
 when the latest release requires updater 2. The old updater stops before changing
@@ -175,13 +175,13 @@ for prerequisites, disposable ports, evidence and remaining platform limits.
 
 ## Backup scope
 
-The in-place updater keeps a copy of application code and configuration for code rollback. It does **not** make a database backup or restore the database after a successful migration. Make and verify a separate database backup before updating. Database backup and one-click restore are planned for 2026.11.2.
+The in-place updater keeps a copy of application code and configuration for code rollback. It does **not** make a database backup or restore the database after a successful migration. Make and verify a separate database backup before updating. Database backup and one-click restore are planned for 2026.12.1.
 
-2026.11.1 ships one consolidated migration after the 2026.11.0 migrations. Use the files from the target release; do not copy historical development migrations into an installation.
+2026.12.0 ships one consolidated migration after the 2026.11.0 migrations. Use the files from the target release; do not copy historical development migrations into an installation.
 
 ## Release candidates
 
-Release candidates use `2026.11.1-rc.1` (Git tag `v2026.11.1-rc.1`) and are published as prereleases. The normal panel updater follows the stable channel and refuses an RC target. For a test installation, select the exact RC package through Stackpilot's `--build-file`, or the exact RC container tag. RC images do not move `latest` or the monthly image alias. After testing, update to the corresponding stable release through your normal deployment procedure.
+Release candidates use `2026.12.0-rc.1` (Git tag `v2026.12.0-rc.1`) and are published as prereleases. The normal panel updater follows the stable channel and refuses an RC target. For a test installation, select the exact RC package through Stackpilot's `--build-file`, or the exact RC container tag. RC images do not move `latest` or the monthly image alias. After testing, update to the corresponding stable release through your normal deployment procedure.
 
 ## For contributors
 

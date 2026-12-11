@@ -2,7 +2,7 @@
  * Stripe redelivers checkout.session.completed / payment_intent.succeeded for days while a delivery
  * fails. For an order already refunded or disputed the redelivery is the same payment, not a
  * mismatch: it gets a final outcome the webhook acknowledges, instead of a retried 500.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (process_stripe_payment_completion_with_bump)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (process_stripe_payment_completion_with_bump)
  */
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';

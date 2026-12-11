@@ -1,7 +1,7 @@
 /**
  * order.abandoned `lines` keep the documented payload contract: internal columns of payment_line_items, such as the
  * refund policy snapshot (refund_policy_*), stay out of the webhook.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (capture_business_event)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (capture_business_event)
  */
 import { execFileSync } from 'node:child_process';
 import { expect, it } from 'vitest';

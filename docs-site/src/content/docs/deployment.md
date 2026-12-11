@@ -137,7 +137,7 @@ install the pinned 2026.11.0 package first as described below.
 
 ## Updating from 2026.10.6 or earlier
 
-2026.11.1 requires updater 2, installed by 2026.11.0. For an existing PM2
+2026.12.0 requires updater 2, installed by 2026.11.0. For an existing PM2
 installation on 2026.10.6 or earlier, first install the **2026.11.0 package**
 from an up-to-date local Stackpilot checkout. Replace `<server>` with your SSH
 alias; for multiple shops, add `--instance=<instance>` to select the shop:
@@ -149,8 +149,8 @@ curl -fL -o ./sellf-build-2026.11.0.tar.gz \
 ```
 
 After 2026.11.0 is running, use the normal update in the admin panel to install
-2026.11.1. Pin the first package as above: `--update` without `--build-file`
-downloads the latest release, which may already be 2026.11.1.
+2026.12.0. Pin the first package as above: `--update` without `--build-file`
+downloads the latest release, which may already be 2026.12.0.
 
 On 2026.10.6, “No sellf-build.manifest asset found in latest release…” is expected
 when the latest release requires updater 2. The old updater stops before changing
@@ -160,7 +160,7 @@ the same panel update.
 ### Checking a downloaded release
 
 To check a download yourself you only need OpenSSL 1.1.1 or newer. The example
-below uses the legacy manifest from 2026.10.0. For 2026.11.1, use
+below uses the legacy manifest from 2026.10.0. For 2026.12.0, use
 `sellf-build.v2.manifest` and `sellf-build.v2.manifest.sig` instead, and check that
 `min_updater_version=2` matches the updater you have installed:
 

@@ -23,7 +23,7 @@ Ta strona pokazuje wszystkie wspierane sposoby na postawienie Sellfa online, w k
 
 ## Aktualizacja z 2026.10.6 lub starszej
 
-2026.11.1 wymaga aktualizatora 2, instalowanego przez 2026.11.0. Jeśli Twoja
+2026.12.0 wymaga aktualizatora 2, instalowanego przez 2026.11.0. Jeśli Twoja
 instalacja PM2 działa na 2026.10.6 lub starszej wersji, najpierw zainstaluj
 **pakiet 2026.11.0** z aktualnego lokalnego repozytorium Stackpilot. Zastąp
 `<server>` aliasem SSH serwera; przy kilku sklepach dodaj `--instance=<instance>`,
@@ -36,8 +36,8 @@ curl -fL -o ./sellf-build-2026.11.0.tar.gz \
 ```
 
 Gdy sklep działa już na 2026.11.0, uruchom zwykłą aktualizację z panelu do
-2026.11.1. W pierwszym kroku wskaż paczkę jak wyżej: samo `--update` bez
-`--build-file` pobiera najnowsze wydanie, którym może już być 2026.11.1.
+2026.12.0. W pierwszym kroku wskaż paczkę jak wyżej: samo `--update` bez
+`--build-file` pobiera najnowsze wydanie, którym może już być 2026.12.0.
 
 Na 2026.10.6 komunikat „No sellf-build.manifest asset found in latest release…”
 jest spodziewany, gdy najnowsze wydanie wymaga aktualizatora 2. Stary aktualizator
