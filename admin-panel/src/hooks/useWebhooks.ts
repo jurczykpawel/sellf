@@ -24,9 +24,8 @@ export function useWebhooks() {
 
   const errorMessage = (err: ApiError): string => {
     const reason = err.details?.url_reason?.[0];
-    return reason && (WEBHOOK_URL_REASONS as readonly string[]).includes(reason)
-      ? t(`urlErrors.${reason as WebhookUrlReason}`)
-      : err.message;
+    if (reason && (WEBHOOK_URL_REASONS as readonly string[]).includes(reason)) return t(`urlErrors.${reason as WebhookUrlReason}`);
+    return err.details?.payload_field_selection?.length ? t('customization.fieldsInvalid') : err.message;
   };
   const saveError = (err: unknown): WebhookFormError => err instanceof ApiError
     ? { ...(err.details?.url_reason?.length ? { field: 'url' as const } : {}), message: errorMessage(err) }

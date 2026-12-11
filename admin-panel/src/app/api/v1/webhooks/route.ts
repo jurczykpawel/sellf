@@ -7,6 +7,7 @@
 
 import { NextRequest } from 'next/server';
 import { validateCustomHeaders } from '@/lib/webhooks/customization-form';
+import { validatePayloadFieldSelection } from '@/lib/webhooks/payload-customization';
 import { ApiValidationError } from '@/lib/api/errors';
 import {
   handleCorsPreFlight,
@@ -237,6 +238,11 @@ export async function POST(request: NextRequest) {
     const fieldNameValidation = validateCustomPayloadFields(custom_payload_fields);
     if (!fieldNameValidation.valid) {
       return apiError(request, 'INVALID_INPUT', fieldNameValidation.error || 'Invalid custom payload field name');
+    }
+
+    const selectionValidation = validatePayloadFieldSelection(payload_field_selection);
+    if (!selectionValidation.valid) {
+      return apiError(request, 'INVALID_INPUT', selectionValidation.error, { payload_field_selection: ['unsupported'] });
     }
 
     if (!validateCustomHeaders(custom_headers)) {

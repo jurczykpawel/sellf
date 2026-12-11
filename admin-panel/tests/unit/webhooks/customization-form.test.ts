@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCustomizationPayload, isValidCustomHeader, validateCustomHeaders, validateCustomHeaderRows, PAYLOAD_TOP_LEVEL_KEYS } from '@/lib/webhooks/customization-form';
+import { buildCustomizationPayload, isValidCustomHeader, validateCustomHeaders, validateCustomHeaderRows, PAYLOAD_TOP_LEVEL_KEYS, ALL_PAYLOAD_KEYS } from '@/lib/webhooks/customization-form';
 
 const base = { payloadFieldsSelected: [...PAYLOAD_TOP_LEVEL_KEYS], extraFields: [], headerRows: [], deleteHeaders: false, hadHeaders: false };
 
@@ -53,4 +53,12 @@ it('accepts header collections exactly at the write limits', () => {
 
 it('rejects repeated form rows before they become a map', () => {
   expect(validateCustomHeaderRows([{key:'X-Tenant',value:'one'},{key:'X-Tenant',value:'two'}])).toBe(false);
+});
+
+it('an unchecked section leaves the other events their own data sections', () => {
+  const all = buildCustomizationPayload({ ...base, payloadFieldsSelected: [...ALL_PAYLOAD_KEYS] }, ['purchase.completed', 'refund.issued']);
+  expect(all.payload_field_selection).toBeNull();
+  const withoutInvoice = buildCustomizationPayload({ ...base, payloadFieldsSelected: ALL_PAYLOAD_KEYS.filter(key => key !== 'invoice') }, ['purchase.completed', 'refund.issued']);
+  expect(withoutInvoice.payload_field_selection).not.toContain('invoice');
+  expect(withoutInvoice.payload_field_selection).toEqual(expect.arrayContaining(['payment', 'refund', 'order']));
 });

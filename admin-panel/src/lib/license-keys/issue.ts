@@ -20,6 +20,8 @@ export interface IssueLicenseInput {
   userId: string | null;
   orderId: string;
   accessGrantId?: string;
+  /** End of the access the license comes with (ISO); the license never outlives it. */
+  accessExpiresAt?: string | null;
   locale?: 'pl' | 'en';
   customFieldValues?: Record<string, string>;
   domain?: string;
@@ -96,7 +98,9 @@ export async function issueLicense(
   if (!key) return null;
 
   const iat = Math.floor((opts.now ?? new Date()).getTime() / 1000);
-  const exp = product.license_duration_days ? iat + product.license_duration_days * 86400 : null;
+  const productExp = product.license_duration_days ? iat + product.license_duration_days * 86400 : null;
+  const accessExp = input.accessExpiresAt ? Math.floor(new Date(input.accessExpiresAt).getTime() / 1000) : null;
+  const exp = accessExp !== null && (productExp === null || accessExp < productExp) ? accessExp : productExp;
   const claims: LicenseClaims = {
     v: 1,
     kid: key.kid,

@@ -210,7 +210,7 @@ Licencje samego Sellfa wydaje w ten sam sposób instancja TSA, osobny generator 
 
 ## Licencja przy nadaniu dostępu
 
-`POST /users/{id}/access` przyjmuje `issue_license` (domyślnie `true`) oraz opcjonalne `license: { domain, customFieldValues, locale }`. Produkt z włączonym wystawianiem licencji używa własnego poziomu i czasu ważności. Klucz trafia mailem do klienta; odpowiedź zawiera `license: { id, status, email_sent, email_pending }`. `email_pending: true` oznacza, że dostęp i klucz są zapisane, a dostawca poczty chwilowo odmówił wysyłki (np. limit Supabase Auth na odbiorcę); Sellf ponowi ją automatycznie. `false` nadaje sam dostęp. Pakiet wydaje własną licencję, bez kaskady na składniki.
+`POST /users/{id}/access` przyjmuje `issue_license` (domyślnie `true`) oraz opcjonalne `license: { domain, customFieldValues, locale }`. Produkt z włączonym wystawianiem licencji używa własnego poziomu i czasu ważności; przy dostępie z datą końca (`access_duration_days` lub `access_expires_at`) licencja wygasa najpóźniej razem z dostępem. Klucz trafia mailem do klienta; odpowiedź zawiera `license: { id, status, email_sent, email_pending }`. `email_pending: true` oznacza, że dostęp i klucz są zapisane, a dostawca poczty chwilowo odmówił wysyłki (np. limit Supabase Auth na odbiorcę); Sellf ponowi ją automatycznie. `false` nadaje sam dostęp. Pakiet wydaje własną licencję, bez kaskady na składniki.
 
 Wydanie i cofnięcie klucza wymaga dodatkowo `licenses:write`. Bez tego zakresu zmienia się sam dostęp, a `license_warning` wyjaśnia pominięcie licencji. Błąd wystawienia albo mail, którego nie udało się ani wysłać, ani odłożyć do ponowienia, zwraca `LICENSE_ISSUANCE_FAILED` wraz z zapisanym dostępem. Ponowienie POST kontynuuje to samo nadanie i klucz.
 

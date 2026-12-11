@@ -3,10 +3,16 @@
  * Kept IO-free so it is unit-testable without the modal.
  */
 
+import { selectableDataKeys } from '@/lib/webhooks/payload-customization';
+
 /** Selectable top-level keys of the purchase.completed payload (PurchaseWebhookData). */
-export const PAYLOAD_TOP_LEVEL_KEYS = [
-  'customer', 'product', 'order', 'orderDetails', 'customFields', 'bumpProduct', 'bumpProducts', 'bundleComponents', 'invoice', 'licenses', 'source',
-] as const;
+export const PAYLOAD_TOP_LEVEL_KEYS: readonly string[] = selectableDataKeys(['purchase.completed']);
+
+/**
+ * Data keys of every event: the starting "send everything" state, so unchecking a section never
+ * drops the sections of other subscribed events (refund.issued keeps `payment` and `refund`).
+ */
+export const ALL_PAYLOAD_KEYS: readonly string[] = selectableDataKeys();
 
 /** Placeholder tokens available in extra fields (display hint only). */
 export const PLACEHOLDER_HINTS = [
@@ -66,11 +72,12 @@ function rowsToMap(rows: { key: string; value: string }[]): Record<string, strin
   return out;
 }
 
-export function buildCustomizationPayload(s: CustomizationFormState): CustomizationPayload {
+/** `events`: the endpoint's events; their data keys are the ones shown as checkboxes. */
+export function buildCustomizationPayload(s: CustomizationFormState, events: readonly string[] = ['purchase.completed']): CustomizationPayload {
   const out: CustomizationPayload = {};
 
   if (!s.initial || !sameSelection(s.payloadFieldsSelected, s.initial.payloadFieldsSelected)) {
-    const allChecked = PAYLOAD_TOP_LEVEL_KEYS.every((k) => s.payloadFieldsSelected.includes(k));
+    const allChecked = selectableDataKeys(events).every((k) => s.payloadFieldsSelected.includes(k));
     out.payload_field_selection = allChecked ? null : [...s.payloadFieldsSelected];
   }
 

@@ -51,7 +51,7 @@ export type LicenseRequestResult =
 
 export async function issueRequestedLicense(
   input: LicenseRequestInput,
-  ctx: { actorUserId: string; source: 'manual' | 'api'; origin: string; accessGrantId?: string; userId?: string },
+  ctx: { actorUserId: string; source: 'manual' | 'api'; origin: string; accessGrantId?: string; accessExpiresAt?: string | null; userId?: string },
 ): Promise<LicenseRequestResult> {
   const admin = createAdminClient();
   const product = await admin.from('products').select('slug, name, custom_checkout_fields, license_duration_days').eq('id', input.productId).single();
@@ -74,7 +74,7 @@ export async function issueRequestedLicense(
     // refuses the entry (e.g. the actor is no auth user), no license exists and no event is queued.
     result = await issueLicense(admin, {
       productId: input.productId, email: input.email, userId: ctx.userId ?? null, orderId: ctx.accessGrantId ? `access_${ctx.accessGrantId}` : `${ctx.source}_${randomUUID()}`,
-      accessGrantId: ctx.accessGrantId,
+      accessGrantId: ctx.accessGrantId, accessExpiresAt: ctx.accessExpiresAt,
       customFieldValues: values.values, source: ctx.source, locale,
     }, { audit: { performedBy: ctx.actorUserId, values: { action } } });
   } catch (error) {
@@ -105,6 +105,8 @@ export async function issueRequestedLicense(
     // Both paths share the durable retry queue: a mail the provider refuses for now is delivered later.
     const exp = claims?.exp ? new Date(claims.exp * 1000).toISOString() : null;
     const delivery = await sendLicenseMail(admin, { userId: ctx.userId ?? null, email: input.email, token: result.token, productSlug: product.data.slug, productName: (product.data.name ?? '').slice(0, 500), locale,
+      // A license issued without an access grant gives no product access: its link opens the buyer's account.
+      landing: ctx.accessGrantId ? 'product' : 'account',
       ...(exp && { mailData: { license_expires_at: exp, license_expires_text: formatTransferDeadline(exp, locale) } }) });
     if (delivery === 'failed' && ctx.accessGrantId) return { ok: false, status: 500, error: 'Access and license saved, but the license email could not be sent.' };
     // A mail left to the webhook channel (buyer emails off) counts as sent only for a grant, as before.

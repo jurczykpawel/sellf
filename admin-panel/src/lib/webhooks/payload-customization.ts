@@ -5,6 +5,8 @@
  * leaves, so a field value can never break out of its position.
  */
 
+import { WEBHOOK_MOCK_PAYLOADS } from '@/lib/webhooks/mock-payloads';
+
 export type PlaceholderContext = Record<string, string>;
 
 export interface PayloadCustomization {
@@ -20,6 +22,29 @@ export interface PayloadCustomization {
  */
 export const RESERVED_ENVELOPE_KEYS = ['id', 'event', 'timestamp', 'data'] as const;
 
+/**
+ * Top-level `data` keys an endpoint can select: the keys of the given events' sample payloads
+ * (mock-payloads.ts documents every event), or of all events when none are given.
+ */
+export function selectableDataKeys(events?: readonly string[]): string[] {
+  const payloads = events ? events.map((event) => WEBHOOK_MOCK_PAYLOADS[event]).filter(Boolean) : Object.values(WEBHOOK_MOCK_PAYLOADS);
+  return [...new Set(payloads.flatMap((payload) => Object.keys(payload)))];
+}
+
+/** A field selection names top-level `data` keys of the events; null keeps the whole `data`. */
+export function validatePayloadFieldSelection(selection: unknown): { valid: true } | { valid: false; error: string } {
+  if (selection == null) return { valid: true };
+  if (!Array.isArray(selection) || selection.length === 0) {
+    return { valid: false, error: 'payload_field_selection must be null or a non-empty array of top-level data keys' };
+  }
+  const allowed = new Set(selectableDataKeys());
+  const unsupported = selection.filter((key) => typeof key !== 'string' || !allowed.has(key));
+  if (unsupported.length > 0) {
+    return { valid: false, error: `Unsupported payload field(s): ${unsupported.map(String).join(', ')}. Use top-level data keys such as customer, product, order, payment or refund.` };
+  }
+  return { valid: true };
+}
+
 /** Keep only whitelisted keys of `data`; null selection = identity. */
 export function selectDataFields(
   data: Record<string, unknown>,
@@ -34,16 +59,29 @@ export function selectDataFields(
   return out;
 }
 
-/** Resolve {{key}} tokens in string leaves from ctx; unknown -> ''. Recurses objects/arrays. */
-export function renderTemplate(fields: unknown, ctx: PlaceholderContext): unknown {
-  if (typeof fields === 'string') {
-    return fields.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, key) => ctx[key] ?? '');
+/** Text or number at a dotted path of the event data (`refund.amount`); '' for anything else. */
+function dataPathValue(data: unknown, path: string): string {
+  let value: unknown = data;
+  for (const segment of path.split('.')) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, segment)) return '';
+    value = (value as Record<string, unknown>)[segment];
   }
-  if (Array.isArray(fields)) return fields.map((f) => renderTemplate(f, ctx));
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
+}
+
+/**
+ * Resolve {{key}} tokens in string leaves: a named placeholder from ctx, otherwise a dotted path
+ * into the event data (`{{refund.amount}}`); unknown -> ''. Recurses objects/arrays.
+ */
+export function renderTemplate(fields: unknown, ctx: PlaceholderContext, data?: unknown): unknown {
+  if (typeof fields === 'string') {
+    return fields.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, key: string) => ctx[key] ?? (key.includes('.') ? dataPathValue(data, key) : ''));
+  }
+  if (Array.isArray(fields)) return fields.map((f) => renderTemplate(f, ctx, data));
   if (fields && typeof fields === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(fields as Record<string, unknown>)) {
-      out[k] = renderTemplate(v, ctx);
+      out[k] = renderTemplate(v, ctx, data);
     }
     return out;
   }
@@ -58,7 +96,7 @@ export function buildEndpointBody(
 ): Record<string, unknown> {
   const data = selectDataFields(baseEnvelope.data, customization.payload_field_selection);
   const rendered = customization.custom_payload_fields
-    ? (renderTemplate(customization.custom_payload_fields, ctx) as Record<string, unknown>)
+    ? (renderTemplate(customization.custom_payload_fields, ctx, baseEnvelope.data) as Record<string, unknown>)
     : {};
   // Reserved keys are also rejected at save time (validateCustomPayloadFields);
   // here the real envelope value always wins, so a

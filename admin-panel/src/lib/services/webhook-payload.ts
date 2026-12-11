@@ -66,7 +66,7 @@ export interface PurchaseWebhookData {
     currency: string | null;
     orderId?: string;
     orderNumber?: number;
-    /** How a bank-transfer order was paid: `bank_transfer` or `stripe` (paid online); null otherwise. */
+    /** How the order was paid: `stripe` (card, or a transfer order paid online) or `bank_transfer`. */
     settledVia?: string | null;
     sessionId?: string;
     paymentIntentId: string | null | undefined;
@@ -280,7 +280,8 @@ export async function buildPurchaseWebhookPayload(
     bundleComponents: bundleComponentDetails,
     order: {
       amount,
-      currency,
+      // ISO 4217 in upper case like every other event; Stripe reports it in lower case.
+      currency: currency ? currency.toUpperCase() : null,
       ...(sessionId && { sessionId }),
       paymentIntentId,
       couponId,

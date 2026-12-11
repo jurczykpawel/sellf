@@ -3,11 +3,15 @@ import { createHash } from 'node:crypto';
 import { isDemoMode } from '@/lib/demo-guard';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
-import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
+import { buildLoginMagicLinkRedirect, buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-interface LicenseMailInput { userId: string | null; email: string; productSlug: string; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en' }
+/**
+ * `landing`: where the mail's sign-in link leads. `product` (default) suits a license that comes with
+ * product access; `account` suits a license issued on its own, whose buyer has no access to open.
+ */
+interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en' }
 
 export function licenseMailKey(email: string, order: string): string {
   return createHash('sha256').update(JSON.stringify([email.trim().toLowerCase(), order])).digest('hex');
@@ -31,7 +35,9 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
     delete data.license_mail_managed;
     delete data.purchase_mail_pending;
     const mailKey = licenseMailKey(input.email, parseLicenseClaims(input.token)?.order ?? input.token);
-    const redirect = new URL(buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug: input.productSlug, locale, sessionId: undefined, paymentIntentId: undefined }));
+    const redirect = new URL(input.landing === 'account'
+      ? buildLoginMagicLinkRedirect(getSellfBaseUrl(), undefined, locale)
+      : buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug: input.productSlug, locale, sessionId: undefined, paymentIntentId: undefined }));
     redirect.searchParams.set('mail_id', mailKey);
     const claimed = await db.rpc('claim_license_mail', { p_key: mailKey, p_email: input.email, p_redirect_to: redirect.toString(), p_data: data });
     if (claimed.error) throw new Error('Mail registration unavailable');

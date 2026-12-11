@@ -481,7 +481,7 @@ PUT /api/v1/products/{id}/cocreator
 
 ### License on access grants
 
-`POST /users/{id}/access` accepts `issue_license` (default `true`) and optional `license: { domain, customFieldValues, locale }`. For products configured to issue licenses, it uses the product tier and duration, emails the key and returns `license: { id, status, email_sent, email_pending }`. `email_pending: true` means the grant and the key are saved but the mail provider refused the email for now (for example Supabase Auth's per-recipient limit); Sellf retries it automatically. Set `issue_license: false` for access alone. A bundle issues only its own license, without component licenses.
+`POST /users/{id}/access` accepts `issue_license` (default `true`) and optional `license: { domain, customFieldValues, locale }`. For products configured to issue licenses, it uses the product tier and duration; a grant with an end date (`access_duration_days` or `access_expires_at`) caps the license at that date, so the key never outlives the access. Sellf emails the key and returns `license: { id, status, email_sent, email_pending }`. `email_pending: true` means the grant and the key are saved but the mail provider refused the email for now (for example Supabase Auth's per-recipient limit); Sellf retries it automatically. Set `issue_license: false` for access alone. A bundle issues only its own license, without component licenses.
 
 Issuing or revoking a key additionally requires `licenses:write`. Without that scope only access changes, and `license_warning` explains the skipped license operation. Issuance failure, or an email that could not be sent nor queued, returns `LICENSE_ISSUANCE_FAILED` with the saved access; repeating POST continues the same grant and key.
 
