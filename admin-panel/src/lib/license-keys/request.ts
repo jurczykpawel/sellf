@@ -105,6 +105,8 @@ export async function issueRequestedLicense(
     // Both paths share the durable retry queue: a mail the provider refuses for now is delivered later.
     const exp = claims?.exp ? new Date(claims.exp * 1000).toISOString() : null;
     const delivery = await sendLicenseMail(admin, { userId: ctx.userId ?? null, email: input.email, token: result.token, productSlug: product.data.slug, productName: (product.data.name ?? '').slice(0, 500), locale,
+      // A license issued without an access grant gives no product access: its link opens the buyer's account.
+      landing: ctx.accessGrantId ? 'product' : 'account',
       ...(exp && { mailData: { license_expires_at: exp, license_expires_text: formatTransferDeadline(exp, locale) } }) });
     if (delivery === 'failed' && ctx.accessGrantId) return { ok: false, status: 500, error: 'Access and license saved, but the license email could not be sent.' };
     // A mail left to the webhook channel (buyer emails off) counts as sent only for a grant, as before.

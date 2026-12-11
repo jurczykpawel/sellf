@@ -56,7 +56,7 @@ Jeśli licencja ma działać tylko na stronie kupującego, dodaj w sekcji **Pola
 - **Strona produktu**: zalogowany kupujący widzi klucz na stronie produktu w Sellfie. Cofniętego klucza strona już nie pokazuje.
 - **Mail z Sellfa**: gdy w **Ustawienia → Sklep → Maile do kupujących** włączone jest **Wysyłaj maile do kupujących przez Supabase**, Sellf wysyła klucz mailem razem z linkiem do logowania.
 - **Twój własny mail**: zasubskrybuj webhook `license.issued`. Zawiera `licenseKey`, email i język kupującego. Zobacz [Maile do kupujących](/pl/buyer-emails/).
-- **Ręcznie**: wystaw klucz w zakładce **Licencje** w panelu albo przez `POST /api/v1/licenses` (zobacz [API](/pl/api/)). Przydaje się do testów, prezentów i obsługi klienta.
+- **Ręcznie**: wystaw klucz w zakładce **Licencje** w panelu albo przez `POST /api/v1/licenses` (zobacz [API](/pl/api/)). Przydaje się do testów, prezentów i obsługi klienta. Taki klucz nie daje dostępu do produktu, więc link logowania w jego mailu otwiera konto kupującego (**Moje produkty**), a nie stronę zakupu produktu.
 
 ## Weryfikacja klucza w aplikacji
 

@@ -86,5 +86,11 @@ test('seller issues a license manually and the buyer receives the key by mail @J
   const { data } = await db.from('issued_licenses').select('license_key, issuance_source').eq('product_id', product).eq('email', email).single();
   expect(data?.issuance_source).toBe('manual');
   expect(message.HTML).toContain(data!.license_key);
-  expect(message.HTML).toContain(slug);
+  // A manually issued key gives no product access: confirming the e-mail opens the buyer's account,
+  // not the product's purchase page.
+  const link = message.HTML.match(/href="([^"]*token_hash[^"]*)"/)![1].replace(/&amp;/g, '&');
+  expect(link).not.toContain(slug);
+  await page.context().clearCookies();
+  await page.goto(link);
+  await expect(page).toHaveURL(/\/(en|pl)\/my-products/, { timeout: 30000 });
 });
