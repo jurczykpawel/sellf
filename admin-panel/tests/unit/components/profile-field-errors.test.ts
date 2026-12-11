@@ -35,3 +35,17 @@ it.each([['en', en], ['pl', pl]] as const)('shows each refused field beside its 
   expect(screen.getByText(messages.profile.messages.fixFields)).toBeTruthy();
   expect(screen.queryByText(/Invalid fields/)).toBeNull();
 });
+
+it.each([['en', en], ['pl', pl]] as const)('names a too short tax ID once, in the interface language (%s) @J34', async (locale, messages) => {
+  // REG rc.7: NIP "123" showed the translated message and the validator's English text side by side.
+  const input = { first_name: 'Anna', tax_id: '123' };
+  h.update.mockResolvedValue({ error: 'Invalid fields', details: validateProfile(input).errors });
+  render(createElement(NextIntlClientProvider, { locale, messages, timeZone: 'UTC' }, createElement(ProfileForm, { initialData: input, userEmail: 'a@example.com' })));
+  const field = document.getElementById('profile-tax-id')!;
+  fireEvent.blur(field);
+  expect((await screen.findByText(messages.profile.fieldErrors.tax_id)).id).toBe(field.getAttribute('aria-describedby'));
+  fireEvent.click(screen.getByRole('button', { name: messages.common.save }));
+  await screen.findByText(messages.profile.messages.fixFields);
+  expect(screen.getAllByText(messages.profile.fieldErrors.tax_id)).toHaveLength(1);
+  expect(screen.queryByText(/Invalid tax ID format/)).toBeNull();
+});

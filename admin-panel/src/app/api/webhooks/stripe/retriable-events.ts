@@ -57,6 +57,13 @@ export const RETRIABLE_EVENTS: ReadonlySet<string> = new Set<string>([
   'payment_intent.succeeded',
 ]);
 
+/**
+ * A redelivered checkout.session.completed / payment_intent.succeeded for an order of the same
+ * payment that is already refunded or disputed: nothing is left to fulfil, so Stripe stops retrying.
+ * @see supabase/migrations/20261118000000_release_2026_11_1.sql (process_stripe_payment_completion_with_bump)
+ */
+export const ORDER_ALREADY_SETTLED = 'Order already refunded or disputed';
+
 // Terminal failures: handler returned processed:false but the cause is a
 // permanent data inconsistency (no point in Stripe retrying). Ack with 200
 // so the webhook queue drains instead of looping until heap OOM.
@@ -82,4 +89,5 @@ export const TERMINAL_FAILURE_REASONS: ReadonlySet<string> = new Set<string>([
   // Ack 200 so the queue drains instead of looping.
   'Missing product_id or customer_email in session',
   'Missing product_id or email in payment intent',
+  ORDER_ALREADY_SETTLED,
 ]);

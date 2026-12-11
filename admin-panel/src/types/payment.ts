@@ -62,6 +62,8 @@ export interface PaymentTransaction {
   refunded_at?: string;
   refunded_by?: string;
   refund_reason?: string;
+  /** Latest Stripe refund as the payments API returns it; status failed/canceled = the money stayed with the seller. */
+  refund?: { id: string; status?: string | null; amount?: number | null } | null;
   metadata: Record<string, unknown>;
   /** Versioned checkout module values saved on the transaction. */
   order_details?: Json | null;
