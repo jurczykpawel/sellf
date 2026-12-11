@@ -26,6 +26,8 @@ test('seller sees sales sources by last and first touch, partners included, with
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto('/pl/dashboard');
     await page.getByRole('link', { name: 'Źródła sprzedaży' }).first().click();
+    // The report is a server-rendered page reached by a client navigation; wait for the navigation to commit.
+    await page.waitForURL(/\/pl\/dashboard\/attribution/);
     await expect(page.getByRole('heading', { name: 'Źródła sprzedaży' })).toBeVisible();
     const table = page.locator('table');
     await expect(table.getByRole('row').filter({ hasText: `last-${run}` })).toContainText('email');
