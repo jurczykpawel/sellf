@@ -9,6 +9,7 @@ import {
   sanitizeUserActionData
 } from '@/lib/validations/access';
 import { escapeIlikePattern } from '@/lib/validations/product';
+import { parseSearchParam } from '@/lib/api/filters';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
 export async function GET(request: NextRequest) {
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') ?? '1', 10);
     const limit = parseInt(searchParams.get('limit') ?? '10', 10);
-    const searchTerm = searchParams.get('search') || '';
+    const searchTerm = parseSearchParam(searchParams.get('search'));
     const sortBy = searchParams.get('sortBy') || 'user_created_at';
     const sortOrder = searchParams.get('sortOrder') || 'desc';
 

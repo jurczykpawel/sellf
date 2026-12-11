@@ -24,6 +24,7 @@ import { moneyAmountError } from '@/lib/currency/parse-money-input';
 import { productsBelowMinimumWithCoupon } from '@/lib/payment/minimum-charge';
 import { couponValueError } from '@/lib/coupons/validate-value';
 import { MoneyInputError } from '@/components/MoneyInputError';
+import BaseModal from '@/components/ui/BaseModal';
 
 interface CouponFormModalProps {
   products: Product[];
@@ -166,11 +167,19 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] overflow-y-auto">
-      <div className="flex min-h-full items-center justify-center p-4">
-      <div className="bg-sf-base max-w-2xl w-full my-8 border-2 border-sf-border-medium">
+    <BaseModal
+      isOpen
+      onClose={onClose}
+      labelledBy="coupon-form-title"
+      size="lg"
+      showCloseButton={false}
+      closeOnBackdropClick={false}
+      closeOnEscape={!isSubmitting}
+      className="border-2 border-sf-border-medium"
+    >
+      <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="p-6 border-b border-sf-border bg-sf-deep/50">
-          <h2 className="text-2xl font-bold text-sf-heading">
+          <h2 id="coupon-form-title" className="text-2xl font-bold text-sf-heading">
             {editingCoupon ? t('edit') : t('create')}
           </h2>
           <p className="text-sf-muted mt-1">
@@ -188,9 +197,10 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-sf-body mb-1">{t('form.codeLabel')} <span className="text-sf-danger">*</span></label>
+                <label htmlFor="coupon-code" className="block text-sm font-medium text-sf-body mb-1">{t('form.codeLabel')} <span className="text-sf-danger">*</span></label>
                 <div className="relative">
                   <input
+                    id="coupon-code"
                     type="text"
                     value={formData.code}
                     onChange={e => setFormData({ ...formData, code: e.target.value })}
@@ -261,11 +271,12 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-sf-body mb-1">
+                <label htmlFor="coupon-value" className="block text-sm font-medium text-sf-body mb-1">
                   {formData.discount_type === 'set_price' ? t('setPrice') : formData.discount_type === 'percentage' ? t('percentage') : t('fixed')} <span className="text-sf-danger">*</span>
                 </label>
                 <div className="relative">
                   <input
+                    id="coupon-value"
                     type="number"
                     name="discount_value"
                     aria-invalid={valueError}
@@ -324,8 +335,9 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-sf-body mb-1">{t('form.usageLimit')}</label>
+                <label htmlFor="coupon-usage-limit" className="block text-sm font-medium text-sf-body mb-1">{t('form.usageLimit')}</label>
                 <input
+                  id="coupon-usage-limit"
                   type="number"
                   min="1"
                   max="10000000"
@@ -340,8 +352,9 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
                 <p id="coupon-global-limit-hint" className="mt-1 text-xs text-sf-muted">{t('form.unlimited')}</p>
               </div>
               <div>
-                <label className="block text-sm font-medium text-sf-body mb-1">{t('form.perUserLimit')}</label>
+                <label htmlFor="coupon-user-limit" className="block text-sm font-medium text-sf-body mb-1">{t('form.perUserLimit')}</label>
                 <input
+                  id="coupon-user-limit"
                   type="number"
                   min="1"
                   max="10000"
@@ -356,8 +369,9 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
                 <p id="coupon-user-limit-hint" className="mt-1 text-xs text-sf-muted">{t('form.perUserLimitHint')}</p>
               </div>
               <div>
-                <label className="block text-sm font-medium text-sf-body mb-1">{t('form.validUntil')}</label>
+                <label htmlFor="coupon-valid-until" className="block text-sm font-medium text-sf-body mb-1">{t('form.validUntil')}</label>
                 <input
+                  id="coupon-valid-until"
                   type="date"
                   value={formData.expires_at || ''}
                   onChange={e => setFormData({ ...formData, expires_at: e.target.value || null })}
@@ -498,10 +512,8 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
             </div>
           </div>
         </form>
-
       </div>
-      </div>
-    </div>
+    </BaseModal>
   );
 };
 

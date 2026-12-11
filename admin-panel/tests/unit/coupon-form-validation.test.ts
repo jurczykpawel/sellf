@@ -13,7 +13,7 @@ async function setup() {
   const submit = vi.fn();
   const view = render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages }, React.createElement(CouponFormModal, { products: [], editingCoupon: null, onSubmit: submit, onClose: vi.fn(), isSubmitting: false })));
   await screen.findByText(`${pl.admin.coupons.fixed} (PLN)`);
-  return { submit, form: view.container.querySelector('form')!, code: view.container.querySelector('input[type=text]') as HTMLInputElement, value: view.container.querySelector('input[name=discount_value]') as HTMLInputElement };
+  return { submit, form: view.baseElement.querySelector('form')!, code: view.baseElement.querySelector('input[type=text]') as HTMLInputElement, value: view.baseElement.querySelector('input[name=discount_value]') as HTMLInputElement };
 }
 it('shows a Polish percentage error next to the field and blocks submission at 101%', async () => {
   const { form, code, value, submit } = await setup();
@@ -81,4 +81,23 @@ it('explains an overlong coupon name beside its input', async () => {
   expect(submit).not.toHaveBeenCalled();
   expect(name.getAttribute('aria-invalid')).toBe('true');
   expect(document.getElementById(name.getAttribute('aria-describedby')!)?.textContent).toBe('Nazwa może mieć najwyżej 200 znaków.');
+});
+it('opens as a labelled modal dialog that takes focus, closes on Escape and returns focus to the opener', async () => {
+  // REG rc.7 E2-B2: the coupon window had no dialog role and focus stayed under the overlay.
+  function Harness() {
+    const [open, setOpen] = React.useState(false);
+    return React.createElement(React.Fragment, null,
+      React.createElement('button', { type: 'button', onClick: () => setOpen(true) }, 'open-coupon'),
+      open && React.createElement(CouponFormModal, { products: [], editingCoupon: null, onSubmit: vi.fn(), onClose: () => setOpen(false), isSubmitting: false }));
+  }
+  render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages }, React.createElement(Harness)));
+  const opener = screen.getByRole('button', { name: 'open-coupon' });
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = await screen.findByRole('dialog', { name: pl.admin.coupons.create });
+  expect(dialog.getAttribute('aria-modal')).toBe('true');
+  await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(opener));
 });

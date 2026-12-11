@@ -19,7 +19,7 @@ import {
 } from '@/lib/api';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
 import { escapeIlikePattern, validateUUID } from '@/lib/validations/product';
-import { quoteForPostgrestOr } from '@/lib/api/filters';
+import { parseSearchParam, quoteForPostgrestOr } from '@/lib/api/filters';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { couponValueError } from '@/lib/coupons/validate-value';
 
@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
     const limit = parseLimit(searchParams.get('limit'));
     const status = searchParams.get('status') || 'all';
     const type = searchParams.get('type') || 'all';
-    const search = searchParams.get('search');
+    const search = parseSearchParam(searchParams.get('search'));
     const sort = searchParams.get('sort') || '-created_at';
 
     // Validate cursor

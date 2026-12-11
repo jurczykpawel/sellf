@@ -365,6 +365,14 @@ describe('Payments API v1', () => {
       expect(data.data!.some((p) => p.id === searchTxIds[0])).toBe(true);
     });
 
+    it('ignores spaces around a pasted search phrase', async () => {
+      const { status, data } = await get<ApiResponse<Payment[]>>(
+        `/api/v1/payments?search=${encodeURIComponent(`  search-needle-${r} `)}`
+      );
+      expect(status).toBe(200);
+      expect(data.data!.map((p) => p.id)).toContain(searchTxIds[0]);
+    });
+
     it('finds a payment by Stripe session id', async () => {
       const { status, data } = await get<ApiResponse<Payment[]>>(
         `/api/v1/payments?search=${encodeURIComponent(needleSessionId)}`

@@ -108,6 +108,18 @@ describe('Products API v1', () => {
       expect(status).toBe(200);
       expect(data.data!.length).toBeGreaterThanOrEqual(1);
       expect(data.data!.some((p) => p.name === uniqueName)).toBe(true);
+
+      // A pasted phrase with surrounding spaces finds the same product.
+      const padded = await get<ApiResponse<Product[]>>(`/api/v1/products?search=${encodeURIComponent(`  ${uniqueName} `)}`);
+      expect(padded.status).toBe(200);
+      expect(padded.data.data!.some((p) => p.name === uniqueName)).toBe(true);
+    });
+
+    it('treats a whitespace-only search as no filter', async () => {
+      const all = await get<ApiResponse<Product[]>>('/api/v1/products?limit=5');
+      const blank = await get<ApiResponse<Product[]>>(`/api/v1/products?limit=5&search=${encodeURIComponent('   ')}`);
+      expect(blank.status).toBe(200);
+      expect(blank.data.data!.map((p) => p.id)).toEqual(all.data.data!.map((p) => p.id));
     });
 
     it('should support cursor pagination', async () => {

@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { tutorialAdmin } from './helpers/tutorials';
 import { supabaseAdmin as db } from './helpers/admin-auth';
 import { openFormSection } from './helpers/product-form';
+import { checkAccessibility } from './helpers/axe';
 import { DEFAULT_CONFIG } from '@/lib/storefront-templates/fixtures';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
@@ -124,8 +125,22 @@ for (const locale of ['pl', 'en'] as const) {
       expect(saved.error).toBeNull();
       expect(saved.data?.allowed_emails).toEqual(['invalid-address', 'buyer@example.test']);
       await page.reload();
+      // The list is replaced by a loader while a search runs, so the row is opened once the search has answered.
+      const searched = page.waitForResponse(r => r.url().includes('/api/v1/coupons') && r.url().includes(`search=${code}`));
       await page.getByPlaceholder(t.searchPlaceholder).fill(code);
-      await row.getByRole('button', { name: t.edit, exact: true }).click();
+      await searched;
+      const editCoupon = row.getByRole('button', { name: t.edit, exact: true });
+      await editCoupon.click();
+      // REG rc.7 E2-B2: the edit window is a labelled modal dialog that takes focus and gives it back.
+      const dialog = page.getByRole('dialog', { name: t.edit });
+      await expect(dialog).toHaveAttribute('aria-modal', 'true');
+      await expect(dialog.getByPlaceholder(t.form.codePlaceholder)).toHaveValue(code);
+      expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+      await checkAccessibility(page);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(editCoupon).toBeFocused();
+      await editCoupon.click();
       const invalidChip = form.locator('span[aria-invalid]').filter({ hasText: 'invalid-address' });
       await form.getByRole('button', { name: t.form.update, exact: true }).click();
       await expect(invalidChip).toHaveAttribute('aria-invalid', 'true');
