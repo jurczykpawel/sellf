@@ -1282,5 +1282,23 @@
   ],
   "8871164d4902c6bff8ca9ff0f33b1b8b0ce9c427": [
     "api.md"
+  ],
+  "5369ffb902ac760fc0174e9bb586746502c94397": [
+    "none — accessibility: muted text color tokens meet 4.5:1 contrast on every background in both themes; no behaviour change."
+  ],
+  "411a0acfce35e5b319745159d258e675a623a6c7": [
+    "none — accessibility: the video thumbnail play button is named in the page language with the video title; no configuration change."
+  ],
+  "8945239756c1bc54a4d434691d23c31fe7ecb615": [
+    "none — accessibility: file type badges on the buyer content page meet 4.5:1 contrast in both themes."
+  ],
+  "75e8ab5d3ad9fe93664105dbc0ea2ea50a1dc702": [
+    "buyer-emails.md"
+  ],
+  "c00532147eb99a0257cac01fce7380433ea8b3a4": [
+    "none — admin UI: the awaiting-decision payments list shows product names, names each decision button and keeps keyboard focus in the list."
+  ],
+  "be7ba0a1b25b1c40818fb2bc63f97e84b9ddcda0": [
+    "none — admin UI: the products More actions menu opens next to its button."
   ]
 }
