@@ -24,6 +24,7 @@ import { moneyAmountError } from '@/lib/currency/parse-money-input';
 import { productsBelowMinimumWithCoupon } from '@/lib/payment/minimum-charge';
 import { couponValueError } from '@/lib/coupons/validate-value';
 import { MoneyInputError } from '@/components/MoneyInputError';
+import BaseModal from '@/components/ui/BaseModal';
 
 interface CouponFormModalProps {
   products: Product[];
@@ -166,11 +167,19 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] overflow-y-auto">
-      <div className="flex min-h-full items-center justify-center p-4">
-      <div className="bg-sf-base max-w-2xl w-full my-8 border-2 border-sf-border-medium">
+    <BaseModal
+      isOpen
+      onClose={onClose}
+      labelledBy="coupon-form-title"
+      size="lg"
+      showCloseButton={false}
+      closeOnBackdropClick={false}
+      closeOnEscape={!isSubmitting}
+      className="border-2 border-sf-border-medium"
+    >
+      <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="p-6 border-b border-sf-border bg-sf-deep/50">
-          <h2 className="text-2xl font-bold text-sf-heading">
+          <h2 id="coupon-form-title" className="text-2xl font-bold text-sf-heading">
             {editingCoupon ? t('edit') : t('create')}
           </h2>
           <p className="text-sf-muted mt-1">
@@ -498,10 +507,8 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
             </div>
           </div>
         </form>
-
       </div>
-      </div>
-    </div>
+    </BaseModal>
   );
 };
 
