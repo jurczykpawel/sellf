@@ -6222,7 +6222,11 @@ export type Database = {
         }
       }
       event_availability: {
-        Args: { p_at?: string; p_product_id: string }
+        Args: {
+          p_at?: string
+          p_exclude_transaction?: string
+          p_product_id: string
+        }
         Returns: Json
       }
       event_hold_limits: {

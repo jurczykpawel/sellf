@@ -5446,3 +5446,47 @@ BEGIN
     || E'    END IF;\n'
     || E'    IF tx.payment_provider <> ''stripe''');
 END $$;
+
+-- ===== Changing the quantity of an event order that holds seats (E1-B1) =====
+-- The checkout pre-check read availability with the buyer's own hold counted as taken, so a buyer
+-- could not raise their quantity to the seats still free in the tier, and lowering a hold that took
+-- the last early seats priced the order at the next tier. The caller may now leave out the order
+-- whose session it is replacing; placement still counts every hold under the session lock.
+-- @see admin-panel/src/lib/events/checkout.ts
+DROP FUNCTION public.event_availability(uuid, timestamptz);
+CREATE FUNCTION public.event_availability(p_product_id uuid, p_at timestamptz DEFAULT now(), p_exclude_transaction uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+WITH sessions AS (
+  SELECT s.*, greatest(0, s.capacity - coalesce((SELECT sum(r.quantity) FROM public.seat_reservations r
+    WHERE r.session_id = s.id AND r.transaction_id IS DISTINCT FROM p_exclude_transaction
+    AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) remaining_count
+  FROM public.product_sessions s WHERE s.product_id = p_product_id
+), tiers AS (
+  SELECT t.*, CASE WHEN t.seats IS NULL THEN NULL ELSE greatest(0, t.seats - coalesce((SELECT sum(r.quantity)
+    FROM public.seat_reservations r WHERE r.tier_id = t.id AND r.transaction_id IS DISTINCT FROM p_exclude_transaction
+    AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) END tier_remaining
+  FROM public.product_price_tiers t JOIN sessions s ON s.id = t.session_id
+)
+SELECT coalesce(jsonb_agg(jsonb_build_object(
+  'id', s.id, 'starts_at', s.starts_at, 'ends_at', s.ends_at, 'timezone', s.timezone,
+  'title', s.title, 'venue', s.venue, 'extra_days', s.extra_days,
+  'remaining', CASE WHEN s.capacity IS NULL THEN NULL ELSE s.remaining_count END,
+  'sold_out', (s.capacity IS NOT NULL AND s.remaining_count = 0) OR
+    (EXISTS (SELECT 1 FROM tiers t WHERE t.session_id=s.id) AND NOT EXISTS (
+      SELECT 1 FROM tiers t WHERE t.session_id=s.id AND (t.tier_remaining IS NULL OR t.tier_remaining > 0))),
+  'current_tier', CASE WHEN c.id IS NULL THEN NULL ELSE jsonb_build_object('id', c.id, 'label', c.label,
+    'price', c.price, 'seats_left', c.tier_remaining, 'ends_at', c.sale_ends_at) END,
+  'current_tier_seats_left', c.tier_remaining, 'current_tier_ends_at', c.sale_ends_at,
+  'cheaper_sold_out', EXISTS (SELECT 1 FROM tiers t WHERE t.session_id=s.id AND t.price < c.price
+    AND (t.tier_remaining = 0 OR t.sale_ends_at <= p_at)),
+  'next_tier_price', (SELECT t.price FROM tiers t WHERE t.session_id=s.id
+    AND (t.price, t.sort) > (c.price, c.sort) ORDER BY t.price, t.sort LIMIT 1)
+) ORDER BY s.sort, s.starts_at, s.id), '[]'::jsonb)
+FROM sessions s LEFT JOIN LATERAL (
+  SELECT t.* FROM tiers t WHERE t.session_id=s.id AND s.sales_open AND s.starts_at > p_at
+    AND (s.capacity IS NULL OR s.remaining_count > 0) AND (t.tier_remaining IS NULL OR t.tier_remaining > 0)
+    AND (t.sale_ends_at IS NULL OR t.sale_ends_at > p_at) ORDER BY t.price, t.sort LIMIT 1
+) c ON true;
+$$;
+REVOKE EXECUTE ON FUNCTION public.event_availability(uuid, timestamptz, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.event_availability(uuid, timestamptz, uuid) TO service_role;

@@ -5871,20 +5871,21 @@ $$;
 ALTER FUNCTION public.enqueue_webhook_delivery(p_id uuid, p_endpoint_id uuid, p_event_type text, p_payload jsonb, p_delivery_key text, p_max_attempts integer) OWNER TO postgres;
 
 --
--- Name: event_availability(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: event_availability(uuid, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.event_availability(p_product_id uuid, p_at timestamp with time zone DEFAULT now()) RETURNS jsonb
+CREATE FUNCTION public.event_availability(p_product_id uuid, p_at timestamp with time zone DEFAULT now(), p_exclude_transaction uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
 WITH sessions AS (
   SELECT s.*, greatest(0, s.capacity - coalesce((SELECT sum(r.quantity) FROM public.seat_reservations r
-    WHERE r.session_id = s.id AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) remaining_count
+    WHERE r.session_id = s.id AND r.transaction_id IS DISTINCT FROM p_exclude_transaction
+    AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) remaining_count
   FROM public.product_sessions s WHERE s.product_id = p_product_id
 ), tiers AS (
   SELECT t.*, CASE WHEN t.seats IS NULL THEN NULL ELSE greatest(0, t.seats - coalesce((SELECT sum(r.quantity)
-    FROM public.seat_reservations r WHERE r.tier_id = t.id
+    FROM public.seat_reservations r WHERE r.tier_id = t.id AND r.transaction_id IS DISTINCT FROM p_exclude_transaction
     AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) END tier_remaining
   FROM public.product_price_tiers t JOIN sessions s ON s.id = t.session_id
 )
@@ -5911,7 +5912,7 @@ FROM sessions s LEFT JOIN LATERAL (
 $$;
 
 
-ALTER FUNCTION public.event_availability(p_product_id uuid, p_at timestamp with time zone) OWNER TO postgres;
+ALTER FUNCTION public.event_availability(p_product_id uuid, p_at timestamp with time zone, p_exclude_transaction uuid) OWNER TO postgres;
 
 --
 -- Name: event_hold_limits(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -24421,8 +24422,8 @@ function | public.enforce_whole_amounts_product() | postgres | EXECUTE | postgre
 function | public.enforce_whole_amounts_product() | service_role | EXECUTE | postgres | -
 function | public.enqueue_webhook_delivery(p_id uuid, p_endpoint_id uuid, p_event_type text, p_payload jsonb, p_delivery_key text, p_max_attempts integer) | postgres | EXECUTE | postgres | -
 function | public.enqueue_webhook_delivery(p_id uuid, p_endpoint_id uuid, p_event_type text, p_payload jsonb, p_delivery_key text, p_max_attempts integer) | service_role | EXECUTE | postgres | -
-function | public.event_availability(p_product_id uuid, p_at timestamp with time zone) | postgres | EXECUTE | postgres | -
-function | public.event_availability(p_product_id uuid, p_at timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.event_availability(p_product_id uuid, p_at timestamp with time zone, p_exclude_transaction uuid) | postgres | EXECUTE | postgres | -
+function | public.event_availability(p_product_id uuid, p_at timestamp with time zone, p_exclude_transaction uuid) | service_role | EXECUTE | postgres | -
 function | public.event_hold_limits(p_session_id uuid, p_email text, p_ip text) | postgres | EXECUTE | postgres | -
 function | public.event_hold_limits(p_session_id uuid, p_email text, p_ip text) | service_role | EXECUTE | postgres | -
 function | public.event_mail_access(p_email text, p_product_id uuid, p_transaction_id uuid) | postgres | EXECUTE | postgres | -
