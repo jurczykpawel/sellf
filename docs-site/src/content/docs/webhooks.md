@@ -399,6 +399,25 @@ To keep a dispute-revoked license revoked even after a win, choose **Keep licens
 revoked** in issued-license settings. Revocations from earlier versions have no
 recorded dispute owner and require a separate seller decision.
 
+### Endpoint payload customization — Pro
+
+An endpoint can send only some sections of `data` and add extra top-level fields.
+
+- **Field selection** (`payload_field_selection`) lists top-level keys of `data`, for example
+  `["customer", "order"]` for `purchase.completed` or `["payment", "refund"]` for `refund.issued`.
+  `null` sends the whole `data`. Each event keeps only the listed keys it has. Saving refuses an
+  empty list and names that are not top-level keys of any event (such as `customer.email`) with
+  `400 INVALID_INPUT` and `details.payload_field_selection`. In the panel, the checkboxes show the
+  sections of the endpoint's events; unchecking one leaves the other events' sections in place.
+- **Extra fields** (`custom_payload_fields`) are added next to `id`, `event`, `timestamp` and
+  `data`, which they cannot replace. Text values can use placeholders: `{{email}}`,
+  `{{first_name}}`, `{{last_name}}`, `{{amount}}` (minor units), `{{amount_major}}`,
+  `{{currency}}`, `{{product_name}}`, `{{product_slug}}`, `{{order_id}}` and `{{custom_<id>}}`.
+  In `refund.issued` and the dispute events the order placeholders come from `data.payment`
+  (`{{order_id}}` is the payment ID, `{{amount}}` and `{{currency}}` the paid amount). A dotted
+  path reads a text or number from `data` directly, for example `{{refund.amount}}` or
+  `{{customer.locale}}`. A placeholder without a value becomes an empty string.
+
 ### Headers
 
 | Header | Notes |

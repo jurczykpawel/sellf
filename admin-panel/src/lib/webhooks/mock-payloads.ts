@@ -52,6 +52,11 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
       icon: '🎓'
     },
     bumpProduct: null,
+    bumpProducts: [],
+    bundleComponents: [],
+    orderDetails: { buyer: { type: 'person', first_name: 'Jan', last_name: 'Kowalski' }, recipient: null, phone: null, participants: null, quantity: null },
+    customFields: [{ id: 'role', label: 'Your role', value: 'Founder', type: 'text' }],
+    source: 'stripe_webhook',
     licenses: [{ productId: 'prod_12345678', token: '<signed-license>', kid: 'kid-example', jwksUrl: 'https://example.com/api/licenses/jwks?seller=seller-id', expiresAt: null }],
     order: {
       orderId: '00000000-0000-4000-8000-000000000001', orderNumber: 1001,

@@ -71,3 +71,15 @@ it('substitutes the internal order UUID without changing the existing delivery i
   expect(buildPlaceholderContext(data).order_id).toBe(id);
   expect(deriveOrderId(data)).toBe(recorded.payload.data.order.paymentIntentId);
 });
+
+describe('buildPlaceholderContext (refund.issued carries payment, not order)', () => {
+  it('resolves the order placeholders from the refunded payment', () => {
+    const ctx = buildPlaceholderContext({
+      customer: { email: 'a@b.com', locale: 'pl', userId: null },
+      product: { id: 'p1', name: 'Kurs', slug: 'kurs' },
+      payment: { id: 'pay_1', orderNumber: 1001, amount: 12300, currency: 'PLN', sessionId: 'cs_1', paymentIntentId: 'pi_1', statusBefore: 'completed', statusAfter: 'refunded' },
+      refund: { stripeRefundId: 're_1', amount: 6150, currency: 'PLN' },
+    });
+    expect(ctx).toMatchObject({ email: 'a@b.com', order_id: 'pay_1', amount: '12300', amount_major: '123.00', currency: 'PLN', product_name: 'Kurs' });
+  });
+});

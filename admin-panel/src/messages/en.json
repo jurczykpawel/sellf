@@ -2827,6 +2827,8 @@
         "lockedDescription": "Upgrade to send custom headers and payload fields to any endpoint.",
         "fieldsLabel": "Payload fields to send",
         "fieldsHint": "All checked = send everything. Uncheck to send only selected sections.",
+        "fieldsRequired": "Select at least one payload field to send.",
+        "fieldsInvalid": "Some selected payload fields are not supported. Choose sections from the list (for example customer, order or refund).",
         "extraFieldsLabel": "Extra fields",
         "addField": "+ Add field",
         "keyPlaceholder": "field name",

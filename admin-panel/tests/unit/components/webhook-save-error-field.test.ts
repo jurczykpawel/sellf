@@ -60,3 +60,10 @@ it('shows a form-level save error inside the form', () => {
   expect(screen.getByText('Could not save').getAttribute('role')).toBe('alert');
   expect((screen.getByLabelText('url') as HTMLInputElement).getAttribute('aria-invalid')).not.toBe('true');
 });
+
+it('translates a refused payload field selection', async () => {
+  h.create.mockRejectedValueOnce(new ApiError('INVALID_INPUT', 'Unsupported payload field(s): customer.email', 400, { payload_field_selection: ['unsupported'] }));
+  const { result } = renderHook(() => useWebhooks());
+  await act(async () => { expect(await result.current.createEndpoint({ url: 'https://example.com/hook' })).toBe(false); });
+  expect(result.current.formError).toEqual({ message: 'customization.fieldsInvalid' });
+});
