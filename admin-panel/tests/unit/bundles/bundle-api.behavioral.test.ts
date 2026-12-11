@@ -144,6 +144,28 @@ describe.skipIf(!db)('upsertBundleItems', () => {
     expect(await components(bundle)).toEqual([other]);
   });
 
+  it('creates a bundle and its composition together, and an invalid component leaves no product behind', async () => {
+    const created = await db!.auth.admin.createUser({ email: `bundle-admin-${crypto.randomUUID()}@example.com`, email_confirm: true });
+    const adminId = created.data.user!.id;
+    adminUsers.push(adminId);
+    expect((await db!.from('admin_users').upsert({ user_id: adminId })).error).toBeNull();
+    const actor = { event_actor: { type: 'user', id: adminId }, actor_id: adminId };
+    const component = await mkProduct();
+    const row = (slug: string) => ({ name: slug, slug, price: 10, currency: 'PLN', is_active: true, is_bundle: true });
+
+    const goodSlug = `t-${crypto.randomUUID().slice(0, 8)}`;
+    const ok = await db!.rpc('mutate_bundle_product_as', { ...actor, product_data: row(goodSlug), p_product_id: null, p_component_ids: [component] }).select('id,slug').single();
+    expect(ok.error).toBeNull();
+    ids.push(ok.data!.id);
+    expect(ok.data!.slug).toBe(goodSlug);
+    expect(await components(ok.data!.id)).toEqual([component]);
+
+    const badSlug = `t-${crypto.randomUUID().slice(0, 8)}`;
+    const refused = await db!.rpc('mutate_bundle_product_as', { ...actor, product_data: row(badSlug), p_product_id: null, p_component_ids: [crypto.randomUUID()] }).select('id').single();
+    expect(refused.error?.details).toBe('bundle_component_invalid');
+    expect((await db!.from('products').select('id').eq('slug', badSlug)).data).toEqual([]);
+  });
+
   it('requires a service client to replace the component set', async () => {
     const bundle = await mkProduct({ is_bundle: true });
     const original = await mkProduct();

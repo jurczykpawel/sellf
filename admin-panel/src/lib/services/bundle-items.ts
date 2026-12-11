@@ -11,7 +11,7 @@
  * component makes the insert throw, which the caller surfaces as an API error.
  *
  * @see supabase/migrations (bundle_items table + validation trigger)
- * @see ../../app/api/v1/products/route.ts (create wiring)
+ * @see ../../app/api/v1/products/route.ts (create wiring: mutate_bundle_product_as)
  * @see ../../app/api/v1/products/[id]/route.ts (update wiring)
  */
 
@@ -31,6 +31,16 @@ export class BundleArchivedError extends Error {
 }
 
 /**
+ * The validation answer for a database refusal of a component (unknown, nested bundle,
+ * subscription, archived), or null when the error is about something else.
+ */
+export function bundleComponentError(error: { message: string; details?: string | null }): ApiValidationError | null {
+  if (error.details === 'bundle_component_archived') return new ApiValidationError(error.message, { bundleItemIds: ['archived'] });
+  if (error.details === 'bundle_component_invalid') return new ApiValidationError(error.message, { bundleItemIds: ['invalid'] });
+  return null;
+}
+
+/**
  * Replace a bundle's component links with `componentIds`, preserving order
  * (display_order = array index). Requires a service-role client.
  * Throws BundleArchivedError when the bundle is archived.
@@ -46,9 +56,6 @@ export async function upsertBundleItems(
   });
   if (error) {
     if (error.details === 'bundle_archived') throw new BundleArchivedError();
-    if (error.details === 'bundle_component_archived') {
-      throw new ApiValidationError(error.message, { bundleItemIds: ['archived'] });
-    }
-    throw error;
+    throw bundleComponentError(error) ?? error;
   }
 }

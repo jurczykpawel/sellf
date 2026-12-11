@@ -128,7 +128,9 @@ export type ProductUpdateInput = z.infer<typeof ProductUpdateDTO>;
 
 export const ProductCategoriesSchema = z.array(z.string().uuid()).max(50).optional();
 export const ProductTagsSchema = z.array(z.string().uuid()).max(50).optional();
-export const BundleItemIdsSchema = z.array(z.string().uuid()).max(100).optional();
+export const BundleItemIdsSchema = z.array(z.string().uuid()).max(100)
+  .refine((ids) => new Set(ids).size === ids.length, 'Each component can be listed once')
+  .optional();
 
 /** Relation fields accepted next to the product columns on POST/PATCH; stored in junction tables. */
 export const ProductRelationsDTO = z.object({
