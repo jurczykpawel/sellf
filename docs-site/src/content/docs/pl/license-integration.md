@@ -401,7 +401,7 @@ def sellf_verify_license(token: str, keys: list, product: str,
 
 Podpis klucza nigdy nie wygasa sam z siebie, dlatego Sellf publikuje listę cofniętych zamówień. Zamówienie trafia na nią po:
 
-- pełnym zwrocie pieniędzy albo anulowaniu zamówienia (częściowy zwrot nie cofa licencji),
+- pełnym zwrocie pieniędzy albo anulowaniu zamówienia (częściowy zwrot nie cofa licencji); gdy Stripe później odrzuci albo anuluje ten zwrot, licencja wraca (`license.restored`),
 - chargebacku (sporze); wygrany spór może przywrócić licencję, jeśli nie została cofnięta z innego powodu, na przykład po pełnym zwrocie albo ręcznej decyzji sprzedawcy,
 - ręcznym cofnięciu w zakładce **Licencje** albo przez `DELETE /api/v1/licenses/{id}`,
 - zakończeniu subskrypcji bez zapłaty albo po upływie opłaconego okresu po jej anulowaniu.

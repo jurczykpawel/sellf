@@ -37,7 +37,7 @@ import {
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
 import { mapApiInputToProductRow, ProductCategoriesSchema, ProductTagsSchema, BundleItemIdsSchema } from '@/lib/api/dto/product';
-import { upsertBundleItems } from '@/lib/services/bundle-items';
+import { bundleComponentError } from '@/lib/services/bundle-items';
 import { accessActor } from '@/lib/services/business-events';
 
 export async function OPTIONS(request: NextRequest) {
@@ -297,19 +297,31 @@ export async function POST(request: NextRequest) {
       return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
     }
 
-    // Create product
-    const { data: product, error: createError } = await supabase
-      .rpc('mutate_product_as', {
-          event_actor: { ...accessActor(auth) },
+    // Create product. A bundle and its components are saved in one transaction, so a refused
+    // component (validated by the bundle_items trigger) leaves no product behind.
+    const productData = { ...sanitizedData, seller_id: admin.userId };
+    const withComponents = sanitizedData.is_bundle === true && bundleItemIds !== undefined;
+    const { data: product, error: createError } = await (withComponents
+      ? supabase.rpc('mutate_bundle_product_as', {
+        event_actor: { ...accessActor(auth) },
+        product_data: productData,
+        p_product_id: null,
+        actor_id: admin.userId,
+        p_component_ids: bundleItemIds,
+      })
+      : supabase.rpc('mutate_product_as', {
+        event_actor: { ...accessActor(auth) },
         operation_param: 'INSERT',
-        product_data: { ...sanitizedData, seller_id: admin.userId },
+        product_data: productData,
         product_id: null,
         actor_id: admin.userId,
-      })
+      }))
       .select(PRODUCT_API_FIELDS)
       .single();
 
     if (createError) {
+      const componentError = bundleComponentError(createError);
+      if (componentError) throw componentError;
       if (createError.code === '23505') {
         return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
       }
@@ -336,20 +348,6 @@ export async function POST(request: NextRequest) {
         .from('product_tags')
         .insert(tags.map((tag_id) => ({ product_id: product.id, tag_id })));
       if (tagLinkErr) console.error('[products.POST tags]', tagLinkErr);
-    }
-
-    // Persist bundle components when this product is a bundle. The bundle_items
-    // trigger validates each component; an invalid one throws and surfaces as a
-    // clean validation error (not a 500).
-    if (product && sanitizedData.is_bundle === true && bundleItemIds !== undefined) {
-      try {
-        await upsertBundleItems(supabase, product.id, bundleItemIds);
-      } catch (bundleErr) {
-        if (bundleErr instanceof ApiValidationError) throw bundleErr;
-        throw new ApiValidationError('Validation failed', {
-          _errors: [bundleErr instanceof Error ? bundleErr.message : 'Failed to persist bundle components'],
-        });
-      }
     }
 
     const embed = parseEmbed('categories,tags');

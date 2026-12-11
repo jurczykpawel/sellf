@@ -1279,5 +1279,8 @@
   ],
   "89c6d3519ee68530967fd3ca160c520fe548e969": [
     "none — test-only: the license.updated guard lists the failed-refund restore, which emits license.restored."
+  ],
+  "8871164d4902c6bff8ca9ff0f33b1b8b0ce9c427": [
+    "api.md"
   ]
 }

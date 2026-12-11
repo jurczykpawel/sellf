@@ -4579,7 +4579,7 @@ BEGIN
   SELECT * INTO component FROM public.products WHERE id = NEW.component_product_id;
   IF parent.is_bundle IS NOT TRUE OR component.id IS NULL OR component.is_bundle
     OR component.product_type <> 'one_time' THEN
-    RAISE EXCEPTION 'Invalid bundle component' USING ERRCODE = '23514';
+    RAISE EXCEPTION 'Invalid bundle component' USING ERRCODE = '23514', DETAIL = 'bundle_component_invalid';
   END IF;
   IF parent.archived_at IS NOT NULL THEN
     RAISE EXCEPTION 'Restore the bundle from the archive before editing its contents' USING ERRCODE = '55000', DETAIL = 'bundle_archived';
@@ -4628,19 +4628,24 @@ REVOKE EXECUTE ON FUNCTION public.replace_bundle_items(uuid, uuid[]) FROM PUBLIC
 GRANT EXECUTE ON FUNCTION public.replace_bundle_items(uuid, uuid[]) TO service_role;
 
 -- Product fields and bundle composition saved in one transaction: an archived bundle (checked under
--- the row lock) refuses both, so a refusal never leaves the other half written (W343r P2).
+-- the row lock) refuses both, so a refusal never leaves the other half written (W343r P2). With
+-- p_product_id NULL it creates the bundle, so a refused component leaves no product behind (W378).
 CREATE FUNCTION public.mutate_bundle_product_as(event_actor jsonb, product_data jsonb, p_product_id uuid, actor_id uuid, p_component_ids uuid[])
 RETURNS SETOF public.products LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE
   saved public.products;
 BEGIN
-  PERFORM 1 FROM public.products WHERE id = p_product_id FOR NO KEY UPDATE;
-  IF EXISTS (SELECT 1 FROM public.products WHERE id = p_product_id AND archived_at IS NOT NULL) THEN
-    RAISE EXCEPTION 'Restore the bundle from the archive before editing its contents' USING ERRCODE = '55000', DETAIL = 'bundle_archived';
+  IF p_product_id IS NULL THEN
+    SELECT * INTO saved FROM public.mutate_product_as(event_actor, 'INSERT', product_data, NULL, actor_id);
+  ELSE
+    PERFORM 1 FROM public.products WHERE id = p_product_id FOR NO KEY UPDATE;
+    IF EXISTS (SELECT 1 FROM public.products WHERE id = p_product_id AND archived_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'Restore the bundle from the archive before editing its contents' USING ERRCODE = '55000', DETAIL = 'bundle_archived';
+    END IF;
+    SELECT * INTO saved FROM public.mutate_product_as(event_actor, 'UPDATE', product_data, p_product_id, actor_id);
   END IF;
-  SELECT * INTO saved FROM public.mutate_product_as(event_actor, 'UPDATE', product_data, p_product_id, actor_id);
-  PERFORM public.replace_bundle_items(p_product_id, p_component_ids);
-  SELECT * INTO saved FROM public.products WHERE id = p_product_id;
+  PERFORM public.replace_bundle_items(saved.id, p_component_ids);
+  SELECT * INTO saved FROM public.products WHERE id = saved.id;
   RETURN NEXT saved;
 END $$;
 REVOKE EXECUTE ON FUNCTION public.mutate_bundle_product_as(jsonb, jsonb, uuid, uuid, uuid[]) FROM PUBLIC, anon, authenticated;
