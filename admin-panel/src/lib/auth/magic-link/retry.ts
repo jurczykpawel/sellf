@@ -33,7 +33,7 @@ const ACCESS_FALLBACK_FLAG = 'access_fallback';
 /**
  * Queue code of a link the confirmation page parked because the purchase was still being stored
  * after its wait. The queue makes it due after PURCHASE_PENDING_RETRY_SECONDS instead of 2 minutes
- * (queue_auth_mail_retry, release 2026.11.1), and the worker is woken for it (W351, QA3-G U2).
+ * (queue_auth_mail_retry, release 2026.12.0), and the worker is woken for it (W351, QA3-G U2).
  */
 export const PURCHASE_PENDING_CODE = 'purchase_pending';
 const PURCHASE_PENDING_RETRY_SECONDS = 20;

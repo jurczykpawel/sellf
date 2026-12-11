@@ -364,3 +364,59 @@ it.each(['pl', 'en'])('first transfer mail follows the order access policy in %s
     if (config.data) expect((await db.from('bank_transfer_config').upsert(config.data)).error).toBeNull();
   }
 });
+
+it.each(['pl', 'en'])('lists the order bump next to the main product in the purchase mail, new and returning buyer, in %s', async locale => {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const run = crypto.randomUUID().slice(0, 8);
+  const main = await db.from('products').insert({ name: `Bump course ${run}`, slug: `bump-main-${run}`, price: 40, currency: 'PLN' }).select('id').single();
+  const bump = await db.from('products').insert({ name: `Bump workbook ${run}`, slug: `bump-extra-${run}`, price: 8, currency: 'PLN' }).select('id').single();
+  expect(main.error).toBeNull(); expect(bump.error).toBeNull();
+  const ids = [main.data!.id, bump.data!.id];
+  const emails: string[] = [];
+  try {
+    for (const confirmed of [false, true]) {
+      const email = `bump-mail-${locale}-${confirmed}-${run}@example.com`; emails.push(email);
+      if (confirmed) expect((await db.auth.admin.createUser({ email, email_confirm: true })).error).toBeNull();
+      const sessionId = `cs_bump_${confirmed}_${run}`;
+      const tx = await db.from('payment_transactions').insert({ product_id: ids[0], session_id: sessionId, customer_email: email,
+        amount: 4800, currency: 'PLN', status: 'completed', pricing_snapshot_version: 1 }).select('id').single();
+      expect(tx.error).toBeNull();
+      expect((await db.from('payment_line_items').insert([
+        { transaction_id: tx.data!.id, product_id: ids[0], item_type: 'main_product', quantity: 1, unit_price: 40, total_price: 40, currency: 'PLN', product_name: `Bump course ${run}` },
+        { transaction_id: tx.data!.id, product_id: ids[1], item_type: 'order_bump', quantity: 1, unit_price: 8, total_price: 8, currency: 'PLN', product_name: `Bump workbook ${run}` },
+      ])).error).toBeNull();
+      const data = await purchaseEventMail(email, ids[0], sessionId, undefined, locale, { wait: false });
+      expect(await deliverMagicLink({ email, shouldCreateUser: true, redirectTo: `${process.env.SITE_URL}/auth/callback?flow=login`, data: { ...data, locale } })).toEqual({ ok: true });
+      const mail = await waitForEmail(email);
+      const text = mail.HTML!.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|\u00a0/g, ' ').replace(/\s+/g, ' ');
+      expect(text).toContain(`${locale === 'pl' ? 'Produkt' : 'Product'}: Bump course ${run}`);
+      expect(text).toContain(`${locale === 'pl' ? 'Dodatki' : 'Add-ons'}: Bump workbook ${run}`);
+      expect(text).toContain(locale === 'pl' ? 'Kwota: 48,00 zł' : 'Amount: PLN 48.00');
+    }
+  } finally {
+    for (const email of emails) {
+      const user = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(u => u.email === email);
+      if (user) await db.auth.admin.deleteUser(user.id);
+    }
+    const txs = await db.from('payment_transactions').select('id').in('product_id', ids);
+    if (txs.data?.length) await db.from('payment_line_items').delete().in('transaction_id', txs.data.map(t => t.id));
+    await db.from('payment_transactions').delete().in('product_id', ids);
+    await db.from('products').delete().in('id', ids);
+  }
+});
+
+it('drops the add-on list of an earlier purchase from the next mail data', async () => {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const email = `bump-reset-${crypto.randomUUID()}@example.com`;
+  const created = await db.auth.admin.createUser({ email, email_confirm: true });
+  expect(created.error).toBeNull();
+  try {
+    expect((await db.rpc('prepare_event_mail', { p_email: email, p_data: { locale: 'en', purchase_product: 'Course', purchase_amount: '48 PLN', purchase_addons: 'Workbook' } })).error).toBeNull();
+    expect((await db.auth.admin.getUserById(created.data.user!.id)).data.user!.user_metadata.purchase_addons).toBe('Workbook');
+    expect((await db.rpc('prepare_event_mail', { p_email: email, p_data: { locale: 'en', purchase_product: 'Course', purchase_amount: '40 PLN' } })).error).toBeNull();
+    expect((await db.auth.admin.getUserById(created.data.user!.id)).data.user!.user_metadata).not.toHaveProperty('purchase_addons');
+    expect((await db.rpc('prepare_event_mail', { p_email: email, p_data: { locale: 'en', purchase_addons: 'x'.repeat(2001) } })).error?.code).toBe('22023');
+  } finally {
+    await db.auth.admin.deleteUser(created.data.user!.id);
+  }
+});

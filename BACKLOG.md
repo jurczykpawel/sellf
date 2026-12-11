@@ -8,13 +8,13 @@ A high-level overview of planned features, current progress, and completed work.
 
 Planned sequence, without delivery-date commitments:
 
-- **2026.11.2:** database backup and one-click restore, emergency license signing-key replacement, a consistent Bun version and lockfile v3, production fixes and dependency maintenance. Admin shop preview during maintenance is optional.
+- **2026.12.1:** database backup and one-click restore, emergency license signing-key replacement, a consistent Bun version and lockfile v3, production fixes and dependency maintenance. Admin shop preview during maintenance is optional.
 - **2026.11.3:** multiple co-creators, invitations and separate statuses; more store templates, industry templates and content editing per language.
 - **2026.11.4:** multi-product cart and checkout UX, related products, invoice details in embedded checkout and event cart reservations.
 - **2026.11.5:** buyer-facing currency choice and EU B2B reverse charge, subject to research and a scope decision.
 - **Without a release number:** payment-function decomposition and passkey sign-in.
 
-## Available in 2026.11.1
+## Available in 2026.12.0
 
 Product archiving, the six-section product editor, unified company details, co-creator shares, versioned Stripe carts, maintenance mode, durable mail/event retries, updater 2 and explicit RC releases. Manual webhook retries require an administrator session; endpoint URL changes close older scheduled deliveries. See [the documentation overview](https://docs.sellf.app/#changes-in-2026111).
 
@@ -73,7 +73,7 @@ Override global payment method settings for specific products. Use cases: cards-
 
 ### One-Click Auto-Update System
 **Status**: Done
-The admin panel offers in-place updates for supported standalone PM2 installations, with signed releases, health checks and code rollback. The saved backup covers application code/configuration, **not the database**. Database backup and one-click restore are planned for 2026.11.2. Other runtimes show deployment-specific instructions. See [update guide](https://docs.sellf.app/ui-upgrades/).
+The admin panel offers in-place updates for supported standalone PM2 installations, with signed releases, health checks and code rollback. The saved backup covers application code/configuration, **not the database**. Database backup and one-click restore are planned for 2026.12.1. Other runtimes show deployment-specific instructions. See [update guide](https://docs.sellf.app/ui-upgrades/).
 
 ### Automated Review Collection
 **Status**: 📋 Planned
@@ -265,7 +265,7 @@ Admin panel setting to enable/disable strict URL validation for content links (`
 - ✅ GTM DataLayer events, Facebook Pixel + CAPI with deduplication
 - ✅ Google Consent Mode V2, unified useTracking hook
 
-#### Built-in MCP (2026.11.1)
+#### Built-in MCP (2026.12.0)
 - API-key authenticated Streamable HTTP endpoint at `/api/mcp`
 - Tools generated from OpenAPI, scope-filtered full or compact mode
 

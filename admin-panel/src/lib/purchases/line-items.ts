@@ -28,7 +28,7 @@ export interface PurchaseLineItem {
   vat_rate?: number | null;
   vat_exempt?: boolean | null;
   currency: string;
-  /** Product refund policy when the line was saved; null for lines saved before 2026.11.1. */
+  /** Product refund policy when the line was saved; null for lines saved before 2026.12.0. */
   refund_policy_is_refundable?: boolean | null;
   refund_policy_period_days?: number | null;
   product?: PurchaseLineItemProduct | null;

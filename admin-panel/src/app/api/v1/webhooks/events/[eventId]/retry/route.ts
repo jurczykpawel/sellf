@@ -5,7 +5,7 @@
  *   - Requires an admin session
  *   - Only an abandoned event is eligible; it gets fresh attempts and is due on the
  *     worker's next tick.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql
  */
 
 import { NextRequest } from 'next/server';

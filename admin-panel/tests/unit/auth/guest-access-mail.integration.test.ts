@@ -4,7 +4,7 @@
  * first leaves a marker so the buyer gets one mail, not two (W336). Real local database; only
  * the auth mailer call and the purchase lookup are simulated.
  * @see src/lib/auth/magic-link/retry.ts
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql
  */
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';

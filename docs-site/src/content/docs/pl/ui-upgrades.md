@@ -34,7 +34,7 @@ systemd bez PM2 korzystają ze swojej procedury wdrożenia.
 
 **Aktualizator z panelu nie wgrywa szablonów do hostowanego Supabase Auth.** Aktualizuje pliki aplikacji i SQL kluczem service-role projektu; zmiana konfiguracji hostowanego Auth wymaga osobnego tokenu Management API. Skopiowanie HTML z wydania na serwer nie zmienia hostowanych szablonów. Stackpilot może je wgrać tylko wtedy, gdy ma ten token, identyfikator projektu i pliki szablonów; również po takiej aktualizacji sprawdź wynik.
 
-Po aktualizacji do **2026.11.1**:
+Po aktualizacji do **2026.12.0**:
 
 1. W Supabase **Authentication → Emails → Templates** zapisz prywatną kopię obecnej treści i tematu wszystkich pięciu szablonów, zanim coś zmienisz. Przechowuj ją poza repozytorium, z dostępem wyłącznie dla operatora. Porównaj teksty zmienione dla sklepu z nowymi plikami.
 2. Z **tego samego wydania, które zainstalowałeś**, zastąp pełną treść według tabeli plik → szablon na stronie [konfiguracji e-maili](/pl/email-setup/). Użyj katalogu `supabase/templates/` z paczki wydania lub otagowanych źródeł. Zaktualizuj zarówno **Confirm sign up** (`confirmation.html`), jak i **Magic link** (`magic-link.html`): nowy i istniejący odbiorca korzystają z różnych szablonów. Zachowaj dostarczone linki logowania oraz warunki `access_on_placement`. Ponowne wgranie identycznej treści jest bezpieczne. Nie zmieniaj SMTP, transportu ani pozostałych ustawień Auth.
@@ -79,7 +79,7 @@ katalogu tymczasowego. Następnie uruchamia `scripts/upgrade.sh` z pobranego wyd
 Panel pokazuje dotychczasowe kroki. Paczki bez etapu 2 korzystają z lokalnego
 fallbacku.
 
-Od 2026.11.1 wszystkie brakujące migracje wydania idą jednym wywołaniem RPC, więc
+Od 2026.12.0 wszystkie brakujące migracje wydania idą jednym wywołaniem RPC, więc
 PostgreSQL stosuje je w jednej transakcji. Jeśli którykolwiek plik się nie uda, nie
 zostaje żaden z nich ani żaden wpis w rejestrze migracji. Panel podaje nazwę pliku
 i błąd bazy, a poprzedni kod wraca na miejsce, zanim nowy wystartuje.
@@ -133,12 +133,12 @@ Po nieudanej próbie można od razu spróbować ponownie. Panel odmawia tylko wt
 aktualizacja trzyma blokadę instancji, albo przez kilka sekund od uruchomienia
 (podwójne kliknięcie), chyba że to uruchomienie już się nie powiodło.
 
-Zmiany działają od aktualizacji następującej po instalacji 2026.11.1: pierwsze
+Zmiany działają od aktualizacji następującej po instalacji 2026.12.0: pierwsze
 przejście wykonuje jeszcze wcześniej zainstalowany aktualizator.
 
 ## Aktualizacja z 2026.10.6 lub starszej
 
-2026.11.1 wymaga aktualizatora 2, instalowanego przez 2026.11.0. Jeśli Twoja
+2026.12.0 wymaga aktualizatora 2, instalowanego przez 2026.11.0. Jeśli Twoja
 instalacja PM2 działa na 2026.10.6 lub starszej wersji, najpierw zainstaluj
 **pakiet 2026.11.0** z aktualnego lokalnego repozytorium Stackpilot. Zastąp
 `<server>` aliasem SSH serwera; przy kilku sklepach dodaj `--instance=<instance>`,
@@ -151,8 +151,8 @@ curl -fL -o ./sellf-build-2026.11.0.tar.gz \
 ```
 
 Gdy sklep działa już na 2026.11.0, uruchom zwykłą aktualizację z panelu do
-2026.11.1. W pierwszym kroku wskaż paczkę jak wyżej: samo `--update` bez
-`--build-file` pobiera najnowsze wydanie, którym może już być 2026.11.1.
+2026.12.0. W pierwszym kroku wskaż paczkę jak wyżej: samo `--update` bez
+`--build-file` pobiera najnowsze wydanie, którym może już być 2026.12.0.
 
 Na 2026.10.6 komunikat „No sellf-build.manifest asset found in latest release…”
 jest spodziewany, gdy najnowsze wydanie wymaga aktualizatora 2. Stary aktualizator
@@ -177,13 +177,13 @@ sprzątanie i ograniczenia opisuje
 
 ## Zakres kopii przed aktualizacją
 
-Aktualizator zachowuje kopię kodu aplikacji i konfiguracji, aby móc przywrócić poprzedni kod. **Nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia. Kopia bazy i powrót jednym przyciskiem są planowane na 2026.11.2.
+Aktualizator zachowuje kopię kodu aplikacji i konfiguracji, aby móc przywrócić poprzedni kod. **Nie tworzy kopii bazy i nie odtwarza bazy po udanej migracji.** Przed aktualizacją wykonaj osobną kopię bazy i sprawdź możliwość jej odtworzenia. Kopia bazy i powrót jednym przyciskiem są planowane na 2026.12.1.
 
-2026.11.1 zawiera jedną scaloną migrację po migracjach 2026.11.0. Używaj plików z docelowego wydania. Nie kopiuj historycznych migracji rozwojowych do instalacji.
+2026.12.0 zawiera jedną scaloną migrację po migracjach 2026.11.0. Używaj plików z docelowego wydania. Nie kopiuj historycznych migracji rozwojowych do instalacji.
 
 ## Kandydaci do wydania
 
-Kandydat ma wersję `2026.11.1-rc.1` (tag Git `v2026.11.1-rc.1`) i jest publikowany jako prerelease. Zwykły aktualizator w panelu śledzi stabilne wydania i odmawia instalacji RC. Na instalacji testowej wybierz konkretny pakiet RC przez `--build-file` Stackpilota albo dokładny tag obrazu kontenera. Obrazy RC nie zmieniają `latest` ani miesięcznego aliasu. Po testach zainstaluj odpowiadające wydanie stabilne zwykłą procedurą wdrożenia.
+Kandydat ma wersję `2026.12.0-rc.1` (tag Git `v2026.12.0-rc.1`) i jest publikowany jako prerelease. Zwykły aktualizator w panelu śledzi stabilne wydania i odmawia instalacji RC. Na instalacji testowej wybierz konkretny pakiet RC przez `--build-file` Stackpilota albo dokładny tag obrazu kontenera. Obrazy RC nie zmieniają `latest` ani miesięcznego aliasu. Po testach zainstaluj odpowiadające wydanie stabilne zwykłą procedurą wdrożenia.
 
 ## Dla kontrybutorów
 
