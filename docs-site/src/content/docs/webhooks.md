@@ -306,6 +306,13 @@ versions; deliveries and retries may arrive out of order.
 `failed` and `canceled` are final, as in Stripe: after one of them no later
 `refund.updated` arrives for that refund, even when older Stripe events are delivered
 late. `succeeded` can still change to `failed` or `requires_action`.
+When a full refund fails or is canceled, Stripe returns the money to the seller's balance
+and Sellf gives the order back what the refund took: the payment reads `completed` again
+(`payment.statusAfter`), the buyer's access returns with its original term (an
+`access.granted` event follows), a guest purchase can be claimed again, and licenses revoked
+by that refund are restored (`license.restored`). Subscription orders stay cancelled, because
+the full refund cancelled the Stripe subscription. **Payments** shows the failed refund on the
+order, and `GET /api/v1/payments` returns `refund.status`.
 
 ### `dispute.created` / `dispute.closed` — payment disputes
 

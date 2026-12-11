@@ -99,6 +99,7 @@ export async function GET(request: NextRequest) {
         reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,reopened_at,
         invoices(status,number,view_url,error,attempts),
         refund_id,
+        refund_status,
         refunded_amount,
         refunded_at,
         refund_reason,
@@ -349,6 +350,7 @@ export async function GET(request: NextRequest) {
         refunded_amount: p.refunded_amount ?? 0,
         refund: p.refund_id ? {
           id: p.refund_id,
+          status: p.refund_status,
           amount: p.refunded_amount,
           refunded_at: p.refunded_at,
           reason: p.refund_reason,

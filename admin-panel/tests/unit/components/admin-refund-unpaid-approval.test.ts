@@ -31,3 +31,17 @@ it.each(['pl', 'en'] as const)('explains a refused approval for an unpaid order 
   await waitFor(() => expect(toastError).toHaveBeenCalledWith(messages.refundRequests.paymentNotRefundableError));
   expect(toastError).not.toHaveBeenCalledWith(messages.refundRequests.processError);
 });
+
+it('opens the approval as a labelled modal dialog that takes and returns focus @J34', async () => {
+  // REG rc.7: the "Approve & Refund" window had no dialog role and focus stayed under the overlay.
+  render(createElement(NextIntlClientProvider, { locale: 'en', messages: en, timeZone: 'UTC' }, createElement(RefundRequestsPage)));
+  const opener = await screen.findByRole('button', { name: en.refundRequests.approve });
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = screen.getByRole('dialog', { name: en.refundRequests.approveTitle });
+  expect(dialog.getAttribute('aria-modal')).toBe('true');
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+});

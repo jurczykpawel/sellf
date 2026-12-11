@@ -151,7 +151,14 @@ najwyższe `statusVersion` dla ID zwrotu i pomijać starsze wersje, ponieważ do
 i ponowienia mogą nadejść w innej kolejności. Statusy `failed` i `canceled` są
 ostateczne, tak jak w Stripe: po nich nie przychodzi już żadne `refund.updated` dla tego
 zwrotu, nawet gdy starsze zdarzenia Stripe dotrą z opóźnieniem; `succeeded` może jeszcze
-zmienić się na `failed` albo `requires_action`. Częściowy zwrot ustawia
+zmienić się na `failed` albo `requires_action`. Gdy pełny zwrot skończy się statusem
+`failed` albo `canceled`, Stripe oddaje pieniądze na saldo sprzedawcy, a Sellf oddaje
+zamówieniu to, co zwrot zabrał: płatność znów ma status `completed` (`payment.statusAfter`),
+kupujący odzyskuje dostęp z pierwotnym terminem (przychodzi `access.granted`), zakup gościa
+znów można przypisać do konta, a licencje cofnięte przez ten zwrot wracają (`license.restored`).
+Zamówienia subskrypcji zostają anulowane, bo pełny zwrot anulował subskrypcję w Stripe.
+**Płatności** pokazują nieudany zwrot przy zamówieniu, a `GET /api/v1/payments` zwraca
+`refund.status`. Częściowy zwrot ustawia
 `partially_refunded` w DB, API płatności, panelu i payloadzie.
 `GET /api/v1/payments/{id}` zwraca `refund.id`, `refund.status` (null, jeśli nie
 został zaobserwowany) i łączną kwotę `refund.amount`.

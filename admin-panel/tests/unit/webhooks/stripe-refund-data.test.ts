@@ -5,6 +5,7 @@ import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({
   verifyWebhookSignature: vi.fn(), getStripeServer: vi.fn(), createAdminClient: vi.fn(),
   revoke: vi.fn(), list: vi.fn(), refundRetrieve: vi.fn(), retrieve: vi.fn(), trigger: vi.fn(), lookup: vi.fn(), update: vi.fn(),
+  restore: vi.fn(), rpcCalls: [] as string[],
 }));
 vi.mock('@/lib/stripe/server', () => mocks);
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.createAdminClient, createPlatformClient: vi.fn() }));
@@ -67,6 +68,7 @@ async function deliver(type = 'charge.refunded', object: unknown = charge) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.rpcCalls.length = 0;
   observations = new Map();
   transaction = { id: 'tx', product_id: 'prod', user_id: null, customer_email: 'test@example.com',
     status: 'completed', amount: charge.amount, currency: charge.currency, refunded_amount: 0, refund_id: null, refund_status: null };
@@ -90,6 +92,8 @@ beforeEach(() => {
   const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: null }) };
   mocks.createAdminClient.mockReturnValue({ from: () => ({ ...query, update: mocks.update }),
     rpc: async (name: string, args: Record<string, any>) => {
+      mocks.rpcCalls.push(name);
+      if (name === 'restore_order_after_failed_refund') { mocks.restore(args); return { data: { restored: true }, error: null }; }
       const history = observations.get(args.p_refund_id) ?? [];
       if (name === 'confirm_refund_notification') {
         history.find(row => row.refund_version === args.p_version)!.notified_version = args.p_version;
@@ -168,6 +172,23 @@ describe('Stripe refund authoritative data', () => {
     expect(mocks.trigger.mock.calls[0][1].refund).toMatchObject({ amount: recordedFailed.amount, totalRefunded: 0 });
     expect(confirmsFullRefund(mocks.trigger.mock.calls[0][1])).toBe(false);
   });
+  it('gives a fully refunded order its access back when Stripe fails the refund @J34', async () => {
+    // Card 4000000000005126: the refund reads succeeded, minutes later refund.failed and the charge
+    // reads amount_refunded 0 (MEASURED on the Stripe sandbox, W376).
+    mocks.retrieve.mockResolvedValue(recordedFailedCharge);
+    mocks.refundRetrieve.mockResolvedValue(recordedFailed);
+    Object.assign(transaction, { status: 'refunded', refund_id: recordedFailed.id, refund_status: 'succeeded', refunded_amount: recordedFailed.amount });
+    expect((await deliver('refund.failed', recordedFailed)).status).toBe(200);
+    expect(transaction).toMatchObject({ status: 'completed', refund_status: 'failed', refunded_amount: 0 });
+    expect(mocks.revoke).not.toHaveBeenCalled();
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx' });
+  });
+  it('re-checks the order after revoking, so a failure recorded meanwhile does not leave the buyer without access @J34', async () => {
+    expect((await deliver('charge.refunded')).status).toBe(200);
+    expect(mocks.revoke).toHaveBeenCalledTimes(1);
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx' });
+    expect(mocks.revoke.mock.invocationCallOrder[0]).toBeLessThan(mocks.restore.mock.invocationCallOrder[0]);
+  });
   it('uses the refund named by refund.updated without resolving another refund @J34', async () => {
     await deliver(recordedRefundEvent.type, recordedRefundEvent.data.object);
     expect(transaction).toMatchObject({ refund_id: recordedRefundEvent.data.object.id, refund_status: recordedRefundEvent.data.object.status });
@@ -202,6 +223,8 @@ describe('Stripe refund authoritative data', () => {
     expect((await deliver('refund.updated', recordedFailed)).status).toBe(200);
     expect(transaction).toMatchObject({ refund_status: 'failed', refunded_amount: 0, status: 'completed' });
     expect(mocks.trigger).not.toHaveBeenCalled();
+    // The delivery that recorded the failure may have stopped before restoring; a repeat completes it.
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx' });
   });
   it('does not restore a stale refunded total when an older charge event follows a failed refund @J34', async () => {
     mocks.retrieve.mockResolvedValue(recordedFailedCharge);
