@@ -2729,6 +2729,8 @@ BEGIN
    VALUES(p_enabled,p_terms_version,p_terms,p_hold_days,p_buffer_days,p_thresholds) RETURNING * INTO result;
  ELSE
   IF old.version IS DISTINCT FROM p_expected_version THEN RAISE EXCEPTION 'Version changed' USING ERRCODE='PT409'; END IF;
+  IF (old.enabled,old.terms_version,old.terms,old.hold_days,old.buffer_days,old.thresholds)
+     IS NOT DISTINCT FROM (p_enabled,p_terms_version,p_terms,p_hold_days,p_buffer_days,p_thresholds) THEN RETURN old; END IF;
   UPDATE public.affiliate_programs SET enabled=p_enabled,terms_version=p_terms_version,terms=p_terms,hold_days=p_hold_days,
    buffer_days=p_buffer_days,thresholds=p_thresholds,version=version+1 WHERE id=old.id RETURNING * INTO result;
  END IF;
@@ -11397,9 +11399,9 @@ BEGIN
   IF length(p_data->>'event_date')>500 OR length(p_data->>'event_online_url')>2048
     OR (p_data->>'event_online_url') !~ '^https://[^[:space:]]+$'
     OR length(p_data->>'transfer_text')>2000 OR length(p_data->>'purchase_product')>500
+    OR length(p_data->>'purchase_product_subject')>500
     OR length(p_data->>'purchase_addons')>2000
     OR length(p_data->>'purchase_amount')>100 OR (p_data->>'locale') NOT IN ('pl','en')
-    OR length(p_data->>'purchase_product_subject')>500
     OR (p_data->>'mail_kind') NOT IN ('transfer_placed','payment_reminder','order_cancelled','participants_needed')
     OR length(p_data->>'pay_url')>2048
     OR (p_data->>'pay_url') !~ '^https?://[^/[:space:]]+/(pl|en)/order/[0-9a-f-]{36}/transfer\?token=[0-9]{1,12}\.[A-Za-z0-9_-]{43}$'

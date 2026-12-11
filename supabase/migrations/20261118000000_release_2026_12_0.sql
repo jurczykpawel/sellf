@@ -5492,3 +5492,33 @@ FROM sessions s LEFT JOIN LATERAL (
 $$;
 REVOKE EXECUTE ON FUNCTION public.event_availability(uuid, timestamptz, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.event_availability(uuid, timestamptz, uuid) TO service_role;
+
+-- ===== Saving unchanged affiliate program settings keeps the version (E1-B4) =====
+-- Every save raised the version and stored another identical snapshot. A save that changes
+-- nothing now returns the current program; a stale form still gets the version conflict.
+CREATE OR REPLACE FUNCTION public.affiliate_program_update(p_actor uuid,p_expected_version bigint,p_enabled boolean,p_terms_version text,p_terms jsonb,p_hold_days integer,p_buffer_days integer,p_thresholds jsonb)
+RETURNS public.affiliate_programs LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE old public.affiliate_programs; result public.affiliate_programs;
+BEGIN
+ PERFORM public.affiliate_admin(p_actor);
+ SELECT * INTO old FROM public.affiliate_programs FOR UPDATE;
+ IF EXISTS(SELECT 1 FROM public.affiliate_program_versions WHERE terms_version=p_terms_version AND terms<>p_terms) THEN
+  RAISE EXCEPTION 'Terms version changed' USING ERRCODE='PT409'; END IF;
+ IF old.id IS NULL THEN
+  IF p_expected_version IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Version changed' USING ERRCODE='PT409'; END IF;
+  INSERT INTO public.affiliate_programs(enabled,terms_version,terms,hold_days,buffer_days,thresholds)
+   VALUES(p_enabled,p_terms_version,p_terms,p_hold_days,p_buffer_days,p_thresholds) RETURNING * INTO result;
+ ELSE
+  IF old.version IS DISTINCT FROM p_expected_version THEN RAISE EXCEPTION 'Version changed' USING ERRCODE='PT409'; END IF;
+  IF (old.enabled,old.terms_version,old.terms,old.hold_days,old.buffer_days,old.thresholds)
+     IS NOT DISTINCT FROM (p_enabled,p_terms_version,p_terms,p_hold_days,p_buffer_days,p_thresholds) THEN RETURN old; END IF;
+  UPDATE public.affiliate_programs SET enabled=p_enabled,terms_version=p_terms_version,terms=p_terms,hold_days=p_hold_days,
+   buffer_days=p_buffer_days,thresholds=p_thresholds,version=version+1 WHERE id=old.id RETURNING * INTO result;
+ END IF;
+ INSERT INTO public.affiliate_program_versions(program_id,version,enabled,hold_days,buffer_days,terms_version,terms,thresholds)
+ VALUES(result.id,result.version,result.enabled,result.hold_days,result.buffer_days,result.terms_version,result.terms,result.thresholds);
+ PERFORM public.affiliate_audit('affiliate_programs',CASE WHEN old.id IS NULL THEN NULL ELSE to_jsonb(old) END,to_jsonb(result),p_actor);
+ RETURN result;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.affiliate_program_update(uuid,bigint,boolean,text,jsonb,integer,integer,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.affiliate_program_update(uuid,bigint,boolean,text,jsonb,integer,integer,jsonb) TO service_role;
