@@ -29,7 +29,7 @@ it.each(['confirmation', 'magic-link'])('%s greets a purchase as a purchase, not
 });
 
 it('purchase mail subjects thank for the purchase in config and the deployment guide', () => {
-  const purchase = '{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase{{ else }}Dziękujemy za zakup{{ end }}: {{ .Data.purchase_product }}';
+  const purchase = '{{ else if .Data.purchase_amount }}{{ if eq .Data.locale "en" }}Thank you for your purchase{{ else }}Dziękujemy za zakup{{ end }}: {{ or .Data.purchase_product_subject .Data.purchase_product }}';
   const config = readFileSync(path.resolve(__dirname, '../../../../supabase/config.toml'), 'utf8');
   const readme = readFileSync(path.resolve(__dirname, '../../../../supabase/templates/README.md'), 'utf8');
   for (const template of ['magic_link', 'confirmation']) {

@@ -55,6 +55,33 @@ it.each(['pl', 'en'])('renders confirmation and magic link purchase details in %
   }
 });
 
+// Supabase Auth escapes HTML characters in the subject as it does in the body; the subject is not
+// HTML, so the buyer would read the entity. Each of those characters arrives as its look-alike.
+it.each(['pl', 'en'])('shows a product name with special characters in the %s subject as typed', async locale => {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const name = `Pakiet A&B+C 'Żółć' "Łódź" <1>`;
+  const shown = 'Pakiet A＆B＋C ’Żółć’ ”Łódź” ‹1›';
+  for (const [confirmed, purchase] of [[false, true], [true, true], [true, false]]) {
+    const email = `subject-${locale}-${confirmed}-${purchase}-${crypto.randomUUID()}@example.com`;
+    let id: string | undefined;
+    try {
+      if (confirmed) {
+        const result = await db.auth.admin.createUser({ email, email_confirm: true });
+        expect(result.error).toBeNull(); id = result.data.user!.id;
+      }
+      const data = { locale, purchase_product: name, ...(purchase ? { purchase_amount: '67 PLN' } : {}) };
+      expect(await deliverMagicLink({ email, shouldCreateUser: true, redirectTo: `${process.env.SITE_URL}/auth/callback?flow=login`, data })).toEqual({ ok: true });
+      const mail = await waitForEmail(email);
+      const title = purchase ? (locale === 'en' ? 'Thank you for your purchase' : 'Dziękujemy za zakup') : (locale === 'en' ? 'Your sign-in link' : 'Twój link do logowania');
+      expect(mail.Subject).toBe(`${title}: ${shown}`);
+      expect(mail.HTML).toContain('Pakiet A&amp;B&#43;C &#39;Żółć&#39; &#34;Łódź&#34; &lt;1&gt;');
+    } finally {
+      if (!id) id = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(user => user.email === email)?.id;
+      if (id) await db.auth.admin.deleteUser(id);
+    }
+  }
+});
+
 it('delivers labeled transfer instructions with a Polish due date and purchase amount @J231', async () => {
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
   const email = `transfer-mail-${crypto.randomUUID()}@example.com`;
