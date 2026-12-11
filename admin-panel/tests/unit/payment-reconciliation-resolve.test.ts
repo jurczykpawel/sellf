@@ -94,3 +94,19 @@ it('keeps details another writer added while the decision was being made', async
   const { data } = await db.from('admin_actions').select('details').eq('id', id).single();
   expect(data!.details).toMatchObject({ resolution: 'resolved', concurrent: 'kept' });
 });
+
+it('names the product of each awaiting payment, and none once the product is deleted', async () => {
+  const product = await db.from('products').insert({ name: `Held course ${crypto.randomUUID().slice(0, 8)}`, slug: `held-${crypto.randomUUID()}`, price: 10, currency: 'PLN' }).select('id,name').single();
+  expect(product.error).toBeNull();
+  try {
+    const kept = await record();
+    await db.from('admin_actions').update({ details: { reason: 'order_mismatch', order_number: 7, product_id: product.data!.id, session_id: null, payment_intent_id: null,
+      amount: 1000, currency: 'PLN', customer_email: 'held@example.com', event_type: 'checkout.session.completed', severity: 'WARNING', context: 'payment_reconciliation' } }).eq('id', kept);
+    const deleted = await record();
+    const listed = await listPaymentsNeedingReconciliation(db as never, 500);
+    expect(listed.find(p => p.id === kept)?.productName).toBe(product.data!.name);
+    expect(listed.find(p => p.id === deleted)?.productName).toBeNull();
+  } finally {
+    await db.from('products').delete().eq('id', product.data!.id);
+  }
+});

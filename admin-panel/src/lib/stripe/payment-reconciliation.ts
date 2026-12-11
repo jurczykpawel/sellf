@@ -54,6 +54,8 @@ export interface PaymentToReconcile {
   paymentId: string;
   sessionId: string | null;
   productId: string;
+  /** Name of the product, null once the product is deleted. */
+  productName: string | null;
   amount: number;
   currency: string;
   customerEmail: string;
@@ -215,10 +217,15 @@ export async function listPaymentsNeedingReconciliation(db: Db, limit = 100): Pr
     .or('details->>resolution.is.null,and(details->>dispute_open.eq.true,details->>order_number.is.null)')
     .order('created_at', { ascending: false }).limit(limit);
   if (error) throw new Error('Reconciliation records unavailable');
+  const productIds = [...new Set((data ?? []).map(row => (row.details as unknown as ReconciliationDetails).product_id).filter(id => UUID.test(id)))];
+  const products = productIds.length ? await db.from('products').select('id, name').in('id', productIds) : { data: [], error: null };
+  if (products.error) throw new Error('Reconciliation records unavailable');
+  const names = new Map((products.data ?? []).map(product => [product.id, product.name]));
   return (data ?? []).map((row) => {
     const details = row.details as unknown as ReconciliationDetails & RecordedDisputes;
     return {
       id: row.id, paymentId: row.target_id, sessionId: details.session_id, productId: details.product_id,
+      productName: names.get(details.product_id) ?? null,
       amount: details.amount, currency: details.currency, customerEmail: details.customer_email,
       reason: details.reason, orderNumber: details.order_number ?? null, recordedAt: row.created_at,
       disputes: Object.values(details.disputes ?? {}).sort((a, b) => a.created.localeCompare(b.created)),
