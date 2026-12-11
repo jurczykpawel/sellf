@@ -368,7 +368,7 @@ All list endpoints use **cursor-based pagination**.
 |-----------|---------|-------------|
 | `limit` | 20 | Items per page (max 100) |
 | `cursor` | — | Cursor from `next_cursor` of previous response |
-| `search` | — | Search query (where supported) |
+| `search` | — | Search query (where supported). Spaces around it are ignored; a blank value means no filter |
 | `sort_by` | varies | Sort field |
 | `sort_order` | `desc` | `asc` or `desc` |
 
