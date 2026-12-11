@@ -15,15 +15,16 @@ interface DigitalContentRendererProps {
 }
 
 // Detect file type from filename for styled icons
+/** Badge colors: the 9px label reads at 4.5:1 on its tinted badge in both themes. */
 function getFileType(filename?: string | null): { label: string; color: string; bg: string } {
   const ext = filename?.split('.').pop()?.toLowerCase() ?? '';
-  if (['pdf'].includes(ext))                    return { label: 'PDF', color: 'text-red-500',    bg: 'bg-red-500/10' };
-  if (['zip', 'rar', '7z', 'tar'].includes(ext)) return { label: ext.toUpperCase(), color: 'text-amber-500', bg: 'bg-amber-500/10' };
-  if (['mp4', 'mov', 'avi', 'mkv'].includes(ext)) return { label: 'VID', color: 'text-blue-500',  bg: 'bg-blue-500/10' };
-  if (['mp3', 'wav', 'm4a'].includes(ext))      return { label: 'AUD', color: 'text-purple-500', bg: 'bg-purple-500/10' };
-  if (['doc', 'docx'].includes(ext))            return { label: 'DOC', color: 'text-sky-500',    bg: 'bg-sky-500/10' };
-  if (['xls', 'xlsx', 'csv'].includes(ext))     return { label: 'XLS', color: 'text-emerald-500', bg: 'bg-emerald-500/10' };
-  if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) return { label: 'IMG', color: 'text-violet-500', bg: 'bg-violet-500/10' };
+  if (['pdf'].includes(ext))                    return { label: 'PDF', color: 'text-red-700 dark:text-red-300',    bg: 'bg-red-500/10' };
+  if (['zip', 'rar', '7z', 'tar'].includes(ext)) return { label: ext.toUpperCase(), color: 'text-amber-800 dark:text-amber-300', bg: 'bg-amber-500/10' };
+  if (['mp4', 'mov', 'avi', 'mkv'].includes(ext)) return { label: 'VID', color: 'text-blue-700 dark:text-blue-300',  bg: 'bg-blue-500/10' };
+  if (['mp3', 'wav', 'm4a'].includes(ext))      return { label: 'AUD', color: 'text-purple-700 dark:text-purple-300', bg: 'bg-purple-500/10' };
+  if (['doc', 'docx'].includes(ext))            return { label: 'DOC', color: 'text-sky-700 dark:text-sky-300',    bg: 'bg-sky-500/10' };
+  if (['xls', 'xlsx', 'csv'].includes(ext))     return { label: 'XLS', color: 'text-emerald-800 dark:text-emerald-300', bg: 'bg-emerald-500/10' };
+  if (['png', 'jpg', 'jpeg', 'webp'].includes(ext)) return { label: 'IMG', color: 'text-violet-700 dark:text-violet-300', bg: 'bg-violet-500/10' };
   return { label: 'FILE', color: 'text-sf-muted', bg: 'bg-sf-raised' };
 }
 
