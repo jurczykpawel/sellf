@@ -198,25 +198,25 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
     setOpenDropdownId(productId);
   };
 
-  // Place the panel once its height is known: below the button when it fits,
-  // otherwise above it, always clamped to the viewport (scrolls inside when taller).
+  // Place the panel against the button: below it when it fits, otherwise above it, otherwise on the
+  // roomier side with a scroll inside. The width is set first: before it the fixed panel sits at the
+  // narrow right edge, its labels wrap and the measured height is too tall for either side.
   useLayoutEffect(() => {
     const anchor = dropdownTrigger.current?.getBoundingClientRect();
     const panel = dropdownPanel.current;
     if (!openDropdownId || !anchor || !panel) return;
     const margin = 8;
     const gap = 4;
-    const maxHeight = window.innerHeight - 2 * margin;
-    const height = Math.min(panel.offsetHeight, maxHeight);
-    const fitsBelow = anchor.bottom + gap + height <= window.innerHeight - margin;
-    const top = fitsBelow
-      ? anchor.bottom + gap
-      : Math.max(margin, Math.min(anchor.top - gap - height, window.innerHeight - margin - height));
     // align right edge of dropdown with right edge of button, never past the left edge
-    const right = Math.max(margin, window.innerWidth - anchor.right);
-    Object.assign(panel.style, {
-      top: `${top}px`, right: `${right}px`, maxHeight: `${maxHeight}px`, visibility: 'visible',
-    });
+    panel.style.right = `${Math.max(margin, window.innerWidth - anchor.right)}px`;
+    panel.style.maxHeight = '';
+    const height = panel.offsetHeight;
+    const spaceBelow = window.innerHeight - margin - (anchor.bottom + gap);
+    const spaceAbove = anchor.top - gap - margin;
+    const below = height <= spaceBelow || (height > spaceAbove && spaceBelow >= spaceAbove);
+    const maxHeight = Math.max(below ? spaceBelow : spaceAbove, 0);
+    const top = below ? anchor.bottom + gap : anchor.top - gap - Math.min(height, maxHeight);
+    Object.assign(panel.style, { top: `${top}px`, maxHeight: `${maxHeight}px`, visibility: 'visible' });
   }, [openDropdownId, products]);
   const endIndex = Math.min(startIndex + products.length - 1, totalItems);
 

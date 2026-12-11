@@ -11396,6 +11396,7 @@ BEGIN
   IF length(p_data->>'event_date')>500 OR length(p_data->>'event_online_url')>2048
     OR (p_data->>'event_online_url') !~ '^https://[^[:space:]]+$'
     OR length(p_data->>'transfer_text')>2000 OR length(p_data->>'purchase_product')>500
+    OR length(p_data->>'purchase_addons')>2000
     OR length(p_data->>'purchase_amount')>100 OR (p_data->>'locale') NOT IN ('pl','en')
     OR (p_data->>'mail_kind') NOT IN ('transfer_placed','payment_reminder','order_cancelled','participants_needed')
     OR length(p_data->>'pay_url')>2048
@@ -11418,12 +11419,13 @@ BEGIN
         WHERE jsonb_typeof(e.value) <> 'string' OR e.key NOT IN ('holder','account','bank','title','amount','due'))))
     THEN RAISE EXCEPTION 'Invalid mail data' USING ERRCODE='22023'; END IF;
   UPDATE auth.users SET raw_user_meta_data=(coalesce(raw_user_meta_data,'{}')
-    -'event_date'-'event_online_url'-'transfer_text'-'transfer'-'purchase_product'-'purchase_amount'-'locale'
+    -'event_date'-'event_online_url'-'transfer_text'-'transfer'-'purchase_product'-'purchase_addons'-'purchase_amount'-'locale'
     -'cancel_reason_text'-'license_expires_at'-'license_expires_text'
     -'access_on_placement'-'mail_kind'-'pay_url'-'release_text'-'participants_url'-'license_keys'-'license_key'-'payment_received')
     ||jsonb_strip_nulls(jsonb_build_object('event_date',p_data->>'event_date',
       'event_online_url',p_data->>'event_online_url','transfer_text',p_data->>'transfer_text','transfer',p_data->'transfer',
-      'purchase_product',p_data->>'purchase_product','purchase_amount',p_data->>'purchase_amount',
+      'purchase_product',p_data->>'purchase_product','purchase_addons',p_data->>'purchase_addons',
+      'purchase_amount',p_data->>'purchase_amount',
       'access_on_placement',p_data->>'access_on_placement',
       'mail_kind',p_data->>'mail_kind','pay_url',p_data->>'pay_url','release_text',p_data->>'release_text',
       'license_keys',p_data->'license_keys','participants_url',p_data->>'participants_url','license_key',p_data->>'license_key',

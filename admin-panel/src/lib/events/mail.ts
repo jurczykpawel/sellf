@@ -21,6 +21,11 @@ async function readPurchaseEventMail(email: string, productId: string, sessionId
   // An unreadable product is not a missing purchase: the retry worker would drop the parked link (W351r).
   if (productError) return { purchase_mail_pending: 'true' };
   const receipt: Record<string, string> = product ? { purchase_product: product.name, purchase_amount: formatPrice(fromMinorUnits(tx.amount, tx.currency), tx.currency, locale) } : {};
+  // The amount covers the order bumps, so the mail names them next to the main product.
+  const bumps = await db.from('payment_line_items').select('product_name').eq('transaction_id', tx.id).eq('item_type', 'order_bump').order('created_at');
+  if (bumps.error) return { purchase_mail_pending: 'true' };
+  const addons = (bumps.data ?? []).flatMap(row => row.product_name ? [row.product_name] : []).join(', ');
+  if (product && addons) receipt.purchase_addons = addons.slice(0, 2000);
   if (product && tx.subscription_id) {
     const { data: subscription } = await db.from('subscriptions').select('status,current_period_start,current_period_end,trial_end').eq('id', tx.subscription_id).eq('product_id', productId).maybeSingle();
     if (tx.amount === 0 && subscription?.status === 'trialing') receipt.purchase_amount = trialMailAmount(receipt.purchase_amount, subscription.current_period_start, subscription.trial_end, locale);
