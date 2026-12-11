@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, loginAsAdmin, supabaseAdmin as db } from './helpers/admin-auth';
 import { openFormSection } from './helpers/product-form';
+import { checkAccessibility } from './helpers/axe';
 import pl from '../src/messages/pl.json';
 import en from '../src/messages/en.json';
 import type { Page } from '@playwright/test';
@@ -94,6 +95,33 @@ test('creating: the free scenario is saved as ordinary product fields', async ({
   cleanups.push(() => db.from('products').delete().eq('id', row.id));
   expect(row).toMatchObject({ price: 0, product_type: 'one_time', allow_custom_price: false, is_bundle: false, event_mode: false, checkout_template: 'default' });
   expect(Object.keys(row).filter(key => /scenario/i.test(key))).toEqual([]);
+});
+
+test('creating by hand: Escape answers the confirmation like "Don\'t switch", and a double click on "Yes, switch" sets the chosen scenario', async ({ page }) => {
+  // REG rc.7 E2-B3/B4.
+  await openNewForm(page);
+  await picker(page).getByRole('button', { name: S.manual }).click();
+  await page.locator('input#name').fill(`Scenariusz ręczny ${randomUUID().slice(0, 8)}`);
+  await page.locator('input#price').fill('100');
+  const choose = scenarioBar(page).getByRole('button', { name: S.choose });
+  const preview = page.getByRole('region', { name: S.confirm.title.replace('{name}', S.options.free.name) });
+  await choose.click();
+  await picker(page).getByRole('button', { name: new RegExp(`^${S.options.free.name}`) }).click();
+  await expect(preview.getByRole('heading')).toBeFocused();
+  await checkAccessibility(page);
+
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  await expect(page.getByText(pl.admin.products.form.wizard.exitMessage)).toHaveCount(0);
+  await expect(choose).toBeFocused();
+  await expect(scenarioBar(page)).toContainText(`${S.current} ${S.manualCurrent}`);
+
+  await choose.click();
+  await picker(page).getByRole('button', { name: new RegExp(`^${S.options.free.name}`) }).click();
+  await preview.getByRole('button', { name: S.confirm.apply }).dblclick();
+  await expect(scenarioBar(page)).toContainText(`${S.current} ${S.options.free.name}`);
+  await expect(page.locator('[data-buyer-summary]')).toContainText('za darmo');
+  await expect(scenarioBar(page).getByRole('button', { name: S.changeLabel })).toBeFocused();
 });
 
 // ===== EDIT: opening and saving without changes keeps the stored configuration =====
