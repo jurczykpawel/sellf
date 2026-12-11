@@ -9,9 +9,9 @@ A high-level overview of planned features, current progress, and completed work.
 Planned sequence, without delivery-date commitments:
 
 - **2026.12.1:** database backup and one-click restore, emergency license signing-key replacement, a consistent Bun version and lockfile v3, production fixes and dependency maintenance. Admin shop preview during maintenance is optional.
-- **2026.11.3:** multiple co-creators, invitations and separate statuses; more store templates, industry templates and content editing per language.
-- **2026.11.4:** multi-product cart and checkout UX, related products, invoice details in embedded checkout and event cart reservations.
-- **2026.11.5:** buyer-facing currency choice and EU B2B reverse charge, subject to research and a scope decision.
+- **2026.12.2:** multiple co-creators, invitations and separate statuses; more store templates, industry templates and content editing per language.
+- **2026.12.3:** multi-product cart and checkout UX, related products, invoice details in embedded checkout and event cart reservations.
+- **2026.12.4:** buyer-facing currency choice and EU B2B reverse charge, subject to research and a scope decision.
 - **Without a release number:** payment-function decomposition and passkey sign-in.
 
 ## Available in 2026.12.0

@@ -309,6 +309,7 @@
         "tax_id_too_long": "The number can have at most 40 characters.",
         "too_long": "This text is too long.",
         "invalid_text": "This field contains characters that are not allowed.",
+        "postal_code_format": "Enter the postal code as 00-000.",
         "invalid_country": "Choose a country from the list.",
         "recipient_disabled": "This shop doesn't accept a separate invoice recipient."
       }

@@ -81,7 +81,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     let price = getEffectiveUnitPrice(product);
     const ip = getClientIp(request);
     if (product.event_mode) {
-      const event = await resolveEventCheckout(db, { productId: product.id, sessionId: body.sessionId, email, ip, quantity: validation.quantity });
+      const event = await resolveEventCheckout(db, { productId: product.id, sessionId: body.sessionId, email, ip, quantity: validation.quantity, replacing: null });
       if (!event.success) return fail(event.error, event.status);
       price = event.price;
     }

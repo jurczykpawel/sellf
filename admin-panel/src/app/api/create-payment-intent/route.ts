@@ -40,7 +40,7 @@ import { createSubscriptionWithDynamicPrice } from '@/lib/stripe/subscription-dy
 import { ensureStripeProduct } from '@/lib/stripe/ensure-product';
 import { getStripeInstanceId, STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
 import { getCanonicalOrigin } from '@/lib/utils/canonical-url';
-import { signCheckoutBinding } from '@/lib/security/checkout-binding';
+import { boundCheckoutSessionId, signCheckoutBinding } from '@/lib/security/checkout-binding';
 import { canRenewExpiredLicenseWithActiveAccess } from '@/lib/license-keys/renewal';
 import { findIssuedLicense } from '@/lib/license-keys/lookup';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
@@ -236,6 +236,7 @@ export async function POST(request: NextRequest) {
     const eventIp = getClientIp(request);
     const eventCheckout = product.event_mode ? await resolveEventCheckout(dataClient, {
       productId, sessionId: eventSessionId, email: finalEmail, ip: eventIp, quantity,
+      replacing: boundCheckoutSessionId(clientSecret, previousBindingToken, { userId: user?.id ?? null, productId }),
     }) : null;
     if (eventCheckout && !eventCheckout.success) {
       return NextResponse.json({ error: eventCheckout.error }, { status: eventCheckout.status });

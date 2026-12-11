@@ -87,7 +87,8 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
 vi.mock('@/lib/telemetry/identity', () => ({ readInstanceId: async () => 'consistency-test-installation' }));
-vi.mock('@/lib/security/checkout-binding', () => ({ signCheckoutBinding: () => 'binding', verifyCheckoutBinding: () => true }));
+vi.mock('@/lib/security/checkout-binding', () => ({ signCheckoutBinding: () => 'binding', verifyCheckoutBinding: () => true,
+  boundCheckoutSessionId: (secret: unknown) => (typeof secret === 'string' ? secret.split('_secret_')[0] : null) }));
 vi.mock('@/lib/stripe/checkout-config', () => ({
   getCheckoutConfig: async () => ({ tax_mode: 'local', collect_terms_of_service: false, automatic_tax: { enabled: false }, tax_id_collection: { enabled: false }, billing_address_collection: 'auto', expires_hours: 24 }),
 }));

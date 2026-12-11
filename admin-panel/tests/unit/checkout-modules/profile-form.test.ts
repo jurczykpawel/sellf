@@ -89,6 +89,23 @@ it('the recipient is sent only with a Polish NIP institution and only for an org
   expect(result.success ? [] : result.errors).toContainEqual({ field: 'recipient.nip', code: 'nip_only' });
 });
 
+it('a Polish recipient postal code other than NN-NNN shows a translated message at the field and is refused by the module', async () => {
+  lookup.mockResolvedValue(FOUND);
+  render(show());
+  fireEvent.click(screen.getByLabelText(section.wantRecipient));
+  fireEvent.change(document.getElementById('recipientNip')!, { target: { value: '5260250995' } });
+  fireEvent.click((await screen.findByTestId('recipient-company-card')).querySelector('button')!);
+  fireEvent.change(document.getElementById('recipientPostalCode')!, { target: { value: 'xx' } });
+  expect(latest.values.recipient).toMatchObject({ differs: true, postal_code: 'xx' });
+  fireEvent.click(screen.getByText('Continue'));
+  expect(screen.getByText(section.errors.postal_code_format)).toBeTruthy();
+  const result = validateModuleValues(profile, latest.values, { locale: 'en', currency: 'PLN', quantity: 1 });
+  expect(result.success ? [] : result.errors).toContainEqual({ field: 'recipient.postal_code', code: 'postal_code_format' });
+  const fixed = { ...latest.values, recipient: { ...(latest.values.recipient as object), postal_code: '11111' } };
+  const parsed = validateModuleValues(profile, fixed, { locale: 'en', currency: 'PLN', quantity: 1 });
+  expect(parsed.success ? [] : parsed.errors.map(error => error.field)).not.toContain('recipient.postal_code');
+});
+
 it('renders a single phone label with its associated input', () => {
   const profile: CheckoutProfile = { v: 1, modules: [{ id: 'phone', required: true }] };
   const state = { phone: '', setPhone: vi.fn() } as unknown as ReturnType<typeof useCheckoutProfileValues>;

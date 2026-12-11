@@ -1,5 +1,6 @@
 /** Resolve event pricing and visitor hold limits before creating Stripe checkout.
  * @see supabase/migrations/20261110235903_release_2026_11_0_orders_events.sql
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (availability without the replaced order)
  */
 import { z } from 'zod';
 import { validateUUID } from '@/lib/validations/product';
@@ -13,12 +14,23 @@ const sessionSchema = z.object({
 
 export async function resolveEventCheckout(
   db: SupabaseClient<Database>,
-  input: { productId: string; sessionId: unknown; email: string | null; ip: string; quantity: number },
+  input: {
+    productId: string; sessionId: unknown; email: string | null; ip: string; quantity: number;
+    /** The buyer's verified Checkout Session this order replaces: its seats count as free for them. */
+    replacing: string | null;
+  },
 ): Promise<{ success: true; price: number; sessionId: string } | { success: false; status: number; error: string }> {
   if (typeof input.sessionId !== 'string' || !validateUUID(input.sessionId).isValid || !input.email) {
     return { success: false, status: 400, error: 'Event session and email are required' };
   }
-  const { data, error } = await db.rpc('event_availability', { p_product_id: input.productId });
+  let replaced: string | undefined;
+  if (input.replacing) {
+    const previous = await db.from('payment_transactions').select('id')
+      .eq('session_id', input.replacing).eq('product_id', input.productId).eq('status', 'pending').maybeSingle();
+    if (previous.error) return { success: false, status: 503, error: 'Event availability unavailable' };
+    replaced = previous.data?.id;
+  }
+  const { data, error } = await db.rpc('event_availability', { p_product_id: input.productId, p_exclude_transaction: replaced });
   const parsed = z.array(sessionSchema).safeParse(data);
   if (error || !parsed.success) return { success: false, status: 503, error: 'Event availability unavailable' };
   const session = parsed.data.find(s => s.id === input.sessionId);

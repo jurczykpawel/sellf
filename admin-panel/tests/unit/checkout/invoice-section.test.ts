@@ -114,6 +114,19 @@ describe('validateInvoiceSection: what reaches the order', () => {
     expect(codes(validateInvoiceSection(section({ recipient: { ...recipient, city: '' } }), { recipientEnabled: true }))).toEqual(['recipient.city:required']);
   });
 
+  it('a Polish postal code is NN-NNN for the buyer and the recipient; five digits are accepted and formatted', () => {
+    const recipient = { tax_id: '5260250995', company_name: 'Szkoła Podstawowa nr 1', address: 'ul. Szkolna 1', postal_code: '11-111', city: 'Przykładowo' };
+    for (const postal_code of ['xx', '1-1111', '00 950', '00-9500', '0095']) {
+      expect(codes(validateInvoiceSection(section({ buyer: { tax_id: '1181697228', country: 'PL', ...ADDRESS, postal_code } }), { recipientEnabled: false }))).toEqual(['invoice.postal_code:postal_code_format']);
+      expect(codes(validateInvoiceSection(section({ mode: 'manual', buyer: { tax_id: '', country: 'PL', ...ADDRESS, postal_code } }), { recipientEnabled: false }))).toEqual(['invoice.postal_code:postal_code_format']);
+      expect(codes(validateInvoiceSection(section({ recipient: { ...recipient, postal_code } }), { recipientEnabled: true }))).toEqual(['recipient.postal_code:postal_code_format']);
+    }
+    expect(validateInvoiceSection(section({ buyer: { tax_id: '1181697228', country: 'PL', ...ADDRESS, postal_code: ' 00950 ' }, recipient: { ...recipient, postal_code: '11111' } }), { recipientEnabled: true }))
+      .toMatchObject({ ok: true, buyer: { postal_code: '00-950' }, recipient: { postal_code: '11-111' } });
+    expect(validateInvoiceSection(section({ mode: 'manual', buyer: { tax_id: '', country: 'DE', ...ADDRESS, postal_code: 'D-10115' } }), { recipientEnabled: false }))
+      .toMatchObject({ ok: true, buyer: { postal_code: 'D-10115', country: 'DE' } });
+  });
+
   it('a recipient without a company invoice is impossible', () => {
     const recipient = { tax_id: '5260250995', ...ADDRESS };
     expect(validateInvoiceSection(section({ want: false, recipient }), { recipientEnabled: true })).toEqual({ ok: true, buyer: null, recipient: null });

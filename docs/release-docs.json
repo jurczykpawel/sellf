@@ -1300,5 +1300,17 @@
   ],
   "be7ba0a1b25b1c40818fb2bc63f97e84b9ddcda0": [
     "none — admin UI: the products More actions menu opens next to its button."
+  ],
+  "4a9b95e0513474ea03821a1872d44710a24b2726": [
+    "none — bug fix: changing the quantity of an event order keeps the buyer's own seats available to them; no configuration or documented behaviour changes."
+  ],
+  "12df9e4a288746dcdcfd2e006283cc510026b67a": [
+    "email-setup.md"
+  ],
+  "0c048fb959886234597e2f8c8eadd68aa4053af6": [
+    "invoicing.md"
+  ],
+  "ed974597c5398dacdcd9d57f889c2911b774fdce": [
+    "none — admin: saving unchanged affiliate program settings no longer creates a new version; no configuration change."
   ]
 }

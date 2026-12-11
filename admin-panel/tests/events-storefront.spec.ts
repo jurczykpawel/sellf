@@ -81,6 +81,20 @@ test('(e) URL selects a session and changing it replaces the payment session', a
   const next = await nextResponse; expect(next.status()).toBe(200);
   expect((await next.json()).checkoutSessionId).not.toBe(firstBody.checkoutSessionId);
 });
+test('(g) a buyer raises their quantity to every seat still free in the tier after the payment session exists', async ({ page }) => {
+  await checked(await db.from('product_price_tiers').update({ seats: 2 }).eq('id', cheap));
+  await checked(await db.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 1, max: 5, mode: 'checkout' }] } }).eq('id', product.id));
+  await open(page);
+  const first = await startNativeCheckout(page); expect(first.status()).toBe(200);
+  const firstBody = await first.json();
+  const raised = page.waitForResponse(r => new URL(r.url()).pathname === '/api/create-payment-intent' && r.request().postDataJSON()?.quantity === 2 && !r.request().postDataJSON()?.expireOnly);
+  await page.getByRole('button', { name: 'Zwiększ ilość' }).click();
+  const response = await raised; expect(response.status(), await response.text()).toBe(200);
+  const body = await response.json(); expect(body.checkoutSessionId).not.toBe(firstBody.checkoutSessionId);
+  const held = await checked(await db.from('seat_reservations').select('quantity,tier_id,transaction:payment_transactions!inner(session_id)').eq('session_id', session).eq('status', 'held'));
+  expect(held).toEqual([{ quantity: 2, tier_id: cheap, transaction: { session_id: body.checkoutSessionId } }]);
+  await expect(page.getByText('94')).not.toHaveCount(0);
+});
 test('(f) recording bump gives three registered participants recording access', async ({ page }) => {
   const recording = await checked(await db.from('products').insert({ name: 'Nagranie', slug: `recording-${randomUUID()}`, price: 10, currency: 'PLN', vat_exempt: true }).select('id').single());
   const people = Array.from({ length: 3 }, () => ({ first_name: 'Jan', last_name: 'Nowak', email: `participant-${randomUUID()}@example.com` }));
