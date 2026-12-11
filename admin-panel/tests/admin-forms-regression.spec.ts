@@ -125,7 +125,10 @@ for (const locale of ['pl', 'en'] as const) {
       expect(saved.error).toBeNull();
       expect(saved.data?.allowed_emails).toEqual(['invalid-address', 'buyer@example.test']);
       await page.reload();
+      // The list is replaced by a loader while a search runs, so the row is opened once the search has answered.
+      const searched = page.waitForResponse(r => r.url().includes('/api/v1/coupons') && r.url().includes(`search=${code}`));
       await page.getByPlaceholder(t.searchPlaceholder).fill(code);
+      await searched;
       const editCoupon = row.getByRole('button', { name: t.edit, exact: true });
       await editCoupon.click();
       // REG rc.7 E2-B2: the edit window is a labelled modal dialog that takes focus and gives it back.
