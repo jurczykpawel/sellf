@@ -14,7 +14,7 @@
     "bg-float": "#162236",
     "text-heading": "#F0F4FA",
     "text-body": "#94A3B8",
-    "text-muted": "#7A8DA3",
+    "text-muted": "#8B9DB2",
     "border": "rgba(255,255,255,0.06)",
     "border-accent": "rgba(0,136,204,0.18)",
     "success": "#10B981",
@@ -33,7 +33,7 @@
     "bg-float": "#FAFCFF",
     "text-heading": "#0B1120",
     "text-body": "#3E5068",
-    "text-muted": "#5b6578",
+    "text-muted": "#566073",
     "border": "rgba(0,0,0,0.10)",
     "border-accent": "rgba(0,112,184,0.18)"
   },

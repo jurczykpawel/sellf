@@ -38,7 +38,7 @@
 
   --sf-text-heading: #F0F4FA;
   --sf-text-body: #94A3B8;
-  --sf-text-muted: #7A8DA3;
+  --sf-text-muted: #8B9DB2;
   --sf-text-inverse: #0b1120;
 
   --sf-border: rgba(255,255,255,0.06);
@@ -119,7 +119,7 @@
 
   --sf-text-heading: #0B1120;
   --sf-text-body: #3E5068;
-  --sf-text-muted: #5b6578;
+  --sf-text-muted: #566073;
   --sf-text-inverse: #ffffff;
 
   /* Tooltip — inverted from main theme for contrast */
@@ -169,7 +169,7 @@
   --color-sf-danger-soft: rgba(153,27,27,0.12);
   --color-sf-heading: #0B1120;
   --color-sf-body: #3E5068;
-  --color-sf-muted: #5b6578;
+  --color-sf-muted: #566073;
   --color-sf-inverse: #ffffff;
   --color-sf-deep: #F0F4F8;
   --color-sf-base: #FFFFFF;
