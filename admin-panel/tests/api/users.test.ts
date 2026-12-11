@@ -153,6 +153,13 @@ describe('Users API v1', () => {
       expect(data.data!.some((u) => u.email === testUserEmail)).toBe(true);
     });
 
+    it('ignores spaces around a pasted search phrase', async () => {
+      const { status, data } = await get<ApiResponse<User[]>>(`/api/v1/users?search=${encodeURIComponent(`  ${testUserEmail} `)}`);
+
+      expect(status).toBe(200);
+      expect(data.data!.some((u) => u.email === testUserEmail)).toBe(true);
+    });
+
     it('should respect limit parameter', async () => {
       const { status, data } = await get<ApiResponse<User[]>>('/api/v1/users?limit=5');
 

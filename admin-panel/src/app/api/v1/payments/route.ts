@@ -16,6 +16,7 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
+import { parseSearchParam } from '@/lib/api/filters';
 import { escapeIlikePattern, validateUUID } from '@/lib/validations/product';
 import { paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
 import { firstRelated } from '@/lib/supabase/relations';
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status') || 'all';
     const productId = searchParams.get('product_id');
     const email = searchParams.get('email');
-    const search = searchParams.get('search') || '';
+    const search = parseSearchParam(searchParams.get('search'));
     const dateFrom = searchParams.get('date_from');
     const dateTo = searchParams.get('date_to');
     const sort = searchParams.get('sort') || '-created_at';

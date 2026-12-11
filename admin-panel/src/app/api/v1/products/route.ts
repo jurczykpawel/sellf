@@ -28,7 +28,7 @@ import {
   BUNDLE_ITEM_COUNT_SELECT,
   flattenBundleItemCount,
 } from '@/lib/api';
-import { parseCsvFilter, resolveFilterIds, intersectProductIdsByMembership, quoteForPostgrestOr } from '@/lib/api/filters';
+import { parseCsvFilter, parseSearchParam, resolveFilterIds, intersectProductIdsByMembership, quoteForPostgrestOr } from '@/lib/api/filters';
 import { z } from 'zod';
 import {
   validateCreateProduct,
@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const cursor = searchParams.get('cursor');
     const limit = parseLimit(searchParams.get('limit'));
-    const search = searchParams.get('search') || '';
+    const search = parseSearchParam(searchParams.get('search'));
     const status = searchParams.get('status') || 'all';
     const sortByRaw = searchParams.get('sort_by') || 'created_at';
     const sortOrder = searchParams.get('sort_order') === 'asc' ? 'asc' : 'desc';

@@ -16,6 +16,7 @@ import {
   getApiCorsHeaders,
 } from '@/lib/api';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
+import { parseSearchParam } from '@/lib/api/filters';
 import { paymentSearchQuery, VALID_PAYMENT_STATUSES, exportFiltersSchema } from '@/lib/payments/search';
 import { currencyExponent, fromMinorUnits } from '@/lib/currency/minor-units';
 import { resolveCurrentTier } from '@/lib/license/resolve';
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const search = filters.search ?? filters.searchTerm ?? '';
+    const search = parseSearchParam(filters.search ?? filters.searchTerm);
 
     // Build query for transactions
     let query = paymentSearchQuery(auth.supabase, search)
