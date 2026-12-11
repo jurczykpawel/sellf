@@ -78,8 +78,8 @@ export default function PlayerstackEmbed({ url, title, config, poster }: Players
   }, []);
 
   const renderConfig = useMemo(
-    () => buildPlayerstackRenderConfig({ url, title, config, poster, twitchParent }),
-    [url, title, config, poster, twitchParent]
+    () => buildPlayerstackRenderConfig({ url, title, config, poster, twitchParent, playLabel: title ? t('playVideoTitled', { title }) : t('playVideo') }),
+    [url, title, config, poster, twitchParent, t]
   );
 
   if (!renderConfig) {

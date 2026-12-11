@@ -1340,6 +1340,8 @@
     }
   },
   "productView": {
+    "playVideo": "Play video",
+    "playVideoTitled": "Play video: {title}",
     "videoLoading": "Loading video…",
     "videoUnavailable": "Video unavailable",
     "emailTooLong": "Email address must be at most 254 characters.",

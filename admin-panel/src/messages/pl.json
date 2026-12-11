@@ -1340,6 +1340,8 @@
     }
   },
   "productView": {
+    "playVideo": "Odtwórz film",
+    "playVideoTitled": "Odtwórz film: {title}",
     "videoLoading": "Ładowanie filmu…",
     "videoUnavailable": "Film jest niedostępny",
     "emailTooLong": "Adres e-mail może mieć maksymalnie 254 znaki.",
