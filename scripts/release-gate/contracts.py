@@ -33,7 +33,7 @@ added = sorted(
     for p in (ROOT / 'supabase/migrations').iterdir()
     if p.is_file() and str(p.relative_to(ROOT)) not in released
 )
-assert added == ['supabase/migrations/20261118000000_release_2026_11_1.sql'], added
+assert added == ['supabase/migrations/20261118000000_release_2026_12_0.sql'], added
 updater = (ROOT / 'admin-panel/scripts/upgrade.sh').read_text()
 assert re.search(r'^MIN_UPDATER_VERSION=2$', updater, re.M), '11.1 requires updater 2'
 # No per-file size cap: updater 2 streams SQL and JSON from files.
@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='sellf-gate-manifest-') as temporary:
     directory = Path(temporary)
     archive = directory / 'fixture.tar.gz'
     archive.write_bytes(b'gate contract')
-    for candidate in dict.fromkeys([version, '2026.11.1', '2026.11.1-rc.1']):
+    for candidate in dict.fromkeys([version, '2026.12.0', '2026.12.0-rc.1']):
         # A reused output directory must lose stale legacy assets as well.
         for name in ['sellf-build.manifest', 'sellf-build.manifest.sig']:
             (directory / name).write_text('stale')

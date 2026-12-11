@@ -31,7 +31,7 @@ class ReceiptTests(unittest.TestCase):
             {
                 'name': 'release-layout',
                 'exit': 0,
-                'versions': {'package.json': '2026.11.1'},
+                'versions': {'package.json': '2026.12.0'},
                 'sizes': [{'file': 'supabase/migrations/example.sql', 'sqlBytes': 10}],
             },
         ]

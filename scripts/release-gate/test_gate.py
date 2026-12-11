@@ -54,9 +54,9 @@ class GateContractTests(unittest.TestCase):
             self.assertEqual(sentinel.read_text(), 'retained')
 
     def test_release_versions(self):
-        for version in ('2026.11.1', '2026.11.1-rc.1', '2026.11.1-rc.12'):
+        for version in ('2026.12.0', '2026.12.0-rc.1', '2026.12.0-rc.12'):
             self.assertEqual(support.validate_release_version(version), version)
-        for version in ('2026.11.0', '2026.11.1-rc.0', '2026.11.1-rc.01', '2026.11.1-x'):
+        for version in ('2026.11.0', '2026.12.0-rc.0', '2026.12.0-rc.01', '2026.12.0-x'):
             with self.assertRaises(AssertionError):
                 support.validate_release_version(version)
 
@@ -113,7 +113,7 @@ class GateContractTests(unittest.TestCase):
             output = Path(temporary) / 'batch.sql'
             with patch.object(module, 'OUT', output.parent):
                 module.build_batch(output)
-            source = (support.ROOT / 'supabase/migrations/20261118000000_release_2026_11_1.sql').read_text()
+            source = (support.ROOT / 'supabase/migrations/20261118000000_release_2026_12_0.sql').read_text()
             self.assertIn(source, output.read_text())
             self.assertIn('EXCEPTION WHEN OTHERS', output.read_text())
             self.assertGreater(output.stat().st_size, 120000)

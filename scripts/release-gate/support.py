@@ -162,7 +162,7 @@ def resolve_gate_head(root=ROOT, expected=None):
 
 
 def validate_release_version(version):
-    assert re.fullmatch(r'2026\.11\.1(?:-rc\.[1-9][0-9]*)?', version), 'Expected 2026.11.1 or 2026.11.1-rc.N'
+    assert re.fullmatch(r'2026\.12\.0(?:-rc\.[1-9][0-9]*)?', version), 'Expected 2026.12.0 or 2026.12.0-rc.N'
     return version
 
 

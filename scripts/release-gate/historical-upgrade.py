@@ -16,7 +16,7 @@ from support import CLI, OUT, ROOT, STACK, assert_no_stacks, env, record, requir
 from prepare import prepare_stack
 
 BASELINE = 'v2026.11.0'
-MIGRATION = '20261118000000_release_2026_11_1'
+MIGRATION = '20261118000000_release_2026_12_0'
 
 
 def build_batch(output):
