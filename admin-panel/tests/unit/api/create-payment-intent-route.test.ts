@@ -47,6 +47,7 @@ const mocks = vi.hoisted(() => ({
   pendingInsertThrows: false,
   productOverride: {} as Record<string, unknown>,
   existingAccess: false,
+  pendingTransactionId: null as string | null,
   drift: false,
   bumpRows: null as Array<Record<string, unknown>> | null,
 }));
@@ -66,7 +67,11 @@ function adminQuery(table: string) {
         : table === 'payment_method_config'
           ? { data: null, error: null }
           : { data: null, error: { code: 'PGRST116' } },
-    maybeSingle: async () => ({ data: table === 'user_product_access' && mocks.existingAccess ? { access_expires_at: null } : null, error: null }),
+    maybeSingle: async () => ({
+      data: table === 'user_product_access' && mocks.existingAccess ? { access_expires_at: null }
+        : table === 'payment_transactions' && mocks.pendingTransactionId ? { id: mocks.pendingTransactionId } : null,
+      error: null,
+    }),
     insert: (value: unknown) => {
       if (table === 'payment_transactions' && mocks.pendingInsertThrows) throw new Error('insert threw');
       mocks.adminInserts.push({ table, value });
@@ -143,6 +148,10 @@ vi.mock('@/lib/stripe/tax-rate-manager', () => ({
 vi.mock('@/lib/security/checkout-binding', () => ({
   signCheckoutBinding: vi.fn(() => 'binding'),
   verifyCheckoutBinding: mocks.verifyBinding,
+  boundCheckoutSessionId: (secret: unknown, token: unknown, owner: { userId: string | null; productId: string }) => {
+    const id = typeof secret === 'string' ? secret.split('_secret_')[0] : '';
+    return id.startsWith('cs_') && typeof token === 'string' && mocks.verifyBinding(token, { stripeObjectId: id, ...owner }) ? id : null;
+  },
 }));
 
 vi.mock('@/lib/license-keys/lookup', () => ({ findIssuedLicense: vi.fn().mockResolvedValue(null) }));
@@ -502,6 +511,16 @@ describe('event checkout', () => {
     const response = await POST(makeRequest({ sessionId, email: 'buyer@example.com' }));
     expect(response.status).toBe(status);
     expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_1');
+  });
+  it.each([[true, 'tx-previous'], [false, undefined]])('leaves out the seats of the buyer\'s own previous session only when it is bound to them (%s)', async (bound, excluded) => {
+    available();
+    mocks.pendingTransactionId = 'tx-previous';
+    mocks.verifyBinding.mockReturnValue(bound);
+    mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT.id } });
+    await POST(makeRequest({ sessionId, email: 'buyer@example.com', clientSecret: 'cs_test_previous_secret_x', bindingToken: 'binding' }));
+    const call = mocks.adminRpc.mock.calls.find(([name]) => name === 'event_availability');
+    expect(call?.[1]).toEqual({ p_product_id: PRODUCT.id, p_exclude_transaction: excluded });
+    mocks.pendingTransactionId = null;
   });
   it('keeps ordinary checkout expiry unchanged', async () => {
     mocks.productOverride = {};

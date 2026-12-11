@@ -309,6 +309,7 @@
         "tax_id_too_long": "Numer może mieć najwyżej 40 znaków.",
         "too_long": "Ten tekst jest za długi.",
         "invalid_text": "To pole zawiera niedozwolone znaki.",
+        "postal_code_format": "Wpisz kod pocztowy w formacie 00-000.",
         "invalid_country": "Wybierz kraj z listy.",
         "recipient_disabled": "Sklep nie przyjmuje osobnego odbiorcy faktury."
       }

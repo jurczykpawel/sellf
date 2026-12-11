@@ -2729,6 +2729,8 @@ BEGIN
    VALUES(p_enabled,p_terms_version,p_terms,p_hold_days,p_buffer_days,p_thresholds) RETURNING * INTO result;
  ELSE
   IF old.version IS DISTINCT FROM p_expected_version THEN RAISE EXCEPTION 'Version changed' USING ERRCODE='PT409'; END IF;
+  IF (old.enabled,old.terms_version,old.terms,old.hold_days,old.buffer_days,old.thresholds)
+     IS NOT DISTINCT FROM (p_enabled,p_terms_version,p_terms,p_hold_days,p_buffer_days,p_thresholds) THEN RETURN old; END IF;
   UPDATE public.affiliate_programs SET enabled=p_enabled,terms_version=p_terms_version,terms=p_terms,hold_days=p_hold_days,
    buffer_days=p_buffer_days,thresholds=p_thresholds,version=version+1 WHERE id=old.id RETURNING * INTO result;
  END IF;
@@ -5871,20 +5873,21 @@ $$;
 ALTER FUNCTION public.enqueue_webhook_delivery(p_id uuid, p_endpoint_id uuid, p_event_type text, p_payload jsonb, p_delivery_key text, p_max_attempts integer) OWNER TO postgres;
 
 --
--- Name: event_availability(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: event_availability(uuid, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.event_availability(p_product_id uuid, p_at timestamp with time zone DEFAULT now()) RETURNS jsonb
+CREATE FUNCTION public.event_availability(p_product_id uuid, p_at timestamp with time zone DEFAULT now(), p_exclude_transaction uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
 WITH sessions AS (
   SELECT s.*, greatest(0, s.capacity - coalesce((SELECT sum(r.quantity) FROM public.seat_reservations r
-    WHERE r.session_id = s.id AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) remaining_count
+    WHERE r.session_id = s.id AND r.transaction_id IS DISTINCT FROM p_exclude_transaction
+    AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) remaining_count
   FROM public.product_sessions s WHERE s.product_id = p_product_id
 ), tiers AS (
   SELECT t.*, CASE WHEN t.seats IS NULL THEN NULL ELSE greatest(0, t.seats - coalesce((SELECT sum(r.quantity)
-    FROM public.seat_reservations r WHERE r.tier_id = t.id
+    FROM public.seat_reservations r WHERE r.tier_id = t.id AND r.transaction_id IS DISTINCT FROM p_exclude_transaction
     AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) END tier_remaining
   FROM public.product_price_tiers t JOIN sessions s ON s.id = t.session_id
 )
@@ -5911,7 +5914,7 @@ FROM sessions s LEFT JOIN LATERAL (
 $$;
 
 
-ALTER FUNCTION public.event_availability(p_product_id uuid, p_at timestamp with time zone) OWNER TO postgres;
+ALTER FUNCTION public.event_availability(p_product_id uuid, p_at timestamp with time zone, p_exclude_transaction uuid) OWNER TO postgres;
 
 --
 -- Name: event_hold_limits(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11396,6 +11399,7 @@ BEGIN
   IF length(p_data->>'event_date')>500 OR length(p_data->>'event_online_url')>2048
     OR (p_data->>'event_online_url') !~ '^https://[^[:space:]]+$'
     OR length(p_data->>'transfer_text')>2000 OR length(p_data->>'purchase_product')>500
+    OR length(p_data->>'purchase_product_subject')>500
     OR length(p_data->>'purchase_addons')>2000
     OR length(p_data->>'purchase_amount')>100 OR (p_data->>'locale') NOT IN ('pl','en')
     OR (p_data->>'mail_kind') NOT IN ('transfer_placed','payment_reminder','order_cancelled','participants_needed')
@@ -11419,12 +11423,13 @@ BEGIN
         WHERE jsonb_typeof(e.value) <> 'string' OR e.key NOT IN ('holder','account','bank','title','amount','due'))))
     THEN RAISE EXCEPTION 'Invalid mail data' USING ERRCODE='22023'; END IF;
   UPDATE auth.users SET raw_user_meta_data=(coalesce(raw_user_meta_data,'{}')
-    -'event_date'-'event_online_url'-'transfer_text'-'transfer'-'purchase_product'-'purchase_addons'-'purchase_amount'-'locale'
+    -'event_date'-'event_online_url'-'transfer_text'-'transfer'-'purchase_product'-'purchase_product_subject'-'purchase_addons'-'purchase_amount'-'locale'
     -'cancel_reason_text'-'license_expires_at'-'license_expires_text'
     -'access_on_placement'-'mail_kind'-'pay_url'-'release_text'-'participants_url'-'license_keys'-'license_key'-'payment_received')
     ||jsonb_strip_nulls(jsonb_build_object('event_date',p_data->>'event_date',
       'event_online_url',p_data->>'event_online_url','transfer_text',p_data->>'transfer_text','transfer',p_data->'transfer',
-      'purchase_product',p_data->>'purchase_product','purchase_addons',p_data->>'purchase_addons',
+      'purchase_product',p_data->>'purchase_product','purchase_product_subject',p_data->>'purchase_product_subject',
+      'purchase_addons',p_data->>'purchase_addons',
       'purchase_amount',p_data->>'purchase_amount',
       'access_on_placement',p_data->>'access_on_placement',
       'mail_kind',p_data->>'mail_kind','pay_url',p_data->>'pay_url','release_text',p_data->>'release_text',
@@ -24421,8 +24426,8 @@ function | public.enforce_whole_amounts_product() | postgres | EXECUTE | postgre
 function | public.enforce_whole_amounts_product() | service_role | EXECUTE | postgres | -
 function | public.enqueue_webhook_delivery(p_id uuid, p_endpoint_id uuid, p_event_type text, p_payload jsonb, p_delivery_key text, p_max_attempts integer) | postgres | EXECUTE | postgres | -
 function | public.enqueue_webhook_delivery(p_id uuid, p_endpoint_id uuid, p_event_type text, p_payload jsonb, p_delivery_key text, p_max_attempts integer) | service_role | EXECUTE | postgres | -
-function | public.event_availability(p_product_id uuid, p_at timestamp with time zone) | postgres | EXECUTE | postgres | -
-function | public.event_availability(p_product_id uuid, p_at timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.event_availability(p_product_id uuid, p_at timestamp with time zone, p_exclude_transaction uuid) | postgres | EXECUTE | postgres | -
+function | public.event_availability(p_product_id uuid, p_at timestamp with time zone, p_exclude_transaction uuid) | service_role | EXECUTE | postgres | -
 function | public.event_hold_limits(p_session_id uuid, p_email text, p_ip text) | postgres | EXECUTE | postgres | -
 function | public.event_hold_limits(p_session_id uuid, p_email text, p_ip text) | service_role | EXECUTE | postgres | -
 function | public.event_mail_access(p_email text, p_product_id uuid, p_transaction_id uuid) | postgres | EXECUTE | postgres | -

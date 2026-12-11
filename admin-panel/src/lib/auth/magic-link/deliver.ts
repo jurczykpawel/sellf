@@ -4,6 +4,17 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import type { MagicLinkResult } from './types';
 
+/**
+ * Supabase Auth renders the subject with Go's html/template, which writes & + ' " < > as HTML
+ * entities, and a subject is plain text, so the buyer would read `A&#43;B`. The subject gets the
+ * look-alike of each such character instead; the body keeps the original text.
+ * @see supabase/templates/README.md (mailer_subjects_*)
+ */
+const SUBJECT_LOOKALIKES: Record<string, string> = { '&': '＆', '+': '＋', "'": '’', '"': '”', '<': '‹', '>': '›' };
+export function toMailSubjectText(value: string): string {
+  return value.replace(/[&+'"<>]/g, char => SUBJECT_LOOKALIKES[char]);
+}
+
 export interface DeliverMagicLinkInput {
   transactionalOnly?: boolean;
   email: string;
@@ -23,7 +34,8 @@ export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<Ma
     const enabled = await readBuyerEmailPolicy(client);
     if (enabled === null && input.transactionalOnly) return { ok: false, code: 'send_failed' };
     if (!enabled && input.transactionalOnly) return { ok: true, skipped: true };
-    const data = { ...(enabled ? input.data : {}), locale: input.data?.locale === 'pl' || (!input.data?.locale && destination.startsWith('/pl/')) ? 'pl' : 'en' };
+    const data: NonNullable<DeliverMagicLinkInput['data']> = { ...(enabled ? input.data : {}), locale: input.data?.locale === 'pl' || (!input.data?.locale && destination.startsWith('/pl/')) ? 'pl' : 'en' };
+    if (typeof data.purchase_product === 'string') data.purchase_product_subject = toMailSubjectText(data.purchase_product);
     const prepared = await client.rpc('prepare_event_mail', { p_email: input.email, p_data: data });
     if (prepared.error) return { ok: false, code: 'send_failed' };
     deliveryStarted = true;

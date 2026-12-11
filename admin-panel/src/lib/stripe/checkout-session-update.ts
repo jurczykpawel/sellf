@@ -16,7 +16,7 @@
  * @see supabase/migrations/20261118000000_release_2026_12_0.sql (cart versions)
  */
 import type Stripe from 'stripe';
-import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
+import { boundCheckoutSessionId } from '@/lib/security/checkout-binding';
 import { isOwnStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 
 /** Session/PaymentIntent metadata key holding the cart version Stripe carries. */
@@ -48,9 +48,8 @@ export async function findReusableCheckoutSession(
   stripe: Stripe,
   ctx: ReusableSessionContext,
 ): Promise<Stripe.Checkout.Session | null> {
-  const sessionId = typeof ctx.clientSecret === 'string' ? ctx.clientSecret.split('_secret_')[0] : '';
-  if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId) || typeof ctx.bindingToken !== 'string') return null;
-  if (!verifyCheckoutBinding(ctx.bindingToken, { stripeObjectId: sessionId, userId: ctx.userId, productId: ctx.productId })) return null;
+  const sessionId = boundCheckoutSessionId(ctx.clientSecret, ctx.bindingToken, { userId: ctx.userId, productId: ctx.productId });
+  if (!sessionId) return null;
   try {
     const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] });
     const metadata = session.metadata ?? {};

@@ -1286,6 +1286,7 @@ BEGIN
   IF length(p_data->>'event_date')>500 OR length(p_data->>'event_online_url')>2048
     OR (p_data->>'event_online_url') !~ '^https://[^[:space:]]+$'
     OR length(p_data->>'transfer_text')>2000 OR length(p_data->>'purchase_product')>500
+    OR length(p_data->>'purchase_product_subject')>500
     OR length(p_data->>'purchase_addons')>2000
     OR length(p_data->>'purchase_amount')>100 OR (p_data->>'locale') NOT IN ('pl','en')
     OR (p_data->>'mail_kind') NOT IN ('transfer_placed','payment_reminder','order_cancelled','participants_needed')
@@ -1309,12 +1310,13 @@ BEGIN
         WHERE jsonb_typeof(e.value) <> 'string' OR e.key NOT IN ('holder','account','bank','title','amount','due'))))
     THEN RAISE EXCEPTION 'Invalid mail data' USING ERRCODE='22023'; END IF;
   UPDATE auth.users SET raw_user_meta_data=(coalesce(raw_user_meta_data,'{}')
-    -'event_date'-'event_online_url'-'transfer_text'-'transfer'-'purchase_product'-'purchase_addons'-'purchase_amount'-'locale'
+    -'event_date'-'event_online_url'-'transfer_text'-'transfer'-'purchase_product'-'purchase_product_subject'-'purchase_addons'-'purchase_amount'-'locale'
     -'cancel_reason_text'-'license_expires_at'-'license_expires_text'
     -'access_on_placement'-'mail_kind'-'pay_url'-'release_text'-'participants_url'-'license_keys'-'license_key'-'payment_received')
     ||jsonb_strip_nulls(jsonb_build_object('event_date',p_data->>'event_date',
       'event_online_url',p_data->>'event_online_url','transfer_text',p_data->>'transfer_text','transfer',p_data->'transfer',
-      'purchase_product',p_data->>'purchase_product','purchase_addons',p_data->>'purchase_addons',
+      'purchase_product',p_data->>'purchase_product','purchase_product_subject',p_data->>'purchase_product_subject',
+      'purchase_addons',p_data->>'purchase_addons',
       'purchase_amount',p_data->>'purchase_amount',
       'access_on_placement',p_data->>'access_on_placement',
       'mail_kind',p_data->>'mail_kind','pay_url',p_data->>'pay_url','release_text',p_data->>'release_text',
@@ -5446,3 +5448,77 @@ BEGIN
     || E'    END IF;\n'
     || E'    IF tx.payment_provider <> ''stripe''');
 END $$;
+
+-- ===== Changing the quantity of an event order that holds seats (E1-B1) =====
+-- The checkout pre-check read availability with the buyer's own hold counted as taken, so a buyer
+-- could not raise their quantity to the seats still free in the tier, and lowering a hold that took
+-- the last early seats priced the order at the next tier. The caller may now leave out the order
+-- whose session it is replacing; placement still counts every hold under the session lock.
+-- @see admin-panel/src/lib/events/checkout.ts
+DROP FUNCTION public.event_availability(uuid, timestamptz);
+CREATE FUNCTION public.event_availability(p_product_id uuid, p_at timestamptz DEFAULT now(), p_exclude_transaction uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+WITH sessions AS (
+  SELECT s.*, greatest(0, s.capacity - coalesce((SELECT sum(r.quantity) FROM public.seat_reservations r
+    WHERE r.session_id = s.id AND r.transaction_id IS DISTINCT FROM p_exclude_transaction
+    AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) remaining_count
+  FROM public.product_sessions s WHERE s.product_id = p_product_id
+), tiers AS (
+  SELECT t.*, CASE WHEN t.seats IS NULL THEN NULL ELSE greatest(0, t.seats - coalesce((SELECT sum(r.quantity)
+    FROM public.seat_reservations r WHERE r.tier_id = t.id AND r.transaction_id IS DISTINCT FROM p_exclude_transaction
+    AND (r.status = 'confirmed' OR (r.status = 'held' AND (r.expires_at IS NULL OR r.expires_at > p_at)))),0)) END tier_remaining
+  FROM public.product_price_tiers t JOIN sessions s ON s.id = t.session_id
+)
+SELECT coalesce(jsonb_agg(jsonb_build_object(
+  'id', s.id, 'starts_at', s.starts_at, 'ends_at', s.ends_at, 'timezone', s.timezone,
+  'title', s.title, 'venue', s.venue, 'extra_days', s.extra_days,
+  'remaining', CASE WHEN s.capacity IS NULL THEN NULL ELSE s.remaining_count END,
+  'sold_out', (s.capacity IS NOT NULL AND s.remaining_count = 0) OR
+    (EXISTS (SELECT 1 FROM tiers t WHERE t.session_id=s.id) AND NOT EXISTS (
+      SELECT 1 FROM tiers t WHERE t.session_id=s.id AND (t.tier_remaining IS NULL OR t.tier_remaining > 0))),
+  'current_tier', CASE WHEN c.id IS NULL THEN NULL ELSE jsonb_build_object('id', c.id, 'label', c.label,
+    'price', c.price, 'seats_left', c.tier_remaining, 'ends_at', c.sale_ends_at) END,
+  'current_tier_seats_left', c.tier_remaining, 'current_tier_ends_at', c.sale_ends_at,
+  'cheaper_sold_out', EXISTS (SELECT 1 FROM tiers t WHERE t.session_id=s.id AND t.price < c.price
+    AND (t.tier_remaining = 0 OR t.sale_ends_at <= p_at)),
+  'next_tier_price', (SELECT t.price FROM tiers t WHERE t.session_id=s.id
+    AND (t.price, t.sort) > (c.price, c.sort) ORDER BY t.price, t.sort LIMIT 1)
+) ORDER BY s.sort, s.starts_at, s.id), '[]'::jsonb)
+FROM sessions s LEFT JOIN LATERAL (
+  SELECT t.* FROM tiers t WHERE t.session_id=s.id AND s.sales_open AND s.starts_at > p_at
+    AND (s.capacity IS NULL OR s.remaining_count > 0) AND (t.tier_remaining IS NULL OR t.tier_remaining > 0)
+    AND (t.sale_ends_at IS NULL OR t.sale_ends_at > p_at) ORDER BY t.price, t.sort LIMIT 1
+) c ON true;
+$$;
+REVOKE EXECUTE ON FUNCTION public.event_availability(uuid, timestamptz, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.event_availability(uuid, timestamptz, uuid) TO service_role;
+
+-- ===== Saving unchanged affiliate program settings keeps the version (E1-B4) =====
+-- Every save raised the version and stored another identical snapshot. A save that changes
+-- nothing now returns the current program; a stale form still gets the version conflict.
+CREATE OR REPLACE FUNCTION public.affiliate_program_update(p_actor uuid,p_expected_version bigint,p_enabled boolean,p_terms_version text,p_terms jsonb,p_hold_days integer,p_buffer_days integer,p_thresholds jsonb)
+RETURNS public.affiliate_programs LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE old public.affiliate_programs; result public.affiliate_programs;
+BEGIN
+ PERFORM public.affiliate_admin(p_actor);
+ SELECT * INTO old FROM public.affiliate_programs FOR UPDATE;
+ IF EXISTS(SELECT 1 FROM public.affiliate_program_versions WHERE terms_version=p_terms_version AND terms<>p_terms) THEN
+  RAISE EXCEPTION 'Terms version changed' USING ERRCODE='PT409'; END IF;
+ IF old.id IS NULL THEN
+  IF p_expected_version IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'Version changed' USING ERRCODE='PT409'; END IF;
+  INSERT INTO public.affiliate_programs(enabled,terms_version,terms,hold_days,buffer_days,thresholds)
+   VALUES(p_enabled,p_terms_version,p_terms,p_hold_days,p_buffer_days,p_thresholds) RETURNING * INTO result;
+ ELSE
+  IF old.version IS DISTINCT FROM p_expected_version THEN RAISE EXCEPTION 'Version changed' USING ERRCODE='PT409'; END IF;
+  IF (old.enabled,old.terms_version,old.terms,old.hold_days,old.buffer_days,old.thresholds)
+     IS NOT DISTINCT FROM (p_enabled,p_terms_version,p_terms,p_hold_days,p_buffer_days,p_thresholds) THEN RETURN old; END IF;
+  UPDATE public.affiliate_programs SET enabled=p_enabled,terms_version=p_terms_version,terms=p_terms,hold_days=p_hold_days,
+   buffer_days=p_buffer_days,thresholds=p_thresholds,version=version+1 WHERE id=old.id RETURNING * INTO result;
+ END IF;
+ INSERT INTO public.affiliate_program_versions(program_id,version,enabled,hold_days,buffer_days,terms_version,terms,thresholds)
+ VALUES(result.id,result.version,result.enabled,result.hold_days,result.buffer_days,result.terms_version,result.terms,result.thresholds);
+ PERFORM public.affiliate_audit('affiliate_programs',CASE WHEN old.id IS NULL THEN NULL ELSE to_jsonb(old) END,to_jsonb(result),p_actor);
+ RETURN result;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.affiliate_program_update(uuid,bigint,boolean,text,jsonb,integer,integer,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.affiliate_program_update(uuid,bigint,boolean,text,jsonb,integer,integer,jsonb) TO service_role;

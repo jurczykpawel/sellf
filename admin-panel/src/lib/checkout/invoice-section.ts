@@ -19,7 +19,7 @@ import { validateNIPChecksum } from '@/lib/validation/nip';
 import type { TaxIdType } from '@/lib/validation/tax-id';
 
 export type TaxIdErrorCode = 'nip_length' | 'nip_checksum' | 'unknown_prefix' | 'eu_vat_format' | 'not_tax_id' | 'nip_only' | 'invalid_tax_id' | 'tax_id_too_long';
-export type InvoiceFieldErrorCode = TaxIdErrorCode | 'required' | 'tax_id_required' | 'too_long' | 'invalid_text' | 'invalid_country' | 'recipient_disabled';
+export type InvoiceFieldErrorCode = TaxIdErrorCode | 'required' | 'tax_id_required' | 'too_long' | 'invalid_text' | 'invalid_country' | 'recipient_disabled' | 'postal_code_format';
 
 export type TaxIdDetection =
   | { status: 'empty' }
@@ -100,13 +100,21 @@ export interface InvoicePartyError { key: InvoicePartyKey; code: InvoiceFieldErr
 export interface InvoicePartyInput { tax_id: string; company_name: string; address: string; postal_code: string; city: string }
 export interface InvoicePartyResult { party: InvoiceParty; errors: InvoicePartyError[] }
 
-function checkAddress(party: Record<AddressKey, string>, errors: InvoicePartyError[]): Record<AddressKey, string> {
+/** A Polish postal code as NN-NNN; five digits without the dash are accepted and formatted. */
+const POLISH_POSTAL_CODE = /^(\d{2})-?(\d{3})$/;
+
+function checkAddress(party: Record<AddressKey, string>, country: string, errors: InvoicePartyError[]): Record<AddressKey, string> {
   const out = {} as Record<AddressKey, string>;
   for (const [key, max] of Object.entries(ADDRESS_LIMITS) as [AddressKey, number][]) {
-    const value = (party[key] ?? '').trim();
+    let value = (party[key] ?? '').trim();
     if (!value) errors.push({ key, code: 'required' });
     else if (value.length > max) errors.push({ key, code: 'too_long' });
     else if (/[\u0000-\u001f\u007f<>]/.test(value)) errors.push({ key, code: 'invalid_text' });
+    else if (key === 'postal_code' && country === 'PL') {
+      const polish = POLISH_POSTAL_CODE.exec(value);
+      if (polish) value = `${polish[1]}-${polish[2]}`;
+      else errors.push({ key, code: 'postal_code_format' });
+    }
     out[key] = value;
   }
   return out;
@@ -147,7 +155,7 @@ export function validateInvoiceBuyer(input: InvoicePartyInput & { country: strin
       else errors.push({ key: 'tax_id', code: manualTaxIdError(taxId, classified.type) });
     }
   }
-  const address = checkAddress(input, errors);
+  const address = checkAddress(input, country, errors);
   return { party: { ...address, country, ...tax }, errors };
 }
 
@@ -159,7 +167,7 @@ export function validateInvoiceRecipient(input: InvoicePartyInput): InvoiceParty
   if (detected.status === 'empty') errors.push({ key: 'tax_id', code: 'tax_id_required' });
   else if (detected.status === 'invalid') errors.push({ key: 'tax_id', code: detected.code });
   else tax = taxFields(detected.normalized, detected.type, detected.country);
-  return { party: { ...checkAddress(input, errors), country: 'PL', ...tax }, errors };
+  return { party: { ...checkAddress(input, 'PL', errors), country: 'PL', ...tax }, errors };
 }
 
 const prefixed = (prefix: string, errors: InvoicePartyError[]): InvoiceFieldError[] =>
