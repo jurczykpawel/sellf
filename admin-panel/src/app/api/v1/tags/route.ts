@@ -28,7 +28,7 @@ import {
 } from '@/lib/api';
 import { TagCreateDTO, TAG_API_FIELDS, validateTagSortColumn } from '@/lib/api/dto/tag';
 import { escapeIlikePattern } from '@/lib/validations/product';
-import { quoteForPostgrestOr } from '@/lib/api/filters';
+import { parseSearchParam, quoteForPostgrestOr } from '@/lib/api/filters';
 
 export async function OPTIONS(request: NextRequest) { return handleCorsPreFlight(request); }
 
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
     const sp = request.nextUrl.searchParams;
     const cursor = sp.get('cursor');
     const limit = parseLimit(sp.get('limit'));
-    const search = sp.get('search') ?? '';
+    const search = parseSearchParam(sp.get('search'));
     const sortBy = validateTagSortColumn(sp.get('sort_by'));
     const sortOrder = sp.get('sort_order') === 'asc' ? 'asc' : 'desc';
 

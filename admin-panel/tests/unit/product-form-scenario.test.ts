@@ -295,6 +295,49 @@ describe('"What are you selling?" when creating', () => {
     expect(buyerSummary()).toContain('wybór terminu');
   });
 
+  // REG rc.7 E2-B3/B4: the confirmation answers one click and Escape the same way as its own buttons.
+  async function confirmFreeAfterPrice(skipFirst: boolean) {
+    const view = await openNew();
+    if (skipFirst) await act(async () => { fireEvent.click(within(picker()).getByRole('button', { name: s('manual') })); });
+    await act(async () => { fireEvent.change(document.getElementById('price')!, { target: { value: '100' } }); });
+    await act(async () => { fireEvent.blur(document.getElementById('price')!); });
+    if (skipFirst) await act(async () => { fireEvent.click(within(bar()).getByRole('button', { name: s('choose') })); });
+    await act(async () => { fireEvent.click(option('free')); });
+    return { ...view, preview: screen.getByRole('region', { name: /Zmienić scenariusz/ }) };
+  }
+
+  it('a double click on "Yes, switch" applies the chosen scenario; the second click does not reach the form below', async () => {
+    const { preview } = await confirmFreeAfterPrice(true);
+    await act(async () => { fireEvent.click(within(preview).getByRole('button', { name: s('confirm.apply') }), { detail: 1 }); });
+    // The second click of the same double click lands on whatever moved under the pointer: here a payment type card.
+    await act(async () => { fireEvent.click(document.querySelector<HTMLElement>('[data-product-type="standard"]')!, { detail: 2 }); });
+    expect(bar().textContent).toContain(s('options.free.name'));
+    expect(buyerSummary()).toContain('za darmo');
+    // A new click afterwards works as usual.
+    await act(async () => { fireEvent.click(document.querySelector<HTMLElement>('[data-product-type="standard"]')!, { detail: 1 }); });
+    expect(document.querySelector('[data-product-type="standard"]')!.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('a double click on "Don\'t switch" keeps the question open without picking the card under the pointer', async () => {
+    const { preview } = await confirmFreeAfterPrice(false);
+    await act(async () => { fireEvent.click(within(preview).getByRole('button', { name: s('confirm.cancel') }), { detail: 1 }); });
+    await act(async () => { fireEvent.click(option('download'), { detail: 2 }); });
+    expect(picker()).toBeDefined();
+    expect(screen.queryByRole('region', { name: /Zmienić scenariusz/ })).toBeNull();
+    expect(option('download').getAttribute('aria-pressed')).toBeNull();
+  });
+
+  it.each([true, false])('Escape in the confirmation works like "Don\'t switch" and returns focus (scenario chosen before: %s)', async skipFirst => {
+    const { preview } = await confirmFreeAfterPrice(skipFirst);
+    const heading = within(preview).getByRole('heading');
+    expect(document.activeElement).toBe(heading);
+    await act(async () => { fireEvent.keyDown(heading, { key: 'Escape' }); });
+    expect(screen.queryByRole('region', { name: /Zmienić scenariusz/ })).toBeNull();
+    expect(screen.queryByText(lookup('admin.products.form.wizard.exitMessage') as string)).toBeNull();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(document.activeElement).toBe(skipFirst ? within(bar()).getByRole('button', { name: s('choose') }) : option('free'));
+  });
+
   it('lets the seller skip and set everything by hand', async () => {
     await openNew();
     await act(async () => { fireEvent.click(within(picker()).getByRole('button', { name: s('manual') })); });
