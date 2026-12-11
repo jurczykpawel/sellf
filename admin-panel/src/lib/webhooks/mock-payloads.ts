@@ -48,7 +48,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
       name: 'Premium Course',
       slug: 'premium-course',
       price: 4999,
-      currency: 'usd',
+      currency: 'USD',
       icon: '🎓'
     },
     bumpProduct: null,
@@ -56,7 +56,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     order: {
       orderId: '00000000-0000-4000-8000-000000000001', orderNumber: 1001,
       amount: 4999, grossTotal: 4999, netTotal: null, taxTotal: null, taxSnapshotStatus: 'unavailable',
-      currency: 'usd',
+      currency: 'USD', settledVia: 'stripe',
       sessionId: 'cs_test_a1b2c3d4e5f6g7h8i9j0',
       paymentIntentId: 'pi_test_123',
       couponId: null,

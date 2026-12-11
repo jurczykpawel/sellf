@@ -136,6 +136,7 @@ products), `purchase.completed` also carries the granted components and any issu
 A bank-transfer order the buyer paid by card from the order page (possible only while it awaits payment, never after cancellation) sends `purchase.completed` with
 `order.settledVia: "stripe"` and the Stripe `order.paymentIntentId` (use it to reconcile or refund);
 a transfer booked by the seller has `settledVia: "bank_transfer"` and `paymentIntentId: null`.
+A card purchase also has `settledVia: "stripe"`. `order.currency` is an upper-case ISO 4217 code (`"PLN"`), as in `refund.issued` and the transfer events.
 `customer.firstName` / `lastName` fall back to the buyer recorded in `orderDetails.buyer`.
 
 #### Purchase source

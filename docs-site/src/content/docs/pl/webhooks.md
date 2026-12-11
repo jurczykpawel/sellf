@@ -83,6 +83,7 @@ kolejne zdarzenie lub weryfikację zakupu. Zapis zakończonej transakcji nie ozn
 Zamówienie przelewem opłacone kartą ze strony zamówienia (tylko póki czeka na płatność, nigdy po anulowaniu) wysyła `purchase.completed` z
 `order.settledVia: "stripe"` i `order.paymentIntentId` Stripe (do uzgodnienia płatności i zwrotu);
 przelew zaksięgowany przez sprzedawcę ma `settledVia: "bank_transfer"` i `paymentIntentId: null`.
+Zakup kartą też ma `settledVia: "stripe"`. `order.currency` to kod ISO 4217 wielkimi literami (`"PLN"`), tak jak w `refund.issued` i zdarzeniach przelewu.
 `customer.firstName` / `lastName` są uzupełniane z kupującego zapisanego w `orderDetails.buyer`.
 
 `purchase.completed` zawiera `attribution`, gdy zamówienie ma zapisane źródło
