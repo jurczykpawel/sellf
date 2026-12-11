@@ -92,5 +92,5 @@ test('seller issues a license manually and the buyer receives the key by mail @J
   expect(link).not.toContain(slug);
   await page.context().clearCookies();
   await page.goto(link);
-  await expect(page).toHaveURL(/\/(en|pl)\/my-products/, { timeout: 30000 });
+  await expect(page).toHaveURL(url => /^\/(?:(?:en|pl)\/)?my-products$/.test(url.pathname), { timeout: 30000 });
 });
