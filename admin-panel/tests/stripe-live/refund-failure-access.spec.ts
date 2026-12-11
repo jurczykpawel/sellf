@@ -2,7 +2,7 @@
  * A full refund that Stripe fails gives the buyer the purchase back (W376, REG rc.7 order 1924).
  * pm_card_refundFail: the refund reads succeeded, a few minutes later Stripe fails it (refund.failed),
  * returns the money to the seller's balance and the charge reads amount_refunded 0.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (restore_order_after_failed_refund)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (restore_order_after_failed_refund)
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test, expect } from '../helpers/proxy-test';

@@ -64,7 +64,7 @@ const STRIPE_WEBHOOK_MAX_BODY_BYTES = DEFAULT_MAX_BODY_BYTES * 5;
  * Card refunds can read succeeded and fail later (refund.failed, amount_refunded back to 0). The
  * database re-reads the order under its lock and gives back what a full refund took when the
  * refund that made it full failed or was canceled; otherwise it changes nothing.
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (restore_order_after_failed_refund)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (restore_order_after_failed_refund)
  */
 async function restoreAfterFailedRefund(
   supabase: ReturnType<typeof createAdminClient>,

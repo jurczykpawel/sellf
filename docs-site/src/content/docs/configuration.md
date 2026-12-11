@@ -195,8 +195,8 @@ Co-creator fields validate email and share separately. Percentage shares must be
 
 ## Refund right of an order
 
-An order keeps the product's refund setting (refundable or not, and the refund period) from the moment it was placed. Changing the product later applies only to new purchases: buyers keep the right they bought with, and turning refunds on does not open refunds for earlier orders. Orders placed before 2026.11.1 have no saved setting and follow the current product setting.
+An order keeps the product's refund setting (refundable or not, and the refund period) from the moment it was placed. Changing the product later applies only to new purchases: buyers keep the right they bought with, and turning refunds on does not open refunds for earlier orders. Orders placed before 2026.12.0 have no saved setting and follow the current product setting.
 
 ## Access after refunds
 
-Refunds remove only the refunded order's period. Administrator grants and manual extensions (including unlimited access) remain, also after repeated refund notifications. Independent purchases, free access and placement access from other unpaid transfers keep their own valid periods. Cancelling a placement-access transfer removes its period even after a later purchase; refunding a subscription invoice keeps separately purchased periods. See [access from several purchases](/custom-checkout/#access-from-several-purchases), including the conservative treatment of older orders during the 2026.11.1 upgrade.
+Refunds remove only the refunded order's period. Administrator grants and manual extensions (including unlimited access) remain, also after repeated refund notifications. Independent purchases, free access and placement access from other unpaid transfers keep their own valid periods. Cancelling a placement-access transfer removes its period even after a later purchase; refunding a subscription invoice keeps separately purchased periods. See [access from several purchases](/custom-checkout/#access-from-several-purchases), including the conservative treatment of older orders during the 2026.12.0 upgrade.

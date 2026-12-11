@@ -92,7 +92,7 @@ Użyj plików HTML z [`supabase/templates/`](https://github.com/jurczykpawel/sel
 
 Otwórz **Authentication → Emails → Templates** ([układ menu](https://github.com/supabase/supabase/blob/master/apps/studio/components/layouts/AuthLayout/AuthEmailsLayout.tsx), [dokumentacja Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates)). Dla każdego szablonu wklej **cały plik HTML** do edytora treści, ustaw temat i zapisz.
 
-Od 2026.11.1 mail o zakupie dziękuje za zakup (także istniejącemu kontu) zamiast witać nową rejestrację, a subskrypcja pokazuje okres rozliczenia i datę następnego odnowienia. Po aktualizacji wklej ponownie oba pliki HTML i ustaw tematy z [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md).
+Od 2026.12.0 mail o zakupie dziękuje za zakup (także istniejącemu kontu) zamiast witać nową rejestrację, a subskrypcja pokazuje okres rozliczenia i datę następnego odnowienia. Po aktualizacji wklej ponownie oba pliki HTML i ustaw tematy z [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md).
 
 | Plik | Szablon uwierzytelniania | Pole Management API |
 |---|---|---|

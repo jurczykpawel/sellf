@@ -5,7 +5,7 @@
  * The product stays inactive until the seller activates it. A bundle with archived components is
  * refused (409, details.code bundle_components_archived) until those components are restored.
  *
- * @see supabase/migrations/20261118000000_release_2026_11_1.sql (restore_product_as)
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (restore_product_as)
  */
 
 import { NextRequest } from 'next/server';

@@ -23,7 +23,7 @@
  * resolved) and cannot be marked decided; a later completion applies it in the completion transaction (SQL
  * `_apply_held_payment_disputes`).
  * One record per payment, enforced by the database (unique index on the payment id, shared by Checkout Session
- * and PaymentIntent deliveries); log retention keeps these records (migration 20261118000000_release_2026_11_1.sql).
+ * and PaymentIntent deliveries); log retention keeps these records (migration 20261118000000_release_2026_12_0.sql).
  * @see src/app/api/webhooks/stripe/onetime-handlers.ts
  * @see src/components/admin/PaymentsReconciliationPanel.tsx
  */

@@ -12,7 +12,7 @@ function sql(body: string): string {
     input: `SET request.jwt.claims='{"role":"service_role"}'; ${body}`, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
   }).trim().split('\n').at(-1)!;
 }
-const migration = readFileSync(new URL('../../../../supabase/migrations/20261118000000_release_2026_11_1.sql', import.meta.url), 'utf8');
+const migration = readFileSync(new URL('../../../../supabase/migrations/20261118000000_release_2026_12_0.sql', import.meta.url), 'utf8');
 
 // Replay upgrade data changes on private copies; shared fixtures are never backfilled.
 function backfill(user: string) {

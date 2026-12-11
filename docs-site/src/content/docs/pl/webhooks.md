@@ -591,7 +591,7 @@ Link uczestników i klucz licencji przekazuj wyłącznie właściwemu kupującem
 
 ## Utworzenie, zmiana i usunięcie produktu
 
-Od wersji 2026.11.1 istniejące subskrypcje `product.created`, `product.updated` i
+Od wersji 2026.12.0 istniejące subskrypcje `product.created`, `product.updated` i
 `product.deleted` automatycznie zaczną otrzymywać zdarzenia. Nie trzeba ich konfigurować ponownie.
 Zdarzenie zapisuje się w tej samej transakcji co produkt: obejmuje panel, API v1, MCP,
 import i duplikowanie. Nieudany lub wycofany zapis nie tworzy zdarzenia.
