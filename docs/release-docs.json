@@ -1312,5 +1312,17 @@
   ],
   "ed974597c5398dacdcd9d57f889c2911b774fdce": [
     "none — admin: saving unchanged affiliate program settings no longer creates a new version; no configuration change."
+  ],
+  "26c185c556e9a46484a326a55b67ca0ee6d33e54": [
+    "api.md"
+  ],
+  "1b8fe01cb1076e9e865e6fcdae522cc42e7fd7c8": [
+    "none — accessibility fix: the coupon form is announced and handled as a modal dialog; no configuration or documented behaviour changes."
+  ],
+  "093b07472e6e96681fabc27796f6164a833fb495": [
+    "none — bug fix: a double click or Escape in the product scenario confirmation behaves like a single answer; no configuration or documented behaviour changes."
+  ],
+  "372ba63260f14ac1a3764861a723f2df2ec4a554": [
+    "none — accessibility fix: coupon form fields are tied to their labels; no configuration or documented behaviour changes."
   ]
 }
