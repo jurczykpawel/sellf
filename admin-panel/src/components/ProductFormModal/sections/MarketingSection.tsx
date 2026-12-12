@@ -16,13 +16,13 @@ const controlClass = 'w-full min-w-0 border border-sf-border bg-sf-input text-sf
 
 export function MarketingSection({ formData, setFormData, t, fieldErrors }: MarketingSectionProps) {
   const locale = useLocale();
-  const [editingLocale, setEditingLocale] = useState<'en' | 'pl'>(locale === 'pl' ? 'pl' : 'en');
+  const [editingLocale, setEditingLocale] = useState<'en' | 'pl' | 'fr'>(locale === 'pl' ? 'pl' : 'en');
   const id = useId();
   const errorRef = useRef<HTMLParagraphElement>(null);
   const focusTarget = useRef<string | null>(null);
   const fields = formData.marketing_fields;
   const resolved = resolveMarketingCopy(fields, editingLocale);
-  const copy = fields[editingLocale];
+  const copy = fields[editingLocale as 'en' | 'pl'];
   const valid = marketingFieldsSchema.safeParse(fields).success;
   const describedBy = `${id}-help${valid ? '' : ` ${id}-error`}`;
   useEffect(() => {
@@ -100,7 +100,7 @@ export function MarketingSection({ formData, setFormData, t, fieldErrors }: Mark
                   <button type="button" className="text-sm underline focus:ring-2 focus:ring-sf-accent" aria-label={`${t(key === 'tools' ? 'marketing.removeTools' : 'marketing.removeRequirements')} ${index + 1}`}
                     onClick={() => {
                       focusTarget.current = copy[key].length > 1 ? `${id}-${key}-${Math.min(index, copy[key].length - 2)}` : `${id}-add-${key}`;
-                      updateCopy({ ...copy, [key]: copy[key].filter((_, i) => i !== index) });
+                      updateCopy({ ...copy, [key]: copy[key].filter((_: string, i: number) => i !== index) });
                     }}>{t('marketing.remove')}</button>
                 </div>
               ))}
@@ -111,7 +111,7 @@ export function MarketingSection({ formData, setFormData, t, fieldErrors }: Mark
           {editingLocale !== fields.sourceLocale && <button type="button" className="text-sm underline focus:ring-2 focus:ring-sf-accent" onClick={() => {
             focusTarget.current = `${id}-locale`;
             const next = { ...fields };
-            delete next[editingLocale];
+            delete next[editingLocale as 'en' | 'pl'];
             update(next);
           }}>{t('marketing.removeTranslation')}</button>}
         </>}

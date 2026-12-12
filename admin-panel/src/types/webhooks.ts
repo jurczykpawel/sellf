@@ -128,7 +128,7 @@ export const WEBHOOK_EVENTS: WebhookEventDefinition[] = [
 /** Buyer notification contract. Monetary values use minor currency units. */
 export interface ParticipantsNeededWebhookData {
   amountUnit: 'minor';
-  customer: { email: string; locale: 'pl' | 'en' };
+  customer: { email: string; locale: 'pl' | 'en' | 'fr' };
   product: { id: string; name: string; slug: string };
   order: { orderId: string; orderNumber: number | null; amount: number; currency: string; status: string };
   orderDetails: unknown;

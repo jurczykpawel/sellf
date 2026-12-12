@@ -4,13 +4,14 @@
 import Image from 'next/image';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import type { ReactElement } from 'react';
 import type { ProjectShowcaseProps } from '@/lib/storefront-templates/phase2-contracts';
 import styles from './ProjectShowcase.module.css';
 
 export default function ProjectShowcase({ heading, items, locale }: ProjectShowcaseProps): ReactElement | null {
   if (!items.length) return null;
-  const labels = (locale === 'pl' ? pl : en).storefrontProjects;
+  const labels = (locale === 'pl' ? pl : locale === 'fr' ? fr : en).storefrontProjects;
   return <section className={styles.showcase} lang={locale} data-section="project-showcase/1">
     <div className={styles.wrap}>
       {heading.trim() && <h2>{heading}</h2>}

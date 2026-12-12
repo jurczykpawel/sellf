@@ -12,6 +12,7 @@ import ProductCta from '@/components/storefront/sections/ProductCta';
 import CookiePreferences from '@/components/CookiePreferences';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import { catalogueLabels } from '@/lib/storefront-templates/catalogue-section';
 import type { PresentationModel, ResolvedSection } from '@/lib/storefront-templates/resolver';
 import styles from './StorefrontComposition.module.css';
@@ -32,7 +33,7 @@ function Section({ section, templateId }: { section: ResolvedSection; templateId
 }
 /** `year` and `showSellfBranding` come from the server so first paint and hydration agree. */
 export default function StorefrontComposition({ model, shopName, renderKey, year, showSellfBranding }: { model: PresentationModel<string>; shopName: string; renderKey: string; year: number; showSellfBranding: boolean }) {
-  const messages = (model.locale === 'pl' ? pl : en).storefront;
+  const messages = (model.locale === 'pl' ? pl : model.locale === 'fr' ? fr : en).storefront;
   const footer = messages.footer;
   const products = [...new Map(Object.values(model.catalogue.groups).flatMap(page => page?.products.map(p => [p.id, p] as const) ?? [])).values()];
   const freeCount = products.filter(p => p.price.kind === 'free').length;
@@ -45,12 +46,12 @@ export default function StorefrontComposition({ model, shopName, renderKey, year
       <div><h1>{products.length ? <>{hero.title} <span>{hero.titleHighlight}</span></> : shopName}</h1>
         {complete && products.length > 0 && <p>{description}</p>}
       </div>
-      {complete && <dl aria-label={catalogueLabels[model.locale].shown}>
+      {complete && <dl aria-label={catalogueLabels[model.locale as 'en' | 'pl'].shown}>
         <div><dt>{messages.brandMoment.statsProducts}</dt><dd>{products.length}</dd></div>
         {freeCount > 0 && <div><dt>{messages.brandMoment.statsFree}</dt><dd>{freeCount}</dd></div>}
         {paidCount > 0 && <div><dt>{messages.brandMoment.statsPremium}</dt><dd>{paidCount}</dd></div>}
       </dl>}
-      <p>{catalogueLabels[model.locale].shown}</p>
+      <p>{catalogueLabels[model.locale as 'en' | 'pl'].shown}</p>
     </header>}
     {model.sections.map(section => <Section templateId={model.templateId} key={`${renderKey}:${model.templateId}:${section.id}`} section={section} />)}
     <footer className={(model.templateId === 'storefront-a' || model.templateId === 'storefront-b' || model.templateId === 'storefront-c') ? styles.footer : "border-t border-sf-border px-6 py-8 text-center text-sf-muted"}>

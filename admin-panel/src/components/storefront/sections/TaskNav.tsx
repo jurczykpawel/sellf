@@ -14,7 +14,7 @@ export default function TaskNav(props: TaskNavProps | SearchHeroProps) {
   const headingId = useId();
   const [active, setActive] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const labels = TASK_NAV_LABELS[locale];
+  const labels = TASK_NAV_LABELS[locale as 'en' | 'pl'];
   const links = categories.slice(0, 12).filter(category => category.label.trim() && category.filterTarget === target);
   useEffect(() => {
     const receive = (event: Event) => {

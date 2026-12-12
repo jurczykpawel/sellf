@@ -27,7 +27,7 @@ export default function Catalogue({
   categories = [],
   initialQuery = emptyQuery,
 }: CatalogueProps) {
-  const labels = catalogueLabels[locale];
+  const labels = catalogueLabels[locale as 'en' | 'pl'];
   const groupIds: CatalogueGroup[] = variant !== 'default-groups' ? ['all'] : ['featured', 'free', 'paid'];
   const [groups, setGroups] = useState(initialGroups);
   const [query, setQuery] = useState<Query>(initialQuery);
@@ -308,12 +308,12 @@ function CatalogueCard({
   headingRef,
 }: {
   product: PublicProductInfo;
-  locale: 'en' | 'pl';
+  locale: 'en' | 'pl' | 'fr';
   grouped: boolean;
   compact: boolean;
   headingRef: (element: HTMLHeadingElement | null) => void;
 }) {
-  const labels = catalogueLabels[locale];
+  const labels = catalogueLabels[locale as 'en' | 'pl'];
   const marketing = resolveMarketingCopy(product.marketing, locale);
   const Heading = grouped ? 'h4' : 'h3';
   return (

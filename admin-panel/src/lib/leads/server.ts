@@ -21,7 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const secret = () => randomBytes(32).toString('hex');
 
-function leadLocale(request: Request, consentVersion?: string): 'pl' | 'en' {
+function leadLocale(request: Request, consentVersion?: string): 'pl' | 'en' | 'fr' {
   const locale = new URL(request.url).searchParams.get('locale') ?? consentVersion?.split(':').at(-1)
     ?? request.headers.get('accept-language')?.split(/[-,;]/)[0].trim().toLowerCase();
   return locale === 'pl' ? 'pl' : 'en';

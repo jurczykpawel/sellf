@@ -46,7 +46,7 @@ export interface PurchaseWebhookData {
   amountUnit: 'minor';
   customer: {
     email: string;
-    locale: 'pl' | 'en';
+    locale: 'pl' | 'en' | 'fr';
     firstName: string | null;
     lastName: string | null;
     userId: string | null;

@@ -11,6 +11,7 @@
 import { createTranslator } from 'next-intl';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import { getRuntimeSupabaseUrl, getRuntimeSupabaseAnonKey } from '@/lib/config/runtime-env';
 import { withAdminClient } from '@/lib/actions/admin-auth';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
@@ -56,7 +57,7 @@ interface RawSecurityAuditResult extends Omit<SecurityAuditResult, 'checks' | 'e
 let cachedAudit: { result: RawSecurityAuditResult; cachedAt: number } | undefined;
 
 function getAuditTranslator(locale: string): AuditTranslator {
-  return createTranslator({ locale, messages: (locale === 'pl' ? pl : en).securityAudit.checks as Record<string, string> });
+  return createTranslator({ locale, messages: (locale === 'pl' ? pl : locale === 'fr' ? fr : en).securityAudit.checks as Record<string, string> });
 }
 
 function translateAudit(result: RawSecurityAuditResult, locale: string): SecurityAuditResult {

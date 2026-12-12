@@ -4,6 +4,7 @@ import OfferFocus from '@/components/storefront/sections/OfferFocus';
 import { PublicProductPrice } from '@/components/storefront/PublicProductFacts';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import fr from '@/messages/fr.json';
 import type { OfferFocusProps } from '@/lib/storefront-templates/phase2-contracts';
 import type { ReactElement } from 'react';
 import type { HeroProductProps } from '@/lib/storefront-templates/hero-product';
@@ -12,7 +13,7 @@ import styles from './HeroProduct.module.css';
 export default function HeroProduct(props: HeroProductProps | OfferFocusProps): ReactElement {
   if (props.variant === 'offer-focus') return <OfferFocus {...props} />;
   const { variant, product, content, locale, action = 'details' } = props;
-  const messages = locale === 'pl' ? pl : en;
+  const messages = locale === 'pl' ? pl : locale === 'fr' ? fr : en;
   const actionLabel = action === 'details' ? messages.myProducts.viewDetails
     : product?.price.kind === 'free' ? messages.productView.getFreeAccess : messages.productView.purchase;
   const available = product?.availability === 'available';

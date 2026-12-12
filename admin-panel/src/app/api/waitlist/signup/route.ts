@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       productId?: string;
       productSlug?: string;
       captchaToken?: string;
-      locale?: 'pl' | 'en';
+      locale?: 'pl' | 'en' | 'fr';
     }>(request);
     const { email: bodyEmail, productId, productSlug, captchaToken } = body;
 
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
     await WebhookService.trigger('waitlist.signup', {
       customer: {
         email,
-        ...(body.locale === 'pl' || body.locale === 'en' ? { locale: body.locale } : {}),
+        ...(body.locale === 'pl' || body.locale === 'en' || body.locale === 'fr' ? { locale: body.locale } : {}),
       },
       product: {
         id: product.id,

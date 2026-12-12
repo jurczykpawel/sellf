@@ -7,7 +7,7 @@ import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redire
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-interface LicenseMailInput { userId: string | null; email: string; productSlug: string; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en' }
+interface LicenseMailInput { userId: string | null; email: string; productSlug: string; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en' | 'fr' }
 
 /** Never throws: the grant and the lead webhook must not depend on mail delivery. */
 export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInput): Promise<void> {
@@ -47,7 +47,7 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
 }
 
 /** Deliver all licenses of an order together, with one sign-in link. */
-export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string> }): Promise<void> {
+export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en' | 'fr'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string> }): Promise<void> {
   if (!input.licenses.length) return;
   try {
     const { data: products, error } = await db.from('products').select('id,slug,name').in('id', [...new Set(input.licenses.map(l => l.productId))]);

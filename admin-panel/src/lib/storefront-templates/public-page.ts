@@ -24,7 +24,7 @@ const searchSchema = z.object({ search: catalogueRequestSchema.shape.search.opti
 type PageResult = { success: true; model: PresentationModel; hasProducts: boolean; theme: ResolvedPublicTheme } | { success: false };
 
 /** Rights are resolved outside the public presentation model on every render. */
-export async function loadPublicStorefront(locale: 'en' | 'pl', params: StorefrontSearchParams): Promise<PageResult> {
+export async function loadPublicStorefront(locale: 'en' | 'pl' | 'fr', params: StorefrontSearchParams): Promise<PageResult> {
   try {
     const search = searchSchema.safeParse(params);
     if (!search.success) return { success: false };
@@ -56,11 +56,11 @@ export async function loadPublicStorefront(locale: 'en' | 'pl', params: Storefro
     const model = resolvePresentation(selection, { locale, productsById: Object.fromEntries(products.map(p => [p.id, p])), pathProductsById: bound.data.paths ?? {}, mediaById: bound.data.mediaById ?? {},
       categoriesById: Object.fromEntries(bound.data.categories.map(c => [c.id, c])), catalogue });
     return { success: true, model, hasProducts, theme };
-  } catch { return { success: false }; }
+  } catch (e) { console.error("STOREFRONT_ERR", e); return { success: false }; }
 }
 
 /** Canonical identity is independent of selection and catalogue filter query. */
-export function storefrontMetadata(locale: 'en' | 'pl', surface: 'home' | 'store'): Metadata {
+export function storefrontMetadata(locale: 'en' | 'pl' | 'fr', surface: 'home' | 'store'): Metadata {
   const prefix = locale === defaultLocale ? '' : `/${locale}`;
   const path = surface === 'store' ? `${prefix}/store` : prefix || '/';
   return { alternates: { canonical: `${getPublicBaseUrl()}${path}` } };

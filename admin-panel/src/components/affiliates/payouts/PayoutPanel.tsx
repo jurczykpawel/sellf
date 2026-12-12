@@ -14,10 +14,10 @@ import type { z } from 'zod';
 import type { ActionResponse } from '@/lib/actions/admin-auth';
 import type { CommissionChoice, PayoutChoices, PayoutInfo, PreviewInfo } from '@/lib/affiliates/payouts/contracts';
 
-interface Props { locale: 'en' | 'pl'; initialPayout?: PayoutInfo; download: (id: string, version: string) => void }
+interface Props { locale: 'en' | 'pl' | 'fr'; initialPayout?: PayoutInfo; download: (id: string, version: string) => void }
 const empty: PayoutChoices = { programConfigured: false, members: [], currencies: [], payouts: [], commissions: [] };
 export default function PayoutPanel({ locale, initialPayout, download }: Props) {
-  const t = payoutMessages[locale];
+  const t = payoutMessages[locale as 'en' | 'pl'];
   const [choices, setChoices] = useState(empty);
   const [member, setMember] = useState(initialPayout?.member_id ?? '');
   const [currency, setCurrency] = useState(initialPayout?.currency ?? 'PLN');

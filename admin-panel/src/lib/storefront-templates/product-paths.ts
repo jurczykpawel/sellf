@@ -7,7 +7,7 @@ import type { PublicProductInfo } from '@/lib/storefront-templates/catalogue';
 import type { ProductPathsProps } from '@/lib/storefront-templates/phase2-contracts';
 
 interface ProductPathsInputs {
-  locale: 'en' | 'pl'; slots: Record<string, unknown>;
+  locale: 'en' | 'pl' | 'fr'; slots: Record<string, unknown>;
   productsById: Record<string, PublicProductInfo | null>;
 }
 export function resolveProductPaths(spec: unknown, inputs: ProductPathsInputs):

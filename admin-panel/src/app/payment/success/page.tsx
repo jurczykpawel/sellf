@@ -21,7 +21,7 @@ interface PaymentSuccessPageProps {
 
 async function PaymentSuccessPage({ searchParams }: PaymentSuccessPageProps) {
   const params = await searchParams;
-  const locale = params.locale === 'pl' || params.locale === 'en' ? params.locale : await getLocale();
+  const locale = params.locale === 'pl' || params.locale === 'en' || params.locale === 'fr' ? params.locale : await getLocale();
 
   // Handle legacy PaymentIntent flow
   const paymentIntent = params.payment_intent;

@@ -14,12 +14,12 @@ export interface CatalogueProps {
   filters: ('category' | 'price-kind' | 'format')[];
   pageSize: 9 | 12 | 24;
   density: 'comfortable' | 'compact';
-  locale: 'en' | 'pl';
+  locale: 'en' | 'pl' | 'fr';
   categories?: PublicCategoryInfo[];
   initialQuery?: Pick<CatalogueRequest, 'search' | 'categoryIds' | 'priceKind' | 'format'>;
 }
 export const catalogueRequestSchema = z.strictObject({
-  locale: z.enum(['en', 'pl']),
+  locale: z.enum(['en', 'pl', 'fr']),
   search: z
     .string()
     .transform((v) => v.trim().normalize('NFC'))
@@ -39,8 +39,8 @@ export const catalogueRequestSchema = z.strictObject({
   pageSize: z.union([z.literal(9), z.literal(12), z.literal(24)]),
 });
 export type CatalogueRequest = z.infer<typeof catalogueRequestSchema>;
-const detailsAction = z.string().regex(/^\/(en|pl)\/(?:p|offer)\/[a-zA-Z0-9_-]{1,100}$/);
-const buyAction = z.string().regex(/^\/(en|pl)\/checkout\/[a-zA-Z0-9_-]{1,100}$/);
+const detailsAction = z.string().regex(/^\/(en|pl|fr)\/(?:p|offer)\/[a-zA-Z0-9_-]{1,100}$/);
+const buyAction = z.string().regex(/^\/(en|pl|fr)\/checkout\/[a-zA-Z0-9_-]{1,100}$/);
 const product = z.strictObject({
   id: z.uuid(),
   slug: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
@@ -86,7 +86,7 @@ export function catalogueGroupsSchema(variant: CatalogueProps['variant'], pageSi
 }
 export function resolveCatalogue(
   spec: unknown,
-  inputs: { locale: 'en' | 'pl'; settings: TemplateSettings; slots?: Record<string, unknown>; catalogue: CatalogueProps },
+  inputs: { locale: 'en' | 'pl' | 'fr'; settings: TemplateSettings; slots?: Record<string, unknown>; catalogue: CatalogueProps },
 ): CatalogueProps {
   const parsed = z.union([sectionSchema.options[3], phase2SectionSchema.options[10]]).parse(spec);
   if (parsed.type !== 'catalogue/1') throw new Error('Invalid catalogue section');
@@ -169,5 +169,38 @@ export const catalogueLabels = {
     subscription: 'Subskrypcja',
     pwyw: 'Zapłać ile chcesz',
     formats: ['Kurs', 'Warsztat', 'Ebook', 'Szablon', 'Narzędzie', 'Usługa', 'Zestaw', 'Inny'],
+  },
+  fr: {
+    buy: 'Obtenir l’accès',
+    getFree: 'Obtenir l’accès gratuit',
+    subscribe: 'S’abonner',
+    title: 'Tous les produits',
+    search: 'Rechercher des produits',
+    submit: 'Rechercher',
+    category: 'Catégories',
+    price: 'Prix',
+    format: 'Format',
+    all: 'Tous',
+    featured: 'En vedette',
+    free: 'Produits gratuits',
+    paid: 'Produits payants',
+    more: 'Plus de produits',
+    moreFeatured: 'Plus de produits en vedette',
+    moreFree: 'Plus de produits gratuits',
+    morePaid: 'Plus de produits payants',
+    empty: 'Aucun produit ne correspond à ces filtres.',
+    shown: 'Produits affichés',
+    loading: 'Chargement des produits…',
+    error: 'Les produits n’ont pas pu être chargés.',
+    invalid: 'Le catalogue a changé. Réessayez avec ces filtres.',
+    retry: 'Réessayer',
+    details: 'Voir les détails',
+    requirements: 'Prérequis',
+    tools: 'Outils',
+    reset: 'Effacer les filtres',
+    oneTime: 'Paiement unique',
+    subscription: 'Abonnement',
+    pwyw: 'Payez le prix que vous voulez',
+    formats: ['Formation', 'Atelier', 'Ebook', 'Modèle', 'Outil', 'Service', 'Pack', 'Autre'],
   },
 } as const;

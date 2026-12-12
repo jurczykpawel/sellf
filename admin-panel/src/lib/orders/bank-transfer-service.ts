@@ -34,7 +34,7 @@ function eventApplies(tx: Tx, event: TransferEvent): boolean {
 }
 
 /** Lifecycle block shared by every order.* event (additive to the original payload). */
-function lifecycle(tx: Tx, locale: 'pl' | 'en') {
+function lifecycle(tx: Tx, locale: 'pl' | 'en' | 'fr') {
   let link: { url: string | null; expiresAt: string | null } = { url: null, expiresAt: null };
   // A missing signing secret must not block the event itself; the link is then simply absent.
   try { link = buildOrderPayLink(tx.id, locale, getSellfBaseUrl()); } catch { console.error('[transfer-event] Pay link unavailable:', tx.id); }

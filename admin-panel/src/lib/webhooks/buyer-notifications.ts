@@ -16,7 +16,7 @@ export async function enrichBuyerWebhook(event: string, input: unknown, db: Supa
   if (event === 'purchase.completed') {
     const purchase = input as { order?: { orderId?: string }; product?: { id?: string }; customer?: { email?: string; locale?: string } };
     if (!purchase?.order?.orderId || !purchase.product?.id || !purchase.customer?.email) return input;
-    const locale = purchase.customer.locale as 'pl' | 'en';
+    const locale = purchase.customer.locale as 'pl' | 'en' | 'fr';
     const access = await db.rpc('event_mail_access', { p_email: purchase.customer.email, p_product_id: purchase.product.id, p_transaction_id: purchase.order.orderId });
     if (access.error) throw new Error('Purchase notification access unavailable');
     let buyerMail: Record<string, string> = {};

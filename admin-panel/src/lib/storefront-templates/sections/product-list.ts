@@ -11,12 +11,12 @@ export const productListSectionSchema = z.union([sectionSchema.options[2], phase
 export type ProductListSpec = Extract<SectionSpec, { type: 'product-list/1' }>;
 export interface ProductListProps {
   variant: ProductListSpec['variant']; products: PublicProductInfo[];
-  content: Extract<SlotContent, { kind: 'heading' }> | null; locale: 'en' | 'pl';
+  content: Extract<SlotContent, { kind: 'heading' }> | null; locale: 'en' | 'pl' | 'fr';
 }
 export type ExtendedProductListSpec = Extract<Phase2SectionSpec, { type: 'product-list/1' }>;
 export type ExtendedProductListProps = ProductListProps | ComparisonProps | (Omit<ProductListProps, 'variant' | 'content'> & { variant: 'featured-grid'; content: z.infer<typeof featuredContentSchema> | null });
 export interface ProductListInputs {
-  locale: 'en' | 'pl'; settings: Pick<Phase2Settings, 'starterProducts' | 'comparisonProducts' | 'featuredProducts'>;
+  locale: 'en' | 'pl' | 'fr'; settings: Pick<Phase2Settings, 'starterProducts' | 'comparisonProducts' | 'featuredProducts'>;
   productsById: Record<string, PublicProductInfo>; slots: Record<string, SlotContent | Phase2SlotContent>;
 }
 export function availableStarters(products: PublicProductInfo[], limit = 3): PublicProductInfo[] {
@@ -39,4 +39,5 @@ export function resolveProductList(spec: ExtendedProductListSpec, inputs: Produc
 export const productListLabels = {
   en: { details: 'View details', more: 'Result and requirements', result: 'Result', tools: 'Tools', requirements: 'Requirements', format: 'Format' },
   pl: { details: 'Zobacz szczegóły', more: 'Rezultat i wymagania', result: 'Rezultat', tools: 'Narzędzia', requirements: 'Wymagania', format: 'Format' },
+  fr: { details: 'Voir les détails', more: 'Résultat et prérequis', result: 'Résultat', tools: 'Outils', requirements: 'Prérequis', format: 'Format' },
 };
