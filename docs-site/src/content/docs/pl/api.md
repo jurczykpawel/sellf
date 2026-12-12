@@ -77,17 +77,20 @@ Jednostki pozostają częścią kontraktu v1 i nie są automatycznie przeliczane
 | `GET /users`, `GET /users/{id}`, endpointy dostępu | Zagnieżdżone ceny produktów | Główna |
 
 **Powtórzone żądania zwrotu.** `POST /payments/{id}/refund` przyjmuje nagłówek `Idempotency-Key` (1–255 drukowalnych
-znaków ASCII). Żądanie powtórzone z tym samym kluczem, np. po przekroczeniu czasu po stronie klienta, zwraca zwrot
+znaków ASCII). Klucz należy do klucza API, który go wysyła: inny klucz API z tym samym nagłówkiem robi własny zwrot.
+Żądanie powtórzone z tym samym kluczem, np. po przekroczeniu czasu po stronie klienta, zwraca zwrot
 zrobiony przez pierwsze żądanie z `idempotent_replay: true` zamiast zwracać drugi raz; ten sam klucz z inną kwotą
 `amount` daje `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Bez nagłówka tak samo traktowane jest
-to samo żądanie (ta sama `amount`, ten sam właściciel klucza API) powtórzone w ciągu 10 minut; celowy drugi zwrot tej
+to samo żądanie (ta sama `amount`, ten sam klucz API) powtórzone w ciągu 10 minut; celowy drugi zwrot tej
 samej kwoty w tym czasie wymaga własnego klucza. Zwrot, który w Stripe się nie udał albo został anulowany, się nie
 liczy. Zamówienie opłacone przelewem: odeślij pieniądze ze swojego banku i wywołaj endpoint z
-`bank_transfer_sent: true`. Sellf zapisze zwrot (`refund.method: "bank_transfer"`) z tymi samymi skutkami dla dostępu,
+`bank_transfer_sent: true` (bez `amount`: cała pozostała kwota; powtórzenie z tym samym kluczem zwraca ten zwrot).
+Sellf zapisze zwrot (`refund.method: "bank_transfer"`) z tymi samymi skutkami dla dostępu,
 licencji i webhooków co zwrot w Stripe. Bez tej flagi odpowiedź to `400` z
 `details.reason = ["bank_transfer_not_confirmed"]`. Zatwierdzenie prośby o zwrot (`PATCH /refund-requests/{id}`) dla
-takiego zamówienia wymaga tak samo `bank_transfer_sent: true` i przyjmuje `amount` (najmniejsze jednostki,
-domyślnie cała pozostała kwota). Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do
+takiego zamówienia wymaga tak samo `bank_transfer_sent: true`. Kwota zatwierdzenia jest taka sama dla Stripe i
+przelewu: podane `amount` (najmniejsze jednostki; może być wyższe niż w prośbie), a bez niego kwota z prośby
+(`requested_amount`), najwyżej tyle, ile zostało do zwrotu; prośba o całość zwraca pozostałą kwotę. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do
 `pending` (zdarzenie `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
 
 Pola przychodu w statystykach płatności i analityce oznaczają **kwoty brutto po odjęciu zwrotów** dla zamówień zakończonych i częściowo zwróconych. `net_revenue` również zawiera kwotę po zwrotach. Sumy zwrotów są podawane osobno, więc nie odejmuj ich ponownie od przychodu. Granice okresów są liczone w UTC. CSV zachowuje osobno pierwotną kwotę i kwotę zwrotu: odejmij zwrot, aby porównać przychód po zwrotach.
