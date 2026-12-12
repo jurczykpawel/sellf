@@ -114,3 +114,8 @@ it('shows a refund that Stripe failed on the order row and in its details @J34',
   expect(screen.getAllByText('refundFailed:{"id":"re_failed"}').length).toBe(2);
 });
 
+it('describes a failed refund of a subscription order: paid, subscription cancelled, access removed', async () => {
+  const failed = { ...tx, subscription_id: 'sub-row-1', refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
+  await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failed], initialDetailsId: tx.id })); });
+  expect(screen.getAllByText('refundFailedSubscription:{"id":"re_failed"}').length).toBe(2);
+});

@@ -41,6 +41,14 @@ function failedRefund(transaction: PaymentTransaction): { id: string } | null {
   return refund && (refund.status === 'failed' || refund.status === 'canceled') ? refund : null;
 }
 
+/**
+ * The note for a refund Stripe did not complete. A subscription order is not given back: the full refund
+ * cancelled the subscription and removed access, while the order stays paid.
+ */
+function failedRefundKey(transaction: PaymentTransaction): 'refundFailed' | 'refundFailedSubscription' {
+  return transaction.subscription_id ? 'refundFailedSubscription' : 'refundFailed';
+}
+
 function orderLabel(transaction: PaymentTransaction): string {
   return transaction.order_number ? `#${transaction.order_number}` : `${transaction.id.slice(0, 8)}...`;
 }
@@ -258,7 +266,7 @@ export default function PaymentTransactionsTable({
                     </span>
                     {failedRefund(transaction) && (
                       <div className="mt-1 max-w-48 whitespace-normal text-xs text-sf-danger">
-                        {t('refundFailed', { id: failedRefund(transaction)!.id })}
+                        {t(failedRefundKey(transaction), { id: failedRefund(transaction)!.id })}
                       </div>
                     )}
                     {(transaction.status === 'pending' || transaction.status === 'abandoned') && (
@@ -432,7 +440,7 @@ export default function PaymentTransactionsTable({
                 </span>
               </div>
               {failedRefund(detailsTransaction) && (
-                <p role="status" className="text-sf-danger">{t('refundFailed', { id: failedRefund(detailsTransaction)!.id })}</p>
+                <p role="status" className="text-sf-danger">{t(failedRefundKey(detailsTransaction), { id: failedRefund(detailsTransaction)!.id })}</p>
               )}
               {detailsTransaction.refunded_amount > 0 && (
                 <>

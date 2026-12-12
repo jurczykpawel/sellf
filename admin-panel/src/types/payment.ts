@@ -29,6 +29,8 @@ export interface PaymentTransaction {
   order_number?: number | null;
   coupon_code?: string | null;
   payment_provider?: string;
+  /** Subscription invoice orders: the Stripe subscription row this payment belongs to. */
+  subscription_id?: string | null;
   payment_due_at?: string | null;
   transfer_details?: Json | null;
   transfer_mail_sent_at?: string | null;
