@@ -64,13 +64,6 @@ bun run lint           # ESLint (next/core-web-vitals + next/typescript)
 bun run typecheck      # tsc --noEmit
 ```
 
-### MCP server (run from mcp-server/)
-
-```bash
-bun run build          # tsc
-bun run typecheck      # tsc --noEmit
-```
-
 ### Unit tests (Vitest) — admin-panel/
 
 ```bash
@@ -130,6 +123,23 @@ bun run tttt           # supabase db reset + API integration + all Playwright E2
 
 - `*.test.ts` — Vitest unit/integration tests (in `tests/unit/`, `tests/api/`, `tests/config/`)
 - `*.spec.ts` — Playwright E2E tests (in `tests/` root and `tests/smoke/`)
+
+### Test isolation (MANDATORY for every new or touched test)
+
+The full release gate runs ~2,100 tests against ONE shared database, after earlier stages have filled it.
+In 2026.12.0 six gate runs in a row (r17–r22) went red on a single test each, mostly tests that read
+other tests' data; each red cost a fix package plus a 2–4 h re-run. A reviewer rejects a test that:
+
+- picks "the first active product/user/order" (or any row without `ORDER BY` on its own key) instead of
+  creating its own fixture with a unique slug/email and looking it up by that key;
+- assumes its row is on page 1 of a list (limit 100, newest first) — query by id or filter by its own key;
+- calls the public internet (example.com, public DNS, trycloudflare without the local resolver helper) —
+  use the local webhook receiver/tunnel helpers;
+- clicks before hydration or relies on fixed sleeps — wait for the app's ready marker / network response;
+- leaves global state (settings, flags, rate-limit buckets) changed without restoring it in `afterEach`.
+
+When a gate test goes red because of another test's data, fix the whole class (grep for the same
+pattern in other specs), not just the one test.
 
 ### Database reset + run all tests (one-liner from admin-panel/)
 
@@ -252,8 +262,7 @@ control availability. Checkout shares buyer state across payment methods.
 61 days, with no login and no indexing. Auth access mails carry `transfer_text` via
 `prepare_event_mail`; each preparation clears older instructions.
 
-**Unpaid transfer lifecycle** (migration `20261110235905_release_2026_11_0_fulfillment_core.sql`, owner decisions
-2026-11-03): event transfer orders get a seller-configured timed reservation (`reminder_at`/`release_at`,
+**Unpaid transfer lifecycle** (migration `20261110235905_release_2026_11_0_fulfillment_core.sql`): event transfer orders get a seller-configured timed reservation (`reminder_at`/`release_at`,
 `bank_transfer_config.reservation_*`, default 24 h / 48 h); `payment_due_at` stays the due-days term. Cron
 `transfer-reservations` (every 5 min) sends `order.payment_reminder` + reminder mail, then
 `release_unpaid_transfer(id, now)` cancels with `cancel_reason='payment_window_expired'` (seat, coupon and
@@ -296,6 +305,8 @@ existing analytics-consent gate; its payload includes quantity and selected bump
 4. Stripe webhook → `/api/webhooks/stripe` records the transaction
 5. Guest payments land in `guest_purchases`; authenticated buyers get a row in `user_product_access`
 6. Buyer redirected with `session_id` → `/api/verify-payment` confirms access
+
+**On-site checkout cart changes (W219):** `/api/create-payment-intent` (Checkout Session, `ui_mode: 'elements'`) updates the buyer's open session on a quantity / add-on / coupon / amount change instead of creating another one. Invariant: a paid payment always settles, whatever the order of cart change, Stripe update and payment (W219b). `begin_pending_order_update` stores the new cart as the next row of `checkout_cart_versions` (version 1 = the placed cart) and locks the session (a second update within 60 s → HTTP 409 `CHECKOUT_UPDATE_IN_PROGRESS`, the browser retries); `checkout.sessions.update` replaces `line_items` + metadata (also `payment_intent_data.metadata`) incl. `sellf_cart_version`; `finish_pending_order_update` makes the version the saved order only when Stripe's answer carries that version and the cart's subtotal (then the reservation of a dropped coupon is released). Failure, timeout or unclear answer: every version stays, the old session is expired and a new one created as before. The webhook / verify-payment pass `cart_version_param` (from session metadata) to `process_stripe_payment_completion_with_bump`, which applies that version before the amount checks. A new session (old one expired, row `abandoned`) also when Stripe cannot change it: other email/language/return URL, event seats, subscription, payment in progress. Sessions with another installation's marker are never updated nor expired. Coupons are priced into line amounts, never Stripe discounts. @see `admin-panel/src/lib/stripe/checkout-session-update.ts`.
 
 **Embedded Checkout (on a seller's external page):**
 1. Seller pastes the `<script src=".../embed/v1/checkout.js" data-...>` snippet
@@ -496,7 +507,7 @@ import type { PaymentConfigActionResult } from '@/types/payment-config';
 - **Hooks / non-critical**: `console.error(...)` and return empty/default value
 - **Console logging**: bracket-prefixed tags: `console.error('[functionName] Error:', error)`
 - **Error extraction**: always `error instanceof Error ? error.message : 'Unknown error'`
-- **MCP server / CLI**: `console.error(msg); process.exit(1)` for fatal errors
+- **CLI scripts**: `console.error(msg); process.exit(1)` for fatal errors
 
 ### Authentication Patterns
 
@@ -512,6 +523,38 @@ Use `createClient()` from appropriate Supabase client:
 - Section separators in large files: `// ===== SECTION NAME =====`
 - Security annotations in component headers when relevant
 
+## Documentation release gate
+
+[docs/release-docs.json](docs/release-docs.json) is the persistent documentation ledger.
+Every non-merge `feat`, `fix`, or `perf` commit, and every commit with `!` or a
+`BREAKING CHANGE:` footer, requires an entry keyed by its **full 40-character SHA**.
+Ordinary `chore`, `test`, `docs`, `ci`, `refactor`, and untyped commits are technical;
+use `feat`/`fix`/`perf` for behaviour changes, never relabel them to avoid this gate.
+Merge commits are excluded; all their constituent commits are checked, including side branches.
+
+After committing a behaviour change, add its entry in a follow-up `docs:` commit in
+the same package (no rewriting history). Values are nonempty arrays of English paths
+relative to `docs-site/src/content/docs/`, e.g. `["custom-checkout.md", "webhooks.md"]`.
+Each path requires an existing EN **and** `pl/` file. A technical `fix` that changes
+no documented behaviour may instead use `["none — specific reason"]`; `none` alone
+is invalid. Do not delete old entries: stable tags scope validation to each release.
+
+`release:bump` (including `--check`, used by release CI) refuses missing records,
+invalid records, or missing pages **before writing versions**. It checks the range
+from the latest reachable stable CalVer tag older than the target version to HEAD;
+RC tags never replace that baseline. A clone without stable tags must fetch them.
+`release:notes` validates the same range and appends links/reasons from the same
+ledger to the corresponding change bullets. `--from` changes the notes range only;
+it cannot shorten the documentation gate. No docs-skip flag exists.
+
+Definition of done: update the relevant EN+PL documentation together with the
+behaviour, add the ledger entry, and have the reviewer check both like tests.
+Before **every** stable/RC tag, the release agent must read the full changes and
+ledger, open every referenced page, compare its claims with current code
+(`file:line` evidence in the private release tracker), fix discrepancies, review
+all `none` reasons, and successfully build `docs-site`. A passing ledger proves
+coverage and file existence; this mandatory review proves content accuracy.
+
 ## Development Guidelines
 
 ### When Making Changes
@@ -520,12 +563,12 @@ Use `createClient()` from appropriate Supabase client:
 2. **Test RLS Policies**: Changes to database schema require testing RLS policies
 3. **Validate Inputs**: All user inputs must be validated client-side AND server-side
 4. **Rate Limiting**: New public endpoints must enforce rate limits
-5. **Audit Logging**: Admin actions should be logged to `audit_log` table
+5. **Audit Logging**: Admin actions are logged to `audit_log` with `performed_by` = the admin's auth user UUID (never an e-mail). A **change in the database** writes its entry in the same transaction as the change, inside an RPC (e.g. `save_invoicing_config`, `mutate_access_audited`, `issue_license_with_audit`, `set_invoice_recipient_enabled`): a refused entry changes nothing and no entry exists for a change that did not happen — never "entry first, change, delete the entry on error" (a killed process leaves a false entry). An action whose **effect is outside the database** (system upgrade, invoice at the provider) records an explicit INTENT with `recordAuditEntry` (`admin-panel/src/lib/audit/audit-entry.ts`) before it starts — action named as a request (`*_requested`), a failure added as a separate outcome entry, nothing deleted; such an entry is not proof the effect happened
 6. **TypeScript Strict**: All TypeScript must pass strict mode checks
 7. **Error Handling**: Never expose sensitive information in error messages
 8. **No Workarounds**: NEVER implement quick fixes or workarounds just to make something work. Always find and fix the root cause. Follow best practices and maintain code quality. Update dependencies when needed instead of patching around issues.
 
-### Integrations: webhooks, not direct integrations (owner 2026-10-28)
+### Integrations: webhooks, not direct integrations
 
 Sellf does **not** build direct integrations with external systems (invoicing, CRM, mailing, accounting…) — every
 system has too many cases to support. Sellf emits a signed webhook for **every** business event and status change
@@ -538,6 +581,8 @@ The existing `InvoiceProvider`/Fakturownia stays for sellers who want it, but no
 
 `shop_config.supabase_buyer_emails` is false on new shops, true for existing installations on upgrade. Settings → Shop exposes the validated admin-only toggle. `deliverMagicLink` strips transactional context when off and skips notification-only messages; authentication and guest access links remain. Retry workers apply the current policy. `order.participants_needed` carries the personal link for each reminder stage, `license.issued` adds `licenseKey` at signed delivery time, and `purchase.completed` includes entitled event details under `buyerMail`. See docs-site buyer-emails pages for Mailstack setup.
 
+E2E: the setting is one row shared by every Playwright worker. Specs never save/restore it themselves; they take the cross-worker lease in `tests/helpers/buyer-email-setting-playwright.ts` (`useSupabaseBuyerEmails()` = needs it on, `holdBuyerEmailSettingExclusively()` = flips it). The first holder saves the value, the last restores it.
+
 ### Committed business events
 
 `public.business_events` records access, seat and abandoned-order transitions in the same transaction as the change.
@@ -546,6 +591,32 @@ Administrative access mutations use `mutate_access` so actor context and data ch
 `src/lib/services/business-events.ts` leases these records and hands them to the existing signed webhook queue with stable keys.
 Instrumentation starts the production worker every 30 seconds; `/api/cron?job=business-events` is the external scheduler entry point.
 The same worker captures natural access expiry, including renewed grants; test fixtures and builds do not start its timer.
+
+Product CRUD uses `capture_product_lifecycle_event` and the same outbox for
+`product.created/updated/deleted`. `product_catalogue_snapshot` defines public fields and
+minor-unit prices; `products.webhook_revision` is database-owned. No-op/protected-only
+writes are silent. Product routing is saved before cascading deletes; the worker removes
+internal routing metadata before signed delivery. See docs-site webhooks PL/EN.
+
+### Product archive
+
+"Delete" never removes sales records. `remove_product_as` (service role, row-locked) deletes a
+product without history and archives one with orders, licenses, buyer access, subscriptions or
+affiliate rules (`archived_at` set, `is_active=false`, enforced by `products_archived_not_active`).
+`DELETE /api/v1/products/:id?permanent=true` deletes only archived products; `payment_transactions`,
+`payment_line_items`, `refund_requests` and `issued_licenses` use `ON DELETE SET NULL` and keep the
+purchase-time `product_name` (orders, licenses, subscriptions). Bundle membership blocks archiving
+and deletion (2BP01); `impact.bundleReferences` identifies the containing bundles. Active subscriptions
+(trialing, active, past_due, incomplete), upcoming reservations and partner commissions also block a permanent delete
+(55006); past reservations are detached, affiliate rules (append-only except during this delete,
+`sellf.deleting_product`) are removed after the seller explicitly unlinks any containing bundles.
+`restore_product_as` returns a product inactive. Archived products cannot become new bundle components;
+`validate_bundle_item` and `replace_bundle_items` lock product rows in UUID order, conflicting with archival updates.
+Existing bundle offers show every component through public membership plus restricted server-side metadata reads.
+An archived product is invisible to the public (RLS, waitlist included) but its buyers keep the content:
+RLS branch `owns_product_access`, `servesBuyerContent`, `/p/[slug]` reads it through the buyer session.
+`GET /api/v1/products` hides archived products unless `status=archived`, so every admin picker
+excludes them. Panel: `ProductRemoveDialog` (impact from `/deletion-impact`), "Archiwum" filter.
 
 ### Free checkout field context
 
@@ -573,38 +644,73 @@ Manual license domains follow the product's `_sellf_license_domain` definition; 
 
 ### Database Migrations
 
-#### Release migration policy (MANDATORY — owner decision 2026-11-11)
+#### Release migration policy (MANDATORY)
 
 Sellers update Sellf themselves from the admin panel, so an upgrade must be all-or-nothing and
 the migration history must stay reviewable. Rules:
 
 1. **During a cycle** you may add migrations freely on feature/dev branches, one per change.
+   Each new migration is appended at the END of `supabase/migration-order.txt` and ships with the
+   refreshed `supabase/schema.snapshot.sql` in the same commit (`cd admin-panel && bun run schema:snapshot`).
+   The snapshot needs the pinned Supabase CLI (`PINNED_SUPABASE_CLI` in `scripts/schema-snapshot.ts`); point
+   `SUPABASE_BIN` at that binary when the one on PATH differs.
 2. **Before the release gate** the release branch is tidied: all migrations added since the last
-   release tag are consolidated into **a few logical files grouped by area** (orders, events,
-   licenses, templates, misc …; target 4–8 files, hard limit **8**). Fix-ups of a migration from
+   release tag are consolidated into **as few files as practical, sensibly grouped by area** (2026.12.0: one file,
+   with area headings inside; the lint limit of **8** is only a safety net). Fix-ups of a migration from
    the same cycle (e.g. `*_repair`, `*_followup`) are folded into the file they fix. This is the
-   only moment a migration may be rewritten — it has not been released yet.
+   only moment a migration may be rewritten — it has not been released yet. The entries after the
+   last tag in `supabase/migration-order.txt` are rewritten with them (released entries never).
 3. **Never edit a migration that is in a released tag** (`git diff --name-only <last-tag> -- supabase/migrations`
    must show only additions). After a tag, migrations are append-only.
-4. **Prove consolidation changes nothing**: two clean databases at the previous release, one with
-   the original files, one with the consolidated files; `pg_dump --schema-only` diff must be empty
-   and table row counts equal (show a deliberately broken RED variant to prove the diff works).
-5. **Shared test environments (TEST, demo) must not get unreleased migrations applied ad hoc**
-   unless they can be reset; after consolidation register the new versions there as applied
-   (back up the registry first) instead of re-running SQL.
+4. **Consolidation is correct when the schema snapshot does not change**: `bun run schema:check`
+   (admin-panel) passes with the consolidated files and `supabase/schema.snapshot.sql` is untouched
+   in the consolidation commit. The check builds a clean database from all migrations and compares
+   with the snapshot: `pg_dump --schema-only --no-privileges` of public and postgrest (only the
+   version banner and the random `\restrict` key are dropped; function bodies stay byte for byte),
+   privileges as canonical records (object, grantee, privilege, grantor, grant option — the order
+   grants were made in does not matter) for public, postgrest and the auth/storage/cron tables,
+   triggers outside public with their enabled state, RLS flags of platform tables, policies outside
+   public, storage buckets, the full `cron.job` rows (schedule, active, database, user, command),
+   extensions and row counts per public table; a difference fails with the diff. Never refresh the
+   snapshot to make a consolidation pass. (Replaces the manual two-database proof for the schema;
+   the probes for what it must catch are DB tests in `schema-snapshot-probes.integration.test.ts`.)
+   **The snapshot and the row counts do NOT prove that configuration or dictionary data is
+   equivalent** (a changed default setting or list value keeps the same count): for migrations that
+   insert or change such rows, the proof is the upgrade rehearsal on a copy of production data
+   (point 9 and the sellf-release skill).
+5. **Shared test environments (TEST, demo) never get migrations applied or registered by hand.**
+   Never mark migrations as applied in their registry (it hides failures).
+   They get a real update with the release runner: a candidate goes there only as a real upgrade,
+   and an environment that received unreleased migrations is reset to the released schema and
+   upgraded for real.
 6. **Upgrade runners apply all pending migrations in ONE transaction** (`admin-panel/scripts/upgrade.sh`,
    Stackpilot `local/setup-supabase-migrations.sh`) so a failure rolls everything back.
-7. Enforcement: the release gate (`release-layout`) and CI `Migration lint` fail when more than 8
-   migrations were added since the last tag or a released migration was modified.
-8. **Transport size limits:** each added SQL file must be **at most 120000 bytes** and its
-   complete JSON RPC payload (version, SQL, checksum, including escaping) **at most 128000 bytes**.
-   The installed 10.6 runner passes SQL to `jq --arg` and JSON to `curl -d`; Linux
-   `MAX_ARG_STRLEN` limits each argument to 131072 bytes on 4 KiB-page systems, independently
-   of `ARG_MAX`. A streaming replacement cannot fix the already-installed runner.
-9. **Before release, rehearse locally on a disposable copy of the production backup using
-   the unmodified runner from the previous release tag on Linux.** All pending files must
-   apply successfully; compare the resulting schema against the original source migrations.
-   Direct HTTP tests alone do not exercise the installed runner's argument limits.
+7. Enforcement (CI `Migration lint` on every push/PR touching migrations, and the blocking
+   `migrations` job of the release build that `build` and `docker` need): `lint:migrations` fails
+   when a released migration file was modified or deleted, or `supabase/migration-order.txt` is
+   wrong (see below); `schema:check` fails when the snapshot differs. Only the release build runs
+   `lint:migrations --release` (against the previous tag), which also fails when more than 8
+   migrations were added since that tag, so an unconsolidated release cannot be built.
+8. **Transport size:** the updater shipped with 2026.11.0 and later streams SQL and JSON from
+   files, so it has no per-file size limit. Releases requiring it set `MIN_UPDATER_VERSION=2`;
+   CI then publishes only the v2 signed manifest. Installations on **2026.10.6 or earlier must
+   first update to 2026.11.0**, then to 2026.12.0. The 11.0 bridge retains SQL ≤120000 bytes and
+   complete JSON RPC payload ≤128000 bytes: its first hop still runs the installed 10.6 runner,
+   whose `jq --arg` / `curl -d` arguments are limited by Linux `MAX_ARG_STRLEN` (131072 bytes).
+9. **Before release, rehearse locally on a disposable copy of the production backup on Linux.**
+   Run the installed previous-release bootstrap and candidate stage 2, require all pending SQL
+   to apply in one transaction, and compare schema and configuration/dictionary content with the
+   original source migrations. Also require the installed 10.6 runner to refuse a release that
+   requires updater 2 before changing code or schema (no legacy manifest). A direct 10.6 SQL
+   transport probe is diagnostic only; the supported upgrade path goes through 11.0.
+10. **Migration order file** `supabase/migration-order.txt`: one migration per line in apply order
+   (strictly ascending timestamps), only ever appended at the end, so two branches adding a migration
+   conflict in git instead of merging in a silently wrong order. `lint:migrations` fails for a file
+   missing from the list or an entry without a file, duplicates, malformed or unsorted entries, and
+   any change to the entries of the last release tag (they are a fixed prefix; found with
+   `git describe`, override `MIGRATION_ORDER_BASE=<tag>`). Resolve an order conflict by keeping both
+   lines in timestamp order. The file lives outside `supabase/migrations` so the tarball's
+   migrations directory stays `.sql`-only for installed runners.
 
 The version-2 updater verifies and extracts the release, then `exec`s the
 `# sellf-upgrade-stage2:1` entry in the downloaded `scripts/upgrade.sh` with the
@@ -612,14 +718,68 @@ same token, installation, log/progress paths and inherited flock descriptor 200.
 Backup, migrations, swap, health and code rollback therefore use that release's
 runner. Packages without that marker use the installed fallback. The stage-2
 arguments are an internal protocol for an already-verified private extraction.
-`MIN_UPDATER_VERSION=1` in the script keeps 2026.11.0 compatible with unversioned
-10.6 (updater 1); `UPDATER_VERSION=2` identifies the new bootstrap. Both update APIs
+`MIN_UPDATER_VERSION=2` in 2026.12.0 requires the bootstrap shipped with 2026.11.0;
+11.0 used minimum 1 as the bridge for unversioned 10.6. `UPDATER_VERSION=2` identifies the new bootstrap. Both update APIs
 check the signed minimum before launch; the shell checks again before extraction.
 A first hop from an already-installed 10.6/4982c3de still uses that old runner:
 new release code cannot retrofit delegation or version checks into a running old
-script. Use the updated Stackpilot for the downloaded runner on that first hop.
-The migration transaction policy above remains a release requirement; this
-bootstrap change retains the existing per-file RPC transaction protocol.
+script. Update to 2026.11.0 first; 2026.12.0 deliberately has no legacy signed manifest.
+Since 2026.12.0 both runners (Sellf stage 2 `migration-batch` block, Stackpilot
+`apps/sellf/apply-migrations.sh`) send all pending files in ONE `apply_migration`
+call: each file is wrapped in a `DO` block whose exception names the file, the
+batch inserts the registry rows of all but the last file and the RPC records the
+last one, all in the RPC's single transaction. No new RPC is needed, so 10.6+
+databases work unchanged. Pending files are matched by timestamp. A batch reported
+as `skipped` (registry changed meanwhile) is a failure. Only a request that never
+left the server (curl exit 6/7; refused connection or DNS error in Stackpilot)
+counts as a certain rollback without asking the database. Any answer to a sent
+request, a database error included, may follow a COMMIT (or come from a gateway)
+and is settled by re-reading `get_migration_status`. Only one JSON list of entries
+whose `version` starts with a 14-digit timestamp counts as a reading; `{}`, an
+object, HTML, an empty body or `success:false` do not. All batch versions present
+-> applied, the new version starts; none (read twice, 15 s apart) -> rolled back,
+old code restored; partial, unreadable or malformed -> `migration_state_unknown`:
+the application stays stopped (neither version runs on a database in an unknown
+state) and the message says to check `supabase_migrations.schema_migrations`.
+Stackpilot exits 4 in that case. An empty registry is not proof of a rollback: a
+transaction that commits more than 15 s after the connection broke would be
+missed (no RPC can wait for the batch's lock on databases older than this release).
+Before swapping files the runner requires `pm2 stop` to succeed and `pm2 jlist` to
+report the process stopped; otherwise it ends with `pm2_stop_failed` before any
+file or database change and starts the installed version again if the stop
+attempt left it down. When PM2 then does not report it online, the code is
+`pm2_stop_failed_offline` and the message says files and database are unchanged
+but PM2 does not confirm the application runs (never "the shop is still running"). `.env.local` values are read with Node `parseEnv`.
+`/api/v1/system/upgrade-status` passes validated `code`/`details`
+(`sanitizeUpdateFailure`); message, cause, GitHub message and the panel fallback go
+through `sanitizeUpdateText` (control and direction characters and markup removed,
+key-like values and configured `*KEY*`/`*SECRET*`/`*TOKEN*`/`*PASSWORD*` values
+replaced with `[redacted]`, length bounded; values of URL/`name=value`
+parameters named like key, token, secret, password, signature are redacted, while a
+base64-like run counts only as a standalone token, so URLs and file names stay). Stackpilot's Management-API fallback
+for a database without the RPC still applies files one by one.
+
+The bootstrap finds the latest release through the `github.com/<repo>/releases/latest`
+redirect and downloads `releases/download/<tag>/<file>`; it never calls
+api.github.com (60 requests/hour per address, exhausted behind shared NAT). Every
+failure before backup goes through `fail_unchanged`, which writes `code` +
+`details` (`http_status`, `github_message`, `retry_at`, `asset`,
+`installed_version`) into the progress file and appends "Nothing was changed; the
+shop is still running version X." The panel localizes known codes
+(`src/lib/system/update-failure.ts`); unknown codes show the English message.
+`src/lib/system/github-release.ts` is the TypeScript counterpart used by
+`/api/v1/system/update-check` and the updater compatibility check. The upgrade API
+has no time-window rate limit: it refuses only while a request is still checking
+the release, within 10 s of a launch whose progress has not failed, or while
+`flock` reports the instance lock held (`src/lib/system/upgrade-lock.ts`).
+
+Since 2026.12.0 the runner applies only the files listed in the release's
+`supabase/migrations/` and replaces the installed `supabase/` directory as a
+whole (`supabase.next`, then swap). Before backup, PM2 stop or any RPC write it
+stops with a plain error when a timestamp repeats in the release, or when the
+database registry records a release timestamp under a different name. The panel
+reports success only for the script's `step:"done"`. Stackpilot follows the same
+rule.
 
 When creating new migrations:
 ```bash
@@ -638,6 +798,7 @@ Migration checklist:
 - [ ] Test policies with different user roles
 - [ ] Add indexes for foreign keys and frequently queried columns
 - [ ] Validate all constraints and checks
+- [ ] Appended to `supabase/migration-order.txt` and `supabase/schema.snapshot.sql` refreshed (`bun run schema:snapshot`) in the same commit
 - [ ] Test with `npx supabase db reset`
 - [ ] Add realistic sample data to `supabase/seed.sql`
 - [ ] Verify new migrations using `docker exec` SQL queries
@@ -864,8 +1025,8 @@ independent READ/WRITE scopes and APP_ENCRYPTION_KEY encryption. Its service-onl
 `save_template_credential` RPC rechecks the actor/key and writes the credential plus
 status-only audit metadata atomically. Saving resets verification to `unknown`;
 status readers return only template ID, state and verification time. `/api/v1/templates/licenses` GET/POST exposes status/entry with independent READ/WRITE
-permissions and a 16384-byte streamed request bound. `templates_license_status` and
-`templates_license_activate` are matching MCP adapters; saving never publishes.
+permissions and a 16384-byte streamed request bound. Over MCP, `get_template_licenses` is a
+generated tool; saving a key (`save_template_license`) is excluded from MCP. Saving never publishes.
 Node instrumentation refreshes the separate template snapshot every 30 seconds.
 Public readers perform no credential/database/issuer I/O and combine fresh key grants
 with the independent local platform tier. Confirmations expire within 60 seconds or
@@ -881,6 +1042,57 @@ seller/prefix `order_hashes` protocol. No submitted key supplies trust anchors o
 endpoints. Unknown policies/keys cannot activate. Q2 still blocks real sale pins;
 synthetic fixtures grant no shipped A/B/C entry. Key rotation requires reviewed
 operator pins; background revocation requests use bounded bodies/timeouts.
+
+### API v1 operation registry (OpenAPI)
+
+Every `/api/v1` route handler has one entry in `admin-panel/src/lib/api/openapi/operations.ts`
+(`operationId`, group, `x-required-scope`, summary, query, body, response). Bodies, queries and
+responses reference the route's own zod validators — never a hand-written copy; routes that still
+validate by hand carry a short `bodyHint`. `src/lib/api/openapi/spec.ts` turns the registry into
+OpenAPI 3.1, served publicly at `GET /api/v1/openapi.json` (relative server URL, ETag, 5-min cache).
+
+**Adding or changing a v1 route = updating its registry entry.** `bun run test:api-contract`
+(in PR CI and the release build) fails on a route without an entry or a stale entry (any HTTP
+method and export form; only the standard CORS preflight OPTIONS — `handleCorsPreFlight` or an empty
+204 with CORS-only headers — is skipped), on a scope or query
+parameter that differs from what the route source checks/reads, on a flow the reader cannot follow
+(computed scope list, searchParams passed on, non-literal name — declare `queryFromRoute` or make
+it literal; a nested function with checks that is passed on instead of called), and on an invalid
+OpenAPI document. Nested functions count only when the handler calls them by name or invokes them
+in place. The reader works on the TypeScript AST
+(`tests/unit/lib/api/route-inventory.ts`), so comments never count. Product responses are checked
+against the spec with Ajv (`openapi-product-responses.test.ts`, SQL nulls; `ProductResponseDTO` is a
+read schema mirroring `schema.snapshot.sql`, not the input validator); offers and the storefront
+against a running app in `tests/api/openapi-responses.test.ts`. A validator you
+want in the document must be exported from `src/lib/` (route files may only export handlers).
+
+The API part of both `llms.txt` files (`admin-panel/public/llms.txt`, `docs-site/public/llms.txt`) is
+generated from the same document (`src/lib/api/openapi/llms.ts`: agent instructions from `info`,
+group descriptions from `API_TAGS`, one line per operation) between `BEGIN/END GENERATED` markers;
+the rest of each file is hand-written. `tests/unit/lib/api/llms-txt.test.ts` (in `test:api-contract`)
+fails when a block is stale — run `bun run llms:update` in `admin-panel/`. Every MCP tool name written
+in docs-site, `skills/`, `docs/`, README, FEATURES, BACKLOG or llms.txt must exist in the generated
+list (`tests/unit/lib/mcp/tool-names-in-docs.test.ts`).
+
+### MCP endpoint (generated from the registry)
+
+`POST /api/mcp` (`src/app/api/mcp/route.ts`) is a stateless Streamable HTTP MCP server built on
+`@modelcontextprotocol/server`. `src/lib/mcp/operations.ts` turns the OpenAPI document into tools:
+one per operation that has `x-required-scope`, BearerAuth security and no `x-mcp.exclude` (session-only
+and public operations drop out by themselves); `$ref`s are inlined; the tool name is the `operationId`.
+Zero business logic and zero hand-written tools: **a new v1 operation becomes an MCP tool through its
+registry entry**; hide one with `mcpExclude: true`.
+
+- Auth: `Authorization: Bearer <API key>` only, via `authenticateApiKeyPrincipal` (panel session cookies are
+  refused and never forwarded). A key sees the operations `hasScope` allows (same rule as the API).
+- Each tool call is an HTTP request to this same process (`SELLF_INTERNAL_URL`, default
+  `http://127.0.0.1:$PORT`, never a Host-derived address) at `/api/v1/...` with the caller's Authorization
+  and client-IP headers, so scopes, rate limits, demo mode and audit are the API's. The MCP request itself
+  also counts once against the key's rate limit. API status ≥ 400 → `isError` with the API's JSON.
+- `?mode=compact` exposes `search_operations` + `call_operation` (full scope ≈ 100 tools, ~190 KB).
+- Tests: `tests/unit/lib/mcp/` (generation, scope, compact, `$ref`, docs recipes vs schemas),
+  `tests/unit/api/mcp-route.test.ts` (auth boundary, forwarding), `tests/api/mcp.test.ts` (official SDK
+  client against the running app). OAuth (Claude.ai / ChatGPT connectors) is not implemented yet.
 
 ### Runtime Configuration
 
@@ -959,7 +1171,7 @@ There is no in-app "delete my account" flow. An operator deletes a user from Sup
 Every table that references `auth.users(id)` falls into one of two buckets (see `supabase/migrations/20260924000000_access_scope_tightening.sql`, "Account deletion" section):
 
 - **Kept, with the reference set to NULL** — financial and legal records that must survive the account: `payment_transactions` (including `refunded_by`), `refund_requests` (including `admin_id`), `product_price_history` (Omnibus Directive price-history compliance), `audit_log` (`user_id` and `performed_by`), `admin_actions`, `issued_licenses` (license issuance history — `seller_id`), `seller_license_keys` (the seller's signing keypair — `seller_id`), and `subscriptions` (`user_id`, once the subscription has ended — see below). Each of these already stores an independent snapshot (amount, e-mail, product, timestamps), so nulling the account reference loses no financial or audit detail. `consent_logs` has no foreign key at all and is never touched.
-- **Removed with the account** — pure per-account data: `profiles`, `user_product_access`, `video_progress`, `admin_users` (and anything that cascades from it, e.g. that admin's `api_keys`), `stripe_customers`, `seller_embed_settings`.
+- **Removed with the account** — pure per-account data: `profiles`, `user_product_access`, `video_progress`, `admin_users` (and anything that cascades from it, e.g. that admin's `api_keys`), `stripe_customers`, `seller_embed_settings`, `subscription_checkout_fields`.
 
 Two tables needed a product decision rather than a mechanical "keep vs remove" call:
 
@@ -972,7 +1184,7 @@ Two tables needed a product decision rather than a mechanical "keep vs remove" c
 order/event/endpoint before HTTP dispatch. `purchase.completed` uses the PI (or
 CS for orders without a PI), or the transaction UUID for offline orders; `invoice.paid` uses `invoice.stripeInvoiceId`.
 The queue row UUID is the top-level payload `id` and `X-Sellf-Delivery-Id` header.
-Automatic and manual retries reuse that ID. Receivers must **deduplicate on this
+Automatic and manual retries reuse that ID. Endpoint URL changes stamp `url_changed_at` and close older scheduled deliveries. `webhook_delivery_target` resolves the current eligible destination immediately before dispatch; queued business events retain their original creation date. Manual retry operations require an admin panel session and return 409 for earlier destinations. Receivers must **deduplicate on this
 id** and verify the existing signature against the raw body. Delivery is at least
 once; an accepted request can be retried after an interrupted sender.
 
@@ -999,8 +1211,8 @@ Phase 1 attributes one-time paid orders through existing coupon redemptions, wit
 checkout metadata changes. The affiliate tables are `affiliate_programs`,
 `affiliate_program_versions`, `affiliate_memberships`, `affiliate_membership_events`,
 `affiliate_rules`, `affiliate_coupon_bindings`, `affiliate_commissions`,
-`affiliate_ledger`, `affiliate_payouts`, `affiliate_payout_allocations`, and
-`affiliate_work`. Program versions and membership events preserve accounting history;
+`affiliate_ledger`, `affiliate_payouts`, `affiliate_payout_allocations`, `affiliate_work`,
+`affiliate_cocreator_rules` and `affiliate_creator_terms`. Program versions and membership events preserve accounting history;
 the ledger and commission snapshots are immutable. Never use audit-log retention as
 an accounting source. Affiliate projections exclude buyer data.
 
@@ -1017,6 +1229,24 @@ in `docs-site/src/content/docs/configuration.md`. Admin commission processing wa
 when pending work is overdue by more than 15 minutes and offers reason-required, audited retry
 for failed work through `affiliate_work_retry`; the actor always comes from the session.
 Missing net snapshots must be repaired before retry. Never manually edit queue generations.
+
+**Co-creator share (11.1, W220).** Besides coupon commissions (`kind='referral'`), the seller can give one
+person a fixed share of a one-time product (`affiliate_cocreator_rules`, append-only revisions per product,
+`member_id NULL` = removed; commissions with `kind='cocreator'`, `cocreator_rule_id`, no rule/binding).
+Rules: the share is ADDED to a partner commission on the same line (also for the same person: 20% + 10% = 30%);
+percent of the line net or a fixed amount (capped at the net); subscriptions never; the rule in force at the
+checkout session time decides, so assignments never apply to earlier purchases; refunds and disputes reverse it
+through the same correction loop. The person needs an account (assignment by e-mail via
+`affiliate_cocreator_set`); a person who never applied gets a membership with `is_partner=false` (no partner
+terms, cannot own coupons; applying later upgrades the same row to `is_partner=true, status='pending'` for the seller to
+approve; co-creator shares keep accruing while pending, payouts wait for approval). Payouts include co-creator entries only after
+the person accepts the separate creator terms (`affiliate_creator_terms`, newest row current;
+`affiliate_creator_accept`, stored as `creator_terms_version/creator_accepted_at`); positive partner entries keep needing an
+enabled program, while deductions from already-paid commissions always count. One rule
+(`affiliate_entry_eligible`) decides entries for preview, reservation and CSV export (`affiliate_payout_exportable`). Paid line inserts of a co-creator product enqueue `affiliate_work`
+(`affiliate_cocreator_candidate`); unpaid orders are queued by their later status change. Panel: product "Sales and
+settlement" (co-creator), Affiliate program (creator terms), Partner earnings `/my-affiliate` (acceptance). API: `/api/v1/products/{id}/cocreator`.
+`commission.*` webhooks carry `commission.kind`. Migration `20261118000000_release_2026_12_0.sql`.
 
 Lock order: payment IDs ascending → member/currency advisory lock → commission/payout.
 Triggers enqueue under the payment lock without taking the member lock. Shared SQL
@@ -1058,13 +1288,33 @@ in the same transaction. Sellers see waiting orders in the payments page panel (
 
 Products can have:
 - `available_from`, `available_until`: Publication windows
-- `auto_grant_duration_days`: Automatic expiration for free products
+- `auto_grant_duration_days`: Default duration for granted access
 
 User access can have:
 - `access_expires_at`: Individual expiration
 - `access_duration_days`: Track access duration
 
 All enforced at database level in RLS policies and access check functions.
+
+`payment_transactions.access_terms` records each buyer/product grant's own start and end,
+independently of the combined `user_product_access` deadline. `record_order_access_term`
+captures successful grants, including add-on overrides and bundle components. Refunds use
+`revoke_order_product_access` to retain the latest valid remaining period; active subscriptions
+keep their subscription-managed open access. Order and dispute snapshots also retain the grant
+version and dates needed to reconcile a later dispute outcome after a refund while preserving
+subsequent manual changes. `user_product_access.independent_access` retains the deadline of
+manual and order-independent grants. New free extensions retain only their added duration, anchored at the free grant date, without inheriting a paid period. No-op placement transfers record no term and are not remaining access sources. On payment, settle_transfer_product_access grants missing buyer/product terms through the existing grant primitives; transfer_payment context preserves terms already granted on placement. Legacy manual/free rows, and unknown rows without a current subscription/transfer owner, conservatively retain the entire existing deadline as independent access. Legacy placement transfers whose original effect is no longer identifiable retain conservative backfilled terms. Unpaid legacy transfers contribute terms only when the access row belongs to that transfer or its last grant is at or after placement; older unlinked access is not a placement grant. The access trigger captures manual changes through
+`mutate_access` for panel/API operations, including unlimited access. Refund reconciliation uses
+those independent periods alongside remaining order periods; repeating a refund cannot shorten
+a later manual grant. Cancelling placement-access transfers and refunding subscription invoices
+use the same reconciliation instead of deleting a shared access row. Retained subscription access
+is detached from the refunded subscription. Dispute rows are locked before access rows.
+The 11.1 migration backfills missing legacy order terms from known access deadlines, including
+claimed guest purchases and bundle components. Access owned by another placement transfer or
+a subscription is excluded; the current product default cannot disprove historical purchase terms. Historical contributions to a combined deadline
+cannot be split, so a matching legacy order conservatively retains the whole known deadline.
+Orders without a matching row use the date/duration fallback in EN/PL `custom-checkout.md`.
+Grant wrappers preserve the requested unlimited independent grant in a scoped `sellf.independent_permanent` context; finite grants that add no days to permanent paid access create no extra period. New independent grants store their own grantedAt, so later paid grants cannot move the component-period start. Order terms also capture actually granted bundle-add-on components, and revocation includes saved buyer/product keys or transfer-owned rows. Reopening a cancelled transfer clears obsolete terms before its new paid grant.
 
 ### Login Wall (content gating snippet)
 
@@ -1130,8 +1380,20 @@ from `src/lib/license/verify.ts`, which licenses Sellf-the-product itself.
 calls `issueLicense`, which signs a token (`payloadB64url.sigB64url`, claims
 `{v,kid,product,email,order,tier,iat,exp}`) and records it in `issued_licenses`
 (idempotent per order). The token rides on the `purchase.completed` webhook payload
-(`licenseKey`) for delivery. Buyers verify it against the seller's public keys from
-`GET /api/licenses/jwks?seller=<id>`.
+(`licenses[]`) and on `license.issued` (`licenseKey`) for delivery. Buyers verify it against
+the seller's public keys from `GET /api/licenses/jwks?seller=<id>`.
+
+**Planned key change:** generating or uploading a new key retires the previous one
+(`is_active = false`) instead of hiding it. `storeSellerKey` encrypts the private key first, then
+calls the service-role-only `replace_seller_license_key()` RPC, which takes a per-seller advisory
+lock and retires the old key + saves the new one in one transaction (a failed save keeps the old
+key signing; concurrent changes end with exactly one active key). JWKS lists the active key first,
+then every retired key, so licenses signed before the change keep verifying offline; only the
+active key signs. Each JWKS entry is a standard EC P-256 JWK (`kty`, `crv`, `x`, `y`, `kid`,
+`alg: ES256`, `use: sig`) plus `pem` (same key, SPKI PEM — used by `sdk.ts` and the docs' verifiers)
+and `status` (`active` | `retired`). The token itself is not a JWS (DER signature over the base64url
+payload), so JOSE JWT verifiers do not apply. Cancelling a leaked key (and re-signing live
+licenses) is not built yet — a retired key still verifies.
 
 **Custody (both supported):** `managed` — Sellf generates the keypair; `byok` — the
 seller uploads their own private key. Private keys are encrypted at rest with
@@ -1294,7 +1556,7 @@ Python (Flask + Django), and cURL.
 ### Purchase attribution (where purchases came from)
 
 Every order stores an **immutable source snapshot** (`public.purchase_attribution`, one row per
-transaction, plus `kind='free'` rows for free grants). Owner decisions 2026-11-03:
+transaction, plus `kind='free'` rows for free grants). Rules:
 no cookie consent → source only from the URL that opened the checkout; analytics consent → first
 and last touch kept by the collector in the seller's own `localStorage`; ad click ids only with
 marketing consent, erased after `attribution_settings.click_id_retention_days` (default 30);
@@ -1316,7 +1578,7 @@ only lose its click id (retention) or FK references (deletions). Attribution nev
 **Read paths (agents):** `GET /api/v1/analytics/attribution` (`analytics:read`, aggregates only,
 major units, net of refunds; `days|from,to`, `touch`, `group_by`, `product_id`) backed by the RPC
 `get_attribution_report`; `GET /api/v1/payments?embed=attribution` (`payments:read`, per order);
-MCP `get_purchase_attribution` (default last 3 days) and `list_payments` `embed: "attribution"`;
+MCP tools `get_purchase_attribution` and `list_payments` (`embed=attribution`), generated from those routes;
 `purchase.completed.attribution` webhook field (never the click id); admin "Source" box in payment
 details (`AttributionSection`) and **Settings → Purchase sources** (`AttributionSettings`,
 RPC `save_attribution_config`, audited).
@@ -1388,9 +1650,82 @@ days. Because it is anonymous with no personal data, **no DPA is required**.
 
 Admin screens carry clickable tutorials (store templates, offer page, business cart, events, bank transfer settings, unpaid orders, affiliates, licenses, purchase sources, payments). Registry: `src/lib/tutorials/registry.ts` (id, screen, ordered steps). A step highlights `[data-tour="<target>"]`; its texts are `tutorials.<id>.steps.<key>.{title,body[,bodyAct]}` in `messages/{en,pl}.json`. A screen opts in with `<TutorialTrigger id="…" />` (`auto={false}` or a condition keeps it menu-only until the feature is on); `TutorialProvider` (dashboard layout) starts it once on the user's first visit and stores it in `public.tutorial_progress` (RLS: own rows only, actions in `lib/actions/tutorial-progress.ts`). The "?" button in the header (`TutorialMenu`) replays the tutorials of the open screen and links to the others (`?tutorial=<id>` starts one on demand). A step with `requires` asks for a click until the element it reveals exists. Test servers (`E2E_MODE`) keep first-visit start off unless the `sellf_tutorial_autostart=on` cookie is set (`lib/tutorials/autostart.ts`); a new tutorial needs its registry entry, both locales, the `data-tour` markers (`tests/unit/tutorials/registry.test.ts` checks them) and a `@Jnn` journey.
 
+### Shared Stripe account (instance marker)
+
+Several installations may share one Stripe account, so every Stripe Checkout Session, PaymentIntent,
+subscription and refund Sellf creates carries `metadata.sellf_instance` (`stripeInstanceMetadata()` /
+`getStripeInstanceId()` in `src/lib/stripe/instance-marker.ts`: SHA-256 of `SELLF_INSTANCE_ID` when set,
+else of `telemetry_state.instance_id`, 32 hex). A database copy restored from a dump that can reach the
+same Stripe account MUST set its own `SELLF_INSTANCE_ID` before the first start and no aliases. Identity changes
+only explicitly: a moved installation whose identifier changed lists its previous markers (or the previous
+`SELLF_INSTANCE_ID` / telemetry id) in `SELLF_INSTANCE_ALIASES` (`isOwnStripeMarker`). After the signature
+check, `/api/webhooks/stripe` runs `gateEventByInstance` (`instance-gate.ts`): own marker (current or alias) →
+always processed; any other marker → 200 skipped without reading the database (a local copy of the order does
+NOT make it ours); no marker + one-time payment for a product id absent here, or a pay-link attempt absent
+here → 200 skipped; a DB/config error while deciding → 5xx for every event type. Unmatched refunds/disputes read the underlying payment's
+marker (`pending-payment.ts`). Our paid event for a deleted product is recorded in `admin_actions`
+(`stripe_payment_needs_reconciliation`, `src/lib/stripe/payment-reconciliation.ts`; one row per payment via a
+partial unique index, kept by `cleanup_old_admin_actions`), shown in the payments dashboard and acknowledged.
+Our paid event for an existing but inactive/archived product is fulfilled (`allow_inactive_product_param` of
+the completion RPC = own marker). For an own payment the completion RPC never rejects a charge that no longer
+matches the product (promotion ended/price changed, order bump deleted, product currency changed, PWYW minimum
+raised) or its saved order: when the charge is not below what is required (or equals the price of an ended
+promotion) it completes the order at Stripe's amount, grants as usual and calls `_record_payment_reconciliation`
+(reason on the order + the same reconciliation record with the order number; the coupon that can no longer be
+counted uses it too). An unexplained underpayment, a PWYW charge below the minimum or another currency is held:
+the RPC returns `reconciliation_reason`, the webhook records it without an order (`recordHeldPayment`), grants
+nothing and answers 200 (owner decision 29.11, W362: a data state, the seller decides; transient failures and a
+failed record write stay 500). A later completion of that payment adds its order to the record
+(`_attach_order_to_held_payment`, or `_record_payment_reconciliation` ON CONFLICT DO UPDATE); `charge.refunded` for a
+payment with a record and no order answers 200 and a full refund resolves the record (`resolution: 'refunded'`,
+hidden from the list) via `resolveRefundedPaymentWithoutOrder`. Unmarked payments keep the old rejections. Any new Stripe create call for a payment object must spread the marker
+(guard: `tests/unit/stripe/instance-marker.test.ts`).
+
+### Maintenance mode ("Przerwa w działaniu")
+
+One switch that pauses the shop: storefront/product pages, checkout, embed checkout, login wall and
+every request that starts a NEW payment answer `503` (HTML page PL/EN with optional note and expected
+end, or JSON `code: "MAINTENANCE"`, always `Retry-After`). The admin panel, sign-in, buyer accounts,
+API v1, cron, health, payment return pages and Stripe webhooks keep working, so purchases already
+paid complete. Products and settings never change.
+
+**Two sources (like WordPress `.maintenance`), on when either is on, the server source wins:**
+- **Server:** the file `<install>/MAINTENANCE` (next to `.env.local`) or `SELLF_MAINTENANCE=true`.
+  Path rule shared by the app (`file.ts`) and `upgrade.sh` (`maintenance_file_path`): env
+  `SELLF_MAINTENANCE_FILE`, else `.env.local`, else `MAINTENANCE`; relative = relative to the install
+  dir; the panel launcher (`api/v1/system/upgrade`) passes the running app's resolved path to the
+  updater (`--setenv=SELLF_MAINTENANCE_FILE=`), and upgrade.sh exports it to every app it starts
+  (new or restored), so one file holds the shop before the stop and after the start. Read with `fs` only, before any
+  database request, so it works while the database is down or an update runs. `scripts/upgrade.sh`
+  creates the file (JSON with a random run token) right before stopping PM2 and removes it on every
+  exit (EXIT trap) except `migration_state_unknown`, where it is rewritten with that reason and left
+  on. It rewrites/removes only while the file holds exactly what this run wrote, so an operator file
+  (before or during the run, also token-less JSON) is never touched; a marker an earlier run left
+  stays during the rerun and is removed only after the health check passes.
+- **Free grants and submissions** are refused where they happen (`lib/maintenance/guard.ts`):
+  `grantFreeProductAccess` (new grant without a saved free-grant request; `completesSubmission` for
+  a verified lead token), `prepareFreeGrantRequest` (magic link / embed `free_product`), leads and
+  waitlist routes. A grant completing a request made before the break, and payment verification
+  with `session_id`/`payment_intent`, still work. The database enforces the same rule for the
+  public RPC: `grant_free_product_access` (SECURITY DEFINER wrapper; `_impl` is service-role only)
+  raises `55000 Down for maintenance` while the database switch is on, unless it completes a saved
+  `free_grant_contexts` request of the caller (set by `grant_free_with_context`); a verified lead
+  token is recorded as such a request (`prepare_free_grant`, service role) before the grant. The
+  server file is invisible to SQL; the app checks it before calling.
+- **Database:** singleton `public.maintenance_mode`, switched only through
+  `set_maintenance_mode` (service role; change + `audit_log` entry in one transaction). The proxy
+  reads it through the anon RPC `get_maintenance_mode` (message/time only while on), cached 5 s on
+  `globalThis` and invalidated in-process on change. An unreachable database never switches it on.
+
+**Where:** `src/proxy.ts` (check before the CSP/auth database calls; OPTIONS pass), what is paused in
+`src/lib/maintenance/surfaces.ts` (pure path list: add new payment-starting routes there),
+`file.ts`, `state.ts`, `response.ts`, `setting.ts`; panel `MaintenanceSettings` (Settings → System),
+action `lib/actions/maintenance.ts`, API `GET/PATCH /api/v1/system/maintenance`, migration
+`20261118000000_release_2026_12_0.sql`. Docs: `docs-site/.../maintenance.md` (PL/EN).
+
 ### Stable Versions & Known Issues
 
-- **Supabase CLI**: 2.101.0 (run via `npx supabase`) — pin via `npx supabase@2.101.0` if needed
+- **Supabase CLI**: 2.109.1 (pinned in `admin-panel/scripts/schema-snapshot.ts`) — use `npx supabase@2.109.1`; set `SUPABASE_BIN` to the pinned binary for schema and historical-upgrade tests. The historical-upgrade test also accepts the release gate's `SUPABASE_CLI_BINARY_OVERRIDE`.
 
 ## Troubleshooting
 
@@ -1552,7 +1887,9 @@ Releases are manual. CI builds the `sellf-build.tar.gz` artifact automatically.
 
 **Versioning: CalVer `YYYY.M.patch`** (e.g. `2026.3.0`, `2026.3.1`). Year + month of release + patch counter within that month. No semver — Sellf is an end-user product, not a library.
 
-**Before creating a release, bump the version in all these files:**
+**Bump the version with one command** (repo root or admin-panel): `bun run release:bump 2026.3.0`.
+It checks CalVer, that the version is newer than the current one, that a new month starts at `.0`,
+that no tag exists and that the files agree, then writes all locations:
 
 | File | Field | Example |
 |------|-------|---------|
@@ -1561,6 +1898,18 @@ Releases are manual. CI builds the `sellf-build.tar.gz` artifact automatically.
 | `docker-compose.yml` | `image` default | `${SELLF_VERSION:-2026.3.0}` |
 | `.env.docker.example` | commented `SELLF_VERSION` | `2026.3.0` |
 | `README.md` | version badge URL | `version-2026.3.0-blue` |
+
+A new place that carries the version goes into `VERSION_FILES` in `admin-panel/scripts/release-bump.ts`.
+The release build fails unless `bun run release:bump --check <tag version>` passes (all files agree,
+the version equals the tag and is valid CalVer).
+
+**Release notes** are drafted from Conventional Commit prefixes since the last tag (Sellf merges
+local branches without PRs, so there are no PR labels): `bun run release:notes --out /tmp/release-notes.md`.
+Sections: Breaking changes (`type!:` or a `BREAKING CHANGE: <what to do>` footer — write one for
+every incompatible change; the whole footer is copied, continuation lines and paragraphs included, up
+to the next footer such as `Co-Authored-By:`), New features (`feat`), Fixes (`fix`), Performance, Documentation, Tests,
+Dependencies (`chore(deps)`), Maintenance. Only the Highlights are written by hand (replace the
+marker); `bun run release:notes --check /tmp/release-notes.md` must pass before `gh release create`.
 
 **Before creating a release, always run tests:**
 
@@ -1578,7 +1927,7 @@ git add -A && git commit -m "chore: bump version to 2026.3.0"
 git push
 
 # Create release → CI builds tar.gz and attaches to release
-gh release create v2026.3.0 --title "Sellf v2026.3.0" --notes "Changelog"
+gh release create v2026.3.0 --title "Sellf v2026.3.0" --notes-file /tmp/release-notes.md
 
 # Or trigger build without release tag
 gh workflow run build-release.yml -f version=v2026.3.0
@@ -1586,20 +1935,28 @@ gh workflow run build-release.yml -f version=v2026.3.0
 
 ### Dependabot policy
 
-Weekly. `.github/workflows/dependabot-auto-merge.yml` classifies every Dependabot PR: **safe**
-(docs-site, github-actions, mcp-server devDependencies, non-major) merges itself once `pr-ci.yml`
-(typecheck, lint, build, docs build) is green; everything that ships (all admin-panel/Bun PRs, runtime
-deps, Docker, majors) gets the `release-batch` label and `security` fixes the `security` label, and neither
-is auto-merged. Those are folded into the release branch during the release (sellf-release step 0) with
-`bun.lock` regenerated by Bun 1.3.14 (Dependabot writes lockfile v3, unreadable by the pinned Bun), then run
-through the full gate. `build-release.yml` blocks the build while such a PR is older than 24 h. Pause
-auto-merge during a release with the repo variable `DEPENDABOT_AUTOMERGE_PAUSED=true`.
+Libraries and Docker images are grouped monthly; Actions quarterly. Version
+updates have a 14-day cooldown (30 days for Bun/npm majors where enabled) and
+one open PR per ecosystem. Bun tracks the existing
+`admin-panel/bun.lock`; the built-in MCP endpoint shares that dependency tree.
+`.github/workflows/dependabot-auto-merge.yml` only classifies and labels PRs:
+**safe** (non-major docs-site updates), **ci** (Actions), **release-batch** (shipped
+dependencies, Docker and majors), and **security** (takes precedence). All
+merging is reviewed. Release-owned PRs
+are folded into the release branch with Bun 1.3.14 lockfiles and the full gate.
+`build-release.yml` blocks a release while a release-batch/security PR is older than
+24 hours. Bun version updates do not provide Dependabot security PRs; the blocking
+release audit remains required.
 
 ### CI pipeline (`.github/workflows/build-release.yml`)
 
 Triggered by: `release created` event or `workflow_dispatch`.
 
-Steps: `bun install --frozen-lockfile` → `bun run typecheck` → `bun run build` → package tar.gz → upload to GitHub Release.
+Steps: `dependabot-gate` → `test` (version files agree with the tag, typecheck, lint, audits, secret scan) and
+`migrations` (`lint:migrations --release` against the previous tag, `schema:check`) → `build` (archive and unsigned manifests) and `docker` (image and unsigned manifest).
+`sign-build` and `sign-image` sign artifacts in the release environment; separate
+`publish-build` and `publish-image` jobs verify and publish them. A failing migration
+gate stops both artifacts.
 
 The tar.gz contains: `.next/` (with `standalone/admin-panel/server.js`), `package.json`, `public/`, `supabase/migrations/`, `supabase/templates/`.
 
@@ -1655,14 +2012,14 @@ the minimum). Never clobber a published bridge release with a higher minimum;
 create a new release. A blocked panel shows the Stackpilot recovery command.
 
 `version` is the release tag without its leading `v` (CalVer `YYYY.M.patch`). The `.sig` is a raw
-Ed25519 signature over the exact manifest bytes (`openssl pkeyutl -sign -rawin`), made in CI
-("Write and sign release manifest" step) with the private key from the GitHub Actions secret
-`RELEASE_SIGNING_KEY` (PEM). The step fails the release if the secret is missing, if the tag is not
-strict `v?YYYY.M.patch` (no prerelease suffix) or differs from `admin-panel/package.json`, if
-`upgrade.sh` still holds the placeholder key, or if the signature does not verify against the
-public key embedded in `admin-panel/scripts/upgrade.sh` (which must equal
-`admin-panel/scripts/release-signing-key.pub.pem`). `upgrade.sh` trusts only the signed manifest,
-never the plain `.sha256`.
+Ed25519 signature over the exact manifest bytes (`openssl pkeyutl -sign -rawin`).
+The build writes manifests and uploads the archive separately. `sign-build` downloads only
+manifests on a fresh runner with `environment: release`, signs them with the PEM secret
+`RELEASE_SIGNING_KEY`, and returns only signatures. It has no checkout or dependency install.
+`publish-build` verifies signatures against the public key embedded in `upgrade.sh` (which
+must equal `release-signing-key.pub.pem`) and checks the archive checksum before publishing.
+Missing keys, invalid versions, or failed verification stop publication. Stable CalVer tags
+and explicit `-rc.N` prereleases use the same manifest contract; RCs publish only V2.
 
 - **Trust anchor:** the PEM between `# release-signing-key:start` / `:end` in `upgrade.sh`. The check
   uses the copy in the **already-installed** script, never anything from the download.
@@ -1708,8 +2065,11 @@ github.event_name == 'release' }}`), never on a `workflow_dispatch` re-run of an
 same strict version gate as the tarball manifest runs before login/push, so a malformed or
 mismatched tag never reaches GHCR.
 
-A separate job, `sign-image` (`needs: [build, docker]`), then signs that digest so a Docker install
-can pin and verify it instead of trusting the mutable `latest` tag. It writes `sellf-image.manifest`,
+The Docker job writes `sellf-image.manifest` from the verified pushed digest.
+`sign-image` (`needs: [build, docker]`) downloads that manifest on a fresh runner with
+`environment: release`, signs it without checkout or dependencies, and returns its signature.
+`publish-image` waits for `publish-build`, verifies with the updater's embedded key, and
+uploads the manifest and signature to the existing release. The image manifest contains
 exactly two LF-terminated lines, nothing after the second newline:
 
 ```
@@ -1719,13 +2079,14 @@ image=ghcr.io/jurczykpawel/sellf@sha256:<64 lowercase hex>
 
 Line 2 is `image=`, never `sha256=` — that keeps this format disjoint from `sellf-build.manifest`
 (line 2 `sha256=`), so a signed tarball manifest can never be replayed as an image manifest or vice
-versa. Signing and verification reuse the exact same Ed25519 mechanism as the tarball manifest, via
-the shared `admin-panel/scripts/ci/sign-manifest.sh sign|verify` helper: sign with
-`RELEASE_SIGNING_KEY`, then verify against the same public key embedded in `upgrade.sh` before
-upload. `sellf-build.manifest`, its signing step, and `upgrade.sh` itself are untouched by this —
-`upgrade.sh` only ever serves the standalone/PM2 layout, and the image does not ship it.
+versa. Signing uses OpenSSL Ed25519 over the exact manifest bytes, as for the tarball.
+Publication uses `admin-panel/scripts/ci/sign-manifest.sh verify` with the public key
+embedded in `upgrade.sh`. The release environment may initially read the repository-level
+secret; after environment protection is configured, move it into that environment and
+verify an RC before deleting the repository-level copy. No signing job executes repository
+scripts or installs dependencies.
 
-If the `docker` job fails, only `sign-image` is skipped: the tarball release stays valid for PM2
+If the `docker` job fails, image signing and publication are skipped: the tarball release stays valid for PM2
 installs, and a Docker install refuses cleanly for lacking a signed image rather than falling back to
 an unsigned one.
 

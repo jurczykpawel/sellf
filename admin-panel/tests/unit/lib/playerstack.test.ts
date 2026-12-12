@@ -80,6 +80,19 @@ describe('playerstack integration helpers', () => {
     expect(JSON.stringify(dataConfig)).not.toContain('embed_code');
   });
 
+  it('names the thumbnail play button in the page language, without markup from the title', () => {
+    const result = buildPlayerstackRenderConfig({
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      title: 'Lekcja 1',
+      playLabel: 'Odtwórz film: <Lekcja 1>',
+    });
+    expect(JSON.parse(result!.dataConfig).brandedThumb).toEqual({
+      enabled: true, clickToLoad: true, playButtonStyle: 'circle', playLabel: 'Odtwórz film: Lekcja 1',
+    });
+    const unnamed = buildPlayerstackRenderConfig({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+    expect(JSON.parse(unnamed!.dataConfig).brandedThumb).not.toHaveProperty('playLabel');
+  });
+
   it('uses preview mode for autoplay instead of click-to-load thumbnail mode', () => {
     const result = buildPlayerstackRenderConfig({
       url: 'https://vimeo.com/76979871',

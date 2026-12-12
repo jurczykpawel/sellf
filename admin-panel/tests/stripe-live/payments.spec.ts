@@ -1,6 +1,8 @@
-import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting-playwright';
-useSupabaseBuyerEmails();
-import { test, startNativeCheckout } from '../helpers/checkout-intent';
+import { execFileSync } from 'node:child_process';
+import { getTestDatabaseContainer } from '../helpers/database-container';
+import { useSupabaseBuyerEmails as registerSupabaseBuyerEmails } from '../helpers/buyer-email-setting-playwright';
+registerSupabaseBuyerEmails();
+import { test, startNativeCheckout, waitForNativeCheckoutReady } from '../helpers/checkout-intent';
 /** Real Stripe test-mode checkout, fulfillment, and delivery checks. @see README.md */
 import { readFileSync, appendFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { randomUUID, createHash } from 'node:crypto';
@@ -16,6 +18,7 @@ import { supabaseAdmin, createTestUser, createTestAdmin, setAuthSession } from '
 import { acceptAllCookies } from '../helpers/consent';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { extractMagicLink, waitForEmail, searchMessages } from '../helpers/mailpit';
+import { declineLinkSignup } from '../helpers/stripe-link';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 const artifacts = process.env.STRIPE_LIVE_ARTIFACTS!;
@@ -95,11 +98,11 @@ async function setup(s: Scenario, loggedIn: boolean): Promise<void> {
   });
   s.productIds.push(main.id);
   if (s.netCouponQuantity) {
-    expect((await supabaseAdmin.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'], gus: false }, { id: 'quantity', min: 1, max: 5, mode: 'product_page' }] } }).eq('id', main.id)).error).toBeNull();
+    expect((await supabaseAdmin.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }, { id: 'quantity', min: 1, max: 5, mode: 'product_page' }] } }).eq('id', main.id)).error).toBeNull();
   }
   if (s.profile) {
     const { error } = await supabaseAdmin.from('products').update({ checkout_profile: { v: 1, modules: [
-      { id: 'buyer', types: ['organization'], gus: false }, { id: 'recipient', for: ['organization'] },
+      { id: 'buyer', types: ['organization'] }, { id: 'recipient', for: ['organization'] },
       { id: 'phone', required: true }, { id: 'quantity', min: 1, max: 5, mode: 'product_page' },
       { id: 'participants', required: true, prefill_from_buyer: true },
     ] } }).eq('id', main.id);
@@ -134,7 +137,7 @@ async function cleanup(s: Scenario): Promise<void> {
   }
   for (const id of s.sessionIds) {
     const session = await stripe.checkout.sessions.retrieve(id);
-    if (session.status === 'open') await stripe.checkout.sessions.expire(id);
+    if (session.status === 'open') await stripe.checkout.sessions.expire(id).catch(async error => { if ((await stripe.checkout.sessions.retrieve(id)).status !== 'expired') throw error; });
   }
   if (s.endpointId) {
     await remove('webhook_logs', 'endpoint_id', [s.endpointId]);
@@ -159,10 +162,12 @@ async function cleanup(s: Scenario): Promise<void> {
     await remove('coupons', 'id', [s.coupon.id]);
   }
   await remove('products', 'id', s.productIds);
+  await remove('auth_mail_retries', 'email', [s.email]);
   await deleteAuthUserByEmail(supabaseAdmin, s.email);
 }
 
 async function fillCard(page: Page, card: string): Promise<void> {
+  await waitForNativeCheckoutReady(page);
   // Stripe owns this iframe: no mocked Stripe script, API, or webhook.
   // Stripe also renders an auxiliary frame with the same title.
   const frame = page.frameLocator('iframe[title="Secure payment input frame"][src*="elements-inner-payment"]');
@@ -170,6 +175,7 @@ async function fillCard(page: Page, card: string): Promise<void> {
   await frame.locator('input[name="number"]').fill(card);
   await frame.locator('input[name="expiry"]').fill('1234');
   await frame.locator('input[name="cvc"]').fill('123');
+  await declineLinkSignup(frame);
 }
 async function timing(s: Scenario, sessionId: string, pageAt: number): Promise<string> {
   const session = await stripe.checkout.sessions.retrieve(sessionId);
@@ -205,15 +211,27 @@ async function timing(s: Scenario, sessionId: string, pageAt: number): Promise<s
   return order;
 }
 
-async function run(page: Page, label: string, card: string, options: { loggedIn?: boolean; subscription?: boolean; challenge?: boolean; declined?: boolean; coupon?: boolean; setPrice?: boolean; fixedPrice?: boolean; netVat?: boolean; profile?: boolean; event?: boolean; netCouponQuantity?: number; noBump?: boolean; expireCouponAfterReservation?: boolean; multipleLicenses?: boolean; licensedSubscription?: boolean } = {}): Promise<void> {
+async function run(page: Page, label: string, card: string, options: { loggedIn?: boolean; subscription?: boolean; challenge?: boolean; declined?: boolean; coupon?: boolean; setPrice?: boolean; fixedPrice?: boolean; netVat?: boolean; profile?: boolean; event?: boolean; netCouponQuantity?: number; noBump?: boolean; expireCouponAfterReservation?: boolean; multipleLicenses?: boolean; licensedSubscription?: boolean; subscriptionFields?: boolean; missingCustomer?: boolean } = {}): Promise<void> {
   const slug = `stripe-live-${label}-${randomUUID().slice(0, 8)}`;
   const s: Scenario = { slug, productIds: [], email: `${slug}@example.com`, domain: `${slug}.example.com`, sessionIds: [], subscription: !!options.subscription, netVat: options.netVat, profile: options.profile, netCouponQuantity: options.netCouponQuantity, noBump: options.noBump };
   let passed = false;
+  let clock: Stripe.TestHelpers.TestClock | undefined;
+  let missingCustomer: string | undefined;
   let order = 'not observed';
   try {
     await setup(s, !!options.loggedIn);
+    if (options.missingCustomer) {
+      missingCustomer = `cus_${randomUUID().replaceAll('-', '')}`;
+      await expect(stripe.customers.retrieve(missingCustomer)).rejects.toMatchObject({ statusCode: 404, code: 'resource_missing' });
+      await insert('stripe_customers', { user_id: s.buyerId, stripe_customer_id: missingCustomer });
+    }
+    if (options.subscriptionFields && s.buyerId) {
+      clock=await stripe.testHelpers.testClocks.create({frozen_time:Math.floor(Date.now()/1000)});
+      const customer=await stripe.customers.create({test_clock:clock.id,email:s.email});
+      expect((await supabaseAdmin.from('stripe_customers').upsert({user_id:s.buyerId,stripe_customer_id:customer.id})).error).toBeNull();
+    }
     if (options.event) {
-      expect((await supabaseAdmin.from('products').update({ event_mode: true, issue_license_on_purchase: false, custom_checkout_fields: [], checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'], gus: false }, { id: 'quantity', min: 1, max: 5, mode: 'product_page' }] } }).eq('id',s.productIds[0])).error).toBeNull();
+      expect((await supabaseAdmin.from('products').update({ event_mode: true, issue_license_on_purchase: false, custom_checkout_fields: [], checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }, { id: 'quantity', min: 1, max: 5, mode: 'product_page' }] } }).eq('id',s.productIds[0])).error).toBeNull();
       const eventSession = await insert('product_sessions', { product_id: s.productIds[0], starts_at: '2099-06-01T12:00:00Z', timezone: 'Europe/Warsaw', title: 'June workshop', capacity: 60 });
       s.eventSession = eventSession.id;
       await insert('product_price_tiers', { session_id: eventSession.id, price: 47, seats: 30, sale_ends_at: '2099-05-01T12:00:00Z', sort: 0 });
@@ -225,6 +243,9 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
     await acceptAllCookies(page);
     if (options.multipleLicenses || options.licensedSubscription) {
       expect((await supabaseAdmin.from('products').update({issue_license_on_purchase:true,license_tier:'pro'}).in('id',s.productIds)).error).toBeNull();
+    }
+    if (options.subscriptionFields) {
+      expect((await supabaseAdmin.from('products').update({custom_checkout_fields:[{...PREDEFINED_CUSTOM_FIELDS.license_domain, required:true, claim:undefined}]}).eq('id',s.productIds[0])).error).toBeNull();
     }
     if (s.buyerId) await setAuthSession(page, s.email, password);
     page.on('response', async response => {
@@ -250,20 +271,58 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
     if (s.coupon) await expect(page.getByRole('button', { name: 'Remove discount code', exact: true })).toBeVisible();
     const initiallyFree = !!options.fixedPrice && (s.netCouponQuantity ?? 0) > 1;
     if (initiallyFree) await expect(page.getByRole('button', { name: /Send magic link/i })).toBeVisible();
-    else await startNativeCheckout(page);
+    else {
+      const response = await startNativeCheckout(page);
+      if (missingCustomer) {
+        const session = await stripe.checkout.sessions.retrieve((await response.json()).checkoutSessionId);
+        const mapping = await rows('stripe_customers', 'user_id', s.buyerId!);
+        expect(session.status).toBe('open');
+        expect(session.customer).toMatch(/^cus_/);
+        expect(session.customer).not.toBe(missingCustomer);
+        expect(mapping).toMatchObject([{ stripe_customer_id: session.customer }]);
+      }
+    }
     const desiredQuantity = s.netCouponQuantity ?? (s.profile ? 3 : options.event ? 2 : null);
     if (desiredQuantity !== null) {
       const quantity = page.getByLabel('Quantity', { exact: true });
       if ((await quantity.inputValue()) !== String(desiredQuantity)) {
+        let releaseUpdate = () => {};
+        let pendingUpdate: Promise<void> = Promise.resolve();
+        if (options.event) {
+          await waitForNativeCheckoutReady(page);
+          const gate = new Promise<void>(resolve => { releaseUpdate = resolve; });
+          let noteUpdate = () => {};
+          pendingUpdate = new Promise<void>(resolve => { noteUpdate = resolve; });
+          await page.route('**/api/create-payment-intent', async route => {
+            if (route.request().postDataJSON().quantity !== desiredQuantity) return route.continue();
+            noteUpdate(); await gate;
+            const response = await route.fetch(); await route.fulfill({ response });
+          });
+        }
         await quantity.fill(String(desiredQuantity));
+        if (options.event) {
+          await pendingUpdate;
+          try {
+            await quantity.focus();
+            for (let tab = 0; tab < 24; tab++) {
+              await page.keyboard.press('Tab');
+              const cardFocused = await page.evaluate(() => document.activeElement instanceof HTMLIFrameElement && document.activeElement.src.includes('elements-inner-payment'));
+              expect(cardFocused, 'Keyboard input must skip card fields while the cart update is pending').toBe(false);
+            }
+          } finally { releaseUpdate(); }
+        }
         await startNativeCheckout(page);
       }
     }
     if (s.profile) {
-      for (const prefix of ['buyer', 'recipient']) {
-        if (prefix === 'recipient') await page.getByLabel('Different recipient').check();
-        for (const [key, value] of Object.entries({ company_name: 'Test Organization', nip: '5260250274', address: 'Prosta 1', postal_code: '00-001', city: 'Warszawa' })) {
-          await page.locator(`[id="${prefix}.${key}"]`).fill(value);
+      // Organization and recipient use the standard invoice section; GUS answers "not found".
+      await page.route('**/api/gus/fetch-company-data', route => route.fulfill({ status: 404, json: { success: false, code: 'NOT_FOUND' } }));
+      for (const prefix of ['', 'recipient']) {
+        if (prefix) await page.getByLabel('Invoice for another institution (recipient)').check();
+        const id = (key: string) => `#${prefix ? `${prefix}${key[0].toUpperCase()}${key.slice(1)}` : key}`;
+        await page.locator(id('nip')).fill('5260250274');
+        for (const [key, value] of Object.entries({ companyName: 'Test Organization', address: 'Prosta 1', postalCode: '00-001', city: 'Warszawa' })) {
+          await page.locator(id(key)).fill(value);
         }
       }
       await page.locator('[id="phone"]').fill('500100200');
@@ -296,9 +355,10 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
       await expect(page.getByRole('button', { name: /Remove discount code/i })).toBeVisible();
     }
     if (!s.profile && !options.event && !s.netCouponQuantity) await page.locator('#fullName').fill('Stripe Test Buyer');
-    if (!s.subscription && !options.event) await page.getByLabel(/License domain/).fill(s.domain);
-    const terms = page.locator('input[type="checkbox"]');
-    for (const checkbox of await terms.all()) if (await checkbox.isVisible()) await checkbox.check();
+    if ((!s.subscription || options.subscriptionFields) && !options.event) await page.getByLabel(/License domain/).fill(s.domain);
+    const consents = page.getByRole('checkbox', { name: /^(I agree to the|I confirm the product will be linked to my account)/ });
+    for (const consent of await consents.all()) if (await consent.isVisible()) await consent.check();
+    if (!hasProfile) await expect(page.getByRole('checkbox', { name: 'I want a company invoice', exact: true })).not.toBeChecked();
     await fillCard(page, card);
     if (!s.profile && !options.event && !s.netCouponQuantity) await expect(page.locator('#fullName')).toHaveValue('Stripe Test Buyer');
     if (options.expireCouponAfterReservation) {
@@ -321,7 +381,14 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         }
         return false;
       }, { timeout: 60000, message: 'Stripe test authentication challenge' }).toBe(true);
-      await challenge!.getByRole('button', { name: /Complete/ }).click();
+      // Stripe's test ACS page can show Complete before its challenge script handles the submit; a click that lands
+      // that early is dropped and the challenge stays open. Click again until the challenge page goes away.
+      const complete = challenge!.getByRole('button', { name: /Complete/ });
+      await expect(async () => {
+        if (challenge!.isDetached() || !await complete.count()) return;
+        await complete.click({ timeout: 5000 });
+        await expect.poll(async () => challenge!.isDetached() || !await complete.count().catch(() => 0), { timeout: 5000 }).toBe(true);
+      }).toPass({ timeout: 60000 });
     }
     if (options.declined) {
       await expect(page.getByText(/Your card (?:was|has been) declined/i)).toBeVisible({ timeout: 60000 });
@@ -362,6 +429,14 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
       expect(tx.customer_email).toBe(s.email);
       if (s.buyerId) expect(tx.user_id).toBe(s.buyerId);
       expect(tx.stripe_payment_intent_id).toMatch(/^pi_/);
+      if (options.subscriptionFields) {
+        expect(tx.custom_field_values).toEqual({_sellf_license_domain:s.domain});
+        expect(tx.fulfillment_pending).toBe(false);
+        const keys = await rows('issued_licenses', 'product_id', s.productIds[0]);
+        expect(keys).toHaveLength(1);
+        expect(keys[0].license_domain).toBe(s.domain);
+        expect((await waitForEmail(s.email, {timeout:60000})).HTML).toContain(keys[0].license_key);
+      }
       if (s.subscription) {
         expect(tx.order_details?.buyer).toMatchObject({ full_name: 'Stripe Test Buyer', source: 'stripe_metadata' });
       }
@@ -444,7 +519,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
           const cron = await page.request.get('/api/cron?job=auth-mail-retry',{headers:{Authorization:`Bearer ${process.env.CRON_SECRET}`}});
           expect(cron.ok()).toBe(true);
           expect(await searchMessages(s.email)).toHaveLength(1);
-          await expect.poll(async ()=>(await rows('auth_mail_retries','email',s.email)).length,{timeout:30000}).toBe(0);
+          await expect.poll(async ()=>(await rows('auth_mail_retries','email',s.email)).filter(row=>row.last_error!=='sent').length,{timeout:30000}).toBe(0);
           await expect(page.getByText(/mail server is busy/i)).toHaveCount(0);
         }
         const magicLink = extractMagicLink(message.HTML || message.Text || '');
@@ -471,7 +546,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         return logs.length === 1 && logs[0].status === 'success';
       }, { timeout: 60000 }).toBe(true);
       expect(deliveries(s)).toHaveLength(1);
-      if (options.loggedIn) {
+      if (options.loggedIn && !options.missingCustomer) {
         mkdirSync('/tmp/rcfix-core-shots', { recursive: true });
         for (const locale of ['en', 'pl']) for (const width of [1440, 390]) {
           await page.setViewportSize({ width, height: 900 });
@@ -509,6 +584,22 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         expect((await rows('issued_licenses','email',s.email)).map(row=>row.license_key).sort()).toEqual(licenses.map(row=>row.license_key).sort());
       } finally {await admin.cleanup();}
     }
+    if (clock) {
+      const subscription=(await rows('subscriptions','product_id',s.productIds[0]))[0];
+      const current=await stripe.subscriptions.retrieve(subscription.stripe_subscription_id);
+      execFileSync('docker',['exec','-i',getTestDatabaseContainer(),'psql','-U','postgres','-v','ON_ERROR_STOP=1'],{input:`UPDATE auth.users SET recovery_sent_at = recovery_sent_at - interval '35 days', confirmation_sent_at = confirmation_sent_at - interval '35 days' WHERE id = '${s.buyerId}';`});
+      for (const frozen_time of [current.items.data[0].current_period_end+1,current.items.data[0].current_period_end+3701]) {
+        await stripe.testHelpers.testClocks.advance(clock.id,{frozen_time});
+        await expect.poll(async()=>(await stripe.testHelpers.testClocks.retrieve(clock!.id)).status,{timeout:60000}).toBe('ready');
+      }
+      const invoice=(await stripe.invoices.list({subscription:current.id})).data.find(item=>item.billing_reason==='subscription_cycle');
+      expect(invoice?.status).toBe('paid');
+      await expect.poll(async()=>(await rows('payment_transactions','product_id',s.productIds[0])).filter(tx=>tx.status==='completed'&&!tx.fulfillment_pending).length,{timeout:90000}).toBe(2);
+      expect((await rows('payment_transactions','product_id',s.productIds[0])).map(tx=>tx.custom_field_values)).toEqual([{_sellf_license_domain:s.domain},{_sellf_license_domain:s.domain}]);
+      expect((await rows('issued_licenses','product_id',s.productIds[0])).map(key=>key.license_domain)).toEqual([s.domain,s.domain]);
+      await expect.poll(async()=>(await searchMessages(s.email)).length,{timeout:30000}).toBe(2);
+      await expect.poll(()=>deliveries(s).length,{timeout:30000}).toBe(2);
+    }
     expect(hydrationErrors).toEqual([]);
     passed = true;
   } finally {
@@ -522,7 +613,14 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
       }, null, 2), { mode: 0o600 });
     }
     appendFileSync(`${artifacts}/summary.jsonl`, JSON.stringify({ scenario: label, pass: passed, order }) + '\n');
-    await cleanup(s);
+    try {
+      await cleanup(s);
+    } finally {
+      if (clock) await stripe.testHelpers.testClocks.del(clock.id);
+      if (missingCustomer) {
+        for (const customer of (await stripe.customers.list({ email: s.email })).data) await stripe.customers.del(customer.id);
+      }
+    }
   }
 }
 
@@ -531,6 +629,9 @@ test('signed-in license and bump @J02', async ({ page }) => { await run(page, 's
 test('3D Secure license and bump @J03', async ({ page }) => { await run(page, '3ds', '4000002500003155', { challenge: true }); });
 test('declined card @J04', async ({ page }) => { await run(page, 'declined', '4000000000000002', { declined: true }); });
 test('subscription initial purchase @J05', async ({ page }) => { await run(page, 'subscription', '4242424242424242', { subscription: true }); });
+test('signed-in subscription replaces a missing Stripe customer @J05', async ({ page }) => {
+  await run(page, 'subscription-missing-customer', '4242424242424242', { subscription: true, loggedIn: true, missingCustomer: true });
+});
 for (let i = 1; i <= 5; i++) test(`guest repeated purchase ${i}/5 @J01`, async ({ page }) => { await run(page, 'repeat', '4242424242424242'); });
 
 test('percentage coupon with bump @J06', async ({ page }) => { await run(page, 'coupon-bump', '4242424242424242', { coupon: true }); });
@@ -557,7 +658,7 @@ test('PLN net coupons through transfer placement and offline completion @J11', a
     expect((await supabaseAdmin.from('bank_transfer_config').update({ bank_transfer_enabled: true, bank_account_holder: 'Local test shop', bank_account_number: 'PL61109010140000071219812874', bank_transfer_grant_access_on_placement: false }).eq('id', true)).error).toBeNull();
     const main = await insert('products', { slug: `net-transfer-${randomUUID()}`, name: 'Net workshop', price: 100, currency: 'PLN', is_active: true,
       vat_rate: 23, vat_exempt: false, price_includes_vat: false, checkout_profile: { v: 1, modules: [
-        { id: 'buyer', types: ['person'], gus: false, bank_transfer_for: ['person'] }, { id: 'quantity', min: 1, max: 5, mode: 'checkout' },
+        { id: 'buyer', types: ['person'], bank_transfer_for: ['person'] }, { id: 'quantity', min: 1, max: 5, mode: 'checkout' },
       ] } });
     productIds.push(main.id);
     const bump = await insert('products', { slug: `net-bump-${randomUUID()}`, name: 'Bonus', price: 19, currency: 'PLN', is_active: true, vat_exempt: true });
@@ -609,3 +710,7 @@ test('form coupon expires after reservation', async ({ page }) => { await run(pa
 
 test('multiple license keys share the first purchase email and both revoke on refund @J01', async ({page})=>run(page,'multi-license','4242424242424242',{multipleLicenses:true}));
 test('licensed subscription keeps its first purchase link @J05', async ({page})=>run(page,'licensed-subscription','4242424242424242',{subscription:true,licensedSubscription:true}));
+
+for (const loggedIn of [false, true]) test(`subscription with required domain (${loggedIn ? 'signed-in' : 'guest'}) @J05`, async ({page}) => {
+  await run(page, 'subscription-domain', '4242424242424242', {subscription:true, licensedSubscription:true, subscriptionFields:true, loggedIn});
+});

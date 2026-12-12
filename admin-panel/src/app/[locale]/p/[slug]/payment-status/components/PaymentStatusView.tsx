@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Confetti from 'react-confetti';
 import { useTranslations } from 'next-intl';
@@ -23,17 +23,22 @@ export default function PaymentStatusView({
   errorMessage,
   paymentStatus,
   customerEmail,
+  customerEmailMasked = false,
   sessionId,
   paymentIntentId,
   redirectUrl,
+  autoSendMagicLink,
 }: PaymentStatusViewProps) {
   const t = useTranslations('paymentStatus');
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState(false);
   const router = useRouter();
   useEffect(() => {
     if (paymentStatus !== 'received') return;
     const timer = setInterval(() => router.refresh(), 3000);
     return () => clearInterval(timer);
   }, [paymentStatus, router]);
+  const refreshPayment = useCallback(() => router.refresh(), [router]);
   const { track } = useTracking();
   const purchaseTracked = useRef(false);
 
@@ -52,6 +57,9 @@ export default function PaymentStatusView({
     accessGranted,
     redirectUrl,
     disableAutoRedirect: !redirectUrl,
+    // A failed link re-verifies the payment: a refund made meanwhile shows the refunded state.
+    onSendFailed: refreshPayment,
+    autoSendMagicLink,
   });
 
   const statusInfo = getStatusInfo(paymentStatus, t);
@@ -84,9 +92,34 @@ export default function PaymentStatusView({
         price: product.price,
         quantity: 1,
       }],
-      userEmail: customerEmail || undefined,
+      // A masked address is for display only; the server-side purchase event carries the real one.
+      userEmail: customerEmailMasked ? undefined : customerEmail || undefined,
     }, purchaseEventId);
-  }, [paymentStatus, accessGranted, product, sessionId, paymentIntentId, customerEmail, track]);
+  }, [paymentStatus, accessGranted, product, sessionId, paymentIntentId, customerEmail, customerEmailMasked, track]);
+
+  if (paymentStatus === 'account_mismatch') {
+    return <PaymentStatusLayout product={product} statusInfo={statusInfo}>
+      <p className="text-sf-body mb-6">{t('differentAccountDetails')}</p>
+      <button disabled={switching} className="bg-sf-accent-bg text-white rounded-full px-6 py-3 disabled:opacity-50" onClick={async () => {
+        setSwitching(true); setSwitchError(false);
+        try {
+          const response = await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnUrl: window.location.pathname + window.location.search }) });
+          if (!response.ok) throw new Error('Logout unavailable');
+          localStorage.removeItem('sf_role');
+          window.location.reload();
+        } catch { setSwitching(false); setSwitchError(true); }
+      }}>{t('signOutAndContinue')}</button>
+      {switchError && <p role="alert">{t('verificationFailed')}</p>}
+    </PaymentStatusLayout>;
+  }
+
+  if (paymentStatus === 'disputed') {
+    return <PaymentStatusLayout product={product} statusInfo={statusInfo}><p className="text-sf-body">{t('paymentDisputedDetails')}</p></PaymentStatusLayout>;
+  }
+
+  if (paymentStatus === 'refunded') {
+    return <PaymentStatusLayout product={product} statusInfo={statusInfo}><p className="text-sf-body">{t('paymentRefundedDetails')}</p></PaymentStatusLayout>;
+  }
 
   if (paymentStatus === 'data_error') {
     return (

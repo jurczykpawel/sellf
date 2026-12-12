@@ -5,8 +5,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { getStripeServer } from '@/lib/stripe/server';
+import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
-import { emitRefundIssuedWebhook } from '@/lib/services/refund-webhook-payload';
+import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
 import { getPaymentRefundStatus, supportsStripeRefund, REFUNDABLE_PAYMENT_STATUSES } from '@/lib/refunds/payment-status';
 import { remainingRefundableAmount } from '@/lib/refunds/flow';
 import { withAdminClient } from '@/lib/actions/admin-auth';
@@ -61,8 +62,9 @@ export async function processRefund(data: RefundRequest): Promise<RefundResponse
       amount: refundAmount,
       reason: (data.reason as 'duplicate' | 'fraudulent' | 'requested_by_customer') || 'requested_by_customer',
       metadata: {
-        refunded_by: user.id,
+        ...refundInitiatorMetadata('admin', user.id),
         original_transaction_id: transaction.id,
+        ...(await stripeInstanceMetadata()),
       },
     });
 

@@ -4,7 +4,10 @@ import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { transferDeadline } from '@/lib/orders/transfer-format';
 import { orderMoney, minorOrderLines } from '@/lib/orders/event-money';
 import { sendOrderNotice } from '@/lib/orders/transfer-mail';
+import { paidNoticeDue } from '@/lib/orders/notice-state';
 import { buildOrderPayLink } from '@/lib/orders/transfer-token';
+import { expireOrderPaymentSessions, sessionsToExpire } from '@/lib/orders/payment-attempt-sessions';
+import { getStripeServer } from '@/lib/stripe/server';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { fulfillPaidOrder } from '@/lib/services/fulfill-paid-order';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -38,7 +41,7 @@ function lifecycle(tx: Tx, locale: 'pl' | 'en') {
   let link: { url: string | null; expiresAt: string | null } = { url: null, expiresAt: null };
   // A missing signing secret must not block the event itself; the link is then simply absent.
   try { link = buildOrderPayLink(tx.id, locale, getSellfBaseUrl()); } catch { console.error('[transfer-event] Pay link unavailable:', tx.id); }
-  // A cancelled order has no live reservation: its reminder and release times are void (W147-11).
+  // A cancelled order has no live reservation: its reminder and release times are void.
   const cancelled = tx.status === 'cancelled';
   return {
     payUrl: link.url, payUrlExpiresAt: link.expiresAt, paymentDeadline: transferDeadline(tx),
@@ -57,7 +60,7 @@ export async function dispatchTransferEvent(db: SupabaseClient<Database>, id: st
   if (tx[eventColumn[event]] || tx.payment_provider !== 'bank_transfer' || !eventApplies(tx, event)) return;
   const { data: lines, error: lineError } = await db.from('payment_line_items').select('*').eq('transaction_id', id);
   if (lineError) throw new Error('Transfer lines unavailable');
-  const roots = [...new Set([tx.product_id, ...(lines ?? []).map(l => l.product_id!).filter(Boolean)])];
+  const roots = [...new Set([tx.product_id, ...(lines ?? []).map(l => l.product_id)].filter((pid): pid is string => Boolean(pid)))];
   const components = await db.from('bundle_items').select('component_product_id').in('bundle_product_id', roots);
   if (components.error) throw new Error('Transfer components unavailable');
   const productIds = [...new Set([...roots, ...(components.data ?? []).map(c => c.component_product_id)])];
@@ -81,7 +84,7 @@ export async function dispatchTransferEvent(db: SupabaseClient<Database>, id: st
 
 export async function fulfillTransfer(db: SupabaseClient<Database>, id: string): Promise<void> {
   const { data: tx, error } = await db.from('payment_transactions').select('*').eq('id', id).eq('payment_provider', 'bank_transfer').eq('status', 'completed').single();
-  if (error || !tx) throw new Error('Paid transfer unavailable');
+  if (error || !tx || !tx.product_id) throw new Error('Paid transfer unavailable');
   await fulfillPaidOrder({ supabase: db, transactionId: id, provider: { kind: 'offline' }, productId: tx.product_id,
     customerEmail: tx.customer_email, amount: tx.amount, currency: tx.currency, couponId: tx.coupon_id, isGuest: !tx.user_id });
   await sendOrderNotice(db, id, 'paid');
@@ -95,7 +98,7 @@ async function ids(query: PromiseLike<{ data: { id: string }[] | null; error: un
 }
 
 /** Reminder, release and recovery of every timer-driven notification. Time comes from one clock read per run. */
-async function runReservations(db: SupabaseClient<Database>, run: (id: string, action: () => Promise<void>) => Promise<void>): Promise<void> {
+async function runReservations(db: SupabaseClient<Database>, run: (id: string, action: () => Promise<unknown>) => Promise<void>): Promise<void> {
   const now = new Date().toISOString();
   const transfers = () => db.from('payment_transactions').select('id').eq('payment_provider', 'bank_transfer');
   for (const id of await ids(transfers().eq('status', 'awaiting_payment').lte('reminder_at', now).not('release_at', 'is', null).is('order_reminder_notified_at', null).limit(BATCH))) {
@@ -106,6 +109,7 @@ async function runReservations(db: SupabaseClient<Database>, run: (id: string, a
       const { data, error } = await db.rpc('release_unpaid_transfer', { p_id: id, p_now: now });
       if (error) throw new Error('Release failed');
       if ((data as { released?: boolean } | null)?.released !== true) return;
+      await expireOrderPaymentSessions(getStripeServer, sessionsToExpire(data)).catch(() => console.error('[runTransferJob] Session expiry deferred:', id));
       await dispatchTransferEvent(db, id, 'order.cancelled'); await sendOrderNotice(db, id, 'cancelled');
     });
   }
@@ -123,9 +127,16 @@ async function runReservations(db: SupabaseClient<Database>, run: (id: string, a
   }
 }
 
+/** Booked transfers whose payment confirmation is unsent and due at `now`. */
+export function paidNoticeCandidates(db: SupabaseClient<Database>, now: Date) {
+  return db.from('payment_transactions').select('id').eq('payment_provider', 'bank_transfer')
+    .eq('status', 'completed').eq('fulfillment_pending', false).is('transfer_paid_mail_sent_at', null)
+    .or(paidNoticeDue(now.toISOString()));
+}
+
 export async function runTransferJob(db: SupabaseClient<Database>, job: 'bank-transfer-overdue' | 'fulfillment-resume' | 'transfer-reservations'): Promise<{ processed: number; errors: number }> {
   let processed = 0; let errors = 0;
-  const run = async (id: string, action: () => Promise<void>) => {
+  const run = async (id: string, action: () => Promise<unknown>) => {
     try { await action(); processed++; } catch { console.error('[runTransferJob] Order failed:', id); errors++; }
   };
   if (job === 'transfer-reservations') {
@@ -153,8 +164,7 @@ export async function runTransferJob(db: SupabaseClient<Database>, job: 'bank-tr
       .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(BATCH);
     if (mail.error) throw new Error('Transfer mail unavailable');
     for (const tx of mail.data ?? []) await run(tx.id, () => sendOrderNotice(db, tx.id, 'placed'));
-    const paid = await db.from('payment_transactions').select('id').eq('payment_provider', 'bank_transfer')
-      .eq('status', 'completed').eq('fulfillment_pending', false).is('transfer_paid_mail_sent_at', null).limit(BATCH);
+    const paid = await paidNoticeCandidates(db, new Date(Date.now())).limit(BATCH);
     if (paid.error) throw new Error('Transfer payment mail unavailable');
     for (const tx of paid.data ?? []) await run(tx.id, () => sendOrderNotice(db, tx.id, 'paid'));
   }

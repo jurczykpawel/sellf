@@ -7,7 +7,22 @@ Sellf wysyła zdarzenia do skonfigurowanych endpointów HTTPS. Każda dostawa je
 zapisywana przed wysłaniem żądania HTTP. Nieudane próby trafiają do kolejki ponowień.
 
 
-Pełny zwrot płatności za subskrypcję kończy ją od razu i odbiera dostęp. Kolejny płatny okres wymaga nowego zakupu. Wygrany spór przywraca pierwotne uprawnienie, także gdy gość potwierdził adres email w trakcie sporu.
+Pełny zwrot płatności za subskrypcję kończy ją od razu. Inne aktywne subskrypcje, osobne zakupy jednorazowe oraz niezależne darmowe nadania i nadania administratora tego samego produktu zachowują swój dostęp. Nowy płatny okres zakończonej subskrypcji wymaga nowego zakupu. Wygrany spór przywraca pierwotne uprawnienie, także gdy gość potwierdził adres email w trakcie sporu.
+
+## Sekret podpisujący
+
+Sellf pokazuje pełny sekret podpisujący tylko raz: w odpowiedzi na utworzenie
+endpointu (`POST /api/v1/webhooks`) i w odpowiedzi na rotację sekretu. Od razu
+skopiuj go do magazynu sekretów odbiornika. Panel pokazuje go w oknie z przyciskiem
+**Kopiuj**; po zamknięciu okna wartość znika.
+
+Każdy inny odczyt zwraca sekret w skrócie: prefiks i 4 ostatnie znaki, np.
+`"secret": "whsec_…a1b2"`. Dotyczy to `GET /api/v1/webhooks`,
+`GET /api/v1/webhooks/{id}`, odpowiedzi na `PATCH`, listy i formularza edycji
+webhooka w panelu oraz narzędzi MCP. Skrót pozwala sprawdzić, którego sekretu używa
+odbiornik, bez ujawniania wartości, którą da się podpisać fałszywą dostawę. Dostawy,
+ponowienia i wysyłki testowe nadal są podpisywane pełnym sekretem. Jeśli nie
+zapisałeś sekretu, wykonaj rotację i zapisz nową pełną wartość.
 
 ## Rotacja sekretu podpisującego
 
@@ -17,11 +32,9 @@ API z uprawnieniem `webhooks:write`. Treść żądania nie jest wymagana. Odpowi
 sukcesie: `{ "data": { "id": "…", "secret": "whsec_…" } }`.
 
 Zmiana i wpis audytu są zatwierdzane atomowo. Nowy sekret jest szyfrowany w bazie
-i zwracany tylko w tej odpowiedzi; panel pokazuje go do zamknięcia okna edycji.
-Skopiuj go teraz do magazynu sekretów odbiornika. Po rotacji odpowiedzi API listy,
-szczegółów i aktualizacji zwracają puste pole `secret`; wartości nie można ponownie
-odczytać. Jeśli ją utracisz, wykonaj kolejną rotację. Istniejące endpointy zachowują
-dotychczasowy sekret do jawnego wykonania rotacji.
+i zwracany w całości tylko w tej odpowiedzi; panel pokazuje go do zamknięcia okna
+edycji. Skopiuj go teraz do magazynu sekretów odbiornika. Późniejsze odczyty zwracają
+go w skrócie (`whsec_…a1b2`). Jeśli go utracisz, wykonaj kolejną rotację.
 
 **Stary sekret jest unieważniany natychmiast, bez okresu przejściowego.** Uzgodnij
 zmianę z odbiornikiem i natychmiast podmień jego sekret weryfikacyjny. W trakcie
@@ -80,9 +93,10 @@ Błąd wystawiania licencji lub przerwana realizacja mogą zostać uzupełnione 
 kolejne zdarzenie lub weryfikację zakupu. Zapis zakończonej transakcji nie oznacza,
 że wszystkie dostawy już się zakończyły.
 
-Zamówienie przelewem opłacone kartą ze strony zamówienia wysyła `purchase.completed` z
+Zamówienie przelewem opłacone kartą ze strony zamówienia (tylko póki czeka na płatność, nigdy po anulowaniu) wysyła `purchase.completed` z
 `order.settledVia: "stripe"` i `order.paymentIntentId` Stripe (do uzgodnienia płatności i zwrotu);
 przelew zaksięgowany przez sprzedawcę ma `settledVia: "bank_transfer"` i `paymentIntentId: null`.
+Zakup kartą też ma `settledVia: "stripe"`. `order.currency` to kod ISO 4217 wielkimi literami (`"PLN"`), tak jak w `refund.issued` i zdarzeniach przelewu.
 `customer.firstName` / `lastName` są uzupełniane z kupującego zapisanego w `orderDetails.buyer`.
 
 `purchase.completed` zawiera `attribution`, gdy zamówienie ma zapisane źródło
@@ -99,8 +113,17 @@ Obiekt `invoice` w `purchase.completed` i `invoice.paid` zawiera obok `nip` pola
 bez identyfikatora oba mają wartość `null`. Koszyk z profilem zapisuje też w
 `orderDetails.buyer` pola `tax_id_type`, `tax_id_country` i, przy włączonym VIES, `tax_id_vies`.
 
+Zwykły koszyk (bez profilu): `invoice` pojawia się, gdy kupujący zaznaczył „Chcę fakturę na firmę”.
+`needsInvoice` ma wtedy wartość `true` także bez identyfikatora — organizacja bez NIP albo firma
+spoza UE wysyła `nip: null` z nazwą i adresem. Gdy sklep zbiera osobnego odbiorcę faktury
+(Ustawienia → Sklep → Odbiorca faktury albo `PATCH /api/v1/settings/checkout`), `invoice.recipient`
+zawiera go w zapisanym formacie snake_case (`v`, `differs: true`, `company_name`, `nip`, `address`,
+`postal_code`, `city`, `country`, `tax_id_type`, `tax_id_country`); w innym przypadku pola nie ma.
+Zmiana jest addytywna: dotychczasowe pola się nie zmieniają.
+
 `invoice.paid` wiąże `data.invoice.stripeInvoiceId` z
 `data.subscription.stripeSubscriptionId`, `data.product.id` i `data.customer.userId`.
+`data.subscription` zawiera też `status` i `stripeCustomerId`, jak w `subscription.created`.
 `invoice.orderId` i `invoice.orderNumber` wskazują zamówienie Sellf przypisane do tej
 faktury; `invoice.stripeInvoiceId` pozostaje identyfikatorem Stripe.
 Faktura zawiera `amountPaid` (główna jednostka waluty), `currency` i `paidAt`.
@@ -112,6 +135,20 @@ ani z późniejszej aktualizacji subskrypcji.
 
 `payment.orderNumber` to numer zamówienia Sellf zwracanej płatności (`null`, gdy nie
 jest dostępny); `payment.id` pozostaje identyfikatorem transakcji Sellf.
+
+Zwrot **płatności subskrypcji** dodaje `subscription` (`id` subskrypcji Sellf,
+`stripeSubscriptionId`, `stripeCustomerId`) i `payment.stripeInvoiceId` (opłacona faktura).
+Jego `payment.sessionId` ma wartość `null`: `sessionId` wskazuje tylko sesję Stripe Checkout.
+Płatności jednorazowe się nie zmieniają. `refund.vatRate` to stawka zapisana na pozycjach
+zamówienia, gdy wszystkie mają tę samą (np. `23`); zamówienie z różnymi stawkami podaje stawkę
+uśrednioną, a zamówienie bez pozycji ze stawką (faktury subskrypcji) najprostszą stawkę zgodną
+z zaokrąglonymi kwotami, więc `23`, a nie `22.99`.
+
+`refund.source` wskazuje, kto zlecił zwrot: `admin` (panel), `api` (`POST /api/v1/payments/{id}/refund`),
+`refund_request` (zatwierdzona prośba kupującego), `duplicate_payment` (Sellf sam zwrócił drugą płatność
+za zamówienie już opłacone albo anulowane) albo `stripe_webhook` (zwrot spoza Sellf, np. z panelu
+Stripe). Sellf zapisuje zlecającego na zwrocie w Stripe, więc źródło jest poprawne także wtedy, gdy
+webhook zwrotu od Stripe zostanie obsłużony pierwszy.
 
 `refund.issued` przekazuje `data.refund.stripeRefundId` i rzeczywisty `status`
 Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
@@ -125,7 +162,17 @@ oraz `payment.statusAfter`. Zmiana statusu nie oznacza kolejnej korekty faktury;
 dane VAT dotyczą `refund.issued`. Rejestr zmian i unikalny klucz dostawy na
 endpoint/wersję eliminują identyczne potwierdzenia. Odbiorca powinien zachować
 najwyższe `statusVersion` dla ID zwrotu i pomijać starsze wersje, ponieważ dostawy
-i ponowienia mogą nadejść w innej kolejności. Częściowy zwrot ustawia
+i ponowienia mogą nadejść w innej kolejności. Statusy `failed` i `canceled` są
+ostateczne, tak jak w Stripe: po nich nie przychodzi już żadne `refund.updated` dla tego
+zwrotu, nawet gdy starsze zdarzenia Stripe dotrą z opóźnieniem; `succeeded` może jeszcze
+zmienić się na `failed` albo `requires_action`. Gdy pełny zwrot skończy się statusem
+`failed` albo `canceled`, Stripe oddaje pieniądze na saldo sprzedawcy, a Sellf oddaje
+zamówieniu to, co zwrot zabrał: płatność znów ma status `completed` (`payment.statusAfter`),
+kupujący odzyskuje dostęp z pierwotnym terminem (przychodzi `access.granted`), zakup gościa
+znów można przypisać do konta, a licencje cofnięte przez ten zwrot wracają (`license.restored`).
+Zamówienia subskrypcji zostają anulowane, bo pełny zwrot anulował subskrypcję w Stripe.
+**Płatności** pokazują nieudany zwrot przy zamówieniu, a `GET /api/v1/payments` zwraca
+`refund.status`. Częściowy zwrot ustawia
 `partially_refunded` w DB, API płatności, panelu i payloadzie.
 `GET /api/v1/payments/{id}` zwraca `refund.id`, `refund.status` (null, jeśli nie
 został zaobserwowany) i łączną kwotę `refund.amount`.
@@ -144,7 +191,9 @@ subskrypcji w Stripe, niezależnie od terminu dostępu.
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase, daty
 ISO 8601 UTC), a `changedFields` wymienia ich nazwy. Surowe obiekty Stripe (`items`, `plan`, faktury)
-nie są przekazywane. Zmiana pól spoza tej listy daje puste `changedFields`.
+nie są przekazywane. Aktualizacja Stripe zmieniająca tylko pola spoza tej listy (np. ostatnią fakturę
+albo metodę płatności zaraz po zakupie) nie wysyła `subscription.updated`, więc `changedFields`
+zawsze wymienia co najmniej jedno pole.
 
 `subscription.renewal_upcoming` przychodzi **3 dni przed odnowieniem** (`invoice.nextPaymentAttempt`
 albo koniec okresu). Stripe zapowiada nadchodzącą fakturę, gdy tylko odnowienie wejdzie w okno konta,
@@ -156,7 +205,7 @@ Gdy subskrypcja kończy się **bez zwrotu**, istniejący dostęp i licencje jej 
 z końcem opłaconego okresu, emitując `access.expired` i `license.expired`. Zmiana terminu
 licencji emituje `license.updated`. Wydane tokeny zachowują podpis: odbiorca musi odświeżać
 CRL, która uwzględnia zamówienia po upływie terminu z rejestru. Pełny lub częściowy zwrot
-po anulowaniu odbiera dostęp i odwołuje licencje od razu, również gdy zwrot przychodzi później.
+po anulowaniu kończy dostęp z tej subskrypcji i odwołuje licencje jej faktur od razu, również gdy zwrot przychodzi później. Tylko licencja zwróconej płatności ma `revocationReason: "refund"`; licencje pozostałych, opłaconych faktur tej subskrypcji kończą się z `subscription_cancelled`. Dostęp kupiony osobno i nadania administratora zostają.
 Saldo kredytowe lub oczekujące rozliczenie proporcjonalne samo nie potwierdza zwrotu pieniędzy;
 rejestr zwrotów aktualizują webhooki Stripe. Spór nadal zawiesza dostęp od razu.
 Subskrypcje zakończone **bez zapłaty** (`unpaid` albo `incomplete_expired`) zachowują
@@ -241,6 +290,25 @@ cofnięta także po wygraniu sporu, wybierz **Pozostaw licencję cofniętą** w 
 wydanych licencji. Cofnięcia ze starszych wersji nie mają zapisanego powiązania ze
 sporem i wymagają osobnej decyzji sprzedawcy.
 
+### Własny kształt payloadu endpointu — Pro
+
+Endpoint może wysyłać tylko wybrane sekcje `data` i dodawać własne pola najwyższego poziomu.
+
+- **Wybór pól** (`payload_field_selection`) to lista kluczy najwyższego poziomu w `data`, na przykład
+  `["customer", "order"]` dla `purchase.completed` albo `["payment", "refund"]` dla `refund.issued`.
+  `null` wysyła całe `data`. Każde zdarzenie zachowuje te z wymienionych kluczy, które ma. Zapis
+  odrzuca pustą listę i nazwy, które nie są kluczem najwyższego poziomu żadnego zdarzenia (np.
+  `customer.email`), odpowiedzią `400 INVALID_INPUT` z `details.payload_field_selection`. W panelu pola
+  wyboru pokazują sekcje zdarzeń endpointu; odznaczenie jednej zostawia sekcje pozostałych zdarzeń.
+- **Dodatkowe pola** (`custom_payload_fields`) trafiają obok `id`, `event`, `timestamp` i `data`
+  i nie mogą ich zastąpić. Wartości tekstowe mogą zawierać podstawienia: `{{email}}`, `{{first_name}}`,
+  `{{last_name}}`, `{{amount}}` (jednostki najmniejsze), `{{amount_major}}`, `{{currency}}`,
+  `{{product_name}}`, `{{product_slug}}`, `{{order_id}}` i `{{custom_<id>}}`. W `refund.issued`
+  i zdarzeniach sporów dane zamówienia pochodzą z `data.payment` (`{{order_id}}` to ID płatności,
+  `{{amount}}` i `{{currency}}` to zapłacona kwota). Ścieżka z kropkami czyta tekst lub liczbę wprost
+  z `data`, na przykład `{{refund.amount}}` albo `{{customer.locale}}`. Podstawienie bez wartości daje
+  pusty tekst.
+
 ## Automatyczne ponowienia
 
 Sellf zapisuje dostawę przed pierwszą próbą i wysyła ją od razu. Dotyczy to również
@@ -261,6 +329,22 @@ harmonogramu. Brak harmonogramu wstrzymuje ponowienia, ale nie pierwszą próbę
 ani zapis logów. Ręczne ponowienie starej dostawy o statusie `failed` aktualizuje
 ten sam wpis, zachowując identyfikator dostawy.
 
+Strona **Dostawy webhooków** otwiera listę dostaw trwale nieudanych. Wybierz status i użyj przycisków **Następna strona** lub **Poprzednia strona**. Lista pokazuje do 50 wpisów na stronę, od najnowszego według czasu utworzenia. Zmiana filtra statusu przywraca pierwszą stronę.
+
+### Zdarzenia porzucone przed wysyłką
+
+Zmiany zamówień, dostępów, licencji i katalogu najpierw trafiają do kolejki zdarzeń
+biznesowych, a dopiero z niej do kolejki dostaw webhooków. Jeśli nie uda się samo
+przekazanie (np. zmiana z niepełnymi danymi, z której nie da się zbudować treści
+webhooka), zdarzenie czeka między próbami 1, 5, 15, 30, 60, 120 i 240 minut, a po
+**8. próbie zostaje porzucone** (po ok. 8 godzinach). Nowe zdarzenia nie czekają za
+tymi, które odczekują przerwę. Porzucone zdarzenia widać na górze stron
+`/dashboard/webhooks` i `/dashboard/webhooks/deliveries`, z ostatnim błędem i przyciskiem
+**Ponów**, który daje zdarzeniu nowe próby i ustawia je w kolejce na najbliższy przebieg.
+API: `GET /api/v1/webhooks/events?status=abandoned` (`webhooks:read`, bez treści
+zdarzenia) i `POST /api/v1/webhooks/events/{id}/retry` (sesja administratora w panelu; `409`, jeśli
+zdarzenie nie jest porzucone).
+
 ## Wygaśnięcie checkoutu Stripe
 
 Włącz `checkout.session.expired` na endpoincie Stripe wysyłającym zdarzenia do
@@ -268,9 +352,20 @@ Włącz `checkout.session.expired` na endpoincie Stripe wysyłającym zdarzenia 
 w ustawieniach Sellf mają je automatycznie. Dla istniejącego endpointu dodaj to
 zdarzenie w Stripe Dashboard → Workbench → Webhooks → endpoint → Edit events.
 
-Po zmianie koszyka lub opuszczeniu checkoutu przed potwierdzeniem płatności Sellf
-wygasza poprzednią Checkout Session i zmienia status jej oczekującej transakcji
-na `abandoned`. Powrót przyciskiem „Wstecz” przywraca pierwszy krok; nowa sesja
+Po zmianie koszyka w checkoucie na stronie (liczba sztuk, dodatek, kod rabatowy,
+kwota) Sellf aktualizuje otwartą Checkout Session i jej oczekującą transakcję: ten
+sam identyfikator sesji, nowe pozycje, kwota, metadane (także w PaymentIntent)
+i zapisane pozycje zamówienia, więc `checkout.session.completed` przychodzi dla
+tej jednej sesji. Każdy koszyk, który sesja może mieć w Stripe, zostaje zapisany
+do czasu płatności, więc płatność rozlicza się według koszyka, który Stripe
+faktycznie pobrał, także gdy aktualizacja się nie uda, przekroczy czas albo
+zbiegnie z płatnością. Nową sesję Sellf tworzy tylko wtedy, gdy Stripe nie pozwala
+zmienić obecnej: inny e-mail, język lub adres powrotu, wydarzenie (miejsca są
+zarezerwowane na zamówioną liczbę), płatność już w toku albo nieudana lub niepewna
+aktualizacja. Sesji innej instalacji Sellf na tym samym koncie Stripe Sellf nigdy
+nie zmienia ani nie wygasza. Po opuszczeniu checkoutu przed potwierdzeniem płatności albo przy
+zastąpieniu sesji Sellf wygasza poprzednią Checkout Session i zmienia status jej
+oczekującej transakcji na `abandoned`. Powrót przyciskiem „Wstecz” przywraca pierwszy krok; nowa sesja
 powstaje dopiero po wybraniu „Przejdź do płatności”. Przekierowanie podczas
 potwierdzania płatności zachowuje aktywną sesję. Naturalne wygaśnięcie uruchamia tę samą
 zmianę przez zdarzenie Stripe. Zakończone transakcje pozostają bez zmian,
@@ -283,6 +378,87 @@ Zdarzenie wygaśnięcia musi być włączone, aby rozliczyć takie próby. Gdy s
 nadal działa, kolejka czeka z zamknięciem na zakończenie tworzenia sesji. Sellf
 zachowuje też sesje, których PaymentIntent jest przetwarzany, czeka na pobranie
 środków lub dodatkowe działanie klienta albo zakończył się powodzeniem.
+
+## Jedno konto Stripe dla kilku instalacji
+
+Kilka instalacji Sellf (na przykład produkcja, serwer testowy i kopia lokalna)
+może korzystać z tego samego konta lub sandboxa Stripe. Stripe wysyła wtedy
+każdemu endpointowi zdarzenia wszystkich instalacji. Sellf rozróżnia je znacznikiem:
+każda tworzona przez niego Checkout Session, PaymentIntent, subskrypcja i zwrot
+ma w `metadata.sellf_instance` stały identyfikator instalacji. To nie jest domena
+i nie zawiera danych osobowych.
+
+Po sprawdzeniu podpisu Stripe `/api/webhooks/stripe`:
+
+- zawsze obsługuje zdarzenie z własnym znacznikiem;
+- odpowiada HTTP 200 i pomija zdarzenie z każdym innym znacznikiem
+  (log: `foreign instance, skipped`), nawet jeśli ta baza ma kopię zamówienia
+  albo subskrypcji, której dotyczy. Za własne uznaje tylko obecny znacznik
+  i znaczniki wpisane w `SELLF_INSTANCE_ALIASES` (patrz niżej);
+- zdarzenie bez znacznika (utworzone przed tą wersją albo ręcznie w Stripe)
+  obsługuje jak dotąd, z dwoma wyjątkami: płatność jednorazowa za produkt,
+  którego ta baza nie zna, i płatność z linku dla próby, której ta baza nigdy
+  nie miała, dostają HTTP 200 i są pomijane (logi:
+  `unmarked event for an unknown product, skipped`,
+  `unmarked quick pay attempt unknown here, skipped`);
+- przy zwrocie albo sporze, którego nie da się dopasować do lokalnej płatności,
+  odczytuje znacznik samej płatności w Stripe: płatność innej instalacji dostaje
+  200.
+
+Stripe wyłącza endpoint, który długo zwraca błędy, dlatego pominięcia odpowiadają
+200, a nie błędem. Chwilowy błąd przy obsłudze własnego zdarzenia albo przy
+ustalaniu, czy zdarzenie jest nasze (na przykład niedostępna baza), nadal zwraca
+5xx i Stripe ponawia dostawę. Dotyczy to też
+`checkout.session.async_payment_succeeded`, czyli zdarzenia kończącego płatności
+odroczone.
+
+Jeśli własne opłacone zdarzenie wskazuje produkt usunięty z tej bazy, nie da się
+nadać dostępu, a ponawianie nic nie zmieni. Sellf zapisuje wtedy płatność (kwota,
+identyfikator płatności Stripe, kupujący, identyfikator produktu) i pokazuje ją
+administratorowi w **Płatnościach** jako opłaconą płatność czekającą na decyzję
+(zwrot w Stripe albo odtworzenie produktu i ręczne nadanie dostępu), po czym
+odpowiada 200. Produkt, który istnieje, ale jest nieaktywny, jest obsługiwany
+jak dotąd.
+
+### Skąd się bierze identyfikator
+
+Domyślnie identyfikator pochodzi z bazy (`telemetry_state`), więc przetrwa
+restarty i aktualizacje. Zmienna środowiskowa `SELLF_INSTANCE_ID` (od 8 do 64
+znaków: litery, cyfry, `_`, `-`) zastępuje to źródło. Wartość w złym formacie
+zatrzymuje płatności z błędem, zamiast zgadywać.
+
+**Kopia odtworzona z kopii zapasowej bazy ma ten sam identyfikator bazy co
+oryginał.** Są dwa przypadki i każdy załatwia się inaczej.
+
+**Kopia do prób** (próba wydania, lokalna kopia produkcji) z dostępem do tego
+samego konta Stripe ma być oddzielną instalacją:
+
+1. Odtwórz kopię bazy.
+2. Dopisz `SELLF_INSTANCE_ID=<unikalna wartość, np. proba-2026-11-15>` do
+   `.env.local` kopii (albo do środowiska kontenera). **Nie** ustawiaj
+   `SELLF_INSTANCE_ALIASES`.
+3. Dopiero wtedy uruchom kopię.
+
+Taka kopia nie realizuje płatności oryginału, nawet dla zamówień skopiowanych
+z jego bazy, a oryginał pomija zdarzenia kopii. Bez kroku 2 kopia i oryginał
+przyjmowałyby nawzajem swoje zdarzenia.
+
+**Przeniesienie instalacji** (nowy serwer albo nowa baza, ta sama instalacja):
+
+- Jeśli przenosisz całą bazę razem z wierszem `telemetry_state` (zwykły zrzut
+  i odtworzenie), nic nie musisz robić: identyfikator zostaje ten sam.
+- Jeśli identyfikator się zmienił (nowa baza bez tego wiersza albo nowe
+  `SELLF_INSTANCE_ID`), wpisz poprzedni znacznik do `SELLF_INSTANCE_ALIASES`.
+  Znacznik widać w Stripe, w metadanych dowolnej płatności tej instalacji
+  (`sellf_instance`). Można też podać poprzednią wartość `SELLF_INSTANCE_ID`
+  albo poprzedni identyfikator z `telemetry_state`. Kilka wartości oddziel
+  przecinkami. Dzięki temu otwarte płatności i odnowienia istniejących
+  subskrypcji nadal są realizowane. Wartość w złym formacie zatrzymuje płatności
+  z błędem.
+
+Nie ustawiaj `SELLF_INSTANCE_ID` na oryginale tylko po to, żeby go odróżnić od
+kopii: to zmienia jego identyfikator i bez aliasu pominąłby własne wcześniejsze
+płatności i odnowienia.
 
 ## Kontrakt zamówienia i dostępu
 
@@ -333,9 +509,9 @@ u siebie proformę, fakturę lub własny mail (n8n, Listmonk). Każde zdarzenie 
 |---|---|---|
 | `order.placed` | Złożenie zamówienia na przelew. | Potwierdzenie z `payUrl`; `releaseAt` to termin rezerwacji wydarzenia. |
 | `order.payment_reminder` | Minął `reminderAt` (domyślnie 24 h) bez wpłaty i bez faktury. | Przypomnienie „zapłać do `releaseAt`” z linkiem. |
-| `order.transfer_declared` | Kupujący kliknął „Wysłałem przelew” (raz). | Sprawdzenie wyciągu; `releaseAt` jest już przedłużone (domyślnie o 72 h). |
+| `order.transfer_declared` | Kupujący kliknął „Wysłałem przelew” (raz). | Sprawdzenie wyciągu; `releaseAt` jest już przedłużone (domyślnie o 72 h). Zgłoszenie w chwili terminu rezerwacji lub później go nie przedłuża: `releaseAt` zostaje na terminie (`releaseAt <= transferDeclaredAt`), a zamówienie jest anulowane o czasie. Jeśli w chwili wysłania zdarzenia zamówienie jest już anulowane (cron zdążył je anulować albo zdarzenie wysłało odzyskiwanie), `releaseAt` ma wartość `null` i spóźnienia nie da się odczytać z treści — zgłoszenie dla anulowanego zamówienia traktuj jako spóźnione. |
 | `order.invoice_issued` | Dla nieopłaconego zamówienia wystawiono fakturę (w Sellf albo `POST /api/v1/payments/:id/invoice-issued`). | Status „faktura wystawiona, czeka na płatność”: `reservation = invoice`, `releaseAt = null`, brak wygasania. |
-| `order.cancelled` | Anulowanie: `cancelReason = payment_window_expired` (automatycznie po `releaseAt`) albo `admin` z tekstem administratora w `cancelReasonText`. `reservation = none`, `reminderAt`/`releaseAt` mają wartość `null`. `customer.userId` jest taki sam jak w `seats.released`. | Informacja dla kupującego, korekta faktury; `lateTransferPolicy = admin_decision`. |
+| `order.cancelled` | Anulowanie: `cancelReason = payment_window_expired` (automatycznie po `releaseAt`) albo `admin` z tekstem administratora w `cancelReasonText`. `reservation = none`, `reminderAt`/`releaseAt` mają wartość `null`. `customer.userId` jest taki sam jak w `seats.released`. | Informacja dla kupującego, korekta faktury; `lateTransferPolicy = admin_decision`: kupujący nie może już opłacić zamówienia (`payUrl` pokazuje je jako anulowane), spóźniony przelew może przyjąć tylko administrator. |
 | `order.overdue` | Minął termin płatności zamówienia bez rezerwacji czasowej. | Ponaglenie. |
 | `order.reopened` | Administrator przyjął przelew, który doszedł po anulowaniu (po cenie z zamówienia, także ponad limit miejsc). | Powiązanie wpłaty: `previousStatus = cancelled`; zaraz po nim `purchase.completed`. |
 | `order.participants_updated` | Kupujący uzupełnił listę uczestników po zapłacie (opcja produktu „uzupełnię później”). Wysyłane raz na zamówienie. | `orderDetails.participants.people` zawiera pełną listę (`first_name`, `last_name`, `email`), `orderDetails.quantity.value` liczbę; `purchase.completed` miało pustą listę. |
@@ -354,12 +530,14 @@ Pola główne `accessGrantedAt/accessExpiresAt` zawierają te same zapisane daty
 `access.granted` i `access.updated` podają też `accessEndsAt`: zapisany koniec dostępu, a dla
 subskrypcji koniec bieżącego opłaconego okresu (null przy dostępie bezterminowym). Subskrypcja wysyła
 `access.updated` (`reason: "subscription_renewed"`) **raz na odnowiony okres**; powtórzone zdarzenia
-Stripe dla tego samego okresu nie dają kolejnych aktualizacji.
+Stripe dla tego samego okresu nie dają kolejnych aktualizacji. Gdy zwrot lub anulowanie przelewu zmienia zachowany dostęp, jedno `access.updated` zawiera końcowy termin i pozostałe powiązanie z subskrypcją lub przelewem; nie ma pośredniego zdarzenia samego odpięcia.
 `access.revoked` i `access.expired` podają `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` albo `expired` (subskrypcja zakończona bez zapłaty lub naturalny koniec).
 `reason` zachowuje dotychczasowe znaczenie (skąd był dostęp: `purchase`, `subscription`…).
-`sourceOrders` zawiera powiązane zapisane zamówienia; `sourceOrder` jest wypełnione tylko przy jednym
-jednoznacznym zamówieniu. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
+`sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
+sporne), od najnowszego; porzucone i nieopłacone koszyki się tu nie pojawiają. `sourceOrder` jest
+wypełnione tylko przy jednym jednoznacznym zamówieniu; język kupującego pochodzi wtedy z niego,
+a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
 opisuje zmianę, a timestamp koperty przygotowanie dostawy. Nie należy wyliczać dostępu ze stanu
 płatności ani z chwili odebrania webhooka — służą do tego jawny stan i zapisane daty.
 
@@ -404,7 +582,7 @@ ma ten sam klucz dostawy, więc odbiorca dostaje je raz; mimo to deduplikuj po `
 | `invoicing.issued` | Dostawca (Fakturownia) wystawił fakturę sprzedaży. | `invoice.id/number/providerInvoiceId/viewUrl/attempt/paymentSynced`, `order` (ID, numer, kwota, waluta), `customer`. |
 | `invoicing.failed` | Próba wystawienia się nie udała. Raz na próbę. | `invoice.attempt`, `invoice.error` (komunikat dostawcy), `invoice.willRetry` (`false` po 5. próbie). |
 | `invoicing.corrected` | Wystawioną fakturę oznaczono jako skorygowaną. | `invoice.number`, `statusBefore/statusAfter`, `order`. |
-| `commission.accrued` | Partner zarobił prowizję od opłaconego zamówienia. | `partner` (memberId, code, displayName, status), `commission.amount/currency/baseAmount/eligibleAt/paidAt/livemode`, `order`. |
+| `commission.accrued` | Partner (kupon) albo współtwórca (stały udział w produkcie) zarobił prowizję od opłaconego zamówienia. | `partner` (memberId, code, displayName, status), `commission.kind` (`referral` = partner przez kupon, `cocreator` = udział współtwórcy), `commission.amount/currency/baseAmount/eligibleAt/paidAt/livemode`, `order`. Jeden zakup może wysłać oba rodzaje; sumują się. |
 | `commission.reversed` | Zwrot cofnął (część) prowizji. | `commission.amount` jest ujemne; te same identyfikatory. |
 | `payout.reserved` | Właściciel zatwierdził prowizje do wypłaty (rezerwacja). | `payout.id/amount/currency/cutoff/payeeReference/commissionIds`, `partner`. `product` = `null`. |
 | `payout.paid` | Wypłatę oznaczono jako zapłaconą. | `payout.bankReference/invoiceReference/bankAmount/paidAt`. |
@@ -443,3 +621,124 @@ Link uczestników i klucz licencji przekazuj wyłącznie właściwemu kupującem
 ### Język kupującego i potwierdzone leady
 
 `data.customer.locale` jest zawsze obecne (`pl` lub `en`) w `purchase.completed`, `license.issued`, `order.placed`, `order.payment_reminder`, `order.cancelled`, `order.participants_needed`, `refund.issued`, `lead.captured`, `waitlist.signup`, `access.expired` oraz zdarzeniach subskrypcji zawierających kupującego. Język pochodzi z danego zamówienia, transakcji, subskrypcji lub leada, a nie z innego zakupu pod tym samym adresem email. Starsze dane bez zapisanego języka korzystają z języka sklepu: `shop_config.custom_settings.default_locale` (`pl` lub `en`, ustawiane przez API konfiguracji sklepu). Przy braku ustawienia obowiązuje domyślny język aplikacji. Żądanie zapisu na listę oczekujących przyjmuje opcjonalne `locale` o tych samych wartościach. Ponowienie dostawy zachowuje pierwotny język. Wybór pól w konfiguracji endpointu może celowo pomijać pola kupującego. Potwierdzenie leada produktu emituje jedno `lead.captured`: identyfikator leada, źródło, zgoda i daty potwierdzenia trafiają do tego samego zdarzenia co szczegóły produktu, daty dostępu, własne pola oraz wydana licencja. Ponowne potwierdzenie tego samego leada zachowuje klucz dostawy. Zapis na samą listę zachowuje pola leada i zgody bez dostępu do produktu.
+
+## Utworzenie, zmiana i usunięcie produktu
+
+Od wersji 2026.12.0 istniejące subskrypcje `product.created`, `product.updated` i
+`product.deleted` automatycznie zaczną otrzymywać zdarzenia. Nie trzeba ich konfigurować ponownie.
+Zdarzenie zapisuje się w tej samej transakcji co produkt: obejmuje panel, API v1, MCP,
+import i duplikowanie. Nieudany lub wycofany zapis nie tworzy zdarzenia.
+
+| Zdarzenie | Kiedy jest wysyłane | Stan produktu |
+|---|---|---|
+| `product.created` | Utworzono rekord produktu, także nieaktywny szkic. | Publiczne pola po utworzeniu; rewizja 1. |
+| `product.updated` | Rzeczywiście zmieniono przynajmniej jedno pole publicznego stanu. | Publiczne pola po zapisie; posortowane `changedFields` używa nazw camelCase z obiektu produktu. |
+| `product.deleted` | Usunięto rekord produktu. | Publiczne pola bezpośrednio sprzed usunięcia; kolejna rewizja. |
+
+Jeden zapis wielu pól rekordu produktu tworzy jedno zdarzenie tej rodziny. Zapis bez zmian,
+zmiana tylko chronionych treści, identyfikatorów operatora płatności lub dat technicznych
+nie tworzy zdarzenia. Dotychczasowe `product.published`, `product.unpublished` i
+`product.price_changed` działają osobno. Subskrypcja obu rodzin celowo dostarcza oba rodzaje powiadomień.
+
+Kontrakt jest wspólny dla produktów jednorazowych, subskrypcji, pakietów, wydarzeń,
+produktów darmowych i z własną ceną. `productType` ma wartość `one_time` lub `subscription`;
+`isBundle`, `eventMode` i `allowCustomPrice` określają pozostałe rodzaje. `price` równe zero
+oznacza produkt darmowy. Stan obejmuje rekord produktu: sama edycja powiązań kategorii i tagów,
+składników pakietu, terminów wydarzenia lub ofert sklepu nie zmienia tego stanu.
+
+`data.eventId` identyfikuje zapisane zdarzenie niezależnie od endpointu, a `id` koperty —
+konkretną dostawę. `data.revision` rośnie przy każdej publicznej zmianie produktu, także
+usunięciu. Istniejące produkty zaczynają od rewizji 0 po aktualizacji; historia nie jest
+wysyłana wstecz. Odbiorca usuwa duplikaty po `eventId` i porządkuje zmiany po rewizji:
+dostawa może zostać ponowiona lub dotrzeć w innej kolejności. Ponowienie zachowuje zapisany
+stan, również po zmianie lub usunięciu produktu. Filtr wybranych produktów jest zapisywany
+razem ze zdarzeniem i działa po usunięciu produktu; endpoint nadal musi być aktywny i mieć
+subskrypcję zdarzenia w chwili wysyłki. `occurredAt` to czas zmiany w bazie, `timestamp`
+koperty to czas przekazania do dostawy. `schemaVersion` wynosi 1. `operation` ma wartość
+`insert`, `update` lub `delete`; `changedFields` jest puste przy utworzeniu i usunięciu.
+
+Publiczne pola: `id`, `name`, `slug`, `description`, `longDescription`, `icon`, `imageUrl`,
+`thumbnailUrl`, `previewVideoUrl`, `features`, `marketingFields`, `price`, `salePrice`,
+`salePriceUntil`, `recurringPrice`, `currency`, `productType`, `isBundle`, `eventMode`,
+`isActive`, `isListed`, `isFeatured`, `archivedAt`, `availableFrom`, `availableUntil`, `allowCustomPrice`,
+`customPriceMin`, `billingInterval`, `billingIntervalCount`, `trialDays`, `priceIncludesVat`,
+`vatRate`, `vatExempt`, `isRefundable`, `refundPeriodDays`, `autoGrantDurationDays`,
+`allowRepeatPurchase`, `enableWaitlist`, `saleQuantityLimit`, `issueLicenseOnPurchase`,
+`licenseDurationDays`. Pola opcjonalne zachowują null. Kwoty (`price`, `salePrice`,
+`recurringPrice`, `customPriceMin`) są w najmniejszych jednostkach waluty, także dla obsługiwanych walut
+bez części dziesiętnej; stawka VAT jest procentem.
+Zdarzenie nie zawiera konfiguracji chronionych treści, kluczy licencji, kluczy operatorów ani danych klientów.
+
+Przykład dostawy `product.updated` (obiekt produktu skrócony dla czytelności):
+
+```json
+{
+  "event": "product.updated",
+  "id": "00000000-0000-4000-8000-000000000201",
+  "timestamp": "2026-11-11T10:00:01Z",
+  "data": {
+    "schemaVersion": 1,
+    "eventId": "00000000-0000-4000-8000-000000000101",
+    "revision": 2,
+    "operation": "update",
+    "amountUnit": "minor",
+    "occurredAt": "2026-11-11T10:00:00Z",
+    "actor": {
+      "type": "system",
+      "id": null
+    },
+    "changedFields": [
+      "name",
+      "price"
+    ],
+    "product": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Advanced course",
+      "slug": "course",
+      "price": 2135,
+      "salePrice": null,
+      "salePriceUntil": null,
+      "recurringPrice": null,
+      "currency": "PLN",
+      "productType": "one_time",
+      "isBundle": false,
+      "eventMode": false,
+      "isActive": true,
+      "isListed": true,
+      "allowCustomPrice": false
+    }
+  }
+}
+```
+
+`product.created` ma ten sam kształt z `operation: "insert"`, `revision: 1`, `changedFields: []`.
+`product.deleted` ma `operation: "delete"`, kolejną rewizję i `changedFields: []`; `product` to ostatni zapisany publiczny stan.
+
+**Archiwum.** Usunięcie produktu, który ma zamówienia, licencje lub dostępy kupujących, przenosi go do archiwum
+(zob. [API: usuwanie produktów](/pl/api/#usuwanie-produktów-i-archiwum)). Archiwizacja wysyła `product.updated` z ustawionym
+`archivedAt`, `isActive: false` i `archivedAt` w `changedFields` (aktywny produkt wysyła też `product.unpublished`);
+przywrócenie wysyła `product.updated` z `archivedAt: null`. Trwałe usunięcie z archiwum wysyła dokładnie jedno
+`product.deleted`. Archiwizacja nie odbiera dostępu kupującym (brak zdarzeń `access.*`); trwałe usunięcie go odbiera.
+Zamówienia, faktury, licencje i zakończone subskrypcje zostają: późniejsze zdarzenia o nich (np. `refund.issued`) mają
+`product.id: null` i nazwę produktu z chwili zakupu.
+Lista zdarzeń w panelu opisuje wszystkie trzy; **Testuj endpoint** pokazuje pełny przykład każdego z nich.
+
+### Zmiana adresu i ponawianie dostaw
+
+Zmiana URL webhooka zapisuje czas zmiany i zamyka oczekujące dostawy utworzone wcześniej. Nie można ich ponowić (HTTP `409`), także po przywróceniu poprzedniego adresu. Worker ponownie sprawdza adres przed wysyłką. Nowe dostawy pozostają dostępne do ponowienia. Zdarzenia biznesowe zachowują pierwotny czas utworzenia przy przekazaniu do kolejki dostaw.
+
+Operacje `/api/v1/webhooks/logs/{logId}/retry`, `/replay`, `/force-retry` oraz `/api/v1/webhooks/events/{id}/retry` wymagają sesji administratora w panelu. Klucz API, również z zakresem `webhooks:write`, otrzyma HTTP `403`. Anulowanie i archiwizacja nadal korzystają z `webhooks:write`.
+
+Utworzenie lub edycja endpointu z nieistniejącym lub usuniętym produktem w `product_ids` zwraca HTTP **400**, `VALIDATION_ERROR` i `error.details.product_ids`. Popraw wybór produktów i ponów zapis. Podczas edycji pola endpointu i zakres produktów są zapisywane razem; niepoprawna edycja zachowuje poprzednie ustawienia, także gdy wybrany produkt zostanie usunięty w trakcie aktualizacji.
+
+W logach dostaw przejdź klawiszem Tab do przycisku z nazwą zdarzenia. Enter lub Spacja rozwija i zwija payload oraz odpowiedź. Przycisk udostępnia stan rozwinięcia i zachowuje fokus klawiatury.
+
+### Walidacja formularza webhooka i dane w logach dostaw
+
+Formularz wymaga co najmniej jednego zdarzenia i przyjmuje opis do 500 znaków. Komunikat o błędzie pojawia się przy odpowiednim polu.
+
+Nazwa własnego nagłówka musi być [tokenem HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (bez spacji, dwukropków i znaków spoza ASCII), a wartość mieścić się w jednym wierszu nagłówka HTTP. Nagłówki transportowe (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) i `X-Sellf-*` są zastrzeżone bez względu na wielkość liter. Panel i API v1 odrzucają błędne wpisy przed zapisem. Możesz używać `Authorization` i nagłówków takich jak `X-Tenant`; ich wartości pozostają dostępne wyłącznie do zapisu.
+
+Panel logów endpointu i widok dostaw pokazują czytelne dane zdarzenia przez `GET /api/v1/webhooks/logs`. Klucze licencji, tokeny kupującego oraz linki do płatności i uczestników są zastępowane przez `[REDACTED]`, także w starszych logach. Gdy zapisanych danych nie da się odczytać, payload ma wartość `null`. Dostęp przez sesję wymaga administratora, a klucz API zakresu `webhooks:read`. Maskowanie dotyczy widoku logów. Podpisana dostawa zawiera dane określone w konfiguracji endpointu.
+
+Przy zapisie możesz podać najwyżej 20 własnych nagłówków: nazwa do 64 znaków, wartość do 2048 znaków. Nazwy muszą być unikalne bez względu na wielkość liter (`Authorization` i `authorization` to duplikat). Panel pokazuje błąd przy polach nagłówków; API v1 POST/PATCH zwraca `INVALID_INPUT` ze szczegółem `custom_headers`. Limity obowiązują wyłącznie przy zapisie nowych wartości nagłówków. Wcześniej zapisane konfiguracje nadal są używane do dostaw; edycja innych pól bez przesłania `custom_headers` zachowuje je bez ponownej walidacji.

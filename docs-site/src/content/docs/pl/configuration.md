@@ -33,6 +33,54 @@ Buduje z placeholderami, uruchamia na 3777 z prawdziwym runtime, sprawdza Mailpi
 logowanie, darmowy dostęp, embed Stripe, sitemap i metadane. Wymaga działającego
 lokalnego Supabase z allowlistą dla 3777 i testowego klucza Stripe; nie resetuje bazy.
 
+## Tożsamość instalacji
+
+Sellf oznacza każdy obiekt, który tworzy w Stripe, polem `metadata.sellf_instance`,
+dzięki czemu kilka instalacji może korzystać z jednego konta Stripe. Zwykle nie ustawiasz
+żadnej z tych zmiennych: identyfikator pochodzi z bazy i przetrwa restarty i aktualizacje.
+
+| Zmienna | Kiedy ją ustawić |
+|---------|------------------|
+| `SELLF_INSTANCE_ID` | Kopia odtworzona z kopii zapasowej bazy (próba wydania, lokalna kopia produkcji), która ma dostęp do tego samego konta Stripe. Ustaw unikalną wartość (od 8 do 64 znaków: litery, cyfry, `_`, `-`, np. `proba-2026-11-15`) **przed pierwszym uruchomieniem**. Nigdy na oryginale. |
+| `SELLF_INSTANCE_ALIASES` | Przeniesiona instalacja, której identyfikator się zmienił. Poprzednie znaczniki (`sellf_instance` widoczne w Stripe), poprzednie wartości `SELLF_INSTANCE_ID` albo identyfikatory bazy, oddzielone przecinkami. Nigdy na kopii do prób. |
+
+Wartość w złym formacie zatrzymuje płatności z błędem. Szczegóły i oba przypadki
+przenosin: [Jedno konto Stripe dla kilku instalacji](/pl/webhooks/#jedno-konto-stripe-dla-kilku-instalacji).
+
+Gdy zalogowany kupujący rozpoczyna nową płatność wymagającą identyfikatora klienta
+Stripe, Sellf sprawdza zapisany identyfikator na skonfigurowanym koncie Stripe lub
+w sandboxie. Jeśli Stripe zgłosi, że klient nie istnieje lub został usunięty,
+albo klient ma znacznik innej instalacji lub identyfikator innego kupującego,
+Sellf tworzy klienta dla tej instalacji i zapisuje go na potrzeby kolejnych
+płatności. Istniejące subskrypcje i płatności zachowują dotychczasowe identyfikatory
+Stripe. Jeśli zmieniasz `SELLF_INSTANCE_ID`, wpisz poprzedni znacznik do
+`SELLF_INSTANCE_ALIASES`; inaczej klienci założeni pod starym znacznikiem zostaną
+zastąpieni nowymi przy ich najbliższej płatności.
+
+## Adres wewnętrzny endpointu MCP
+
+`/api/mcp` przekazuje każde wywołanie narzędzia do tego samego serwera pod `/api/v1`,
+domyślnie `http://127.0.0.1:$PORT` (`PORT` domyślnie `3000`). Ustaw `SELLF_INTERNAL_URL`
+tylko wtedy, gdy aplikacja nie nasłuchuje na pętli zwrotnej IPv4 (np. `HOSTNAME=::1`
+albo układ z sidecarem), np. `SELLF_INTERNAL_URL=http://[::1]:3000`. Nigdy nie wskazuj
+innego hosta: żądania niosą klucz API wywołującego.
+
+## Przerwa w działaniu
+
+Obie zmienne dotyczą źródła na serwerze [przerwy w działaniu](/pl/maintenance/), które działa bez
+bazy danych. Zwykle zostaw je nieustawione: aktualizacja w **Ustawienia → System** sama zarządza
+plikiem.
+
+| Zmienna | Kiedy ustawić |
+|---------|---------------|
+| `SELLF_MAINTENANCE` | Docker i inne wdrożenia bez dostępu do pliku: `true` (także `1`, `on`, `yes`) wstrzymuje sklep, dopóki jej nie usuniesz i nie uruchomisz aplikacji ponownie. |
+| `SELLF_MAINTENANCE_FILE` | Plik przerwy ma leżeć gdzie indziej niż `MAINTENANCE` obok `.env.local`. Ścieżka bezwzględna albo względna wobec katalogu instalacji (tego z `.env.local`). Wpisz ją do `.env.local`; zmienna środowiskowa procesu ma pierwszeństwo przed `.env.local`. |
+
+Aplikacja i skrypt aktualizacji używają tego samego pliku: aktualizacja uruchomiona z panelu
+dostaje ścieżkę, której używa działająca aplikacja, i przekazuje ją uruchamianej wersji. Zmieniona
+wartość zaczyna działać po ponownym uruchomieniu aplikacji ze świeżym środowiskiem (np. aktualizacja
+albo restart przez Stackpilot); aktualizacja z panelu zachowuje ścieżkę, z którą działała aplikacja.
+
 ## Wyświetlanie cen
 
 Ceny w sklepie, checkout i panelu administracyjnym używają wybranego języka strony.
@@ -76,6 +124,10 @@ konfiguracji dla współdzielonego demo. Samo `DEMO_MODE` nie ogranicza bezpośr
 żądań do Supabase. Przed udostępnieniem demo wyłącz tam rejestrację i skonfiguruj
 ograniczenia zmian konta.
 
+## Chwilowe problemy z połączeniem
+
+Chwilowy błąd sieci lub przekroczenie limitu zapytań przy sprawdzaniu sesji w przeglądarce nie wylogowuje kupującego ani administratora. Nieprawidłowa sesja lub usunięte konto nadal wymagają ponownego zalogowania.
+
 ## Lejek porzuconych płatności
 
 Dashboard admina pokazuje zapisane próby płatności z ostatnich 7, 30 lub 90 dni
@@ -104,8 +156,8 @@ harmonogramu (nie wpisuj prawdziwego sekretu do współdzielonego przykładu cro
 ```
 
 To osobne zadanie od `webhook-deliveries-retry`; skonfiguruj oba, jeśli korzystasz
-z obu funkcji. Worker przetwarza opłacone zamówienia z kuponem i późniejsze zwroty;
-nie wykonuje przelewów. Kolejne uruchomienia odzyskują przerwane dzierżawy zadań.
+z obu funkcji. Worker przetwarza opłacone zamówienia z kuponem, opłacone zamówienia
+produktów ze współtwórcą i późniejsze zwroty; nie wykonuje przelewów. Kolejne uruchomienia odzyskują przerwane dzierżawy zadań.
 
 W **Panel → Partnerzy → Naliczanie prowizji** zadania opóźnione o ponad 15 minut
 wywołują ostrzeżenie. Najpierw sprawdź harmonogram i odpowiedzi HTTP.
@@ -120,6 +172,17 @@ Produkty z bezterminowym zwrotem tworzą trwale wstrzymane prowizje: nie można 
 wypłacić, również przez ręczne korekty. Przed kolejną sprzedażą ustaw ograniczony
 okres zwrotu, jeśli prowizje mają dojrzewać; zapisane prowizje zachowują pierwotną
 politykę. Prowizje testowe są widoczne, ale nie wchodzą do rzeczywistych wypłat.
+
+**Udział współtwórcy.** W **Produkt → Sprzedaż i rozliczenia → Udział współtwórcy** dajesz jednej osobie (po adresie
+e-mail jej konta) procent albo stałą kwotę z każdej sprzedaży produktu jednorazowego, z kuponem lub bez. Udział
+sumuje się z prowizją partnera, także gdy to ta sama osoba, i dotyczy tylko zakupów po zapisaniu. Opublikuj
+**regulamin twórcy** w **Panel → Program partnerski → Regulamin twórcy**: osoba akceptuje go na stronie **Moje prowizje**
+i dopiero wtedy wypłaty obejmują jej udziały (do tego czasu są wstrzymane). Kto jest partnerem i współtwórcą,
+akceptuje oba regulaminy. Przełącznik programu partnerskiego dotyczy tylko zapisów partnerów i prowizji z kuponów;
+udziały współtwórcy wymagają ustawień programu (okres wstrzymania, progi), ale nie przełącznika. Przy wyłączonym
+przełączniku dług z prowizji partnera, które już wypłaciłeś (np. po zwrocie), nadal jest potrącany. Współtwórca, który
+zgłosi się do programu partnerskiego, czeka na Twoją akceptację jak każdy zgłaszający; jego udziały współtwórcy w tym
+czasie dalej się naliczają, a wypłaty wracają po akceptacji.
 
 Przy instalacji lub aktualizacji przez StackPilot dodaj ten harmonogram jawnie
 na hoście lub w zewnętrznym schedulerze i sprawdź poprawne wywołanie po restarcie
@@ -143,3 +206,21 @@ elementu embeda. Kupujący nadal może go zmienić:
 `POST /api/embed/checkout-session` przyjmuje opcjonalne `couponCode` (litery, cyfry, `_`, `.`, `-`;
 do 64 znaków). Nieprawidłowy lub niemożliwy do użycia kod zwraca `400` z polem `error`, bez
 tworzenia sesji.
+
+## Przerwa techniczna
+
+Przed aktualizacją lub pracami w sklepie możesz włączyć przerwę z panelu albo pliku serwera. Zobacz [źródła, zatrzymywane operacje i zakończenie przerwy](/pl/maintenance/).
+
+## Walidacja formularzy kuponu i współtwórcy
+
+Formularz kuponu pokazuje błędy przy polach, a po próbie zapisu przewija do pierwszego błędu i ustawia na nim fokus. Pusty limit użyć oznacza brak limitu; wpisany limit musi być liczbą całkowitą od 1 do 10 000 000 globalnie lub od 1 do 10 000 na kupującego. Zero pozostaje widoczne i wymaga poprawienia albo usunięcia. Nazwa kuponu może mieć do 200 znaków; długie nazwy na liście są skracane, a pełna nazwa jest dostępna po najechaniu. Ograniczenie adresów e-mail przyjmuje tylko poprawne adresy; błąd pojawia się przed dodaniem adresu do listy. Błędny adres zapisany wcześniej jest oznaczony również na swoim znaczniku; usuń go, aby wyczyścić błąd i zapisać formularz.
+
+Pola współtwórcy sprawdzają osobno e-mail i udział. Udział procentowy musi mieścić się w zakresie 0,01–100%, z najwyżej dwoma miejscami po przecinku. Udział kwotowy musi być dodatni, zachowywać dokładność wybranej waluty i nie przekraczać maksymalnej wartości podanej przy błędnym polu. Błędne pola blokują zapis; komunikaty o stanie konta pojawiają się wyłącznie po odpowiedzi serwera.
+
+## Prawo do zwrotu zamówienia
+
+Zamówienie zachowuje ustawienie zwrotu produktu (czy zwrot jest możliwy i w jakim okresie) z chwili zakupu. Późniejsza zmiana produktu dotyczy tylko nowych zakupów: kupujący zachowują prawo, z którym kupili, a włączenie zwrotów nie otwiera ich dla wcześniejszych zamówień. Zamówienia złożone przed 2026.12.0 nie mają zapisanego ustawienia i stosują bieżące ustawienie produktu.
+
+## Dostęp po zwrotach
+
+Zwrot usuwa tylko okres zwróconego zamówienia. Nadania administratora i ręczne przedłużenia, także bezterminowe, zostają również po powtórzeniu powiadomienia o zwrocie. Niezależne zakupy, darmowy dostęp i wczesny dostęp z innych oczekujących przelewów zachowują własne ważne okresy. Anulowanie przelewu z dostępem od złożenia usuwa jego okres także po późniejszym zakupie; zwrot faktury subskrypcji zachowuje okresy kupione osobno. Zobacz [dostęp z kilku zakupów](/pl/custom-checkout/#dostęp-z-kilku-zakupów) oraz opis ostrożnego zachowania starych terminów podczas aktualizacji do 2026.12.0.

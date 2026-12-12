@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { withAdminClient } from '@/lib/actions/admin-auth';
 import { configuredProvider, invoiceTokenUpdate, readInvoiceConfig, redactInvoiceConfig, settingsSchema } from '@/lib/invoicing/config';
 import { issueInvoiceForTransaction } from '@/lib/invoicing/service';
+import { recordAuditEntry } from '@/lib/audit/audit-entry';
 
 export async function getInvoiceSettings() {
   return withAdminClient(async ({ dataClient }) => {
@@ -14,15 +15,18 @@ export async function getInvoiceSettings() {
 }
 export async function saveInvoiceSettings(input: unknown) {
   const parsed = settingsSchema.safeParse(input);
-  if (!parsed.success) return { success: false, error: 'Invalid invoice settings' };
+  if (!parsed.success) return { success: false, error: 'Invalid invoice settings', fieldErrors: Object.fromEntries(parsed.error.issues.filter(issue => issue.path.length > 0).map(issue => [String(issue.path[0]), 'invalidField'])) };
   return withAdminClient(async ({ dataClient, user }) => {
     const { token, ...settings } = parsed.data;
     const previous = await readInvoiceConfig(dataClient);
-    if (settings.provider !== 'none' && !token && !previous?.token) return { success: false, error: 'API token required' };
-    if (previous?.domain && previous.domain !== settings.domain && !token) return { success: false, error: 'API token required for new account' };
-    const { error } = await dataClient.from('invoicing_config').update({ ...settings, ...await invoiceTokenUpdate(token) }).eq('id', true);
+    if (settings.provider !== 'none' && !token && !previous?.token) return { success: false, error: 'API token required', fieldErrors: { token: 'tokenRequired' } };
+    if (settings.provider !== 'none' && previous && previous.domain !== settings.domain && !token) return { success: false, error: 'API token required for new account', fieldErrors: { token: 'tokenRequired' } };
+    // Settings and their audit entry commit together (save_invoicing_config): a refused entry saves
+    // nothing, and no entry exists for settings that were not saved.
+    const { error } = await dataClient.rpc('save_invoicing_config', {
+      p_settings: settings, p_token: (await invoiceTokenUpdate(token)).token ?? null, p_performed_by: user.id,
+    });
     if (error) return { success: false, error: 'Invoice settings not saved' };
-    await dataClient.from('audit_log').insert({ table_name: 'invoicing_config', operation: 'UPDATE', performed_by: user.id, new_values: { provider: settings.provider } });
     revalidatePath('/dashboard/settings');
     return { success: true };
   }, { mutating: true });
@@ -42,15 +46,22 @@ export async function mutateInvoice(transactionId: string, action: 'issue' | 'co
   if (!z.string().uuid().safeParse(transactionId).success || !['issue','corrected'].includes(action)) return { success: false, error: 'Invalid invoice request' };
   return withAdminClient(async ({ dataClient, user }) => {
     if (action === 'corrected') {
-      const { data: tx } = await dataClient.from('payment_transactions').select('status').eq('id', transactionId).single();
-      if (!tx || !['refunded','cancelled'].includes(tx.status)) return { success: false, error: 'Order does not require correction' };
-      const { data, error } = await dataClient.from('invoices').update({ status: 'corrected', updated_at: new Date().toISOString() }).eq('transaction_id', transactionId).eq('status','issued').select('id');
-      if (error || !data?.length) return { success: false, error: 'Invoice not updated' };
+      const { data, error } = await dataClient.rpc('record_invoice_correction', { p_transaction: transactionId, p_actor: user.id });
+      if (error || !data) return { success: false, error: 'Invoice not updated' };
     } else {
+      // Issuing happens at the invoice provider, outside the database, so no transaction can cover it.
+      // The entry records the admin's REQUEST before anything is sent (a refused entry issues
+      // nothing); it is not proof that an invoice exists — the invoices row is. A failure adds an
+      // outcome entry instead of deleting the request.
+      const audit = await recordAuditEntry(dataClient, { table_name: 'invoices', operation: 'UPDATE', performed_by: user.id, new_values: { transaction_id: transactionId, action: 'issue_requested' } });
+      if (!audit.ok) return { success: false, error: 'Invoice not updated' };
       const result = await issueInvoiceForTransaction(transactionId, { client: dataClient, manual: true });
-      if (!result?.success) return { success: false, error: result?.error ?? 'Invoice unavailable' };
+      if (!result?.success) {
+        const outcome = await recordAuditEntry(dataClient, { table_name: 'invoices', operation: 'UPDATE', performed_by: user.id, new_values: { transaction_id: transactionId, action: 'issue_failed', request_audit_id: audit.id } });
+        if (!outcome.ok) console.error('[mutateInvoice] Outcome entry refused:', outcome.error);
+        return { success: false, error: result?.error ?? 'Invoice unavailable' };
+      }
     }
-    await dataClient.from('audit_log').insert({ table_name: 'invoices', operation: 'UPDATE', performed_by: user.id, new_values: { transaction_id: transactionId, action } });
     revalidatePath('/dashboard/payments');
     return { success: true };
   }, { mutating: true });

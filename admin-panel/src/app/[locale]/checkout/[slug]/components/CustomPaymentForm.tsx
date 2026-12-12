@@ -1,22 +1,24 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
-import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
+import { BUYER_FULL_NAME_MAX_LENGTH } from '@/lib/payment/buyer-details';
+import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import CheckoutProfileFields from '@/components/checkout/CheckoutProfileFields';
 import { formatPrice } from '@/lib/constants';
 import { formatBillingIntervalLabel } from '@/lib/product-pricing-display';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
-import { hasValidTaxId, shouldRequestInvoice, taxIdErrorCode } from '@/lib/checkout/invoice-form-logic';
 import { useTracking } from '@/hooks/useTracking';
 import DemoCheckoutNotice from '@/components/DemoCheckoutNotice';
-import InvoiceFields from '@/components/checkout/InvoiceFields';
+import InvoiceSection from '@/components/checkout/InvoiceSection';
+import { useInvoiceSection } from '@/hooks/useInvoiceSection';
 import PaymentFormSkeleton from '@/components/checkout/PaymentFormSkeleton';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
 import { getCheckoutRequestError } from '@/lib/checkout/request-error';
 import { getTrialDays } from '@/lib/checkout/trial-display';
 import TrialTerms from '@/components/checkout/TrialTerms';
+import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import type { useInvoiceData } from '@/hooks/useInvoiceData';
 import type { useCheckoutProfileValues } from '@/components/checkout/CheckoutProfileFields';
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
@@ -39,8 +41,11 @@ interface CustomPaymentFormProps {
   onChangeAccount?: () => void;
   customAmountError?: string | null;
   quantityInvalid?: boolean;
+  cartUpdating?: boolean;
+  cartSignature?: string;
   clientSecret?: string;
   bindingToken?: string;
+  sessionDeadline?: number;
   onConfirmationChange?: (pending: boolean) => void;
   onProcessingChange?: (processing: boolean) => void;
   pricing: PricingResult;
@@ -48,6 +53,8 @@ interface CustomPaymentFormProps {
   expressCheckoutConfig?: ExpressCheckoutConfig;
   taxMode?: TaxMode;
   collectTermsOfService: boolean;
+  /** Shop setting: offer a different invoice recipient (institutions, always with a NIP). */
+  collectInvoiceRecipient?: boolean;
   termsAccepted: boolean;
   onTermsAcceptedChange(value: boolean): void;
   isGuest?: boolean;
@@ -55,8 +62,12 @@ interface CustomPaymentFormProps {
   customFieldValues?: CustomFieldValues;
   onCustomFieldValuesChange?: (next: CustomFieldValues) => void;
   customFieldErrors?: Record<string, string>;
+  /** Field error codes to show beside the custom fields (client check or server reply). */
+  onCustomFieldErrorsChange?: (errors: Record<string, string>) => void;
   /** The applied discount code was used up before payment; the parent drops it and re-prices. */
   onCouponUnavailable?: () => void;
+  onSessionExpired?: () => void;
+  onRegisterServerUpdate?: (runner: ((update: () => Promise<unknown>) => Promise<void>) | null) => void;
 }
 
 type EmailValidationResponse = {
@@ -68,6 +79,7 @@ type EmailValidationResponse = {
   };
   error?: {
     message: string;
+    detail?: string;
   };
 };
 
@@ -78,14 +90,16 @@ export default function CustomPaymentForm({
   bumpProducts = [],
   selectedBumpIds = new Set(),
   onChangeAccount,
-  customAmountError, quantityInvalid = false,
+  customAmountError, quantityInvalid = false, cartUpdating = false, cartSignature,
   clientSecret,
-  bindingToken,
+  bindingToken, sessionDeadline,
   onConfirmationChange, onProcessingChange,
   pricing,
   paymentMethodOrder,
   expressCheckoutConfig,
+  taxMode,
   collectTermsOfService,
+  collectInvoiceRecipient = false,
   termsAccepted,
   onTermsAcceptedChange: setTermsAccepted,
   isGuest = true,
@@ -93,12 +107,22 @@ export default function CustomPaymentForm({
   customFieldValues = {},
   onCustomFieldValuesChange,
   customFieldErrors,
-  onCouponUnavailable,
+  onCustomFieldErrorsChange,
+  onCouponUnavailable, onSessionExpired, onRegisterServerUpdate,
 }: CustomPaymentFormProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
   const checkoutResult = useCheckoutElements();
   const { track } = useTracking();
+  const checkout = checkoutResult.type === 'success' ? checkoutResult.checkout : null;
+  useEffect(() => {
+    if (!checkout || !onRegisterServerUpdate) return;
+    onRegisterServerUpdate(async update => {
+      const result = await checkout.runServerUpdate(update);
+      if (result.type === 'error') throw new Error(t('createSessionError'));
+    });
+    return () => onRegisterServerUpdate(null);
+  }, [checkout, onRegisterServerUpdate, t]);
 
   const isSubscription = product.product_type === 'subscription';
   const trialDays = getTrialDays(product);
@@ -120,12 +144,34 @@ export default function CustomPaymentForm({
   useEffect(() => { onProcessingChange?.(isProcessing); }, [isProcessing, onProcessingChange]);
   useEffect(() => () => onProcessingChange?.(false), [onProcessingChange]);
   const [paymentElementReady, setPaymentElementReady] = useState(false);
+  const paymentInputPending = !paymentElementReady || quantityInvalid;
+  const paymentLoading = paymentInputPending && checkoutResult.type !== 'error';
   const [errorMessage, setErrorMessage] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const currentCart = useRef({ cartSignature, quantityInvalid });
+  const submitting = useRef(false);
+  useLayoutEffect(() => { currentCart.current = { cartSignature, quantityInvalid }; }, [cartSignature, quantityInvalid]);
+  useEffect(() => {
+    if (sessionDeadline === undefined || isProcessing) return;
+    const remaining = sessionDeadline - performance.now();
+    const timer = setTimeout(() => setSessionExpired(true), Math.max(0, remaining));
+    return () => clearTimeout(timer);
+  }, [sessionDeadline, isProcessing]);
 
   // Invoice / NIP logic
-  const parsedProfile = checkoutProfileSchema.safeParse(product.checkout_profile);
+  const parsedProfile = storedCheckoutProfileSchema.safeParse(product.checkout_profile);
   const profile = parsedProfile.success ? parsedProfile.data : null;
   const { errors: moduleErrors, setErrors: setModuleErrors } = profileForm;
+  // Invoice section of the standard checkout; a saved profile company opens it filled in.
+  const invoiceSection = useInvoiceSection({
+    // A subscription has no order row to keep a recipient on, so it never offers one.
+    recipientEnabled: collectInvoiceRecipient && !isSubscription,
+    prefill: !profile && (invoice.nip || invoice.companyName)
+      ? { taxId: invoice.nip, companyName: invoice.companyName, address: invoice.address, postalCode: invoice.postalCode, city: invoice.city, country: invoice.country }
+      : null,
+  });
+  const invoiceBuyer = invoiceSection.want ? invoiceSection.buyer.fields : null;
 
   const { basePrice, totalPayable } = pricing;
   const paymentElementOptions: StripePaymentElementOptions = {
@@ -158,7 +204,7 @@ export default function CustomPaymentForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (quantityInvalid || !profileForm.validate()) return;
+    if (submitting.current || sessionExpired || quantityInvalid || !profileForm.validate()) return;
 
     if (checkoutResult.type !== 'success' || !paymentElementReady) return;
     const checkout = checkoutResult.checkout;
@@ -174,6 +220,8 @@ export default function CustomPaymentForm({
       return;
     }
 
+    if (!profile && invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH) return;
+
     if (!profile && (!invoice.fullName || invoice.fullName.trim().length === 0)) {
       setErrorMessage(t('nameRequired', { defaultValue: 'Name is required' }));
       return;
@@ -184,13 +232,24 @@ export default function CustomPaymentForm({
       return;
     }
 
-    if (!profile && invoice.nip && invoice.nip.trim().length > 0 && !hasValidTaxId(invoice.nip, invoice.country)) {
-      setErrorMessage(t(`profile.errors.${taxIdErrorCode(invoice.country)}`));
+    if (!profile && !invoiceSection.validate()) {
+      setErrorMessage(t('invoiceSection.fixFields'));
       return;
     }
 
+    if (customFieldDefs.length > 0) {
+      const fieldCheck = validateCustomFieldValues(customFieldDefs, customFieldValues, { requireAll: true });
+      if (!fieldCheck.ok) {
+        onCustomFieldErrorsChange?.(fieldCheck.errors);
+        setErrorMessage(t('customFieldsInvalid'));
+        return;
+      }
+    }
+
+    submitting.current = true;
     setIsProcessing(true);
     setErrorMessage('');
+    setEmailError('');
 
     try {
       const validationResponse = await fetch('/api/validate-email', {
@@ -202,6 +261,13 @@ export default function CustomPaymentForm({
         .json()
         .catch(() => null)) as EmailValidationResponse | null;
       if (!validationResponse.ok || !validation?.success || !validation.data?.isValid) {
+        const code = validation?.error?.detail;
+        if (code === 'EMAIL_TOO_LONG' || code === 'INVALID_EMAIL_FORMAT') {
+          setEmailError(t(code === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
+          document.getElementById('checkoutEmail')?.focus();
+          setIsProcessing(false);
+          return;
+        }
         setErrorMessage(
           getCheckoutRequestError(validationResponse.status, validation?.data?.error || validation?.error?.message,
             'Invalid or disposable email address not allowed', t('emailValidationRateLimit'))
@@ -223,13 +289,8 @@ export default function CustomPaymentForm({
             moduleValues: profile ? profileForm.values : undefined,
             fullName: invoice.fullName,
             termsAccepted: showTos ? termsAccepted : undefined,
-            needsInvoice: shouldRequestInvoice(invoice.nip, invoice.country),
-            nip: invoice.nip || undefined,
-            companyName: invoice.companyName || undefined,
-            address: invoice.address || undefined,
-            city: invoice.city || undefined,
-            postalCode: invoice.postalCode || undefined,
-            country: invoice.country || undefined,
+            // A profile sends its company in moduleValues; every other checkout sends the invoice section.
+            ...(profile ? {} : { invoice: invoiceSection.toSubmit(), country: invoice.country || 'PL' }),
             customFieldValues:
               customFieldDefs.length > 0 ? customFieldValues : undefined,
           }),
@@ -239,17 +300,20 @@ export default function CustomPaymentForm({
           // Any failure stops the payment: the details must be stored before confirming.
           const errorBody = await updateResponse.json().catch(() => ({}));
           if (updateResponse.status === 422 && Array.isArray(errorBody.errors)) {
-            setModuleErrors(errorBody.errors);
-            setErrorMessage(t('profile.fixFields'));
+            if (profile) setModuleErrors(errorBody.errors);
+            else invoiceSection.applyServerErrors(errorBody.errors);
+            setErrorMessage(t(profile ? 'profile.fixFields' : 'invoiceSection.fixFields'));
             setIsProcessing(false);
             return;
           }
           if (errorBody?.error === 'Invalid custom field values' && errorBody.details) {
-            setErrorMessage(
-              t('customFieldsInvalid', {
-                defaultValue: 'Please fill the required information fields.',
-              }),
-            );
+            onCustomFieldErrorsChange?.(errorBody.details);
+            setErrorMessage(t('customFieldsInvalid'));
+            setIsProcessing(false);
+            return;
+          }
+          if (errorBody?.code === 'checkout_session_expired') {
+            setSessionExpired(true);
             setIsProcessing(false);
             return;
           }
@@ -260,7 +324,7 @@ export default function CustomPaymentForm({
             return;
           }
           console.error('[CustomPaymentForm] Failed to update payment metadata');
-          setErrorMessage(t('detailsNotSaved'));
+          setErrorMessage(t(errorBody?.code === 'quantity_snapshot_mismatch' ? 'cartChanged' : 'detailsNotSaved'));
           setIsProcessing(false);
           return;
         }
@@ -302,19 +366,20 @@ export default function CustomPaymentForm({
       // All PaymentElement billing fields are 'never' (paired group), so we
       // must push them via updateBillingAddress. Optional invoice fields fall
       // back to null — Stripe accepts nullable address members.
+      // Both checkouts keep the company in the same invoice section state.
+      const profileCompany = profile && profileForm.buyerType === 'organization' ? profileForm.invoiceSection.buyer.fields : null;
+      const company = invoiceBuyer ?? profileCompany;
       const billingAddressUpdate = await checkout.updateBillingAddress({
         name: profile
-          ? (profileForm.buyerType === 'organization'
-            ? profileForm.party.company_name
-            : `${profileForm.person.first_name} ${profileForm.person.last_name}`)
+          ? (profileCompany ? profileCompany.companyName : `${profileForm.person.first_name} ${profileForm.person.last_name}`)
           : invoice.fullName,
         address: {
-          country: invoice.country || 'PL',
-          line1: invoice.address || null,
+          country: company?.country || invoice.country || 'PL',
+          line1: (company ? company.address : invoice.address) || null,
           line2: null,
-          city: invoice.city || null,
+          city: (company ? company.city : invoice.city) || null,
           state: null,
-          postal_code: invoice.postalCode || null,
+          postal_code: (company ? company.postalCode : invoice.postalCode) || null,
         },
       });
       if (billingAddressUpdate.type === 'error') {
@@ -323,6 +388,11 @@ export default function CustomPaymentForm({
         return;
       }
 
+      if (currentCart.current.quantityInvalid || currentCart.current.cartSignature !== cartSignature) {
+        setErrorMessage(t('cartChanged'));
+        setIsProcessing(false);
+        return;
+      }
       onConfirmationChange?.(true);
       const result = await checkout.confirm();
 
@@ -335,8 +405,17 @@ export default function CustomPaymentForm({
       onConfirmationChange?.(false);
       setErrorMessage(err instanceof Error ? err.message : t('unexpectedError'));
       setIsProcessing(false);
+    } finally {
+      submitting.current = false;
     }
   };
+
+  if (sessionExpired) {
+    return <div role="alert" className="space-y-3">
+      <p>{t('sessionExpired')}</p>
+      <button type="button" className="rounded-full bg-sf-accent-bg px-6 py-3 text-white" onClick={onSessionExpired}>{t('restartCheckout')}</button>
+    </div>;
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
@@ -362,17 +441,18 @@ export default function CustomPaymentForm({
         <input
           type="email"
           id="checkoutEmail"
-          aria-invalid={moduleErrors.some(error => error.field === 'buyer.email')}
-          aria-describedby={moduleErrors.some(error => error.field === 'buyer.email') ? 'buyer.email-error' : undefined}
+          aria-invalid={!!emailError || moduleErrors.some(error => error.field === 'buyer.email')}
+          aria-describedby={emailError ? 'checkout-email-error' : moduleErrors.some(error => error.field === 'buyer.email') ? 'buyer.email-error' : undefined}
           value={linkEmail}
-          onChange={(e) => { setLinkEmail(e.target.value); onEmailChange(e.target.value); }}
+          onChange={(e) => { setEmailError(''); setLinkEmail(e.target.value); onEmailChange(e.target.value); }}
           placeholder="you@example.com"
           required
-          className={`w-full px-3 py-2.5 bg-sf-input border ${moduleErrors.some(error => error.field === 'buyer.email') ? 'border-sf-danger' : 'border-sf-border'} rounded-lg text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent`}
+          className={`w-full px-3 py-2.5 bg-sf-input border ${emailError || moduleErrors.some(error => error.field === 'buyer.email') ? 'border-sf-danger' : 'border-sf-border'} rounded-lg text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent`}
         />
         </>}
       </div>
 
+      {emailError && <p id="checkout-email-error" role="alert" className="text-sm text-sf-danger">{emailError}</p>}
       {moduleErrors.filter(error => error.field === 'buyer.email').map(error => <p id="buyer.email-error" key={error.field} role="alert" className="text-sm text-sf-danger">{t('profile.errors.invalid')}</p>)}
 
       {/* Email mismatch warning */}
@@ -401,6 +481,8 @@ export default function CustomPaymentForm({
         <input
           type="text"
           id="fullName"
+          aria-invalid={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH}
+          aria-describedby={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH ? 'fullName-error' : undefined}
           value={invoice.fullName}
           onChange={(e) => invoice.setFullName(e.target.value)}
           placeholder={t('fullNamePlaceholder')}
@@ -408,8 +490,9 @@ export default function CustomPaymentForm({
           disabled={invoice.isLoadingProfile}
           className="w-full px-3 py-2.5 bg-sf-input border border-sf-border rounded-lg text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent disabled:opacity-60 disabled:cursor-not-allowed"
         />
+        {invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH && <p id="fullName-error" role="alert" className="mt-1 text-sm text-sf-danger">{t('profile.errors.tooLong', { max: BUYER_FULL_NAME_MAX_LENGTH })}</p>}
       </div>}
-      {profile && !profileHandled && <CheckoutProfileFields profile={profile} state={profileForm} invoice={invoice} errors={moduleErrors} disabled={isProcessing} />}
+      {profile && !profileHandled && <CheckoutProfileFields profile={profile} state={profileForm} errors={moduleErrors} disabled={isProcessing} />}
 
       {/* Terms & Conditions — guests only, and only when collect_terms_of_service is ON */}
       {showTos && (
@@ -418,7 +501,10 @@ export default function CustomPaymentForm({
             <input
               type="checkbox"
               checked={termsAccepted}
-              onChange={(e) => setTermsAccepted(e.target.checked)}
+              onChange={(e) => { setTermsAccepted(e.target.checked); if (errorMessage === t('termsRequired')) setErrorMessage(''); }}
+              onInvalid={() => setErrorMessage(t('termsRequired'))}
+              aria-invalid={!termsAccepted && errorMessage === t('termsRequired')}
+              aria-describedby={!termsAccepted && errorMessage === t('termsRequired') ? 'checkout-payment-error' : undefined}
               className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50 focus:border-sf-accent/50 transition-colors"
               required
             />
@@ -438,28 +524,37 @@ export default function CustomPaymentForm({
       )}
 
       {/* Payment Element */}
-      <div className="relative min-h-48">
-        {!paymentElementReady && <div className="absolute inset-0 z-10 bg-sf-raised"><PaymentFormSkeleton /></div>}
-        <PaymentElement options={paymentElementOptions} onReady={() => setPaymentElementReady(true)} />
+      <div className="relative min-h-48" aria-busy={paymentLoading}>
+        {paymentLoading && <div className="absolute inset-0 z-10 bg-sf-raised"><PaymentFormSkeleton /></div>}
+        <div inert={paymentInputPending}><PaymentElement options={paymentElementOptions} onReady={() => setPaymentElementReady(true)} /></div>
       </div>
 
       {/* Error Message */}
-      {errorMessage && (
-        <div className="p-4 bg-sf-danger-soft border border-sf-danger/20 rounded-lg">
-          <p className="text-sf-danger text-sm">{errorMessage}</p>
+      {(errorMessage || checkoutResult.type === 'error') && (
+        <div id="checkout-payment-error" role="alert" className="p-4 bg-sf-danger-soft border border-sf-danger/20 rounded-lg">
+          <p className="text-sf-danger text-sm">{checkoutResult.type === 'error' ? t('paymentLoadError') : errorMessage}</p>
         </div>
       )}
 
-      {/* Invoice Fields (NIP + company). Country selector only in Stripe Tax mode (drives
-          jurisdiction + reverse charge); in Fixed-Rate mode the rate is flat. */}
-      {!profile && <InvoiceFields invoice={invoice} />}
+      {/* Invoice section (NIP / EU VAT / manual company data, optional recipient). Without a company
+          invoice the buyer's country is asked only in Stripe Tax mode (it drives the jurisdiction). */}
+      {!profile && (
+        <InvoiceSection
+          section={invoiceSection}
+          disabled={isProcessing}
+          personCountry={taxMode === 'stripe_tax' ? { value: invoice.country || 'PL', onChange: invoice.setCountry } : null}
+        />
+      )}
 
       {/* Product-defined custom checkout fields (e.g. message, domain). */}
       {customFieldDefs.length > 0 && onCustomFieldValuesChange && (
         <CustomCheckoutFieldsForm
           fields={customFieldDefs}
           values={customFieldValues}
-          onChange={onCustomFieldValuesChange}
+          onChange={next => {
+            onCustomFieldValuesChange(next);
+            if (customFieldErrors && Object.keys(customFieldErrors).length > 0) onCustomFieldErrorsChange?.({});
+          }}
           errors={customFieldErrors}
           disabled={isProcessing}
         />
@@ -489,7 +584,7 @@ export default function CustomPaymentForm({
         disabled={quantityInvalid || checkoutResult.type !== 'success' || !paymentElementReady || isProcessing || !!customAmountError || (emailMismatch && !emailConfirmed)}
         // Session readiness can precede the Element's interactive DOM. Keep
         // initialization distinct from processing and validation restrictions.
-        {...(checkoutResult.type !== 'success' || !paymentElementReady ? { 'data-checkout-pending': true } : {})}
+        {...(checkoutResult.type !== 'success' || !paymentElementReady || cartUpdating ? { 'data-checkout-pending': true } : {})}
         className={`w-full px-6 py-4 text-white font-bold rounded-full shadow-[var(--sf-shadow-accent)] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] ${
           customAmountError
             ? 'bg-sf-muted/30 cursor-not-allowed'
@@ -518,6 +613,9 @@ export default function CustomPaymentForm({
           })
         )}
       </button>
+
+      {cartUpdating && <p role="status" className="text-sm text-sf-muted">{t('updatingCart')}</p>}
+      {checkoutResult.type === 'loading' && !paymentInputPending && <p role="status" className="text-sm text-sf-muted">{t('loadingPaymentMethods')}</p>}
 
       <p className="text-xs text-sf-muted text-center">{t('securePayment')}</p>
     </form>

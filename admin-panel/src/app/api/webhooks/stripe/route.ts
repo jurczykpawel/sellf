@@ -10,9 +10,12 @@
  * - checkout.session.completed: Process successful checkout payments
  * - payment_intent.succeeded: Process successful direct payments
  * - charge.refunded: Revoke access when refund is processed externally
- * - refund.created / refund.updated: Revoke access when dashboard refunds
- *   are created or changed externally
+ * - refund.created / refund.updated / refund.failed: Revoke access when dashboard refunds
+ *   are created or changed externally; restore it when Stripe fails a full refund
  * - charge.dispute.created: Revoke access when chargeback is initiated
+ *
+ * Several installations may share one Stripe account: events of another installation are
+ * acknowledged (200) and skipped before any processing. @see ./instance-gate.ts
  *
  * NOTE: the one-time payment handlers (checkout.session.completed,
  * payment_intent.succeeded) live in ./onetime-handlers.ts; POST dispatches to them.
@@ -25,9 +28,10 @@ import Stripe from 'stripe';
 import { abandonPendingCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { verifyWebhookSignature, getStripeServer } from '@/lib/stripe/server';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
-import { emitRefundIssuedWebhook } from '@/lib/services/refund-webhook-payload';
+import { emitRefundIssuedWebhook, refundInitiatorFromStripe } from '@/lib/services/refund-webhook-payload';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
-import { getPaymentRefundStatus } from '@/lib/refunds/payment-status';
+import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
+import { getPaymentRefundStatus, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
@@ -46,6 +50,7 @@ import { RETRIABLE_EVENTS, TERMINAL_FAILURE_REASONS } from './retriable-events';
 import { handleChargeDispute } from './dispute-handlers';
 import { handleCheckoutSessionCompleted, handlePaymentIntentSucceeded } from './onetime-handlers';
 import { handleQuickPayEvent, isQuickPayObject } from '@/lib/orders/quick-pay';
+import { gateEventByInstance } from './instance-gate';
 import { readBodyWithByteLimit, ApiPayloadTooLargeError, DEFAULT_MAX_BODY_BYTES } from '@/lib/api/body-limit';
 
 // Stripe events — particularly ones with many expanded line items, invoices,
@@ -54,6 +59,21 @@ import { readBodyWithByteLimit, ApiPayloadTooLargeError, DEFAULT_MAX_BODY_BYTES 
 // through, while still bounding how much is read into memory before the
 // signature check runs.
 const STRIPE_WEBHOOK_MAX_BODY_BYTES = DEFAULT_MAX_BODY_BYTES * 5;
+
+/**
+ * Card refunds can read succeeded and fail later (refund.failed, amount_refunded back to 0). The
+ * database re-reads the order under its lock and gives back what a full refund took when the
+ * refund that made it full failed or was canceled; otherwise it changes nothing.
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (restore_order_after_failed_refund)
+ */
+async function restoreAfterFailedRefund(
+  supabase: ReturnType<typeof createAdminClient>,
+  transactionId: string,
+): Promise<boolean> {
+  const { error } = await supabase.rpc('restore_order_after_failed_refund', { p_transaction_id: transactionId });
+  if (error) console.error('[Stripe Webhook] Failed refund restore failed:', error);
+  return !error;
+}
 
 /**
  * Handle refund - revoke product access
@@ -84,14 +104,17 @@ async function handleChargeRefunded(
   const transaction = await findTransactionByOrderId<Parameters<typeof processRefundForTransaction>[0]>(
     supabase,
     paymentIntentId,
-    'id, user_id, product_id, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
+    'id, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
   );
 
-  if (!transaction) {
+  if (!transaction || transaction.status === 'pending') {
+    // A payment held for reconciliation (or for a deleted product) has no completed order and never will by itself.
+    const fullyRefunded = currentCharge.refunded || currentCharge.amount_refunded >= currentCharge.amount;
+    const resolved = await resolveRefundedPaymentWithoutOrder(supabase, paymentIntentId, fullyRefunded);
+    if (resolved) return resolved;
+    if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(supabase, stripe, paymentIntentId);
   }
-
-  if (transaction.status === 'pending') return { processed: false, message: 'Payment awaiting completion' };
 
   return await processRefundForTransaction(transaction, currentCharge, stripe, supabase, eventCreated, eventRefund, initialRefundStatus);
 }
@@ -167,6 +190,13 @@ async function processRefundForTransaction(
   if (!latestRefund?.id || !latestRefund.status) {
     return { processed: false, message: 'Refund details unavailable' };
   }
+  // Deliveries run concurrently: a refund read taken before another delivery recorded the failure
+  // must not reopen it (real Stripe run: failed -> succeeded -> failed notifications).
+  if (latestRefund.id === transaction.refund_id && isStaleFinalRefundRead(transaction.refund_status, latestRefund.status)) {
+    // The delivery that recorded the failure may have stopped before giving the access back.
+    if (!await restoreAfterFailedRefund(supabase, transaction.id)) return { processed: false, message: 'Failed refund restore failed' };
+    return { processed: true, message: `Refund already ${transaction.refund_status}; stale ${latestRefund.status} read ignored` };
+  }
 
   // Update transaction status
   const refundUpdate = supabase
@@ -226,10 +256,14 @@ async function processRefundForTransaction(
     statusBefore: transaction.status,
     statusAfter: nextStatus,
     refundedAt,
-    source: 'stripe_webhook',
+    ...refundInitiatorFromStripe(latestRefund),
   });
 
   if (!isFullRefund) {
+    if ((latestRefund.status === 'failed' || latestRefund.status === 'canceled')
+      && !await restoreAfterFailedRefund(supabase, transaction.id)) {
+      return { processed: false, message: 'Failed refund restore failed' };
+    }
     return { processed: true, message: `Partial refund recorded (${charge.amount_refunded}/${charge.amount} cents)` };
   }
 
@@ -248,6 +282,9 @@ async function processRefundForTransaction(
     console.error('[Stripe Webhook] Subscription cancel scheduling failed:', cancelResult.reason);
     return { processed: false, message: cancelResult.reason };
   }
+  // A delivery of the refund's failure can commit while this one revokes; the re-check under the
+  // order's lock leaves the access matching the money Stripe reports now (no-op while refunded).
+  if (!await restoreAfterFailedRefund(supabase, transaction.id)) return { processed: false, message: 'Failed refund restore failed' };
 
   return { processed: true, message: 'Full refund processed and access revoked (main + bumps)' };
 }
@@ -323,6 +360,19 @@ export async function POST(request: NextRequest) {
   // Handle events
   let result: { processed: boolean; message: string };
 
+  // Shared Stripe account: acknowledge another installation's events without processing them.
+  // Not knowing whether the event is ours (database error) always asks Stripe to redeliver.
+  try {
+    const gate = await gateEventByInstance(event, supabase);
+    if (gate.skip) {
+      console.log(`[Stripe Webhook] ${event.type} (${event.id}): ${gate.reason}`);
+      return NextResponse.json({ received: true, skipped: gate.reason });
+    }
+  } catch (err) {
+    console.error(`[Stripe Webhook] Instance check failed for ${event.type}:`, err instanceof Error ? err.message : 'Unknown error');
+    return NextResponse.json({ error: 'Processing failed' }, { status: 500 });
+  }
+
   try {
     // Online payment of an unpaid transfer order (pay link) has its own attempt ledger. @see lib/orders/quick-pay.ts
     const quickPayObject = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.expired', 'payment_intent.succeeded'].includes(event.type)
@@ -383,7 +433,7 @@ export async function POST(request: NextRequest) {
       case 'charge.dispute.created': {
         const dispute = event.data.object as Stripe.Dispute;
         const stripe = await getStripeServer();
-        result = await handleChargeDispute(dispute, supabase, stripe, event.type === 'charge.dispute.closed');
+        result = await handleChargeDispute(dispute, supabase, stripe, event.type === 'charge.dispute.closed', event.created);
         break;
       }
 

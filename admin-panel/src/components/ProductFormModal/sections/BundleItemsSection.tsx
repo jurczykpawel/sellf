@@ -26,6 +26,8 @@ export function BundleItemsSection({
   t,
   products,
   currentProductId,
+  fieldErrors,
+  archived,
 }: BundleItemsSectionProps) {
   const locale = useLocale();
 
@@ -47,6 +49,7 @@ export function BundleItemsSection({
       products.filter(
         (p) =>
           !p.is_bundle &&
+          !p.archived_at &&
           p.product_type !== 'subscription' &&
           p.id !== currentProductId,
       ),
@@ -79,15 +82,27 @@ export function BundleItemsSection({
       <div>
         <h4 className="text-sm font-medium text-sf-heading">{t('bundle.title')}</h4>
         <p className="mt-1 text-xs text-sf-muted">{t('bundle.help')}</p>
+        {!archived && <p className="mt-1 text-xs text-sf-muted">{t('bundle.archivedHelp')}</p>}
       </div>
 
-      <OrderedItemPicker
-        label={t('bundle.addLabel')}
-        items={eligible.map(product => ({ id: product.id, name: product.name, image: product.thumbnail_url ?? product.image_url,
-          detail: formatPrice(getEffectiveUnitPrice(product), product.currency, locale), unavailable: !product.is_active }))}
-        selectedIds={selectedIds}
-        onChange={setSelected}
-      />
+      {archived ? (
+        <>
+          <p className="text-sm text-sf-warning">{t('bundle.lockedArchived')}</p>
+          <ol className="list-decimal pl-5 text-sm text-sf-body">
+            {selectedComponents.map(component => <li key={component.id}>{component.name}</li>)}
+          </ol>
+        </>
+      ) : (
+        <OrderedItemPicker
+          label={t('bundle.addLabel')}
+          items={eligible.map(product => ({ id: product.id, name: product.name, image: product.thumbnail_url ?? product.image_url,
+            detail: formatPrice(getEffectiveUnitPrice(product), product.currency, locale), unavailable: !product.is_active }))}
+          selectedIds={selectedIds}
+          onChange={setSelected}
+        />
+      )}
+
+      {fieldErrors?.bundleItemIds && <p role="alert" className="text-sm text-sf-danger">{t('bundle.archivedHelp')}</p>}
 
       {/* Live anchor */}
       {selectedComponents.length > 0 && (

@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
+import Link from '@/components/ui/LocaleLink';
 import { useTranslations, useLocale } from 'next-intl';
 import { createClient } from '@/lib/supabase/client';
 import { PRODUCT_PUBLIC_COLUMNS_CSV } from '@/lib/product-columns';
@@ -10,6 +10,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { filterActiveAccess } from '@/lib/access/filter-active';
 import DashboardLayout from '@/components/DashboardLayout';
+import { getProductLocalizations } from '@/lib/actions/product-localization';
+import { applyLocalized, LOCALIZATION_BATCH_SIZE } from '@/lib/products/localized-metadata';
+import type { LocalizedProductText } from '@/lib/products/localized-metadata';
 
 interface Product {
   id: string;
@@ -23,9 +26,12 @@ interface Product {
   custom_price_min?: number | null;
   currency: string;
   is_active: boolean;
+  archived_at?: string | null;
   is_featured: boolean;
   created_at: string;
   product_type?: string | null;
+  /** Alt text of the active locale; the product name is used when it is missing. */
+  imageAlt?: string;
 }
 
 interface SubscriptionRef {
@@ -123,7 +129,7 @@ export default function MyProductsPage() {
           access_expires_at,
           product:products!inner (
             id, name, slug, description, icon, image_url, price, currency,
-            is_active, is_featured, created_at, product_type, checkout_template
+            is_active, archived_at, is_featured, created_at, product_type, checkout_template
           ),
           subscription:subscriptions (
             status, cancel_at_period_end, current_period_end
@@ -149,7 +155,7 @@ export default function MyProductsPage() {
           subscription: Array.isArray(a.subscription) ? a.subscription[0] ?? null : a.subscription,
         }));
 
-      setUserProducts(transformedUserProducts);
+      const ownedProducts = transformedUserProducts;
 
       // "Discover more" products
       const { data: allProductsData } = await supabase
@@ -159,7 +165,13 @@ export default function MyProductsPage() {
         .eq('is_listed', true)
         .order('is_featured', { ascending: false })
         .order('price', { ascending: true });
-      setAllProducts(allProductsData || []);
+      const discoverProducts = (allProductsData || []) as unknown as Product[];
+      // Text in the active locale; every field without a translation keeps the canonical value.
+      const productIds = [...new Set([...ownedProducts.map(a => a.product.id), ...discoverProducts.map(p => p.id)])];
+      const batches = Array.from({ length: Math.ceil(productIds.length / LOCALIZATION_BATCH_SIZE) }, (_, i) => productIds.slice(i * LOCALIZATION_BATCH_SIZE, (i + 1) * LOCALIZATION_BATCH_SIZE));
+      const localizations: Record<string, LocalizedProductText> = Object.assign({}, ...await Promise.all(batches.map(batch => getProductLocalizations(batch, locale))));
+      setUserProducts(ownedProducts.map(a => ({ ...a, product: applyLocalized(a.product, localizations[a.product.id]) })));
+      setAllProducts(discoverProducts.map(p => applyLocalized(p, localizations[p.id])));
 
     } catch (err) {
       const error = err as Error;
@@ -167,7 +179,7 @@ export default function MyProductsPage() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, locale]);
 
   const requestKey = user?.id;
   const [previousKey, setPreviousKey] = useState(requestKey);
@@ -278,7 +290,7 @@ export default function MyProductsPage() {
     >
       <div className="relative h-40 overflow-hidden">
         {product.image_url ? (
-          <ProductImage src={product.image_url} alt={product.name} icon={product.icon} />
+          <ProductImage src={product.image_url} alt={product.imageAlt ?? product.name} icon={product.icon} />
         ) : (
           <div className="h-full flex items-center justify-center bg-sf-float">
             <span className="text-6xl">{product.icon || '📦'}</span>
@@ -303,7 +315,7 @@ export default function MyProductsPage() {
           {product.description}
         </p>
 
-        <div className="space-y-1 text-sm text-sf-muted mb-4">
+        <div className="space-y-1 text-sm text-sf-body mb-4">
           {expiresAt && (
             <div className="font-medium text-sf-warning">
               {t('accessExpires', { date: formatDateTimeLocalized(expiresAt, locale) })}
@@ -324,12 +336,12 @@ export default function MyProductsPage() {
           </div>
         </div>
 
-        <Link
+        {!product.is_active && !product.archived_at ? <p className="text-sm text-sf-warning" role="status">{t('accessPaused')}</p> : <Link
           href={`/p/${product.slug}`}
           className="block w-full text-center font-semibold py-3 px-4 rounded-full transition-colors duration-200 active:scale-[0.98] bg-sf-success hover:bg-sf-success/90 text-sf-inverse"
         >
           {t('openProduct')}
-        </Link>
+        </Link>}
       </div>
     </div>
     );
@@ -342,7 +354,7 @@ export default function MyProductsPage() {
     >
       <div className="relative h-40 overflow-hidden">
         {product.image_url ? (
-          <ProductImage src={product.image_url} alt={product.name} icon={product.icon} />
+          <ProductImage src={product.image_url} alt={product.imageAlt ?? product.name} icon={product.icon} />
         ) : (
           <div className="h-full flex items-center justify-center bg-sf-float">
             <span className="text-6xl">{product.icon || '📦'}</span>

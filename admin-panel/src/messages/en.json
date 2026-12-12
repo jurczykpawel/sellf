@@ -1,13 +1,83 @@
 {
+  "affiliateCocreator": {
+    "emailInvalid": "Enter a valid email address.",
+    "percentageInvalid": "Enter 0.01–100%, with at most two decimal places.",
+    "fixedInvalid": "Enter an amount greater than 0 and no greater than",
+    "precisionHint": "Use the decimal places allowed by the selected currency.",
+    "title": "Co-creator share",
+    "policy": "One person earns a share of every purchase of this product, with or without a coupon. The share is added to the partner commission, also when it is the same person. Only purchases made after saving earn it.",
+    "email": "Co-creator's e-mail",
+    "emailHint": "The person needs an account in this shop: ask them to sign in once with this e-mail.",
+    "displayName": "Name in payouts (optional)",
+    "type": "Share type",
+    "percentage": "Percentage",
+    "fixed": "Fixed amount",
+    "bps": "Share (%)",
+    "minor": "Share amount",
+    "currency": "Currency",
+    "saveLabel": "Separate save",
+    "save": "Save co-creator now",
+    "saveHint": "Takes effect immediately for new purchases. Update product does not save this section.",
+    "saved": "Co-creator saved. Use Update product to save the other product changes.",
+    "remove": "Remove co-creator",
+    "removed": "Co-creator removed. Shares already earned stay.",
+    "current": "Current co-creator",
+    "since": "Earns from",
+    "termsAccepted": "Creator terms accepted.",
+    "termsPending": "Has not accepted the creator terms yet: shares are held until they do.",
+    "none": "No co-creator.",
+    "subscription": "Co-creator shares apply to one-time products only.",
+    "programRequired": "Save the partner program settings first (hold days and payout thresholds).",
+    "programLink": "Open partner program settings",
+    "accountNotFound": "No account with this e-mail. Ask the person to sign in once, then save again.",
+    "invalid": "Check the co-creator fields. A suspended or closed account cannot be a co-creator.",
+    "conflict": "Changed elsewhere. Reload settings before saving again.",
+    "error": "Could not load or save settings. Try again using Reload settings.",
+    "loading": "Loading…",
+    "reload": "Reload settings",
+    "termsTitle": "Creator terms",
+    "termsHint": "Co-creators accept these terms on their earnings page before any co-creator share is paid out. A person who is also a partner accepts both terms. Publish every change with a new version label.",
+    "termsVersion": "Terms version",
+    "termsEn": "Terms (English)",
+    "termsPl": "Terms (Polish)",
+    "termsSave": "Publish creator terms",
+    "termsSaved": "Creator terms published.",
+    "termsConflict": "This version label already has a different text, or the terms changed elsewhere. Use a new version label or reload the page.",
+    "termsNone": "Not published yet: co-creators cannot accept terms, so their shares are not paid out.",
+    "portalTitle": "Co-creator shares",
+    "portalProducts": "You earn a share of these products:",
+    "portalNone": "No products right now.",
+    "acceptHint": "Your co-creator shares are paid out after you accept these terms.",
+    "acceptLabel": "I accept the creator terms",
+    "acceptButton": "Accept terms",
+    "acceptedVersion": "Accepted version",
+    "newVersion": "A new version of the creator terms is available.",
+    "termsMissing": "The seller has not published the creator terms yet. Your shares are held until you can accept them.",
+    "acceptConflict": "The terms changed. Reload the page to read the current version.",
+    "acceptError": "Could not save. Reload the page and try again.",
+    "kindCocreator": "Co-creator",
+    "kindReferral": "Partner",
+    "waitingForTerms": "Waiting for terms",
+    "memberCocreator": "Co-creator (not a partner)"
+  },
   "loginwallError": {
+    "back": "Return to the shop",
     "title": "Invalid return address",
     "description": "This return address is not allowed. Return to the seller’s page and contact them if the problem persists."
   },
   "invoicing": {
+    "validation": {
+      "domain": "Enter your Fakturownia account domain, for example shop.fakturownia.pl.",
+      "token": "Enter an API token for this account. Leave blank only to keep the saved token for the same account.",
+      "template": "Use 1–300 characters and include the product placeholder shown below.",
+      "exemption": "Use at most 1000 characters."
+    },
+    "manualCorrectionHelp": "The invoice was marked as issued outside Sellf. Issue a correction in your invoicing system, then record it here.",
     "title": "Invoicing",
     "column": "Invoice",
     "provider": "Provider",
     "none": "Disabled",
+    "disabledHelp": "Invoicing is off, so Sellf issues no invoices. Choose Fakturownia to connect your account; previously saved settings are kept.",
     "domain": "Fakturownia account domain",
     "token": "API token",
     "tokenHelp": "Leave blank to keep the saved token. The saved token is never displayed.",
@@ -45,6 +115,10 @@
     "missing": "Participants missing"
   },
   "checkoutProfile": {
+    "embedWarningFree": "This product is used in an embed on {origin} (last used: {date}). The free form does not collect the profile. With a paid price, participants or incompatible quantity settings will require disabling embed.",
+    "embedWarning": "This product is used in an embed on {origin} (last used: {date}). A different quantity mode, a minimum above 1 or participants will stop embed sales.",
+    "embedOriginUnknown": "an external page",
+    "embedDateUnknown": "no recorded attempt",
     "title": "Checkout",
     "enabled": "Custom checkout for this product",
     "buyer": "Buyer",
@@ -54,7 +128,6 @@
     "participants": "Participants",
     "person": "Private person",
     "organization": "Organization",
-    "gus": "GUS company lookup",
     "recipientHelp": "Recipient is available for organization buyers only.",
     "required": "required",
     "prefill": "Prefill from buyer for one participant",
@@ -67,6 +140,7 @@
     "checkout": "In checkout",
     "product_page": "On product page",
     "errors": {
+      "embed_incompatible": "Disable embed in product settings before adding this module or changing the quantity mode.",
       "invalid": "Check module settings (quantity 1–100, at least one buyer type).",
       "duplicate_module": "Each module may be enabled once.",
       "duplicate_type": "Buyer types must be unique.",
@@ -75,7 +149,6 @@
       "recipient_requires_organization": "Recipient requires an organization buyer.",
       "profile_product_incompatible": "Custom checkout requires a standard one-time product without custom pricing or bundles.",
       "license_quantity": "Products issuing licenses allow only one item per order.",
-      "gus_required": "Configure and enable GUS before enabling company lookup.",
       "invalid_nip": "Enter a valid NIP.",
       "invalid_phone": "Enter a phone number in international format.",
       "participant_count": "The participant count must match the quantity.",
@@ -113,6 +186,7 @@
     "publication": "Ready for your audience",
     "live": "This offer is published. Saved edits remain private until you publish again.",
     "notLive": "No published offer page yet. Your product’s existing purchase page remains available.",
+    "openPublished": "Open the published offer page",
     "enabled": "Enable offer page",
     "enabledHelp": "Takes effect only when you publish the saved draft.",
     "history": "History & publish",
@@ -152,7 +226,7 @@
       "unavailable": "Unavailable products",
       "published-products": "Published products",
       "history": "History",
-      "more": "Older revisions",
+      "more": "Show older revisions",
       "compare": "Compare",
       "rollback": "Restore this version",
       "noDraft": "Save a draft to preview it.",
@@ -185,10 +259,61 @@
       "publish": "Published",
       "previewUnavailable": "Preview unavailable",
       "previewRetry": "Return to template history and open a fresh preview. Save a draft first if you have not saved one yet.",
+      "previewExpired": "Preview expired. Return to the editor and open a fresh preview.",
+      "previewDraftChanged": "This is not the current draft. Reload the editor and preview the saved version.",
+      "previewLinkInvalid": "This preview link is invalid. Open a fresh preview from the editor.",
+      "previewInvalidDraft": "This draft cannot be displayed. Check the messages beside its settings in the editor.",
+      "previewServiceUnavailable": "Preview data could not be loaded. Please try again shortly.",
       "publishedNow": "Published now",
       "publishVersion": "Publish this version"
   },
   "checkout": {
+    "updatingCart": "Updating your cart. Payment will be available when the total is ready.",
+    "cartChanged": "Your cart has changed. Review it before paying again.",
+    "invoiceSection": {
+      "wantInvoice": "I want a company invoice",
+      "taxIdLabel": "NIP or EU VAT number",
+      "taxIdPlaceholder": "e.g. 1234563218 or DE123456789",
+      "toManual": "I have no NIP or the company is outside the EU",
+      "toTaxId": "I have a NIP, fetch the details automatically",
+      "loading": "Fetching company details from GUS…",
+      "editData": "Edit details",
+      "euNotice": "EU company. We don't fetch details from this country automatically, please enter them.",
+      "notFound": "We couldn't find a company with this number in GUS. Please enter the details.",
+      "unavailable": "We couldn't fetch the company details. Please enter them.",
+      "rateLimit": "Too many company lookups. Enter the details or try again in a moment.",
+      "country": "Country",
+      "countryLocked": "Set from the number. To change the country, change the number.",
+      "personCountry": "Country of residence",
+      "companyName": "Company or institution name",
+      "address": "Street and number",
+      "postalCode": "Postal code",
+      "city": "City",
+      "taxIdOptional": "Tax number",
+      "optional": "(optional)",
+      "wantRecipient": "Invoice for another institution (recipient)",
+      "recipientTaxId": "Recipient NIP",
+      "recipientPlaceholder": "e.g. 9876543210",
+      "recipientHelp": "E.g. a school as the recipient, the municipality as the buyer.",
+      "fixFields": "Please correct the invoice details.",
+      "errors": {
+        "required": "Fill in this field.",
+        "tax_id_required": "Enter a NIP or choose “I have no NIP or the company is outside the EU”.",
+        "nip_length": "A NIP has 10 digits.",
+        "nip_checksum": "This NIP has a typo in its digits. Please check it.",
+        "unknown_prefix": "We don't recognise this prefix. Company outside the EU? Choose “I have no NIP or the company is outside the EU”.",
+        "eu_vat_format": "This EU VAT number has the wrong format for its country.",
+        "not_tax_id": "This doesn't look like a NIP or an EU VAT number.",
+        "nip_only": "The recipient needs a Polish NIP (10 digits).",
+        "invalid_tax_id": "This tax number contains characters that are not allowed.",
+        "tax_id_too_long": "The number can have at most 40 characters.",
+        "too_long": "This text is too long.",
+        "invalid_text": "This field contains characters that are not allowed.",
+        "postal_code_format": "Enter the postal code as 00-000.",
+        "invalid_country": "Choose a country from the list.",
+        "recipient_disabled": "This shop doesn't accept a separate invoice recipient."
+      }
+    },
     "customFieldErrors": {
       "required": "This field is required.",
       "tooLong": "Maximum {max} characters.",
@@ -197,6 +322,7 @@
       "invalidValue": "Remove unsupported characters and try again.",
       "unknownField": "This field does not belong to this form."
     },
+    "customFieldsInvalid": "Please fix the highlighted fields above.",
     "trial": {
       "today": "Today",
       "freeDays": "{days, plural, one {# day free} other {# days free}}",
@@ -219,11 +345,11 @@
       "buyerType": "Buyer type",
       "person": "Individual",
       "organization": "Organization",
-      "differs": "Different recipient",
       "includeParticipants": "Add participants",
       "participant": "Participant {number}",
       "later": "I'll add participants later",
       "laterHelp": "After payment you will get an e-mail with a personal link to add the participants. The seller sees the order without participants until you do.",
+      "listDisclosure": "Have a list? Paste or import it",
       "pasteLabel": "Paste a list",
       "pasteHelp": "One person per line: first name, last name, email (separated by comma, semicolon or tab).",
       "pasteApply": "Fill from list",
@@ -235,22 +361,12 @@
       "first_name": "First name",
       "last_name": "Last name",
       "email": "Email",
-      "company_name": "Company name",
-      "nip": "NIP / VAT number",
-      "address": "Street and number",
-      "postal_code": "Postal code",
-      "city": "City",
-      "country": "Country code",
-      "loadingCompany": "Loading company details…",
       "fixFields": "Check the marked fields.",
       "errors": {
         "tooLong": "Maximum {max} characters.",
         "invalidQuantity": "Invalid quantity",
         "invalid": "Enter a valid value.",
         "required": "This field is required.",
-        "invalid_nip": "Enter a valid Polish NIP (10 digits with a valid checksum).",
-        "invalid_eu_vat": "Enter an EU VAT number in the format of the selected country (e.g. DE123456789; Greece: EL). The country prefix is added if you leave it out.",
-        "invalid_tax_id": "Maximum 40 characters, without < or >; this number is optional.",
         "phone_country_code": "Start the number with a country code, e.g. +48 500 600 700.",
         "phone_too_short": "The number is too short or invalid — enter the full number after the country code.",
         "duplicate_email": "Each participant needs a different email.",
@@ -289,6 +405,7 @@
     "couponPriceGross": "{price} gross",
     "couponSetPrice": "Unit price set to {price}",
     "discountApplied": "{discount} discount applied",
+    "couponAutoApplied": "Coupon {code} applied",
     "paymentError": "Payment Error",
     "accessGranted": "Access Granted!",
     "alreadyHasAccess": "You already have access to this product.",
@@ -305,7 +422,9 @@
     },
     "loadError": "Failed to load checkout. Please try again later.",
     "createSessionError": "Failed to create checkout session",
+    "couponOwnedProduct": "You already have access to this product, so a 100% coupon cannot be used. Remove the coupon to buy only the add-ons.",
     "amountBelowMinimum": "This product cannot be purchased right now. The seller needs to correct its price.",
+    "shopMaintenance": "The shop is down for maintenance. We’ll be back soon.",
     "netPrice": "Net price",
     "vat": "VAT",
     "vatExempt": "VAT-exempt sale",
@@ -321,7 +440,7 @@
     "companyNameLabel": "Company Name",
     "firstName": "First Name",
     "lastName": "Last Name",
-    "nameRequired": "First and last name are required",
+      "nameRequired": "First and last name are required",
     "iAgree": "I agree to the",
     "termsOfService": "Terms of Service",
     "and": "and",
@@ -360,12 +479,6 @@
     "confirmEmailLabel": "I confirm the product will be linked to my account ({accountEmail}). Receipt will be sent to {purchaseEmail}.",
     "confirmEmailRequired": "Please confirm the product assignment to your account",
     "emailMismatchWarning": "You are purchasing with {purchaseEmail}, but you are logged in as {accountEmail}. The product will be linked to your account.",
-    "nipValidation": {
-      "invalidChecksum": "Invalid tax ID number",
-      "mustBe10Digits": "Tax ID must be 10 digits",
-      "required": "Tax ID is required",
-      "invalidFormat": "Invalid tax ID format"
-    },
     "checkoutBranding": "This checkout runs on Sellf →",
     "productBranding": "Secured by →",
     "failedToGetAccess": "Failed to get access",
@@ -373,13 +486,14 @@
     "invalidEmail": "Invalid email",
     "invalidTaxIdFormat": "Invalid tax ID format",
     "failedToPreparePayment": "Failed to prepare payment",
+    "paymentLoadError": "Payment methods could not be loaded. Refresh the page and try again.",
     "paymentFailed": "Payment failed",
+    "emailTooLong": "Email addresses can have at most 254 characters.",
+    "emailInvalidFormat": "Enter a valid email address.",
+    "sessionExpired": "Your payment session has expired.",
+    "restartCheckout": "Start a new checkout",
     "detailsNotSaved": "Could not save your details. Please try again.",
     "additionalProduct": "Additional Product",
-    "gusRateLimitExceeded": "Too many requests. Please wait a moment and try again.",
-    "gusNotFound": "Company not found in GUS database",
-    "gusSecurityError": "Security error. Refresh the page and try again.",
-    "gusFetchError": "Failed to fetch data from GUS. Please enter details manually.",
     "gusDataFetched": "Data fetched from GUS database",
     "addressLabel": "Address",
     "addressPlaceholder": "123 Example Street",
@@ -427,6 +541,11 @@
     "getMagicLink": "Send me access link"
   },
   "common": {
+    "taxonomyValidation": {
+      "required": "This field is required.",
+      "tooLong": "Use at most {max} characters.",
+      "slug": "Use letters, numbers, hyphens or underscores, without spaces."
+    },
     "loading": "Loading...",
     "error": "Error",
     "success": "Success",
@@ -797,9 +916,16 @@
     },
     "messages": {
       "saveSuccess": "Profile updated successfully",
-      "saveError": "Error updating profile: {error}"
+      "saveError": "Error updating profile: {error}",
+      "fixFields": "Profile not saved. Correct the highlighted fields."
     },
-    "invalidTaxIdFormat": "Invalid tax ID format",
+    "fieldErrors": {
+      "first_name": "First name can have at most 100 characters.",
+      "last_name": "Last name can have at most 100 characters.",
+      "tax_id": "Tax ID is too short. Enter at least 5 letters or digits.",
+      "zip_code": "Postal code can have at most 20 characters."
+    },
+    "taxIdChecksum": "This NIP has a typo in its digits. Please check it.",
     "validPolishNIP": "✓ Valid Polish NIP",
     "validPolishNIPWithCode": "✓ Valid Polish NIP ({code})",
     "validTaxId": "✓ Valid tax ID",
@@ -842,9 +968,10 @@
     "backToLogin": "Back to Login",
     "title": "Sellf Admin",
     "oauthFailed": "Social login failed or was cancelled. Please try again or use a magic link.",
+    "magicLinkAddressRateLimit": "The daily link email limit for this address has been reached. Try again after {time}.",
     "magicLinkRateLimit": "Too many link requests. Wait 15 minutes and try again. If the limit remains, try again the next day.",
     "magicLinkExpiredTitle": "Link expired or already used",
-    "magicLinkExpired": "This link has already been used or has expired — enter your email below to request a new one.",
+    "magicLinkExpired": "This link has already been used or has expired. Sign in to access your products.",
     "sessionLostTitle": "Browser session interrupted",
     "sessionLost": "Looks like you clicked the link in a different browser or incognito window than the one you requested it from. For security reasons you must click the link in the same browser. Enter your email below to try again.",
     "disposableEmailBlocked": "Registration blocked: Disposable email addresses are not allowed. Please use a permanent email address.",
@@ -946,6 +1073,8 @@
     }
   },
   "embedSnippet": {
+    "profileSettings": "Product profile settings",
+    "profileBlocked": "This profile requires the standard checkout. Disable embed to save this profile, or change quantity and participants.",
     "title": "Generate embed checkout snippet",
     "subtitle": "Sell this product on any external page. Stripe Embedded for paid, email gate for free.",
     "slug": "Slug",
@@ -1212,6 +1341,10 @@
     }
   },
   "productView": {
+    "playVideo": "Play video",
+    "playVideoTitled": "Play video: {title}",
+    "videoLoading": "Loading video…",
+    "videoUnavailable": "Video unavailable",
     "emailTooLong": "Email address must be at most 254 characters.",
     "loading": "Loading...",
     "checkingAccess": "Checking your access to this product...",
@@ -1343,6 +1476,7 @@
     }
   },
   "myProducts": {
+    "accessPaused": "The seller has paused access to this product. Your purchase remains saved.",
     "title": "My Products",
     "subtitle": "Your products and what's available in the store.",
     "loadingProducts": "Loading your products...",
@@ -1379,11 +1513,16 @@
     "invalidPrice": "Invalid Price"
   },
   "paymentStatus": {
+    "differentAccount": "This purchase belongs to another account",
+    "differentAccountDetails": "You are signed in to a different account. Sign out to continue with the account used for this purchase.",
+    "signOutAndContinue": "Sign out and continue",
     "preparingLoginLink": "Preparing your login link…",
     "invalidSession": "Invalid payment session ID.",
     "verificationFailed": "Could not verify payment. Please try again.",
+    "freeAccessMaintenance": "The shop is down for maintenance, so free access cannot be granted right now. Please come back soon.",
     "paidLinkSendError": "Your purchase is paid; we could not send the login link. Please try again.",
-    "paidLinkQueued": "Your purchase is paid. Our mail server is busy, so the login link will arrive automatically within a few minutes; you can close this page.",
+    "paidLinkQueued": "Your purchase is paid. We could not send the login link right now, so it will be sent automatically within a few minutes; you can close this page.",
+    "paidLinkQueuedAfterLimit": "Your purchase is paid. This address has reached today's limit of sign-in emails, so the login link will be sent automatically after {time}; you can close this page.",
     "paidLinkRateLimitError": "Your purchase is paid; we could not send the login link due to a sending limit. Please wait before trying again.",
     "resendLoginLink": "Resend login link",
     "resendLinkCountdown": "Resend in {seconds}s",
@@ -1394,6 +1533,10 @@
 
     "paymentReceived": "Payment received",
     "preparingAccess": "Your payment has been received. We are preparing your access. This page will refresh automatically.",
+    "paymentDisputed": "Payment disputed",
+    "paymentDisputedDetails": "This payment is under dispute. Access from this order is suspended while the dispute is reviewed.",
+    "paymentRefunded": "Payment refunded",
+    "paymentRefundedDetails": "This payment has been fully refunded. Access from this order is no longer active.",
     "orderNeedsReview": "Payment received — order needs review",
     "orderNeedsReviewDetails": "Your payment has been received, but some order details need review. Please contact support with your order reference.",
     "paymentSuccessful": "Payment Successful!",
@@ -1515,7 +1658,7 @@
         "defAbandoned": "Abandoned: the checkout session expired or was closed without payment. It does not prove that the visitor left the page.",
         "defOther": "Other: attempts in any other status, mainly bank transfers still awaiting payment and cancelled orders. They are not abandoned and not paid.",
         "paidShareHelp": "Paid share = paid / all recorded attempts.",
-        "limitations": "These are payment records, not unique buyers, visits or a complete session funnel. Repeated attempts, additional order rows and subscription payments may be included; unrecorded checkouts are missing. Pending is not counted as abandoned. Guest email may be unknown (pending@sellf.app). No reminders are sent."
+        "limitations": "These are payment records, not unique buyers, visits or a complete session funnel. Repeated attempts, additional order rows and subscription payments may be included; unrecorded checkouts are missing. Pending is not counted as abandoned. Guest email may be unknown. No reminders are sent."
       },
       "title": "Dashboard",
       "welcome": "Welcome to Sellf Admin",
@@ -1587,15 +1730,50 @@
       "createProduct": "Create Product",
       "editProduct": "Edit Product",
       "deleteProduct": "Delete Product",
-      "confirmDelete": "Confirm Deletion",
-      "deleteConfirmMessage": "Are you sure you want to delete the product \"{name}\"? This action cannot be undone.",
+      "archived": "Archive",
+      "archivedBadge": "Archived",
+      "restore": "Restore",
+      "deletePermanently": "Delete permanently",
+      "archiveSuccess": "Product \"{name}\" moved to the archive",
+      "restoreSuccess": "Product \"{name}\" restored. It is inactive — turn it on when it should be on sale again.",
+      "restoreError": "Could not restore the product",
+      "restoreBlockedComponents": "Restore the archived products in this bundle first: {names}. A bundle cannot come back with archived contents.",
+      "remove": {
+        "loading": "Checking orders and access…",
+        "loadError": "Could not check the product's orders. Close this window and try again.",
+        "deleteTitle": "Confirm deletion",
+        "deleteBody": "Product \"{name}\" has no orders or access. It will be deleted at once. This action cannot be undone.",
+        "deleteConfirm": "Delete",
+        "archiveTitle": "Move to the archive?",
+        "archiveLead": "{orders, plural, =0 {The product has buyer access or licenses} one {The product has # order} other {The product has # orders}} — it will be moved to the archive.",
+        "archiveBody": "It disappears from the store, the product list and the cart and offer pickers — it can no longer be bought. Buyers keep access to the content, and orders, invoices and licenses are kept. Find it under the \"Archive\" filter.",
+        "archiveConfirm": "Move to archive",
+        "permanentTitle": "Delete the product permanently?",
+        "permanentLead": "What a permanent delete does:",
+        "permanentKept": "Kept with the product name from the time of purchase: orders ({orders}), invoices ({invoices}), licenses ({licenses}), ended subscriptions ({subscriptions}) and reservations for past sessions.",
+        "permanentAccess": "Buyers will lose access to the product content: {accesses, plural, one {# access record is removed} other {# access records are removed}}.",
+        "permanentIrreversible": "The product cannot be restored.",
+        "permanentConfirm": "Delete permanently",
+        "permanentError": "Could not delete the product permanently. It stays in the archive.",
+        "error": "Could not delete the product",
+        "permanentRules": "Removed with the product: partner commission rules ({count}).",
+        "permanentBlockedLead": "The product cannot be deleted permanently now; it stays in the archive.",
+        "blockedSubscriptions": "It has active subscriptions ({count}) — cancel them or wait until they end.",
+        "blockedReservations": "It has reservations for upcoming sessions ({count}).",
+        "blockedBundles": "This product belongs to bundles: {names}. Remove it from these bundles before archiving or deleting it. Their contents will stay unchanged. If a containing bundle is archived, restore the bundle first to edit its contents.",
+        "blockedCommissions": "It has partner commissions ({count}) that belong to the payout history.",
+        "cancel": "Cancel"
+      },
       "createSuccess": "Product \"{name}\" was successfully created",
       "createError": "Failed to create product",
       "validationFailed": "Fix the highlighted form fields.",
       "updateSuccess": "Product \"{name}\" was successfully updated",
       "updateError": "Failed to update product",
+      "loadError": "Could not load the product. Try again.",
+      "notFoundError": "Product not found (it may have been deleted).",
+      "bundleArchivedError": "This bundle is in the archive. Restore it before changing its contents.",
+      "productArchivedError": "This product is in the archive. Restore it before activating it.",
       "deleteSuccess": "Product \"{name}\" was successfully deleted",
-      "deleteError": "Failed to delete product",
       "statusActivated": "Product activated successfully",
       "statusDeactivated": "Product deactivated successfully",
       "statusToggleError": "Failed to toggle product status",
@@ -1693,6 +1871,7 @@
         "addToYourCatalog": "Add a new product to your catalog",
         "active": "Active",
         "inactive": "Inactive",
+        "archived": "Archived",
         "error": "Error",
         "free": "Free",
         "featured": "Featured",
@@ -1702,6 +1881,7 @@
           "help": "Optional seller-authored copy. Plain text only; leave missing facts blank. Result: 240 characters. Up to 12 tools (80 characters each) and 12 requirements (240 each). Total: 8 KiB. Format describes the content, not billing or access.",
           "invalid": "Check marketing copy: use plain text, distinct list items, and stay within the character, list and total size limits.",
           "format": "Format",
+          "formatHint": "A label shown with the offer description. Buyer details, seats and participants are set in “Checkout details”.",
           "noFormat": "Not specified",
           "sourceLocale": "Source language",
           "locale": "Editing language",
@@ -1747,6 +1927,8 @@
         "bundle": {
           "title": "Bundle components",
           "help": "Pick the products included in this bundle. Buyers get access to all of them in one purchase.",
+          "archivedHelp": "Archived products cannot be added to a bundle. Restore the product first.",
+          "lockedArchived": "This bundle is in the archive, so its contents are locked. Restore the bundle to change them.",
           "addLabel": "Add a component",
           "searchPlaceholder": "Search products to add...",
           "noMatches": "No matching products.",
@@ -1856,13 +2038,6 @@
         "productListedHelp": "Unlisted products can still be purchased via direct checkout link",
         "featuredProduct": "Featured product",
         "featuredProductHelp": "Highlighted in the product catalog",
-        "step3": {
-          "conversion": "Conversion",
-          "formFields": "Form fields",
-          "availability": "Availability & access",
-          "refunds": "Refunds",
-          "advanced": "Advanced"
-        },
         "conversionBadge": {
           "salePrice": "+6% conversion",
           "oto": "+4% conversion"
@@ -1957,21 +2132,180 @@
         "enabled": "Enabled",
         "wizard": {
           "title": "Create New Product",
-          "subtitle": "Set up your product in a few quick steps",
-          "step1": "Essentials",
-          "step2": "Content & Details",
-          "step3": "Sales & Settings",
+          "subtitle": "Start with the basics; set the rest in the sections below",
           "stepOf": "Step {current} of {total}",
           "createProduct": "Create Product",
           "continueSetup": "Continue Setup",
           "loadingConfig": "Loading shop settings…",
+          "storedDataError": "Could not load this product's OTO offer or bundle contents. Saving is blocked so they are not erased. Close the window and open the product again.",
           "back": "Back",
           "cancel": "Cancel",
           "earlyCreateHint": "You can create your product now with just the essentials, or continue to configure content delivery, pricing promotions, and more.",
           "exitTitle": "Discard changes?",
-          "exitMessage": "You have unsaved product data. Close without creating?",
+          "exitMessage": "You have unsaved product data. Close without saving?",
           "exitDiscard": "Discard",
           "exitKeepEditing": "Keep Editing"
+        },
+        "scenario": {
+          "title": "What are you selling?",
+          "hint": "Pick one and we set the matching fields. Nothing is saved, and you can change every setting later.",
+          "manual": "I'll set it up myself",
+          "cancel": "Keep current",
+          "current": "Scenario:",
+          "manualCurrent": "set up by hand",
+          "change": "Change",
+          "changeLabel": "Change scenario",
+          "choose": "Choose a scenario",
+          "options": {
+            "download": {
+              "name": "Download or course",
+              "tagline": "one-time payment, access to content"
+            },
+            "free": {
+              "name": "Free material",
+              "tagline": "for an email, no payment"
+            },
+            "subscription": {
+              "name": "Subscription",
+              "tagline": "paid every month or year"
+            },
+            "donation": {
+              "name": "Donation",
+              "tagline": "the buyer chooses the amount"
+            },
+            "bundle": {
+              "name": "Bundle",
+              "tagline": "several products in one purchase"
+            },
+            "event": {
+              "name": "Event",
+              "tagline": "dates, seats and price tiers"
+            }
+          },
+          "confirm": {
+            "title": "Switch the scenario to “{name}”?",
+            "intro": "These settings will change:",
+            "rest": "All other settings stay as they are. Nothing is saved until you save the product.",
+            "apply": "Yes, switch",
+            "cancel": "Don't switch"
+          },
+          "fields": {
+            "payment": "How it is paid",
+            "price": "Price",
+            "billing": "Subscription",
+            "trial": "Trial period",
+            "customPrice": "Amount chosen by the buyer",
+            "customFields": "Extra checkout fields",
+            "bundle": "Bundle",
+            "event": "Dates and seats",
+            "repeat": "Repeat purchase"
+          },
+          "values": {
+            "payment": {
+              "standard": "one-time payment",
+              "subscription": "subscription",
+              "tip-jar": "amount chosen by the buyer",
+              "lead-magnet": "free"
+            },
+            "amount": "{amount}",
+            "billing": "{amount} every {interval}",
+            "billingNoPrice": "every {interval}",
+            "trialDays": "{count, plural, one {# day} other {# days}}",
+            "none": "none",
+            "off": "off",
+            "customPriceOn": "from {min}, suggestions: {presets}",
+            "customPriceMin": "from {min}",
+            "fieldCount": "{count, plural, =0 {none} one {# field} other {# fields}}",
+            "bundleOn": "on ({count, plural, one {# product} other {# products}})",
+            "eventOn": "on ({count, plural, one {# date} other {# dates}})",
+            "yes": "yes",
+            "no": "no"
+          },
+          "intervals": {
+            "day": "{count, plural, one {day} other {# days}}",
+            "week": "{count, plural, one {week} other {# weeks}}",
+            "month": "{count, plural, one {month} other {# months}}",
+            "year": "{count, plural, one {year} other {# years}}"
+          },
+          "warnings": {
+            "eventIncompatible": "An event cannot be a subscription or a bundle, or let the buyer choose the amount. Saving it like this will be refused.",
+            "checkoutProfile": "The “Checkout details” settings do not fit this scenario. They are kept, and saving will point you to them.",
+            "paymentAfterSales": "How the product is paid cannot change once it has a sale or granted access. Saving is then refused."
+          }
+        },
+        "summary": {
+          "label": "Buyer gets:",
+          "sentence": "{text}.",
+          "access": "{what} {payment}",
+          "forDays": "{what} for {days, plural, one {# day} other {# days}}",
+          "withoutDates": "{list}, with no date or participants to choose",
+          "what": {
+            "product": "access to the product",
+            "content": "access to {count, plural, one {# item} other {# items}}",
+            "redirect": "a redirect to the material",
+            "bundle": "access to {count, plural, one {# product} other {# products}} in the bundle"
+          },
+          "payment": {
+            "invalid": "after you enter a valid price",
+            "oneTime": "after a one-time payment",
+            "subscription": "for as long as the subscription is paid",
+            "customPrice": "after paying an amount of their choice",
+            "free": "for free"
+          },
+          "extras": {
+            "license": "a license key",
+            "date": "a choice of date",
+            "seats": "a choice of seats",
+            "buyer": "buyer details to fill in",
+            "buyerAndRecipient": "buyer and recipient details to fill in",
+            "participantsLater": "the option to add participants after paying",
+            "participants": "a participant list to fill in before paying",
+            "participantsOptional": "the option to add participants",
+            "transfer": "bank transfer",
+            "transferOrganization": "bank transfer for organisations",
+            "transferPerson": "bank transfer for private buyers"
+          },
+          "conditions": {
+            "beforeDate": "(when the date is more than {hours} h away)"
+          },
+          "more": "show more",
+          "less": "show less"
+        },
+        "sections": {
+          "nav": "Product sections",
+          "counts": {
+            "fields": "{count, plural, one {# field} other {# fields}}",
+            "dates": "{count, plural, one {# date} other {# dates}}"
+          },
+          "basics": {
+            "title": "Basics",
+            "effect": "Name, page address and price. The buyer sees them on the product page and in the checkout."
+          },
+          "delivery": {
+            "title": "What the buyer gets",
+            "effect": "Materials and access after purchase: content or a redirect, bundle items, access period and license key."
+          },
+          "cart": {
+            "title": "Checkout details",
+            "effect": "Fields the buyer fills in before paying: who is buying, number of seats, participants, extra fields and consents. This changes the checkout form."
+          },
+          "schedule": {
+            "title": "Dates and seats",
+            "effect": "The buyer picks a date and number of seats; the price can depend on the tier. Needed only for events."
+          },
+          "offer": {
+            "title": "Offer",
+            "effect": "Description and look of the sales page: copy, image, video, categories and tags. Does not change the checkout form."
+          },
+          "sales": {
+            "title": "Sales and settlement",
+            "effect": "When and where the product can be bought, promotions, what happens after purchase, refunds and commissions."
+          },
+          "groups": {
+            "visibility": "Status and visibility",
+            "refunds": "Refunds",
+            "embed": "Selling on other sites"
+          }
         },
         "description": "Description",
         "descriptionPlaceholder": "Describe your product",
@@ -2133,6 +2467,11 @@
         "manageAccess": "Manage Access"
       },
       "accessModal": {
+        "issueLicense": "Issue a license",
+        "revokeLicense": "Also revoke the license",
+        "licenseSettings": "Product license: tier {tier}, validity: {days}.",
+        "licenseMailPending": "License granted. The email is waiting to be sent (mail provider limit); we will send it automatically.",
+        "licenseError": "License issuance or delivery could not be completed. Access may have been saved. Check the fields or retry granting access.",
         "title": "Manage User Access",
         "subtitle": "Managing product access for {email}",
         "error": "Error",
@@ -2153,6 +2492,8 @@
         "noAccessYet": "This user doesn't have access to any products yet.",
         "grantNewAccess": "Grant New Access",
         "selectProductLabel": "Select Product",
+        "free": "Free",
+        "subscription": "Subscription",
         "chooseProductPlaceholder": "Choose a product to grant access...",
         "accessTypeLabel": "Access Type",
         "permanent": "Permanent",
@@ -2171,6 +2512,11 @@
       "title": "Webhook Integrations",
       "addEndpoint": "Add Endpoint",
       "editWebhook": "Edit Webhook",
+      "loadError": "Could not load the webhook. Try again.",
+      "editLabel": "Edit {name}",
+      "deleteLabel": "Delete {name}",
+      "testLabel": "Send Test {name}",
+      "logsLabel": "Logs {name}",
       "url": "Endpoint URL",
       "urlSensitiveDataWarning": "Outbound payloads contain customer email, Stripe identifiers, and invoice URLs. Use a domain you control.",
       "urlErrors": {
@@ -2289,11 +2635,15 @@
         "system": "System"
       },
       "events_desc": {
+        "product_created": "A product was created, including a draft. Includes its public snapshot and revision; amounts use minor currency units.",
+        "product_updated": "Public product fields changed. Includes the saved snapshot, revision and changedFields. No event for unchanged or protected fields.",
+        "product_deleted": "A product was deleted. Includes its public snapshot from before deletion and the next revision; product filters still apply.",
+
         "order_placed": "An order payable by bank transfer was placed. Includes order details and transfer instructions.",
         "order_cancelled": "An order payable by bank transfer was cancelled.",
         "order_overdue": "The payment deadline for a bank transfer order passed. The order remains unpaid.",
         "order_payment_reminder": "The reminder time of an unpaid bank transfer order passed. Includes the pay link and the release time.",
-        "order_transfer_declared": "The buyer declared the bank transfer was sent; the reservation was extended. Check the bank statement.",
+        "order_transfer_declared": "The buyer declared the bank transfer was sent (before the deadline the reservation is extended, after it it is not). Check the bank statement.",
         "order_invoice_issued": "An invoice was issued for an unpaid transfer order; the order is held without expiry until payment or cancellation.",
         "order_reopened": "An administrator accepted a transfer received after cancellation; the order is completed at its original price.",
         "order_participants_needed": "The buyer has not provided participants. Includes the personal link and reminder stage.",
@@ -2328,7 +2678,7 @@
         "invoicing_issued": "A sales invoice (e.g. Fakturownia) was issued for an order. Includes number, provider ID, link, order and amount in minor units.",
         "invoicing_failed": "Issuing a sales invoice failed. Includes the attempt number, provider error and whether Sellf will retry automatically.",
         "invoicing_corrected": "An issued sales invoice was marked as corrected. Includes the invoice number and the order.",
-        "commission_accrued": "A partner earned a commission on an order. Includes partner, amount in minor units, currency and the date it becomes payable.",
+        "commission_accrued": "A partner (coupon) or a co-creator (fixed share) earned a commission on an order. Includes the person, commission.kind (referral or cocreator), amount in minor units, currency and the date it becomes payable.",
         "commission_reversed": "A partner commission was reversed after a refund. The amount is negative, in minor units.",
         "payout_reserved": "Commissions were approved and reserved for a partner payout. Includes amount, currency and the commission IDs.",
         "payout_paid": "A partner payout was marked as paid. Includes bank and invoice references and the payment date.",
@@ -2341,6 +2691,19 @@
         "product_unpublished": "A product was withdrawn from sale (deactivated or deleted).",
         "product_price_changed": "A product's price, sale price or currency changed. Includes before/after prices in minor units.",
         "product_sold_out": "An event session reached its seat capacity. Includes session, capacity and the reservation that filled it."
+      },
+      "abandonedEvents": {
+        "title": "Events abandoned before delivery",
+        "description": "These changes (for example a granted access or an issued license) could not be handed to webhook delivery after 8 attempts over about 8 hours. They reached no endpoint. Fix the cause and retry.",
+        "event": "Event",
+        "created": "Created",
+        "abandoned": "Abandoned",
+        "attempts": "Attempts",
+        "lastError": "Last error",
+        "retry": "Retry",
+        "retrySuccess": "The event is back in the queue and will be sent within a minute.",
+        "retryError": "Could not retry the event.",
+        "loadError": "Could not load abandoned events."
       },
       "logs": {
         "title": "Delivery Logs",
@@ -2380,6 +2743,7 @@
         "replay": "Replay",
         "replayConfirm": "Reset retry counter and re-queue this delivery?",
         "replaySuccess": "Delivery re-queued",
+        "destinationChanged": "The endpoint URL changed. Deliveries created before the change cannot be retried.",
         "replayError": "Failed to re-queue delivery",
         "forceRetry": "Retry now",
         "forceRetrySuccess": "Retry scheduled",
@@ -2390,6 +2754,9 @@
         "attemptOf": "{count} of {max}",
         "nextRetryAt": "Next retry",
         "failedPermanentlyAt": "Failed permanently at",
+        "previousPage": "Previous page",
+        "nextPage": "Next page",
+        "pageNumber": "Page {page}",
         "dlqPageTitle": "Webhook deliveries",
         "dlqPageDescription": "Browse, replay, and cancel webhook deliveries across all endpoints.",
         "selectAllVisible": "Select all visible",
@@ -2420,24 +2787,23 @@
         "sendTest": "Send Test"
       },
       "secretCopied": "Secret copied to clipboard",
-      "hide": "Hide",
-      "show": "Show",
       "copy": "Copy",
       "secretAutoGenerated": "Secret will be generated automatically upon creation",
       "rotateSecret": "Generate new secret",
       "confirmRotateSecret": "Rotate secret now",
       "cancelRotateSecret": "Cancel rotation",
       "rotateSecretWarning": "The old secret stops working immediately. Update your receiver after rotation; deliveries may fail until then. Continue?",
-      "rotatedSecretOnce": "Copy and save this secret now. It is shown only here and cannot be retrieved after closing. Update your receiver immediately.",
       "secretUnavailable": "This secret cannot be retrieved. Generate a new one if needed.",
+      "secretShownOnce": "Copy this secret into your receiver now. After you close this window, Sellf shows it only in short form (for example whsec_…a1b2) and cannot show it again. If you lose it, generate a new one.",
+      "secretMaskedHint": "Only the start and the last 4 characters are shown. To get a full secret, generate a new one.",
+      "createdSecretTitle": "Webhook signing secret",
+      "createdSecretIntro": "The webhook was created. Your receiver uses this secret to check that deliveries come from Sellf.",
+      "createdSecretDone": "I saved the secret",
       "rotateSecretError": "Could not rotate the webhook secret. Check the endpoint before trying again.",
       "copySecretError": "Could not copy the secret. Copy it manually.",
       "descriptionPlaceholder": "e.g. CRM Integration",
       "eventTypeLabel": "Event type: {value}",
       "logsButtonLabel": "Logs",
-      "hideSecret": "Hide Secret",
-      "revealSecret": "Reveal Secret",
-      "copySecret": "Copy Secret",
       "pageDescription": "Manage outgoing webhooks for system events.",
       "urlPlaceholder": "https://api.zapier.com/...",
       "productFilterLabel": "Product scope",
@@ -2460,11 +2826,14 @@
         "lockedDescription": "Upgrade to send custom headers and payload fields to any endpoint.",
         "fieldsLabel": "Payload fields to send",
         "fieldsHint": "All checked = send everything. Uncheck to send only selected sections.",
+        "fieldsRequired": "Select at least one payload field to send.",
+        "fieldsInvalid": "Some selected payload fields are not supported. Choose sections from the list (for example customer, order or refund).",
         "extraFieldsLabel": "Extra fields",
         "addField": "+ Add field",
         "keyPlaceholder": "field name",
         "valuePlaceholder": "value or a placeholder token",
         "placeholdersHint": "Available: {tokens}",
+        "headerInvalid": "Use at most 20 headers with valid HTTP header names and single-line values. Use unique names (case-insensitive), names up to 64 characters and values up to 2048 characters. Transport and X-Sellf headers are reserved.",
         "headersLabel": "Custom headers",
         "headersConfigured": "Custom headers configured",
         "deleteHeaders": "Delete",
@@ -2480,6 +2849,8 @@
       "createKeyTitle": "Create New API Key",
       "createKeySubtitle": "API keys allow external applications to access your Sellf data",
       "keyName": "Key Name",
+      "nameTooLong": "Key name must be at most 100 characters.",
+      "nameRequired": "Enter a key name.",
       "keyNamePlaceholder": "e.g., Production API Key, MCP Server",
       "quickPresets": "Quick Presets",
       "permissions": "Permissions",
@@ -2505,7 +2876,7 @@
       "statusRevoked": "Revoked",
       "statusExpired": "Expired",
       "neverUsed": "Never used",
-      "requests": "requests",
+      "requests": "{count, plural, one {# request} other {# requests}}",
       "noKeys": "No API Keys",
       "noKeysDescription": "Create your first API key to enable external integrations",
       "fetchError": "Failed to fetch API keys",
@@ -2573,7 +2944,7 @@
         "refundRequestsRead": "View refund requests",
         "refundRequestsWrite": "Process refund requests",
         "systemRead": "View system configuration",
-        "systemWrite": "Trigger system operations (upgrade)",
+        "systemWrite": "Trigger system operations (upgrade) and change checkout settings",
         "licensesRead": "View issued licenses",
         "licensesWrite": "Issue and revoke licenses",
         "templatesRead": "View template configuration",
@@ -2587,7 +2958,7 @@
         "usersOnly": "Users Only"
       },
       "editKeyTitle": "Edit API Key",
-      "editKeySubtitle": "Update name, permissions, or rate limit",
+      "editKeySubtitle": "Change the key name. To change permissions or the rate limit, create a new key.",
       "editSuccess": "API key updated successfully",
       "editError": "Failed to update API key"
     },
@@ -2643,6 +3014,9 @@
       "deleteExpiredSuccess": "Successfully deleted {count} expired coupons",
       "deleteExpiredPartial": "Deleted {deleted} expired coupons, {failed} failed",
       "form": {
+        "limitInvalid": "Enter a whole number from 1 to {max}, or leave empty for no limit.",
+        "nameInvalid": "Name must be 200 characters or less.",
+        "emailInvalid": "Enter a valid email address.",
         "codeInvalid": "Use letters, numbers, hyphens or underscores, without spaces.",
         "percentageInvalid": "Enter a discount greater than 0 and no more than 100%.",
         "valueInvalid": "Enter a valid discount value.",
@@ -2763,6 +3137,55 @@
       "statusError": "Failed to toggle bump status"
     },
     "payments": {
+      "event": {
+        "purchasedDate": "Date at purchase",
+        "title": "Event",
+        "date": "Date and time",
+        "venue": "Venue",
+        "online": "Event link",
+        "tier": "Price tier",
+        "tierNumber": "Tier {number}",
+        "quantity": "Seats",
+        "status": "Reservation",
+        "error": "Could not load event details.",
+        "statuses": {
+          "held": "Held",
+          "confirmed": "Confirmed",
+          "released": "Released"
+        }
+      },
+      "partner": {
+        "title": "Partner",
+        "partner": "Partner",
+        "coupon": "Coupon",
+        "rate": "Rate",
+        "commission": "Commission after adjustments",
+        "original": "Originally accrued",
+        "kind": "Share",
+        "kinds": { "referral": "Partner (coupon)", "cocreator": "Co-creator" },
+        "paidAmount": "Paid out",
+        "status": "Status",
+        "error": "Could not load commission details.",
+        "statuses": {
+          "reserved": "Payout in progress",
+          "accrued": "Accrued",
+          "held": "Held",
+          "reversed": "Reversed",
+          "paid": "Paid"
+        }
+      },
+      "unpaidTutorialEmpty": "There is no unpaid bank transfer order. Enable bank transfers in Payment settings and place a test order using bank transfer. Then start this tutorial again.",
+      "orderNotFound": "Order not found. Check the number in the link.",
+      "reconciliation": {
+        "title": "{count, plural, one {# paid payment needs your decision} other {# paid payments need your decision}}",
+        "help": "Stripe charged these payments, but each needs your decision. With an order link: the order is saved at the amount the buyer paid and access is granted, but not exactly as priced (for example, the coupon was no longer valid for the buyer, or the price, an order bump or the saved order changed while they were paying), so keep the order or refund it from its details. Without an order link: nothing was granted (the product was deleted, or the buyer paid less than the price or in another currency and no earlier price explains it), so refund the payment in Stripe (a full refund removes it from this list) or grant access manually. After you decide (kept the order, refunded it or granted access), mark the payment as decided to remove it from this list.",
+        "payment": "Stripe payment", "email": "Buyer", "amount": "Amount", "product": "Product", "reason": "Reason", "recorded": "Recorded",
+        "reasons": { "productDeleted": "Product deleted", "couponNotRedeemed": "Coupon not counted", "priceChanged": "Price changed during payment", "bumpUnavailable": "Order bump removed during payment", "currencyChanged": "Product currency changed during payment", "belowMinimum": "Amount below the new minimum", "orderMismatch": "Order details do not match" },
+        "openOrder": "Open order #{number}", "decision": "Decision", "markResolved": "Mark as decided", "markResolvedOrder": "Mark as decided: order #{number}", "markResolvedPayment": "Mark as decided: payment {payment}", "productDeleted": "Product deleted", "allResolved": "Every payment awaiting a decision is decided", "resolveFailed": "Could not mark the payment as decided. Try again.",
+        "dispute": "Dispute: {status}, {amount}, reason: {reason}, opened {date}",
+        "disputeStatuses": { "warning_needs_response": "inquiry, needs response", "warning_under_review": "inquiry under review", "warning_closed": "inquiry closed", "needs_response": "needs response", "under_review": "under review", "won": "won", "lost": "lost", "prevented": "prevented" },
+        "disputeOpen": "Dispute open: decide after it closes in Stripe"
+      },
       "missingParticipants": {
         "title": "{count, plural, one {# order is missing participants} other {# orders are missing participants}}",
         "help": "The buyer chose to add participants after payment. Up to two reminder e-mails with a personal link are sent automatically (24 hours after purchase and, for events, 2 days before the event); the list appears in the order once the buyer saves it.",
@@ -2772,6 +3195,7 @@
       "orderDetails": {
         "title": "Checkout data",
         "missing": "Checkout details are incomplete.",
+        "missingModules": {"buyer": "Buyer: details missing", "recipient": "Recipient: details missing", "quantity": "Quantity: details missing", "phone": "Phone: details missing", "participants": "Participants: to be completed by the buyer"},
         "buyer": "Buyer",
         "recipient": "Recipient",
         "phone": "Phone",
@@ -2871,7 +3295,7 @@
         "loadingMore": "Loading..."
       },
       "attribution": {
-        "title": "Source",
+        "title": "Where the buyer came from",
         "none": "No source recorded for this order",
         "error": "Could not load the source",
         "channel": "Channel",
@@ -2904,12 +3328,25 @@
           "unknown": "Unknown device"
         },
         "modes": {
-          "url": "From the checkout link only (no cookie consent)",
+          "url": "The first visit is unknown because cookie consent was not given. The source comes from the link used at purchase.",
           "stored": "First and last touch (with consent)",
           "none": "Not collected"
+        },
+        "touchHelp": "First touch is the first recorded visit. Last touch is the visit when the order was placed.",
+        "fields": {
+          "source": "Source",
+          "medium": "Medium",
+          "campaign": "Campaign",
+          "content": "Content",
+          "term": "Search term",
+          "referrer_host": "Referring site",
+          "landing_path": "Landing page"
         }
       },
       "transactions": {
+        "licenseIssued": "License issued",
+        "licenseError": "Could not check the license.",
+        "purchaseDate": "Purchase date and time",
         "titleSentence": "Payment transactions",
         "title": "Payment Transactions",
         "transactionId": "Transaction ID",
@@ -2939,6 +3376,7 @@
         "subtotal": "Subtotal",
         "paid": "Paid",
         "total": "Total",
+        "refundFailed": "Refund {id} failed in Stripe: the money is back in your Stripe balance. If you still owe the buyer a refund, pay it outside Stripe.",
         "refundedTotal": "Refunded",
         "remaining": "Remaining",
         "close": "Close",
@@ -3121,12 +3559,60 @@
     "errorLoadingConfiguration": "Unable to load application configuration. Please check your connection and try again."
   },
   "settings": {
+      "maintenance": {
+        "title": "Maintenance mode",
+        "description": "While it is on, the shop, product pages, checkout, embedded checkout and the login wall show “Down for maintenance, we’ll be back soon” (HTTP 503), and no new payment can start.",
+        "keepsWorking": "Keeps working: the admin panel, API v1, buyers’ accounts and Stripe webhooks, so payments already in progress are completed. Products and settings do not change.",
+        "loading": "Loading…",
+        "statusOff": "Off: the shop is open.",
+        "statusOn": {
+          "database": "On: switched on here in the panel (or through API v1).",
+          "file": "On: a maintenance file on the server switched it on. It wins over the switch below.",
+          "env": "On: the SELLF_MAINTENANCE setting on the server switched it on. It wins over the switch below."
+        },
+        "file": {
+          "duringUpdate": "An update is running and created the file. It is removed when the update finishes.",
+          "afterFailedUpdate": "An update stopped with an unknown database migration result and left maintenance mode on, so that no orders are taken against a database in an unknown state. Check the database first (see the update message).",
+          "manual": "Someone created the file on the server.",
+          "howToEnd": "To end it, delete the file on the server:"
+        },
+        "env": "To end it, remove SELLF_MAINTENANCE from the server environment (.env.local) and restart the application.",
+        "message": "Note for visitors (optional)",
+        "messageHelp": "Shown on the maintenance page, at most 500 characters.",
+        "expectedEnd": "Expected end (optional)",
+        "expectedEndHelp": "Shown on the page and sent to browsers and search engines as the time to come back.",
+        "expectedEndInvalid": "The expected end must be in the future.",
+        "turnOn": "Turn on maintenance mode",
+        "update": "Save note and time",
+        "turnOff": "Turn off maintenance mode",
+        "turnedOn": "Maintenance mode is on",
+        "turnedOff": "Maintenance mode is off",
+        "databaseShadowed": "The switch here is on too; after the server source ends, the shop stays in maintenance until you turn this off.",
+        "invalid": "Check the note (at most 500 characters) and the expected end (it must be in the future).",
+        "error": "Maintenance mode could not be changed. Try again."
+      },
+      "invoiceRecipient": {
+        "title": "Invoice recipient",
+        "description": "When one institution pays and another receives the invoice (e.g. the municipality buys, the school is the recipient), the buyer can enter a separate recipient.",
+        "toggle": "Let buyers enter an invoice recipient at checkout",
+        "help": "Off by default. The recipient always has a NIP. Its details go to the order, the invoice and the purchase.completed webhook (invoice.recipient).",
+        "saved": "Invoice recipient setting saved",
+        "error": "Could not save the invoice recipient setting"
+      },
     "buyerEmails": {
       "title": "Buyer emails",
       "toggle": "Send buyer emails through Supabase",
       "description": "By default Sellf sends signed webhooks; your integration sends transactional emails. Sign-in links always use Supabase Auth.",
-      "warning": "Enabling this uses the free Supabase email allowance faster and may require a paid plan.",
+      "warning": "Enabling this uses the Supabase Auth email limit faster (details below).",
       "mailstack": "Set up Mailstack — free for sending emails",
+      "limitsTitle": "Supabase Auth email limits",
+      "limitsCloud": "Supabase Cloud without your own SMTP: 2 emails per hour for the whole project, and only to addresses of the project's team members.",
+      "limitsSmtp": "With your own SMTP (Authentication → Emails → SMTP Settings): 30 emails per hour to start. Change it in Authentication → Rate Limits; sending costs depend on your email provider.",
+      "limitsRecipient": "One recipient gets the next email no sooner than 60 s after the previous one (default; “Minimum interval per user” in Authentication → Rate Limits).",
+      "limitsSelfHosted": "Self-hosted Supabase: GOTRUE_RATE_LIMIT_EMAIL_SENT (default 30 per hour) and GOTRUE_SMTP_MAX_FREQUENCY (default 1 min) on the Auth service.",
+      "limitsRetry": "When a limit refuses the post-payment link or a license key email, Sellf retries it automatically (after about 2, 5, 15, 30, 60 and 120 minutes).",
+      "limitsAdvice": "For more traffic use Mailstack (buyer emails sent from webhooks, without the Supabase limit; sign-in links still go through Supabase Auth) or raise the limits in Supabase.",
+      "limitsDocs": "Limits in the Supabase docs",
       "saved": "Email setting saved",
       "error": "Could not save email setting"
 },
@@ -3248,6 +3734,11 @@
       "countryHelp": "Used only for legal documents (e.g. which Terms/Privacy templates to generate) — it does NOT affect tax. Tax comes from your product VAT settings (Fixed Rate mode) or your Stripe account (Stripe Tax mode). Some features (legal document generation) are Poland-only."
     },
     "attribution": {
+      "examplesTitle": "Examples for the default rules",
+      "examplePriority": "If two rules match with priority 10 and 20, the lowest number wins: 10.",
+      "exampleSocial": "A visit from Facebook without UTM is organic_social when the browser supplies facebook.com as its referrer.",
+      "exampleDirect": "No source or campaign parameters means direct traffic (direct).",
+      "exampleResult": "Find the result in payment details, in the “Source” section.",
       "title": "Purchase sources",
       "description": "Every purchase records where it came from (UTM tags, referring site, landing page). Without cookie consent only the checkout link is used; with consent the first and last visit are kept too. Ad click identifiers (gclid, fbclid) are stored only with marketing consent.",
       "retention": "Keep ad click identifiers for",
@@ -3266,7 +3757,10 @@
       "save": "Save",
       "saving": "Saving…",
       "saved": "Settings saved",
-      "saveError": "Could not save settings"
+      "saveError": "Could not save settings",
+      "channelInvalid": "Use 1 to 40 lowercase letters, digits or underscores, for example blog or newsletter_pl.",
+      "valueRequired": "Enter at least one value, or choose the condition \"exists\".",
+      "fixFields": "Fix the highlighted rule fields and save again."
     },
     "omnibus": {
       "title": "EU Omnibus Directive",
@@ -3616,6 +4110,7 @@
       "keyPlaceholder": "payload.signature"
     },
     "issuedLicenses": {
+      "showAllLicenses": "Show all licenses",
       "invalidDomain": "Enter a valid domain, e.g. example.com.",
       "searchTooLong": "Search must be at most 254 characters.",
       "invalidEmail": "Enter a valid email address, e.g. jan@example.com.",
@@ -3644,6 +4139,7 @@
       "sendEmail": "Email the key and product link to the buyer",
       "revokedStatus": "Revoked",
       "unlimited": "Unlimited",
+      "durationDays": "{count, plural, one {# day} other {# days}}",
       "policy": "Token policy: tier {tier}, validity: {days}",
       "issue": "Issue license",
       "issuing": "Issuing...",
@@ -3788,8 +4284,9 @@
       "upload": "Upload key",
       "uploading": "Uploading…",
       "uploadLabel": "Paste a PEM-encoded EC P-256 private key",
+      "invalidPrivateKey": "Paste an EC P-256 private key in PEM format (PKCS8, starting with -----BEGIN PRIVATE KEY-----).",
       "uploadPlaceholder": "-----BEGIN PRIVATE KEY-----",
-      "rotateWarning": "Generating or uploading a new key deactivates the current one. Licenses signed with the old key stay valid as long as its public key is published.",
+      "rotateWarning": "Generating or uploading a new key makes it the key that signs new licenses. The current key is retired, not cancelled: it stays published at the JWKS URL, so licenses already issued keep working.",
       "cancel": "Cancel",
       "save": "Save key",
       "howToUse": "How to use",
@@ -3803,14 +4300,14 @@
         "title": "How to use license keys",
         "subtitle": "From setup to issuing and verifying licenses in your app",
         "flowTitle": "How it works",
-        "flowText": "When a buyer completes a purchase, Sellf signs a license token with your private key and attaches it to the purchase.completed webhook event. You forward the token to the buyer. The buyer's app verifies it offline against your public key — no round-trip to Sellf required.",
+        "flowText": "When a buyer completes a purchase, Sellf signs a license token with your private key. The buyer sees it on the product page, and the token is added to the purchase.completed webhook in licenses[]. The buyer's app verifies it offline against your public key — no round-trip to Sellf required.",
         "setupTitle": "Setup",
         "step1Title": "1. Generate a signing key",
         "step1Body": "Go to Settings → License signing key and click Generate key. Sellf creates an EC P-256 keypair and stores the private key encrypted on the server. You never see or handle the private key. Alternatively, upload your own PKCS8 PEM private key.",
         "step2Title": "2. Enable licensing on a product",
         "step2Body": "Open a product → License section → enable Issue a license key on purchase. Optionally set a Tier (e.g. pro, basic) and an expiry in days (leave blank for perpetual).",
         "deliveryTitle": "License delivery",
-        "deliveryBody": "Sellf does not email the license automatically. The token is added to the purchase.completed webhook payload as license.token. You receive it on your webhook endpoint and forward it to the buyer however you prefer — email, n8n automation, your own backend.",
+        "deliveryBody": "A signed-in buyer always sees the license on the product page. When Settings → Shop → Buyer emails is on, Sellf also emails it with a sign-in link. Every license is in the purchase.completed webhook payload in licenses[] (one entry per licensed product, with token, kid and jwksUrl). With buyer emails off, send the license from that webhook yourself — for example with Mailstack, n8n or your own backend.",
         "deliverySidebarSetup": "Open Webhooks in the sidebar, add your endpoint and select purchase.completed.",
         "openWebhooks": "Open Webhooks",
         "deliverySetup": "Set up your webhook endpoint in Settings → Webhooks, subscribe to purchase.completed.",
@@ -3819,14 +4316,14 @@
         "verifyTitle": "Verifying a license",
         "verifyBody": "License tokens are two base64url segments joined by a dot: payloadBase64url.signatureBase64url. The payload is a JSON object (LicenseClaims). Verify the ECDSA P-256 / SHA-256 signature, then check expiry.",
         "verifyKidTitle": "Finding the right public key (kid)",
-        "verifyKidBody": "Each token contains a kid field. Match it against the keys from your JWKS URL to pick the correct public key. This handles key rotation automatically.",
+        "verifyKidBody": "Each token contains a kid field. Match it against the keys from your JWKS URL to pick the correct public key. The list also holds retired keys, so licenses signed before a key change keep verifying.",
         "verifyJwksLabel": "Fetch public keys from JWKS URL:",
         "verifyCodeLabel": "Verify the token (Node.js):",
         "copiedCode": "Copied",
         "copyCode": "Copy",
-        "rotationTitle": "Key rotation",
-        "rotationBody": "When you generate a new key, the old one is deactivated. The JWKS endpoint only serves the active key, so after rotation your app can no longer verify old tokens via JWKS.",
-        "rotationFix": "Keep the old public key hardcoded alongside the new one in your verifier so licenses issued before rotation stay valid.",
+        "rotationTitle": "Changing the key",
+        "rotationBody": "Generating or uploading a new key makes it the key that signs new licenses. The previous key is retired, not cancelled: the JWKS URL keeps publishing it with status \"retired\", so licenses it signed keep verifying. Your verifier picks the key by kid and needs no change.",
+        "rotationFix": "A key change does not cancel the old key. If your private key has leaked, a new key alone does not stop licenses signed with the old one.",
         "close": "Close"
       },
       "proRequired": "License key signing requires a Pro license.",
@@ -3930,7 +4427,8 @@
           "title": "Set Required Permissions",
           "description": "Configure the following permissions for Sellf to work properly:",
           "important": "Important",
-          "importantText": "Required permissions are marked with ⚠️. Without these, Sellf will not function properly."
+          "importantText": "Required permissions are marked with ⚠️. Without these, Sellf will not function properly.",
+          "webhookRecommendedNote": "Enables automatic webhook configuration"
         },
         "step5": {
           "title": "Create & Copy the Key",
@@ -4041,6 +4539,8 @@
     "saleQuantityRemaining": "Only {count} left at this price!"
   },
   "myPurchases": {
+    "statusCancelled": "Cancelled — do not pay this order",
+    "statusAwaitingPayment": "Awaiting bank transfer",
     "title": "My Purchases",
     "subtitle": "View your purchase history and manage refunds",
     "loading": "Loading purchases...",
@@ -4060,9 +4560,12 @@
     "statusRefunded": "Refunded",
     "statusPendingRefund": "Refund Pending",
     "statusRefundRejected": "Refund Rejected",
-    "statusCompleted": "Completed",
+    "statusDisputed": "Payment disputed",
+    "statusCompleted": "Paid",
+    "statusPaymentPending": "Payment pending",
     "notRefundable": "Not refundable",
     "refundPeriodExpired": "Refund period expired",
+    "refundApproved": "Refund approved",
     "refundRejectedContactSeller": "Refund rejected. Contact the seller directly if you need more help.",
     "requestRefund": "Request Refund",
     "daysRemaining": "{days} days left",
@@ -4073,7 +4576,7 @@
     "refundReasonTooLong": "Reason is too long (maximum {max} characters).",
     "refundReasonLimit": "Maximum {max} characters.",
     "refundReasonPlaceholder": "Tell us why you want a refund...",
-    "refundWarning": "Your refund request will be reviewed by our team. You will receive a response via email.",
+    "refundWarning": "The seller will review your refund request. Check its status in My purchases. Additional notifications depend on the seller.",
     "cancel": "Cancel",
     "submitting": "Submitting...",
     "submitRequest": "Submit Request",
@@ -4092,6 +4595,11 @@
       "loadError": "Could not load subscriptions",
       "cancelButton": "Cancel subscription",
       "cancelInProgress": "Cancelling…",
+      "cancelConfirmTitle": "Cancel this subscription?",
+      "cancelConfirmBody": "“{product}” will not renew. You keep access until {date} and can resume it until then.",
+      "cancelConfirmBodyNoDate": "“{product}” will not renew after the current billing period. You can resume it until the period ends.",
+      "cancelConfirmKeep": "No, keep it",
+      "cancelConfirmAction": "Yes, cancel",
       "resumeButton": "Resume subscription",
       "resumeInProgress": "Resuming…",
       "cancelScheduled": "Cancellation scheduled at period end.",
@@ -4153,7 +4661,8 @@
     "confirmReject": "Reject Request",
     "naLabel": "N/A",
     "invalidPrice": "Invalid Price",
-    "processError": "Failed to process refund request"
+    "processError": "Failed to process refund request",
+    "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead."
   },
   "demo": {
     "authBlocked": "Demo mode: sign-up, login links, password resets, and password or email changes are disabled. Use the demo login and password.",
@@ -4342,7 +4851,7 @@
       },
       "mcp": {
         "title": "MCP server",
-        "desc": "Connect Claude Desktop and other agents. 45 tools, 4 resources, 6 prompts. Drive your shop from a chat."
+        "desc": "Built-in MCP endpoint for Claude, Codex, Cursor and other agents. Tools generated from the API, limited by your key's permissions. Drive your shop from a chat."
       }
     },
     "howItWorks": {
@@ -4593,7 +5102,7 @@
         "deploy": "Zero-downtime deploys",
         "price": "~$4-14/mo",
         "specs": "2-core CPU, 8GB RAM, 100GB NVMe",
-        "mcpReady": "MCP server (Claude Desktop integration)"
+        "mcpReady": "Built-in MCP endpoint for AI agents"
       },
       "demoPrompt": "Want to see it in action first?",
       "demoPromptSubtitle": "Explore the full admin panel, test checkout with Stripe test cards, and browse sample products. No setup required.",
@@ -4640,7 +5149,7 @@
       "categoryLabel": "TECHNOLOGY",
       "mcp": {
         "name": "MCP",
-        "desc": "Claude Desktop integration via 45-tool MCP server"
+        "desc": "Built-in MCP endpoint generated from the API (Claude, Codex, Cursor)"
       },
       "bun": {
         "name": "Bun",
@@ -4707,7 +5216,7 @@
         },
         {
           "q": "Can I drive Sellf from Claude / an AI agent?",
-          "a": "Yes — Sellf ships an MCP server with 45 tools, 4 resources, and 6 prompts. Add it to Claude Desktop and ask it to list products, refund a payment, or pull analytics."
+          "a": "Yes — every Sellf has a built-in MCP endpoint at /api/mcp. Connect Claude, Codex or Cursor with an API key and ask it to list products, refund a payment or pull analytics; it can do only what the key's permissions allow."
         },
         {
           "q": "Do you handle VAT / Polish JPK / OSS?",
@@ -5058,6 +5567,35 @@
       "updateAvailable": "Version {version} is available.",
       "upgradeNow": "Upgrade now",
       "reinstall": "Reinstall"
+    },
+    "failure": {
+      "checkFailed": "Could not check for updates.",
+      "github_unreachable": "Could not connect to GitHub (network error or timeout).",
+      "github_http": "GitHub refused the request: HTTP {status}.",
+      "githubSays": "GitHub says: “{message}”",
+      "release_asset_missing": "The release on GitHub is missing the file {asset}.",
+      "release_lookup_invalid": "GitHub did not report a valid latest release.",
+      "signature_invalid": "The release signature is not valid, so the release was not installed.",
+      "manifest_invalid": "The signed release description is invalid, so the release was not installed.",
+      "checksum_mismatch": "The downloaded archive does not match the signed release, so it was not installed.",
+      "archive_invalid": "The downloaded archive is damaged or invalid, so it was not installed.",
+      "release_older": "The release on GitHub is older than the installed version.",
+      "upgrade_running": "An update is already running. Wait for it to finish.",
+      "upgrade_starting": "An update is starting. Wait a few seconds.",
+      "migration_failed": "Database migration failed: {cause}",
+      "migration_state_unknown": "It is not known whether the database migrations of this release were applied. The application is stopped so that neither the old nor the new version runs against a database in an unknown state.",
+      "migrationStateCause": "Migration error: {cause}",
+      "maintenanceKept": "Maintenance mode stays on (file {file}): the shop takes no orders even if the application is started. A successful update removes the file; otherwise delete it yourself once the database is checked.",
+      "migrationStateNext": "Check the release's versions in the migration registry (table supabase_migrations.schema_migrations); the update log gives their range and the folder with the previous code. If all are present, run the update again. If none is present, run it again or restore the previous code from that folder. If only some are present, restore the database from your latest backup first. If in doubt, contact your server administrator.",
+      "pm2_stop_failed": "PM2 could not confirm that the application stopped, so the update was cancelled before any file or the database was changed.",
+      "pm2_stop_failed_offline": "PM2 could not confirm that the application stopped, so the update was cancelled before any file or the database was changed. PM2 also did not confirm that the application started again.",
+      "unchanged": "Nothing was changed; the shop is still running version {version}.",
+      "unchangedUnknown": "Nothing was changed; the shop is still running the previous version.",
+      "unchangedAppStopped": "Files and the database are still at version {version}, but PM2 does not confirm that the shop is running. Check it on the server with pm2 status; if the process is stopped, start it with pm2 start and the process name.",
+      "unchangedAppStoppedUnknown": "Files and the database are unchanged, but PM2 does not confirm that the shop is running. Check it on the server with pm2 status; if the process is stopped, start it with pm2 start and the process name.",
+      "migrationRolledBack": "No migration of this release was applied and the previous code was restored; the shop is running version {version} again.",
+      "retryAt": "You can try again after {time}.",
+      "retrySoon": "Try again in a few minutes."
     }
   },
   "securityAudit": {
@@ -5422,9 +5960,12 @@
     "beforePublishing": "Before publishing",
     "incompleteDraft": "Drafts can stay incomplete. You can keep editing; fix these before publishing.",
     "fixSection": "Edit {section}",
+    "offerUnavailable": "To publish this offer page, make the product active and visible in the store.",
+    "productSalesSettings": "Open product sales settings",
     "unavailableBinding": "Choose an offer or category that is currently public and available.",
     "missingOffer": "Choose an offer for this section before publishing.",
     "orderHint": "Drag the handle to reorder. Use ↑ / ↓ on the handle with a keyboard.",
+    "orderInvalid": "This layout cannot be shown in the shop. The opening section (for example the header) must be the first visible section of the template: move it back to the top or hide the sections above it.",
     "savedState": "All changes saved",
     "saving": "Saving…",
     "contentTitle": "{name} content",
@@ -5582,9 +6123,6 @@
     "failure": "Could not update key status. Try again shortly.",
     "limit": "This key is too long. Paste the purchase key from your order.",
     "freshness": "Status refreshes every 30 seconds. A selected premium template falls back to the default storefront if its key is no longer confirmed. Offline revocation checks may be delayed; checkout and buyer access remain available.",
-    "storefront-a": "Template A",
-    "storefront-b": "Template B",
-    "storefront-c": "Template C",
     "states": {
       "valid": "Key verified",
       "missing": "Add your purchase key",
@@ -5682,7 +6220,7 @@
       "nameRequired": "Enter your name (up to 120 characters).",
       "acceptRequired": "Accept the program terms to continue.",
       "newTermsVersion": "These terms were already published. Give the changed terms a new version and save again.",
-      "codeHint": "Use 3–40 lowercase letters, numbers, hyphens or underscores.",
+      "codeHint": "For example, partner-anna. This identifies your partner account in the program and commission statements. The seller uses it to find your account when assigning coupons. Use 3–40 lowercase letters, numbers, hyphens or underscores.",
       "amountInvalid": "Enter a valid payout amount for each currency. Use a dot or comma for decimals.",
       "reasonRequired": "Enter a reason before changing this partner’s status.",
       "applicationHint": "Tell us how you plan to promote our products. We review every application.",
@@ -5718,6 +6256,7 @@
       "code": "Partner code",
       "name": "Display name",
       "channel": "Promotion channel",
+      "channelHelp": "Describe where you will promote products, for example an automation newsletter or a blog at https://example.com. This helps the seller assess your application.",
       "reason": "Decision reason",
       "approved": "Approve",
       "rejected": "Reject",
@@ -5786,8 +6325,7 @@
       "noPartners": "No approved partners yet. Approve an application in Affiliates first.",
       "current": "Assigned to",
       "next": "More results",
-      "searching": "Searching…",
-      "archive": "Archive (keep history)"
+      "searching": "Searching…"
     },
     "portal": {
       "testBalances": "Balances include test commissions only. Live commissions remain visible below and do not affect these amounts.",
@@ -5812,6 +6350,7 @@
       "unauthorized": "Sign in to view your partner earnings.",
       "forbidden": "This view is available to administrators. Open your partner dashboard instead.",
       "not_found": "No partner account was found. Apply to the affiliate program to get started.",
+      "emptyTitle": "You do not have a partner account yet",
       "invalid_input": "This page selection is no longer valid. Open the partner dashboard again.",
       "unavailable": "Earnings are temporarily unavailable. Refresh the page in a moment.",
       "title": "Partner earnings",
@@ -5860,7 +6399,7 @@
   },
   "events": {
     "modeUnavailable": "Event mode works only for a one-time product that is not a bundle and has no pay-what-you-want price. Change the product type or turn off the custom price to use it.",
-    "errors": {"starts_at": "Enter the start date and time.", "ends_at": "End must be after the start.", "timezone": "Unknown time zone (e.g. Europe/Warsaw).", "online_url": "Enter a full link starting with https://.", "capacity": "Seat pool must be a whole number above zero.", "sort": "Order: a whole number 0–10000.", "tiers": "Add at least one price tier.", "tier_price": "Price cannot be negative.", "tier_seats": "Tier seats: a whole number above zero.", "tier_seats_capacity": "A tier cannot have more seats than the session pool.", "tier_sort": "Tier order must be unique (0–10000).", "tier_sale_ends_at": "Invalid sale end date.", "invalid": "Invalid value."},
+    "errors": {"starts_at": "Enter the start date and time.", "ends_at": "End must be after the start.", "timezone": "Unknown time zone (e.g. Europe/Warsaw).", "online_url": "Enter a full link starting with https://.", "capacity": "Seat pool must be a whole number above zero.", "sort": "Order: a whole number 0–10000.", "tiers": "Add at least one price tier.", "tiers_max": "A session can have at most 50 price tiers. Remove the extra ones.", "sessions_max": "A product can have at most 50 sessions. Remove the extra ones.", "tier_price": "Price cannot be negative.", "tier_price_whole": "Price must be a whole number in this currency.", "tier_seats": "Tier seats: a whole number above zero.", "tier_seats_capacity": "A tier cannot have more seats than the session pool.", "tier_sort": "Tier order must be unique (0–10000).", "tier_sale_ends_at": "Invalid sale end date.", "invalid": "Invalid value."},
     "csvFilename": "participants",
     "csvPhone": "Phone",
     "repeat": "Allow repeat purchase",
@@ -5922,6 +6461,17 @@
     "fromPrice": "from {price}"
   },
   "bankTransfer": {
+    "mailUnknown": "Email ({notice}): delivery outcome unknown. Retry is available after 5 minutes and may send a duplicate. Retrying sends a new link; the link in the first email may stop working.",
+    "retryMail": "Retry email",
+    "mailNotice_placed": "transfer instructions",
+    "mailNotice_reminder": "reminder",
+    "mailNotice_cancelled": "cancellation",
+    "mailNotice_paid": "payment received",
+    "markPaidPending": "Recording payment…",
+    "cancelPending": "Cancelling…",
+    "markInvoiceIssuedPending": "Recording invoice…",
+    "acceptLatePending": "Accepting payment…",
+
     "transferTooLate": "Bank transfer is not available for this date: the event starts in less than {hours} hours, which is how long a seat is held until the transfer is booked. Please pay online.",
     "sessionRuleHelp": "Transfer is not offered for an event date that starts before the reservation would end (release time in hours). Buyers see an explanation and can pay online.",
     "errors": {"iban": "Enter a Polish account number (26 digits, with or without PL) with a valid checksum.", "holder_required": "Enter the transfer recipient when transfers are enabled.", "markup": "Remove the < and > characters (HTML tags are not allowed).", "control_chars": "Remove invisible control characters.", "too_long": "At most 200 characters.", "template": "The template must contain '{order_number}'.", "range": "Enter a whole number from {min} to {max}.", "release_after_reminder": "The reservation release must come after the reminder."},
@@ -5946,18 +6496,18 @@
       "quickPayHelp": "Prefer to pay now by card or another online method? The order is confirmed immediately.",
       "quickPayButton": "Pay online {amount}",
       "quickPayAmountChanged": "The amount has changed. Check the new amount and click again to pay.",
-      "quickPayUnavailable": "This order can no longer be paid at its price. Place a new order at the current price.",
       "quickPayError": "Payment could not be started. Try again in a moment.",
-      "quickPayNewOrder": "The price or availability has changed since cancellation.",
-      "quickPayNewOrderLink": "Order again at the current price",
       "invoiceHold": "Invoice issued, awaiting payment. Your seat is held until payment.",
       "reservedUntil": "Seat and price reserved until {date}. If the payment has not arrived by then (and you have not clicked \"I have sent the transfer\"), the order is cancelled.",
-      "declareHelp": "Already paid? Let the seller know and the reservation will be extended while the payment arrives.",
+      "declareHelp": "Already paid? Let the seller know. Before the reservation deadline this extends the reservation while the payment arrives; after it, it only informs the seller.",
       "declareNote": "Note for the seller (optional)",
       "declareButton": "I have sent the transfer",
       "declareError": "Could not save. Refresh the page and try again.",
       "declared": "Thank you, we noted the transfer sent on {date}.",
       "declaredHold": "Reservation extended until {date}.",
+      "declareHelpOverdue": "Paid before the deadline? Let the seller know. The reservation deadline has passed, so it will not be extended.",
+      "declaredLate": "We have let the seller know. If the transfer arrives after the cancellation, the seller can accept it.",
+      "declaredAfterDeadline": "after the reservation deadline",
       "lifecycle": "Reservation",
       "invoiceHoldAdmin": "Invoice issued, awaiting payment (no expiry)",
       "releaseAt": "Released automatically on {date}",
@@ -5967,7 +6517,7 @@
       "cancelReason_admin": "Cancelled by an administrator",
       "reopened": "Accepted after cancellation on {date}",
       "markInvoiceIssued": "Invoice issued outside Sellf (hold without expiry)",
-      "lateHelp": "A transfer arrived after cancellation? Accept it at the order price (the seat may exceed the limit and is marked oversold) or return the money outside Sellf.",
+      "lateHelp": "A transfer arrived after cancellation? Check the preview and decide: accept it at the order price, or do not accept it and return the money outside Sellf. The buyer can no longer pay a cancelled order.",
       "acceptLate": "Accept late transfer at order price",
       "lateReason": "Reason for accepting",
       "preview": "Title preview",
@@ -5995,6 +6545,35 @@
       "status_awaiting_payment": "Awaiting bank transfer",
       "status_completed": "Paid",
       "status_cancelled": "Cancelled — do not send a bank transfer",
+      "cancelledHelp": "This order can no longer be paid. Do not send a bank transfer: it will not be credited. If a transfer is already on its way, contact the seller.",
+      "overdueTitle": "The payment deadline has passed — the order will be cancelled soon",
+      "overdueHelp": "Do not send a bank transfer now. If you paid before the deadline and the payment has not reached us yet, let the seller know.",
+      "cancelledTitle": "Order #{number} has been cancelled",
+      "cancelledNewOrder": "Still want to buy? Place a new order.",
+      "cancelledProductLink": "Go to the product",
+      "quickPayCancelled": "This order has been cancelled and can no longer be paid.",
+      "latePreview": "Preview before accepting",
+      "latePrice": "Order price: {then} · price today: {today}",
+      "latePriceTodayUnavailable": "unavailable",
+      "latePriceChanged": "The price has changed. Accepting keeps the order price.",
+      "lateSeatsFree": "Seats left in the session: {remaining}",
+      "lateSeatsUnlimited": "Session without a seat limit",
+      "lateSeatsOversold": "No seats left in the session or in the order's price tier: accepting goes over the limit (oversold seat).",
+      "lateSessionStarted": "The session has already started.",
+      "lateCoupon": "Coupon {code}: {status}. Accepting uses it again, even over its limit.",
+      "lateCoupon_valid": "valid",
+      "lateCoupon_expired": "expired",
+      "lateCoupon_exhausted": "usage limit reached",
+      "lateCoupon_inactive": "disabled",
+      "lateCoupon_deleted": "deleted",
+      "latePreviewError": "The preview could not be loaded. You can still accept the transfer.",
+      "lateDecline": "Do not accept",
+      "lateDeclined": "Transfer not accepted. The order stays cancelled; return the money to the buyer outside Sellf.",
+      "lateReconsider": "Accept after all",
+      "lateSeatsTier": "Seats left in the order's price tier: {remaining}",
+      "lateOversoldConfirm": "Accept over the limit: I know accepting goes over the seat limit.",
+      "lateOversoldRequired": "Accepting goes over the seat limit. Tick “Accept over the limit” if you still want to accept it.",
+      "quickPayWindowClosed": "The reservation deadline has passed, so an online payment can no longer be started. If your transfer is on its way, contact the seller.",
       "status_refunded": "Refunded",
       "status_partially_refunded": "Partially refunded",
       "status_disputed": "Disputed",
@@ -6093,7 +6672,7 @@
     },
     "b2b-checkout-profile": {
       "name": "Business cart: buyer, recipient, participants",
-      "where": "Products, edit a product, Sales and settings, Cart.",
+      "where": "Products, edit a product, Checkout details.",
       "steps": {
         "intro": {
           "title": "A cart of its own",
@@ -6124,7 +6703,7 @@
     },
     "events": {
       "name": "Events with dates and price tiers",
-      "where": "Products, edit a product, Sales and settings, Dates and prices.",
+      "where": "Products, edit a product, Dates and seats.",
       "steps": {
         "intro": {
           "title": "An event",
@@ -6155,6 +6734,48 @@
         "preview": {
           "title": "Preview and attendees",
           "body": "For a saved date you see the sales state, the orders and attendees, and can download their list."
+        }
+      }
+    },
+    "product-form": {
+      "name": "Product form",
+      "where": "Products, new or edited product.",
+      "steps": {
+        "intro": {
+          "title": "Product form",
+          "body": "Product settings sit in six sections, ordered by what they change for the buyer. We show them one by one."
+        },
+        "scenario": {
+          "title": "What are you selling?",
+          "body": "A scenario sets the matching fields, such as the price and dates. Before switching the scenario you see which settings change."
+        },
+        "basics": {
+          "title": "Basics",
+          "body": "Name, page address, how it is paid and the price."
+        },
+        "delivery": {
+          "title": "What the buyer gets",
+          "body": "Content or a redirect after purchase, bundle items, access period and license key."
+        },
+        "cart": {
+          "title": "Checkout details",
+          "body": "Fields the buyer fills in before paying: buyer, recipient, number of seats, participants, extra fields and consents."
+        },
+        "schedule": {
+          "title": "Dates and seats",
+          "body": "Dates, seat pools and price tiers. Needed only for events."
+        },
+        "offer": {
+          "title": "Offer",
+          "body": "Description, image, video, categories and tags of the sales page. They do not change the checkout form."
+        },
+        "sales": {
+          "title": "Sales and settlement",
+          "body": "When and where the product can be bought, promotions, what happens after purchase, refunds and commissions."
+        },
+        "summary": {
+          "title": "Buyer gets",
+          "body": "This summary follows your settings. It says what the buyer gets and which details they enter at checkout."
         }
       }
     },
@@ -6209,7 +6830,7 @@
         },
         "lifecycle": {
           "title": "Order state",
-          "body": "Shows when the reminder goes out and when the reservation is released, plus the buyer's note that they sent the transfer, which extends the reservation."
+          "body": "Shows when the reminder goes out and when the reservation is released, plus the buyer's note that they sent the transfer (before the deadline it extends the reservation, after it it only informs you)."
         },
         "invoice": {
           "title": "Invoice issued",

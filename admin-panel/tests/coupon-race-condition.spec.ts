@@ -15,6 +15,22 @@ function createFreshAdminClient(): SupabaseClient {
   return createClient(supabaseUrl, serviceRoleKey);
 }
 
+// Owned, purchasable-now product: borrowing "any active product" picked a seed product
+// whose sale starts tomorrow, and coupon checks rightly answered 404 for it.
+async function createOwnedProduct(admin: SupabaseClient): Promise<string> {
+  const { data, error } = await admin.from('products').insert({
+    name: 'Coupon Race Test Product', slug: `coupon-race-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    price: 100, currency: 'USD', is_active: true, vat_rate: 23, price_includes_vat: true,
+  }).select('id').single();
+  if (error || !data) throw new Error(`Owned product insert failed: ${error?.message}`);
+  return data.id;
+}
+
+async function deleteOwnedProduct(admin: SupabaseClient, id: string): Promise<void> {
+  await admin.from('payment_transactions').delete().eq('product_id', id);
+  await admin.from('products').delete().eq('id', id);
+}
+
 test.describe('Coupon Race Condition Security', () => {
   let couponId: string;
   let couponCode: string;
@@ -24,19 +40,7 @@ test.describe('Coupon Race Condition Security', () => {
   test.beforeAll(async () => {
     supabaseAdmin = createFreshAdminClient();
 
-    // Get an existing active product from database
-    const { data: products } = await supabaseAdmin
-      .from('products')
-      .select('id, name')
-      .eq('is_active', true)
-      .limit(1);
-
-    if (!products || products.length === 0) {
-      throw new Error('No active products found. Run seed.sql first.');
-    }
-
-    productId = products[0].id;
-    console.log(`Using product: ${products[0].name} (${productId})`);
+    productId = await createOwnedProduct(supabaseAdmin);
 
     // Create a coupon with usage_limit_global = 1
     // Note: Add random suffix to avoid duplicate key errors with parallel workers
@@ -76,16 +80,8 @@ test.describe('Coupon Race Condition Security', () => {
       await supabaseAdmin.from('coupon_redemptions').delete().eq('coupon_id', couponId);
       await supabaseAdmin.from('coupons').delete().eq('id', couponId);
     }
-    // Whichever concurrent request "won" the race created a real payment_transaction
-    // via /api/create-payment-intent against the borrowed active product — clean it up
-    // without touching that product's own (unrelated) history.
-    if (productId) {
-      await supabaseAdmin
-        .from('payment_transactions')
-        .delete()
-        .eq('product_id', productId)
-        .like('customer_email', 'user%@example.com');
-    }
+    // The race winner creates a real payment_transaction on the owned product.
+    if (productId) await deleteOwnedProduct(supabaseAdmin, productId);
   });
 
   test('SECURITY: Prevent race condition in coupon usage limit', async ({ request }) => {
@@ -121,7 +117,7 @@ test.describe('Coupon Race Condition Security', () => {
         }
       });
 
-      return checkoutResponse.ok
+      return checkoutResponse.ok()
         ? { success: true }
         : { success: false, reason: await checkoutResponse.text() };
     };
@@ -160,67 +156,27 @@ test.describe('Coupon Race Condition Security', () => {
     expect(failureCount).toBeGreaterThanOrEqual(9);
   });
 
-  test('SECURITY: Per-user limit allows multiple verifications for same reservation', async ({ request }) => {
-    // Create coupon with per-user limit = 1
-    // The per-user limit is enforced at PAYMENT time, not verification time
-    // Multiple verifications from same user should return same reservation
+  test('SECURITY: Repeated storefront checks by one buyer stay valid and hold no slot', async ({ request }) => {
     const perUserCode = 'PERUSER_' + Date.now();
     const { data: perUserCoupon, error } = await supabaseAdmin
       .from('coupons')
       .insert({
-        code: perUserCode,
-        discount_type: 'percentage',
-        discount_value: 25,
-        usage_limit_global: 100,
-        usage_limit_per_user: 1,
-        current_usage_count: 0,
-        is_active: true,
-        starts_at: new Date(Date.now() - 1000).toISOString(),
+        code: perUserCode, discount_type: 'percentage', discount_value: 25,
+        usage_limit_global: 100, usage_limit_per_user: 1, current_usage_count: 0,
+        is_active: true, starts_at: new Date(Date.now() - 1000).toISOString(),
       })
       .select()
       .single();
-
     if (error) throw error;
 
     const email = 'sameuser@example.com';
-
-    // Same user verifies coupon 5 times concurrently
-    // All should succeed because they get the SAME reservation
-    const results = await Promise.all([
-      request.post('/api/coupons/verify', {
-        data: { code: perUserCode, productId, email }
-      }),
-      request.post('/api/coupons/verify', {
-        data: { code: perUserCode, productId, email }
-      }),
-      request.post('/api/coupons/verify', {
-        data: { code: perUserCode, productId, email }
-      }),
-      request.post('/api/coupons/verify', {
-        data: { code: perUserCode, productId, email }
-      }),
-      request.post('/api/coupons/verify', {
-        data: { code: perUserCode, productId, email }
-      }),
-    ]);
-
+    const results = await Promise.all(Array(5).fill(null).map(() =>
+      request.post('/api/coupons/verify', { data: { code: perUserCode, productId, email } })));
     const responses = await Promise.all(results.map(r => r.json()));
-    const validCount = responses.filter(r => r.valid).length;
-    const alreadyReservedCount = responses.filter(r => r.valid && r.already_reserved).length;
+    expect(responses.filter(r => r.valid)).toHaveLength(5);
+    const { count } = await supabaseAdmin.from('coupon_reservations').select('*', { count: 'exact', head: true }).eq('coupon_id', perUserCoupon.id);
+    expect(count).toBe(0);
 
-    console.log(`\n🔍 PER-USER VERIFICATION TEST:`);
-    console.log(`   - Same user concurrent requests: 5`);
-    console.log(`   - Valid verifications: ${validCount}`);
-    console.log(`   - Already reserved (reuse): ${alreadyReservedCount}`);
-
-    // All should be valid - same user can verify multiple times
-    // At least some should be "already_reserved" (reusing same reservation)
-    expect(validCount).toBe(5);
-    expect(alreadyReservedCount).toBeGreaterThanOrEqual(4); // At least 4 reused existing
-
-    console.log(`✅ CORRECT: Same user can verify multiple times (same reservation)`);
-
-    // Cleanup
     await supabaseAdmin.from('coupon_reservations').delete().eq('coupon_id', perUserCoupon.id);
     await supabaseAdmin.from('coupons').delete().eq('id', perUserCoupon.id);
   });
@@ -315,16 +271,14 @@ test.describe('Coupon Race Condition Security', () => {
 
     if (error) throw error;
 
-    // First verification creates reservation
-    const verify1 = await request.post('/api/coupons/verify', {
-      data: { code: expireCode, productId, email: 'first@example.com' }
-    });
-    const result1 = await verify1.json();
+    // The first buyer's payment start reserves the only slot (what create-payment-intent does).
+    const { data: result1 } = await supabaseAdmin.rpc('verify_coupon', {
+      code_param: expireCode, product_id_param: productId, customer_email_param: 'first@example.com', currency_param: 'USD' });
 
     console.log(`\n🔍 RESERVATION EXPIRY TEST:`);
-    console.log(`   - First verify: ${result1.valid ? 'Reserved' : 'Failed'}`);
+    console.log(`   - First reservation: ${result1?.valid ? 'Reserved' : 'Failed'}`);
 
-    expect(result1.valid).toBe(true);
+    expect(result1?.valid).toBe(true);
 
     // Second user tries immediately - should be blocked by reservation
     const verify2 = await request.post('/api/coupons/verify', {
@@ -368,12 +322,11 @@ test.describe('Coupon Race Condition - Edge Cases', () => {
   test.beforeAll(async () => {
     supabaseAdmin = createFreshAdminClient();
 
-    const { data: products } = await supabaseAdmin
-      .from('products')
-      .select('id')
-      .eq('is_active', true)
-      .limit(1);
-    productId = products?.[0]?.id;
+    productId = await createOwnedProduct(supabaseAdmin);
+  });
+
+  test.afterAll(async () => {
+    if (productId) await deleteOwnedProduct(supabaseAdmin, productId);
   });
 
   test.beforeEach(async () => {

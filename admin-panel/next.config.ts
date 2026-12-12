@@ -89,6 +89,9 @@ function loadStripeEnvConfig(): Record<string, string> {
 const nextConfig: NextConfig = {
   /* config options here */
   output: 'standalone',
+  // Next 16.5 renders the idle dev indicator as a second role="status" element on every page, which makes
+  // the e2e suite's getByRole('status') ambiguous (gate 48535552030). Errors and the DevTools badge still show.
+  devIndicators: false,
   // Keep locale rewrites on the dev server's original loopback origin.
   skipProxyUrlNormalize: process.env.NODE_ENV === 'development',
   // outputFileTracingRoot intentionally unset — pinning it OOM-ed Turbopack dev (#81161).
@@ -176,6 +179,8 @@ const nextConfig: NextConfig = {
       })),
       // Signing keys are cacheable; revocations reflect each current status change.
       { source: '/api/licenses/jwks', headers: buildPublicCacheHeaders() },
+      // The API description is public and identical for every caller (ETag revalidation).
+      { source: '/api/v1/openapi.json', headers: buildPublicCacheHeaders() },
       { source: '/api/licenses/revoked', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
       // Embeddable cross-domain endpoints — relax CORP only.
       // Listed AFTER /api/:path* so CORP override wins.

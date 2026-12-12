@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import {
   buildEmbedCorsHeaders,
+  getSellfBaseUrl,
   embedJson,
   loadAllowedOriginsForProduct,
   loadEmbedErrorOrigins,
@@ -10,13 +11,15 @@ import {
 } from '@/lib/embed/checkout-embed';
 import { DEMO_MODE_ERROR } from '@/lib/demo-guard';
 import { requestMagicLink } from '@/lib/auth/magic-link/request';
+import { maintenanceErrorBody } from '@/lib/maintenance/guard';
+import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { attributionRequestContext, storeFreeCheckoutAttribution } from '@/lib/attribution/store';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
 const PRODUCT_SELECT =
-  'id, slug, name, price, is_active, available_from, available_until, embed_enabled, seller_id' as const;
+  'id, slug, name, price, is_active, available_from, available_until, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, checkout_template, is_bundle, issue_license_on_purchase, product_type' as const;
 
 type FreeEmbedProduct = {
   id: string;
@@ -28,6 +31,13 @@ type FreeEmbedProduct = {
   available_until: string | null;
   embed_enabled: boolean;
   seller_id: string | null;
+  checkout_profile?: unknown;
+  event_mode?: boolean;
+  checkout_template?: string;
+  is_bundle?: boolean;
+  issue_license_on_purchase?: boolean;
+  allow_custom_price?: boolean;
+  product_type?: string;
 };
 
 export async function OPTIONS(request: NextRequest) {
@@ -107,6 +117,12 @@ export async function POST(request: Request) {
     return embedJson({ error: 'Product is not available' }, 404, origin, allowedOrigins);
   }
 
+  if (requiresStandardCheckout(product.checkout_profile, product)) {
+    await logEmbedFreeAccessEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, status: 'standard_checkout_required' });
+    return embedJson({ error: 'This product requires the standard checkout.', code: 'STANDARD_CHECKOUT_REQUIRED',
+      productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}` }, 422, origin, allowedOrigins);
+  }
+
   const result = await requestMagicLink({
     flow: 'free_product',
     productSlug: product.slug,
@@ -142,8 +158,11 @@ export async function POST(request: Request) {
     if (result.code === 'invalid_email') {
       return embedJson({ error: 'Invalid request' }, 400, origin, allowedOrigins);
     }
-    if (result.code === 'rate_limited') {
+    if ((result.code === 'rate_limited' || result.code === 'address_rate_limited')) {
       return embedJson({ error: 'Too many requests' }, 429, origin, allowedOrigins);
+    }
+    if (result.code === 'maintenance') {
+      return embedJson(maintenanceErrorBody(), 503, origin, allowedOrigins);
     }
     return embedJson({ error: 'Failed to send access link' }, 500, origin, allowedOrigins);
   }
@@ -198,7 +217,7 @@ async function logEmbedFreeAccessEvent(
     productSlug: string;
     origin: string | null;
     email: string;
-    status: 'magic_link_sent' | 'failed' | 'bot_filtered';
+    status: 'magic_link_sent' | 'failed' | 'bot_filtered' | 'standard_checkout_required';
   },
 ): Promise<void> {
   try {

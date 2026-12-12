@@ -10,6 +10,8 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { fulfillStripeOrder } from '@/lib/services/fulfill-paid-order';
 import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
+import { readCartVersion } from '@/lib/stripe/checkout-session-update';
+import { isOwnStripeMarker, isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { redactEmail } from '@/lib/logger';
 import type Stripe from 'stripe';
 import type { User } from '@supabase/supabase-js';
@@ -31,6 +33,27 @@ interface PaymentRpcResult {
   access_expires_at?: string | null;
   send_magic_link?: boolean;
   customer_email?: string;
+}
+
+/** Shared Stripe account: a payment another installation created is completed there, not here (as in the webhook). */
+const OTHER_INSTALLATION_ERROR = 'Payment belongs to another installation';
+
+/** The order owner recorded at checkout (`metadata.user_id`), ignoring empty placeholders. */
+function readOrderUserId(metadata: Stripe.Metadata | null | undefined): string | null {
+  const id = metadata?.user_id;
+  return id && id !== 'null' ? id : null;
+}
+
+/**
+ * A signed-in caller may complete an order only as its owner: the recorded `user_id` when set,
+ * otherwise the buyer email. Anonymous callers fall through to the guest flow.
+ */
+function isCallerOrderOwner(user: User | null | undefined, ownerUserId: string | null, buyerEmail: string | null | undefined): boolean {
+  if (!user) return true;
+  if (ownerUserId) return ownerUserId === user.id;
+  const buyer = buyerEmail?.toLowerCase();
+  const caller = user.email?.toLowerCase();
+  return !buyer || !caller || buyer === caller;
 }
 
 /**
@@ -127,6 +150,7 @@ export interface OtoInfo {
 
 export interface PaymentIntentVerificationResult {
   payment_intent_id: string;
+  payment_status?: string | null;
   status: string;
   customer_email?: string;
   amount?: number;
@@ -139,7 +163,7 @@ export interface PaymentIntentVerificationResult {
   scenario?: string;
   send_magic_link?: boolean;
   oto_info?: OtoInfo;
-  error_code?: 'INVALID_SESSION';
+  error_code?: 'INVALID_SESSION' | 'ACCOUNT_MISMATCH';
   error?: string;
   reconciliation_error?: 'transient' | 'data';
 }
@@ -162,7 +186,7 @@ export interface PaymentVerificationResult {
   access_expires_at?: string | null;
   send_magic_link?: boolean;
   oto_info?: OtoInfo;
-  error_code?: 'INVALID_SESSION';
+  error_code?: 'INVALID_SESSION' | 'ACCOUNT_MISMATCH';
   error?: string;
   reconciliation_error?: 'transient' | 'data';
 }
@@ -173,6 +197,9 @@ export interface PaymentVerificationResult {
  * Returns null if payment not found in database (needs Stripe verification).
  */
 export type PaymentStatusKind =
+  | 'account_mismatch'
+  | 'refunded'
+  | 'disputed'
   | 'received'
   | 'data_error'
   | 'processing'
@@ -192,6 +219,7 @@ interface VerifiedPaymentShape {
   send_magic_link?: boolean;
   requires_login?: boolean;
   error?: string;
+  error_code?: string;
 }
 
 interface MappedPaymentStatus {
@@ -207,6 +235,10 @@ interface MappedPaymentStatus {
  * in the contract are caught by unit tests.
  */
 export function mapVerifiedPaymentToStatus(result: VerifiedPaymentShape): MappedPaymentStatus {
+  if (result.error_code === 'ACCOUNT_MISMATCH') return { paymentStatus: 'account_mismatch', accessGranted: false, errorMessage: '' };
+  if (result.payment_status === 'disputed') return { paymentStatus: 'disputed', accessGranted: false, errorMessage: '' };
+  if (result.payment_status === 'refunded') return { paymentStatus: 'refunded', accessGranted: false, errorMessage: '' };
+
   if (result.access_granted) {
     const requiresMagicLink = !!(result.requires_login && result.send_magic_link);
     return {
@@ -224,7 +256,8 @@ export function mapVerifiedPaymentToStatus(result: VerifiedPaymentShape): Mapped
     };
   }
 
-  if (result.is_guest_purchase && result.send_magic_link) {
+  // Booked subscription invoices already have a user ID before the buyer confirms their address.
+  if (result.send_magic_link && (result.is_guest_purchase || result.scenario === 'subscription_guest')) {
     return { paymentStatus: 'magic_link_sent', accessGranted: false, errorMessage: '' };
   }
 
@@ -277,7 +310,8 @@ export function classifyCachedPaymentAuth({
 async function getProcessedPaymentFromDatabase(
   sessionId: string,
   serviceClient: AdminClient,
-  user?: User | null
+  user?: User | null,
+  adjustedPaymentsOnly = false,
 ): Promise<PaymentVerificationResult | null> {
   // Look up existing completed transaction
   const { data: transaction, error } = await serviceClient
@@ -301,7 +335,7 @@ async function getProcessedPaymentFromDatabase(
       )
     `)
     .eq('session_id', sessionId)
-    .eq('status', 'completed')
+    .in('status', adjustedPaymentsOnly ? ['partially_refunded', 'refunded', 'disputed'] : ['completed', 'partially_refunded', 'refunded', 'disputed'])
     .maybeSingle();
 
   if (error || !transaction) {
@@ -313,7 +347,7 @@ async function getProcessedPaymentFromDatabase(
       session_id: sessionId,
       status: 'complete',
       payment_status: 'paid',
-      error: 'Session does not belong to current user'
+      error_code: 'ACCOUNT_MISMATCH', access_granted: false, error: 'Session does not belong to current user'
     };
   }
 
@@ -323,11 +357,21 @@ async function getProcessedPaymentFromDatabase(
       session_id: sessionId,
       status: 'complete',
       payment_status: 'paid',
-      error: 'Session does not belong to current user'
+      error_code: 'ACCOUNT_MISMATCH', access_granted: false, error: 'Session does not belong to current user'
+    };
+  }
+
+  if (transaction.status === 'refunded' || transaction.status === 'disputed') {
+    return {
+      session_id: sessionId, status: 'complete', payment_status: transaction.status, metadata: { product_id: transaction.product_id },
+      access_granted: false, requires_login: false, send_magic_link: false,
     };
   }
 
   if (transaction.fulfillment_pending === true) return null;
+  if (!transaction.product_id) {
+    return { session_id: sessionId, status: 'complete', payment_status: 'paid', error: 'Product is no longer available' };
+  }
 
   // Check if user has access to the product
   const effectiveUserId = transaction.user_id || user?.id;
@@ -352,7 +396,7 @@ async function getProcessedPaymentFromDatabase(
 
   // Generate OTO info if applicable
   let otoInfo: OtoInfo = { has_oto: false };
-  try {
+  if (transaction.status === 'completed') try {
     const { data: otoResultRaw } = await serviceClient
       .rpc('generate_oto_coupon', {
         source_product_id_param: transaction.product_id,
@@ -440,28 +484,12 @@ export async function verifyPaymentSession(
       };
     }
 
-    if (user && session.metadata?.user_id &&
-        session.metadata.user_id !== '' &&
-        session.metadata.user_id !== 'null' &&
-        session.metadata.user_id !== user.id) {
+    if (!isCallerOrderOwner(user, readOrderUserId(session.metadata), session.customer_details?.email)) {
       return {
         session_id: session.id,
         status: session.status || 'unknown',
         payment_status: session.payment_status,
-        error: 'Session does not belong to current user'
-      };
-    }
-
-    const sessionEmail = session.customer_details?.email?.toLowerCase();
-    const userEmail = user?.email?.toLowerCase();
-    const sessionUserId = session.metadata?.user_id;
-    const sessionHasMatchingUserId = !!sessionUserId && sessionUserId !== '' && sessionUserId !== 'null' && sessionUserId === user?.id;
-    if (user && !sessionHasMatchingUserId && sessionEmail && userEmail && sessionEmail !== userEmail) {
-      return {
-        session_id: session.id,
-        status: session.status || 'unknown',
-        payment_status: session.payment_status,
-        error: 'Session does not belong to current user'
+        error_code: 'ACCOUNT_MISMATCH', access_granted: false, error: 'Session does not belong to current user'
       };
     }
 
@@ -478,6 +506,10 @@ export async function verifyPaymentSession(
       expires_at: session.expires_at,
     };
 
+    if (await isForeignStripeMarker(readStripeInstanceMarker(session) ?? readStripeInstanceMarker(session.payment_intent))) {
+      return { ...baseResponse, access_granted: false, error: OTHER_INSTALLATION_ERROR };
+    }
+
     // Subscription mode: customer.subscription.* webhooks handle persistence + access.
     // One-time RPC below would reject trials (amount=0) and paid subs (amount mismatch).
     if (
@@ -485,19 +517,14 @@ export async function verifyPaymentSession(
       session.payment_status === 'paid' &&
       session.mode === 'subscription'
     ) {
-      const metadataUserId = session.metadata?.user_id;
-      const wasLoggedIn = !!user || (!!metadataUserId && metadataUserId !== '' && metadataUserId !== 'null');
-
-      if (wasLoggedIn) {
-        return {
-          ...baseResponse,
-          access_granted: true,
-          scenario: 'subscription',
-        };
+      const invoiceId = typeof session.invoice === 'string' ? session.invoice : session.invoice?.id;
+      if (invoiceId) {
+        const receipt = await getProcessedPaymentFromDatabase(invoiceId, serviceClient, user);
+        if (receipt) return { ...receipt, session_id: session.id, scenario: user ? 'subscription' : 'subscription_guest' };
       }
+      if (user) return { ...baseResponse, access_granted: false, scenario: 'subscription' };
 
-      // Guest subscription: webhook still creates the access record (matched by
-      // email), but the buyer has no session cookie yet — show magic-link UI.
+      // The guest needs the confirmation link while the invoice is being fulfilled.
       return {
         ...baseResponse,
         access_granted: false,
@@ -585,7 +612,9 @@ export async function verifyPaymentSession(
             bump_product_ids_param: bumpProductIds.length > 0 ? bumpProductIds : undefined,
             coupon_id_param: hasCoupon && couponId ? couponId : undefined,
             // Net subtotal: net-priced products validate the NET amount, not the gross.
-            amount_subtotal_param: session.amount_subtotal ?? undefined
+            amount_subtotal_param: session.amount_subtotal ?? undefined,
+            cart_version_param: readCartVersion(session.metadata),
+            allow_inactive_product_param: readStripeInstanceMarker(session) !== null && await isOwnStripeMarker(readStripeInstanceMarker(session)!),
           };
           
           const { data: paymentResultRaw, error: paymentError } = await serviceClient
@@ -777,6 +806,10 @@ export async function verifyPaymentIntent(
       };
     }
 
+    if (!isCallerOrderOwner(user, readOrderUserId(paymentIntent.metadata), paymentIntent.receipt_email || paymentIntent.metadata?.email)) {
+      return { payment_intent_id: paymentIntent.id, status: paymentIntent.status, access_granted: false, error_code: 'ACCOUNT_MISMATCH', error: 'Session does not belong to current user' };
+    }
+
     // Base response
     const baseResponse: PaymentIntentVerificationResult = {
       payment_intent_id: paymentIntent.id,
@@ -840,6 +873,18 @@ export async function verifyPaymentIntent(
           const canonicalSessionId = ownerSession?.id || paymentIntent.id;
           const piAmountSubtotal = ownerSession?.amount_subtotal ?? undefined;
 
+          if (await isForeignStripeMarker(readStripeInstanceMarker(paymentIntent) ?? readStripeInstanceMarker(ownerSession))) {
+            return { ...baseResponse, access_granted: false, error: OTHER_INSTALLATION_ERROR };
+          }
+
+          const ownerUserId = readOrderUserId(paymentIntent.metadata) ?? readOrderUserId(ownerSession?.metadata);
+          if (!isCallerOrderOwner(user, ownerUserId, customerEmail || ownerSession?.customer_details?.email)) {
+            return { payment_intent_id: paymentIntent.id, status: paymentIntent.status, access_granted: false, error_code: 'ACCOUNT_MISMATCH', error: 'Session does not belong to current user' };
+          }
+
+          const settled = await getProcessedPaymentFromDatabase(canonicalSessionId, serviceClient, user, true);
+          if (settled) return { ...settled, payment_intent_id: paymentIntent.id, status: paymentIntent.status };
+
           // Process payment using database function (multi-bump UUID array)
           const rpcParams = {
             session_id_param: canonicalSessionId,
@@ -851,7 +896,10 @@ export async function verifyPaymentIntent(
             user_id_param: user?.id || undefined,
             bump_product_ids_param: bumpProductIds.length > 0 ? bumpProductIds : undefined,
             coupon_id_param: couponId || undefined,
-            amount_subtotal_param: piAmountSubtotal
+            amount_subtotal_param: piAmountSubtotal,
+            cart_version_param: readCartVersion(ownerSession?.metadata ?? paymentIntent.metadata),
+            allow_inactive_product_param: (readStripeInstanceMarker(paymentIntent) ?? readStripeInstanceMarker(ownerSession)) !== null
+              && await isOwnStripeMarker((readStripeInstanceMarker(paymentIntent) ?? readStripeInstanceMarker(ownerSession))!),
           };
 
           const { data: paymentResultRaw2, error: paymentError } = await serviceClient

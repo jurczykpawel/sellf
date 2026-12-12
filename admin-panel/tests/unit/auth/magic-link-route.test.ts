@@ -19,11 +19,41 @@ describe('POST /api/auth/magic-link', () => {
     requestMagicLink.mockReset();
   });
 
+  it('answers 503 when the free-product request is refused for maintenance', async () => {
+    requestMagicLink.mockResolvedValue({ ok: false, code: 'maintenance' });
+    const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'free_product', productSlug: 'course' }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ ok: false, code: 'maintenance' });
+  });
+
   it('accepts a partner application return path', async () => {
     requestMagicLink.mockResolvedValue({ ok: true });
     const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'login', redirectTo: '/pl/affiliates/apply' }));
     expect(res.status).toBe(200);
     expect(requestMagicLink).toHaveBeenCalledWith(expect.objectContaining({ redirectTo: '/pl/affiliates/apply' }));
+  });
+
+  it('accepts a paid order reference instead of an address for the post-payment link (E3-B10)', async () => {
+    requestMagicLink.mockResolvedValue({ ok: true });
+    const res = await POST(jsonRequest({ paymentRef: 'pi_3abc', captchaToken: 't', flow: 'post_checkout', productSlug: 'course', resend: true }));
+    expect(res.status).toBe(200);
+    expect(requestMagicLink).toHaveBeenCalledWith(expect.objectContaining({ paymentRef: 'pi_3abc', email: undefined, resend: true }));
+  });
+  it('accepts any order id the payment page can show, not only Stripe test/live session prefixes', async () => {
+    requestMagicLink.mockResolvedValue({ ok: true });
+    const res = await POST(jsonRequest({ paymentRef: 'cs_3f2a9c0d1e', captchaToken: 't', flow: 'post_checkout', productSlug: 'course' }));
+    expect(res.status).toBe(200);
+  });
+  it.each([
+    { paymentRef: 'pi_3abc', email: 'a@b.com', flow: 'post_checkout' },
+    { paymentRef: 'pi_3abc', flow: 'login' },
+    { paymentRef: 'not-a-ref', flow: 'post_checkout' },
+    { paymentRef: 'cs_' + 'a'.repeat(300), flow: 'post_checkout' },
+    { flow: 'post_checkout' },
+  ])('rejects %j', async body => {
+    const res = await POST(jsonRequest({ captchaToken: 't', productSlug: 'course', ...body }));
+    expect(res.status).toBe(400);
+    expect(requestMagicLink).not.toHaveBeenCalled();
   });
 
   it.each(['en', 'pl'])('retains %s checkout context at the gateway', async locale => {
@@ -41,6 +71,23 @@ describe('POST /api/auth/magic-link', () => {
 
   it.each(['/\t/elsewhere.test', '/\n/elsewhere.test', '/\r/elsewhere.test', '/%09/elsewhere.test', '/%250a/elsewhere.test', '//elsewhere.test', 'https://elsewhere.test/thanks'])('declines unsupported success destination %j', async successUrl => {
     const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'free_product', productSlug: 'course', successUrl }));
+    expect(res.status).toBe(400);
+    expect(requestMagicLink).not.toHaveBeenCalled();
+  });
+
+  it('passes the explicit post-checkout resend flag to the gateway (W343mr P1)', async () => {
+    requestMagicLink.mockResolvedValue({ ok: true });
+    const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'post_checkout', productSlug: 'course', resend: true }));
+    expect(res.status).toBe(200);
+    expect(requestMagicLink).toHaveBeenCalledWith(expect.objectContaining({ resend: true }));
+  });
+
+  it.each([
+    [{ flow: 'post_checkout', productSlug: 'course', resend: 'yes' }],
+    [{ flow: 'post_checkout', productSlug: 'course', resend: false }],
+    [{ flow: 'login', resend: true }],
+  ])('rejects a resend flag that is not true on post-checkout (%j)', async body => {
+    const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', ...body }));
     expect(res.status).toBe(400);
     expect(requestMagicLink).not.toHaveBeenCalled();
   });
@@ -158,4 +205,9 @@ describe('POST /api/auth/magic-link', () => {
     expect(res.status).toBe(status);
     expect((await res.json()).code).toBe(code);
   });
+});
+it('returns the daily address retry time with HTTP 429', async () => {
+  requestMagicLink.mockResolvedValue({ ok: false, code: 'address_rate_limited', retryAfterSeconds: 3600 });
+  const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'login' }));
+  expect(res.status).toBe(429); expect(res.headers.get('Retry-After')).toBe('3600');
 });

@@ -30,8 +30,14 @@ Potem panel pokazuje:
 - **Identyfikator klucza**: wartość `kid`, zapisywaną w każdym kluczu licencyjnym.
 - **Adres JWKS**: `https://your-sellf.example/api/licenses/jwks?seller=<id-sprzedawcy>`. Stąd aplikacja pobiera klucze publiczne. Wartość `seller` to Twój identyfikator sprzedawcy; będzie potrzebny w aplikacji.
 
-:::caution[Zmiana klucza podpisującego]
-Sellf publikuje tylko bieżący klucz podpisujący. Gdy wygenerujesz albo wgrasz nowy, stary klucz publiczny znika z adresu JWKS, więc licencje nim podpisane przestają przechodzić weryfikację w aplikacjach, które korzystają z tej listy. Zmieniaj klucz tylko świadomie albo zachowaj stary klucz publiczny w aplikacji (kod niżej przyjmuje go przez `addTrustedKeys`).
+Każdy klucz pod adresem JWKS to zwykły klucz publiczny w formacie JWK (`kty: "EC"`, `crv: "P-256"`, `x`, `y`, `kid`, `alg: "ES256"`, `use: "sig"`), więc wczyta go każda biblioteka kryptograficzna. Ma też dwa pola Sellfa: `pem` (ten sam klucz jako tekst PEM, z niego korzystają przykłady na tej stronie) i `status` (`active` albo `retired`). Sam klucz licencji nie jest tokenem JWT, więc biblioteka do JWT go nie sprawdzi, nawet z właściwym kluczem. Użyj kodu poniżej.
+
+:::note[Zmiana klucza]
+Klucz podpisujący możesz zmienić w każdej chwili: kliknij jeszcze raz **Wygeneruj klucz** albo **Wgraj klucz**. Od tej chwili nowe licencje są podpisywane nowym kluczem. Stary klucz jest **wycofany**, nie unieważniony: zostaje pod adresem JWKS ze statusem `"status": "retired"`, więc licencje nim podpisane dalej działają. Aplikacji nie trzeba zmieniać, bo wybiera klucz po `kid` z tej samej listy.
+
+Zmiana klucza i wycofanie poprzedniego są zapisywane w jednej transakcji. Weryfikator powinien zachować obsługę kluczy `retired` i odświeżyć listę JWKS, gdy pojawi się nieznany `kid`. To planowa wymiana klucza.
+
+Zmiana klucza nie pomoże, jeśli ktoś ukradł Twój klucz prywatny: stary klucz dalej potwierdza licencje. Unieważnienia wykradzionego klucza Sellf jeszcze nie ma.
 :::
 
 ### 2. Włącz licencje w produkcie
@@ -50,7 +56,7 @@ Jeśli licencja ma działać tylko na stronie kupującego, dodaj w sekcji **Pola
 - **Strona produktu**: zalogowany kupujący widzi klucz na stronie produktu w Sellfie. Cofniętego klucza strona już nie pokazuje.
 - **Mail z Sellfa**: gdy w **Ustawienia → Sklep → Maile do kupujących** włączone jest **Wysyłaj maile do kupujących przez Supabase**, Sellf wysyła klucz mailem razem z linkiem do logowania.
 - **Twój własny mail**: zasubskrybuj webhook `license.issued`. Zawiera `licenseKey`, email i język kupującego. Zobacz [Maile do kupujących](/pl/buyer-emails/).
-- **Ręcznie**: wystaw klucz w zakładce **Licencje** w panelu albo przez `POST /api/v1/licenses` (zobacz [API](/pl/api/)). Przydaje się do testów, prezentów i obsługi klienta.
+- **Ręcznie**: wystaw klucz w zakładce **Licencje** w panelu albo przez `POST /api/v1/licenses` (zobacz [API](/pl/api/)). Przydaje się do testów, prezentów i obsługi klienta. Taki klucz nie daje dostępu do produktu, więc link logowania w jego mailu otwiera konto kupującego (**Moje produkty**), a nie stronę zakupu produktu.
 
 ## Weryfikacja klucza w aplikacji
 
@@ -70,6 +76,8 @@ Jak wygląda klucz: `<payload>.<podpis>`. Payload to JSON zakodowany w base64url
 ```
 
 `exp` ma wartość `null`, gdy klucz nie wygasa. `domain` pojawia się tylko wtedy, gdy produkt prosi o domenę licencji. Pełna lista pól jest w [opisie technicznym](/llms/license-integration.md#claims).
+
+W koszyku subskrypcji dodatkowe odpowiedzi (w tym wymagana domena licencji) są walidowane i zapisywane przed potwierdzeniem płatności. Wyczyszczenie opcjonalnej odpowiedzi przed płatnością usuwa jej wcześniej zapisaną wartość. Opłacona faktura zachowuje je w zamówieniu i korzysta z nich przy wystawieniu oraz wysyłce licencji. Odnowienie zachowuje odpowiedzi z zakupu. Ponowienie tej samej faktury korzysta z jej zamówienia i licencji, zamiast tworzyć kolejny zakup. Profile koszyka nadal obsługują wyłącznie produkty jednorazowe. Zapisane odpowiedzi z nieopłaconego koszyka są usuwane po potwierdzonym wygaśnięciu; odpowiedzi zapisane na opłaconej fakturze pozostają.
 
 ### TypeScript / Node
 
@@ -170,7 +178,7 @@ function isPublicKey(k: unknown): k is SellfPublicKey {
     typeof key.pem === 'string' && key.pem.includes('-----BEGIN PUBLIC KEY-----');
 }
 
-/** Keys you load yourself at startup (saved last good copy, or an old key kept after a rotation). */
+/** Keys you load yourself at startup (a saved last good copy of the key list). */
 export function addTrustedKeys(keys: unknown[]): void {
   trustedKeys.push(...keys.filter(isPublicKey));
 }
@@ -393,7 +401,7 @@ def sellf_verify_license(token: str, keys: list, product: str,
 
 Podpis klucza nigdy nie wygasa sam z siebie, dlatego Sellf publikuje listę cofniętych zamówień. Zamówienie trafia na nią po:
 
-- pełnym zwrocie pieniędzy albo anulowaniu zamówienia (częściowy zwrot nie cofa licencji),
+- pełnym zwrocie pieniędzy albo anulowaniu zamówienia (częściowy zwrot nie cofa licencji); gdy Stripe później odrzuci albo anuluje ten zwrot, licencja wraca (`license.restored`),
 - chargebacku (sporze); wygrany spór może przywrócić licencję, jeśli nie została cofnięta z innego powodu, na przykład po pełnym zwrocie albo ręcznej decyzji sprzedawcy,
 - ręcznym cofnięciu w zakładce **Licencje** albo przez `DELETE /api/v1/licenses/{id}`,
 - zakończeniu subskrypcji bez zapłaty albo po upływie opłaconego okresu po jej anulowaniu.
@@ -421,7 +429,7 @@ Jeśli Twój pełny skrót jest w `order_hashes`, licencja jest cofnięta. Aplik
 | Wynik | Najczęstsza przyczyna | Co zrobić |
 |---|---|---|
 | `malformed` | Klucz skopiowany z dodatkowym tekstem, ucięty albo to nie jest klucz z Sellfa | Poproś kupującego o ponowne skopiowanie całego klucza; usuń spacje |
-| `unknown_key` | Zły `SELLF_SELLER_ID` albo klucz podpisano kluczem, którego Sellf już nie publikuje (zmiana klucza) | Sprawdź adres JWKS w **Ustawienia → Licencja**; zobacz uwagę o zmianie klucza |
+| `unknown_key` | Zły `SELLF_SELLER_ID` albo klucz pochodzi z innego sklepu | Sprawdź adres JWKS w **Ustawienia → Licencja** |
 | `keys_unavailable` | Pierwszy start, brak zapisanych kluczy i Sellf niedostępny | Zapisuj listę kluczy i wczytuj ją przez `addTrustedKeys`; zdecyduj, co aplikacja robi w tym czasie |
 | `signature` | Klucz został zmieniony albo podpisał go inny sklep | Wystaw nowy klucz; sprawdź `SELLF_URL` |
 | `expired` | Minęła data `exp` | Kupujący przedłuża licencję albo kupuje ponownie |
@@ -511,3 +519,13 @@ failed, must not erase it), a 200
 response with the wrong shape that must not replace the cache, and Sellf unreachable on a cold
 start. Then report what you changed and how to try it with a real key from Sellf.
 ```
+
+Lista wystawionych licencji i webhooki cyklu życia licencji pokazują poziom zapisany w wystawionym tokenie. Zmiana poziomu produktu lub usunięcie produktu nie zmienia poziomu tej licencji. Lista licencji nie zwraca tokenów; ich ujawnienie pozostaje osobną akcją administratora.
+
+Niepoprawny importowany klucz podpisujący pokazuje komunikat po polsku lub angielsku przy polu klucza prywatnego i przenosi tam fokus. Wklej klucz prywatny EC P-256 w formacie PKCS8 PEM. Klucz publiczny, klucz na innej krzywej lub RSA, klucz chroniony hasłem i uszkodzony PEM są odrzucane. Przed zapisem Sellf podpisuje kluczem próbną wartość i sprawdza podpis wyliczonym kluczem publicznym; jeśli to się nie uda, nic nie zostaje zapisane, a dotychczasowy klucz dalej podpisuje licencje.
+
+Strona produktu kupującego i API treści wybierają ważną licencję przed nowszymi cofniętymi lub wygasłymi kluczami, także po zwrocie pakietu zawierającego ten sam produkt. Klucz musi należeć do konta; nieprzypisane klucze gościa są dopasowywane wyłącznie do potwierdzonego adresu konta. Gdy nie ma już ważnego klucza, Sellf pokazuje stan najnowszego klucza przypisanego do konta. Jeśli konto nie ma przypisanego klucza, pokazuje stan najnowszego nieprzypisanego klucza dla potwierdzonego adresu.
+
+Podsumowanie polityki przy ręcznym wystawianiu licencji podaje jednostkę ważności (np. „1 dzień”, „2 dni”, „5 dni”) albo ważność bezterminową, jeśli okresu nie ustawiono.
+
+Strona produktu i API treści pokazują wydaną licencję kupującego także po wyłączeniu przez sprzedawcę wystawiania nowych licencji przy zakupie. Błąd odczytu rejestru jest logowany; kupujący nadal widzi treść zgodnie ze swoim dostępem, bez klucza. Odświeżenie strony ponawia odczyt.

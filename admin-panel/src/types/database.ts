@@ -87,12 +87,61 @@ export type Database = {
           },
         ]
       }
+      affiliate_cocreator_rules: {
+        Row: {
+          created_at: string
+          currency: string | null
+          fixed_minor: number | null
+          id: string
+          member_id: string | null
+          percentage_bps: number | null
+          product_id: string
+          revision: number
+        }
+        Insert: {
+          created_at?: string
+          currency?: string | null
+          fixed_minor?: number | null
+          id?: string
+          member_id?: string | null
+          percentage_bps?: number | null
+          product_id: string
+          revision: number
+        }
+        Update: {
+          created_at?: string
+          currency?: string | null
+          fixed_minor?: number | null
+          id?: string
+          member_id?: string | null
+          percentage_bps?: number | null
+          product_id?: string
+          revision?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "affiliate_cocreator_rules_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "affiliate_memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "affiliate_cocreator_rules_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       affiliate_commissions: {
         Row: {
           accrued_minor: number
           base_minor: number
-          binding_id: string
+          binding_id: string | null
           buffer_days: number
+          cocreator_rule_id: string | null
           currency: string
           dispute_reviewed_at: string | null
           dispute_seen: boolean
@@ -100,6 +149,7 @@ export type Database = {
           hold_days: number
           id: string
           is_refundable: boolean
+          kind: string
           line_item_id: string
           livemode: boolean
           member_id: string
@@ -108,7 +158,7 @@ export type Database = {
           paid_at: string
           payment_id: string
           refund_period_days: number | null
-          rule_id: string
+          rule_id: string | null
           self_referral: boolean
           session_created_at: string
           version: number
@@ -116,8 +166,9 @@ export type Database = {
         Insert: {
           accrued_minor: number
           base_minor: number
-          binding_id: string
+          binding_id?: string | null
           buffer_days: number
+          cocreator_rule_id?: string | null
           currency: string
           dispute_reviewed_at?: string | null
           dispute_seen?: boolean
@@ -125,6 +176,7 @@ export type Database = {
           hold_days: number
           id?: string
           is_refundable: boolean
+          kind?: string
           line_item_id: string
           livemode: boolean
           member_id: string
@@ -133,7 +185,7 @@ export type Database = {
           paid_at: string
           payment_id: string
           refund_period_days?: number | null
-          rule_id: string
+          rule_id?: string | null
           self_referral: boolean
           session_created_at: string
           version?: number
@@ -141,8 +193,9 @@ export type Database = {
         Update: {
           accrued_minor?: number
           base_minor?: number
-          binding_id?: string
+          binding_id?: string | null
           buffer_days?: number
+          cocreator_rule_id?: string | null
           currency?: string
           dispute_reviewed_at?: string | null
           dispute_seen?: boolean
@@ -150,6 +203,7 @@ export type Database = {
           hold_days?: number
           id?: string
           is_refundable?: boolean
+          kind?: string
           line_item_id?: string
           livemode?: boolean
           member_id?: string
@@ -158,7 +212,7 @@ export type Database = {
           paid_at?: string
           payment_id?: string
           refund_period_days?: number | null
-          rule_id?: string
+          rule_id?: string | null
           self_referral?: boolean
           session_created_at?: string
           version?: number
@@ -169,6 +223,13 @@ export type Database = {
             columns: ["binding_id"]
             isOneToOne: false
             referencedRelation: "affiliate_coupon_bindings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "affiliate_commissions_cocreator_rule_id_fkey"
+            columns: ["cocreator_rule_id"]
+            isOneToOne: false
+            referencedRelation: "affiliate_cocreator_rules"
             referencedColumns: ["id"]
           },
           {
@@ -242,6 +303,27 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      affiliate_creator_terms: {
+        Row: {
+          created_at: string
+          id: number
+          terms: Json
+          terms_version: string
+        }
+        Insert: {
+          created_at?: string
+          id?: never
+          terms: Json
+          terms_version: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          terms?: Json
+          terms_version?: string
+        }
+        Relationships: []
       }
       affiliate_ledger: {
         Row: {
@@ -338,37 +420,46 @@ export type Database = {
       }
       affiliate_memberships: {
         Row: {
-          accepted_at: string
-          accepted_terms_version: string
+          accepted_at: string | null
+          accepted_terms_version: string | null
           channel: string | null
           code: string
           created_at: string
+          creator_accepted_at: string | null
+          creator_terms_version: string | null
           display_name: string
           id: string
+          is_partner: boolean
           status: string
           user_id: string | null
           version: number
         }
         Insert: {
-          accepted_at: string
-          accepted_terms_version: string
+          accepted_at?: string | null
+          accepted_terms_version?: string | null
           channel?: string | null
           code: string
           created_at?: string
+          creator_accepted_at?: string | null
+          creator_terms_version?: string | null
           display_name: string
           id?: string
+          is_partner?: boolean
           status?: string
           user_id?: string | null
           version?: number
         }
         Update: {
-          accepted_at?: string
-          accepted_terms_version?: string
+          accepted_at?: string | null
+          accepted_terms_version?: string | null
           channel?: string | null
           code?: string
           created_at?: string
+          creator_accepted_at?: string | null
+          creator_terms_version?: string | null
           display_name?: string
           id?: string
+          is_partner?: boolean
           status?: string
           user_id?: string | null
           version?: number
@@ -1057,32 +1148,44 @@ export type Database = {
       }
       business_events: {
         Row: {
+          abandoned_at: string | null
+          attempts: number
           created_at: string
           deduplication_key: string | null
           dispatched_at: string | null
           event_type: string
           id: string
+          last_error: string | null
           leased_until: string | null
+          next_attempt_at: string
           payload: Json
           product_id: string | null
         }
         Insert: {
+          abandoned_at?: string | null
+          attempts?: number
           created_at?: string
           deduplication_key?: string | null
           dispatched_at?: string | null
           event_type: string
           id?: string
+          last_error?: string | null
           leased_until?: string | null
+          next_attempt_at?: string
           payload: Json
           product_id?: string | null
         }
         Update: {
+          abandoned_at?: string | null
+          attempts?: number
           created_at?: string
           deduplication_key?: string | null
           dispatched_at?: string | null
           event_type?: string
           id?: string
+          last_error?: string | null
           leased_until?: string | null
+          next_attempt_at?: string
           payload?: Json
           product_id?: string | null
         }
@@ -1161,6 +1264,54 @@ export type Database = {
           ref?: string
         }
         Relationships: []
+      }
+      checkout_cart_versions: {
+        Row: {
+          amount: number
+          coupon_id: string | null
+          created_at: string
+          lines: Json
+          metadata: Json
+          state: string
+          transaction_id: string
+          version: number
+        }
+        Insert: {
+          amount: number
+          coupon_id?: string | null
+          created_at?: string
+          lines: Json
+          metadata?: Json
+          state: string
+          transaction_id: string
+          version: number
+        }
+        Update: {
+          amount?: number
+          coupon_id?: string | null
+          created_at?: string
+          lines?: Json
+          metadata?: Json
+          state?: string
+          transaction_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checkout_cart_versions_coupon_id_fkey"
+            columns: ["coupon_id"]
+            isOneToOne: false
+            referencedRelation: "coupons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkout_cart_versions_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "payment_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       consent_logs: {
         Row: {
@@ -1767,6 +1918,7 @@ export type Database = {
       }
       issued_licenses: {
         Row: {
+          access_grant_id: string | null
           customer_locale: string | null
           email: string | null
           expires_at: string | null
@@ -1779,7 +1931,8 @@ export type Database = {
           license_key: string
           order_id: string
           original_seller_id: string
-          product_id: string
+          product_id: string | null
+          product_name: string | null
           revocation_reason: string | null
           revoked_at: string | null
           revoked_by_dispute_id: string | null
@@ -1787,6 +1940,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          access_grant_id?: string | null
           customer_locale?: string | null
           email?: string | null
           expires_at?: string | null
@@ -1799,7 +1953,8 @@ export type Database = {
           license_key: string
           order_id: string
           original_seller_id: string
-          product_id: string
+          product_id?: string | null
+          product_name?: string | null
           revocation_reason?: string | null
           revoked_at?: string | null
           revoked_by_dispute_id?: string | null
@@ -1807,6 +1962,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          access_grant_id?: string | null
           customer_locale?: string | null
           email?: string | null
           expires_at?: string | null
@@ -1819,7 +1975,8 @@ export type Database = {
           license_key?: string
           order_id?: string
           original_seller_id?: string
-          product_id?: string
+          product_id?: string | null
+          product_name?: string | null
           revocation_reason?: string | null
           revoked_at?: string | null
           revoked_by_dispute_id?: string | null
@@ -1977,6 +2134,48 @@ export type Database = {
         }
         Relationships: []
       }
+      maintenance_mode: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          enabled: boolean
+          expected_end_at: string | null
+          id: boolean
+          message: string | null
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          enabled?: boolean
+          expected_end_at?: string | null
+          id?: boolean
+          message?: string | null
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          enabled?: boolean
+          expected_end_at?: string | null
+          id?: boolean
+          message?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maintenance_mode_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "seller_customer_stats"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "maintenance_mode_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "user_access_stats"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       order_bumps: {
         Row: {
           access_duration_days: number | null
@@ -2033,6 +2232,35 @@ export type Database = {
             columns: ["main_product_id"]
             isOneToOne: false
             referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_bundle_components: {
+        Row: {
+          bundle_product_id: string
+          component_product_id: string
+          created_at: string
+          transaction_id: string
+        }
+        Insert: {
+          bundle_product_id: string
+          component_product_id: string
+          created_at?: string
+          transaction_id: string
+        }
+        Update: {
+          bundle_product_id?: string
+          component_product_id?: string
+          created_at?: string
+          transaction_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_bundle_components_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "payment_transactions"
             referencedColumns: ["id"]
           },
         ]
@@ -2224,9 +2452,11 @@ export type Database = {
           metadata: Json
           net_amount: number | null
           order_bump_id: string | null
-          product_id: string
+          product_id: string | null
           product_name: string | null
           quantity: number
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           session_id: string | null
           session_label: string | null
           session_starts_at: string | null
@@ -2252,9 +2482,11 @@ export type Database = {
           metadata?: Json
           net_amount?: number | null
           order_bump_id?: string | null
-          product_id: string
+          product_id?: string | null
           product_name?: string | null
           quantity?: number
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           session_id?: string | null
           session_label?: string | null
           session_starts_at?: string | null
@@ -2280,9 +2512,11 @@ export type Database = {
           metadata?: Json
           net_amount?: number | null
           order_bump_id?: string | null
-          product_id?: string
+          product_id?: string | null
           product_name?: string | null
           quantity?: number
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           session_id?: string | null
           session_label?: string | null
           session_starts_at?: string | null
@@ -2479,9 +2713,12 @@ export type Database = {
       payment_transactions: {
         Row: {
           abandoned_at: string | null
+          access_terms: Json
           amount: number
+          bundle_components_recorded_at: string | null
           cancel_note: string | null
           cancel_reason: string | null
+          cancelled_mail_delivery_unknown: boolean
           cancelled_mail_sent_at: string | null
           coupon_id: string | null
           created_at: string
@@ -2511,8 +2748,11 @@ export type Database = {
           payment_due_at: string | null
           payment_provider: string
           pricing_snapshot_version: number | null
-          product_id: string
+          product_id: string | null
+          product_name: string | null
           refund_id: string | null
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           refund_reason: string | null
           refund_status: string | null
           refunded_amount: number | null
@@ -2520,6 +2760,7 @@ export type Database = {
           refunded_by: string | null
           release_at: string | null
           reminder_at: string | null
+          reminder_mail_delivery_unknown: boolean
           reminder_mail_sent_at: string | null
           reopened_at: string | null
           session_id: string | null
@@ -2533,16 +2774,23 @@ export type Database = {
           transfer_declared_at: string | null
           transfer_declared_note: string | null
           transfer_details: Json | null
+          transfer_mail_delivery_unknown: boolean
           transfer_mail_sent_at: string | null
+          transfer_paid_mail_attempts: number
+          transfer_paid_mail_delivery_unknown: boolean
+          transfer_paid_mail_retry_at: string | null
           transfer_paid_mail_sent_at: string | null
           updated_at: string
           user_id: string | null
         }
         Insert: {
           abandoned_at?: string | null
+          access_terms?: Json
           amount: number
+          bundle_components_recorded_at?: string | null
           cancel_note?: string | null
           cancel_reason?: string | null
+          cancelled_mail_delivery_unknown?: boolean
           cancelled_mail_sent_at?: string | null
           coupon_id?: string | null
           created_at?: string
@@ -2572,8 +2820,11 @@ export type Database = {
           payment_due_at?: string | null
           payment_provider?: string
           pricing_snapshot_version?: number | null
-          product_id: string
+          product_id?: string | null
+          product_name?: string | null
           refund_id?: string | null
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           refund_reason?: string | null
           refund_status?: string | null
           refunded_amount?: number | null
@@ -2581,6 +2832,7 @@ export type Database = {
           refunded_by?: string | null
           release_at?: string | null
           reminder_at?: string | null
+          reminder_mail_delivery_unknown?: boolean
           reminder_mail_sent_at?: string | null
           reopened_at?: string | null
           session_id?: string | null
@@ -2594,16 +2846,23 @@ export type Database = {
           transfer_declared_at?: string | null
           transfer_declared_note?: string | null
           transfer_details?: Json | null
+          transfer_mail_delivery_unknown?: boolean
           transfer_mail_sent_at?: string | null
+          transfer_paid_mail_attempts?: number
+          transfer_paid_mail_delivery_unknown?: boolean
+          transfer_paid_mail_retry_at?: string | null
           transfer_paid_mail_sent_at?: string | null
           updated_at?: string
           user_id?: string | null
         }
         Update: {
           abandoned_at?: string | null
+          access_terms?: Json
           amount?: number
+          bundle_components_recorded_at?: string | null
           cancel_note?: string | null
           cancel_reason?: string | null
+          cancelled_mail_delivery_unknown?: boolean
           cancelled_mail_sent_at?: string | null
           coupon_id?: string | null
           created_at?: string
@@ -2633,8 +2892,11 @@ export type Database = {
           payment_due_at?: string | null
           payment_provider?: string
           pricing_snapshot_version?: number | null
-          product_id?: string
+          product_id?: string | null
+          product_name?: string | null
           refund_id?: string | null
+          refund_policy_is_refundable?: boolean | null
+          refund_policy_period_days?: number | null
           refund_reason?: string | null
           refund_status?: string | null
           refunded_amount?: number | null
@@ -2642,6 +2904,7 @@ export type Database = {
           refunded_by?: string | null
           release_at?: string | null
           reminder_at?: string | null
+          reminder_mail_delivery_unknown?: boolean
           reminder_mail_sent_at?: string | null
           reopened_at?: string | null
           session_id?: string | null
@@ -2655,7 +2918,11 @@ export type Database = {
           transfer_declared_at?: string | null
           transfer_declared_note?: string | null
           transfer_details?: Json | null
+          transfer_mail_delivery_unknown?: boolean
           transfer_mail_sent_at?: string | null
+          transfer_paid_mail_attempts?: number
+          transfer_paid_mail_delivery_unknown?: boolean
+          transfer_paid_mail_retry_at?: string | null
           transfer_paid_mail_sent_at?: string | null
           updated_at?: string
           user_id?: string | null
@@ -3102,6 +3369,7 @@ export type Database = {
         Row: {
           allow_custom_price: boolean
           allow_repeat_purchase: boolean
+          archived_at: string | null
           auto_grant_duration_days: number | null
           available_from: string | null
           available_until: string | null
@@ -3165,10 +3433,12 @@ export type Database = {
           vat_exempt: boolean
           vat_exempt_note: string | null
           vat_rate: number | null
+          webhook_revision: number
         }
         Insert: {
           allow_custom_price?: boolean
           allow_repeat_purchase?: boolean
+          archived_at?: string | null
           auto_grant_duration_days?: number | null
           available_from?: string | null
           available_until?: string | null
@@ -3232,10 +3502,12 @@ export type Database = {
           vat_exempt?: boolean
           vat_exempt_note?: string | null
           vat_rate?: number | null
+          webhook_revision?: number
         }
         Update: {
           allow_custom_price?: boolean
           allow_repeat_purchase?: boolean
+          archived_at?: string | null
           auto_grant_duration_days?: number | null
           available_from?: string | null
           available_until?: string | null
@@ -3299,6 +3571,7 @@ export type Database = {
           vat_exempt?: boolean
           vat_exempt_note?: string | null
           vat_rate?: number | null
+          webhook_revision?: number
         }
         Relationships: [
           {
@@ -3584,7 +3857,7 @@ export type Database = {
           customer_email: string
           id: string
           processed_at: string | null
-          product_id: string
+          product_id: string | null
           reason: string | null
           requested_amount: number
           status: string
@@ -3600,7 +3873,7 @@ export type Database = {
           customer_email: string
           id?: string
           processed_at?: string | null
-          product_id: string
+          product_id?: string | null
           reason?: string | null
           requested_amount: number
           status?: string
@@ -3616,7 +3889,7 @@ export type Database = {
           customer_email?: string
           id?: string
           processed_at?: string | null
-          product_id?: string
+          product_id?: string | null
           reason?: string | null
           requested_amount?: number
           status?: string
@@ -3712,9 +3985,9 @@ export type Database = {
           id: string
           quantity: number
           released_at: string | null
-          session_id: string
+          session_id: string | null
           status: string
-          tier_id: string
+          tier_id: string | null
           transaction_id: string
         }
         Insert: {
@@ -3724,9 +3997,9 @@ export type Database = {
           id?: string
           quantity: number
           released_at?: string | null
-          session_id: string
+          session_id?: string | null
           status: string
-          tier_id: string
+          tier_id?: string | null
           transaction_id: string
         }
         Update: {
@@ -3736,9 +4009,9 @@ export type Database = {
           id?: string
           quantity?: number
           released_at?: string | null
-          session_id?: string
+          session_id?: string | null
           status?: string
-          tier_id?: string
+          tier_id?: string | null
           transaction_id?: string
         }
         Relationships: [
@@ -4189,6 +4462,55 @@ export type Database = {
           },
         ]
       }
+      subscription_checkout_fields: {
+        Row: {
+          created_at: string
+          custom_field_values: Json
+          product_id: string
+          reference: string
+          stripe_object_id: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          custom_field_values: Json
+          product_id: string
+          reference: string
+          stripe_object_id: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          custom_field_values?: Json
+          product_id?: string
+          reference?: string
+          stripe_object_id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_checkout_fields_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_checkout_fields_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "seller_customer_stats"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "subscription_checkout_fields_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_access_stats"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
           cancel_at_period_end: boolean
@@ -4201,7 +4523,9 @@ export type Database = {
           metadata: Json
           paid_access_expires_at: string | null
           paid_access_invoice_id: string | null
-          product_id: string
+          product_id: string | null
+          product_name: string | null
+          product_summary: Json | null
           renewal_notice_at: string | null
           renewal_notice_payload: Json | null
           status: string
@@ -4223,7 +4547,9 @@ export type Database = {
           metadata?: Json
           paid_access_expires_at?: string | null
           paid_access_invoice_id?: string | null
-          product_id: string
+          product_id?: string | null
+          product_name?: string | null
+          product_summary?: Json | null
           renewal_notice_at?: string | null
           renewal_notice_payload?: Json | null
           status: string
@@ -4245,7 +4571,9 @@ export type Database = {
           metadata?: Json
           paid_access_expires_at?: string | null
           paid_access_invoice_id?: string | null
-          product_id?: string
+          product_id?: string | null
+          product_name?: string | null
+          product_summary?: Json | null
           renewal_notice_at?: string | null
           renewal_notice_payload?: Json | null
           status?: string
@@ -4464,6 +4792,8 @@ export type Database = {
           expiry_notified_at: string | null
           grant_source: string
           id: string
+          independent_access: Json | null
+          license_requested: boolean
           product_id: string
           subscription_id: string | null
           transfer_transaction_id: string | null
@@ -4479,6 +4809,8 @@ export type Database = {
           expiry_notified_at?: string | null
           grant_source: string
           id?: string
+          independent_access?: Json | null
+          license_requested?: boolean
           product_id: string
           subscription_id?: string | null
           transfer_transaction_id?: string | null
@@ -4494,6 +4826,8 @@ export type Database = {
           expiry_notified_at?: string | null
           grant_source?: string
           id?: string
+          independent_access?: Json | null
+          license_requested?: boolean
           product_id?: string
           subscription_id?: string | null
           transfer_transaction_id?: string | null
@@ -4708,6 +5042,7 @@ export type Database = {
           secret: string
           updated_at: string
           url: string
+          url_changed_at: string | null
         }
         Insert: {
           created_at?: string
@@ -4722,6 +5057,7 @@ export type Database = {
           secret?: string
           updated_at?: string
           url: string
+          url_changed_at?: string | null
         }
         Update: {
           created_at?: string
@@ -4736,6 +5072,7 @@ export type Database = {
           secret?: string
           updated_at?: string
           url?: string
+          url_changed_at?: string | null
         }
         Relationships: []
       }
@@ -4920,9 +5257,39 @@ export type Database = {
       }
     }
     Functions: {
+      _apply_cart_version: {
+        Args: { p_transaction_id: string; p_version: number }
+        Returns: undefined
+      }
+      _apply_held_payment_disputes: {
+        Args: { p_payment_ids: string[]; p_transaction_id: string }
+        Returns: undefined
+      }
+      _attach_order_to_held_payment: {
+        Args: { p_payment_ids: string[]; p_transaction_id: string }
+        Returns: undefined
+      }
       _claim_guest_purchases_before_disputes: {
         Args: { p_user_id: string }
         Returns: Json
+      }
+      _event_line_seats: {
+        Args: {
+          p_at: string
+          p_session_id: string
+          p_tier_id: string
+          p_transaction_id: string
+        }
+        Returns: Json
+      }
+      _insert_order_lines: {
+        Args: {
+          p_currency: string
+          p_lines: Json
+          p_offline: boolean
+          p_transaction_id: string
+        }
+        Returns: undefined
       }
       _order_grant_and_record: {
         Args: {
@@ -4939,8 +5306,13 @@ export type Database = {
         Args: { p_lines: Json; p_order: Json }
         Returns: Json
       }
+      _price_order_lines: {
+        Args: { p_lines: Json; p_order: Json }
+        Returns: Json
+      }
       _process_stripe_payment_completion_with_bump_impl: {
         Args: {
+          allow_inactive_product_param?: boolean
           amount_subtotal_param?: number
           amount_total: number
           bump_product_ids_param?: string[]
@@ -4953,6 +5325,10 @@ export type Database = {
           user_id_param?: string
         }
         Returns: Json
+      }
+      _record_payment_reconciliation: {
+        Args: { p_details?: Json; p_reason: string; p_transaction_id: string }
+        Returns: undefined
       }
       _redeem_coupon_for_order: {
         Args: {
@@ -4971,12 +5347,18 @@ export type Database = {
           currency_param: string
           customer_email_param: string
           product_id_param: string
+          reserve_param?: boolean
         }
+        Returns: Json
+      }
+      _supersede_order_payment_attempts: {
+        Args: { p_id: string }
         Returns: Json
       }
       admin_bank_transfer_order: {
         Args: {
           p_accept_cancelled?: boolean
+          p_accept_oversold?: boolean
           p_action: string
           p_actor?: string
           p_amount?: number
@@ -5036,13 +5418,16 @@ export type Database = {
           p_user: string
         }
         Returns: {
-          accepted_at: string
-          accepted_terms_version: string
+          accepted_at: string | null
+          accepted_terms_version: string | null
           channel: string | null
           code: string
           created_at: string
+          creator_accepted_at: string | null
+          creator_terms_version: string | null
           display_name: string
           id: string
+          is_partner: boolean
           status: string
           user_id: string | null
           version: number
@@ -5122,6 +5507,38 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      affiliate_cocreator_candidate: {
+        Args: { p_payment: string }
+        Returns: boolean
+      }
+      affiliate_cocreator_set: {
+        Args: {
+          p_actor: string
+          p_currency: string
+          p_display_name: string
+          p_email: string
+          p_expected_revision: number
+          p_fixed_minor: number
+          p_percentage_bps: number
+          p_product: string
+        }
+        Returns: {
+          created_at: string
+          currency: string | null
+          fixed_minor: number | null
+          id: string
+          member_id: string | null
+          percentage_bps: number | null
+          product_id: string
+          revision: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "affiliate_cocreator_rules"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       affiliate_complete_unbound_work: {
         Args: { p_generation: number; p_payment: string; p_token: string }
         Returns: boolean
@@ -5147,6 +5564,61 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      affiliate_creator_accept: {
+        Args: { p_terms_version: string; p_user: string }
+        Returns: {
+          accepted_at: string | null
+          accepted_terms_version: string | null
+          channel: string | null
+          code: string
+          created_at: string
+          creator_accepted_at: string | null
+          creator_terms_version: string | null
+          display_name: string
+          id: string
+          is_partner: boolean
+          status: string
+          user_id: string | null
+          version: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "affiliate_memberships"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      affiliate_creator_terms_publish: {
+        Args: {
+          p_actor: string
+          p_expected_version: string
+          p_terms: Json
+          p_terms_version: string
+        }
+        Returns: {
+          created_at: string
+          id: number
+          terms: Json
+          terms_version: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "affiliate_creator_terms"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      affiliate_entry_eligible: {
+        Args: {
+          p_amount: number
+          p_creator_ok: boolean
+          p_kind: string
+          p_previously_paid: boolean
+          p_ready: boolean
+          p_referral_ok: boolean
+        }
+        Returns: boolean
       }
       affiliate_lock_member: {
         Args: {
@@ -5235,13 +5707,16 @@ export type Database = {
           p_status: string
         }
         Returns: {
-          accepted_at: string
-          accepted_terms_version: string
+          accepted_at: string | null
+          accepted_terms_version: string | null
           channel: string | null
           code: string
           created_at: string
+          creator_accepted_at: string | null
+          creator_terms_version: string | null
           display_name: string
           id: string
+          is_partner: boolean
           status: string
           user_id: string | null
           version: number
@@ -5252,6 +5727,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      affiliate_payout_exportable: {
+        Args: { p_payout: string }
+        Returns: boolean
       }
       affiliate_portal_page: {
         Args: {
@@ -5457,6 +5936,10 @@ export type Database = {
         Args: { product_slugs_param: string[] }
         Returns: Json
       }
+      begin_pending_order_update: {
+        Args: { p_lines: Json; p_order: Json }
+        Returns: Json
+      }
       business_event_actor: { Args: never; Returns: Json }
       business_event_order: { Args: { p_transaction: string }; Returns: Json }
       business_event_partner: { Args: { p_member: string }; Returns: Json }
@@ -5495,6 +5978,10 @@ export type Database = {
         Returns: boolean
       }
       check_waitlist_config: { Args: never; Returns: Json }
+      check_webhook_delivery_target: {
+        Args: { p_id: string }
+        Returns: boolean
+      }
       claim_auth_mail_retries: {
         Args: { p_limit?: number }
         Returns: {
@@ -5520,12 +6007,16 @@ export type Database = {
       claim_business_events: {
         Args: { p_limit?: number }
         Returns: {
+          abandoned_at: string | null
+          attempts: number
           created_at: string
           deduplication_key: string | null
           dispatched_at: string | null
           event_type: string
           id: string
+          last_error: string | null
           leased_until: string | null
+          next_attempt_at: string
           payload: Json
           product_id: string | null
         }[]
@@ -5678,7 +6169,7 @@ export type Database = {
           customer_email: string
           id: string
           processed_at: string | null
-          product_id: string
+          product_id: string | null
           reason: string | null
           requested_amount: number
           status: string
@@ -5731,7 +6222,11 @@ export type Database = {
         }
       }
       event_availability: {
-        Args: { p_at?: string; p_product_id: string }
+        Args: {
+          p_at?: string
+          p_exclude_transaction?: string
+          p_product_id: string
+        }
         Returns: Json
       }
       event_hold_limits: {
@@ -5746,6 +6241,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      event_order_seats: {
+        Args: { p_at: string; p_transaction_id: string }
+        Returns: Json
+      }
       event_session_admin: {
         Args: { p_offset?: number; p_session_id: string }
         Returns: Json
@@ -5755,6 +6254,10 @@ export type Database = {
         Returns: boolean
       }
       expire_seat_reservations: { Args: never; Returns: number }
+      fail_business_event: {
+        Args: { p_error: string; p_id: string }
+        Returns: boolean
+      }
       find_auto_apply_coupon: {
         Args: { customer_email_param: string; product_id_param: string }
         Returns: Json
@@ -5763,6 +6266,10 @@ export type Database = {
       finish_license_mail: {
         Args: { p_completed: boolean; p_error?: string; p_retry_id: string }
         Returns: undefined
+      }
+      finish_pending_order_update: {
+        Args: { p_confirmed: boolean; p_session_id: string; p_version: number }
+        Returns: Json
       }
       free_grant_context: {
         Args: { p_product_id: string; p_request_id?: string }
@@ -5859,6 +6366,14 @@ export type Database = {
           amount_by_currency: Json
           hour: number
           orders: number
+        }[]
+      }
+      get_maintenance_mode: {
+        Args: never
+        Returns: {
+          enabled: boolean
+          expected_end_at: string
+          message: string
         }[]
       }
       get_migration_status: { Args: never; Returns: Json }
@@ -6064,6 +6579,7 @@ export type Database = {
         Args: {
           override_duration_days_param?: number
           product_id_param: string
+          transaction_id_param?: string
           user_id_param: string
         }
         Returns: Json
@@ -6128,6 +6644,10 @@ export type Database = {
           p_sale_quantity_sold: number
         }
         Returns: boolean
+      }
+      issue_license_with_audit: {
+        Args: { p_audit_values?: Json; p_license: Json; p_performed_by: string }
+        Returns: string
       }
       jsonschema_subset_matches: {
         Args: { instance: Json; schema: Json }
@@ -6208,6 +6728,10 @@ export type Database = {
         Returns: undefined
       }
       mark_expired_pending_payments: { Args: never; Returns: number }
+      mark_post_checkout_mail_sent: {
+        Args: { p_email: string; p_redirects: string[] }
+        Returns: undefined
+      }
       migrate_guest_payment_data_to_profile: {
         Args: { p_user_id: string }
         Returns: Json
@@ -6234,6 +6758,42 @@ export type Database = {
           expiry_notified_at: string | null
           grant_source: string
           id: string
+          independent_access: Json | null
+          license_requested: boolean
+          product_id: string
+          subscription_id: string | null
+          transfer_transaction_id: string | null
+          user_id: string
+          version: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "user_product_access"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      mutate_access_audited: {
+        Args: {
+          p_access_id?: string
+          p_action: string
+          p_actor?: Json
+          p_audit?: Json
+          p_product_id?: string
+          p_user_id: string
+          p_values?: Json
+        }
+        Returns: {
+          access_duration_days: number | null
+          access_expires_at: string | null
+          access_granted_at: string
+          created_at: string
+          custom_field_values: Json
+          expiry_notified_at: string | null
+          grant_source: string
+          id: string
+          independent_access: Json | null
+          license_requested: boolean
           product_id: string
           subscription_id: string | null
           transfer_transaction_id: string | null
@@ -6265,6 +6825,8 @@ export type Database = {
           expiry_notified_at: string | null
           grant_source: string
           id: string
+          independent_access: Json | null
+          license_requested: boolean
           product_id: string
           subscription_id: string | null
           transfer_transaction_id: string | null
@@ -6278,17 +6840,18 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      mutate_product_as: {
+      mutate_bundle_product_as: {
         Args: {
           actor_id: string
           event_actor: Json
-          operation_param: string
+          p_component_ids: string[]
+          p_product_id: string
           product_data: Json
-          product_id: string
         }
         Returns: {
           allow_custom_price: boolean
           allow_repeat_purchase: boolean
+          archived_at: string | null
           auto_grant_duration_days: number | null
           available_from: string | null
           available_until: string | null
@@ -6352,6 +6915,91 @@ export type Database = {
           vat_exempt: boolean
           vat_exempt_note: string | null
           vat_rate: number | null
+          webhook_revision: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "products"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      mutate_product_as: {
+        Args: {
+          actor_id: string
+          event_actor: Json
+          operation_param: string
+          product_data: Json
+          product_id: string
+        }
+        Returns: {
+          allow_custom_price: boolean
+          allow_repeat_purchase: boolean
+          archived_at: string | null
+          auto_grant_duration_days: number | null
+          available_from: string | null
+          available_until: string | null
+          billing_interval: string | null
+          billing_interval_count: number | null
+          checkout_profile: Json | null
+          checkout_template: string
+          content_config: Json
+          content_delivery_type: string
+          created_at: string
+          currency: string
+          custom_checkout_fields: Json
+          custom_price_min: number | null
+          custom_price_presets: Json | null
+          description: string | null
+          embed_enabled: boolean
+          enable_waitlist: boolean
+          event_mode: boolean
+          features: Json | null
+          icon: string | null
+          id: string
+          image_url: string | null
+          is_active: boolean
+          is_bundle: boolean
+          is_featured: boolean
+          is_listed: boolean
+          is_refundable: boolean
+          issue_license_on_purchase: boolean
+          layout_template: string
+          lead_consent_required: boolean
+          lead_consent_text_en: string
+          lead_consent_text_pl: string
+          lead_consent_version: string
+          license_duration_days: number | null
+          license_tier: string | null
+          long_description: string | null
+          marketing_fields: Json
+          name: string
+          omnibus_exempt: boolean
+          pass_params_to_redirect: boolean
+          preview_video_config: Json
+          preview_video_url: string | null
+          price: number
+          price_includes_vat: boolean
+          product_type: string
+          recurring_price: number | null
+          refund_period_days: number | null
+          sale_price: number | null
+          sale_price_until: string | null
+          sale_quantity_limit: number | null
+          sale_quantity_sold: number
+          seller_id: string | null
+          show_price_presets: boolean
+          slug: string
+          stripe_price_id: string | null
+          stripe_product_id: string | null
+          success_redirect_url: string | null
+          thumbnail_url: string | null
+          trial_days: number | null
+          updated_at: string
+          vat_exempt: boolean
+          vat_exempt_note: string | null
+          vat_rate: number | null
+          webhook_revision: number
         }[]
         SetofOptions: {
           from: "*"
@@ -6383,6 +7031,7 @@ export type Database = {
         Returns: {
           allow_custom_price: boolean
           allow_repeat_purchase: boolean
+          archived_at: string | null
           auto_grant_duration_days: number | null
           available_from: string | null
           available_until: string | null
@@ -6446,6 +7095,7 @@ export type Database = {
           vat_exempt: boolean
           vat_exempt_note: string | null
           vat_rate: number | null
+          webhook_revision: number
         }[]
         SetofOptions: {
           from: "*"
@@ -6495,8 +7145,24 @@ export type Database = {
         }
         Returns: Json
       }
+      order_access_expiry: {
+        Args: {
+          p_product_id: string
+          p_transaction_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       order_awaits_participants: {
         Args: { p_order_details: Json; p_profile: Json; p_status: string }
+        Returns: boolean
+      }
+      order_granted_components: {
+        Args: { p_transaction_id: string }
+        Returns: string[]
+      }
+      owns_product_access: {
+        Args: { p_include_expired?: boolean; p_product_id: string }
         Returns: boolean
       }
       pending_free_grant_products: {
@@ -6538,9 +7204,11 @@ export type Database = {
       }
       process_stripe_payment_completion_with_bump: {
         Args: {
+          allow_inactive_product_param?: boolean
           amount_subtotal_param?: number
           amount_total: number
           bump_product_ids_param?: string[]
+          cart_version_param?: number
           coupon_id_param?: string
           currency_param: string
           customer_email_param: string
@@ -6551,6 +7219,11 @@ export type Database = {
         }
         Returns: Json
       }
+      product_catalogue_snapshot: {
+        Args: { p: Database["public"]["Tables"]["products"]["Row"] }
+        Returns: Json
+      }
+      product_deletion_impact: { Args: { p_product_id: string }; Returns: Json }
       product_marketing_valid: { Args: { instance: Json }; Returns: boolean }
       product_offer_config_schema: { Args: never; Returns: Json }
       product_offer_config_valid: { Args: { config: Json }; Returns: boolean }
@@ -6570,12 +7243,17 @@ export type Database = {
           p_error: string
           p_kind: string
           p_redirect_to: string
+          p_reopen_sent?: boolean
         }
-        Returns: undefined
+        Returns: boolean
       }
       queue_pending_free_grant: {
         Args: { p_email: string; p_product_slug: string }
         Returns: boolean
+      }
+      reconcile_refunded_subscription_access: {
+        Args: { p_transaction_id: string }
+        Returns: undefined
       }
       record_business_event: {
         Args: {
@@ -6592,6 +7270,18 @@ export type Database = {
       }
       record_free_attribution_from_ref: {
         Args: { p_product: string; p_ref: string; p_user: string }
+        Returns: undefined
+      }
+      record_held_payment_dispute: {
+        Args: { p_dispute: Json; p_payment_id: string }
+        Returns: boolean
+      }
+      record_invoice_correction: {
+        Args: { p_actor: string; p_transaction: string }
+        Returns: boolean
+      }
+      record_order_access_term: {
+        Args: { p_duration: number; p_product_id: string; p_user_id: string }
         Returns: undefined
       }
       record_order_payment_refund: {
@@ -6613,6 +7303,44 @@ export type Database = {
         Args: { p_id: string; p_now: string }
         Returns: Json
       }
+      remove_product_as: {
+        Args: {
+          actor_id: string
+          event_actor: Json
+          p_permanent: boolean
+          p_product_id: string
+        }
+        Returns: Json
+      }
+      replace_bundle_items: {
+        Args: { p_bundle_id: string; p_component_ids: string[] }
+        Returns: undefined
+      }
+      replace_seller_license_key: {
+        Args: {
+          p_custody: string
+          p_encrypted_key: string
+          p_encryption_iv: string
+          p_encryption_tag: string
+          p_kid: string
+          p_public_key: string
+          p_seller_id: string
+        }
+        Returns: string
+      }
+      resolve_payment_reconciliation: {
+        Args: { p_admin: string; p_id: string }
+        Returns: boolean
+      }
+      restore_order_after_failed_refund: {
+        Args: { p_transaction_id: string }
+        Returns: Json
+      }
+      restore_product_as: {
+        Args: { actor_id: string; event_actor: Json; p_product_id: string }
+        Returns: Json
+      }
+      retry_business_event: { Args: { p_id: string }; Returns: boolean }
       revoke_issued_licenses: {
         Args: { p_actor?: string; p_license_ids: string[]; p_reason?: string }
         Returns: {
@@ -6620,12 +7348,24 @@ export type Database = {
           id: string
         }[]
       }
+      revoke_order_bundle_components: {
+        Args: { p_transaction_id: string; p_user_id: string }
+        Returns: number
+      }
       revoke_order_licenses: {
         Args: { p_order_ids: string[]; p_product_id: string; p_reason: string }
         Returns: {
           changed: boolean
           id: string
         }[]
+      }
+      revoke_order_product_access: {
+        Args: {
+          p_product_id: string
+          p_transaction_id: string
+          p_user_id: string
+        }
+        Returns: boolean
       }
       rotate_webhook_secret: {
         Args: {
@@ -6644,6 +7384,10 @@ export type Database = {
         Args: { p_actor: string; p_config: Json }
         Returns: undefined
       }
+      save_invoicing_config: {
+        Args: { p_performed_by: string; p_settings: Json; p_token: Json }
+        Returns: undefined
+      }
       save_template_credential: {
         Args: {
           actor_api_key_id?: string
@@ -6656,6 +7400,15 @@ export type Database = {
         }
         Returns: Json
       }
+      schedule_post_checkout_mail: {
+        Args: {
+          p_data: Json
+          p_delay_minutes: number
+          p_email: string
+          p_redirects: string[]
+        }
+        Returns: boolean
+      }
       search_order_accesses: {
         Args: { p_search: string }
         Returns: {
@@ -6667,6 +7420,8 @@ export type Database = {
           expiry_notified_at: string | null
           grant_source: string
           id: string
+          independent_access: Json | null
+          license_requested: boolean
           product_id: string
           subscription_id: string | null
           transfer_transaction_id: string | null
@@ -6709,9 +7464,12 @@ export type Database = {
         Args: { p_include_identifiers?: boolean; p_search: string }
         Returns: {
           abandoned_at: string | null
+          access_terms: Json
           amount: number
+          bundle_components_recorded_at: string | null
           cancel_note: string | null
           cancel_reason: string | null
+          cancelled_mail_delivery_unknown: boolean
           cancelled_mail_sent_at: string | null
           coupon_id: string | null
           created_at: string
@@ -6741,8 +7499,11 @@ export type Database = {
           payment_due_at: string | null
           payment_provider: string
           pricing_snapshot_version: number | null
-          product_id: string
+          product_id: string | null
+          product_name: string | null
           refund_id: string | null
+          refund_policy_is_refundable: boolean | null
+          refund_policy_period_days: number | null
           refund_reason: string | null
           refund_status: string | null
           refunded_amount: number | null
@@ -6750,6 +7511,7 @@ export type Database = {
           refunded_by: string | null
           release_at: string | null
           reminder_at: string | null
+          reminder_mail_delivery_unknown: boolean
           reminder_mail_sent_at: string | null
           reopened_at: string | null
           session_id: string | null
@@ -6763,7 +7525,11 @@ export type Database = {
           transfer_declared_at: string | null
           transfer_declared_note: string | null
           transfer_details: Json | null
+          transfer_mail_delivery_unknown: boolean
           transfer_mail_sent_at: string | null
+          transfer_paid_mail_attempts: number
+          transfer_paid_mail_delivery_unknown: boolean
+          transfer_paid_mail_retry_at: string | null
           transfer_paid_mail_sent_at: string | null
           updated_at: string
           user_id: string | null
@@ -6781,6 +7547,7 @@ export type Database = {
           alg: string
           kid: string
           public_key: string
+          status: string
         }[]
       }
       seller_revoked_orders: {
@@ -6794,6 +7561,20 @@ export type Database = {
         Returns: undefined
       }
       set_business_event_actor: { Args: { p_actor: Json }; Returns: undefined }
+      set_invoice_recipient_enabled: {
+        Args: { p_details?: Json; p_enabled: boolean; p_performed_by: string }
+        Returns: boolean
+      }
+      set_maintenance_mode: {
+        Args: {
+          p_details?: Json
+          p_enabled: boolean
+          p_expected_end_at: string
+          p_message: string
+          p_performed_by: string
+        }
+        Returns: Json
+      }
       set_payment_order_buyer: {
         Args: {
           p_buyer: Json
@@ -6805,6 +7586,7 @@ export type Database = {
       }
       set_payment_order_details: {
         Args: {
+          p_custom_field_values?: Json
           p_details: Json
           p_payment_intent_id?: string
           p_product_id: string
@@ -6823,6 +7605,14 @@ export type Database = {
       }
       set_webhook_endpoint_scoping: {
         Args: { p_endpoint_id: string; p_mode: string; p_product_ids: string[] }
+        Returns: undefined
+      }
+      settle_transfer_product_access: {
+        Args: { p_transaction_id: string }
+        Returns: undefined
+      }
+      snapshot_order_bundle_components: {
+        Args: { p_transaction_id: string }
         Returns: undefined
       }
       snapshot_purchase_attribution_row: {
@@ -6878,6 +7668,15 @@ export type Database = {
         }
         Returns: Json
       }
+      update_webhook_endpoint_scoping: {
+        Args: {
+          p_endpoint_id: string
+          p_mode: string
+          p_product_ids: string[]
+          p_updates: Json
+        }
+        Returns: undefined
+      }
       validate_email_format: { Args: { email_param: string }; Returns: boolean }
       validate_payment_transaction: {
         Args: { transaction_id: string }
@@ -6900,8 +7699,33 @@ export type Database = {
           currency_param?: string
           customer_email_param?: string
           product_id_param: string
+          reserve_param?: boolean
         }
         Returns: Json
+      }
+      webhook_delivery_target: {
+        Args: { p_id: string }
+        Returns: {
+          created_at: string
+          custom_headers_encrypted: string | null
+          custom_payload_fields: Json | null
+          description: string | null
+          events: string[]
+          id: string
+          is_active: boolean | null
+          payload_field_selection: Json | null
+          product_filter_mode: string
+          secret: string
+          updated_at: string
+          url: string
+          url_changed_at: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "webhook_endpoints"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
     }
     Enums: {

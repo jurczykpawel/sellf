@@ -14,7 +14,8 @@ vi.mock('@/lib/auth/magic-link/deliver', () => ({ deliverMagicLink }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
 vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
-vi.mock('@/lib/events/mail', () => ({ eventMailForSlug: async () => ({ purchase_product: 'Course', purchase_amount: '10 PLN' }) }));
+const eventMailForSlug = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/events/mail', () => ({ eventMailForSlug }));
 vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => 'https://shop.example.com' }));
 
 import { requestMagicLink } from '@/lib/auth/magic-link/request';
@@ -26,9 +27,16 @@ const run = crypto.randomUUID().slice(0, 8);
 const emails: string[] = [];
 const rows = (email: string) => db.from('auth_mail_retries').select('*').eq('email', email);
 const due = (email: string) => db.from('auth_mail_retries').update({ next_attempt_at: new Date(Date.now() - 1000).toISOString() }).eq('email', email);
+// The worker claims every due row in the shared database: count only this test's own address.
+const callsFor = (email: string) => deliverMagicLink.mock.calls.filter(([input]) => input.email === email);
+const lastCallFor = (email: string) => callsFor(email).at(-1)?.[0];
 const paidLink = (email: string) => requestMagicLink({ email, captchaToken: 'ok', flow: 'post_checkout', productSlug: 'course', locale: 'pl' });
 
-beforeEach(() => { vi.stubEnv('DEMO_MODE', 'false'); deliverMagicLink.mockReset(); });
+beforeEach(() => {
+  vi.stubEnv('DEMO_MODE', 'false');
+  deliverMagicLink.mockReset();
+  eventMailForSlug.mockReset().mockResolvedValue({ purchase_product: 'Course', purchase_amount: '10 PLN' });
+});
 afterAll(async () => { await db.from('auth_mail_retries').delete().in('email', emails); vi.unstubAllEnvs(); });
 
 describe('auth mail retry @J292', () => {
@@ -46,8 +54,95 @@ describe('auth mail retry @J292', () => {
     await due(email);
     deliverMagicLink.mockResolvedValue({ ok: true });
     await runAuthMailRetries(db);
-    expect(deliverMagicLink).toHaveBeenLastCalledWith(expect.objectContaining({ email, redirectTo: parked[0].redirect_to, data: parked[0].data }));
+    expect(lastCallFor(email)).toEqual(expect.objectContaining({ email, redirectTo: parked[0].redirect_to, data: parked[0].data }));
+    // Delivered: nothing left to send, only sent markers without purchase details (W336).
+    expect((await rows(email)).data!.map(row => ({ given_up: row.given_up_at !== null, last_error: row.last_error, data: row.data })))
+      .toEqual([{ given_up: true, last_error: 'sent', data: {} }, { given_up: true, last_error: 'sent', data: {} }]);
+  });
+
+  it('a retried post-payment link carries only the purchase details current at delivery @J292', async () => {
+    const email = `retry-fresh-${run}@example.com`; emails.push(email);
+    eventMailForSlug.mockResolvedValue({
+      purchase_product: 'Course', purchase_amount: '10 PLN', event_date: '1 Dec 2026, 18:00', event_online_url: 'https://meet.example.com/room',
+    });
+    deliverMagicLink.mockResolvedValueOnce({ ok: false, code: 'rate_limited' });
+    await paidLink(email);
+    expect((await rows(email)).data![0].data).toMatchObject({ event_online_url: 'https://meet.example.com/room' });
+
+    eventMailForSlug.mockResolvedValue({ purchase_product: 'Course', purchase_amount: '10 PLN' });
+    await due(email);
+    deliverMagicLink.mockResolvedValue({ ok: true });
+    await runAuthMailRetries(db);
+    expect(lastCallFor(email)).toEqual(expect.objectContaining({ email, data: { locale: 'pl', purchase_product: 'Course', purchase_amount: '10 PLN' } }));
+  });
+
+  // W351 (QA3-G U2): the page waited ~8 s and the purchase is still being stored.
+  it('a link parked while the purchase is still being stored has its own code and is due in about 20 s', async () => {
+    const email = `retry-pending-${run}@example.com`; emails.push(email);
+    eventMailForSlug.mockResolvedValue({ purchase_mail_pending: 'true' });
+    expect(await paidLink(email)).toEqual({ ok: true });
+    expect(callsFor(email)).toHaveLength(0);
+    const [row] = (await rows(email)).data!;
+    expect(row).toMatchObject({ kind: 'post_checkout', attempts: 0, last_error: 'purchase_pending' });
+    const dueIn = new Date(row.next_attempt_at).getTime() - Date.now();
+    expect(dueIn).toBeGreaterThan(10_000);
+    expect(dueIn).toBeLessThan(40_000);
+  });
+
+  it('a purchase still being stored at the retry keeps its code and waits for the next attempt', async () => {
+    const email = `retry-pending-again-${run}@example.com`; emails.push(email);
+    eventMailForSlug.mockResolvedValue({ purchase_mail_pending: 'true' });
+    await paidLink(email);
+    await due(email);
+    await runAuthMailRetries(db);
+    expect(callsFor(email)).toHaveLength(0);
+    const [row] = (await rows(email)).data!;
+    expect(row).toMatchObject({ attempts: 1, last_error: 'purchase_pending', given_up_at: null });
+  });
+
+  it('a parked link whose purchase was fully refunded or lost in a dispute before the retry is dropped, not mailed', async () => {
+    for (const parked of ['pending', 'refused'] as const) {
+      const email = `retry-gone-${parked}-${run}@example.com`; emails.push(email);
+      if (parked === 'pending') eventMailForSlug.mockResolvedValue({ purchase_mail_pending: 'true' });
+      else deliverMagicLink.mockResolvedValueOnce({ ok: false, code: 'rate_limited' });
+      await paidLink(email);
+      expect((await rows(email)).data).toHaveLength(1);
+      // The order no longer stands: the purchase read finds no receipt and nothing pending.
+      eventMailForSlug.mockResolvedValue({});
+      await due(email);
+      deliverMagicLink.mockClear().mockResolvedValue({ ok: true });
+      await runAuthMailRetries(db);
+      expect(callsFor(email)).toHaveLength(0);
+      expect((await rows(email)).data).toEqual([]);
+      eventMailForSlug.mockResolvedValue({ purchase_product: 'Course', purchase_amount: '10 PLN' });
+    }
+  });
+
+  it('a parked link whose purchase never appears leaves the queue after the waiting window, without polling @J292', async () => {
+    const email = `retry-never-${run}@example.com`; emails.push(email);
+    eventMailForSlug.mockResolvedValue({ purchase_mail_pending: 'true' });
+    await paidLink(email);
+    expect((await rows(email)).data).toHaveLength(1);
+    await db.from('auth_mail_retries').update({ created_at: new Date(Date.now() - 2 * 3_600_000).toISOString(), next_attempt_at: new Date(Date.now() - 1000).toISOString() }).eq('email', email);
+
+    await runAuthMailRetries(db);
+    expect(callsFor(email)).toHaveLength(0);
+    expect(eventMailForSlug).toHaveBeenLastCalledWith(email, 'course', 'pl', { wait: false });
     expect((await rows(email)).data).toEqual([]);
+  });
+
+  it('claims refused license mails ahead of post-payment links @J292', async () => {
+    const prefix = `retry-order-${run}`;
+    const older = new Date(Date.now() - 3_600_000).toISOString();
+    const parked = Array.from({ length: 21 }, (_, i) => ({ email: `${prefix}-${i}@example.com`, redirect_to: `https://shop.example.com/auth/callback?n=${i}`, kind: 'post_checkout', next_attempt_at: older }));
+    const license = { email: `${prefix}-license@example.com`, redirect_to: 'https://shop.example.com/auth/callback?license=1', kind: 'license', next_attempt_at: new Date(Date.now() - 1000).toISOString() };
+    emails.push(...parked.map(r => r.email), license.email);
+    expect((await db.from('auth_mail_retries').insert([...parked, license])).error).toBeNull();
+
+    const { data: claimed, error } = await db.rpc('claim_auth_mail_retries', { p_limit: 20 });
+    expect(error).toBeNull();
+    expect((claimed as Array<{ email: string }>).map(r => r.email)).toContain(license.email);
+    await db.from('auth_mail_retries').delete().like('email', `${prefix}-%`);
   });
 
   it('backs off after each refusal and gives up after the last attempt @J292', async () => {
@@ -86,7 +181,7 @@ describe('auth mail retry @J292', () => {
       deliverMagicLink.mockResolvedValue({ ok: true });
       deliverMagicLink.mockClear();
       await runAuthMailRetries(db);
-      expect(deliverMagicLink).not.toHaveBeenCalled();
+      expect(callsFor(email)).toHaveLength(0);
       expect((await rows(email)).data).toEqual([]);
       const meta = (await db.auth.admin.getUserById(user.data.user!.id)).data.user!.user_metadata;
       expect(meta.license_key).toBeUndefined();

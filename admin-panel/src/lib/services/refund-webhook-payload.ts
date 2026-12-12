@@ -21,16 +21,26 @@ export interface RefundCustomerSummary {
 
 export interface RefundIssuedPayload {
   customer: RefundCustomerSummary;
-  product: RefundProductSummary | { id: string };
+  /** `id` is null when the product was permanently deleted; `name` is then the purchase-time name. */
+  product: RefundProductSummary | { id: string } | { id: null; name: string | null };
   payment: {
     id: string;
     orderNumber?: number | null;
     amount: number;
     currency: string;
+    /** Stripe Checkout session; null for a subscription invoice (see stripeInvoiceId). */
     sessionId: string | null;
     paymentIntentId: string | null;
+    /** Present for a subscription payment: the paid Stripe invoice. */
+    stripeInvoiceId?: string;
     statusBefore: string;
     statusAfter: string;
+  };
+  /** Present for a subscription payment, shaped like the dispute events' subscription block. */
+  subscription?: {
+    id: string;
+    stripeSubscriptionId: string | null;
+    stripeCustomerId: string | null;
   };
   refund: {
     stripeRefundId: string | null;
@@ -45,7 +55,7 @@ export interface RefundIssuedPayload {
     refundedAt: string;
     initiatedByAdminId?: string | null;
     refundRequestId?: string | null;
-    source: 'admin' | 'api' | 'refund_request' | 'stripe_webhook';
+    source: 'admin' | 'api' | 'refund_request' | 'duplicate_payment' | 'stripe_webhook';
     /**
      * VAT breakdown of the refunded amount, for issuing a credit note (faktura
      * korygująca). MINOR units; net + tax sum to `amount`. vatRate is the order's
@@ -70,7 +80,8 @@ export interface RefundIssuedPayload {
 export interface RefundTransactionSummary {
   id: string;
   user_id: string | null;
-  product_id: string;
+  product_id: string | null;
+  product_name?: string | null;
   session_id: string | null;
   stripe_payment_intent_id: string | null;
   amount: number;
@@ -83,6 +94,7 @@ export interface BuildRefundIssuedPayloadInput {
   customer: RefundCustomerSummary;
   product: RefundIssuedPayload['product'];
   payment: RefundIssuedPayload['payment'];
+  subscription?: RefundIssuedPayload['subscription'];
   refund: RefundIssuedPayload['refund'];
 }
 
@@ -99,6 +111,8 @@ export interface BuildRefundIssuedPayloadInput {
  * Returns null when the order has no tax snapshot (net/tax null) — never fabricate. All
  * MINOR units; net + tax == refundAmount. For a MIXED-RATE order the proportional split
  * is a (blended-rate) approximation — exact for single-rate orders and full refunds.
+ * `orderVatRate` is the single rate recorded on the order lines; when given it is reported
+ * as-is, because tax/net of rounded minor amounts drifts (916/3984 reads 22.99, not 23).
  */
 export function computeRefundTax(params: {
   refundAmount: number;
@@ -107,8 +121,9 @@ export function computeRefundTax(params: {
   amount: number | null;
   netTotal: number | null;
   taxTotal: number | null;
+  orderVatRate?: number | null;
 }): { net: number; tax: number; vatRate: number | null } | null {
-  const { refundAmount, previousRefundedAmount, totalRefunded, amount, netTotal, taxTotal } = params;
+  const { refundAmount, previousRefundedAmount, totalRefunded, amount, netTotal, taxTotal, orderVatRate } = params;
   if (netTotal === null || taxTotal === null) return null;
   if (!amount || amount <= 0) return null;
   const cumulativeTax = Math.round((totalRefunded * taxTotal) / amount);
@@ -119,9 +134,58 @@ export function computeRefundTax(params: {
   // net_total is GROSS for legacy brutto orders captured before the inclusive-net fix, so
   // deriving from amount - taxTotal is robust (e.g. 2300/(12300-2300) = 23%, not 18.7%).
   const trueNet = amount - taxTotal;
-  const vatRate =
-    taxTotal === 0 ? 0 : trueNet > 0 ? Math.round((taxTotal / trueNet) * 10000) / 100 : null;
+  const vatRate = orderVatRate != null ? orderVatRate
+    : taxTotal === 0 ? 0 : trueNet > 0 ? simplestRateFor(taxTotal, trueNet) : null;
   return { net, tax, vatRate };
+}
+
+/**
+ * The rate (percent) with the fewest decimals that the rounded minor amounts allow: tax and
+ * net are each rounded to one minor unit, so tax/net only bounds the rate. 916/3984 = 22.99%
+ * lies within [22.976%, 23.008%], which contains 23. Used when the order lines carry no rate
+ * (subscription invoices have no line rows).
+ */
+function simplestRateFor(tax: number, net: number): number {
+  const low = ((tax - 0.5) / (net + 0.5)) * 100;
+  const high = ((tax + 0.5) / Math.max(net - 0.5, 0.5)) * 100;
+  for (const scale of [1, 10, 100]) {
+    const candidate = Math.ceil(low * scale - 1e-9) / scale;
+    if (candidate <= high + 1e-9) return Math.round(candidate * 100) / 100;
+  }
+  return Math.round((tax / net) * 10000) / 100;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SELLF_INITIATED_SOURCES = new Set(['admin', 'api']);
+
+/** Source Sellf writes on the automatic refund of a duplicate payment for an order already paid or cancelled (quick pay). */
+export const DUPLICATE_PAYMENT_REFUND_SOURCE = 'duplicate_payment';
+
+/** Metadata Sellf writes on every refund it creates, so a Stripe webhook that wins the race reports the real initiator. */
+export function refundInitiatorMetadata(source: 'admin' | 'api', adminId: string): Record<string, string> {
+  return { sellf_refund_source: source, refunded_by: adminId };
+}
+
+/**
+ * Who started a refund, read from the metadata Sellf put on it. A refund created in the Stripe
+ * Dashboard has none and stays `stripe_webhook`.
+ */
+export function refundInitiatorFromStripe(refund: { metadata?: Record<string, string> | null }): {
+  source: RefundIssuedPayload['refund']['source'];
+  initiatedByAdminId?: string;
+  refundRequestId?: string;
+} {
+  const metadata = refund.metadata ?? {};
+  const adminId = UUID_RE.test(metadata.refunded_by ?? '') ? metadata.refunded_by : undefined;
+  if (UUID_RE.test(metadata.refund_request_id ?? '')) {
+    return { source: 'refund_request', ...(adminId && { initiatedByAdminId: adminId }), refundRequestId: metadata.refund_request_id };
+  }
+  const source = metadata.sellf_refund_source;
+  if (source && SELLF_INITIATED_SOURCES.has(source)) {
+    return { source: source as 'admin' | 'api', ...(adminId && { initiatedByAdminId: adminId }) };
+  }
+  if (source === DUPLICATE_PAYMENT_REFUND_SOURCE) return { source: DUPLICATE_PAYMENT_REFUND_SOURCE };
+  return { source: 'stripe_webhook' };
 }
 
 export function buildRefundIssuedPayload(input: BuildRefundIssuedPayloadInput): RefundIssuedPayload {
@@ -129,14 +193,17 @@ export function buildRefundIssuedPayload(input: BuildRefundIssuedPayloadInput): 
     customer: input.customer,
     product: input.product,
     payment: input.payment,
+    ...(input.subscription && { subscription: input.subscription }),
     refund: input.refund,
   };
 }
 
 async function fetchProductSummary(
   supabaseClient: AnySupabaseClient,
-  productId: string
+  productId: string | null,
+  purchasedName: string | null,
 ): Promise<RefundIssuedPayload['product']> {
+  if (!productId) return { id: null, name: purchasedName };
   const { data } = await supabaseClient
     .from('products')
     .select('id, name, slug, price, currency, icon')
@@ -174,16 +241,27 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
   refundRequestId?: string | null;
   source: RefundIssuedPayload['refund']['source'];
 }): Promise<RefundIssuedPayload> {
-  const product = await fetchProductSummary(input.supabaseClient, input.transaction.product_id);
   const currency = (input.refundCurrency || input.transaction.currency || '').toUpperCase();
 
   // VAT breakdown of the refund for credit notes — derived from the order's tax snapshot
-  // (recorded at purchase). One fetch here keeps all 4 refund callers unchanged.
+  // (recorded at purchase), plus the purchase-time product name. One fetch here keeps all
+  // refund callers unchanged.
   const { data: txTax } = await input.supabaseClient
     .from('payment_transactions')
-    .select('net_total, tax_total, order_number')
+    .select('net_total, tax_total, order_number, product_name, subscription_id, stripe_invoice_id')
     .eq('id', input.transaction.id)
     .maybeSingle();
+  const product = await fetchProductSummary(input.supabaseClient, input.transaction.product_id,
+    input.transaction.product_name ?? txTax?.product_name ?? null);
+  // Order lines: exemption of the main line, and the VAT rate when every taxed line shares one.
+  const { data: lines } = await input.supabaseClient
+    .from('payment_line_items')
+    .select('item_type, vat_exempt, taxability_reason, vat_rate')
+    .eq('transaction_id', input.transaction.id);
+  const lineRows = (lines ?? []) as Array<{ item_type: string; vat_exempt: boolean | null; taxability_reason: string | null; vat_rate: number | string | null }>;
+  const mainLine = lineRows.find((line) => line.item_type === 'main_product') ?? null;
+  const lineRates = [...new Set(lineRows.map((line) => line.vat_rate).filter((rate) => rate != null).map(Number))];
+  const orderVatRate = lineRates.length === 1 && lineRows.every((line) => line.vat_rate != null) ? lineRates[0] : null;
   const refundTax = input.refundStatus === 'failed' || input.refundStatus === 'canceled' ? null : computeRefundTax({
     refundAmount: input.refundAmount,
     previousRefundedAmount: Math.max(input.totalRefunded - input.refundAmount, 0),
@@ -191,16 +269,17 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
     amount: input.transaction.amount,
     netTotal: txTax?.net_total ?? null,
     taxTotal: txTax?.tax_total ?? null,
+    orderVatRate,
   });
 
-  // Exemption status from the order's main line, so a credit note distinguishes "zw."
-  // (legal exemption) from a 0% rate. One small fetch; omitted from the payload when absent.
-  const { data: mainLine } = await input.supabaseClient
-    .from('payment_line_items')
-    .select('vat_exempt, taxability_reason')
-    .eq('transaction_id', input.transaction.id)
-    .eq('item_type', 'main_product')
-    .maybeSingle();
+  // A subscription payment names its subscription; its session_id holds the invoice (in_…).
+  const subscriptionRowId: string | null = txTax?.subscription_id ?? null;
+  const invoiceId: string | null = txTax?.stripe_invoice_id
+    ?? (input.transaction.session_id?.startsWith('in_') ? input.transaction.session_id : null);
+  const { data: subscriptionRow } = subscriptionRowId
+    ? await input.supabaseClient.from('subscriptions')
+      .select('stripe_subscription_id, stripe_customer_id').eq('id', subscriptionRowId).maybeSingle()
+    : { data: null };
 
   return buildRefundIssuedPayload({
     customer: {
@@ -214,11 +293,19 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
       orderNumber: txTax?.order_number ?? null,
       amount: input.transaction.amount,
       currency: input.transaction.currency,
-      sessionId: input.transaction.session_id,
+      sessionId: input.transaction.session_id?.startsWith('in_') ? null : input.transaction.session_id,
       paymentIntentId: input.transaction.stripe_payment_intent_id,
+      ...(invoiceId && { stripeInvoiceId: invoiceId }),
       statusBefore: input.statusBefore,
       statusAfter: input.statusAfter,
     },
+    ...(subscriptionRowId && {
+      subscription: {
+        id: subscriptionRowId,
+        stripeSubscriptionId: subscriptionRow?.stripe_subscription_id ?? null,
+        stripeCustomerId: subscriptionRow?.stripe_customer_id ?? null,
+      },
+    }),
     refund: {
       stripeRefundId: input.stripeRefundId,
       amount: input.refundAmount,
@@ -258,7 +345,7 @@ export async function emitRefundIssuedWebhook(input: Parameters<typeof buildRefu
       payload.refund.previousStatus = state.previous_status;
       for (const key of ['net', 'tax', 'vatRate', 'vatExempt', 'taxabilityReason']) Reflect.deleteProperty(payload.refund, key);
     }
-    await WebhookService.trigger(event, payload, input.supabaseClient, payload.product.id);
+    await WebhookService.trigger(event, payload, input.supabaseClient, payload.product.id ?? undefined);
     const confirmation = await input.supabaseClient.rpc('confirm_refund_notification', {
       p_refund_id: input.stripeRefundId, p_version: state.refund_version,
     });

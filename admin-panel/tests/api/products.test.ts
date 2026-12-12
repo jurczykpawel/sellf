@@ -108,6 +108,18 @@ describe('Products API v1', () => {
       expect(status).toBe(200);
       expect(data.data!.length).toBeGreaterThanOrEqual(1);
       expect(data.data!.some((p) => p.name === uniqueName)).toBe(true);
+
+      // A pasted phrase with surrounding spaces finds the same product.
+      const padded = await get<ApiResponse<Product[]>>(`/api/v1/products?search=${encodeURIComponent(`  ${uniqueName} `)}`);
+      expect(padded.status).toBe(200);
+      expect(padded.data.data!.some((p) => p.name === uniqueName)).toBe(true);
+    });
+
+    it('treats a whitespace-only search as no filter', async () => {
+      const all = await get<ApiResponse<Product[]>>('/api/v1/products?limit=5');
+      const blank = await get<ApiResponse<Product[]>>(`/api/v1/products?limit=5&search=${encodeURIComponent('   ')}`);
+      expect(blank.status).toBe(200);
+      expect(blank.data.data!.map((p) => p.id)).toEqual(all.data.data!.map((p) => p.id));
     });
 
     it('should support cursor pagination', async () => {
@@ -1044,6 +1056,52 @@ describe('Products API v1', () => {
         .select('id', { count: 'exact', head: true })
         .eq('bundle_product_id', pid);
       expect(count).toBe(1);
+    });
+
+    async function productsWithSlug(slug: string): Promise<number | null> {
+      const { count } = await supabaseAdmin()
+        .from('products')
+        .select('id', { count: 'exact', head: true })
+        .eq('slug', slug);
+      return count;
+    }
+
+    it.each([
+      ['an unknown component id', async () => [crypto.randomUUID()]],
+      ['a repeated component id', async () => { const comp = await mkComponent(); return [comp, comp]; }],
+    ])('POST with %s answers 400 and stores nothing, so a corrected retry succeeds', async (_label, components) => {
+      const slug = uniqueSlug();
+      const body = { name: 'AtomicBundle', slug, description: 'd', price: 10, is_bundle: true, is_active: true };
+      const refused = await post<ApiResponse<{ id: string }>>('/api/v1/products', { ...body, bundleItemIds: await components() });
+      expect(refused.status).toBe(400);
+      expect(refused.data.error?.code).toBe('VALIDATION_ERROR');
+      expect(await productsWithSlug(slug)).toBe(0);
+
+      const comp = await mkComponent();
+      const retried = await post<ApiResponse<{ id: string }>>('/api/v1/products', { ...body, bundleItemIds: [comp] });
+      expect(retried.status).toBe(201);
+      createdProductIds.push(retried.data.data!.id);
+      const { data: items } = await supabaseAdmin()
+        .from('bundle_items')
+        .select('component_product_id')
+        .eq('bundle_product_id', retried.data.data!.id);
+      expect(items?.map((r) => r.component_product_id)).toEqual([comp]);
+    });
+
+    it('PATCH with a repeated component id answers 400 and keeps the saved composition', async () => {
+      const comp = await mkComponent();
+      const created = await post<ApiResponse<{ id: string }>>('/api/v1/products', {
+        name: 'PatchDup', slug: uniqueSlug(), description: 'd', price: 10,
+        is_bundle: true, is_active: true, bundleItemIds: [comp],
+      });
+      const pid = created.data.data!.id;
+      createdProductIds.push(pid);
+      const other = await mkComponent();
+      const { status, data } = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${pid}`, { bundleItemIds: [other, other] });
+      expect(status).toBe(400);
+      expect(data.error?.code).toBe('VALIDATION_ERROR');
+      const { data: items } = await supabaseAdmin().from('bundle_items').select('component_product_id').eq('bundle_product_id', pid);
+      expect(items?.map((r) => r.component_product_id)).toEqual([comp]);
     });
 
     it('PATCH rejects activating a bundle that has no components', async () => {

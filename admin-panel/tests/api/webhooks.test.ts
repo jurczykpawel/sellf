@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { get, post, patch, del, cleanup, deleteTestApiKey, API_URL, supabase } from './setup';
+import { get, post, postAsAdmin, patch, del, cleanup, deleteTestApiKey, API_URL, supabase } from './setup';
 
 interface Webhook {
   id: string;
@@ -169,8 +169,8 @@ describe('Webhooks API v1', () => {
       expect(testWebhook).toBeDefined();
       expect(testWebhook!.events).toContain('payment.completed');
       expect(testWebhook!.is_active).toBe(true);
-      // Signing secret must be exposed so the seller can copy it into their handler.
-      expect(testWebhook!.secret).toMatch(/^whsec_/);
+      // Reads return the signing secret in short form only (W384).
+      expect(testWebhook!.secret).toMatch(/^whsec_…/);
     });
 
     it('should support status filter - active', async () => {
@@ -295,7 +295,7 @@ describe('Webhooks API v1', () => {
       expect(data.data!).toHaveProperty('is_active');
       expect(data.data!).toHaveProperty('created_at');
       expect(data.data!).toHaveProperty('updated_at');
-      expect(data.data!.secret).toMatch(/^whsec_/);
+      expect(data.data!.secret).toMatch(/^whsec_…/);
     });
 
     it('should return 404 for non-existent webhook', async () => {
@@ -337,7 +337,7 @@ describe('Webhooks API v1', () => {
 
         expect(status).toBe(200);
         expect(data.data!.url).toContain('updated');
-        expect(data.data!.secret).toMatch(/^whsec_/);
+        expect(data.data!.secret).toMatch(/^whsec_…/);
       } finally {
         await supabase.from('webhook_endpoints').delete().eq('id', webhook!.id);
       }
@@ -572,7 +572,7 @@ describe('Webhooks API v1', () => {
 
   describe('POST /api/v1/webhooks/logs/:logId/retry', () => {
     it('should return response for retry', async () => {
-      const { status, data } = await post<ApiResponse<WebhookTestResult>>(
+      const { status, data } = await postAsAdmin<ApiResponse<WebhookTestResult>>(
         `/api/v1/webhooks/logs/${testLogId}/retry`,
         {}
       );
@@ -584,7 +584,7 @@ describe('Webhooks API v1', () => {
     });
 
     it('should return 404 for non-existent log', async () => {
-      const { status, data } = await post<ApiResponse<WebhookTestResult>>(
+      const { status, data } = await postAsAdmin<ApiResponse<WebhookTestResult>>(
         '/api/v1/webhooks/logs/11111111-1111-4111-a111-111111111111/retry',
         {}
       );
@@ -594,7 +594,7 @@ describe('Webhooks API v1', () => {
     });
 
     it('should return 400 for invalid log ID format', async () => {
-      const { status, data } = await post<ApiResponse<WebhookTestResult>>(
+      const { status, data } = await postAsAdmin<ApiResponse<WebhookTestResult>>(
         '/api/v1/webhooks/logs/invalid-id/retry',
         {}
       );
@@ -619,7 +619,7 @@ describe('Webhooks API v1', () => {
         .single();
 
       try {
-        const { status, data } = await post<ApiResponse<WebhookTestResult>>(
+        const { status, data } = await postAsAdmin<ApiResponse<WebhookTestResult>>(
           `/api/v1/webhooks/logs/${successLog!.id}/retry`,
           {}
         );

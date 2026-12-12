@@ -8,10 +8,13 @@
  * Revokes:
  * 1. Main product — user_product_access
  * 2. Bump products — user_product_access (via payment_line_items)
- * 3. Main product — guest_purchases
- * 4. Bump products — guest_purchases (via payment_line_items)
+ * 3. Bundle components the order granted — user_product_access (via revoke_order_bundle_components;
+ *    components the buyer still holds through another paid order or another live bundle access stay)
+ * 4. Main product — guest_purchases
+ * 5. Bump products — guest_purchases (via payment_line_items)
  *
  * @see supabase/migrations/20260310175058_multi_order_bumps.sql — payment_line_items table
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql — order_bundle_components
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -21,8 +24,8 @@ export interface RevocationTarget {
   transactionId: string;
   /** User UUID (null for guest-only purchases) */
   userId: string | null;
-  /** Main product UUID */
-  productId: string;
+  /** Main product UUID (null once the product was permanently deleted — its access went with it) */
+  productId: string | null;
   /** Stripe checkout session_id or payment intent ID — used for guest_purchases cleanup */
   sessionId: string | null;
 }
@@ -30,7 +33,7 @@ export interface RevocationTarget {
 export interface RevocationResult {
   /** Whether the revocation completed without critical errors */
   success: boolean;
-  /** Whether main product user_product_access was revoked (or attempted) */
+  /** Whether the main product access row was removed */
   mainProductRevoked: boolean;
   /** Whether main product guest_purchase was revoked (or attempted) */
   mainGuestRevoked: boolean;
@@ -38,6 +41,8 @@ export interface RevocationResult {
   bumpProductsRevoked: number;
   /** Number of bump products whose guest_purchases were revoked */
   bumpGuestPurchasesRevoked: number;
+  /** Number of bundle-component access rows the order granted that were revoked */
+  bundleComponentsRevoked: number;
   /** Non-fatal warnings (e.g. individual bump revocation failures) */
   warnings: string[];
 }
@@ -59,6 +64,7 @@ export async function revokeTransactionAccess(
   let mainProductRevoked = false;
   let mainGuestRevoked = false;
   let bumpProductsRevoked = 0;
+  let bundleComponentsRevoked = 0;
   const bumpGuestPurchasesRevoked = 0;
 
   // --- 0. Defense-in-depth input validation ---
@@ -69,17 +75,19 @@ export async function revokeTransactionAccess(
       mainGuestRevoked: false,
       bumpProductsRevoked: 0,
       bumpGuestPurchasesRevoked: 0,
+      bundleComponentsRevoked: 0,
       warnings: [`Invalid transactionId: ${target.transactionId ?? 'empty'}`],
     };
   }
 
-  if (!target.productId || !UUID_PATTERN.test(target.productId)) {
+  if (target.productId !== null && !UUID_PATTERN.test(target.productId)) {
     return {
       success: false,
       mainProductRevoked: false,
       mainGuestRevoked: false,
       bumpProductsRevoked: 0,
       bumpGuestPurchasesRevoked: 0,
+      bundleComponentsRevoked: 0,
       warnings: [`Invalid productId: ${target.productId ?? 'empty'}`],
     };
   }
@@ -91,6 +99,7 @@ export async function revokeTransactionAccess(
       mainGuestRevoked: false,
       bumpProductsRevoked: 0,
       bumpGuestPurchasesRevoked: 0,
+      bundleComponentsRevoked: 0,
       warnings: [`Invalid userId: ${target.userId}`],
     };
   }
@@ -106,51 +115,55 @@ export async function revokeTransactionAccess(
     warnings.push(`Failed to query bump line items: ${bumpQueryError.message}`);
   }
 
-  const bumpProductIds = (bumpLineItems ?? []).map((item: { product_id: string }) => item.product_id);
+  const bumpProductIds = (bumpLineItems ?? [])
+    .map((item: { product_id: string | null }) => item.product_id)
+    .filter((id): id is string => id !== null);
 
-  // --- 2. Revoke user_product_access (main + bumps) ---
-  if (target.userId && target.productId) {
-    // Main product
-    const { error: mainRevokeError } = await supabase
-      .from('user_product_access')
-      .delete()
-      .eq('user_id', target.userId)
-      .eq('product_id', target.productId);
+  // --- 2. End access not retained through another source (main + bumps) ---
+  if (target.userId) {
+    if (target.productId) {
+      const { data: revoked, error: mainRevokeError } = await supabase
+        .rpc('revoke_order_product_access', { p_transaction_id: target.transactionId, p_user_id: target.userId, p_product_id: target.productId });
 
-    if (mainRevokeError) {
-      warnings.push(`Failed to revoke main product access: ${mainRevokeError.message}`);
-    } else {
-      mainProductRevoked = true;
+      if (mainRevokeError) {
+        warnings.push(`Failed to revoke main product access: ${mainRevokeError.message}`);
+      } else {
+        mainProductRevoked = revoked === true;
+      }
     }
 
-    // Bump products (batch DELETE to avoid N+1)
-    if (bumpProductIds.length > 0) {
-      const { error: bumpRevokeError } = await supabase
-        .from('user_product_access')
-        .delete()
-        .eq('user_id', target.userId)
-        .in('product_id', bumpProductIds);
+    for (const productId of bumpProductIds) {
+      const { data: revoked, error } = await supabase.rpc('revoke_order_product_access', {
+        p_transaction_id: target.transactionId, p_user_id: target.userId, p_product_id: productId,
+      });
+      if (error) warnings.push(`Failed to revoke bump product access: ${error.message}`);
+      else if (revoked === true) bumpProductsRevoked++;
+    }
 
-      if (bumpRevokeError) {
-        warnings.push(`Failed to revoke bump product access: ${bumpRevokeError.message}`);
-      } else {
-        bumpProductsRevoked = bumpProductIds.length;
-      }
+    // Bundle components granted by this order (runs before the guest claim rows go away).
+    const { data: componentsRevoked, error: componentRevokeError } = await supabase
+      .rpc('revoke_order_bundle_components', { p_transaction_id: target.transactionId, p_user_id: target.userId });
+    if (componentRevokeError) {
+      warnings.push(`Failed to revoke bundle component access: ${componentRevokeError.message}`);
+    } else {
+      bundleComponentsRevoked = typeof componentsRevoked === 'number' ? componentsRevoked : 0;
     }
   }
 
   // --- 3. Revoke guest_purchases (main product only — bumps don't have separate guest_purchases rows) ---
   // DB design: one guest_purchases row per session (main product). Bumps tracked via payment_line_items.
-  const { error: guestTransactionError } = await supabase
-    .from('guest_purchases')
-    .delete()
-    .eq('transaction_id', target.transactionId)
-    .eq('product_id', target.productId);
+  if (target.productId) {
+    const { error: guestTransactionError } = await supabase
+      .from('guest_purchases')
+      .delete()
+      .eq('transaction_id', target.transactionId)
+      .eq('product_id', target.productId);
 
-  if (guestTransactionError) {
-    warnings.push(`Failed to revoke guest transaction: ${guestTransactionError.message}`);
-  } else {
-    mainGuestRevoked = true;
+    if (guestTransactionError) {
+      warnings.push(`Failed to revoke guest transaction: ${guestTransactionError.message}`);
+    } else {
+      mainGuestRevoked = true;
+    }
   }
 
   if (target.sessionId && target.productId) {
@@ -167,9 +180,9 @@ export async function revokeTransactionAccess(
     }
   }
 
-  if (bumpProductsRevoked > 0 || mainProductRevoked || mainGuestRevoked) {
+  if (bumpProductsRevoked > 0 || bundleComponentsRevoked > 0 || mainProductRevoked || mainGuestRevoked) {
     console.log(
-      `[access-revocation] transaction=${target.transactionId}: mainProduct=${mainProductRevoked}, mainGuest=${mainGuestRevoked}, bumps=${bumpProductsRevoked}`
+      `[access-revocation] transaction=${target.transactionId}: mainProduct=${mainProductRevoked}, mainGuest=${mainGuestRevoked}, bumps=${bumpProductsRevoked}, components=${bundleComponentsRevoked}`
     );
   }
 
@@ -179,6 +192,7 @@ export async function revokeTransactionAccess(
     mainGuestRevoked,
     bumpProductsRevoked,
     bumpGuestPurchasesRevoked,
+    bundleComponentsRevoked,
     warnings,
   };
 }

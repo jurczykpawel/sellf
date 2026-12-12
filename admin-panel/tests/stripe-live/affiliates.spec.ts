@@ -13,6 +13,7 @@ import type { AddressInfo } from 'node:net';
 import type { Page, APIRequestContext } from '@playwright/test';
 import { createTestUser, setAuthSession, supabaseAdmin as db } from '../helpers/admin-auth';
 import { acceptAllCookies } from '../helpers/consent';
+import { declineLinkSignup, describeStripeForm } from '../helpers/stripe-link';
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 const actor = 'dddddddd-0000-4000-a000-000000000000';
 const base = process.env.PLAYWRIGHT_BASE_URL || `http://localhost:${process.env.PW_PORT || 3777}`;
@@ -56,6 +57,7 @@ async function card(page: Page) {
   await expect(frame.locator('input[name="number"]')).toBeVisible();
   await frame.locator('input[name="number"]').fill('4242424242424242');
   await frame.locator('input[name="expiry"]').fill('1234'); await frame.locator('input[name="cvc"]').fill('123');
+  await declineLinkSignup(frame);
 }
 async function checkout(page: Page, slug: string, email: string, coupon?: string) {
   await acceptAllCookies(page);
@@ -64,7 +66,7 @@ async function checkout(page: Page, slug: string, email: string, coupon?: string
   await startNativeCheckout(page);
   await expect(page.locator('#checkoutEmail')).toBeVisible({ timeout: 90000 });
   await page.locator('#checkoutEmail').fill(email); await page.locator('#fullName').fill('Affiliate Test Buyer');
-  for (const c of await page.locator('input[type="checkbox"]').all()) if (await c.isVisible()) await c.check();
+  for (const c of await page.locator('input[type="checkbox"]:not(#wantInvoice):not(#wantRecipient)').all()) if (await c.isVisible()) await c.check();
   await card(page); await page.locator('button[type="submit"]').click();
   await page.waitForURL(/\/pl\/p\/.*payment-status.*session_id=/, { timeout: 120000 });
   await expect(page.getByText(/Potwierdzamy zakup produktu/)).toBeVisible({ timeout: 60000 });
@@ -206,7 +208,7 @@ for (const withCoupon of [true, false]) test(`external embed paid ${withCoupon ?
   expect((await db.from('seller_embed_settings').upsert({ seller_id: actor, allowed_embed_origins: [origin] })).error).toBeNull();
   try {
     const [response] = await Promise.all([
-      page.waitForResponse(res => res.url().includes('/api/embed/checkout-session') && res.request().method() === 'POST'),
+      page.waitForResponse(async res => res.url().includes('/api/embed/checkout-session') && res.request().method() === 'POST' && res.ok() && typeof (await res.json()).sessionId === 'string'),
       page.goto(origin),
     ]);
     expect(response.request().postDataJSON().couponCode).toBe(withCoupon ? coupon.code : undefined);
@@ -219,9 +221,12 @@ for (const withCoupon of [true, false]) test(`external embed paid ${withCoupon ?
     await expect(frame.locator('input[name="cardNumber"]')).toBeVisible({ timeout: 60000 });
     await frame.locator('input[name="cardNumber"]').fill('4242424242424242');
     await frame.locator('input[name="cardExpiry"]').fill('1234'); await frame.locator('input[name="cardCvc"]').fill('123');
+    await declineLinkSignup(frame);
     const name = frame.locator('input[name="billingName"]'); if (await name.isVisible()) await name.fill('Embed Buyer');
     await frame.getByTestId('hosted-payment-submit-button').click();
-    await expect.poll(async () => (await rows('payment_transactions', 'product_id', product.id)).filter(p => p.status === 'completed' && !p.fulfillment_pending).length, { timeout: 90000 }).toBe(1);
+    try {
+      await expect.poll(async () => (await rows('payment_transactions', 'product_id', product.id)).filter(p => p.status === 'completed' && !p.fulfillment_pending).length, { timeout: 90000 }).toBe(1);
+    } catch (error) { throw new Error(`Embedded checkout never completed; visible fields (! = invalid): ${await describeStripeForm(frame)}`, { cause: error }); }
     expect((await stripe.checkout.sessions.retrieve(session.id)).payment_status).toBe('paid');
     const payment = (await rows('payment_transactions', 'product_id', product.id)).find(p => p.status === 'completed')!;
     await sync(request); await sync(request);

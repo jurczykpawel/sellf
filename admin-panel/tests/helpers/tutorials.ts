@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { TUTORIALS } from '@/lib/tutorials/registry';
+import { tourSelector } from '@/lib/tutorials/driver-steps';
+import type { TutorialId } from '@/lib/tutorials/registry';
 import { createTestAdmin, loginAsAdmin, supabaseAdmin } from './admin-auth';
 
 type Steps = Record<string, { title: string; body: string; bodyAct?: string }>;
@@ -15,6 +18,12 @@ export const menuName = (tutorial: string) => texts[tutorial].name;
 export const popover = (page: Page): Locator => page.locator('.driver-popover.sellf-tour');
 export const popoverTitle = (page: Page): Locator => popover(page).locator('.driver-popover-title');
 
+export async function expectTutorialIntro(page: Page, tutorial: TutorialId): Promise<void> {
+  const target = TUTORIALS[tutorial].steps.find(step => 'target' in step);
+  if (target && 'target' in target) await page.locator(tourSelector(target.target)).waitFor({ state: 'visible', timeout: 10_000 });
+  await expect(popoverTitle(page)).toHaveText(stepText(tutorial, 'intro').title);
+}
+
 /** A fresh administrator who has seen no tutorial; `autostart` opts the test server in to first-visit tutorials. */
 export async function tutorialAdmin(page: Page, prefix: string, autostart = true) {
   const admin = await createTestAdmin(prefix);
@@ -23,6 +32,12 @@ export async function tutorialAdmin(page: Page, prefix: string, autostart = true
   const { data } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
   const userId = data.users.find(user => user.email === admin.email)!.id;
   return { ...admin, userId };
+}
+
+/** Records tutorials as already shown, so a test can watch another one start on the same screen. */
+export async function markSeen(userId: string, ids: string[]): Promise<void> {
+  const { error } = await supabaseAdmin.from('tutorial_progress').insert(ids.map(tutorial_id => ({ user_id: userId, tutorial_id })));
+  if (error) throw error;
 }
 
 export async function seenTutorials(userId: string): Promise<string[]> {

@@ -10,7 +10,9 @@ BEGIN
   ASSERT NOT has_function_privilege('authenticated','public.release_unpaid_transfer(uuid,timestamptz)','execute');
   ASSERT NOT has_function_privilege('anon','public.declare_transfer(uuid,text,timestamptz)','execute');
   ASSERT NOT has_function_privilege('authenticated','public.hold_transfer_for_invoice(uuid,timestamptz)','execute');
-  ASSERT NOT has_function_privilege('authenticated','public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean)','execute');
+  ASSERT NOT has_function_privilege('authenticated','public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean,boolean)','execute');
+  ASSERT NOT has_function_privilege('authenticated','public.event_order_seats(uuid,timestamptz)','execute');
+  ASSERT NOT has_function_privilege('anon','public.event_order_seats(uuid,timestamptz)','execute');
   SELECT user_id INTO admin_id FROM public.admin_users LIMIT 1;
   IF admin_id IS NULL THEN
     INSERT INTO auth.users(id,email,email_confirmed_at) VALUES(gen_random_uuid(),'unpaid-admin@example.com',now()) RETURNING id INTO admin_id;
@@ -49,6 +51,7 @@ BEGIN
   -- (3) declaration extends once by 72 h from declaration time, never shortens
   r:=public.declare_transfer(o,'Przelew wysłany 3.11',t0+interval '30 hours');
   ASSERT (r->>'success')::boolean AND (r->>'releaseAt')::timestamptz=t0+interval '102 hours', 'declared extension';
+  ASSERT (r->>'afterDeadline')::boolean=false, 'declaration before the deadline is not late';
   r:=public.declare_transfer(o,'drugi raz',t0+interval '40 hours');
   ASSERT (r->>'already_declared')::boolean, 'declared twice';
   SELECT * INTO row FROM public.payment_transactions WHERE id=o;
@@ -79,7 +82,12 @@ BEGIN
   -- the promo seats are taken by two other buyers in the meantime
   tx:=public.bank_transfer_order(input||'{"customer_email":"other-1@example.com"}',lines);
   tx:=public.bank_transfer_order(input||'{"customer_email":"other-2@example.com"}',lines);
+  -- Going over the limit needs the administrator's explicit confirmation; without it nothing changes
+  ASSERT (public.event_order_seats(o,now())->>'oversold')::boolean, 'preview facts: over the limit';
   r:=public.admin_bank_transfer_order(o,'mark-paid',5000,t0,'Przelew po terminie',admin_id,true);
+  ASSERT r->>'error'='oversold_confirmation_required' AND (r->'seats'->>'oversold')::boolean, 'oversold needs confirmation: '||r::text;
+  ASSERT (SELECT status='cancelled' AND reopened_at IS NULL FROM public.payment_transactions WHERE id=o), 'unconfirmed acceptance changes nothing';
+  r:=public.admin_bank_transfer_order(o,'mark-paid',5000,t0,'Przelew po terminie',admin_id,true,true);
   ASSERT (r->>'success')::boolean AND (r->>'reopened')::boolean AND r->>'previous_status'='cancelled', 'late acceptance';
   SELECT * INTO row FROM public.payment_transactions WHERE id=o;
   ASSERT row.status='completed' AND row.reopened_at IS NOT NULL AND row.amount=5000, 'reopened at order price';
@@ -87,8 +95,9 @@ BEGIN
   ASSERT EXISTS(SELECT 1 FROM public.audit_log WHERE new_values->>'action'='order.reopened' AND new_values->>'transaction_id'=o::text);
   ASSERT EXISTS(SELECT 1 FROM public.guest_purchases WHERE transaction_id=o), 'access granted again';
   -- second click is idempotent
-  ASSERT (public.admin_bank_transfer_order(o,'mark-paid',5000,t0,'Przelew po terminie',admin_id,true)->>'success')::boolean;
+  ASSERT (public.admin_bank_transfer_order(o,'mark-paid',5000,t0,'Przelew po terminie',admin_id,true,true)->>'success')::boolean;
   ASSERT (SELECT count(*) FROM public.audit_log WHERE new_values->>'action'='order.reopened' AND new_values->>'transaction_id'=o::text)=1;
+  ASSERT (SELECT (new_values->>'oversold_confirmed')::boolean FROM public.audit_log WHERE new_values->>'action'='order.reopened' AND new_values->>'transaction_id'=o::text), 'confirmation audited';
 
   -- (5) issued invoice = held without expiry; only cancellation releases
   lines80:=jsonb_build_array(jsonb_build_object('product_id',p,'item_type','main_product','quantity',1,'unit_price',80,'total_price',80,'discounted_total',80,'currency','PLN','session_id',sid));
@@ -123,11 +132,32 @@ BEGIN
   ASSERT (public.release_unpaid_transfer(o,t0+interval '48 hours')->>'released')::boolean;
   ASSERT (SELECT current_usage_count FROM public.coupons WHERE id=coupon)=0, 'coupon returned';
   UPDATE public.coupons SET current_usage_count=1 WHERE id=coupon;
+  ASSERT NOT (public.event_order_seats(o,now())->>'oversold')::boolean, 'free seat: no confirmation needed';
   r:=public.admin_bank_transfer_order(o,'mark-paid',(SELECT amount FROM public.payment_transactions WHERE id=o),t0,'Spóźniony',admin_id,true);
   ASSERT (r->>'success')::boolean, 'coupon past limit still accepted';
   ASSERT (SELECT count(*) FROM public.coupon_redemptions WHERE transaction_id=o)=1 AND (SELECT current_usage_count FROM public.coupons WHERE id=coupon)=2;
   ASSERT (SELECT status FROM public.seat_reservations WHERE transaction_id=o)='confirmed', 'seat available is re-taken';
   ASSERT NOT coalesce((SELECT (metadata->>'oversold')::boolean FROM public.payment_transactions WHERE id=o),false);
+
+  -- (6b) A declaration past the deadline is recorded for the seller but moves neither the
+  -- reservation nor the cancellation; the release job cancels on time. The deadline moment itself counts as late.
+  tx:=public.bank_transfer_order(input||'{"customer_email":"late-declare@example.com"}',lines); o:=(tx->>'transaction_id')::uuid;
+  r:=public.declare_transfer(o,'Wysłałem wczoraj wieczorem',t0+interval '48 hours 5 minutes');
+  ASSERT (r->>'success')::boolean AND (r->>'already_declared')::boolean=false AND (r->>'afterDeadline')::boolean
+    AND (r->>'releaseAt')::timestamptz=t0+interval '48 hours', 'late declaration keeps the deadline: '||r::text;
+  SELECT * INTO row FROM public.payment_transactions WHERE id=o;
+  ASSERT row.release_at=t0+interval '48 hours' AND row.transfer_declared_at=t0+interval '48 hours 5 minutes'
+    AND row.transfer_declared_note='Wysłałem wczoraj wieczorem', 'late declaration recorded, reservation unchanged';
+  ASSERT (SELECT (new_values->>'after_deadline')::boolean FROM public.audit_log WHERE new_values->>'action'='order.transfer_declared'
+    AND new_values->>'transaction_id'=o::text), 'late declaration audited as late';
+  r:=public.declare_transfer(o,'jeszcze raz',t0+interval '48 hours 6 minutes');
+  ASSERT (r->>'already_declared')::boolean AND (SELECT release_at=t0+interval '48 hours' FROM public.payment_transactions WHERE id=o), 'repeat changes nothing';
+  ASSERT (public.release_unpaid_transfer(o,t0+interval '48 hours 7 minutes')->>'released')::boolean, 'release job cancels on time';
+  ASSERT (SELECT status='cancelled' AND cancel_reason='payment_window_expired' FROM public.payment_transactions WHERE id=o), 'cancelled after late declaration';
+  tx:=public.bank_transfer_order(input||'{"customer_email":"boundary-declare@example.com"}',lines); o:=(tx->>'transaction_id')::uuid;
+  r:=public.declare_transfer(o,NULL,t0+interval '48 hours');
+  ASSERT (r->>'afterDeadline')::boolean AND (r->>'releaseAt')::timestamptz=t0+interval '48 hours', 'declaration at the deadline is late';
+  ASSERT (public.release_unpaid_transfer(o,t0+interval '48 hours')->>'released')::boolean, 'released at the deadline';
 
   -- (7) regular product: no timer, no release
   INSERT INTO public.products(name,slug,price,currency,checkout_profile) VALUES('Unpaid course','unpaid-plain-test',100,'PLN',
@@ -156,7 +186,7 @@ BEGIN
 END $$;
 -- ===== W2: online payment of an unpaid order from the pay link =====
 DO $$
-DECLARE p uuid; sid uuid; tx jsonb; o uuid; o2 uuid; a jsonb; a2 jsonb; r jsonb; lines jsonb; input jsonb; admin_id uuid; t0 timestamptz:=now(); coupon uuid;
+DECLARE p uuid; sid uuid; sid2 uuid; tx jsonb; o uuid; o2 uuid; a jsonb; a2 jsonb; r jsonb; lines jsonb; lines2 jsonb; input jsonb; admin_id uuid; t0 timestamptz:=now(); coupon uuid;
 BEGIN
   ASSERT NOT has_function_privilege('anon','public.open_order_payment_attempt(uuid,text,numeric,text,timestamptz,timestamptz)','execute');
   ASSERT NOT has_function_privilege('authenticated','public.complete_order_payment_attempt(uuid,text,text,numeric,timestamptz)','execute');
@@ -196,25 +226,84 @@ BEGIN
   o2:=(tx->>'transaction_id')::uuid;
   a:=public.open_order_payment_attempt(o2,'settle',8000,'PLN',t0+interval '30 minutes',t0);
   PERFORM public.attach_order_payment_session((a->>'id')::uuid,'cs_test_quick_2');
-  ASSERT (public.admin_bank_transfer_order(o2,'mark-paid',8000,t0,NULL,admin_id)->>'success')::boolean;
+  r:=public.admin_bank_transfer_order(o2,'mark-paid',8000,t0,NULL,admin_id);
+  ASSERT (r->>'success')::boolean AND r->'expire_sessions' ? 'cs_test_quick_2', 'mark paid names the Stripe session to expire: '||r::text;
   ASSERT (SELECT status FROM public.order_payment_attempts WHERE id=(a->>'id')::uuid)='superseded';
   r:=public.complete_order_payment_attempt((a->>'id')::uuid,'cs_test_quick_2','pi_test_quick_2',8000,t0);
   ASSERT r->>'result'='duplicate' AND (SELECT status FROM public.order_payment_attempts WHERE id=(a->>'id')::uuid)='duplicate', r::text;
   ASSERT (SELECT stripe_payment_intent_id IS NULL FROM public.payment_transactions WHERE id=o2), 'duplicate does not overwrite';
   PERFORM public.record_order_payment_refund((a->>'id')::uuid,'re_test_dup');
   ASSERT (SELECT refund_id FROM public.order_payment_attempts WHERE id=(a->>'id')::uuid)='re_test_dup';
-  -- (4) reopen: a released order paid online comes back as the same order at its price
+  -- (4) A cancelled order cannot be paid online in any mode (released by the timer or cancelled by the administrator)
   tx:=public.bank_transfer_order(input||'{"customer_email":"reopen@example.com"}',jsonb_set(jsonb_set(jsonb_set(lines,'{0,unit_price}','80'),'{0,total_price}','80'),'{0,discounted_total}','80'));
   o2:=(tx->>'transaction_id')::uuid;
   ASSERT (public.release_unpaid_transfer(o2,t0+interval '48 hours')->>'released')::boolean;
   BEGIN PERFORM public.open_order_payment_attempt(o2,'settle',8000,'PLN',t0+interval '30 minutes',t0); RAISE EXCEPTION 'settle on cancelled';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  a:=public.open_order_payment_attempt(o2,'reopen',8000,'PLN',t0+interval '30 minutes',t0);
-  PERFORM public.attach_order_payment_session((a->>'id')::uuid,'cs_test_quick_3');
+  BEGIN PERFORM public.open_order_payment_attempt(o2,'reopen',8000,'PLN',t0+interval '30 minutes',t0); RAISE EXCEPTION 'reopen on cancelled';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  -- a revival attempt opened by an older version and paid now is a duplicate to refund; the order stays cancelled
+  INSERT INTO public.order_payment_attempts(transaction_id,kind,amount,currency,expires_at,status,stripe_session_id)
+    VALUES(o2,'reopen',8000,'PLN',t0+interval '30 minutes','open','cs_test_quick_3') RETURNING to_jsonb(order_payment_attempts.*) INTO a;
   r:=public.complete_order_payment_attempt((a->>'id')::uuid,'cs_test_quick_3','pi_test_quick_3',8000,t0);
-  ASSERT r->>'result'='completed' AND (r->>'reopened')::boolean, r::text;
-  ASSERT (SELECT status='completed' AND reopened_at IS NOT NULL AND cancel_reason IS NULL FROM public.payment_transactions WHERE id=o2);
-  ASSERT EXISTS(SELECT 1 FROM public.guest_purchases WHERE transaction_id=o2);
+  ASSERT r->>'result'='duplicate', r::text;
+  ASSERT (SELECT status='cancelled' AND reopened_at IS NULL AND stripe_payment_intent_id IS NULL FROM public.payment_transactions WHERE id=o2), 'stays cancelled';
+  ASSERT NOT EXISTS(SELECT 1 FROM public.guest_purchases WHERE transaction_id=o2), 'no access from a refunded payment';
+  ASSERT EXISTS(SELECT 1 FROM public.audit_log WHERE new_values->>'action'='order.payment_duplicate' AND new_values->>'transaction_id'=o2::text);
+  -- (4b) administrator cancels while the buyer is on the Stripe page: attempt superseded, its session named for expiry, a payment that still lands is refunded
+  tx:=public.bank_transfer_order(input||'{"customer_email":"cancel-open@example.com"}',jsonb_set(jsonb_set(jsonb_set(lines,'{0,unit_price}','80'),'{0,total_price}','80'),'{0,discounted_total}','80'));
+  o2:=(tx->>'transaction_id')::uuid;
+  a:=public.open_order_payment_attempt(o2,'settle',8000,'PLN',t0+interval '30 minutes',t0);
+  PERFORM public.attach_order_payment_session((a->>'id')::uuid,'cs_test_quick_6');
+  r:=public.admin_bank_transfer_order(o2,'cancel',NULL,NULL,'Rezygnacja klienta',admin_id);
+  ASSERT (r->>'success')::boolean AND r->'expire_sessions' ? 'cs_test_quick_6', 'cancel names the Stripe session to expire: '||r::text;
+  ASSERT (SELECT status FROM public.order_payment_attempts WHERE id=(a->>'id')::uuid)='superseded';
+  ASSERT (public.complete_order_payment_attempt((a->>'id')::uuid,'cs_test_quick_6','pi_test_quick_6',8000,t0)->>'result')='duplicate';
+  ASSERT (SELECT status='cancelled' AND stripe_payment_intent_id IS NULL FROM public.payment_transactions WHERE id=o2), 'admin-cancelled stays cancelled';
+  -- (4c) the reservation job cancels an order whose attempt is past its time: the stale session is named for expiry, a late payment is refunded
+  tx:=public.bank_transfer_order(input||'{"customer_email":"cron-open@example.com"}',jsonb_set(jsonb_set(jsonb_set(lines,'{0,unit_price}','80'),'{0,total_price}','80'),'{0,discounted_total}','80'));
+  o2:=(tx->>'transaction_id')::uuid;
+  a:=public.open_order_payment_attempt(o2,'settle',8000,'PLN',t0+interval '30 minutes',t0);
+  PERFORM public.attach_order_payment_session((a->>'id')::uuid,'cs_test_quick_7');
+  r:=public.release_unpaid_transfer(o2,t0+interval '48 hours');
+  ASSERT (r->>'released')::boolean AND r->'expire_sessions' ? 'cs_test_quick_7', 'release names the Stripe session to expire: '||r::text;
+  ASSERT (SELECT status FROM public.order_payment_attempts WHERE id=(a->>'id')::uuid)='superseded';
+  ASSERT (public.complete_order_payment_attempt((a->>'id')::uuid,'cs_test_quick_7','pi_test_quick_7',8000,t0)->>'result')='duplicate';
+  ASSERT (SELECT status FROM public.payment_transactions WHERE id=o2)='cancelled', 'released stays cancelled';
+  -- (4d) The session has free seats but the saved price tier was taken meanwhile => preview and acceptance say oversold
+  INSERT INTO public.product_sessions(product_id,starts_at,capacity) VALUES(p,'2099-04-01',5) RETURNING id INTO sid2;
+  INSERT INTO public.product_price_tiers(session_id,price,seats,sort) VALUES(sid2,50,1,0);
+  INSERT INTO public.product_price_tiers(session_id,price,sort) VALUES(sid2,80,1);
+  lines2:=jsonb_set(lines,'{0,session_id}',to_jsonb(sid2));
+  tx:=public.bank_transfer_order(input||'{"customer_email":"tier-late@example.com"}',lines2); o2:=(tx->>'transaction_id')::uuid;
+  ASSERT (public.release_unpaid_transfer(o2,t0+interval '48 hours')->>'released')::boolean;
+  tx:=public.bank_transfer_order(input||'{"customer_email":"tier-other@example.com"}',lines2);
+  r:=public.event_order_seats(o2,now());
+  ASSERT (r->>'session_remaining')::integer=4 AND (r->>'tier_remaining')::integer=0 AND (r->>'quantity')::integer=1 AND (r->>'oversold')::boolean, 'tier taken: '||r::text;
+  ASSERT (public.admin_bank_transfer_order(o2,'mark-paid',5000,t0,'Spóźniony',admin_id,true)->>'error')='oversold_confirmation_required';
+  r:=public.admin_bank_transfer_order(o2,'mark-paid',5000,t0,'Spóźniony',admin_id,true,true);
+  ASSERT (r->>'success')::boolean AND (SELECT (metadata->>'oversold')::boolean FROM public.payment_transactions WHERE id=o2), 'confirmed over the tier: '||r::text;
+  -- (4e) An attempt started before the release deadline may finish; after the deadline no new attempt opens; the protection ends 30 min after the deadline
+  tx:=public.bank_transfer_order(input||'{"customer_email":"cap@example.com"}',jsonb_set(jsonb_set(jsonb_set(lines,'{0,unit_price}','80'),'{0,total_price}','80'),'{0,discounted_total}','80'));
+  o2:=(tx->>'transaction_id')::uuid;
+  a:=public.open_order_payment_attempt(o2,'settle',8000,'PLN',t0+interval '48 hours 29 minutes',t0+interval '47 hours 59 minutes');
+  PERFORM public.attach_order_payment_session((a->>'id')::uuid,'cs_test_quick_cap');
+  ASSERT (public.release_unpaid_transfer(o2,t0+interval '48 hours')->>'released')::boolean=false, 'attempt from before the deadline protects';
+  ASSERT (public.release_unpaid_transfer(o2,t0+interval '48 hours 28 minutes')->>'released')::boolean=false, 'still finishing';
+  BEGIN PERFORM public.open_order_payment_attempt(o2,'settle',8000,'PLN',t0+interval '49 hours',t0+interval '48 hours 30 minutes'); RAISE EXCEPTION 'new attempt 30 min after the deadline';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  BEGIN PERFORM public.open_order_payment_attempt(o2,'settle',8000,'PLN',t0+interval '49 hours 31 minutes',t0+interval '49 hours 1 minute'); RAISE EXCEPTION 'new attempt 61 min after the deadline';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  ASSERT (SELECT count(*) FROM public.order_payment_attempts WHERE transaction_id=o2)=1, 'no renewal of the protection';
+  ASSERT (public.release_unpaid_transfer(o2,t0+interval '48 hours 31 minutes')->>'released')::boolean, 'released after the attempt';
+  -- an attempt valid for longer (older version, manual data) never stretches the protection past deadline + 30 min
+  tx:=public.bank_transfer_order(input||'{"customer_email":"cap2@example.com"}',jsonb_set(jsonb_set(jsonb_set(lines,'{0,unit_price}','80'),'{0,total_price}','80'),'{0,discounted_total}','80'));
+  o2:=(tx->>'transaction_id')::uuid;
+  a:=public.open_order_payment_attempt(o2,'settle',8000,'PLN',t0+interval '53 hours',t0+interval '47 hours 59 minutes');
+  PERFORM public.attach_order_payment_session((a->>'id')::uuid,'cs_test_quick_cap2');
+  ASSERT (public.release_unpaid_transfer(o2,t0+interval '48 hours 29 minutes')->>'released')::boolean=false;
+  r:=public.release_unpaid_transfer(o2,t0+interval '48 hours 30 minutes');
+  ASSERT (r->>'released')::boolean AND r->'expire_sessions' ? 'cs_test_quick_cap2', 'hard limit: '||r::text;
   -- (5) expiry frees the slot for a new attempt
   tx:=public.bank_transfer_order(input||'{"customer_email":"expire@example.com"}',jsonb_set(jsonb_set(jsonb_set(lines,'{0,unit_price}','80'),'{0,total_price}','80'),'{0,discounted_total}','80'));
   o2:=(tx->>'transaction_id')::uuid;

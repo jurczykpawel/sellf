@@ -39,10 +39,12 @@ function createMockSupabase({
   bumpLineItems = [] as Array<{ product_id: string }>,
   bumpQueryError = null as { message: string } | null,
   deleteErrors = {} as Record<string, { message: string } | null>,
+  componentResult = { data: 0, error: null } as { data: number | null; error: { message: string } | null },
 }: {
   bumpLineItems?: Array<{ product_id: string }>;
   bumpQueryError?: { message: string } | null;
   deleteErrors?: Record<string, { message: string } | null>;
+  componentResult?: { data: number | null; error: { message: string } | null };
 } = {}) {
   // Track all .from() calls and their chains for assertions
   const fromCalls: Array<{ table: string; operation: string; filters: Record<string, string> }> = [];
@@ -132,7 +134,12 @@ function createMockSupabase({
     };
   });
 
-  return { from, _fromCalls: fromCalls };
+  const rpc = vi.fn().mockImplementation(async (name: string, args: { p_product_id?: string }) => {
+    if (name === 'revoke_order_bundle_components') return componentResult;
+    const error = deleteErrors[`user_product_access:product_id=${args.p_product_id}`] ?? null;
+    return { data: !error, error };
+  });
+  return { from, rpc, _fromCalls: fromCalls };
 }
 
 // ===== FIXTURES =====
@@ -235,7 +242,7 @@ describe('revokeTransactionAccess', () => {
       // Should query payment_line_items
       expect(mock.from).toHaveBeenCalledWith('payment_line_items');
       // Should delete from user_product_access
-      expect(mock.from).toHaveBeenCalledWith('user_product_access');
+      expect(mock.rpc).toHaveBeenCalledWith('revoke_order_product_access', expect.objectContaining({ p_user_id: USER_ID, p_product_id: PRODUCT_ID }));
     });
 
     it('revokes guest_purchases for guest session', async () => {
@@ -255,7 +262,7 @@ describe('revokeTransactionAccess', () => {
       expect(result.success).toBe(true);
       expect(result.mainProductRevoked).toBe(true);
       expect(result.mainGuestRevoked).toBe(true);
-      expect(mock.from).toHaveBeenCalledWith('user_product_access');
+      expect(mock.rpc).toHaveBeenCalledWith('revoke_order_product_access', expect.objectContaining({ p_user_id: USER_ID, p_product_id: PRODUCT_ID }));
       expect(mock.from).toHaveBeenCalledWith('guest_purchases');
     });
 
@@ -311,6 +318,19 @@ describe('revokeTransactionAccess', () => {
       expect(result.bumpProductsRevoked).toBe(1);
     });
 
+    it('revokes remaining bump access of an order whose main product was deleted', async () => {
+      const mock = createMockSupabase({
+        bumpLineItems: [{ product_id: BUMP_1 }, { product_id: null as unknown as string }],
+      });
+
+      const result = await revokeTransactionAccess(mock as never, { ...fullTarget, productId: null });
+
+      expect(result.success).toBe(true);
+      expect(result.mainProductRevoked).toBe(false);
+      expect(result.bumpProductsRevoked).toBe(1);
+      expect(mock.rpc).toHaveBeenCalledWith('revoke_order_product_access', expect.objectContaining({ p_product_id: BUMP_1 }));
+    });
+
     it('revokes bump guest_purchases even without user_id (guest-only)', async () => {
       const mock = createMockSupabase({
         bumpLineItems: [{ product_id: BUMP_1 }],
@@ -326,6 +346,29 @@ describe('revokeTransactionAccess', () => {
     });
   });
 
+  describe('Bundle component revocation', () => {
+    it('asks the database to end the bundle components the order granted to the buyer', async () => {
+      const mock = createMockSupabase({ componentResult: { data: 2, error: null } });
+      const result = await revokeTransactionAccess(mock as never, fullTarget);
+      expect(mock.rpc).toHaveBeenCalledWith('revoke_order_bundle_components', { p_transaction_id: TRANSACTION_ID, p_user_id: USER_ID });
+      expect(result.bundleComponentsRevoked).toBe(2);
+      expect(result.success).toBe(true);
+    });
+
+    it('skips component revocation for a guest order without an account', async () => {
+      const mock = createMockSupabase();
+      await revokeTransactionAccess(mock as never, guestOnlyTarget);
+      expect(mock.rpc).not.toHaveBeenCalled();
+    });
+
+    it('reports a component revocation failure as a warning', async () => {
+      const mock = createMockSupabase({ componentResult: { data: null, error: { message: 'boom' } } });
+      const result = await revokeTransactionAccess(mock as never, fullTarget);
+      expect(result.success).toBe(false);
+      expect(result.warnings).toContain('Failed to revoke bundle component access: boom');
+    });
+  });
+
   describe('Error handling', () => {
     it('warns on bump line items query failure but continues', async () => {
       const mock = createMockSupabase({
@@ -337,7 +380,7 @@ describe('revokeTransactionAccess', () => {
       expect(result.success).toBe(false);
       expect(result.warnings).toContain('Failed to query bump line items: DB timeout');
       // Main product revocation should still proceed
-      expect(mock.from).toHaveBeenCalledWith('user_product_access');
+      expect(mock.rpc).toHaveBeenCalledWith('revoke_order_product_access', expect.objectContaining({ p_user_id: USER_ID, p_product_id: PRODUCT_ID }));
     });
 
     it('warns on main product revocation failure but continues', async () => {
@@ -353,22 +396,22 @@ describe('revokeTransactionAccess', () => {
       expect(result.warnings.some(w => w.includes('Failed to revoke main product access'))).toBe(true);
     });
 
-    it('warns on batch bump revocation failure', async () => {
+    it('warns on a failed bump and still revokes the other bump', async () => {
       const mock = createMockSupabase({
         bumpLineItems: [
           { product_id: BUMP_1 },
           { product_id: BUMP_2 },
         ],
         deleteErrors: {
-          // Any matching product_id error triggers the batch .in() to fail
+          // Only this product fails.
           [`user_product_access:product_id=${BUMP_1}`]: { message: 'Some error' },
         },
       });
 
       const result = await revokeTransactionAccess(mock as never, fullTarget);
 
-      // Batch failed — no bumps revoked
-      expect(result.bumpProductsRevoked).toBe(0);
+      // The other bump still completes.
+      expect(result.bumpProductsRevoked).toBe(1);
       expect(result.warnings.some(w => w.includes('bump product access'))).toBe(true);
     });
 
@@ -415,7 +458,7 @@ describe('revokeTransactionAccess', () => {
         'utf-8'
       );
 
-      expect(source).toContain("'user_product_access'");
+      expect(source).toContain("'revoke_order_product_access'");
       expect(source).toContain("'guest_purchases'");
       expect(source).toContain("'payment_line_items'");
       expect(source).toContain('.delete()');

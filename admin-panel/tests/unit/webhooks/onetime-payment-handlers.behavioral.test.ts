@@ -84,6 +84,7 @@ import { WebhookService } from '@/lib/services/webhook-service';
 import { trackServerSideConversion } from '@/lib/tracking';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { verifySellfLicense } from '@/lib/license-keys/sdk';
+import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 
 // ----- env / DB -------------------------------------------------------------------------------
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -97,7 +98,10 @@ const createdEmails: string[] = [];
 const createdAuthUserIds: string[] = [];
 const createdSellerIds: string[] = [];
 
-beforeAll(() => {
+// Events marked as this installation's own reach the handlers even for an unknown product (@see instance-gate.ts).
+let OURS = '';
+beforeAll(async () => {
+  if (hasSupabase) OURS = await getStripeInstanceId();
   if (!hasSupabase) {
     console.warn('[onetime-payment-handlers.behavioral] Skipping — requires Supabase env');
   }
@@ -346,21 +350,24 @@ describe.skipIf(!hasSupabase)('Stripe webhook — POST routing & gates', () => {
     expect(json.skipped).toBe('Missing product_id or customer_email in session');
   });
 
-  it('non-terminal completion failure (unknown product) → 500 so Stripe retries', async () => {
+  // A deleted product is acknowledged and recorded for reconciliation; an inactive one is fulfilled.
+  // Owner decision 29.11 (W362): a held payment is acknowledged and recorded; the seller decides, Stripe does not retry.
+  it('held completion (our marker, amount below the price) → 200 (acknowledged; the seller decides)', async () => {
     const email = uniq('buyer') + '@example.com';
+    const product = await createProduct({ price: 49.99 });
     const { status } = await post(
       checkoutEvent({
         id: uniq('cs'),
         mode: 'payment',
         payment_status: 'paid',
-        metadata: { product_id: '00000000-0000-0000-0000-000000000000' },
+        metadata: { product_id: product.id, sellf_instance: OURS },
         customer_details: { email },
         amount_total: 1000,
         amount_subtotal: 1000,
         currency: 'usd',
       }),
     );
-    expect(status).toBe(500);
+    expect(status).toBe(200);
   });
 });
 
@@ -632,18 +639,19 @@ describe.skipIf(!hasSupabase)('payment_intent.succeeded — handler behavior', (
     expect(calls).toHaveLength(0);
   });
 
-  it('RPC failure (unknown product) → 500 so Stripe retries', async () => {
+  it('held completion (our marker, amount below the price) → 200 (W362: acknowledged, the seller decides)', async () => {
     const email = uniq('guest') + '@example.com';
+    const product = await createProduct({ price: 49.99 });
     const { status } = await post(
       piEvent({
         id: uniq('pi'),
         amount: 1000,
         currency: 'usd',
         receipt_email: email,
-        metadata: { product_id: '00000000-0000-0000-0000-000000000000' },
+        metadata: { product_id: product.id, sellf_instance: OURS },
       }),
     );
-    expect(status).toBe(500);
+    expect(status).toBe(200);
   });
 
   it('comma-separated bump_product_ids → all bumps granted (registered)', async () => {
@@ -815,7 +823,7 @@ describe.skipIf(!hasSupabase)('one-time handlers — additional branch coverage'
     const { status } = await post(
       checkoutEvent({
         id: uniq('cs'), mode: 'payment', payment_status: 'paid',
-        metadata: { product_id: 'not-a-uuid' }, customer_details: { email },
+        metadata: { product_id: 'not-a-uuid', sellf_instance: OURS }, customer_details: { email },
         payment_intent: uniq('pi'), amount_total: 1000, amount_subtotal: 1000, currency: 'usd',
       }),
     );
@@ -825,7 +833,7 @@ describe.skipIf(!hasSupabase)('one-time handlers — additional branch coverage'
   it('PI: thrown RPC error (non-uuid product) → DB-failure branch → 500', async () => {
     const email = uniq('guest') + '@example.com';
     const { status } = await post(
-      piEvent({ id: uniq('pi'), amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: 'not-a-uuid' } }),
+      piEvent({ id: uniq('pi'), amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: 'not-a-uuid', sellf_instance: OURS } }),
     );
     expect(status).toBe(500);
   });
@@ -1275,8 +1283,22 @@ describe.skipIf(!hasSupabase)('canonical paid order fulfillment', () => {
           const queue = new SupabaseWebhookQueue(db!);
           const { data: queued } = await db!.from('webhook_logs').select('id').in('endpoint_id', endpoints);
           for (const row of queued!) await queue.forceRetryNow(row.id);
-          const due = await queue.pickDue(100);
-          for (const delivery of due.filter(d => endpoints.includes(d.endpointId))) {
+          const { data: pending, error: pendingError } = await db!.from('webhook_logs').select('id')
+            .in('endpoint_id', endpoints).eq('status', 'pending_retry');
+          expect(pendingError).toBeNull();
+          let due: Awaited<ReturnType<typeof queue.pickDue>> = [];
+          if (pending!.length) {
+            const { data: oldest, error: oldestError } = await db!.from('webhook_logs').select('next_retry_at')
+              .eq('status', 'pending_retry').not('next_retry_at', 'is', null).order('next_retry_at').limit(1).single();
+            expect(oldestError).toBeNull();
+            // Keep this fixture first without claiming another test's queued deliveries.
+            const priority = new Date(Date.parse(oldest!.next_retry_at!) - 1000).toISOString();
+            const { error } = await db!.from('webhook_logs').update({ next_retry_at: priority }).in('id', pending!.map(row => row.id));
+            expect(error).toBeNull();
+            due = await queue.pickDue(pending!.length);
+            expect(due.map(row => row.id).sort()).toEqual(pending!.map(row => row.id).sort());
+          }
+          for (const delivery of due) {
             const { data: endpoint } = await db!.from('webhook_endpoints').select('id,url,secret').eq('id', delivery.endpointId).single();
             const result = await WebhookDispatcher.dispatch(endpoint!, delivery.eventType, delivery.payload, { attemptCount: delivery.attemptCount + 1, deliveryId: delivery.id });
             await queue.markDelivered(delivery.id, result);

@@ -38,7 +38,7 @@ export default function TutorialMenu() {
   const elsewhere = TUTORIAL_IDS.filter(id => !onScreen.includes(id));
   const link = (id: TutorialId) => {
     const { href } = TUTORIALS[id];
-    return 'needsOpenForm' in TUTORIALS[id] ? href : `${href}${href.includes('?') ? '&' : '?'}tutorial=${id}`;
+    return `${href}${href.includes('?') ? '&' : '?'}tutorial=${id}${'opensNewForm' in TUTORIALS[id] ? '&open=new' : ''}`;
   };
 
   return (
@@ -74,7 +74,7 @@ export default function TutorialMenu() {
               <ul>
                 {elsewhere.map(id => (
                   <li key={id}>
-                    <Link href={link(id)} className={itemClass} data-testid={`tutorial-link-${id}`} onClick={() => setOpen(false)}>
+                    <Link href={link(id)} className={itemClass} data-testid={`tutorial-link-${id}`} onClick={() => { button.current?.focus(); setOpen(false); }}>
                       {t(`${id}.name`)}
                       {'needsOpenForm' in TUTORIALS[id] && <span className="mt-0.5 block text-xs text-sf-muted">{t(`${id}.where`)}</span>}
                     </Link>

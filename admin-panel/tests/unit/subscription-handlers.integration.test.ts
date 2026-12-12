@@ -170,6 +170,40 @@ async function createConfirmedCustomer(email: string): Promise<Stripe.Customer> 
   return stripe!.customers.create({ email });
 }
 
+/**
+ * A service client whose first subscriptions upsert is held right before or right after it is
+ * written (network latency), so another handler can run to the end in between.
+ */
+function holdSubscriptionWrite(phase: 'before' | 'after') {
+  let reached!: () => void; let release!: () => void;
+  const atWrite = new Promise<void>(resolve => { reached = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const held = new Proxy(supabaseSeller!, {
+    get(target, prop, receiver) {
+      if (prop !== 'from') return Reflect.get(target, prop, receiver);
+      return (table: string) => {
+        const query = target.from(table);
+        if (table !== 'subscriptions') return query;
+        return new Proxy(query, {
+          get(q, qp, qr) {
+            if (qp !== 'upsert') return Reflect.get(q, qp, qr);
+            return (...args: Parameters<typeof q.upsert>) => ({
+              select: (columns: string) => ({
+                single: async () => {
+                  if (phase === 'before') { reached(); await gate; return q.upsert(...args).select(columns).single(); }
+                  const written = await q.upsert(...args).select(columns).single();
+                  reached(); await gate; return written;
+                },
+              }),
+            });
+          },
+        });
+      };
+    },
+  });
+  return { held, atWrite, release };
+}
+
 describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
   it.each([true, false])('records invoice intent buyer details when available=%s without blocking fulfillment', async available => {
     const email = `invoice-buyer-${crypto.randomUUID()}@sellf-test.local`;
@@ -507,6 +541,8 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
     const inv2 = makeFakeInvoice(subStripe.id, customer.id, email, { billing_reason: 'subscription_cycle' });
     const r2 = await handleInvoicePaid(inv2, supabaseSeller as never, platformClient as never, stripeShim);
     expect(r2.processed).toBe(true);
+    // A buyer with a confirmed account signs in as usual: no scheduled access link (W336).
+    expect((await platformClient!.from('auth_mail_retries').select('id').eq('email', email.toLowerCase())).data).toEqual([]);
 
     const { data: rows } = await supabaseSeller!
       .from('payment_transactions')
@@ -518,6 +554,33 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
       p_email: email.toLowerCase(),
     });
     if (typeof userId === 'string') createdAuthUserIds.push(userId);
+  });
+
+  it('handleInvoicePaid schedules one access link for a guest on the first invoice only (W336)', async () => {
+    const email = `guest-first-${crypto.randomUUID()}@sellf-test.local`;
+    const product = await createSubscriptionProduct();
+    const customer = await stripe!.customers.create({ email });
+    createdStripeCustomerIds.push(customer.id);
+    const subStripe = makeFakeSubscription(customer.id, product.id);
+    const stripeShim = { ...stripe!, subscriptions: { ...stripe!.subscriptions, retrieve: async () => subStripe }, customers: stripe!.customers } as unknown as Stripe;
+    const scheduled = () => platformClient!.from('auth_mail_retries').select('kind,given_up_at,next_attempt_at,data').eq('email', email);
+    try {
+      await handleSubscriptionCreated(subStripe, supabaseSeller as never, platformClient as never, stripeShim);
+      expect((await scheduled()).data).toEqual([]);
+      const inv1 = makeFakeInvoice(subStripe.id, customer.id, email);
+      expect((await handleInvoicePaid(inv1, supabaseSeller as never, platformClient as never, stripeShim)).processed).toBe(true);
+      const first = await scheduled();
+      expect(first.data).toHaveLength(1);
+      expect(first.data![0]).toMatchObject({ kind: 'post_checkout', given_up_at: null, data: { order: inv1.id } });
+      expect(Date.parse(first.data![0].next_attempt_at)).toBeGreaterThan(Date.now());
+      const inv2 = makeFakeInvoice(subStripe.id, customer.id, email, { billing_reason: 'subscription_cycle' });
+      expect((await handleInvoicePaid(inv2, supabaseSeller as never, platformClient as never, stripeShim)).processed).toBe(true);
+      expect((await scheduled()).data).toEqual(first.data);
+    } finally {
+      expect((await platformClient!.from('auth_mail_retries').delete().eq('email', email)).error).toBeNull();
+      const { data: userId } = await platformClient!.rpc('find_user_id_by_email', { p_email: email });
+      if (typeof userId === 'string') createdAuthUserIds.push(userId);
+    }
   });
 
   it('handleSubscriptionUpdated mirrors status + cancel_at_period_end into DB', async () => {
@@ -555,6 +618,36 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
     const { data: userId } = await platformClient!.rpc('find_user_id_by_email', {
       p_email: email.toLowerCase(),
     });
+    if (typeof userId === 'string') createdAuthUserIds.push(userId);
+  });
+
+  it('handleSubscriptionUpdated sends no subscription.updated when no contract field changed (QA4 AF-S2)', async () => {
+    const email = `upd-empty-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@sellf-test.local`;
+    const product = await createSubscriptionProduct();
+    const customer = await createConfirmedCustomer(email);
+    createdStripeCustomerIds.push(customer.id);
+    const sub = makeFakeSubscription(customer.id, product.id, { status: 'active' });
+    const stripeShim = {
+      ...stripe!,
+      subscriptions: { ...stripe!.subscriptions, retrieve: async () => sub },
+      customers: stripe!.customers,
+    } as unknown as Stripe;
+    await handleSubscriptionCreated(sub, supabaseSeller as never, platformClient as never, stripeShim);
+
+    const trigger = vi.spyOn(WebhookService, 'trigger');
+    // Stripe's post-checkout update only moves latest_invoice / default_payment_method.
+    const quiet = await handleSubscriptionUpdated(sub, supabaseSeller as never, platformClient as never, stripeShim,
+      { latest_invoice: 'in_previous', default_payment_method: null } as Partial<Stripe.Subscription>);
+    expect(quiet.processed).toBe(true);
+    expect(trigger.mock.calls.filter(([event]) => event === 'subscription.updated')).toHaveLength(0);
+
+    await handleSubscriptionUpdated({ ...sub, cancel_at_period_end: true }, supabaseSeller as never, platformClient as never, stripeShim,
+      { cancel_at_period_end: false });
+    const sent = trigger.mock.calls.filter(([event]) => event === 'subscription.updated');
+    expect(sent).toHaveLength(1);
+    expect((sent[0][1] as { subscription: { changedFields: string[] } }).subscription.changedFields).toEqual(['cancelAtPeriodEnd']);
+
+    const { data: userId } = await platformClient!.rpc('find_user_id_by_email', { p_email: email.toLowerCase() });
     if (typeof userId === 'string') createdAuthUserIds.push(userId);
   });
 
@@ -813,10 +906,12 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
       product_id: product.id, email, order_id: invoice.id!, kid: 'kid-w152', license_key: 'e30.sig' }).select('id').single();
     expect(license.error).toBeNull();
     expect((await supabaseSeller!.from('payment_transactions').update({ refunded_amount: 100, status: 'partially_refunded' }).eq('stripe_invoice_id', invoice.id!)).error).toBeNull();
+    expect((await supabaseSeller!.from('subscription_checkout_fields').insert({reference:sub.id,stripe_object_id:`pi_${crypto.randomUUID()}`,product_id:product.id,custom_field_values:{department:'Training'}})).error).toBeNull();
     current = { ...sub, status };
     expect((await handleSubscriptionUpdated(current, supabaseSeller as never, platformClient as never, stripeShim)).processed).toBe(true);
     const { data: after } = await supabaseSeller!.from('issued_licenses').select('revoked_at, revocation_reason').eq('id', license.data!.id).single();
     expect(after).toMatchObject({ revoked_at: expect.any(String), revocation_reason: 'expired' });
+    expect((await supabaseSeller!.from('subscription_checkout_fields').select('reference').eq('product_id',product.id)).data).toHaveLength(status==='incomplete_expired'?0:1);
     const accessEvents = await supabaseSeller!.from('business_events').select('payload').eq('product_id', product.id).eq('event_type', 'access.revoked');
     expect(accessEvents.data?.at(-1)?.payload).toMatchObject({ revocationReason: 'expired' });
     await supabaseSeller!.from('issued_licenses').delete().eq('id', license.data!.id);
@@ -1651,6 +1746,97 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
       .eq('user_id', userId as string)
       .eq('product_id', product.id);
     expect(accessAfter ?? []).toHaveLength(0);
+  });
+
+  it.each(['before', 'after'] as const)('a subscription update held %s its write while the cancellation lands does not bring the subscription or its access back @J285', async (phase) => {
+    const email = `race-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@sellf-test.local`;
+    const product = await createSubscriptionProduct();
+    const customer = await createConfirmedCustomer(email);
+    createdStripeCustomerIds.push(customer.id);
+    const subStripe = makeFakeSubscription(customer.id, product.id);
+    const stripeShim = {
+      ...stripe!,
+      subscriptions: { ...stripe!.subscriptions, retrieve: async () => subStripe },
+      customers: stripe!.customers,
+    } as unknown as Stripe;
+    await handleSubscriptionCreated(subStripe, supabaseSeller as never, platformClient as never, stripeShim);
+    await handleInvoicePaid(makeFakeInvoice(subStripe.id, customer.id, email), supabaseSeller as never, platformClient as never, stripeShim);
+
+    const { held, atWrite, release } = holdSubscriptionWrite(phase);
+    const trigger = vi.spyOn(WebhookService, 'trigger');
+    const toggled = { ...subStripe, cancel_at_period_end: true };
+    const updated = handleSubscriptionUpdated(toggled, held as never, platformClient as never, stripeShim);
+    await atWrite;
+    const subCanceled = { ...subStripe, status: 'canceled' as const, canceled_at: Math.floor(Date.now() / 1000), ended_at: Math.floor(Date.now() / 1000) };
+    expect((await handleSubscriptionDeleted(subCanceled, supabaseSeller as never, platformClient as never, stripeShim)).processed).toBe(true);
+    release();
+    expect((await updated).processed).toBe(true);
+    expect(trigger.mock.calls.filter(([event]) => event === 'subscription.updated')).toEqual([]);
+
+    const { data: row } = await supabaseSeller!.from('subscriptions').select('status').eq('stripe_subscription_id', subStripe.id).single();
+    expect(row?.status).toBe('canceled');
+    const { data: access } = await supabaseSeller!.from('user_product_access').select('id, access_expires_at').eq('product_id', product.id);
+    expect((access ?? []).filter(a => a.access_expires_at === null || new Date(a.access_expires_at) > new Date())).toEqual([]);
+  });
+
+  it.each(['before', 'after'] as const)('a renewal payment held %s its write while the cancellation lands books the payment but grants no access @J285', async (phase) => {
+    const email = `race-inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@sellf-test.local`;
+    const product = await createSubscriptionProduct();
+    const customer = await createConfirmedCustomer(email);
+    createdStripeCustomerIds.push(customer.id);
+    const subStripe = makeFakeSubscription(customer.id, product.id);
+    const stripeShim = {
+      ...stripe!,
+      subscriptions: { ...stripe!.subscriptions, retrieve: async () => subStripe },
+      customers: stripe!.customers,
+    } as unknown as Stripe;
+    await handleSubscriptionCreated(subStripe, supabaseSeller as never, platformClient as never, stripeShim);
+    await handleInvoicePaid(makeFakeInvoice(subStripe.id, customer.id, email), supabaseSeller as never, platformClient as never, stripeShim);
+
+    const { held, atWrite, release } = holdSubscriptionWrite(phase);
+    const renewal = makeFakeInvoice(subStripe.id, customer.id, email, { billing_reason: 'subscription_cycle' });
+    const paid = handleInvoicePaid(renewal, held as never, platformClient as never, stripeShim);
+    await atWrite;
+    const subCanceled = { ...subStripe, status: 'canceled' as const, canceled_at: Math.floor(Date.now() / 1000), ended_at: Math.floor(Date.now() / 1000) };
+    expect((await handleSubscriptionDeleted(subCanceled, supabaseSeller as never, platformClient as never, stripeShim)).processed).toBe(true);
+    release();
+    expect((await paid).processed).toBe(true);
+
+    const { data: row } = await supabaseSeller!.from('subscriptions').select('status').eq('stripe_subscription_id', subStripe.id).single();
+    expect(row?.status).toBe('canceled');
+    const { data: tx } = await supabaseSeller!.from('payment_transactions').select('id').eq('stripe_invoice_id', renewal.id!);
+    expect(tx).toHaveLength(1);
+    const { data: access } = await supabaseSeller!.from('user_product_access').select('id, access_expires_at').eq('product_id', product.id);
+    expect((access ?? []).filter(a => a.access_expires_at === null || new Date(a.access_expires_at) > new Date())).toEqual([]);
+  });
+
+  it('a natural subscription end revokes the license of an earlier partly refunded invoice as subscription_cancelled', async () => {
+    const email = `del-partial-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@sellf-test.local`;
+    const product = await createSubscriptionProduct();
+    const customer = await createConfirmedCustomer(email);
+    createdStripeCustomerIds.push(customer.id);
+    const subStripe = makeFakeSubscription(customer.id, product.id);
+    const stripeShim = {
+      ...stripe!,
+      subscriptions: { ...stripe!.subscriptions, retrieve: async () => subStripe },
+      customers: stripe!.customers,
+    } as unknown as Stripe;
+    await handleSubscriptionCreated(subStripe, supabaseSeller as never, platformClient as never, stripeShim);
+    const inv = makeFakeInvoice(subStripe.id, customer.id, email);
+    await handleInvoicePaid(inv, supabaseSeller as never, platformClient as never, stripeShim);
+    const partial = await supabaseSeller!.from('payment_transactions').update({ refunded_amount: 1000 }).eq('stripe_invoice_id', inv.id!);
+    expect(partial.error).toBeNull();
+    const { data: seller } = await supabaseSeller!.from('admin_users').select('user_id').limit(1).single();
+    const license = await supabaseSeller!.from('issued_licenses').insert({ seller_id: seller!.user_id, original_seller_id: seller!.user_id,
+      product_id: product.id, email, order_id: inv.id!, kid: 'kid-natural-end', license_key: `natural-end-${inv.id}` }).select('id').single();
+    expect(license.error).toBeNull();
+
+    const subCanceled = { ...subStripe, status: 'canceled' as const, canceled_at: Math.floor(Date.now() / 1000), ended_at: Math.floor(Date.now() / 1000) };
+    expect((await handleSubscriptionDeleted(subCanceled, supabaseSeller as never, platformClient as never, stripeShim)).processed).toBe(true);
+    const { data: revoked } = await supabaseSeller!.from('issued_licenses').select('revoked_at, revocation_reason').eq('id', license.data!.id).single();
+    expect(revoked).toMatchObject({ revocation_reason: 'subscription_cancelled' });
+    expect(revoked!.revoked_at).not.toBeNull();
+    await supabaseSeller!.from('issued_licenses').delete().eq('id', license.data!.id);
   });
 
   it('handleSubscriptionDeleted revokes product access', async () => {

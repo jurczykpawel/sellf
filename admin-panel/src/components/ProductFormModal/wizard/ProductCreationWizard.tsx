@@ -1,23 +1,32 @@
 'use client';
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useId, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations, useLocale } from 'next-intl';
 import { Product } from '@/types';
 import { BaseModal, ModalHeader, ModalBody, Message } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Modal';
+import TutorialTrigger from '@/components/tutorials/TutorialTrigger';
 import { useProductForm } from '../hooks';
-import { WizardStepIndicator } from './WizardStepIndicator';
+import { EventSection } from '../sections/EventSection';
 import { WizardFooter } from './WizardFooter';
-import { StepEssentials } from './steps/StepEssentials';
-import { StepContentDetails } from './steps/StepContentDetails';
-import { StepSalesSettings } from './steps/StepSalesSettings';
+import { FormSection } from './FormSection';
+import { FormSectionNav } from './FormSectionNav';
+import { BuyerSummary } from './BuyerSummary';
+import { ScenarioBar } from './ScenarioBar';
+import { applyScenario, type ScenarioId } from './scenarios';
+import { BasicsPanel } from './panels/BasicsPanel';
+import { DeliveryPanel } from './panels/DeliveryPanel';
+import { CartPanel } from './panels/CartPanel';
+import { OfferPanel } from './panels/OfferPanel';
+import { SalesPanel } from './panels/SalesPanel';
+import { FORM_SECTIONS, initialSection, sectionForErrors, type FormSectionId } from './form-sections';
 import { headerPriceBadge } from './header-price-badge';
-import type { ProductFormData } from '../types';
-
-const TOTAL_STEPS = 3;
+import { initialFormData, type ProductFormData } from '../types';
 
 export interface ProductCreationWizardProps {
+  tutorial?: string;
+  initialFormSection?: FormSectionId;
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (formData: ProductFormData) => Promise<void>;
@@ -27,10 +36,14 @@ export interface ProductCreationWizardProps {
   hasLicenseIssuance?: boolean;
   /** Seed a brand-new product as a bundle (new-product mode only). */
   defaultIsBundle?: boolean;
+  /** Control to refocus on close when focus moved elsewhere before the wizard opened (stored-record load). */
+  returnFocusTo?: HTMLElement | null;
 }
 
 const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
   isOpen,
+  tutorial,
+  initialFormSection,
   onClose,
   onSubmit,
   isSubmitting,
@@ -38,14 +51,22 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
   product,
   hasLicenseIssuance,
   defaultIsBundle,
+  returnFocusTo,
 }) => {
   const t = useTranslations('admin.products.form');
   const router = useRouter();
   const locale = useLocale();
 
   const isEditMode = !!(product && product.id);
+  // A blank new product opens on "What are you selling?" instead of the name field.
+  const isBlankNew = !product && !defaultIsBundle;
 
-  const [currentStep, setCurrentStep] = useState(1);
+  const titleId = useId();
+  const [currentSection, setCurrentSection] = useState<FormSectionId>(() => initialFormSection ?? initialSection(tutorial));
+  const sectionIndex = FORM_SECTIONS.indexOf(currentSection);
+  const formRef = useRef<HTMLFormElement>(null);
+  // A newly shown section starts at its heading, not at the previous section's scroll position.
+  useEffect(() => { formRef.current?.parentElement?.scrollTo?.({ top: 0 }); }, [currentSection]);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [openingDuplicate, setOpeningDuplicate] = useState(!!product && !product.id);
   useEffect(() => {
@@ -56,6 +77,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
 
   const {
     formData,
+    isDirty,
     setFormData,
     priceDisplayValue,
     setPriceDisplayValue,
@@ -75,6 +97,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     shopDefaultVatRate,
     taxMode,
     shopConfigLoaded,
+    storedDataState,
     oto,
     setOto,
     urlValidation,
@@ -85,6 +108,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     validateContentItemUrl,
     fieldErrors,
     setFieldErrors,
+    rejectedSaves,
     validateStep1Fields,
     waitlistWarning,
     proceedWithSubmit,
@@ -92,60 +116,48 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     hasWaitlistWebhook,
   } = useProductForm({ product, isOpen, onSubmit, defaultIsBundle });
 
-  // Check if form has been touched (for exit confirmation)
-  const isFormDirty = useCallback(() => {
-    if (isEditMode) {
-      // In edit mode, form is always considered dirty (pre-filled)
-      return true;
-    }
-    return formData.name !== '' || formData.price > 0 || formData.description !== '';
-  }, [formData.name, formData.price, formData.description, isEditMode]);
-
   const handleClose = useCallback(() => {
-    if (isFormDirty()) {
-      setShowExitConfirm(true);
-    } else {
-      onClose();
-    }
-  }, [isFormDirty, onClose]);
+    const unsaved = isEditMode ? isDirty : formData.name !== '' || formData.price > 0 || formData.description !== '';
+    if (unsaved) setShowExitConfirm(true);
+    else onClose();
+  }, [isDirty, isEditMode, formData.name, formData.price, formData.description, onClose]);
 
   const handleContinue = useCallback(() => {
     // The "Dalej" button is disabled while shopConfigLoaded is false
     // (WizardFooter) — this guards against it firing anyway (e.g. a
     // keyboard-triggered click on a not-yet-re-rendered disabled state).
-    // See useProductForm's handleSubmit for why: step-1 validation depends
-    // on taxMode/vat_rate, which are only trustworthy once the shop config
-    // fetch has settled.
+    // Basics validation depends on taxMode/vat_rate, which are only
+    // trustworthy once the shop config fetch has settled.
     if (!shopConfigLoaded) return;
-    if (currentStep === 1 && !validateStep1Fields()) {
-      return;
-    }
-    if (currentStep < TOTAL_STEPS) {
-      setCurrentStep(prev => prev + 1);
-    }
-  }, [currentStep, validateStep1Fields, shopConfigLoaded]);
+    if (currentSection === 'basics' && !validateStep1Fields()) return;
+    const next = FORM_SECTIONS[sectionIndex + 1];
+    if (next) setCurrentSection(next);
+  }, [currentSection, sectionIndex, validateStep1Fields, shopConfigLoaded]);
 
   const handleBack = useCallback(() => {
-    if (currentStep > 1) {
-      setCurrentStep(prev => prev - 1);
-    }
-  }, [currentStep]);
+    const previous = FORM_SECTIONS[sectionIndex - 1];
+    if (previous) setCurrentSection(previous);
+  }, [sectionIndex]);
 
-  const handleStepClick = useCallback((step: number) => {
-    if (isEditMode || step < currentStep) {
-      setCurrentStep(step);
-    }
-  }, [currentStep, isEditMode]);
-
-  const [previousErrors, setPreviousErrors] = useState(fieldErrors);
-  if (previousErrors !== fieldErrors) {
-    setPreviousErrors(fieldErrors);
-    const keys = Object.keys(fieldErrors);
-    const step1Keys = ['name', 'slug', 'price', 'recurring_price', 'custom_price_min', 'custom_price_presets', 'trial_days', 'vat_rate'];
-    if (keys.some(key => step1Keys.includes(key))) setCurrentStep(1);
-    else if (keys.includes('description') || keys.includes('marketing_fields') || keys.includes('content_url')) setCurrentStep(2);
-    else if (keys.includes('sale_price') || keys.includes('license_duration_days') || keys.includes('license_tier')) setCurrentStep(3);
+  // Every refused save opens the section holding the first errored field and focuses that field.
+  const [shownRejection, setShownRejection] = useState(rejectedSaves);
+  const [focusError, setFocusError] = useState(0);
+  if (shownRejection !== rejectedSaves) {
+    setShownRejection(rejectedSaves);
+    const section = sectionForErrors(Object.keys(fieldErrors));
+    if (section) setCurrentSection(section);
+    setFocusError(count => count + 1);
   }
+  useEffect(() => {
+    if (!focusError) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (document.activeElement?.getAttribute('aria-invalid') === 'true') return;
+      const field = document.querySelector<HTMLElement>('#wizard-form [aria-invalid="true"]');
+      field?.scrollIntoView({ block: 'center' });
+      field?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusError]);
 
   // Trigger the form submit via the hook's handleSubmit
   const handleWizardSubmit = useCallback(() => {
@@ -156,11 +168,12 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     handleSubmit(syntheticEvent);
   }, [handleSubmit]);
 
-  const steps = [
-    { number: 1, label: t('wizard.step1') },
-    { number: 2, label: t('wizard.step2') },
-    { number: 3, label: t('wizard.step3') },
-  ];
+  // A scenario sets existing fields on the form as it is now; the price field shows the amount it set.
+  const applyScenarioChange = useCallback((id: ScenarioId) => {
+    const price = applyScenario(formData, id).price;
+    if (price !== formData.price) setPriceDisplayValue(price ? String(price).replace('.', ',') : '');
+    setFormData(prev => applyScenario(prev, id));
+  }, [formData, setFormData, setPriceDisplayValue]);
 
   const priceBadge = headerPriceBadge(formData, priceDisplayValue, t('free'), locale);
 
@@ -168,11 +181,11 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
 
   return (
     <>
-      <BaseModal isOpen={isOpen} onClose={handleClose} size="xl" closeOnBackdropClick={false}>
+      <BaseModal isOpen={isOpen} onClose={handleClose} size="xl" closeOnBackdropClick={false} labelledBy={titleId} returnFocusTo={returnFocusTo} initialFocusSelector={isBlankNew ? '[data-scenario]' : 'input#name'}>
         <ModalHeader
           title={
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span>{isEditMode ? t('editProduct') : t('wizard.title')}</span>
+              <span id={titleId}>{isEditMode ? t('editProduct') : t('wizard.title')}</span>
               {formData.name && (
                 <span className="inline-flex items-center gap-1.5 font-normal text-sf-muted">
                   <span className="truncate max-w-[180px]">{formData.name}</span>
@@ -197,7 +210,9 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
             <span className="text-2xl">{formData.icon}</span>
           }
           badge={isEditMode ? (
-            !formData.is_active
+            product?.archived_at
+              ? { text: t('archived'), variant: 'neutral' as const }
+              : !formData.is_active
               ? { text: t('inactive'), variant: 'neutral' as const }
               : !formData.is_listed
                 ? { text: t('active'), variant: 'warning' as const }
@@ -205,14 +220,21 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
           ) : undefined}
         />
 
-        <WizardStepIndicator
-          steps={steps}
-          currentStep={currentStep}
-          onStepClick={handleStepClick}
-          isEditMode={isEditMode}
-        />
+        <FormSectionNav current={currentSection} formData={formData} onSelect={setCurrentSection} t={t} />
 
         <ModalBody>
+          <TutorialTrigger id="product-form" />
+          <ScenarioBar
+            formData={formData}
+            onApply={applyScenarioChange}
+            t={t}
+            startOpen={isBlankNew}
+            pristine={product ? null : initialFormData}
+            isStored={isEditMode}
+          />
+          {storedDataState === 'failed' && (
+            <Message type="error" title={t('error')} message={t('wizard.storedDataError')} className="mb-6" />
+          )}
           {error && (
             <Message
               type="error"
@@ -222,79 +244,92 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
             />
           )}
 
-          <form id="wizard-form" onSubmit={handleSubmit} noValidate onClickCapture={(event) => {
+          <form ref={formRef} id="wizard-form" onSubmit={handleSubmit} noValidate onClickCapture={(event) => {
             if (openingDuplicate && event.detail > 0) { event.preventDefault(); event.stopPropagation(); }
           }}>
-            {currentStep === 1 && (
-              <StepEssentials
-                formData={formData}
-                setFormData={setFormData}
-                t={t}
-                nameInputRef={nameInputRef}
-                slugModified={slugModified}
-                setSlugModified={setSlugModified}
-                currentDomain={currentDomain}
-                generateSlug={generateSlug}
-                fieldErrors={fieldErrors}
-                setFieldErrors={setFieldErrors}
-                priceDisplayValue={priceDisplayValue}
-                setPriceDisplayValue={setPriceDisplayValue}
-                shopDefaultVatRate={shopDefaultVatRate}
-                taxMode={taxMode}
-                isEditing={isEditMode}
-              />
-            )}
-
-            {currentStep === 2 && (
-              <StepContentDetails
-                formData={formData}
-                setFormData={setFormData}
-                t={t}
-                onIconSelect={handleIconSelect}
-                urlValidation={urlValidation}
-                setUrlValidation={setUrlValidation}
-                validateContentItemUrl={validateContentItemUrl}
-                allCategories={allCategories}
-                loadingCategories={loadingCategories}
-                allTags={allTags}
-                loadingTags={loadingTags}
-                fieldErrors={fieldErrors}
-                setFieldErrors={setFieldErrors}
-                products={products}
-                currentProductId={product?.id}
-              />
-            )}
-
-            {currentStep === 3 && (
-              <StepSalesSettings
-                formData={formData}
-                setFormData={setFormData}
-                t={t}
-                salePriceDisplayValue={salePriceDisplayValue}
-                setSalePriceDisplayValue={setSalePriceDisplayValue}
-                omnibusEnabled={omnibusEnabled}
-                hasWaitlistWebhook={hasWaitlistWebhook}
-                products={products}
-                loadingProducts={loadingProducts}
-                currentProductId={product?.id}
-                oto={oto}
-                setOto={setOto}
-                hasLicenseIssuance={hasLicenseIssuance}
-                fieldErrors={fieldErrors}
-                setFieldErrors={setFieldErrors}
-              />
-            )}
+            <FormSection id={currentSection} t={t}>
+              {currentSection === 'basics' && (
+                <BasicsPanel
+                  formData={formData}
+                  setFormData={setFormData}
+                  t={t}
+                  nameInputRef={nameInputRef}
+                  slugModified={slugModified}
+                  setSlugModified={setSlugModified}
+                  currentDomain={currentDomain}
+                  generateSlug={generateSlug}
+                  fieldErrors={fieldErrors}
+                  setFieldErrors={setFieldErrors}
+                  priceDisplayValue={priceDisplayValue}
+                  setPriceDisplayValue={setPriceDisplayValue}
+                  shopDefaultVatRate={shopDefaultVatRate}
+                  taxMode={taxMode}
+                  isEditing={isEditMode}
+                />
+              )}
+              {currentSection === 'delivery' && (
+                <DeliveryPanel
+                  formData={formData}
+                  setFormData={setFormData}
+                  t={t}
+                  urlValidation={urlValidation}
+                  setUrlValidation={setUrlValidation}
+                  validateContentItemUrl={validateContentItemUrl}
+                  products={products}
+                  currentProductId={product?.id}
+                  productArchived={!!product?.archived_at}
+                  hasLicenseIssuance={hasLicenseIssuance}
+                  fieldErrors={fieldErrors}
+                  setFieldErrors={setFieldErrors}
+                />
+              )}
+              {currentSection === 'cart' && <CartPanel productId={product?.id} formData={formData} setFormData={setFormData} t={t} />}
+              {currentSection === 'schedule' && <EventSection formData={formData} setFormData={setFormData} showErrors={'sessions' in fieldErrors} />}
+              {currentSection === 'offer' && (
+                <OfferPanel
+                  formData={formData}
+                  setFormData={setFormData}
+                  t={t}
+                  onIconSelect={handleIconSelect}
+                  allCategories={allCategories}
+                  loadingCategories={loadingCategories}
+                  allTags={allTags}
+                  loadingTags={loadingTags}
+                  fieldErrors={fieldErrors}
+                  setFieldErrors={setFieldErrors}
+                />
+              )}
+              {currentSection === 'sales' && (
+                <SalesPanel
+                  formData={formData}
+                  setFormData={setFormData}
+                  t={t}
+                  salePriceDisplayValue={salePriceDisplayValue}
+                  setSalePriceDisplayValue={setSalePriceDisplayValue}
+                  omnibusEnabled={omnibusEnabled}
+                  hasWaitlistWebhook={hasWaitlistWebhook}
+                  products={products}
+                  loadingProducts={loadingProducts}
+                  currentProductId={product?.id}
+                  oto={oto}
+                  setOto={setOto}
+                />
+              )}
+            </FormSection>
           </form>
         </ModalBody>
 
+        <BuyerSummary priceDisplayValue={priceDisplayValue} formData={formData} t={t} />
+
         <WizardFooter
-          currentStep={currentStep}
-          totalSteps={TOTAL_STEPS}
+          isFirstSection={sectionIndex === 0}
+          isLastSection={sectionIndex === FORM_SECTIONS.length - 1}
           isSubmitting={isSubmitting}
           isEditMode={isEditMode}
           formData={formData}
           priceDisplayValue={priceDisplayValue}
-          shopConfigLoaded={shopConfigLoaded}
+          shopConfigLoaded={shopConfigLoaded && storedDataState !== 'loading'}
+          saveBlocked={storedDataState === 'failed'}
           onBack={handleBack}
           onContinue={handleContinue}
           onSubmit={handleWizardSubmit}

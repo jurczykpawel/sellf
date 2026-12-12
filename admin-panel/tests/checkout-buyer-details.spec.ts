@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import type { Page } from '@playwright/test';
-import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { test, startNativeCheckout, clickNativeCheckoutPay } from './helpers/checkout-intent';
 import { getTestDatabaseContainer } from './helpers/database-container';
 import { acceptAllCookies } from './helpers/consent';
 
@@ -39,13 +39,12 @@ async function fillBuyer(page: Page): Promise<string> {
   const { checkoutSessionId } = await response.json();
   await page.locator('#checkoutEmail').fill('buyer@example.com');
   await page.locator('#fullName').fill('Anna Kowalska');
+  await page.locator('#wantInvoice').check();
   await page.locator('#nip').fill(NIP);
-  await page.locator('#nip').blur();
-  await expect(page.locator('#companyName')).toHaveValue('Pracownia Cyfrowa Sp. z o.o.');
-  await expect(page.locator('#address')).toHaveValue('ul. Prosta 20');
-  const terms = page.locator('input[type="checkbox"]');
+  await expect(page.getByTestId('buyer-company-card')).toContainText('Pracownia Cyfrowa Sp. z o.o.');
+  await expect(page.getByTestId('buyer-company-card')).toContainText('ul. Prosta 20, 00-850 Warszawa');
+  const terms = page.locator('input[type="checkbox"]:not(#wantInvoice)');
   for (const checkbox of await terms.all()) if (await checkbox.isVisible()) await checkbox.check();
-  await expect(page.getByRole('button', { name: /^Zapłać/ })).toBeEnabled({ timeout: 30000 });
   return checkoutSessionId;
 }
 
@@ -71,7 +70,7 @@ test('stores the invoice NIP on this session before Stripe confirmation @J94', a
   await page.route('https://api.stripe.com/**/confirm', route => route.abort());
   const sessionId = await fillBuyer(page);
   const saved = page.waitForResponse('**/api/update-payment-metadata');
-  await page.getByRole('button', { name: /^Zapłać/ }).click();
+  await clickNativeCheckoutPay(page);
   expect((await saved).status()).toBe(200);
   await expect.poll(() => readBuyer(sessionId)).toMatchObject({ nip: NIP, source: 'checkout', needs_invoice: true });
 });
@@ -83,7 +82,7 @@ test('keeps payment editable when buyer details cannot be saved', async ({ page 
     status: 500, contentType: 'application/json', body: '{"error":"x"}',
   }));
   const sessionId = await fillBuyer(page);
-  await page.getByRole('button', { name: /^Zapłać/ }).click();
+  await clickNativeCheckoutPay(page);
   await expect(page.getByText('Nie udało się zapisać danych. Spróbuj ponownie.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Zapłać/ })).toBeEnabled();
   await expect(page).toHaveURL(new RegExp(`/pl/checkout/${product.slug}$`));
@@ -98,17 +97,20 @@ test('a German company in the form without a profile gets its VAT number checked
   const { checkoutSessionId } = await (await startNativeCheckout(page)).json();
   await page.locator('#checkoutEmail').fill('buyer@example.com');
   await page.locator('#fullName').fill('Hans Müller');
-  await page.locator('#country').selectOption('DE');
+  await page.locator('#wantInvoice').check();
   await page.locator('#nip').fill('DE12345');
   await page.locator('#nip').blur();
-  await expect(page.getByText('w formacie wybranego kraju')).toBeVisible();
-  await page.locator('#nip').fill('123456789');
-  await page.locator('#nip').blur();
-  await expect(page.getByText('w formacie wybranego kraju')).toHaveCount(0);
+  await expect(page.getByText('ma zły format dla wybranego kraju')).toBeVisible();
+  await page.locator('#nip').fill('DE123456789');
+  await expect(page.getByText('ma zły format dla wybranego kraju')).toHaveCount(0);
+  await expect(page.locator('#country')).toHaveValue('Niemcy');
   await page.locator('#companyName').fill('Muster GmbH');
-  for (const checkbox of await page.locator('input[type="checkbox"]').all()) if (await checkbox.isVisible()) await checkbox.check();
+  await page.locator('#address').fill('Hauptstraße 1');
+  await page.locator('#postalCode').fill('10115');
+  await page.locator('#city').fill('Berlin');
+  for (const checkbox of await page.locator('input[type="checkbox"]:not(#wantInvoice)').all()) if (await checkbox.isVisible()) await checkbox.check();
   const saved = page.waitForResponse('**/api/update-payment-metadata');
-  await page.getByRole('button', { name: /^Zapłać/ }).click();
+  await clickNativeCheckoutPay(page);
   expect((await saved).status()).toBe(200);
-  await expect.poll(() => readBuyer(checkoutSessionId)).toMatchObject({ nip: 'DE123456789', country: 'DE', needs_invoice: true });
+  await expect.poll(() => readBuyer(checkoutSessionId)).toMatchObject({ nip: 'DE123456789', country: 'DE', needs_invoice: true, company_name: 'Muster GmbH', city: 'Berlin' });
 });

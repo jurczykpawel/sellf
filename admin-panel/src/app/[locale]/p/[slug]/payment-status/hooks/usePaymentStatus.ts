@@ -1,4 +1,3 @@
-import { useAuthCheck } from './useAuthCheck';
 import { useCountdown } from './useCountdown';
 import { useWindowDimensions } from './useWindowDimensions';
 import { useMagicLink } from './useMagicLink';
@@ -16,6 +15,9 @@ interface UsePaymentStatusParams {
   redirectUrl?: string;
   /** Disable auto-redirect countdown (when OTO is shown) */
   disableAutoRedirect?: boolean;
+  /** @see useMagicLink onSendFailed */
+  onSendFailed?: () => void;
+  autoSendMagicLink?: boolean;
 }
 
 export function usePaymentStatus({
@@ -27,14 +29,11 @@ export function usePaymentStatus({
   accessGranted,
   redirectUrl,
   disableAutoRedirect = false,
+  onSendFailed,
+  autoSendMagicLink,
 }: UsePaymentStatusParams) {
   const terms = useTerms();
   const turnstile = useTurnstile();
-
-  const auth = useAuthCheck({
-    paymentStatus,
-    accessGranted
-  });
 
   const magicLink = useMagicLink({
     paymentStatus,
@@ -46,12 +45,13 @@ export function usePaymentStatus({
     captchaToken: turnstile.token,
     captchaReset: turnstile.reset,
     showInteractiveWarning: turnstile.showInteractiveWarning,
+    onSendFailed,
+    autoSend: autoSendMagicLink,
   });
 
   const countdown = useCountdown({
     paymentStatus,
     accessGranted,
-    isUserAuthenticated: auth.isAuthenticated,
     productSlug: product.slug,
     redirectUrl,
     disableAutoRedirect,
@@ -61,7 +61,6 @@ export function usePaymentStatus({
   const windowDimensions = useWindowDimensions();
 
   return {
-    auth,
     countdown,
     windowDimensions,
     terms,

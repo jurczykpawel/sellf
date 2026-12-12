@@ -5,7 +5,6 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import {
   handleCorsPreFlight,
   apiError,
@@ -17,21 +16,12 @@ import {
   getApiCorsHeaders,
 } from '@/lib/api';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
-import { paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
+import { parseSearchParam } from '@/lib/api/filters';
+import { paymentSearchQuery, VALID_PAYMENT_STATUSES, exportFiltersSchema } from '@/lib/payments/search';
 import { currencyExponent, fromMinorUnits } from '@/lib/currency/minor-units';
 import { resolveCurrentTier } from '@/lib/license/resolve';
 import { hasFeature } from '@/lib/license/features';
 import { buildCsv } from '@/lib/csv/sanitize';
-
-const exportFiltersSchema = z.object({
-  status: z.string().optional(),
-  searchTerm: z.string().max(200).optional(),
-  search: z.string().max(200).optional(),
-  product_id: z.uuid().optional(),
-  date_from: z.string().refine(value => Number.isFinite(Date.parse(value))).optional(),
-  date_to: z.string().refine(value => Number.isFinite(Date.parse(value))).optional(),
-  dateRange: z.string().refine(value => value === 'all' || (/^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 3650)).optional(),
-});
 
 export async function OPTIONS(request: NextRequest) {
   return handleCorsPreFlight(request);
@@ -84,7 +74,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const search = filters.search ?? filters.searchTerm ?? '';
+    const search = parseSearchParam(filters.search ?? filters.searchTerm);
 
     // Build query for transactions
     let query = paymentSearchQuery(auth.supabase, search)
@@ -103,7 +93,8 @@ export async function POST(request: NextRequest) {
         refund_reason,
         created_at,
         updated_at,
-        products!inner(name, slug)
+        product_name,
+        products(name, slug)
       `)
       .order('created_at', { ascending: false }).order('id', { ascending: false });
 
@@ -180,7 +171,7 @@ export async function POST(request: NextRequest) {
         transaction.session_id || '',
         transaction.user_id || '',
         transaction.customer_email || '',
-        (product as Record<string, unknown> | null)?.name || '',
+        (product as Record<string, unknown> | null)?.name || transaction.product_name || '',
         (product as Record<string, unknown> | null)?.slug || '',
         money(transaction.amount),
         transaction.currency,

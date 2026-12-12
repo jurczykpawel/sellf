@@ -1,4 +1,9 @@
-/** Coupon accounting through the shared completion RPC. @see tests/stripe-live/embed-completion.spec.ts */
+/**
+ * Coupon accounting through the shared completion RPC. A Stripe payment is already taken when completion runs, so a
+ * coupon that can no longer be counted (limit per person or in total, product, e-mail, currency) never drops the
+ * order: it is completed at the charged price, the coupon is not counted, and the payment waits for the administrator
+ * (reconciliation record with the order id, refund from the order). @see tests/stripe-live/embed-completion.spec.ts
+ */
 import { execFileSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -19,6 +24,18 @@ async function complete(session: string, buyer = email, amount = 9000) {
   });
 }
 const sessionId = () => `cs_${crypto.randomUUID().replaceAll('-', '')}`;
+async function expectPaidOrderAwaitingAdmin(session: string, reason: string): Promise<void> {
+  const tx = await db.from('payment_transactions').select('id,status,amount,order_number,metadata').eq('session_id', session).single();
+  expect(tx.error).toBeNull();
+  expect(tx.data).toMatchObject({ status: 'completed', metadata: { coupon_not_redeemed: reason } });
+  expect((await db.from('coupon_redemptions').select('id').eq('transaction_id', tx.data!.id)).data).toEqual([]);
+  const record = await db.from('admin_actions').select('target_type,details')
+    .eq('action', 'stripe_payment_needs_reconciliation').eq('target_id', session).single();
+  expect(record.error).toBeNull();
+  expect(record.data).toMatchObject({ target_type: 'stripe_payment', details: { reason: 'coupon_not_redeemed',
+    coupon_error: reason, coupon_id: couponId, transaction_id: tx.data!.id, order_number: tx.data!.order_number, session_id: session, product_id: productId,
+    amount: tx.data!.amount, currency: 'PLN' } });
+}
 beforeEach(async () => {
   expect((await db.from('rate_limits').delete().eq('function_name', 'verify_coupon')).error).toBeNull();
   email = `embed-${crypto.randomUUID()}@example.com`; code = `EMBED-${crypto.randomUUID()}`;
@@ -30,6 +47,9 @@ beforeEach(async () => {
   expect(coupon.error).toBeNull(); couponId = coupon.data!.id;
 });
 afterEach(async () => {
+  const sessions = (await db.from('payment_transactions').select('session_id').eq('product_id', productId)).data ?? [];
+  if (sessions.length) await db.from('admin_actions').delete().eq('action', 'stripe_payment_needs_reconciliation')
+    .in('target_id', sessions.map(row => row.session_id));
   for (const table of ['coupon_redemptions', 'coupon_reservations']) await db.from(table).delete().eq('coupon_id', couponId);
   for (const table of ['guest_purchases', 'payment_transactions']) await db.from(table).delete().eq('product_id', productId);
   await db.from('coupons').delete().eq('id', couponId);
@@ -42,24 +62,48 @@ describe('embedded coupon completion', () => {
     for (const result of results) { expect(result.error).toBeNull(); expect(result.data).toMatchObject({ success: true }); }
     expect((await db.from('coupon_redemptions').select('customer_email').eq('coupon_id', couponId)).data).toEqual([{ customer_email: email }]);
     expect((await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data?.current_usage_count).toBe(1);
-    expect((await complete(sessionId())).data).toMatchObject({ success: false });
+    // E1-B1: the same e-mail pays a second embedded session with the code already used up for it.
+    const second = sessionId();
+    const repeated = await complete(second);
+    expect(repeated.error).toBeNull(); expect(repeated.data).toMatchObject({ success: true });
+    await expectPaidOrderAwaitingAdmin(second, 'You have already used this code');
+    expect((await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data?.current_usage_count).toBe(1);
+    // A redelivered webhook of that payment stays one order and one reconciliation record.
+    expect((await complete(second)).data).toMatchObject({ success: true });
+    expect((await db.from('payment_transactions').select('id').eq('session_id', second)).data).toHaveLength(1);
   });
-  it('serializes separate purchases for the same person', async () => {
-    const results = await Promise.all([complete(sessionId()), complete(sessionId())]);
-    expect(results.filter(result => result.data?.success)).toHaveLength(1);
+  it('serializes separate purchases for the same person and records both payments', async () => {
+    const sessions = [sessionId(), sessionId()];
+    const results = await Promise.all(sessions.map(session => complete(session)));
+    for (const result of results) { expect(result.error).toBeNull(); expect(result.data).toMatchObject({ success: true }); }
     expect((await db.from('coupon_redemptions').select('id').eq('coupon_id', couponId)).data).toHaveLength(1);
+    const flagged = (await db.from('payment_transactions').select('session_id,metadata').in('session_id', sessions)).data!
+      .filter(row => (row.metadata as Record<string, unknown>).coupon_not_redeemed);
+    expect(flagged).toHaveLength(1);
+    await expectPaidOrderAwaitingAdmin(flagged[0].session_id, 'You have already used this code');
   });
   it('honors another buyer reservation and the global limit', async () => {
     expect((await db.rpc('verify_coupon', { code_param: code, product_id_param: productId, customer_email_param: 'reserved@example.com', currency_param: 'PLN' })).data).toMatchObject({ valid: true });
     expect((await complete(sessionId())).data).toMatchObject({ success: true });
-    expect((await complete(sessionId(), 'other@example.com')).data).toMatchObject({ success: false });
+    const overLimit = sessionId();
+    expect((await complete(overLimit, 'other@example.com')).data).toMatchObject({ success: true });
+    await expectPaidOrderAwaitingAdmin(overLimit, 'Code usage limit reached');
     expect((await complete(sessionId(), 'reserved@example.com')).data).toMatchObject({ success: true });
+    expect((await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data?.current_usage_count).toBe(2);
   });
-  it.each(['email', 'product', 'currency', 'amount'])('keeps %s rejection atomic', async kind => {
+  it.each([['email', 'Code not authorized for this email'], ['product', 'Code not valid for this product'],
+    ['currency', 'Code invalid for this currency']])('records a paid order whose coupon no longer fits the %s', async (kind, reason) => {
     if (kind === 'currency') await db.from('coupons').update({ discount_type: 'fixed', discount_value: 10, currency: 'USD' }).eq('id', couponId);
     if (kind === 'email') await db.from('coupons').update({ allowed_emails: ['other@example.com'] }).eq('id', couponId);
     if (kind === 'product') await db.from('coupons').update({ allowed_product_ids: [crypto.randomUUID()] }).eq('id', couponId);
-    const session = sessionId(); const result = await complete(session, email, kind === 'amount' ? 10001 : 9000);
+    const session = sessionId(); const result = await complete(session);
+    expect(result.error).toBeNull(); expect(result.data).toMatchObject({ success: true });
+    await expectPaidOrderAwaitingAdmin(session, reason);
+    expect((await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data?.current_usage_count).toBe(0);
+    expect((await db.from('coupon_reservations').select('id').eq('coupon_id', couponId)).data).toEqual([]);
+  });
+  it('keeps an amount rejection atomic', async () => {
+    const session = sessionId(); const result = await complete(session, email, 10001);
     expect(result.error || !result.data?.success).toBeTruthy();
     expect((await db.from('payment_transactions').select('id').eq('session_id', session)).data).toEqual([]);
     expect((await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data?.current_usage_count).toBe(0);
@@ -103,16 +147,17 @@ for (const form of [false, true]) describe(form ? 'reserved form payment' : 'emb
       '-v', `coupon_code=${code}`, '-v', `product_id=${productId}`, '-v', `buyer_email=${email}`, '-v', `check_count=${count}`,
     ], { encoding: 'utf8', input: `
       BEGIN;
-      SET LOCAL ROLE anon;
-      SET LOCAL request.jwt.claims = '{"role":"anon"}';
+      SET LOCAL ROLE service_role;
+      SET LOCAL request.jwt.claims = '{"role":"service_role"}';
       SELECT jsonb_agg(public.verify_coupon(
         CASE WHEN :check_count = 5 THEN :'coupon_code' ELSE 'CHECK-' || i || '-' || :'coupon_code' END,
-        :'product_id'::uuid, CASE WHEN :check_count = 5 THEN :'buyer_email' ELSE NULL END, 'PLN'
+        :'product_id'::uuid, CASE WHEN :check_count = 5 THEN :'buyer_email' ELSE NULL END, 'PLN', false
       )) FROM generate_series(1, :check_count) i;
       COMMIT;
     ` }));
+    expect(checks).toHaveLength(count);
     if (count === 5) expect(checks.every(check => check.valid)).toBe(true);
-    else expect(checks.map(check => check.error)).toContain('Too many attempts. Please try again later.');
+    else expect(checks.every(check => !check.valid)).toBe(true);
     await expectCompleted(session);
   });
   it.each(['expired', 'inactive', 'future'])('completes a paid session after coupon becomes %s', async state => {
@@ -152,7 +197,8 @@ describe('completion reservation constraints', () => {
     }
     expect((await db.from('coupons').update({ expires_at: '2000-01-01T00:00:00Z' }).eq('id', couponId)).error).toBeNull();
     const result = await complete(pending);
-    expect(result.error).toBeNull(); expect(result.data).toMatchObject({ success: false });
+    expect(result.error).toBeNull(); expect(result.data).toMatchObject({ success: true });
+    await expectPaidOrderAwaitingAdmin(pending, limit === 'person' ? 'You have already used this code' : 'Code usage limit reached');
     expect((await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data?.current_usage_count).toBe(1);
   });
 });

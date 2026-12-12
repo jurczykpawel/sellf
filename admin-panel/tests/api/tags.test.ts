@@ -34,6 +34,8 @@ describe('Tags API v1', () => {
       created.push(r.data.data!.id);
       const { data } = await get<ApiResp<Tag[]>>('/api/v1/tags?search=ZUnique');
       expect(data.data!.some((t) => t.slug === slug)).toBe(true);
+      const padded = await get<ApiResp<Tag[]>>(`/api/v1/tags?search=${encodeURIComponent('  ZUnique ')}`);
+      expect(padded.data.data!.some((t) => t.slug === slug)).toBe(true);
     });
 
     it('sorts by name ascending when ?sort_by=name&sort_order=asc', async () => {

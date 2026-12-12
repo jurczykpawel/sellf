@@ -25,12 +25,12 @@ function sql(statement: string): string {
 }
 const product = 'af000000-0000-4000-a000-000000000002';
 const coupon = 'af000000-0000-4000-a000-000000000005';
-function fixture(options: { pending?: boolean; net?: boolean; email?: string } = {}): string {
+function fixture(options: { pending?: boolean; net?: boolean; email?: string; refundPolicy?: [boolean, number | null] } = {}): string {
   const id = randomUUID();
   sql(`INSERT INTO public.payment_transactions(id,product_id,customer_email,amount,currency,status,session_id,fulfillment_pending,metadata)
     VALUES('${id}','${product}','${options.email ?? 'worker-buyer@example.test'}',12300,'PLN','completed','cs_test_${id.replaceAll('-', '')}',${options.pending ?? false},'{"sentinel":"kept"}');
-    INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,currency,net_amount)
-    VALUES('${id}','${product}','main_product',1,123,123,'PLN',${options.net === false ? 'NULL' : '10000'});
+    INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,currency,net_amount${options.refundPolicy ? ',refund_policy_is_refundable,refund_policy_period_days' : ''})
+    VALUES('${id}','${product}','main_product',1,123,123,'PLN',${options.net === false ? 'NULL' : '10000'}${options.refundPolicy ? `,${options.refundPolicy[0]},${options.refundPolicy[1] ?? 'NULL'}` : ''});
     INSERT INTO public.coupon_redemptions(coupon_id,transaction_id,customer_email,discount_amount)
     VALUES('${coupon}','${id}','checkout-initial@example.test',10);`);
   return id;
@@ -137,6 +137,15 @@ describe('worker against isolated source writes', () => {
     sql(`UPDATE affiliate_work SET requested_generation=9007199254740993 WHERE payment_id='${id}'`);
     await drain(); expect(balance(id)).toBe('2000');
     expect(sql(`SELECT processed_generation::text FROM affiliate_work WHERE payment_id='${id}'`)).toBe('9007199254740993');
+  });
+  it('holds the commission by the refund policy the line was bought under, not the current product', async () => {
+    // The product is refundable for 60 days now; each line keeps the policy of its purchase.
+    const notRefundable = fixture({ refundPolicy: [false, null] });
+    const sevenDays = fixture({ refundPolicy: [true, 7] });
+    await drain();
+    expect(sql(`SELECT is_refundable::text||'/'||coalesce(refund_period_days::text,'-') FROM affiliate_commissions WHERE payment_id='${notRefundable}'`)).toBe('false/-');
+    expect(sql(`SELECT is_refundable::text||'/'||coalesce(refund_period_days::text,'-') FROM affiliate_commissions WHERE payment_id='${sevenDays}'`)).toBe('true/7');
+    expect(sql(`SELECT eligible_at=paid_at+greatest(hold_days,7+buffer_days)*interval '1 day' FROM affiliate_commissions WHERE payment_id='${sevenDays}'`)).toBe('t');
   });
   it('latches a dispute before the initial drain', async () => {
     const id = fixture();

@@ -66,7 +66,7 @@ ON CONFLICT DO NOTHING;
 -- ================================
 -- Inserted AFTER the admin so the first-user-becomes-admin trigger has
 -- already fired. Used by tests/api/pentest-regression.test.ts to assert
--- RLS / IDOR / cross-tenant boundaries from a regular buyer's perspective.
+-- RLS and per-user access boundaries from a regular buyer's perspective.
 -- Credentials: buyer@demo.sellf.app / demo1234
 
 INSERT INTO auth.users (
@@ -467,7 +467,7 @@ VALUES ('COURSE20', 'Course Special 20%', 'percentage', 20, (SELECT jsonb_build_
 INSERT INTO webhook_endpoints (id, url, events, description, is_active, secret)
 VALUES (
   '88888888-8888-4888-a888-888888888888',
-  'https://webhook.site/sellf-test-endpoint',
+  'https://sellf-test-endpoint.invalid/hook',  -- reserved name (RFC 6761): local purchases never leave the machine
   ARRAY['purchase.completed', 'lead.captured'],
   'Zapier CRM Integration',
   true,
@@ -1325,6 +1325,19 @@ DO $$ DECLARE w public.affiliate_work; BEGIN
  END LOOP;
 END $$;
 
+-- Co-creator demo (W220): Anna earns 10% of every purchase of the workbook, without a coupon.
+-- She never applied as a partner and has not accepted the creator terms yet, so her shares stay held.
+INSERT INTO public.affiliate_creator_terms(terms_version,terms,created_at)
+VALUES('demo-creator-v1','{"en":"Demo creator terms: co-creator shares follow refunds and are paid after the hold period.","pl":"Demo regulamin twórcy: udziały współtwórcy podlegają zwrotom i są wypłacane po okresie wstrzymania."}','2026-01-01 00:00:00+00'::timestamptz);
+INSERT INTO public.affiliate_memberships(id,user_id,code,status,display_name,is_partner,created_at)
+VALUES('af000000-0000-4000-a000-000000000020','cccccccc-3333-4333-a333-333333333333','creator-cccccccc33334333a333333333333333','approved','Anna Kowalska',false,'2026-01-01 00:00:00+00'::timestamptz);
+INSERT INTO public.affiliate_membership_events(member_id,version,status,created_at)
+VALUES('af000000-0000-4000-a000-000000000020',1,'approved','2026-01-01');
+INSERT INTO public.products(id,name,slug,price,currency,is_active,is_refundable,refund_period_days)
+VALUES('af000000-0000-4000-a000-000000000021','Co-created Workbook','co-created-workbook',49,'PLN',false,true,14);
+INSERT INTO public.affiliate_cocreator_rules(product_id,revision,member_id,percentage_bps,created_at)
+VALUES('af000000-0000-4000-a000-000000000021',1,'af000000-0000-4000-a000-000000000020',1000,'2026-01-01 00:00:00+00'::timestamptz);
+
 -- A cancelled test-mode transfer remains in the partner's history.
 INSERT INTO public.affiliate_payouts(member_id,currency,earnings_minor,status,cutoff,payee_reference,livemode)
 VALUES('af000000-0000-4000-a000-000000000001','PLN',1000,'cancelled',now()-interval '1 day','Demo test transfer cancelled',false);
@@ -1346,7 +1359,7 @@ SELECT sample.id, sample.product_id, 'main_product', 1, 123, 123, 123, 'PLN',
 INSERT INTO public.products (id, name, slug, description, price, currency, checkout_profile)
 VALUES ('e1000000-0000-4000-8000-000000000001', 'Warsztat dla zespołu', 'team-workshop-checkout',
   'Warsztat z danymi organizacji, odbiorcy i uczestników.', 149, 'PLN',
-  '{"v":1,"modules":[{"id":"buyer","types":["person","organization"],"gus":false},{"id":"recipient","for":["organization"]},{"id":"phone","required":true},{"id":"quantity","min":1,"max":20,"mode":"checkout"},{"id":"participants","required":true,"prefill_from_buyer":true}]}'::jsonb)
+  '{"v":1,"modules":[{"id":"buyer","types":["person","organization"]},{"id":"recipient","for":["organization"]},{"id":"phone","required":true},{"id":"quantity","min":1,"max":20,"mode":"checkout"},{"id":"participants","required":true,"prefill_from_buyer":true}]}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 
@@ -1584,3 +1597,32 @@ ON CONFLICT DO NOTHING;
 INSERT INTO public.lead_submissions (token_hash, email, source, locale, marketing_consent)
 VALUES (repeat('c',64), 'lead-pl@example.com', 'https://example.com/material', 'pl', false),
        (repeat('d',64), 'lead-en@example.com', 'https://example.com/material', 'en', false);
+
+-- ===== PRODUCT ARCHIVE: a retired course that has orders stays in the archive =====
+WITH archived AS (
+  INSERT INTO public.products (name, slug, description, icon, price, currency, is_active, is_listed, archived_at)
+  VALUES ('Legacy Webinar 2024', 'legacy-webinar-2024', 'A retired webinar kept in the archive because it has orders.',
+    '🗄️', 29, 'PLN', false, false, NOW() - INTERVAL '10 days')
+  RETURNING id
+)
+INSERT INTO public.payment_transactions (session_id, product_id, customer_email, amount, currency, status,
+  stripe_payment_intent_id, created_at, fulfillment_pending)
+SELECT 'cs_test_archived_001', id, 'anna.kowalska@example.com', 2900, 'PLN', 'completed', 'pi_archived_001',
+  NOW() - INTERVAL '40 days', false FROM archived;
+-- The buyer keeps the archived webinar under "My products".
+INSERT INTO public.user_product_access (user_id, product_id, grant_source)
+SELECT u.id, p.id, 'purchase' FROM auth.users u, public.products p
+WHERE u.email = 'anna.kowalska@example.com' AND p.slug = 'legacy-webinar-2024';
+
+-- Product lifecycle examples are generated by ordinary catalogue writes.
+UPDATE public.business_events SET dispatched_at=now()
+  WHERE event_type IN ('product.created','product.updated','product.deleted');
+
+INSERT INTO public.subscription_checkout_fields(reference,stripe_object_id,product_id,custom_field_values)
+SELECT 'cs_test_seedSubscriptionFields','cs_test_seedSubscriptionFields',id,'{"department":"Training"}'::jsonb
+FROM public.products WHERE slug='trial-invoice-example'
+ON CONFLICT (reference) DO NOTHING;
+
+-- Example of a held notice awaiting an administrator decision.
+UPDATE public.payment_transactions SET transfer_mail_delivery_unknown = true
+WHERE id = 'e4000000-0000-4000-a000-000000000020';

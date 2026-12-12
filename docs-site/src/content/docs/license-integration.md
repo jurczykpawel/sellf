@@ -30,8 +30,14 @@ After that the panel shows:
 - **Key ID**: the `kid` written into every key.
 - **JWKS URL**: `https://your-sellf.example/api/licenses/jwks?seller=<seller-id>`. Your application downloads public keys from here. The `seller` value is your seller ID; you will need it in the application.
 
-:::caution[Rotating the key]
-Sellf publishes only the current signing key. Generating or uploading a new one removes the old public key from the JWKS URL, so licenses signed with it stop verifying in applications that rely on that list. Rotate only when you mean to, or keep the old public key in your application (the code below accepts it through `addTrustedKeys`).
+Each key at the JWKS URL is a standard public key in JWK format (`kty: "EC"`, `crv: "P-256"`, `x`, `y`, `kid`, `alg: "ES256"`, `use: "sig"`), so any crypto library can load it. It also has two Sellf fields: `pem` (the same key as PEM text, used by the examples on this page) and `status` (`active` or `retired`). The license key itself is not a JWT, so a JWT library will not check it, even with the right key. Use the code below.
+
+:::note[Changing the key]
+You can change the signing key at any time: click **Generate key** or **Upload key** again. From then on new licenses are signed with the new key. The old key is **retired**, not cancelled: it stays at the JWKS URL with `"status": "retired"`, so licenses signed with it keep working. Your application needs no change, because it picks the key by `kid` from the same list.
+
+Saving the new key and retiring the previous one happen in one transaction. A verifier should keep accepting `retired` keys and refresh JWKS when it encounters an unknown `kid`. This is a planned signing-key change.
+
+A changed key does not help if someone has stolen your private key: the old key keeps verifying licenses. Sellf does not yet offer cancelling a leaked key.
 :::
 
 ### 2. Turn on licenses for a product
@@ -50,7 +56,7 @@ To bind a license to the buyer's website, add the **License domain** field in th
 - **Product page**: a signed-in buyer sees the key on the product page in Sellf. A revoked key is shown without the token.
 - **Email from Sellf**: when **Settings → Shop → Buyer emails → Send buyer emails through Supabase** is on, Sellf emails the key with a sign-in link.
 - **Your own email**: subscribe to the `license.issued` webhook. It carries `licenseKey`, the buyer's email and language. See [Buyer emails](/buyer-emails/).
-- **Manually**: issue a key in **Licenses** in the panel, or with `POST /api/v1/licenses` (see the [API](/api/)). Useful for testing, gifts and support.
+- **Manually**: issue a key in **Licenses** in the panel, or with `POST /api/v1/licenses` (see the [API](/api/)). Useful for testing, gifts and support. Such a key gives no product access, so the sign-in link in its email opens the buyer's account (**My products**), not the product's purchase page.
 
 ## Verify the key in your app
 
@@ -70,6 +76,8 @@ What a key looks like: `<payload>.<signature>`. The payload is base64url JSON, f
 ```
 
 `exp` is `null` for a key without expiry. `domain` appears only when the product asks for a license domain. The full list of fields is in the [technical contract](/llms/license-integration.md#claims).
+
+For subscription checkouts, additional answers (including a required license domain) are validated and saved before payment confirmation. Clearing an optional answer before payment also clears its saved value. The paid invoice keeps those answers on its order and uses them to issue and email the license. Renewals retain the original answers. Retrying the same invoice reuses its order and license instead of creating another purchase. Checkout profiles remain limited to one-time products. Saved answers from an unpaid checkout are removed after confirmed expiration; answers on a paid invoice are retained.
 
 ### TypeScript / Node
 
@@ -170,7 +178,7 @@ function isPublicKey(k: unknown): k is SellfPublicKey {
     typeof key.pem === 'string' && key.pem.includes('-----BEGIN PUBLIC KEY-----');
 }
 
-/** Keys you load yourself at startup (saved last good copy, or an old key kept after a rotation). */
+/** Keys you load yourself at startup (a saved last good copy of the key list). */
 export function addTrustedKeys(keys: unknown[]): void {
   trustedKeys.push(...keys.filter(isPublicKey));
 }
@@ -393,7 +401,7 @@ def sellf_verify_license(token: str, keys: list, product: str,
 
 A key keeps a valid signature forever, so Sellf publishes a list of revoked orders. An order lands on it after:
 
-- a full refund or order cancellation (partial refunds keep the license),
+- a full refund or order cancellation (partial refunds keep the license); when Stripe later fails or cancels that refund, the license is restored (`license.restored`),
 - a chargeback (dispute); a won dispute can restore the license, unless it was revoked independently, for example after a full refund or a manual decision by the seller,
 - manual revocation in **Licenses** or `DELETE /api/v1/licenses/{id}`,
 - a subscription that ended unpaid, or whose paid period ended after cancellation.
@@ -421,7 +429,7 @@ If your full hash is in `order_hashes`, the license is revoked. Your application
 | Result | Usual cause | What to do |
 |---|---|---|
 | `malformed` | Key copied with extra text, cut in half, or not a Sellf key | Ask the buyer to copy the whole key again; trim spaces |
-| `unknown_key` | Wrong `SELLF_SELLER_ID`, or the key was signed with a key that is no longer published (rotation) | Check the JWKS URL in **Settings → License**; see the rotation note above |
+| `unknown_key` | Wrong `SELLF_SELLER_ID`, or the key comes from a different store | Check the JWKS URL in **Settings → License** |
 | `keys_unavailable` | First start, no saved keys, and Sellf unreachable | Save the key list and load it with `addTrustedKeys`; decide what the app does meanwhile |
 | `signature` | The key was edited, or it was signed by a different store | Issue a new key; check `SELLF_URL` |
 | `expired` | `exp` has passed | The buyer renews or buys again |
@@ -511,3 +519,13 @@ failed, must not erase it), a 200
 response with the wrong shape that must not replace the cache, and Sellf unreachable on a cold
 start. Then report what you changed and how to try it with a real key from Sellf.
 ```
+
+The issued-license list and license lifecycle webhooks report the tier saved in the issued token. Editing the product tier or deleting the product does not change that license tier. Listing licenses does not return their tokens; revealing a token remains a separate admin action.
+
+An invalid imported signing key shows an English or Polish message beside the private-key field and returns focus there. Paste an EC P-256 private key in PKCS8 PEM format. A public key, a key on another curve or RSA, a passphrase-protected key and a damaged PEM are refused. Before saving, Sellf signs a test value with the key and checks it against the derived public key; if that fails, nothing is saved and the existing signing key keeps signing licenses.
+
+The buyer product page and content API prefer a current license over newer revoked or expired keys, including when a refunded bundle previously issued another key for the same product. Account ownership is required; unassigned guest keys are matched only to the confirmed account email. When no valid key remains, Sellf shows the state of the latest key assigned to the account, falling back to the latest unassigned key for its confirmed email.
+
+The manual issuance policy summary displays validity with localized day units (for example, “1 day” or “2 days”), or unlimited validity when no duration is set.
+
+The product page and content API keep showing the buyer’s issued license even after the seller disables issuing new licenses on purchase. A registry read error is logged; buyers keep the content permitted by their access, without the key. Reloading the page retries the read.

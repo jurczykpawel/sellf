@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react';
+import { renderToString } from 'react-dom/server';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import SettingsTabs from '@/components/settings/SettingsTabs';
@@ -10,6 +11,7 @@ vi.mock('@/components/providers/config-provider', () => ({ useConfig: () => ({ d
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ role: 'platform_admin' }) }));
 vi.mock('@/components/settings/BankTransferSettings', () => ({ default: () => React.createElement('div', null, 'BankTransferSettings') }));
 vi.mock('@/components/settings/InvoicingSettings', () => ({ default: () => React.createElement('div', null, 'InvoicingSettings') }));
+vi.mock('@/components/settings/InvoiceRecipientSettings', () => ({ default: () => React.createElement('div', null, 'InvoiceRecipientSettings') }));
 vi.mock('@/components/settings/ShopSettings', () => ({ default: () => React.createElement('div', null, 'ShopSettings') }));
 vi.mock('@/components/settings/BuyerEmailSettings', () => ({ default: () => React.createElement('div', null, 'BuyerEmailSettings') }));
 vi.mock('@/components/settings/BrandingSettings', () => ({ default: () => React.createElement('div', null, 'BrandingSettings') }));
@@ -22,6 +24,7 @@ vi.mock('@/components/settings/OmnibusSettings', () => ({ default: () => React.c
 vi.mock('@/components/settings/AttributionSettings', () => ({ default: () => React.createElement('div', null, 'AttributionSettings') }));
 vi.mock('@/components/settings/LicenseSettings', () => ({ default: () => React.createElement('div', null, 'LicenseSettings') }));
 vi.mock('@/components/settings/LicenseKeysSettings', () => ({ default: () => React.createElement('div', null, 'LicenseKeysSettings') }));
+vi.mock('@/components/settings/MaintenanceSettings', () => ({ default: () => React.createElement('div', null, 'MaintenanceSettings') }));
 vi.mock('@/components/settings/SystemUpdateSettings', () => ({ default: () => React.createElement('div', null, 'SystemUpdateSettings') }));
 vi.mock('@/components/settings/SecurityAuditSettings', () => ({ default: () => React.createElement('div', null, 'SecurityAuditSettings') }));
 afterEach(cleanup);
@@ -46,4 +49,20 @@ it('follows tutorial navigation between settings tabs without remounting and pre
   state.params = new URLSearchParams('tab=payments');
   view.rerender(React.createElement(SettingsTabs, { siteUrl: 'https://example.com' }));
   expect(screen.queryByText('ShopSettings')).not.toBeNull();
+});
+
+it('keeps settings tabs disabled until their click handlers are hydrated', () => {
+  const serverMarkup = document.createElement('div');
+  serverMarkup.innerHTML = renderToString(React.createElement(SettingsTabs, { siteUrl: 'https://example.com' }));
+  const tabs = [...serverMarkup.querySelectorAll('nav button')];
+  expect(tabs).toHaveLength(5);
+  for (const tab of tabs) expect(tab.hasAttribute('disabled')).toBe(true);
+  render(React.createElement(SettingsTabs, { siteUrl: 'https://example.com' }));
+  const payments = screen.getByRole('button', { name: 'tabs.payments' });
+  expect(payments.hasAttribute('disabled')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'tabs.shop' }));
+  fireEvent.click(payments);
+  fireEvent.click(payments);
+  expect(screen.queryByText('StripeSettings')).not.toBeNull();
+  expect(payments.getAttribute('aria-pressed')).toBe('true');
 });

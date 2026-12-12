@@ -78,7 +78,7 @@ BEGIN
   DECLARE second_tx jsonb:=public.bank_transfer_order(input,lines);
   BEGIN
     PERFORM public.cancel_unpaid_order((tx->>'transaction_id')::uuid,'First of two orders');
-    ASSERT EXISTS(SELECT 1 FROM public.user_product_access WHERE user_id=buyer AND product_id=p);
+    ASSERT NOT EXISTS(SELECT 1 FROM public.user_product_access WHERE user_id=buyer AND product_id=p);
     PERFORM public.cancel_unpaid_order((second_tx->>'transaction_id')::uuid,'Second order');
     ASSERT NOT EXISTS(SELECT 1 FROM public.user_product_access WHERE user_id=buyer AND product_id=p);
   END;
@@ -96,7 +96,7 @@ BEGIN
   BEGIN
     PERFORM public.bank_transfer_order(input,lines); RAISE EXCEPTION 'Disabled transfer accepted';
   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
-  ASSERT NOT has_function_privilege('authenticated','public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean)','execute');
+  ASSERT NOT has_function_privilege('authenticated','public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean,boolean)','execute');
   ASSERT NOT has_table_privilege('anon','public.bank_transfer_config','select');
   RAISE NOTICE 'PASS transfer price, holds, expiry, limit, early/deferred access, participants, prior rights, coupon reversal and roles';
 END $$;

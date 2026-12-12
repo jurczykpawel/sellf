@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { setAuthSession } from './helpers/admin-auth';
+import { openFormSection } from './helpers/product-form';
 
 // Enforce single worker to avoid race conditions
 test.describe.configure({ mode: 'serial' });
@@ -613,6 +614,74 @@ test.describe('Refund System - Non-refundable Products', () => {
   });
 });
 
+// W365: a transfer order awaiting payment offers no refund — no button, no "Refundable" label, no request row.
+test.describe('Refund System - Unpaid Transfer Order', () => {
+  let testUser: any;
+  let testProduct: any;
+  let testTransaction: any;
+  const testPassword = 'TestPassword123!';
+
+  test.beforeAll(async () => {
+    testUser = await createTestUser(`unpaid-refund-test-${Date.now()}@test.com`, testPassword);
+    testProduct = await createRefundableProduct(true, 30);
+    const { data, error } = await supabaseAdmin
+      .from('payment_transactions')
+      .insert({
+        user_id: testUser.id,
+        product_id: testProduct.id,
+        amount: 10000,
+        currency: 'PLN',
+        status: 'awaiting_payment',
+        payment_provider: 'bank_transfer',
+        pricing_snapshot_version: 1,
+        customer_email: testUser.email,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    testTransaction = data;
+    const { error: lineError } = await supabaseAdmin.from('payment_line_items').insert({
+      transaction_id: data.id, product_id: testProduct.id, item_type: 'main_product', product_name: testProduct.name,
+      quantity: 1, unit_price: 100, total_price: 100, currency: 'PLN',
+    });
+    if (lineError) throw lineError;
+  });
+
+  test.afterAll(async () => {
+    if (testUser) {
+      await supabaseAdmin.from('refund_requests').delete().eq('user_id', testUser.id);
+      await supabaseAdmin.from('payment_transactions').delete().eq('user_id', testUser.id);
+      await supabaseAdmin.from('profiles').delete().eq('id', testUser.id);
+      await supabaseAdmin.auth.admin.deleteUser(testUser.id);
+    }
+    if (testProduct) {
+      await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
+    }
+  });
+
+  test('should not offer a refund for a transfer awaiting payment', async ({ page }) => {
+    await signInUser(page, testUser.email, testPassword);
+
+    await page.goto('/en/my-purchases');
+    await expect(page.getByText(testProduct.name, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Awaiting bank transfer', { exact: true })).toBeVisible();
+    await expect(page.locator('button:has-text("Request Refund")')).toHaveCount(0);
+    await expect(page.getByText('Refundable', { exact: true })).toHaveCount(0);
+  });
+
+  test('create_refund_request refuses the unpaid order and records nothing', async () => {
+    const client = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error: signInError } = await client.auth.signInWithPassword({ email: testUser.email, password: testPassword });
+    expect(signInError).toBeNull();
+
+    const { data } = await client.rpc('create_refund_request', { transaction_id_param: testTransaction.id });
+
+    expect(data).toMatchObject({ success: false, error: 'payment_not_refundable' });
+    const { data: rows } = await supabaseAdmin.from('refund_requests').select('id').eq('transaction_id', testTransaction.id);
+    expect(rows).toEqual([]);
+  });
+});
+
 test.describe('Refund System - Expired Refund Period', () => {
   let testUser: any;
   let testProduct: any;
@@ -730,26 +799,10 @@ test.describe('Refund System - Admin Product Form UI', () => {
     const modal = page.locator('[role="dialog"]').first();
     await expect(modal).toBeVisible({ timeout: 10000 });
 
-    // Navigate to step 3 (Sales & Settings) where Refund section lives.
-    // The "Dalej"/"Continue Setup" button stays disabled until the wizard's
-    // shop-config fetch settles — wait for it to become enabled and for the
-    // destination step's own marker to appear, rather than guessing a fixed
-    // delay after each click.
-    const continueBtn = modal.getByRole('button', { name: /Dalej|Continue Setup/i });
-    await expect(continueBtn).toBeEnabled({ timeout: 15000 });
-    await continueBtn.click();
+    // Refund settings live in the sales section.
+    await openFormSection(page, /Sprzedaż i rozliczenia|Sales and settlement/);
 
-    // Step 2 — the description field confirms the wizard actually advanced.
-    await expect(modal.locator('#description')).toBeVisible({ timeout: 10000 });
-    await expect(continueBtn).toBeEnabled({ timeout: 15000 });
-    await continueBtn.click();
-
-    // Step 3 groups (A-E) are collapsed by default. Expand group D (Refunds).
-    const refundsGroup = modal.locator('section[data-step3-group="D"]');
-    await expect(refundsGroup).toBeVisible({ timeout: 10000 });
-    await refundsGroup.locator('button[aria-expanded="false"]').click().catch(() => {});
-
-    // Should see the toggle for allowing refunds inside the expanded group
+    // Should see the toggle for allowing refunds
     await expect(page.locator('text=/Allow customers to request refunds/i')).toBeVisible({ timeout: 10000 });
   });
 
@@ -767,24 +820,10 @@ test.describe('Refund System - Admin Product Form UI', () => {
     await expect(productRow).toBeVisible({ timeout: 10000 });
     await productRow.locator('button[title*="Edit"], button[title*="Edytuj"]').click();
 
-    // Navigate to step 3 (Sales & Settings) where Refund section lives.
-    // The "Dalej"/"Continue Setup" button stays disabled until the wizard's
-    // shop-config fetch settles — wait for it to become enabled and for the
-    // destination step's own marker to appear, rather than guessing a fixed
-    // delay after each click.
+    // Refund settings live in the sales section.
     const modal = page.locator('[role="dialog"]').filter({ has: page.locator('#wizard-form') });
     await expect(modal).toBeVisible({ timeout: 10000 });
-    const continueBtn = modal.getByRole('button', { name: /Dalej|Continue Setup/i });
-    await expect(continueBtn).toBeEnabled({ timeout: 15000 });
-    await continueBtn.click();
-    await expect(modal.locator('#description')).toBeVisible({ timeout: 10000 });
-    await expect(continueBtn).toBeEnabled({ timeout: 15000 });
-    await continueBtn.click();
-
-    // Step 3 groups B-E are collapsed by default — expand group D (Refunds)
-    const refundsGroup = modal.locator('section[data-step3-group="D"]');
-    await expect(refundsGroup).toBeVisible({ timeout: 10000 });
-    await refundsGroup.locator('button[aria-expanded="false"]').click().catch(() => {});
+    await openFormSection(page, /Sprzedaż i rozliczenia|Sales and settlement/);
 
     // Find the refund toggle checkbox by its ID
     const refundToggle = page.locator('#is_refundable');

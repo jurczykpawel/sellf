@@ -22,7 +22,7 @@ set -euo pipefail
 # Version 1 is the unversioned updater shipped through 2026.10.6.
 UPDATER_VERSION=2
 # CI emits a legacy manifest only while version-1 updaters are supported.
-MIN_UPDATER_VERSION=1
+MIN_UPDATER_VERSION=2
 # sellf-upgrade-stage2:1
 
 # Parse the main body before executing. Stage 2 runs from the private extraction;
@@ -117,6 +117,88 @@ write_error() {
 log() {
   echo "[$(date -u +%H:%M:%S)] $*" >> "$LOG_FILE"
 }
+
+# json_string <value> [max characters, default 300]: JSON string for progress
+# files, control characters dropped.
+json_string() {
+  local value
+  value=$(printf '%s' "$1" | tr -d '\000-\037' | cut -c1-"${2:-300}" | sed 's/\\/\\\\/g; s/"/\\"/g')
+  printf '"%s"' "$value"
+}
+
+# write_failure <code> <message> [<detail key> <detail value>]...
+# The panel localizes known codes from the details and shows the message otherwise.
+# http_status is written as a number, other details as strings. A "rollback"
+# detail (any value) marks that the previous code was restored.
+write_failure() {
+  local code="$1" message="$2" details="" rollback=false key value
+  shift 2
+  while [ "$#" -ge 2 ]; do
+    key="$1" value="$2"
+    shift 2
+    if [ "$key" = rollback ]; then rollback=true; continue; fi
+    [ -n "$value" ] || continue
+    if [ "$key" = http_status ] && [[ "$value" =~ ^[0-9]{3}$ ]]; then
+      details="${details:+$details,}\"$key\":$value"
+    else
+      details="${details:+$details,}\"$key\":$(json_string "$value")"
+    fi
+  done
+  printf '{"step":"failed","progress":-1,"code":"%s","message":%s,"details":{%s},"rollback":%s,"timestamp":"%s"}\n' \
+    "$code" "$(json_string "$message" 2000)" "$details" "$rollback" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PROGRESS_FILE"
+}
+
+# installed-version:start — extracted verbatim by tests/unit/scripts/upgrade-archive-validation.test.ts
+# The installed version comes from version.txt (written by the release build
+# and copied on every install/upgrade), falling back to package.json. Prints
+# nothing when neither holds a CalVer version.
+read_installed_version() {
+  local version=""
+  if [ -f "$INSTALL_DIR/version.txt" ]; then
+    version=$(head -n 1 "$INSTALL_DIR/version.txt" | tr -d '[:space:]')
+  fi
+  if ! [[ "$version" =~ ^v?[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(-rc\.[1-9][0-9]{0,8})?$ ]] && [ -f "$INSTALL_DIR/package.json" ]; then
+    version=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('version',''))" "$INSTALL_DIR/package.json" 2>/dev/null | tr -d '[:space:]' || true)
+  fi
+  if [[ "$version" =~ ^v?[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(-rc\.[1-9][0-9]{0,8})?$ ]]; then
+    printf '%s\n' "$version"
+  fi
+}
+# installed-version:end
+
+# failure-report:start — extracted verbatim by tests/unit/scripts/upgrade-archive-validation.test.ts
+# fail_unchanged <code> <message> [<detail key> <detail value>]...
+# Stops an attempt before file or database changes. A "note" detail is appended
+# to the message after the unchanged-version sentence; "app_stopped 1" says PM2
+# does not confirm the application runs instead of promising the shop still runs.
+fail_unchanged() {
+  local code="$1" message="$2" installed note="" app_stopped="" key value
+  local -a details=()
+  shift 2
+  while [ "$#" -ge 2 ]; do
+    key="$1" value="$2"
+    shift 2
+    case "$key" in
+      note) note="$value" ;;
+      app_stopped) app_stopped="$value" ;;
+      *) details+=("$key" "$value") ;;
+    esac
+  done
+  installed=$(read_installed_version)
+  if [ -n "$app_stopped" ]; then
+    message="$message Files and the database were not changed${installed:+ (version ${installed#v} is still installed)}, but PM2 does not confirm that the application is running."
+  elif [ -n "$installed" ]; then
+    message="$message Nothing was changed; the shop is still running version ${installed#v}."
+  else
+    message="$message Nothing was changed; the shop is still running the version installed before this attempt."
+  fi
+  message="$message${note:+ $note}"
+  log "ERROR: $message"
+  write_failure "$code" "$message" installed_version "${installed#v}" ${details[@]+"${details[@]}"}
+  rm -rf "${TMP_DIR:-}"
+  exit 1
+}
+# failure-report:end
 
 # Stage 2 is this same script, executed FROM the verified private extraction.
 # All context is passed as argv; no downloaded shell state is sourced. Descriptor
@@ -254,8 +336,8 @@ cleanup_lock() {
 }
 exec 200>"$LOCK_FILE"
 if ! flock -n 200; then
-  write_error "Upgrade already in progress for ${INSTANCE_NAME}"
-  exit 1
+  fail_unchanged upgrade_running "Another update of ${INSTANCE_NAME} is already running." \
+    note "Wait for it to finish, then check again."
 fi
 trap cleanup_lock EXIT
 
@@ -281,97 +363,7 @@ log "PM2 name: $PM2_NAME"
 # ===== STEP 1: GET LATEST RELEASE INFO =====
 
 write_progress "checking" 5 "Checking latest release..."
-log "Fetching latest release from GitHub..."
-
-RELEASE_JSON=$(curl -sf "https://api.github.com/repos/${GITHUB_REPO}/releases/latest" 2>/dev/null) || {
-  write_error "Failed to fetch release info from GitHub"
-  exit 1
-}
-
-DOWNLOAD_URL=$(echo "$RELEASE_JSON" | python3 -c "
-import sys, json
-data = json.load(sys.stdin)
-for asset in data.get('assets', []):
-    if asset['name'].endswith('.tar.gz'):
-        print(asset['browser_download_url'])
-        break
-" 2>/dev/null)
-
-# The manifest (two lines: `version=<YYYY.M.patch>`, `sha256=<tarball hash>`) and its
-# detached Ed25519 signature are published by build-release.yml next to the
-# tarball. Both are required: without them the release's origin, version and
-# contents cannot be verified, so the upgrade stops here.
-release_asset_url() {
-  echo "$RELEASE_JSON" | ASSET_NAME="$1" python3 -c "
-import os, sys, json
-data = json.load(sys.stdin)
-for asset in data.get('assets', []):
-    if asset['name'] == os.environ['ASSET_NAME']:
-        print(asset['browser_download_url'])
-        break
-" 2>/dev/null
-}
-
-# Keep the two-line legacy asset for 10.6; new bootstraps prefer the signed
-# extended manifest. An advertised but incomplete v2 pair must never fall back.
-MANIFEST_URL=$(release_asset_url "sellf-build.v2.manifest")
-SIGNATURE_URL=$(release_asset_url "sellf-build.v2.manifest.sig")
-MANIFEST_V2=false
-if [ -n "$MANIFEST_URL" ] || [ -n "$SIGNATURE_URL" ]; then
-  MANIFEST_V2=true
-else
-  MANIFEST_URL=$(release_asset_url "sellf-build.manifest")
-  SIGNATURE_URL=$(release_asset_url "sellf-build.manifest.sig")
-fi
-
-TAG_NAME=$(echo "$RELEASE_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('tag_name','unknown'))" 2>/dev/null)
-
-if [ -z "$DOWNLOAD_URL" ]; then
-  write_error "No tar.gz asset found in latest release"
-  exit 1
-fi
-
-if [ -z "$MANIFEST_URL" ]; then
-  write_error "No sellf-build.manifest asset found in latest release — refusing to install an unverifiable archive"
-  exit 1
-fi
-
-if [ -z "$SIGNATURE_URL" ]; then
-  write_error "No sellf-build.manifest.sig asset found in latest release — refusing to install an unsigned release"
-  exit 1
-fi
-
-# Validate tag_name is semver-like
-if ! [[ "$TAG_NAME" =~ ^v?[0-9]+\.[0-9]+ ]]; then
-  write_error "Invalid release tag format: $TAG_NAME"
-  exit 1
-fi
-
-# Validate download URLs point to GitHub
-if ! [[ "$DOWNLOAD_URL" =~ ^https://github\.com/ ]]; then
-  write_error "Unexpected download URL origin"
-  exit 1
-fi
-if ! [[ "$MANIFEST_URL" =~ ^https://github\.com/ ]]; then
-  write_error "Unexpected manifest URL origin"
-  exit 1
-fi
-if ! [[ "$SIGNATURE_URL" =~ ^https://github\.com/ ]]; then
-  write_error "Unexpected signature URL origin"
-  exit 1
-fi
-
-log "Latest release: $TAG_NAME"
-log "Download URL: $DOWNLOAD_URL"
-log "Manifest URL: $MANIFEST_URL"
-log "Signature URL: $SIGNATURE_URL"
-
-# ===== STEP 2: DOWNLOAD =====
-# The small signed manifest is fetched and checked first; the archive is
-# only downloaded once the manifest is verified and its version accepted.
-
-write_progress "downloading" 10 "Downloading ${TAG_NAME} manifest..."
-log "Downloading manifest..."
+log "Looking up the latest release on github.com..."
 
 TMP_DIR=$(mktemp -d)
 chmod 700 "$TMP_DIR"
@@ -380,17 +372,137 @@ ARCHIVE="$TMP_DIR/sellf-build.tar.gz"
 MANIFEST_FILE="$TMP_DIR/sellf-build.manifest"
 SIGNATURE_FILE="$TMP_DIR/sellf-build.manifest.sig"
 
-curl -fSL --max-time 30 -o "$MANIFEST_FILE" "$MANIFEST_URL" >> "$LOG_FILE" 2>&1 || {
-  write_error "Failed to download release manifest"
-  rm -rf "$TMP_DIR"
-  exit 1
+# github-release:start
+# Only github.com pages and release files are used. api.github.com allows 60
+# requests per hour per address, and servers behind a shared NAT exhaust it.
+if ! [[ "$GITHUB_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+  fail_unchanged release_lookup_invalid "GITHUB_REPO must look like owner/repository."
+fi
+GITHUB_BASE="https://github.com/${GITHUB_REPO}"
+GITHUB_HEADERS="$TMP_DIR/github-headers"
+
+# github_get <url> <output file> <max seconds> [follow]
+# Sets GITHUB_STATUS (000 = no complete response) and GITHUB_LOCATION.
+github_get() {
+  local result rc=0
+  : > "$GITHUB_HEADERS"
+  result=$(curl -sS ${4:+-L --proto-redir =https} --max-time "$3" -D "$GITHUB_HEADERS" -o "$2" \
+    -w '%{http_code} %{redirect_url}' "$1" 2>>"$LOG_FILE") || rc=$?
+  GITHUB_STATUS="${result%% *}"
+  GITHUB_LOCATION="${result#* }"
+  [[ "$GITHUB_STATUS" =~ ^[0-9]{3}$ ]] || GITHUB_STATUS=000
+  # An interrupted transfer can follow a 200 status line.
+  if [ "$rc" -ne 0 ] && [[ "$GITHUB_STATUS" == 2?? ]]; then GITHUB_STATUS=000; fi
+  log "GET $1 -> HTTP $GITHUB_STATUS"
+  [[ "$GITHUB_STATUS" == 2?? ]]
 }
 
-curl -fSL --max-time 30 -o "$SIGNATURE_FILE" "$SIGNATURE_URL" >> "$LOG_FILE" 2>&1 || {
-  write_error "Failed to download release signature"
-  rm -rf "$TMP_DIR"
-  exit 1
+# Last value of a response header, case-insensitive.
+github_header() {
+  tr -d '\r' < "$GITHUB_HEADERS" | grep -i "^$1:" | tail -n 1 | cut -d: -f2- \
+    | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' || true
 }
+
+# The "message" field of a JSON error body, if there is one.
+github_json_message() {
+  [ -s "$1" ] || return 0
+  if command -v jq >/dev/null 2>&1; then
+    jq -r 'if type == "object" and (.message | type) == "string" then .message else empty end' < "$1" 2>/dev/null \
+      | tr -d '\000-\037' | cut -c1-200 || true
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -I -c 'import json,sys
+try:
+    m = json.load(open(sys.argv[1])).get("message")
+    print(m if isinstance(m, str) else "")
+except Exception:
+    pass' "$1" 2>/dev/null | tr -d '\000-\037' | cut -c1-200 || true
+  fi
+}
+
+utc_time() {
+  date -u -d "@$1" "$2" 2>/dev/null || date -u -r "$1" "$2" 2>/dev/null || true
+}
+
+# github_stop <what was requested> <asset name or empty> <response body file>
+github_stop() {
+  local what="$1" asset="$2" body="$3" code message github_message retry_after reset retry_epoch="" retry_at="" note=""
+  github_message=$(github_json_message "$body")
+  retry_after=$(github_header retry-after)
+  reset=$(github_header x-ratelimit-reset)
+  if [[ "$retry_after" =~ ^[0-9]{1,6}$ ]]; then
+    retry_epoch=$(( $(date -u +%s) + 10#$retry_after ))
+  elif [[ "$reset" =~ ^[0-9]{9,11}$ ]]; then
+    retry_epoch="$reset"
+  fi
+  if [ -n "$retry_epoch" ]; then
+    retry_at=$(utc_time "$retry_epoch" +%Y-%m-%dT%H:%M:%SZ)
+    note="Try again after $(utc_time "$retry_epoch" '+%Y-%m-%d %H:%M') UTC."
+  fi
+  case "$GITHUB_STATUS" in
+    000)
+      code=github_unreachable
+      message="Could not connect to GitHub to download ${what}${asset:+ $asset} (network error or timeout)." ;;
+    404)
+      code=release_asset_missing
+      message="Release ${TAG_NAME} on GitHub does not contain ${what} ${asset} (HTTP 404)." ;;
+    *)
+      code=github_http
+      message="GitHub refused to send ${what}${asset:+ $asset}: HTTP ${GITHUB_STATUS}${github_message:+ ($github_message)}." ;;
+  esac
+  if [ -z "$note" ] && [ "$code" != release_asset_missing ]; then note="Try again in a few minutes."; fi
+  local status_detail="$GITHUB_STATUS"
+  [ "$status_detail" != 000 ] || status_detail=""
+  fail_unchanged "$code" "$message" http_status "$status_detail" github_message "$github_message" \
+    retry_at "$retry_at" asset "$asset" note "$note"
+}
+
+# github.com answers /releases/latest with a redirect to the tag page.
+TAG_NAME=""
+github_get "$GITHUB_BASE/releases/latest" "$TMP_DIR/latest-response" 30 || true
+case "$GITHUB_STATUS" in
+  301|302|303|307|308) ;;
+  2??|404)
+    fail_unchanged release_lookup_invalid "GitHub did not report a published release for ${GITHUB_REPO}." \
+      http_status "$GITHUB_STATUS" note "Try again in a few minutes." ;;
+  *) github_stop "the latest release information" "" "$TMP_DIR/latest-response" ;;
+esac
+TAG_PREFIX="${GITHUB_BASE}/releases/tag/"
+if [[ "$GITHUB_LOCATION" == "$TAG_PREFIX"* ]]; then TAG_NAME="${GITHUB_LOCATION#"$TAG_PREFIX"}"; fi
+if ! [[ "$TAG_NAME" =~ ^v?[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]]; then
+  fail_unchanged release_lookup_invalid "GitHub reported an unexpected latest release address." \
+    note "Try again in a few minutes."
+fi
+RELEASE_DOWNLOAD="${GITHUB_BASE}/releases/download/${TAG_NAME}"
+log "Latest release: $TAG_NAME"
+
+# ===== STEP 2: DOWNLOAD =====
+# The small signed manifest is fetched and checked first; the archive is
+# only downloaded once the manifest is verified and its version accepted.
+
+write_progress "downloading" 10 "Downloading ${TAG_NAME} manifest..."
+
+# Keep the two-line legacy asset for 10.6; new bootstraps prefer the signed
+# extended manifest. A release with only one v2 file never falls back.
+MANIFEST_V2=true
+if github_get "$RELEASE_DOWNLOAD/sellf-build.v2.manifest" "$MANIFEST_FILE" 30 follow; then
+  github_get "$RELEASE_DOWNLOAD/sellf-build.v2.manifest.sig" "$SIGNATURE_FILE" 30 follow \
+    || github_stop "the release signature" sellf-build.v2.manifest.sig "$SIGNATURE_FILE"
+elif [ "$GITHUB_STATUS" = 404 ]; then
+  if github_get "$RELEASE_DOWNLOAD/sellf-build.v2.manifest.sig" "$SIGNATURE_FILE" 30 follow; then
+    GITHUB_STATUS=404
+    github_stop "the release manifest" sellf-build.v2.manifest /dev/null
+  elif [ "$GITHUB_STATUS" != 404 ]; then
+    github_stop "the release signature" sellf-build.v2.manifest.sig "$SIGNATURE_FILE"
+  fi
+  MANIFEST_V2=false
+  github_get "$RELEASE_DOWNLOAD/sellf-build.manifest" "$MANIFEST_FILE" 30 follow \
+    || github_stop "the release manifest" sellf-build.manifest "$MANIFEST_FILE"
+  github_get "$RELEASE_DOWNLOAD/sellf-build.manifest.sig" "$SIGNATURE_FILE" 30 follow \
+    || github_stop "the release signature" sellf-build.manifest.sig "$SIGNATURE_FILE"
+else
+  github_stop "the release manifest" sellf-build.v2.manifest "$MANIFEST_FILE"
+fi
+# github-release:end
 
 # ===== STEP 3: VERIFY MANIFEST & VERSION =====
 
@@ -404,15 +516,11 @@ log "Verifying signature..."
 # signature to the release version (version-check) and to the archive
 # (checksum-validation). A release without a valid signature is never installed.
 if [ ! -s "$SIGNATURE_FILE" ]; then
-  write_error "Release signature missing — refusing to install"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged signature_invalid "Release signature missing — refusing to install."
 fi
 
 if [[ "$RELEASE_SIGNING_PUBKEY" == *REPLACE_WITH_RELEASE_SIGNING_PUBLIC_KEY* ]]; then
-  write_error "Release signing public key is not configured in this upgrade script — cannot verify the release"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged updater_misconfigured "Release signing public key is not configured in this upgrade script — cannot verify the release."
 fi
 
 PUBKEY_FILE="$TMP_DIR/release-signing-key.pub.pem"
@@ -423,16 +531,12 @@ if command -v openssl >/dev/null 2>&1; then
   PUBKEY_TEXT=$(openssl pkey -pubin -in "$PUBKEY_FILE" -noout -text 2>/dev/null || true)
 fi
 if [[ "$PUBKEY_TEXT" != *ED25519* ]]; then
-  write_error "openssl on this server cannot verify Ed25519 signatures (OpenSSL 1.1.1 or newer is required) — refusing to install"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged openssl_unsupported "openssl on this server cannot verify Ed25519 signatures (OpenSSL 1.1.1 or newer is required) — refusing to install."
 fi
 
 if ! openssl pkeyutl -verify -pubin -inkey "$PUBKEY_FILE" -rawin \
     -in "$MANIFEST_FILE" -sigfile "$SIGNATURE_FILE" >/dev/null 2>&1; then
-  write_error "Release signature is not valid for the published manifest — refusing to install"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged signature_invalid "Release signature is not valid for the published manifest — refusing to install."
 fi
 
 log "Signature OK (release signing key)"
@@ -461,62 +565,52 @@ if [ "$MANIFEST_LINES" -ne "$EXPECTED_MANIFEST_LINES" ] \
     || ! [[ "$REQUIRED_UPDATER_VERSION" =~ ^[1-9][0-9]{0,8}$ ]] \
     || ! [[ "$MANIFEST_VERSION" =~ ^[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]] \
     || ! [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
-  write_error "Malformed release manifest — refusing to install"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged manifest_invalid "Malformed release manifest — refusing to install."
 fi
 
 if [ "$MANIFEST_VERSION" != "${TAG_NAME#v}" ]; then
-  write_error "Signed release version ${MANIFEST_VERSION} does not match the release tag ${TAG_NAME} — refusing to install"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged manifest_invalid "Signed release version ${MANIFEST_VERSION} does not match the release tag ${TAG_NAME} — refusing to install."
 fi
 # An old bootstrap must refuse BEFORE downloading/executing any release code.
 if [ "$REQUIRED_UPDATER_VERSION" -gt "${UPDATER_VERSION:-1}" ]; then
-  write_error "This release requires updater $REQUIRED_UPDATER_VERSION (installed: ${UPDATER_VERSION:-1}). Update Sellf through Stackpilot: ./local/deploy.sh sellf --ssh=<server> --update"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged updater_too_old "This release requires updater $REQUIRED_UPDATER_VERSION (installed: ${UPDATER_VERSION:-1}). Update Sellf through Stackpilot: ./local/deploy.sh sellf --ssh=<server> --update."
 fi
 # manifest-parse:end
 
 # version-check:start — extracted verbatim by tests/unit/scripts/upgrade-archive-validation.test.ts
-# The installed version comes from version.txt (written by the release build
-# and copied on every install/upgrade), falling back to package.json. Versions
-# are CalVer YYYY.M.patch, compared field by field as numbers
+# Versions are CalVer YYYY.M.patch, compared field by field as numbers
 # (2026.10.0 > 2026.9.10). Older than installed: refused. Equal: reinstalled
 # through the normal install path (the admin UI's "Reinstall"); every check
 # above and below still applies.
-INSTALLED_VERSION=""
-if [ -f "$INSTALL_DIR/version.txt" ]; then
-  INSTALLED_VERSION=$(head -n 1 "$INSTALL_DIR/version.txt" | tr -d '[:space:]')
-fi
-if ! [[ "$INSTALLED_VERSION" =~ ^v?[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]] && [ -f "$INSTALL_DIR/package.json" ]; then
-  INSTALLED_VERSION=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('version',''))" "$INSTALL_DIR/package.json" 2>/dev/null | tr -d '[:space:]' || true)
-fi
-if ! [[ "$INSTALLED_VERSION" =~ ^v?[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]]; then
-  write_error "Could not determine the installed version (version.txt / package.json in ${INSTALL_DIR}) — refusing to install"
-  rm -rf "$TMP_DIR"
-  exit 1
+INSTALLED_VERSION=$(read_installed_version)
+if [ -z "$INSTALLED_VERSION" ]; then
+  fail_unchanged installed_version_unknown "Could not determine the installed version (version.txt / package.json in ${INSTALL_DIR}) — refusing to install."
 fi
 
-# Prints -1, 0 or 1 for $1 <, =, > $2 (both already validated as [v]N.N.N).
+# Prints -1, 0 or 1 for $1 <, =, > $2; an installed RC precedes stable.
 compare_calver() {
   local -a a b
   local i
-  IFS=. read -r -a a <<< "${1#v}"
-  IFS=. read -r -a b <<< "${2#v}"
+  local av="${1#v}" bv="${2#v}" ar br
+  ar="${av#*-rc.}"; br="${bv#*-rc.}"
+  IFS=. read -r -a a <<< "${av%%-rc.*}"
+  IFS=. read -r -a b <<< "${bv%%-rc.*}"
   for i in 0 1 2; do
     if (( 10#${a[i]} < 10#${b[i]} )); then echo -1; return; fi
     if (( 10#${a[i]} > 10#${b[i]} )); then echo 1; return; fi
   done
+  if [[ "$av" == *-rc.* ]] && [[ "$bv" != *-rc.* ]]; then echo -1; return; fi
+  if [[ "$av" != *-rc.* ]] && [[ "$bv" == *-rc.* ]]; then echo 1; return; fi
+  if [[ "$av" == *-rc.* ]]; then
+    if (( 10#$ar < 10#$br )); then echo -1; return; fi
+    if (( 10#$ar > 10#$br )); then echo 1; return; fi
+  fi
   echo 0
 }
 
 case "$(compare_calver "$MANIFEST_VERSION" "$INSTALLED_VERSION")" in
   -1)
-    write_error "Release ${MANIFEST_VERSION} is older than the installed version ${INSTALLED_VERSION} — refusing to install"
-    rm -rf "$TMP_DIR"
-    exit 1
+    fail_unchanged release_older "Release ${MANIFEST_VERSION} is older than the installed version ${INSTALLED_VERSION} — refusing to install."
     ;;
   0)
     log "Release ${MANIFEST_VERSION} is already installed; reinstalling"
@@ -532,11 +626,8 @@ esac
 write_progress "downloading" 15 "Downloading ${TAG_NAME}..."
 log "Downloading archive..."
 
-curl -fSL --max-time 120 -o "$ARCHIVE" "$DOWNLOAD_URL" >> "$LOG_FILE" 2>&1 || {
-  write_error "Failed to download release archive"
-  rm -rf "$TMP_DIR"
-  exit 1
-}
+github_get "$RELEASE_DOWNLOAD/sellf-build.tar.gz" "$ARCHIVE" 120 follow \
+  || github_stop "the release archive" sellf-build.tar.gz /dev/null
 
 log "Download complete: $(du -h "$ARCHIVE" | cut -f1)"
 
@@ -547,9 +638,7 @@ log "Verifying checksum..."
 # EXPECTED_SHA comes from the signed manifest (manifest-parse).
 ACTUAL_SHA=$(sha256sum "$ARCHIVE" | awk '{print $1}')
 if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
-  write_error "Security: checksum mismatch — downloaded archive does not match the signed manifest"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged checksum_mismatch "Security: checksum mismatch — downloaded archive does not match the signed manifest."
 fi
 
 log "Checksum OK: $ACTUAL_SHA"
@@ -566,14 +655,10 @@ write_progress "extracting" 28 "Validating archive contents..."
 log "Validating archive entries..."
 
 if ! TAR_TZVF_OUTPUT=$(tar -tzvf "$ARCHIVE" 2>/dev/null); then
-  write_error "Security: unable to read archive contents"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged archive_invalid "Security: unable to read archive contents."
 fi
 if [ -z "$TAR_TZVF_OUTPUT" ]; then
-  write_error "Security: archive contains no entries"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged archive_invalid "Security: archive contains no entries."
 fi
 
 while IFS= read -r tar_line; do
@@ -581,30 +666,22 @@ while IFS= read -r tar_line; do
   case "$entry_type" in
     -|d) ;; # regular file / directory — OK
     *)
-      write_error "Security: archive contains a non-regular entry (type '${entry_type}')"
-      rm -rf "$TMP_DIR"
-      exit 1
+      fail_unchanged archive_invalid "Security: archive contains a non-regular entry (type '${entry_type}')."
       ;;
   esac
 done <<< "$TAR_TZVF_OUTPUT"
 
 if ! TAR_TZF_OUTPUT=$(tar -tzf "$ARCHIVE" 2>/dev/null); then
-  write_error "Security: unable to read archive contents"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged archive_invalid "Security: unable to read archive contents."
 fi
 if [ -z "$TAR_TZF_OUTPUT" ]; then
-  write_error "Security: archive contains no entries"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged archive_invalid "Security: archive contains no entries."
 fi
 
 while IFS= read -r entry_path; do
   case "$entry_path" in
     /*|*/../*|../*|..|*/..)
-      write_error "Security: archive contains an unsafe path (${entry_path})"
-      rm -rf "$TMP_DIR"
-      exit 1
+      fail_unchanged archive_invalid "Security: archive contains an unsafe path (${entry_path})."
       ;;
   esac
 done <<< "$TAR_TZF_OUTPUT"
@@ -618,16 +695,12 @@ log "Extracting..."
 EXTRACT_DIR="$TMP_DIR/extracted"
 mkdir -p "$EXTRACT_DIR"
 tar -xzf "$ARCHIVE" -C "$EXTRACT_DIR" >> "$LOG_FILE" 2>&1 || {
-  write_error "Failed to extract archive"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged archive_invalid "Failed to extract archive."
 }
 
 # Validate archive structure
 if [ ! -d "$EXTRACT_DIR/.next/standalone" ]; then
-  write_error "Invalid archive: missing .next/standalone/"
-  rm -rf "$TMP_DIR"
-  exit 1
+  fail_unchanged archive_invalid "Invalid archive: missing .next/standalone/."
 fi
 
 log "Archive validated OK"
@@ -642,6 +715,106 @@ if [ -f "$DOWNLOADED_UPDATER" ] && grep -qx '# sellf-upgrade-stage2:1' "$DOWNLOA
     "$TMP_DIR" "$TAG_NAME" "$PM2_BIN" "$PM2_NAME" "$PROGRESS_FILE" "$LOG_FILE" "$LOCK_FILE"
 fi
 log "Release has no stage 2; using installed updater fallback"
+fi
+
+# ===== STEP 4b: MIGRATION PREFLIGHT =====
+# Only the release's own migration files are applied. An ambiguous set stops
+# here, before the installation, the running process or the database change.
+
+# Keep HTTP error bodies, including non-JSON responses, in the private upgrade log.
+# Neither SQL nor JSON is ever passed as a large process argument, and the
+# service-role key is never a process argument: curl reads the request headers
+# from a file only this user can read (printf is a shell builtin).
+# "<curl exit code> <HTTP status>" of the last call is left in migration-response.status.
+migration_rpc() {
+  local endpoint="$1" payload="$2" http_status rc=0
+  local response_file="$TMP_DIR/migration-response.json"
+  local headers_file="$TMP_DIR/migration-headers"
+  : > "$response_file"
+  (umask 077; printf 'apikey: %s\nAuthorization: Bearer %s\nContent-Type: application/json\n' \
+    "$SERVICE_KEY" "$SERVICE_KEY" > "$headers_file")
+  http_status=$(curl -sS "${SUPABASE_URL}/rest/v1/rpc/$endpoint" \
+    -H "@$headers_file" \
+    --data-binary "$payload" -o "$response_file" -w '%{http_code}' 2>>"$LOG_FILE") || rc=$?
+  rm -f "$headers_file"
+  printf '%s %s\n' "$rc" "${http_status:-000}" > "$TMP_DIR/migration-response.status"
+  if [ "$rc" -ne 0 ]; then
+    log "ERROR: $endpoint transport failed (curl exit $rc, HTTP ${http_status:-unknown})"
+    cat "$response_file" >> "$LOG_FILE"
+    return 1
+  fi
+  if [ "$http_status" != "200" ]; then
+    log "ERROR: $endpoint HTTP $http_status; full response:"
+    cat "$response_file" >> "$LOG_FILE"
+    return 1
+  fi
+  cat "$response_file"
+}
+
+preflight_stop() {
+  fail_unchanged migration_preflight "$1"
+}
+
+# A readable registry (jq -s): exactly one JSON list of entries whose version
+# starts with a 14-digit timestamp. Any other answer is not a reading.
+REGISTRY_IS_VALID='length == 1 and (.[0] | type == "array" and all(.[]; type == "object" and (.version | type == "string") and (.version | test("^[0-9]{14}(_.+)?$"))))'
+
+if [ ! -d "$EXTRACT_DIR/supabase/migrations" ]; then
+  preflight_stop "Invalid archive: missing supabase/migrations/. Database untouched."
+fi
+RELEASE_MIGRATIONS=$(find "$EXTRACT_DIR/supabase/migrations" -mindepth 1 -maxdepth 1 -type f -name '*.sql' \
+  -exec basename {} .sql \; | LC_ALL=C sort)
+
+DUPLICATE_TIMESTAMP=$(printf '%s\n' "$RELEASE_MIGRATIONS" | cut -d_ -f1 | LC_ALL=C sort | uniq -d | head -n 1)
+if [ -n "$DUPLICATE_TIMESTAMP" ]; then
+  preflight_stop "Migration timestamp $DUPLICATE_TIMESTAMP is used by more than one file in this release. Database untouched."
+fi
+
+# One value of .env.local, parsed as dotenv (quotes, comments) by Node's parseEnv.
+read_env_value() {
+  [ -f "$INSTALL_DIR/.env.local" ] || return 0
+  "${NODE_BIN:-node}" -e '
+    const { readFileSync } = require("node:fs");
+    const { parseEnv } = require("node:util");
+    const value = parseEnv(readFileSync(process.argv[1], "utf8"))[process.argv[2]];
+    if (value !== undefined) process.stdout.write(value);
+  ' "$INSTALL_DIR/.env.local" "$1" 2>>"$LOG_FILE"
+}
+
+# Read Supabase connection info from .env.local
+if ! SUPABASE_URL=$(read_env_value SUPABASE_URL) || ! SERVICE_KEY=$(read_env_value SUPABASE_SERVICE_ROLE_KEY); then
+  preflight_stop "Could not read $INSTALL_DIR/.env.local with Node. Database untouched."
+fi
+
+# Read-only status lookup. With a configured database the registry must be
+# readable before anything changes; without one the migration step reports it.
+APPLIED_STATE=unconfigured
+if [ -n "$SUPABASE_URL" ] && [ -n "$SERVICE_KEY" ]; then
+  if ! command -v jq &>/dev/null; then
+    preflight_stop "jq is not installed (apt-get install jq). Database untouched."
+  fi
+  if ! APPLIED=$(migration_rpc get_migration_status '{}'); then
+    log "Run 'deploy.sh sellf --update' once to bootstrap migration system"
+    preflight_stop "Migration status could not be read. Check upgrade logs. Database untouched."
+  fi
+  if ! jq -e -s "$REGISTRY_IS_VALID" <<< "$APPLIED" >/dev/null 2>&1; then
+    log "Invalid migration status response; full response:"
+    printf '%s\n' "$APPLIED" >> "$LOG_FILE"
+    preflight_stop "Migration status response is invalid. Check upgrade logs. Database untouched."
+  fi
+  APPLIED_STATE=ok
+  # The registry keys migrations by timestamp; a different recorded name means
+  # this database holds other SQL under a timestamp this release still needs.
+  NAME_CONFLICT=$(jq -r --arg files "$RELEASE_MIGRATIONS" '
+    ($files | split("\n") | map(select(length > 0) | (split("_")[0]) as $ts
+      | {key: $ts, value: .[($ts | length) + 1:]}) | from_entries) as $release
+    | first(.[] | .version | (split("_")[0]) as $ts | .[($ts | length) + 1:] as $name
+      | select($name != "" and $release[$ts] != null and $release[$ts] != $name)
+      | [$ts, $name, $release[$ts]] | @tsv) // empty' <<< "$APPLIED")
+  if [ -n "$NAME_CONFLICT" ]; then
+    IFS=$'\t' read -r CONFLICT_TS CONFLICT_DB_NAME CONFLICT_RELEASE_NAME <<< "$NAME_CONFLICT"
+    preflight_stop "Migration $CONFLICT_TS is recorded in the database as $CONFLICT_DB_NAME, but this release names it $CONFLICT_RELEASE_NAME. Database untouched; restore the database from the backup taken before the failed upgrade."
+  fi
 fi
 
 # ===== STEP 5: BACKUP =====
@@ -680,12 +853,145 @@ done
 
 log "Backup created at $BACKUP_DIR"
 
+# ===== STEP 5b: MAINTENANCE MODE =====
+# maintenance-file:start
+# From here until the update ends the shop answers with the maintenance page: the app reads the
+# maintenance file before any database query (src/lib/maintenance/file.ts), so the page also shows
+# while the new version starts. Path, the same rule as the app: SELLF_MAINTENANCE_FILE from the
+# environment, else from .env.local, else MAINTENANCE; a relative path is relative to $INSTALL_DIR.
+#
+# Every file this run writes carries a random run token, and the file is rewritten or removed only
+# while it still holds exactly what this run wrote: a file the operator created or put in place
+# (any other content, also JSON without the token) is never changed. This run's own file is removed
+# on every exit except an unknown migration result, where it stays (reason migration_state_unknown)
+# so that nobody takes orders against a database in an unknown state. A marker an earlier update
+# left (an updater file with a token) stays during this run and is removed only after it succeeds.
+maintenance_trim() {
+  local value="$1"
+  value="${value#"${value%%[![:space:]]*}"}"
+  printf '%s' "${value%"${value##*[![:space:]]}"}"
+}
+maintenance_file_path() {
+  local value
+  value=$(maintenance_trim "${SELLF_MAINTENANCE_FILE:-}")
+  [ -n "$value" ] || value=$(maintenance_trim "$(read_env_value SELLF_MAINTENANCE_FILE || true)")
+  [ -n "$value" ] || value=MAINTENANCE
+  case "$value" in
+    /*) printf '%s' "$value" ;;
+    *) printf '%s/%s' "$INSTALL_DIR" "$value" ;;
+  esac
+}
+MAINTENANCE_FILE=$(maintenance_file_path)
+MAINTENANCE_RUN=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+MAINTENANCE_MARKER='^\{"reason":"(upgrade|migration_state_unknown)","started_at":"[0-9TZ:-]+","run":"[0-9a-f]{32}"\}$'
+MAINTENANCE_OURS=""
+MAINTENANCE_EARLIER=""
+MAINTENANCE_KEEP=false
+MAINTENANCE_SUCCEEDED=false
+maintenance_current() {
+  [ -f "$MAINTENANCE_FILE" ] && cat "$MAINTENANCE_FILE" 2>/dev/null
+}
+# Writes this run's file: "create" never replaces an existing file, "replace" does.
+maintenance_write() {
+  local mode="$1" content tmp="$MAINTENANCE_FILE.tmp.$$"
+  content=$(printf '{"reason":"%s","started_at":"%s","run":"%s"}' "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MAINTENANCE_RUN")
+  printf '%s\n' "$content" > "$tmp" && chmod 644 "$tmp" || { rm -f "$tmp"; return 1; }
+  if [ "$mode" = create ]; then
+    ln "$tmp" "$MAINTENANCE_FILE" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    rm -f "$tmp"
+  else
+    mv -f "$tmp" "$MAINTENANCE_FILE" || { rm -f "$tmp"; return 1; }
+  fi
+  MAINTENANCE_OURS="$content"
+}
+maintenance_begin() {
+  local current
+  mkdir -p "$(dirname "$MAINTENANCE_FILE")" 2>/dev/null || true
+  if [ -e "$MAINTENANCE_FILE" ]; then
+    current=$(maintenance_current || true)
+    if [[ "$current" =~ $MAINTENANCE_MARKER ]]; then
+      MAINTENANCE_EARLIER="$current"
+      log "Maintenance file $MAINTENANCE_FILE was left by an earlier update; it stays until this update succeeds"
+    else
+      log "Maintenance file $MAINTENANCE_FILE was created by the operator; leaving it as it is"
+    fi
+    return 0
+  fi
+  if maintenance_write create upgrade; then
+    log "Maintenance mode on: $MAINTENANCE_FILE"
+  else
+    log "WARNING: Could not create $MAINTENANCE_FILE; the update continues without the maintenance page"
+  fi
+}
+# Unknown migration result: maintenance stays on whatever happens next.
+maintenance_keep() {
+  local current
+  MAINTENANCE_KEEP=true
+  current=$(maintenance_current || true)
+  if [ ! -e "$MAINTENANCE_FILE" ]; then
+    maintenance_write create migration_state_unknown || true
+  elif [ -n "$current" ] && { [ "$current" = "$MAINTENANCE_OURS" ] || [ "$current" = "$MAINTENANCE_EARLIER" ]; }; then
+    maintenance_write replace migration_state_unknown || true
+  fi
+  log "Maintenance mode left on: $MAINTENANCE_FILE"
+}
+maintenance_on_exit() {
+  local current
+  [ "$MAINTENANCE_KEEP" != true ] || return 0
+  current=$(maintenance_current || true)
+  if [ -n "$current" ] && [ "$current" = "$MAINTENANCE_OURS" ]; then
+    rm -f "$MAINTENANCE_FILE" && log "Maintenance mode off: removed $MAINTENANCE_FILE"
+  elif [ "$MAINTENANCE_SUCCEEDED" = true ] && [ -n "$current" ] && [ "$current" = "$MAINTENANCE_EARLIER" ]; then
+    rm -f "$MAINTENANCE_FILE" && log "Maintenance mode off: removed the marker of the earlier update, $MAINTENANCE_FILE"
+  elif [ -n "$current" ] && [ "$current" = "$MAINTENANCE_EARLIER" ]; then
+    log "Maintenance mode stays on: this update did not finish, so the marker of the earlier update stays in $MAINTENANCE_FILE"
+  elif [ -e "$MAINTENANCE_FILE" ] && [ -n "$MAINTENANCE_OURS$MAINTENANCE_EARLIER" ]; then
+    log "Maintenance file $MAINTENANCE_FILE was replaced during the update; leaving it as it is"
+  fi
+}
+# maintenance-file:end
+maintenance_begin
+trap 'maintenance_on_exit; rm -rf "${TMP_DIR:-}"; rm -f "${LOCK_FILE:-}"' EXIT
+
 # ===== STEP 6: STOP PM2 =====
 
 write_progress "stopping" 55 "Stopping application..."
 log "Stopping PM2 process: $PM2_NAME"
 
-"$PM2_BIN" stop "$PM2_NAME" >> "$LOG_FILE" 2>&1 || log "WARNING: PM2 stop failed (process may not be running)"
+# Status of $PM2_NAME in "pm2 jlist" ("none" without an entry, several joined
+# by commas); fails when PM2 does not answer with a process list.
+pm2_status() {
+  local list
+  list=$("$PM2_BIN" jlist 2>>"$LOG_FILE") || return 1
+  jq -er --arg name "$PM2_NAME" '
+    if type != "array" then error("not a process list")
+    else [.[] | select(.name == $name) | (.pm2_env.status // "unknown")]
+      | if length == 0 then "none" else unique | join(",") end
+    end' <<< "$list" 2>>"$LOG_FILE"
+}
+
+# Files and the database change only after PM2 confirms the process is down.
+PM2_STOP_PROBLEM=""
+if ! "$PM2_BIN" stop "$PM2_NAME" >> "$LOG_FILE" 2>&1; then
+  PM2_STOP_PROBLEM="PM2 could not stop $PM2_NAME"
+elif ! PM2_STATE=$(pm2_status); then
+  PM2_STOP_PROBLEM="PM2 did not report the state of $PM2_NAME after stopping it"
+elif ! [[ "$PM2_STATE" =~ ^(none|stopped|errored|errored,stopped)$ ]]; then
+  PM2_STOP_PROBLEM="PM2 still reports $PM2_NAME as $PM2_STATE after stopping it"
+fi
+if [ -n "$PM2_STOP_PROBLEM" ]; then
+  PM2_STOP_MESSAGE="$PM2_STOP_PROBLEM, so the update stopped before replacing any file or changing the database."
+  if [ "$(pm2_status || true)" != online ]; then
+    # Nothing was replaced yet, so the installed version can serve again.
+    "$PM2_BIN" restart "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+    if [ "$(pm2_status || true)" != online ]; then
+      fail_unchanged pm2_stop_failed_offline "$PM2_STOP_MESSAGE" app_stopped 1 \
+        note "PM2 did not report $PM2_NAME as online after a restart. Check it with 'pm2 status $PM2_NAME'; if it is stopped, start it with 'pm2 start $PM2_NAME'."
+    fi
+  fi
+  fail_unchanged pm2_stop_failed "$PM2_STOP_MESSAGE"
+fi
+log "PM2 process stopped: $PM2_NAME (${PM2_STATE})"
 
 # ===== STEP 7: SWAP FILES =====
 
@@ -714,10 +1020,11 @@ if [ -f "$EXTRACT_DIR/scripts/upgrade.sh" ]; then
   mv -f "$INSTALL_DIR/scripts/upgrade.sh.next" "$INSTALL_DIR/scripts/upgrade.sh"
 fi
 
-# Copy supabase migrations
-if [ -d "$EXTRACT_DIR/supabase" ]; then
-  cp -r "$EXTRACT_DIR/supabase" "$INSTALL_DIR/" 2>/dev/null || true
-fi
+# Replace supabase/ as a whole: files left by earlier releases must not survive.
+rm -rf "$INSTALL_DIR/supabase.next"
+cp -r "$EXTRACT_DIR/supabase" "$INSTALL_DIR/supabase.next"
+rm -rf "$INSTALL_DIR/supabase"
+mv "$INSTALL_DIR/supabase.next" "$INSTALL_DIR/supabase"
 
 # Restore .env.local from backup
 if [ -f "$BACKUP_DIR/.env.local" ]; then
@@ -785,6 +1092,8 @@ log "Files swapped"
 # .env.local is dotenv data (JSON/PEM/quotes), never executable shell. This
 # preserves Stackpilot's environment contract in the downloaded runner too.
 load_pm2_environment() {
+  # The started app reads the maintenance file this update manages (same rule, resolved above).
+  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
   [ -f "$INSTALL_DIR/.env.local" ] || return 0
   local environment_file="$TMP_DIR/pm2-environment" key value
   if ! "${NODE_BIN:-node}" -e '
@@ -801,10 +1110,11 @@ load_pm2_environment() {
     export "$key=$value"
   done < "$environment_file"
   rm -f "$environment_file"
+  [ -z "${MAINTENANCE_FILE:-}" ] || export SELLF_MAINTENANCE_FILE="$MAINTENANCE_FILE"
 }
 
-# Restore only code/configuration. Earlier successful RPCs are already committed;
-# this does not claim to roll back the database.
+# Restore only code/configuration. A failed migration batch is rolled back by the
+# database itself; migrations of a successful batch stay applied.
 rollback_code() {
   local old_server="$BACKUP_DIR/.next/standalone/admin-panel/server.js"
   [ -f "$old_server" ] || old_server="$BACKUP_DIR/.next/standalone/server.js"
@@ -826,7 +1136,7 @@ rollback_code() {
   [ -f "$old_server" ] || old_server="$INSTALL_DIR/.next/standalone/server.js"
   load_pm2_environment || return 1
   local old_port
-  old_port=$(grep -E '^PORT=' "$INSTALL_DIR/.env.local" 2>/dev/null | cut -d= -f2 || true)
+  old_port=$(read_env_value PORT || true)
   if ! [[ "$old_port" =~ ^[0-9]+$ ]] || [ "$old_port" -lt 1024 ] || [ "$old_port" -gt 65535 ]; then
     old_port=3333
   fi
@@ -838,136 +1148,229 @@ rollback_code() {
   log "Previous code restored; database migrations were not reversed"
 }
 
-# Keep HTTP error bodies, including non-JSON responses, in the private upgrade log.
-# Neither SQL nor JSON is ever passed as a large process argument.
-migration_rpc() {
-  local endpoint="$1" payload="$2" http_status
-  local response_file="$TMP_DIR/migration-response.json"
-  : > "$response_file"
-  if ! http_status=$(curl -sS "${SUPABASE_URL}/rest/v1/rpc/$endpoint" \
-    -H "apikey: ${SERVICE_KEY}" \
-    -H "Authorization: Bearer ${SERVICE_KEY}" \
-    -H "Content-Type: application/json" \
-    --data-binary "$payload" -o "$response_file" -w '%{http_code}' 2>>"$LOG_FILE"); then
-    log "ERROR: $endpoint transport failed (HTTP ${http_status:-unknown})"
-    cat "$response_file" >> "$LOG_FILE"
-    return 1
-  fi
-  if [ "$http_status" != "200" ]; then
-    log "ERROR: $endpoint HTTP $http_status; full response:"
-    cat "$response_file" >> "$LOG_FILE"
-    return 1
-  fi
-  cat "$response_file"
-}
-
 write_progress "migrating" 75 "Running database migrations..."
 log "Running migrations..."
 MIGRATION_ERRORS=0
+MIGRATION_CAUSE=""
+MIGRATION_FAILED_FILE=""
+MIGRATION_PENDING_COUNT=0
 
-# Read Supabase connection info from .env.local
-SUPABASE_URL=$(grep -E '^SUPABASE_URL=' "$INSTALL_DIR/.env.local" 2>/dev/null | cut -d= -f2- || true)
-SERVICE_KEY=$(grep -E '^SUPABASE_SERVICE_ROLE_KEY=' "$INSTALL_DIR/.env.local" 2>/dev/null | cut -d= -f2- || true)
+# migration-batch:start
+# All pending migrations of this release go to apply_migration in ONE call, so
+# PostgreSQL runs them in one transaction: an error in any file rolls back every
+# file and every registry row. Each file runs in its own block so the error
+# names it. The RPC records the last version; the batch records the others.
+build_migration_batch() {
+  local output="$1" quote last version
+  shift
+  quote="sellf_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+  last="${!#}"
+  : > "$output"
+  for version in "$@"; do
+    if grep -qF "\$${quote}" "$INSTALL_DIR/supabase/migrations/$version.sql"; then
+      log "ERROR: Migration $version contains the batch quote; retry the update"
+      return 1
+    fi
+    {
+      printf 'DO $%s_block$\nBEGIN\nEXECUTE $%s_sql$\n' "$quote" "$quote"
+      cat "$INSTALL_DIR/supabase/migrations/$version.sql"
+      printf '\n$%s_sql$;\nEXCEPTION WHEN OTHERS THEN\n' "$quote"
+      printf "  RAISE EXCEPTION 'Migration %% failed: %%', '%s', SQLERRM USING ERRCODE = SQLSTATE;\n" "$version"
+      printf 'END\n$%s_block$;\n' "$quote"
+      if [ "$version" != "$last" ]; then
+        printf "INSERT INTO supabase_migrations.schema_migrations (version, name) VALUES ('%s', '%s');\n" \
+          "${version%%_*}" "${version#*_}"
+      fi
+    } >> "$output" || return 1
+  done
+}
 
-if [ -n "$SUPABASE_URL" ] && [ -n "$SERVICE_KEY" ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
-  if ! command -v jq &>/dev/null; then
-    MIGRATION_ERRORS=1
-    log "ERROR: jq not installed — migrations incomplete (apt-get install jq)"
+# Prints all, none, "<present> <pending>" or unreadable for the pending versions
+# (log lines go to stderr so only the state reaches the caller).
+pending_registry_state() {
+  local status present
+  if status=$(migration_rpc get_migration_status '{}') && ! jq -e -s "$REGISTRY_IS_VALID" <<< "$status" >/dev/null 2>&1; then
+    log "Invalid migration status response after the migration request; full response:" >&2
+    printf '%s\n' "$status" >> "$LOG_FILE"
+    status=""
+  fi
+  if [ -z "$status" ] ||
+    ! present=$(jq -er --arg pending "${PENDING_MIGRATIONS[*]}" '
+      ($pending | split(" ") | map(split("_")[0])) as $wanted
+      | [.[] | .version | split("_")[0]] as $have
+      | [$wanted[] | select(. as $w | $have | index($w))] | length' <<< "$status" 2>/dev/null); then
+    log "Migration registry could not be read after the migration request" >&2
+    echo unreadable
+    return
+  fi
+  if [ "$present" -eq "$MIGRATION_PENDING_COUNT" ]; then
+    log "Migration registry shows all $MIGRATION_PENDING_COUNT migrations applied" >&2
+    echo all
+  elif [ "$present" -eq 0 ]; then
+    log "Migration registry shows none of the $MIGRATION_PENDING_COUNT migrations applied" >&2
+    echo none
   else
-    # Check which migrations are already applied via RPC
-    if ! APPLIED=$(migration_rpc get_migration_status '{}'); then
+    log "Migration registry shows $present of $MIGRATION_PENDING_COUNT migrations applied" >&2
+    echo "$present $MIGRATION_PENDING_COUNT"
+  fi
+}
+
+MIGRATION_UNKNOWN=""
+if [ "$APPLIED_STATE" = ok ] && [ -d "$INSTALL_DIR/supabase/migrations" ]; then
+  MIGRATION_SKIPPED=0
+  PENDING_MIGRATIONS=()
+
+  # Exactly the release's file list, read on descriptor 3.
+  while IFS= read -r VERSION <&3; do
+    [ -n "$VERSION" ] || continue
+    # The database records timestamps independently of migration names.
+    if jq -e --arg v "${VERSION%%_*}" \
+      'any(.[]; (.version | split("_")[0]) == $v)' <<< "$APPLIED" >/dev/null 2>&1; then
+      MIGRATION_SKIPPED=$((MIGRATION_SKIPPED + 1))
+      continue
+    fi
+    # Versions are embedded in the batch SQL; the RPC accepts only this format.
+    if ! [[ "$VERSION" =~ ^[0-9]{14}_[a-z0-9_]+$ ]]; then
+      MIGRATION_CAUSE="Migration file name $VERSION is not in the YYYYMMDDHHMMSS_name format"
       MIGRATION_ERRORS=1
-      log "Migration RPC unavailable — migrations incomplete"
-      log "Run 'deploy.sh sellf --update' once to bootstrap migration system"
-    elif ! jq -e -s 'length == 1 and (.[0] | type == "array" and all(.[]; type == "object" and (.version | type == "string")))' \
-      <<< "$APPLIED" >/dev/null 2>&1; then
+      break
+    fi
+    PENDING_MIGRATIONS+=("$VERSION")
+  done 3<<< "$RELEASE_MIGRATIONS"
+  MIGRATION_PENDING_COUNT=${#PENDING_MIGRATIONS[@]}
+
+  # A failure is "definite" only when the request never left this server. Any
+  # answer to a sent request, a database error included, may have followed a
+  # COMMIT (or come from a gateway), so the registry settles it.
+  MIGRATION_OUTCOME_CERTAIN=true
+  if [ "$MIGRATION_ERRORS" -eq 0 ] && [ "$MIGRATION_PENDING_COUNT" -gt 0 ]; then
+    BATCH_FILE="$TMP_DIR/migration-batch.sql"
+    PAYLOAD_FILE="$TMP_DIR/migration-payload.json"
+    LAST_MIGRATION="${PENDING_MIGRATIONS[$((MIGRATION_PENDING_COUNT - 1))]}"
+    log "Applying $MIGRATION_PENDING_COUNT migrations in one transaction: ${PENDING_MIGRATIONS[*]}"
+    # SQL and JSON travel through files, never as large process arguments.
+    if ! build_migration_batch "$BATCH_FILE" "${PENDING_MIGRATIONS[@]}" 2>>"$LOG_FILE" ||
+      ! CHECKSUM=$(sha256sum "$BATCH_FILE" | cut -d' ' -f1) ||
+      ! jq -n --arg v "$LAST_MIGRATION" --rawfile s "$BATCH_FILE" --arg c "$CHECKSUM" \
+        '{migration_version: $v, migration_sql: $s, content_checksum: $c}' > "$PAYLOAD_FILE" 2>>"$LOG_FILE"; then
+      MIGRATION_CAUSE="The migration request could not be prepared"
       MIGRATION_ERRORS=1
-      log "ERROR: Invalid migration status response; full response:"
-      printf '%s\n' "$APPLIED" >> "$LOG_FILE"
+    elif ! RESULT=$(migration_rpc apply_migration "@$PAYLOAD_FILE"); then
+      read -r RPC_EXIT RPC_STATUS < "$TMP_DIR/migration-response.status" || { RPC_EXIT=1; RPC_STATUS=000; }
+      MIGRATION_CAUSE=$(jq -r 'if type == "object" and (.message | type) == "string" then .message else empty end' \
+        "$TMP_DIR/migration-response.json" 2>/dev/null || true)
+      # curl exit 6/7: name resolution or connection failed, nothing was sent.
+      case "$RPC_EXIT" in
+        6|7) MIGRATION_CAUSE="The database API could not be reached (curl exit $RPC_EXIT)" ;;
+        0) MIGRATION_CAUSE="${MIGRATION_CAUSE:-The database API answered HTTP $RPC_STATUS}"
+           MIGRATION_OUTCOME_CERTAIN=false ;;
+        *) MIGRATION_CAUSE="The connection to the database API failed before a response arrived (curl exit $RPC_EXIT)"
+           MIGRATION_OUTCOME_CERTAIN=false ;;
+      esac
+      MIGRATION_ERRORS=1
+    elif ! OUTCOME=$(jq -er -s '
+      if length != 1 then error("Expected one result")
+      else .[0] |
+        if type != "object" then error("Expected an object")
+        elif (.success | type) != "boolean" then error("Expected success boolean")
+        elif has("skipped") and (.skipped | type) != "boolean" then error("Expected skipped boolean")
+        elif .success == false then "failed"
+        elif .skipped == true then "skipped"
+        else "applied"
+        end
+      end' <<< "$RESULT" 2>/dev/null); then
+      printf '%s\n' "$RESULT" >> "$LOG_FILE"
+      MIGRATION_CAUSE="The migration RPC returned an invalid response (see the upgrade log)"
+      MIGRATION_ERRORS=1
+      MIGRATION_OUTCOME_CERTAIN=false
+    elif [ "$OUTCOME" = failed ]; then
+      printf '%s\n' "$RESULT" >> "$LOG_FILE"
+      MIGRATION_CAUSE=$(jq -r '.message | if type == "string" then . else "The migration RPC reported a failure" end' <<< "$RESULT")
+      MIGRATION_ERRORS=1
+      MIGRATION_OUTCOME_CERTAIN=false
+    elif [ "$OUTCOME" = skipped ]; then
+      # Nothing ran: another process recorded the last version after the status check.
+      printf '%s\n' "$RESULT" >> "$LOG_FILE"
+      MIGRATION_CAUSE="The migration registry changed during the update"
+      MIGRATION_ERRORS=1
+      MIGRATION_OUTCOME_CERTAIN=false
     else
-      MIGRATION_COUNT=0
-      MIGRATION_SKIPPED=0
-
-      for migration_file in "$INSTALL_DIR/supabase/migrations/"*.sql; do
-        [ -f "$migration_file" ] || continue
-        [ -d "$migration_file" ] && continue
-        VERSION=$(basename "$migration_file" .sql)
-
-        # The database records timestamps independently of migration names.
-        if jq -e --arg v "${VERSION%%_*}" \
-          'any(.[]; (.version | split("_")[0]) == $v)' <<< "$APPLIED" >/dev/null 2>&1; then
-          MIGRATION_SKIPPED=$((MIGRATION_SKIPPED + 1))
-          continue
-        fi
-
-        if ! SQL_CONTENT=$(cat "$migration_file" 2>>"$LOG_FILE") ||
-          ! CHECKSUM=$(printf '%s' "$SQL_CONTENT" | sha256sum | cut -d' ' -f1); then
-          log "WARNING: Migration $VERSION could not be read or checksummed"
-          MIGRATION_ERRORS=$((MIGRATION_ERRORS + 1))
-          continue
-        fi
-
-        # Read SQL and send JSON through files, preserving the existing checksum input.
-        PAYLOAD_FILE="$TMP_DIR/migration-payload.json"
-        if ! jq -n --arg v "$VERSION" --rawfile s "$migration_file" --arg c "$CHECKSUM" \
-          '{migration_version: $v, migration_sql: ($s | sub("\\n+$"; "")), content_checksum: $c}' \
-          > "$PAYLOAD_FILE" 2>>"$LOG_FILE"; then
-          log "WARNING: Migration $VERSION payload could not be prepared"
-          MIGRATION_ERRORS=$((MIGRATION_ERRORS + 1))
-          continue
-        fi
-        if ! RESULT=$(migration_rpc apply_migration "@$PAYLOAD_FILE"); then
-          log "WARNING: Migration $VERSION failed"
-          MIGRATION_ERRORS=$((MIGRATION_ERRORS + 1))
-          continue
-        fi
-
-        if ! OUTCOME=$(jq -er -s '
-          if length != 1 then error("Expected one result")
-          else .[0] |
-            if type != "object" then error("Expected an object")
-            elif (.success | type) != "boolean" then error("Expected success boolean")
-            elif has("skipped") and (.skipped | type) != "boolean" then error("Expected skipped boolean")
-            elif .success == false then "failed"
-            elif .skipped == true then "already_applied"
-            else "applied"
-            end
-          end' <<< "$RESULT" 2>/dev/null); then
-          log "WARNING: Migration $VERSION failed: Invalid migration RPC response"
-          printf '%s\n' "$RESULT" >> "$LOG_FILE"
-          MIGRATION_ERRORS=$((MIGRATION_ERRORS + 1))
-          continue
-        fi
-
-        if [ "$OUTCOME" = "failed" ]; then
-          MESSAGE=$(jq -r '.message | if type == "string" then gsub("[\\r\\n]"; " ") else "Migration RPC reported failure" end' <<< "$RESULT")
-          log "WARNING: Migration $VERSION failed: $MESSAGE"
-          printf '%s\n' "$RESULT" >> "$LOG_FILE"
-          MIGRATION_ERRORS=$((MIGRATION_ERRORS + 1))
-        elif [ "$OUTCOME" = "already_applied" ]; then
-          log "Migration $VERSION: already applied"
-          MIGRATION_SKIPPED=$((MIGRATION_SKIPPED + 1))
-        else
-          log "Migration $VERSION: $RESULT"
-          MIGRATION_COUNT=$((MIGRATION_COUNT + 1))
-        fi
-      done
-
-      log "Migrations complete: $MIGRATION_COUNT applied, $MIGRATION_SKIPPED already applied, $MIGRATION_ERRORS errors"
+      log "Migrations applied: $RESULT"
     fi
   fi
+
+  # An uncertain outcome is settled by the registry: all versions -> applied,
+  # none (read twice) -> rolled back, anything else (unreadable, malformed,
+  # partial) -> unknown.
+  if [ "$MIGRATION_ERRORS" -gt 0 ] && [ "$MIGRATION_OUTCOME_CERTAIN" = false ]; then
+    MIGRATION_STATE=$(pending_registry_state)
+    if [ "$MIGRATION_STATE" = none ]; then
+      # A request cut off at a gateway may still be committing.
+      sleep "${MIGRATION_RECHECK_SECONDS:-15}"
+      MIGRATION_STATE=$(pending_registry_state)
+    fi
+    case "$MIGRATION_STATE" in
+      all)
+        log "WARNING: the migration response was not usable, but the registry shows all $MIGRATION_PENDING_COUNT migrations applied; continuing with the new version"
+        MIGRATION_ERRORS=0 ;;
+      none) ;;
+      *) MIGRATION_UNKNOWN="$MIGRATION_STATE" ;;
+    esac
+  fi
+  MIGRATION_CAUSE=$(printf '%s' "$MIGRATION_CAUSE" | tr -d '\000-\037' | cut -c1-300)
+  MIGRATION_FAILED_FILE=$(printf '%s' "$MIGRATION_CAUSE" | sed -n 's/^Migration \([0-9]\{14\}_[a-z0-9_]*\) failed: .*/\1/p')
+  if [ "$MIGRATION_ERRORS" -eq 0 ]; then
+    MIGRATION_COUNT=$MIGRATION_PENDING_COUNT
+  else
+    MIGRATION_COUNT=0
+    if [ -n "$MIGRATION_UNKNOWN" ]; then
+      log "ERROR: Migration outcome unknown: $MIGRATION_CAUSE"
+    else
+      log "ERROR: Migrations rolled back: $MIGRATION_CAUSE"
+    fi
+  fi
+  log "Migrations complete: $MIGRATION_COUNT applied, $MIGRATION_SKIPPED already applied, $MIGRATION_ERRORS errors"
 else
   MIGRATION_ERRORS=1
+  MIGRATION_CAUSE="Supabase connection settings or the migration directory are missing"
   log "Migrations incomplete (missing Supabase config or migration directory)"
+fi
+# migration-batch:end
+
+if [ -n "$MIGRATION_UNKNOWN" ]; then
+  # Neither the old nor the new code may run against a database whose state is
+  # not known; the application stays stopped (PM2 was stopped before the swap).
+  if [ "$MIGRATION_UNKNOWN" = unreadable ]; then
+    REGISTRY_TEXT="could not be read afterwards"
+  else
+    REGISTRY_TEXT="shows ${MIGRATION_UNKNOWN% *} of ${MIGRATION_UNKNOWN#* } migrations of this release applied"
+  fi
+  FIRST_PENDING="${PENDING_MIGRATIONS[0]%%_*}"
+  LAST_PENDING="${LAST_MIGRATION%%_*}"
+  log "ERROR: Migration outcome unknown; application left stopped"
+  maintenance_keep
+  write_failure migration_state_unknown "The result of the database migration is unknown: ${MIGRATION_CAUSE%.}. The migration registry $REGISTRY_TEXT. The application was left stopped so that neither the old nor the new version runs against a database in an unknown state. Check supabase_migrations.schema_migrations for versions $FIRST_PENDING to $LAST_PENDING: if all $MIGRATION_PENDING_COUNT are present, run the update again (it skips them and starts the new version); if none is present, run the update again or restore the previous code from $BACKUP_DIR; if only some are present, restore the database from your latest backup first. Maintenance mode stays on (file $MAINTENANCE_FILE), so the shop takes no orders even if the application is started; a successful update removes it, or delete it yourself once the database is checked: rm $MAINTENANCE_FILE" \
+    cause "$MIGRATION_CAUSE" maintenance_file "$MAINTENANCE_FILE"
+  rm -rf "$TMP_DIR"
+  exit 1
 fi
 
 if [ "$MIGRATION_ERRORS" -gt 0 ]; then
   log "ERROR: Migrations failed; restoring previous code before any new-version startup"
   write_progress "rolling_back" 85 "Database migration failed. Restoring previous code..."
-  if rollback_code; then
-    write_error "Upgrade to ${TAG_NAME} finished with $MIGRATION_ERRORS migration errors. Check upgrade logs." true
+  MIGRATION_MESSAGE="Database migration failed: ${MIGRATION_CAUSE%.}."
+  if [ "$MIGRATION_PENDING_COUNT" -gt 0 ]; then
+    MIGRATION_MESSAGE="$MIGRATION_MESSAGE All $MIGRATION_PENDING_COUNT pending migrations of this release were rolled back together; the database is as it was before the update."
   else
-    write_error "Upgrade failed: migrations incomplete and code restoration failed. Application remains stopped."
+    MIGRATION_MESSAGE="$MIGRATION_MESSAGE No migration of this release was applied."
+  fi
+  PREVIOUS_VERSION=$(INSTALL_DIR="$BACKUP_DIR" read_installed_version || true)
+  if rollback_code; then
+    write_failure migration_failed "$MIGRATION_MESSAGE The previous code was restored; the shop is running the previous version${PREVIOUS_VERSION:+ (${PREVIOUS_VERSION#v})} again." \
+      cause "$MIGRATION_CAUSE" migration "$MIGRATION_FAILED_FILE" installed_version "${PREVIOUS_VERSION#v}" rollback true
+  else
+    write_failure migration_failed "$MIGRATION_MESSAGE Restoring the previous code failed. Application remains stopped." \
+      cause "$MIGRATION_CAUSE" migration "$MIGRATION_FAILED_FILE"
   fi
   rm -rf "$TMP_DIR"
   exit 1
@@ -997,7 +1400,7 @@ if [ ! -f "$SERVER_JS" ]; then
 fi
 
 # Read PORT from .env.local and validate
-PORT=$(grep -E '^PORT=' "$INSTALL_DIR/.env.local" 2>/dev/null | cut -d= -f2 || true)
+PORT=$(read_env_value PORT || true)
 if ! [[ "$PORT" =~ ^[0-9]+$ ]] || [ "$PORT" -lt 1024 ] || [ "$PORT" -gt 65535 ]; then
   PORT=3333
 fi
@@ -1027,6 +1430,7 @@ for i in $(seq 1 12); do
 done
 
 if [ "$HEALTH_OK" = "true" ]; then
+  MAINTENANCE_SUCCEEDED=true
   "$PM2_BIN" save >> "$LOG_FILE" 2>&1 || true
   write_progress "done" 100 "Upgrade to ${TAG_NAME} completed successfully!"
   log "Upgrade complete! Version: $TAG_NAME"
@@ -1043,19 +1447,23 @@ else
   exit 1
 fi
 
+# firewall-check:start — extracted verbatim by tests/unit/scripts/upgrade-firewall-check.test.ts
 # ===== FIREWALL CHECK =====
 # Sellf binds to HOSTNAME=:: — a dual-stack socket that accepts both IPv6
 # and (via the kernel's IPv4-mapped addresses, on by default) IPv4 traffic.
 # Warn if EITHER iptables (v4) or ip6tables (v6) INPUT policy is not DROP —
 # checking only one stack leaves the other one silently open.
+# The check only warns: `|| true` keeps a missing policy line or a failing
+# iptables (no permission, nftables-only, container) from ending the script
+# under pipefail before the cleanup below.
 if command -v ip6tables >/dev/null 2>&1; then
-  FW_POLICY_V6=$(ip6tables -S INPUT 2>/dev/null | grep '^-P INPUT' | awk '{print $3}')
+  FW_POLICY_V6=$(ip6tables -S INPUT 2>/dev/null | grep '^-P INPUT' | awk '{print $3}' || true)
   if [ "$FW_POLICY_V6" != "DROP" ]; then
     log "WARN: ip6tables INPUT policy = ${FW_POLICY_V6:-UNKNOWN}. Port ${PORT} may be exposed directly over IPv6. Run: ./local/setup-firewall.sh <ssh_alias>"
   fi
 fi
 if command -v iptables >/dev/null 2>&1; then
-  FW_POLICY_V4=$(iptables -S INPUT 2>/dev/null | grep '^-P INPUT' | awk '{print $3}')
+  FW_POLICY_V4=$(iptables -S INPUT 2>/dev/null | grep '^-P INPUT' | awk '{print $3}' || true)
   if [ "$FW_POLICY_V4" != "DROP" ]; then
     log "WARN: iptables INPUT policy = ${FW_POLICY_V4:-UNKNOWN}. Port ${PORT} may be exposed directly over IPv4. Run: ./local/setup-firewall.sh <ssh_alias>"
   fi
@@ -1069,6 +1477,7 @@ log "Temp files cleaned up. Backup preserved at $BACKUP_DIR"
 if [ "$MIGRATION_ERRORS" -gt 0 ]; then
   exit 1
 fi
+# firewall-check:end
 
 }
 main "$@"

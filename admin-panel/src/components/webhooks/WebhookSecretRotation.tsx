@@ -5,28 +5,26 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { api, isExpectedApiError } from '@/lib/api/client';
 import { Button } from '@/components/ui/Modal';
+import WebhookSecretOnce from '@/components/webhooks/WebhookSecretOnce';
 
 interface WebhookSecretRotationProps {
   endpointId: string;
+  /** Short form from the API (`whsec_…a1b2`); '' when the stored value is unreadable. */
   secret: string;
   onRotated: () => void;
 }
 
 export default function WebhookSecretRotation({ endpointId, secret, onRotated }: WebhookSecretRotationProps) {
   const t = useTranslations('admin.webhooks');
-  const [displaySecret, setDisplaySecret] = useState(secret);
+  const [rotatedSecret, setRotatedSecret] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
-  const [rotated, setRotated] = useState(false);
-  const [visible, setVisible] = useState(false);
 
   const rotate = async () => {
     setPending(true);
     try {
       const result = await api.postCustom<{ secret: string }>(`webhooks/${endpointId}/rotate-secret`);
-      setDisplaySecret(result.secret);
-      setVisible(true);
-      setRotated(true);
+      setRotatedSecret(result.secret);
       setConfirming(false);
       onRotated();
     } catch (err) {
@@ -39,25 +37,12 @@ export default function WebhookSecretRotation({ endpointId, secret, onRotated }:
 
   return (
     <div className="space-y-2">
-      {displaySecret ? (
+      {rotatedSecret ? <WebhookSecretOnce secret={rotatedSecret} /> : secret ? (
         <>
-          <input aria-label={t('secret')} type={visible ? 'text' : 'password'} readOnly
-            autoComplete="off" value={displaySecret}
-            className="w-full px-3 py-2 border-2 border-sf-border-medium bg-sf-deep text-sf-muted font-mono text-sm" />
-          <div className="flex gap-2">
-            <Button type="button" variant="secondary" onClick={() => setVisible(!visible)}>{visible ? t('hide') : t('show')}</Button>
-            <Button type="button" variant="secondary" onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(displaySecret);
-                toast.success(t('secretCopied'));
-              } catch {
-                toast.error(t('copySecretError'));
-              }
-            }}>{t('copy')}</Button>
-          </div>
+          <code className="block w-full px-3 py-2 border-2 border-sf-border-medium bg-sf-deep text-sf-body font-mono text-sm">{secret}</code>
+          <p className="text-sm text-sf-muted">{t('secretMaskedHint')}</p>
         </>
       ) : <p className="text-sm text-sf-muted">{t('secretUnavailable')}</p>}
-      {rotated && <p role="status" className="text-sm text-sf-warning">{t('rotatedSecretOnce')}</p>}
       {confirming ? (
         <div className="space-y-2">
           <p className="text-sm text-sf-warning">{t('rotateSecretWarning')}</p>

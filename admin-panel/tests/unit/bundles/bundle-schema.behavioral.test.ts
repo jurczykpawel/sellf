@@ -76,14 +76,20 @@ describe.skipIf(!db)('bundle_items schema + guards', () => {
     expect(error).not.toBeNull();
   });
 
-  it('rejects duplicate component and restricts deleting a component in use', async () => {
+  it('rejects duplicate components and component deletion until the containing bundle is removed', async () => {
     const bundle = await mkProduct({ is_bundle: true });
     const comp = await mkProduct({ is_bundle: false });
     await db!.from('bundle_items').insert({ bundle_product_id: bundle, component_product_id: comp });
     const dup = await db!.from('bundle_items').insert({ bundle_product_id: bundle, component_product_id: comp });
     expect(dup.error).not.toBeNull();
     const del = await db!.from('products').delete().eq('id', comp);
-    expect(del.error).not.toBeNull(); // on delete restrict
+    expect(del.error?.code).toBe('23503');
+    expect((await db!.from('bundle_items').select('component_product_id').eq('bundle_product_id', bundle)).data)
+      .toEqual([{ component_product_id: comp }]);
+    expect((await db!.from('products').select('id').eq('id', comp).single()).data?.id).toBe(comp);
+    expect((await db!.from('products').delete().eq('id', bundle)).error).toBeNull();
+    expect((await db!.from('bundle_items').select('component_product_id').eq('bundle_product_id', bundle)).data).toEqual([]);
+    expect((await db!.from('products').delete().eq('id', comp)).error).toBeNull();
   });
 
   it('grant_product_and_bundle_components grants the bundle + every component, idempotently', async () => {
@@ -145,12 +151,11 @@ describe.skipIf(!db)('bundle_items schema + guards', () => {
   });
 });
 
-// A01 (defense-in-depth): the "bundle_items public read" RLS policy must scope anon reads to
-// EXACTLY when the bundle product itself is publicly visible (mirroring the products anon SELECT
-// policy: is_active=true AND within availability window, or waitlist-enabled). Anon must NOT be able
-// to enumerate component mappings of DRAFT/inactive bundles (pre-announcement BI leak). Uses the
-// ANON key (RLS-enforced), NOT the service-role client, to assert the policy from the outside.
-describe.skipIf(!db || !anon)('bundle_items anon read RLS (A01)', () => {
+// The "bundle_items public read" RLS policy shows anon the components of a bundle exactly when the
+// bundle product itself is publicly visible (same rule as the products anon SELECT policy:
+// is_active=true AND within availability window, or waitlist-enabled). Uses the ANON key
+// (RLS-enforced), not the service-role client, to check the policy from the outside.
+describe.skipIf(!db || !anon)('bundle_items anon read RLS', () => {
   it('anon sees components of an ACTIVE bundle, but ZERO for a DRAFT bundle; service-role sees both', async () => {
     // Active (publicly visible) bundle with one component.
     const activeBundle = await mkProduct({ is_bundle: true, is_active: true });

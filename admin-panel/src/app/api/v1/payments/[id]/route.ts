@@ -62,6 +62,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       .from('payment_transactions')
       .select(`
         id,order_number,payment_provider,payment_due_at,transfer_details,order_details,
+        transfer_mail_sent_at,reminder_mail_sent_at,cancelled_mail_sent_at,transfer_paid_mail_sent_at,
+        transfer_mail_delivery_unknown,reminder_mail_delivery_unknown,cancelled_mail_delivery_unknown,transfer_paid_mail_delivery_unknown,
         reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,reopened_at,
         customer_email,
         amount,
@@ -69,7 +71,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         status,
         stripe_payment_intent_id,
         product_id,
-        products!inner(id, name, slug, price, currency, custom_checkout_fields, is_bundle),
+        product_name,
+        products(id, name, slug, price, currency, custom_checkout_fields, is_bundle),
         coupons!payment_transactions_coupon_id_fkey(code),
         coupon_redemptions(coupons!coupon_redemptions_coupon_id_fkey(code)),
         invoices(status,number,view_url,error,attempts),
@@ -103,9 +106,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { data: lineItems, error: lineError } = await adminClient.from('payment_line_items').select('*').eq('transaction_id', id);
     if (lineError) return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch payment items');
 
-    const productRelation = payment.products as unknown as PaymentProductRelation;
+    // Null once the product was permanently deleted; the order keeps the purchase-time name.
+    const productRelation = payment.products as unknown as PaymentProductRelation | null;
     let bundleComponents: Array<{ name: string; slug: string }> = [];
-    if (productRelation.is_bundle) {
+    if (productRelation?.is_bundle) {
       const components = await adminClient.from('bundle_items').select('component:products!bundle_items_component_product_id_fkey(name,slug)').eq('bundle_product_id', payment.product_id).order('display_order');
       if (components.error) return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch payment components');
       bundleComponents = (components.data ?? []).flatMap(row => { const value = firstRelated<{ name: string; slug: string }>(row.component); return value ? [value] : []; });
@@ -136,6 +140,14 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         coupon_code: firstRelated<{ code: string }>(payment.coupons)?.code ?? firstRelated<{ code: string }>(firstRelated<{ coupons: unknown }>(payment.coupon_redemptions)?.coupons)?.code ?? null,
         invoice: firstRelated(payment.invoices) ?? null, payment_provider: payment.payment_provider, payment_due_at: payment.payment_due_at,
         transfer_details: payment.transfer_details, order_details: payment.order_details, line_items: lineItems ?? [],
+        transfer_mail_sent_at: payment.transfer_mail_sent_at,
+        reminder_mail_sent_at: payment.reminder_mail_sent_at,
+        cancelled_mail_sent_at: payment.cancelled_mail_sent_at,
+        transfer_paid_mail_sent_at: payment.transfer_paid_mail_sent_at,
+        transfer_mail_delivery_unknown: payment.transfer_mail_delivery_unknown,
+        reminder_mail_delivery_unknown: payment.reminder_mail_delivery_unknown,
+        cancelled_mail_delivery_unknown: payment.cancelled_mail_delivery_unknown,
+        transfer_paid_mail_delivery_unknown: payment.transfer_paid_mail_delivery_unknown,
         reminder_at: payment.reminder_at, release_at: payment.release_at, invoice_hold_at: payment.invoice_hold_at, transfer_declared_at: payment.transfer_declared_at, transfer_declared_note: payment.transfer_declared_note, cancel_reason: payment.cancel_reason, reopened_at: payment.reopened_at,
         customer_email: payment.customer_email,
         amount: payment.amount,
@@ -143,7 +155,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         status: payment.status,
         stripe_payment_intent_id: payment.stripe_payment_intent_id,
         product: (() => {
-          const p = payment.products as unknown as PaymentProductRelation;
+          const p = productRelation;
+          if (!p) return { id: null, name: payment.product_name, slug: null, price: null, currency: null, is_bundle: false, custom_checkout_fields: null };
           return {
             id: p.id,
             name: p.name,

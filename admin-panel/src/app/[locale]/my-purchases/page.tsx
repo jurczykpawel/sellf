@@ -9,6 +9,7 @@ import { formatAdminDate } from '@/lib/timezone';
 import { toast } from 'sonner';
 import DashboardLayout from '@/components/DashboardLayout';
 import MySubscriptions from '@/components/MySubscriptions';
+import BaseModal from '@/components/ui/BaseModal';
 import type { UserPurchase } from '@/types';
 import { getCustomerRefundAction } from '@/lib/refunds/flow';
 import { buildPurchaseDiscountSummary } from '@/lib/purchases/discounts';
@@ -17,6 +18,7 @@ import {
   hasMixedRefundPolicies,
   normalizePurchaseLineItems,
   requiresManualRefundReview,
+  withPurchaseRefundPolicy,
   type NormalizedPurchaseLineItem,
   type PurchaseLineItem,
   type PurchaseLineItemProduct,
@@ -47,6 +49,7 @@ export default function MyPurchasesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refundModalOpen, setRefundModalOpen] = useState(false);
+  const [refundOpener, setRefundOpener] = useState<HTMLButtonElement | null>(null);
   const [selectedPurchase, setSelectedPurchase] = useState<UserPurchase | null>(null);
   const [refundReason, setRefundReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -81,7 +84,7 @@ export default function MyPurchasesPage() {
       const [{ data: rawLineItems, error: lineItemsError }, { data: transactionMetadata, error: transactionMetadataError }] = await Promise.all([
         supabase
           .from('payment_line_items')
-          .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt')
+          .select('id, transaction_id, product_id, item_type, product_name, quantity, total_price, currency, discounted_total, net_amount, tax_amount, tax_behavior, vat_rate, vat_exempt, refund_policy_is_refundable, refund_policy_period_days')
           .in('transaction_id', transactionIds),
         supabase
           .from('payment_transactions')
@@ -124,7 +127,7 @@ export default function MyPurchasesPage() {
       for (const purchase of visiblePurchases) {
         const purchaseLineItems = lineItems
           .filter(item => item.transaction_id === purchase.transaction_id)
-          .map(item => ({ ...item, product: productsById.get(item.product_id) || null }));
+          .map(item => ({ ...item, product: withPurchaseRefundPolicy(item, productsById.get(item.product_id) || null) }));
 
         grouped[purchase.transaction_id] = normalizePurchaseLineItems(
           purchaseLineItems,
@@ -210,10 +213,24 @@ export default function MyPurchasesPage() {
   };
 
   const getStatusBadge = (purchase: UserPurchase) => {
+    if (purchase.status === 'cancelled') {
+      return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-danger-soft text-sf-danger">{t('statusCancelled')}</span>;
+    }
+    if (purchase.status === 'awaiting_payment') {
+      return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-warning-soft text-sf-warning">{t('statusAwaitingPayment')}</span>;
+    }
     if (purchase.status === 'refunded') {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-raised text-sf-heading">
           {t('statusRefunded', { defaultValue: 'Refunded' })}
+        </span>
+      );
+    }
+
+    if (purchase.status === 'disputed') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-info-soft text-sf-info">
+          {t('statusDisputed')}
         </span>
       );
     }
@@ -234,24 +251,21 @@ export default function MyPurchasesPage() {
       );
     }
 
-    if (purchase.status === 'disputed') {
+    // "Paid" only for a payment that was paid; anything else waits for payment (W351).
+    if (purchase.status === 'completed' || purchase.status === 'partially_refunded') {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-info-soft text-sf-info">
-          {t('statusDisputed', { defaultValue: 'Disputed' })}
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-success-soft text-sf-success">
+          {t('statusCompleted', { defaultValue: 'Paid' })}
         </span>
       );
     }
-
-    return (
-      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-success-soft text-sf-success">
-        {t('statusCompleted', { defaultValue: 'Completed' })}
-      </span>
-    );
+    return <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-warning-soft text-sf-warning">{t('statusPaymentPending')}</span>;
   };
 
   const getRefundButton = (purchase: UserPurchase, lineItems: NormalizedPurchaseLineItem[] = []) => {
     const action = getCustomerRefundAction(purchase);
     if (action.type === 'none' || action.type === 'pending') return null;
+    if (action.type === 'approved') return <span className="text-xs text-sf-muted">{t('refundApproved', { defaultValue: 'Refund approved' })}</span>;
     if (requiresManualRefundReview(lineItems)) {
       return (
         <span className="max-w-[240px] text-right text-xs text-sf-muted">
@@ -291,7 +305,7 @@ export default function MyPurchasesPage() {
     return (
       <div className="flex flex-col items-end gap-1">
         <button
-          onClick={() => openRefundModal(purchase)}
+          onClick={event => { setRefundOpener(event.currentTarget); openRefundModal(purchase); }}
           className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-sf-danger hover:opacity-90 bg-sf-danger-soft rounded-full transition-colors"
         >
           {t('requestRefund', { defaultValue: 'Request Refund' })}
@@ -490,9 +504,11 @@ export default function MyPurchasesPage() {
                                   {getLineItemBadge(item)}
                                 </span>
                               </div>
-                              <div className="mt-1 text-xs text-sf-muted">
-                                {getLineItemRefundLabel(item)}
-                              </div>
+                              {item.refundState !== 'payment_not_refundable' && (
+                                <div className="mt-1 text-xs text-sf-muted">
+                                  {getLineItemRefundLabel(item)}
+                                </div>
+                              )}
                             </div>
                             <div className="shrink-0 text-sm font-semibold text-sf-heading">
                               {formatPriceLocalized(locale, item.grossTotal, item.currency, t('naLabel'), t('invalidPrice'))}
@@ -526,9 +542,9 @@ export default function MyPurchasesPage() {
 
         {/* Refund Request Modal */}
         {refundModalOpen && selectedPurchase && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <BaseModal isOpen returnFocusTo={refundOpener} onClose={() => setRefundModalOpen(false)} labelledBy="buyer-refund-title" initialFocusSelector="#buyer-refund-reason" showCloseButton={false} closeOnBackdropClick={false}>
             <div className="bg-sf-raised border border-sf-border rounded-2xl max-w-md w-full p-6">
-              <h2 className="text-xl font-bold text-sf-heading mb-4">
+              <h2 id="buyer-refund-title" className="text-xl font-bold text-sf-heading mb-4">
                 {t('refundRequestTitle', { defaultValue: 'Request Refund' })}
               </h2>
 
@@ -569,7 +585,7 @@ export default function MyPurchasesPage() {
                     <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                   </svg>
                   <p className="text-sm text-sf-warning">
-                    {t('refundWarning', { defaultValue: 'Your refund request will be reviewed by our team. You will receive a response via email.' })}
+                    {t('refundWarning')}
                   </p>
                 </div>
               </div>
@@ -591,7 +607,7 @@ export default function MyPurchasesPage() {
                 </button>
               </div>
             </div>
-          </div>
+          </BaseModal>
         )}
       </div>
     </DashboardLayout>

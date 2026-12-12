@@ -3,7 +3,7 @@
  *
  * GET /api/v1/products/:id - Get product by ID
  * PATCH /api/v1/products/:id - Update product
- * DELETE /api/v1/products/:id - Delete product
+ * DELETE /api/v1/products/:id - Delete product (archives it when it has orders)
  */
 
 import { NextRequest } from 'next/server';
@@ -34,7 +34,7 @@ import {
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
 import { mapApiInputToProductRow, ProductCategoriesSchema, ProductTagsSchema, BundleItemIdsSchema } from '@/lib/api/dto/product';
-import { upsertBundleItems } from '@/lib/services/bundle-items';
+import { ARCHIVED_BUNDLE_DETAILS, ARCHIVED_BUNDLE_MESSAGE, BundleArchivedError, bundleComponentError, upsertBundleItems } from '@/lib/services/bundle-items';
 import { accessActor } from '@/lib/services/business-events';
 import { hasProductBeenSold } from '@/lib/validations/product-type-guard';
 
@@ -205,12 +205,31 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Check product exists before update
     const { data: existingCheck, error: existsError } = await supabase
       .from('products')
-      .select('id, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets')
+      .select('id, price, embed_enabled, event_mode, product_type, is_bundle, is_active, checkout_profile, checkout_template, allow_custom_price, issue_license_on_purchase, currency, custom_price_min, custom_price_presets, show_price_presets, archived_at')
       .eq('id', id)
       .single();
 
     if (existsError || !existingCheck) {
       return apiError(request, 'NOT_FOUND', 'Product not found');
+    }
+
+    // An archived bundle keeps its composition. Resending the saved set (the panel form
+    // always sends it) is a no-op; any change is refused before writing other fields.
+    if (bundleItemIds !== undefined && existingCheck.archived_at) {
+      const { data: savedItems, error: savedError } = await supabase
+        .from('bundle_items')
+        .select('component_product_id')
+        .eq('bundle_product_id', id)
+        .order('display_order');
+      if (savedError) {
+        console.error('[products.PATCH archived bundle]', savedError);
+        return apiError(request, 'INTERNAL_ERROR', 'Failed to validate bundle components');
+      }
+      const saved = (savedItems ?? []).map((row: { component_product_id: string }) => row.component_product_id);
+      const incoming = bundleItemIds;
+      const unchanged = saved.length === incoming.length && saved.every((value, index) => value === incoming[index]);
+      if (!unchanged) return apiError(request, 'CONFLICT', ARCHIVED_BUNDLE_MESSAGE, ARCHIVED_BUNDLE_DETAILS);
+      bundleItemIds = undefined;
     }
 
     const presetFields = ['allow_custom_price', 'show_price_presets', 'custom_price_min', 'custom_price_presets', 'currency'];
@@ -278,26 +297,49 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       }
     }
 
+    // Bundle components are persisted when the product is (or is being set to) a bundle.
+    const effectiveIsBundle =
+      typeof sanitizedData.is_bundle === 'boolean'
+        ? sanitizedData.is_bundle
+        : existingCheck.is_bundle === true;
+    // Fields and a new composition are saved in one transaction that re-checks the archive under the
+    // row lock, so a refusal (e.g. the bundle was archived meanwhile) leaves nothing written.
+    const saveTogether = effectiveIsBundle && bundleItemIds !== undefined && Object.keys(sanitizedData).length > 0;
+
     // Update product (only if there are fields to update)
     let product = existingCheck;
     if (Object.keys(sanitizedData).length > 0) {
-      const { data: updatedProduct, error: updateError } = await supabase
-        .rpc('mutate_product_as', {
+      const { data: updatedProduct, error: updateError } = await (saveTogether
+        ? supabase.rpc('mutate_bundle_product_as', {
+          event_actor: { ...accessActor(auth) },
+          product_data: sanitizedData,
+          p_product_id: id,
+          actor_id: admin.userId,
+          p_component_ids: bundleItemIds,
+        })
+        : supabase.rpc('mutate_product_as', {
           event_actor: { ...accessActor(auth) },
           operation_param: 'UPDATE',
           product_data: sanitizedData,
           product_id: id,
           actor_id: admin.userId,
-        })
+        }))
         .select(PRODUCT_API_FIELDS)
         .single();
 
       if (updateError) {
+        const details = (updateError as { details?: string | null }).details;
+        if (details === 'bundle_archived') return apiError(request, 'CONFLICT', ARCHIVED_BUNDLE_MESSAGE, ARCHIVED_BUNDLE_DETAILS);
+        const componentError = bundleComponentError(updateError);
+        if (componentError) throw componentError;
         if (updateError.code === '23503') return apiError(request, 'CONFLICT', 'Cannot remove reserved sessions or tiers');
         if (updateError.code === 'P0002') return apiError(request, 'NOT_FOUND', 'Product not found');
         const code = (updateError as { code?: string }).code;
         if (code === '23505') {
           return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
+        }
+        if (code === '23514' && updateError.message.includes('products_archived_not_active')) {
+          return apiError(request, 'CONFLICT', 'Restore the product from the archive before activating it', { code: ['product_archived'] });
         }
         if (code === '23514') {
           throw new ApiValidationError('Validation failed', {
@@ -321,6 +363,22 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch product');
       }
       product = currentProduct;
+    }
+
+    // A composition change without other fields: replace_bundle_items is its own transaction, run
+    // before categories and tags so a refusal (e.g. an archived bundle) leaves no relation written.
+    // The bundle_items trigger validates each component; an invalid one throws and
+    // surfaces as a clean validation error (not a 500).
+    if (effectiveIsBundle && bundleItemIds !== undefined && !saveTogether) {
+      try {
+        await upsertBundleItems(supabase, id, bundleItemIds);
+      } catch (bundleErr) {
+        if (bundleErr instanceof BundleArchivedError) return apiError(request, 'CONFLICT', ARCHIVED_BUNDLE_MESSAGE, ARCHIVED_BUNDLE_DETAILS);
+        if (bundleErr instanceof ApiValidationError) throw bundleErr;
+        throw new ApiValidationError('Validation failed', {
+          _errors: [bundleErr instanceof Error ? bundleErr.message : 'Failed to persist bundle components'],
+        });
+      }
     }
 
     const warnings: string[] = [];
@@ -361,23 +419,6 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       }
     }
 
-    // Persist bundle components when the product is (or is being set to) a bundle.
-    // The bundle_items trigger validates each component; an invalid one throws and
-    // surfaces as a clean validation error (not a 500).
-    const effectiveIsBundle =
-      typeof sanitizedData.is_bundle === 'boolean'
-        ? sanitizedData.is_bundle
-        : existingCheck.is_bundle === true;
-    if (effectiveIsBundle && bundleItemIds !== undefined) {
-      try {
-        await upsertBundleItems(supabase, id, bundleItemIds);
-      } catch (bundleErr) {
-        throw new ApiValidationError('Validation failed', {
-          _errors: [bundleErr instanceof Error ? bundleErr.message : 'Failed to persist bundle components'],
-        });
-      }
-    }
-
     // Re-fetch with categories and tags to match GET response shape
     const embed = parseEmbed('categories,tags');
     const { data: productWithRels, error: refetchErr } = await supabase
@@ -412,25 +453,30 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 /**
  * DELETE /api/v1/products/:id
  *
- * Delete a product. This is a soft operation that respects database constraints.
- * Products with active user access or payments may fail to delete.
+ * A product without orders, licenses, buyer access or subscriptions is deleted (204).
+ * A product with such history is moved to the archive instead (200, `status: "archived"`):
+ * it leaves the store and lists, and every record stays.
+ * DELETE /api/v1/products/:id?permanent=true deletes an archived product (204); orders,
+ * invoices, licenses, ended subscriptions and past reservations are kept with the purchase-time
+ * product name, buyer access ends. Active subscriptions or upcoming reservations block it (409).
+ * Bundle membership blocks both archiving and deletion (409 with containing bundle names).
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
     const auth = await authenticate(request, [API_SCOPES.PRODUCTS_WRITE]);
     const { supabase, admin } = auth;
     const { id } = await params;
+    const permanent = request.nextUrl.searchParams.get('permanent') === 'true';
 
-    // Validate ID format
     const idValidation = validateProductId(id);
     if (!idValidation.isValid) {
       return apiError(request, 'INVALID_INPUT', 'Invalid product ID format');
     }
 
-    // Check product exists (need slug to invalidate cache below)
+    // Need the slug to invalidate the public cache below
     const { data: existingProduct, error: checkError } = await supabase
       .from('products')
-      .select('id, name, slug')
+      .select('id, slug')
       .eq('id', id)
       .single();
 
@@ -438,49 +484,38 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'NOT_FOUND', 'Product not found');
     }
 
-    const { data: affiliateRule, error: affiliateError } = await supabase
-      .from('affiliate_rules').select('id').eq('product_id', id).limit(1).maybeSingle();
-    if (affiliateError) return apiError(request, 'INTERNAL_ERROR', 'Failed to check product history');
-    const { data: affiliateCommission, error: commissionError } = await supabase
-      .from('affiliate_commissions').select('id,payment:payment_transactions!inner(product_id)')
-      .eq('payment.product_id', id).limit(1).maybeSingle();
-    if (commissionError) return apiError(request, 'INTERNAL_ERROR', 'Failed to check product history');
-    if (affiliateRule || affiliateCommission) {
-      const locale = request.cookies.get('NEXT_LOCALE')?.value ?? request.headers.get('accept-language');
-      return apiError(request, 'CONFLICT', locale?.startsWith('pl')
-        ? 'Ten produkt ma historię partnerską. Wybierz Archiwizuj w menu produktu, aby ją zachować.'
-        : 'This product has affiliate history. Choose Archive in the product menu to keep its history.',
-      { archive: ['PATCH /api/v1/products/' + id, '{"is_active":false}'] });
-    }
-
-    // Foreign-key cascades are part of the product transaction.
-    const { error: deleteError } = await supabase.rpc('mutate_product_as', {
-          event_actor: { ...accessActor(auth) },
-      operation_param: 'DELETE',
-      product_data: {},
-      product_id: id,
+    const { data, error: removeError } = await supabase.rpc('remove_product_as', {
+      event_actor: { ...accessActor(auth) },
+      p_product_id: id,
       actor_id: admin.userId,
+      p_permanent: permanent,
     });
 
-    if (deleteError) {
-      if (deleteError.code === 'P0002') return apiError(request, 'NOT_FOUND', 'Product not found');
-      console.error('[products.DELETE]', deleteError);
-
-      // Check for foreign key constraint violations
-      if (deleteError.code === '23503') {
-        return apiError(
-          request,
-          'CONFLICT',
-          'Cannot delete product with existing user access or payments'
-        );
+    if (removeError) {
+      if (removeError.code === '2BP01') {
+        return apiError(request, 'CONFLICT',
+          `This product belongs to bundles: ${removeError.details}. Remove it from these bundles before archiving or deleting it.`);
       }
-
+      if (removeError.code === 'P0002') return apiError(request, 'NOT_FOUND', 'Product not found');
+      if (removeError.code === '55000') {
+        return apiError(request, 'CONFLICT', 'This product has orders. Archive it first (DELETE without permanent=true).');
+      }
+      if (removeError.code === '55006') {
+        return apiError(request, 'CONFLICT',
+          'This product still has active subscriptions or upcoming event reservations, or partner commissions. It stays in the archive.');
+      }
+      if (removeError.code === '23503') {
+        return apiError(request, 'CONFLICT', 'This product is still referenced by other records. It stays in the archive.');
+      }
+      console.error('[products.DELETE]', removeError);
       return apiError(request, 'INTERNAL_ERROR', 'Failed to delete product');
     }
 
     invalidatePublicProducts(id, existingProduct.slug, true);
-
-    // Return 204 No Content on successful deletion
+    const result = data as { result: 'archived' | 'deleted'; impact: Record<string, unknown> } | null;
+    if (result?.result === 'archived') {
+      return jsonResponse(successResponse({ id, status: 'archived', impact: result.impact }), request);
+    }
     return noContentResponse(request);
   } catch (error) {
     return handleApiError(error, request);

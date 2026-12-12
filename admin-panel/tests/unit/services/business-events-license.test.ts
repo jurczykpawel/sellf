@@ -26,7 +26,7 @@ it.each(['license.issued','license.expired'] as const)('publishes %s with the li
  expect(h.trigger).toHaveBeenCalledWith(type,expect.objectContaining({license:expect.objectContaining({id:'license-id',order:'order-id',expiresAt:row.expires_at}),product:expect.objectContaining({id:'product-id'}),crlUrl:'https://shop.example/api/licenses/revoked?seller=seller-id'}),expect.anything(),'product-id','business_event-id');
  expect(JSON.stringify(h.trigger.mock.calls)).not.toContain('not-part-of-the-notification');
 });
-it('emits due renewal notices from the committed queue (W147-12)',async()=>{
+it('emits due renewal notices from the committed queue',async()=>{
  const rpc=vi.fn(async(name:string)=>({data:name==='claim_business_events'&&h.pending?[{...event,event_type:'subscription.renewal_upcoming',payload:{subscription:{stripeSubscriptionId:'sub_1'}}}]:[],error:null}));
  expect(await runBusinessEvents({...db,rpc} as never)).toEqual({processed:1,errors:0});
  expect(rpc).toHaveBeenCalledWith('capture_due_renewal_notices');
@@ -43,4 +43,12 @@ it.each(['pending@sellf.app', null, 'buyer@example.com'])('publishes the known a
  const rpc=vi.fn(async(name:string)=>({data:name==='claim_business_events'&&h.pending?[{...event,event_type:'order.abandoned',payload:{customer:{email,userId:null},lines:[]}}]:[],error:null}));
  await runBusinessEvents({...db,rpc} as never);
  expect(h.trigger.mock.calls[0][1].customer.email).toBe(email === 'pending@sellf.app' ? null : email);
+});
+
+it.each(['product.created', 'product.updated', 'product.deleted'])('publishes %s without outbox routing metadata', async event_type => {
+ const payload = { product: { id: 'product-id', name: 'Saved name' }, revision: 2, _selectedEndpointIds: ['endpoint-id'] };
+ const rpc = vi.fn(async (name: string) => ({ data: name === 'claim_business_events' && h.pending ? [{ ...event, event_type, payload }] : [], error: null }));
+ expect(await runBusinessEvents({ ...db, rpc } as never)).toEqual({ processed: 1, errors: 0 });
+ expect(h.trigger).toHaveBeenCalledWith(event_type, { product: payload.product, revision: 2 }, expect.anything(), 'product-id', 'business_event-id', ['endpoint-id']);
+ expect(payload._selectedEndpointIds).toEqual(['endpoint-id']);
 });

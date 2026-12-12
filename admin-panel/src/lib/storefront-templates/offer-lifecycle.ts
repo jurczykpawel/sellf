@@ -24,7 +24,8 @@ import type { Json } from '@/types/database';
 
 const base = { productId: z.uuid() };
 const expectedRevision = revisionSchema;
-const schema = z.discriminatedUnion('operation', [
+/** Offer lifecycle operations; also the source of the OpenAPI request bodies. */
+export const offerOperationSchema = z.discriminatedUnion('operation', [
   z.strictObject({ ...base, operation: z.literal('read') }),
   z.strictObject({ ...base, operation: z.literal('history'), beforeRevision: revisionSchema.optional(), limit: z.number().int().min(1).max(50).optional() }),
   z.strictObject({ ...base, operation: z.literal('diff'), fromRevision: revisionSchema, toRevision: revisionSchema }),
@@ -35,7 +36,7 @@ const schema = z.discriminatedUnion('operation', [
   z.strictObject({ ...base, operation: z.literal('rollback'), expectedRevision, targetRevision: revisionSchema }),
 ]);
 export interface OfferReadResult {
-  productId: string; productName: string; revision: number; draft: OfferPageConfig | null; published: OfferPageConfig | null;
+  productId: string; productName: string; productSlug: string; revision: number; draft: OfferPageConfig | null; published: OfferPageConfig | null;
   validation: ValidationResult;
 }
 export interface OfferDiffResult { fromRevision: number; toRevision: number; changes: TemplateChange[]; validation: ValidationResult; unusedSlots: string[] }
@@ -60,7 +61,7 @@ export async function offerLifecycle(auth: unknown, input: unknown): Promise<Off
     const validation = validatePhase2(input.config, 'offer-config');
     if (!validation.valid) return templateFailure(validation.errors.some(issue => issue.code === 'LIMIT') ? 'LIMIT' : 'INVALID', validation);
   }
-  const parsed = isPlainJson(input) ? schema.safeParse(input) : null;
+  const parsed = isPlainJson(input) ? offerOperationSchema.safeParse(input) : null;
   if (!parsed?.success) {
     const limit = parsed && parsed.error.issues.some(issue => issue.path.some(part => String(part).includes('Revision')));
     return templateFailure(limit ? 'LIMIT' : 'INVALID');
@@ -96,7 +97,7 @@ export async function offerLifecycle(auth: unknown, input: unknown): Promise<Off
     const snapshot = await readOfferConfig(reader, productId);
     if (!snapshot.success) return templateFailure('UNAVAILABLE');
     const current = snapshot.data ?? { revision: 0, draft: null, published: null };
-    if (request.operation === 'read') return { success: true, data: { productId, productName: product.data.name, revision: current.revision, draft: current.draft, published: current.published, validation: inspectOffer(current.draft ?? current.published ?? DEFAULT_OFFER, 'draft') } };
+    if (request.operation === 'read') return { success: true, data: { productId, productName: product.data.name, productSlug: product.data.slug, revision: current.revision, draft: current.draft, published: current.published, validation: inspectOffer(current.draft ?? current.published ?? DEFAULT_OFFER, 'draft') } };
     if (request.expectedRevision !== current.revision) return templateFailure('CONFLICT', null, current.revision);
     let candidate: OfferPageConfig | null = current.draft;
     if (request.operation === 'draft') candidate = request.config;

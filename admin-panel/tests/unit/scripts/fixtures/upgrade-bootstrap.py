@@ -1,7 +1,8 @@
 """Complete installed updater with signed local HTTP assets; no external services.
 
 Only the test public key and private runtime path replace production values.
-GitHub transport is redirected to loopback by a curl shim; real curl/OpenSSL/tar
+GitHub transport (github.com redirect and release files; api.github.com only for the
+legacy installed runner) is redirected to loopback by a curl shim; real curl/OpenSSL/tar
 and the full updater (including migrations, swap, health, rollback) still run.
 """
 import hashlib
@@ -52,6 +53,13 @@ with tempfile.TemporaryDirectory(prefix='sellf-bootstrap-') as temporary:
         migration_version = ('2099' + str(uuid.uuid4().int)[-10:] + '_bootstrap_fixture') if real_rpc else '20261110235900_fixture'
         port = None
 
+        def check_batch(payload):
+            # The unmodified 10.6 runner sends the file alone; newer runners wrap
+            # all pending files in one batch. Both must carry the full SQL.
+            assert sql.rstrip('\n') in payload['migration_sql']
+            assert payload['migration_version'] == migration_version
+            assert payload['content_checksum'] == hashlib.sha256(payload['migration_sql'].encode()).hexdigest()
+
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
@@ -62,6 +70,11 @@ with tempfile.TemporaryDirectory(prefix='sellf-bootstrap-') as temporary:
                     body = json.dumps({'tag_name': 'v2026.11.0', 'assets': [
                         {'name': asset, 'browser_download_url': 'https://github.com/jurczykpawel/sellf/releases/download/v2026.11.0/' + asset}
                         for asset in assets]}).encode()
+                elif self.path == '/redirect-latest':
+                    self.send_response(302)
+                    self.send_header('Location', 'https://github.com/jurczykpawel/sellf/releases/tag/v2026.11.0')
+                    self.end_headers()
+                    return
                 elif self.path == '/api/health':
                     body = b'healthy'
                 else:
@@ -83,15 +96,13 @@ with tempfile.TemporaryDirectory(prefix='sellf-bootstrap-') as temporary:
                         response = error.read()
                     if self.path.endswith('apply_migration'):
                         payload = json.loads(body)
-                        assert payload['migration_sql'] == sql.rstrip('\n')
-                        assert payload['content_checksum'] == hashlib.sha256(sql.rstrip('\n').encode()).hexdigest()
+                        check_batch(payload)
                         requests.append('POSTGRES_SQL:' + str(len(payload['migration_sql'])))
                 elif self.path.endswith('get_migration_status'):
                     response = b'[]'
                 else:
                     payload = json.loads(body)
-                    assert payload['migration_sql'] == sql.rstrip('\n')
-                    assert payload['content_checksum'] == hashlib.sha256(sql.rstrip('\n').encode()).hexdigest()
+                    check_batch(payload)
                     requests.append('SQL:' + str(len(payload['migration_sql'])))
                     response = b'{"success":false,"message":"fixture failure"}' if fail_migration else b'{"success":true}'
                 self.send_response(status)
@@ -119,12 +130,13 @@ with tempfile.TemporaryDirectory(prefix='sellf-bootstrap-') as temporary:
 for arg in "$@"; do
  case "$arg" in
  https://api.github.com/*) arg="http://127.0.0.1:''' + str(port) + '''/latest" ;;
+ https://github.com/*/releases/latest) arg="http://127.0.0.1:''' + str(port) + '''/redirect-latest" ;;
  https://github.com/*) arg="http://127.0.0.1:''' + str(port) + '''/${arg##*/}" ;;
  esac
  args+=("$arg")
 done
 exec ''' + shlex.quote(curl) + ''' "${args[@]}"''')
-        executable('pm2', 'printf "%s\\n" "$*" >> "$FIXTURE/pm2.log"\nif [ "$1" = start ]; then cat "$FIXTURE/stack/admin-panel/.next/standalone/admin-panel/server.js" >> "$FIXTURE/started"; printf "%s\\n" "${LITERAL:-}" "${QUOTED:-}" "${SELLF_TEMPLATE_LICENSE_POLICIES:-}" > "$FIXTURE/pm2-environment"; fi')
+        executable('pm2', 'printf "%s\\n" "$*" >> "$FIXTURE/pm2.log"\nif [ "$1" = jlist ]; then echo "[]"; fi\nif [ "$1" = start ]; then cat "$FIXTURE/stack/admin-panel/.next/standalone/admin-panel/server.js" >> "$FIXTURE/started"; printf "%s\\n" "${LITERAL:-}" "${QUOTED:-}" "${SELLF_TEMPLATE_LICENSE_POLICIES:-}" > "$FIXTURE/pm2-environment"; fi')
         if real_pm2:
             assert real_pm2_bin, 'Real PM2 required'
             executable('pm2', 'printf "%s\\n" "$*" >> "$FIXTURE/pm2.log"\nif [ "$1" = start ]; then head -c 11 "$FIXTURE/stack/admin-panel/.next/standalone/admin-panel/server.js" >> "$FIXTURE/started"; fi\nexec ' + shlex.quote(real_pm2_bin) + ' "$@"')
@@ -182,14 +194,18 @@ exec ''' + shlex.quote(curl) + ''' "${args[@]}"''')
         archive = buffer.getvalue()
         checksum = hashlib.sha256(archive).hexdigest()
         manifest = f'version=2026.11.0\nsha256={checksum}\n'.encode()
-        assets['sellf-build.tar.gz'] = archive + (b'tampered' if bad_checksum else b'')
+        assets['sellf-build.tar.gz'] = archive + (b'corrupted' if bad_checksum else b'')
         for asset, content in [('sellf-build.manifest', manifest), ('sellf-build.v2.manifest', manifest + f'min_updater_version={minimum}\n'.encode())]:
             file = folder / asset
             file.write_bytes(content)
             sig = subprocess.check_output(['openssl', 'pkeyutl', '-sign', '-inkey', str(key), '-rawin', '-in', str(file)])
-            assets[asset] = content + (b'tampered\n' if bad_signature else b'')
+            assets[asset] = content + (b'corrupted\n' if bad_signature else b'')
             assets[asset + '.sig'] = sig
         token = str(uuid.uuid4())
+        if real_pm2:
+            # The installed version is running under PM2 when the update starts.
+            subprocess.run([real_pm2_bin, 'start', str(install / '.next/standalone/admin-panel/server.js'), '--name', 'sellf-fixture'],
+                           env={**os.environ, **pm2_environment, 'PORT': str(app_port)}, capture_output=True, check=True, timeout=30)
         try:
             run = subprocess.run(['bash', str(old_script), token, str(install)], env={**os.environ, 'FIXTURE': str(folder), 'PATH': str(bin_dir) + ':' + os.environ['PATH'], 'PM2_NAME': 'sellf-fixture', **pm2_environment}, capture_output=True, text=True, timeout=30)
             progress = json.loads((runtime / f'sellf-upgrade-{token}.json').read_text())

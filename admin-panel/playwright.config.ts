@@ -52,7 +52,7 @@ function templateAuthorEnvironment(): Record<string, string> {
 // See scripts/fx-rate-stub-server.mjs.
 const FX_STUB_PORT = Number(process.env.FX_STUB_PORT || 3779);
 const APP_PORT = Number(process.env.PW_PORT || 3777);
-const APP_COMMAND = process.env.PW_PRODUCTION === '1' ? 'start' : 'dev';
+const APP_COMMAND = process.env.PW_PRODUCTION === '1' ? 'start' : process.env.PW_WEBPACK === '1' ? 'dev:webpack' : 'dev';
 const FX_STUB_BASE_URL = `http://127.0.0.1:${FX_STUB_PORT}/v1`;
 
 // Visual test projects run a subset of tests at different viewports with screenshots
@@ -66,6 +66,7 @@ const VISUAL_TESTS = [
 // `chromium-heavy` project so the sharded runner can give them their own fresh servers.
 // NOTE: tests/smoke/critical-paths.spec.ts is also route-dense but stays in `chromium`
 // so `bun run test:smoke` (playwright test tests/smoke --project=chromium) keeps working.
+const MAINTENANCE_SPEC = '**/maintenance-mode.spec.ts';
 const HEAVY_SPECS = [
   '**/variants-admin-ui.spec.ts',
   '**/tracking-events.spec.ts',
@@ -113,8 +114,9 @@ export default defineConfig({
     // Playwright starts its own server on 3777 to avoid conflicts with other dev servers on 3000
     baseURL: process.env.PLAYWRIGHT_BASE_URL || `http://localhost:${APP_PORT}`,
 
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    trace: 'on-first-retry',
+    /* Failed first attempts need evidence because retries are disabled. */
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
   },
 
   /* Configure projects for major browsers */
@@ -142,7 +144,7 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       // Rate-limiting, visual, accessibility, and route-heavy specs are excluded here
-      testIgnore: ['**/bank-transfer.spec.ts', '**/public-hydration.spec.ts', '**/stripe-live/**', '**/rate-limiting.spec.ts', '**/rate-limiting-v1.spec.ts', '**/accessibility.spec.ts', ...HEAVY_SPECS, ...SECTION_FIXTURE_FILES.map(file => `**/${file}`)],
+      testIgnore: ['**/bank-transfer.spec.ts', '**/public-hydration.spec.ts', '**/stripe-live/**', '**/rate-limiting.spec.ts', '**/rate-limiting-v1.spec.ts', '**/accessibility.spec.ts', MAINTENANCE_SPEC, ...HEAVY_SPECS, ...SECTION_FIXTURE_FILES.map(file => `**/${file}`)],
     },
     {
       // Route-dense specs split off so the sharded runner can isolate them on their own
@@ -150,6 +152,14 @@ export default defineConfig({
       name: 'chromium-heavy',
       use: { ...devices['Desktop Chrome'] },
       testMatch: HEAVY_SPECS,
+    },
+    {
+      // Maintenance mode is one global switch: while its spec has it on, every shop page answers
+      // 503, so it runs alone after the parallel projects (run it directly with --no-deps).
+      name: 'maintenance',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: MAINTENANCE_SPEC,
+      dependencies: ['chromium', 'chromium-heavy'],
     },
     {
       name: 'rate-limiting',
@@ -249,7 +259,9 @@ export default defineConfig({
       command: isRateLimitTestMode
         ? `NODE_OPTIONS=--max-old-space-size=8192 E2E_MODE=true NEXT_PUBLIC_TURNSTILE_TEST_MODE=${APP_COMMAND === 'start' ? 'false' : 'true'} CURRENCY_ECB_BASE_URL=${APP_COMMAND === 'start' ? '' : FX_STUB_BASE_URL} PORT=${APP_PORT} RATE_LIMIT_TEST_MODE=true bun run ${APP_COMMAND}`
         : `NODE_OPTIONS=--max-old-space-size=8192 E2E_MODE=true NEXT_PUBLIC_TURNSTILE_TEST_MODE=${APP_COMMAND === 'start' ? 'false' : 'true'} CURRENCY_ECB_BASE_URL=${APP_COMMAND === 'start' ? '' : FX_STUB_BASE_URL} PORT=${APP_PORT} bun run ${APP_COMMAND}`,
-      env: templateAuthorEnvironment(),
+      // The server's canonical origin is the address the tests reach it at, whatever .env.local says:
+      // the same-origin guards on session writes compare the request Origin with SITE_URL.
+      env: { SITE_URL: `http://localhost:${APP_PORT}`, ...templateAuthorEnvironment() },
       url: `http://localhost:${APP_PORT}`,
       // Never reuse — port 3000 may be occupied by another project (e.g. ReelStack)
       reuseExistingServer: !isTemplateAuthorMode && process.env.PW_REUSE_SERVER === '1',

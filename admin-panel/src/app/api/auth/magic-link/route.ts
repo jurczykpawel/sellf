@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect';
 import { requestMagicLink } from '@/lib/auth/magic-link/request';
-import { MAGIC_LINK_FLOWS } from '@/lib/auth/magic-link/types';
+import { MAGIC_LINK_FLOWS, PAYMENT_REF_PATTERN } from '@/lib/auth/magic-link/types';
 import type { MagicLinkErrorCode, MagicLinkFlow } from '@/lib/auth/magic-link/types';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { isSafeRedirectUrl } from '@/lib/validations/redirect';
@@ -20,12 +20,15 @@ const ALLOWED_KEYS = new Set([
   'successUrl',
   'customFieldValues',
   'attribution',
+  'resend',
+  'paymentRef',
 ]);
 
 const PRODUCT_SLUG_REGEX = /^[a-zA-Z0-9_-]{1,100}$/;
 
 interface ParsedRequest {
-  email: string;
+  email?: string;
+  paymentRef?: string;
   captchaToken: string | null | undefined;
   flow: MagicLinkFlow;
   redirectTo?: string;
@@ -35,6 +38,7 @@ interface ParsedRequest {
   successUrl?: string;
   customFieldValues?: Record<string, string>;
   attribution?: unknown;
+  resend?: true;
 }
 
 function badRequest(): NextResponse {
@@ -53,10 +57,14 @@ function parseBody(body: unknown): ParsedRequest | null {
     if (!ALLOWED_KEYS.has(key)) return null;
   }
 
-  const { email, captchaToken, flow, productSlug, couponCode, successUrl, redirectTo, locale, customFieldValues, attribution } = record;
+  const { email, captchaToken, flow, productSlug, couponCode, successUrl, redirectTo, locale, customFieldValues, attribution, resend, paymentRef } = record;
+  if (resend !== undefined && (resend !== true || flow !== 'post_checkout')) return null;
   if (redirectTo !== undefined && (typeof redirectTo !== 'string' || !getLoginReturnPath(redirectTo))) return null;
 
-  if (typeof email !== 'string' || email.length === 0 || email.length > 254) return null;
+  // A post-payment link names its paid order or an address, never both (E3-B10).
+  if (paymentRef !== undefined) {
+    if (flow !== 'post_checkout' || email !== undefined || typeof paymentRef !== 'string' || !PAYMENT_REF_PATTERN.test(paymentRef)) return null;
+  } else if (typeof email !== 'string' || email.length === 0 || email.length > 254) return null;
   if (captchaToken !== undefined && captchaToken !== null && typeof captchaToken !== 'string') return null;
   if (!isFlow(flow)) return null;
   if (customFieldValues !== undefined && (flow !== 'free_product' || !customFieldValues || typeof customFieldValues !== 'object' || Array.isArray(customFieldValues) || Object.keys(customFieldValues).length > 20 || Object.values(customFieldValues).some(value => typeof value !== 'string' || value.length > 5000))) return null;
@@ -81,7 +89,7 @@ function parseBody(body: unknown): ParsedRequest | null {
   }
 
   return {
-    email,
+    ...(typeof paymentRef === 'string' ? { paymentRef } : { email: email as string }),
     captchaToken: captchaToken as string | null | undefined,
     flow,
     ...(redirectTo ? { redirectTo: redirectTo as string } : {}),
@@ -91,6 +99,7 @@ function parseBody(body: unknown): ParsedRequest | null {
     successUrl: parsedSuccessUrl,
     ...(customFieldValues !== undefined ? { customFieldValues: customFieldValues as Record<string, string> } : {}),
     ...(flow === 'free_product' && attribution && typeof attribution === 'object' && !Array.isArray(attribution) ? { attribution } : {}),
+    ...(resend === true ? { resend: true as const } : {}),
   };
 }
 
@@ -100,7 +109,9 @@ const STATUS_BY_CODE: Record<MagicLinkErrorCode, number> = {
   captcha_failed: 400,
   invalid_email: 400,
   rate_limited: 429,
+  address_rate_limited: 429,
   send_failed: 502,
+  maintenance: 503,
 };
 
 export async function POST(request: Request) {
@@ -127,6 +138,7 @@ export async function POST(request: Request) {
 
   const result = await requestMagicLink({
     email: parsed.email,
+    ...(parsed.paymentRef ? { paymentRef: parsed.paymentRef } : {}),
     captchaToken: parsed.captchaToken,
     flow: parsed.flow,
     ...(parsed.redirectTo ? { redirectTo: parsed.redirectTo } : {}),
@@ -135,15 +147,16 @@ export async function POST(request: Request) {
     couponCode: parsed.couponCode,
     successUrl: parsed.successUrl,
     customFieldValues: parsed.customFieldValues,
+    ...(parsed.resend ? { resend: true } : {}),
   });
 
   if (result.ok) {
     // Guest free signup: the grant happens after the link is used; keep the source until then.
-    if (parsed.attribution && parsed.productSlug) {
+    if (parsed.attribution && parsed.productSlug && parsed.email) {
       await storeFreeCheckoutAttribution(createAdminClient(), parsed.productSlug, parsed.email,
         parsed.attribution, attributionRequestContext(request.headers));
     }
     return NextResponse.json({ ok: true });
   }
-  return NextResponse.json(result, { status: STATUS_BY_CODE[result.code] });
+  return NextResponse.json(result, { status: STATUS_BY_CODE[result.code], ...(result.retryAfterSeconds ? { headers: { 'Retry-After': String(result.retryAfterSeconds) } } : {}) });
 }

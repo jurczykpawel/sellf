@@ -6,10 +6,10 @@ import { useTranslations, useLocale } from 'next-intl';
 import { CheckoutElementsProvider } from '@stripe/react-stripe-js/checkout';
 import EventSessions from '@/components/checkout/EventSessions';
 import { selectEventSession } from '@/lib/events/presentation';
-import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
+import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import BankTransferForm from '@/components/checkout/BankTransferForm';
 import { getTransferAvailability } from '@/lib/orders/transfer-public';
-import { availableTransferMethod, canUseBankTransfer, transferBlockedBySession, transferFitsSession } from '@/lib/orders/bank-transfer-config';
+import { availableTransferMethod, canUseBankTransfer, productAllowsTransfer, transferBlockedBySession, transferFitsSession } from '@/lib/orders/bank-transfer-config';
 import { useInvoiceData } from '@/hooks/useInvoiceData';
 import { parseQuantityInput } from '@/lib/checkout-modules/quantity';
 import CheckoutProfileFields, { CheckoutQuantityField, useCheckoutProfileValues } from '@/components/checkout/CheckoutProfileFields';
@@ -40,7 +40,7 @@ import PaymentFormSkeleton from '@/components/checkout/PaymentFormSkeleton';
 import OrderSummary from '@/components/checkout/OrderSummary';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
 import OtoCountdownBanner from '@/components/storefront/OtoCountdownBanner';
-import { getCheckoutRequestError } from '@/lib/checkout/request-error';
+import { CHECKOUT_UPDATE_IN_PROGRESS, getCheckoutRequestError } from '@/lib/checkout/request-error';
 import { getEventSeatsLeft } from '@/lib/checkout/event-seats';
 import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { StripeCheckoutElementsSdkOptions } from '@stripe/stripe-js';
@@ -61,6 +61,8 @@ import PwywSection from './PwywSection';
 
 interface CheckoutSessionResponse extends CheckoutSessionIdentity {
   freeAccess?: boolean;
+  expiresInSeconds?: number;
+  receivedAt?: number;
 }
 
 interface PaidProductFormProps {
@@ -68,6 +70,7 @@ interface PaidProductFormProps {
   paymentMethodOrder?: string[];
   expressCheckoutConfig?: ExpressCheckoutConfig;
   taxMode?: TaxMode;
+  collectInvoiceRecipient?: boolean;
   collectTermsOfService: boolean;
   bundleComponents?: BundleComponentSummary[];
   /**
@@ -80,10 +83,10 @@ interface PaidProductFormProps {
 
 const noopSubscribe = () => () => {};
 
-export default function PaidProductForm({ product, paymentMethodOrder, expressCheckoutConfig, taxMode, collectTermsOfService, bundleComponents, layoutMode = 'standalone', afterCheckoutSlot }: PaidProductFormProps) {
+export default function PaidProductForm({ product, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleComponents, layoutMode = 'standalone', afterCheckoutSlot }: PaidProductFormProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
-  const parsedProfile = checkoutProfileSchema.safeParse(product.checkout_profile);
+  const parsedProfile = storedCheckoutProfileSchema.safeParse(product.checkout_profile);
   const quantityConfig = parsedProfile.success ? parsedProfile.data.modules.find(module => module.id === 'quantity') : undefined;
   const [quantity, setQuantity] = useState(quantityConfig?.min ?? 1);
   const [quantityInput, setQuantityInput] = useState(String(quantity));
@@ -130,6 +133,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const trackingFired = useRef(false);
   const checkoutTrackingFired = useRef(false);
   const confirmationPending = useRef(false);
+  const departed = useRef(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [paymentProcessing, setPaymentProcessing] = useState(false);
   const [checkoutVisit, setCheckoutVisit] = useState(0);
@@ -144,27 +148,43 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const [error, setError] = useState<string | null>(null);
   const [eventNotice, setEventNotice] = useState<{ key: string; message: string } | null>(null);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const serverUpdate = useRef<((update: () => Promise<unknown>) => Promise<void>) | null>(null);
+  const [serverUpdateSession, setServerUpdateSession] = useState<string | null>(null);
+  const registerServerUpdate = useCallback((runner: typeof serverUpdate.current) => {
+    serverUpdate.current = runner;
+    setServerUpdateSession(runner ? clientSecret : null);
+  }, [clientSecret]);
+  const [sessionDeadline, setSessionDeadline] = useState<number | undefined>(undefined);
   const [bindingToken, setBindingToken] = useState<string | null>(null);
   const [checkoutSessionId, setCheckoutSessionId] = useState<string | null>(null);
   const [lastCheckoutSessionSignature, setLastCheckoutSessionSignature] = useState<string | null>(null);
+  const [sessionQueuePending, setSessionQueuePending] = useState(false);
   const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async identity => {
     // Dynamic recurring support uses a PaymentIntent rather than a Checkout Session.
     if (!identity.clientSecret?.startsWith('cs_')) return;
-    const response = await fetch('/api/create-payment-intent', {
-      method: 'POST',
-      keepalive: true,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ productId: product.id, ...identity, expireOnly: true }),
-    });
-    if (!response.ok) throw new Error('Unable to expire checkout session');
-  }));
+    try {
+      const response = await fetch('/api/create-payment-intent', {
+        signal: AbortSignal.timeout(15000),
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productId: product.id, ...identity, expireOnly: true }),
+      });
+      if (!response.ok) throw new Error('Unable to expire checkout session');
+    } catch (error) {
+      if (!departed.current) setError(t('createSessionError'));
+      throw error;
+    }
+  }, setSessionQueuePending));
 
   useEffect(() => {
     const handlePageHide = () => {
+      departed.current = true;
       if (!confirmationPending.current) sessionQueue.update(null, true);
     };
     const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted) {
+        departed.current = false;
         sessionQueue.update(null, true);
         setCheckoutVisit(value => value + 1);
         confirmationPending.current = false;
@@ -208,7 +228,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const [transfer, setTransfer] = useState<Awaited<ReturnType<typeof getTransferAvailability>> | null>(null);
   const [method, setMethod] = useState<'online' | 'transfer' | null>(null);
   const profileHasTransfer = !!profile?.modules.some(m => m.id === 'buyer' && !!m.bank_transfer_for?.length)
-    && !product.allow_custom_price && !product.is_bundle && !isSubscription;
+    && productAllowsTransfer(product);
   useEffect(() => {
     if (!profileHasTransfer) return;
     let active = true;
@@ -387,6 +407,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     sessionId: product.event_mode ? eventSessionId : undefined,
     repurchase: explicitRepurchase,
   });
+  const cartReady = !sessionQueuePending && !quantityInvalid && !coupon.isVerifyingCoupon && lastCheckoutSessionSignature === checkoutSessionSignature;
 
   // Free-access flow (shared by PWYW=0 and full-discount coupons)
   const pwyw = useFreeAccess({
@@ -450,11 +471,12 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
 
   // One request at a time; superseded responses remain available for replacement.
   useEffect(() => {
-    if (activeMethod !== 'online') {
+    if (departed.current) return;
+    if (paymentProcessing || activeMethod !== 'online' || coupon.isVerifyingCoupon || (clientSecret && serverUpdateSession !== clientSecret)) {
       sessionQueue.pause();
       return;
     }
-    if (eventNotice?.key === checkoutSessionSignature || !eventEmailReady || quantityInvalid || coupon.isVerifyingCoupon || !eventReady || !purchaseStarted || hasAccess || error || authLoading || isFunnelTest || isFreeAccess ||
+    if (eventNotice?.key === checkoutSessionSignature || !eventEmailReady || quantityInvalid || !eventReady || !purchaseStarted || hasAccess || error || authLoading || isFunnelTest || isFreeAccess ||
       !!customAmountError) {
       sessionQueue.update(null);
       return;
@@ -463,34 +485,58 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     sessionQueue.update({
       key: checkoutSessionSignature,
       run: async previous => {
-        const response = await fetch('/api/create-payment-intent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            productId: product.id,
-            locale,
-            quantity,
-            sessionId: product.event_mode ? eventSessionId : undefined,
-            clientSecret: previous?.clientSecret,
-            bindingToken: previous?.bindingToken ?? undefined,
-            email: email?.trim() || undefined,
-            bumpProductIds: selectedBumpIds.size > 0 ? Array.from(selectedBumpIds) : undefined,
-            couponCode: coupon.appliedCoupon?.code,
-            successUrl: searchParams.get('success_url') || undefined,
-            customAmount: product.allow_custom_price ? customAmount : undefined,
-            customFieldValues: customFieldDefs.length > 0 ? customFieldValues : undefined,
-            repurchase: explicitRepurchase,
-            attribution: readBrowserAttribution(),
-          }),
-        });
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          if (product.event_mode && (response.status === 409 || response.status === 429)) {
-            throw Object.assign(new Error(eventText(response.status === 429 ? 'holdLimit' : data.error === 'sold_out' ? 'soldOut' : 'priceChanged')), { eventAvailability: true });
+        const update = async () => {
+          const signal = AbortSignal.timeout(15000);
+          const send = () => fetch('/api/create-payment-intent', {
+            signal,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              productId: product.id,
+              locale,
+              quantity,
+              sessionId: product.event_mode ? eventSessionId : undefined,
+              clientSecret: previous?.clientSecret,
+              bindingToken: previous?.bindingToken ?? undefined,
+              email: email?.trim() || undefined,
+              bumpProductIds: selectedBumpIds.size > 0 ? Array.from(selectedBumpIds) : undefined,
+              couponCode: coupon.appliedCoupon?.code,
+              successUrl: searchParams.get('success_url') || undefined,
+              customAmount: product.allow_custom_price ? customAmount : undefined,
+              customFieldValues: customFieldDefs.length > 0 ? customFieldValues : undefined,
+              repurchase: explicitRepurchase,
+              attribution: readBrowserAttribution(),
+            }),
+          });
+          let response = await send();
+          // Another update of the same session is still running (e.g. a second tab): retry shortly.
+          for (let attempt = 1; response.status === 409 && !product.event_mode && attempt <= 5; attempt++) {
+            const busy = await response.clone().json().catch(() => ({})) as { code?: string };
+            if (busy.code !== CHECKOUT_UPDATE_IN_PROGRESS) break;
+            await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+            response = await send();
           }
-          throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum') } })), { details: data.details });
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            if (product.event_mode && (response.status === 409 || response.status === 429)) {
+              throw Object.assign(new Error(eventText(response.status === 429 ? 'holdLimit' : data.error === 'sold_out' ? 'soldOut' : 'priceChanged')), { eventAvailability: true });
+            }
+            throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum'), COUPON_OWNED_PRODUCT: t('couponOwnedProduct'), MAINTENANCE: t('shopMaintenance'), [CHECKOUT_UPDATE_IN_PROGRESS]: t('createSessionError') } })), { details: data.details });
+          }
+          const data = await response.json() as CheckoutSessionResponse;
+          return { ...data, receivedAt: performance.now() };
+        };
+        const runner = previous?.clientSecret === clientSecret ? serverUpdate.current : null;
+        if (!runner) return update();
+        let updated: CheckoutSessionResponse | undefined;
+        try {
+          await runner(async () => { updated = await update(); });
+        } catch (error) {
+          // A replacement session is mounted separately; refreshing the old one may fail.
+          if (!updated?.clientSecret || updated.clientSecret === previous?.clientSecret) throw error;
         }
-        return await response.json() as CheckoutSessionResponse;
+        if (!updated) throw new Error(t('createSessionError'));
+        return updated;
       },
       apply: data => {
         setEventNotice(null);
@@ -503,6 +549,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
         setClientSecret(data.clientSecret ?? null);
         setCheckoutSessionId(data.checkoutSessionId ?? null);
         setBindingToken(data.bindingToken ?? null);
+        setSessionDeadline(data.expiresInSeconds === undefined ? undefined : (data.receivedAt ?? performance.now()) + data.expiresInSeconds * 1000);
       },
       fail: err => {
         if (err instanceof Error && 'eventAvailability' in err) {
@@ -525,11 +572,11 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       },
     });
   }, [
-    activeMethod, coupon.isVerifyingCoupon, quantityInvalid, checkoutVisit, eventNotice,
+    paymentProcessing, activeMethod, coupon.isVerifyingCoupon, quantityInvalid, checkoutVisit, eventNotice,
     eventReady, eventEmailReady, eventSessionId, refreshEvents, eventText, purchaseStarted, hasAccess, error, authLoading,
     product, email, locale, quantity, selectedBumpIds, coupon.appliedCoupon, searchParams, t,
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
-    checkoutSessionSignature, explicitRepurchase, sessionQueue, customFieldDefs, customFieldValues,
+    checkoutSessionSignature, explicitRepurchase, sessionQueue, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
   ]);
 
   const handleSignOutAndCheckout = async () => {
@@ -584,6 +631,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
         </div>
       )}
 
+      <fieldset disabled={paymentProcessing}>
       {(!isSubscription || isPwywSubscription) && (
         <PwywSection
           product={product}
@@ -642,6 +690,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
         />
       )}
 
+      </fieldset>
+
       {/* Checkout Card */}
       {!(isFreeAccess && !error && !hasAccess) && (
         <div className="bg-sf-raised backdrop-blur-md rounded-2xl p-4 sm:p-6 border border-sf-border relative overflow-hidden">
@@ -652,7 +702,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           <h2 className="text-xl font-semibold text-sf-heading mb-4">{t('purchaseTitle')}</h2>
 
           {product.event_mode && <>
-            <EventSessions sessions={eventSessions} currency={product.currency} selected={eventSessionId} onSelect={id => { setEventSessionId(id); setError(null); }} />
+            <fieldset disabled={paymentProcessing}><EventSessions sessions={eventSessions} currency={product.currency} selected={eventSessionId} onSelect={id => { setEventSessionId(id); setError(null); }} /></fieldset>
             {eventLoadError && <p role="alert">{eventText('loadError')}</p>}
             {eventNotice?.key === checkoutSessionSignature && <div role="alert" className="mb-4 text-sf-danger">
               <p>{eventNotice.message}</p>
@@ -667,7 +717,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           )}
 
           {profile && !hasAccess && !isFunnelTest && !isFreeAccess && <>
-            <CheckoutProfileFields profile={profile} state={profileForm} invoice={invoice} errors={profileForm.errors} disabled={paymentProcessing} />
+            <CheckoutProfileFields profile={profile} state={profileForm} errors={profileForm.errors} disabled={paymentProcessing} />
             {transferTooLate && <p role="note" className="my-4 text-sm text-sf-muted">{bt('transferTooLate', { hours: reservationHours ?? 0 })}</p>}
             {transferAllowed && <fieldset className="my-4 space-y-3"><legend className="font-semibold">{bt('method')}</legend>
               {activeMethod === null && <p role="status" className="text-sm text-sf-muted">{bt('chooseMethod')}</p>}
@@ -748,10 +798,10 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           )}
           {trialDays && searchParams.get('coupon') && <p role="status" className="my-3 text-sm text-sf-body">{t('trial.unsupportedCoupon')}</p>}
 
-          {!isFunnelTest && !error && !hasAccess && !isFreeAccess && activeMethod === 'online' && purchaseStarted && !quantityInvalid && !customAmountError && (!clientSecret || lastCheckoutSessionSignature !== checkoutSessionSignature) && <PaymentFormSkeleton />}
+          {!isFunnelTest && !error && !hasAccess && !isFreeAccess && activeMethod === 'online' && purchaseStarted && !quantityInvalid && !customAmountError && !clientSecret && <PaymentFormSkeleton />}
 
-          {!isFunnelTest && !error && !hasAccess && !isFreeAccess && stripePromise && clientSecret && lastCheckoutSessionSignature === checkoutSessionSignature && (
-            <div hidden={activeMethod !== 'online'}><CheckoutElementsProvider
+          {!isFunnelTest && !error && !hasAccess && !isFreeAccess && stripePromise && clientSecret && (
+            <div hidden={activeMethod !== 'online'} data-checkout-session-id={cartReady ? checkoutSessionId : undefined}><CheckoutElementsProvider
               key={`${product.id}-${checkoutSessionId || clientSecret}-${resolvedTheme}`}
               stripe={stripePromise}
               options={{
@@ -776,7 +826,10 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               <CustomPaymentForm
                 termsAccepted={termsAccepted}
                 onTermsAcceptedChange={setTermsAccepted}
-                quantityInvalid={quantityInvalid}
+                cartSignature={checkoutSessionSignature}
+                quantityInvalid={!cartReady}
+                cartUpdating={!cartReady && !quantityInvalid}
+                onRegisterServerUpdate={registerServerUpdate}
                 product={product}
                 email={user?.email ?? formEmail ?? email}
                 invoice={invoice}
@@ -790,6 +843,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 customAmountError={product.allow_custom_price ? customAmountError : null}
                 clientSecret={clientSecret || undefined}
                 bindingToken={bindingToken || undefined}
+                sessionDeadline={sessionDeadline}
                 onConfirmationChange={handleConfirmationChange}
                 pricing={pricing}
                 paymentMethodOrder={paymentMethodOrder}
@@ -799,8 +853,21 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 customFieldValues={customFieldValues}
                 onCustomFieldValuesChange={setCustomFieldValues}
                 customFieldErrors={customFieldErrors}
+                onCustomFieldErrorsChange={setCustomFieldErrors}
                 isGuest={!user}
                 collectTermsOfService={collectTermsOfService}
+                collectInvoiceRecipient={collectInvoiceRecipient}
+                onSessionExpired={async () => {
+                  confirmationPending.current = false;
+                  setPaymentProcessing(false);
+                  await sessionQueue.update(null);
+                  if (product.event_mode) await refreshEvents();
+                  setClientSecret(null);
+                  setBindingToken(null);
+                  setCheckoutSessionId(null);
+                  setLastCheckoutSessionSignature(null);
+                  setCheckoutVisit(value => value + 1);
+                }}
                 onCouponUnavailable={coupon.invalidateCoupon}
               />
             </CheckoutElementsProvider></div>

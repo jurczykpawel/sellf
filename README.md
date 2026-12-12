@@ -6,7 +6,7 @@
 
 **An alternative to** Gumroad, LemonSqueezy, Paddle. Zero platform fees.
 
-![Version](https://img.shields.io/badge/version-2026.11.0-blue)
+![Version](https://img.shields.io/badge/version-2026.12.0-blue)
 ![Tests](https://img.shields.io/badge/unit%20tests-3,787%20passing-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production--Ready-brightgreen)
 ![Source Available](https://img.shields.io/badge/Source%20Available-100%25-brightgreen)
@@ -89,7 +89,9 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Sale pricing with quantity and time limits
 - Timed access (30-day, lifetime, custom)
 - Waitlist for upcoming products
-- Categories and featured products
+- Categories, tags and featured products
+- Product archive with retained purchase history and buyer access
+- Six-section product editor with starting scenarios and guided tutorials
 - Rich descriptions with Markdown support
 
 </details>
@@ -113,6 +115,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Google Tag Manager integration
 - Facebook Pixel with Conversions API (CAPI)
 - Webhooks (HMAC-secured) for Zapier, Make, n8n: purchases, refunds, waitlists, subscriptions, invoices
+- Partner commissions and co-creator shares with terms acceptance and payout eligibility
 - Revenue dashboard with goals
 - Real-time sales notifications
 
@@ -122,11 +125,12 @@ Sellf gives you **complete control** over your digital product business. No mont
 <summary><strong>REST API v1 & Integrations</strong></summary>
 
 - 60+ endpoints covering products, users, payments, refunds, coupons, webhooks, analytics, and more
+- Registry-generated `/llms.txt` for agent discovery
 - Fine-grained API keys with 13 permission scopes (`products:read`, `users:write`, `*`, ...)
 - Zero-downtime key rotation with configurable grace period
 - Per-key rate limiting (1–1000 req/min)
 - Cursor-based pagination with sorting (`sort_by`, `sort_order`), OpenAPI 3.1 spec
-- MCP Server for Claude Desktop (45 tools, 4 resources, 6 prompts)
+- Built-in MCP endpoint (`/api/mcp`, Streamable HTTP, API-key auth): tools generated from the OpenAPI description, one per allowed operation, or a compact search + call mode
 - Bruno API collection for testing (includes all query params)
 
 📖 **[Full API Documentation →](https://docs.sellf.app/api/)**
@@ -291,7 +295,6 @@ sellf/
 │   │   ├── messages/  # i18n (EN, PL)
 │   │   └── types/     # TypeScript definitions
 │   └── tests/         # Playwright E2E + Vitest unit
-├── mcp-server/        # MCP server for Claude Desktop
 ├── supabase/          # Migrations, seed data, RPC functions
 ├── bruno/             # API collection (Bruno client)
 ├── scripts/           # Utility scripts
@@ -352,7 +355,7 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 | [Deployment](https://docs.sellf.app/deployment/) | All deployment paths with decision tree |
 | [Stripe Testing Guide](https://docs.sellf.app/stripe-testing-guide/) | Testing payments locally |
 | [BACKLOG.md](./BACKLOG.md) | Development roadmap |
-| [mcp-server/README.md](./mcp-server/README.md) | MCP Server setup guide |
+| [Connect your AI agent](https://docs.sellf.app/connect-ai-agent/) | MCP setup (Claude Code, Claude Desktop, Codex, Cursor) |
 
 ---
 
@@ -361,12 +364,15 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 - [x] Dark/Light theme with admin control
 - [x] Theme System (presets, editor, import/export)
 - [x] REST API v1 with OpenAPI 3.1
-- [x] MCP Server for Claude Desktop
+- [x] Built-in MCP endpoint generated from the OpenAPI description
+- [ ] MCP sign-in with OAuth (Claude.ai / ChatGPT connectors)
 - [x] Simple Funnel System (OTO chaining)
 - [x] Stripe Subscriptions (recurring billing, trials, coupon duration, customer portal)
 - [ ] Zero-Config Setup Wizard (no .env needed)
-- [ ] Transactional Emails & Logs
-- [ ] Invoicing Integration (Fakturownia, KSeF)
+- [x] Signed buyer-notification webhooks and optional Supabase email retries
+- [ ] Native email-provider integrations and delivery analytics
+- [x] Fakturownia invoicing with retries and correction tracking
+- [ ] Additional invoice providers and direct KSeF integration
 - [ ] Subscription upgrades/downgrades and MRR/churn dashboard
 
 Full roadmap: [BACKLOG.md](./BACKLOG.md)
@@ -376,12 +382,12 @@ Full roadmap: [BACKLOG.md](./BACKLOG.md)
 ## Project Stats
 
 ```
-├── 3,519 unit tests + broad Playwright E2E coverage
+├── Vitest unit/integration tests and Playwright E2E coverage
 ├── 90+ API routes (v1 REST API + admin + public)
 ├── 36 database tables
 ├── 73 RPC functions
 ├── 92 RLS policies
-├── MCP Server (45 tools, 4 resources, 6 prompts)
+├── MCP endpoint generated from the OpenAPI description
 └── 2 languages (EN, PL)
 ```
 
@@ -404,7 +410,7 @@ Sellf is free and source-available. If it saves you money on platform fees, cons
 
 ## Contributing
 
-Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for development setup and guidelines.
+Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for development setup and guidelines. Dependency PRs are reviewed before merging: libraries and Docker updates are grouped monthly, GitHub Actions quarterly, with no automatic merge. See the [maintenance policy](https://docs.sellf.app/ui-upgrades/#for-contributors).
 
 Ways to contribute:
 - Report bugs via [Issues](https://github.com/jurczykpawel/sellf/issues)

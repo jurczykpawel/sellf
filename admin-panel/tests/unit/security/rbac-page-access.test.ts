@@ -125,6 +125,10 @@ describe('Server actions: correct auth wrapper per scope', () => {
       expect(source).toMatch(/return withAdminClient\s*\(/);
     });
 
+    it('payments-reconciliation.ts uses withAdminClient (buyer emails and amounts are admin-only)', () => {
+      expect(readSource('lib/actions/payments-reconciliation.ts')).toMatch(/return withAdminClient\s*\(/);
+    });
+
     it('shop-config.ts uses withAdminClient', () => {
       const source = readSource('lib/actions/shop-config.ts');
       expect(
@@ -440,6 +444,8 @@ describe('All server action files have auth wrappers', () => {
     'preferences.ts',
     // Tutorial progress — session-based (getUser), rows are scoped to the caller by RLS
     'tutorial-progress.ts',
+    // Locale text of products the signed-in buyer may already see (owned or listed): session-based, reads only name/description/image_alt
+    'product-localization.ts',
     // Analytics — uses withAdminClient with schema-scoped dataClient
     // Stripe tax status — read-only Stripe API check, no mutations
     'stripe-tax.ts',
@@ -524,15 +530,19 @@ describe('All server action files have auth wrappers', () => {
       'checkout.ts',
       'checkout-funnel.ts', // Admin-only analytics via withAdminClient
       'orders-missing-participants.ts', // Admin-only list via withAdminClient
+      'payments-reconciliation.ts', // Admin-only list via withAdminClient
       'currency-config.ts',
       'currency.ts',
       'dashboard.ts',
       'gus-config.ts',
       'integrations.ts',
+      'invoice-recipient-config.ts', // Admin-only shop setting via withAdminClient
+      'maintenance.ts', // Admin-only maintenance mode via withAdminClient
       'invoicing.ts',
       'license-config.ts',
       'payment-config.ts',
       'payment.ts',
+      'payment-details.ts',
       'preferences.ts',
       'products.ts',
       'profile.ts',
@@ -543,6 +553,8 @@ describe('All server action files have auth wrappers', () => {
       'tags.ts',
       'theme.ts',
       'tutorial-progress.ts',
+    // Locale text of products the signed-in buyer may already see (owned or listed): session-based, reads only name/description/image_alt
+    'product-localization.ts',
       'storefront-legacy-theme.ts',
       'storefront-templates.ts',
       'validate-email.ts',

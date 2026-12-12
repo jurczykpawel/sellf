@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { Product } from '@/types';
 import { formatPrice } from '@/lib/constants';
 import { formatRecurringProductPrice } from '@/lib/product-pricing-display';
@@ -12,7 +12,6 @@ import { useTranslations } from 'next-intl';
 import { useLocale } from 'next-intl';
 import { toast } from 'sonner';
 import { Tooltip } from '@/components/ui/Tooltip';
-import { productAffiliateMessages } from '@/components/affiliates/products/messages';
 
 interface SortableHeaderProps {
   column: string;
@@ -52,7 +51,9 @@ interface ProductsTableProps {
   checkoutPath: (slug: string) => string;
   onEditProduct: (product: Product) => void;
   onDuplicateProduct: (product: Product) => void;
+  /** Delete (archives a product with orders) or, for an archived product, delete permanently. */
   onDeleteProduct: (product: Product) => void;
+  onRestoreProduct: (product: Product) => void;
   onPreviewProduct: (product: Product) => void;
   onPreviewRedirect: (product: Product) => void;
   onGenerateEmbedSnippet: (product: Product) => void;
@@ -84,17 +85,23 @@ interface DropdownItem {
   separator?: boolean;
 }
 
-function ActionsDropdown({ items, onClose }: { items: DropdownItem[]; onClose: () => void }) {
+function ActionsDropdown({ items, onClose, openerId }: { items: DropdownItem[]; onClose: () => void; openerId: string | null }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); event.stopPropagation();
+      document.getElementById(openerId ?? '')?.focus(); onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
     // defer so the triggering click doesn't immediately close the menu
     const id = setTimeout(() => document.addEventListener('mousedown', handler), 0);
-    return () => { clearTimeout(id); document.removeEventListener('mousedown', handler); };
-  }, [onClose]);
+    return () => { clearTimeout(id); document.removeEventListener('mousedown', handler); document.removeEventListener('keydown', onKeyDown); };
+  }, [onClose, openerId]);
 
   return (
     <div ref={ref} className="py-1 min-w-[200px]">
@@ -103,7 +110,7 @@ function ActionsDropdown({ items, onClose }: { items: DropdownItem[]; onClose: (
           {item.separator && i > 0 && <div className="my-1 border-t border-sf-border" />}
           <button
             disabled={item.disabled}
-            onClick={() => { item.onClick(); onClose(); }}
+            onClick={() => { document.getElementById(openerId ?? '')?.focus(); item.onClick(); onClose(); }}
             className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors
               ${ item.disabled
                 ? 'text-sf-muted cursor-not-allowed opacity-50'
@@ -130,6 +137,7 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
   onEditProduct,
   onDuplicateProduct,
   onDeleteProduct,
+  onRestoreProduct,
   onPreviewProduct,
   onPreviewRedirect,
   onGenerateEmbedSnippet,
@@ -155,9 +163,31 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
   // Dropdown state — position:fixed panel anchored to the ⋯ button
   // ---------------------------------------------------------------------------
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
-  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
-  const dropdownAnchor = useRef<DOMRect | null>(null);
+  const dropdownTrigger = useRef<HTMLButtonElement>(null);
   const dropdownPanel = useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  // A row that leaves the results (search, filter, page) while focus is inside it —
+  // its menu open or already closed with Escape, or any row button — hands focus to
+  // the results container instead of dropping it on <body> (WCAG 2.4.3).
+  const previouslyFocusedRow = useRef<HTMLTableRowElement | null>(null);
+  const trackFocusedRow = useCallback((row: HTMLTableRowElement | null) => {
+    if (!row) return;
+    return () => {
+      if (row.contains(document.activeElement)) previouslyFocusedRow.current = row;
+    };
+  }, []);
+
+  if (openDropdownId && (error || !products.some(product => product.id === openDropdownId))) {
+    setOpenDropdownId(null);
+  }
+
+  useLayoutEffect(() => {
+    const row = previouslyFocusedRow.current;
+    previouslyFocusedRow.current = null;
+    if (row && !row.isConnected && document.activeElement === document.body) {
+      resultsRef.current?.focus();
+    }
+  });
 
   const handleToggleDropdown = (productId: string, e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -165,53 +195,50 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
       setOpenDropdownId(null);
       return;
     }
-    dropdownAnchor.current = e.currentTarget.getBoundingClientRect();
-    setDropdownStyle({ position: 'fixed', visibility: 'hidden', zIndex: 9999 });
     setOpenDropdownId(productId);
   };
 
-  // Place the panel once its height is known: below the button when it fits,
-  // otherwise above it, always clamped to the viewport (scrolls inside when taller).
+  // Place the panel against the button: below it when it fits, otherwise above it, otherwise on the
+  // roomier side with a scroll inside. The width is set first: before it the fixed panel sits at the
+  // narrow right edge, its labels wrap and the measured height is too tall for either side.
   useLayoutEffect(() => {
-    const anchor = dropdownAnchor.current;
+    const anchor = dropdownTrigger.current?.getBoundingClientRect();
     const panel = dropdownPanel.current;
     if (!openDropdownId || !anchor || !panel) return;
     const margin = 8;
     const gap = 4;
-    const maxHeight = window.innerHeight - 2 * margin;
-    const height = Math.min(panel.offsetHeight, maxHeight);
-    const fitsBelow = anchor.bottom + gap + height <= window.innerHeight - margin;
-    const top = fitsBelow
-      ? anchor.bottom + gap
-      : Math.max(margin, Math.min(anchor.top - gap - height, window.innerHeight - margin - height));
     // align right edge of dropdown with right edge of button, never past the left edge
-    const right = Math.max(margin, window.innerWidth - anchor.right);
-    setDropdownStyle({ position: 'fixed', top, right, maxHeight, zIndex: 9999 });
-  }, [openDropdownId]);
+    panel.style.right = `${Math.max(margin, window.innerWidth - anchor.right)}px`;
+    panel.style.maxHeight = '';
+    const height = panel.offsetHeight;
+    const spaceBelow = window.innerHeight - margin - (anchor.bottom + gap);
+    const spaceAbove = anchor.top - gap - margin;
+    const below = height <= spaceBelow || (height > spaceAbove && spaceBelow >= spaceAbove);
+    const maxHeight = Math.max(below ? spaceBelow : spaceAbove, 0);
+    const top = below ? anchor.bottom + gap : anchor.top - gap - Math.min(height, maxHeight);
+    Object.assign(panel.style, { top: `${top}px`, maxHeight: `${maxHeight}px`, visibility: 'visible' });
+  }, [openDropdownId, products]);
   const endIndex = Math.min(startIndex + products.length - 1, totalItems);
 
   const sortProps = { sortBy, sortOrder, onSort };
 
-  if (loading) {
-    return (
+  let content;
+  if (loading && products.length === 0) {
+    content = (
       <div className="text-center py-10">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-sf-accent mx-auto"></div>
         <p className="mt-4 text-sf-body">{t('loadingProducts')}</p>
       </div>
     );
-  }
-
-  if (error) {
-    return (
+  } else if (error) {
+    content = (
       <div className="bg-sf-danger-soft border border-sf-danger text-sf-danger px-4 py-3" role="alert">
         <strong className="font-bold">{t('error')}:</strong>
         <span className="block sm:inline"> {error}</span>
       </div>
     );
-  }
-
-  if (products.length === 0) {
-    return (
+  } else if (products.length === 0) {
+    content = (
       <div className="text-center py-10 bg-sf-base border-2 border-sf-border-medium">
         <h3 className="text-lg font-semibold text-sf-heading">{t('noProducts')}</h3>
         <p className="mt-2 text-sm text-sf-muted">
@@ -219,10 +246,8 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
         </p>
       </div>
     );
-  }
-
-  return (
-    <div className="flex flex-col">
+  } else {
+    content = (
       <div>
         <div className="overflow-x-auto border-2 border-sf-border-medium sm:bg-sf-base">
             <table className="min-w-full divide-y divide-sf-border-subtle">
@@ -242,7 +267,7 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
               </thead>
               <tbody className="divide-y divide-sf-border-subtle">
                 {products.map((product, index) => (
-                  <tr key={product.id} className={`hover:bg-sf-hover transition-colors duration-150 ${index % 2 === 1 ? 'bg-sf-row-alt' : ''}`}>
+                  <tr key={product.id} ref={trackFocusedRow} className={`hover:bg-sf-hover transition-colors duration-150 ${index % 2 === 1 ? 'bg-sf-row-alt' : ''}`}>
                     <td className="px-3 py-4">
                       <div className="flex items-center max-w-[300px]">
                         <div className="flex-shrink-0 h-8 w-8">
@@ -327,7 +352,11 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
                     </td>
                     <td className="px-3 py-4 whitespace-nowrap text-center">
                       <div className="flex items-center justify-center gap-1">
-                        {product.is_active ? (
+                        {product.archived_at ? (
+                          <span className="px-2 inline-flex text-xs leading-5 font-semibold bg-sf-raised text-sf-muted">
+                            {t('archivedBadge')}
+                          </span>
+                        ) : product.is_active ? (
                           <button
                             onClick={() => onToggleStatus(product.id, product.is_active)}
                             className="px-2 inline-flex text-xs leading-5 font-semibold cursor-pointer transition-colors hover:opacity-80 bg-sf-success-soft text-sf-success"
@@ -355,7 +384,7 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
                           </Tooltip>
                         )}
                         {/* Waitlist indicator for inactive products */}
-                        {!product.is_active && (
+                        {!product.is_active && !product.archived_at && (
                           <Tooltip
                             content={product.enable_waitlist ? t('waitlistEnabled') : t('waitlistDisabled')}
                             side="top"
@@ -417,6 +446,7 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
 
                         {/* ── Primary action 2: Edit ───────────────────────── */}
                         <button
+                          id={`product-edit-${product.id}`}
                           onClick={() => onEditProduct(product)}
                           className="p-1.5 rounded text-sf-muted hover:text-sf-heading hover:bg-sf-raised transition-colors"
                           title={t('edit')}
@@ -442,6 +472,8 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
                         {/* ── More actions ⋯ ──────────────────────────────── */}
                         <div className="relative">
                           <button
+                            id={`product-more-${product.id}`}
+                            ref={openDropdownId === product.id ? dropdownTrigger : undefined}
                             onClick={(e) => handleToggleDropdown(product.id, e)}
                             className={`p-1.5 rounded transition-colors ${
                               openDropdownId === product.id
@@ -462,12 +494,33 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
                           {openDropdownId === product.id && (
                             <div
                               ref={dropdownPanel}
-                              style={dropdownStyle}
-                              className="bg-sf-raised border border-sf-border rounded-lg shadow-[var(--sf-shadow-accent)] overflow-y-auto"
+                              className="invisible fixed z-[9999] bg-sf-raised border border-sf-border rounded-lg shadow-[var(--sf-shadow-accent)] overflow-y-auto"
                             >
                               <ActionsDropdown
+                                openerId={`product-more-${product.id}`}
                                 onClose={() => setOpenDropdownId(null)}
-                                items={[
+                                items={product.archived_at ? [
+                                  {
+                                    label: t('restore'),
+                                    icon: (
+                                      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" className="w-4 h-4">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a5 5 0 010 10H9M3 10l4-4M3 10l4 4" />
+                                      </svg>
+                                    ),
+                                    onClick: () => onRestoreProduct(product),
+                                  },
+                                  {
+                                    separator: true,
+                                    label: t('deletePermanently'),
+                                    icon: (
+                                      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" className="w-4 h-4">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                      </svg>
+                                    ),
+                                    onClick: () => onDeleteProduct(product),
+                                    danger: true,
+                                  },
+                                ] : [
                                   // ── View ────────────────────────────────────
                                   {
                                     label: t('testFunnel'),
@@ -551,11 +604,6 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
                                     ),
                                     onClick: () => onDuplicateProduct(product),
                                   },
-                                  ...(product.is_active ? [{
-                                    label: productAffiliateMessages[locale === 'pl' ? 'pl' : 'en'].archive,
-                                    icon: <span aria-hidden>▣</span>,
-                                    onClick: () => onToggleStatus(product.id, product.is_active),
-                                  }] : []),
                                   // ── Danger zone ──────────────────────────────
                                   {
                                     separator: true,
@@ -593,6 +641,19 @@ const ProductsTable: React.FC<ProductsTableProps> = ({
             </div>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div
+      ref={resultsRef}
+      role="region"
+      aria-label={t('title')}
+      tabIndex={-1}
+      aria-busy={loading}
+      className={`flex flex-col ${loading && products.length > 0 ? 'opacity-50' : ''}`}
+    >
+      {content}
     </div>
   );
 };

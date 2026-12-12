@@ -1,5 +1,5 @@
-import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting-playwright';
-useSupabaseBuyerEmails();
+import { useSupabaseBuyerEmails as registerSupabaseBuyerEmails } from '../helpers/buyer-email-setting-playwright';
+registerSupabaseBuyerEmails();
 /** Buyer reads the first delivered message after a real checkout. @see tests/journeys.yaml */
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
@@ -13,6 +13,7 @@ import { supabaseAdmin as db, setAuthSession } from '../helpers/admin-auth';
 import { acceptAllCookies } from '../helpers/consent';
 import { extractMagicLink, searchMessages, waitForEmail } from '../helpers/mailpit';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
+import { declineLinkSignup } from '../helpers/stripe-link';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 type Kind = 'guest' | 'signed-in' | 'trial' | 'coupon' | 'variant' | 'bundle' | 'event' | 'transfer';
@@ -48,8 +49,10 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
   let previewEnd: number | undefined;
   let trialEnd: number | undefined;
   const subscription = ['guest', 'signed-in', 'trial'].includes(kind);
+  const reopenGuestReceipt = kind === 'guest' && !cancelBeforeClaim;
   let groupId: string | undefined, couponId: string | undefined;
   let buyerId: string | undefined;
+  let receiptSessionId: string | undefined;
   let bankConfig: Record<string, unknown> | undefined;
   const customerIds = new Set<string>();
   try {
@@ -61,6 +64,7 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
       slug, name: `First mail ${kind}`, price: kind === 'trial' ? 11 : 17, currency: 'PLN', is_active: true, vat_exempt: true,
       is_bundle: kind === 'bundle', event_mode: kind === 'event',
       ...(subscription ? { product_type: 'subscription', recurring_price: kind === 'trial' ? 11 : 17, billing_interval: 'month', billing_interval_count: 1, trial_days: kind === 'trial' ? 7 : null } : {}),
+      ...(reopenGuestReceipt ? { is_listed: false, vat_exempt: false, price_includes_vat: true } : {}),
     });
     ids.push(product.id);
     if (kind === 'bundle' || kind === 'variant') {
@@ -85,33 +89,30 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
     await acceptAllCookies(page);
     if (buyerId) await setAuthSession(page, email, password);
     expect(await searchMessages(email), 'No earlier message or resend').toHaveLength(0);
-    page.on('response', async response => {
-      if (response.url().includes('/api/create-payment-intent') && response.ok()) {
-        const body = await response.json();
-        if (body.checkoutSessionId && !sessions.includes(body.checkoutSessionId)) sessions.push(body.checkoutSessionId);
-      }
-    });
     if (kind === 'variant') {
       await page.goto(`/en/v/${groupId}`);
       await expect(page.getByText('Selected plan', { exact: true }).first()).toBeVisible();
       await page.getByRole('main').getByRole('button', { name: 'Select', exact: true }).first().click();
       await expect(page).toHaveURL(new RegExp(`/checkout/${slug}(?:[?]|$)`));
+      await startNativeCheckout(page);
     }
     if (kind !== 'transfer') await page.goto(`/${locale}/checkout/${slug}?email=${encodeURIComponent(email)}${couponCode ? `&coupon=${couponCode}` : ''}`);
     if (kind === 'transfer') {
       bankConfig = (await rows('bank_transfer_config', 'id', 'true'))[0];
       expect((await db.from('bank_transfer_config').update({ bank_transfer_enabled: true, bank_account_holder: 'Local workshop', bank_account_number: 'PL61109010140000071219812874', bank_transfer_grant_access_on_placement: true }).eq('id', true)).error).toBeNull();
-      expect((await db.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'], gus: false, bank_transfer_for: ['person'] }] } }).eq('id', product.id)).error).toBeNull();
+      expect((await db.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'], bank_transfer_for: ['person'] }] } }).eq('id', product.id)).error).toBeNull();
       const response = await page.request.post('/api/orders/bank-transfer', { data: { productId: product.id, email, termsAccepted: true, captchaToken: await captcha(page), moduleValues: { buyer: { type: 'person', first_name: 'First', last_name: 'Buyer', email } } } });
       expect(response.status(), await response.text()).toBe(200);
       expect(await response.json()).toMatchObject({ amount: 1700, currency: 'PLN' });
       expect((await rows('payment_transactions', 'product_id', product.id))[0].status).toBe('awaiting_payment');
     } else if (kind === 'coupon') {
       await page.locator('input[type="email"]').fill(email);
-      for (const checkbox of await page.locator('input[type="checkbox"]').all()) if (await checkbox.isVisible()) await checkbox.check();
+      for (const checkbox of await page.locator('input[type="checkbox"]:not(#wantInvoice):not(#wantRecipient)').all()) if (await checkbox.isVisible()) await checkbox.check();
       await page.getByRole('button', { name: /Send magic link/i }).click();
     } else {
-      await startNativeCheckout(page);
+      const checkout = await startNativeCheckout(page);
+      const created = await checkout.json();
+      if (created.checkoutSessionId) sessions.push(created.checkoutSessionId);
       if (kind === 'trial') {
         await expect(page.getByTestId('order-summary-total')).toContainText(locale === 'pl' ? '0,00' : '0.00');
         await expect(page.getByTestId('trial-later-total')).toContainText(locale === 'pl' ? '11,00' : '11.00');
@@ -123,27 +124,43 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
       }
       if (await page.locator('#checkoutEmail').isVisible()) await page.locator('#checkoutEmail').fill(email);
       if (await page.locator('#fullName').isVisible()) await page.locator('#fullName').fill('First Mail Buyer');
-      for (const checkbox of await page.locator('input[type="checkbox"]').all()) if (await checkbox.isVisible()) await checkbox.check();
+      for (const checkbox of await page.locator('input[type="checkbox"]:not(#wantInvoice):not(#wantRecipient)').all()) if (await checkbox.isVisible()) await checkbox.check();
       const frame = page.frameLocator('iframe[src*="elements-inner-payment"]');
       await expect(frame.locator('input[name="number"]')).toBeVisible({ timeout: 60000 });
       await frame.locator('input[name="number"]').fill('4242424242424242');
       await frame.locator('input[name="expiry"]').fill('1234');
       await frame.locator('input[name="cvc"]').fill('123');
+      await declineLinkSignup(frame);
       if (kind === 'trial') {
         const time = page.getByTestId('trial-first-payment').first();
         previewEnd = Date.parse((await time.getAttribute('datetime'))!) / 1000;
         const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
         expect(await time.innerText()).toBe(new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: zone }).format(new Date(previewEnd * 1000)));
       }
+      // Simulate leaving the return page before it can send the first email.
+      const magicLinkRoute = '**/api/auth/magic-link';
+      if (reopenGuestReceipt) await page.route(magicLinkRoute, route => route.abort());
       await page.locator('button[type="submit"]').click();
       await page.waitForURL(/payment-status.*session_id=/, { timeout: 120000 });
-      const sessionId = new URL(page.url()).searchParams.get('session_id')!;
+      const receiptUrl = page.url();
+      const sessionId = new URL(receiptUrl).searchParams.get('session_id')!;
+      receiptSessionId = sessionId;
+      if (!sessions.includes(sessionId)) sessions.push(sessionId);
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       if (session.customer) customerIds.add(typeof session.customer === 'string' ? session.customer : session.customer.id);
       expect(session.status).toBe('complete');
       expect(session.metadata?.locale).toBe(locale);
       expect(session.amount_total).toBe(kind === 'trial' ? 0 : 1700);
       expect(session.payment_status).toBe('paid');
+      if (reopenGuestReceipt) {
+        expect(session.total_details?.amount_tax).toBe(318);
+        await page.goto('about:blank');
+        await expect.poll(async () => (await rows('payment_transactions', 'product_id', product.id))
+          .filter(tx => tx.stripe_invoice_id && tx.status === 'completed' && !tx.fulfillment_pending), { timeout: 60000 }).toHaveLength(1);
+        expect(await searchMessages(email)).toHaveLength(0);
+        await page.unroute(magicLinkRoute);
+        await page.goto(receiptUrl);
+      }
       if (kind === 'trial') {
         const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription!.id;
         const sub = await stripe.subscriptions.retrieve(subId);
@@ -154,7 +171,7 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
         trialEnd = sub.trial_end!;
       }
       // Record provider facts without customer identifiers, metadata, or secrets.
-      appendFileSync(`${process.env.STRIPE_LIVE_ARTIFACTS}/first-mail-provider.jsonl`, JSON.stringify({ kind, object: session.object, mode: session.mode, status: session.status, payment_status: session.payment_status, amount_total: session.amount_total, currency: session.currency }) + '\n');
+      appendFileSync(`${process.env.STRIPE_LIVE_ARTIFACTS}/first-mail-provider.jsonl`, JSON.stringify({ kind, object: session.object, mode: session.mode, status: session.status, payment_status: session.payment_status, amount_total: session.amount_total, currency: session.currency, reopenedAfterBooking: reopenGuestReceipt }) + '\n');
       await expect.poll(async () => (await rows('payment_transactions', 'product_id', product.id)).filter(tx => tx.status === 'completed').length, { timeout: 60000 }).toBe(1);
       if (kind === 'signed-in') {
         await expect.poll(async () => (await rows('user_product_access', 'product_id', product.id)).some(access => access.user_id === buyerId), { timeout: 60000 }).toBe(true);
@@ -186,7 +203,7 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
       expect(mail.HTML).toContain('https://example.com/first-mail-room');
     }
     if (kind === 'transfer') {
-      expect(mail.HTML).toContain('PL61 1090 1014 0000 0712 1981 2874'); // grouped in fours since W137
+      expect(mail.HTML).toContain('PL61 1090 1014 0000 0712 1981 2874'); // grouped in fours
       expect(mail.HTML).toContain('Bank transfer instructions');
     }
     let paidEnd: number | undefined;
@@ -212,10 +229,30 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
     await expect(page.getByText(`First mail ${kind}`, { exact: true }).first()).toBeVisible();
     expect(hydrationErrors).toEqual([]);
     await page.screenshot({ path: test.info().outputPath('first-mail-access.png'), fullPage: true });
+    if (cancelBeforeClaim) {
+      const sessionId = receiptSessionId!;
+      const before = await page.request.post('/api/verify-payment', { data: { session_id: sessionId } });
+      expect(await before.json()).toMatchObject({ payment_status: 'paid', access_granted: true });
+      const [payment] = await rows('payment_transactions', 'product_id', product.id);
+      await stripe.refunds.create({ payment_intent: payment.stripe_payment_intent_id });
+      await expect.poll(async () => (await rows('payment_transactions', 'product_id', product.id))[0]?.status, { timeout: 60000 }).toBe('refunded');
+      const after = await page.request.post('/api/verify-payment', { data: { session_id: sessionId } });
+      expect(after.status()).toBe(200);
+      expect(await after.json()).toMatchObject({ payment_status: 'refunded', access_granted: false, send_magic_link: false });
+      await page.goto(`/en/p/${slug}/payment-status?session_id=${sessionId}`);
+      await expect(page.getByText('Payment refunded', { exact: true })).toBeVisible();
+      await expect(page.getByText('Access granted', { exact: true })).toHaveCount(0);
+      expect(await rows('user_product_access', 'product_id', product.id)).toHaveLength(0);
+      await page.screenshot({ path: test.info().outputPath('subscription-refund-receipt.png') });
+    }
+
   } finally {
     for (const id of ids) for (const sub of await rows('subscriptions', 'product_id', id)) {
       if (sub.status !== 'canceled') await stripe.subscriptions.cancel(sub.stripe_subscription_id);
       await expect.poll(async () => (await rows('subscriptions', 'product_id', id)).every(row => row.status === 'canceled'), { timeout: 60000 }).toBe(true);
+    }
+    for (const productId of ids) for (const tx of await rows('payment_transactions', 'product_id', productId)) {
+      if (tx.session_id?.startsWith('cs_') && !sessions.includes(tx.session_id)) sessions.push(tx.session_id);
     }
     for (const id of sessions) {
       const session = await stripe.checkout.sessions.retrieve(id);
@@ -241,11 +278,15 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
     await remove('products', 'id', ids);
     if (couponId) await remove('coupons', 'id', [couponId]);
     if (bankConfig) expect((await db.from('bank_transfer_config').update(bankConfig).eq('id', true)).error).toBeNull();
+    await remove('auth_mail_retries', 'email', [email]);
     await deleteAuthUserByEmail(db, email);
     for (const id of customerIds) await stripe.customers.del(id);
   }
 }
-test('new guest subscription first mail confirms access @J140', async ({ page }) => run(page, 'guest'));
+test('new guest subscription first mail confirms access after the invoice is booked @J140', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await run(page, 'guest', 'pl');
+});
 test('signed-in subscription first requested mail retains receipt @J141', async ({ page }) => run(page, 'signed-in'));
 test('trial subscription first mail confirms trial access @J142', async ({ page }) => run(page, 'trial'));
 test('full coupon first invitation redeems access @J143', async ({ page }) => run(page, 'coupon'));
@@ -262,4 +303,4 @@ test.describe('localized trial offer', () => {
   test('English buyer sees zero today, billing terms and first trial mail @J148', async ({ page }) => run(page, 'trial', 'en', true));
 });
 
-test('guest canceled subscription first mail retains paid access', async ({ page }) => run(page, 'guest', 'en', false, true));
+test('guest canceled subscription first mail retains paid access @J730', async ({ page }) => run(page, 'guest', 'en', false, true));

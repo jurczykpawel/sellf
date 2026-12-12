@@ -224,6 +224,8 @@ export const Button: React.FC<ButtonProps> = ({
       form={form}
       onClick={onClick}
       disabled={disabled || loading}
+      // A loading button says so to assistive technology (and to tests waiting for it to be ready).
+      aria-busy={loading || undefined}
       className={`
         inline-flex items-center justify-center
         border font-medium

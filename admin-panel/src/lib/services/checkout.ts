@@ -1,3 +1,4 @@
+import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { COUPON_REJECTED_CODE } from '@/lib/coupons/rejection-limit';
@@ -22,6 +23,7 @@ import { normalizeBumpIds } from '@/lib/validations/product';
 import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
+import { stripeInstanceMetadata, getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { applyTosConsent } from '@/lib/stripe/tos-consent';
 import { isStripeAmountTooSmall } from '@/lib/payment/minimum-charge';
 
@@ -161,6 +163,9 @@ export class CheckoutService {
    */
   async createStripeSession(options: CheckoutSessionOptions): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
     options = { ...options, email: options.email ? normalizePurchaseEmail(options.email) : options.email };
+    if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
+      throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
+    }
     try {
       // Subscription products bypass bumps / coupons / PWYW (MVP scope).
       if (options.product.product_type === 'subscription') {
@@ -244,6 +249,8 @@ export class CheckoutService {
         resolveTaxRate: getOrCreateStripeTaxRate,
       });
 
+      // Installation marker on the session and its PaymentIntent (@see lib/stripe/instance-marker.ts)
+      const instanceMetadata = await stripeInstanceMetadata();
       // Prepare session configuration
       const sessionConfig: Record<string, unknown> = {
         ui_mode: 'embedded_page' as const,
@@ -287,7 +294,9 @@ export class CheckoutService {
             embed_session_id: options.embedSessionId,
           }),
           ...(options.attributionRef && { sf_attr_ref: options.attributionRef }),
+          ...instanceMetadata,
         },
+        payment_intent_data: { metadata: instanceMetadata },
         expires_at: Math.floor(Date.now() / 1000) + (checkoutConfig.expires_hours * 60 * 60),
         automatic_tax: checkoutConfig.automatic_tax,
         tax_id_collection: checkoutConfig.tax_id_collection,
@@ -302,7 +311,7 @@ export class CheckoutService {
       } else if (checkoutConfig.paymentMethodMode === 'stripe_preset' && checkoutConfig.stripePresetId) {
         sessionConfig.payment_method_configuration = checkoutConfig.stripePresetId;
       } else {
-        sessionConfig.payment_method_types = [...checkoutConfig.payment_method_types];
+        sessionConfig.allowed_payment_method_types = [...checkoutConfig.payment_method_types];
       }
 
       // Only add customer_email if it's a valid email
@@ -366,7 +375,7 @@ export class CheckoutService {
 
     const checkoutConfig = await getCheckoutConfig();
 
-    const customerId = await getOrCreateStripeCustomer({ email: customerEmail, userId });
+    const customerId = await getOrCreateStripeCustomer({ email: customerEmail, userId }, this.stripe);
 
     // Manual VAT rate for local mode only; skipped for stripe_tax and VAT-exempt products.
     const taxRateId = await resolveLocalSubscriptionTaxRateId({
@@ -392,6 +401,7 @@ export class CheckoutService {
       taxRateId,
       attributionRef: options.attributionRef,
       locale: options.locale,
+      instanceId: await getStripeInstanceId(),
     });
 
     const session = await this.stripe.checkout.sessions.create({ ...sessionConfig, locale: options.locale ?? 'auto' });

@@ -1,5 +1,6 @@
 /** Purchase display values use saved prices and tax snapshots. @see lib/orders/local-tax.ts */
 import { fromMinorUnits, toMinorUnits } from '@/lib/currency/minor-units';
+import { isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 
 export type PurchaseLineItemType = 'main_product' | 'order_bump' | string;
 
@@ -27,10 +28,26 @@ export interface PurchaseLineItem {
   vat_rate?: number | null;
   vat_exempt?: boolean | null;
   currency: string;
+  /** Product refund policy when the line was saved; null for lines saved before 2026.12.0. */
+  refund_policy_is_refundable?: boolean | null;
+  refund_policy_period_days?: number | null;
   product?: PurchaseLineItemProduct | null;
 }
 
-export type LineItemRefundState = 'refundable' | 'not_refundable' | 'period_expired' | 'refunded';
+/**
+ * The refund policy a line was sold with replaces the current product setting (QA4 AO-S5); a line
+ * saved before the snapshot keeps reading the product.
+ */
+export function withPurchaseRefundPolicy<T extends PurchaseLineItemProduct>(
+  item: Pick<PurchaseLineItem, 'refund_policy_is_refundable' | 'refund_policy_period_days'>,
+  product: T | null
+): T | PurchaseLineItemProduct | null {
+  if (item.refund_policy_is_refundable == null) return product;
+  return { ...product, is_refundable: item.refund_policy_is_refundable, refund_period_days: item.refund_policy_period_days ?? null };
+}
+
+/** payment_not_refundable: the payment is not in a refundable state (unpaid transfer, cancelled, disputed), so no refund label applies. */
+export type LineItemRefundState = 'refundable' | 'not_refundable' | 'period_expired' | 'refunded' | 'payment_not_refundable';
 
 export interface NormalizedPurchaseLineItem extends PurchaseLineItem {
   displayName: string;
@@ -54,6 +71,7 @@ export function getLineItemRefundState(
   transactionStatus: string
 ): LineItemRefundState {
   if (transactionStatus === 'refunded') return 'refunded';
+  if (!isRefundablePaymentStatus(transactionStatus)) return 'payment_not_refundable';
   if (item.product?.is_refundable !== true) return 'not_refundable';
 
   const refundPeriodDays = item.product.refund_period_days;

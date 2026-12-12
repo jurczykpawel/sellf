@@ -1,13 +1,83 @@
 {
+  "affiliateCocreator": {
+    "emailInvalid": "Wpisz poprawny adres e-mail.",
+    "percentageInvalid": "Wpisz 0,01–100%, z najwyżej dwoma miejscami po przecinku.",
+    "fixedInvalid": "Wpisz kwotę większą od 0 i nie większą niż",
+    "precisionHint": "Użyj liczby miejsc po przecinku dozwolonej dla wybranej waluty.",
+    "title": "Udział współtwórcy",
+    "policy": "Jedna osoba dostaje udział w każdej sprzedaży tego produktu, z kuponem lub bez. Udział dolicza się do prowizji partnera, także gdy to ta sama osoba. Naliczamy go tylko od zakupów po zapisaniu.",
+    "email": "E-mail współtwórcy",
+    "emailHint": "Osoba musi mieć konto w sklepie: poproś, żeby raz zalogowała się tym adresem.",
+    "displayName": "Nazwa w wypłatach (opcjonalnie)",
+    "type": "Typ udziału",
+    "percentage": "Procentowy",
+    "fixed": "Stała kwota",
+    "bps": "Udział (%)",
+    "minor": "Kwota udziału",
+    "currency": "Waluta",
+    "saveLabel": "Osobny zapis",
+    "save": "Zapisz współtwórcę teraz",
+    "saveHint": "Działa od razu dla nowych zakupów. Przycisk Aktualizuj produkt nie zapisuje tej sekcji.",
+    "saved": "Współtwórca zapisany. Pozostałe zmiany zapisz przyciskiem Aktualizuj produkt.",
+    "remove": "Usuń współtwórcę",
+    "removed": "Współtwórca usunięty. Naliczone już udziały zostają.",
+    "current": "Obecny współtwórca",
+    "since": "Nalicza od",
+    "termsAccepted": "Regulamin twórcy zaakceptowany.",
+    "termsPending": "Nie zaakceptował jeszcze regulaminu twórcy: udziały czekają na akceptację.",
+    "none": "Brak współtwórcy.",
+    "subscription": "Udział współtwórcy dotyczy tylko produktów jednorazowych.",
+    "programRequired": "Najpierw zapisz ustawienia programu partnerskiego (okres wstrzymania i progi wypłat).",
+    "programLink": "Otwórz ustawienia programu partnerskiego",
+    "accountNotFound": "Brak konta z tym adresem. Poproś tę osobę o jednorazowe zalogowanie i zapisz ponownie.",
+    "invalid": "Sprawdź pola współtwórcy. Zawieszone lub zamknięte konto nie może być współtwórcą.",
+    "conflict": "Ustawienia zmieniono gdzie indziej. Wczytaj je ponownie przed zapisem.",
+    "error": "Nie udało się wczytać lub zapisać ustawień. Wybierz Wczytaj ponownie i spróbuj jeszcze raz.",
+    "loading": "Ładowanie…",
+    "reload": "Wczytaj ponownie",
+    "termsTitle": "Regulamin twórcy",
+    "termsHint": "Współtwórcy akceptują ten regulamin na stronie swoich prowizji, zanim wypłacimy im udział. Kto jest też partnerem, akceptuje oba regulaminy. Każdą zmianę publikuj z nową wersją.",
+    "termsVersion": "Wersja regulaminu",
+    "termsEn": "Regulamin (angielski)",
+    "termsPl": "Regulamin (polski)",
+    "termsSave": "Opublikuj regulamin twórcy",
+    "termsSaved": "Regulamin twórcy opublikowany.",
+    "termsConflict": "Ta wersja ma już inną treść albo regulamin zmieniono gdzie indziej. Podaj nową wersję albo odśwież stronę.",
+    "termsNone": "Jeszcze nieopublikowany: współtwórcy nie mogą go zaakceptować, więc ich udziały nie są wypłacane.",
+    "portalTitle": "Udziały współtwórcy",
+    "portalProducts": "Dostajesz udział w sprzedaży tych produktów:",
+    "portalNone": "Obecnie brak produktów.",
+    "acceptHint": "Udziały współtwórcy wypłacimy po akceptacji tego regulaminu.",
+    "acceptLabel": "Akceptuję regulamin twórcy",
+    "acceptButton": "Akceptuję regulamin",
+    "acceptedVersion": "Zaakceptowana wersja",
+    "newVersion": "Jest nowa wersja regulaminu twórcy.",
+    "termsMissing": "Sprzedawca nie opublikował jeszcze regulaminu twórcy. Udziały czekają, aż będzie można go zaakceptować.",
+    "acceptConflict": "Regulamin się zmienił. Odśwież stronę, żeby przeczytać aktualną wersję.",
+    "acceptError": "Nie udało się zapisać. Odśwież stronę i spróbuj ponownie.",
+    "kindCocreator": "Współtwórca",
+    "kindReferral": "Partner",
+    "waitingForTerms": "Czeka na regulamin",
+    "memberCocreator": "Współtwórca (nie partner)"
+  },
   "loginwallError": {
+    "back": "Wr\u00f3\u0107 do sklepu",
     "title": "Nieprawidłowy adres powrotu",
     "description": "Adres powrotu nie jest dozwolony. Wróć na stronę sprzedawcy i skontaktuj się z nim, jeśli problem się powtarza."
   },
   "invoicing": {
+    "validation": {
+      "domain": "Podaj domenę konta Fakturowni, np. sklep.fakturownia.pl.",
+      "token": "Podaj token API tego konta. Puste pole zachowuje zapisany token tylko dla tego samego konta.",
+      "template": "Wpisz od 1 do 300 znaków i uwzględnij pokazany poniżej znacznik produktu.",
+      "exemption": "Wpisz maksymalnie 1000 znaków."
+    },
+    "manualCorrectionHelp": "Faktura została oznaczona jako wystawiona poza Sellf. Wystaw korektę w swoim systemie fakturowym, a następnie odnotuj ją tutaj.",
     "title": "Faktury",
     "column": "Faktura",
     "provider": "Dostawca",
     "none": "Wyłączone",
+    "disabledHelp": "Faktury są wyłączone, więc Sellf ich nie wystawia. Wybierz Fakturownię, żeby połączyć konto; wcześniej zapisane ustawienia zostają.",
     "domain": "Domena konta Fakturowni",
     "token": "Token API",
     "tokenHelp": "Puste pole zachowuje zapisany token. Zapisany token nigdy nie jest wyświetlany.",
@@ -45,6 +115,10 @@
     "missing": "Brak uczestników"
   },
   "checkoutProfile": {
+    "embedWarningFree": "Ten produkt jest używany w embedzie na {origin} (ostatnio: {date}). Darmowy formularz nie zbiera profilu. Po ustawieniu płatnej ceny uczestnicy lub niezgodne ustawienia ilości będą wymagać wyłączenia embedu.",
+    "embedWarning": "Ten produkt jest używany w embedzie na {origin} (ostatnio: {date}). Zmiana trybu ilości, minimum powyżej 1 lub uczestnicy wyłączą sprzedaż w embedzie.",
+    "embedOriginUnknown": "stronie zewnętrznej",
+    "embedDateUnknown": "brak zapisanej próby",
     "title": "Koszyk",
     "enabled": "Własny koszyk dla tego produktu",
     "buyer": "Nabywca",
@@ -54,7 +128,6 @@
     "participants": "Uczestnicy",
     "person": "Osoba prywatna",
     "organization": "Organizacja",
-    "gus": "Pobieranie danych z GUS",
     "recipientHelp": "Odbiorca jest dostępny wyłącznie dla nabywcy będącego organizacją.",
     "required": "wymagane",
     "prefill": "Uzupełnij z nabywcy przy jednym uczestniku",
@@ -67,6 +140,7 @@
     "checkout": "W koszyku",
     "product_page": "Na stronie produktu",
     "errors": {
+      "embed_incompatible": "Wyłącz embed w ustawieniach produktu przed dodaniem tego modułu lub zmianą trybu ilości.",
       "invalid": "Sprawdź ustawienia modułów (ilość 1–100, co najmniej jeden typ nabywcy).",
       "duplicate_module": "Każdy moduł można włączyć tylko raz.",
       "duplicate_type": "Typy nabywcy nie mogą się powtarzać.",
@@ -75,7 +149,6 @@
       "recipient_requires_organization": "Odbiorca wymaga nabywcy będącego organizacją.",
       "profile_product_incompatible": "Własny koszyk wymaga standardowego produktu jednorazowego bez własnej ceny i zestawów.",
       "license_quantity": "Produkty wydające licencje pozwalają kupić tylko jedną sztukę.",
-      "gus_required": "Skonfiguruj i włącz GUS przed włączeniem pobierania danych.",
       "invalid_nip": "Podaj prawidłowy NIP.",
       "invalid_phone": "Podaj telefon w formacie międzynarodowym.",
       "participant_count": "Liczba uczestników musi odpowiadać ilości.",
@@ -113,6 +186,7 @@
     "publication": "Gotowe dla odbiorców",
     "live": "Oferta jest opublikowana. Zapisane zmiany pozostają prywatne do kolejnej publikacji.",
     "notLive": "Oferta nie jest jeszcze opublikowana. Dotychczasowa strona zakupu produktu jest nadal dostępna.",
+    "openPublished": "Otwórz opublikowaną stronę oferty",
     "enabled": "Włącz stronę ofertową",
     "enabledHelp": "Zmiana zacznie działać po opublikowaniu zapisanego szkicu.",
     "history": "Historia i publikacja",
@@ -152,7 +226,7 @@
       "unavailable": "Niedostępne produkty",
       "published-products": "Opublikowane produkty",
       "history": "Historia",
-      "more": "Starsze rewizje",
+      "more": "Pokaż starsze",
       "compare": "Porównaj",
       "rollback": "Przywróć tę wersję",
       "noDraft": "Zapisz szkic, aby go podejrzeć.",
@@ -185,10 +259,61 @@
       "publish": "Opublikowano",
       "previewUnavailable": "Podgląd jest niedostępny",
       "previewRetry": "Wróć do historii szablonu i otwórz nowy podgląd. Jeśli szkic nie został jeszcze zapisany, zapisz go najpierw.",
+      "previewExpired": "Podgląd wygasł. Wróć do edytora i otwórz nowy podgląd.",
+      "previewDraftChanged": "To nie jest bieżący szkic. Odśwież edytor i otwórz podgląd zapisanej wersji.",
+      "previewLinkInvalid": "Link podglądu jest nieprawidłowy. Otwórz nowy podgląd z edytora.",
+      "previewInvalidDraft": "Nie można wyświetlić tego szkicu. Sprawdź komunikaty przy jego ustawieniach w edytorze.",
+      "previewServiceUnavailable": "Nie udało się wczytać danych podglądu. Spróbuj ponownie za chwilę.",
       "publishedNow": "Opublikowana teraz",
       "publishVersion": "Opublikuj tę wersję"
   },
   "checkout": {
+    "updatingCart": "Aktualizujemy koszyk. Płatność będzie dostępna po ustaleniu kwoty.",
+    "cartChanged": "Koszyk się zmienił. Sprawdź go przed ponowną próbą płatności.",
+    "invoiceSection": {
+      "wantInvoice": "Chcę fakturę na firmę",
+      "taxIdLabel": "NIP lub numer VAT UE",
+      "taxIdPlaceholder": "np. 1234563218 albo DE123456789",
+      "toManual": "Nie mam NIP albo firma jest spoza UE",
+      "toTaxId": "Mam NIP, pobierz dane automatycznie",
+      "loading": "Pobieramy dane firmy z GUS…",
+      "editData": "Popraw dane",
+      "euNotice": "Firma z UE. Danych z tego kraju nie pobieramy automatycznie, wpisz je.",
+      "notFound": "Nie znaleźliśmy firmy o tym numerze w GUS. Wpisz dane.",
+      "unavailable": "Nie udało się pobrać danych firmy. Wpisz je.",
+      "rateLimit": "Zbyt wiele zapytań o dane firmy. Wpisz dane albo spróbuj za chwilę.",
+      "country": "Kraj",
+      "countryLocked": "Ustawiony na podstawie numeru. Aby zmienić kraj, zmień numer.",
+      "personCountry": "Kraj zamieszkania",
+      "companyName": "Nazwa firmy lub instytucji",
+      "address": "Ulica i numer",
+      "postalCode": "Kod pocztowy",
+      "city": "Miejscowość",
+      "taxIdOptional": "Numer podatkowy",
+      "optional": "(opcjonalnie)",
+      "wantRecipient": "Faktura dla innej placówki (odbiorca)",
+      "recipientTaxId": "NIP odbiorcy",
+      "recipientPlaceholder": "np. 9876543210",
+      "recipientHelp": "Np. szkoła jako odbiorca, gmina jako nabywca.",
+      "fixFields": "Popraw dane do faktury.",
+      "errors": {
+        "required": "Uzupełnij to pole.",
+        "tax_id_required": "Podaj NIP albo wybierz „Nie mam NIP albo firma jest spoza UE”.",
+        "nip_length": "NIP ma 10 cyfr.",
+        "nip_checksum": "Ten NIP ma błąd w cyfrach. Sprawdź, czy nie ma literówki.",
+        "unknown_prefix": "Nie znamy tego prefiksu. Firma spoza UE? Wybierz „Nie mam NIP albo firma jest spoza UE”.",
+        "eu_vat_format": "Ten numer VAT UE ma zły format dla wybranego kraju.",
+        "not_tax_id": "To nie wygląda na NIP ani numer VAT UE.",
+        "nip_only": "Odbiorca musi mieć polski NIP (10 cyfr).",
+        "invalid_tax_id": "Ten numer podatkowy zawiera niedozwolone znaki.",
+        "tax_id_too_long": "Numer może mieć najwyżej 40 znaków.",
+        "too_long": "Ten tekst jest za długi.",
+        "invalid_text": "To pole zawiera niedozwolone znaki.",
+        "postal_code_format": "Wpisz kod pocztowy w formacie 00-000.",
+        "invalid_country": "Wybierz kraj z listy.",
+        "recipient_disabled": "Sklep nie przyjmuje osobnego odbiorcy faktury."
+      }
+    },
     "customFieldErrors": {
       "required": "To pole jest wymagane.",
       "tooLong": "Maksymalnie {max} znaków.",
@@ -197,6 +322,7 @@
       "invalidValue": "Usuń niedozwolone znaki i spróbuj ponownie.",
       "unknownField": "To pole nie należy do tego formularza."
     },
+    "customFieldsInvalid": "Popraw zaznaczone pola powyżej.",
     "trial": {
       "today": "Dzisiaj",
       "freeDays": "{days, plural, one {# dzień za darmo} other {# dni za darmo}}",
@@ -219,11 +345,11 @@
       "buyerType": "Typ nabywcy",
       "person": "Osoba prywatna",
       "organization": "Organizacja",
-      "differs": "Inny odbiorca",
       "includeParticipants": "Dodaj uczestników",
       "participant": "Uczestnik {number}",
       "later": "Uzupełnię uczestników później",
       "laterHelp": "Po zapłacie dostaniesz e-mail z osobistym linkiem do uzupełnienia uczestników. Do tego czasu sprzedawca widzi zamówienie bez uczestników.",
+      "listDisclosure": "Masz listę? Wklej lub zaimportuj",
       "pasteLabel": "Wklej listę",
       "pasteHelp": "Jedna osoba w wierszu: imię, nazwisko, e-mail (rozdzielone przecinkiem, średnikiem lub tabulatorem).",
       "pasteApply": "Wypełnij z listy",
@@ -235,22 +361,12 @@
       "first_name": "Imię",
       "last_name": "Nazwisko",
       "email": "E-mail",
-      "company_name": "Nazwa firmy",
-      "nip": "NIP / numer VAT",
-      "address": "Ulica i numer",
-      "postal_code": "Kod pocztowy",
-      "city": "Miasto",
-      "country": "Kod kraju",
-      "loadingCompany": "Pobieranie danych firmy…",
       "fixFields": "Sprawdź zaznaczone pola.",
       "errors": {
         "tooLong": "Maksymalnie {max} znaków.",
         "invalidQuantity": "Nieprawidłowa ilość",
         "invalid": "Wpisz poprawną wartość.",
         "required": "To pole jest wymagane.",
-        "invalid_nip": "Wpisz poprawny polski NIP (10 cyfr i prawidłowa suma kontrolna).",
-        "invalid_eu_vat": "Wpisz numer VAT UE w formacie wybranego kraju (np. DE123456789; Grecja: EL). Prefiks kraju dodamy, jeśli go pominiesz.",
-        "invalid_tax_id": "Maksymalnie 40 znaków, bez < i >; numer jest opcjonalny.",
         "phone_country_code": "Zacznij numer od kierunkowego kraju, np. +48 500 600 700.",
         "phone_too_short": "Numer jest za krótki lub nieprawidłowy — po kierunkowym kraju podaj pełny numer.",
         "duplicate_email": "Każdy uczestnik musi mieć inny e-mail.",
@@ -275,7 +391,7 @@
     "addToYourOrder": "Dodaj do zamówienia",
     "addToOrder": "Dodaj",
     "addedToOrder": "Dodano",
-    "specialOfferEnds": "Oferta specjalna konczy sie za:",
+    "specialOfferEnds": "Oferta specjalna kończy się za:",
     "couponPlaceholder": "Wpisz kod",
     "applyCoupon": "Zastosuj",
     "verifying": "...",
@@ -289,6 +405,7 @@
     "couponPriceGross": "{price} brutto",
     "couponSetPrice": "Cena za sztukę: {price}",
     "discountApplied": "Zastosowano zniżkę {discount}",
+    "couponAutoApplied": "Zastosowano kupon {code}",
     "paymentError": "Błąd płatności",
     "accessGranted": "Dostęp przyznany!",
     "alreadyHasAccess": "Masz już dostęp do tego produktu.",
@@ -305,7 +422,9 @@
     },
     "loadError": "Nie udało się załadować płatności. Spróbuj ponownie później.",
     "createSessionError": "Nie udało się utworzyć sesji płatności",
+    "couponOwnedProduct": "Masz już dostęp do tego produktu, więc kodu rabatowego 100% nie można tu użyć. Usuń kod, żeby kupić same dodatki.",
     "amountBelowMinimum": "Tego produktu nie można teraz kupić. Sprzedawca musi poprawić cenę.",
+    "shopMaintenance": "Sklep ma przerwę techniczną. Wracamy wkrótce.",
     "netPrice": "Cena netto",
     "vat": "VAT",
     "vatExempt": "Sprzedaż zwolniona z VAT",
@@ -321,7 +440,7 @@
     "companyNameLabel": "Nazwa firmy",
     "firstName": "Imię",
     "lastName": "Nazwisko",
-    "nameRequired": "Imię i nazwisko są wymagane",
+      "nameRequired": "Imię i nazwisko są wymagane",
     "iAgree": "Zgadzam się z",
     "termsOfService": "Regulaminem",
     "and": "i",
@@ -360,12 +479,6 @@
     "confirmEmailLabel": "Potwierdzam przypisanie produktu do mojego konta ({accountEmail}). Paragon zostanie wysłany na {purchaseEmail}.",
     "confirmEmailRequired": "Potwierdź przypisanie produktu do Twojego konta",
     "emailMismatchWarning": "Kupujesz za pomocą adresu {purchaseEmail}, ale jesteś zalogowany jako {accountEmail}. Produkt zostanie przypisany do Twojego konta.",
-    "nipValidation": {
-      "invalidChecksum": "Nieprawidłowy numer NIP",
-      "mustBe10Digits": "NIP musi mieć 10 cyfr",
-      "required": "NIP jest wymagany",
-      "invalidFormat": "Nieprawidłowy format numeru NIP"
-    },
     "checkoutBranding": "Ten koszyk działa na Sellf →",
     "productBranding": "Zabezpieczone przez →",
     "failedToGetAccess": "Nie udało się uzyskać dostępu",
@@ -373,13 +486,14 @@
     "invalidEmail": "Nieprawidłowy adres e-mail",
     "invalidTaxIdFormat": "Nieprawidłowy format NIP/ID podatkowego",
     "failedToPreparePayment": "Nie udało się przygotować płatności",
+    "paymentLoadError": "Nie udało się wczytać metod płatności. Odśwież stronę i spróbuj ponownie.",
     "paymentFailed": "Płatność nieudana",
+    "emailTooLong": "Adres e-mail może mieć maksymalnie 254 znaki.",
+    "emailInvalidFormat": "Wpisz poprawny adres e-mail.",
+    "sessionExpired": "Sesja płatności wygasła.",
+    "restartCheckout": "Rozpocznij nowy koszyk",
     "detailsNotSaved": "Nie udało się zapisać danych. Spróbuj ponownie.",
     "additionalProduct": "Dodatkowy produkt",
-    "gusRateLimitExceeded": "Zbyt wiele zapytań. Poczekaj chwilę i spróbuj ponownie.",
-    "gusNotFound": "Nie znaleziono firmy w bazie GUS",
-    "gusSecurityError": "Błąd bezpieczeństwa. Odśwież stronę i spróbuj ponownie.",
-    "gusFetchError": "Nie udało się pobrać danych z GUS. Wprowadź dane ręcznie.",
     "gusDataFetched": "Dane pobrane z bazy GUS",
     "addressLabel": "Adres",
     "addressPlaceholder": "ul. Przykładowa 123",
@@ -427,6 +541,11 @@
     "getMagicLink": "Wyślij link dostępowy"
   },
   "common": {
+    "taxonomyValidation": {
+      "required": "To pole jest wymagane.",
+      "tooLong": "Użyj najwyżej {max} znaków.",
+      "slug": "Użyj liter, cyfr, myślników lub podkreśleń, bez spacji."
+    },
     "loading": "Ładowanie...",
     "error": "Błąd",
     "success": "Sukces",
@@ -797,9 +916,16 @@
     },
     "messages": {
       "saveSuccess": "Profil został pomyślnie zaktualizowany",
-      "saveError": "Błąd podczas aktualizacji profilu: {error}"
+      "saveError": "Błąd podczas aktualizacji profilu: {error}",
+      "fixFields": "Nie zapisano profilu. Popraw zaznaczone pola."
     },
-    "invalidTaxIdFormat": "Nieprawidłowy format NIP/ID podatkowego",
+    "fieldErrors": {
+      "first_name": "Imię może mieć najwyżej 100 znaków.",
+      "last_name": "Nazwisko może mieć najwyżej 100 znaków.",
+      "tax_id": "NIP jest za krótki. Wpisz co najmniej 5 cyfr lub liter.",
+      "zip_code": "Kod pocztowy może mieć najwyżej 20 znaków."
+    },
+    "taxIdChecksum": "Ten NIP ma błąd w cyfrach. Sprawdź, czy nie ma literówki.",
     "validPolishNIP": "✓ Prawidłowy NIP",
     "validPolishNIPWithCode": "✓ Prawidłowy NIP ({code})",
     "validTaxId": "✓ Prawidłowy NIP/ID podatkowy",
@@ -842,9 +968,10 @@
     "backToLogin": "Powrót do logowania",
     "title": "Sellf Admin",
     "oauthFailed": "Logowanie przez serwis zewnętrzny nie powiodło się lub zostało anulowane. Spróbuj ponownie lub użyj magic linka.",
+    "magicLinkAddressRateLimit": "Dobowy limit wysyłania linków na ten adres został wykorzystany. Spróbuj ponownie po {time}.",
     "magicLinkRateLimit": "Zbyt wiele prób wysłania linku. Poczekaj 15 minut i spróbuj ponownie. Jeśli limit nadal obowiązuje, spróbuj następnego dnia.",
     "magicLinkExpiredTitle": "Link wygasł lub został już użyty",
-    "magicLinkExpired": "Ten link został już użyty lub wygasł — wpisz email poniżej, aby otrzymać nowy link.",
+    "magicLinkExpired": "Ten link został już użyty lub wygasł. Zaloguj się, aby uzyskać dostęp.",
     "sessionLostTitle": "Sesja przeglądarki przerwana",
     "sessionLost": "Wygląda na to, że kliknąłeś w link w innej przeglądarce lub incognito niż ta, z której wysłałeś zapytanie. Ze względów bezpieczeństwa musisz kliknąć link w tej samej przeglądarce. Wpisz email poniżej i spróbuj ponownie.",
     "disposableEmailBlocked": "Rejestracja zablokowana: Tymczasowe adresy email nie są dozwolone. Użyj stałego adresu email.",
@@ -946,6 +1073,8 @@
     }
   },
   "embedSnippet": {
+    "profileSettings": "Ustawienia profilu produktu",
+    "profileBlocked": "Ten profil wymaga standardowego koszyka. Wyłącz embed, aby zapisać taki profil, albo zmień ilość i uczestników.",
     "title": "Generuj kod osadzania koszyka",
     "subtitle": "Sprzedaj produkt na cudzej stronie. Stripe wbudowany dla płatnych, formularz email dla darmowych.",
     "slug": "Slug",
@@ -1212,6 +1341,10 @@
     }
   },
   "productView": {
+    "playVideo": "Odtwórz film",
+    "playVideoTitled": "Odtwórz film: {title}",
+    "videoLoading": "Ładowanie filmu…",
+    "videoUnavailable": "Film jest niedostępny",
     "emailTooLong": "Adres e-mail może mieć maksymalnie 254 znaki.",
     "loading": "Ładowanie...",
     "checkingAccess": "Sprawdzanie Twojego dostępu do tego produktu...",
@@ -1343,6 +1476,7 @@
     }
   },
   "myProducts": {
+    "accessPaused": "Sprzedawca wstrzymał dostęp do tego produktu. Twój zakup pozostaje zapisany.",
     "title": "Moje produkty",
     "subtitle": "Twoje produkty i oferta dostępna w sklepie.",
     "loadingProducts": "Ładowanie Twoich produktów...",
@@ -1379,11 +1513,16 @@
     "invalidPrice": "Nieprawidłowa cena"
   },
   "paymentStatus": {
+    "differentAccount": "Ten zakup należy do innego konta",
+    "differentAccountDetails": "Jesteś zalogowany na inne konto. Wyloguj się, aby kontynuować z kontem użytym do tego zakupu.",
+    "signOutAndContinue": "Wyloguj się i kontynuuj",
     "preparingLoginLink": "Przygotowuję link logowania…",
     "invalidSession": "Nieprawidłowy identyfikator sesji płatności.",
     "verificationFailed": "Nie udało się zweryfikować płatności. Spróbuj ponownie.",
+    "freeAccessMaintenance": "Sklep ma przerwę techniczną, więc teraz nie możemy dać darmowego dostępu. Wróć wkrótce.",
     "paidLinkSendError": "Zakup jest opłacony; nie udało się wysłać linku logowania. Spróbuj ponownie.",
-    "paidLinkQueued": "Zakup jest opłacony. Serwer pocztowy jest chwilowo przeciążony, więc link logowania przyjdzie automatycznie w ciągu kilku minut; możesz zamknąć tę stronę.",
+    "paidLinkQueued": "Zakup jest opłacony. Nie udało się teraz wysłać linku logowania, więc wyślemy go automatycznie w ciągu kilku minut; możesz zamknąć tę stronę.",
+    "paidLinkQueuedAfterLimit": "Zakup jest opłacony. Ten adres wyczerpał dzisiejszy limit maili logowania, więc link logowania wyślemy automatycznie po {time}; możesz zamknąć tę stronę.",
     "paidLinkRateLimitError": "Zakup jest opłacony; nie udało się wysłać linku logowania z powodu limitu wysyłki. Poczekaj przed kolejną próbą.",
     "resendLoginLink": "Wyślij link ponownie",
     "resendLinkCountdown": "Wyślij ponownie za {seconds} s",
@@ -1394,6 +1533,10 @@
 
     "paymentReceived": "Płatność otrzymana",
     "preparingAccess": "Otrzymaliśmy Twoją płatność. Przygotowujemy dostęp. Strona odświeży się automatycznie.",
+    "paymentDisputed": "Płatność zakwestionowana",
+    "paymentDisputedDetails": "Ta płatność jest objęta sporem. Dostęp z tego zamówienia jest wstrzymany na czas jego rozpatrywania.",
+    "paymentRefunded": "Płatność zwrócona",
+    "paymentRefundedDetails": "Ta płatność została w całości zwrócona. Dostęp z tego zamówienia nie jest już aktywny.",
     "orderNeedsReview": "Płatność otrzymana — zamówienie wymaga sprawdzenia",
     "orderNeedsReviewDetails": "Otrzymaliśmy Twoją płatność, ale dane zamówienia wymagają sprawdzenia. Skontaktuj się z pomocą i podaj numer zamówienia.",
     "paymentSuccessful": "Płatność zakończona sukcesem!",
@@ -1515,7 +1658,7 @@
         "defAbandoned": "Porzucone: sesja checkoutu wygasła lub została zamknięta bez płatności. Nie dowodzi to opuszczenia strony przez odwiedzającego.",
         "defOther": "Inne: próby w pozostałych statusach, głównie przelewy czekające na wpłatę i anulowane zamówienia. Nie są porzucone ani opłacone.",
         "paidShareHelp": "Udział opłaconych = opłacone / wszystkie zapisane próby.",
-        "limitations": "To rekordy płatności, a nie unikalni kupujący, wizyty ani pełny lejek sesji. Mogą obejmować powtórne próby, dodatkowe pozycje zamówień i płatności subskrypcyjne; niezapisanych checkoutów tu nie ma. Oczekujące nie są liczone jako porzucone. E-mail gościa może być nieznany (pending@sellf.app). Przypomnienia nie są wysyłane."
+        "limitations": "To rekordy płatności, a nie unikalni kupujący, wizyty ani pełny lejek sesji. Mogą obejmować powtórne próby, dodatkowe pozycje zamówień i płatności subskrypcyjne; niezapisanych checkoutów tu nie ma. Oczekujące nie są liczone jako porzucone. E-mail gościa może być nieznany. Przypomnienia nie są wysyłane."
       },
       "title": "Panel administracyjny",
       "welcome": "Witamy w panelu admina Sellf",
@@ -1587,15 +1730,50 @@
       "createProduct": "Utwórz produkt",
       "editProduct": "Edytuj produkt",
       "deleteProduct": "Usuń produkt",
-      "confirmDelete": "Potwierdź usunięcie",
-      "deleteConfirmMessage": "Czy na pewno chcesz usunąć produkt \"{name}\"? Tej operacji nie można cofnąć.",
+      "archived": "Archiwum",
+      "archivedBadge": "W archiwum",
+      "restore": "Przywróć",
+      "deletePermanently": "Usuń trwale",
+      "archiveSuccess": "Produkt \"{name}\" przeniesiono do archiwum",
+      "restoreSuccess": "Produkt \"{name}\" przywrócono. Jest nieaktywny — włącz go, gdy ma znów być w sprzedaży.",
+      "restoreError": "Nie udało się przywrócić produktu",
+      "restoreBlockedComponents": "Najpierw przywróć z archiwum produkty z tego pakietu: {names}. Pakiet nie może wrócić z zarchiwizowaną zawartością.",
+      "remove": {
+        "loading": "Sprawdzanie zamówień i dostępów…",
+        "loadError": "Nie udało się sprawdzić zamówień produktu. Zamknij okno i spróbuj ponownie.",
+        "deleteTitle": "Potwierdź usunięcie",
+        "deleteBody": "Produkt \"{name}\" nie ma zamówień ani dostępów. Zostanie usunięty od razu. Tej operacji nie można cofnąć.",
+        "deleteConfirm": "Usuń",
+        "archiveTitle": "Przenieść do archiwum?",
+        "archiveLead": "{orders, plural, =0 {Produkt ma dostępy kupujących lub licencje} one {Produkt ma # zamówienie} few {Produkt ma # zamówienia} many {Produkt ma # zamówień} other {Produkt ma # zamówienia}} — zostanie przeniesiony do archiwum.",
+        "archiveBody": "Zniknie ze sklepu, z listy produktów i z wyboru w koszyku i ofertach — nie da się go już kupić. Kupujący zachowują dostęp do treści, a zamówienia, faktury i licencje zostają. Znajdziesz go w filtrze „Archiwum”.",
+        "archiveConfirm": "Przenieś do archiwum",
+        "permanentTitle": "Usunąć produkt trwale?",
+        "permanentLead": "Skutki trwałego usunięcia:",
+        "permanentKept": "Zostaną zachowane z nazwą produktu z chwili zakupu: zamówienia ({orders}), faktury ({invoices}), licencje ({licenses}), zakończone subskrypcje ({subscriptions}) i rezerwacje minionych terminów.",
+        "permanentAccess": "Kupujący stracą dostęp do treści produktu: {accesses, plural, one {# dostęp zostanie usunięty} few {# dostępy zostaną usunięte} many {# dostępów zostanie usuniętych} other {# dostępu zostanie usunięte}}.",
+        "permanentIrreversible": "Produktu nie będzie można przywrócić.",
+        "permanentConfirm": "Usuń trwale",
+        "permanentError": "Nie udało się usunąć produktu trwale. Produkt zostaje w archiwum.",
+        "error": "Nie udało się usunąć produktu",
+        "permanentRules": "Usunięte razem z produktem: reguły prowizji partnerów ({count}).",
+        "permanentBlockedLead": "Nie można teraz usunąć produktu trwale, zostaje w archiwum.",
+        "blockedSubscriptions": "Ma aktywne subskrypcje ({count}) — anuluj je lub poczekaj na ich koniec.",
+        "blockedReservations": "Ma rezerwacje na nadchodzące terminy ({count}).",
+        "blockedBundles": "Produkt jest składnikiem pakietów: {names}. Usuń go najpierw ze składu tych pakietów, zanim przeniesiesz go do archiwum lub usuniesz. Skład pakietów pozostaje bez zmian. Jeśli pakiet jest w archiwum, najpierw przywróć pakiet, aby zmienić jego skład.",
+        "blockedCommissions": "Ma naliczone prowizje partnerów ({count}), które są historią wypłat.",
+        "cancel": "Anuluj"
+      },
       "createSuccess": "Produkt \"{name}\" został pomyślnie utworzony",
       "createError": "Nie udało się utworzyć produktu",
       "validationFailed": "Popraw zaznaczone pola formularza.",
       "updateSuccess": "Produkt \"{name}\" został pomyślnie zaktualizowany",
       "updateError": "Nie udało się zaktualizować produktu",
+      "loadError": "Nie udało się wczytać produktu. Spróbuj ponownie.",
+      "notFoundError": "Nie znaleziono produktu (mógł zostać usunięty).",
+      "bundleArchivedError": "Ten pakiet jest w archiwum. Przywróć go, zanim zmienisz jego skład.",
+      "productArchivedError": "Ten produkt jest w archiwum. Przywróć go, zanim go aktywujesz.",
       "deleteSuccess": "Produkt \"{name}\" został pomyślnie usunięty",
-      "deleteError": "Nie udało się usunąć produktu",
       "statusActivated": "Produkt aktywowany pomyślnie",
       "statusDeactivated": "Produkt dezaktywowany pomyślnie",
       "statusToggleError": "Nie udało się zmienić statusu produktu",
@@ -1693,6 +1871,7 @@
         "addToYourCatalog": "Dodaj nowy produkt do katalogu",
         "active": "Aktywny",
         "inactive": "Nieaktywny",
+        "archived": "W archiwum",
         "error": "Błąd",
         "free": "Darmowy",
         "featured": "Wyróżniony",
@@ -1702,6 +1881,7 @@
           "help": "Opcjonalne treści sprzedawcy. Tylko zwykły tekst; brakujące informacje pozostaw puste. Rezultat: 240 znaków. Do 12 narzędzi (po 80 znaków) i 12 wymagań (po 240 znaków). Łącznie: 8 KiB. Format opisuje treść, a nie płatności ani dostęp.",
           "invalid": "Sprawdź treści marketingowe: użyj zwykłego tekstu, różnych pozycji na listach i zachowaj limity znaków, liczby pozycji oraz łącznego rozmiaru.",
           "format": "Format",
+          "formatHint": "To etykieta przy opisie oferty. Dane kupującego, liczbę miejsc i uczestników ustawisz w sekcji „Dane w koszyku”.",
           "noFormat": "Nie określono",
           "sourceLocale": "Język źródłowy",
           "locale": "Edytowany język",
@@ -1747,6 +1927,8 @@
         "bundle": {
           "title": "Składniki zestawu",
           "help": "Wybierz produkty wchodzące w skład zestawu. Kupujący otrzymują dostęp do wszystkich w jednym zakupie.",
+          "archivedHelp": "Nie można dodać produktu z archiwum do pakietu. Najpierw przywróć produkt.",
+          "lockedArchived": "Ten pakiet jest w archiwum, więc jego skład jest zablokowany. Przywróć pakiet, aby go zmienić.",
           "addLabel": "Dodaj składnik",
           "searchPlaceholder": "Szukaj produktów do dodania...",
           "noMatches": "Brak pasujących produktów.",
@@ -1856,13 +2038,6 @@
         "productListedHelp": "Ukryte produkty można nadal kupić przez bezpośredni link",
         "featuredProduct": "Produkt wyróżniony",
         "featuredProductHelp": "Wyróżniony w katalogu produktów",
-        "step3": {
-          "conversion": "Konwersja",
-          "formFields": "Pola formularza",
-          "availability": "Dostępność i dostęp",
-          "refunds": "Zwroty",
-          "advanced": "Zaawansowane"
-        },
         "conversionBadge": {
           "salePrice": "+6% do konwersji",
           "oto": "+4% do konwersji"
@@ -1957,21 +2132,180 @@
         "enabled": "Włączone",
         "wizard": {
           "title": "Utwórz nowy produkt",
-          "subtitle": "Skonfiguruj produkt w kilku prostych krokach",
-          "step1": "Podstawy",
-          "step2": "Treść i szczegóły",
-          "step3": "Sprzedaż i ustawienia",
+          "subtitle": "Zacznij od podstaw, resztę ustawisz w kolejnych sekcjach",
           "stepOf": "Krok {current} z {total}",
           "createProduct": "Utwórz produkt",
           "continueSetup": "Dalej",
           "loadingConfig": "Ładowanie ustawień sklepu…",
+          "storedDataError": "Nie udało się wczytać oferty OTO lub zawartości pakietu tego produktu. Zapis jest zablokowany, żeby ich nie skasować. Zamknij okno i otwórz produkt ponownie.",
           "back": "Wstecz",
           "cancel": "Anuluj",
           "earlyCreateHint": "Możesz utworzyć produkt teraz z samymi podstawami lub kontynuować konfigurację dostawy treści, promocji cenowych i więcej.",
           "exitTitle": "Odrzucić zmiany?",
-          "exitMessage": "Masz niezapisane dane produktu. Zamknąć bez tworzenia?",
+          "exitMessage": "Masz niezapisane dane produktu. Zamknąć bez zapisywania?",
           "exitDiscard": "Odrzuć",
           "exitKeepEditing": "Kontynuuj edycję"
+        },
+        "scenario": {
+          "title": "Co sprzedajesz?",
+          "hint": "Wybierz, a ustawimy pasujące pola. Nic się nie zapisuje, a każde ustawienie możesz potem zmienić.",
+          "manual": "Ustawię sam",
+          "cancel": "Zostaw obecny",
+          "current": "Scenariusz:",
+          "manualCurrent": "ustawiasz sam",
+          "change": "Zmień",
+          "changeLabel": "Zmień scenariusz",
+          "choose": "Wybierz scenariusz",
+          "options": {
+            "download": {
+              "name": "Materiał do pobrania lub kurs",
+              "tagline": "jednorazowa płatność, dostęp do treści"
+            },
+            "free": {
+              "name": "Darmowy materiał",
+              "tagline": "za e-mail, bez płatności"
+            },
+            "subscription": {
+              "name": "Abonament",
+              "tagline": "płatność co miesiąc lub co rok"
+            },
+            "donation": {
+              "name": "Wpłata",
+              "tagline": "kupujący sam wybiera kwotę"
+            },
+            "bundle": {
+              "name": "Pakiet",
+              "tagline": "kilka produktów w jednym zakupie"
+            },
+            "event": {
+              "name": "Wydarzenie",
+              "tagline": "terminy, liczba miejsc i progi cenowe"
+            }
+          },
+          "confirm": {
+            "title": "Zmienić scenariusz na „{name}”?",
+            "intro": "Zmienią się te ustawienia:",
+            "rest": "Pozostałe ustawienia zostają bez zmian. Nic się nie zapisze, dopóki nie zapiszesz produktu.",
+            "apply": "Tak, zmień",
+            "cancel": "Nie zmieniaj"
+          },
+          "fields": {
+            "payment": "Sposób płatności",
+            "price": "Cena",
+            "billing": "Abonament",
+            "trial": "Okres próbny",
+            "customPrice": "Kwota wybierana przez kupującego",
+            "customFields": "Dodatkowe pola w koszyku",
+            "bundle": "Pakiet",
+            "event": "Terminy i miejsca",
+            "repeat": "Ponowny zakup"
+          },
+          "values": {
+            "payment": {
+              "standard": "jednorazowa płatność",
+              "subscription": "abonament",
+              "tip-jar": "kwota wybierana przez kupującego",
+              "lead-magnet": "za darmo"
+            },
+            "amount": "{amount}",
+            "billing": "{amount} co {interval}",
+            "billingNoPrice": "co {interval}",
+            "trialDays": "{count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}",
+            "none": "brak",
+            "off": "wyłączone",
+            "customPriceOn": "od {min}, propozycje: {presets}",
+            "customPriceMin": "od {min}",
+            "fieldCount": "{count, plural, =0 {brak} one {# pole} few {# pola} many {# pól} other {# pola}}",
+            "bundleOn": "włączony ({count, plural, one {# produkt} few {# produkty} many {# produktów} other {# produktu}})",
+            "eventOn": "włączone ({count, plural, one {# termin} few {# terminy} many {# terminów} other {# terminu}})",
+            "yes": "tak",
+            "no": "nie"
+          },
+          "intervals": {
+            "day": "{count, plural, one {dzień} few {# dni} many {# dni} other {# dnia}}",
+            "week": "{count, plural, one {tydzień} few {# tygodnie} many {# tygodni} other {# tygodnia}}",
+            "month": "{count, plural, one {miesiąc} few {# miesiące} many {# miesięcy} other {# miesiąca}}",
+            "year": "{count, plural, one {rok} few {# lata} many {# lat} other {# roku}}"
+          },
+          "warnings": {
+            "eventIncompatible": "Wydarzenie nie może być abonamentem, pakietem ani mieć kwoty wybieranej przez kupującego. W tej postaci zapis zostanie odrzucony.",
+            "checkoutProfile": "Ustawienia „Dane w koszyku” nie pasują do tego scenariusza. Zostają zachowane, a przy zapisie formularz wskaże je do poprawy.",
+            "paymentAfterSales": "Sposobu płatności nie da się zmienić, gdy produkt ma już sprzedaż albo przyznany dostęp. Wtedy zapis zostanie odrzucony."
+          }
+        },
+        "summary": {
+          "label": "Kupujący otrzyma:",
+          "sentence": "{text}.",
+          "access": "{what} {payment}",
+          "forDays": "{what} na {days, plural, one {# dzień} other {# dni}}",
+          "withoutDates": "{list}, bez wyboru terminu i uczestników",
+          "what": {
+            "product": "dostęp do produktu",
+            "content": "dostęp do {count, plural, one {# materiału} other {# materiałów}}",
+            "redirect": "przekierowanie do materiału",
+            "bundle": "dostęp do {count, plural, one {# produktu} other {# produktów}} z pakietu"
+          },
+          "payment": {
+            "invalid": "po wpisaniu poprawnej ceny",
+            "oneTime": "po jednorazowej płatności",
+            "subscription": "na czas opłacania abonamentu",
+            "customPrice": "po wpłacie wybranej przez siebie kwoty",
+            "free": "za darmo"
+          },
+          "extras": {
+            "license": "klucz licencyjny",
+            "date": "wybór terminu",
+            "seats": "liczbę miejsc",
+            "buyer": "dane nabywcy",
+            "buyerAndRecipient": "dane nabywcy i odbiorcy",
+            "participantsLater": "możliwość późniejszego podania uczestników",
+            "participants": "listę uczestników do podania przed zapłatą",
+            "participantsOptional": "możliwość podania uczestników",
+            "transfer": "przelew tradycyjny",
+            "transferOrganization": "przelew dla organizacji",
+            "transferPerson": "przelew dla osób prywatnych"
+          },
+          "conditions": {
+            "beforeDate": "(gdy do terminu zostało ponad {hours} h)"
+          },
+          "more": "pokaż więcej",
+          "less": "pokaż mniej"
+        },
+        "sections": {
+          "nav": "Sekcje produktu",
+          "counts": {
+            "fields": "{count, plural, one {# pole} few {# pola} many {# pól} other {# pola}}",
+            "dates": "{count, plural, one {# termin} few {# terminy} many {# terminów} other {# terminu}}"
+          },
+          "basics": {
+            "title": "Podstawy",
+            "effect": "Nazwa, adres strony i cena. Kupujący widzi je na stronie produktu i w koszyku."
+          },
+          "delivery": {
+            "title": "Co dostaje klient",
+            "effect": "Materiały i dostęp po zakupie: treści albo przekierowanie, składniki pakietu, czas dostępu i klucz licencyjny."
+          },
+          "cart": {
+            "title": "Dane w koszyku",
+            "effect": "Pola, które klient wypełni przed zakupem: kto kupuje, liczba miejsc, uczestnicy, dodatkowe pola i zgody. To zmienia formularz zakupu."
+          },
+          "schedule": {
+            "title": "Terminy i miejsca",
+            "effect": "Klient wybierze termin i liczbę miejsc, a cena może zależeć od progu. Potrzebne tylko dla wydarzeń."
+          },
+          "offer": {
+            "title": "Oferta",
+            "effect": "Opis i wygląd strony sprzedaży: tekst, zdjęcie, film, kategorie i tagi. Nie zmienia formularza zakupu."
+          },
+          "sales": {
+            "title": "Sprzedaż i rozliczenia",
+            "effect": "Kiedy i gdzie można kupić, promocje, co dzieje się po zakupie, zwroty i prowizje."
+          },
+          "groups": {
+            "visibility": "Aktywność i widoczność",
+            "refunds": "Zwroty",
+            "embed": "Sprzedaż na innych stronach"
+          }
         },
         "description": "Opis",
         "descriptionPlaceholder": "Opisz swój produkt",
@@ -2133,6 +2467,11 @@
         "manageAccess": "Zarządzaj dostępem"
       },
       "accessModal": {
+        "issueLicense": "Wystaw licencję",
+        "revokeLicense": "Odbierz też licencję",
+        "licenseSettings": "Licencja z produktu: poziom {tier}, ważność: {days}.",
+        "licenseMailPending": "Licencja przyznana, mail czeka na wysłanie (limit dostawcy poczty). Wyślemy go automatycznie.",
+        "licenseError": "Nie udało się zakończyć wystawiania lub wysłania licencji. Dostęp mógł zostać zapisany. Popraw pola lub ponów przyznanie dostępu.",
         "title": "Zarządzaj dostępem użytkownika",
         "subtitle": "Zarządzanie dostępem do produktów dla {email}",
         "error": "Błąd",
@@ -2153,6 +2492,8 @@
         "noAccessYet": "Ten użytkownik nie ma jeszcze dostępu do żadnych produktów.",
         "grantNewAccess": "Przyznaj nowy dostęp",
         "selectProductLabel": "Wybierz produkt",
+        "free": "Darmowy",
+        "subscription": "Subskrypcja",
         "chooseProductPlaceholder": "Wybierz produkt, do którego chcesz przyznać dostęp...",
         "accessTypeLabel": "Typ dostępu",
         "permanent": "Stały",
@@ -2171,6 +2512,11 @@
       "title": "Integracje Webhook",
       "addEndpoint": "Dodaj Endpoint",
       "editWebhook": "Edytuj Webhook",
+      "loadError": "Nie udało się wczytać webhooka. Spróbuj ponownie.",
+      "editLabel": "Edytuj {name}",
+      "deleteLabel": "Usuń {name}",
+      "testLabel": "Wyślij Test {name}",
+      "logsLabel": "Logi {name}",
       "url": "URL Endpointu",
       "urlSensitiveDataWarning": "Wysyłane payloady zawierają email klienta, identyfikatory Stripe i adresy URL faktur. Użyj domeny, którą kontrolujesz.",
       "urlErrors": {
@@ -2289,11 +2635,15 @@
         "system": "System"
       },
       "events_desc": {
+        "product_created": "Utworzono produkt, także szkic. Zawiera publiczny stan produktu i numer zmiany; kwoty w najmniejszych jednostkach waluty.",
+        "product_updated": "Zmieniono publiczne pola produktu. Zawiera zapisany stan, numer zmiany i changedFields. Zapis bez zmian lub zmiana pól chronionych nie wywołuje zdarzenia.",
+        "product_deleted": "Usunięto produkt. Zawiera publiczny stan sprzed usunięcia i kolejny numer zmiany; filtry produktów nadal obowiązują.",
+
         "order_placed": "Złożono zamówienie z płatnością przelewem tradycyjnym. Zawiera dane zamówienia i instrukcje przelewu.",
         "order_cancelled": "Anulowano zamówienie z płatnością przelewem tradycyjnym.",
         "order_overdue": "Minął termin płatności zamówienia przelewem tradycyjnym. Zamówienie pozostaje nieopłacone.",
         "order_payment_reminder": "Minął czas przypomnienia o nieopłaconym zamówieniu przelewem. Zawiera link do zamówienia i czas zwolnienia rezerwacji.",
-        "order_transfer_declared": "Kupujący zgłosił wysłanie przelewu; rezerwacja została przedłużona. Sprawdź wyciąg.",
+        "order_transfer_declared": "Kupujący zgłosił wysłanie przelewu (przed terminem rezerwacja jest przedłużana, po terminie nie). Sprawdź wyciąg.",
         "order_invoice_issued": "Dla nieopłaconego zamówienia przelewem wystawiono fakturę; zamówienie czeka na płatność bez terminu wygaśnięcia, do zapłaty lub anulowania.",
         "order_reopened": "Administrator przyjął przelew, który doszedł po anulowaniu; zamówienie zrealizowano po cenie z zamówienia.",
         "order_participants_needed": "Kupujący nie uzupełnił uczestników. Zawiera osobisty link i etap przypomnienia.",
@@ -2328,7 +2678,7 @@
         "invoicing_issued": "Wystawiono fakturę sprzedaży (np. w Fakturowni) do zamówienia. Zawiera numer, ID u dostawcy, link, zamówienie i kwotę w groszach.",
         "invoicing_failed": "Nie udało się wystawić faktury sprzedaży. Zawiera numer próby, błąd dostawcy i informację, czy Sellf ponowi próbę.",
         "invoicing_corrected": "Wystawioną fakturę oznaczono jako skorygowaną. Zawiera numer faktury i zamówienie.",
-        "commission_accrued": "Partner zarobił prowizję od zamówienia. Zawiera partnera, kwotę w groszach, walutę i datę, od której prowizja jest do wypłaty.",
+        "commission_accrued": "Partner (kupon) albo współtwórca (stały udział) zarobił prowizję od zamówienia. Zawiera osobę, commission.kind (referral albo cocreator), kwotę w groszach, walutę i datę, od której prowizja jest do wypłaty.",
         "commission_reversed": "Prowizję partnera cofnięto po zwrocie. Kwota jest ujemna, w groszach.",
         "payout_reserved": "Prowizje zatwierdzono i zarezerwowano do wypłaty partnerowi. Zawiera kwotę, walutę i ID prowizji.",
         "payout_paid": "Wypłatę partnera oznaczono jako zapłaconą. Zawiera referencje przelewu i faktury oraz datę płatności.",
@@ -2341,6 +2691,19 @@
         "product_unpublished": "Produkt wycofano ze sprzedaży (dezaktywowany albo usunięty).",
         "product_price_changed": "Zmieniła się cena, cena promocyjna albo waluta produktu. Zawiera ceny przed i po, w groszach.",
         "product_sold_out": "Termin wydarzenia osiągnął limit miejsc. Zawiera termin, pojemność i rezerwację, która go wypełniła."
+      },
+      "abandonedEvents": {
+        "title": "Zdarzenia porzucone przed wysyłką",
+        "description": "Tych zmian (np. przyznany dostęp, wystawiona licencja) nie udało się przekazać do wysyłki webhooków mimo 8 prób w ciągu ok. 8 godzin. Nie trafiły do żadnego endpointu. Usuń przyczynę i ponów.",
+        "event": "Zdarzenie",
+        "created": "Powstało",
+        "abandoned": "Porzucone",
+        "attempts": "Próby",
+        "lastError": "Ostatni błąd",
+        "retry": "Ponów",
+        "retrySuccess": "Zdarzenie wróciło do kolejki, wyślemy je w ciągu minuty.",
+        "retryError": "Nie udało się ponowić zdarzenia.",
+        "loadError": "Nie udało się wczytać porzuconych zdarzeń."
       },
       "logs": {
         "title": "Logi Dostarczeń",
@@ -2380,6 +2743,7 @@
         "replay": "Powtórz",
         "replayConfirm": "Zresetować licznik prób i ponownie wstawić do kolejki?",
         "replaySuccess": "Dostawa ponownie w kolejce",
+        "destinationChanged": "Adres webhooka został zmieniony. Nie można ponowić dostaw utworzonych przed zmianą.",
         "replayError": "Nie udało się ponownie wstawić dostawy",
         "forceRetry": "Ponów teraz",
         "forceRetrySuccess": "Próba zaplanowana",
@@ -2390,6 +2754,9 @@
         "attemptOf": "{count} z {max}",
         "nextRetryAt": "Następna próba",
         "failedPermanentlyAt": "Trwale nieudane od",
+        "previousPage": "Poprzednia strona",
+        "nextPage": "Następna strona",
+        "pageNumber": "Strona {page}",
         "dlqPageTitle": "Dostawy webhooków",
         "dlqPageDescription": "Przeglądaj, powtarzaj i anuluj dostawy webhooków dla wszystkich endpointów.",
         "selectAllVisible": "Zaznacz wszystkie widoczne",
@@ -2420,24 +2787,23 @@
         "sendTest": "Wyślij test"
       },
       "secretCopied": "Sekret skopiowany do schowka",
-      "hide": "Ukryj",
-      "show": "Pokaż",
       "copy": "Kopiuj",
       "secretAutoGenerated": "Sekret zostanie wygenerowany automatycznie po utworzeniu",
       "rotateSecret": "Wygeneruj nowy sekret",
       "confirmRotateSecret": "Zmień sekret teraz",
       "cancelRotateSecret": "Anuluj zmianę",
       "rotateSecretWarning": "Stary sekret przestanie działać natychmiast. Po zmianie zaktualizuj odbiornik; do tego czasu dostawy mogą się nie powieść. Kontynuować?",
-      "rotatedSecretOnce": "Skopiuj i zapisz sekret teraz. Jest widoczny tylko tutaj i po zamknięciu nie można go odzyskać. Natychmiast zaktualizuj odbiornik.",
       "secretUnavailable": "Tego sekretu nie można odzyskać. W razie potrzeby wygeneruj nowy.",
+      "secretShownOnce": "Skopiuj ten sekret do odbiornika teraz. Po zamknięciu okna Sellf pokaże go tylko w skrócie (np. whsec_…a1b2) i nie wyświetli go ponownie. Jeśli go zgubisz, wygeneruj nowy.",
+      "secretMaskedHint": "Widać tylko początek i 4 ostatnie znaki. Pełny sekret dostaniesz, generując nowy.",
+      "createdSecretTitle": "Sekret podpisu webhooka",
+      "createdSecretIntro": "Webhook został utworzony. Odbiornik sprawdza tym sekretem, że dostawy pochodzą od Sellf.",
+      "createdSecretDone": "Zapisałem sekret",
       "rotateSecretError": "Nie udało się zmienić sekretu webhooka. Sprawdź endpoint przed ponowną próbą.",
       "copySecretError": "Nie udało się skopiować sekretu. Skopiuj go ręcznie.",
       "descriptionPlaceholder": "np. Integracja CRM",
       "eventTypeLabel": "Typ zdarzenia: {value}",
       "logsButtonLabel": "Logi",
-      "hideSecret": "Ukryj sekret",
-      "revealSecret": "Pokaż sekret",
-      "copySecret": "Kopiuj sekret",
       "pageDescription": "Zarządzaj wychodzącymi webhookami dla zdarzeń systemowych.",
       "urlPlaceholder": "https://api.zapier.com/...",
       "productFilterLabel": "Zakres produktów",
@@ -2460,11 +2826,14 @@
         "lockedDescription": "Przejdź na Pro, aby wysyłać własne nagłówki i pola payloadu do dowolnego endpointu.",
         "fieldsLabel": "Pola payloadu do wysłania",
         "fieldsHint": "Wszystkie zaznaczone = wysyłaj wszystko. Odznacz, aby wysłać tylko wybrane sekcje.",
+        "fieldsRequired": "Zaznacz co najmniej jedno pole payloadu do wysłania.",
+        "fieldsInvalid": "Niektóre wybrane pola payloadu nie są obsługiwane. Wybierz sekcje z listy (na przykład customer, order albo refund).",
         "extraFieldsLabel": "Dodatkowe pola",
         "addField": "+ Dodaj pole",
         "keyPlaceholder": "nazwa pola",
         "valuePlaceholder": "wartość lub token placeholder",
         "placeholdersHint": "Dostępne: {tokens}",
+        "headerInvalid": "Podaj najwyżej 20 nagłówków o poprawnych nazwach HTTP i wartościach w jednym wierszu. Nazwy muszą być unikalne bez względu na wielkość liter i mieć do 64 znaków, a wartości do 2048 znaków. Nagłówki transportowe i X-Sellf są zastrzeżone.",
         "headersLabel": "Własne nagłówki",
         "headersConfigured": "Własne nagłówki skonfigurowane",
         "deleteHeaders": "Usuń",
@@ -2480,11 +2849,13 @@
       "createKeyTitle": "Utwórz nowy klucz API",
       "createKeySubtitle": "Klucze API pozwalają zewnętrznym aplikacjom na dostęp do danych Sellf",
       "keyName": "Nazwa klucza",
+      "nameTooLong": "Nazwa klucza może mieć najwyżej 100 znaków.",
+      "nameRequired": "Podaj nazwę klucza.",
       "keyNamePlaceholder": "np. Produkcyjny klucz API, Serwer MCP",
       "quickPresets": "Szybkie ustawienia",
       "permissions": "Uprawnienia",
       "scopesLockedTitle": "Odblokuj z licencja Pro",
-      "scopesLockedDescription": "Licencja Pro wymagana do konfiguracji uprawnien kluczy API. Darmowe klucze maja pelny dostep.",
+      "scopesLockedDescription": "Licencja Pro wymagana do konfiguracji uprawnień kluczy API. Darmowe klucze mają pełny dostęp.",
       "showAdvanced": "Pokaż opcje zaawansowane",
       "hideAdvanced": "Ukryj opcje zaawansowane",
       "rateLimit": "Limit żądań",
@@ -2505,7 +2876,7 @@
       "statusRevoked": "Unieważniony",
       "statusExpired": "Wygasły",
       "neverUsed": "Nigdy nie użyty",
-      "requests": "żądań",
+      "requests": "{count, plural, one {# żądanie} few {# żądania} many {# żądań} other {# żądania}}",
       "noKeys": "Brak kluczy API",
       "noKeysDescription": "Utwórz pierwszy klucz API aby włączyć zewnętrzne integracje",
       "fetchError": "Nie udało się pobrać kluczy API",
@@ -2573,7 +2944,7 @@
         "refundRequestsRead": "Przeglądanie wniosków o zwrot",
         "refundRequestsWrite": "Obsługa wniosków o zwrot",
         "systemRead": "Przeglądanie konfiguracji systemu",
-        "systemWrite": "Uruchamianie operacji systemowych (aktualizacja)",
+        "systemWrite": "Uruchamianie operacji systemowych (aktualizacja) i zmiana ustawień koszyka",
         "licensesRead": "Przeglądanie wydanych licencji",
         "licensesWrite": "Wystawianie i cofanie licencji",
         "templatesRead": "Wyświetlanie konfiguracji szablonów",
@@ -2587,7 +2958,7 @@
         "usersOnly": "Tylko użytkownicy"
       },
       "editKeyTitle": "Edytuj klucz API",
-      "editKeySubtitle": "Zmień nazwę, uprawnienia lub limit zapytań",
+      "editKeySubtitle": "Zmień nazwę klucza. Aby zmienić uprawnienia lub limit zapytań, utwórz nowy klucz.",
       "editSuccess": "Klucz API został zaktualizowany",
       "editError": "Nie udało się zaktualizować klucza API"
     },
@@ -2643,6 +3014,9 @@
       "deleteExpiredSuccess": "Pomyślnie usunięto {count} wygasłych kuponów",
       "deleteExpiredPartial": "Usunięto {deleted} wygasłych kuponów, {failed} nie powiodło się",
       "form": {
+        "limitInvalid": "Wpisz liczbę całkowitą od 1 do {max} lub zostaw puste pole dla braku limitu.",
+        "nameInvalid": "Nazwa może mieć najwyżej 200 znaków.",
+        "emailInvalid": "Wpisz poprawny adres e-mail.",
         "codeInvalid": "Użyj liter, cyfr, myślnika lub podkreślenia, bez spacji.",
         "percentageInvalid": "Podaj rabat większy od 0 i nie większy niż 100%.",
         "valueInvalid": "Podaj poprawną wartość zniżki.",
@@ -2751,9 +3125,9 @@
         "saving": "Zapisywanie...",
         "accessDurationPlaceholder": "np. 30 dni",
         "defaultTitle": "Tak, dodaj \"{name}\" za jedyne {price} {currency}!",
-        "urgencyTimer": "Timer Pilnosci",
-        "showUrgencyTimer": "Pokaz odliczanie na tym bumpie",
-        "urgencyTimerHelp": "Wyswietla odliczanie od momentu wejscia na strone. Element wizualny — bez wymuszania po stronie serwera.",
+        "urgencyTimer": "Timer pilności",
+        "showUrgencyTimer": "Pokaż odliczanie na tym bumpie",
+        "urgencyTimerHelp": "Wyświetla odliczanie od momentu wejścia na stronę. Element wizualny — bez wymuszania po stronie serwera.",
         "urgencyMinutesPlaceholder": "np. 30 (minuty)"
       },
       "loadError": "Nie udało się załadować order bumpów",
@@ -2763,6 +3137,55 @@
       "statusError": "Nie udało się zmienić statusu bumpa"
     },
     "payments": {
+      "event": {
+        "purchasedDate": "Termin w chwili zakupu",
+        "title": "Wydarzenie",
+        "date": "Termin",
+        "venue": "Miejsce",
+        "online": "Link do wydarzenia",
+        "tier": "Próg ceny",
+        "tierNumber": "Próg {number}",
+        "quantity": "Liczba miejsc",
+        "status": "Rezerwacja",
+        "error": "Nie udało się pobrać terminu.",
+        "statuses": {
+          "held": "Zarezerwowana",
+          "confirmed": "Potwierdzona",
+          "released": "Zwolniona"
+        }
+      },
+      "partner": {
+        "title": "Partner",
+        "partner": "Partner",
+        "coupon": "Kupon",
+        "rate": "Stawka",
+        "commission": "Prowizja po korektach",
+        "original": "Naliczono pierwotnie",
+        "kind": "Udział",
+        "kinds": { "referral": "Partner (kupon)", "cocreator": "Współtwórca" },
+        "paidAmount": "Wypłacono",
+        "status": "Stan",
+        "error": "Nie udało się pobrać prowizji.",
+        "statuses": {
+          "reserved": "W trakcie wypłaty",
+          "accrued": "Naliczona",
+          "held": "Wstrzymana",
+          "reversed": "Cofnięta",
+          "paid": "Wypłacona"
+        }
+      },
+      "unpaidTutorialEmpty": "Brak nieopłaconego zamówienia przelewem. Włącz przelewy w Ustawieniach płatności i złóż zamówienie testowe, wybierając przelew bankowy. Następnie uruchom ten samouczek ponownie.",
+      "orderNotFound": "Nie znaleziono zamówienia. Sprawdź numer w linku.",
+      "reconciliation": {
+        "title": "{count, plural, one {# opłacona płatność czeka na Twoją decyzję} few {# opłacone płatności czekają na Twoją decyzję} many {# opłaconych płatności czeka na Twoją decyzję} other {# opłaconej płatności czeka na Twoją decyzję}}",
+        "help": "Stripe pobrał te płatności, ale każda czeka na Twoją decyzję. Z odnośnikiem do zamówienia: zamówienie zapisano w kwocie, którą zapłacił kupujący, i nadano dostęp, ale nie dokładnie tak, jak je wyceniono (na przykład kod rabatowy nie był już dla niego ważny albo w trakcie płatności zmieniła się cena, dodatek lub zapisane zamówienie), więc zostaw zamówienie albo zwróć je w jego szczegółach. Bez odnośnika: niczego nie nadano (produkt usunięto albo kupujący zapłacił mniej niż cena lub w innej walucie i żadna wcześniejsza cena tego nie wyjaśnia), więc zwróć płatność w Stripe (pełny zwrot usuwa ją z tej listy) albo nadaj dostęp ręcznie. Po decyzji (zamówienie zostaje, zwrot albo ręczny dostęp) oznacz płatność jako rozstrzygniętą, aby zniknęła z tej listy.",
+        "payment": "Płatność Stripe", "email": "Kupujący", "amount": "Kwota", "product": "Produkt", "reason": "Powód", "recorded": "Zapisano",
+        "reasons": { "productDeleted": "Produkt usunięty", "couponNotRedeemed": "Kod rabatowy nienaliczony", "priceChanged": "Cena zmieniła się w trakcie płatności", "bumpUnavailable": "Dodatek usunięty w trakcie płatności", "currencyChanged": "Waluta produktu zmieniona w trakcie płatności", "belowMinimum": "Kwota poniżej nowego minimum", "orderMismatch": "Szczegóły zamówienia niezgodne" },
+        "openOrder": "Otwórz zamówienie #{number}", "decision": "Decyzja", "markResolved": "Oznacz jako rozstrzygnięte", "markResolvedOrder": "Oznacz jako rozstrzygnięte: zamówienie #{number}", "markResolvedPayment": "Oznacz jako rozstrzygnięte: płatność {payment}", "productDeleted": "Produkt usunięty", "allResolved": "Wszystkie płatności czekające na decyzję są rozstrzygnięte", "resolveFailed": "Nie udało się oznaczyć płatności jako rozstrzygniętej. Spróbuj ponownie.",
+        "dispute": "Spór: {status}, {amount}, powód: {reason}, otwarty {date}",
+        "disputeStatuses": { "warning_needs_response": "zapytanie, wymaga odpowiedzi", "warning_under_review": "zapytanie w trakcie oceny", "warning_closed": "zapytanie zamknięte", "needs_response": "wymaga odpowiedzi", "under_review": "w trakcie oceny", "won": "wygrany", "lost": "przegrany", "prevented": "zapobiegnięty" },
+        "disputeOpen": "Spór otwarty: zdecyduj po jego zamknięciu w Stripe"
+      },
       "missingParticipants": {
         "title": "{count, plural, one {# zamówienie bez uczestników} few {# zamówienia bez uczestników} many {# zamówień bez uczestników} other {# zamówienia bez uczestników}}",
         "help": "Kupujący wybrał uzupełnienie uczestników po zapłacie. Maksymalnie dwa przypomnienia z osobistym linkiem wysyłają się automatycznie (po 24 godzinach od zakupu i, dla wydarzeń, na 2 dni przed wydarzeniem); lista pojawi się w zamówieniu, gdy kupujący ją zapisze.",
@@ -2772,6 +3195,7 @@
       "orderDetails": {
         "title": "Dane z koszyka",
         "missing": "Dane z koszyka są niekompletne.",
+        "missingModules": {"buyer": "Nabywca: brak danych", "recipient": "Odbiorca: brak danych", "quantity": "Liczba sztuk: brak danych", "phone": "Telefon: brak danych", "participants": "Uczestnicy: do uzupełnienia przez kupującego"},
         "buyer": "Nabywca",
         "recipient": "Odbiorca",
         "phone": "Telefon",
@@ -2871,7 +3295,7 @@
         "loadingMore": "Wczytywanie..."
       },
       "attribution": {
-        "title": "Źródło",
+        "title": "Skąd przyszedł kupujący",
         "none": "Brak zapisanego źródła dla tego zamówienia",
         "error": "Nie udało się wczytać źródła",
         "channel": "Kanał",
@@ -2904,12 +3328,25 @@
           "unknown": "Nieznane urządzenie"
         },
         "modes": {
-          "url": "Tylko z linku do koszyka (bez zgody na ciasteczka)",
+          "url": "Pierwsza wizyta nieznana — brak zgody na ciasteczka. Źródło zapisano z linku użytego przy zakupie.",
           "stored": "Pierwszy i ostatni kontakt (za zgodą)",
           "none": "Nie zebrano"
+        },
+        "touchHelp": "Pierwszy kontakt to pierwsza zapisana wizyta. Ostatni kontakt to wizyta, podczas której złożono zamówienie.",
+        "fields": {
+          "source": "Źródło",
+          "medium": "Medium",
+          "campaign": "Kampania",
+          "content": "Treść",
+          "term": "Słowo kluczowe",
+          "referrer_host": "Strona odsyłająca",
+          "landing_path": "Strona wejścia"
         }
       },
       "transactions": {
+        "licenseIssued": "Licencja wystawiona",
+        "licenseError": "Nie udało się sprawdzić licencji.",
+        "purchaseDate": "Data i godzina zakupu",
         "titleSentence": "Transakcje płatnicze",
         "title": "Transakcje Płatnicze",
         "transactionId": "ID Transakcji",
@@ -2939,6 +3376,7 @@
         "subtotal": "Suma częściowa",
         "paid": "Zapłacono",
         "total": "Razem",
+        "refundFailed": "Zwrot {id} nie powiódł się w Stripe: pieniądze wróciły na Twoje saldo Stripe. Jeśli nadal jesteś winien kupującemu zwrot, wypłać go poza Stripe.",
         "refundedTotal": "Zwrócono",
         "remaining": "Pozostało",
         "close": "Zamknij",
@@ -3121,12 +3559,60 @@
     "errorLoadingConfiguration": "Nie można załadować konfiguracji aplikacji. Sprawdź połączenie i spróbuj ponownie."
   },
   "settings": {
+      "maintenance": {
+        "title": "Przerwa w działaniu",
+        "description": "Gdy jest włączona, sklep, strony produktów, koszyk, osadzony koszyk i login wall pokazują „Przerwa techniczna, wracamy wkrótce” (HTTP 503) i nie da się rozpocząć nowej płatności.",
+        "keepsWorking": "Działa dalej: panel administratora, API v1, konta kupujących i webhooki Stripe, więc płatności w toku się realizują. Produkty i ustawienia się nie zmieniają.",
+        "loading": "Wczytywanie…",
+        "statusOff": "Wyłączona: sklep działa.",
+        "statusOn": {
+          "database": "Włączona: tutaj w panelu (albo przez API v1).",
+          "file": "Włączona: przez plik serwisowy na serwerze. Ma pierwszeństwo przed przełącznikiem poniżej.",
+          "env": "Włączona: przez ustawienie SELLF_MAINTENANCE na serwerze. Ma pierwszeństwo przed przełącznikiem poniżej."
+        },
+        "file": {
+          "duringUpdate": "Trwa aktualizacja, która utworzyła ten plik. Zniknie, gdy aktualizacja się skończy.",
+          "afterFailedUpdate": "Aktualizacja zatrzymała się z nieznanym wynikiem migracji bazy danych i zostawiła przerwę włączoną, żeby sklep nie przyjmował zamówień, gdy stan bazy jest nieznany. Najpierw sprawdź bazę (patrz komunikat aktualizacji).",
+          "manual": "Ktoś utworzył ten plik na serwerze.",
+          "howToEnd": "Żeby ją zakończyć, usuń plik na serwerze:"
+        },
+        "env": "Żeby ją zakończyć, usuń SELLF_MAINTENANCE z ustawień serwera (.env.local) i uruchom aplikację ponownie.",
+        "message": "Komunikat dla odwiedzających (opcjonalnie)",
+        "messageHelp": "Widoczny na stronie przerwy, najwyżej 500 znaków.",
+        "expectedEnd": "Przewidywany koniec (opcjonalnie)",
+        "expectedEndHelp": "Widoczny na stronie i przekazywany przeglądarkom i wyszukiwarkom jako czas powrotu.",
+        "expectedEndInvalid": "Przewidywany koniec musi być w przyszłości.",
+        "turnOn": "Włącz przerwę w działaniu",
+        "update": "Zapisz komunikat i czas",
+        "turnOff": "Wyłącz przerwę w działaniu",
+        "turnedOn": "Przerwa w działaniu włączona",
+        "turnedOff": "Przerwa w działaniu wyłączona",
+        "databaseShadowed": "Przełącznik tutaj też jest włączony: po zakończeniu przerwy z serwera sklep zostanie w przerwie, dopóki go nie wyłączysz.",
+        "invalid": "Sprawdź komunikat (najwyżej 500 znaków) i przewidywany koniec (musi być w przyszłości).",
+        "error": "Nie udało się zmienić przerwy w działaniu. Spróbuj ponownie."
+      },
+      "invoiceRecipient": {
+        "title": "Odbiorca faktury",
+        "description": "Gdy fakturę opłaca jedna placówka, a dostaje inna (np. gmina kupuje, szkoła jest odbiorcą), kupujący może podać osobnego odbiorcę.",
+        "toggle": "Pozwól podać odbiorcę faktury w koszyku",
+        "help": "Domyślnie wyłączone. Odbiorca zawsze ma NIP. Jego dane trafiają do zamówienia, do faktury i do webhooka purchase.completed (invoice.recipient).",
+        "saved": "Zapisano ustawienie odbiorcy faktury",
+        "error": "Nie udało się zapisać ustawienia odbiorcy faktury"
+      },
     "buyerEmails": {
       "title": "Maile do kupujących",
       "toggle": "Wysyłaj maile do kupujących przez Supabase",
       "description": "Domyślnie Sellf wysyła podpisane webhooki, a Twoja integracja wysyła maile transakcyjne. Linki logowania zawsze obsługuje Supabase Auth.",
-      "warning": "Włączenie tej opcji szybciej zużywa darmowy limit maili Supabase i może wymagać płatnego planu.",
+      "warning": "Włączenie tej opcji szybciej zużywa limit maili Supabase Auth (szczegóły niżej).",
       "mailstack": "Postaw Mailstack — darmowy do wysyłek",
+      "limitsTitle": "Limity maili Supabase Auth",
+      "limitsCloud": "Supabase Cloud bez własnego SMTP: 2 maile na godzinę na cały projekt i tylko na adresy członków zespołu projektu.",
+      "limitsSmtp": "Z własnym SMTP (Authentication → Emails → SMTP Settings): na start 30 maili na godzinę. Limit zmienisz w Authentication → Rate Limits; koszt wysyłki zależy od Twojego dostawcy poczty.",
+      "limitsRecipient": "Jeden odbiorca dostaje kolejny mail najwcześniej 60 s po poprzednim (domyślnie; pole „Minimum interval per user” w Authentication → Rate Limits).",
+      "limitsSelfHosted": "Supabase na własnym serwerze: GOTRUE_RATE_LIMIT_EMAIL_SENT (domyślnie 30 na godzinę) i GOTRUE_SMTP_MAX_FREQUENCY (domyślnie 1 min) w usłudze Auth.",
+      "limitsRetry": "Gdy limit odrzuci mail z linkiem po płatności albo z kluczem licencji, Sellf ponawia wysyłkę automatycznie (po ok. 2, 5, 15, 30, 60 i 120 minutach).",
+      "limitsAdvice": "Przy większym ruchu użyj Mailstack (maile do kupujących z webhooków, bez limitu Supabase; linki logowania nadal wysyła Supabase Auth) albo podnieś limity w Supabase.",
+      "limitsDocs": "Limity w dokumentacji Supabase",
       "saved": "Zapisano ustawienie maili",
       "error": "Nie udało się zapisać ustawienia maili"
 },
@@ -3248,6 +3734,11 @@
       "countryHelp": "Służy wyłącznie do dokumentów prawnych (np. które szablony Regulaminu/Polityki generować) — NIE wpływa na podatek. Podatek wynika z ustawień VAT produktu (tryb Stała stawka) lub z konta Stripe (tryb Stripe Tax). Niektóre funkcje (generowanie dokumentów prawnych) są dostępne tylko dla Polski."
     },
     "attribution": {
+      "examplesTitle": "Przykłady dla domyślnych reguł",
+      "examplePriority": "Jeśli pasują dwie reguły o priorytecie 10 i 20, wygrywa reguła z najniższą liczbą, czyli 10.",
+      "exampleSocial": "Wejście z Facebooka bez UTM trafia do organic_social, jeśli przeglądarka przekazała źródło facebook.com.",
+      "exampleDirect": "Brak źródła i parametrów kampanii oznacza ruch bezpośredni (direct).",
+      "exampleResult": "Wynik zobaczysz w szczegółach płatności, w sekcji „Źródło”.",
       "title": "Źródła zakupów",
       "description": "Każdy zakup zapisuje, skąd przyszedł (oznaczenia UTM, strona odsyłająca, strona wejścia). Bez zgody na ciasteczka używany jest tylko link do koszyka; za zgodą zapisujemy też pierwszą i ostatnią wizytę. Identyfikatory kliknięć reklam (gclid, fbclid) zapisujemy tylko za zgodą marketingową.",
       "retention": "Przechowuj identyfikatory kliknięć reklam przez",
@@ -3266,7 +3757,10 @@
       "save": "Zapisz",
       "saving": "Zapisywanie…",
       "saved": "Zapisano ustawienia",
-      "saveError": "Nie udało się zapisać ustawień"
+      "saveError": "Nie udało się zapisać ustawień",
+      "channelInvalid": "Wpisz od 1 do 40 małych liter bez polskich znaków, cyfr lub podkreśleń, np. blog albo newsletter_pl.",
+      "valueRequired": "Wpisz co najmniej jedną wartość albo wybierz warunek „exists”.",
+      "fixFields": "Popraw zaznaczone pola reguł i zapisz ponownie."
     },
     "omnibus": {
       "title": "Dyrektywa Omnibus EU",
@@ -3616,6 +4110,7 @@
       "keyPlaceholder": "payload.podpis"
     },
     "issuedLicenses": {
+      "showAllLicenses": "Pokaż wszystkie licencje",
       "invalidDomain": "Podaj poprawną domenę, np. example.com.",
       "searchTooLong": "Wyszukiwanie może mieć maksymalnie 254 znaki.",
       "invalidEmail": "Podaj poprawny adres e-mail, np. jan@example.com.",
@@ -3644,6 +4139,7 @@
       "sendEmail": "Wyślij kupującemu klucz i link do produktu mailem",
       "revokedStatus": "Cofnięta",
       "unlimited": "Bezterminowa",
+      "durationDays": "{count, plural, one {# dzień} few {# dni} many {# dni} other {# dnia}}",
       "policy": "Polityka tokenu: plan {tier}, ważność: {days}",
       "issue": "Wystaw licencję",
       "issuing": "Wystawianie...",
@@ -3788,8 +4284,9 @@
       "upload": "Wgraj klucz",
       "uploading": "Wgrywanie…",
       "uploadLabel": "Wklej klucz prywatny EC P-256 w formacie PEM",
+      "invalidPrivateKey": "Wklej klucz prywatny EC P-256 w formacie PEM (PKCS8, zaczynający się od -----BEGIN PRIVATE KEY-----).",
       "uploadPlaceholder": "-----BEGIN PRIVATE KEY-----",
-      "rotateWarning": "Wygenerowanie lub wgranie nowego klucza dezaktywuje obecny. Licencje podpisane starym kluczem pozostają ważne, dopóki publikowany jest jego klucz publiczny.",
+      "rotateWarning": "Po wygenerowaniu lub wgraniu nowego klucza to on podpisuje nowe licencje. Obecny klucz zostanie wycofany, nie unieważniony: zostaje pod adresem JWKS, więc wydane licencje dalej działają.",
       "cancel": "Anuluj",
       "save": "Zapisz klucz",
       "howToUse": "Jak używać",
@@ -3803,14 +4300,14 @@
         "title": "Jak używać kluczy licencyjnych",
         "subtitle": "Od konfiguracji do wystawiania i weryfikacji licencji w Twojej aplikacji",
         "flowTitle": "Jak to działa",
-        "flowText": "Gdy kupujący kończy zakup, Sellf podpisuje token licencyjny Twoim kluczem prywatnym i dołącza go do zdarzenia purchase.completed w webhookach. Ty przekazujesz token kupującemu. Aplikacja kupującego weryfikuje go offline kluczem publicznym — bez odpytywania Sellfa.",
+        "flowText": "Gdy kupujący kończy zakup, Sellf podpisuje token licencyjny Twoim kluczem prywatnym. Kupujący widzi go na stronie produktu, a token trafia do webhooka purchase.completed w polu licenses[]. Aplikacja kupującego weryfikuje go offline kluczem publicznym — bez odpytywania Sellfa.",
         "setupTitle": "Konfiguracja",
         "step1Title": "1. Wygeneruj klucz podpisujący",
         "step1Body": "Przejdź do Ustawień → Klucz podpisujący licencje i kliknij Wygeneruj klucz. Sellf tworzy parę kluczy EC P-256 i przechowuje klucz prywatny zaszyfrowany na serwerze. Nie musisz go nigdzie kopiować ani zapisywać. Możesz też wgrać własny klucz prywatny w formacie PKCS8 PEM.",
         "step2Title": "2. Włącz licencjonowanie na produkcie",
         "step2Body": "Otwórz produkt → sekcja Licencja → włącz Wystawiaj licencję przy zakupie. Opcjonalnie ustaw Tier (np. pro, basic) i czas ważności w dniach (puste = bezterminowa).",
         "deliveryTitle": "Dostawa licencji",
-        "deliveryBody": "Sellf nie wysyła licencji emailem automatycznie. Token jest dodawany do payloadu webhooka purchase.completed jako pole license.token. Odbierasz go na swoim endpoincie i przekazujesz kupującemu według własnej logiki — email, automatyzacja n8n, własny backend.",
+        "deliveryBody": "Zalogowany kupujący zawsze widzi licencję na stronie produktu. Gdy w Ustawienia → Sklep → Maile do kupujących wysyłka jest włączona, Sellf wysyła ją też mailem z linkiem do logowania. Każda licencja jest w payloadzie webhooka purchase.completed w polu licenses[] (jeden wpis na każdy produkt z licencją, z polami token, kid i jwksUrl). Przy wyłączonych mailach do kupujących wyślij licencję sam z tego webhooka — np. przez Mailstack, n8n albo własny backend.",
         "deliverySidebarSetup": "Otwórz Webhooki w menu bocznym, dodaj adres odbiorcy i wybierz zdarzenie purchase.completed.",
         "openWebhooks": "Otwórz Webhooki",
         "deliverySetup": "Skonfiguruj swój endpoint w Ustawienia → Webhooki i zasubskrybuj zdarzenie purchase.completed.",
@@ -3819,14 +4316,14 @@
         "verifyTitle": "Weryfikacja licencji",
         "verifyBody": "Tokeny licencyjne to dwa segmenty base64url połączone kropką: payloadBase64url.podpisBase64url. Payload to obiekt JSON (LicenseClaims). Weryfikujesz podpis ECDSA P-256 / SHA-256, potem sprawdzasz datę wygaśnięcia.",
         "verifyKidTitle": "Dobieranie właściwego klucza publicznego (kid)",
-        "verifyKidBody": "Każdy token zawiera pole kid. Porównaj je z kluczami z Adresu JWKS, żeby wybrać właściwy klucz publiczny. To obsługuje rotację kluczy automatycznie.",
+        "verifyKidBody": "Każdy token zawiera pole kid. Porównaj je z kluczami z Adresu JWKS, żeby wybrać właściwy klucz publiczny. Lista zawiera też klucze wycofane, więc licencje podpisane przed zmianą klucza dalej przechodzą weryfikację.",
         "verifyJwksLabel": "Pobieranie kluczy publicznych z JWKS:",
         "verifyCodeLabel": "Weryfikacja tokenu (Node.js):",
         "copiedCode": "Skopiowano",
         "copyCode": "Kopiuj",
-        "rotationTitle": "Rotacja kluczy",
-        "rotationBody": "Po wygenerowaniu nowego klucza stary jest deaktywowany. Endpoint JWKS zwraca tylko aktywny klucz, więc po rotacji aplikacja nie może weryfikować starych tokenów przez JWKS.",
-        "rotationFix": "Zachowaj stary klucz publiczny w weryfikatorze obok nowego, żeby licencje wystawione przed rotacją nadal działały.",
+        "rotationTitle": "Zmiana klucza",
+        "rotationBody": "Po wygenerowaniu lub wgraniu nowego klucza to on podpisuje nowe licencje. Poprzedni klucz jest wycofany, nie unieważniony: Adres JWKS dalej go publikuje ze statusem \"retired\", więc licencje nim podpisane dalej przechodzą weryfikację. Weryfikator wybiera klucz po kid i nie wymaga zmian.",
+        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym.",
         "close": "Zamknij"
       },
       "proRequired": "Podpisywanie licencji wymaga licencji Pro.",
@@ -3855,7 +4352,7 @@
           "recommendedText": "dla integracji self-hosted i środowisk produkcyjnych."
         },
         "benefits": {
-          "title": "Dlaczego warto skorzystać z tego kreato ra?",
+          "title": "Dlaczego warto skorzystać z tego kreatora?",
           "encrypted": {
             "title": "Zaszyfrowane przechowywanie",
             "description": "Twoje klucze API są szyfrowane algorytmem AES-256-GCM przed zapisaniem w bazie danych."
@@ -3930,7 +4427,8 @@
           "title": "Ustaw wymagane uprawnienia",
           "description": "Skonfiguruj poniższe uprawnienia aby Sellf działał prawidłowo:",
           "important": "Ważne",
-          "importantText": "Wymagane uprawnienia są oznaczone ⚠️. Bez nich Sellf nie będzie działał prawidłowo."
+          "importantText": "Wymagane uprawnienia są oznaczone ⚠️. Bez nich Sellf nie będzie działał prawidłowo.",
+          "webhookRecommendedNote": "Umożliwia automatyczną konfigurację webhooków"
         },
         "step5": {
           "title": "Utwórz i skopiuj klucz",
@@ -4041,6 +4539,8 @@
     "saleQuantityRemaining": "Tylko {count} szt. w tej cenie!"
   },
   "myPurchases": {
+    "statusCancelled": "Anulowane — nie opłacaj tego zamówienia",
+    "statusAwaitingPayment": "Oczekuje na przelew",
     "title": "Moje Zakupy",
     "subtitle": "Przeglądaj historię zakupów i zarządzaj zwrotami",
     "loading": "Ładowanie zakupów...",
@@ -4060,9 +4560,12 @@
     "statusRefunded": "Zwrócono",
     "statusPendingRefund": "Oczekuje na zwrot",
     "statusRefundRejected": "Zwrot odrzucony",
-    "statusCompleted": "Zakończono",
+    "statusDisputed": "Płatność sporna",
+    "statusCompleted": "Opłacono",
+    "statusPaymentPending": "Oczekuje na płatność",
     "notRefundable": "Bez możliwości zwrotu",
     "refundPeriodExpired": "Okres zwrotu minął",
+    "refundApproved": "Zwrot zatwierdzony",
     "refundRejectedContactSeller": "Zwrot został odrzucony. Jeśli potrzebujesz dalszej pomocy, skontaktuj się bezpośrednio ze sprzedawcą.",
     "requestRefund": "Poproś o zwrot",
     "daysRemaining": "Zostało {days} dni",
@@ -4073,7 +4576,7 @@
     "refundReasonTooLong": "Powód jest za długi (maksymalnie {max} znaków).",
     "refundReasonLimit": "Maksymalnie {max} znaków.",
     "refundReasonPlaceholder": "Powiedz nam, dlaczego chcesz zwrotu...",
-    "refundWarning": "Twoja prośba o zwrot zostanie rozpatrzona przez nasz zespół. Otrzymasz odpowiedź na email.",
+    "refundWarning": "Sprzedawca rozpatrzy Twoją prośbę o zwrot. Jej status sprawdzisz w Moich zakupach. Dodatkowe powiadomienia zależą od sprzedawcy.",
     "cancel": "Anuluj",
     "submitting": "Wysyłanie...",
     "submitRequest": "Wyślij prośbę",
@@ -4092,6 +4595,11 @@
       "loadError": "Nie udało się załadować subskrypcji",
       "cancelButton": "Anuluj subskrypcję",
       "cancelInProgress": "Anulowanie…",
+      "cancelConfirmTitle": "Anulować subskrypcję?",
+      "cancelConfirmBody": "Subskrypcja „{product}” nie odnowi się. Dostęp zachowasz do {date} i do tego dnia możesz ją wznowić.",
+      "cancelConfirmBodyNoDate": "Subskrypcja „{product}” nie odnowi się po bieżącym okresie rozliczeniowym. Do jego końca możesz ją wznowić.",
+      "cancelConfirmKeep": "Nie, zostaw",
+      "cancelConfirmAction": "Tak, anuluj",
       "resumeButton": "Wznów subskrypcję",
       "resumeInProgress": "Wznawianie…",
       "cancelScheduled": "Anulowanie zaplanowane na koniec okresu rozliczeniowego.",
@@ -4153,7 +4661,8 @@
     "confirmReject": "Odrzuć prośbę",
     "naLabel": "N/D",
     "invalidPrice": "Nieprawidłowa cena",
-    "processError": "Nie udało się przetworzyć prośby o zwrot"
+    "processError": "Nie udało się przetworzyć prośby o zwrot",
+    "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę."
   },
   "demo": {
     "authBlocked": "Tryb demo: rejestracja, linki logowania, reset hasła oraz zmiana hasła i adresu e-mail są wyłączone. Użyj loginu i hasła demo.",
@@ -4342,7 +4851,7 @@
       },
       "mcp": {
         "title": "MCP server",
-        "desc": "Podłącz Claude Desktop i innych agentów. 45 narzędzi, 4 zasoby, 6 promptów. Sterujesz sklepem z czatu."
+        "desc": "Wbudowany endpoint MCP dla Claude, Codex, Cursor i innych agentów. Narzędzia powstają z API i są ograniczone uprawnieniami klucza. Sterujesz sklepem z czatu."
       }
     },
     "howItWorks": {
@@ -4593,7 +5102,7 @@
         "deploy": "Wdrożenia bez przestojów",
         "price": "~17-56 zł/mies",
         "specs": "2-rdzeniowy CPU, 8GB RAM, 100GB NVMe",
-        "mcpReady": "Serwer MCP (integracja z Claude Desktop)"
+        "mcpReady": "Wbudowany endpoint MCP dla agentów AI"
       },
       "demoPrompt": "Chcesz najpierw zobaczyć w akcji?",
       "demoPromptSubtitle": "Przejrzyj panel admina, przetestuj checkout kartami testowymi Stripe i zobacz przykładowe produkty. Bez instalacji.",
@@ -4640,7 +5149,7 @@
       "categoryLabel": "TECHNOLOGIA",
       "mcp": {
         "name": "MCP",
-        "desc": "Integracja z Claude Desktop przez serwer MCP (45 narzędzi)"
+        "desc": "Wbudowany endpoint MCP generowany z API (Claude, Codex, Cursor)"
       },
       "bun": {
         "name": "Bun",
@@ -4707,7 +5216,7 @@
         },
         {
           "q": "Czy mogę sterować Sellfem z Claude / agenta AI?",
-          "a": "Tak — Sellf ma własny serwer MCP: 45 narzędzi, 4 zasoby, 6 promptów. Dodajesz do Claude Desktop i prosisz: wylistuj produkty, zrób refund, ściągnij analitykę."
+          "a": "Tak — każdy Sellf ma wbudowany endpoint MCP pod /api/mcp. Podłączasz Claude, Codex albo Cursor kluczem API i prosisz: wylistuj produkty, zrób zwrot, pobierz analitykę. Agent zrobi tylko to, na co pozwalają uprawnienia klucza."
         },
         {
           "q": "Co z VAT / JPK / OSS w Polsce?",
@@ -5058,6 +5567,35 @@
       "updateAvailable": "Dostępna wersja {version}.",
       "upgradeNow": "Aktualizuj teraz",
       "reinstall": "Przeinstaluj"
+    },
+    "failure": {
+      "checkFailed": "Nie udało się sprawdzić aktualizacji.",
+      "github_unreachable": "Nie udało się połączyć z GitHubem (brak sieci albo przekroczony czas).",
+      "github_http": "GitHub odrzucił zapytanie: HTTP {status}.",
+      "githubSays": "Komunikat GitHuba: „{message}”",
+      "release_asset_missing": "W wydaniu na GitHubie brakuje pliku {asset}.",
+      "release_lookup_invalid": "GitHub nie podał poprawnego najnowszego wydania.",
+      "signature_invalid": "Podpis wydania jest nieprawidłowy, więc wydanie nie zostało zainstalowane.",
+      "manifest_invalid": "Podpisany opis wydania jest nieprawidłowy, więc wydanie nie zostało zainstalowane.",
+      "checksum_mismatch": "Pobrane archiwum nie zgadza się z podpisanym wydaniem, więc nie zostało zainstalowane.",
+      "archive_invalid": "Pobrane archiwum jest uszkodzone albo nieprawidłowe, więc nie zostało zainstalowane.",
+      "release_older": "Wydanie na GitHubie jest starsze niż zainstalowana wersja.",
+      "upgrade_running": "Aktualizacja już trwa. Poczekaj, aż się skończy.",
+      "upgrade_starting": "Aktualizacja właśnie się uruchamia. Poczekaj kilka sekund.",
+      "migration_failed": "Migracja bazy danych nie powiodła się: {cause}",
+      "migration_state_unknown": "Nie wiadomo, czy migracje bazy danych z tego wydania zostały zastosowane. Aplikacja jest zatrzymana, żeby ani stara, ani nowa wersja nie działała na bazie w nieznanym stanie.",
+      "migrationStateCause": "Błąd migracji: {cause}",
+      "maintenanceKept": "Tryb serwisowy zostaje włączony (plik {file}): sklep nie przyjmuje zamówień, nawet jeśli aplikacja zostanie uruchomiona. Udana aktualizacja usunie ten plik; w przeciwnym razie usuń go sam po sprawdzeniu bazy danych.",
+      "migrationStateNext": "Sprawdź w rejestrze migracji (tabela supabase_migrations.schema_migrations) wersje z tego wydania; ich zakres i katalog kopii poprzedniego kodu podaje log aktualizacji. Jeśli są wszystkie, uruchom aktualizację ponownie. Jeśli nie ma żadnej, uruchom ją ponownie albo przywróć poprzedni kod z kopii. Jeśli jest tylko część, najpierw przywróć bazę danych z ostatniej kopii zapasowej. W razie wątpliwości skontaktuj się z administratorem serwera.",
+      "pm2_stop_failed": "PM2 nie potwierdził, że aplikacja się zatrzymała, więc aktualizacja została przerwana, zanim zmienił się jakikolwiek plik albo baza danych.",
+      "pm2_stop_failed_offline": "PM2 nie potwierdził, że aplikacja się zatrzymała, więc aktualizacja została przerwana, zanim zmienił się jakikolwiek plik albo baza danych. PM2 nie potwierdził też ponownego uruchomienia aplikacji.",
+      "unchanged": "Nic nie zostało zmienione, sklep działa na wersji {version}.",
+      "unchangedUnknown": "Nic nie zostało zmienione, sklep działa na dotychczasowej wersji.",
+      "unchangedAppStopped": "Pliki i baza danych są nadal w wersji {version}, ale PM2 nie potwierdza, że sklep działa. Sprawdź to na serwerze poleceniem pm2 status; jeśli proces jest zatrzymany, uruchom go poleceniem pm2 start z nazwą procesu.",
+      "unchangedAppStoppedUnknown": "Pliki i baza danych są bez zmian, ale PM2 nie potwierdza, że sklep działa. Sprawdź to na serwerze poleceniem pm2 status; jeśli proces jest zatrzymany, uruchom go poleceniem pm2 start z nazwą procesu.",
+      "migrationRolledBack": "Żadna migracja z tego wydania nie została zastosowana, a poprzedni kod wrócił na miejsce; sklep znowu działa na wersji {version}.",
+      "retryAt": "Spróbuj ponownie po {time}.",
+      "retrySoon": "Spróbuj ponownie za kilka minut."
     }
   },
   "securityAudit": {
@@ -5422,9 +5960,12 @@
     "beforePublishing": "Przed publikacją",
     "incompleteDraft": "Szkic może pozostać niepełny. Możesz go dalej edytować; popraw te ustawienia przed publikacją.",
     "fixSection": "Popraw: {section}",
+    "offerUnavailable": "Aby opublikować stronę oferty, produkt musi być aktywny i widoczny w sklepie.",
+    "productSalesSettings": "Otwórz ustawienia sprzedaży produktu",
     "unavailableBinding": "Wybierz ofertę lub kategorię, która jest teraz publiczna i dostępna.",
     "missingOffer": "Wybierz ofertę dla tej sekcji przed publikacją.",
     "orderHint": "Przeciągnij uchwyt, aby zmienić kolejność. Na klawiaturze użyj ↑ / ↓ na uchwycie.",
+    "orderInvalid": "Ten układ nie zostanie pokazany w sklepie. Sekcja otwierająca (np. Nagłówek) musi być pierwszą widoczną sekcją szablonu: przesuń ją z powrotem na górę albo ukryj sekcje nad nią.",
     "savedState": "Zapisano zmiany",
     "saving": "Zapisywanie…",
     "contentTitle": "Treść: {name}",
@@ -5582,9 +6123,6 @@
     "failure": "Nie udało się odświeżyć statusu klucza. Spróbuj ponownie za chwilę.",
     "limit": "Ten klucz jest za długi. Wklej klucz zakupu z zamówienia.",
     "freshness": "Status odświeża się co 30 sekund. Wybrany szablon premium wraca do domyślnego wyglądu, gdy jego klucz nie jest już potwierdzony. Bez połączenia sprawdzenie unieważnienia może być opóźnione; płatności i dostęp klientów nadal działają.",
-    "storefront-a": "Szablon A",
-    "storefront-b": "Szablon B",
-    "storefront-c": "Szablon C",
     "states": {
       "valid": "Klucz zweryfikowany",
       "missing": "Dodaj klucz zakupu",
@@ -5682,7 +6220,7 @@
       "nameRequired": "Podaj nazwę (do 120 znaków).",
       "acceptRequired": "Zaakceptuj regulamin programu, aby kontynuować.",
       "newTermsVersion": "Ten regulamin został już opublikowany. Nadaj zmienionej treści nową wersję i zapisz ponownie.",
-      "codeHint": "Użyj 3–40 małych liter, cyfr, myślników lub podkreśleń.",
+      "codeHint": "Np. partner-anna. To Twój identyfikator w programie partnerskim i rozliczeniach prowizji. Sprzedawca rozpoznaje po nim Twoje konto przy przypisywaniu kuponów. Użyj 3–40 małych liter, cyfr, myślników lub podkreśleń.",
       "amountInvalid": "Wpisz poprawną kwotę wypłaty w każdej walucie. Grosze oddziel przecinkiem lub kropką.",
       "reasonRequired": "Wpisz powód przed zmianą statusu partnera.",
       "applicationHint": "Opowiedz, jak chcesz promować nasze produkty. Każde zgłoszenie sprawdzamy osobiście.",
@@ -5718,6 +6256,7 @@
       "code": "Kod partnera",
       "name": "Nazwa wyświetlana",
       "channel": "Kanał promocji",
+      "channelHelp": "Opisz, gdzie będziesz polecać produkty, np. newsletter o automatyzacji lub blog https://example.com. Pomaga to sprzedawcy ocenić zgłoszenie.",
       "reason": "Powód decyzji",
       "approved": "Akceptuj",
       "rejected": "Odrzuć",
@@ -5786,8 +6325,7 @@
       "noPartners": "Brak zatwierdzonych partnerów. Najpierw zaakceptuj zgłoszenie w sekcji Partnerzy.",
       "current": "Przypisany partner",
       "next": "Więcej wyników",
-      "searching": "Szukanie…",
-      "archive": "Archiwizuj (zachowaj historię)"
+      "searching": "Szukanie…"
     },
     "portal": {
       "testBalances": "Salda obejmują tylko prowizje testowe. Prowizje rzeczywiste są widoczne poniżej i nie wpływają na te kwoty.",
@@ -5812,6 +6350,7 @@
       "unauthorized": "Zaloguj się, aby zobaczyć swoje prowizje.",
       "forbidden": "Ten widok jest dostępny dla administratorów. Otwórz swój panel partnera.",
       "not_found": "Nie znaleziono konta partnera. Zgłoś się do programu afiliacyjnego, aby rozpocząć.",
+      "emptyTitle": "Nie masz jeszcze konta partnera",
       "invalid_input": "Wybrana strona jest nieprawidłowa. Otwórz panel partnera ponownie.",
       "unavailable": "Prowizje są chwilowo niedostępne. Odśwież stronę za moment.",
       "title": "Prowizje partnera",
@@ -5860,7 +6399,7 @@
   },
   "events": {
     "modeUnavailable": "Tryb wydarzenia działa tylko dla produktu jednorazowego bez dowolnej ceny, który nie jest zestawem. Zmień typ produktu lub wyłącz dowolną cenę, aby go włączyć.",
-    "errors": {"starts_at": "Podaj datę i godzinę początku.", "ends_at": "Koniec musi być po początku.", "timezone": "Nieznana strefa czasowa (np. Europe/Warsaw).", "online_url": "Podaj pełny link zaczynający się od https://.", "capacity": "Pula miejsc musi być liczbą całkowitą większą od zera.", "sort": "Kolejność: liczba całkowita 0–10000.", "tiers": "Dodaj przynajmniej jeden próg cenowy.", "tier_price": "Cena nie może być ujemna.", "tier_seats": "Miejsca w progu: liczba całkowita większa od zera.", "tier_seats_capacity": "Próg nie może mieć więcej miejsc niż pula terminu.", "tier_sort": "Kolejność progów musi być unikalna (0–10000).", "tier_sale_ends_at": "Nieprawidłowa data końca sprzedaży.", "invalid": "Nieprawidłowa wartość."},
+    "errors": {"starts_at": "Podaj datę i godzinę początku.", "ends_at": "Koniec musi być po początku.", "timezone": "Nieznana strefa czasowa (np. Europe/Warsaw).", "online_url": "Podaj pełny link zaczynający się od https://.", "capacity": "Pula miejsc musi być liczbą całkowitą większą od zera.", "sort": "Kolejność: liczba całkowita 0–10000.", "tiers": "Dodaj przynajmniej jeden próg cenowy.", "tiers_max": "Termin może mieć najwyżej 50 progów cenowych. Usuń nadmiarowe.", "sessions_max": "Produkt może mieć najwyżej 50 terminów. Usuń nadmiarowe.", "tier_price": "Cena nie może być ujemna.", "tier_price_whole": "Cena w tej walucie musi być liczbą całkowitą.", "tier_seats": "Miejsca w progu: liczba całkowita większa od zera.", "tier_seats_capacity": "Próg nie może mieć więcej miejsc niż pula terminu.", "tier_sort": "Kolejność progów musi być unikalna (0–10000).", "tier_sale_ends_at": "Nieprawidłowa data końca sprzedaży.", "invalid": "Nieprawidłowa wartość."},
     "csvFilename": "uczestnicy",
     "csvPhone": "Telefon",
     "repeat": "Pozwól na ponowny zakup",
@@ -5922,6 +6461,17 @@
     "fromPrice": "od {price}"
   },
   "bankTransfer": {
+    "mailUnknown": "Mail ({notice}): stan doręczenia nieznany. Ponowienie jest możliwe po 5 minutach i może wysłać drugi mail. Ponowienie wysyła nowy link; link z pierwszego maila może przestać działać.",
+    "retryMail": "Ponów wysyłkę maila",
+    "mailNotice_placed": "dane do przelewu",
+    "mailNotice_reminder": "przypomnienie",
+    "mailNotice_cancelled": "anulowanie",
+    "mailNotice_paid": "wpłata otrzymana",
+    "markPaidPending": "Zapisywanie płatności…",
+    "cancelPending": "Anulowanie…",
+    "markInvoiceIssuedPending": "Zapisywanie faktury…",
+    "acceptLatePending": "Przyjmowanie płatności…",
+
     "transferTooLate": "Przelew tradycyjny jest niedostępny dla tego terminu: wydarzenie zaczyna się wcześniej niż za {hours} godz., a tyle trwa rezerwacja miejsca do zaksięgowania przelewu. Zapłać online.",
     "sessionRuleHelp": "Przelew nie jest oferowany na termin wydarzenia, który zaczyna się wcześniej niż koniec rezerwacji (czas zwolnienia w godzinach). Kupujący widzi wtedy wyjaśnienie i może zapłacić online.",
     "errors": {"iban": "Podaj polski numer rachunku (26 cyfr, z PL lub bez) z poprawną sumą kontrolną.", "holder_required": "Podaj odbiorcę przelewu, gdy przelew jest włączony.", "markup": "Usuń znaki < i > (znaczniki HTML nie są dozwolone).", "control_chars": "Usuń niewidoczne znaki sterujące.", "too_long": "Maksymalnie 200 znaków.", "template": "Szablon musi zawierać '{order_number}'.", "range": "Podaj liczbę całkowitą od {min} do {max}.", "release_after_reminder": "Zwolnienie rezerwacji musi być później niż przypomnienie."},
@@ -5946,18 +6496,18 @@
       "quickPayHelp": "Wolisz zapłacić teraz kartą lub inną metodą online? Zamówienie zostanie potwierdzone od razu.",
       "quickPayButton": "Zapłać online {amount}",
       "quickPayAmountChanged": "Kwota się zmieniła. Sprawdź nową kwotę i kliknij ponownie, aby zapłacić.",
-      "quickPayUnavailable": "Tego zamówienia nie da się już opłacić w tej cenie. Złóż nowe zamówienie po aktualnej cenie.",
       "quickPayError": "Nie udało się rozpocząć płatności. Spróbuj ponownie za chwilę.",
-      "quickPayNewOrder": "Od anulowania zmieniła się cena lub dostępność miejsc.",
-      "quickPayNewOrderLink": "Zamów ponownie po aktualnej cenie",
       "invoiceHold": "Faktura wystawiona, czeka na płatność. Miejsce jest zarezerwowane do zapłaty.",
       "reservedUntil": "Miejsce i cena zarezerwowane do {date}. Jeśli do tego czasu nie zaksięgujemy wpłaty (albo nie klikniesz „Wysłałem przelew”), zamówienie zostanie anulowane.",
-      "declareHelp": "Już zapłaciłeś? Daj znać sprzedawcy, a rezerwacja zostanie przedłużona do czasu zaksięgowania wpłaty.",
+      "declareHelp": "Już zapłaciłeś? Daj znać sprzedawcy. Zgłoszenie przed terminem rezerwacji przedłuża ją do czasu zaksięgowania wpłaty; po terminie tylko informuje sprzedawcę.",
       "declareNote": "Uwaga dla sprzedawcy (opcjonalnie)",
       "declareButton": "Wysłałem przelew",
       "declareError": "Nie udało się zapisać. Odśwież stronę i spróbuj ponownie.",
       "declared": "Dziękujemy, odnotowaliśmy wysłanie przelewu {date}.",
       "declaredHold": "Rezerwacja przedłużona do {date}.",
+      "declareHelpOverdue": "Zapłaciłeś przed terminem? Daj znać sprzedawcy. Termin rezerwacji już minął, więc nie zostanie przedłużony.",
+      "declaredLate": "Daliśmy znać sprzedawcy. Jeśli przelew dojdzie po anulowaniu, sprzedawca może go przyjąć.",
+      "declaredAfterDeadline": "po terminie rezerwacji",
       "lifecycle": "Rezerwacja",
       "invoiceHoldAdmin": "Faktura wystawiona, czeka na płatność (bez wygasania)",
       "releaseAt": "Automatyczne zwolnienie {date}",
@@ -5967,7 +6517,7 @@
       "cancelReason_admin": "Anulowane przez administratora",
       "reopened": "Przyjęte po anulowaniu {date}",
       "markInvoiceIssued": "Faktura wystawiona poza Sellf (trzymaj bez wygasania)",
-      "lateHelp": "Przelew doszedł po anulowaniu? Przyjmij go po cenie z zamówienia (miejsce może przekroczyć limit i zostanie oznaczone jako ponad stan) albo zwróć pieniądze poza Sellf.",
+      "lateHelp": "Przelew doszedł po anulowaniu? Sprawdź podgląd i zdecyduj: przyjmij go po cenie z zamówienia albo nie przyjmuj i zwróć pieniądze poza Sellf. Kupujący sam nie może już opłacić anulowanego zamówienia.",
       "acceptLate": "Przyjmij spóźniony przelew po cenie z zamówienia",
       "lateReason": "Powód przyjęcia",
       "preview": "Podgląd tytułu",
@@ -5995,6 +6545,35 @@
       "status_awaiting_payment": "Oczekuje na przelew",
       "status_completed": "Opłacone",
       "status_cancelled": "Anulowane — nie wysyłaj przelewu",
+      "cancelledHelp": "Tego zamówienia nie można już opłacić. Nie wysyłaj przelewu: nie zostanie zaksięgowany. Jeśli przelew jest już w drodze, skontaktuj się ze sprzedawcą.",
+      "overdueTitle": "Termin płatności minął — zamówienie zostanie wkrótce anulowane",
+      "overdueHelp": "Nie wysyłaj już przelewu. Jeśli zapłaciłeś przed terminem, a wpłata jeszcze do nas nie dotarła, daj znać sprzedawcy.",
+      "cancelledTitle": "Zamówienie nr {number} zostało anulowane",
+      "cancelledNewOrder": "Nadal chcesz kupić? Złóż nowe zamówienie.",
+      "cancelledProductLink": "Przejdź do produktu",
+      "quickPayCancelled": "To zamówienie zostało anulowane i nie można go już opłacić.",
+      "latePreview": "Podgląd przed przyjęciem",
+      "latePrice": "Cena z zamówienia: {then} · cena dziś: {today}",
+      "latePriceTodayUnavailable": "niedostępna",
+      "latePriceChanged": "Cena się zmieniła. Przyjęcie zachowa cenę z zamówienia.",
+      "lateSeatsFree": "Wolne miejsca w terminie: {remaining}",
+      "lateSeatsUnlimited": "Termin bez limitu miejsc",
+      "lateSeatsOversold": "Brak wolnych miejsc w terminie albo w progu cenowym z zamówienia: przyjęcie przekroczy limit (miejsce ponad stan).",
+      "lateSessionStarted": "Termin już się rozpoczął.",
+      "lateCoupon": "Kupon {code}: {status}. Przyjęcie użyje go ponownie, nawet ponad limit.",
+      "lateCoupon_valid": "ważny",
+      "lateCoupon_expired": "wygasł",
+      "lateCoupon_exhausted": "limit użyć wyczerpany",
+      "lateCoupon_inactive": "wyłączony",
+      "lateCoupon_deleted": "usunięty",
+      "latePreviewError": "Nie udało się wczytać podglądu. Możesz mimo to przyjąć przelew.",
+      "lateDecline": "Nie przyjmuj",
+      "lateDeclined": "Przelew nieprzyjęty. Zamówienie pozostaje anulowane; zwróć pieniądze kupującemu poza Sellf.",
+      "lateReconsider": "Jednak przyjmij",
+      "lateSeatsTier": "Wolne miejsca w progu cenowym z zamówienia: {remaining}",
+      "lateOversoldConfirm": "Przyjmuję ponad stan: wiem, że przyjęcie przekroczy limit miejsc.",
+      "lateOversoldRequired": "Przyjęcie przekroczy limit miejsc. Zaznacz „Przyjmuję ponad stan”, jeśli mimo to chcesz je przyjąć.",
+      "quickPayWindowClosed": "Minął termin rezerwacji, więc nie można już rozpocząć płatności online. Jeśli przelew jest w drodze, skontaktuj się ze sprzedawcą.",
       "status_refunded": "Zwrócone",
       "status_partially_refunded": "Częściowo zwrócone",
       "status_disputed": "Spór płatniczy",
@@ -6093,7 +6672,7 @@
     },
     "b2b-checkout-profile": {
       "name": "Koszyk dla firm: nabywca, odbiorca, uczestnicy",
-      "where": "Produkty, edycja produktu, Sprzedaż i ustawienia, Koszyk.",
+      "where": "Produkty, edycja produktu, Dane w koszyku.",
       "steps": {
         "intro": {
           "title": "Własny koszyk produktu",
@@ -6124,7 +6703,7 @@
     },
     "events": {
       "name": "Wydarzenia z terminami i progami cenowymi",
-      "where": "Produkty, edycja produktu, Sprzedaż i ustawienia, Terminy i ceny.",
+      "where": "Produkty, edycja produktu, Terminy i miejsca.",
       "steps": {
         "intro": {
           "title": "Wydarzenie",
@@ -6155,6 +6734,48 @@
         "preview": {
           "title": "Podgląd i uczestnicy",
           "body": "Dla zapisanego terminu zobaczysz stan sprzedaży, zamówienia i uczestników oraz pobierzesz ich listę."
+        }
+      }
+    },
+    "product-form": {
+      "name": "Formularz produktu",
+      "where": "Produkty, nowy lub edytowany produkt.",
+      "steps": {
+        "intro": {
+          "title": "Formularz produktu",
+          "body": "Ustawienia produktu są w sześciu sekcjach, ułożonych według tego, co zmieniają u kupującego. Pokażemy je po kolei."
+        },
+        "scenario": {
+          "title": "Co sprzedajesz?",
+          "body": "Scenariusz ustawia pasujące pola, na przykład cenę i terminy. Przed zmianą scenariusza zobaczysz, które ustawienia się zmienią."
+        },
+        "basics": {
+          "title": "Podstawy",
+          "body": "Nazwa, adres strony, sposób płatności i cena."
+        },
+        "delivery": {
+          "title": "Co dostaje klient",
+          "body": "Treści albo przekierowanie po zakupie, składniki pakietu, czas dostępu i klucz licencyjny."
+        },
+        "cart": {
+          "title": "Dane w koszyku",
+          "body": "Pola, które klient wypełni przed zakupem: nabywca, odbiorca, liczba miejsc, uczestnicy, dodatkowe pola i zgody."
+        },
+        "schedule": {
+          "title": "Terminy i miejsca",
+          "body": "Terminy, pule miejsc i progi cenowe. Potrzebne tylko dla wydarzeń."
+        },
+        "offer": {
+          "title": "Oferta",
+          "body": "Opis, zdjęcie, film, kategorie i tagi strony sprzedaży. Nie zmieniają formularza zakupu."
+        },
+        "sales": {
+          "title": "Sprzedaż i rozliczenia",
+          "body": "Kiedy i gdzie można kupić, promocje, co dzieje się po zakupie, zwroty i prowizje."
+        },
+        "summary": {
+          "title": "Kupujący otrzyma",
+          "body": "To podsumowanie zmienia się razem z ustawieniami. Mówi, co kupujący dostanie i jakie dane poda w koszyku."
         }
       }
     },
@@ -6209,7 +6830,7 @@
         },
         "lifecycle": {
           "title": "Stan zamówienia",
-          "body": "Tu widać, kiedy wyśle się przypomnienie i kiedy zwolni się rezerwacja, a także zgłoszenie kupującego, że wysłał przelew, które przedłuża rezerwację."
+          "body": "Tu widać, kiedy wyśle się przypomnienie i kiedy zwolni się rezerwacja, a także zgłoszenie kupującego, że wysłał przelew (przed terminem przedłuża rezerwację, po terminie tylko informuje)."
         },
         "invoice": {
           "title": "Faktura wystawiona",

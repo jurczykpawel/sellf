@@ -68,3 +68,33 @@ it('centres the highlighted target before positioning its stage, including targe
   mock.config.onHighlightStarted?.(target);
   expect(scroll).toHaveBeenCalledWith({ block: 'center', inline: 'nearest', behavior: 'instant' });
 });
+
+it('does not start a first-visit tutorial over the one the help menu asked for', async () => {
+  window.history.replaceState(null, '', '/pl/dashboard/products?tutorial=events&open=new');
+  function Screen() {
+    const tutorials = useTutorials()!;
+    const { register, autoStart } = tutorials;
+    React.useEffect(() => autoStart('product-form'), [autoStart]);
+    React.useEffect(() => register('events'), [register]);
+    return null;
+  }
+  try {
+    render(React.createElement(TutorialProvider, { initialSeen: [], autoStart: true, children: React.createElement(Screen) }));
+    await waitFor(() => expect(mock.config).toBeTruthy(), { timeout: 3000 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(mock.config.steps[0].popover.title).toBe('events.steps.intro.title');
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
+});
+
+it.each(['b2b-checkout-profile', 'offer-page', 'events'] as const)('keeps Next on an unfinished required step in %s', async id => {
+  await setup(id);
+  const { TUTORIALS } = await import('@/lib/tutorials/registry');
+  const activeIndex = TUTORIALS[id].steps.findIndex(step => 'requires' in step && !!step.requires && !('optionalAction' in step && step.optionalAction));
+  expect(activeIndex).toBeGreaterThanOrEqual(0);
+  const popover = { wrapper: document.createElement('div'), nextButton: document.createElement('button'), title: document.createElement('div'), description: document.createElement('div'), progress: document.createElement('div') };
+  popover.nextButton.textContent = 'done';
+  mock.config.onPopoverRender(popover, { state: { activeIndex } });
+  expect(popover.nextButton.textContent).toBe('next');
+});

@@ -10,6 +10,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js';
+import { createServerClient } from '@supabase/ssr';
 import { createHash, randomBytes } from 'crypto';
 import { ALL_SCOPES } from '@/lib/api/scope-constants';
 import { deleteBundleItemsFor } from '../helpers/db-cleanup';
@@ -221,6 +222,54 @@ export function post<T = unknown>(path: string, body: unknown) {
   });
 }
 
+let adminCookies: Promise<string> | undefined;
+
+/** Session-only operations use the same admin fixture as the API key suite. */
+export async function requestAsAdmin<T = unknown>(method: 'GET' | 'POST', path: string, body?: unknown) {
+  adminCookies ??= (async () => {
+    await createTestApiKey();
+    const { data, error } = await supabase.auth.admin.getUserById(testAuthUserId!);
+    if (error || !data.user.email) throw error ?? new Error('Admin fixture unavailable');
+    let cookies: Array<{ name: string; value: string }> = [];
+    const client = createServerClient(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      cookies: { getAll: () => cookies, setAll: values => { cookies = values; } },
+    });
+    const signedIn = await client.auth.signInWithPassword({ email: data.user.email, password: 'TestPassword123!' });
+    if (signedIn.error) throw signedIn.error;
+    return cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ');
+  })();
+  const response = await fetch(`${API_URL}${path}`, {
+    method, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    headers: { 'Content-Type': 'application/json', Cookie: await adminCookies, Origin: API_URL },
+  });
+  return { status: response.status, data: await response.json() as T, headers: response.headers };
+}
+
+export function postAsAdmin<T = unknown>(path: string, body: unknown) {
+  return requestAsAdmin<T>('POST', path, body);
+}
+
+/** An extra key of the shared admin limited to `scopes`; delete it with `deleteScopedApiKey`. */
+export async function createScopedApiKey(scopes: string[]): Promise<{ id: string; plaintext: string }> {
+  await createTestApiKey();
+  const key = generateApiKey();
+  const { data, error } = await supabase.from('api_keys').insert({
+    name: `vitest-scoped-${Date.now()}`, key_prefix: key.prefix, key_hash: key.hash,
+    admin_user_id: testAdminUserId, scopes, rate_limit_per_minute: 1000, is_active: true,
+  }).select('id').single();
+  if (error) throw new Error(`Failed to create scoped API key: ${error.message}`);
+  return { id: data.id, plaintext: key.plaintext };
+}
+
+export async function deleteScopedApiKey(id: string): Promise<void> {
+  await supabase.from('api_keys').delete().eq('id', id);
+}
+
+export async function getWithKey<T = unknown>(path: string, apiKey: string) {
+  const response = await fetch(`${API_URL}${path}`, { headers: { 'X-API-Key': apiKey } });
+  return { status: response.status, data: await response.json() as T };
+}
+
 /**
  * PATCH request helper
  */
@@ -311,8 +360,13 @@ export async function cleanup(resources: {
     // and its component.
     await deleteBundleItemsFor(supabase, resources.products);
 
+    // A product with orders is archived by the first DELETE; remove it permanently.
     resources.products.forEach((id) => {
-      calls.push({ label: `product ${id}`, promise: del(`/api/v1/products/${id}`) });
+      calls.push({
+        label: `product ${id}`,
+        promise: del(`/api/v1/products/${id}`).then((first) =>
+          first.status === 200 ? del(`/api/v1/products/${id}?permanent=true`) : first),
+      });
     });
   }
 

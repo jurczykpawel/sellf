@@ -4,15 +4,18 @@ description: Dane nabywcy, odbiorcy, telefon i uczestnicy zakupów jednorazowych
 ---
 
 Profil koszyka określa dane zbierane dla produktu. W edycji produktu wybierz
-**Sprzedaż i ustawienia → Koszyk** i włącz **Własny koszyk dla tego produktu**.
+**Dane w koszyku** i włącz **Własny koszyk dla tego produktu**.
 Produkty bez profilu zachowują dotychczasowy formularz oraz format webhooka.
 
 ## Moduły
 
-- **Nabywca:** osoba prywatna, organizacja lub oba typy. Organizacja podaje nazwę,
-  NIP i adres do faktury. Pobieranie danych z GUS wymaga włączonej integracji GUS.
-- **Odbiorca:** nabywca będący organizacją może wskazać innego odbiorcę z własnym NIP-em
-  i adresem. Nie zaznaczaj innego odbiorcy, jeśli jest nim nabywca.
+- **Nabywca:** osoba prywatna, organizacja lub oba typy. Organizacja wypełnia tę samą sekcję
+  faktury co w zwykłym koszyku: jedno pole „NIP lub numer VAT UE” (numer ustala kraj firmy,
+  polski NIP pobiera dane z GUS) albo „Nie mam NIP albo firma jest spoza UE” z wyborem kraju;
+  adres zawsze w osobnych polach.
+- **Odbiorca:** nabywca będący organizacją może wskazać innego odbiorcę — placówkę z polskim
+  NIP-em (np. szkołę) — w tej samej sekcji faktury. Nie zaznaczaj innego odbiorcy, jeśli jest
+  nim nabywca.
 - **Telefon:** opcjonalny lub wymagany; zapis w formacie E.164 (np. `+48500100200`).
 - **Ilość:** minimum i maksimum miejsc (1–100). Wybierz ukrytą stałą ilość równą minimum,
   wybór w koszyku albo wybór na stronie produktu.
@@ -20,9 +23,26 @@ Produkty bez profilu zachowują dotychczasowy formularz oraz format webhooka.
   i unikalny e-mail. Opcjonalną listę można pozostawić całkiem pustą. Przy jednym miejscu
   można wstępnie wypełnić uczestnika danymi nabywcy.
 
+Osadzony checkout sprzedaje jedną sztukę i nie zbiera danych modułów. Moduły kupującego, telefonu i odbiorcy pozostają zgodne; zakończone zamówienie oznacza brak wymaganych danych przez `details_missing`. Moduł ilości jest zgodny, gdy zakres obejmuje 1 w trybie `checkout`, gdy `hidden` ustala ilość na 1 (`min=1`, także przy większym `max`) lub gdy `product_page` ma `min=max=1`. Uczestnicy, możliwość wyboru innej ilości na stronie produktu, minimum powyżej 1 i niepoprawny profil wymagają koszyka na stronie produktu. API zwraca `422 STANDARD_CHECKOUT_REQUIRED` z `productUrl`; skrypt pokazuje klikalny link, a odmowa zapisuje się w logu embedu.
+
+Przed zapisaniem blokującego profilu wyłącz embed samodzielnie. Formularz zgłasza konflikt, ale nie zmienia ustawień. Okno generowania kodu pokazuje wtedy link do ustawień profilu. Edytor profilu ostrzega, gdy embed jest włączony lub był używany; ostatni zapisany origin i datę widzi tylko administrator.
+
+Dla produktu z ceną zero, bez trybu wydarzeń, subskrypcji i własnej ceny, embed działa jak zwykły darmowy formularz: oba nie zbierają modułów profilu i nie wymagają ich przed nadaniem dostępu. Profil nie blokuje więc tego darmowego dostępu. Produkty z ceną bazową zero, które korzystają ze standardowego formularza płatności (np. wydarzenia), zachowują blokadę niezgodnej ilości i uczestników. Serwer nadal sprawdza ilość przy przygotowaniu płatnego koszyka, także z kuponem 100%.
+
 Profil obsługuje domyślny szablon koszyka i produkty jednorazowe. Subskrypcje, napiwki,
 płatność własną kwotą, zestawy i OTO nie są obsługiwane. Produkt wydający licencje nie może
 mieć ilości większej od jednego. Nieprawidłowe kombinacje są odrzucane przy zapisie.
+
+## Pobieranie danych firmy
+
+Klucz GUS ustawiasz raz w **Ustawienia → Integracje**. Przy włączonej integracji dane
+nabywcy są pobierane dla poprawnego polskiego NIP-u w zwykłym koszyku i w koszyku
+z profilem. Bez klucza dane można wpisać ręcznie; brak konfiguracji nie wyświetla błędu.
+Te same reguły i komunikaty obowiązują przy płatności online i przy zamówieniu przelewem
+w koszyku z profilem.
+Produkt nie ma osobnego przełącznika GUS. Dawne wartości `buyer.gus` w zapisanych
+profilach są ignorowane i usuwane przy aktualizacji bazy. W zapisach przez API v1 oraz
+MCP pomiń to pole. Jest odrzucane tak jak inne nieznane pola profilu.
 
 ## Przykład: pięć miejsc na szkoleniu
 
@@ -50,6 +70,76 @@ Dla organizacji blok `invoice` powstaje z zapisanego nabywcy: `needsInvoice`, `n
 `companyName`, `address`, `city`, `postalCode`, `country`. Inny odbiorca trafia do
 `invoice.recipient` w zapisanym formacie modułu z kluczami snake_case. Zakup osoby prywatnej
 bez prośby o fakturę pomija `invoice`. Produkty bez profilu nie otrzymują `orderDetails`
-i zachowują istniejący format faktury. Dotychczasowe `customFields` nadal zawierają odpowiedzi.
+i zachowują istniejący format faktury, z `invoice.recipient`, gdy sklep zbiera odbiorcę ([Webhooki](/pl/webhooks/)). Dotychczasowe `customFields` nadal zawierają odpowiedzi.
 
 Konfigurację adresów i dostarczania opisuje strona [Webhooki](/pl/webhooks/).
+
+## Zmiany podczas płatności Stripe
+
+Zmiana koszyka aktualizuje pozycje w tej samej otwartej sesji Stripe Checkout na stronie sklepu, jeśli sesja spełnia warunki ponownego użycia. Zmiana języka, adresu powrotu lub maila kupującego wymaga nowej sesji. Rozpoczęta płatność może się zakończyć. Sellf zapisuje wersje koszyka i realizuje tę, którą Stripe faktycznie obciążył, z zapisanymi cenami i uprawnieniami. Ta funkcja nie wprowadza koszyka wielu produktów.
+
+Zastosowanie lub usunięcie kodu rabatowego również zachowuje tę samą sesję spełniającą warunki aktualizacji oraz wpisane dane karty. Sellf uwzględnia rabat w cenach pozycji, zamiast zmieniać rabaty Stripe. Podczas sprawdzania kodu i aktualizacji koszyka przycisk płatności i pola karty są chwilowo nieaktywne. Po kliknięciu przycisku płatności kontrolki koszyka pozostają zablokowane do zakończenia potwierdzania; tuż przed potwierdzeniem formularz ponownie sprawdza koszyk. Aktualizacja ma wspólny limit 15 sekund na żądania, krótszy niż 20-sekundowy limit `runServerUpdate` Stripe. Formularz pozostaje na stronie i odświeża się przez `runServerUpdate` Stripe. Ponowne użycie sesji dotyczy płatności jednorazowych poza wydarzeniami, z co najmniej dwiema minutami do wygaśnięcia; pozostałe koszyki mogą wymagać nowej sesji.
+
+Automatycznie dobrane kupony zachowują zweryfikowany zakres produktów. Rabat OTO ograniczony do produktu głównego nie zmienia cen wybranych dodatków. Wolniejszy dobór po adresie e-mail nie zastępuje kuponu już wybranego przez kupującego lub zweryfikowanego dla oferty OTO. Potwierdzenie automatycznego doboru zawiera kod zastosowanego kuponu.
+
+Gdy embed zbiera adres e-mail kupującego dopiero w Stripe, limit kuponu na osobę (i jego pozostałe zasady) da się sprawdzić dopiero po płatności. Sellf nigdy nie porzuca takiego opłaconego zamówienia: zapisuje je w kwocie, którą zapłacił kupujący, nie nalicza kuponu, a **Płatności** pokazują je wśród opłaconych płatności czekających na Twoją decyzję (powód „Kod rabatowy nienaliczony”, z odnośnikiem do zamówienia, w którym możesz zrobić zwrot). Jeśli limit ma być sprawdzony przed płatnością, przekaż e-mail kupującego do embedu (`data-email`).
+
+Tak samo jest, gdy produkt zmieni się w trakcie płatności: promocja się skończy albo zmieni się cena, dodatek zostanie usunięty, zmieni się waluta produktu albo wzrośnie minimalna kwota Pay What You Want. Gdy kupujący zapłacił co najmniej aktualną cenę (albo dokładnie cenę promocyjną promocji, która się już skończyła), Sellf zapisuje zamówienie w kwocie pobranej przez Stripe, nadaje dostęp do produktu (i do dodatków, które nadal istnieją), a **Płatności** pokazują je z powodem („Cena zmieniła się w trakcie płatności”, „Dodatek usunięty w trakcie płatności”) i odnośnikiem do zamówienia, w którym możesz je zostawić albo zrobić zwrot. Gdy kupujący zapłacił mniej niż cena z innego powodu, poniżej nowego minimum („Kwota poniżej nowego minimum”) albo w innej walucie („Waluta produktu zmieniona w trakcie płatności”), Sellf niczego nie nadaje automatycznie: płatność pojawia się na liście bez zamówienia, a Stripe dostaje potwierdzenie odbioru, więc jej nie ponawia: decyzja należy do Ciebie. Zwróć ją w Stripe (pełny zwrot usuwa ją z listy) albo nadaj dostęp ręcznie. Spór otwarty przez kupującego dla takiej płatności Stripe też dostaje potwierdzony, gdy Sellf zapisze go przy płatności na liście: lista pokazuje spór (status, kwotę, powód, datę), trzyma płatność, dopóki spór jest otwarty (także po zwrocie), i pozwala oznaczyć ją jako rozstrzygniętą dopiero po zamknięciu sporu w Stripe; jeśli zamówienie zostanie zrealizowane później, zapisany spór zostanie wtedy do niego zastosowany. Jeśli zamówienie i tak zostanie później zrealizowane (np. po przywróceniu ceny ponowisz zdarzenie w Stripe), płatność na liście dostanie odnośnik do zamówienia. Zapisane zamówienie, które nie zgadza się z tym, co pobrał Stripe („Szczegóły zamówienia niezgodne”), Sellf realizuje, gdy pobrana kwota nie jest niższa od zamówienia; w przeciwnym razie pokazuje płatność bez dostępu. Dotyczy to tylko płatności utworzonych przez tę instalację Sellf; każda płatność pojawia się na liście raz, niezależnie od tego, ile razy Stripe ją ponowi. Po decyzji (zamówienie zostaje, zwrot albo ręczny dostęp) **Oznacz jako rozstrzygnięte** usuwa płatność z listy; zapis zachowuje, kto i kiedy ją rozstrzygnął.
+
+Zmiany koszyka wykonane podczas ładowania pól karty czekają na gotowość formularza płatności. Płatność staje się dostępna po odświeżeniu kwoty, z zachowaniem wpisanych danych karty.
+
+Po potwierdzeniu zakupu przez serwer przekierowanie pod ustawiony adres działa także wtedy, gdy przeglądarka chwilowo nie może sprawdzić sesji.
+
+## Wznowienie koszyka i walidacja
+
+Podczas inicjalizacji przy wyłączonym przycisku widać informację o wczytywaniu płatności. Jeśli nie uda się wczytać metod płatności, przy wyłączonym przycisku płatności pojawia się komunikat z prośbą o odświeżenie strony. Brak wymaganej zgody powoduje wyświetlenie trwałego komunikatu, a przeglądarka kieruje fokus na pierwsze błędne pole. Zaznaczenie zgody usuwa ten komunikat.
+
+Serwer zwraca pozostały czas sesji w sekundach. Strona odlicza go od odebrania odpowiedzi, niezależnie od zegara urządzenia kupującego; odpowiedź API `409 checkout_session_expired` rozstrzyga o wygaśnięciu. Lokalny upływ czasu nie przerywa trwającej autoryzacji płatności, np. 3DS.
+
+Po wygaśnięciu sesji pojawia się komunikat **Sesja płatności wygasła** i przycisk **Rozpocznij nowy koszyk**, zamiast zachęty do ponownego zapisywania danych. Nowy koszyk ponownie sprawdza dostępność i ceny; miejsce na wydarzeniu zostanie ponownie zarezerwowane tylko wtedy, gdy jest nadal dostępne. Dane kupującego przechowywane przez stronę pozostają dostępne, ale nowy formularz Stripe wymaga ponownego wpisania danych płatności.
+
+Błędy formatu i długości adresu e-mail pojawiają się przy polu w języku strony. Adres może mieć maksymalnie 254 znaki. Poprawienie pola usuwa jego komunikat błędu. `POST /api/validate-email` zachowuje HTTP 400 i `error.code: "VALIDATION_ERROR"` dla błędnego formatu lub przekroczonej długości. Dodatkowe `error.detail` (`INVALID_EMAIL_FORMAT` albo `EMAIL_TOO_LONG`) pozwala checkoutowi dobrać lokalny komunikat.
+
+Po pełnym zwrocie otwarcie pierwotnego linku statusu płatności pokazuje **Płatność zwrócona**. Weryfikacja zwraca końcowy stan `payment_status: "refunded"`, bez ponownej realizacji zamówienia ani przyznania dostępu. Nie zgłasza awarii przetwarzania płatności ani potrzeby sprawdzania danych zamówienia.
+
+Częściowy zwrot zachowuje ścieżkę weryfikacji zakończonej płatności i pozostały dostęp. Otwarty spór płatniczy pokazuje **Płatność zakwestionowana**, zwraca `payment_status: "disputed"` i nie przyznaje dostępu ani nie realizuje zamówienia ponownie.
+
+Jeśli koszyk zmieni się podczas przygotowywania płatności, Sellf zatrzymuje się przed potwierdzeniem i prosi o sprawdzenie koszyka przed ponowną próbą. Gdy nie da się odczytać podglądu pakietu, checkout pozostaje dostępny bez listy składników i informacji o oszczędności. Powrót na stronę potwierdzenia płatności po częściowym zwrocie zachowuje dostęp zgodnie z zamówieniem, ale nie generuje kuponu oferty po zakupie.
+
+## Wstrzymane i zarchiwizowane produkty
+
+Wyłączenie produktu zachowuje zakup w **Moich produktach**, ale wstrzymuje dostęp do treści, login wall i bramek elementów. Zalogowany posiadacz zapisanego dostępu, także wygasłego, otrzymuje HTTP 200 z `hasAccess: false` i `reason: "inactive"` z `/api/public/products/{slug}/access`; odpowiedź opisuje zapisany zakup i nie przyznaje dostępu. Endpoint treści zwraca HTTP 403. Nieaktywny produkt bez posiadanego dostępu pozostaje niedostępny. Archiwizacja zachowuje treści dla dotychczasowych kupujących, dopóki ich dostęp jest ważny. Po wygaśnięciu dostępu kupujący nadal widzi stronę z informacją o wygaśnięciu; `/access` zwraca HTTP 200 z `hasAccess: false` i `reason: "expired"`, a endpoint treści — HTTP 403. Dla produktu wstrzymanego lub archiwalnego login wall kieruje kupującego z wygasłym dostępem na `/p/{slug}` bez przyznania dostępu do treści. Weryfikacja bramki przez ważny token działa także bez ciasteczek Sellf, również po archiwizacji; nadal sprawdza bieżące uprawnienie kupującego.
+
+Zamknięcie okna sprzedaży (`available_until`) zatrzymuje nowe zakupy; kupujący z ważnym dostępem zachowują stronę produktu, chronioną treść, bramkę logowania i bramki elementów. Goście, osoby bez dostępu i z wygasłym dostępem nie otworzą zamkniętej oferty. Wstrzymanie i archiwizacja zachowują opisane wyżej działanie.
+
+Na liście produktów **Escape** zamyka menu **Więcej akcji** i przywraca fokus na jego przycisku, również wtedy, gdy fokus był na akcji wewnątrz menu. Jeśli po odświeżeniu listy produkt nadal jest w wynikach, fokus pozostaje na jego przycisku. Gdy produkt znika z wyników, menu się zamyka. Jeśli fokus był w menu lub na jego przycisku, przechodzi do obszaru wyników.
+
+## Dostęp z kilku zakupów
+
+Pełny zwrot kończy uprawnienie z danego zamówienia. Kupujący zachowuje produkt, jeśli nadal uprawnia do niego inny zakup, opłacony przelew, pakiet, dodatek do zamówienia lub aktywna subskrypcja. Zwrot ostatniego uprawniającego zamówienia odbiera odpowiadający mu dostęp.
+
+Zamówienia w stanie `disputed`, także po przegranym sporze, nie podtrzymują dostępu po zwrocie innego zamówienia.
+
+Dla produktów czasowych inne zamówienie podtrzymuje dostęp tylko do końca swojego okresu. Po pełnym zwrocie termin zmienia się na najpóźniejszy niewygasły termin pozostałych źródeł; pozostałe źródło bezterminowe zachowuje dostęp bezterminowy. Każde nowe zamówienie zapisuje czas trwania i początek nadania, także dla dodatków (zero oznacza dostęp bezterminowy), składników pakietu i zakupów odebranych przez gościa. Dwa nadania po 30 dni nadal sumują się przed zwrotem; zwrot jednego pozostawia 30 dni od początku pozostałego nadania, bez przenoszenia zwróconego przedłużenia. Aktywna subskrypcja zachowuje otwarty dostęp zarządzany przez subskrypcję, dopóki jej bieżący okres jest ważny; anulowana może zachować już opłacony okres. Nadania administratora i ręczne zmiany terminu są niezależnymi uprawnieniami: zwrot nigdy ich nie skraca, także przy dostępie bezterminowym. Późniejszy zakup może przedłużyć dostęp, ale jego zwrot usuwa tylko kupione przedłużenie. Powtórzone lub spóźnione powiadomienia o zwrocie zachowują późniejsze ręczne zmiany. Nadanie darmowe bez zamówienia zapisuje osobno tylko dodane dni, bez opłaconego okresu już obecnego w wierszu dostępu. Zwrot opłaconego zamówienia zachowuje te darmowe dni do ich własnego terminu. Odebranie darmowego produktu, które nie zmieniło wcześniejszego dostępu, nie dodaje nowego okresu. Skończone darmowe nadanie przy już bezterminowym opłaconym dostępie nie dodaje dni; jawne bezterminowe darmowe nadanie pozostaje niezależnym uprawnieniem. Późniejszy zakup nie przesuwa początku tego darmowego okresu. Zmiana terminu aktywnego pakietu nie rozpoczyna na nowo darmowego okresu jego składnika. Otwarty spór zachowuje tożsamość nadania po zwrocie, także gdy inne opłacone źródło nadal daje dostęp; późniejsza wygrana przywraca pozostały okres spornego zakupu bez zwróconego przedłużenia. Ręczne zmiany terminu lub czasu dostępu dokonane po zwrocie mają pierwszeństwo przed takim przywróceniem. Podczas aktualizacji do 2026.12.0 Sellf zapisuje istniejący termin dostępu na starszych uprawniających zamówieniach bez zapisanych warunków, także dla składników pakietów i zakupów odebranych przez gości. Wiersze należące do innego przelewu z wczesnym dostępem lub subskrypcji nie przekazują swojego terminu starszym zamówieniom jednorazowym. Bieżący czas produktu nigdy nie służy do odrzucenia znanego starego terminu: nie dowodzi, jakie były pierwotne warunki zakupu. Późniejsza zmiana czasu produktu nie skraca tego znanego okresu przy zwrocie innego zamówienia. Nie da się wiarygodnie rozdzielić dawnych zakupów składających się na wspólny termin, dlatego każde pasujące stare zamówienie zachowuje ostrożnie cały znany termin; po zwrocie może więc pozostać więcej czasu niż przy dokładnym historycznym podziale. Tylko zamówienia bez pasującego zapisu dostępu korzystają z daty odbioru, płatności lub złożenia oraz dostępnego czasu produktu albo dodatku. Przy aktualizacji do 2026.12.0 istniejące wiersze dostępu ręcznego, darmowego i o nieznanym źródle zachowują ostrożnie cały bieżący termin jako niezależny dostęp, także jeśli obejmuje dawny opłacony okres, którego nie da się oddzielić. Historyczne okresy obejmują także składniki pakietów sprzedawanych jako dodatki. Dla starszych przelewów z dostępem od złożenia, których pierwotnego skutku nie da się odtworzyć po późniejszym zakupie, ta ostrożna reguła również zachowuje znany termin. Próby nadania przy złożeniu, które niczego nie nadały, nie zapisują okresu. Podczas aktualizacji starszy nieopłacony przelew nie przejmuje dostępu ostatnio nadanego przed złożeniem, chyba że ten dostęp jest powiązany z przelewem. Wiersze o nieznanym źródle powiązane obecnie z subskrypcją lub przelewem z dostępem od złożenia podlegają temu źródłu i nie stają się niezależnymi nadaniami.
+
+Komunikaty ładowania i niedostępności filmu są wyświetlane w języku widoku kupującego: polskim lub angielskim.
+
+Anulowanie nieopłaconego przelewu z dostępem od złożenia usuwa okres tego zamówienia, nawet gdy późniejszy zakup przedłużył ten sam produkt. Zwrot faktury subskrypcji kończy uprawnienia z tej subskrypcji, zachowując osobno kupione okresy i nadania administratora.
+
+Potwierdzenie subskrypcji korzysta z zapisanej płatności za fakturę i bieżącego uprawnienia. Pełny zwrot pokazuje **Płatność zwrócona** z `access_granted: false`; anulowanie bez zwrotu zachowuje opłacony okres. Powrót z płatności na innym zalogowanym koncie wyjaśnia, że zakup należy do innego konta, i udostępnia przycisk **Wyloguj się i kontynuuj**, bez ujawniania adresu kupującego. API weryfikacji nadal zwraca HTTP 403 dla obcego konta.
+
+Starsze linki powrotu z parametrem `payment_intent` również uwzględniają zapisany status pełnego zwrotu lub sporu. Kupujący, który zapłacił jako gość, nadal może odebrać zakup po zalogowaniu się na adres użyty przy płatności.
+
+Bramka elementów z kilkoma produktami ustala dostęp do każdego slugu osobno, jeśli przynajmniej jeden produkt jest widoczny dla odwiedzającego, a widoczne produkty należą do jednego sprzedawcy. Niedostępne slugi otrzymują brak dostępu i nie blokują posiadanego drugiego produktu. Żądanie bez widocznych produktów pozostaje niedostępne. Zwracane stany wymagają dozwolonego originu sprzedawcy.
+
+Wyszukiwanie katalogu przyjmuje najwyżej 100 znaków Unicode po usunięciu skrajnych spacji i normalizacji NFC; dłuższa treść pokazuje błąd przy polu. W standardowym koszyku bez profilu imię i nazwisko może mieć najwyżej 200 jednostek UTF-16 po usunięciu skrajnych spacji. Dłuższa wartość wyświetla błąd przy polu i blokuje płatność. Wklejenie lub import listy uczestników od razu ponownie sprawdza pola uczestników, jeśli formularz już pokazywał ich błędy. Częściowy import przed pierwszym wysłaniem nie dodaje błędów i nie przenosi fokusu.
+
+Dialog prośby o zwrot utrzymuje fokus w środku, zamyka się klawiszem Escape i oddaje fokus przyciskowi, który go otworzył.
+
+## Aktualizacja koszyka przed płatnością
+
+Gdy aktualizacja koszyka trwa lub czeka w kolejce, przycisk płatności jest wyłączony, a koszyk informuje o ustalaniu kwoty. Dotyczy to także zmiany ilości i natychmiastowego powrotu do poprzedniej wartości. Jeśli serwer wykryje zmianę ilości podczas zatwierdzania, koszyk prosi kupującego o sprawdzenie zamówienia przed ponowną próbą płatności.
+
+Wygaszanie poprzedniej sesji ma także limit 15 sekund. Jeśli żądanie wygaszenia nie odpowie w tym czasie lub zakończy się błędem, formularz pokazuje błąd utworzenia sesji i kończy oczekiwanie w kolejce; płatność pozostaje niedostępna zgodnie z obsługą błędu aktualizacji koszyka. Sprzątanie po opuszczeniu strony nie pokazuje błędu.
+
+Jeśli żaden produkt wskazany przez bramkę elementów nie jest widoczny dla odwiedzającego, bramka pokazuje ogólną stronę błędu z linkiem powrotu do sklepu. Widok jest taki sam dla nieznanych i niedostępnych produktów. Nie wykonuje przekierowania na niezweryfikowaną stronę; przy prawidłowym powrocie nadal obowiązują lista dozwolonych domen i podpis tokenu.

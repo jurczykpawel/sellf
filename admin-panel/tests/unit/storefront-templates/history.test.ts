@@ -96,10 +96,65 @@ it('requires confirmation before restoring a public version and supports cancell
   fireEvent.click((await screen.findAllByRole('button', { name: en.templatePreview.rollback }))[0]);
   await screen.findByRole('button', { name: en.templatePreview.rollbackConfirm });
   expect(screen.getByRole('dialog').textContent).toContain(en.templatePreview.rollbackHelp);
+  await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true));
   expect(mocks.action.mock.calls.some(([input]) => input.operation === 'rollback')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: en.templatePreview.cancel }));
   expect(screen.queryByRole('button', { name: en.templatePreview.rollbackConfirm })).toBeNull();
   fireEvent.click(screen.getAllByRole('button', { name: en.templatePreview.rollback })[0]);
   fireEvent.click(await screen.findByRole('button', { name: en.templatePreview.rollbackConfirm }));
   await waitFor(() => expect(mocks.action).toHaveBeenCalledWith({ operation: 'rollback', targetRevision: 2, expectedRevision: 3 }));
+});
+
+it('shows three recent revisions and reveals older ones on request, then brings a comparison into view', async () => {
+  const scroll = vi.fn();
+  const previous = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = scroll;
+  mocks.action.mockImplementation(({ operation, fromRevision }: { operation: string; fromRevision?: number }) => Promise.resolve(
+    operation === 'read' ? { success: true, data: { revision: 6, draft: D_CONFIG, published: null } }
+      : operation === 'history' ? { success: true, data: Array.from({ length: 6 }, (_, i) => ({ revision: 6 - i, draft: D_CONFIG, published: null, created_at: '2026-11-10T10:00:00Z' })) }
+        : { success: true, data: { fromRevision, toRevision: 6, changes: [] } }));
+  try {
+    render(historyView());
+    await screen.findByText('· #6');
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByText('· #3')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.templatePreview.more }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(6);
+    fireEvent.click(screen.getAllByRole('button', { name: en.templatePreview.compare })[0]);
+    await screen.findByRole('region', { name: en.templatePreview.changes });
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(en.templatePreview.changes);
+  } finally { HTMLElement.prototype.scrollIntoView = previous; }
+});
+
+it.each([['en', 'Offer-led storefront'], ['pl', 'Sklep z główną ofertą']])('names the template in a comparison instead of showing a translation key in %s', async (locale, name) => {
+  const rows = [3, 2].map(revision => ({ revision, draft: null, published: DEFAULT_CONFIG, created_at: '2026-10-17T10:00:00Z' }));
+  mocks.action.mockImplementation(async (input: { operation: string }) => input.operation === 'read'
+    ? { success: true, data: { revision: 3, draft: null, published: DEFAULT_CONFIG } }
+    : input.operation === 'history' ? { success: true, data: rows }
+    : { success: true, data: { fromRevision: 2, toRevision: 3, changes: [{ path: '/templateId', kind: 'changed', before: 'd', after: 'storefront-a' }] } });
+  render(historyView(locale));
+  const compare = await screen.findAllByRole('button', { name: locale === 'pl' ? 'Porównaj' : 'Compare' });
+  fireEvent.click(compare[0]);
+  await waitFor(() => expect(document.body.textContent).toContain(name));
+  expect(document.body.textContent).not.toContain('templatePreview.');
+});
+it('restores the exact history button after an asynchronous comparison is dismissed', async () => {
+  const rows = [4, 3, 2].map(revision => ({ revision, draft: null, published: DEFAULT_CONFIG, created_at: '2026-10-17T10:00:00Z' }));
+  let resolveDiff!: (result: unknown) => void;
+  mocks.action.mockImplementation(({ operation }: { operation: string }) => operation === 'read'
+    ? Promise.resolve({ success: true, data: { revision: 4, draft: null, published: DEFAULT_CONFIG } })
+    : operation === 'history' ? Promise.resolve({ success: true, data: rows })
+    : new Promise(resolve => { resolveDiff = resolve; }));
+  render(historyView());
+  const opener = (await screen.findAllByRole('button', { name: en.templatePreview.rollback }))[1];
+  opener.focus(); fireEvent.click(opener);
+  document.body.tabIndex = -1;
+  document.body.focus();
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => resolveDiff({ success: true, data: { fromRevision: 4, toRevision: 2, changes: [] } }));
+  expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(opener);
 });

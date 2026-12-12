@@ -11,6 +11,7 @@
 
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from './helpers/admin-auth';
+import { deferPendingBusinessEvents } from './helpers/db-cleanup';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3777';
 const CRON_SECRET = process.env.CRON_SECRET || 'dev-cron-secret-change-in-production';
@@ -68,8 +69,10 @@ test.describe('Cron job: access-expired', () => {
   let testProductId: string;
   let testAccessId: string;
   let testEndpointId: string;
+  let restoreBusinessEvents = () => {};
 
   test.beforeAll(async () => {
+    restoreBusinessEvents = deferPendingBusinessEvents();
     // Create a test user
     const { data: userData, error: userError } = await supabaseAdmin.auth.admin.createUser({
       email: `cron-test-${Date.now()}@example.com`,
@@ -108,6 +111,7 @@ test.describe('Cron job: access-expired', () => {
     if (testEndpointId) await supabaseAdmin.from('webhook_endpoints').delete().eq('id', testEndpointId);
     if (testUserId) await supabaseAdmin.auth.admin.deleteUser(testUserId);
     if (testProductId) await supabaseAdmin.from('products').delete().eq('id', testProductId);
+    restoreBusinessEvents();
   });
 
   test('processes 0 rows when nothing is expired', async ({ request }) => {
@@ -160,7 +164,8 @@ test.describe('Cron job: access-expired', () => {
     await expect.poll(async () => {
       const result = await request.get(cronUrl('business-events'), { headers: authHeader() });
       expect(result.status()).toBe(200);
-      const logs = await supabaseAdmin.from('webhook_logs').select('id').eq('endpoint_id', testEndpointId).eq('event_type', 'access.expired');
+      // The endpoint listens to every product, so leftovers of other suites in the shared database would be counted too.
+      const logs = await supabaseAdmin.from('webhook_logs').select('id').eq('endpoint_id', testEndpointId).eq('event_type', 'access.expired').eq('payload->data->product->>id', testProductId);
       expect(logs.error).toBeNull();
       return logs.data?.length ?? 0;
     }, { timeout: 30000 }).toBe(1);
@@ -169,6 +174,7 @@ test.describe('Cron job: access-expired', () => {
       .select('id, event_type, status, http_status')
       .eq('endpoint_id', testEndpointId)
       .eq('event_type', 'access.expired')
+      .eq('payload->data->product->>id', testProductId)
       .order('created_at', { ascending: false })
       .limit(1);
 

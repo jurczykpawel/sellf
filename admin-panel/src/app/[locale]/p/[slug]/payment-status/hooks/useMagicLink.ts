@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { submitMagicLink } from '@/lib/auth/magic-link/submit';
+import { submitMagicLink, magicLinkRetryAt } from '@/lib/auth/magic-link/submit';
 import { MagicLinkState, PaymentStatus, Product } from '../types';
 import { SPINNER_MIN_TIME } from '../utils/helpers';
 
@@ -14,6 +14,16 @@ interface UseMagicLinkParams {
   captchaToken: string | null;
   captchaReset: () => void;
   showInteractiveWarning: boolean;
+  /**
+   * The link could not be sent (not parked in the queue). The page re-reads the payment: a purchase
+   * refunded or disputed meanwhile then shows its own state instead of "paid; link not sent".
+   */
+  onSendFailed?: () => void;
+  /**
+   * The page sends the first link by itself only while this purchase has none yet; on a later
+   * visit the link counts as sent and only the explicit resend mails it (E3-B10, C-U7).
+   */
+  autoSend?: boolean;
 }
 
 export function useMagicLink({
@@ -25,8 +35,10 @@ export function useMagicLink({
   captchaToken,
   captchaReset,
   showInteractiveWarning,
+  onSendFailed,
+  autoSend = true,
 }: UseMagicLinkParams): MagicLinkState & { sendMagicLink: () => Promise<void>; error: string | null; retryCountdown: number } {
-  const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [magicLinkSent, setMagicLinkSent] = useState(!autoSend);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [showSpinnerForMinTime, setShowSpinnerForMinTime] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,10 +53,11 @@ export function useMagicLink({
   const requestInFlight = useRef(false);
 
   const locale = useLocale();
+  const tAuth = useTranslations('auth');
   const tDemo = useTranslations('demo');
   const t = useTranslations('paymentStatus');
 
-  const sendMagicLinkInternal = useCallback(async () => {
+  const sendMagicLinkInternal = useCallback(async (resend = false) => {
     // Need either sessionId (embedded checkout) or paymentIntentId (payment intent)
     const paymentId = sessionId || paymentIntentId;
     if (!customerEmail || !paymentId) return;
@@ -56,12 +69,14 @@ export function useMagicLink({
     requestInFlight.current = true;
 
     try {
+      // The order, not the address: an anonymous visitor's page holds only a masked address (E3-B10).
       const result = await submitMagicLink({
-        email: customerEmail,
+        paymentRef: paymentId,
         captcha: { token: captchaToken, reset: captchaReset },
         flow: 'post_checkout',
         locale,
         productSlug: product.slug,
+        ...(resend ? { resend: true } : {}),
       });
 
       if (result.ok) {
@@ -78,24 +93,35 @@ export function useMagicLink({
         } else if (result.reason === 'captcha_failed' || result.reason === 'captcha_missing') {
           setError(t('captchaFailedError'));
         } else if (result.queued) {
-          // The server parked the link and cron delivers it, even if the buyer closes this page.
-          setError(t('paidLinkQueued'));
-          setRetryCountdown(60);
+          // The server parked the link and cron delivers it, even if the buyer closes this page. Past the
+          // inbox limit it can only go out when the limit resets, so the page names that time.
+          if (result.retryAfterSeconds) {
+            setError(t('paidLinkQueuedAfterLimit', { time: magicLinkRetryAt(result.retryAfterSeconds, locale) }));
+            setRetryCountdown(result.retryAfterSeconds);
+          } else {
+            setError(t('paidLinkQueued'));
+            setRetryCountdown(60);
+          }
+        } else if (result.reason === 'address_rate_limited') {
+          setError(tAuth('magicLinkAddressRateLimit', { time: magicLinkRetryAt(result.retryAfterSeconds, locale) }));
+          setRetryCountdown(result.retryAfterSeconds ?? 86400);
         } else if (result.reason === 'rate_limited') {
           setError(t('paidLinkRateLimitError'));
           setRetryCountdown(60);
         } else {
           setError(t('paidLinkSendError'));
+          onSendFailed?.();
         }
       }
     } catch (err) {
       console.error('Exception sending magic link:', err);
       setError(t('paidLinkSendError'));
+      onSendFailed?.();
     } finally {
       requestInFlight.current = false;
       setSendingMagicLink(false);
     }
-  }, [locale, customerEmail, sessionId, paymentIntentId, product.slug, captchaToken, captchaReset, retryCountdown, t, tDemo]);
+  }, [locale, customerEmail, sessionId, paymentIntentId, product.slug, captchaToken, captchaReset, retryCountdown, t, tDemo, tAuth, onSendFailed]);
 
   // Auto-send magic link when conditions are met. Terms are always accepted
   // in checkout before reaching this page, so no terms check is needed here.
@@ -133,7 +159,8 @@ export function useMagicLink({
   const sendMagicLink = useCallback(() => {
     if (!customerEmail || !paymentId || !captchaToken || retryCountdown > 0 || requestInFlight.current) return Promise.resolve();
     setSendingMagicLink(true);
-    return sendMagicLinkInternal();
+    // The button is the buyer's explicit resend; the effect above is the automatic first send.
+    return sendMagicLinkInternal(true);
   }, [customerEmail, paymentId, captchaToken, retryCountdown, sendMagicLinkInternal]);
 
   return {

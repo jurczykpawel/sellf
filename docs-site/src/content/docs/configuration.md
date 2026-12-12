@@ -34,6 +34,53 @@ and checks Mailpit login/free-access emails, Stripe embed return URLs, sitemap a
 metadata. It requires running local Supabase with the 3777 Auth redirect allowlist and
 a test-mode Stripe key; it never resets the database.
 
+## Installation identity
+
+Sellf marks every Stripe object it creates with `metadata.sellf_instance`, so several
+installations can share one Stripe account. Normally leave both variables unset: the
+identifier comes from the database and survives restarts and upgrades.
+
+| Variable | When to set it |
+|----------|----------------|
+| `SELLF_INSTANCE_ID` | A copy restored from a database dump (release rehearsal, local copy of production) that can reach the same Stripe account. Set a unique value (8 to 64 characters: letters, digits, `_`, `-`, e.g. `rehearsal-2026-11-15`) **before the first start**. Never set it on the original. |
+| `SELLF_INSTANCE_ALIASES` | A moved installation whose identifier changed. Comma-separated previous markers (`sellf_instance` seen in Stripe), previous `SELLF_INSTANCE_ID` values or database ids it still owns. Never set it on a rehearsal copy. |
+
+A malformed value stops payments with an error. Details and both migration cases:
+[One Stripe account for several installations](/webhooks/#one-stripe-account-for-several-installations).
+
+When a signed-in buyer starts a new checkout that needs a Stripe customer, Sellf
+checks the saved customer in the configured Stripe account or sandbox. If Stripe
+reports the customer is missing or deleted, or the customer carries another
+installation's marker or another buyer's ID, Sellf creates a replacement for this
+installation and saves it for future checkouts. Existing subscriptions and
+payments keep their original Stripe references. If you change `SELLF_INSTANCE_ID`,
+put the previous marker in `SELLF_INSTANCE_ALIASES`; otherwise customers created
+under the old marker are replaced at their next checkout.
+
+## Internal address for the MCP endpoint
+
+`/api/mcp` forwards each tool call to the same server at `/api/v1`, by default
+`http://127.0.0.1:$PORT` (`PORT` defaults to `3000`). Set `SELLF_INTERNAL_URL` only
+when the app does not listen on IPv4 loopback (for example `HOSTNAME=::1` or a sidecar
+setup), e.g. `SELLF_INTERNAL_URL=http://[::1]:3000`. Never point it at another host:
+requests carry the caller's API key.
+
+## Maintenance mode
+
+Both variables belong to the server source of [maintenance mode](/maintenance/), which works
+without the database. Normally leave them unset: the update in **Settings → System** manages the
+file itself.
+
+| Variable | When to set it |
+|----------|----------------|
+| `SELLF_MAINTENANCE` | Docker and other deployments without a file you can reach: `true` (also `1`, `on`, `yes`) pauses the shop until you remove it and restart the app. |
+| `SELLF_MAINTENANCE_FILE` | The maintenance file should live somewhere other than `MAINTENANCE` next to `.env.local`. Absolute, or relative to the installation directory (the one with `.env.local`). Put it in `.env.local`; an environment variable of the process wins over `.env.local`. |
+
+The app and the update script use the same file: the update started from the panel receives the
+path the running app uses and passes it on to the version it starts. A changed value takes effect
+after the app restarts with a fresh environment (for example a Stackpilot update or restart); an
+update from the panel keeps the path the app was running with.
+
 ## Price display
 
 Prices follow the selected page language in the storefront, checkout and admin panel.
@@ -74,6 +121,10 @@ for a shared demo installation. `DEMO_MODE` alone does not restrict direct Supab
 requests. Disable sign-up and configure account-change restrictions there before
 making a shared demo available.
 
+## Temporary connection failures
+
+A temporary network failure or rate-limit response during the browser session check does not sign the buyer or administrator out. Invalid sessions and deleted accounts still require signing in again.
+
 ## Abandoned checkout funnel
 
 The admin dashboard shows recorded payment attempts for the last 7, 30 or 90 days,
@@ -101,8 +152,8 @@ the scheduler environment (do not put a real secret in a shared crontab example)
 ```
 
 This is a separate job from `webhook-deliveries-retry`; configure both if you use
-both features. The worker processes paid coupon orders and later refunds; it does
-not send bank transfers. Interrupted leases are recovered by later runs.
+both features. The worker processes paid coupon orders, paid orders of products with a
+co-creator, and later refunds; it does not send bank transfers. Interrupted leases are recovered by later runs.
 
 In **Dashboard → Affiliates → Commission processing**, pending work overdue by more than
 15 minutes triggers a warning. Check the scheduler and its HTTP results first.
@@ -117,6 +168,35 @@ be paid out, even through manual adjustments. Set a finite refund period before
 future sales if commissions should become payable; existing snapshots retain the
 original policy. Test-mode commissions are visible but excluded from real payouts.
 
+**Co-creator share.** In **Product → Sales and settlement → Co-creator share** you give one person (by the e-mail
+of their account) a percentage or fixed amount of every purchase of a one-time product, with or without a coupon.
+It adds up with the partner commission, also when it is the same person, and applies only to purchases made after
+saving. Publish the **creator terms** in **Dashboard → Affiliate program → Creator terms**: the person accepts them on
+**Partner earnings**, and only then do payouts include their co-creator shares (until then they show as held). Someone who
+is both a partner and a co-creator accepts both terms. The partner program switch controls partner sign-ups and coupon
+commissions only; co-creator shares need the program settings (hold days, thresholds) but not the switch. With the
+switch off, debt from partner commissions that were already paid out (for example after a refund) is still deducted.
+A co-creator who applies to the partner program waits for your approval like any other applicant; their co-creator
+shares keep accruing meanwhile, and payouts resume once you approve.
+
 For StackPilot installations and upgrades, add this schedule explicitly to your
 host or external scheduler and verify a successful call after restarting Sellf.
 Deploying the app alone does not install the affiliate scheduler.
+
+## Maintenance mode
+
+Before an update or shop maintenance, enable a break from the panel or a server file. See [sources, paused operations and ending the break](/maintenance/).
+
+## Coupon and co-creator form validation
+
+Coupon forms show errors beside the fields and scroll to and focus the first error on save. An empty usage limit means unlimited; a supplied limit must be a whole number from 1 to 10,000,000 globally or 1 to 10,000 per buyer. Zero stays visible and must be corrected or cleared. Names allow up to 200 characters; long names are shortened in the list, with the full name available on hover. Email restrictions accept valid addresses only; an invalid address is explained before adding it to the list. A saved invalid address is marked on its chip as well; remove it to clear the error and save.
+
+Co-creator fields validate email and share separately. Percentage shares must be 0.01–100% with at most two decimal places. Fixed shares must be positive, use the currency’s precision and stay within the maximum shown next to the invalid field. Invalid fields prevent saving; account-status errors appear only after the server responds.
+
+## Refund right of an order
+
+An order keeps the product's refund setting (refundable or not, and the refund period) from the moment it was placed. Changing the product later applies only to new purchases: buyers keep the right they bought with, and turning refunds on does not open refunds for earlier orders. Orders placed before 2026.12.0 have no saved setting and follow the current product setting.
+
+## Access after refunds
+
+Refunds remove only the refunded order's period. Administrator grants and manual extensions (including unlimited access) remain, also after repeated refund notifications. Independent purchases, free access and placement access from other unpaid transfers keep their own valid periods. Cancelling a placement-access transfer removes its period even after a later purchase; refunding a subscription invoice keeps separately purchased periods. See [access from several purchases](/custom-checkout/#access-from-several-purchases), including the conservative treatment of older orders during the 2026.12.0 upgrade.

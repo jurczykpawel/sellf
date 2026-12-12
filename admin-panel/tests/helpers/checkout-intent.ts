@@ -1,5 +1,5 @@
 /** Observe automatic online checkout, or confirm an available method choice. */
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect } from './proxy-test';
 import type { Page, Request, Response } from '@playwright/test';
 import { assertStripeTransport } from './stripe-transport';
 
@@ -37,6 +37,7 @@ export async function startNativeCheckout(page: Page): Promise<Response> {
     await start.click();
     await expect.poll(() => captured.get(page)?.length ?? 0, { timeout: 90000 }).toBeGreaterThan(0);
   }
+  expect(captured.get(page)!.at(-1)!.status()).toBe(200);
   await expect(page.locator('[data-test-email]')).toBeVisible({ timeout: 90000 });
   const response = captured.get(page)!.at(-1)!;
   captured.set(page, []);
@@ -45,4 +46,24 @@ export async function startNativeCheckout(page: Page): Promise<Response> {
   expect(typeof body.clientSecret).toBe('string');
   expect(body.clientSecret.length).toBeGreaterThan(0);
   return response;
+}
+
+/** Wait for the current native cart before typing into its Stripe fields. */
+export async function waitForNativeCheckoutReady(page: Page): Promise<void> {
+  const checkout = page.locator('[data-checkout-session-id]');
+  await expect(checkout.locator('[data-test-email]')).toBeVisible({ timeout: 90000 });
+  await expect(checkout.locator('button[type="submit"]')).not.toHaveAttribute('data-checkout-pending', 'true', { timeout: 90000 });
+  await expect(checkout.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 90000 });
+  await expect(checkout).toBeVisible({ timeout: 90000 });
+}
+
+export async function clickNativeCheckoutPay(page: Page): Promise<void> {
+  await waitForNativeCheckoutReady(page);
+  const pay = page.locator('[data-checkout-session-id] button[type="submit"]');
+  await expect(pay).toBeEnabled({ timeout: 30000 });
+  // Centre it: aligning the bottom edge to the viewport ("if needed") snaps the scroll offset to whole pixels,
+  // so a button at a fractional position stays clipped by a fraction of a pixel (GHA Linux fonts: ratio 0.9927).
+  await pay.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await expect(pay).toBeInViewport({ ratio: 1 });
+  await pay.click();
 }

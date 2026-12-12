@@ -3,12 +3,15 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { useProductsDropdown } from '@/hooks/useProducts';
-import { buildCustomizationPayload, PAYLOAD_TOP_LEVEL_KEYS, PLACEHOLDER_HINTS } from '@/lib/webhooks/customization-form';
+import { buildCustomizationPayload, extraFieldText, validateCustomHeaderRows, ALL_PAYLOAD_KEYS, PLACEHOLDER_HINTS } from '@/lib/webhooks/customization-form';
+import { selectableDataKeys } from '@/lib/webhooks/payload-customization';
+import type { ExtraFieldRow } from '@/lib/webhooks/customization-form';
 import { BaseModal, ModalHeader, ModalBody, ModalFooter, Button } from '@/components/ui/Modal';
 import { Tooltip } from '@/components/ui/Tooltip';
 import WebhookSecretRotation from '@/components/webhooks/WebhookSecretRotation';
 import { WEBHOOK_EVENTS, WEBHOOK_EVENT_CATEGORIES } from '@/types/webhooks';
 import type { WebhookEndpoint } from '@/types/webhooks';
+import type { WebhookFormError } from '@/hooks/useWebhooks';
 
 interface WebhookFormModalProps {
   isOpen: boolean;
@@ -19,6 +22,10 @@ interface WebhookFormModalProps {
   onSecretRotated: () => void;
   scopingLocked?: boolean;
   customizationLocked?: boolean;
+  /** Control to refocus on close when focus moved elsewhere before the form opened (stored-record load). */
+  returnFocusTo?: HTMLElement | null;
+  /** The server refused the save: shown at the URL field or at the end of the form, never over its buttons. */
+  submitError?: WebhookFormError | null;
 }
 
 export default function WebhookFormModal({
@@ -29,7 +36,9 @@ export default function WebhookFormModal({
   isSubmitting,
   onSecretRotated,
   scopingLocked = false,
-  customizationLocked = false
+  customizationLocked = false,
+  returnFocusTo,
+  submitError = null,
 }: WebhookFormModalProps) {
   const t = useTranslations('admin.webhooks');
   const tCommon = useTranslations('common');
@@ -47,13 +56,19 @@ export default function WebhookFormModal({
 
   const [formData, setFormData] = useState(() => buildFormData(editingEndpoint));
   const [productFilter, setProductFilter] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{ description?: string; events?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ description?: string; events?: string; headers?: string; fields?: string }>({});
+  const urlError = submitError?.field === 'url' ? submitError.message : undefined;
+  const formError = submitError && submitError.field !== 'url' ? submitError.message : undefined;
+  // A refusal moves focus to where it is explained, so it is seen without a toast covering the buttons.
+  useEffect(() => {
+    if (submitError) document.getElementById(submitError.field === 'url' ? 'webhook-url' : 'webhook-form-error')?.focus();
+  }, [submitError]);
 
   const buildCustomState = (endpoint: typeof editingEndpoint) => ({
-    payloadFieldsSelected: endpoint?.payload_field_selection ?? [...PAYLOAD_TOP_LEVEL_KEYS],
+    payloadFieldsSelected: endpoint?.payload_field_selection ?? [...ALL_PAYLOAD_KEYS],
     extraFields: endpoint?.custom_payload_fields
-      ? Object.entries(endpoint.custom_payload_fields).map(([key, value]) => ({ key, value: String(value) }))
-      : [] as { key: string; value: string }[],
+      ? Object.entries(endpoint.custom_payload_fields).map(([key, value]): ExtraFieldRow => ({ key, value: extraFieldText(value), original: value }))
+      : [] as ExtraFieldRow[],
     headerRows: [] as { key: string; value: string }[],
     deleteHeaders: false,
   });
@@ -114,10 +129,15 @@ export default function WebhookFormModal({
     return { ...prev, product_ids: Array.from(new Set([...prev.product_ids, ...visibleIds])) };
   });
 
-  const allFieldsSelected = PAYLOAD_TOP_LEVEL_KEYS.every((k) => customState.payloadFieldsSelected.includes(k));
+  // The data sections of the chosen events (purchase.completed until an event is chosen).
+  const fieldEvents = formData.events.length > 0 ? formData.events : ['purchase.completed'];
+  const fieldKeys = selectableDataKeys(fieldEvents);
+  const allFieldsSelected = fieldKeys.every((k) => customState.payloadFieldsSelected.includes(k));
   const toggleAllFields = () => setCustomState((s) => ({
     ...s,
-    payloadFieldsSelected: allFieldsSelected ? [] : [...PAYLOAD_TOP_LEVEL_KEYS],
+    payloadFieldsSelected: allFieldsSelected
+      ? s.payloadFieldsSelected.filter((k) => !fieldKeys.includes(k))
+      : [...new Set([...s.payloadFieldsSelected, ...fieldKeys])],
   }));
 
   const getEventLabel = (eventValue: string) => {
@@ -130,27 +150,34 @@ export default function WebhookFormModal({
   };
 
   return (
-    <BaseModal isOpen={isOpen} onClose={onClose} size="lg">
+    <BaseModal isOpen={isOpen} onClose={onClose} size="lg" returnFocusTo={returnFocusTo}>
       <ModalHeader title={editingEndpoint ? t('editWebhook') : t('addEndpoint')} />
       <ModalBody>
         <form
           id="webhook-form"
           onSubmit={(e) => {
             e.preventDefault();
+            const invalidHeaders = !customizationLocked && !validateCustomHeaderRows(customState.headerRows
+              .filter(row => row.key.trim()).map(row => ({ ...row, key: row.key.trim() })));
+            const noFields = !customizationLocked && fieldKeys.length > 0 && !fieldKeys.some((k) => customState.payloadFieldsSelected.includes(k));
             const errors = {
+              headers: invalidHeaders ? t('customization.headerInvalid') : undefined,
+              fields: noFields ? t('customization.fieldsRequired') : undefined,
               description: formData.description.length > 500 ? t('descriptionTooLong') : undefined,
               events: formData.events.length === 0 ? t('eventsRequired') : undefined,
             };
             setFieldErrors(errors);
-            if (errors.description || errors.events) {
-              document.getElementById(errors.description ? 'webhook-description' : 'webhook-events')?.focus();
+            if (errors.description || errors.events || errors.headers || errors.fields) {
+              if (errors.fields) setShowCustom(true);
+              document.getElementById(errors.headers ? 'webhook-header-0' : errors.description ? 'webhook-description' : errors.events ? 'webhook-events' : 'webhook-fields')?.focus();
               return;
             }
             const mode = scopingLocked ? 'all' : formData.product_filter_mode;
             const customization = customizationLocked ? {} : buildCustomizationPayload({
               ...customState,
               hadHeaders: editingEndpoint?.has_custom_headers ?? false,
-            });
+              initial: editingEndpoint ? buildCustomState(editingEndpoint) : undefined,
+            }, fieldEvents);
             onSubmit({
               ...formData,
               product_filter_mode: mode,
@@ -163,18 +190,22 @@ export default function WebhookFormModal({
           {/* URL & Secret Row */}
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-sf-body mb-1">
+              <label htmlFor="webhook-url" className="block text-sm font-medium text-sf-body mb-1">
                 {t('url')}
               </label>
               <input
+                id="webhook-url"
                 type="url"
                 required
+                aria-invalid={urlError ? true : undefined}
+                aria-describedby={urlError ? 'webhook-url-error webhook-url-warning' : 'webhook-url-warning'}
                 value={formData.url}
                 onChange={(e) => setFormData({ ...formData, url: e.target.value })}
-                className="w-full px-3 py-2 bg-sf-input text-sf-heading border-2 border-sf-border-medium focus:ring-2 focus:ring-sf-accent focus:border-transparent outline-none transition-all"
+                className={`w-full px-3 py-2 bg-sf-input text-sf-heading border-2 focus:ring-2 focus:ring-sf-accent focus:border-transparent outline-none transition-all ${urlError ? 'border-sf-danger' : 'border-sf-border-medium'}`}
                 placeholder={t('urlPlaceholder')}
               />
-              <p className="mt-1.5 text-xs text-amber-600">
+              {urlError && <p id="webhook-url-error" role="alert" className="mt-1 text-xs text-sf-danger">{urlError}</p>}
+              <p id="webhook-url-warning" className="mt-1.5 text-xs text-sf-warning">
                 {t('urlSensitiveDataWarning', {
                   defaultValue:
                     'Outbound payloads contain customer email, Stripe identifiers, and invoice URLs. Use a domain you control.',
@@ -387,8 +418,8 @@ export default function WebhookFormModal({
                       {allFieldsSelected ? t('deselectAll') : t('selectAll')}
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2 bg-sf-deep p-4 border-2 border-sf-border-medium">
-                    {PAYLOAD_TOP_LEVEL_KEYS.map((k) => (
+                  <div id="webhook-fields" role="group" aria-label={t('customization.fieldsLabel')} tabIndex={-1} aria-describedby={fieldErrors.fields ? 'webhook-fields-error' : undefined} className={`grid grid-cols-2 md:grid-cols-3 gap-2 bg-sf-deep p-4 border-2 ${fieldErrors.fields ? 'border-sf-danger' : 'border-sf-border-medium'}`}>
+                    {fieldKeys.map((k) => (
                       <label key={k} className="flex items-center space-x-2 cursor-pointer">
                         <input type="checkbox" checked={customState.payloadFieldsSelected.includes(k)}
                           onChange={() => setCustomState((s) => ({ ...s, payloadFieldsSelected:
@@ -398,6 +429,7 @@ export default function WebhookFormModal({
                       </label>
                     ))}
                   </div>
+                  {fieldErrors.fields && <p id="webhook-fields-error" role="alert" className="mt-1 text-xs text-sf-danger">{fieldErrors.fields}</p>}
                   <p className="mt-1 text-xs text-sf-muted">{t('customization.fieldsHint')}</p>
                 </div>
 
@@ -442,22 +474,24 @@ export default function WebhookFormModal({
                   )}
                   {customState.headerRows.map((row, i) => (
                     <div key={i} className="flex gap-2 mb-2">
-                      <input value={row.key} placeholder={t('customization.headerNamePlaceholder')}
-                        onChange={(e) => setCustomState((s) => ({ ...s, headerRows: s.headerRows.map((r, j) => j === i ? { ...r, key: e.target.value } : r) }))}
+                      <input id={`webhook-header-${i}`} aria-invalid={fieldErrors.headers ? true : undefined} aria-describedby={fieldErrors.headers ? 'webhook-header-error-0' : undefined} value={row.key} placeholder={t('customization.headerNamePlaceholder')}
+                        onChange={(e) => { setFieldErrors(prev=>({...prev,headers:undefined})); setCustomState((s) => ({ ...s, headerRows: s.headerRows.map((r, j) => j === i ? { ...r, key: e.target.value } : r) })); }}
                         className="flex-1 px-2 py-1.5 bg-sf-input text-sf-heading border-2 border-sf-border-medium text-sm" />
                       <input type="password" autoComplete="off" value={row.value} placeholder={t('customization.headerValuePlaceholder')}
-                        onChange={(e) => setCustomState((s) => ({ ...s, headerRows: s.headerRows.map((r, j) => j === i ? { ...r, value: e.target.value } : r) }))}
+                        onChange={(e) => { setFieldErrors(prev=>({...prev,headers:undefined})); setCustomState((s) => ({ ...s, headerRows: s.headerRows.map((r, j) => j === i ? { ...r, value: e.target.value } : r) })); }}
                         className="flex-1 px-2 py-1.5 bg-sf-input text-sf-heading border-2 border-sf-border-medium text-sm font-mono" />
                       <button type="button" onClick={() => setCustomState((s) => ({ ...s, headerRows: s.headerRows.filter((_, j) => j !== i) }))}
                         className="px-2 text-sf-muted hover:text-red-500">×</button>
                     </div>
                   ))}
+                  {fieldErrors.headers && <p id="webhook-header-error-0" role="alert" className="text-sm text-sf-danger">{fieldErrors.headers}</p>}
                   <button type="button" onClick={() => setCustomState((s) => ({ ...s, headerRows: [...s.headerRows, { key: '', value: '' }] }))}
                     className="text-sm text-sf-accent hover:underline">{t('customization.addHeader')}</button>
                 </div>
               </div>
             )}
           </div>
+          {formError && <p id="webhook-form-error" role="alert" tabIndex={-1} className="text-sm text-sf-danger">{formError}</p>}
         </form>
       </ModalBody>
       <ModalFooter>

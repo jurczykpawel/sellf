@@ -13,6 +13,7 @@ const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
 
 const mocks = vi.hoisted(() => ({
   adminRpc: vi.fn(),
+  upsert: vi.fn(async()=>({error:null})),
   customUpdate: vi.fn(async () => ({ error: null })),
   productRead: vi.fn(),
   sessionsRetrieve: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ update: (value: unknown) => ({ match: () => mocks.customUpdate(value) }), select: () => ({ eq: () => ({ single: mocks.productRead }) }) }) })),
+  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: unknown) => ({ match: () => mocks.customUpdate(value) }), select: () => ({ eq: () => ({ single: mocks.productRead }) }) }) })),
 }));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
@@ -123,13 +124,12 @@ describe('POST /api/update-payment-metadata — buyer details on the pending row
     expect(args.p_session_id).toBeUndefined();
   });
 
-  it('sanitizes values before storing them', async () => {
-    await POST(makeRequest(SESSION_ID, { companyName: `  Acme\u0000\u0007  ${'x'.repeat(400)}` }));
-
-    const company = mocks.adminRpc.mock.calls[0][1].p_buyer.company_name as string;
-    expect(company.startsWith('Acme')).toBe(true);
-    expect(company).not.toMatch(/[\u0000-\u001f]/);
-    expect(company.length).toBeLessThanOrEqual(200);
+  it('refuses control characters and over-long text with field errors instead of storing a cut value', async () => {
+    const res = await POST(makeRequest(SESSION_ID, { companyName: `  Acme\u0000\u0007  ${'x'.repeat(250)}` }));
+    expect(res.status).toBe(422);
+    expect((await res.json()).errors).toEqual([{ field: 'invoice.company_name', code: 'too_long' }]);
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
   });
 
   it('answers 409 details_not_saved when no pending row matches', async () => {
@@ -181,8 +181,15 @@ describe('subscription buyer details', () => {
 });
 
 
+/** Every personal key the profile path removes from Stripe metadata (an empty value deletes it). */
+const CLEARED_PERSONAL_METADATA = Object.fromEntries([
+  'first_name', 'last_name', 'full_name', 'email', 'nip', 'tax_id', 'company_name',
+  'address', 'city', 'postal_code', 'country', 'phone', 'buyer', 'recipient',
+  'participants', 'participant_emails',
+].map(key => [key, '']));
+
 describe('profile order details', () => {
-  const profile = { v: 1, modules: [{ id: 'buyer', types: ['person'], gus: false }, { id: 'quantity', min: 1, max: 5, mode: 'checkout' }] };
+  const profile = { v: 1, modules: [{ id: 'buyer', types: ['person'] }, { id: 'quantity', min: 1, max: 5, mode: 'checkout' }] };
   const moduleValues = { buyer: { type: 'person', first_name: 'Jan', last_name: 'Nowak', email: 'jan@example.com' }, quantity: 2 };
   beforeEach(() => { mocks.productRead.mockResolvedValue({ data: { checkout_profile: profile, currency: 'PLN' }, error: null }); });
   it.each([SESSION_ID, PI_ID])('stores modules in one RPC before updating %s without personal metadata', async id => {
@@ -191,15 +198,16 @@ describe('profile order details', () => {
     expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
     expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({ p_product_id: PRODUCT_ID, p_quantity: 2, p_details: expect.objectContaining({ buyer: expect.objectContaining({ type: 'person', v: 1 }), quantity: { v: 1, value: 2 } }) }));
     const update = id === SESSION_ID ? mocks.sessionsUpdate : mocks.piUpdate;
-    expect(update).toHaveBeenCalledWith(id, { metadata: { product_id: PRODUCT_ID } });
+    expect(update).toHaveBeenCalledWith(id, { metadata: CLEARED_PERSONAL_METADATA });
     expect(mocks.adminRpc.mock.invocationCallOrder[0]).toBeLessThan(update.mock.invocationCallOrder[0]);
   });
-  it('clears personal metadata and preserves all technical fields', async () => {
+  it('clears personal metadata and never resends the technical (cart) fields it read (W219c)', async () => {
     mocks.adminRpc.mockResolvedValueOnce({ data: { valid: true, id: 'coupon1' }, error: null });
     mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT_ID, bump_product_ids: 'bump1,bump2', has_coupon: 'true', coupon_id: 'coupon1', coupon_code: 'SAVED', product_type: 'one_time', checkout_binding: 'binding', has_bump: 'true', bump_count: '2', tax_id: '5252248481', nip: '5252248481', email: 'person@example.com', first_name: 'Jan' } });
     const res = await POST(makeRequest(SESSION_ID, { moduleValues }));
     expect(res.status).toBe(200);
-    expect(mocks.sessionsUpdate).toHaveBeenCalledWith(SESSION_ID, { metadata: { product_id: PRODUCT_ID, bump_product_ids: 'bump1,bump2', has_coupon: 'true', coupon_id: 'coupon1', coupon_code: 'SAVED', product_type: 'one_time', checkout_binding: 'binding', has_bump: 'true', bump_count: '2', tax_id: '', nip: '', email: '', first_name: '' } });
+    // Stripe merges metadata, so the technical fields stay; resending a copy could roll back a newer cart.
+    expect(mocks.sessionsUpdate).toHaveBeenCalledWith(SESSION_ID, { metadata: CLEARED_PERSONAL_METADATA });
   });
   it('requires all module values even when moduleValues was omitted', async () => {
     const res = await POST(makeRequest(SESSION_ID));
@@ -219,11 +227,33 @@ describe('profile order details', () => {
     expect((await POST(makeRequest(SESSION_ID, { moduleValues }))).status).toBe(409);
     expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
   });
-  it('returns field errors when order details exceed the stored limit', async () => {
-    mocks.adminRpc.mockResolvedValue({ error: { code: '22023' }, data: null });
+  it('returns field errors when the merged order details exceed the stored limit', async () => {
+    mocks.adminRpc.mockResolvedValue({ error: { code: '54000', message: 'details_too_large' }, data: null });
     const res = await POST(makeRequest(SESSION_ID, { moduleValues }));
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] });
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+  });
+  it.each(['22023', '23514'])('does not read other database refusals (%s) as a size problem', async code => {
+    mocks.adminRpc.mockResolvedValue({ error: { code }, data: null });
+    const res = await POST(makeRequest(SESSION_ID, { moduleValues }));
+    expect(res.status).toBe(500);
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+  });
+  it('refuses order details over the stored limit before the first write, so 422 leaves nothing saved', async () => {
+    // 100 participants valid for the modules, 100-character multi-byte names, long e-mails.
+    const bigProfile = { v: 1, modules: [{ id: 'buyer', types: ['person'] }, { id: 'quantity', min: 1, max: 100, mode: 'checkout' }, { id: 'participants', required: true, prefill_from_buyer: false }] };
+    mocks.productRead.mockResolvedValue({ data: { checkout_profile: bigProfile, currency: 'PLN', custom_checkout_fields: [] }, error: null });
+    const name = '漢'.repeat(100);
+    const participants = Array.from({ length: 100 }, (_, i) => ({ first_name: name, last_name: name, email: `${'u'.repeat(60)}${i}@${'d'.repeat(60)}.${'e'.repeat(60)}.example.com` }));
+    expect(Buffer.byteLength(JSON.stringify(participants))).toBeGreaterThan(65536);
+    // The database measures the merged JSON and refuses it inside the one transaction.
+    mocks.adminRpc.mockResolvedValue({ error: { code: '54000', message: 'details_too_large' }, data: null });
+    const res = await POST(makeRequest(SESSION_ID, { moduleValues: { ...moduleValues, quantity: 100, participants } }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] });
+    expect(mocks.customUpdate).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
     expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
   });
   it('stops when order detail persistence fails', async () => {
@@ -248,8 +278,20 @@ describe('profile and custom fields together', () => {
   it('saves both module and required custom field values', async () => {
     const res = await POST(makeRequest(SESSION_ID, { moduleValues, customFieldValues: { note: 'Workshop' } }));
     expect(res.status).toBe(200);
-    expect(mocks.customUpdate).toHaveBeenCalledWith({ custom_field_values: { note: 'Workshop' } });
-    expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.anything());
+    // One transaction: custom fields ride in the same RPC as the merged details.
+    expect(mocks.customUpdate).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
+    expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({
+      p_custom_field_values: { note: 'Workshop' }, p_session_id: SESSION_ID, p_quantity: 1,
+    }));
+  });
+  it('an over-limit merged result saves neither the custom fields nor the details', async () => {
+    mocks.adminRpc.mockResolvedValue({ error: { code: '54000', message: 'details_too_large' }, data: null });
+    const res = await POST(makeRequest(SESSION_ID, { moduleValues, customFieldValues: { note: 'Workshop' } }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] });
+    expect(mocks.customUpdate).not.toHaveBeenCalled();
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
   });
   it.each([{}, undefined])('rejects missing required custom values before module persistence: %s', async customFieldValues => {
     expect((await POST(makeRequest(SESSION_ID, { moduleValues, customFieldValues }))).status).toBe(400);
@@ -280,7 +322,7 @@ describe('coupon reservation at submit', () => {
       code_param: 'NET30', product_id_param: PRODUCT_ID, customer_email_param: 'buyer@example.com', currency_param: 'PLN',
     });
   });
-  // W148-8: the second tab learns the code is gone (used in the first tab) by a stable code,
+  // The second tab learns the code is gone (used in the first tab) by a stable code,
   // so it can show a specific message and re-price instead of "could not save your details".
   it.each([
     { data: { valid: false, error: 'You have already used this code' }, error: null },
@@ -311,14 +353,14 @@ describe('profile tax identity routing', () => {
   it.each(['stripe_tax', 'local'] as const)('uses buyer rather than recipient in %s mode', async tax_mode => {
     vi.mocked(getCheckoutConfig).mockResolvedValueOnce({ tax_mode } as Awaited<ReturnType<typeof getCheckoutConfig>>);
     mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', metadata: { product_id: PRODUCT_ID }, customer: 'cus_profile' });
-    mocks.productRead.mockResolvedValue({ data: { currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], gus: false }, { id: 'recipient', for: ['organization'] }] } }, error: null });
+    mocks.productRead.mockResolvedValue({ data: { currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'] }, { id: 'recipient', for: ['organization'] }] } }, error: null });
     const party = { company_name: 'Company', address: 'Street 1', city: 'Berlin', postal_code: '10115' };
     const res = await POST(makeRequest(SESSION_ID, { moduleValues: {
       buyer: { ...party, type: 'organization', country: 'DE', nip: 'DE123456789' },
-      recipient: { ...party, differs: true, country: 'FR', nip: 'FRAB123456789' },
+      recipient: { ...party, city: 'Warszawa', postal_code: '00-001', differs: true, nip: '5260250995' },
     } }));
     expect(res.status).toBe(200);
-    expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({ p_details: expect.objectContaining({ buyer: expect.objectContaining({ nip: 'DE123456789' }), recipient: expect.objectContaining({ nip: 'FRAB123456789' }) }) }));
+    expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({ p_details: expect.objectContaining({ buyer: expect.objectContaining({ nip: 'DE123456789' }), recipient: expect.objectContaining({ nip: '5260250995', country: 'PL' }) }) }));
     if (tax_mode === 'stripe_tax') expect(applyBuyerTaxIdentityToCustomer).toHaveBeenCalledWith(expect.objectContaining({ customerId: 'cus_profile', identity: { country: 'DE', taxId: 'DE123456789', address: 'Street 1', city: 'Berlin', postalCode: '10115' } }));
     else expect(applyBuyerTaxIdentityToCustomer).not.toHaveBeenCalled();
   });
@@ -339,7 +381,7 @@ describe('optional VIES check of an EU buyer', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ isValid: false, userError: 'MS_UNAVAILABLE' }), { status: 200 }));
     try {
       mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', metadata: { product_id: PRODUCT_ID }, customer: 'cus_profile' });
-      mocks.productRead.mockResolvedValue({ data: { currency: 'EUR', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], gus: false }] } }, error: null });
+      mocks.productRead.mockResolvedValue({ data: { currency: 'EUR', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'] }] } }, error: null });
       const res = await POST(makeRequest(SESSION_ID, { moduleValues: { buyer: { type: 'organization', company_name: 'GmbH', address: 'Str 1', city: 'Berlin', postal_code: '10115', country: 'DE', nip: '123456789' } } }));
       expect(res.status).toBe(200);
       expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({ p_details: expect.objectContaining({ buyer: expect.objectContaining({ nip: 'DE123456789', tax_id_type: 'eu_vat', tax_id_country: 'DE', tax_id_vies: 'unavailable' }) }) }));
@@ -351,11 +393,11 @@ describe('optional VIES check of an EU buyer', () => {
 });
 
 describe('legacy invoice form: tax id validated by the company country on the server', () => {
-  it.each([['PL', '1234567890'], ['DE', 'DE12345'], ['US', '<script>']])('rejects %s %s', async (country, nip) => {
+  it.each([['PL', '1234567890', 'nip_checksum'], ['DE', 'DE12345', 'eu_vat_format'], ['US', '<script>', 'invalid_tax_id']])('rejects %s %s with the invoice section code %s', async (country, nip, code) => {
     mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', metadata: { product_id: PRODUCT_ID } });
     const res = await POST(makeRequest(SESSION_ID, { nip, country, needsInvoice: true, companyName: 'Firma' }));
-    expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ success: false, error: 'invalid_tax_id' });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ success: false, errors: [{ field: 'invoice.tax_id', code }] });
     expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
   });
   it('accepts a German VAT number entered without its prefix and stores it normalized', async () => {
@@ -376,4 +418,49 @@ it.each(['pl', 'en'])('saves submitted language %s on legacy and profile checkou
     expect(update).toHaveBeenLastCalledWith(id, { metadata: expect.objectContaining({ locale }) });
     mocks.productRead.mockResolvedValue({ data: { checkout_profile: null }, error: null });
   }
+});
+
+it('returns an actionable expired session code before saving buyer data', async () => {
+  mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'expired', metadata: { product_id: PRODUCT_ID } });
+  const response = await POST(makeRequest(SESSION_ID));
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({ success: false, code: 'checkout_session_expired', error: expect.any(String) });
+  expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+  expect(mocks.adminRpc).not.toHaveBeenCalled();
+});
+
+it('refuses a legacy full name beyond the stored limit without updating buyer details', async () => {
+  const res = await POST(makeRequest(SESSION_ID, { fullName: 'R'.repeat(200) + 'Ż' }));
+  expect(res.status).toBe(400);
+  expect(mocks.adminRpc).not.toHaveBeenCalled();
+  expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+});
+it('stores a legacy name at the boundary including its final Polish letter', async () => {
+  const fullName = 'R'.repeat(199) + 'Ż';
+  expect((await POST(makeRequest(SESSION_ID, { fullName }))).status).toBe(200);
+  expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_buyer', expect.objectContaining({ p_buyer: expect.objectContaining({ full_name: fullName }) }));
+});
+it('uses configured profile names independently of an unused legacy name', async () => {
+  mocks.productRead.mockResolvedValue({ data: { checkout_profile: { v: 1, modules: [] }, currency: 'PLN' }, error: null });
+  expect((await POST(makeRequest(SESSION_ID, { moduleValues: {}, fullName: 'R'.repeat(201) }))).status).toBe(200);
+});
+
+it.each([SESSION_ID,PI_ID])('stores subscription fields before confirming %s',async id=>{
+  mocks.sessionsRetrieve.mockResolvedValue({id:SESSION_ID,status:'open',mode:'subscription',amount_total:1100,currency:'pln',metadata:{product_id:PRODUCT_ID},customer:null});
+  mocks.piRetrieve.mockResolvedValue({id:PI_ID,status:'requires_confirmation',amount:1100,currency:'pln',metadata:{product_id:PRODUCT_ID,product_type:'subscription',subscription_id:'sub_1'},customer:null});
+  mocks.productRead.mockResolvedValue({data:{custom_checkout_fields:[{id:'department',type:'text',label:'Department',required:true,max_length:100}]},error:null});
+  const response=await POST(makeRequest(id,{email:'buyer@example.com',customFieldValues:{department:'Training'}}));
+  expect(response.status).toBe(200);
+  expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({reference:id===PI_ID?'sub_1':SESSION_ID,stripe_object_id:id,product_id:PRODUCT_ID,custom_field_values:{department:'Training'}}),{onConflict:'reference'});
+});
+
+it.each([SESSION_ID, PI_ID])('clears an optional subscription answer before confirming %s', async id => {
+  mocks.sessionsRetrieve.mockResolvedValue({id:SESSION_ID,status:'open',mode:'subscription',metadata:{product_id:PRODUCT_ID},customer:null});
+  mocks.piRetrieve.mockResolvedValue({id:PI_ID,status:'requires_payment_method',metadata:{product_id:PRODUCT_ID,product_type:'subscription',subscription_id:'sub_1'},customer:null});
+  mocks.productRead.mockResolvedValue({data:{custom_checkout_fields:[{id:'department',type:'text',label:'Department',required:false,max_length:100}]},error:null});
+  expect((await POST(makeRequest(id,{customFieldValues:{department:'Training'}}))).status).toBe(200);
+  expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({custom_field_values:{department:'Training'}}),{onConflict:'reference'});
+  mocks.upsert.mockClear();
+  expect((await POST(makeRequest(id,{customFieldValues:{department:''}}))).status).toBe(200);
+  expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({custom_field_values:{}}),{onConflict:'reference'});
 });

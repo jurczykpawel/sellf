@@ -5,6 +5,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
 import { formatAdminDate } from '@/lib/timezone';
 import { toast } from 'sonner';
+import BaseModal from '@/components/ui/BaseModal';
 import type { RefundRequest } from '@/types';
 import { getAdminRefundActions } from '@/lib/refunds/flow';
 
@@ -74,6 +75,8 @@ export default function RefundRequestsPage() {
     setActionModalOpen(true);
   };
 
+  const closeActionModal = useCallback(() => setActionModalOpen(false), []);
+
   const renderRequestActions = (request: RefundRequest) => {
     const actions = getAdminRefundActions(request.status);
 
@@ -130,7 +133,13 @@ export default function RefundRequestsPage() {
 
       const data = await response.json();
 
-      if (!response.ok) throw new Error(data.error?.message || 'Failed to process');
+      if (!response.ok) {
+        if (data.error?.details?.reason?.includes('payment_not_refundable')) {
+          toast.error(t('paymentNotRefundableError'));
+          return;
+        }
+        throw new Error(data.error?.message || 'Failed to process');
+      }
 
       setActionModalOpen(false);
       setSelectedRequest(null);
@@ -283,9 +292,16 @@ export default function RefundRequestsPage() {
 
       {/* Action Modal */}
       {actionModalOpen && selectedRequest && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-sf-base rounded-xl max-w-md w-full p-6">
-            <h2 className="text-xl font-bold text-sf-heading mb-4">
+        <BaseModal
+          isOpen
+          onClose={closeActionModal}
+          labelledBy="refund-request-action-title"
+          showCloseButton={false}
+          closeOnBackdropClick={processingId === null}
+          closeOnEscape={processingId === null}
+        >
+          <div className="rounded-xl p-6">
+            <h2 id="refund-request-action-title" className="text-xl font-bold text-sf-heading mb-4">
               {actionType === 'approve'
                 ? t('approveTitle', { defaultValue: 'Approve Refund Request' })
                 : t('rejectTitle', { defaultValue: 'Reject Refund Request' })}
@@ -343,7 +359,7 @@ export default function RefundRequestsPage() {
 
             <div className="flex gap-3">
               <button
-                onClick={() => setActionModalOpen(false)}
+                onClick={closeActionModal}
                 disabled={processingId !== null}
                 className="flex-1 px-4 py-2 border border-sf-border text-sf-body rounded-lg hover:bg-sf-hover transition-colors disabled:opacity-50"
               >
@@ -366,7 +382,7 @@ export default function RefundRequestsPage() {
               </button>
             </div>
           </div>
-        </div>
+        </BaseModal>
       )}
     </div>
   );

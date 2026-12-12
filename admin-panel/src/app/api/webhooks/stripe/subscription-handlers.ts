@@ -17,13 +17,14 @@ import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
 import { purchaseEventMail } from '@/lib/events/mail';
+import { scheduleGuestAccessMail } from '@/lib/auth/magic-link/retry';
 import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import type { LicenseRevocationReason } from '@/lib/license-keys/revoke';
 import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
 import { captureAndPersistInvoiceTax } from '@/lib/services/tax-snapshot';
-import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
+import { fromMinorUnits, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import {
   getPaidInvoicePeriod,
   buildSubscriptionCreatedPayload,
@@ -421,6 +422,14 @@ async function upsertSubscriptionRow(
         product_id: ctx.productId,
         stripe_customer_id: ctx.stripeCustomerId,
         stripe_subscription_id: sub.id,
+        product_summary: {
+          id: ctx.product.id, name: ctx.product.name, slug: ctx.product.slug,
+          currency: ctx.product.currency,
+          recurring_price: itemPrice(sub)?.unit_amount != null
+            ? fromMinorUnits(itemPrice(sub)!.unit_amount!, ctx.product.currency) : ctx.product.recurring_price ?? null,
+          billing_interval: ctx.product.billing_interval ?? null,
+          billing_interval_count: ctx.product.billing_interval_count ?? null,
+        },
         // per-sub binding survives product-level price rollover.
         stripe_price_id: subPriceId,
         status: sub.status,
@@ -470,6 +479,17 @@ const TERMINAL_STATUSES: ReadonlySet<Stripe.Subscription.Status> = new Set([
   'incomplete_expired',
   'unpaid',
 ]);
+
+/** Stripe never reopens these; the database keeps a stored row in them (keep_ended_subscription_ended). */
+const ENDED_STATUSES: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
+
+/** The stored row ended while this event's snapshot was being handled (concurrent cancellation). */
+async function endedMeanwhile(supabase: AdminClient, subscriptionRowId: string, snapshot: Stripe.Subscription): Promise<boolean> {
+  if (ENDED_STATUSES.has(snapshot.status)) return false;
+  const { data, error } = await supabase.from('subscriptions').select('status').eq('id', subscriptionRowId).maybeSingle();
+  if (error) throw new Error('Subscription status unavailable');
+  return ENDED_STATUSES.has(data?.status ?? '');
+}
 
 /**
  * Subscription events can be delivered out of order. Once the stored row is in
@@ -623,6 +643,11 @@ export async function upsertUserProductAccess(
     access_granted_at: new Date().toISOString(),
     grant_source: 'subscription',
   });
+  if (insertErr?.code === '23505') {
+    const winner = await supabase.from('user_product_access').select('subscription_id')
+      .eq('user_id', userId).eq('product_id', productId).maybeSingle();
+    if (!winner.error && winner.data?.subscription_id === subscriptionRowId) return { ok: true };
+  }
   if (insertErr) {
     console.error('[upsertUserProductAccess] insert error:', insertErr);
     return { ok: false, reason: 'access insert failed' };
@@ -724,6 +749,15 @@ export async function handleSubscriptionUpdated(
 
   const current = await currentSubscriptionState(sub, ctx.priorStatus, stripe);
   const subscriptionRowId = await upsertSubscriptionRow(supabase, ctx, current);
+  if (current.status === 'incomplete_expired') {
+    const cleanup = await supabase.from('subscription_checkout_fields').delete()
+      .eq('product_id', ctx.productId).eq('reference', current.metadata.sf_attr_ref ?? current.id);
+    if (cleanup.error) return { processed: false, message: 'Checkout fields cleanup unavailable' };
+  }
+  // A cancellation handled meanwhile has the last word: this older snapshot changes nothing.
+  if (subscriptionRowId && await endedMeanwhile(supabase, subscriptionRowId, current)) {
+    return { processed: true, message: `Subscription already ended, older update ignored: ${sub.id}` };
+  }
 
   // Mirror the create-event grant for transitions like incomplete -> active,
   // past_due -> active, or trialing -> active. Without this, the customer
@@ -773,6 +807,11 @@ export async function handleSubscriptionUpdated(
     paidPeriodEnd: canceled ? canceled.paidPeriodEnd : await resolvePaidSubscriptionEnd(current, stripe),
     previousAttributes,
   });
+  // Stripe also reports changes outside the contract (latest_invoice, default_payment_method,
+  // e.g. right after checkout); with nothing an integrator can read there is no event to send.
+  if (previousAttributes !== undefined && payload.subscription.changedFields.length === 0) {
+    return { processed: true, message: `Subscription updated without contract changes: ${sub.id}` };
+  }
   await WebhookService.trigger('subscription.updated', payload, supabase, payload.product.id);
 
   return { processed: true, message: `Subscription updated: ${sub.id}` };
@@ -817,7 +856,17 @@ async function applyCanceledSubscription(
   } else {
     const result = await revokeUserProductAccessForSubscription(supabase, ctx.userId, ctx.productId, subscriptionRowId);
     if (!result.ok) return { processed: false, message: `Access revoke failed: ${result.reason}` };
-    if (!await revokeSubscriptionLicenses(supabase, subscriptionRowId, ctx.productId, refunded ? 'refund' : 'subscription_cancelled')) {
+    // A cancellation caused by a refund or dispute revokes only the refunded payments' licenses as
+    // `refund`; every other invoice license, and all of them on a natural end, ends as
+    // `subscription_cancelled` (E3-B9).
+    const refundedOrders = reversed ? (payments ?? []).flatMap(payment =>
+      payment.stripe_invoice_id && (payment.refunded_amount ?? 0) > 0 ? [payment.stripe_invoice_id] : []) : [];
+    try {
+      if (refundedOrders.length) await revokeLicensesForOrder(supabase, { productId: ctx.productId, orderIds: refundedOrders, reason: 'refund' });
+    } catch {
+      return { processed: false, message: 'Subscription license revocation failed' };
+    }
+    if (!await revokeSubscriptionLicenses(supabase, subscriptionRowId, ctx.productId, 'subscription_cancelled')) {
       return { processed: false, message: 'Subscription license revocation failed' };
     }
   }
@@ -996,7 +1045,7 @@ export async function handleInvoicePaid(
   // subscription context so a prior license-issuance failure can be retried.
   const { data: existingTx } = await supabase
     .from('payment_transactions')
-    .select('id, order_number, fulfillment_pending')
+    .select('id, order_number, fulfillment_pending, custom_field_values')
     .eq('stripe_invoice_id', invoice.id!)
     .maybeSingle();
 
@@ -1025,30 +1074,41 @@ export async function handleInvoicePaid(
     ctx.priorStatus !== null &&
     TERMINAL_STATUSES.has(ctx.priorStatus as Stripe.Subscription.Status);
 
-  const issueRenewalLicense = async () => {
-    const { data: checkoutTransaction } = await supabase
-      .from('payment_transactions')
-      .select('custom_field_values')
-      .eq('subscription_id', subscriptionRowId)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle();
+  const paymentIntentId = await resolveInvoicePaymentIntentId(invoice, stripe);
+  let session: Stripe.Checkout.Session | undefined;
+  let buyerSourceError: unknown;
+  try {
+    session = (await stripe.checkout.sessions.list({ subscription: sub.id, limit: 1 })).data[0];
+  } catch (error) { buyerSourceError = error; }
+  const checkoutFields = await supabase.from('subscription_checkout_fields').select('reference, custom_field_values')
+    .eq('product_id', ctx.productId).in('reference', [sub.metadata.sf_attr_ref ?? sub.id, session?.id ?? paymentIntentId ?? invoice.id!]).maybeSingle();
+  let previousOrder = await supabase.from('payment_transactions').select('custom_field_values, fulfillment_pending')
+    .eq('subscription_id', subscriptionRowId).order('created_at', { ascending: true }).limit(1).maybeSingle();
+  if (checkoutFields.error || previousOrder.error) return { processed: false, message: 'Checkout fields unavailable' };
+  if (previousOrder.data?.fulfillment_pending === true && !Object.keys(previousOrder.data.custom_field_values ?? {}).length) {
+    previousOrder = await supabase.from('payment_transactions').select('custom_field_values, fulfillment_pending')
+      .eq('subscription_id', subscriptionRowId).neq('custom_field_values', '{}').order('created_at', { ascending: true }).limit(1).maybeSingle();
+    if (previousOrder.error) return { processed: false, message: 'Checkout fields unavailable' };
+  }
+  let customFieldValues = (Object.keys(existingTx?.custom_field_values ?? {}).length ? existingTx!.custom_field_values
+    : previousOrder.data?.custom_field_values ?? checkoutFields.data?.custom_field_values ?? {}) as Record<string, string>;
 
+
+  const issueRenewalLicense = async () => {
     const license = await issueLicense(supabase, {
       productId: ctx.productId,
       email: ctx.email,
       userId: ctx.userId,
       orderId: invoice.id!,
       locale: sub.metadata.locale === 'pl' ? 'pl' : 'en',
-      customFieldValues: (checkoutTransaction?.custom_field_values as Record<string, string> | null) ?? undefined,
+      customFieldValues,
     });
     if (license) await mailOrderLicenses(supabase, { email: ctx.email, userId: ctx.userId,
       locale: sub.metadata.locale === 'pl' ? 'pl' : 'en', mailData: await purchaseEventMail(ctx.email, ctx.productId, invoice.id, undefined, sub.metadata.locale === 'pl' ? 'pl' : 'en', { allowPending: true }), licenses: [{ productId: ctx.productId, token: license.token }] });
+    return Boolean(license);
   };
 
   // Insert payment_transactions row (idempotent via UNIQUE on stripe_invoice_id).
-  const paymentIntentId = await resolveInvoicePaymentIntentId(invoice, stripe);
-
   let insertedTx = existingTx;
   if (!insertedTx) {
     const { data: newTx, error: txError } = await supabase.from('payment_transactions').insert({
@@ -1059,6 +1119,7 @@ export async function handleInvoicePaid(
       // Subscription renewals don't have a Checkout Session; use the invoice id
       // directly (allowed by the extended session_id regex in subscriptions_mvp migration).
       session_id: invoice.id!,
+      custom_field_values: customFieldValues,
       stripe_payment_intent_id: paymentIntentId,
       // payment_transactions.amount is stored in minor units to match one-time
       // payment rows. Stripe invoice.amount_paid is already in minor units.
@@ -1067,20 +1128,29 @@ export async function handleInvoicePaid(
       status: 'completed',
       fulfillment_pending: true,
       customer_email: ctx.email,
-    }).select('id, order_number, fulfillment_pending').single();
+    }).select('id, order_number, fulfillment_pending, custom_field_values').single();
     insertedTx = newTx;
     if (txError) {
       if (txError.code !== '23505') return { processed: false, message: 'Payment transaction unavailable' };
       const { data: winner, error: winnerError } = await supabase.from('payment_transactions')
-        .select('id, order_number, fulfillment_pending').eq('stripe_invoice_id', invoice.id!).single();
+        .select('id, order_number, fulfillment_pending, custom_field_values').eq('stripe_invoice_id', invoice.id!).single();
       if (winnerError || !winner) return { processed: false, message: 'Invoice transaction unavailable' };
       insertedTx = winner;
     }
   }
   if (!insertedTx) return { processed: false, message: 'Invoice transaction unavailable' };
+  if (Object.keys(insertedTx.custom_field_values ?? {}).length) customFieldValues = insertedTx.custom_field_values as Record<string, string>;
+  if (insertedTx.fulfillment_pending === true && !Object.keys(insertedTx.custom_field_values ?? {}).length && Object.keys(customFieldValues).length) {
+    const recovered = await supabase.from('payment_transactions').update({ custom_field_values: customFieldValues })
+      .eq('id', insertedTx.id).eq('fulfillment_pending', true).eq('custom_field_values', JSON.stringify(insertedTx.custom_field_values ?? {}))
+      .select('custom_field_values').maybeSingle();
+    if (recovered.error) return { processed: false, message: 'Checkout fields unavailable' };
+    const saved = recovered.data ? recovered : await supabase.from('payment_transactions').select('custom_field_values').eq('id', insertedTx.id).single();
+    if (saved.error || !saved.data) return { processed: false, message: 'Checkout fields unavailable' };
+    customFieldValues = saved.data.custom_field_values as Record<string, string>;
+  }
   try {
-    const sessions = await stripe.checkout.sessions.list({ subscription: sub.id, limit: 1 });
-    const session = sessions.data[0];
+    if (buyerSourceError) throw buyerSourceError;
     const intent = !session && paymentIntentId ? await stripe.paymentIntents.retrieve(paymentIntentId) : null;
     const buyerMetadata = { ...sub.metadata, ...invoice.metadata, ...session?.metadata, ...intent?.metadata };
     if (session || buyerMetadata.full_name || buyerMetadata.first_name) {
@@ -1112,7 +1182,8 @@ export async function handleInvoicePaid(
   // still blocks the grant.
   // invoice.paid is in RETRIABLE_EVENTS; surface helper failures so a
   // transient DB error forces a Stripe redelivery instead of silent loss.
-  if (!stripeSideTerminal && !dbSideTerminal) {
+  // A cancellation handled meanwhile ends the entitlement; the revenue row is still booked below.
+  if (!stripeSideTerminal && !dbSideTerminal && !await endedMeanwhile(supabase, subscriptionRowId, sub)) {
     const r = await upsertUserProductAccess(supabase, ctx.userId, ctx.productId, subscriptionRowId);
     if (!r.ok) {
       console.error('[handleInvoicePaid] access grant failed:', r.reason);
@@ -1123,7 +1194,16 @@ export async function handleInvoicePaid(
     // orderId = invoice.id — unique per period, so each renewal gets its own
     // token while the UNIQUE(order_id, product_id) constraint keeps it idempotent
     // on webhook retries. A thrown failure propagates so Stripe redelivers the event.
-    await issueRenewalLicense();
+    const licenseMailed = await issueRenewalLicense();
+    // A guest who closes the payment tab never reaches the confirmation page that sends the first
+    // access link, so the first paid invoice schedules it (W336); a license mail carries its own link.
+    if (!licenseMailed && invoice.billing_reason === 'subscription_create') {
+      try {
+        await scheduleGuestAccessMail(supabase, { email: ctx.email, productSlug: ctx.product.slug, locale: sub.metadata.locale === 'pl' ? 'pl' : 'en', order: invoice.id! });
+      } catch (error) {
+        return { processed: false, message: error instanceof Error ? error.message : 'Access mail schedule unavailable' };
+      }
+    }
   }
 
   // VAT order-level snapshot for this renewal invoice: net/tax/status on the tx row +
@@ -1138,11 +1218,16 @@ export async function handleInvoicePaid(
     customer: customerSummary(ctx.userId, ctx.email),
     product: ctx.product,
     subscriptionId: sub.id,
+    subscription: sub,
     invoice,
     order: { id: insertedTx.id, orderNumber: insertedTx.order_number },
     taxSnapshot,
   });
   await WebhookService.trigger('invoice.paid', payload, supabase, payload.product.id);
+  if (checkoutFields.data) {
+    const cleanup = await supabase.from('subscription_checkout_fields').delete().eq('reference', checkoutFields.data.reference).eq('product_id', ctx.productId);
+    if (cleanup.error) return { processed: false, message: 'Checkout fields cleanup unavailable' };
+  }
   const { error: fulfillmentError } = await supabase.from('payment_transactions')
     .update({ fulfillment_pending: false }).eq('id', insertedTx.id);
   if (fulfillmentError) return { processed: false, message: 'Invoice fulfillment state unavailable' };

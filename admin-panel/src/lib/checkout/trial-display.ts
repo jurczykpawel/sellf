@@ -15,6 +15,15 @@ export function formatTrialDate(endSeconds: number, locale: string, timeZone: st
   return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone }).format(new Date(endSeconds * 1000));
 }
 
+/** A paid subscription's amount line: the billing period and the next renewal date (QA4 AF-S5). */
+export function subscriptionMailAmount(amount: string, interval: string, renewsAt: string | null, locale: string): string {
+  const line = interval ? `${amount} / ${interval}` : amount;
+  const renewsMs = renewsAt ? Date.parse(renewsAt) : NaN;
+  if (!Number.isFinite(renewsMs)) return line;
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(renewsMs));
+  return locale === 'pl' ? `${line} — następne odnowienie ${date} (UTC)` : `${line} — next renewal ${date} (UTC)`;
+}
+
 /** Existing Auth templates render a short human-readable amount/details line. */
 export function trialMailAmount(amount: string, start: string | null, end: string | null, locale: string): string {
   if (!start || !end) return amount;

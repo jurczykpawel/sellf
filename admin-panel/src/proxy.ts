@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+import { posix, resolve, sep } from 'node:path'
 import { createServerClient } from '@supabase/ssr'
 import { NextRequest, NextResponse } from 'next/server'
 import createMiddleware from 'next-intl/middleware'
@@ -7,6 +9,9 @@ import { buildContentSecurityPolicyWithNonce } from './lib/security/headers'
 import { DEMO_MODE_API_ERROR } from './lib/demo-guard'
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect';
 import { getRuntimeSupabaseUrl, getRuntimeSupabaseAnonKey } from '@/lib/config/runtime-env';
+import { classifyMaintenancePath } from '@/lib/maintenance/surfaces';
+import { getMaintenanceState } from '@/lib/maintenance/state';
+import { buildMaintenanceResponse } from '@/lib/maintenance/response';
 
 /**
  * Header name used to forward the per-request CSP nonce from middleware
@@ -191,6 +196,20 @@ function addSecurityHeaders(
   return response;
 }
 
+async function isPublicFile(pathname: string): Promise<boolean> {
+  const publicRoot = resolve(process.cwd(), 'public')
+  try {
+    const decoded = decodeURIComponent(pathname)
+    // Only canonical paths count: an encoded `..%2F` or `\` must not turn a protected path into a public file.
+    if (decoded.includes('\\') || posix.normalize(decoded) !== decoded) return false
+    const filePath = resolve(publicRoot, `.${decoded}`)
+    if (!filePath.startsWith(`${publicRoot}${sep}`)) return false
+    return (await stat(filePath)).isFile()
+  } catch {
+    return false
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isTemplateAuthorApi = pathname.startsWith('/api/v1/templates/') || /^\/api\/v1\/products\/[^/]+\/offer\//.test(pathname);
@@ -213,6 +232,21 @@ export async function proxy(request: NextRequest) {
       response.headers.set('Refresh', `${Math.max(1, Math.ceil((issuedAt + 600000 - Date.now()) / 1000))};url=${url.pathname}${url.search}`)
     }
     return response
+  }
+
+  // Maintenance mode: the shop, checkout, embed, login wall and new payments answer 503. Runs before
+  // any database request (the server file is checked first, the database switch is cached), so it
+  // also works while the database is down or an update runs. Preflights pass to the route's CORS.
+  const maintenanceSurface = request.method === 'OPTIONS' ? null : classifyMaintenancePath(pathname)
+  if (maintenanceSurface) {
+    const maintenance = await getMaintenanceState()
+    if (maintenance) {
+      const response = buildMaintenanceResponse(request, maintenanceSurface, maintenance)
+      if (process.env.DISABLE_HSTS !== 'true') {
+        response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+      }
+      return response
+    }
   }
 
   // Per-request CSP nonce — forwarded to React Server Components via the
@@ -295,14 +329,14 @@ export async function proxy(request: NextRequest) {
   // Skip proxy processing for API routes, static files, and payment success page
   if (
     pathname.startsWith('/api') ||
+    pathname === '/embed/v1/checkout.js' ||
     pathname === '/sitemap.xml' ||
     pathname.startsWith('/sitemaps/') ||
-    pathname === '/robots.txt' ||
     pathname.startsWith('/_next') ||
     pathname.startsWith('/payment') ||
     pathname.startsWith('/test-pages') ||
     pathname.startsWith('/vendor/') ||
-    pathname.match(/\.(svg|png|jpg|jpeg|gif|webp|ico|js|css|html)$/)
+    await isPublicFile(pathname)
   ) {
     return applyHeaders(NextResponse.next({ request: { headers: requestHeaders } }));
   }

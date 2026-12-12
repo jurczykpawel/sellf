@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 
 interface BaseModalProps {
   isOpen: boolean;
   labelledBy?: string;
+  initialFocusSelector?: string;
+  returnFocusTo?: HTMLElement | null;
   onClose: () => void;
   children: React.ReactNode;
   className?: string;
@@ -19,6 +21,8 @@ interface BaseModalProps {
 const BaseModal: React.FC<BaseModalProps> = ({
   isOpen,
   labelledBy,
+  initialFocusSelector,
+  returnFocusTo,
   onClose,
   children,
   className = '',
@@ -30,8 +34,24 @@ const BaseModal: React.FC<BaseModalProps> = ({
   const tCommon = useTranslations('common');
   const modalRef = useRef<HTMLDivElement>(null);
 
-  // Handle ESC key
-  useEffect(() => {
+  const initialFocusRef = useRef(initialFocusSelector);
+  const previousFocusRef = useRef<Element | null>(null);
+  // Capture before React commits descendants' autoFocus, including on a reopened modal.
+  const [focusSession, setFocusSession] = useState(() => ({
+    isOpen,
+    opener: returnFocusTo ?? (typeof document === 'undefined' ? null : document.activeElement),
+  }));
+  if (focusSession.isOpen !== isOpen) {
+    setFocusSession({ isOpen, opener: isOpen ? returnFocusTo ?? document.activeElement : null });
+  }
+  useLayoutEffect(() => { initialFocusRef.current = initialFocusSelector; }, [initialFocusSelector]);
+  useLayoutEffect(() => {
+    if (focusSession.isOpen) previousFocusRef.current = focusSession.opener;
+  }, [focusSession]);
+
+  // Handle ESC key. A layout effect listens from the commit that shows the dialog: a dialog opened
+  // after an awaited load renders at normal priority, and its passive effects can run after a key press.
+  useLayoutEffect(() => {
     if (!isOpen || !closeOnEscape) return;
 
     const handleEscapeKey = (event: KeyboardEvent) => {
@@ -66,7 +86,6 @@ const BaseModal: React.FC<BaseModalProps> = ({
     const modal = modalRef.current;
     if (!modal) return;
 
-    const previousFocus = document.activeElement as HTMLElement | null;
     const focusableElements = () => modal.querySelectorAll<HTMLElement>(
       'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
     );
@@ -92,11 +111,19 @@ const BaseModal: React.FC<BaseModalProps> = ({
     };
 
     modal.addEventListener('keydown', handleTabKey);
-    (focusableElements()[0] ?? modal).focus();
+    if (!modal.contains(document.activeElement) || document.activeElement === modal) {
+      const initial = initialFocusRef.current ? modal.querySelector<HTMLElement>(initialFocusRef.current) : null;
+      (initial ?? focusableElements()[0] ?? modal).focus();
+    }
 
     return () => {
       modal.removeEventListener('keydown', handleTabKey);
-      previousFocus?.focus();
+      // StrictMode replays effects while the dialog is still mounted.
+      if (!modal.isConnected && previousFocusRef.current instanceof HTMLElement) {
+        const opener = previousFocusRef.current;
+        const target = opener.isConnected ? opener : opener.id ? document.getElementById(opener.id) : null;
+        target?.focus();
+      }
     };
   }, [isOpen]);
 

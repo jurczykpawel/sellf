@@ -11,9 +11,11 @@ import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
 import { validateEmailAction } from '@/lib/actions/validate-email';
 import { buildEmbedCorsHeaders, getSellfBaseUrl, loadAllowedOriginsForProduct } from '@/lib/embed/checkout-embed';
 import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
+import { canonicalizeEmailForBucket } from '@/lib/security/email-canonical';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { emitFreeAccessLead } from '@/lib/services/free-access-events';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
+import { isMaintenanceActive, maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { LEAD_FORM_MESSAGES, consentForLocale, leadBodySchema, leadTokenSchema, productIdentifierSchema } from '@/lib/leads/config';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -66,6 +68,7 @@ export async function leadChallenge(request: Request): Promise<NextResponse> {
     const id = new URL(request.url).searchParams.get('product');
     const ctx = await context(id); origins = ctx.origins;
     if (!allowed(request, origins)) return reply(request, origins, 403, { error: 'Forbidden' });
+    if (await isMaintenanceActive()) return reply(request, origins, 503, maintenanceErrorBody());
     if (!await checkRateLimit('leads_challenge', 30, 1)) return reply(request, origins, 429, { error: 'Too many requests' });
     if (id && !available(ctx.product)) return reply(request, origins, 404, { error: 'Product is not available' });
     const hmacKey = process.env.ALTCHA_HMAC_KEY;
@@ -81,6 +84,11 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
   let origins: string[] = [];
   try {
     const raw = await readJsonBody<Record<string, unknown>>(request, 16_384);
+    // A new submission: refused during maintenance before anything is consumed or recorded.
+    if (await isMaintenanceActive()) {
+      origins = (await context(raw?.product)).origins;
+      return reply(request, origins, 503, maintenanceErrorBody());
+    }
     // The first attempt consumes the nonce even when another field is invalid.
     const client = createAdminClient();
     const nonce = leadTokenSchema.safeParse(raw?.nonce);
@@ -100,7 +108,7 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
     const consent = consentForLocale(ctx.product, locale);
     if ((!body.product || consent.required) && body.marketingConsent !== true) return reply(request, origins, 400, { error: 'Marketing consent required' });
     if (body.marketingConsent && body.consentVersion !== consent.version) return reply(request, origins, 400, { error: 'Invalid consent version' });
-    if (!await checkRateLimit('leads_submit', 5, 5) || !await checkRateLimitForIdentifier('leads_email', 5, 1440, `email:${body.email}`)) return reply(request, origins, 429, { error: 'Too many requests' });
+    if (!await checkRateLimit('leads_submit', 5, 5) || !await checkRateLimitForIdentifier('leads_email', 5, 1440, `email:${canonicalizeEmailForBucket(body.email)}`)) return reply(request, origins, 429, { error: 'Too many requests' });
     const solution = typeof body.altcha === 'string' ? body.altcha : Buffer.from(JSON.stringify(body.altcha)).toString('base64');
     let validProof = false;
     try {
@@ -119,9 +127,10 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
       locale,
     });
     if (error) return reply(request, origins, 503, { error: 'Unavailable' });
-    const redirectTo = `${getSellfBaseUrl()}/auth/callback?redirect_to=${encodeURIComponent(`/auth/lead?token=${confirmation}`)}`;
+    // The return path carries the lead language, so a used or expired link reopens the login page in it.
+    const redirectTo = `${getSellfBaseUrl()}/auth/callback?redirect_to=${encodeURIComponent(`/${locale}/auth/lead?token=${confirmation}`)}`;
     const sent = await sendTrustedMagicLink({ email: body.email, redirectTo, data: { locale, ...(ctx.product ? { product_slug: ctx.product.slug } : {}) } });
-    if (!sent.ok) return reply(request, origins, sent.code === 'rate_limited' ? 429 : 503, { error: 'Unable to send email' });
+    if (!sent.ok) return reply(request, origins, (sent.code === 'rate_limited' || sent.code === 'address_rate_limited') ? 429 : 503, { error: 'Unable to send email' });
     return reply(request, origins, 200, { status: 'check_email' });
   } catch (error) {
     return reply(request, origins, error instanceof ApiPayloadTooLargeError ? 413 : error instanceof SyntaxError ? 400 : 503, { error: 'Invalid request' });
@@ -153,7 +162,7 @@ export async function playerstackConfig(request: Request, id: string): Promise<N
     });
   } catch { return reply(request, origins, 503, { error: 'Unavailable' }); }
 }
-export async function confirmLead(token: string, user: { id: string; email?: string | null }, userClient: SupabaseClient): Promise<{ ok: boolean; productSlug?: string }> {
+export async function confirmLead(token: string, user: { id: string; email?: string | null }, userClient: SupabaseClient): Promise<{ ok: boolean; productSlug?: string; locale?: string }> {
   if (!leadTokenSchema.safeParse(token).success || !user.email) return { ok: false };
   try {
     const client = createAdminClient();
@@ -163,7 +172,8 @@ export async function confirmLead(token: string, user: { id: string; email?: str
     let sendMail = false;
     if (lead.product_slug) {
       if (!product) return { ok: false };
-      const grant = await grantFreeProductAccess(userClient, client, { product, user: { id: user.id, email: user.email }, deferLeadEvent: true });
+      // The token proves a submission recorded before, so this completes it even during maintenance.
+      const grant = await grantFreeProductAccess(userClient, client, { product, user: { id: user.id, email: user.email }, deferLeadEvent: true, completesSubmission: true });
       if (!grant.accessGranted) return { ok: false };
       sendMail = !grant.alreadyHadAccess && !lead.confirmed_at;
     }
@@ -180,6 +190,6 @@ export async function confirmLead(token: string, user: { id: string; email?: str
     if (product) {
       if (!await emitFreeAccessLead(client, { product, user: { id: user.id, email: user.email }, locale }, { data: payload, sendMail })) return { ok: false };
     } else await WebhookService.trigger('lead.captured', payload, client, undefined, `lead:${confirmed.id}`);
-    return { ok: true, productSlug: product?.slug };
+    return { ok: true, productSlug: product?.slug, locale };
   } catch { return { ok: false }; }
 }

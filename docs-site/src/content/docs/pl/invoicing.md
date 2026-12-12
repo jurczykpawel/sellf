@@ -6,6 +6,8 @@ description: Konfiguracja Fakturowni i obsługa faktur zamówień.
 W **Ustawienia → Sklep → Faktury** wybierz Fakturownię, wpisz domenę konta
 (`twoje-konto.fakturownia.pl`) i token API, a następnie **Sprawdź połączenie**.
 Najpierw uzupełnij nazwę sprzedawcy, NIP i adres w ustawieniach danych firmy.
+Przy **Dostawca: Wyłączone** Sellf nie wystawia faktur, a sekcja pokazuje tylko wybór dostawcy
+i **Zapisz**; pola Fakturowni są ukryte i zachowują zapisane wartości na wypadek ponownego włączenia.
 Serwer wymaga `APP_ENCRYPTION_KEY`. Puste pole tokenu zachowuje zapisany token;
 przy zmianie domeny konta wpisz nowy token.
 
@@ -15,12 +17,19 @@ realizacji zamówienia. Lista płatności i szczegóły pokazują numer z linkie
 Fakturowni. **Wystaw ponownie** pojawia się tylko dla błędu. Ponowienia zachowują
 zewnętrzny identyfikator, również po wcześniejszym przyjęciu faktury przez dostawcę.
 
+Na stronie **Płatności** wyszukaj zamówienie po adresie e-mail kupującego lub numerze
+zamówienia, a potem otwórz **Szczegóły**. Wyszukiwarka obejmuje całą historię płatności.
+
 Automatyczne wystawianie obejmuje zamówienia złożone od chwili włączenia.
 
 Dla produktów zwolnionych wpisz podstawę zwolnienia z VAT i włącz wybór podstawy
 stawki zw w Fakturowni. Szablon pozycji obsługuje `{product}`, `{date}`, `{session}`
 i `{tier}`. Ceny, ilości, podatki i rozdzielony kupon pochodzą z zapisanych pozycji
 zamówienia. Dodatki są osobnymi pozycjami. Osobny odbiorca zachowuje nazwę, adres i NIP.
+W zwykłym koszyku kupujący poda odbiorcę tylko wtedy, gdy włączysz Ustawienia → Sklep →
+Odbiorca faktury (domyślnie wyłączone; nie dotyczy subskrypcji); firma kupująca bez NIP dostaje
+fakturę z nazwą i adresem, bez numeru podatkowego. Odbiorca to zawsze placówka z polskim NIP-em,
+również w koszyku z profilem.
 
 Uruchamiaj `/api/cron?job=invoices-retry` co minutę z nagłówkiem Bearer zawierającym
 `CRON_SECRET`. Ponowienia następują po 1, 2, 4 i 8 minutach, maksymalnie pięć prób.
@@ -44,3 +53,13 @@ Nie ma osobnego publicznego hosta API sandbox. Opcjonalny test połączenia wyma
 Tekst podstawy odwołujący się do art. 113, 43 lub 82 jest mapowany na udokumentowany
 wybór zwolnienia KSeF Fakturowni; oryginalny tekst zostaje w uwagach faktury.
 Autoryzację KSeF i automatyczną wysyłkę skonfiguruj w samej Fakturowni.
+
+## NIP i dane firmy
+
+Zwykły koszyk i profil produktu korzystają z jednej sekcji faktury. Numer NIP lub VAT UE ustala kraj firmy; polski NIP może pobrać dane z GUS po skonfigurowaniu integracji sklepu. Firma bez NIP lub spoza UE wybiera kraj i wpisuje nazwę oraz adres ręcznie. Adres ma osobne pola ulicy, kodu pocztowego i miasta. Polski kod pocztowy ma format 00-000; pięć cyfr bez myślnika jest przyjmowane i formatowane. Osobny odbiorca wymaga polskiego NIP. Te same dane są używane przy płatności online i przelewie tradycyjnym. Zobacz [dane w koszyku](/pl/custom-checkout/).
+
+Zapisane dane firmy z osadzonego Stripe Checkout są widoczne w **Płatności → Szczegóły**: nazwa firmy, NIP i adres, także bez profilu danych z koszyka. NIP zebrany przez Stripe oznacza prośbę o fakturę.
+
+Przy zapisywaniu ustawień faktur błędna domena konta, brak tokenu API i błędny szablon opisu mają wyjaśnienie przy odpowiednim polu. Fokus przechodzi do pierwszego błędu; odrzucone ustawienia nie są zapisywane. Pusty token zachowuje zapisany token tylko dla tego samego konta.
+
+Przy dostawcy **Wyłączone** możesz wyczyścić zapisaną domenę konta bez wpisywania tokenu. Zmiana domeny usuwa token poprzedniego konta. Włączenie innego konta wymaga nowego tokenu; zapis tej samej domeny z pustym polem tokenu zachowuje zapisany token.

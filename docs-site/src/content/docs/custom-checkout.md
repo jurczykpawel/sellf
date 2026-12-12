@@ -4,24 +4,44 @@ description: Collect buyer, recipient, phone and participant details for one-tim
 ---
 
 A checkout profile controls the data collected for a product. Open the product editor,
-choose **Sales and settings → Checkout**, and enable **Custom checkout for this product**.
+choose **Checkout details**, and enable **Custom checkout for this product**.
 Products without a profile keep their existing checkout and webhook format.
 
 ## Modules
 
-- **Buyer:** allow people, organizations, or both. Organizations provide their company name,
-  tax ID and billing address. GUS lookup requires the GUS integration to be enabled.
-- **Recipient:** an organization buyer can specify a different recipient with its own tax ID
-  and address. Leave it off when the buyer is also the recipient.
+- **Buyer:** allow people, organizations, or both. An organization fills in the same invoice
+  section as the ordinary checkout: one "NIP or EU VAT number" field (the number sets the
+  company country, a Polish NIP fetches the company from GUS), or "I have no NIP or the company
+  is outside the EU" with a country choice; the address always uses separate fields.
+- **Recipient:** an organization buyer can name a different recipient — an institution with
+  a Polish NIP (for example a school) — inside the same invoice section. Leave it off when the
+  buyer is also the recipient.
 - **Phone:** optional or required; stored in international E.164 format (for example `+48500100200`).
 - **Quantity:** set minimum and maximum seats (1–100). Choose a hidden fixed minimum,
   a checkout selector, or a product-page selector.
 - **Participants:** requires Quantity. Collect one first name, last name and unique email per
   seat. Optional participants may be left entirely empty. At one seat, buyer prefill is available.
 
+Embedded checkout sells one unit and does not collect profile modules. Buyer, phone and recipient modules remain compatible; completed orders mark missing required details with `details_missing`. A quantity module is compatible when its range includes 1 in `checkout` mode, when `hidden` fixes the quantity at 1 (`min=1`, even with a larger `max`), or when `product_page` has `min=max=1`. Participants, a choice of other quantities on the product page, a minimum above 1, and invalid profiles require the product checkout. The API returns `422 STANDARD_CHECKOUT_REQUIRED` with `productUrl`; the loader shows a clickable product-page link and the refusal is saved in the embed log.
+
+Disable embed explicitly before saving a blocking profile; the product form reports the conflict without changing your settings. The snippet dialog offers profile settings instead of code. The profile editor warns when embed is enabled or previously used, showing its latest recorded origin and date to administrators only.
+
+For products priced at zero without event mode, subscriptions or custom pricing, embedded free access follows the standard free form: neither collects profile modules or requires them before access. Profiles therefore do not block this free access. Zero-base-price products routed through the payment form (such as events) retain the quantity and participant restrictions. Server-side quantity limits still apply when preparing a paid checkout, including a 100% coupon.
+
 Profiles support the default checkout template and one-time products. Subscriptions, tips,
 pay-what-you-want products, bundles and OTO are unsupported. Products issuing licenses cannot
 use quantities above one. Invalid combinations are rejected when saving.
+
+## Company lookup
+
+Set the GUS key once in **Settings → Integrations**. With the integration enabled,
+a valid Polish buyer NIP triggers company lookup in both ordinary and profile checkouts.
+Without a key, buyers can enter details manually without a configuration error.
+The same rules and messages apply to online payment and to a bank transfer order in a
+profile checkout.
+There is no product GUS switch. Legacy `buyer.gus` values in saved profiles are ignored
+and removed by the database upgrade. Omit this field when writing profiles through
+API v1 or MCP: it is rejected like other unknown profile fields.
 
 ## Example: five training seats
 
@@ -49,6 +69,76 @@ For an organization, `invoice` uses the saved buyer: `needsInvoice`, `nip`, `com
 `address`, `city`, `postalCode`, `country`. A different recipient is included as
 `invoice.recipient` in its stored snake_case module format. Personal purchases without an
 invoice request omit `invoice`. Products without a profile do not receive `orderDetails`
-and retain their existing invoice format. Existing `customFields` continue to carry resolved answers.
+and retain their existing invoice format, plus `invoice.recipient` when the shop collects a recipient ([Webhooks](/webhooks/)). Existing `customFields` continue to carry resolved answers.
 
 See [Webhooks](/webhooks/) for endpoint configuration and delivery settings.
+
+## Changes during Stripe payment
+
+For an eligible open on-site Stripe Checkout Session, changing the cart updates its items in the same session. Changes to language, return URL or buyer email require a replacement session; payments already in progress are left to complete. Sellf records cart versions and fulfills the version Stripe actually charged, including its saved prices and entitlements. This does not add a multi-product shopping cart.
+
+Applying or removing a discount code also keeps the same eligible session and the card details already entered. Sellf applies its codes to the item prices, rather than changing Stripe discounts. While the code is being checked or the cart is being updated, the payment button and card fields are temporarily unavailable. After the buyer submits payment, cart controls stay disabled until confirmation finishes; the cart is checked again immediately before confirmation. Server updates share a 15-second request budget, shorter than Stripe’s 20-second `runServerUpdate` timeout. The payment form stays mounted and refreshes through Stripe's `runServerUpdate`. Session reuse applies to one-time, non-event payments with at least two minutes left; other checkouts may require a new session.
+
+Automatically selected coupons retain their verified product scope. An OTO discount limited to the main product leaves selected order bumps at their own prices. A slower email-based lookup cannot replace a coupon already selected by the buyer or verified for an OTO offer. Automatic coupon confirmations include the applied code.
+
+When the embedded checkout collects the buyer's email only inside Stripe, a coupon's limit per person (and its other rules) can be checked only after the payment. Sellf never drops such a paid order: it is saved at the price the buyer paid, the coupon is not counted, and **Payments** lists it among paid payments waiting for your decision (reason "Coupon not counted", with a link to the order, where you can refund it). To have the limit checked before payment, pass the buyer's email to the embed (`data-email`).
+
+The same applies when the product changes while the buyer is paying: the promotion ends or the price changes, an order bump is deleted, the product currency changes, or the Pay What You Want minimum is raised. When the buyer paid at least the current price (or exactly the promotional price of a promotion that has since ended), Sellf saves the order at the amount Stripe charged, grants access to the product (and to the order bumps that still exist), and lists the payment in **Payments** with the reason ("Price changed during payment", "Order bump removed during payment") and a link to the order, where you can keep it or refund it. When the buyer paid less than the price for any other reason, below the new minimum ("Amount below the new minimum") or in another currency ("Product currency changed during payment"), nothing is granted automatically: the payment is listed without an order and Stripe is told it was received, so Stripe does not resend it: the decision is yours. Refund it in Stripe (a full refund removes it from the list) or grant access manually. A dispute the buyer opens on such a payment is acknowledged too, after Sellf records it on the listed payment: the list shows the dispute (status, amount, reason, date), keeps the payment while the dispute is open (even after a refund) and lets you mark it as decided only once the dispute closes in Stripe; if the order is completed later, the recorded dispute is applied to it then. If the order is completed later anyway (for example, you restored the price and resent the event from Stripe), the listed payment gets the order link. A saved order that does not match what Stripe charged ("Order details do not match") is completed when the charge is not lower than the order, otherwise it is listed without access. This applies only to payments created by this Sellf installation; each payment is listed once, however many times Stripe resends it. Once you have decided (kept the order, refunded it or granted access), **Mark as decided** removes the payment from the list; the record keeps who decided and when.
+
+Cart changes made while the card fields are loading wait for the payment form to become ready. Payment becomes available after the updated total has synchronized, keeping the entered card details.
+
+A server-confirmed receipt follows the configured success URL even if the browser's session check is temporarily unavailable.
+
+## Checkout recovery and validation
+
+While checkout initializes, its disabled button is accompanied by a loading message. If payment methods cannot be loaded, the disabled payment button is accompanied by a message asking the buyer to refresh the page. Missing required terms consent shows a persistent message, and the browser focuses the first invalid control. Accepting the terms clears that message.
+
+The server returns the remaining session lifetime in seconds. The page counts from receipt of the response, independently of the buyer’s system clock; an API `409 checkout_session_expired` response is authoritative. Local expiry does not interrupt an ongoing payment authentication such as 3DS.
+
+An expired payment session shows **Your payment session has expired** and **Start a new checkout**, instead of inviting the buyer to retry saving details. The new checkout checks current availability and prices again; an event seat is reserved again only if still available. Buyer values held by the page remain available, but the new Stripe form needs payment details again.
+
+Email format and length errors appear beside the email field in the page language. An email address can have at most 254 characters. Correcting the field clears its error. `POST /api/validate-email` preserves HTTP 400 and `error.code: "VALIDATION_ERROR"` for invalid formats and excessive length. The additional `error.detail` (`INVALID_EMAIL_FORMAT` or `EMAIL_TOO_LONG`) selects the localized checkout message.
+
+After a full refund, reopening the original payment-status link shows **Payment refunded**. Verification returns the terminal `payment_status: "refunded"` state without another fulfillment or access grant. It does not report a payment-processing failure or ask the buyer to check order details.
+
+A partial refund preserves the completed-payment verification path and any remaining access. An open payment dispute shows **Payment disputed**, returns `payment_status: "disputed"`, and grants no access or new fulfillment.
+
+If the cart changes during payment preparation, Sellf stops before confirmation and asks the buyer to review the cart before trying again. If the bundle preview cannot be read, checkout stays available without the component preview or savings claim. Returning to the payment confirmation page after a partial refund preserves access according to the order, but does not generate a post-purchase offer coupon.
+
+## Paused and archived products
+
+Pausing a product keeps the buyer's purchase in **My products**, but stops access to its content, login wall and element gates. An authenticated owner, including one whose saved access has expired, receives HTTP 200 with `hasAccess: false` and `reason: "inactive"` from `/api/public/products/{slug}/access`; this response describes the saved purchase and does not grant access. The content endpoint returns HTTP 403. An inactive product without ownership remains unavailable. Archiving a product keeps existing buyers' content available while their access is valid. Buyers whose archived access has expired still see the expired-access page; `/access` returns HTTP 200 with `hasAccess: false` and `reason: "expired"`, and the content endpoint returns HTTP 403. For either paused or archived products, the login wall sends buyers with expired access to `/p/{slug}` without granting content access. Gate verification with a valid token also works without Sellf cookies after archiving; it still checks the buyer’s current entitlement.
+
+Closing a sale window (`available_until`) prevents new purchases; buyers with valid access keep the product page, protected content, login wall and element gates. Anonymous visitors, buyers without access and expired grants cannot open the closed offer. Pausing and archiving retain the behavior described above.
+
+In the product list, **Escape** closes the **More actions** menu and returns focus to its button, including when an action inside the menu has focus. If the product stays in the results when the list refreshes, focus stays on its button. If the product disappears from the results, the menu closes. Focus moves to the results area if it was on the menu or its button.
+
+## Access from several purchases
+
+A full refund removes only the entitlement from that order. The buyer keeps the product while another qualifying purchase, paid bank transfer, bundle, order bump or active subscription still grants it. Refunding the last qualifying order removes the corresponding access.
+
+Orders in `disputed` status, including a lost dispute, do not retain access after another order is refunded.
+
+For time-limited products, another order retains access only until its own period ends. After a full refund, the deadline becomes the latest unexpired deadline among the remaining sources; a remaining unlimited source keeps unlimited access. Each new order records its duration and grant start, including add-on overrides (zero means unlimited), bundle components and guest claims. Two 30-day grants still add up before a refund; refunding either leaves 30 days from the remaining grant's own start, without transferring the refunded extension. Active subscriptions keep their subscription-managed open access while their current period is valid; a cancelled subscription can retain its already-paid period. Administrator grants and manual deadline changes are independent entitlements: a refund never shortens them, including unlimited access. A purchase made afterwards can extend access, but refunding it removes only that purchased extension. Repeated or delayed refund notifications preserve subsequent manual changes. An order-independent free grant records only the days it adds, separately from any paid period already on the access row. Refunding the paid order retains those free days until their own deadline. A free claim that leaves existing access unchanged adds no new period. A finite free grant onto a paid unlimited deadline adds no days; an explicit unlimited free grant remains an independent entitlement. A later purchase does not move the start of that free period. Editing an active bundle's deadline does not restart its component's free period. An open dispute retains the grant identity across refunds, including when another paid period stays active; a later win restores the remaining disputed period without the refunded extension. Manual deadline or duration changes made after the refund take precedence over that restoration. During the 2026.12.0 upgrade, Sellf saves the existing access deadline on older qualifying orders that lack grant terms, including bundle components, components of bundles sold as add-ons and claimed guest orders. Rows owned by another placement transfer or a subscription do not contribute their deadline to older one-time orders. The current product duration is never used to discard a known legacy deadline: it does not prove the original purchase terms. Later product-duration changes do not shorten that known period during another order's refund. Historical contributions to a combined deadline cannot be separated reliably, so each matching legacy order conservatively retains the known deadline; a refund can therefore retain more time than an exact historical split would. During the 2026.12.0 upgrade, existing manual, free and unknown-source access rows conservatively keep their entire current deadline as independent access, even if that deadline includes an older paid period that cannot be separated. Only orders without a matching access record use the claim/payment/placement date and available product or add-on duration as a fallback. For older placement transfers whose original effect can no longer be reconstructed after a later purchase, this conservative rule also retains the known deadline. Placement attempts that grant no access record no period. During the upgrade, an older unpaid transfer does not inherit access last granted before placement unless that access is linked to the transfer. Unknown-source rows currently owned by a subscription or placement transfer follow that source instead of becoming independent grants.
+
+Video loading and unavailable messages follow the buyer view language (English or Polish).
+
+Cancelling an unpaid bank transfer with access granted on placement removes that order's period even if a later purchase extended the same product. Refunding a subscription invoice ends that subscription's rights while preserving separately purchased periods and administrator grants.
+
+Subscription receipt verification uses the saved invoice payment and current entitlement. A full refund shows **Payment refunded** with `access_granted: false`; cancellation without a refund keeps the paid period. When returning from checkout in another signed-in account, the page explains that the purchase belongs to a different account and offers **Sign out and continue**, without revealing the buyer email. Verification still returns HTTP 403 for the other account.
+
+Legacy `payment_intent` return links also use the recorded status for full refunds and disputes. A completed guest purchase can still be claimed when the buyer returns signed in with the email used at checkout.
+
+Mixed-product element gates resolve each requested slug separately when at least one product is visible to the caller and the visible products belong to one seller. Unavailable slugs receive no access without blocking valid ownership of another product. A request with no visible products remains unavailable. All returned states require the seller’s allowed origin.
+
+Catalogue searches accept at most 100 Unicode characters after trimming and NFC normalization; longer input shows an error beside the search field. In standard checkout without a profile, the name field accepts at most 200 UTF-16 code units after trimming. Longer names show a field error and block payment. Pasting or importing a participant list immediately revalidates the participant fields when participant errors are already displayed. Partial imports before the first submission do not introduce errors or move focus.
+
+The refund request dialog supports keyboard focus containment, Escape to close, and focus return to its opening button.
+
+## Cart updates before payment
+
+While a cart update is running or queued, the Pay button is disabled and checkout explains that the total is being updated. This also applies when a buyer changes a quantity and immediately returns to its previous value. If the server detects a changed quantity at submission, checkout asks the buyer to review the cart before paying again.
+
+Expiring the previous session also has a 15-second timeout. If expiration stalls or fails, the form shows the session-creation error and ends the queue wait; payment remains unavailable under the existing cart-update error handling. Cleanup after leaving the page does not display an error.
+
+If none of the requested element-gate products is visible to the visitor, the gate shows a generic error page with a link back to the shop. Unknown and unavailable products use the same page. It does not redirect to an unverified destination; successful handoffs still require an allowed origin and a signed token.

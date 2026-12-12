@@ -141,7 +141,8 @@ describe('Authentication Security', () => {
     });
 
     it('redirects to login on auth failure and blocks disposable emails', () => {
-      expect(authCallbackSource).toContain("NextResponse.redirect(new URL('/login', origin))");
+      expect(authCallbackSource).toContain("new URL(locale === 'pl' || locale === 'en' ? `/${locale}/login` : '/login', origin)");
+      expect(authCallbackSource).toContain("NextResponse.redirect(recoveryUrl)");
       expect(authCallbackSource).toContain('DisposableEmailService');
       expect(authCallbackSource).toContain('supabase.auth.signOut()');
       expect(authCallbackSource).toContain("'disposable_email'");
@@ -150,10 +151,9 @@ describe('Authentication Security', () => {
 
   describe('Session Ownership Security (source regression guard)', () => {
     it('verifyPaymentSession validates user_id and blocks hijacking attempts', () => {
-      expect(verifyPaymentLibSource).toContain('session.metadata?.user_id');
-      expect(verifyPaymentLibSource).toContain('session.metadata.user_id !== user.id');
-      expect(verifyPaymentLibSource).toContain("session.metadata.user_id !== ''");
-      expect(verifyPaymentLibSource).toContain("session.metadata.user_id !== 'null'");
+      expect(verifyPaymentLibSource).toContain('isCallerOrderOwner(user, readOrderUserId(session.metadata), session.customer_details?.email)');
+      expect(verifyPaymentLibSource).toContain('if (ownerUserId) return ownerUserId === user.id;');
+      expect(verifyPaymentLibSource).toContain("return id && id !== 'null' ? id : null;");
       expect(verifyPaymentLibSource).toContain(
         "error: 'Session does not belong to current user'"
       );

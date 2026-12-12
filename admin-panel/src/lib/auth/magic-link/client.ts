@@ -2,7 +2,9 @@ import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { MagicLinkErrorCode, MagicLinkFlow, MagicLinkResult } from './types';
 
 export interface MagicLinkClientRequest {
-  email: string;
+  /** Absent only for a post_checkout link that names its paid order (`paymentRef`). */
+  email?: string;
+  paymentRef?: string;
   captchaToken: string | null;
   flow: MagicLinkFlow;
   redirectTo?: string;
@@ -11,6 +13,7 @@ export interface MagicLinkClientRequest {
   couponCode?: string | null;
   successUrl?: string | null;
   customFieldValues?: Record<string, string>;
+  resend?: boolean;
 }
 
 const KNOWN_ERROR_CODES: readonly MagicLinkErrorCode[] = [
@@ -19,7 +22,9 @@ const KNOWN_ERROR_CODES: readonly MagicLinkErrorCode[] = [
   'captcha_failed',
   'invalid_email',
   'rate_limited',
+  'address_rate_limited',
   'send_failed',
+  'maintenance',
 ];
 
 function isKnownErrorCode(code: unknown): code is MagicLinkErrorCode {
@@ -32,7 +37,7 @@ function isFieldErrors(value: unknown): value is Record<string, string> {
 
 export async function sendMagicLinkRequest(req: MagicLinkClientRequest): Promise<MagicLinkResult> {
   const body: Record<string, unknown> = {
-    email: req.email,
+    ...(req.paymentRef ? { paymentRef: req.paymentRef } : { email: req.email }),
     captchaToken: req.captchaToken,
     flow: req.flow,
   };
@@ -42,6 +47,7 @@ export async function sendMagicLinkRequest(req: MagicLinkClientRequest): Promise
   if (req.couponCode != null) body.couponCode = req.couponCode;
   if (req.successUrl != null) body.successUrl = req.successUrl;
   if (req.customFieldValues !== undefined) body.customFieldValues = req.customFieldValues;
+  if (req.resend) body.resend = true;
   // Free signup: the purchase source travels with the magic link request (@see lib/attribution).
   if (req.flow === 'free_product') {
     const attribution = readBrowserAttribution();
@@ -59,7 +65,7 @@ export async function sendMagicLinkRequest(req: MagicLinkClientRequest): Promise
     if (response.ok) return { ok: true };
     if (isKnownErrorCode(json?.code)) {
       const fieldErrors = isFieldErrors(json.fieldErrors) ? json.fieldErrors : undefined;
-      return { ok: false, code: json.code, ...(fieldErrors ? { fieldErrors } : {}), ...(json.queued === true ? { queued: true as const } : {}) };
+      return { ok: false, code: json.code, ...(Number.isInteger(json.retryAfterSeconds) && json.retryAfterSeconds > 0 && json.retryAfterSeconds <= 86400 ? { retryAfterSeconds: json.retryAfterSeconds } : {}), ...(fieldErrors ? { fieldErrors } : {}), ...(json.queued === true ? { queued: true as const } : {}) };
     }
     return { ok: false, code: 'send_failed' };
   } catch {

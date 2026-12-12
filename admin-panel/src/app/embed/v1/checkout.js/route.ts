@@ -50,6 +50,7 @@ ${buildAttributionRuntime()}
           var failure = new Error(body && body.error ? body.error : 'Request failed');
           failure.status = response.status;
           failure.code = body && body.code;
+          failure.productUrl = body && body.productUrl;
           throw failure;
         }
         return body;
@@ -76,6 +77,8 @@ ${buildAttributionRuntime()}
   function errorMessage(error, language, coupon) {
     var polish = language === 'pl';
     if (!error.status) return polish ? 'Nie udało się połączyć. Spróbuj ponownie.' : 'Could not connect. Please try again.';
+    if (error.status === 503 && error.code === 'MAINTENANCE') return polish ? 'Sklep ma przerwę techniczną. Wracamy wkrótce.' : 'The shop is down for maintenance. We’ll be back soon.';
+    if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return polish ? 'Ten produkt wymaga standardowego formularza zamówienia. Otwórz stronę produktu, aby kontynuować.' : 'This product requires the standard checkout. Open the product page to continue.';
     if (error.code === 'AMOUNT_BELOW_MINIMUM') return polish ? 'Tego produktu nie można teraz kupić. Sprzedawca musi poprawić cenę.' : 'This product cannot be purchased right now. The seller needs to correct its price.';
     if (error.status === 429) return polish ? 'Zbyt wiele prób. Spróbuj ponownie później.' : 'Too many attempts. Please try again later.';
     if (error.status === 404 || error.status === 403) return polish ? 'Ten produkt jest niedostępny.' : 'This product is unavailable.';
@@ -93,6 +96,21 @@ ${buildAttributionRuntime()}
 
   function showMessage(root, message) {
     root.textContent = message;
+  }
+
+  function showCheckoutError(root, error, language) {
+    showMessage(root, errorMessage(error, language));
+    root.setAttribute('role', 'alert');
+    if (error.code !== 'STANDARD_CHECKOUT_REQUIRED' || !error.productUrl) return;
+    try {
+      var url = new URL(error.productUrl);
+      if (url.origin !== sellfOrigin || !/^https?:$/.test(url.protocol)) return;
+      var link = document.createElement('a');
+      link.href = url.href;
+      link.textContent = language === 'pl' ? 'Przejdź do strony produktu' : 'Open the product page';
+      root.appendChild(document.createTextNode(' '));
+      root.appendChild(link);
+    } catch (e) { /* keep the message */ }
   }
 
   function formatPrice(amount, currency, language) {
@@ -217,7 +235,7 @@ ${buildAttributionRuntime()}
     captchaSlot.className = 'sellf-captcha';
     button.type = 'submit';
     button.textContent = language === 'pl' ? 'Uzyskaj dostęp' : 'Get access';
-    button.style.cssText = 'width:100%;padding:12px 24px;background:#5b8def;color:#fff;border:0;border-radius:9999px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(91,141,239,0.35);';
+    button.style.cssText = 'width:100%;padding:12px 24px;background:#3567d6;color:#fff;border:0;border-radius:9999px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(53,103,214,0.35);';
     status.style.cssText = 'font-size:13px;color:#475569;text-align:center;min-height:20px;';
 
     form.appendChild(input);
@@ -243,7 +261,7 @@ ${buildAttributionRuntime()}
       }).then(function (body) {
         status.textContent = language === 'pl' ? 'Sprawdź pocztę.' : 'Check your email.';
       }).catch(function (error) {
-        status.textContent = errorMessage(error, language);
+        showCheckoutError(status, error, language);
       }).finally(function () {
         button.disabled = false;
       });
@@ -289,7 +307,7 @@ ${buildAttributionRuntime()}
     style.textContent =
       '@keyframes sellf-spin{to{transform:rotate(360deg)}}' +
       '.sellf-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:380px;color:#64748b;font-family:system-ui,-apple-system,sans-serif;font-size:14px}' +
-      '.sellf-loader__ring{width:32px;height:32px;border:3px solid #e2e8f0;border-top-color:#5b8def;border-radius:50%;animation:sellf-spin 0.8s linear infinite}' +
+      '.sellf-loader__ring{width:32px;height:32px;border:3px solid #e2e8f0;border-top-color:#3567d6;border-radius:50%;animation:sellf-spin 0.8s linear infinite}' +
       '.sellf-mini-ring{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,0.4);border-top-color:#fff;border-radius:50%;animation:sellf-spin 0.8s linear infinite;vertical-align:middle}';
     document.head.appendChild(style);
   }
@@ -420,7 +438,7 @@ ${buildAttributionRuntime()}
         applyButton.type = 'submit';
         applyButton.disabled = true;
         applyButton.textContent = polish ? 'Zastosuj' : 'Apply';
-        applyButton.style.cssText = 'padding:8px 16px;background:#5b8def;color:#fff;border:0;border-radius:9999px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;';
+        applyButton.style.cssText = 'padding:8px 16px;background:#3567d6;color:#fff;border:0;border-radius:9999px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;';
         status = document.createElement('div');
         status.setAttribute('role', 'status');
         status.setAttribute('aria-live', 'polite');
@@ -494,9 +512,9 @@ ${buildAttributionRuntime()}
         if (applyButton) applyButton.disabled = false;
         if (mounted && coupon) setStatus(couponAppliedText(coupon, sessionBody, language), false);
       }, function (error) {
-        var couponProblem = coupon && error.status !== 403 && error.status !== 404;
+        var couponProblem = coupon && error.status !== 403 && error.status !== 404 && error.code !== 'STANDARD_CHECKOUT_REQUIRED';
         if (!couponProblem) {
-          showMessage(host, errorMessage(error, language));
+          showCheckoutError(host, error, language);
           return;
         }
         var message = errorMessage(error, language, true);
@@ -521,7 +539,7 @@ ${buildAttributionRuntime()}
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'sellf-embed-button';
-    button.style.cssText = 'display:inline-flex;align-items:center;gap:8px;padding:12px 24px;background:#5b8def;color:#fff;border:0;border-radius:9999px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(91,141,239,0.35);';
+    button.style.cssText = 'display:inline-flex;align-items:center;gap:8px;padding:12px 24px;background:#3567d6;color:#fff;border:0;border-radius:9999px;font-size:16px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 4px 12px rgba(53,103,214,0.35);';
 
     var baseLabel = options.buttonLabel || (languageFor(root) === 'pl' ? 'Kup' : 'Buy');
 

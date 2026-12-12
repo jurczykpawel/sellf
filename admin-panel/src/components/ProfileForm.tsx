@@ -7,6 +7,9 @@ import { ProfileInput } from '@/lib/validations/profile'
 import { validateTaxId } from '@/lib/validation/nip'
 import { lookupCompanyByNip } from '@/lib/gus/lookup'
 
+const PROFILE_ERROR_FIELDS = ['first_name', 'last_name', 'tax_id', 'zip_code'] as const
+type ProfileErrorField = typeof PROFILE_ERROR_FIELDS[number]
+
 interface ProfileFormProps {
   initialData: ProfileInput
   userEmail: string
@@ -18,10 +21,18 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
   const [formData, setFormData] = useState<ProfileInput>(initialData)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null)
-
   // Tax ID / NIP validation state
   const [taxIdError, setTaxIdError] = useState<string | null>(null)
   const [taxIdSuccess, setTaxIdSuccess] = useState<string | null>(null)
+  // Fields the server refused (validateProfile): each is named beside its input, in the interface language.
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<ProfileErrorField, true>>>({})
+  const fieldError = (field: ProfileErrorField, id: string) => fieldErrors[field] || (field === 'tax_id' && taxIdError)
+    ? { 'aria-invalid': true as const, 'aria-describedby': `${id}-error` }
+    : {}
+  const fieldErrorText = (field: ProfileErrorField, id: string) => fieldErrors[field]
+    ? <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-sf-danger">{t(`fieldErrors.${field}`)}</p>
+    : null
+
 
   // GUS integration state
   const [isLoadingGUS, setIsLoadingGUS] = useState(false)
@@ -38,10 +49,17 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
     gusAbortRef.current?.abort()
     setLoading(true)
     setMessage(null)
+    setFieldErrors({})
 
     try {
       const result = await updateProfile(formData)
-      if (result.error) {
+      const refused = 'details' in result && result.details
+        ? PROFILE_ERROR_FIELDS.filter(field => result.details?.[field]?.length) : []
+      if (refused.length) {
+        setFieldErrors(Object.fromEntries(refused.map(field => [field, true])))
+        setMessage({ type: 'error', text: t('messages.fixFields') })
+        document.getElementById(`profile-${refused[0].replace('_', '-')}`)?.focus()
+      } else if (result.error) {
         setMessage({ type: 'error', text: t('messages.saveError', { error: result.error }) })
       } else {
         setMessage({ type: 'success', text: t('messages.saveSuccess') })
@@ -55,6 +73,7 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
 
   const handleChange = (field: keyof ProfileInput, value: string | null) => {
     setFormData(prev => ({ ...prev, [field]: value }))
+    setFieldErrors(prev => ({ ...prev, [field]: undefined }))
 
     // Reset validation states when tax_id changes
     if (field === 'tax_id') {
@@ -78,7 +97,8 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
     const validation = validateTaxId(taxId, true)
 
     if (!validation.isValid) {
-      setTaxIdError(validation.error || t('invalidTaxIdFormat'))
+      // One message in the interface language: the same text the server uses for a short tax ID.
+      setTaxIdError(validation.isPolish ? t('taxIdChecksum') : t('fieldErrors.tax_id'))
       setTaxIdSuccess(null)
       return
     }
@@ -164,12 +184,14 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
                 </label>
                 <input
                   id="profile-first-name"
+                  {...fieldError('first_name', 'profile-first-name')}
                   type="text"
                   value={formData.first_name || ''}
                   onChange={(e) => handleChange('first_name', e.target.value)}
                   placeholder={t('fields.firstNamePlaceholder')}
                   className="w-full border-2 border-sf-border-medium px-3 py-2 bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent outline-none transition-all"
                 />
+                {fieldErrorText('first_name', 'profile-first-name')}
               </div>
               <div>
                 <label htmlFor="profile-last-name" className="block text-sm font-medium text-sf-body mb-1">
@@ -177,12 +199,14 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
                 </label>
                 <input
                   id="profile-last-name"
+                  {...fieldError('last_name', 'profile-last-name')}
                   type="text"
                   value={formData.last_name || ''}
                   onChange={(e) => handleChange('last_name', e.target.value)}
                   placeholder={t('fields.lastNamePlaceholder')}
                   className="w-full border-2 border-sf-border-medium px-3 py-2 bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent outline-none transition-all"
                 />
+                {fieldErrorText('last_name', 'profile-last-name')}
               </div>
             </div>
           </div>
@@ -220,6 +244,7 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
               <div className="relative">
                 <input
                   id="profile-tax-id"
+                  {...fieldError('tax_id', 'profile-tax-id')}
                   type="text"
                   value={formData.tax_id || ''}
                   onChange={(e) => handleChange('tax_id', e.target.value)}
@@ -242,8 +267,9 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
                   </div>
                 )}
               </div>
-              {taxIdError && (
-                <p className="mt-1 text-xs text-sf-danger">{taxIdError}</p>
+              {fieldErrorText('tax_id', 'profile-tax-id')}
+              {taxIdError && !fieldErrors.tax_id && (
+                <p id="profile-tax-id-error" role="alert" className="mt-1 text-xs text-sf-danger">{taxIdError}</p>
               )}
               {taxIdSuccess && !taxIdError && (
                 <p className="mt-1 text-xs text-sf-success">{taxIdSuccess}</p>
@@ -304,11 +330,13 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
                   </label>
                   <input
                     id="profile-zip-code"
+                    {...fieldError('zip_code', 'profile-zip-code')}
                     type="text"
                     value={formData.zip_code || ''}
                     onChange={(e) => handleChange('zip_code', e.target.value)}
                     className="w-full border-2 border-sf-border-medium px-3 py-2 bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent outline-none"
                   />
+                  {fieldErrorText('zip_code', 'profile-zip-code')}
                 </div>
 
                 <div>

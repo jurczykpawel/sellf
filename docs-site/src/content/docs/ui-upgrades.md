@@ -30,6 +30,17 @@ directory is `<stack>/admin-panel/.next/standalone/admin-panel`. StackPilot's
 standard PM2 installation uses this layout. Non-root, source-based, clustered or
 systemd-only installs use their existing deployment procedure instead.
 
+## Refresh Auth email templates after an update
+
+**The in-place updater does not upload templates to hosted Supabase Auth.** It updates application files and SQL using the project's service-role key; changing hosted Auth configuration needs a separate Management API access token. Copying the release's HTML files to the server does not update the hosted templates. Stackpilot can upload them only when it has that token, the project reference and the template files; verify the result even after a Stackpilot update.
+
+After updating to **2026.12.0**:
+
+1. In Supabase **Authentication → Emails → Templates**, save a private copy of the current body and subject of all five templates before changing anything. Keep the copy outside your repository, accessible only to the operator. Compare any shop-specific wording with the new files.
+2. From the **same release you installed**, replace the complete bodies using the file-to-template table in [email setup](/email-setup/#5-upload-sellfs-templates). Use `supabase/templates/` in the release package or tagged source. Update both **Confirm sign up** (`confirmation.html`) and **Magic link** (`magic-link.html`); a new recipient and an existing recipient use different templates. Preserve the supplied authentication links and the `access_on_placement` conditions. Reapplying identical bodies is safe. Leave SMTP, transport and unrelated Auth settings unchanged.
+3. Read back both saved bodies and confirm they contain `access_on_placement`. For self-hosted Auth, follow the template-URL instructions on the same page and verify the files served by those URLs are from the installed release.
+4. Place test transfers with immediate access on and off, for a new and an existing confirmed recipient, in Polish and English. Read the first actual email in each case: immediate access must be described as already active for a confirmed recipient, or available after email confirmation for a new one; deferred access must say it starts after payment. Check the login link as well. An application update succeeding does not prove that hosted email templates were refreshed.
+
 ## Deployment steps
 
 Back up the database, check out the target release, and apply its migrations
@@ -66,27 +77,93 @@ signed `min_updater_version`, validates the archive and extracts into a private
 temporary directory. It then executes the downloaded release's `scripts/upgrade.sh`
 (stage 2) with the same token, installation, progress/log paths and instance lock.
 The panel shows the same steps. Packages without stage 2 use the installed fallback.
-Migration failures restore old code before it starts; committed database migrations
-are not reversed (the RPC transaction is still per file).
 
-2026.11.0 requires updater 1 (the unversioned 10.6 script). CI publishes a signed
-three-line V2 manifest alongside the legacy two-line manifest for that bridge.
-The old script cannot delegate on its first hop, and its self-copy may leave a
-trailing shell error even after reporting success. Use an up-to-date Stackpilot
-checkout to use the downloaded runner during that first hop. If the panel reports
-an old updater or cannot verify the signed requirement, retry the check or run
-from your local Stackpilot checkout, replacing `<server>` with your SSH alias:
+Since 2026.12.0 the runner sends all pending migrations of a release in one RPC
+call, so PostgreSQL applies them in one transaction. If any file fails, none of
+them and none of their registry entries remain; the panel names the failing file
+and the database error, and the previous code is restored before it starts.
+The updater checks every answer to a migration request it sent, an error message
+included, against the migration registry (`supabase_migrations.schema_migrations`).
+The answer may have been lost, or may have come from a proxy after the changes were
+committed. Without asking the database, the previous code is restored only when the
+request never left the server.
+
+| What the registry shows | What the updater does |
+|---|---|
+| every migration of the release | starts the new version |
+| none of them, read twice 15 s apart | restores the previous code |
+| only some of them, or an answer that cannot be read as a list of entries | leaves the application stopped with the code `migration_state_unknown` |
+
+In the last case nobody knows whether the migrations went in, so neither the old
+nor the new version starts. The panel says so in your language and lists what to
+check in the registry and what to do next; the exact range of versions and the
+folder with the previous code are in the update log. An empty or unreadable registry answer does not prove
+that the database is unchanged.
+
+From the moment the running version stops until the new one is up, the shop shows the maintenance
+page: the updater creates `<stack>/admin-panel/MAINTENANCE` and deletes it on success, on a restore
+of the previous code and on an early stop. After `migration_state_unknown` the file stays, so the
+shop takes no orders even if the application is started; see [Maintenance mode](/maintenance/).
+
+Limitation: two reads 15 s apart do not catch a transaction that commits more than
+15 s after the connection broke. The updater would then assume nothing changed and
+restore the previous code. If the shop misbehaves after such a failure, check the
+migration registry.
+
+Before replacing files, the updater waits for PM2 to confirm that the application
+stopped. If PM2 does not confirm it, the update ends before any file or the database
+changes. If the failed stop attempt still took the application down, the updater
+starts it again. The shop keeps running the installed version only when PM2
+confirms the process is running. If it does not, the panel says so plainly: files
+and the database are unchanged, but it is not known whether the shop is running.
+Check it on the server with `pm2 status <process name>` and start a stopped process
+with `pm2 start <process name>`.
+
+The latest release is found through the `github.com/<repo>/releases/latest`
+redirect and release files are downloaded from `releases/download/<tag>/`. Neither
+counts towards the GitHub API limit of 60 requests per hour per address, which
+servers behind a shared NAT exhaust. When GitHub refuses or cannot be reached, the
+panel shows GitHub's message, the HTTP status, that nothing was changed and the
+version still running, and when to retry (from `Retry-After` or the rate-limit
+reset time when GitHub sends them). A missing release file and an invalid
+signature are reported separately.
+
+You can retry immediately after a failed attempt. The panel refuses a new attempt
+only while an update holds the instance lock, or within a few seconds of a launch
+(double click), unless that launch has already failed.
+
+These changes take effect from the update that follows installing 2026.12.0: the
+first hop still runs the previously installed updater.
+
+## Updating from 2026.10.6 or earlier
+
+2026.12.0 requires updater 2, installed by 2026.11.0. For an existing PM2
+installation on 2026.10.6 or earlier, first install the **2026.11.0 package**
+from an up-to-date local Stackpilot checkout. Replace `<server>` with your SSH
+alias; for multiple shops, add `--instance=<instance>` to select the shop:
 
 ```bash
-./local/deploy.sh sellf --ssh=<server> --update
+curl -fL -o ./sellf-build-2026.11.0.tar.gz \
+  https://github.com/jurczykpawel/sellf/releases/download/v2026.11.0/sellf-build.tar.gz
+./local/deploy.sh sellf --ssh=<server> --update --build-file=./sellf-build-2026.11.0.tar.gz
 ```
+
+After 2026.11.0 is running, use the normal update in the admin panel to install
+2026.12.0. Pin the first package as above: `--update` without `--build-file`
+downloads the latest release, which may already be 2026.12.0.
+
+On 2026.10.6, “No sellf-build.manifest asset found in latest release…” is expected
+when the latest release requires updater 2. The old updater stops before changing
+code or the database. Use the pinned 2026.11.0 package above rather than retrying
+the same panel update.
 
 ## Release metadata source
 
 `SELLF_UPDATE_CHECK_URL` optionally points the **server** to a release metadata
-mirror or local test fixture, using the GitHub release JSON format. The default
-is GitHub's latest-release API. The request has a five-second timeout and does not
-follow redirects. This setting only changes notification metadata: `upgrade.sh`
+mirror or local test fixture, using the GitHub release JSON format. By default the
+version comes from the github.com latest-release redirect; release notes are added
+when the GitHub API answers and are omitted otherwise. The requests have a
+five-second timeout. This setting only changes notification metadata: `upgrade.sh`
 still fetches official release assets and verifies the installed signing key.
 Do not configure a mirror advertising a release absent from GitHub.
 
@@ -95,3 +172,19 @@ Do not configure a mirror advertising a release absent from GitHub.
 Run `cd admin-panel && bun run test:upgrade-matrix`. See
 [the suite README](https://github.com/jurczykpawel/sellf/blob/main/admin-panel/tests/upgrade-matrix/README.md)
 for prerequisites, disposable ports, evidence and remaining platform limits.
+
+## Backup scope
+
+The in-place updater keeps a copy of application code and configuration for code rollback. It does **not** make a database backup or restore the database after a successful migration. Make and verify a separate database backup before updating. Database backup and one-click restore are planned for 2026.12.1.
+
+2026.12.0 ships one consolidated migration after the 2026.11.0 migrations. Use the files from the target release; do not copy historical development migrations into an installation.
+
+## Release candidates
+
+Release candidates use `2026.12.0-rc.1` (Git tag `v2026.12.0-rc.1`) and are published as prereleases. The normal panel updater follows the stable channel and refuses an RC target. For a test installation, select the exact RC package through Stackpilot's `--build-file`, or the exact RC container tag. RC images do not move `latest` or the monthly image alias. After testing, update to the corresponding stable release through your normal deployment procedure.
+
+## For contributors
+
+Dependency maintenance groups library and Docker updates monthly, and GitHub Actions updates quarterly, with a 14-day cooldown and one open update PR per ecosystem entry. Product-library minor and patch updates are grouped; major changes need a separate release decision. PR classification and labels do not merge anything automatically. Review changes and run the relevant checks before merging.
+
+Release archives and image manifests are signed in separate jobs using the protected `release` environment. Signing jobs validate the manifest and release tag without checking out or running repository code. For self-hosters, the signing key, asset names and signature-verification procedure stay the same; see [release verification](/deployment/#verifying-a-release-build).

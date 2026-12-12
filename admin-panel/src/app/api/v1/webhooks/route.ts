@@ -6,6 +6,9 @@
  */
 
 import { NextRequest } from 'next/server';
+import { validateCustomHeaders } from '@/lib/webhooks/customization-form';
+import { validatePayloadFieldSelection } from '@/lib/webhooks/payload-customization';
+import { ApiValidationError } from '@/lib/api/errors';
 import {
   handleCorsPreFlight,
   jsonResponse,
@@ -23,10 +26,10 @@ import {
   validateCustomPayloadFields,
 } from '@/lib/validations/webhook';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
-import { publicWebhookSecret } from '@/lib/webhooks/signing-secret';
+import { maskedWebhookSecret } from '@/lib/webhooks/signing-secret';
 import { checkFeature } from '@/lib/license/resolve';
 import { findDeniedEventFeature } from '@/lib/webhooks/event-feature-gate';
-import { setEndpointScoping, getEndpointProductIdsMap } from '@/lib/webhooks/endpoint-products';
+import { validateEndpointProducts, setEndpointScoping, getEndpointProductIdsMap } from '@/lib/webhooks/endpoint-products';
 import { encryptHeaderMap, decryptHeaderMap } from '@/lib/webhooks/custom-headers';
 
 const WEBHOOK_ENDPOINT_QUOTA = 50;
@@ -140,7 +143,7 @@ export async function GET(request: NextRequest) {
             custom_header_names = [];
           }
         }
-        return { ...rest, secret: publicWebhookSecret(rest.secret), product_ids: productMap[w.id] ?? [], has_custom_headers: custom_headers_encrypted != null, custom_header_names };
+        return { ...rest, secret: await maskedWebhookSecret(rest.secret), product_ids: productMap[w.id] ?? [], has_custom_headers: custom_headers_encrypted != null, custom_header_names };
       }),
     );
 
@@ -228,11 +231,22 @@ export async function POST(request: NextRequest) {
       return apiError(request, 'FORBIDDEN', PRODUCT_SCOPING_DENIED);
     }
 
+    if (scoped) await validateEndpointProducts(adminClient, product_ids ?? []);
+
     // Custom field names must not collide with the envelope's own keys
     // (event/timestamp/data) — see validateCustomPayloadFields.
     const fieldNameValidation = validateCustomPayloadFields(custom_payload_fields);
     if (!fieldNameValidation.valid) {
       return apiError(request, 'INVALID_INPUT', fieldNameValidation.error || 'Invalid custom payload field name');
+    }
+
+    const selectionValidation = validatePayloadFieldSelection(payload_field_selection);
+    if (!selectionValidation.valid) {
+      return apiError(request, 'INVALID_INPUT', selectionValidation.error, { payload_field_selection: ['unsupported'] });
+    }
+
+    if (!validateCustomHeaders(custom_headers)) {
+      return apiError(request, 'INVALID_INPUT', 'Invalid custom headers', { custom_headers: ['invalid'] });
     }
 
     // Payload customization (custom headers/fields/field selection) is a Pro feature.
@@ -300,6 +314,7 @@ export async function POST(request: NextRequest) {
         console.error('Error scoping webhook products:', scopingError);
         // TODO: fold create+scoping into one transactional RPC to drop this best-effort cleanup
         await adminClient.from('webhook_endpoints').delete().eq('id', webhook.id);
+        if (scopingError instanceof ApiValidationError) return handleApiError(scopingError, request);
         return apiError(request, 'INTERNAL_ERROR', 'Failed to set webhook product scope');
       }
     }

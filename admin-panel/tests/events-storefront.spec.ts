@@ -4,9 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
-import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { test, startNativeCheckout, waitForNativeCheckoutReady } from './helpers/checkout-intent';
 import { getTestDatabaseContainer } from './helpers/database-container';
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 let product: { id: string; slug: string }; let session: string; let cheap: string;
 async function checked<T>(r: { data: T; error: unknown }): Promise<NonNullable<T>> { if (r.error) throw r.error; return r.data!; }
@@ -81,6 +81,20 @@ test('(e) URL selects a session and changing it replaces the payment session', a
   const next = await nextResponse; expect(next.status()).toBe(200);
   expect((await next.json()).checkoutSessionId).not.toBe(firstBody.checkoutSessionId);
 });
+test('(g) a buyer raises their quantity to every seat still free in the tier after the payment session exists', async ({ page }) => {
+  await checked(await db.from('product_price_tiers').update({ seats: 2 }).eq('id', cheap));
+  await checked(await db.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 1, max: 5, mode: 'checkout' }] } }).eq('id', product.id));
+  await open(page);
+  const first = await startNativeCheckout(page); expect(first.status()).toBe(200);
+  const firstBody = await first.json();
+  const raised = page.waitForResponse(r => new URL(r.url()).pathname === '/api/create-payment-intent' && r.request().postDataJSON()?.quantity === 2 && !r.request().postDataJSON()?.expireOnly);
+  await page.getByRole('button', { name: 'Zwiększ ilość' }).click();
+  const response = await raised; expect(response.status(), await response.text()).toBe(200);
+  const body = await response.json(); expect(body.checkoutSessionId).not.toBe(firstBody.checkoutSessionId);
+  const held = await checked(await db.from('seat_reservations').select('quantity,tier_id,transaction:payment_transactions!inner(session_id)').eq('session_id', session).eq('status', 'held'));
+  expect(held).toEqual([{ quantity: 2, tier_id: cheap, transaction: { session_id: body.checkoutSessionId } }]);
+  await expect(page.getByText('94')).not.toHaveCount(0);
+});
 test('(f) recording bump gives three registered participants recording access', async ({ page }) => {
   const recording = await checked(await db.from('products').insert({ name: 'Nagranie', slug: `recording-${randomUUID()}`, price: 10, currency: 'PLN', vat_exempt: true }).select('id').single());
   const people = Array.from({ length: 3 }, () => ({ first_name: 'Jan', last_name: 'Nowak', email: `participant-${randomUUID()}@example.com` }));
@@ -88,14 +102,24 @@ test('(f) recording bump gives three registered participants recording access', 
   try {
     await checked(await db.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 3, max: 3, mode: 'hidden' }, { id: 'participants', required: true, prefill_from_buyer: false }] } }).eq('id', product.id));
     await checked(await db.from('order_bumps').insert({ main_product_id: product.id, bump_product_id: recording.id, bump_title: 'Nagranie', bump_price: 10, is_active: true }));
+    // The page may recreate its Stripe session after the first one (cart changes expire the old session), and a
+    // direct call with the first session's secret then answers 409 "expired" (GHA 45846594459): use the session the page holds.
+    const intents: Response[] = [];
+    page.on('response', r => { if (new URL(r.url()).pathname === '/api/create-payment-intent' && r.request().method() === 'POST' && !r.request().postDataJSON()?.expireOnly) intents.push(r); });
     await open(page); await page.getByRole('button', { name: 'Dodaj', exact: true }).click();
     for (let i=0;i<3;i++) for (const [key,value] of Object.entries(people[i])) await page.locator(`[id="participants.${i}.${key}"]`).fill(value);
-    const response = await startNativeCheckout(page); const body = await response.json();
+    await startNativeCheckout(page);
     await expect(page.locator('[data-test-email]')).toHaveAttribute('data-test-email', 'event-buyer@example.com');
     await expect(page.locator('#checkoutEmail')).toHaveCount(0);
-    const tx = await checked(await db.from('payment_transactions').select('id').eq('session_id',(await response.json()).checkoutSessionId).single());
+    await waitForNativeCheckoutReady(page);
+    let body!: { clientSecret: string; bindingToken: string; checkoutSessionId: string };
+    await expect.poll(async () => {
+      body = await intents.at(-1)!.json();
+      return await page.locator('[data-checkout-session-id]').getAttribute('data-checkout-session-id') === body.checkoutSessionId;
+    }, { timeout: 30000 }).toBe(true);
+    const tx = await checked(await db.from('payment_transactions').select('id').eq('session_id', body.checkoutSessionId).single());
     const metadata = await page.request.post('/api/update-payment-metadata', { headers: { origin: new URL(page.url()).origin }, data: { clientSecret: body.clientSecret, bindingToken: body.bindingToken, productId: product.id, moduleValues: { quantity: 3, participants: people }, termsAccepted: true, locale: 'pl' } });
-    expect(metadata.status()).toBe(200);
+    expect(metadata.status(), await metadata.text()).toBe(200);
     expect((await checked(await db.from('payment_transactions').select('order_details').eq('id',tx.id).single())).order_details.participants.people).toHaveLength(3);
     sql(`SELECT public._order_grant_and_record('${tx.id}',NULL,NULL,NULL,NULL,'none')`);
     for (const person of people) {
@@ -146,4 +170,15 @@ test('unlisted event shows sessions and tier price from a direct link but stays 
   expect((await availability.json()).sessions[0].currentTier.price).toBe(47);
   await page.goto(`/pl/store?search=${product.slug}`);
   await expect(page.locator('article').filter({ hasText: product.slug })).toHaveCount(0);
+});
+
+test('only the available date is selected when the other dates cannot be bought @J51', async ({ page }) => {
+  const sold = await checked(await db.from('product_sessions').insert({ product_id: product.id, starts_at: '2099-07-01T12:00:00Z', capacity: 1 }).select('id').single());
+  await checked(await db.from('product_price_tiers').insert({ session_id: sold.id, price: 47, sort: 0 }));
+  await checked(await db.rpc('place_order', { p_order: { product_id: product.id, currency: 'PLN', customer_email: 'held@example.com', session_id: `cs_test_${randomUUID().replaceAll('-', '')}` }, p_lines: [{ product_id: product.id, item_type: 'main_product', product_name: 'Workshop', quantity: 1, unit_price: 47, total_price: 47, discounted_total: 47, currency: 'PLN', session_id: sold.id }] }));
+  await checked(await db.from('product_sessions').insert({ product_id: product.id, starts_at: '2099-08-01T12:00:00Z', title: 'No price' }));
+  await open(page);
+  await expect(page.locator(`input[value="${session}"]`)).toBeChecked();
+  const response = await startNativeCheckout(page);
+  expect(response.request().postDataJSON().sessionId).toBe(session);
 });

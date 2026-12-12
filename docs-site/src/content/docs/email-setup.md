@@ -34,9 +34,9 @@ Custom SMTP lets you send customer login emails from your own domain. You need y
 
 Enter secrets directly in the dashboard, never in an AI chat. These labels are checked against the [Supabase SMTP form](https://github.com/supabase/supabase/blob/master/apps/studio/components/interfaces/Auth/SmtpForm/SmtpForm.tsx); the navigation is documented in the [production checklist](https://supabase.com/docs/guides/deployment/going-into-prod).
 
-Custom SMTP initially sets a **30 messages/hour** limit. Review **Authentication → Rate Limits** and adjust it for expected traffic within your provider's limits. The SMTP form also has **Minimum interval per user**; Supabase's default magic-link cooldown is 60 seconds. Sellf applies its own request limits too, so avoid repeatedly requesting test links. See [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits).
+Custom SMTP initially sets a **30 messages/hour** limit. Review **Authentication → Rate Limits** and adjust it for expected traffic within your provider's limits. The same **Authentication → Rate Limits** page has **Minimum interval per user**; Supabase's default magic-link cooldown is 60 seconds. Sellf applies its own request limits too, so avoid repeatedly requesting test links. See [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits).
 
-When a limit refuses the post-payment login link or a free-license key mail, Sellf keeps the mail and retries it automatically (after about 2, 5, 15, 30, 60 and 120 minutes) from the app's background worker; `/api/cron?job=auth-mail-retry` with your `CRON_SECRET` runs the same retry from an external scheduler. The payment page tells the buyer the link is on its way.
+When a limit refuses the post-payment login link or a license key mail (free product or access granted in the panel/API), Sellf keeps the mail and retries it automatically (after about 2, 5, 15, 30, 60 and 120 minutes) from the app's background worker; `/api/cron?job=auth-mail-retry` with your `CRON_SECRET` runs the same retry from an external scheduler. The payment page tells the buyer the link is on its way; a panel or API grant reports the key mail as pending (`email_pending`).
 
 ### Self-hosted Supabase / GoTrue
 
@@ -91,6 +91,8 @@ Use the HTML files in [`supabase/templates/`](https://github.com/jurczykpawel/se
 ### Dashboard
 
 Open **Authentication → Emails → Templates** ([menu layout](https://github.com/supabase/supabase/blob/master/apps/studio/components/layouts/AuthLayout/AuthEmailsLayout.tsx), [Email Templates documentation](https://supabase.com/docs/guides/auth/auth-email-templates)). For each template, paste the **entire HTML file** into the body editor, set a suitable subject, and save.
+
+Since 2026.12.0 a purchase mail thanks the buyer for the purchase (also an existing account) instead of welcoming a new sign-up, and a subscription shows its billing period and next renewal date. After upgrading, paste both HTML files again and set the subjects listed in [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Subjects from 2026.12.0 show the product name from `.Data.purchase_product_subject`: Supabase Auth would write `& + ' " < >` in a subject as HTML entities (`A&#43;B`), so Sellf sends that name with look-alike characters (`＆ ＋ ’ ” ‹ ›`); the mail body keeps the exact name.
 
 | File | Authentication template | Management API field |
 |---|---|---|
@@ -189,3 +191,7 @@ Set Supabase Site URL, allow https://MY-SHOP-DOMAIN/** in Redirect URLs, and che
 
 Guide a real shop login test, sender/domain and DNS-authentication checks, and a spam-score test using a disposable account. Test other enabled flows separately. Report verified results and anything still untested; do not claim success from settings alone.
 ```
+
+If a consumed or expired Supabase link returns an `otp_expired` error in the URL fragment, Sellf displays a persistent explanation with a sign-in action. The same guidance works on the homepage and the login page. The message does not identify the link owner; supported return destinations are retained.
+
+The sign-in callback also retains supported return destinations when a link is missing, expired or already used; unsupported destinations are omitted.

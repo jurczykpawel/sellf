@@ -32,8 +32,11 @@ function remember(body: { checkoutSessionId?: string; sessionId?: string }) {
   const id = body.checkoutSessionId ?? body.sessionId;
   if (id?.startsWith('cs_')) sessions.add(id);
 }
+/** The organization fills the standard invoice section; GUS answers "not found", so the address is typed. */
 async function fillBuyer(page: Page) {
-  for (const [key, value] of Object.entries(company)) await page.locator(`[id="buyer.${key}"]`).fill(value);
+  await page.route('**/api/gus/fetch-company-data', route => route.fulfill({ status: 404, json: { success: false, code: 'NOT_FOUND' } }));
+  await page.locator('#nip').fill(company.nip);
+  for (const [id, value] of Object.entries({ companyName: company.company_name, address: company.address, city: company.city, postalCode: company.postal_code })) await page.locator(`#${id}`).fill(value);
 }
 const setTerms = (page: Page, enabled: boolean) => setCheckoutTerms(page, admin, enabled);
 let savedTerms: boolean | null;
@@ -52,7 +55,7 @@ test.beforeAll(async ({ baseURL }) => {
     const row = await insert('products', { name: `Cart ${run} ${template}`, slug: `cart-${run}-${template}`, price: 49, currency: 'PLN', is_active: true, is_listed: true,
       seller_id: sellerId, embed_enabled: true, allow_custom_price: template === 'tip-jar', vat_exempt: true, checkout_template: ['bank', 'mixed'].includes(template) ? 'default' : template,
       ...(['bank', 'mixed'].includes(template) ? { checkout_profile: { v: 1, modules: [
-        { id: 'buyer', types: template === 'mixed' ? ['person', 'organization'] : ['organization'], gus: false, bank_transfer_for: ['organization'] },
+        { id: 'buyer', types: template === 'mixed' ? ['person', 'organization'] : ['organization'], bank_transfer_for: ['organization'] },
         { id: 'quantity', min: 1, max: 3, mode: 'checkout' },
       ] } } : {}) });
     products.push({ ...row, template });
@@ -124,9 +127,15 @@ for (const locale of ['en', 'pl']) test(`${locale}: external embed only exposes 
   test.setTimeout(120000);
   for (const linked of [false, true]) {
     sellerHtml = `<!doctype html><html lang="${locale}"><body><div data-sellf-embed data-product-slug="${products[0].slug}"></div><script src="${sellfOrigin}/embed/v1/checkout.js"></script></body></html>`;
-    const responsePromise = page.waitForResponse(r => r.url().includes('/api/embed/checkout-session') && r.request().method() === 'POST');
+    // With captcha on, the first POST answers kind 'paid_needs_captcha' (no session) and the loader posts
+    // again with the solved token; only the 'paid' answer carries the Stripe session.
+    const responsePromise = page.waitForResponse(async r => {
+      if (!r.url().includes('/api/embed/checkout-session') || r.request().method() !== 'POST' || !r.ok()) return false;
+      return (await r.json().catch(() => null))?.kind === 'paid';
+    });
     await page.goto(`${sellerOrigin}/${linked ? `?coupon=${coupon.code}` : ''}`);
-    const response = await responsePromise; const body = await response.json(); expect(response.status(), JSON.stringify(body)).toBe(200); remember(body);
+    const response = await responsePromise; const body = await response.json(); remember(body);
+    expect(body.sessionId, JSON.stringify(body)).toMatch(/^cs_/);
     await expect(page.locator('iframe[name="embedded-checkout"]')).toBeVisible({ timeout: 60000 });
     const input = page.locator('input[name=coupon]');
     if (linked) await expect(input).toHaveValue(coupon.code); else await expect(input).toHaveCount(0);
@@ -164,6 +173,18 @@ for (const signedIn of [false, true]) test(`consent follows the same session rul
   await page.goto(`/en/checkout/${products[0].slug}?email=${encodeURIComponent(email)}`);
   const body = await (await startNativeCheckout(page)).json(); remember(body);
   if (signedIn) await expect(legal).toHaveCount(0); else await expect(legal).toBeVisible();
+  if (!signedIn) {
+    await page.locator('#fullName').fill('Test Buyer');
+    const pay = page.getByRole('button', { name: /^Pay/ });
+    const feedback = pay.locator('..').getByRole('alert');
+    await expect(pay).toBeEnabled({ timeout: 30000 });
+    await expect(legal).not.toBeChecked();
+    await pay.click();
+    await expect(legal).toBeFocused();
+    await expect(feedback).toContainText('Please accept Terms and Conditions');
+    await legal.check();
+    await expect(feedback).toHaveCount(0);
+  }
   const update = (termsAccepted?: boolean) => page.request.post('/api/update-payment-metadata', { headers: { Origin: sellfOrigin }, data: {
     productId: products[0].id, clientSecret: body.clientSecret, bindingToken: body.bindingToken, email, fullName: 'Test Buyer', termsAccepted,
   } });
@@ -249,7 +270,7 @@ test('person autostarts online and keeps one priced session while choosing buyer
   for (let i = 0; i < 3; i++) { await type.selectOption('organization'); await type.selectOption('person'); }
   expect(creationRequests).toHaveLength(1);
   await type.selectOption('organization');
-  await expect(page.locator('[id="buyer.company_name"]')).toHaveValue(company.company_name);
+  await expect(page.locator('#companyName')).toHaveValue(company.company_name);
   await expect(page.locator('[id="buyer.first_name"]')).toHaveValue('Checkout');
   await page.locator('input[name=payment-method][value=transfer]').check();
   await page.getByLabel('Quantity', { exact: true }).fill('2');
@@ -259,9 +280,11 @@ test('person autostarts online and keeps one priced session while choosing buyer
   await expect.poll(() => created.length).toBe(2);
   expect(creationRequests).toHaveLength(2);
   expect(creationRequests[1]).toMatchObject({ quantity: 2, couponCode: coupon.code });
-  expect((await stripe.checkout.sessions.retrieve(created[1].id)).amount_total).toBe(8820);
-  await expect.poll(async () => (await stripe.checkout.sessions.retrieve(first)).status).toBe('expired');
-  await expect.poll(async () => (await db.from('payment_transactions').select('status').eq('session_id', first).single()).data?.status).toBe('abandoned');
+  // The quantity change updates the same open session and its order (W219).
+  expect(created[1].id).toBe(first);
+  const updated = await stripe.checkout.sessions.retrieve(first);
+  expect({ status: updated.status, amount: updated.amount_total }).toEqual({ status: 'open', amount: 8820 });
+  expect((await db.from('payment_transactions').select('status,amount').eq('session_id', first).single()).data).toEqual({ status: 'pending', amount: 8820 });
   await expect(legal).toBeChecked();
   await expect(page.getByRole('textbox', { name: 'Discount code', exact: true })).toHaveValue(coupon.code);
   await expect(page.getByLabel('Quantity', { exact: true })).toHaveValue('2');

@@ -10,18 +10,30 @@ import type { ProductFormData } from './ProductFormModal/types';
 import EmbedSnippetModal from './EmbedSnippetModal';
 import LoginwallSnippetModal from './LoginwallSnippetModal';
 import GateSnippetModal from './GateSnippetModal';
+import ProductRemoveDialog from './ProductRemoveDialog';
 import { exportProductsToCsv } from '@/utils/csvExport';
 import { useTranslations } from 'next-intl';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { useProducts } from '@/hooks/useProducts';
+import { useSearchParams } from 'next/navigation';
+import { useProducts, type ProductStatusFilter } from '@/hooks/useProducts';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
 import { duplicateProductDraft } from '@/lib/product-duplicate';
-import { ApiError } from '@/lib/api/client';
+import { ApiError, isExpectedApiError } from '@/lib/api/client';
+import { useStoredRecord } from '@/hooks/useStoredRecord';
+import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 
 // Server-side failures carry English text; show the localized fallback instead.
 const isServerError = (err: unknown): boolean => err instanceof ApiError && err.status >= 500;
 // API validation messages are English and generic; the form shows the exact field instead.
 const isValidationError = (err: unknown): boolean => err instanceof ApiError && err.status === 400;
+// Refusals the API marks with `error.details.code`, worded in the panel language instead of the API's English.
+const REFUSAL_MESSAGE_KEYS: Record<string, string> = {
+  bundle_archived: 'bundleArchivedError',
+  product_archived: 'productArchivedError',
+};
+const refusalMessageKey = (err: unknown): string | undefined =>
+  err instanceof ApiError ? REFUSAL_MESSAGE_KEYS[err.details?.code?.[0] ?? ''] : undefined;
+// Query parameters that only drive the product editor; a closed editor leaves none behind.
+const EDITOR_PARAMS = ['open', 'section', 'tutorial'];
 
 interface ProductsPageContentProps {
   hasLicenseIssuance?: boolean;
@@ -29,20 +41,29 @@ interface ProductsPageContentProps {
 
 const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIssuance }) => {
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const t = useTranslations('admin.products');
   const searchParams = useSearchParams();
-  const router = useRouter();
+  // Replace, not push: closing the editor adds no history entry, and a refresh no longer reopens it.
+  const clearEditorParams = useCallback(() => {
+    const url = new URL(window.location.href);
+    if (!EDITOR_PARAMS.some(param => url.searchParams.has(param))) return;
+    EDITOR_PARAMS.forEach(param => url.searchParams.delete(param));
+    window.history.replaceState(null, '', url);
+  }, []);
   const productPath = (productSlug: string) => `/p/${productSlug}`;
   const checkoutPath = (productSlug: string) => `/checkout/${productSlug}`;
 
   // State for modals
-  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [productToRemove, setProductToRemove] = useState<{ product: Product; mode: 'remove' | 'permanent' } | null>(null);
   const [showExportConfirmation, setShowExportConfirmation] = useState(false);
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   // True when the wizard was opened via the "New bundle" entry (new products only).
   const [newAsBundle, setNewAsBundle] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Set synchronously: two clicks before a re-render both see submitting === false.
+  const saveInFlight = useRef(false);
   const [showEmbedSnippet, setShowEmbedSnippet] = useState(false);
   const [showLoginwallSnippet, setShowLoginwallSnippet] = useState(false);
   const [showGatingSnippet, setShowGatingSnippet] = useState(false);
@@ -55,7 +76,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
   // State for filtering and sorting
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [statusFilter, setStatusFilter] = useState<ProductStatusFilter>('all');
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
@@ -68,7 +89,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     fetchProducts,
     createProduct,
     updateProduct,
-    deleteProduct,
+    restoreProduct,
     toggleStatus,
     toggleFeatured,
     toggleListed,
@@ -106,15 +127,60 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     fetchProducts();
   }, [fetchProducts]);
 
+  // The wizard always starts from the stored product, never from a list-row copy.
+  const storedProduct = useStoredRecord<Product>('products');
+  const { load: loadStoredProduct, cancel: cancelStoredProduct } = storedProduct;
+  const openStoredProduct = useCallback(async (id: string, asDuplicate = false) => {
+    try {
+      const product = await loadStoredProduct(id);
+      if (!product) return;
+      setEditingProduct(asDuplicate ? duplicateProductDraft(product, '[COPY] ') : product);
+      setNewAsBundle(false);
+      setShowProductForm(true);
+    } catch (err) {
+      if (isExpectedApiError(err)) return;
+      // A link to a deleted product (404) or a mangled id (400) will not load on retry either.
+      const missing = err instanceof ApiError && (err.status === 404 || err.code === 'INVALID_INPUT');
+      toast.error(t(missing ? 'notFoundError' : 'loadError'));
+      clearEditorParams();
+    }
+  }, [loadStoredProduct, t, clearEditorParams]);
+
   const openParam = searchParams.get('open');
+  useEffect(() => {
+    if (!openParam || openParam === 'new') return;
+    void openStoredProduct(openParam);
+    return cancelStoredProduct;
+  }, [openParam, openStoredProduct, cancelStoredProduct]);
   const [previousOpenParam, setPreviousOpenParam] = useState<string | null>(null);
   if (previousOpenParam !== openParam) {
     setPreviousOpenParam(openParam);
     if (openParam === 'new') {
+      cancelStoredProduct();
       setShowProductForm(true);
       setEditingProduct(null);
     }
   }
+
+  // Runs after the closed editor's own focus return (passive cleanups run first): its product row, else the heading.
+  const focusAfterClose = useRef<string | null>(null);
+  useEffect(() => {
+    const productId = focusAfterClose.current;
+    if (showProductForm || !productId) return;
+    focusAfterClose.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (document.getElementById(`product-edit-${productId}`) ?? headingRef.current)?.focus();
+  }, [showProductForm]);
+
+  // Closing after Cancel or a saved edit alike: no ?open= left to reopen it on refresh, focus back on the page.
+  const closeEditor = () => {
+    // Opened from a link, the editor had no control to return focus to.
+    if (editingProduct?.id && !storedProduct.opener) focusAfterClose.current = editingProduct.id;
+    setShowProductForm(false);
+    setEditingProduct(null);
+    setNewAsBundle(false);
+    clearEditorParams();
+  };
 
   // CRUD Handlers
   const handleCreateProduct = async (formData: ProductFormData) => {
@@ -124,11 +190,9 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       await createProduct(formData);
 
       setShowProductForm(false);
-      // Remove query param if present
-      if (searchParams.get('open')) {
-        router.replace('/dashboard/products');
-      }
-      await fetchProducts();
+      clearEditorParams();
+      // Not awaited: a slow list read must not keep the next wizard locked as submitting.
+      void fetchProducts();
       toast.success(t('createSuccess', { name: formData.name }));
       setTimeout(() => {
         addButtonRef.current?.focus();
@@ -148,12 +212,12 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       // Use the v1 API hook to update the product (OTO is handled inside the hook)
       await updateProduct(editingProduct.id, formData);
 
-      setShowProductForm(false);
-      setEditingProduct(null);
-      await fetchProducts();
+      closeEditor();
+      void fetchProducts();
       toast.success(t('updateSuccess', { name: formData.name }));
     } catch (err) {
-      toast.error(isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('updateError'));
+      const refusal = refusalMessageKey(err);
+      toast.error(refusal ? t(refusal) : isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('updateError'));
       return Promise.reject(err);
     } finally {
       setSubmitting(false);
@@ -161,43 +225,38 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
   };
 
   const handleProductSubmit = async (formData: ProductFormData) => {
-    if (editingProduct && editingProduct.id) {
-      return handleUpdateProduct(formData);
-    } else {
-      return handleCreateProduct(formData);
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
+    try {
+      return await (editingProduct && editingProduct.id ? handleUpdateProduct(formData) : handleCreateProduct(formData));
+    } finally {
+      saveInFlight.current = false;
     }
   };
 
-  const confirmDelete = async () => {
-    if (!productToDelete) return;
+  const handleRemoved = async (outcome: 'archived' | 'deleted') => {
+    if (!productToRemove) return;
+    const productName = productToRemove.product.name;
+    setProductToRemove(null);
+    await fetchProducts();
+    toast.success(outcome === 'archived' ? t('archiveSuccess', { name: productName }) : t('deleteSuccess', { name: productName }));
+  };
 
+  const handleRestoreProduct = async (product: Product) => {
     try {
-      // Use the v1 API hook to delete the product
-      await deleteProduct(productToDelete.id);
-
-      const productName = productToDelete.name;
-
+      await restoreProduct(product.id);
       await fetchProducts();
-      setProductToDelete(null);
-
-      toast.success(t('deleteSuccess', { name: productName }));
+      toast.success(t('restoreSuccess', { name: product.name }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('deleteError'));
+      const blocked = err instanceof ApiError && err.details?.code?.[0] === 'bundle_components_archived';
+      toast.error(blocked ? t('restoreBlockedComponents', { names: err.details?.components?.[0] ?? '' }) : t('restoreError'));
     }
   };
 
   // UI Handlers
-  const handleEditProduct = (product: Product) => {
-    setEditingProduct(product);
-    setNewAsBundle(false);
-    setShowProductForm(true);
-  };
+  const handleEditProduct = (product: Product) => { void openStoredProduct(product.id); };
 
-  const handleDuplicateProduct = (product: Product) => {
-    setEditingProduct(duplicateProductDraft(product, '[COPY] '));
-    setNewAsBundle(false);
-    setShowProductForm(true);
-  };
+  const handleDuplicateProduct = (product: Product) => { void openStoredProduct(product.id, true); };
 
   const handlePreviewProduct = (product: Product) => {
     window.open(`${productPath(product.slug)}?preview=1`, '_blank');
@@ -228,7 +287,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
   };
 
   const handleDeleteProductClick = (product: Product) => {
-    setProductToDelete(product);
+    setProductToRemove({ product, mode: product.archived_at ? 'permanent' : 'remove' });
   };
 
   const handleToggleStatus = async (productId: string, currentStatus: boolean) => {
@@ -270,12 +329,14 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
   };
 
   const handleAddNewProduct = () => {
+    cancelStoredProduct();
     setEditingProduct(null);
     setNewAsBundle(false);
     setShowProductForm(true);
   };
 
   const handleAddNewBundle = () => {
+    cancelStoredProduct();
     setEditingProduct(null);
     setNewAsBundle(true);
     setShowProductForm(true);
@@ -287,7 +348,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
   };
 
   const handleStatusFilterChange = (status: string) => {
-    setStatusFilter(status as 'all' | 'active' | 'inactive');
+    setStatusFilter(status as ProductStatusFilter);
     setCurrentPage(1);
   };
 
@@ -312,7 +373,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
 
   return (
     <div className="space-y-6">
-      <h1 className="text-[40px] font-[800] text-sf-heading tracking-[-0.03em] leading-[1.1]">{t('title')}</h1>
+      <h1 ref={headingRef} tabIndex={-1} className="text-[40px] font-[800] text-sf-heading tracking-[-0.03em] leading-[1.1]">{t('title')}</h1>
       <FilterBar
         searchTerm={searchTerm}
         onSearchChange={handleSearchChange}
@@ -333,6 +394,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
         onEditProduct={handleEditProduct}
         onDuplicateProduct={handleDuplicateProduct}
         onDeleteProduct={handleDeleteProductClick}
+        onRestoreProduct={handleRestoreProduct}
         onPreviewProduct={handlePreviewProduct}
         onPreviewRedirect={handlePreviewRedirect}
         onGenerateEmbedSnippet={handleGenerateEmbedSnippet}
@@ -354,13 +416,12 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
       {showProductForm && (
         <ProductCreationWizard
           isOpen={showProductForm}
+          tutorial={searchParams.get('tutorial') ?? undefined}
+          initialFormSection={searchParams.get('section') === 'sales' ? 'sales' : searchParams.get('section') === 'cart' ? 'cart' : undefined}
           onClose={() => {
-            setShowProductForm(false);
-            setEditingProduct(null);
-            setNewAsBundle(false);
-            if (searchParams.get('open')) {
-              router.replace('/dashboard/products');
-            }
+            // A save in flight closes the wizard itself once it is confirmed.
+            if (submitting) return;
+            closeEditor();
           }}
           onSubmit={handleProductSubmit}
           product={editingProduct}
@@ -368,35 +429,19 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
           error={null}
           hasLicenseIssuance={hasLicenseIssuance}
           defaultIsBundle={newAsBundle}
+          returnFocusTo={editingProduct ? storedProduct.opener : undefined}
         />
       )}
 
-      {productToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm">
-          <div
-            className="bg-sf-base p-6 w-full max-w-md"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-lg font-bold text-sf-heading">{t('confirmDelete')}</h3>
-            <p className="mt-2 text-sm text-sf-body">
-              {t('deleteConfirmMessage', { name: productToDelete.name })}
-            </p>
-            <div className="mt-6 flex justify-end space-x-3">
-              <button
-                onClick={() => setProductToDelete(null)}
-                className="px-4 py-2 text-sm font-medium text-sf-body bg-sf-base border-2 border-sf-border-medium hover:bg-sf-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-sf-accent"
-              >
-                {t('cancel')}
-              </button>
-              <button
-                onClick={confirmDelete}
-                className="px-4 py-2 text-sm font-medium text-white bg-red-600 border border-transparent hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
-              >
-                {t('delete')}
-              </button>
-            </div>
-          </div>
-        </div>
+      {storedProduct.loadingId && <RecordLoadingOverlay onCancel={cancelStoredProduct} />}
+
+      {productToRemove && (
+        <ProductRemoveDialog
+          product={productToRemove.product}
+          mode={productToRemove.mode}
+          onClose={() => setProductToRemove(null)}
+          onDone={handleRemoved}
+        />
       )}
 
       {showExportConfirmation && (

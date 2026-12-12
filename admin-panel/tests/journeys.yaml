@@ -96,7 +96,11 @@
       "configure_appearance",
       "guide",
       "buyer_mail_off",
-      "buyer_mail_on"
+      "buyer_mail_on",
+      "archive_product",
+      "cocreator_share",
+      "accept_terms",
+      "maintenance"
     ]
   },
   "journeys": [
@@ -530,7 +534,7 @@
     },
     {
       "id": "J20",
-      "title": "Admin issues a license without a domain field",
+      "title": "Admin issues a license manually or with an access grant",
       "values": {
         "persona": "admin",
         "entry": "dashboard",
@@ -541,13 +545,14 @@
       },
       "end_state": {
         "buyer": "Token has no domain claim.",
-        "seller": "Manual issuance returns 201 for a product without the domain field.",
+        "seller": "Manual issuance returns 201 for a product without the domain field. The policy summary shows localized day units or unlimited validity.",
         "integrator": "Not exercised: no outgoing integration contract asserted."
       },
       "status": "automated",
       "layers": [
         "http",
-        "integration"
+        "integration",
+        "browser"
       ]
     },
     {
@@ -854,7 +859,7 @@
         "operation": "reconcile"
       },
       "end_state": {
-        "buyer": "Full refund removes purchase rights; partial refund retains remaining rights.",
+        "buyer": "Full refund removes purchase rights; partial refund retains remaining rights. Another paid purchase, bundle, subscription or paid transfer keeps its access; only the last source ending removes it.",
         "seller": "Saved refund has real identity, status and cumulative amount.",
         "integrator": "Receiver confirms full refund only from observed succeeded status and real refund ID."
       },
@@ -922,7 +927,7 @@
         "operation": "cancel"
       },
       "end_state": {
-        "buyer": "Access ends at ended_at after the failed renewal.",
+        "buyer": "Access ends at ended_at after the failed renewal. Purchased subscription name, price and cadence remain visible after offer deactivation or archival.",
         "seller": "Canceled subscription and removed access agree.",
         "integrator": "endsAt is the actual end rather than the unpaid billing end."
       },
@@ -1266,7 +1271,7 @@
       },
       "end_state": {
         "buyer": "Paid order is completed.",
-        "seller": "Amount mismatch is rejected; same invoice gains receipt date once. The open details dialog refreshes to the completed status after booking.",
+        "seller": "Amount mismatch is rejected; same invoice gains receipt date once. The open details dialog refreshes to the completed status after booking. Its accepted 200-character buyer transfer note wraps in PL/EN on desktop and mobile.",
         "integrator": "Not exercised: no outgoing integration contract asserted."
       },
       "status": "automated",
@@ -1545,7 +1550,7 @@
       },
       "end_state": {
         "buyer": "Not exercised: no customer state change in this probe.",
-        "seller": "Retired key shows its deadline and can be immediately revoked.",
+        "seller": "Retired key shows its deadline and can be immediately revoked. Create/edit controls have labels; 101-character names show a localized field error and 100-character names are accepted.",
         "integrator": "API access follows the key status."
       },
       "status": "automated",
@@ -1587,7 +1592,7 @@
       },
       "end_state": {
         "buyer": "Not exercised: no customer state change in this probe.",
-        "seller": "Selected payload fields, extra fields and headers persist.",
+        "seller": "Selected payload fields, extra fields and headers persist. Delivery payload and response can be expanded and collapsed with Enter or Space while keyboard focus is retained.",
         "integrator": "Not exercised: no outgoing integration contract asserted."
       },
       "status": "automated",
@@ -1638,7 +1643,7 @@
       "layers": [
         "http"
       ],
-      "limits": "Requires a fully disposable isolated database: the existing test postpones other due retry rows. No W110 execution of this scenario."
+      "limits": "Requires a fully disposable isolated database: the existing test postpones other due retry rows."
     },
     {
       "id": "J71",
@@ -2168,7 +2173,7 @@
       },
       "end_state": {
         "buyer": "Not exercised: no customer state change in this probe.",
-        "seller": "Payment configuration selection is saved.",
+        "seller": "Payment configuration selection is saved; a permitted 200-character transfer reference wraps without horizontal overflow",
         "integrator": "Not exercised: no outgoing integration contract asserted."
       },
       "status": "automated",
@@ -3301,7 +3306,7 @@
         "browser"
       ],
       "end_state": {
-        "buyer": "First message identifies the product, amount due and account; its delivered link confirms the buyer and opens early access.",
+        "buyer": "First message identifies the product, amount due and account; its delivered link confirms the buyer and opens early access. First transfer mail follows the saved early/deferred access policy; the delivered token grants access only when that policy permits it.",
         "seller": "Order remains awaiting_payment; early-access setting is enabled.",
         "integrator": "Not exercised; this journey checks buyer mail and access."
       }
@@ -3537,9 +3542,9 @@
         "operation": "reconcile"
       },
       "end_state": {
-        "buyer": "Clicks \"Wysłałem przelew\" once; the page confirms and the button disappears.",
-        "seller": "Reservation is extended by 72 h; payments detail shows the declaration badge with the note.",
-        "integrator": "Exactly one order.transfer_declared with the note and new releaseAt."
+        "buyer": "Clicks \"Wysłałem przelew\" once; the page confirms and the button disappears. Past the reservation deadline (before the job cancels) the button stays and after the click the page says the seller was told and may accept a transfer arriving after the cancellation, without promising an extension.",
+        "seller": "Reservation is extended by 72 h; payments detail shows the declaration badge with the note. A declaration past the deadline is marked \"po terminie rezerwacji\", does not move release_at and the job cancels the order on time.",
+        "integrator": "Exactly one order.transfer_declared with the note and new releaseAt (unchanged, in the past, for a declaration past the deadline)."
       },
       "status": "automated",
       "layers": [
@@ -3559,7 +3564,7 @@
         "operation": "cancel"
       },
       "end_state": {
-        "buyer": "Gets the cancellation mail; the order link shows the order as cancelled without the declare button.",
+        "buyer": "Past the reservation deadline, before the job runs, the pay endpoint starts no new online payment (payment_window_closed) and the order link says the payment deadline passed and the order will be cancelled soon, without the transfer details or a reserved-until date. Gets the cancellation mail; the order link shows the order as cancelled with a link to the product, without the declare or pay-online button; the pay endpoint refuses the order (order_cancelled), also after an administrator cancellation. An open receipt refreshes at the reservation deadline and after cancellation; A4 print omits interface footers.",
         "seller": "Order is cancelled with reason payment_window_expired; seat and promo price are back on sale; placement access is withdrawn.",
         "integrator": "Exactly one order.cancelled with cancelReason payment_window_expired and lateTransferPolicy admin_decision."
       },
@@ -3603,7 +3608,7 @@
       },
       "end_state": {
         "buyer": "Order is completed again at the original order price.",
-        "seller": "Order is completed and marked oversold because the promo seat was resold; the other buyer keeps the seat.",
+        "seller": "Sees today's price and the seat situation (session and the order's price tier) before deciding; \"Do not accept\" changes nothing. Acceptance over the limit stays disabled until the administrator ticks \"Accept over the limit\"; then the order is completed and marked oversold because the promo seat was resold; the other buyer keeps the seat; audit order.reopened carries the reason and oversold_confirmed.",
         "integrator": "order.reopened (previousStatus cancelled) then purchase.completed, each exactly once."
       },
       "status": "automated",
@@ -3624,7 +3629,7 @@
         "operation": "purchase"
       },
       "end_state": {
-        "buyer": "Pays the saved amount on Stripe Checkout and sees the order as paid. After a full refund before first confirmation, the original payment email opens no product access.",
+        "buyer": "Pays the saved amount on Stripe Checkout and sees the order as paid. After a full refund before first confirmation, the original payment email opens no product access. An in-flight paid guest purchase remains confirmable and claimable after the offer is withdrawn.",
         "seller": "Order completed, settled via Stripe, still a transfer order with its PaymentIntent for refunds.",
         "integrator": "Exactly one purchase.completed."
       },
@@ -3633,11 +3638,11 @@
         "browser",
         "integration"
       ],
-      "limits": "Covers canceled transfer orders paid online, refunded before the first email link is opened."
+      "limits": "Covers unpaid transfer orders paid online, refunded before the first email link is opened. Cancelled orders cannot be paid online (J186)."
     },
     {
       "id": "J186",
-      "title": "Released order paid online is reopened only at a still-current price",
+      "title": "Cancelled transfer order cannot be paid online; quick-pay refund revokes the license",
       "values": {
         "persona": "guest",
         "entry": "email_link",
@@ -3647,9 +3652,9 @@
         "operation": "purchase"
       },
       "end_state": {
-        "buyer": "Pays and gets the same order back; after a price change sees only \"order again at the current price\".",
-        "seller": "Same order completed with reopened_at; no reopening at an outdated price. A full panel refund after quick-pay revokes its UUID-bound license.",
-        "integrator": "order.reopened then purchase.completed, once each. The original license order hash is present in CRL after refund."
+        "buyer": "A released or administrator-cancelled order shows no pay-online button, only a link to the product; the pay endpoint refuses it.",
+        "seller": "No payment attempt is opened for a cancelled order. A full panel refund after quick-pay of an unpaid order revokes its UUID-bound license.",
+        "integrator": "No order.reopened from the buyer. The original license order hash is present in CRL after refund."
       },
       "status": "automated",
       "layers": [
@@ -3714,7 +3719,7 @@
       },
       "end_state": {
         "buyer": "The order can be found by the number from the buyer's confirmation.",
-        "seller": "Searching 1300 or opening /dashboard/payments?order=1300 opens that order's details.",
+        "seller": "Searching 1300 or opening /dashboard/payments?order=1300 opens that order's details, including partner commission, event reservation, purchase time and the product license action.",
         "integrator": "GET /api/v1/payments?search=1300 matches the order number."
       },
       "status": "automated",
@@ -4110,7 +4115,7 @@
       },
       "end_state": {
         "buyer": "Not exercised: the tutorial is guidance for the seller only.",
-        "seller": "Tutorial walks the template editor controls once; the seen state is stored for that administrator only and a second administrator still gets it. The Appearance target stays visible below the sticky save bar on a 390 px screen.",
+        "seller": "Every registered tutorial starts from the help menu and reaches its first target; an unpaid-order tutorial explains how to prepare a transfer order when none exists. Tutorial walks the template editor controls once; the seen state is stored for that administrator only and a second administrator still gets it. The Appearance target stays visible below the sticky save bar on a 390 px screen.",
         "integrator": "Not exercised: no event is emitted; the tutorial changes no business state."
       },
       "status": "automated",
@@ -4980,224 +4985,1007 @@
         "seller": "Shop default applies to old records without locale",
         "integrator": "All eight signed envelopes carry pl/en; retries retain stored language"
       }
+    },
+    {
+      "id": "J560",
+      "title": "Product lifecycle reaches a signed receiver after deletion",
+      "values": {
+        "persona": "integrator",
+        "entry": "api",
+        "product": "paid",
+        "payment": "none",
+        "moment": "after_edit",
+        "operation": "deliver"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Not exercised; product catalogue changes only",
+        "seller": "Can subscribe to product creation, public changes and deletion in either language",
+        "integrator": "Receives public snapshots with revisions, changed fields and valid signatures; selected-product deletion and retry retain identity"
+      }
+    },
+    {
+      "id": "J510",
+      "title": "Shop company lookup in ordinary and profile checkout",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "event",
+        "payment": "card",
+        "moment": "immediate",
+        "operation": "configure"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Company data fills for Polish NIP; missing shop key permits manual entry without an error, including legacy gus:false products",
+        "seller": "Product GUS option is absent; shop integration controls availability",
+        "integrator": "API v1 and MCP reject removed buyer.gus input"
+      }
+    },
+    {
+      "id": "J600",
+      "title": "Admin deletes a sold product in the panel; it moves to the archive and can be restored",
+      "values": {
+        "persona": "admin",
+        "entry": "dashboard",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "archive_product"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Order, license and access stay; the buyer keeps the content of the archived product (J603)",
+        "seller": "Dialog 'Produkt ma 1 zamówienie — zostanie przeniesiony do archiwum.'; product leaves the list, appears under the Archiwum filter and Przywróć returns it as inactive; the restored inactive button activates by click and Enter",
+        "integrator": "Not exercised in the browser; archive state is covered by J602"
+      },
+      "layers": [
+        "browser",
+        "database"
+      ]
+    },
+    {
+      "id": "J601",
+      "title": "Admin deletes an archived licensed product permanently after reading the consequences",
+      "values": {
+        "persona": "admin",
+        "entry": "dashboard",
+        "product": "license",
+        "payment": "card",
+        "moment": "after_edit",
+        "operation": "archive_product"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Loses product access (the dialog says so); the order and license stay with the purchase-time product name",
+        "seller": "Dialog lists kept orders, invoices and licenses, lost buyer access and that it cannot be undone; product disappears",
+        "integrator": "License list and detail keep the issuance-time tier after editing or deleting the product; lists omit tokens. Deletion events are covered by J602."
+      },
+      "layers": [
+        "browser",
+        "database"
+      ]
+    },
+    {
+      "id": "J602",
+      "title": "Integrator deletes a sold product through the API: archive, restore, permanent delete",
+      "values": {
+        "persona": "integrator",
+        "entry": "api",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "archive_product"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Order and license survive both archive and permanent delete",
+        "seller": "DELETE returns status archived with the impact counts; permanent=true is refused until archived",
+        "integrator": "Archive emits one product.updated with archivedAt; permanent delete of an archived product emits exactly one product.deleted; active subscriptions or upcoming reservations refuse it with 409; bundle membership refuses archive and deletion with bundle names, preserving composition"
+      },
+      "layers": [
+        "api",
+        "database"
+      ]
+    },
+    {
+      "id": "J603",
+      "title": "Buyer keeps the content of an archived product that the public no longer sees",
+      "values": {
+        "persona": "signed_in",
+        "entry": "storefront",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "consume"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Product page shows the content with 'Ten produkt nie jest już dostępny dla nowych klientów'; the product stays in Moje produkty",
+        "seller": "Archived product, waitlist included, is invisible to anonymous and other signed-in visitors",
+        "integrator": "Not exercised; no event"
+      },
+      "layers": [
+        "browser",
+        "database"
+      ]
+    },
+    {
+      "id": "J610",
+      "title": "Seller sees a paid Stripe payment for a deleted product waiting for a decision; the webhook does not loop",
+      "values": {
+        "persona": "admin",
+        "entry": "webhook",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Not exercised; nothing can be granted for a deleted product (the seller refunds or grants manually).",
+        "seller": "Payments page shows the payment (Stripe payment id, buyer, amount, deleted product id) once, also after a redelivery; Stripe gets 200 instead of endless 500s.",
+        "integrator": "Not exercised; no outbound event."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
+      "id": "J611",
+      "title": "Buyer who paid for a product deactivated after checkout started still gets it; the payment is not parked",
+      "values": {
+        "persona": "guest",
+        "entry": "webhook",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "purchase"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Order completed and a guest purchase recorded for the paid amount (claimable access), although the product is inactive now.",
+        "seller": "Payment appears as completed; nothing waits for a decision in Payments.",
+        "integrator": "Not asserted here; the usual purchase.completed path runs."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "unit"
+      ]
+    },
+    {
+      "id": "J612",
+      "title": "Seller sees a second paid embed purchase whose coupon the buyer had already used saved as an order waiting for a decision",
+      "values": {
+        "persona": "admin",
+        "entry": "embed",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Both payments are saved as completed orders at the charged price; the redelivered webhook keeps one order.",
+        "seller": "Payments lists the second payment once with the reason Coupon not counted and a link that opens the order (refund there); the coupon is counted once.",
+        "integrator": "Not asserted here; the usual purchase.completed path runs."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
+      "id": "J613",
+      "title": "Seller sees a paid purchase whose promotion ended while the buyer was paying saved as an order waiting for a decision",
+      "values": {
+        "persona": "admin",
+        "entry": "embed",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_edit",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "The payment is saved once as a completed order at the charged amount with access to the product and one access e-mail, however many times Stripe delivers it.",
+        "seller": "Payments lists the payment once with the reason Price changed during payment and a link that opens the order (refund there).",
+        "integrator": "Not asserted here; the usual purchase.completed path runs."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
+      "id": "J734",
+      "title": "Seller decides on a paid purchase held because the buyer paid less than the current price; Stripe is not asked to resend it and a full refund closes it",
+      "values": {
+        "persona": "admin",
+        "entry": "webhook",
+        "product": "paid",
+        "payment": "refund",
+        "moment": "after_hold",
+        "operation": "reconcile"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Nothing is granted and no order is saved, however many times Stripe delivers the payment; a full refund in Stripe is acknowledged.",
+        "seller": "Payments lists the payment once without an order; after the full refund it leaves the list.",
+        "integrator": "Not asserted here; no purchase.completed is sent for a held payment."
+      },
+      "layers": [
+        "sandbox",
+        "database",
+        "browser",
+        "unit"
+      ]
+    },
+    {
+      "id": "J620",
+      "title": "Standard checkout invoice section: person, Polish company (GUS), EU company, company outside the EU and organization without a NIP",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "issue_invoice"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Ticks \"I want a company invoice\", gives one NIP/EU VAT number (country follows the number, GUS fills a Polish company) or enters the company by hand; a personal purchase shows no company fields",
+        "seller": "The order keeps the buyer in separate address fields with the normalized tax id; an organization without a NIP still asks for an invoice",
+        "integrator": "purchase.completed invoice has needsInvoice, nip (null without one), company name, separate address fields, taxIdType and taxIdCountry"
+      }
+    },
+    {
+      "id": "J621",
+      "title": "Standard checkout different invoice recipient (shop setting on): institution with a NIP",
+      "values": {
+        "persona": "signed_in",
+        "entry": "checkout",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "issue_invoice"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Sees \"Invoice for another institution (recipient)\" only when the shop collects it; the recipient needs a Polish NIP",
+        "seller": "order_details.recipient holds the recipient next to the buyer; the server refuses a recipient while the setting is off",
+        "integrator": "purchase.completed carries invoice.recipient (snake_case, differs: true) only when a different recipient was given"
+      }
+    },
+    {
+      "id": "J622",
+      "title": "Seller switches the invoice recipient setting in the panel or via API v1",
+      "values": {
+        "persona": "admin",
+        "entry": "api",
+        "product": "not_applicable",
+        "payment": "none",
+        "moment": "after_edit",
+        "operation": "configure"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "The checkout offers a recipient only after the seller switches it on",
+        "seller": "Settings → Shop → Invoice recipient is off by default and saved at once; other custom settings stay untouched",
+        "integrator": "GET/PATCH /api/v1/settings/checkout with system:read/system:write; unknown fields are rejected"
+      }
+    },
+    {
+      "id": "J623",
+      "title": "Checkout profile organization (online payment and bank transfer) uses the standard invoice section: one NIP/EU VAT field, GUS, manual path, recipient with a Polish NIP",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "b2b_quantity",
+        "payment": "bank_transfer",
+        "moment": "immediate",
+        "operation": "issue_invoice"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Choosing \"Organization\" shows the same invoice section as the ordinary checkout (no extra checkbox) with the same messages; the recipient sits inside it and needs a Polish NIP",
+        "seller": "order_details.buyer keeps the normalized tax id with its type and the country taken from the number; a recipient is stored in Poland with its NIP; transfer and online orders refuse the same invalid data",
+        "integrator": "purchase.completed orderDetails/invoice keep their keys; recipient values are now always a Polish NIP institution"
+      }
+    },
+    {
+      "id": "J630",
+      "title": "Admin changes the license signing key on purpose; licenses signed earlier keep working",
+      "values": {
+        "persona": "admin",
+        "entry": "dashboard",
+        "product": "license",
+        "payment": "none",
+        "moment": "after_edit",
+        "operation": "manage_key"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "A license issued before the key change still verifies offline against the JWKS URL.",
+        "seller": "The new key signs every new license; the previous key stays published with status retired, and the panel says so.",
+        "integrator": "JWKS lists the active key first and every retired key after it, each as a standard EC P-256 JWK (kty, crv, x, y, kid, alg, use) plus pem and status."
+      },
+      "layers": [
+        "integration",
+        "e2e"
+      ]
+    },
+    {
+      "id": "J631",
+      "title": "A key change that fails or runs twice at once never leaves the store without a signing key",
+      "values": {
+        "persona": "admin",
+        "entry": "dashboard",
+        "product": "license",
+        "payment": "none",
+        "moment": "after_retry",
+        "operation": "manage_key"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Licenses keep being issued on purchase with the current key while a key change fails.",
+        "seller": "A failed Generate or Upload shows an error and the current key stays active; simultaneous changes end with exactly one active key.",
+        "integrator": "Every key that was ever active stays in JWKS; exactly one has status active."
+      },
+      "layers": [
+        "integration"
+      ]
+    },
+    {
+      "id": "J660",
+      "title": "Guest changes quantity, add-on and coupon on the open checkout and pays the same Stripe session",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "coupon_bump",
+        "payment": "card",
+        "moment": "after_edit",
+        "operation": "purchase"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Pays exactly the changed cart (quantity, add-on, coupon) in one payment form; no stale total is charged.",
+        "seller": "One Stripe Checkout Session and one order per checkout: the order lines, coupon and amount follow every cart change and the order completes once.",
+        "integrator": "The completed session and its PaymentIntent carry the final cart metadata and installation marker; the webhook accepts the payment against the saved order."
+      },
+      "layers": [
+        "unit",
+        "database",
+        "browser",
+        "sandbox"
+      ]
+    },
+    {
+      "id": "J700",
+      "title": "An AI agent drives the shop through the built-in MCP endpoint with a scoped API key",
+      "values": {
+        "persona": "integrator",
+        "entry": "api",
+        "product": "paid",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "authenticate"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Not exercised: no customer state change in this probe.",
+        "seller": "A write outside the key's scopes leaves the product unchanged.",
+        "integrator": "POST /api/mcp lists only the tools the key's scopes allow, calls return the real API JSON, a missing key or a panel session alone gets 401."
+      },
+      "layers": [
+        "http"
+      ]
+    },
+    {
+      "id": "J701",
+      "title": "An integrator generates a client from the OpenAPI document and the real responses match it",
+      "values": {
+        "persona": "integrator",
+        "entry": "api",
+        "product": "paid",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "browse"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Not exercised: no customer state change in this probe.",
+        "seller": "Products and product offers created through the API are saved as sent.",
+        "integrator": "Product, offer and storefront responses validate against the schema /api/v1/openapi.json documents for that status, including SQL nulls and 207 warnings."
+      },
+      "layers": [
+        "http",
+        "unit"
+      ]
+    },
+    {
+      "id": "J640",
+      "title": "Seller gives a co-creator a fixed share of a one-time product; every later purchase pays it on top of the partner commission",
+      "values": {
+        "persona": "admin",
+        "entry": "dashboard",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "cocreator_share"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Pays the normal price; nothing in the checkout changes.",
+        "seller": "Product > Sales and settlements names the co-creator, the share and since when; purchases made earlier earn nothing, subscriptions cannot get a co-creator, refunds and disputes reverse the share like a partner commission.",
+        "integrator": "commission.accrued / commission.reversed webhooks carry commission.kind = cocreator; with a coupon the partner gets its own row with kind = referral (the shares add up, also for the same person)."
+      },
+      "layers": [
+        "integration",
+        "unit"
+      ]
+    },
+    {
+      "id": "J641",
+      "title": "An integrator assigns, changes and removes a product's co-creator through API v1",
+      "values": {
+        "persona": "integrator",
+        "entry": "api",
+        "product": "paid",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "cocreator_share"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Not exercised: no customer state change in this probe.",
+        "seller": "The panel shows the co-creator set through the API; a stale expected_revision changes nothing.",
+        "integrator": "GET/PUT/DELETE /api/v1/products/{id}/cocreator return the documented shape: 404 for an e-mail without an account, 409 for a stale revision, 400 for a zero share, 204 on removal."
+      },
+      "layers": [
+        "integration"
+      ]
+    },
+    {
+      "id": "J642",
+      "title": "A co-creator accepts the creator terms on the earnings page; held shares become payable",
+      "values": {
+        "persona": "partner",
+        "entry": "dashboard",
+        "product": "paid",
+        "payment": "none",
+        "moment": "after_hold",
+        "operation": "accept_terms"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Not exercised: no customer state change.",
+        "seller": "Before acceptance the payout preview shows the co-creator shares as held and nothing payable; after acceptance they can be reserved and paid like partner commissions.",
+        "integrator": "Not exercised: acceptance itself sends no webhook; payout.* events follow as before."
+      },
+      "layers": [
+        "integration",
+        "unit"
+      ]
+    },
+    {
+      "id": "J650",
+      "title": "Admin turns on maintenance mode; nobody can start a purchase until it is turned off",
+      "values": {
+        "persona": "admin",
+        "entry": "dashboard",
+        "product": "paid",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "maintenance"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Shop, product page and checkout show “Down for maintenance, we’ll be back soon” (503, PL/EN, optional note and expected end); embedded checkout shows the same notice; no payment can be started.",
+        "seller": "Settings > System > Maintenance mode shows it is on and from which source; the admin panel keeps working; turning it off reopens the shop; both changes are in audit_log; a past expected end has a field-linked error and focus, with no mutation",
+        "integrator": "Checkout APIs (create-payment-intent, embed checkout-session, order pay) answer 503 with code MAINTENANCE and Retry-After; API v1 keeps working."
+      },
+      "layers": [
+        "e2e",
+        "integration",
+        "unit"
+      ]
+    },
+    {
+      "id": "J651",
+      "title": "A purchase paid before maintenance mode started is completed by the Stripe webhook during the break",
+      "values": {
+        "persona": "guest",
+        "entry": "webhook",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "maintenance"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Gets the order and access although the shop is in maintenance.",
+        "seller": "The order is recorded as completed as usual.",
+        "integrator": "The Stripe webhook is accepted (200) during maintenance; nothing is lost."
+      },
+      "layers": [
+        "e2e",
+        "unit"
+      ]
+    },
+    {
+      "id": "J652",
+      "title": "An integrator reads and switches maintenance mode through API v1",
+      "values": {
+        "persona": "integrator",
+        "entry": "api",
+        "product": "not_applicable",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "maintenance"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Not exercised: no customer state change in this probe.",
+        "seller": "The panel shows the state set through the API; the change is audited with the key owner.",
+        "integrator": "GET/PATCH /api/v1/system/maintenance return the effective state, its source (file, env, database) and the server file path; invalid input and an expected end in the past answer 400."
+      },
+      "layers": [
+        "unit"
+      ]
+    },
+    {
+      "id": "J653",
+      "title": "A self-update puts the shop into maintenance while it runs and takes it out afterwards",
+      "values": {
+        "persona": "admin",
+        "entry": "dashboard",
+        "product": "not_applicable",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "maintenance"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Sees the maintenance page from the moment the old version stops until the new one runs, then the shop again.",
+        "seller": "The update creates <install>/MAINTENANCE and removes it on success, rollback or an early stop; after an unknown migration result it stays on and the update message names the file to delete.",
+        "integrator": "The server file works without the database: the proxy answers 503 before any database request."
+      },
+      "layers": [
+        "unit"
+      ]
+    },
+    {
+      "id": "J654",
+      "title": "Admin sets the invoice provider to Disabled; the Fakturownia fields disappear",
+      "values": {
+        "persona": "admin",
+        "entry": "dashboard",
+        "product": "not_applicable",
+        "payment": "none",
+        "moment": "after_edit",
+        "operation": "issue_invoice"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Not exercised: no customer state change.",
+        "seller": "Settings > Invoicing with Provider = Disabled shows only the provider, a short note and Save; domain, token, mode, VAT basis, template and Check connection come back with the saved values when Fakturownia is chosen.",
+        "integrator": "Not exercised: no API or webhook change."
+      },
+      "layers": [
+        "unit"
+      ]
+    },
+    {
+      "id": "J655",
+      "title": "During maintenance a signed-in buyer gets no new free access; a free-product request made before the break still completes",
+      "values": {
+        "persona": "signed_in",
+        "entry": "email_link",
+        "product": "free",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "maintenance"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "A new claim (payment return page without a payment, free-product link, lead form, waitlist) is refused with the maintenance notice and grants nothing; the email link of a request made before the break grants access as usual.",
+        "seller": "No new free access, lead or waitlist signup is recorded during the break; requests made before it are completed.",
+        "integrator": "Lead, waitlist, magic-link free-product and grant routes answer 503 with code MAINTENANCE; a direct call of the public grant_free_product_access RPC is refused by the database (55000) while the database switch is on; no access or lead webhook is sent for refused requests."
+      },
+      "layers": [
+        "e2e",
+        "integration",
+        "unit"
+      ]
+    },
+    {
+      "id": "J710",
+      "title": "Expired event checkout restarts with current availability",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "event",
+        "payment": "abandoned",
+        "moment": "after_expiry",
+        "operation": "purchase"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Sees an expired-session message and can start a new checkout retaining buyer details.",
+        "seller": "A new session reserves an available seat again; no expired session is charged.",
+        "integrator": "Receives no purchase event for the expired attempt."
+      },
+      "layers": [
+        "unit",
+        "database",
+        "browser",
+        "sandbox"
+      ]
+    },
+    {
+      "id": "J711",
+      "title": "Email length validation is localized beside the checkout field",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "paid",
+        "payment": "none",
+        "moment": "after_edit",
+        "operation": "read"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Sees the localized email length error at the email field and clears it by editing.",
+        "seller": "No payment is attempted with an invalid email.",
+        "integrator": "No purchase event is emitted for failed email validation."
+      },
+      "layers": [
+        "unit",
+        "database",
+        "browser",
+        "sandbox"
+      ]
+    },
+    {
+      "id": "J712",
+      "title": "Reopening a paid session after a full refund shows a terminal refund",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "coupon_bump",
+        "payment": "refund",
+        "moment": "after_payment",
+        "operation": "read"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Sees Payment refunded in either locale.",
+        "seller": "Order remains refunded and no access is granted again.",
+        "integrator": "Verification returns refunded with HTTP 200 and does not repeat fulfillment."
+      },
+      "layers": [
+        "unit",
+        "database",
+        "browser",
+        "sandbox"
+      ]
+    },
+    {
+      "id": "J730",
+      "title": "Subscription receipt reflects the refunded invoice",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "subscription",
+        "payment": "refund",
+        "moment": "after_payment",
+        "operation": "read"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Sees a terminal refund; cancellation without refund keeps the paid period.",
+        "seller": "Existing offer and entitlement rules are preserved.",
+        "integrator": "Receives explicit verification or validation state."
+      },
+      "layers": [
+        "unit",
+        "database",
+        "browser",
+        "sandbox"
+      ]
+    },
+    {
+      "id": "J731",
+      "title": "Independent license remains visible after bundle refund",
+      "values": {
+        "persona": "signed_in",
+        "entry": "checkout",
+        "product": "bundle",
+        "payment": "refund",
+        "moment": "after_payment",
+        "operation": "read"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Receives the active independent key; refunded keys remain revoked.",
+        "seller": "Existing offer and entitlement rules are preserved.",
+        "integrator": "Receives explicit verification or validation state."
+      },
+      "layers": [
+        "unit",
+        "database"
+      ]
+    },
+    {
+      "id": "J732",
+      "title": "Return to a purchase from a different signed-in account",
+      "values": {
+        "persona": "signed_in",
+        "entry": "checkout",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_payment",
+        "operation": "read"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Can sign out and continue without seeing another account address.",
+        "seller": "Existing offer and entitlement rules are preserved.",
+        "integrator": "Receives explicit verification or validation state."
+      },
+      "layers": [
+        "browser",
+        "database"
+      ]
+    },
+    {
+      "id": "J733",
+      "title": "Embedded checkout respects profile compatibility",
+      "values": {
+        "persona": "guest",
+        "entry": "embed",
+        "product": "b2b_quantity",
+        "payment": "card",
+        "moment": "immediate",
+        "operation": "read"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Buys one unit with compatible data-only modules; blocking quantity/participant profiles offer a clickable product-page link. An entirely unavailable gate shows a generic page with shop navigation.",
+        "seller": "Sees last embed origin/date, explicit profile conflict before saving and no incompatible snippet. Unknown transfer notice delivery remains visible and can be explicitly retried.",
+        "integrator": "Receives explicit verification or validation state."
+      },
+      "layers": [
+        "browser",
+        "database"
+      ]
     }
   ],
   "escapes": [
     {
       "id": "E01",
-      "source": "W105 / CLOUD-BILLFIX1 Dla Sellf 1: refund ID/status",
+      "source": "refund ID/status",
       "journey": "J34",
       "why_missed": "Old fixtures supplied refund identity/status instead of testing a recorded Charge with the optional collection absent."
     },
     {
       "id": "E02",
-      "source": "W105: duplicate refund delivery",
+      "source": "duplicate refund delivery",
       "journey": "J35",
       "why_missed": "Separate Stripe entry points were checked individually without a single logical delivery assertion."
     },
     {
       "id": "E03",
-      "source": "W105: partial refund classification and remaining amount",
+      "source": "partial refund classification and remaining amount",
       "journey": "J34",
       "why_missed": "The full refund path did not prove partial status, API reconciliation and refunding the remainder."
     },
     {
       "id": "E04",
-      "source": "W105: delayed refund status and stale charge",
+      "source": "delayed refund status and stale charge",
       "journey": "J35",
       "why_missed": "Tests did not combine observed state changes, older input and retained notification versions."
     },
     {
       "id": "E05",
-      "source": "W105 / CLOUD-BILLFIX1 Dla Sellf 2: paid renewal period",
+      "source": "paid renewal period",
       "journey": "J36",
       "why_missed": "Tests accepted the builder shape rather than the invoice-specific period needed by the receiver."
     },
     {
       "id": "E06",
-      "source": "W105: missing invoice parent/payments",
+      "source": "missing invoice parent/payments",
       "journey": "J39",
       "why_missed": "Optional parent and expandable payments were not both absent in the same test."
     },
     {
       "id": "E07",
-      "source": "W105 / W107-03: actual subscription end",
+      "source": "actual subscription end",
       "journey": "J37",
       "why_missed": "Nominal billing end was not compared with actual access removal after a failed renewal."
     },
     {
       "id": "E08",
-      "source": "CLOUD-BILLFIX1 Dla Sellf 4 / W107-06",
+      "source": "dispute notification for products without a license",
       "journey": "J38",
       "why_missed": "License revocation was mistaken for a general dispute notification for products that issue no license."
     },
     {
       "id": "E09",
-      "source": "W106 / CLOUD-BILLFIX1 Dla Sellf 3: initial receipt",
+      "source": "initial receipt",
       "journey": "J32",
       "why_missed": "Tests inspected later emails instead of the first signup mail before payment context was ready."
     },
     {
       "id": "E10",
-      "source": "W106: pre-OTO subscription receipt",
+      "source": "pre-OTO subscription receipt",
       "journey": "J33",
       "why_missed": "Checkout Session identity was assumed to match an invoice-backed purchase lookup."
     },
     {
       "id": "E11",
-      "source": "W106: duplicated cookie preferences control",
+      "source": "duplicated cookie preferences control",
       "journey": "J40",
       "why_missed": "Offer composition and global footer were tested separately, not together on the buyer page."
     },
     {
       "id": "E12",
-      "source": "W107-01: missing free lead",
+      "source": "missing free lead",
       "journey": "J13",
       "why_missed": "Signed-in grant was the only free path proving lead delivery; new account and pending login were absent."
     },
     {
       "id": "E13",
-      "source": "W107-02: payment detail parity",
+      "source": "payment detail parity",
       "journey": "J30",
       "why_missed": "List response had richer order data than the independently asserted detail endpoint."
     },
     {
       "id": "E14",
-      "source": "W107-04: free access expiry in lead",
+      "source": "free access expiry in lead",
       "journey": "J15",
       "why_missed": "Lead assertions omitted the actual expiry needed for an access decision."
     },
     {
       "id": "E15",
-      "source": "W107-05: transfer access policy",
+      "source": "transfer access policy",
       "journey": "J28",
       "why_missed": "Order placement tests checked money but not whether the receiver could determine access policy."
     },
     {
       "id": "E16",
-      "source": "W107-07: abandoned order",
+      "source": "abandoned order",
       "journey": "J25",
       "why_missed": "Local expiration state was checked without asserting an external change event."
     },
     {
       "id": "E17",
-      "source": "W107-07: pending creation",
+      "source": "pending creation",
       "journey": "J113",
       "why_missed": "Completion and abandonment did not prove notification when the unpaid attempt is first created."
     },
     {
       "id": "E18",
-      "source": "W107-07: declined payment",
+      "source": "declined payment",
       "journey": "J114",
       "why_missed": "Decline UI coverage did not assert the external failure contract."
     },
     {
       "id": "E19",
-      "source": "W107-08: admin access grant/update/revoke",
+      "source": "admin access grant/update/revoke",
       "journey": "J22",
       "why_missed": "API success was not compared with signed before/after access outcomes at the receiver."
     },
     {
       "id": "E20",
-      "source": "W107-08: guest claim",
+      "source": "guest claim",
       "journey": "J23",
       "why_missed": "Registration claimed the purchase without a tested event identifying its source order."
     },
     {
       "id": "E21",
-      "source": "W107-08: natural expiry",
+      "source": "natural expiry",
       "journey": "J24",
       "why_missed": "An expiry producer existed but the cron dispatch was not executed in the consumer test."
     },
     {
       "id": "E22",
-      "source": "W107-09: reservation transitions",
+      "source": "reservation transitions",
       "journey": "J25",
       "why_missed": "Order outcomes were assumed to imply seat outcomes without reservation-specific payload assertions."
     },
     {
       "id": "E23",
-      "source": "W107-10",
+      "source": "invoice lifecycle events",
       "journey": "J108",
       "why_missed": "Invoice tests check provider and stored state without the external lifecycle contract."
     },
     {
       "id": "E24",
-      "source": "W107-11",
+      "source": "partner and commission events",
       "journey": "J109",
       "why_missed": "Partner and commission tests do not observe the required external transition events."
     },
     {
       "id": "E25",
-      "source": "W107-12",
+      "source": "refund request events",
       "journey": "J110",
       "why_missed": "Refund execution is covered separately from request review and cancellation notifications."
     },
     {
       "id": "E26",
-      "source": "W107-13",
+      "source": "license expiry event",
       "journey": "J111",
       "why_missed": "Offline token expiry was treated as sufficient without testing an explicit external expiry event."
     },
     {
       "id": "E27",
-      "source": "W107-14",
+      "source": "product publication events",
       "journey": "J112",
       "why_missed": "Publication and availability tests stop at local presentation, not external state changes."
     },
     {
       "id": "E28",
-      "source": "W107-15: VAT quality",
+      "source": "VAT quality",
       "journey": "J27",
       "why_missed": "A missing tax snapshot was indistinguishable from a zero tax amount in the tested payload."
     },
     {
       "id": "E29",
-      "source": "W107-16: transfer minor units",
+      "source": "transfer minor units",
       "journey": "J28",
       "why_missed": "Amounts were tested independently without asserting one explicit unit contract for all money fields."
     },
     {
       "id": "E30",
-      "source": "W107-17: internal order identity",
+      "source": "internal order identity",
       "journey": "J27",
       "why_missed": "Provider identity was accepted without the internal order UUID needed for detail reconciliation."
     },
     {
       "id": "E31",
-      "source": "W108 / owner-demo-feedback 10: free license and domain",
+      "source": "free license and domain",
       "journey": "J19",
       "why_missed": "New account, free grant, required domain and license issuance were tested in isolation rather than end to end."
     },
     {
       "id": "E32",
-      "source": "W108: pending grant retains checkout answers",
+      "source": "pending grant retains checkout answers",
       "journey": "J18",
       "why_missed": "Account metadata marker coverage did not include answers saved before account confirmation."
     },
     {
       "id": "E33",
-      "source": "W108 / owner-demo-feedback 15: manual domain policy",
+      "source": "manual domain policy",
       "journey": "J20",
       "why_missed": "A domain-required product was used as the only manual issuance fixture."
     },
     {
       "id": "E34",
-      "source": "W123 B1 / W133: license issued after dispute handling",
+      "source": "license issued after dispute handling",
       "journey": "J195",
-      "why_missed": "Dispute tests created licenses before the dispute; the reverse order (payment, dispute, then issuance) was never exercised."
+      "why_missed": "Covers the order payment, dispute, then license issuance: a license issued during an open dispute starts revoked and follows the dispute outcome."
     },
     {
       "id": "E35",
-      "source": "W129 on TEST 0d292a45: revoked key shown as working",
+      "source": "revoked license in the buyer view",
       "journey": "J199",
-      "why_missed": "Buyer page tests only covered active and expired licenses; revocation was verified via CRL, never in the buyer view."
+      "why_missed": "The buyer view shows valid, expired and revoked licenses with their status; a revoked key is neither displayed nor copyable."
     },
     {
       "id": "E36",
-      "source": "W148-8 / W148-9 on TEST: second tab with a used coupon",
+      "source": "second tab with a used coupon",
       "journey": "J310",
-      "why_missed": "Coupon tests used one tab per buyer; the per-code verify limit (5/h, also spent by valid refreshes) and the submit-time reservation check were never exercised with two tabs of one cart."
+      "why_missed": "Two tabs of one cart share the per-code verify limit (5/h, also spent by valid refreshes); the submit-time reservation check re-prices a coupon already used in the other tab."
     }
   ]
 }

@@ -11,7 +11,9 @@ export interface MagicLinkSubmitCaptcha {
 }
 
 export interface SubmitMagicLinkInput {
-  email: string;
+  /** Absent only for a post_checkout link that names its paid order (`paymentRef`). */
+  email?: string;
+  paymentRef?: string;
   captcha: MagicLinkSubmitCaptcha;
   flow: MagicLinkFlow;
   redirectTo?: string;
@@ -20,11 +22,13 @@ export interface SubmitMagicLinkInput {
   couponCode?: string | null;
   successUrl?: string | null;
   customFieldValues?: Record<string, string>;
+  /** The buyer's explicit resend on the payment page. */
+  resend?: boolean;
 }
 
 export type MagicLinkSubmitResult =
   | { ok: true }
-  | { ok: false; reason: 'captcha_missing' | MagicLinkErrorCode; fieldErrors?: Record<string, string>; queued?: true };
+  | { ok: false; reason: 'captcha_missing' | MagicLinkErrorCode; fieldErrors?: Record<string, string>; retryAfterSeconds?: number; queued?: true };
 
 /**
  * Shared client-side submit step for the four magic-link forms: checks the
@@ -38,7 +42,7 @@ export async function submitMagicLink(input: SubmitMagicLinkInput): Promise<Magi
   }
 
   const result = await sendMagicLinkRequest({
-    email: input.email,
+    ...(input.paymentRef ? { paymentRef: input.paymentRef } : { email: input.email }),
     captchaToken: input.captcha.token,
     flow: input.flow,
     ...(input.redirectTo ? { redirectTo: input.redirectTo } : {}),
@@ -47,12 +51,20 @@ export async function submitMagicLink(input: SubmitMagicLinkInput): Promise<Magi
     couponCode: input.couponCode,
     successUrl: input.successUrl,
     customFieldValues: input.customFieldValues,
+    ...(input.resend ? { resend: true } : {}),
   });
 
   if (!result.ok) {
     input.captcha.reset();
-    return { ok: false, reason: result.code, ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {}), ...(result.queued ? { queued: true as const } : {}) };
+    return { ok: false, reason: result.code, ...(result.retryAfterSeconds ? { retryAfterSeconds: result.retryAfterSeconds } : {}), ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {}), ...(result.queued ? { queued: true as const } : {}) };
   }
 
   return { ok: true };
+}
+
+/** When the address limit opens again, to the minute with the time zone (seconds would be noise). */
+export function magicLinkRetryAt(seconds: number | undefined, locale: string): string {
+  return new Date(Date.now() + (seconds ?? 86400) * 1000).toLocaleString(locale, {
+    year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  });
 }

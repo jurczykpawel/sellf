@@ -23,6 +23,8 @@ interface BuildPlayerstackConfigInput {
   config?: ContentItemConfig | null;
   poster?: string | null;
   twitchParent?: string | null;
+  /** Accessible name of the thumbnail play button, in the page language. */
+  playLabel?: string;
 }
 
 type PlayerstackConfigJson = {
@@ -38,6 +40,7 @@ type PlayerstackConfigJson = {
     enabled: boolean;
     clickToLoad?: boolean;
     playButtonStyle?: 'circle' | 'box';
+    playLabel?: string;
   };
   preview?: {
     enabled: boolean;
@@ -79,6 +82,7 @@ export function buildPlayerstackRenderConfig({
   config,
   poster,
   twitchParent,
+  playLabel,
 }: BuildPlayerstackConfigInput): PlayerstackRenderConfig | null {
   const parsed = parseVideoUrl(url);
   if (!parsed.isValid || !parsed.embedUrl || !isPlayerstackPlatform(parsed.platform)) {
@@ -126,6 +130,8 @@ export function buildPlayerstackRenderConfig({
       clickToLoad: true,
       playButtonStyle: 'circle',
     };
+    const normalizedPlayLabel = safeOptionalTitle(playLabel);
+    if (normalizedPlayLabel) playerConfig.brandedThumb.playLabel = normalizedPlayLabel;
   }
 
   if (parsed.platform === 'twitch' && twitchParent) {

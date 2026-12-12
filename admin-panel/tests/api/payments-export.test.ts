@@ -18,9 +18,9 @@ interface ApiResponse<T> {
 describe('Payments Export API v1', () => {
   let testProductId: string;
   const testTransactionIds: string[] = [];
+  const randomStr = Math.random().toString(36).substring(7);
 
   beforeAll(async () => {
-    const randomStr = Math.random().toString(36).substring(7);
 
     // Create test product
     const { data: product, error: productErr } = await supabase
@@ -133,6 +133,21 @@ describe('Payments Export API v1', () => {
       expect(csv).toContain('Customer Email');
       expect(csv).toContain('Amount');
       expect(csv).toContain('Status');
+    });
+
+    it('ignores spaces around a pasted search phrase', async () => {
+      const apiKey = await createTestApiKey();
+
+      const response = await fetch(`${API_URL}/api/v1/payments/export`, {
+        method: 'POST',
+        headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ search: `  export-customer1-${randomStr} ` }),
+      });
+
+      expect(response.status).toBe(200);
+      const csv = await response.text();
+      expect(csv).toContain(`export-customer1-${randomStr}@example.com`);
+      expect(csv).not.toContain(`export-customer2-${randomStr}@example.com`);
     });
 
     it('should filter by status=completed', async () => {

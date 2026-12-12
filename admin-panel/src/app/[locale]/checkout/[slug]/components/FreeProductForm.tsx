@@ -19,7 +19,7 @@ import {
   type CustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
 import { OAuthIconButtons, signInWithOAuth, type OAuthProvider } from '@/components/OAuthIconButtons';
-import { submitMagicLink } from '@/lib/auth/magic-link/submit';
+import { submitMagicLink, magicLinkRetryAt } from '@/lib/auth/magic-link/submit';
 import { useConfig } from '@/components/providers/config-provider';
 import { useTracking } from '@/hooks/useTracking';
 import { useOto } from '@/hooks/useOto';
@@ -45,6 +45,7 @@ interface FreeProductFormProps {
 }
 
 export default function FreeProductForm({ product, collectTermsOfService, bundleComponents }: FreeProductFormProps) {
+  const tAuth = useTranslations('auth');
   const tDemo = useTranslations('demo');
   const t = useTranslations('productView');
   const tCheckout = useTranslations('checkout');
@@ -117,6 +118,8 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
 
   const handleFreeAccess = async () => {
     if (user) {
+      // On success the page moves on; the button stays busy until it does (E3-B11).
+      let leaving = false;
       // Logged in user - grant access directly (ToS accepted at registration)
       const hasCustomFields = customFieldDefs.length > 0;
       if (hasCustomFields) {
@@ -140,7 +143,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
         if (!response.ok) {
           const errorData = await response.json();
           if (errorData.fieldErrors) { setCustomFieldErrors(errorData.fieldErrors); return; }
-          toast.error(getCheckoutRequestError(response.status, errorData.error, t('failedToRequestAccess'), t('requestRateLimit')));
+          toast.error(getCheckoutRequestError(response.status, errorData.error, t('failedToRequestAccess'), t('requestRateLimit'), { code: errorData.code, messages: { MAINTENANCE: tCheckout('shopMaintenance') } }));
           return;
         }
 
@@ -171,6 +174,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
             customerEmail: user.email || undefined,
             couponCode: data.otoInfo.coupon_code,
           });
+          leaving = true;
           router.push(otoUrl);
           return;
         }
@@ -179,11 +183,12 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
         const statusBase = paymentStatusUrl(product.slug);
         const sep = statusBase.includes('?') ? '&' : '?';
         const redirectPath = successUrl ? `${statusBase}${sep}success_url=${encodeURIComponent(successUrl)}` : statusBase;
+        leaving = true;
         router.push(redirectPath);
       } catch {
         toast.error(t('unexpectedError'));
       } finally {
-        setLoading(false);
+        if (!leaving) setLoading(false);
       }
     } else {
       // Not logged in - send magic link
@@ -230,9 +235,13 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
             ? tDemo('authBlocked')
             : result.reason === 'captcha_missing'
               ? tCompliance('securityVerificationRequired')
-              : result.reason === 'rate_limited'
+              : result.reason === 'address_rate_limited'
+                  ? tAuth('magicLinkAddressRateLimit', { time: magicLinkRetryAt(result.retryAfterSeconds, locale) })
+                  : result.reason === 'rate_limited'
                   ? t('rateLimitError')
-                  : t('unexpectedError');
+                  : result.reason === 'maintenance'
+                    ? tCheckout('shopMaintenance')
+                    : t('unexpectedError');
         setMessage({ type: 'error', text });
         return;
       }
@@ -372,6 +381,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
 
           <button
             type="submit"
+            aria-busy={loading}
             disabled={
               loading ||
               (!user && captcha.isLoading) ||

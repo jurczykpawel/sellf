@@ -19,6 +19,14 @@ import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/serv
 const SUPPORTED_OTP_TYPES = ['magiclink', 'recovery', 'invite', 'email_change', 'signup'] as const
 type SupportedOtpType = (typeof SUPPORTED_OTP_TYPES)[number]
 
+/**
+ * Login page in the link's language. An explicit /en prefix pins English too: next-intl turns
+ * /en/login into /login and stores NEXT_LOCALE=en, so a Polish browser setting cannot switch it.
+ */
+function loginPageUrl(locale: string | null, origin: string): URL {
+  return new URL(locale === 'pl' || locale === 'en' ? `/${locale}/login` : '/login', origin)
+}
+
 function parseOtpType(raw: string | null): SupportedOtpType {
   return (SUPPORTED_OTP_TYPES as readonly string[]).includes(raw ?? '')
     ? (raw as SupportedOtpType)
@@ -41,9 +49,19 @@ export async function GET(request: NextRequest) {
     )
   }
 
+  // A failed link returns to the login page in the language it was sent in: the validated return
+  // path's prefix, else the `locale` marker the link generator adds; only supported locales are used.
+  const recoveryPath = getLoginReturnPath(requestUrl.searchParams.get('redirect_to'))
+  const linkLocale = recoveryPath?.match(/^\/(en|pl)\//)?.[1] ?? requestUrl.searchParams.get('locale')
+
   if (isDemoMode()) {
-    return NextResponse.redirect(new URL('/login?error=demo_mode', origin));
+    const demoUrl = loginPageUrl(linkLocale, origin)
+    demoUrl.searchParams.set('error', 'demo_mode')
+    return NextResponse.redirect(demoUrl);
   }
+
+  const recoveryUrl = loginPageUrl(linkLocale, origin)
+  if (recoveryPath) recoveryUrl.searchParams.set('redirect_to', recoveryPath)
 
   // Upstream error from Supabase verify or OAuth provider.
   // Distinguish magic link expiry (common UX pitfall: clicking link in different browser)
@@ -51,7 +69,7 @@ export async function GET(request: NextRequest) {
   const oauthError = requestUrl.searchParams.get('error')
   if (oauthError) {
     const errorCode = requestUrl.searchParams.get('error_code')
-    const loginUrl = new URL('/login', origin)
+    const loginUrl = recoveryUrl
     if (errorCode === 'otp_expired') {
       loginUrl.searchParams.set('error', 'magic_link_expired')
     } else {
@@ -62,7 +80,7 @@ export async function GET(request: NextRequest) {
 
   // Check if we have code or token_hash parameter
   if (!code && !tokenHash) {
-    return NextResponse.redirect(new URL('/login', origin))
+    return NextResponse.redirect(recoveryUrl)
   }
   
   // Create server client to exchange the code for a session first
@@ -114,7 +132,7 @@ export async function GET(request: NextRequest) {
   
   
   if (error || !session) {
-    const loginUrl = new URL('/login', origin)
+    const loginUrl = recoveryUrl
     const expired = tokenHash || error?.code === 'otp_expired' || error?.code === 'flow_state_expired';
     loginUrl.searchParams.set('error', expired ? 'magic_link_expired' : 'session_lost')
     return NextResponse.redirect(loginUrl)
@@ -130,7 +148,7 @@ export async function GET(request: NextRequest) {
         await supabase.auth.signOut();
         
         // Redirect to login with error
-        const loginUrl = new URL('/login', origin);
+        const loginUrl = recoveryUrl;
         loginUrl.searchParams.set('error', 'disposable_email');
         return NextResponse.redirect(loginUrl);
       }
@@ -156,6 +174,8 @@ export async function GET(request: NextRequest) {
     } catch {
       redirectPath = '/my-products'
     }
+    const locale = requestUrl.searchParams.get('locale')
+    if (locale === 'pl' || locale === 'en') redirectPath = `/${locale}${redirectPath}`
   }
 
   // Free products requested by e-mail reach the user on any sign-in, not only

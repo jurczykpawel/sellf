@@ -20,7 +20,7 @@ it('does not send a notification-only mail when buyer emails are off', async () 
 it('preserves purchase mail content when enabled', async () => {
   h.enabled = true;
   await deliverMagicLink({ ...input, transactionalOnly: true });
-  expect(h.otp.mock.calls[0][0].options.data).toEqual(input.data);
+  expect(h.otp.mock.calls[0][0].options.data).toEqual({ ...input.data, purchase_product_subject: 'Workshop' });
 });
 it('does not guess the setting when storage is unavailable', async () => {
   h.error = { message: 'unavailable' };

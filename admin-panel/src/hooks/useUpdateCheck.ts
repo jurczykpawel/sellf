@@ -4,7 +4,7 @@
  * Hook for checking application updates.
  *
  * Auto-checks on mount with smart caching:
- * - Server-side: 1h cache (GitHub API)
+ * - Server-side: 1h cache (github.com release lookup)
  * - Deployment capabilities refreshed on every mount
  * - Dismissed version: 24h before re-showing
  *
@@ -13,6 +13,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { UpgradeCapability, UpdaterCompatibility } from '@/lib/system/upgrade-runtime';
+import type { UpdateFailure, UpdateFailureDetails } from '@/lib/system/update-failure';
 
 const STORAGE_KEY = 'sellf_update_check';
 const DISMISSED_KEY = 'sellf_update_dismissed';
@@ -29,6 +30,8 @@ export interface UpdateInfo {
   release_notes: string | null;
   published_at: string | null;
   release_url: string | null;
+  /** Why the latest release could not be checked; absent after a successful check. */
+  check_error?: UpdateFailure;
 }
 
 export interface UpgradeProgress {
@@ -37,7 +40,15 @@ export interface UpgradeProgress {
   message: string;
   rollback?: boolean;
   timestamp?: string;
+  /** Failure reason written by upgrade.sh or the upgrade API; see update-failure.ts. */
+  code?: string;
+  details?: UpdateFailureDetails;
 }
+
+const START_ERROR_CODES: Record<string, string> = {
+  UPGRADE_STARTING: 'upgrade_starting',
+  UPGRADE_RUNNING: 'upgrade_running',
+};
 
 interface DismissedVersion {
   version: string;
@@ -196,23 +207,26 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
           try {
             const healthResp = await fetch('/api/health', { signal: AbortSignal.timeout(3000) });
             if (healthResp.ok) {
-              // Read the script's outcome again after the process returns.
-              // Migration errors can be reported after the restart step.
+              // Only the script's own "done" counts as success; a running new
+              // version can still carry migration errors. Without a readable
+              // status keep polling until the attempt limit reports failure.
+              let finalProgress: UpgradeProgress;
               try {
                 const statusResp = await fetch(`/api/v1/system/upgrade-status?token=${token}`, {
                   signal: AbortSignal.timeout(5000), cache: 'no-store',
                 });
-                if (statusResp.ok) {
-                  const finalProgress: UpgradeProgress = (await statusResp.json()).data;
-                  if (finalProgress.step !== 'failed' && finalProgress.step !== 'done') return;
-                  if (finalProgress.step === 'failed') {
-                    if (pollRef.current) clearInterval(pollRef.current);
-                    setUpgradeProgress(finalProgress);
-                    setUpgradeInProgress(false);
-                    return;
-                  }
-                }
-              } catch { /* Confirm the process below when status is unavailable. */ }
+                if (!statusResp.ok) return;
+                finalProgress = (await statusResp.json()).data;
+              } catch {
+                return;
+              }
+              if (finalProgress.step === 'failed') {
+                if (pollRef.current) clearInterval(pollRef.current);
+                setUpgradeProgress(finalProgress);
+                setUpgradeInProgress(false);
+                return;
+              }
+              if (finalProgress.step !== 'done') return;
               if (pollRef.current) clearInterval(pollRef.current);
               let confirmed = false;
               try {
@@ -298,11 +312,14 @@ export function useUpdateCheck(isAdmin: boolean): UseUpdateCheckResult {
       });
 
       if (!response.ok) {
-        const errJson = await response.json();
+        const error = (await response.json()).error ?? {};
+        const failure: UpdateFailure | undefined = error.failure
+          ?? (START_ERROR_CODES[error.code] ? { code: START_ERROR_CODES[error.code], details: {} } : undefined);
         setUpgradeProgress({
           step: 'failed',
           progress: -1,
-          message: errJson.error?.message || 'Failed to start upgrade',
+          message: error.message || 'Failed to start upgrade',
+          ...(failure ? { code: failure.code, details: failure.details ?? {} } : {}),
         });
         setUpgradeInProgress(false);
         return;

@@ -24,7 +24,7 @@ vi.mock('@/app/[locale]/checkout/[slug]/components/ProductShowcase', () => ({ de
 vi.mock('@/hooks/useInvoiceData', () => ({ useInvoiceData: () => ({ fullName: 'Test Buyer', setFullName: vi.fn(), isLoadingProfile: false }) }));
 vi.mock('@/components/DemoCheckoutNotice', () => ({ default: () => null }));
 vi.mock('@/app/[locale]/checkout/[slug]/components/PwywSection', () => ({ default: ({ isFreeAccess }: { isFreeAccess: boolean }) => isFreeAccess ? React.createElement('div', { 'data-testid': 'free-access-view' }, 'Free access') : null }));
-vi.mock('@/components/checkout/InvoiceFields', () => ({ default: () => null }));
+vi.mock('@/components/checkout/InvoiceSection', () => ({ default: () => null }));
 vi.mock('@/hooks/useCoupon', () => ({ useCoupon: () => ({ appliedCoupon: mocks.coupon, couponCode: '', setCouponCode: vi.fn(), showCouponInput: false, isVerifyingCoupon: mocks.verifying, couponError: null, removeCoupon: vi.fn(), handleVerifyCoupon: vi.fn(), applyOtoCoupon: vi.fn() }) }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({
   CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
@@ -201,7 +201,7 @@ it.each([true, false])('resolves transfer availability before deciding how to in
   mocks.transfer.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
   mocks.fetch.mockImplementation(() => new Promise(() => {})); vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
-    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], gus: false, bank_transfer_for: ['organization'] }] } } as Product,
+    product: { id: 'test-product', name: 'Course', slug: 'course', price: 49, currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], bank_transfer_for: ['organization'] }] } } as Product,
     collectTermsOfService: false,
   })));
   expect(mocks.fetch).not.toHaveBeenCalled(); expect(mocks.stripe).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 /** Transfer settings and availability. @see checkout-modules/buyer.ts */
 import { z } from 'zod';
-import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
+import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 export function normalizeBankAccount(value: string): string | null {
   const compact = value.replace(/\s/g, '').toUpperCase();
   const iban = /^\d{26}$/.test(compact) ? `PL${compact}` : compact;
@@ -10,7 +10,7 @@ export function normalizeBankAccount(value: string): string | null {
   for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
   return remainder === 1 ? iban : null;
 }
-// No control characters and no markup: these values reach the buyer's page and mail (W146 B3).
+// No control characters and no markup: these values reach the buyer's page and mail.
 const text = z.string().trim().max(200, { message: 'too_long' }).regex(/^[^\u0000-\u001f\u007f]*$/, { message: 'control_chars' }).regex(/^[^<>]*$/, { message: 'markup' });
 const hours = (min: number, max: number, fallback: number) => z.number({ message: 'range' }).int({ message: 'range' }).min(min, { message: 'range' }).max(max, { message: 'range' }).default(fallback);
 export const bankTransferConfigSchema = z.object({
@@ -39,8 +39,12 @@ export function bankTransferFieldErrors(values: unknown): Record<string, string>
   for (const issue of r.error.issues) { const key = String(issue.path[0] ?? ''); if (key && !out[key]) out[key] = issue.message; }
   return out;
 }
+/** Checkout offers a bank transfer only for a fixed one-off price: never pay-what-you-want, bundles or subscriptions. */
+export function productAllowsTransfer(product: { allow_custom_price?: boolean | null; is_bundle?: boolean | null; product_type?: string | null }): boolean {
+  return !product.allow_custom_price && !product.is_bundle && product.product_type !== 'subscription';
+}
 export function canUseBankTransfer(enabled: boolean, rawProfile: unknown, buyerType: unknown): boolean {
-  const profile = checkoutProfileSchema.safeParse(rawProfile);
+  const profile = storedCheckoutProfileSchema.safeParse(rawProfile);
   return enabled && profile.success && profile.data.modules.some(m => m.id === 'buyer'
     && m.bank_transfer_for?.some(t => t === buyerType) && m.types.some(t => t === buyerType));
 }

@@ -8,34 +8,29 @@ import { checkPublicFeature } from '@/lib/license/public-snapshot';
 import { getShopConfig } from '@/lib/actions/shop-config';
 import { getTemplate } from '@/lib/checkout-templates/registry';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
-import { firstRelated } from '@/lib/supabase/relations';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { readInvoiceRecipientEnabled } from '@/lib/checkout/invoice-recipient-setting';
 import type { Product } from '@/types';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import type { BundleComponentSummary } from '@/app/[locale]/checkout/[slug]/components/BundleContentsPreview';
 
-// Fetch a bundle's component products (icon + name + price fields) for the
-// public "This bundle includes:" block. Uses the FK-hinted relationship name
-// because bundle_items references products twice (bundle + component).
 const getBundleComponents = cache(async (bundleProductId: string): Promise<BundleComponentSummary[]> => {
-  const supabase = createPublicClient();
-  const { data: items, error } = await supabase
-    .from('bundle_items')
-    .select(
-      'display_order, component:products!bundle_items_component_product_id_fkey(id,name,icon,price,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,allow_custom_price,custom_price_min,slug)',
-    )
-    .eq('bundle_product_id', bundleProductId)
-    .order('display_order');
-
-  if (error) {
-    console.error('[CheckoutPage] Failed to load bundle components:', error);
-    return [];
+  const { data: items, error } = await createPublicClient()
+    .from('bundle_items').select('component_product_id').eq('bundle_product_id', bundleProductId).order('display_order');
+  if (error) { console.error('[ProductPurchasePage] Bundle membership unavailable'); return []; }
+  if (!items?.length) return [];
+  // Public mappings authorize the offer metadata, including previously archived components.
+  const { data: components, error: componentError } = await createAdminClient().from('products')
+    .select('id,name,icon,price,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,allow_custom_price,custom_price_min')
+    .in('id', items.map(item => item.component_product_id));
+  if (componentError) { console.error('[ProductPurchasePage] Bundle components unavailable'); return []; }
+  if (items.some(item => !components?.some(row => row.id === item.component_product_id))) {
+    console.error('[ProductPurchasePage] Bundle component missing'); return [];
   }
-
-  // `component` is a to-one relationship; Supabase's generated types infer it as
-  // an array, but a single FK match yields one object at runtime. Normalize both.
-  return (items ?? [])
-    .map((i) => firstRelated<BundleComponentSummary>(i.component))
-    .filter((c): c is BundleComponentSummary => c != null);
+  return items.map(item => {
+    const component = components!.find(row => row.id === item.component_product_id)!;
+    return { ...component, icon: component.icon ?? '📦' };
+  });
 });
 
 export default async function ProductPurchasePage({ product }: { product: Product }) {
@@ -55,6 +50,8 @@ export default async function ProductPurchasePage({ product }: { product: Produc
   // Resolve ToS consent setting server-side
   const checkoutConfig = await getCheckoutConfig();
   const collectTermsOfService = checkoutConfig.collect_terms_of_service;
+  // Shop setting kept in admin-only custom_settings; read with the service role.
+  const collectInvoiceRecipient = await readInvoiceRecipientEnabled(createAdminClient());
 
   // Resolve bundle components for the "This bundle includes:" block. Empty for
   // non-bundles, so the showcase renders unchanged.
@@ -72,6 +69,7 @@ export default async function ProductPurchasePage({ product }: { product: Produc
       licenseValid={licenseValid}
       taxMode={taxMode}
       collectTermsOfService={collectTermsOfService}
+      collectInvoiceRecipient={collectInvoiceRecipient}
       bundleComponents={bundleComponents}
     />
   );
