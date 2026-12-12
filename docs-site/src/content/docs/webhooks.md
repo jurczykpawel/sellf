@@ -258,7 +258,10 @@ Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `acces
 `payment.orderNumber` is the Sellf order number for the refunded payment (`null` when
 unavailable); `payment.id` keeps the Sellf transaction ID.
 
-Fired exactly once per Stripe refund ID (full or partial, from any path). Carries the VAT breakdown of the
+Fired exactly once per refund (full or partial, from any path): per Stripe refund ID, or per recorded bank
+transfer refund. `refund.method` is `"stripe"` or `"bank_transfer"`; a bank transfer refund (an order paid by
+transfer, sent back by the seller and confirmed in Sellf) has `stripeRefundId: null`, a Sellf `transferRefundId`,
+`status: "succeeded"` and no later `refund.updated`. Carries the VAT breakdown of the
 refunded amount so you can issue a credit note (faktura korygująca):
 
 ```json
@@ -266,7 +269,7 @@ refunded amount so you can issue a credit note (faktura korygująca):
   "event": "refund.issued",
   "payment": { "id": "…", "amount": 12300, "currency": "PLN", "statusBefore": "completed", "statusAfter": "refunded" },
   "refund": {
-    "stripeRefundId": "re_…", "amount": 6150, "currency": "PLN",
+    "method": "stripe", "stripeRefundId": "re_…", "amount": 6150, "currency": "PLN",
     "reason": "requested_by_customer", "status": "succeeded",
     "isFullRefund": false, "totalRefunded": 6150, "refundedAt": "…",
     "source": "stripe_webhook",
@@ -325,8 +328,14 @@ and Sellf gives the order back what the refund took: the payment reads `complete
 (`payment.statusAfter`), the buyer's access returns with its original term (an
 `access.granted` event follows), a guest purchase can be claimed again, and licenses revoked
 by that refund are restored (`license.restored`). Subscription orders stay cancelled, because
-the full refund cancelled the Stripe subscription. **Payments** shows the failed refund on the
-order, and `GET /api/v1/payments` returns `refund.status`.
+the full refund cancelled the Stripe subscription; **Payments** says so at the order (paid,
+subscription cancelled, access removed). **Payments** shows the failed refund on the
+order, and `GET /api/v1/payments` returns `refund.status`. Sellf gives the order back once per
+failed refund: a redelivered Stripe notification keeps access or licenses the seller removed
+by hand after that. The approved refund request whose approval made the failed refund returns
+to `pending` once (`refund.requested` with `statusBefore: "approved"`) and waits for a new
+decision; other requests of the order, and orders refunded by hand without a request, keep
+their requests unchanged.
 
 ### `dispute.created` / `dispute.closed` — payment disputes
 
@@ -831,7 +840,7 @@ the receiver gets it once; still deduplicate by envelope `id`.
 | `product.price_changed` | Price, sale price, sale end, recurring price or currency changed. | `price.before/after` with `price`, `salePrice`, `salePriceUntil`, `recurringPrice`, `currency` in minor units. |
 | `product.sold_out` | Held (unexpired) plus confirmed seats reached an event session's capacity. | `session.id/label/startsAt/capacity/taken/remaining`, the `reservation` that filled it. Seats freed later are reported by `seats.released`. |
 
-`actor` is the authenticated admin (`user`) or API key (`api_key`) for changes made through the admin panel or the v1 API, and `system` for automatic changes (sync, scheduled jobs, buyer actions report `user`). A refund request returned to `pending` after a failed Stripe refund is announced again as `refund.requested` with `statusBefore = "approved"`. Upgrading to 2026.12.0 cancels approvals recorded before the order was paid (`refund.request_cancelled`, actor `system`); the buyer can then file the request again once the order is paid, announced as `refund.requested` with `statusBefore = "cancelled"`. No refund request event is sent for an unpaid order: such a request is refused.
+`actor` is the authenticated admin (`user`) or API key (`api_key`) for changes made through the admin panel or the v1 API, and `system` for automatic changes (sync, scheduled jobs, buyer actions report `user`). The refund request returned to `pending` after the failed Stripe refund it approved is announced again as `refund.requested` with `statusBefore = "approved"`. Upgrading to 2026.12.0 cancels approvals recorded before the order was paid (`refund.request_cancelled`, actor `system`); the buyer can then file the request again once the order is paid, announced as `refund.requested` with `statusBefore = "cancelled"`. No refund request event is sent for an unpaid order: such a request is refused.
 
 A partner commission becomes payable when `eligibleAt` passes; Sellf does not send a separate event
 for that moment, the approval point is `payout.reserved`. Publication windows (`availableFrom/Until`)

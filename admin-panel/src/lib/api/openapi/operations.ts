@@ -37,7 +37,7 @@ import { templateCredentialInputSchema, templateLicenseStatusSchema } from '@/li
 // ===== TYPES =====
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-type AnyObject = z.ZodObject<z.ZodRawShape>;
+export type AnyObject = z.ZodObject<z.ZodRawShape>;
 
 /** Operation groups, with the description an agent reads before choosing an operation. */
 export const API_TAGS = {
@@ -76,6 +76,8 @@ export interface ApiOperation {
   /** `session`: admin panel only (no API key); `public`: no authentication. */
   auth?: 'session' | 'public';
   query?: AnyObject;
+  /** Request headers the route reads (besides authentication), e.g. Idempotency-Key. */
+  headers?: AnyObject;
   /** `query` is the zod object the route itself parses (static query check skipped). */
   queryFromRoute?: boolean;
   /** JSON request body, from the route's own validator. */
@@ -301,7 +303,12 @@ const PAYMENTS: ApiOperation[] = [
   { operationId: 'get_payment', method: 'GET', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Get a payment' },
   { operationId: 'update_payment_metadata', method: 'PATCH', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Merge metadata into a payment', bodyHint: '{ metadata: object } (merged, not replaced)' },
   { operationId: 'refund_payment', method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',
-    bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer' },
+    description: 'A repeat with the same Idempotency-Key returns the first refund (idempotent_replay: true) instead of a second one; '
+      + 'without the header, the same request (amount, key owner) repeated within 10 minutes does. A bank transfer payment is refunded '
+      + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer).',
+    headers: z.object({ 'Idempotency-Key': z.string().min(1).max(255).optional()
+      .describe('Any unique value per intended refund (1-255 printable ASCII); reuse it when retrying the same request') }),
+    bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank)' },
   { operationId: 'mark_payment_paid', method: 'POST', path: '/payments/{id}/mark-paid', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Record a received bank transfer',
     description: 'Over the seat limit the answer is 409 oversold_confirmation_required: check late-transfer-preview, then resend with acceptOversold: true.', body: transferBody('mark-paid') },
   { operationId: 'cancel_payment', method: 'POST', path: '/payments/{id}/cancel', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Cancel an unpaid bank-transfer order', body: transferBody('cancel') },
@@ -316,8 +323,11 @@ const REFUNDS: ApiOperation[] = [
     query: z.object({ ...page, status: z.string().optional(), user_id: uuid.optional(), product_id: uuid.optional() }) },
   { operationId: 'get_refund_request', method: 'GET', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, summary: 'Get a refund request' },
   { operationId: 'review_refund_request', method: 'PATCH', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_WRITE, summary: 'Approve or reject a refund request',
-    description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending.',
-    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer)' },
+    description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending. '
+      + 'Approval refunds amount when given (it may exceed the request); without it, the requested_amount, at most what is still refundable '
+      + '(a request for the whole order refunds the rest). The same rule applies to Stripe and bank transfer payments. '
+      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer.',
+    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back)' },
 ];
 
 const USERS: ApiOperation[] = [

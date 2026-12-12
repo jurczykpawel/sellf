@@ -155,7 +155,10 @@ Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
 Potwierdzenie pełnego zwrotu wymaga statusu `succeeded`, `isFullRefund: true`
 i `totalRefunded >= payment.amount` przy dodatniej kwocie płatności.
 Kwoty są w najmniejszych jednostkach waluty. `refund.issued` powstaje dokładnie raz
-na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. Każda późniejsza
+na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`
+albo `"bank_transfer"`: zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
+i potwierdza to w Sellf) ma `stripeRefundId: null`, identyfikator Sellf `transferRefundId`,
+`status: "succeeded"` i nie dostaje później `refund.updated`. Każda późniejsza
 zmiana statusu wysyła osobne `refund.updated`: `stripeRefundId`, `previousStatus`,
 `status`, `statusVersion`, pełne `amount`, `currency`, `totalRefunded`, `isFullRefund`
 oraz `payment.statusAfter`. Zmiana statusu nie oznacza kolejnej korekty faktury;
@@ -170,9 +173,14 @@ zmienić się na `failed` albo `requires_action`. Gdy pełny zwrot skończy się
 zamówieniu to, co zwrot zabrał: płatność znów ma status `completed` (`payment.statusAfter`),
 kupujący odzyskuje dostęp z pierwotnym terminem (przychodzi `access.granted`), zakup gościa
 znów można przypisać do konta, a licencje cofnięte przez ten zwrot wracają (`license.restored`).
-Zamówienia subskrypcji zostają anulowane, bo pełny zwrot anulował subskrypcję w Stripe.
+Zamówienia subskrypcji zostają anulowane, bo pełny zwrot anulował subskrypcję w Stripe;
+**Płatności** opisują to przy zamówieniu (opłacone, subskrypcja anulowana, dostęp odebrany).
 **Płatności** pokazują nieudany zwrot przy zamówieniu, a `GET /api/v1/payments` zwraca
-`refund.status`. Częściowy zwrot ustawia
+`refund.status`. Sellf oddaje zamówienie raz na każdy nieudany zwrot: powtórzone powiadomienie
+Stripe zachowuje dostęp albo licencje, które sprzedawca odebrał potem ręcznie. Zatwierdzona
+prośba o zwrot, z której powstał nieudany zwrot, wraca raz do `pending` (`refund.requested` ze
+`statusBefore: "approved"`) i czeka na ponowną decyzję; inne prośby zamówienia, a także prośby
+przy zwrocie zrobionym ręcznie bez prośby, zostają bez zmian. Częściowy zwrot ustawia
 `partially_refunded` w DB, API płatności, panelu i payloadzie.
 `GET /api/v1/payments/{id}` zwraca `refund.id`, `refund.status` (null, jeśli nie
 został zaobserwowany) i łączną kwotę `refund.amount`.
@@ -593,7 +601,7 @@ ma ten sam klucz dostawy, więc odbiorca dostaje je raz; mimo to deduplikuj po `
 | `product.price_changed` | Zmieniła się cena, cena promocyjna, koniec promocji, cena cykliczna albo waluta. | `price.before/after`: `price`, `salePrice`, `salePriceUntil`, `recurringPrice`, `currency` w jednostkach mniejszych. |
 | `product.sold_out` | Miejsca wstrzymane (niewygasłe) i potwierdzone osiągnęły pojemność terminu wydarzenia. | `session.id/label/startsAt/capacity/taken/remaining`, `reservation`, która go wypełniła. Zwolnione później miejsca zgłasza `seats.released`. |
 
-`actor` to zalogowany administrator (`user`) albo klucz API (`api_key`) przy zmianach z panelu lub API v1, a `system` przy zmianach automatycznych (synchronizacja, zadania cykliczne; działania kupującego zgłaszają `user`). Prośba o zwrot cofnięta do `pending` po nieudanym zwrocie w Stripe jest ogłaszana ponownie jako `refund.requested` ze `statusBefore = "approved"`.
+`actor` to zalogowany administrator (`user`) albo klucz API (`api_key`) przy zmianach z panelu lub API v1, a `system` przy zmianach automatycznych (synchronizacja, zadania cykliczne; działania kupującego zgłaszają `user`). Prośba o zwrot cofnięta do `pending` po nieudanym zwrocie w Stripe, który zatwierdziła, jest ogłaszana ponownie jako `refund.requested` ze `statusBefore = "approved"`.
 
 Prowizja partnera staje się wypłacalna, gdy minie `eligibleAt`; Sellf nie wysyła osobnego zdarzenia
 na ten moment, punktem zatwierdzenia jest `payout.reserved`. Okna publikacji (`availableFrom/Until`)

@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-const mocks = vi.hoisted(() => ({ row: { payment_provider: 'bank_transfer', stripe_payment_intent_id: null as string | null, status: 'completed', amount: 1000, refunded_amount: 0 }, stripe: vi.fn(), client: vi.fn() }));
+const mocks = vi.hoisted(() => ({ row: { payment_provider: 'bank_transfer', stripe_payment_intent_id: null as string | null, status: 'completed', amount: 1000, refunded_amount: 0 }, stripe: vi.fn(), client: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), authenticate: async () => ({ admin: { userId: 'admin' }, supabase: mocks.client() }) }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: mocks.stripe }));
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client, createPlatformClient: () => ({ from: () => ({ insert: async () => ({ error: null }) }) }) }));
 vi.mock('@/lib/auth-server', () => ({ requireAdminApiWithRequest: async () => ({ user: { id: 'admin' } }) }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, RATE_LIMITS: { ADMIN_REFUND: {} } }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: async (fn: (ctx: unknown) => unknown) => fn({ user: { id: 'admin' }, dataClient: mocks.client() }) }));
@@ -13,24 +13,25 @@ import { processRefund } from '@/lib/actions/payment';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.row.stripe_payment_intent_id = null;
-  const query = { select: () => query, eq: () => query, in: () => query, single: async () => ({ data: mocks.row, error: null }) };
-  mocks.client.mockReturnValue({ from: () => query });
+  const query = { select: () => query, eq: () => query, in: () => query, single: async () => ({ data: mocks.row, error: null }), maybeSingle: async () => ({ data: mocks.row, error: null }) };
+  mocks.client.mockReturnValue({ from: () => query, rpc: mocks.rpc });
+  mocks.rpc.mockResolvedValue({ data: { success: true, replayed: false, refundId: 'tr-1', amount: 1000, currency: 'PLN', status: 'refunded', totalRefunded: 1000 }, error: null });
   mocks.stripe.mockRejectedValue(new Error('No Stripe configuration'));
 });
-it('rejects a bank transfer via the API before consulting Stripe configuration', async () => {
+it('asks the seller to send a bank transfer refund first via the admin route', async () => {
   const result = await POST(new NextRequest('http://localhost/api/admin/payments/refund', { method: 'POST', body: JSON.stringify({ transactionId: 'tx' }) }));
   expect(result.status).toBe(400);
   expect((await result.json()).error).toMatch(/bank transfer/i);
   expect(mocks.stripe).not.toHaveBeenCalled();
 });
-it('rejects a bank transfer via the action before consulting Stripe configuration', async () => {
+it('asks the seller to send a bank transfer refund first via the panel action', async () => {
   const result = await processRefund({ transactionId: 'tx' });
   expect(result.success).toBe(false);
   expect(result.message).toMatch(/bank transfer/i);
   expect(mocks.stripe).not.toHaveBeenCalled();
 });
 
-it('rejects a bank transfer via API v1 before consulting Stripe configuration', async () => {
+it('asks the seller to send a bank transfer refund first via API v1', async () => {
   const id = '11111111-2222-4333-8444-555555555555';
   const result = await refundV1(new NextRequest(`http://localhost/api/v1/payments/${id}/refund`, { method: 'POST', body: '{}' }), { params: Promise.resolve({ id }) });
   expect(result.status).toBe(400);
@@ -43,4 +44,14 @@ it('allows a transfer order settled online to reach the Stripe refund operation'
   const result = await processRefund({ transactionId: 'tx' });
   expect(mocks.stripe).toHaveBeenCalledOnce();
   expect(result.message).toBe('Payment system unavailable');
+});
+
+it('records a bank transfer refund the seller confirmed, without Stripe', async () => {
+  const id = '11111111-2222-4333-8444-555555555555';
+  const result = await refundV1(new NextRequest(`http://localhost/api/v1/payments/${id}/refund`, { method: 'POST', body: JSON.stringify({ bank_transfer_sent: true }) }), { params: Promise.resolve({ id }) });
+  expect(result.status).toBe(200);
+  expect((await result.json()).data.refund).toMatchObject({ id: 'tr-1', method: 'bank_transfer', amount: 1000 });
+  // No amount: the database refunds the rest under the order's lock, so a repeat is recognized first.
+  expect(mocks.rpc).toHaveBeenCalledWith('record_transfer_refund', expect.objectContaining({ p_amount: undefined, p_source: 'api', p_window_seconds: 600 }));
+  expect(mocks.stripe).not.toHaveBeenCalled();
 });

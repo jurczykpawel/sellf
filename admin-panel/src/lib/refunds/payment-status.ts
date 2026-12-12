@@ -19,7 +19,12 @@ export function isStaleFinalRefundRead(recordedStatus: string | null | undefined
   return (recordedStatus === 'failed' || recordedStatus === 'canceled') && readStatus !== recordedStatus;
 }
 
-/** Transfer orders paid online retain their original provider. */
-export function supportsStripeRefund(transaction: { payment_provider?: string | null; stripe_payment_intent_id?: string | null }): boolean {
-  return transaction.payment_provider !== 'bank_transfer' || !!transaction.stripe_payment_intent_id;
+export type RefundMethod = 'stripe' | 'bank_transfer';
+
+/**
+ * How the money goes back: a Stripe refund, or a bank transfer the seller sends and confirms in Sellf.
+ * Transfer orders paid online (quick pay) keep their provider but carry the Stripe payment.
+ */
+export function refundMethod(transaction: { payment_provider?: string | null; stripe_payment_intent_id?: string | null }): RefundMethod {
+  return transaction.payment_provider === 'bank_transfer' && !transaction.stripe_payment_intent_id ? 'bank_transfer' : 'stripe';
 }

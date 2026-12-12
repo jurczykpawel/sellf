@@ -1,6 +1,7 @@
 // tests/admin-refund.spec.ts
 // Comprehensive tests for admin refund functionality
 
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'fs';
@@ -56,20 +57,14 @@ test.describe('Admin Refund API Tests', () => {
     adminToken = admin.token;
     cleanupAdminToken = admin.cleanup;
 
-    // Get existing active product with non-zero price
-    const { data: products } = await supabaseAdmin
+    // Own product: another spec may archive or delete a shared one while this file runs.
+    const { data: product, error: productError } = await supabaseAdmin
       .from('products')
+      .insert({ name: 'Refund API fixture', slug: `refund-api-${randomUUID()}`, price: 49, currency: 'PLN', is_active: true })
       .select('id, name, price, currency')
-      .eq('is_active', true)
-      .not('price', 'is', null)
-      .gt('price', 0)
-      .limit(1);
-
-    if (!products || products.length === 0) {
-      throw new Error('No active products with non-zero price found for testing');
-    }
-
-    testProduct = products[0];
+      .single();
+    if (productError) throw productError;
+    testProduct = product;
   });
 
   test.beforeEach(async () => {
@@ -110,6 +105,7 @@ test.describe('Admin Refund API Tests', () => {
   });
 
   test.afterAll(async () => {
+    if (testProduct?.id) await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
     if (cleanupAdminToken) await cleanupAdminToken();
   });
 
@@ -560,19 +556,21 @@ test.describe('Admin Refund API Tests', () => {
 test.describe('Admin Refund - Access Revocation Source Verification', () => {
   const routePath = join(__dirname, '../src/app/api/admin/payments/refund/route.ts');
   const routeSource = readFileSync(routePath, 'utf-8');
+  // The route delegates the refund to the operation shared by every refund entry point.
+  const operationSource = readFileSync(join(__dirname, '../src/lib/refunds/issue.ts'), 'utf-8');
 
   test('SECURITY: Refund route delegates access revocation to shared service', async () => {
-    // Route imports and calls the shared revocation function
-    expect(routeSource).toContain('revokeTransactionAccess');
-    expect(routeSource).toContain("from '@/lib/services/access-revocation'");
+    expect(routeSource).toContain('issueRefund(');
+    expect(operationSource).toContain('revokeTransactionAccess');
+    expect(operationSource).toContain("from '@/lib/services/access-revocation'");
 
     // Passes transaction context to revocation function
-    expect(routeSource).toContain('transactionId: transaction.id');
-    expect(routeSource).toContain('userId: transaction.user_id');
-    expect(routeSource).toContain('productId: transaction.product_id');
-    expect(routeSource).toContain('sessionId: transaction.session_id');
+    expect(operationSource).toContain('transactionId: transaction.id');
+    expect(operationSource).toContain('userId: transaction.user_id');
+    expect(operationSource).toContain('productId: transaction.product_id');
+    expect(operationSource).toContain('sessionId: transaction.session_id');
 
     // Access revocation only on full refund
-    expect(routeSource).toContain('isFullRefund');
+    expect(operationSource).toContain('isFullRefund');
   });
 });
