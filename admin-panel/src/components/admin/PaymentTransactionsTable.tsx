@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
-import { isRefundablePaymentStatus, supportsStripeRefund } from '@/lib/refunds/payment-status';
+import { isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import { processRefund } from '@/lib/actions/payment';
 import { getTransactionRefundProgress } from '@/lib/refunds/transaction-refund-progress';
 import { parseRefundAmountInput } from '@/lib/refunds/refund-amount';
@@ -61,19 +61,29 @@ export default function PaymentTransactionsTable({
   const [refundReason, setRefundReason] = useState('');
   const [showRefundModal, setShowRefundModal] = useState<string | null>(null);
   const [refundAmountInput, setRefundAmountInput] = useState('');
+  /** One key per opened dialog: a repeated submit returns the refund it already made. */
+  const [refundKey, setRefundKey] = useState('');
+  const [transferSent, setTransferSent] = useState(false);
   const [detailsTransactionId, setDetailsTransactionIdState] = useState<string | null>(initialDetailsId);
   const setDetailsTransactionId = (id: string | null) => {
     setDetailsTransactionIdState(id);
     onDetailsChange?.(id ? transactions.find(transaction => transaction.id === id) ?? null : null);
   };
+  const openRefundModal = (transactionId: string) => {
+    setRefundKey(crypto.randomUUID());
+    setTransferSent(false);
+    setShowRefundModal(transactionId);
+  };
   const closeRefundModal = () => {
     setShowRefundModal(null);
     setRefundReason('');
     setRefundAmountInput('');
+    setTransferSent(false);
   };
   const refundTransaction = showRefundModal ? transactions.find(transaction => transaction.id === showRefundModal) ?? null : null;
   const refundRemaining = refundTransaction ? Math.max(refundTransaction.amount - (refundTransaction.refunded_amount || 0), 0) : 0;
   const refundAmount = refundTransaction ? parseRefundAmountInput(refundAmountInput, refundRemaining, refundTransaction.currency) : null;
+  const refundByTransfer = refundTransaction ? refundMethod(refundTransaction) === 'bank_transfer' : false;
   const detailsTransaction = transactions.find(transaction => transaction.id === detailsTransactionId) ?? null;
 
   const handleRefund = async (transactionId: string, amount?: number) => {
@@ -86,6 +96,8 @@ export default function PaymentTransactionsTable({
         transactionId,
         amount,
         reason: refundReason || undefined,
+        idempotencyKey: refundKey,
+        bankTransferSent: refundByTransfer ? transferSent : undefined,
       });
       
       if (result.success) {
@@ -269,9 +281,9 @@ export default function PaymentTransactionsTable({
                       >
                         {t('details')}
                       </button>
-                      {supportsStripeRefund(transaction) && isRefundablePaymentStatus(transaction.status) && transaction.amount > transaction.refunded_amount && (
+                      {isRefundablePaymentStatus(transaction.status) && transaction.amount > transaction.refunded_amount && (
                       <button
-                        onClick={() => setShowRefundModal(transaction.id)}
+                        onClick={() => openRefundModal(transaction.id)}
                         disabled={refundingId === transaction.id}
                         className="text-sf-danger hover:text-sf-danger disabled:opacity-50"
                       >
@@ -462,6 +474,11 @@ export default function PaymentTransactionsTable({
               {tRefund('titleSentence')}
             </h3>
             <div className="space-y-4">
+              {refundByTransfer && refundTransaction && (
+                <p className="text-sm text-sf-body">
+                  {tRefund('transferInstruction', { amount: formatCurrency(refundAmount?.ok ? refundAmount.amountMinor : refundRemaining, refundTransaction.currency) })}
+                </p>
+              )}
               <div>
                 <label htmlFor="sf-refund-reason" className="block text-sm font-medium text-sf-body mb-2">
                   {tRefund('reason')}
@@ -505,14 +522,27 @@ export default function PaymentTransactionsTable({
                   )}
                 </div>
               )}
+              {refundByTransfer && refundTransaction && (
+                <label className="flex items-start gap-2 text-sm text-sf-body">
+                  <input
+                    type="checkbox"
+                    checked={transferSent}
+                    onChange={(e) => setTransferSent(e.target.checked)}
+                    className="mt-1"
+                  />
+                  <span>{tRefund('transferConfirm', { amount: formatCurrency(refundAmount?.ok ? refundAmount.amountMinor : refundRemaining, refundTransaction.currency) })}</span>
+                </label>
+              )}
               <div className="flex space-x-3">
                 <button
                   onClick={() => refundAmount?.ok && handleRefund(showRefundModal, refundAmount.amountMinor)}
-                  disabled={!refundReason || !refundAmount?.ok || refundingId === showRefundModal}
+                  disabled={!refundReason || !refundAmount?.ok || (refundByTransfer && !transferSent) || refundingId === showRefundModal}
                   className="flex-1 bg-red-600 hover:bg-red-700 disabled:bg-gray-400 text-white font-semibold py-2 px-4 rounded-lg transition-colors"
                 >
                   {refundingId === showRefundModal
                     ? tRefund('processing')
+                    : refundByTransfer
+                    ? tRefund('transferRecord')
                     : refundAmount?.ok && refundAmount.partial && refundTransaction
                     ? tRefund('partialRefundSentence', { amount: formatCurrency(refundAmount.amountMinor, refundTransaction.currency) })
                     : tRefund('fullRefundSentence')}

@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import BaseModal from '@/components/ui/BaseModal';
 import type { RefundRequest } from '@/types';
 import { getAdminRefundActions } from '@/lib/refunds/flow';
+import { parseRefundAmountInput } from '@/lib/refunds/refund-amount';
 
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 const formatPriceLocalized = (locale: string, price: number | null, currency: string | null = 'USD', naLabel = 'N/A', invalidLabel = 'Invalid Price') => {
@@ -30,6 +31,8 @@ export default function RefundRequestsPage() {
   const [selectedRequest, setSelectedRequest] = useState<RefundRequest | null>(null);
   const [actionType, setActionType] = useState<'approve' | 'reject'>('approve');
   const [adminResponse, setAdminResponse] = useState('');
+  const [transferAmountInput, setTransferAmountInput] = useState('');
+  const [transferSent, setTransferSent] = useState(false);
 
   const loadRequests = useCallback(async () => {
     try {
@@ -72,6 +75,8 @@ export default function RefundRequestsPage() {
     setSelectedRequest(request);
     setActionType(action);
     setAdminResponse('');
+    setTransferAmountInput('');
+    setTransferSent(false);
     setActionModalOpen(true);
   };
 
@@ -116,8 +121,17 @@ export default function RefundRequestsPage() {
     return <span className="text-sf-muted">—</span>;
   };
 
+  // Bank transfer orders: the seller sends the money back and confirms the amount here (W389).
+  const approveByTransfer = actionType === 'approve' && selectedRequest?.refund_method === 'bank_transfer';
+  const transferRemaining = selectedRequest?.refundable_amount ?? 0;
+  const transferAmount = approveByTransfer && selectedRequest
+    ? parseRefundAmountInput(transferAmountInput, transferRemaining, selectedRequest.currency)
+    : null;
+  const formatMinor = (amount: number) => formatPriceLocalized(locale, amount, selectedRequest?.currency ?? null, t('naLabel'), t('invalidPrice'));
+
   const processRequest = async () => {
     if (!selectedRequest) return;
+    if (approveByTransfer && (!transferAmount?.ok || !transferSent)) return;
 
     try {
       setProcessingId(selectedRequest.id);
@@ -128,6 +142,10 @@ export default function RefundRequestsPage() {
         body: JSON.stringify({
           action: actionType,
           admin_response: adminResponse || null,
+          ...(approveByTransfer && transferAmount?.ok && {
+            amount: transferAmount.amountMinor,
+            bank_transfer_sent: true,
+          }),
         }),
       });
 
@@ -271,6 +289,11 @@ export default function RefundRequestsPage() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     {getStatusBadge(request.status)}
+                    {request.status === 'pending' && request.failed_refund_id && (
+                      <div className="mt-1 max-w-48 whitespace-normal text-xs text-sf-danger">
+                        {t('refundFailedReopened', { id: request.failed_refund_id })}
+                      </div>
+                    )}
                     {request.processed_at && (
                       <div className="text-xs text-sf-muted mt-1">
                         {formatAdminDate(request.processed_at, locale, true, t('naLabel'))}
@@ -351,9 +374,40 @@ export default function RefundRequestsPage() {
                     <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                   </svg>
                   <p className="text-sm text-sf-warning">
-                    {t('approveWarning', { defaultValue: 'This will process the refund through Stripe and revoke product access.' })}
+                    {approveByTransfer
+                      ? t('approveTransferWarning', { amount: formatMinor(transferAmount?.ok ? transferAmount.amountMinor : transferRemaining) })
+                      : t('approveWarning', { defaultValue: 'This will process the refund through Stripe and revoke product access.' })}
                   </p>
                 </div>
+              </div>
+            )}
+
+            {approveByTransfer && (
+              <div className="mb-4 space-y-3">
+                <div>
+                  <label htmlFor="sf-request-refund-amount" className="block text-sm font-medium text-sf-body mb-2">
+                    {t('transferAmountLabel', { currency: selectedRequest.currency.toUpperCase() })}
+                  </label>
+                  <input
+                    id="sf-request-refund-amount"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={transferAmountInput}
+                    onChange={(e) => setTransferAmountInput(e.target.value)}
+                    placeholder={String(fromMinorUnits(transferRemaining, selectedRequest.currency))}
+                    aria-invalid={transferAmount?.ok === false}
+                    className="w-full px-3 py-2 border border-sf-border rounded-lg bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent"
+                  />
+                  <p className="mt-1 text-xs text-sf-muted">{t('transferAmountHint', { amount: formatMinor(transferRemaining) })}</p>
+                  {transferAmount?.ok === false && (
+                    <p role="alert" className="mt-1 text-xs text-sf-danger">{t('transferAmountInvalid', { amount: formatMinor(transferRemaining) })}</p>
+                  )}
+                </div>
+                <label className="flex items-start gap-2 text-sm text-sf-body">
+                  <input type="checkbox" checked={transferSent} onChange={(e) => setTransferSent(e.target.checked)} className="mt-1" />
+                  <span>{t('transferConfirm', { amount: formatMinor(transferAmount?.ok ? transferAmount.amountMinor : transferRemaining) })}</span>
+                </label>
               </div>
             )}
 
@@ -367,7 +421,7 @@ export default function RefundRequestsPage() {
               </button>
               <button
                 onClick={processRequest}
-                disabled={processingId !== null}
+                disabled={processingId !== null || (approveByTransfer && (!transferAmount?.ok || !transferSent))}
                 className={`flex-1 px-4 py-2 text-white rounded-lg transition-colors disabled:opacity-50 ${
                   actionType === 'approve'
                     ? 'bg-green-600 hover:bg-green-700'
@@ -376,6 +430,8 @@ export default function RefundRequestsPage() {
               >
                 {processingId
                   ? t('processing', { defaultValue: 'Processing...' })
+                  : approveByTransfer
+                  ? t('confirmApproveTransfer')
                   : actionType === 'approve'
                   ? t('confirmApprove', { defaultValue: 'Approve & Refund' })
                   : t('confirmReject', { defaultValue: 'Reject Request' })}

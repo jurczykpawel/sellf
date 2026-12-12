@@ -17,6 +17,8 @@ import { describe, it, expect } from 'vitest';
 
 const refundRoutePath = join(__dirname, '../../../src/app/api/admin/payments/refund/route.ts');
 const refundRouteSource = readFileSync(refundRoutePath, 'utf-8');
+// The route delegates the refund itself to the shared operation.
+const refundOperationSource = readFileSync(join(__dirname, '../../../src/lib/refunds/issue.ts'), 'utf-8');
 
 const accessRevocationPath = join(__dirname, '../../../src/lib/services/access-revocation.ts');
 const accessRevocationSource = readFileSync(accessRevocationPath, 'utf-8');
@@ -29,77 +31,58 @@ const accessRevocationSource = readFileSync(accessRevocationPath, 'utf-8');
 
 describe('Refund Access Revocation Security', () => {
   describe('Production Code Verification (refund route → shared revocation)', () => {
-    it('delegates access revocation to shared revokeTransactionAccess()', () => {
-      expect(refundRouteSource).toContain('revokeTransactionAccess');
-      expect(refundRouteSource).toContain("from '@/lib/services/access-revocation'");
+    it('delegates the refund to the shared operation, which revokes through revokeTransactionAccess()', () => {
+      expect(refundRouteSource).toContain('issueRefund(');
+      expect(refundOperationSource).toContain('revokeTransactionAccess');
+      expect(refundOperationSource).toContain("from '@/lib/services/access-revocation'");
     });
 
     it('passes transaction context to revocation function', () => {
-      expect(refundRouteSource).toContain('transactionId: transaction.id');
-      expect(refundRouteSource).toContain('userId: transaction.user_id');
-      expect(refundRouteSource).toContain('productId: transaction.product_id');
-      expect(refundRouteSource).toContain('sessionId: transaction.session_id');
+      expect(refundOperationSource).toContain('transactionId: transaction.id');
+      expect(refundOperationSource).toContain('userId: transaction.user_id');
+      expect(refundOperationSource).toContain('productId: transaction.product_id');
+      expect(refundOperationSource).toContain('sessionId: transaction.session_id');
     });
 
     it('requires admin authentication', () => {
       expect(refundRouteSource).toContain("'Unauthorized'");
       expect(refundRouteSource).toContain("'Forbidden'");
-      // Route uses requireAdminApiWithRequest which checks admin_users internally
       expect(refundRouteSource).toMatch(/require(?:Admin|AdminOrSeller)Api/);
     });
 
     it('enforces rate limiting and validates transaction status', () => {
       expect(refundRouteSource).toContain('checkRateLimit');
       expect(refundRouteSource).toContain('RATE_LIMITS.ADMIN_REFUND');
-      expect(refundRouteSource).toContain('isRefundablePaymentStatus(transaction.status)');
+      expect(refundOperationSource).toContain('isRefundablePaymentStatus(transaction.status)');
       expect(refundRouteSource).toContain("'Only completed or partially refunded transactions can be refunded'");
     });
   });
 
   describe('Atomicity: access revocation runs even when DB update fails', () => {
-    it('revocation is NOT inside a dbUpdateFailed===false branch', () => {
-      // The fix: revocation must run regardless of DB update outcome.
-      // If revokeTransactionAccess were inside "if (!dbUpdateFailed)", a DB failure
-      // would leave the customer with both a refund AND product access.
-      const dbCheckIndex = refundRouteSource.indexOf('dbUpdateFailed');
-      const revocationIndex = refundRouteSource.indexOf('revokeTransactionAccess(supabase');
-      expect(dbCheckIndex).toBeGreaterThan(-1);
-      expect(revocationIndex).toBeGreaterThan(-1);
-
-      // Ensure revocation call is NOT wrapped in "if (!dbUpdateFailed)"
-      // by checking that no "!dbUpdateFailed" guard appears before revokeTransactionAccess
-      const betweenDbCheckAndRevocation = refundRouteSource.slice(dbCheckIndex, revocationIndex);
-      expect(betweenDbCheckAndRevocation).not.toContain('if (!dbUpdateFailed)');
-      expect(betweenDbCheckAndRevocation).not.toContain('if(!dbUpdateFailed)');
+    it('revocation does not depend on the order update having been recorded', () => {
+      const recordedIndex = refundOperationSource.indexOf('const recorded =');
+      const revocationIndex = refundOperationSource.indexOf('revokeTransactionAccess(input.db');
+      expect(recordedIndex).toBeGreaterThan(-1);
+      expect(revocationIndex).toBeGreaterThan(recordedIndex);
+      const between = refundOperationSource.slice(recordedIndex, revocationIndex);
+      expect(between).not.toMatch(/if\s*\(\s*recorded\s*\)/);
     });
 
     it('revokes access before telling receivers the refund is issued', () => {
-      const revocationIndex = refundRouteSource.indexOf('revokeTransactionAccess(supabase');
-      const notifyIndex = refundRouteSource.indexOf('await emitRefundIssuedWebhook(');
+      const revocationIndex = refundOperationSource.indexOf('revokeTransactionAccess(input.db');
+      const notifyIndex = refundOperationSource.indexOf('await emitRefundIssuedWebhook(');
       expect(revocationIndex).toBeGreaterThan(-1);
-      expect(notifyIndex).toBeGreaterThan(-1);
       expect(revocationIndex).toBeLessThan(notifyIndex);
     });
 
-    it('revocation runs unconditionally within isFullRefund block', () => {
-      // The revocation should be inside "if (isFullRefund)" but NOT inside
-      // any further condition related to dbUpdateFailed
-      const fullRefundBlock = refundRouteSource.match(/if \(isFullRefund\)\s*\{([\s\S]*?)^\s{4}\}/m);
-      expect(fullRefundBlock).not.toBeNull();
-      const blockContent = fullRefundBlock![1];
-      expect(blockContent).toContain('revokeTransactionAccess');
-      // No dbUpdateFailed guard inside this block
-      expect(blockContent).not.toMatch(/if\s*\(\s*!?\s*dbUpdateFailed/);
-    });
-
     it('returns 409 with warning when DB update fails but refund succeeds', () => {
-      expect(refundRouteSource).toContain('if (dbUpdateFailed)');
+      expect(refundRouteSource).toContain('if (!result.recorded)');
       expect(refundRouteSource).toContain('status: 409');
       expect(refundRouteSource).toContain('database update failed');
     });
 
     it('tracks access revocation failure separately from DB failure', () => {
-      expect(refundRouteSource).toContain('accessRevocationFailed');
+      expect(refundOperationSource).toContain('accessRevocationFailed');
       expect(refundRouteSource).toContain('access revocation failed');
     });
   });

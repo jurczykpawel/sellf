@@ -1,3 +1,5 @@
+import { refundMethod } from '@/lib/refunds/payment-status';
+
 interface RefundListProductRelation {
   id: string;
   name: string;
@@ -10,6 +12,11 @@ interface RefundListTransactionRelation {
   amount: number;
   currency: string;
   created_at: string;
+  payment_provider?: string | null;
+  stripe_payment_intent_id?: string | null;
+  refunded_amount?: number | null;
+  refund_id?: string | null;
+  refund_status?: string | null;
 }
 
 interface RefundListRow {
@@ -55,6 +62,12 @@ export function transformRefundRequestListItem(req: RefundListRow) {
     updated_at: req.updated_at,
     product_name: product?.name,
     purchase_date: transaction?.created_at,
+    // How the money goes back on approval, and what is left to return.
+    refund_method: transaction ? refundMethod(transaction) : null,
+    refundable_amount: transaction ? Math.max(transaction.amount - Number(transaction.refunded_amount ?? 0), 0) : null,
+    // The last refund of the order did not complete: the request was reopened for a new decision.
+    failed_refund_id: transaction?.refund_id && (transaction.refund_status === 'failed' || transaction.refund_status === 'canceled')
+      ? transaction.refund_id : null,
     product: product ? { id: product.id, name: product.name, slug: product.slug } : null,
     transaction: transaction
       ? {

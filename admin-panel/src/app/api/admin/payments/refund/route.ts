@@ -1,31 +1,31 @@
 // app/api/admin/payments/refund/route.ts
 // API endpoint for processing payment refunds
+// @see src/lib/refunds/issue.ts (one refund operation for every entry point)
 
 import { NextRequest, NextResponse } from 'next/server';
-import Stripe from 'stripe';
-import { getStripeServer } from '@/lib/stripe/server';
-import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { requireAdminApiWithRequest } from '@/lib/auth-server';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
-import { revokeTransactionAccess } from '@/lib/services/access-revocation';
-import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
-import { remainingRefundableAmount } from '@/lib/refunds/flow';
-import { getPaymentRefundStatus, supportsStripeRefund, isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
-import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
+import { issueRefund, isValidIdempotencyKey, STRIPE_REFUND_REASONS } from '@/lib/refunds/issue';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import type { IssueRefundError, StripeRefundReason } from '@/lib/refunds/issue';
 
 export async function POST(request: NextRequest) {
   try {
     // SECURITY: Authenticate before initializing service client
     const { user } = await requireAdminApiWithRequest(request);
 
-    const { transactionId, amount, reason } = await readJsonBody<{
+    const { transactionId, amount, reason, bankTransferSent } = await readJsonBody<{
       transactionId?: string;
       amount?: number;
-      reason?: string;
+      reason?: StripeRefundReason;
+      bankTransferSent?: boolean;
     }>(request);
+    const idempotencyKey = request.headers.get('Idempotency-Key');
+    if (idempotencyKey !== null && !isValidIdempotencyKey(idempotencyKey)) {
+      return NextResponse.json({ error: 'Idempotency-Key must be 1-255 printable ASCII characters' }, { status: 400 });
+    }
 
     // Validate body BEFORE consuming rate-limit budget so a bad payload
     // can't burn the admin's 10/h refund quota.
@@ -53,12 +53,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const VALID_REFUND_REASONS: Stripe.RefundCreateParams.Reason[] = [
-      'duplicate', 'fraudulent', 'requested_by_customer',
-    ];
-    if (reason && !VALID_REFUND_REASONS.includes(reason)) {
+    if (reason && !STRIPE_REFUND_REASONS.includes(reason)) {
       return NextResponse.json(
-        { error: `Invalid refund reason. Must be one of: ${VALID_REFUND_REASONS.join(', ')}` },
+        { error: `Invalid refund reason. Must be one of: ${STRIPE_REFUND_REASONS.join(', ')}` },
         { status: 400 }
       );
     }
@@ -81,160 +78,53 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get transaction details from database
-    const { data: transaction, error: transactionError } = await supabase
-      .from('payment_transactions')
-      .select('*')
-      .eq('id', transactionId)
-      .single();
+    const result = await issueRefund({
+      db: supabase,
+      transactionId,
+      amount: amount == null ? null : Number(amount),
+      reason: reason ?? null,
+      source: 'admin',
+      adminId: user.id,
+      actor: { type: 'user', id: user.id },
+      idempotencyKey,
+      bankTransferSent: bankTransferSent === true,
+    });
 
-    if (transactionError || !transaction) {
-      return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
+    if (!result.ok) {
+      const messages: Record<IssueRefundError, [string, number]> = {
+        not_found: ['Transaction not found', 404],
+        not_refundable: ['Only completed or partially refunded transactions can be refunded', 400],
+        no_payment_intent: ['Transaction has no Stripe payment intent', 400],
+        exceeds_remaining: [`Refund amount exceeds refundable amount (${result.remaining ?? 0})`, 400],
+        transfer_not_confirmed: ['Bank transfer payment: send the money back from your bank, then confirm with bankTransferSent', 400],
+        idempotency_conflict: ['This Idempotency-Key was already used for a different refund', 409],
+        request_not_open: ['Refund request is not open', 409],
+        payment_system_unavailable: ['Payment system unavailable', 503],
+        provider_failed: ['Refund processing failed', 400],
+      };
+      const [error, status] = messages[result.error];
+      return NextResponse.json({ error, code: result.error }, { status });
     }
 
-    if (!supportsStripeRefund(transaction)) {
-      return NextResponse.json({ error: 'Bank transfer refunds must be handled outside Sellf' }, { status: 400 });
-    }
+    console.log(`[admin-refund] Refund processed by ${user.id}: txn=${transactionId} refund=${result.refund.id} amount=${result.refund.amount}`);
 
-    if (!isRefundablePaymentStatus(transaction.status)) {
-      return NextResponse.json(
-        { error: 'Only completed or partially refunded transactions can be refunded' },
-        { status: 400 }
-      );
-    }
-
-    const refundAmount = amount == null ? remainingRefundableAmount(transaction) : Number(amount);
-
-    const alreadyRefunded = transaction.refunded_amount || 0;
-    const maxRefundable = transaction.amount - alreadyRefunded;
-
-    if (refundAmount > maxRefundable) {
-      return NextResponse.json(
-        { error: `Refund amount (${refundAmount}) exceeds refundable amount (${maxRefundable})` },
-        { status: 400 }
-      );
-    }
-
-    // Process refund through Stripe
-    // SECURITY: Use payment intent from DB, not client-supplied value
-    const refundData: Stripe.RefundCreateParams = {
-      metadata: { ...refundInitiatorMetadata('admin', user.id), ...(await stripeInstanceMetadata()) },
-      payment_intent: transaction.stripe_payment_intent_id ?? undefined,
-    };
-
-    if (amount) {
-      refundData.amount = refundAmount;
-    }
-
-    if (reason) {
-      refundData.reason = reason;
-    }
-
-    const stripe = await getStripeServer();
-    const refund = await stripe.refunds.create(refundData);
-
-    // Determine if this is a full or partial refund
-    const totalRefunded = alreadyRefunded + (refund.amount ?? refundAmount);
-    const isFullRefund = totalRefunded >= transaction.amount;
-    const nextStatus = getPaymentRefundStatus(totalRefunded, transaction.amount);
-    const refundedAt = new Date().toISOString();
-
-    // Update transaction status in database (optimistic lock on refunded_amount)
-    const { data: updated, error: updateError } = await supabase
-      .from('payment_transactions')
-      .update({
-        status: nextStatus,
-        refund_id: refund.id,
-        refund_status: refund.status,
-        refunded_amount: totalRefunded,
-        refunded_at: refundedAt,
-        refunded_by: user.id,
-        refund_reason: reason || null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', transactionId)
-      .eq('refunded_amount', alreadyRefunded)
-      .select('id');
-
-    const dbUpdateFailed = updateError || !updated || updated.length === 0;
-
-    // Revoke all product access on full refund (main + bumps, user + guest) before
-    // receivers hear about it. Always attempt even if DB update failed — Stripe refund already issued.
-    let accessRevocationFailed = false;
-    if (isFullRefund) {
-      const revocation = await revokeTransactionAccess(supabase, {
-        transactionId: transaction.id,
-        userId: transaction.user_id,
-        productId: transaction.product_id,
-        sessionId: transaction.session_id,
-      });
-      if (!revocation.success) {
-        accessRevocationFailed = true;
-        console.error('[admin-refund] Revocation warnings:', revocation.warnings);
-      }
-    }
-
-    if (dbUpdateFailed) {
-      console.error('Error updating transaction (concurrent refund?):', updateError);
-    } else {
-      await emitRefundIssuedWebhook({
-        supabaseClient: supabase,
-        transaction,
-        stripeRefundId: refund.id,
-        refundAmount: refund.amount ?? refundAmount,
-        refundCurrency: refund.currency,
-        refundReason: refund.reason || reason || null,
-        refundStatus: refund.status,
-        previousRefundedAmount: alreadyRefunded,
-        totalRefunded,
-        isFullRefund,
-        statusBefore: transaction.status,
-        statusAfter: nextStatus,
-        refundedAt,
-        initiatedByAdminId: user.id,
-        source: 'admin',
-      });
-    }
-
-    let subscriptionCancelFailed = false;
-
-    if (isFullRefund) {
-      const cancelResult = await scheduleSubscriptionCancelAfterFullRefund({
-        supabase,
-        stripe,
-        transaction,
-      });
-      if (!cancelResult.ok) {
-        subscriptionCancelFailed = true;
-        console.error('[admin-refund] Subscription cancel scheduling failed:', cancelResult.reason);
-      }
-    }
-
-    console.log(`[admin-refund] Refund processed by ${user.id}: txn=${transactionId} refund=${refund.id} amount=${refund.amount}`);
-
-    if (dbUpdateFailed) {
+    const refund = { id: result.refund.id, amount: result.refund.amount, status: result.refund.status, method: result.method };
+    if (!result.recorded) {
       return NextResponse.json({
         success: true,
-        refund: {
-          id: refund.id,
-          amount: refund.amount,
-          status: refund.status,
-        },
+        refund,
         warning: 'Refund processed but database update failed (concurrent modification). Verify transaction status manually.',
       }, { status: 409 });
     }
 
     return NextResponse.json({
       success: true,
-      refund: {
-        id: refund.id,
-        amount: refund.amount,
-        status: refund.status,
-      },
-      ...(accessRevocationFailed && {
+      refund,
+      ...(result.replayed && { replayed: true }),
+      ...(result.accessRevocationFailed && {
         warning: 'Refund processed but access revocation failed. Remove user access manually.',
       }),
-      ...(subscriptionCancelFailed && {
+      ...(result.subscriptionCancelFailed && {
         subscription_warning: 'Refund processed but subscription cancellation scheduling failed. Cancel the Stripe subscription manually.',
       }),
     });
@@ -248,13 +138,6 @@ export async function POST(request: NextRequest) {
     }
     if (error instanceof Error && error.message === 'Forbidden') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-    if (error instanceof Stripe.errors.StripeError) {
-      console.error('Stripe error during refund:', error);
-      return NextResponse.json(
-        { error: 'Refund processing failed' },
-        { status: 400 }
-      );
     }
     console.error('Refund processing error:', error);
     return NextResponse.json(

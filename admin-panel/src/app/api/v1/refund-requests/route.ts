@@ -81,7 +81,12 @@ export async function GET(request: NextRequest) {
           customer_email,
           amount,
           currency,
-          created_at
+          created_at,
+          payment_provider,
+          stripe_payment_intent_id,
+          refunded_amount,
+          refund_id,
+          refund_status
         )
       `);
 

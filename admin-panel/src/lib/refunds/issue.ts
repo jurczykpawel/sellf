@@ -1,0 +1,299 @@
+/**
+ * One refund operation for every place that returns a buyer's money: panel action, admin route,
+ * API v1 and the approval of a refund request.
+ *
+ * Stripe payments: a Stripe refund, then the order, access, subscription and refund.issued.
+ * Bank transfer payments: the seller sends the money back from the bank and confirms the amount;
+ * record_transfer_refund records it with the same effects (status triggers, audit, refund.issued).
+ *
+ * Repeated requests: each caller request has a tag. With an idempotency key the tag is that key and a
+ * repeat returns the refund recorded for it, without a time limit. Without a key the tag is the
+ * operation itself (amount, initiator, or refund request): a repeat within REFUND_REPLAY_WINDOW_SECONDS
+ * returns the refund it made instead of a second one (Stripe: a refund that failed or was canceled does
+ * not count). The Stripe idempotency key additionally binds the refund state the caller read, so two
+ * requests in flight at the same time create one refund.
+ *
+ * @see supabase/migrations/20261212190000_release_2026_12_1.sql (record_transfer_refund)
+ * @see src/lib/services/refund-webhook-payload.ts (refund.issued)
+ */
+import { createHash } from 'node:crypto';
+import Stripe from 'stripe';
+import { getStripeServer } from '@/lib/stripe/server';
+import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
+import { revokeTransactionAccess } from '@/lib/services/access-revocation';
+import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
+import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
+import { remainingRefundableAmount } from '@/lib/refunds/flow';
+import { getPaymentRefundStatus, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { EventActor } from '@/lib/services/business-events';
+import type { RefundMethod } from '@/lib/refunds/payment-status';
+import type { Database } from '@/types/database';
+
+type Client = SupabaseClient<Database>;
+type PaymentRow = Database['public']['Tables']['payment_transactions']['Row'];
+
+/** A repeat of the same request without an idempotency key within this time is not a new refund. */
+export const REFUND_REPLAY_WINDOW_SECONDS = 600;
+/** Printable ASCII, as Stripe accepts for its own Idempotency-Key. */
+const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/;
+const REQUEST_TAG_METADATA = 'sellf_request';
+export const STRIPE_REFUND_REASONS = ['duplicate', 'fraudulent', 'requested_by_customer'] as const;
+export type StripeRefundReason = typeof STRIPE_REFUND_REASONS[number];
+
+export function isValidIdempotencyKey(key: string): boolean {
+  return IDEMPOTENCY_KEY_PATTERN.test(key);
+}
+
+export interface IssueRefundInput {
+  db: Client;
+  transactionId: string;
+  /** Minor units; absent = everything still refundable. */
+  amount?: number | null;
+  reason?: StripeRefundReason | null;
+  /** Stored as the order's refund reason (defaults to `reason`). */
+  note?: string | null;
+  source: 'admin' | 'api' | 'refund_request';
+  adminId: string;
+  actor: EventActor;
+  /** Required when source is refund_request. */
+  refundRequestId?: string;
+  idempotencyKey?: string | null;
+  /** Bank transfer orders: the seller confirms the money was sent from the bank. */
+  bankTransferSent?: boolean;
+}
+
+export type IssueRefundError =
+  | 'not_found' | 'not_refundable' | 'no_payment_intent' | 'exceeds_remaining' | 'transfer_not_confirmed'
+  | 'idempotency_conflict' | 'request_not_open' | 'payment_system_unavailable' | 'provider_failed';
+
+export type IssueRefundResult =
+  | {
+      ok: true;
+      method: RefundMethod;
+      /** A repeat of an earlier request: nothing new was refunded. */
+      replayed: boolean;
+      refund: { id: string; amount: number; currency: string; status: string | null; reason: string | null };
+      paymentStatus: string;
+      totalRefunded: number;
+      /** False when the order changed meanwhile: the money went back, the order needs a manual check. */
+      recorded: boolean;
+      accessRevocationFailed: boolean;
+      subscriptionCancelFailed: boolean;
+    }
+  | { ok: false; error: IssueRefundError; status?: string; remaining?: number };
+
+interface RequestTag { tag: string; windowSeconds: number | null }
+
+/** record_transfer_refund answer. */
+interface TransferRefundResult {
+  success: boolean; error?: string; replayed?: boolean; refundId: string; amount: number; currency: string;
+  status: string; totalRefunded: number; remaining?: number;
+}
+
+function hash(value: string): string {
+  return createHash('sha256').update(value).digest('hex').slice(0, 40);
+}
+
+function requestTag(input: IssueRefundInput): RequestTag {
+  if (input.idempotencyKey) return { tag: hash(`key:${input.idempotencyKey}`), windowSeconds: null };
+  const operation = input.source === 'refund_request'
+    ? `request:${input.refundRequestId}`
+    : `${input.source}:${input.adminId}:${input.amount ?? 'rest'}`;
+  return { tag: hash(operation), windowSeconds: REFUND_REPLAY_WINDOW_SECONDS };
+}
+
+export async function issueRefund(input: IssueRefundInput): Promise<IssueRefundResult> {
+  const { data: transaction, error } = await input.db
+    .from('payment_transactions').select('*').eq('id', input.transactionId).maybeSingle();
+  if (error || !transaction) return { ok: false, error: 'not_found' };
+  const tag = requestTag(input);
+  return refundMethod(transaction) === 'bank_transfer'
+    ? recordTransferRefund(input, transaction, tag)
+    : refundThroughStripe(input, transaction, tag);
+}
+
+// ===== BANK TRANSFER =====
+
+async function recordTransferRefund(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag): Promise<IssueRefundResult> {
+  if (!input.bankTransferSent) return { ok: false, error: 'transfer_not_confirmed' };
+  const amount = input.amount ?? remainingRefundableAmount(transaction);
+  if (amount <= 0) return { ok: false, error: 'not_refundable', status: transaction.status };
+  const { data, error } = await input.db.rpc('record_transfer_refund', {
+    p_transaction_id: transaction.id, p_amount: amount, p_admin_id: input.adminId, p_actor: { ...input.actor },
+    p_source: input.source, p_request_tag: tag.tag, p_window_seconds: tag.windowSeconds ?? undefined,
+    p_reason: input.note ?? input.reason ?? undefined, p_refund_request_id: input.refundRequestId,
+  });
+  if (error || !data) throw new Error('Could not record the transfer refund');
+  const result = data as unknown as TransferRefundResult;
+  if (!result.success) {
+    const mapped: Record<string, IssueRefundError> = {
+      not_found: 'not_found', not_transfer: 'not_refundable', not_refundable: 'not_refundable',
+      exceeds_remaining: 'exceeds_remaining', request_tag_reused: 'idempotency_conflict', request_not_open: 'request_not_open',
+    };
+    return { ok: false, error: mapped[result.error ?? ''] ?? 'not_refundable', status: result.status, remaining: result.remaining };
+  }
+  return {
+    ok: true, method: 'bank_transfer', replayed: result.replayed === true,
+    refund: { id: result.refundId, amount: result.amount, currency: result.currency, status: 'succeeded', reason: input.note ?? input.reason ?? null },
+    paymentStatus: result.status, totalRefunded: Number(result.totalRefunded), recorded: true,
+    accessRevocationFailed: false, subscriptionCancelFailed: false,
+  };
+}
+
+// ===== STRIPE =====
+
+/** The refund an earlier request with this tag made, if it counts as the same request. */
+async function findRepeatedRefund(stripe: Stripe, paymentIntentId: string, tag: RequestTag): Promise<Stripe.Refund | null> {
+  const refunds = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 });
+  const since = tag.windowSeconds === null ? null : Math.floor(Date.now() / 1000) - tag.windowSeconds;
+  return refunds.data.find(refund => refund.metadata?.[REQUEST_TAG_METADATA] === tag.tag
+    && (since === null || (refund.created >= since && refund.status !== 'failed' && refund.status !== 'canceled'))) ?? null;
+}
+
+function refundSummary(refund: Stripe.Refund, fallbackAmount: number) {
+  return { id: refund.id, amount: refund.amount ?? fallbackAmount, currency: refund.currency, status: refund.status ?? null, reason: refund.reason ?? null };
+}
+
+async function refundThroughStripe(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag): Promise<IssueRefundResult> {
+  if (!transaction.stripe_payment_intent_id) return { ok: false, error: 'no_payment_intent' };
+  const alreadyRefunded = Number(transaction.refunded_amount || 0);
+  const remaining = remainingRefundableAmount(transaction);
+  const refundAmount = input.amount ?? remaining;
+  const refusal: IssueRefundResult | null = !isRefundablePaymentStatus(transaction.status)
+    ? { ok: false, error: 'not_refundable', status: transaction.status }
+    : refundAmount <= 0 || refundAmount > remaining ? { ok: false, error: 'exceeds_remaining', remaining } : null;
+  // A refused request can still be the repeat of one that already refunded; nothing refunded = nothing to repeat.
+  if (refusal && alreadyRefunded === 0) return refusal;
+
+  let stripe: Stripe;
+  try {
+    stripe = await getStripeServer();
+  } catch {
+    return refusal ?? { ok: false, error: 'payment_system_unavailable' };
+  }
+
+  try {
+    let repeated: Stripe.Refund | null = null;
+    try {
+      repeated = await findRepeatedRefund(stripe, transaction.stripe_payment_intent_id, tag);
+    } catch (error) {
+      // The refusal stands when the earlier refunds cannot be read.
+      if (!refusal) throw error;
+    }
+    if (repeated) {
+      if (input.amount != null && repeated.amount !== input.amount) return { ok: false, error: 'idempotency_conflict' };
+      return {
+        ok: true, method: 'stripe', replayed: true, refund: refundSummary(repeated, repeated.amount),
+        paymentStatus: transaction.status, totalRefunded: alreadyRefunded, recorded: true,
+        accessRevocationFailed: false, subscriptionCancelFailed: false,
+      };
+    }
+    if (refusal) return refusal;
+
+    const metadata: Record<string, string> = {
+      ...(input.source === 'refund_request'
+        ? { refund_request_id: input.refundRequestId!, refunded_by: input.adminId }
+        : refundInitiatorMetadata(input.source, input.adminId)),
+      original_transaction_id: transaction.id,
+      [REQUEST_TAG_METADATA]: tag.tag,
+      ...(await stripeInstanceMetadata()),
+    };
+    // Same tag and same refund state read = the same refund, also for two requests in flight.
+    const idempotencyKey = `sellf-refund-${transaction.id}-${tag.windowSeconds === null
+      ? tag.tag : hash(`${tag.tag}:${alreadyRefunded}:${transaction.refund_id ?? '-'}`)}`;
+    const refund = await stripe.refunds.create({
+      payment_intent: transaction.stripe_payment_intent_id,
+      amount: refundAmount,
+      ...(input.reason ? { reason: input.reason } : {}),
+      metadata,
+    }, { idempotencyKey });
+
+    return await recordStripeRefund(input, stripe, transaction, refund, refundAmount, alreadyRefunded);
+  } catch (error) {
+    if (error instanceof Stripe.errors.StripeIdempotencyError) return { ok: false, error: 'idempotency_conflict' };
+    if (error instanceof Stripe.errors.StripeError) {
+      console.error('[refund] Stripe refund failed:', error.code ?? error.type);
+      return { ok: false, error: 'provider_failed' };
+    }
+    throw error;
+  }
+}
+
+async function recordStripeRefund(
+  input: IssueRefundInput, stripe: Stripe, transaction: PaymentRow, refund: Stripe.Refund, refundAmount: number, alreadyRefunded: number,
+): Promise<IssueRefundResult> {
+  const refunded = refund.amount ?? refundAmount;
+  const totalRefunded = alreadyRefunded + refunded;
+  const isFullRefund = totalRefunded >= transaction.amount;
+  const nextStatus = getPaymentRefundStatus(totalRefunded, transaction.amount);
+  const refundedAt = new Date().toISOString();
+
+  // Optimistic lock: the charge.refunded webhook or a concurrent refund may have recorded it already.
+  const { data: updatedRows, error: updateError } = await input.db
+    .from('payment_transactions')
+    .update({
+      status: nextStatus,
+      refund_id: refund.id,
+      refund_status: refund.status,
+      refunded_amount: totalRefunded,
+      refunded_at: refundedAt,
+      refunded_by: input.adminId,
+      refund_reason: input.note ?? input.reason ?? null,
+      updated_at: refundedAt,
+    })
+    .eq('id', transaction.id)
+    .eq('refunded_amount', alreadyRefunded)
+    .select('id');
+  if (updateError) console.error('[refund] Order update failed after the Stripe refund:', updateError.message);
+  const recorded = !updateError && !!updatedRows?.length;
+
+  // The money went back: access ends on a full refund even when another writer recorded it.
+  let accessRevocationFailed = false;
+  let subscriptionCancelFailed = false;
+  if (isFullRefund) {
+    const revocation = await revokeTransactionAccess(input.db, {
+      transactionId: transaction.id, userId: transaction.user_id, productId: transaction.product_id, sessionId: transaction.session_id,
+    });
+    if (!revocation.success) {
+      accessRevocationFailed = true;
+      console.error('[refund] Revocation warnings:', revocation.warnings);
+    }
+  }
+
+  // Receivers hear about it once, from the writer that recorded it (the webhook otherwise).
+  if (recorded) {
+    await emitRefundIssuedWebhook({
+      supabaseClient: input.db,
+      transaction,
+      stripeRefundId: refund.id,
+      refundAmount: refunded,
+      refundCurrency: refund.currency,
+      refundReason: refund.reason || input.reason || null,
+      refundStatus: refund.status,
+      previousRefundedAmount: alreadyRefunded,
+      totalRefunded,
+      isFullRefund,
+      statusBefore: transaction.status,
+      statusAfter: nextStatus,
+      refundedAt,
+      initiatedByAdminId: input.adminId,
+      ...(input.refundRequestId ? { refundRequestId: input.refundRequestId } : {}),
+      source: input.source,
+    });
+  }
+
+  if (isFullRefund) {
+    const cancelResult = await scheduleSubscriptionCancelAfterFullRefund({ supabase: input.db, stripe, transaction });
+    if (!cancelResult.ok) {
+      subscriptionCancelFailed = true;
+      console.error('[refund] Subscription cancel scheduling failed:', cancelResult.reason);
+    }
+  }
+
+  return {
+    ok: true, method: 'stripe', replayed: false, refund: refundSummary(refund, refunded),
+    paymentStatus: recorded ? nextStatus : transaction.status, totalRefunded, recorded,
+    accessRevocationFailed, subscriptionCancelFailed,
+  };
+}

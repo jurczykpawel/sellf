@@ -130,6 +130,10 @@ export interface RefundRequest {
   transactionId: string;
   amount?: number; // Partial refund amount, if not provided - full refund
   reason?: string;
+  /** One per refund dialog: a repeated submit returns the first refund. */
+  idempotencyKey?: string;
+  /** Bank transfer orders: the seller sent the money back from the bank. */
+  bankTransferSent?: boolean;
 }
 
 export interface RefundResponse {

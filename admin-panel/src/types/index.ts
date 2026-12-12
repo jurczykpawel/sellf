@@ -366,6 +366,12 @@ export interface RefundRequest {
   product_name?: string;
   purchase_date?: string;
   stripe_payment_intent_id?: string;
+  /** stripe = refunded through Stripe on approval; bank_transfer = the seller sends it and confirms. */
+  refund_method?: 'stripe' | 'bank_transfer' | null;
+  /** Minor units still refundable on the order. */
+  refundable_amount?: number | null;
+  /** The order's last refund did not complete (the request went back to pending). */
+  failed_refund_id?: string | null;
 }
 
 export interface RefundEligibility {

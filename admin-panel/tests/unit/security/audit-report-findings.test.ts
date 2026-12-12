@@ -466,9 +466,8 @@ describe('TS-I01: input validation in API endpoints', () => {
 
   it('admin refund validates reason against allowed values', () => {
     const source = src('app/api/admin/payments/refund/route.ts');
-    expect(source).toMatch(
-      /duplicate.*fraudulent.*requested_by_customer|VALID_REFUND_REASONS|allowedReasons/i
-    );
+    expect(source).toContain('STRIPE_REFUND_REASONS.includes(reason)');
+    expect(src('lib/refunds/issue.ts')).toMatch(/STRIPE_REFUND_REASONS = \['duplicate', 'fraudulent', 'requested_by_customer'\]/);
   });
 });
 
