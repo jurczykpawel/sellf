@@ -3741,7 +3741,7 @@
       },
       "end_state": {
         "buyer": "Stripe test mode records the entered partial refund and then the remainder.",
-        "seller": "Refund dialog accepts an amount up to what remains and blocks more. Both payment dialogs support keyboard focus, Escape and focus restoration; partially refunded revenue is amount minus refunds. Offline bank transfers offer no Stripe refund; transfer orders settled online remain refundable; JPY validation explains whole units in PL and EN.",
+        "seller": "Refund dialog accepts an amount up to what remains and blocks more. Both payment dialogs support keyboard focus, Escape and focus restoration; partially refunded revenue is amount minus refunds. Offline bank transfers are refunded from the seller's bank: the dialog records the refund only after the seller confirms sending the money and the API refuses without that confirmation; transfer orders settled online remain refundable; JPY validation explains whole units in PL and EN.",
         "integrator": "Not exercised (existing refund webhook path unchanged)."
       },
       "status": "automated",

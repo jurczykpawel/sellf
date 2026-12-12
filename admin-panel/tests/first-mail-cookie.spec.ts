@@ -110,7 +110,8 @@ test('first new-buyer email from payment status contains the paid product and am
   const { data: product, error } = await supabaseAdmin.from('products').insert({ name: 'First email workshop', slug: `first-${crypto.randomUUID()}`, price: invoice.amount_paid / 100, currency: invoice.currency.toUpperCase(), is_active: true }).select('id,slug').single();
   expect(error).toBeNull();
   try {
-    const tx = await supabaseAdmin.from('payment_transactions').insert({ product_id: product!.id, customer_email: email, session_id: session, status: 'completed', amount: invoice.amount_paid, currency: invoice.currency.toUpperCase() }).select('id').single();
+    // The buyer checked out in Polish: the access mail uses the order's language.
+    const tx = await supabaseAdmin.from('payment_transactions').insert({ product_id: product!.id, customer_email: email, session_id: session, status: 'completed', amount: invoice.amount_paid, currency: invoice.currency.toUpperCase(), metadata: { locale: 'pl' } }).select('id').single();
     expect(tx.error).toBeNull();
     expect((await supabaseAdmin.from('guest_purchases').insert({ product_id: product!.id, customer_email: email, transaction_id: tx.data!.id, transaction_amount: invoice.amount_paid })).error).toBeNull();
     expect(await searchMessages(email)).toHaveLength(0);
