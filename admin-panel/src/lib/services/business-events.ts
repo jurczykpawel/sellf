@@ -14,7 +14,7 @@ export interface EventActor { type: 'user' | 'api_key'; id: string }
 export function accessActor(auth: AuthResult): EventActor {
   return { type: auth.method === 'api_key' ? 'api_key' : 'user', id: auth.method === 'api_key' ? auth.apiKey.id : auth.admin.userId };
 }
-export function mutateAccess(db: SupabaseClient<Database>, action: 'grant' | 'update' | 'revoke', userId: string, actor: EventActor, values: Record<string, string | number | boolean | null> = {}, accessId?: string, productId?: string) {
+export function mutateAccess(db: SupabaseClient<Database>, action: 'grant' | 'update' | 'revoke', userId: string, actor: EventActor, values: Record<string, Json> = {}, accessId?: string, productId?: string) {
   return db.rpc('mutate_access', { p_action: action, p_user_id: userId, p_actor: { ...actor }, p_values: values, p_access_id: accessId, p_product_id: productId });
 }
 /**
@@ -22,7 +22,7 @@ export function mutateAccess(db: SupabaseClient<Database>, action: 'grant' | 'up
  * written only when a row changed, and never without the change. `audit` lands in new_values (grant,
  * update) or old_values (revoke). The actor must be the admin's auth user.
  */
-export function mutateAccessAudited(db: SupabaseClient<Database>, action: 'grant' | 'update' | 'revoke', userId: string, adminUserId: string, audit: Record<string, Json>, values: Record<string, string | number | boolean | null> = {}, accessId?: string, productId?: string) {
+export function mutateAccessAudited(db: SupabaseClient<Database>, action: 'grant' | 'update' | 'revoke', userId: string, adminUserId: string, audit: Record<string, Json>, values: Record<string, Json> = {}, accessId?: string, productId?: string) {
   return db.rpc('mutate_access_audited', { p_action: action, p_user_id: userId, p_actor: { type: 'user', id: adminUserId }, p_values: values, p_access_id: accessId, p_product_id: productId, p_audit: audit });
 }
 const DETECTION_STEPS = ['capture_expired_access', 'capture_expired_licenses', 'capture_due_renewal_notices'] as const;

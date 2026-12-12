@@ -7,7 +7,7 @@
 
 import { NextRequest } from 'next/server';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
-import { accessLicenseSchema, canManageAccessLicense, issueAccessLicense } from '@/lib/license-keys/access';
+import { accessLicenseSchema, canManageAccessLicense, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { accessActor, mutateAccess } from '@/lib/services/business-events';
 import {
   handleCorsPreFlight,
@@ -210,9 +210,16 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       accessData.access_expires_at = sanitizedData.access_expires_at as string;
     }
 
-    // Grant access
-    const { data: newAccess, error: accessError } = existingAccess ? { data: existingAccess, error: null } : await mutateAccess(adminClient, 'grant', userId, accessActor(auth),
-      { access_duration_days: accessData.access_duration_days ?? null, access_expires_at: accessData.access_expires_at ?? null, issue_license: issueLicense }, undefined, productId).single();
+    // Grant access. A repeated grant only retries a pending license, except after its license was revoked
+    // by hand: then it sets the requested end and issues a new license (the revoked one stays revoked).
+    const regrant = existingAccess ? await grantLicenseWasRevoked(adminClient, existingAccess.id) : false;
+    const { data: newAccess, error: accessError } = !existingAccess
+      ? await mutateAccess(adminClient, 'grant', userId, accessActor(auth),
+        { access_duration_days: accessData.access_duration_days ?? null, access_expires_at: accessData.access_expires_at ?? null, issue_license: issueLicense }, undefined, productId).single()
+      : regrant
+        ? await updateGrantAccess(adminClient, { userId, accessId: existingAccess.id, actor: accessActor(auth),
+          values: { access_expires_at: accessData.access_expires_at ?? null, access_duration_days: accessData.access_duration_days ?? null } })
+        : { data: existingAccess, error: null };
 
     if (accessError) {
       // Check for foreign key violation (user doesn't exist)

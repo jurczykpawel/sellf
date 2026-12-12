@@ -90,3 +90,67 @@ BEGIN
   INSERT INTO public.business_events(event_type,product_id,payload,deduplication_key) VALUES(event,pid,payload,key) ON CONFLICT(deduplication_key) DO NOTHING;
   RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
 END $$;
+
+-- A grant carries at most one active license. After a manual revocation a repeated grant issues the next
+-- license under its own order identity (access_<grant>.<n>), so the revocation list keeps the revoked key
+-- revoked and leaves the new one valid; the revoked license stays in the history (E3-B4).
+ALTER TABLE public.issued_licenses DROP CONSTRAINT issued_licenses_access_grant_id_key;
+CREATE UNIQUE INDEX issued_licenses_active_access_grant ON public.issued_licenses(access_grant_id)
+  WHERE access_grant_id IS NOT NULL AND revoked_at IS NULL;
+CREATE INDEX issued_licenses_access_grant_idx ON public.issued_licenses(access_grant_id)
+  WHERE access_grant_id IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.bind_access_license() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE a public.user_product_access;
+BEGIN
+  IF NEW.access_grant_id IS NULL THEN RETURN NEW; END IF;
+  SELECT * INTO a FROM public.user_product_access WHERE id = NEW.access_grant_id FOR UPDATE;
+  IF NOT FOUND OR NOT a.license_requested OR a.user_id IS DISTINCT FROM NEW.user_id
+    OR a.product_id IS DISTINCT FROM NEW.product_id
+    OR NEW.order_id !~ ('^access_' || a.id::text || '(\.[1-9][0-9]{0,8})?$') THEN
+    RAISE EXCEPTION 'Access grant is not available for license issuance';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.bind_access_license() FROM PUBLIC, anon, authenticated;
+
+-- Revoking access revokes every license the grant carried. A changed access end saves the grant's active
+-- license re-signed by the caller (p_values.grant_license) in the same transaction as the access change
+-- (R-1); capture_license_expiry_updated then emits license.updated. A license changed in the meantime
+-- rejects the whole change (40001), so the caller can repeat it with the current key.
+CREATE OR REPLACE FUNCTION public.mutate_access(p_action text, p_user_id uuid, p_product_id uuid DEFAULT NULL, p_access_id uuid DEFAULT NULL, p_values jsonb DEFAULT '{}', p_actor jsonb DEFAULT '{}')
+RETURNS SETOF public.user_product_access LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access;
+  renewal jsonb := CASE WHEN p_action = 'update' THEN p_values->'grant_license' END;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF renewal IS NOT NULL AND jsonb_typeof(renewal) <> 'object' THEN RAISE EXCEPTION 'Invalid access license' USING ERRCODE='22023'; END IF;
+  PERFORM set_config('sellf.grant_source', 'manual', true);
+  IF p_action = 'revoke' THEN
+    FOR a IN SELECT * FROM public.user_product_access WHERE user_id = p_user_id
+      AND (id = p_access_id OR (p_access_id IS NULL AND product_id = p_product_id)) FOR UPDATE LOOP
+      IF coalesce((p_values->>'revoke_license')::boolean, false) THEN
+        PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text]
+          || ARRAY(SELECT l.order_id FROM public.issued_licenses l WHERE l.access_grant_id = a.id AND l.revoked_at IS NULL), 'manual');
+      END IF;
+    END LOOP;
+  END IF;
+  FOR a IN SELECT * FROM public.mutate_access_impl(p_action, p_user_id, p_product_id, p_access_id, p_values - 'grant_license', p_actor) LOOP
+    IF p_action = 'grant' AND coalesce((p_values->>'issue_license')::boolean, false) THEN
+      UPDATE public.user_product_access SET license_requested = true WHERE id = a.id RETURNING * INTO a;
+    END IF;
+    IF renewal IS NOT NULL THEN
+      -- license.updated: emitted by capture_license_expiry_updated for the new expires_at.
+      UPDATE public.issued_licenses l SET license_key = renewal->>'license_key', kid = renewal->>'kid',
+          expires_at = (renewal->>'expires_at')::timestamptz
+        WHERE l.id = (renewal->>'id')::uuid AND l.access_grant_id = a.id AND l.revoked_at IS NULL
+          AND l.license_key = renewal->>'previous_key';
+      IF NOT FOUND THEN RAISE EXCEPTION 'Access license changed meanwhile' USING ERRCODE='40001'; END IF;
+    END IF;
+    RETURN NEXT a;
+  END LOOP;
+  PERFORM set_config('sellf.grant_source', coalesce(previous, ''), true);
+END $$;
+REVOKE ALL ON FUNCTION public.mutate_access(text,uuid,uuid,uuid,jsonb,jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mutate_access(text,uuid,uuid,uuid,jsonb,jsonb) TO service_role;

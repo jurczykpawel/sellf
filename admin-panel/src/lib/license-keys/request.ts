@@ -53,7 +53,7 @@ export type LicenseRequestResult =
 
 export async function issueRequestedLicense(
   input: LicenseRequestInput,
-  ctx: { actorUserId: string; source: 'manual' | 'api'; origin: string; accessGrantId?: string; accessExpiresAt?: string | null; userId?: string },
+  ctx: { actorUserId: string; source: 'manual' | 'api'; origin: string; accessGrantId?: string; accessOrderId?: string; accessExpiresAt?: string | null; userId?: string },
 ): Promise<LicenseRequestResult> {
   const admin = createAdminClient();
   const product = await admin.from('products').select('slug, name, custom_checkout_fields, license_duration_days').eq('id', input.productId).single();
@@ -75,7 +75,7 @@ export async function issueRequestedLicense(
     // The license, its license.issued event and the audit entry commit together: when audit_log
     // refuses the entry (e.g. the actor is no auth user), no license exists and no event is queued.
     result = await issueLicense(admin, {
-      productId: input.productId, email: input.email, userId: ctx.userId ?? null, orderId: ctx.accessGrantId ? `access_${ctx.accessGrantId}` : `${ctx.source}_${randomUUID()}`,
+      productId: input.productId, email: input.email, userId: ctx.userId ?? null, orderId: ctx.accessGrantId ? ctx.accessOrderId ?? `access_${ctx.accessGrantId}` : `${ctx.source}_${randomUUID()}`,
       accessGrantId: ctx.accessGrantId, accessExpiresAt: ctx.accessExpiresAt,
       customFieldValues: values.values, source: ctx.source, locale,
     }, { audit: { performedBy: ctx.actorUserId, values: { action } } });

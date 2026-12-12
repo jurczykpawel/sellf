@@ -326,6 +326,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
   },
   'license.updated': {
+    licenseKey: 'example.signed-license',
     customer: { email: 'customer@example.com', userId: null, locale: 'en' },
     license: {
       id: 'lic_12345678', order: 'cs_test_a1b2c3d4e5f6g7h8i9j0', email: 'customer@example.com',

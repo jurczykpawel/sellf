@@ -59,6 +59,16 @@ export interface IssueLicenseAudit {
 }
 
 /**
+ * A license's `exp` (seconds): the product's validity counted from issuance, ended earlier by the end of
+ * the access it comes with; null when neither limits it.
+ */
+export function licenseExpiry(iat: number, durationDays: number | null, accessExpiresAt?: string | null): number | null {
+  const productExp = durationDays ? iat + durationDays * 86400 : null;
+  const accessExp = accessExpiresAt ? Math.floor(new Date(accessExpiresAt).getTime() / 1000) : null;
+  return accessExp !== null && (productExp === null || accessExp < productExp) ? accessExp : productExp;
+}
+
+/**
  * Issue a signed license for a completed purchase. Returns the license token
  * plus the kid and seller ID needed to build a JWKS verification URL, or null
  * when the product has issuance disabled, is unknown, or the seller has no
@@ -98,9 +108,7 @@ export async function issueLicense(
   if (!key) return null;
 
   const iat = Math.floor((opts.now ?? new Date()).getTime() / 1000);
-  const productExp = product.license_duration_days ? iat + product.license_duration_days * 86400 : null;
-  const accessExp = input.accessExpiresAt ? Math.floor(new Date(input.accessExpiresAt).getTime() / 1000) : null;
-  const exp = accessExp !== null && (productExp === null || accessExp < productExp) ? accessExp : productExp;
+  const exp = licenseExpiry(iat, product.license_duration_days, input.accessExpiresAt);
   const claims: LicenseClaims = {
     v: 1,
     kid: key.kid,
