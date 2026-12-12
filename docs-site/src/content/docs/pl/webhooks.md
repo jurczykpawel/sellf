@@ -9,6 +9,21 @@ zapisywana przed wysłaniem żądania HTTP. Nieudane próby trafiają do kolejki
 
 Pełny zwrot płatności za subskrypcję kończy ją od razu. Inne aktywne subskrypcje, osobne zakupy jednorazowe oraz niezależne darmowe nadania i nadania administratora tego samego produktu zachowują swój dostęp. Nowy płatny okres zakończonej subskrypcji wymaga nowego zakupu. Wygrany spór przywraca pierwotne uprawnienie, także gdy gość potwierdził adres email w trakcie sporu.
 
+## Sekret podpisujący
+
+Sellf pokazuje pełny sekret podpisujący tylko raz: w odpowiedzi na utworzenie
+endpointu (`POST /api/v1/webhooks`) i w odpowiedzi na rotację sekretu. Od razu
+skopiuj go do magazynu sekretów odbiornika. Panel pokazuje go w oknie z przyciskiem
+**Kopiuj**; po zamknięciu okna wartość znika.
+
+Każdy inny odczyt zwraca sekret w skrócie: prefiks i 4 ostatnie znaki, np.
+`"secret": "whsec_…a1b2"`. Dotyczy to `GET /api/v1/webhooks`,
+`GET /api/v1/webhooks/{id}`, odpowiedzi na `PATCH`, listy i formularza edycji
+webhooka w panelu oraz narzędzi MCP. Skrót pozwala sprawdzić, którego sekretu używa
+odbiornik, bez ujawniania wartości, którą da się podpisać fałszywą dostawę. Dostawy,
+ponowienia i wysyłki testowe nadal są podpisywane pełnym sekretem. Jeśli nie
+zapisałeś sekretu, wykonaj rotację i zapisz nową pełną wartość.
+
 ## Rotacja sekretu podpisującego
 
 W **Webhooki → Edytuj** wybierz **Wygeneruj nowy sekret** i potwierdź. Możesz też
@@ -17,11 +32,9 @@ API z uprawnieniem `webhooks:write`. Treść żądania nie jest wymagana. Odpowi
 sukcesie: `{ "data": { "id": "…", "secret": "whsec_…" } }`.
 
 Zmiana i wpis audytu są zatwierdzane atomowo. Nowy sekret jest szyfrowany w bazie
-i zwracany tylko w tej odpowiedzi; panel pokazuje go do zamknięcia okna edycji.
-Skopiuj go teraz do magazynu sekretów odbiornika. Po rotacji odpowiedzi API listy,
-szczegółów i aktualizacji zwracają puste pole `secret`; wartości nie można ponownie
-odczytać. Jeśli ją utracisz, wykonaj kolejną rotację. Istniejące endpointy zachowują
-dotychczasowy sekret do jawnego wykonania rotacji.
+i zwracany w całości tylko w tej odpowiedzi; panel pokazuje go do zamknięcia okna
+edycji. Skopiuj go teraz do magazynu sekretów odbiornika. Późniejsze odczyty zwracają
+go w skrócie (`whsec_…a1b2`). Jeśli go utracisz, wykonaj kolejną rotację.
 
 **Stary sekret jest unieważniany natychmiast, bez okresu przejściowego.** Uzgodnij
 zmianę z odbiornikiem i natychmiast podmień jego sekret weryfikacyjny. W trakcie

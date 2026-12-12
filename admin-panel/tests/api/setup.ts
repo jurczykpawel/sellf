@@ -225,7 +225,7 @@ export function post<T = unknown>(path: string, body: unknown) {
 let adminCookies: Promise<string> | undefined;
 
 /** Session-only operations use the same admin fixture as the API key suite. */
-export async function postAsAdmin<T = unknown>(path: string, body: unknown) {
+export async function requestAsAdmin<T = unknown>(method: 'GET' | 'POST', path: string, body?: unknown) {
   adminCookies ??= (async () => {
     await createTestApiKey();
     const { data, error } = await supabase.auth.admin.getUserById(testAuthUserId!);
@@ -239,10 +239,35 @@ export async function postAsAdmin<T = unknown>(path: string, body: unknown) {
     return cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ');
   })();
   const response = await fetch(`${API_URL}${path}`, {
-    method: 'POST', body: JSON.stringify(body),
+    method, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     headers: { 'Content-Type': 'application/json', Cookie: await adminCookies, Origin: API_URL },
   });
   return { status: response.status, data: await response.json() as T, headers: response.headers };
+}
+
+export function postAsAdmin<T = unknown>(path: string, body: unknown) {
+  return requestAsAdmin<T>('POST', path, body);
+}
+
+/** An extra key of the shared admin limited to `scopes`; delete it with `deleteScopedApiKey`. */
+export async function createScopedApiKey(scopes: string[]): Promise<{ id: string; plaintext: string }> {
+  await createTestApiKey();
+  const key = generateApiKey();
+  const { data, error } = await supabase.from('api_keys').insert({
+    name: `vitest-scoped-${Date.now()}`, key_prefix: key.prefix, key_hash: key.hash,
+    admin_user_id: testAdminUserId, scopes, rate_limit_per_minute: 1000, is_active: true,
+  }).select('id').single();
+  if (error) throw new Error(`Failed to create scoped API key: ${error.message}`);
+  return { id: data.id, plaintext: key.plaintext };
+}
+
+export async function deleteScopedApiKey(id: string): Promise<void> {
+  await supabase.from('api_keys').delete().eq('id', id);
+}
+
+export async function getWithKey<T = unknown>(path: string, apiKey: string) {
+  const response = await fetch(`${API_URL}${path}`, { headers: { 'X-API-Key': apiKey } });
+  return { status: response.status, data: await response.json() as T };
 }
 
 /**

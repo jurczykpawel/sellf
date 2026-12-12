@@ -538,11 +538,12 @@ change Omnibus lowest-price history. This type is available to all sellers.
 
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
-| GET | `/webhooks` | `webhooks:read` | List webhooks |
-| POST | `/webhooks` | `webhooks:write` | Create webhook |
-| GET | `/webhooks/{id}` | `webhooks:read` | Get webhook |
+| GET | `/webhooks` | `webhooks:read` | List webhooks (signing secret masked: `whsec_…a1b2`) |
+| POST | `/webhooks` | `webhooks:write` | Create webhook (returns the full signing secret once) |
+| GET | `/webhooks/{id}` | `webhooks:read` | Get webhook (signing secret masked) |
 | PATCH | `/webhooks/{id}` | `webhooks:write` | Update webhook |
 | DELETE | `/webhooks/{id}` | `webhooks:write` | Delete webhook |
+| POST | `/webhooks/{id}/rotate-secret` | `webhooks:write` | Rotate the signing secret (returns the new full secret once; see [Webhooks](/webhooks/#signing-secret)) |
 | POST | `/webhooks/{id}/test` | `webhooks:write` | Send test event |
 | GET | `/webhooks/logs` | `webhooks:read` | List delivery logs |
 | POST | `/webhooks/logs/{logId}/retry` | panel session | Retry failed delivery |

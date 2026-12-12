@@ -31,6 +31,8 @@ export function useWebhooks() {
     ? { ...(err.details?.url_reason?.length ? { field: 'url' as const } : {}), message: errorMessage(err) }
     : { message: tCommon('error') };
   const [formError, setFormError] = useState<WebhookFormError | null>(null);
+  // Full signing secret from the create response: shown once, never returned by reads.
+  const [createdSecret, setCreatedSecret] = useState<string | null>(null);
 
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,7 +62,8 @@ export function useWebhooks() {
     setSubmitting(true);
     setFormError(null);
     try {
-      await api.create<WebhookEndpoint>('webhooks', data as Record<string, unknown>);
+      const created = await api.create<WebhookEndpoint>('webhooks', data as Record<string, unknown>);
+      setCreatedSecret(created.secret || null);
       toast.success(t('createSuccess'));
       fetchEndpoints();
       return true;
@@ -155,6 +158,8 @@ export function useWebhooks() {
     updateEndpoint,
     formError,
     clearFormError: () => setFormError(null),
+    createdSecret,
+    clearCreatedSecret: () => setCreatedSecret(null),
     deleteEndpoint,
     setEndpointActive,
     testEndpoint
