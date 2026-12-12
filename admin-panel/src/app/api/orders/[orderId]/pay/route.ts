@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
-import { createQuickPaySession, quoteOrderPayment } from '@/lib/orders/quick-pay';
+import { createQuickPaySession, QuickPayInProgressError, quoteOrderPayment } from '@/lib/orders/quick-pay';
 import { buildOrderPayLink, verifyTransferToken } from '@/lib/orders/transfer-token';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -36,6 +36,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       { baseUrl: base, returnUrl: buildOrderPayLink(orderId, locale, base).url, now, productName: product?.name ?? 'Order' });
     return reply(session);
   } catch (error) {
+    if (error instanceof QuickPayInProgressError) return reply({ reason: 'payment_in_progress' }, 409);
     if (!(error instanceof ApiPayloadTooLargeError)) console.error('[quick-pay] Session unavailable:', error instanceof Error ? error.message : 'Unknown error');
     return reply({ error: error instanceof ApiPayloadTooLargeError ? 'Request too large' : 'Payment unavailable' }, error instanceof ApiPayloadTooLargeError ? 413 : 500);
   }

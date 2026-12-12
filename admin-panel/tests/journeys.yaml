@@ -5768,6 +5768,28 @@
         "browser",
         "database"
       ]
+    },
+    {
+      "id": "J790",
+      "title": "Pay online clicked in two tabs of one transfer order",
+      "values": {
+        "persona": "guest",
+        "entry": "email_link",
+        "product": "paid",
+        "payment": "bank_transfer",
+        "moment": "after_navigation",
+        "operation": "purchase"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Both tabs reach the same open payment page, or the second tab says the page is opening in another window; neither shows an expired page or an error.",
+        "seller": "The order has one open payment attempt and receives at most one payment.",
+        "integrator": "Receives purchase.completed once for the order."
+      },
+      "layers": [
+        "integration",
+        "unit"
+      ]
     }
   ],
   "escapes": [
