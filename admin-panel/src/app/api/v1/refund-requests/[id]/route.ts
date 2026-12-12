@@ -18,7 +18,7 @@ import {
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
 import { isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
-import { buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
+import { approvalRefundAmount, buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
 import { issueRefund } from '@/lib/refunds/issue';
 import { accessActor } from '@/lib/services/business-events';
 
@@ -151,7 +151,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  * Request body:
  * - action: 'approve' | 'reject' (required)
  * - admin_response: string (optional) - Response message to the customer
- * - amount: integer minor units (optional, approve) - default: everything still refundable
+ * - amount: integer minor units (optional, approve) - default: the requested amount, at most the refundable rest
  * - bank_transfer_sent: true (approve of a bank transfer payment) - the money was sent back from the bank
  *
  * @see src/lib/refunds/issue.ts
@@ -295,10 +295,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       }
     }
 
+    // The seller's amount when given; otherwise what the buyer asked for (never more), or the rest.
+    const refundAmount = typeof amount === 'number'
+      ? amount
+      : approvalRefundAmount({ requestedAmount: refundRequest.requested_amount, transactionAmount: transaction.amount, remaining });
     const result = await issueRefund({
       db: adminClient,
       transactionId: transaction.id,
-      amount: typeof amount === 'number' ? amount : null,
+      amount: refundAmount,
       reason: 'requested_by_customer',
       note: admin_response || 'Customer request approved',
       source: 'refund_request',

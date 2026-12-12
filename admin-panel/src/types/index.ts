@@ -370,6 +370,8 @@ export interface RefundRequest {
   refund_method?: 'stripe' | 'bank_transfer' | null;
   /** Minor units still refundable on the order. */
   refundable_amount?: number | null;
+  /** Minor units an approval without an amount returns (the request, at most the refundable rest). */
+  approval_amount?: number | null;
   /** The order's last refund did not complete (the request went back to pending). */
   failed_refund_id?: string | null;
 }

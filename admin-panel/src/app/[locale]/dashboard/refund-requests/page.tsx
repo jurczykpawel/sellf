@@ -124,8 +124,12 @@ export default function RefundRequestsPage() {
   // Bank transfer orders: the seller sends the money back and confirms the amount here (W389).
   const approveByTransfer = actionType === 'approve' && selectedRequest?.refund_method === 'bank_transfer';
   const transferRemaining = selectedRequest?.refundable_amount ?? 0;
+  // What the approval returns unless the seller enters another amount: what the buyer asked for.
+  const approvalAmount = selectedRequest?.approval_amount ?? transferRemaining;
   const transferAmount = approveByTransfer && selectedRequest
-    ? parseRefundAmountInput(transferAmountInput, transferRemaining, selectedRequest.currency)
+    ? (transferAmountInput.trim()
+      ? parseRefundAmountInput(transferAmountInput, transferRemaining, selectedRequest.currency)
+      : { ok: true as const, amountMinor: approvalAmount, partial: approvalAmount < transferRemaining })
     : null;
   const formatMinor = (amount: number) => formatPriceLocalized(locale, amount, selectedRequest?.currency ?? null, t('naLabel'), t('invalidPrice'));
 
@@ -146,6 +150,8 @@ export default function RefundRequestsPage() {
             amount: transferAmount.amountMinor,
             bank_transfer_sent: true,
           }),
+          // The amount shown in the dialog is the amount refunded.
+          ...(actionType === 'approve' && !approveByTransfer && approvalAmount > 0 && { amount: approvalAmount }),
         }),
       });
 
@@ -376,7 +382,7 @@ export default function RefundRequestsPage() {
                   <p className="text-sm text-sf-warning">
                     {approveByTransfer
                       ? t('approveTransferWarning', { amount: formatMinor(transferAmount?.ok ? transferAmount.amountMinor : transferRemaining) })
-                      : t('approveWarning', { defaultValue: 'This will process the refund through Stripe and revoke product access.' })}
+                      : t('approveStripeAmountWarning', { amount: formatMinor(approvalAmount) })}
                   </p>
                 </div>
               </div>
@@ -395,11 +401,11 @@ export default function RefundRequestsPage() {
                     autoComplete="off"
                     value={transferAmountInput}
                     onChange={(e) => setTransferAmountInput(e.target.value)}
-                    placeholder={String(fromMinorUnits(transferRemaining, selectedRequest.currency))}
+                    placeholder={String(fromMinorUnits(approvalAmount, selectedRequest.currency))}
                     aria-invalid={transferAmount?.ok === false}
                     className="w-full px-3 py-2 border border-sf-border rounded-lg bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent"
                   />
-                  <p className="mt-1 text-xs text-sf-muted">{t('transferAmountHint', { amount: formatMinor(transferRemaining) })}</p>
+                  <p className="mt-1 text-xs text-sf-muted">{t('transferAmountHint', { amount: formatMinor(approvalAmount) })}</p>
                   {transferAmount?.ok === false && (
                     <p role="alert" className="mt-1 text-xs text-sf-danger">{t('transferAmountInvalid', { amount: formatMinor(transferRemaining) })}</p>
                   )}

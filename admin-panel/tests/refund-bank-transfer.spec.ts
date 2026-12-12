@@ -78,3 +78,23 @@ test('approving a refund request of a transfer order asks for the transfer and r
   expect(await checked(await db.from('payment_transactions').select('status,refunded_amount').eq('id', order.id).single())).toEqual({ status: 'refunded', refunded_amount: 5000 });
   expect((await checked(await db.from('refund_requests').select('status').eq('id', request.id).single())).status).toBe('approved');
 });
+
+test('the approval dialog shows and refunds the amount the buyer asked for @J34', async ({ page }) => {
+  // A request for 15 of 50: approving without another amount returns 15, as the dialog says.
+  const order = await transferOrder();
+  const email = `transfer-refund-${tag}-partial@example.com`;
+  await checked(await db.from('refund_requests').insert({
+    transaction_id: order.id, product_id: productId, customer_email: email, requested_amount: 1500, currency: 'PLN', status: 'pending',
+  }).select('id').single());
+  await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
+  await page.goto('/pl/dashboard/refund-requests');
+  const row = page.getByRole('row').filter({ hasText: email });
+  await row.getByRole('button', { name: pl.refundRequests.approve, exact: true }).click();
+
+  await expect(page.getByText(/^Kwota 15,00\s*zł została odesłana kupującemu przelewem$/)).toBeVisible();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: pl.refundRequests.confirmApproveTransfer }).click();
+
+  await expect.poll(async () => (await checked(await db.from('payment_transactions').select('status,refunded_amount').eq('id', order.id).single())))
+    .toEqual({ status: 'partially_refunded', refunded_amount: 1500 });
+});

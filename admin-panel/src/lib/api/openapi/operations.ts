@@ -324,8 +324,10 @@ const REFUNDS: ApiOperation[] = [
   { operationId: 'get_refund_request', method: 'GET', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_READ, summary: 'Get a refund request' },
   { operationId: 'review_refund_request', method: 'PATCH', path: '/refund-requests/{id}', tag: 'Refunds', scope: S.REFUND_REQUESTS_WRITE, summary: 'Approve or reject a refund request',
     description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending. '
-      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true (and amount for a partial refund) after the transfer.',
-    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the whole refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back)' },
+      + 'Approval refunds amount when given (it may exceed the request); without it, the requested_amount, at most what is still refundable '
+      + '(a request for the whole order refunds the rest). The same rule applies to Stripe and bank transfer payments. '
+      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer.',
+    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back)' },
 ];
 
 const USERS: ApiOperation[] = [

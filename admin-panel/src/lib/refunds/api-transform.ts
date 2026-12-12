@@ -1,3 +1,4 @@
+import { approvalRefundAmount } from '@/lib/refunds/flow';
 import { refundMethod } from '@/lib/refunds/payment-status';
 
 interface RefundListProductRelation {
@@ -65,6 +66,11 @@ export function transformRefundRequestListItem(req: RefundListRow) {
     // How the money goes back on approval, and what is left to return.
     refund_method: transaction ? refundMethod(transaction) : null,
     refundable_amount: transaction ? Math.max(transaction.amount - Number(transaction.refunded_amount ?? 0), 0) : null,
+    // What approving without an amount returns: the requested amount, at most the refundable rest.
+    approval_amount: transaction ? approvalRefundAmount({
+      requestedAmount: req.requested_amount, transactionAmount: transaction.amount,
+      remaining: Math.max(transaction.amount - Number(transaction.refunded_amount ?? 0), 0),
+    }) : null,
     // The last refund of the order did not complete: the request was reopened for a new decision.
     failed_refund_id: transaction?.refund_id && (transaction.refund_status === 'failed' || transaction.refund_status === 'canceled')
       ? transaction.refund_id : null,
