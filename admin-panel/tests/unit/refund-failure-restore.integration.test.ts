@@ -63,6 +63,11 @@ const refundFails = (tx: string) => `
   SELECT public.observe_payment_refund('${tx}','${refundId}',${amount},'PLN','failed');
   UPDATE public.payment_transactions SET status='completed',refunded_amount=0,refund_status='failed' WHERE id='${tx}';`;
 const restore = (tx: string) => `SELECT public.restore_order_after_failed_refund('${tx}');`;
+/** The delivery of a failed refund that a refund request approval made (Sellf metadata refund_request_id). */
+const restoreFor = (tx: string, refund: string, request: string) =>
+  `SELECT public.restore_order_after_failed_refund('${tx}', false, '${refund}', '${request}');`;
+const requestA = 'e3760000-0000-4000-a000-000000000009';
+const requestStatus = (id: string) => `(SELECT status FROM public.refund_requests WHERE id='${id}')`;
 const assert = (condition: string, message: string) => `DO $test$ BEGIN IF (${condition}) IS DISTINCT FROM true THEN RAISE EXCEPTION '${message}'; END IF; END $test$;`;
 const access = (user: string, product: string) => `(SELECT a FROM public.user_product_access a WHERE a.user_id='${user}' AND a.product_id='${product}')`;
 const has = (user: string, product: string) => `EXISTS(SELECT 1 FROM public.user_product_access a WHERE a.user_id='${user}' AND a.product_id='${product}')`;
@@ -137,22 +142,43 @@ describe('refund that Stripe fails @J34', () => {
       ${assert(has(ids.buyer, ids.timed), 'The re-check after its own revocation must restore the access')}`)).not.toThrow();
   });
 
-  it('returns an approved refund request to pending when its refund fails @J34', () => {
+  it('returns the request approved for the failed refund to pending, once @J34', () => {
     expect(() => run(`
       INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency,admin_id,admin_response,processed_at)
-        VALUES('e3760000-0000-4000-a000-000000000009','${ids.tx}','${ids.buyer}','w376-buyer@example.com','${ids.timed}','approved',${amount},'PLN','${ids.seller}','OK',now());
+        VALUES('${requestA}','${ids.tx}','${ids.buyer}','w376-buyer@example.com','${ids.timed}','approved',${amount},'PLN','${ids.seller}','OK',now());
       ${fullRefund(ids.tx, ids.buyer, [ids.timed, ids.bump], 'cs_w376_user', 'pi_w376_user')}
-      ${restore(ids.tx)}
-      ${assert(`(SELECT status FROM public.refund_requests WHERE id='e3760000-0000-4000-a000-000000000009')='approved'`, 'A refunded order keeps its approved request')}
+      ${restoreFor(ids.tx, refundId, requestA)}
+      ${assert(`${requestStatus(requestA)}='approved'`, 'A refunded order keeps its approved request')}
       ${refundFails(ids.tx)}
-      ${restore(ids.tx)}
-      ${assert(`(SELECT status='pending' AND processed_at IS NULL FROM public.refund_requests WHERE id='e3760000-0000-4000-a000-000000000009')`, 'The request must await a new decision')}
+      ${restoreFor(ids.tx, refundId, requestA)}
+      ${assert(`(SELECT status='pending' AND processed_at IS NULL FROM public.refund_requests WHERE id='${requestA}')`, 'The request must await a new decision')}
       ${assert(`EXISTS(SELECT 1 FROM public.business_events WHERE event_type='refund.requested'
-        AND payload->'refundRequest'->>'statusBefore'='approved' AND payload->'refundRequest'->>'id'='e3760000-0000-4000-a000-000000000009')`, 'Integrators must learn the request is open again')}`)).not.toThrow();
+        AND payload->'refundRequest'->>'statusBefore'='approved' AND payload->'refundRequest'->>'id'='${requestA}')`, 'Integrators must learn the request is open again')}
+      -- The seller approves it again; Stripe then redelivers the old failure.
+      UPDATE public.refund_requests SET status='approved',admin_id='${ids.seller}',processed_at=now() WHERE id='${requestA}';
+      ${restoreFor(ids.tx, refundId, requestA)}
+      ${assert(`${requestStatus(requestA)}='approved'`, 'A redelivered failure must keep the renewed decision')}`)).not.toThrow();
+  });
+
+  it('keeps a request whose money already came back when a later manual refund fails @J34', () => {
+    // Request A: 30 of 100 refunded and settled. A manual refund of the remaining 70 then fails.
+    expect(() => run(`
+      INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency,admin_id,admin_response,processed_at)
+        VALUES('${requestA}','${ids.tx}','${ids.buyer}','w376-buyer@example.com','${ids.timed}','approved',1500,'PLN','${ids.seller}','OK',now());
+      UPDATE public.payment_transactions SET status='partially_refunded',refunded_amount=1500,refund_id='re_w389_request_a',refund_status='succeeded' WHERE id='${ids.tx}';
+      SELECT public.observe_payment_refund('${ids.tx}','re_w389_request_a',1500,'PLN','succeeded');
+      UPDATE public.payment_transactions SET status='refunded',refunded_amount=${amount},refund_id='re_w389_manual',refund_status='succeeded' WHERE id='${ids.tx}';
+      SELECT public.observe_payment_refund('${ids.tx}','re_w389_manual',3500,'PLN','succeeded');
+      SELECT public.observe_payment_refund('${ids.tx}','re_w389_manual',3500,'PLN','failed');
+      UPDATE public.payment_transactions SET status='partially_refunded',refunded_amount=1500,refund_status='failed' WHERE id='${ids.tx}';
+      ${restore(ids.tx)}
+      ${restore(ids.tx)}
+      ${assert(`${requestStatus(requestA)}='approved'`, 'A settled request must stay approved')}
+      ${assert(`NOT EXISTS(SELECT 1 FROM public.business_events WHERE event_type='refund.requested' AND payload->'refundRequest'->>'id'='${requestA}')`, 'No request may be announced as open again')}`)).not.toThrow();
   });
 
   it('is reserved for the service role @J34', () => {
     expect(() => run(`SET LOCAL ROLE authenticated;
-      ${assert(`NOT has_function_privilege(current_user,'public.restore_order_after_failed_refund(uuid,boolean)','EXECUTE')`, 'Unexpected restore privilege')}`)).not.toThrow();
+      ${assert(`NOT has_function_privilege(current_user,'public.restore_order_after_failed_refund(uuid,boolean,text,uuid)','EXECUTE')`, 'Unexpected restore privilege')}`)).not.toThrow();
   });
 });

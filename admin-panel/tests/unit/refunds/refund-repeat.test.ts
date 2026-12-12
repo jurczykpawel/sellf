@@ -13,9 +13,11 @@ const mocks = vi.hoisted(() => ({
   stripeKeys: new Map<string, FakeRefund>(),
   create: vi.fn(),
   client: vi.fn(),
+  apiKeyId: 'key-1',
+  transferRpc: vi.fn(),
 }));
 
-vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), authenticate: async () => ({ admin: { userId: 'admin-1' }, supabase: mocks.client(), apiKey: { id: 'key-1' } }) }));
+vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), authenticate: async () => ({ method: 'api_key', admin: { userId: 'admin-1' }, supabase: mocks.client(), apiKey: { id: mocks.apiKeyId } }) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client, createPlatformClient: mocks.client }));
 vi.mock('@/lib/auth-server', () => ({ requireAdminApiWithRequest: async () => ({ user: { id: 'admin-1' } }) }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, RATE_LIMITS: { ADMIN_REFUND: {} } }));
@@ -67,7 +69,8 @@ function fakeDb() {
       resolve({ data: matches ? [{ id: ID }] : [], error: null });
     },
   };
-  return { from: () => query, rpc: vi.fn(async () => ({ data: null, error: null })) };
+  return { from: () => query, rpc: vi.fn(async (name: string, args: Record<string, unknown>) =>
+    name === 'record_transfer_refund' ? { data: mocks.transferRpc(args), error: null } : { data: null, error: null }) };
 }
 
 beforeEach(() => {
@@ -76,6 +79,7 @@ beforeEach(() => {
   mocks.stripeKeys.clear();
   mocks.row = { id: ID, status: 'completed', amount: 10000, refunded_amount: 0, currency: 'pln', payment_provider: 'stripe', stripe_payment_intent_id: 'pi_1', refund_id: null, user_id: 'buyer', product_id: 'prod', session_id: 'cs_1' };
   mocks.client.mockImplementation(fakeDb);
+  mocks.apiKeyId = 'key-1';
 });
 
 const v1 = (body: object, key?: string) => refundV1(new NextRequest(`http://localhost/api/v1/payments/${ID}/refund`, {
@@ -150,5 +154,39 @@ describe('refund repeated after a client timeout', () => {
     await call();
     await call();
     expect(mocks.refunds).toHaveLength(1);
+  });
+
+  it('API v1: two API keys sending the same Idempotency-Key get their own refunds', async () => {
+    await v1({ amount: 3000 }, 'order-77-refund');
+    mocks.apiKeyId = 'key-2';
+    const other = await v1({ amount: 3000 }, 'order-77-refund');
+    expect(other.status).toBe(200);
+    expect((await other.json()).data.idempotent_replay).not.toBe(true);
+    expect(mocks.refunds).toHaveLength(2);
+  });
+
+  it('API v1: a bank transfer refund repeated without an amount returns the first refund', async () => {
+    // The first call refunded the whole rest; the repeat finds nothing left, but the key names that refund.
+    Object.assign(mocks.row, { payment_provider: 'bank_transfer', stripe_payment_intent_id: null, session_id: null, status: 'refunded', refunded_amount: 10000 });
+    const tags = new Map<string, string>();
+    mocks.transferRpc.mockImplementation((args: { p_request_tag: string; p_amount?: number }) => {
+      const replayed = tags.has(args.p_request_tag);
+      tags.set(args.p_request_tag, 'tr-1');
+      return { success: true, replayed, refundId: 'tr-1', amount: 10000, currency: 'PLN', status: 'refunded', totalRefunded: 10000, refundedAt: '2026-12-12T10:00:00Z' };
+    });
+    const first = await v1({ bank_transfer_sent: true }, 'transfer-77');
+    const again = await v1({ bank_transfer_sent: true }, 'transfer-77');
+    expect(first.status).toBe(200);
+    expect(again.status).toBe(200);
+    expect((await again.json()).data).toMatchObject({ refund: { id: 'tr-1', amount: 10000 }, idempotent_replay: true });
+    expect(mocks.transferRpc).toHaveBeenCalledWith(expect.objectContaining({ p_amount: undefined }));
+  });
+});
+
+describe('refund amount from the panel', () => {
+  it.each([12.5, 0, -100, Number.NaN])('refuses %s with a readable message, without calling Stripe', async amount => {
+    const result = await processRefund({ transactionId: ID, amount });
+    expect(result).toMatchObject({ success: false, message: expect.stringMatching(/positive whole number/) });
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });

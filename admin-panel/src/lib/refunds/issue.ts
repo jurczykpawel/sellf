@@ -6,8 +6,8 @@
  * Bank transfer payments: the seller sends the money back from the bank and confirms the amount;
  * record_transfer_refund records it with the same effects (status triggers, audit, refund.issued).
  *
- * Repeated requests: each caller request has a tag. With an idempotency key the tag is that key and a
- * repeat returns the refund recorded for it, without a time limit. Without a key the tag is the
+ * Repeated requests: each caller request has a tag. With an idempotency key the tag is that key of that
+ * caller (API key or admin) and a repeat returns the refund recorded for it, without a time limit. Without a key the tag is the
  * operation itself (amount, initiator, or refund request): a repeat within REFUND_REPLAY_WINDOW_SECONDS
  * returns the refund it made instead of a second one (Stripe: a refund that failed or was canceled does
  * not count). The Stripe idempotency key additionally binds the refund state the caller read, so two
@@ -64,7 +64,7 @@ export interface IssueRefundInput {
 }
 
 export type IssueRefundError =
-  | 'not_found' | 'not_refundable' | 'no_payment_intent' | 'exceeds_remaining' | 'transfer_not_confirmed'
+  | 'invalid_amount' | 'not_found' | 'not_refundable' | 'no_payment_intent' | 'exceeds_remaining' | 'transfer_not_confirmed'
   | 'idempotency_conflict' | 'request_not_open' | 'payment_system_unavailable' | 'provider_failed';
 
 export type IssueRefundResult =
@@ -96,14 +96,18 @@ function hash(value: string): string {
 }
 
 function requestTag(input: IssueRefundInput): RequestTag {
-  if (input.idempotencyKey) return { tag: hash(`key:${input.idempotencyKey}`), windowSeconds: null };
+  // A key belongs to its caller (the API key, or the signed-in admin): another caller's same key is another request.
+  const caller = `${input.actor.type}:${input.actor.id}`;
+  if (input.idempotencyKey) return { tag: hash(`key:${caller}:${input.idempotencyKey}`), windowSeconds: null };
   const operation = input.source === 'refund_request'
     ? `request:${input.refundRequestId}`
-    : `${input.source}:${input.adminId}:${input.amount ?? 'rest'}`;
+    : `${input.source}:${caller}:${input.amount ?? 'rest'}`;
   return { tag: hash(operation), windowSeconds: REFUND_REPLAY_WINDOW_SECONDS };
 }
 
 export async function issueRefund(input: IssueRefundInput): Promise<IssueRefundResult> {
+  // Amounts are whole minor units (grosze, cents); any other value is refused before any lookup.
+  if (input.amount != null && (!Number.isSafeInteger(input.amount) || input.amount <= 0)) return { ok: false, error: 'invalid_amount' };
   const { data: transaction, error } = await input.db
     .from('payment_transactions').select('*').eq('id', input.transactionId).maybeSingle();
   if (error || !transaction) return { ok: false, error: 'not_found' };
@@ -117,10 +121,9 @@ export async function issueRefund(input: IssueRefundInput): Promise<IssueRefundR
 
 async function recordTransferRefund(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag): Promise<IssueRefundResult> {
   if (!input.bankTransferSent) return { ok: false, error: 'transfer_not_confirmed' };
-  const amount = input.amount ?? remainingRefundableAmount(transaction);
-  if (amount <= 0) return { ok: false, error: 'not_refundable', status: transaction.status };
+  // No amount = everything still refundable, decided under the order's lock, so a repeat is recognized first.
   const { data, error } = await input.db.rpc('record_transfer_refund', {
-    p_transaction_id: transaction.id, p_amount: amount, p_admin_id: input.adminId, p_actor: { ...input.actor },
+    p_transaction_id: transaction.id, p_amount: input.amount ?? undefined, p_admin_id: input.adminId, p_actor: { ...input.actor },
     p_source: input.source, p_request_tag: tag.tag, p_window_seconds: tag.windowSeconds ?? undefined,
     p_reason: input.note ?? input.reason ?? undefined, p_refund_request_id: input.refundRequestId,
   });

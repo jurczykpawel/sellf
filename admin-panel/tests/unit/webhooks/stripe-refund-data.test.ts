@@ -181,13 +181,22 @@ describe('Stripe refund authoritative data', () => {
     expect((await deliver('refund.failed', recordedFailed)).status).toBe(200);
     expect(transaction).toMatchObject({ status: 'completed', refund_status: 'failed', refunded_amount: 0 });
     expect(mocks.revoke).not.toHaveBeenCalled();
-    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: false });
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: false, p_refund_id: recordedFailed.id });
+  });
+  it('names the refund request that made the failed refund, so only that request awaits a new decision @J34', async () => {
+    const requestId = '6f1c2d3e-4b5a-4c6d-8e7f-901234567890';
+    const failed = { ...recordedFailed, metadata: { ...recordedFailed.metadata, refund_request_id: requestId } };
+    mocks.retrieve.mockResolvedValue(recordedFailedCharge);
+    mocks.refundRetrieve.mockResolvedValue(failed);
+    Object.assign(transaction, { status: 'refunded', refund_id: recordedFailed.id, refund_status: 'succeeded', refunded_amount: recordedFailed.amount });
+    await deliver('refund.failed', failed);
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: false, p_refund_id: recordedFailed.id, p_refund_request_id: requestId });
   });
   it('re-checks the order after revoking, so a failure recorded meanwhile does not leave the buyer without access @J34', async () => {
     expect((await deliver('charge.refunded')).status).toBe(200);
     expect(mocks.revoke).toHaveBeenCalledTimes(1);
     // Its own revocation may follow the restore of a concurrently recorded failure: it may undo it.
-    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: true });
+    expect(mocks.restore).toHaveBeenCalledWith(expect.objectContaining({ p_transaction_id: 'tx', p_after_own_revocation: true, p_refund_id: expect.stringMatching(/^re_/) }));
     expect(mocks.revoke.mock.invocationCallOrder[0]).toBeLessThan(mocks.restore.mock.invocationCallOrder[0]);
   });
   it('uses the refund named by refund.updated without resolving another refund @J34', async () => {
@@ -226,7 +235,7 @@ describe('Stripe refund authoritative data', () => {
     expect(mocks.trigger).not.toHaveBeenCalled();
     // The delivery that recorded the failure may have stopped before restoring; a repeat completes it
     // (the database restores each failed refund once, so a later manual change stays).
-    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: false });
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: false, p_refund_id: recordedFailed.id });
   });
   it('does not restore a stale refunded total when an older charge event follows a failed refund @J34', async () => {
     mocks.retrieve.mockResolvedValue(recordedFailedCharge);

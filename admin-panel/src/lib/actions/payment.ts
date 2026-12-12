@@ -13,6 +13,7 @@ import type {
 } from '@/types/payment';
 
 const REFUND_ERRORS: Record<IssueRefundError, string> = {
+  invalid_amount: 'Refund amount must be a positive whole number in the smallest currency unit',
   not_found: 'Transaction not found or already refunded',
   not_refundable: 'Transaction not found or already refunded',
   no_payment_intent: 'Transaction has no Stripe payment intent',

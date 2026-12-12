@@ -39,7 +39,7 @@ function run(body: string): string {
 }
 
 const refund = (amount: number, tag: string, extra = 'NULL,NULL,NULL') =>
-  `SELECT public.record_transfer_refund('${ids.tx}',${amount},'${ids.admin}',${actor},'admin','${tag}',${extra});`;
+  `SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'admin','${tag}',${amount},${extra});`;
 /** The record_transfer_refund results printed by psql, in call order. */
 const rpcResults = (out: string) => out.split('\n').filter(line => /^\{.*"(refundId|error)"/.test(line)).map(line => JSON.parse(line));
 const assert = (condition: string, message: string) => `DO $test$ BEGIN IF (${condition}) IS DISTINCT FROM true THEN RAISE EXCEPTION '${message}'; END IF; END $test$;`;
@@ -87,10 +87,21 @@ describe('refund of an order paid by bank transfer @J34', () => {
     expect(results[2]).toMatchObject({ success: false, error: 'request_tag_reused' });
   });
 
+  it('refunds the rest when no amount is given and returns that refund for a repeat @J34', () => {
+    const out = run(`${refund(2000, 'part')}
+      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'api','rest');
+      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'api','rest');
+      ${assert(`${tx('status')}='refunded' AND ${tx('refunded_amount')}=5000`, 'No amount refunds the rest')}
+      ${assert(`(SELECT count(*) FROM public.transfer_refunds WHERE transaction_id='${ids.tx}')=2`, 'A repeat must not record another refund')}`);
+    const [, rest, repeat] = rpcResults(out);
+    expect(rest).toMatchObject({ success: true, replayed: false, amount: 3000 });
+    expect(repeat).toMatchObject({ success: true, replayed: true, refundId: rest.refundId, amount: 3000 });
+  });
+
   it('approves the refund request in the same transaction @J34', () => {
     expect(() => run(`INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency)
         VALUES('${ids.request}','${ids.tx}','${ids.buyer}','w389-buyer@example.com','${ids.product}','pending',5000,'PLN');
-      SELECT public.record_transfer_refund('${ids.tx}',5000,'${ids.admin}',${actor},'refund_request','r1',NULL,'Sent','${ids.request}');
+      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'refund_request','r1',5000,NULL,'Sent','${ids.request}');
       ${assert(`(SELECT status='approved' AND admin_id='${ids.admin}' AND admin_response='Sent' FROM public.refund_requests WHERE id='${ids.request}')`, 'Request must be approved')}
       ${assert(`(SELECT refund_request_id FROM public.transfer_refunds WHERE transaction_id='${ids.tx}')='${ids.request}'`, 'Refund names its request')}`)).not.toThrow();
   });
@@ -99,7 +110,7 @@ describe('refund of an order paid by bank transfer @J34', () => {
     const out = run(`
       INSERT INTO public.payment_transactions(id,product_id,customer_email,stripe_payment_intent_id,amount,currency,status,payment_provider,pricing_snapshot_version,settled_via)
         VALUES('${ids.stripeTx}','${ids.product}','w389-buyer@example.com','pi_w389',5000,'PLN','completed','bank_transfer',1,'stripe');
-      SELECT public.record_transfer_refund('${ids.stripeTx}',100,'${ids.admin}',${actor},'admin','x');
+      SELECT public.record_transfer_refund('${ids.stripeTx}','${ids.admin}',${actor},'admin','x',100);
       ${refund(5001, 'x')}
       UPDATE public.payment_transactions SET status='awaiting_payment' WHERE id='${ids.tx}';
       ${refund(100, 'y')}
@@ -110,7 +121,7 @@ describe('refund of an order paid by bank transfer @J34', () => {
 
   it('is reserved for the service role @J34', () => {
     expect(() => run(`SET LOCAL ROLE authenticated;
-      ${assert(`NOT has_function_privilege(current_user,'public.record_transfer_refund(uuid,integer,uuid,jsonb,text,text,integer,text,uuid)','EXECUTE')`, 'Unexpected privilege')}
+      ${assert(`NOT has_function_privilege(current_user,'public.record_transfer_refund(uuid,uuid,jsonb,text,text,integer,integer,text,uuid)','EXECUTE')`, 'Unexpected privilege')}
       ${assert(`NOT has_table_privilege(current_user,'public.transfer_refunds','SELECT')`, 'Unexpected table privilege')}`)).not.toThrow();
   });
 });

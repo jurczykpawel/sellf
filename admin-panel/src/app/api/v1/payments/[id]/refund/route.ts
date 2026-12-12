@@ -183,6 +183,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 /** API answer for a refund the shared operation refused. */
 function refundErrorResponse(request: NextRequest, result: Extract<IssueRefundResult, { ok: false }>) {
   switch (result.error) {
+    case 'invalid_amount':
+      return apiError(request, 'INVALID_INPUT', 'Refund amount must be a positive integer (in cents)');
     case 'not_found':
       return apiError(request, 'NOT_FOUND', 'Payment not found');
     case 'not_refundable':

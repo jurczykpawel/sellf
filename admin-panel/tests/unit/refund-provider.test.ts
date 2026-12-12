@@ -51,6 +51,7 @@ it('records a bank transfer refund the seller confirmed, without Stripe', async 
   const result = await refundV1(new NextRequest(`http://localhost/api/v1/payments/${id}/refund`, { method: 'POST', body: JSON.stringify({ bank_transfer_sent: true }) }), { params: Promise.resolve({ id }) });
   expect(result.status).toBe(200);
   expect((await result.json()).data.refund).toMatchObject({ id: 'tr-1', method: 'bank_transfer', amount: 1000 });
-  expect(mocks.rpc).toHaveBeenCalledWith('record_transfer_refund', expect.objectContaining({ p_amount: 1000, p_source: 'api', p_window_seconds: 600 }));
+  // No amount: the database refunds the rest under the order's lock, so a repeat is recognized first.
+  expect(mocks.rpc).toHaveBeenCalledWith('record_transfer_refund', expect.objectContaining({ p_amount: undefined, p_source: 'api', p_window_seconds: 600 }));
   expect(mocks.stripe).not.toHaveBeenCalled();
 });

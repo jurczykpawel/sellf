@@ -92,6 +92,7 @@ export async function POST(request: NextRequest) {
 
     if (!result.ok) {
       const messages: Record<IssueRefundError, [string, number]> = {
+        invalid_amount: ['Refund amount must be a positive integer (in cents)', 400],
         not_found: ['Transaction not found', 404],
         not_refundable: ['Only completed or partially refunded transactions can be refunded', 400],
         no_payment_intent: ['Transaction has no Stripe payment intent', 400],

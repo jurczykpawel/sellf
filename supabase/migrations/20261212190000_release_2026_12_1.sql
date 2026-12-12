@@ -8,10 +8,13 @@ SELECT 1;
 -- seller removed by hand after the first restore came back. payment_refunds.restored_at records the restore
 -- of each failed refund; a later delivery leaves the order as the seller set it. The delivery whose own
 -- full-refund revocation landed after that restore passes p_after_own_revocation to undo it.
--- A refund request approved for the order returns to pending: the money did not reach the buyer.
+-- The refund request whose approval made this failed refund (refund_request_id in the Stripe refund metadata)
+-- returns to pending once: the money did not reach the buyer. Other requests of the order keep their state.
 ALTER TABLE public.payment_refunds ADD COLUMN restored_at timestamptz;
+ALTER TABLE public.payment_refunds ADD COLUMN request_reopened_at timestamptz;
 DROP FUNCTION public.restore_order_after_failed_refund(uuid);
-CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean DEFAULT false)
+CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean DEFAULT false,
+  p_refund_id text DEFAULT NULL, p_refund_request_id uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -30,12 +33,17 @@ BEGIN
     OR t.refund_status IS NULL OR t.refund_status NOT IN ('failed', 'canceled') THEN
     RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed');
   END IF;
-  -- An approved request promises the money back; with the refund failed it awaits a new decision.
-  UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
-    updated_at = now() WHERE transaction_id = t.id AND status = 'approved';
-  GET DIAGNOSTICS reopened = ROW_COUNT;
   SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id FOR UPDATE;
-  IF NOT FOUND OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
+  -- The request approved for THIS refund promised the money back; with the refund failed it awaits a new
+  -- decision. Once per failed refund, so a later delivery leaves a renewed decision of the seller in place.
+  IF FOUND AND r.status IN ('failed', 'canceled') AND r.request_reopened_at IS NULL
+    AND p_refund_request_id IS NOT NULL AND p_refund_id IS NOT DISTINCT FROM t.refund_id THEN
+    UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+      updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
+    GET DIAGNOSTICS reopened = ROW_COUNT;
+    UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = r.stripe_refund_id;
+  END IF;
+  IF r.stripe_refund_id IS NULL OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
     RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund', 'requestsReopened', reopened);
   END IF;
   IF EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = t.id AND d.status <> 'won') THEN
@@ -112,8 +120,8 @@ BEGIN
   RETURN jsonb_build_object('restored', restored_access > 0 OR restored_licenses > 0 OR guest_restored,
     'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored, 'requestsReopened', reopened);
 END $$;
-REVOKE EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean, text, uuid) TO service_role;
 
 -- ===== W389: refund of an order paid by bank transfer, recorded by the seller =====
 -- The seller sends the money back from the bank and confirms the amount in Sellf. The order becomes
@@ -158,20 +166,20 @@ BEGIN
 END $$;
 
 CREATE FUNCTION public.record_transfer_refund(
-  p_transaction_id uuid, p_amount integer, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text,
-  p_window_seconds integer DEFAULT NULL, p_reason text DEFAULT NULL, p_refund_request_id uuid DEFAULT NULL
+  p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text,
+  p_amount integer DEFAULT NULL, p_window_seconds integer DEFAULT NULL, p_reason text DEFAULT NULL, p_refund_request_id uuid DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   t public.payment_transactions; prior public.transfer_refunds; refund public.transfer_refunds;
   remaining numeric; refundable_before numeric; total numeric; next_status text; v_at timestamptz := now();
-  note text := nullif(btrim(p_reason), '');
+  note text := nullif(btrim(p_reason), ''); v_amount integer;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
   IF p_admin_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
     RAISE EXCEPTION 'Administrator required' USING ERRCODE = '42501';
   END IF;
-  IF p_amount IS NULL OR p_amount <= 0 OR p_source NOT IN ('admin', 'api', 'refund_request')
+  IF (p_amount IS NOT NULL AND p_amount <= 0) OR p_source NOT IN ('admin', 'api', 'refund_request')
      OR p_request_tag IS NULL OR length(p_request_tag) NOT BETWEEN 1 AND 128
      OR (p_window_seconds IS NOT NULL AND p_window_seconds <= 0) OR length(note) > 1000
      OR (p_source = 'refund_request') IS DISTINCT FROM (p_refund_request_id IS NOT NULL) THEN
@@ -188,7 +196,8 @@ BEGIN
     AND (p_window_seconds IS NULL OR r.created_at >= now() - make_interval(secs => p_window_seconds))
     ORDER BY r.created_at DESC LIMIT 1;
   IF FOUND THEN
-    IF prior.amount <> p_amount THEN RETURN jsonb_build_object('success', false, 'error', 'request_tag_reused'); END IF;
+    -- Without an amount the request is "everything still refundable": a repeat matches any amount.
+    IF p_amount IS NOT NULL AND prior.amount <> p_amount THEN RETURN jsonb_build_object('success', false, 'error', 'request_tag_reused'); END IF;
     RETURN jsonb_build_object('success', true, 'replayed', true, 'refundId', prior.id, 'amount', prior.amount,
       'currency', prior.currency, 'status', t.status, 'totalRefunded', coalesce(t.refunded_amount, 0), 'refundedAt', prior.created_at);
   END IF;
@@ -197,7 +206,9 @@ BEGIN
   END IF;
   refundable_before := coalesce(t.refunded_amount, 0);
   remaining := t.amount - refundable_before;
-  IF p_amount > remaining THEN
+  v_amount := coalesce(p_amount, remaining::integer);
+  IF v_amount <= 0 THEN RETURN jsonb_build_object('success', false, 'error', 'not_refundable', 'status', t.status); END IF;
+  IF v_amount > remaining THEN
     RETURN jsonb_build_object('success', false, 'error', 'exceeds_remaining', 'remaining', remaining);
   END IF;
   IF p_refund_request_id IS NOT NULL THEN
@@ -206,10 +217,10 @@ BEGIN
     IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'error', 'request_not_open'); END IF;
   END IF;
 
-  total := refundable_before + p_amount;
+  total := refundable_before + v_amount;
   next_status := CASE WHEN total >= t.amount THEN 'refunded' ELSE 'partially_refunded' END;
   INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason)
-    VALUES (t.id, p_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note) RETURNING * INTO refund;
+    VALUES (t.id, v_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note) RETURNING * INTO refund;
   UPDATE public.payment_transactions SET status = next_status, refunded_amount = total, refunded_at = v_at,
     refunded_by = p_admin_id, refund_reason = note, updated_at = now() WHERE id = t.id;
   IF p_refund_request_id IS NOT NULL THEN
@@ -219,17 +230,17 @@ BEGIN
     VALUES ('payment_transactions', 'UPDATE', p_admin_id,
       jsonb_build_object('transaction_id', t.id, 'status', t.status, 'refunded_amount', refundable_before),
       jsonb_build_object('action', 'transfer_refund_recorded', 'transaction_id', t.id, 'transfer_refund_id', refund.id,
-        'amount', p_amount, 'currency', refund.currency, 'status', next_status, 'refunded_amount', total,
+        'amount', v_amount, 'currency', refund.currency, 'status', next_status, 'refunded_amount', total,
         'source', p_source, 'refund_request_id', p_refund_request_id, 'reason', note));
   PERFORM public.record_business_event('refund.issued', t.product_id, jsonb_build_object(
     'transactionId', t.id, 'transferRefundId', refund.id,
-    'refund', jsonb_build_object('amount', p_amount, 'currency', refund.currency, 'reason', note,
+    'refund', jsonb_build_object('amount', v_amount, 'currency', refund.currency, 'reason', note,
       'previousRefundedAmount', refundable_before, 'totalRefunded', total, 'isFullRefund', next_status = 'refunded',
       'statusBefore', t.status, 'statusAfter', next_status, 'refundedAt', v_at,
       'initiatedByAdminId', p_admin_id, 'refundRequestId', p_refund_request_id, 'source', p_source)),
     'refund.issued:transfer:' || refund.id);
-  RETURN jsonb_build_object('success', true, 'replayed', false, 'refundId', refund.id, 'amount', p_amount,
+  RETURN jsonb_build_object('success', true, 'replayed', false, 'refundId', refund.id, 'amount', v_amount,
     'currency', refund.currency, 'status', next_status, 'statusBefore', t.status, 'totalRefunded', total, 'refundedAt', v_at);
 END $$;
-REVOKE EXECUTE ON FUNCTION public.record_transfer_refund(uuid, integer, uuid, jsonb, text, text, integer, text, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.record_transfer_refund(uuid, integer, uuid, jsonb, text, text, integer, text, uuid) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid) TO service_role;
