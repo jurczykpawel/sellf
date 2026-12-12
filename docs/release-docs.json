@@ -1340,5 +1340,17 @@
   "bc1e27dbca6f4cb00621835bae8fdb14e810afab": [
     "webhooks.md",
     "api.md"
+  ],
+  "33201f261545754b109721cc265f627bfed951bc": [
+    "bank-transfers.md"
+  ],
+  "a551b39203e825143b22fb08cf1d6c9c8ca8f90e": [
+    "custom-checkout.md"
+  ],
+  "518700c929633f827eb7706b911a82f7d8bf0366": [
+    "custom-checkout.md"
+  ],
+  "52359328deda36ac18724afb3be91ff541511ca2": [
+    "buyer-emails.md"
   ]
 }
