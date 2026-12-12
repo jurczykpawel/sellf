@@ -1340,5 +1340,21 @@
   "bc1e27dbca6f4cb00621835bae8fdb14e810afab": [
     "webhooks.md",
     "api.md"
+  ],
+  "264d0884b4900badb9157cd6edd9bc29814d1920": [
+    "webhooks.md",
+    "api.md"
+  ],
+  "cd6698a1bb1856e77330898c8f171284c825e81f": [
+    "bank-transfers.md",
+    "webhooks.md"
+  ],
+  "b9997ea7216b0fe89e4dc53aac77c2208e0f46a0": [
+    "api.md",
+    "bank-transfers.md",
+    "webhooks.md"
+  ],
+  "0c0173de1c32f27d631a0c8261047962a0aa5dd6": [
+    "webhooks.md"
   ]
 }

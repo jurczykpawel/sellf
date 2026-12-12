@@ -258,7 +258,10 @@ Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `acces
 `payment.orderNumber` is the Sellf order number for the refunded payment (`null` when
 unavailable); `payment.id` keeps the Sellf transaction ID.
 
-Fired exactly once per Stripe refund ID (full or partial, from any path). Carries the VAT breakdown of the
+Fired exactly once per refund (full or partial, from any path): per Stripe refund ID, or per recorded bank
+transfer refund. `refund.method` is `"stripe"` or `"bank_transfer"`; a bank transfer refund (an order paid by
+transfer, sent back by the seller and confirmed in Sellf) has `stripeRefundId: null`, a Sellf `transferRefundId`,
+`status: "succeeded"` and no later `refund.updated`. Carries the VAT breakdown of the
 refunded amount so you can issue a credit note (faktura korygująca):
 
 ```json
@@ -266,7 +269,7 @@ refunded amount so you can issue a credit note (faktura korygująca):
   "event": "refund.issued",
   "payment": { "id": "…", "amount": 12300, "currency": "PLN", "statusBefore": "completed", "statusAfter": "refunded" },
   "refund": {
-    "stripeRefundId": "re_…", "amount": 6150, "currency": "PLN",
+    "method": "stripe", "stripeRefundId": "re_…", "amount": 6150, "currency": "PLN",
     "reason": "requested_by_customer", "status": "succeeded",
     "isFullRefund": false, "totalRefunded": 6150, "refundedAt": "…",
     "source": "stripe_webhook",
@@ -325,8 +328,12 @@ and Sellf gives the order back what the refund took: the payment reads `complete
 (`payment.statusAfter`), the buyer's access returns with its original term (an
 `access.granted` event follows), a guest purchase can be claimed again, and licenses revoked
 by that refund are restored (`license.restored`). Subscription orders stay cancelled, because
-the full refund cancelled the Stripe subscription. **Payments** shows the failed refund on the
-order, and `GET /api/v1/payments` returns `refund.status`.
+the full refund cancelled the Stripe subscription; **Payments** says so at the order (paid,
+subscription cancelled, access removed). **Payments** shows the failed refund on the
+order, and `GET /api/v1/payments` returns `refund.status`. Sellf gives the order back once per
+failed refund: a redelivered Stripe notification keeps access or licenses the seller removed
+by hand after that. An approved refund request whose refund failed returns to `pending`
+(`refund.requested` with `statusBefore: "approved"`) and waits for a new decision.
 
 ### `dispute.created` / `dispute.closed` — payment disputes
 
