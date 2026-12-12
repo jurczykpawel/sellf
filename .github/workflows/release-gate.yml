@@ -78,7 +78,7 @@ jobs:
         run: python3 -B gate/scripts/release-gate/validate_receipt.py "$RUNNER_TEMP/release-gate/public/results.jsonl"
       - name: Upload inventory failure receipt
         if: failure() && steps.receipt.outcome == 'success'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gate-inventory-failure
           path: ${{ runner.temp }}/release-gate/public/results.jsonl
@@ -117,7 +117,7 @@ jobs:
       - &lane-failure
         name: Upload lane failure receipt
         if: failure() && steps.receipt.outcome == 'success'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gate-${{ matrix.lane }}-failure
           path: ${{ runner.temp }}/release-gate/public/results.jsonl
@@ -165,7 +165,7 @@ jobs:
       - *validate-receipt
       - name: Upload final failure receipt
         if: failure() && steps.receipt.outcome == 'success'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gate-result-failure
           path: ${{ runner.temp }}/release-gate/public/results.jsonl
