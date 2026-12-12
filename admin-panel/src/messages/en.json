@@ -6497,6 +6497,7 @@
       "quickPayButton": "Pay online {amount}",
       "quickPayAmountChanged": "The amount has changed. Check the new amount and click again to pay.",
       "quickPayError": "Payment could not be started. Try again in a moment.",
+      "quickPayInProgress": "The payment page for this order is being opened in another window. Click again in a moment to continue there.",
       "invoiceHold": "Invoice issued, awaiting payment. Your seat is held until payment.",
       "reservedUntil": "Seat and price reserved until {date}. If the payment has not arrived by then (and you have not clicked \"I have sent the transfer\"), the order is cancelled.",
       "declareHelp": "Already paid? Let the seller know. Before the reservation deadline this extends the reservation while the payment arrives; after it, it only informs the seller.",

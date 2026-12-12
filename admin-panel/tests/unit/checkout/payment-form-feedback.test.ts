@@ -190,3 +190,24 @@ it.each(['en', 'pl'] as const)('shows a custom field the server refused beside i
   expect(screen.getAllByRole('alert').map(a => a.textContent).join(' ')).toContain(messages.customFieldsInvalid);
   expect(stripe.confirm).not.toHaveBeenCalled();
 });
+
+it('checks the buyer address once per checkout, so repeated declined cards never reach the address check limit @J792', async () => {
+  const fetch = vi.fn(async (url: string) => url === '/api/validate-email'
+    ? Response.json({ success: true, data: { isValid: true } })
+    : Response.json({ success: true }));
+  vi.stubGlobal('fetch', fetch);
+  stripe.confirm.mockResolvedValue({ type: 'error', error: { message: 'Your card was declined.' } });
+  const view = form('en');
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  for (let attempt = 1; attempt <= 7; attempt++) {
+    fireEvent.submit(view.container.querySelector('form')!);
+    await waitFor(() => expect(stripe.confirm).toHaveBeenCalledTimes(attempt));
+    await screen.findByText('Your card was declined.');
+  }
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/validate-email')).toHaveLength(1);
+  // A different address is checked again.
+  view.rerender(tree('en', { email: 'other@example.com' }));
+  fireEvent.submit(view.container.querySelector('form')!);
+  await waitFor(() => expect(stripe.confirm).toHaveBeenCalledTimes(8));
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/validate-email')).toHaveLength(2);
+});

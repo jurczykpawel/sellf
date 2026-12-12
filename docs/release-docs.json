@@ -1343,5 +1343,23 @@
   ],
   "32b38a9b2f0d0687e5fb85654a6b3bde9e124a86": [
     "none — build-time docs-site dependency pin (css-what 8.1.0); no product behaviour change"
+  ],
+  "33201f261545754b109721cc265f627bfed951bc": [
+    "bank-transfers.md"
+  ],
+  "a551b39203e825143b22fb08cf1d6c9c8ca8f90e": [
+    "custom-checkout.md"
+  ],
+  "518700c929633f827eb7706b911a82f7d8bf0366": [
+    "custom-checkout.md"
+  ],
+  "52359328deda36ac18724afb3be91ff541511ca2": [
+    "buyer-emails.md"
+  ],
+  "f62916127b6785fec6e9214d7c72e53692560ee7": [
+    "bank-transfers.md"
+  ],
+  "8afaa0968adad1f629bfd88be71a0d1e3fb61a7d": [
+    "custom-checkout.md"
   ]
 }

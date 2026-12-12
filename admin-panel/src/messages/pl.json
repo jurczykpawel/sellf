@@ -6497,6 +6497,7 @@
       "quickPayButton": "Zapłać online {amount}",
       "quickPayAmountChanged": "Kwota się zmieniła. Sprawdź nową kwotę i kliknij ponownie, aby zapłacić.",
       "quickPayError": "Nie udało się rozpocząć płatności. Spróbuj ponownie za chwilę.",
+      "quickPayInProgress": "Strona płatności tego zamówienia otwiera się w innym oknie. Kliknij ponownie za chwilę, aby tam przejść.",
       "invoiceHold": "Faktura wystawiona, czeka na płatność. Miejsce jest zarezerwowane do zapłaty.",
       "reservedUntil": "Miejsce i cena zarezerwowane do {date}. Jeśli do tego czasu nie zaksięgujemy wpłaty (albo nie klikniesz „Wysłałem przelew”), zamówienie zostanie anulowane.",
       "declareHelp": "Już zapłaciłeś? Daj znać sprzedawcy. Zgłoszenie przed terminem rezerwacji przedłuża ją do czasu zaksięgowania wpłaty; po terminie tylko informuje sprzedawcę.",

@@ -151,6 +151,7 @@ export default function CustomPaymentForm({
   const [sessionExpired, setSessionExpired] = useState(false);
   const currentCart = useRef({ cartSignature, quantityInvalid });
   const submitting = useRef(false);
+  const validatedEmail = useRef<string | null>(null);
   useLayoutEffect(() => { currentCart.current = { cartSignature, quantityInvalid }; }, [cartSignature, quantityInvalid]);
   useEffect(() => {
     if (sessionDeadline === undefined || isProcessing) return;
@@ -252,28 +253,32 @@ export default function CustomPaymentForm({
     setEmailError('');
 
     try {
-      const validationResponse = await fetch('/api/validate-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: finalEmail }),
-      });
-      const validation = (await validationResponse
-        .json()
-        .catch(() => null)) as EmailValidationResponse | null;
-      if (!validationResponse.ok || !validation?.success || !validation.data?.isValid) {
-        const code = validation?.error?.detail;
-        if (code === 'EMAIL_TOO_LONG' || code === 'INVALID_EMAIL_FORMAT') {
-          setEmailError(t(code === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
-          document.getElementById('checkoutEmail')?.focus();
+      // An address passes the check once per checkout: retrying a declined card does not ask again.
+      if (validatedEmail.current !== finalEmail) {
+        const validationResponse = await fetch('/api/validate-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: finalEmail }),
+        });
+        const validation = (await validationResponse
+          .json()
+          .catch(() => null)) as EmailValidationResponse | null;
+        if (!validationResponse.ok || !validation?.success || !validation.data?.isValid) {
+          const code = validation?.error?.detail;
+          if (code === 'EMAIL_TOO_LONG' || code === 'INVALID_EMAIL_FORMAT') {
+            setEmailError(t(code === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
+            document.getElementById('checkoutEmail')?.focus();
+            setIsProcessing(false);
+            return;
+          }
+          setErrorMessage(
+            getCheckoutRequestError(validationResponse.status, validation?.data?.error || validation?.error?.message,
+              'Invalid or disposable email address not allowed', t('emailValidationRateLimit'))
+          );
           setIsProcessing(false);
           return;
         }
-        setErrorMessage(
-          getCheckoutRequestError(validationResponse.status, validation?.data?.error || validation?.error?.message,
-            'Invalid or disposable email address not allowed', t('emailValidationRateLimit'))
-        );
-        setIsProcessing(false);
-        return;
+        validatedEmail.current = finalEmail;
       }
 
       if (clientSecret) {
