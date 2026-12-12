@@ -4,6 +4,7 @@ import { isDemoMode } from '@/lib/demo-guard';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
 import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
+import { ADDRESS_LIMIT_CODE, deferForAddressLimit } from '@/lib/auth/magic-link/retry';
 import { buildLoginMagicLinkRedirect, buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -73,6 +74,9 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
     });
     const finished = await db.rpc('finish_license_mail', { p_retry_id: retryId, p_completed: result.ok, p_error: result.ok ? null : result.code });
     if (finished.error) console.error('[license-mail] Delivery state awaiting recovery');
+    else if (!result.ok && result.code === 'address_rate_limited' && !await deferForAddressLimit(db, claimed.data)) {
+      console.error('[license-mail] Address limit wait not saved; the worker reschedules it');
+    }
     if (!result.ok) console.error('[license-mail] Delivery failed:', result.code, result.queued ? '(queued for retry)' : '');
     if (finished.error) return 'failed';
     return result.ok ? (result.skipped ? 'skipped' : 'sent') : 'pending';
@@ -87,6 +91,17 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
       if (cleared.error) console.error('[license-mail] License key cleanup failed');
     }
   }
+}
+
+/**
+ * Why and until when a key mail waits in the queue: the inbox's daily limit (due when it resets) or a
+ * refused delivery (due at the next retry). Null when the mail is not waiting.
+ */
+export async function pendingLicenseMail(db: SupabaseClient, email: string, token: string): Promise<{ retryAt: string; reason: 'address_limit' | 'delivery_retry' } | null> {
+  const key = licenseMailKey(email, parseLicenseClaims(token)?.order ?? token);
+  const { data, error } = await db.from('auth_mail_retries').select('next_attempt_at,last_error').eq('license_mail_key', key).is('given_up_at', null).maybeSingle();
+  if (error || !data) return null;
+  return { retryAt: data.next_attempt_at, reason: data.last_error === ADDRESS_LIMIT_CODE ? 'address_limit' : 'delivery_retry' };
 }
 
 /** Deliver all licenses of an order together, with one sign-in link. */

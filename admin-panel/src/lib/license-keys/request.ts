@@ -9,7 +9,7 @@ import 'server-only';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 
-import { sendLicenseMail } from '@/lib/license-keys/license-mail';
+import { pendingLicenseMail, sendLicenseMail } from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { parseLicenseClaims, type LicenseClaims } from '@/lib/license-keys/format';
@@ -40,8 +40,11 @@ export interface IssuedLicenseView {
   jwksUrl: string;
   crlUrl: string;
   emailSent: boolean;
-  /** The key mail is queued for automatic delivery (auth mail limit); access and license are saved. */
+  /** The key mail is queued for automatic delivery; access and license are saved. */
   emailPending: boolean;
+  /** When the queued mail is due and why it waits (the inbox's daily limit or a refused delivery). */
+  emailRetryAt: string | null;
+  emailPendingReason: 'address_limit' | 'delivery_retry' | null;
 }
 
 export type LicenseRequestResult =
@@ -100,6 +103,7 @@ export async function issueRequestedLicense(
 
   let emailSent = false;
   let emailPending = false;
+  let pendingMail: Awaited<ReturnType<typeof pendingLicenseMail>> = null;
   if (ctx.accessGrantId || input.sendEmail !== false) {
     // Both paths share the durable retry queue: a mail the provider refuses for now is delivered later.
     const delivery = await sendLicenseMail(admin, { userId: ctx.userId ?? null, email: input.email, token: result.token, productSlug: product.data.slug, productName: (product.data.name ?? '').slice(0, 500), locale,
@@ -109,6 +113,7 @@ export async function issueRequestedLicense(
     // A mail left to the webhook channel (buyer emails off) counts as sent only for a grant, as before.
     emailSent = delivery === 'sent' || (delivery === 'skipped' && Boolean(ctx.accessGrantId));
     emailPending = delivery === 'pending';
+    if (emailPending) pendingMail = await pendingLicenseMail(admin, input.email, result.token);
   }
 
   return {
@@ -119,6 +124,8 @@ export async function issueRequestedLicense(
       crlUrl: `${ctx.origin}/api/licenses/revoked?seller=${result.sellerId}`,
       emailSent,
       emailPending,
+      emailRetryAt: pendingMail?.retryAt ?? null,
+      emailPendingReason: pendingMail?.reason ?? null,
     },
   };
 }
