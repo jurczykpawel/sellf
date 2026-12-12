@@ -63,14 +63,19 @@ const STRIPE_WEBHOOK_MAX_BODY_BYTES = DEFAULT_MAX_BODY_BYTES * 5;
 /**
  * Card refunds can read succeeded and fail later (refund.failed, amount_refunded back to 0). The
  * database re-reads the order under its lock and gives back what a full refund took when the
- * refund that made it full failed or was canceled; otherwise it changes nothing.
- * @see supabase/migrations/20261118000000_release_2026_12_0.sql (restore_order_after_failed_refund)
+ * refund that made it full failed or was canceled, once per failed refund (a later manual change
+ * stays); otherwise it changes nothing. `afterOwnRevocation`: this delivery revoked the order itself
+ * and may undo that revocation even after the failure was already restored.
+ * @see supabase/migrations/20261212190000_release_2026_12_1.sql (restore_order_after_failed_refund)
  */
 async function restoreAfterFailedRefund(
   supabase: ReturnType<typeof createAdminClient>,
   transactionId: string,
+  afterOwnRevocation = false,
 ): Promise<boolean> {
-  const { error } = await supabase.rpc('restore_order_after_failed_refund', { p_transaction_id: transactionId });
+  const { error } = await supabase.rpc('restore_order_after_failed_refund', {
+    p_transaction_id: transactionId, p_after_own_revocation: afterOwnRevocation,
+  });
   if (error) console.error('[Stripe Webhook] Failed refund restore failed:', error);
   return !error;
 }
@@ -284,7 +289,7 @@ async function processRefundForTransaction(
   }
   // A delivery of the refund's failure can commit while this one revokes; the re-check under the
   // order's lock leaves the access matching the money Stripe reports now (no-op while refunded).
-  if (!await restoreAfterFailedRefund(supabase, transaction.id)) return { processed: false, message: 'Failed refund restore failed' };
+  if (!await restoreAfterFailedRefund(supabase, transaction.id, true)) return { processed: false, message: 'Failed refund restore failed' };
 
   return { processed: true, message: 'Full refund processed and access revoked (main + bumps)' };
 }

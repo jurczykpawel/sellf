@@ -181,12 +181,13 @@ describe('Stripe refund authoritative data', () => {
     expect((await deliver('refund.failed', recordedFailed)).status).toBe(200);
     expect(transaction).toMatchObject({ status: 'completed', refund_status: 'failed', refunded_amount: 0 });
     expect(mocks.revoke).not.toHaveBeenCalled();
-    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx' });
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: false });
   });
   it('re-checks the order after revoking, so a failure recorded meanwhile does not leave the buyer without access @J34', async () => {
     expect((await deliver('charge.refunded')).status).toBe(200);
     expect(mocks.revoke).toHaveBeenCalledTimes(1);
-    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx' });
+    // Its own revocation may follow the restore of a concurrently recorded failure: it may undo it.
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: true });
     expect(mocks.revoke.mock.invocationCallOrder[0]).toBeLessThan(mocks.restore.mock.invocationCallOrder[0]);
   });
   it('uses the refund named by refund.updated without resolving another refund @J34', async () => {
@@ -223,8 +224,9 @@ describe('Stripe refund authoritative data', () => {
     expect((await deliver('refund.updated', recordedFailed)).status).toBe(200);
     expect(transaction).toMatchObject({ refund_status: 'failed', refunded_amount: 0, status: 'completed' });
     expect(mocks.trigger).not.toHaveBeenCalled();
-    // The delivery that recorded the failure may have stopped before restoring; a repeat completes it.
-    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx' });
+    // The delivery that recorded the failure may have stopped before restoring; a repeat completes it
+    // (the database restores each failed refund once, so a later manual change stays).
+    expect(mocks.restore).toHaveBeenCalledWith({ p_transaction_id: 'tx', p_after_own_revocation: false });
   });
   it('does not restore a stale refunded total when an older charge event follows a failed refund @J34', async () => {
     mocks.retrieve.mockResolvedValue(recordedFailedCharge);

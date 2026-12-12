@@ -3,7 +3,7 @@
  * later refund.failed, charge.amount_refunded back to 0) gives the order back what the refund took:
  * the buyer's access with its original term, the guest claim, and the refund-revoked licenses.
  * A failed partial refund changes nothing, so a timed access is never extended.
- * @see supabase/migrations/20261118000000_release_2026_12_0.sql (restore_order_after_failed_refund)
+ * @see supabase/migrations/20261212190000_release_2026_12_1.sql (restore_order_after_failed_refund)
  */
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
@@ -116,8 +116,43 @@ describe('refund that Stripe fails @J34', () => {
       ${assert(`NOT ${has(ids.buyer, ids.timed)}`, 'An open dispute decides the access, not the failed refund')}`)).not.toThrow();
   });
 
+  it('gives the order back once per failed refund and keeps a later manual revocation @J34', () => {
+    expect(() => run(`${fullRefund(ids.tx, ids.buyer, [ids.timed, ids.bump], 'cs_w376_user', 'pi_w376_user')}
+      ${refundFails(ids.tx)}
+      ${restore(ids.tx)}
+      ${assert(has(ids.buyer, ids.timed), 'The failed refund must give the access back')}
+      -- The seller then removes the access by hand; Stripe redelivers the refund's failure.
+      DELETE FROM public.user_product_access WHERE user_id='${ids.buyer}' AND product_id='${ids.timed}';
+      ${restore(ids.tx)}
+      ${assert(`NOT ${has(ids.buyer, ids.timed)}`, 'A redelivered failure must keep the later decision of the seller')}`)).not.toThrow();
+  });
+
+  it('gives the access back again when the full refund revoked it after the failure was restored @J34', () => {
+    expect(() => run(`${fullRefund(ids.tx, ids.buyer, [ids.timed, ids.bump], 'cs_w376_user', 'pi_w376_user')}
+      ${refundFails(ids.tx)}
+      ${restore(ids.tx)}
+      -- A concurrent delivery that read the refund as succeeded revokes after the restore, then re-checks.
+      SELECT public.revoke_order_product_access('${ids.tx}','${ids.buyer}','${ids.timed}');
+      SELECT public.restore_order_after_failed_refund('${ids.tx}', true);
+      ${assert(has(ids.buyer, ids.timed), 'The re-check after its own revocation must restore the access')}`)).not.toThrow();
+  });
+
+  it('returns an approved refund request to pending when its refund fails @J34', () => {
+    expect(() => run(`
+      INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency,admin_id,admin_response,processed_at)
+        VALUES('e3760000-0000-4000-a000-000000000009','${ids.tx}','${ids.buyer}','w376-buyer@example.com','${ids.timed}','approved',${amount},'PLN','${ids.seller}','OK',now());
+      ${fullRefund(ids.tx, ids.buyer, [ids.timed, ids.bump], 'cs_w376_user', 'pi_w376_user')}
+      ${restore(ids.tx)}
+      ${assert(`(SELECT status FROM public.refund_requests WHERE id='e3760000-0000-4000-a000-000000000009')='approved'`, 'A refunded order keeps its approved request')}
+      ${refundFails(ids.tx)}
+      ${restore(ids.tx)}
+      ${assert(`(SELECT status='pending' AND processed_at IS NULL FROM public.refund_requests WHERE id='e3760000-0000-4000-a000-000000000009')`, 'The request must await a new decision')}
+      ${assert(`EXISTS(SELECT 1 FROM public.business_events WHERE event_type='refund.requested'
+        AND payload->'refundRequest'->>'statusBefore'='approved' AND payload->'refundRequest'->>'id'='e3760000-0000-4000-a000-000000000009')`, 'Integrators must learn the request is open again')}`)).not.toThrow();
+  });
+
   it('is reserved for the service role @J34', () => {
     expect(() => run(`SET LOCAL ROLE authenticated;
-      ${assert(`NOT has_function_privilege(current_user,'public.restore_order_after_failed_refund(uuid)','EXECUTE')`, 'Unexpected restore privilege')}`)).not.toThrow();
+      ${assert(`NOT has_function_privilege(current_user,'public.restore_order_after_failed_refund(uuid,boolean)','EXECUTE')`, 'Unexpected restore privilege')}`)).not.toThrow();
   });
 });

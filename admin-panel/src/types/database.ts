@@ -2670,6 +2670,7 @@ export type Database = {
           currency: string
           notified_version: number
           previous_status: string | null
+          restored_at: string | null
           status: string | null
           stripe_refund_id: string
           transaction_id: string
@@ -2682,6 +2683,7 @@ export type Database = {
           currency: string
           notified_version?: number
           previous_status?: string | null
+          restored_at?: string | null
           status?: string | null
           stripe_refund_id: string
           transaction_id: string
@@ -2694,6 +2696,7 @@ export type Database = {
           currency?: string
           notified_version?: number
           previous_status?: string | null
+          restored_at?: string | null
           status?: string | null
           stripe_refund_id?: string
           transaction_id?: string
@@ -7333,7 +7336,7 @@ export type Database = {
         Returns: boolean
       }
       restore_order_after_failed_refund: {
-        Args: { p_transaction_id: string }
+        Args: { p_after_own_revocation?: boolean; p_transaction_id: string }
         Returns: Json
       }
       restore_product_as: {

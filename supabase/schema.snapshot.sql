@@ -12547,10 +12547,10 @@ $$;
 ALTER FUNCTION public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) OWNER TO postgres;
 
 --
--- Name: restore_order_after_failed_refund(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: restore_order_after_failed_refund(uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid) RETURNS jsonb
+CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -12559,6 +12559,7 @@ DECLARE
   previous_order text := current_setting('sellf.paid_order', true);
   product_set uuid[]; before jsonb; product uuid; term_end timestamptz; prior jsonb;
   claimant uuid; restored_access integer := 0; restored_licenses integer := 0; guest_restored boolean := false;
+  reopened integer := 0;
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
@@ -12569,16 +12570,26 @@ BEGIN
     OR t.refund_status IS NULL OR t.refund_status NOT IN ('failed', 'canceled') THEN
     RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed');
   END IF;
-  SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id;
+  -- An approved request promises the money back; with the refund failed it awaits a new decision.
+  UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+    updated_at = now() WHERE transaction_id = t.id AND status = 'approved';
+  GET DIAGNOSTICS reopened = ROW_COUNT;
+  SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id FOR UPDATE;
   IF NOT FOUND OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
-    RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund');
+    RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund', 'requestsReopened', reopened);
   END IF;
   IF EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = t.id AND d.status <> 'won') THEN
-    RETURN jsonb_build_object('restored', false, 'reason', 'disputed');
+    RETURN jsonb_build_object('restored', false, 'reason', 'disputed', 'requestsReopened', reopened);
   END IF;
   IF t.subscription_id IS NOT NULL THEN
-    RETURN jsonb_build_object('restored', false, 'reason', 'subscription');
+    RETURN jsonb_build_object('restored', false, 'reason', 'subscription', 'requestsReopened', reopened);
   END IF;
+  -- Once per failed refund: what the seller decides after that restore stays. Only the delivery that
+  -- revoked the order itself after the restore (a concurrent succeeded read) undoes its own revocation.
+  IF r.restored_at IS NOT NULL AND NOT coalesce(p_after_own_revocation, false) THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'already_restored', 'requestsReopened', reopened);
+  END IF;
+  UPDATE public.payment_refunds SET restored_at = now() WHERE stripe_refund_id = r.stripe_refund_id;
 
   -- Licenses the refund revoked (a manual or dispute revocation keeps its own reason and stays).
   UPDATE public.issued_licenses l SET revoked_at = NULL
@@ -12639,11 +12650,11 @@ BEGIN
   PERFORM set_config('sellf.paid_order', coalesce(previous_order, ''), true);
 
   RETURN jsonb_build_object('restored', restored_access > 0 OR restored_licenses > 0 OR guest_restored,
-    'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored);
+    'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored, 'requestsReopened', reopened);
 END $$;
 
 
-ALTER FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean) OWNER TO postgres;
 
 --
 -- Name: restore_product_as(jsonb, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16351,6 +16362,7 @@ CREATE TABLE public.payment_refunds (
     notified_version integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    restored_at timestamp with time zone,
     CONSTRAINT payment_refunds_amount_check CHECK ((amount > 0)),
     CONSTRAINT payment_refunds_check CHECK (((notified_version >= 0) AND (notified_version <= version))),
     CONSTRAINT payment_refunds_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text)),
@@ -24742,8 +24754,8 @@ function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_pub
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | postgres | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | service_role | EXECUTE | postgres | -
-function | public.restore_order_after_failed_refund(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
-function | public.restore_order_after_failed_refund(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
+function | public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean) | postgres | EXECUTE | postgres | -
+function | public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean) | service_role | EXECUTE | postgres | -
 function | public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid) | postgres | EXECUTE | postgres | -
 function | public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid) | service_role | EXECUTE | postgres | -
 function | public.retain_disputed_access() | postgres | EXECUTE | postgres | -
