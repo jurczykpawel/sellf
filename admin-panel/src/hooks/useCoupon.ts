@@ -10,6 +10,8 @@ interface UseCouponOptions {
   enabled?: boolean;
   productId: string;
   email?: string;
+  /** Automatic coupons are matched to the signed-in account address only, so a guest is never asked for one. */
+  signedIn?: boolean;
   /** When true, OTO hook handles coupon from URL — skip URL coupon logic here */
   isOtoMode?: boolean;
 }
@@ -33,7 +35,7 @@ interface UseCouponReturn {
   invalidateCoupon: () => void;
 }
 
-export function useCoupon({ productId, email, isOtoMode, enabled = true }: UseCouponOptions): UseCouponReturn {
+export function useCoupon({ productId, email, signedIn = false, isOtoMode, enabled = true }: UseCouponOptions): UseCouponReturn {
   const t = useTranslations('checkout');
   const searchParams = useSearchParams();
 
@@ -91,11 +93,11 @@ export function useCoupon({ productId, email, isOtoMode, enabled = true }: UseCo
     return verifyCouponRequest(code, currentEmail);
   }, [enabled, verifyCouponRequest]);
 
-  // Auto-apply coupon for email change
+  // Auto-apply coupon for the signed-in buyer
   useEffect(() => {
     let active = true;
     const checkAutoApply = async () => {
-      if (!enabled || !email || appliedCoupon || couponManuallyRemoved) return;
+      if (!enabled || !signedIn || !email || appliedCoupon || couponManuallyRemoved) return;
       try {
         const res = await fetch('/api/coupons/auto-apply', {
           method: 'POST',
@@ -115,7 +117,7 @@ export function useCoupon({ productId, email, isOtoMode, enabled = true }: UseCo
 
     const timer = setTimeout(checkAutoApply, 500);
     return () => { active = false; clearTimeout(timer); };
-  }, [enabled, email, productId, appliedCoupon, couponManuallyRemoved, t]);
+  }, [enabled, signedIn, email, productId, appliedCoupon, couponManuallyRemoved, t]);
 
   const urlCoupon = enabled && !isOtoMode && searchParams.get('oto') !== '1' ? searchParams.get('coupon') : null;
   const requestedURLCoupon = useRef<string | null>(null);
