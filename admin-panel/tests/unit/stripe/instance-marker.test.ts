@@ -130,7 +130,7 @@ describe('creation paths carry the marker', () => {
   });
 
   it('online payment of a transfer order: session and its PaymentIntent', async () => {
-    const rpc = vi.fn(async (name: string) => ({ data: name === 'open_order_payment_attempt' ? { id: 'att_1', reused: false, status: 'opening' } : null, error: null }));
+    const rpc = vi.fn(async (name: string) => ({ data: name === 'open_order_payment_attempt' ? { id: 'att_1', reused: false, status: 'opening', expires_at: '2026-02-02T12:30:00+00:00' } : null, error: null }));
     const create = vi.fn(async () => ({ id: 'cs_q', url: 'https://checkout.stripe.com/c/pay/cs_q' }));
     await createQuickPaySession({ rpc } as unknown as SupabaseClient<Database>, { checkout: { sessions: { create } } } as unknown as Stripe,
       { id: 'o1', payment_provider: 'bank_transfer', status: 'awaiting_payment', amount: 8000, currency: 'PLN', product_id: 'p1', coupon_id: null, order_number: 1, customer_email: 'b@example.com' },

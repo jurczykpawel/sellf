@@ -3235,7 +3235,7 @@ CREATE FUNCTION public.attach_order_payment_session(p_attempt uuid, p_session_id
     AS $$
 BEGIN
   UPDATE public.order_payment_attempts SET stripe_session_id=p_session_id,checkout_url=p_url,status='open'
-    WHERE id=p_attempt AND status='opening';
+    WHERE id=p_attempt AND (status='opening' OR (status='open' AND stripe_session_id=p_session_id));
   IF NOT FOUND THEN RAISE EXCEPTION 'Attempt not opening' USING ERRCODE='22023'; END IF;
 END $$;
 

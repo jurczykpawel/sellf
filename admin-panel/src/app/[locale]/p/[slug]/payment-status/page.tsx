@@ -9,6 +9,7 @@ import { buildOtoRedirectUrl, buildSuccessRedirectUrl, hasHideBumpParam } from '
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
+import { buyerOrderLocale } from '@/lib/auth/magic-link/payment-ref';
 import { wasPostCheckoutMailAttempted, wasPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
 import { maskEmail } from '@/lib/utils/mask-email';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
@@ -259,15 +260,16 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       // verify-payment confirmed the Stripe session/intent, so no additional
       // captcha check is needed here — still per-email rate limited, since this
       // page can be reloaded any number of times with the same session_id.
-      if (paymentStatus === 'magic_link_sent' && customerEmail && !linkAlreadySent) {
+      if (paymentStatus === 'magic_link_sent' && customerEmail && !linkAlreadySent && verification) {
+        const buyerLocale = await buyerOrderLocale(verification);
         const magicResult = await sendTrustedMagicLink({
           retry: 'post_checkout',
           email: customerEmail,
-          data: await purchaseEventMail(customerEmail, product.id, purchaseSessionId, payment_intent, resolvedParams.locale),
+          data: await purchaseEventMail(customerEmail, product.id, purchaseSessionId, payment_intent, buyerLocale),
           redirectTo: buildPostCheckoutMagicLinkRedirect({
             origin: getSellfBaseUrl(),
             productSlug: product.slug,
-            locale: resolvedParams.locale,
+            locale: buyerLocale,
             sessionId: session_id,
             paymentIntentId: payment_intent,
           }),

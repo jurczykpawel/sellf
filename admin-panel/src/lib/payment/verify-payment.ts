@@ -13,6 +13,7 @@ import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
 import { readCartVersion } from '@/lib/stripe/checkout-session-update';
 import { isOwnStripeMarker, isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { redactEmail } from '@/lib/logger';
+import { savedOrderLocale } from '@/lib/webhooks/customer-locale';
 import type Stripe from 'stripe';
 import type { User } from '@supabase/supabase-js';
 
@@ -327,6 +328,8 @@ async function getProcessedPaymentFromDatabase(
       status,
       fulfillment_pending,
       created_at,
+      metadata,
+      subscription_id,
       products:product_id (
         id,
         slug,
@@ -394,6 +397,8 @@ async function getProcessedPaymentFromDatabase(
       hasAccess,
     });
 
+  const locale = await savedOrderLocale(serviceClient, transaction).catch(() => undefined);
+
   // Generate OTO info if applicable
   let otoInfo: OtoInfo = { has_oto: false };
   if (transaction.status === 'completed') try {
@@ -420,7 +425,9 @@ async function getProcessedPaymentFromDatabase(
     amount_total: transaction.amount, // Already in cents (DB stores cents, same as Stripe amount_total)
     currency: transaction.currency,
     metadata: {
-      product_id: transaction.product_id
+      product_id: transaction.product_id,
+      // The buyer's checkout language: mail sent from this receipt uses it, whoever opens the page.
+      ...(locale ? { locale } : {}),
     },
     created: Math.floor(new Date(transaction.created_at).getTime() / 1000),
     access_granted: hasAccess,

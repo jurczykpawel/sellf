@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const quote = vi.hoisted(() => vi.fn()); const create = vi.hoisted(() => vi.fn()); const limit = vi.hoisted(() => vi.fn());
 const single = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/orders/quick-pay', () => ({ quoteOrderPayment: quote, createQuickPaySession: create }));
+vi.mock('@/lib/orders/quick-pay', async () => ({ quoteOrderPayment: quote, createQuickPaySession: create,
+  QuickPayInProgressError: (await vi.importActual<typeof import('@/lib/orders/quick-pay')>('@/lib/orders/quick-pay')).QuickPayInProgressError }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: limit }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => ({}) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => { const q: Record<string, unknown> = {}; for (const m of ['select', 'eq']) q[m] = () => q; q.single = single; return q; } }) }));
@@ -43,6 +44,12 @@ describe('pay link endpoint', () => {
     expect(quote).toHaveBeenCalledWith(expect.objectContaining({ id }), expect.any(Date));
     expect(response.status).toBe(409); expect(await response.json()).toEqual({ reason: 'payment_window_closed' });
     expect(create).not.toHaveBeenCalled();
+  });
+  it('a second tab clicking while the first prepares the payment page gets a readable conflict, not a server error @J790', async () => {
+    const { QuickPayInProgressError } = await import('@/lib/orders/quick-pay');
+    create.mockRejectedValue(new QuickPayInProgressError());
+    const response = await call({ token: signTransferToken(id), expectedAmount: 8000 });
+    expect(response.status).toBe(409); expect(await response.json()).toEqual({ reason: 'payment_in_progress' });
   });
   it('is rate limited', async () => {
     limit.mockResolvedValue(false);

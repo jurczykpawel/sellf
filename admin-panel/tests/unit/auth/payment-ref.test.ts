@@ -5,32 +5,39 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const session = vi.hoisted(() => ({ payment_status: 'paid' as string }));
+const session = vi.hoisted(() => ({ payment_status: 'paid' as string, metadata: { product_id: 'product-1' } as Record<string, unknown> }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/payment/verify-payment', async original => {
   const actual = await original<typeof import('@/lib/payment/verify-payment')>();
   return { ...actual, verifyPaymentSession: async () => ({
     session_id: 'cs_test_abc', status: 'complete', payment_status: session.payment_status, customer_email: 'buyer@example.com',
     scenario: 'guest_purchase_new_user_with_account', is_guest_purchase: true, send_magic_link: true, requires_login: true,
-    metadata: { product_id: 'product-1' },
+    metadata: session.metadata,
   }) };
 });
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({
-  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { slug: 'widget' } }) }) }) }),
+  from: (table: string) => table === 'shop_config'
+    ? { select: () => ({ maybeSingle: async () => ({ data: { custom_settings: { default_locale: 'pl' } }, error: null }) }) }
+    : { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { slug: 'widget' } }) }) }) },
 }) }));
 
-import { resolvePaymentRefEmail } from '@/lib/auth/magic-link/payment-ref';
+import { resolvePaymentRefBuyer } from '@/lib/auth/magic-link/payment-ref';
 
-describe('resolvePaymentRefEmail', () => {
-  beforeEach(() => { session.payment_status = 'paid'; });
+describe('resolvePaymentRefBuyer', () => {
+  beforeEach(() => { session.payment_status = 'paid'; session.metadata = { product_id: 'product-1' }; });
 
-  it('returns the address of a paid guest order for the named product', async () => {
-    expect(await resolvePaymentRefEmail('cs_test_abc', 'widget')).toBe('buyer@example.com');
-    expect(await resolvePaymentRefEmail('cs_test_abc', 'other')).toBeNull();
+  it('returns the address and the saved order language of a paid guest order for the named product @J791', async () => {
+    session.metadata = { product_id: 'product-1', locale: 'en' };
+    expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).toEqual({ email: 'buyer@example.com', locale: 'en' });
+    expect(await resolvePaymentRefBuyer('cs_test_abc', 'other')).toBeNull();
+  });
+
+  it('falls back to the shop language when the order has none saved', async () => {
+    expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).toEqual({ email: 'buyer@example.com', locale: 'pl' });
   });
 
   it.each(['refunded', 'disputed', 'unpaid'])('returns no address for a %s order', async status => {
     session.payment_status = status;
-    expect(await resolvePaymentRefEmail('cs_test_abc', 'widget')).toBeNull();
+    expect(await resolvePaymentRefBuyer('cs_test_abc', 'widget')).toBeNull();
   });
 });

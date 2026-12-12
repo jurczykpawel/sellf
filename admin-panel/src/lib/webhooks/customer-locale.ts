@@ -16,16 +16,21 @@ export async function resolveCustomerLocale(db: SupabaseClient, saved: unknown):
   return configured.success ? configured.data : defaultLocale;
 }
 
+/** The language saved with an order: its own metadata, else the checkout metadata of its subscription. */
+export async function savedOrderLocale(db: SupabaseClient, order: { metadata?: unknown; subscription_id?: string | null } | null): Promise<Locale | undefined> {
+  const own = customerLocaleSchema.safeParse((order?.metadata as Record<string, unknown> | null | undefined)?.locale);
+  if (own.success) return own.data;
+  if (!order?.subscription_id) return undefined;
+  const { data: sub, error } = await db.from('subscriptions').select('metadata').eq('id', order.subscription_id).maybeSingle();
+  if (error) throw new Error('Subscription language unavailable');
+  const fromSubscription = customerLocaleSchema.safeParse(sub?.metadata?.locale);
+  return fromSubscription.success ? fromSubscription.data : undefined;
+}
+
 export async function orderCustomerLocale(db: SupabaseClient, id: string): Promise<Locale> {
   const { data, error } = await db.from('payment_transactions').select('metadata,subscription_id').eq('id', id).maybeSingle();
   if (error) throw new Error('Order language unavailable');
-  let saved = data?.metadata?.locale;
-  if (!customerLocaleSchema.safeParse(saved).success && data?.subscription_id) {
-    const { data: sub, error: subError } = await db.from('subscriptions').select('metadata').eq('id', data.subscription_id).maybeSingle();
-    if (subError) throw new Error('Subscription language unavailable');
-    saved = sub?.metadata?.locale;
-  }
-  return resolveCustomerLocale(db, saved);
+  return resolveCustomerLocale(db, await savedOrderLocale(db, data));
 }
 
 /** Used once before customization and signing, including committed SQL events. */

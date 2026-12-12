@@ -35,22 +35,54 @@ export function quoteOrderPayment(tx: Pick<QuickPayOrder, 'payment_provider' | '
   return unavailable('not_payable');
 }
 
+/** Another tab of the same order is still preparing its Stripe page; the buyer can retry in a moment. */
+export class QuickPayInProgressError extends Error {
+  constructor() { super('Payment attempt is being prepared'); this.name = 'QuickPayInProgressError'; }
+}
+
+/** Stripe answers a key whose first request is still running with 409 Conflict. */
+const isStripeKeyInUse = (error: unknown): boolean => (error as { statusCode?: number } | null)?.statusCode === 409;
+/** Stripe refused a new session because its expiry is no longer at least 30 minutes ahead (validation errors are never saved under a key). */
+const isExpiryTooClose = (error: unknown): boolean => {
+  const e = error as { type?: string; param?: string } | null;
+  return e?.type === 'StripeInvalidRequestError' && e.param === 'expires_at';
+};
+
+/**
+ * One payment attempt per order, shared by every tab: the Stripe page is created from the attempt's own saved
+ * values under its idempotency key, so a second tab gets the same page (or waits while the first creates it).
+ * An attempt whose first request never reached Stripe and whose expiry Stripe no longer accepts is closed and
+ * replaced once, so the buyer gets a new page.
+ */
 export async function createQuickPaySession(db: Db, stripe: Stripe, tx: QuickPayOrder, quote: Extract<QuickPayQuote, { amount: number }>,
-  opts: { baseUrl: string; returnUrl: string; now: Date; productName: string }): Promise<{ url: string }> {
+  opts: { baseUrl: string; returnUrl: string; now: Date; productName: string }, replaced = false): Promise<{ url: string }> {
   const expires = new Date(opts.now.getTime() + ATTEMPT_MINUTES * 60000);
   const { data, error } = await db.rpc('open_order_payment_attempt', { p_id: tx.id, p_kind: quote.mode, p_amount: quote.amount, p_currency: quote.currency,
     p_expires_at: expires.toISOString(), p_now: opts.now.toISOString() });
-  const attempt = data as { id: string; reused: boolean; status: string; checkout_url?: string | null } | null;
+  const attempt = data as { id: string; reused: boolean; status: string; expires_at: string; checkout_url?: string | null } | null;
   if (error || !attempt) throw new Error('Payment attempt unavailable');
   if (attempt.reused && attempt.checkout_url) return { url: attempt.checkout_url };
   const metadata = { sellf_payment_attempt: attempt.id, sellf_order: tx.id, ...(await stripeInstanceMetadata()) };
-  const session = await stripe.checkout.sessions.create({
-    mode: 'payment', customer_email: tx.customer_email, expires_at: Math.floor(expires.getTime() / 1000),
-    line_items: [{ quantity: 1, price_data: { currency: quote.currency.toLowerCase(), unit_amount: quote.amount,
-      product_data: { name: `${opts.productName} — #${tx.order_number ?? ''}`.slice(0, 250) } } }],
-    metadata, payment_intent_data: { metadata },
-    success_url: opts.returnUrl, cancel_url: opts.returnUrl,
-  }, { idempotencyKey: `sellf-quickpay-${attempt.id}` });
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create({
+      mode: 'payment', customer_email: tx.customer_email, expires_at: Math.floor(Date.parse(attempt.expires_at) / 1000),
+      line_items: [{ quantity: 1, price_data: { currency: quote.currency.toLowerCase(), unit_amount: quote.amount,
+        product_data: { name: `${opts.productName} — #${tx.order_number ?? ''}`.slice(0, 250) } } }],
+      metadata, payment_intent_data: { metadata },
+      success_url: opts.returnUrl, cancel_url: opts.returnUrl,
+    }, { idempotencyKey: `sellf-quickpay-${attempt.id}` });
+  } catch (stripeError) {
+    if (attempt.reused && isStripeKeyInUse(stripeError)) throw new QuickPayInProgressError();
+    if (attempt.reused && attempt.status === 'opening' && !replaced && isExpiryTooClose(stripeError)) {
+      // Stripe has no page under this key and will not create one with this expiry: close the attempt, open a new one.
+      const closed = await db.from('order_payment_attempts').update({ status: 'expired' })
+        .eq('id', attempt.id).eq('status', 'opening').is('stripe_session_id', null);
+      if (closed.error) throw new Error('Payment attempt state unavailable');
+      return createQuickPaySession(db, stripe, tx, quote, opts, true);
+    }
+    throw stripeError;
+  }
   if (!session.url) throw new Error('Checkout URL missing');
   const attached = await db.rpc('attach_order_payment_session', { p_attempt: attempt.id, p_session_id: session.id, p_url: session.url });
   if (attached.error) {

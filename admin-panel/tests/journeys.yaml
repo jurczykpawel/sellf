@@ -5768,6 +5768,92 @@
         "browser",
         "database"
       ]
+    },
+    {
+      "id": "J790",
+      "title": "Pay online clicked in two tabs of one transfer order",
+      "values": {
+        "persona": "guest",
+        "entry": "email_link",
+        "product": "paid",
+        "payment": "bank_transfer",
+        "moment": "after_navigation",
+        "operation": "purchase"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Both tabs reach the same open payment page, or the second tab says the page is opening in another window; neither shows an expired page or an error.",
+        "seller": "The order has one open payment attempt and receives at most one payment.",
+        "integrator": "Receives purchase.completed once for the order."
+      },
+      "layers": [
+        "integration",
+        "unit"
+      ]
+    },
+    {
+      "id": "J793",
+      "title": "Guest typing an address does not receive a coupon bound to that address",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "coupon",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "read"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "A guest enters a personal code manually; a signed-in buyer gets their own address-bound coupon applied automatically. Post-purchase offer coupons still arrive in the offer link.",
+        "seller": "A coupon limited to an address is revealed only to the signed-in owner of that address.",
+        "integrator": "Receives found=false for guests from the automatic coupon lookup."
+      },
+      "layers": [
+        "unit"
+      ]
+    },
+    {
+      "id": "J792",
+      "title": "Buyer retries declined cards on one checkout without an address-check lockout",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "paid",
+        "payment": "declined",
+        "moment": "after_retry",
+        "operation": "purchase"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Can keep retrying with another card in the same checkout; the address is checked once and is checked again only after it changes.",
+        "seller": "Does not lose a sale to the hourly limit on address checks.",
+        "integrator": "The per-address limit on the address check endpoint keeps protecting other callers."
+      },
+      "layers": [
+        "unit"
+      ]
+    },
+    {
+      "id": "J791",
+      "title": "Payment page opened by another visitor mails the buyer in the order language",
+      "values": {
+        "persona": "guest",
+        "entry": "email_link",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_navigation",
+        "operation": "deliver"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Receives the access email and the resent link in the language of their order, whatever language the page was opened in.",
+        "seller": "Buyer emails keep the order language or the shop default.",
+        "integrator": "Receives explicit verification or validation state."
+      },
+      "layers": [
+        "browser",
+        "unit"
+      ]
     }
   ],
   "escapes": [

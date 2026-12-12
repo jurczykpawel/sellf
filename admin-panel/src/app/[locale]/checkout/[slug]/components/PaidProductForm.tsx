@@ -331,6 +331,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     enabled: !isSubscription,
     productId: product.id,
     email,
+    signedIn: Boolean(user),
     isOtoMode: searchParams.get('oto') === '1',
   });
 

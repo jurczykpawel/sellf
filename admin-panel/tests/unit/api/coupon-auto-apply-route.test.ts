@@ -30,16 +30,16 @@ beforeEach(() => {
 });
 
 describe('POST /api/coupons/auto-apply', () => {
-  it('looks up a guest by the typed e-mail on the server client', async () => {
+  it('returns no coupon to a guest for a typed address, so a coupon bound to an address stays with its owner @J793', async () => {
     userClient.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    serviceClient.rpc.mockResolvedValue({ data: { found: true, code: 'PERSONAL20', discount_type: 'percentage' }, error: null });
+    userClient.rpc.mockResolvedValue({ data: { found: true, code: 'PERSONAL20', discount_type: 'percentage' }, error: null });
 
-    const res = await POST(request({ email: 'guest@example.com', productId: PRODUCT_ID }));
+    const res = await POST(request({ email: 'someone-else@example.com', productId: PRODUCT_ID }));
 
     expect(res.status).toBe(200);
-    expect(serviceClient.rpc).toHaveBeenCalledWith('find_auto_apply_coupon', {
-      customer_email_param: 'guest@example.com',
-      product_id_param: PRODUCT_ID,
-    });
+    expect(await res.json()).toEqual({ found: false });
+    expect(serviceClient.rpc).not.toHaveBeenCalled();
     expect(userClient.rpc).not.toHaveBeenCalled();
   });
 
@@ -59,17 +59,16 @@ describe('POST /api/coupons/auto-apply', () => {
   });
 
   it.each(['percentage', 'fixed', 'set_price'])('keeps the verified scope of an automatically selected %s coupon without holding a slot', async (discount_type) => {
-    userClient.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    userClient.auth.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'buyer@example.com' } }, error: null });
+    userClient.rpc.mockResolvedValue({ data: { found: true, code: 'fixed49', discount_type }, error: null });
     const productQuery = { select: () => productQuery, eq: () => productQuery, single: async () => ({ data: { currency: 'PLN' }, error: null }) };
     serviceClient.from.mockReturnValue(productQuery);
-    serviceClient.rpc.mockImplementation(async (name: string) => name === 'find_auto_apply_coupon'
-      ? { data: { found: true, code: 'fixed49', discount_type }, error: null }
-      : { data: { valid: true, code: 'FIXED49', discount_type, allowed_product_ids: [PRODUCT_ID], exclude_order_bumps: false }, error: null });
+    serviceClient.rpc.mockResolvedValue({ data: { valid: true, code: 'FIXED49', discount_type, allowed_product_ids: [PRODUCT_ID], exclude_order_bumps: false }, error: null });
 
-    const res = await POST(request({ email: 'guest@example.com', productId: PRODUCT_ID }));
+    const res = await POST(request({ email: 'buyer@example.com', productId: PRODUCT_ID }));
 
     expect(res.status).toBe(200);
-    expect(serviceClient.rpc).toHaveBeenCalledWith('verify_coupon', expect.objectContaining({ product_id_param: PRODUCT_ID, reserve_param: false }));
+    expect(serviceClient.rpc).toHaveBeenCalledWith('verify_coupon', expect.objectContaining({ product_id_param: PRODUCT_ID, customer_email_param: 'buyer@example.com', reserve_param: false }));
     expect(await res.json()).toMatchObject({ found: true, allowed_product_ids: [PRODUCT_ID], exclude_order_bumps: false });
   });
 
