@@ -1,0 +1,50 @@
+# API v1 operation registry (OpenAPI)
+
+Every `/api/v1` route handler has one entry in `admin-panel/src/lib/api/openapi/operations.ts`
+(`operationId`, group, `x-required-scope`, summary, query, body, response). Bodies, queries and
+responses reference the route's own zod validators — never a hand-written copy; routes that still
+validate by hand carry a short `bodyHint`. `src/lib/api/openapi/spec.ts` turns the registry into
+OpenAPI 3.1, served publicly at `GET /api/v1/openapi.json` (relative server URL, ETag, 5-min cache).
+
+**Adding or changing a v1 route = updating its registry entry.** `bun run test:api-contract`
+(in PR CI and the release build) fails on a route without an entry or a stale entry (any HTTP
+method and export form; only the standard CORS preflight OPTIONS — `handleCorsPreFlight` or an empty
+204 with CORS-only headers — is skipped), on a scope or query
+parameter that differs from what the route source checks/reads, on a flow the reader cannot follow
+(computed scope list, searchParams passed on, non-literal name — declare `queryFromRoute` or make
+it literal; a nested function with checks that is passed on instead of called), and on an invalid
+OpenAPI document. Nested functions count only when the handler calls them by name or invokes them
+in place. The reader works on the TypeScript AST
+(`tests/unit/lib/api/route-inventory.ts`), so comments never count. Product responses are checked
+against the spec with Ajv (`openapi-product-responses.test.ts`, SQL nulls; `ProductResponseDTO` is a
+read schema mirroring `schema.snapshot.sql`, not the input validator); offers and the storefront
+against a running app in `tests/api/openapi-responses.test.ts`. A validator you
+want in the document must be exported from `src/lib/` (route files may only export handlers).
+
+The API part of both `llms.txt` files (`admin-panel/public/llms.txt`, `docs-site/public/llms.txt`) is
+generated from the same document (`src/lib/api/openapi/llms.ts`: agent instructions from `info`,
+group descriptions from `API_TAGS`, one line per operation) between `BEGIN/END GENERATED` markers;
+the rest of each file is hand-written. `tests/unit/lib/api/llms-txt.test.ts` (in `test:api-contract`)
+fails when a block is stale — run `bun run llms:update` in `admin-panel/`. Every MCP tool name written
+in docs-site, `skills/`, `docs/`, README, FEATURES, BACKLOG or llms.txt must exist in the generated
+list (`tests/unit/lib/mcp/tool-names-in-docs.test.ts`).
+
+# MCP endpoint (generated from the registry)
+
+`POST /api/mcp` (`src/app/api/mcp/route.ts`) is a stateless Streamable HTTP MCP server built on
+`@modelcontextprotocol/server`. `src/lib/mcp/operations.ts` turns the OpenAPI document into tools:
+one per operation that has `x-required-scope`, BearerAuth security and no `x-mcp.exclude` (session-only
+and public operations drop out by themselves); `$ref`s are inlined; the tool name is the `operationId`.
+Zero business logic and zero hand-written tools: **a new v1 operation becomes an MCP tool through its
+registry entry**; hide one with `mcpExclude: true`.
+
+- Auth: `Authorization: Bearer <API key>` only, via `authenticateApiKeyPrincipal` (panel session cookies are
+  refused and never forwarded). A key sees the operations `hasScope` allows (same rule as the API).
+- Each tool call is an HTTP request to this same process (`SELLF_INTERNAL_URL`, default
+  `http://127.0.0.1:$PORT`, never a Host-derived address) at `/api/v1/...` with the caller's Authorization
+  and client-IP headers, so scopes, rate limits, demo mode and audit are the API's. The MCP request itself
+  also counts once against the key's rate limit. API status ≥ 400 → `isError` with the API's JSON.
+- `?mode=compact` exposes `search_operations` + `call_operation` (full scope ≈ 100 tools, ~190 KB).
+- Tests: `tests/unit/lib/mcp/` (generation, scope, compact, `$ref`, docs recipes vs schemas),
+  `tests/unit/api/mcp-route.test.ts` (auth boundary, forwarding), `tests/api/mcp.test.ts` (official SDK
+  client against the running app). OAuth (Claude.ai / ChatGPT connectors) is not implemented yet.
