@@ -8,6 +8,21 @@ Sellf delivers events to customer-configured HTTPS endpoints with HMAC-signed pa
 
 A full subscription refund ends that subscription immediately. Other active subscriptions, separate one-time purchases and independent free or administrator grants for the same product keep their access. Starting a new paid period for the ended subscription requires a new purchase. A won dispute restores the original entitlement, including a guest purchase confirmed while the dispute was open.
 
+## Signing secret
+
+Sellf shows the full signing secret only once: in the response that creates the
+endpoint (`POST /api/v1/webhooks`) and in the response to a secret rotation. Copy it
+into your receiver's secret store right away. The panel shows it in a window with a
+**Copy** button; after you close the window it is gone.
+
+Every other read returns the secret in short form, the prefix and the last 4
+characters, for example `"secret": "whsec_…a1b2"`. This applies to
+`GET /api/v1/webhooks`, `GET /api/v1/webhooks/{id}`, the `PATCH` response, the
+webhook list and edit form in the panel, and the MCP tools. The short form lets you
+check which secret a receiver uses without exposing a value that could sign a fake
+delivery. Deliveries, retries and test sends are still signed with the full secret.
+If you did not save the secret, rotate it to get a new full value.
+
 ## Signing secret rotation
 
 In **Webhooks → Edit**, choose **Generate new secret** and confirm. Alternatively,
@@ -16,11 +31,9 @@ with `webhooks:write`. No request body is required. A successful response is
 `{ "data": { "id": "…", "secret": "whsec_…" } }`.
 
 The replacement and audit entry are committed atomically. The new secret is
-encrypted at rest and returned only in this response; the panel keeps it visible
-until you close the edit dialog. Copy it to your receiver's secret store now.
-After rotation, list/detail/update API responses return an empty `secret` field;
-the value cannot be retrieved again. If you lose it, rotate again. Existing
-endpoints keep their current secret until explicitly rotated.
+encrypted at rest and returned in full only in this response; the panel keeps it
+visible until you close the edit dialog. Copy it to your receiver's secret store now.
+Later reads return it in short form (`whsec_…a1b2`). If you lose it, rotate again.
 
 **The old secret is invalidated immediately, with no grace period.** Coordinate
 rotation with your receiver and replace its verification secret immediately.

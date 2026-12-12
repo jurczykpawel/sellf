@@ -26,7 +26,7 @@ import {
   validateCustomPayloadFields,
 } from '@/lib/validations/webhook';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
-import { publicWebhookSecret } from '@/lib/webhooks/signing-secret';
+import { maskedWebhookSecret } from '@/lib/webhooks/signing-secret';
 import { checkFeature } from '@/lib/license/resolve';
 import { findDeniedEventFeature } from '@/lib/webhooks/event-feature-gate';
 import { validateEndpointProducts, setEndpointScoping, getEndpointProductIdsMap } from '@/lib/webhooks/endpoint-products';
@@ -143,7 +143,7 @@ export async function GET(request: NextRequest) {
             custom_header_names = [];
           }
         }
-        return { ...rest, secret: publicWebhookSecret(rest.secret), product_ids: productMap[w.id] ?? [], has_custom_headers: custom_headers_encrypted != null, custom_header_names };
+        return { ...rest, secret: await maskedWebhookSecret(rest.secret), product_ids: productMap[w.id] ?? [], has_custom_headers: custom_headers_encrypted != null, custom_header_names };
       }),
     );
 

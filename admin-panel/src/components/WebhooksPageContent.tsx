@@ -19,6 +19,7 @@ import WebhookLogsDrawer from './WebhookLogsDrawer';
 import WebhookFailuresPanel from './WebhookFailuresPanel';
 import AbandonedEventsPanel from './webhooks/AbandonedEventsPanel';
 import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
+import WebhookSecretOnce from './webhooks/WebhookSecretOnce';
 
 export default function WebhooksPageContent({ scopingLocked = false, customizationLocked = false }: { scopingLocked?: boolean; customizationLocked?: boolean }) {
   const t = useTranslations('admin.webhooks');
@@ -32,6 +33,8 @@ export default function WebhooksPageContent({ scopingLocked = false, customizati
     updateEndpoint,
     formError,
     clearFormError,
+    createdSecret,
+    clearCreatedSecret,
     deleteEndpoint,
     setEndpointActive,
     testEndpoint
@@ -282,6 +285,19 @@ export default function WebhooksPageContent({ scopingLocked = false, customizati
         returnFocusTo={activeEndpoint ? storedEndpoint.opener : undefined}
         submitError={formError}
       />
+
+      {createdSecret && (
+        <BaseModal isOpen onClose={clearCreatedSecret} size="md" labelledBy="webhook-created-secret-title" closeOnBackdropClick={false}>
+          <ModalHeader title={<span id="webhook-created-secret-title">{t('createdSecretTitle')}</span>} />
+          <ModalBody>
+            <p className="mb-3 text-sm text-sf-body">{t('createdSecretIntro')}</p>
+            <WebhookSecretOnce secret={createdSecret} />
+          </ModalBody>
+          <ModalFooter>
+            <Button onClick={clearCreatedSecret}>{t('createdSecretDone')}</Button>
+          </ModalFooter>
+        </BaseModal>
+      )}
 
       <WebhookTestModal
         isOpen={showTestModal}
