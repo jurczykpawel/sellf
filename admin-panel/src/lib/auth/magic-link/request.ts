@@ -18,7 +18,7 @@ import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 import { allowMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import { deliverMagicLink } from './deliver';
-import { resolvePaymentRefEmail } from './payment-ref';
+import { resolvePaymentRefBuyer } from './payment-ref';
 import { markPostCheckoutMailSent, PURCHASE_PENDING_CODE, queueAuthMailRetry } from './retry';
 import type { AuthMailRetryKind } from './retry';
 import type { MagicLinkFlow, MagicLinkResult } from './types';
@@ -137,7 +137,9 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
 
   // A post-payment link for a named order goes to the address stored with that paid order (E3-B10).
   const paymentRef = input.flow === 'post_checkout' ? input.paymentRef : undefined;
-  const email = paymentRef && input.productSlug ? await resolvePaymentRefEmail(paymentRef, input.productSlug) : input.email;
+  const buyer = paymentRef && input.productSlug ? await resolvePaymentRefBuyer(paymentRef, input.productSlug) : null;
+  if (paymentRef && !buyer) return { ok: false, code: 'invalid_request' };
+  const email = buyer?.email ?? input.email;
   if (!email) return { ok: false, code: 'invalid_request' };
 
   const emailValidation = await validateEmailAction(email);
@@ -172,15 +174,17 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   }
 
   // flow === 'post_checkout' — the only mail a paying guest gets, so a refusal is retried by cron.
+  // A link for a named order uses that order's language, not the language of whoever opened its page.
+  const locale = buyer?.locale ?? input.locale;
   return sendTrustedMagicLink({
     retry: 'post_checkout',
     ...(input.resend ? { resend: true } : {}),
-    data: { ...await eventMailForSlug(email, input.productSlug, input.locale), locale: input.locale === 'pl' ? 'pl' : 'en' },
+    data: { ...await eventMailForSlug(email, input.productSlug, locale), locale: locale === 'pl' ? 'pl' : 'en' },
     email,
     redirectTo: buildPostCheckoutMagicLinkRedirect({
       origin,
       productSlug: input.productSlug,
-      locale: input.locale,
+      locale,
       sessionId: undefined,
       paymentIntentId: undefined,
     }),

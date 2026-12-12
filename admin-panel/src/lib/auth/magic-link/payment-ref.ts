@@ -8,12 +8,25 @@ import 'server-only';
 
 import { mapVerifiedPaymentToStatus, verifyPaymentIntent, verifyPaymentSession } from '@/lib/payment/verify-payment';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
+import { defaultLocale } from '@/lib/locales';
+import type { Locale } from '@/lib/locales';
 import { PAYMENT_REF_PATTERN } from './types';
 // A refunded or disputed order never offers the link (mapVerifiedPaymentToStatus), so only a paid one is read.
 const PAID_SESSION_STATES = ['paid'];
 
-/** The buyer's address when the order is a paid guest purchase of this product (the page offers the link); otherwise null. */
-export async function resolvePaymentRefEmail(paymentRef: string, productSlug: string): Promise<string | null> {
+/** Buyer mail goes out in the language saved with the order (or the shop default), whoever opens its page. */
+export async function buyerOrderLocale(verified: { metadata?: Record<string, unknown> }): Promise<Locale> {
+  try {
+    return await resolveCustomerLocale(createAdminClient(), verified.metadata?.locale);
+  } catch (error) {
+    console.error('[magic-link] Order language lookup failed:', error instanceof Error ? error.message : 'Unknown error');
+    return defaultLocale;
+  }
+}
+
+/** The buyer's address and order language when the order is a paid guest purchase of this product (the page offers the link); otherwise null. */
+export async function resolvePaymentRefBuyer(paymentRef: string, productSlug: string): Promise<{ email: string; locale: Locale } | null> {
   if (!PAYMENT_REF_PATTERN.test(paymentRef)) return null;
   try {
     const result = paymentRef.startsWith('pi_') ? await verifyPaymentIntent(paymentRef, null) : await verifyPaymentSession(paymentRef, null);
@@ -25,7 +38,7 @@ export async function resolvePaymentRefEmail(paymentRef: string, productSlug: st
     const productId = result.metadata?.product_id;
     if (typeof productId !== 'string') return null;
     const { data } = await createAdminClient().from('products').select('slug').eq('id', productId).maybeSingle();
-    return data?.slug === productSlug ? result.customer_email : null;
+    return data?.slug === productSlug ? { email: result.customer_email, locale: await buyerOrderLocale(result) } : null;
   } catch (error) {
     console.error('[magic-link] Paid order lookup failed:', error instanceof Error ? error.message : 'Unknown error');
     return null;

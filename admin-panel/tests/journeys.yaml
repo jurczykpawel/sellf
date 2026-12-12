@@ -5832,6 +5832,28 @@
       "layers": [
         "unit"
       ]
+    },
+    {
+      "id": "J791",
+      "title": "Payment page opened by another visitor mails the buyer in the order language",
+      "values": {
+        "persona": "guest",
+        "entry": "email_link",
+        "product": "paid",
+        "payment": "card",
+        "moment": "after_navigation",
+        "operation": "deliver"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Receives the access email and the resent link in the language of their order, whatever language the page was opened in.",
+        "seller": "Buyer emails keep the order language or the shop default.",
+        "integrator": "Receives explicit verification or validation state."
+      },
+      "layers": [
+        "browser",
+        "unit"
+      ]
     }
   ],
   "escapes": [
