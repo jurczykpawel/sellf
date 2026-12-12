@@ -123,7 +123,11 @@ test.describe('Payment dialogs, sessions and buyer refund fields', () => {
     await page.goto(`/en/dashboard/payments?order=${data!.order_number}`);
     const dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible();
     await dialog.locator('input[type=date]').fill(new Date().toISOString().slice(0, 10));
+    // The first mark-paid request of a run also builds its API route on the dev server; wait for that request itself
+    // before reading the dialog, so the build time is not charged to the dialog's update.
+    const marked = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/v1/payments/${transferId}/mark-paid`));
     await dialog.getByRole('button', { name: /Mark.*paid/i }).click();
+    expect((await marked).ok()).toBe(true);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('Completed', { exact: true }).first()).toBeVisible();
     await expect(dialog.getByRole('button', { name: /Mark.*paid/i })).toHaveCount(0);
