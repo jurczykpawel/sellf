@@ -162,8 +162,19 @@ def resolve_gate_head(root=ROOT, expected=None):
 
 
 def validate_release_version(version):
-    assert re.fullmatch(r'2026\.12\.0(?:-rc\.[1-9][0-9]*)?', version), 'Expected 2026.12.0 or 2026.12.0-rc.N'
+    assert re.fullmatch(r'20[0-9]{2}\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)(?:-rc\.[1-9][0-9]*)?', version), (
+        'Expected CalVer YYYY.M.patch or YYYY.M.patch-rc.N'
+    )
     return version
+
+
+def latest_stable_tag(root=ROOT):
+    """Latest stable CalVer tag reachable from HEAD (RC tags never become the baseline)."""
+    return subprocess.check_output(
+        ['git', 'describe', '--tags', '--abbrev=0', '--match', 'v[0-9][0-9][0-9][0-9].*', '--exclude', '*-rc*'],
+        cwd=root,
+        text=True,
+    ).strip()
 
 
 def generate_credentials():

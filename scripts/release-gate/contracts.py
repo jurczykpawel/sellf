@@ -1,4 +1,4 @@
-"""Release layout and real manifest writer contract for stable and RC 11.1."""
+"""Release layout and real manifest writer contract for stable and RC candidates."""
 
 import hashlib
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from support import ROOT, env, record, validate_release_version
+from support import ROOT, env, record, validate_release_version, latest_stable_tag
 import tempfile
 
 versions = {
@@ -17,15 +17,16 @@ version = validate_release_version(next(iter(versions.values())))
 assert 'version-' + version + '-blue' in (ROOT / 'README.md').read_text()
 assert '${SELLF_VERSION:-' + version + '}' in (ROOT / 'docker-compose.yml').read_text()
 assert 'SELLF_VERSION=' + version in (ROOT / '.env.docker.example').read_text()
+BASE_TAG = latest_stable_tag()
 # Compare actual working files as well as committed files; renames/deletions cannot hide changes.
 released = subprocess.check_output(
-    ['git', 'ls-tree', '-r', '--name-only', 'v2026.11.0', '--', 'supabase/migrations'], cwd=ROOT, text=True
+    ['git', 'ls-tree', '-r', '--name-only', BASE_TAG, '--', 'supabase/migrations'], cwd=ROOT, text=True
 ).splitlines()
 old = [
     name
     for name in released
     if not (ROOT / name).is_file()
-    or (ROOT / name).read_bytes() != subprocess.check_output(['git', 'show', 'v2026.11.0:' + name], cwd=ROOT)
+    or (ROOT / name).read_bytes() != subprocess.check_output(['git', 'show', BASE_TAG + ':' + name], cwd=ROOT)
 ]
 assert not old, f'released migrations modified/deleted: {old}'
 added = sorted(
@@ -33,7 +34,8 @@ added = sorted(
     for p in (ROOT / 'supabase/migrations').iterdir()
     if p.is_file() and str(p.relative_to(ROOT)) not in released
 )
-assert added == ['supabase/migrations/20261118000000_release_2026_12_0.sql'], added
+# One release file per cycle (AGENTS.md "Release migration policy"); lint:migrations --release caps it at 8.
+assert len(added) == 1 and re.fullmatch(r'supabase/migrations/[0-9]{14}_release_[0-9]{4}_[0-9]{1,2}_[0-9]+\.sql', added[0]), added
 updater = (ROOT / 'admin-panel/scripts/upgrade.sh').read_text()
 assert re.search(r'^MIN_UPDATER_VERSION=2$', updater, re.M), '11.1 requires updater 2'
 # No per-file size cap: updater 2 streams SQL and JSON from files.
@@ -42,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='sellf-gate-manifest-') as temporary:
     directory = Path(temporary)
     archive = directory / 'fixture.tar.gz'
     archive.write_bytes(b'gate contract')
-    for candidate in dict.fromkeys([version, '2026.12.0', '2026.12.0-rc.1']):
+    for candidate in dict.fromkeys([version, version.split('-')[0], version.split('-')[0] + '-rc.1']):
         # A reused output directory must lose stale legacy assets as well.
         for name in ['sellf-build.manifest', 'sellf-build.manifest.sig']:
             (directory / name).write_text('stale')

@@ -1,4 +1,4 @@
-"""Disposable v2026.11.0 -> candidate database upgrade via the updater's batch builder.
+"""Disposable v2026.11.0 (oldest supported direct hop) -> candidate database upgrade via the updater's batch builder.
 
 Not the production-backup/Linux bootstrap rehearsal: that remains a separate release proof.
 @see contracts.py and admin-panel/scripts/upgrade.sh
@@ -16,7 +16,19 @@ from support import CLI, OUT, ROOT, STACK, assert_no_stacks, env, record, requir
 from prepare import prepare_stack
 
 BASELINE = 'v2026.11.0'
-MIGRATION = '20261118000000_release_2026_12_0'
+# Every migration the baseline does not ship, in apply order: the updater sends them as one batch
+# and the RPC records the last one, exactly as on an installation that skipped releases.
+_RELEASED = set(
+    subprocess.check_output(
+        ['git', 'ls-tree', '-r', '--name-only', BASELINE, '--', 'supabase/migrations'], cwd=ROOT, text=True
+    ).splitlines()
+)
+PENDING = sorted(
+    p.stem for p in (ROOT / 'supabase/migrations').glob('*.sql') if str(p.relative_to(ROOT)) not in _RELEASED
+)
+assert PENDING, 'no migrations added since the baseline'
+MIGRATION = PENDING[-1]
+VERSIONS = "','".join(name.split('_', 1)[0] for name in PENDING)
 
 
 def build_batch(output):
@@ -25,11 +37,11 @@ def build_batch(output):
     end = updater.index('\n}\n', start) + 3
     # Run the actual candidate function, never a Python reimplementation of its SQL.
     script = (
-        'set -euo pipefail\n' + updater[start:end] + '\nlog() { echo "$@" >&2; }\nbuild_migration_batch "$1" "$2"\n'
+        'set -euo pipefail\n' + updater[start:end] + '\nlog() { echo "$@" >&2; }\nbuild_migration_batch "$@"\n'
     )
     with (OUT / 'historical-build-batch.log').open('w') as log:
         subprocess.run(
-            ['bash', '-s', '--', str(output), MIGRATION],
+            ['bash', '-s', '--', str(output), *PENDING],
             input=script,
             text=True,
             env={**env, 'INSTALL_DIR': str(ROOT)},
@@ -91,7 +103,7 @@ def main():
             extra={'SUPABASE_URL': 'http://127.0.0.1:55321', 'SUPABASE_DB_CONTAINER': 'supabase_db_sellf-rcgate'},
         )
         status = stack_status()
-        assert sql("SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='20261118000000'") == '0'
+        assert sql(f"SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version IN ('{VERSIONS}')") == '0'
         assert sql("SELECT rolsuper FROM pg_roles WHERE rolname=current_user") == 'f'
         tables = sql("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").splitlines()
 
@@ -125,7 +137,7 @@ def main():
         assert result.get('success') is True and result.get('skipped') is False, result
         repeated = apply(source)
         assert repeated.get('success') is True and repeated.get('skipped') is True, repeated
-        assert sql("SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='20261118000000'") == '1'
+        assert sql(f"SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version IN ('{VERSIONS}')") == str(len(PENDING))
         after = counts()
         differences = {
             name: {'before': before[name], 'after': after[name]} for name in tables if before[name] != after[name]
