@@ -22,7 +22,7 @@ test('a payment page opened in English by another visitor mails a Polish buyer i
   } finally {
     await db.from('payment_transactions').delete().eq('product_id', id);
     await db.from('products').delete().eq('id', id);
-    const user = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(u => u.email === email);
-    if (user) await db.auth.admin.deleteUser(user.id);
+    const { data: userId } = await db.rpc('find_user_id_by_email', { p_email: email });
+    if (typeof userId === 'string' && userId) await db.auth.admin.deleteUser(userId);
   }
 });
