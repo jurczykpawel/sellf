@@ -5811,6 +5811,27 @@
       "layers": [
         "unit"
       ]
+    },
+    {
+      "id": "J792",
+      "title": "Buyer retries declined cards on one checkout without an address-check lockout",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "paid",
+        "payment": "declined",
+        "moment": "after_retry",
+        "operation": "purchase"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "Can keep retrying with another card in the same checkout; the address is checked once and is checked again only after it changes.",
+        "seller": "Does not lose a sale to the hourly limit on address checks.",
+        "integrator": "The per-address limit on the address check endpoint keeps protecting other callers."
+      },
+      "layers": [
+        "unit"
+      ]
     }
   ],
   "escapes": [
