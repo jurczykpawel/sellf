@@ -188,7 +188,8 @@ export function buildPlaceholderContext(data: unknown): Record<string, string> {
   const d = (data ?? {}) as Record<string, any>;
   const customer = (d.customer ?? {}) as Record<string, any>;
   const product = (d.product ?? {}) as Record<string, any>;
-  const order = (d.order ?? {}) as Record<string, any>;
+  // Refund and dispute events carry the paid order as `payment` (its `id` is the order id).
+  const order = (d.order ?? (d.payment ? { ...d.payment, orderId: d.payment.id } : {})) as Record<string, any>;
   const amount = order.amount;
   const flat: Record<string, string> = {
     email: str(customer.email),

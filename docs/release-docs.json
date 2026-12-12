@@ -1324,5 +1324,17 @@
   ],
   "372ba63260f14ac1a3764861a723f2df2ec4a554": [
     "none — accessibility fix: coupon form fields are tied to their labels; no configuration or documented behaviour changes."
+  ],
+  "10b48ad7b50d9ff050772dbef3635ac56a8165bb": [
+    "webhooks.md"
+  ],
+  "7dc98054f8b143ff2a61efd1d56d2f8663139f33": [
+    "api.md"
+  ],
+  "4c2b198e43fb27f94ceb962cf3c9c584f1d735b0": [
+    "license-integration.md"
+  ],
+  "38e2f8d3e482af6656bb456731dc05e8f129e457": [
+    "webhooks.md"
   ]
 }

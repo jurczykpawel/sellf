@@ -340,7 +340,8 @@ test('Escape after launching a tutorial through menu navigation returns focus to
   await page.goto('/pl/dashboard/templates');
   await page.getByTestId('tutorial-menu-button').click();
   await page.getByTestId('tutorial-link-payments-orders').click();
-  await expect(popoverTitle(page)).toHaveText(stepText('payments-orders', 'intro').title);
+  // The link navigates to another screen: wait for that screen like the other help-menu tests do.
+  await expectTutorialIntro(page, 'payments-orders');
   await page.keyboard.press('Escape');
   await expect(popover(page)).toHaveCount(0);
   await expect(page.getByTestId('tutorial-menu-button')).toBeFocused();

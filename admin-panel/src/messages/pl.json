@@ -2827,6 +2827,8 @@
         "lockedDescription": "Przejdź na Pro, aby wysyłać własne nagłówki i pola payloadu do dowolnego endpointu.",
         "fieldsLabel": "Pola payloadu do wysłania",
         "fieldsHint": "Wszystkie zaznaczone = wysyłaj wszystko. Odznacz, aby wysłać tylko wybrane sekcje.",
+        "fieldsRequired": "Zaznacz co najmniej jedno pole payloadu do wysłania.",
+        "fieldsInvalid": "Niektóre wybrane pola payloadu nie są obsługiwane. Wybierz sekcje z listy (na przykład customer, order albo refund).",
         "extraFieldsLabel": "Dodatkowe pola",
         "addField": "+ Dodaj pole",
         "keyPlaceholder": "nazwa pola",

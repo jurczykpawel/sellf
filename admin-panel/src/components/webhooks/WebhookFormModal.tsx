@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { useProductsDropdown } from '@/hooks/useProducts';
-import { buildCustomizationPayload, extraFieldText, validateCustomHeaderRows, PAYLOAD_TOP_LEVEL_KEYS, PLACEHOLDER_HINTS } from '@/lib/webhooks/customization-form';
+import { buildCustomizationPayload, extraFieldText, validateCustomHeaderRows, ALL_PAYLOAD_KEYS, PLACEHOLDER_HINTS } from '@/lib/webhooks/customization-form';
+import { selectableDataKeys } from '@/lib/webhooks/payload-customization';
 import type { ExtraFieldRow } from '@/lib/webhooks/customization-form';
 import { BaseModal, ModalHeader, ModalBody, ModalFooter, Button } from '@/components/ui/Modal';
 import { Tooltip } from '@/components/ui/Tooltip';
@@ -55,7 +56,7 @@ export default function WebhookFormModal({
 
   const [formData, setFormData] = useState(() => buildFormData(editingEndpoint));
   const [productFilter, setProductFilter] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{ description?: string; events?: string; headers?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ description?: string; events?: string; headers?: string; fields?: string }>({});
   const urlError = submitError?.field === 'url' ? submitError.message : undefined;
   const formError = submitError && submitError.field !== 'url' ? submitError.message : undefined;
   // A refusal moves focus to where it is explained, so it is seen without a toast covering the buttons.
@@ -64,7 +65,7 @@ export default function WebhookFormModal({
   }, [submitError]);
 
   const buildCustomState = (endpoint: typeof editingEndpoint) => ({
-    payloadFieldsSelected: endpoint?.payload_field_selection ?? [...PAYLOAD_TOP_LEVEL_KEYS],
+    payloadFieldsSelected: endpoint?.payload_field_selection ?? [...ALL_PAYLOAD_KEYS],
     extraFields: endpoint?.custom_payload_fields
       ? Object.entries(endpoint.custom_payload_fields).map(([key, value]): ExtraFieldRow => ({ key, value: extraFieldText(value), original: value }))
       : [] as ExtraFieldRow[],
@@ -128,10 +129,15 @@ export default function WebhookFormModal({
     return { ...prev, product_ids: Array.from(new Set([...prev.product_ids, ...visibleIds])) };
   });
 
-  const allFieldsSelected = PAYLOAD_TOP_LEVEL_KEYS.every((k) => customState.payloadFieldsSelected.includes(k));
+  // The data sections of the chosen events (purchase.completed until an event is chosen).
+  const fieldEvents = formData.events.length > 0 ? formData.events : ['purchase.completed'];
+  const fieldKeys = selectableDataKeys(fieldEvents);
+  const allFieldsSelected = fieldKeys.every((k) => customState.payloadFieldsSelected.includes(k));
   const toggleAllFields = () => setCustomState((s) => ({
     ...s,
-    payloadFieldsSelected: allFieldsSelected ? [] : [...PAYLOAD_TOP_LEVEL_KEYS],
+    payloadFieldsSelected: allFieldsSelected
+      ? s.payloadFieldsSelected.filter((k) => !fieldKeys.includes(k))
+      : [...new Set([...s.payloadFieldsSelected, ...fieldKeys])],
   }));
 
   const getEventLabel = (eventValue: string) => {
@@ -153,14 +159,17 @@ export default function WebhookFormModal({
             e.preventDefault();
             const invalidHeaders = !customizationLocked && !validateCustomHeaderRows(customState.headerRows
               .filter(row => row.key.trim()).map(row => ({ ...row, key: row.key.trim() })));
+            const noFields = !customizationLocked && fieldKeys.length > 0 && !fieldKeys.some((k) => customState.payloadFieldsSelected.includes(k));
             const errors = {
               headers: invalidHeaders ? t('customization.headerInvalid') : undefined,
+              fields: noFields ? t('customization.fieldsRequired') : undefined,
               description: formData.description.length > 500 ? t('descriptionTooLong') : undefined,
               events: formData.events.length === 0 ? t('eventsRequired') : undefined,
             };
             setFieldErrors(errors);
-            if (errors.description || errors.events || errors.headers) {
-              document.getElementById(errors.headers ? 'webhook-header-0' : errors.description ? 'webhook-description' : 'webhook-events')?.focus();
+            if (errors.description || errors.events || errors.headers || errors.fields) {
+              if (errors.fields) setShowCustom(true);
+              document.getElementById(errors.headers ? 'webhook-header-0' : errors.description ? 'webhook-description' : errors.events ? 'webhook-events' : 'webhook-fields')?.focus();
               return;
             }
             const mode = scopingLocked ? 'all' : formData.product_filter_mode;
@@ -168,7 +177,7 @@ export default function WebhookFormModal({
               ...customState,
               hadHeaders: editingEndpoint?.has_custom_headers ?? false,
               initial: editingEndpoint ? buildCustomState(editingEndpoint) : undefined,
-            });
+            }, fieldEvents);
             onSubmit({
               ...formData,
               product_filter_mode: mode,
@@ -409,8 +418,8 @@ export default function WebhookFormModal({
                       {allFieldsSelected ? t('deselectAll') : t('selectAll')}
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2 bg-sf-deep p-4 border-2 border-sf-border-medium">
-                    {PAYLOAD_TOP_LEVEL_KEYS.map((k) => (
+                  <div id="webhook-fields" role="group" aria-label={t('customization.fieldsLabel')} tabIndex={-1} aria-describedby={fieldErrors.fields ? 'webhook-fields-error' : undefined} className={`grid grid-cols-2 md:grid-cols-3 gap-2 bg-sf-deep p-4 border-2 ${fieldErrors.fields ? 'border-sf-danger' : 'border-sf-border-medium'}`}>
+                    {fieldKeys.map((k) => (
                       <label key={k} className="flex items-center space-x-2 cursor-pointer">
                         <input type="checkbox" checked={customState.payloadFieldsSelected.includes(k)}
                           onChange={() => setCustomState((s) => ({ ...s, payloadFieldsSelected:
@@ -420,6 +429,7 @@ export default function WebhookFormModal({
                       </label>
                     ))}
                   </div>
+                  {fieldErrors.fields && <p id="webhook-fields-error" role="alert" className="mt-1 text-xs text-sf-danger">{fieldErrors.fields}</p>}
                   <p className="mt-1 text-xs text-sf-muted">{t('customization.fieldsHint')}</p>
                 </div>
 

@@ -237,7 +237,7 @@ describe('POST /api/v1/webhooks — payload customization gate', () => {
         postReq({
           url: `https://example.com/cust-free-sel-${TS}-${RAND}`,
           events: ['payment.completed'],
-          payload_field_selection: ['email'],
+          payload_field_selection: ['customer'],
         }),
       ),
     );
@@ -388,10 +388,30 @@ it.each(['selected', 'all'] as const)('PATCH saves fields and %s scope together 
   expect((await admin.from('products').insert({ id: product, name: 'Scope product', slug: product, price: 1, currency: 'PLN' })).error).toBeNull();
   try {
     await endpointProducts.setEndpointScoping(admin, id, 'selected', [product]);
-    const fields = { url: `https://example.com/combined-${id}`, description: null, events: ['purchase.completed'], is_active: false, custom_payload_fields: { brand: 'test' }, payload_field_selection: ['customer.email'] };
+    const fields = { url: `https://example.com/combined-${id}`, description: null, events: ['purchase.completed'], is_active: false, custom_payload_fields: { brand: 'test' }, payload_field_selection: ['customer', 'order'] };
     const response = asResponse(await PATCH(patchReq({ ...fields, product_filter_mode: mode, product_ids: mode === 'selected' ? [product] : [] }), { params: Promise.resolve({ id }) }));
     expect(response.status).toBe(200);
     expect((await admin.from('webhook_endpoints').select('*').eq('id', id).single()).data).toMatchObject({ ...fields, product_filter_mode: mode });
     expect(await endpointProducts.getEndpointProductIds(admin, id)).toEqual(mode === 'selected' ? [product] : []);
   } finally { await admin.from('products').delete().eq('id', product); }
+});
+
+it.each(['POST', 'PATCH'])('%s refuses a field selection that names no data section of the events', async method => {
+  process.env.DEMO_MODE = 'true';
+  const id = method === 'PATCH' ? await seedEndpoint() : '';
+  for (const selection of [['customer.email'], ['order', 'nope'], []]) {
+    const res = asResponse(method === 'POST'
+      ? await POST(postReq({ url: `https://example.com/sel-${TS}-${RAND}`, events: ['refund.issued'], payload_field_selection: selection }))
+      : await PATCH(patchReq({ payload_field_selection: selection }), { params: Promise.resolve({ id }) }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.code).toBe('INVALID_INPUT');
+    expect(body.error.details).toEqual({ payload_field_selection: ['unsupported'] });
+  }
+  if (id) expect((await admin.from('webhook_endpoints').select('payload_field_selection').eq('id', id).single()).data?.payload_field_selection).toBeNull();
+  const ok = asResponse(method === 'POST'
+    ? await POST(postReq({ url: `https://example.com/sel-ok-${TS}-${RAND}`, events: ['refund.issued'], payload_field_selection: ['payment', 'refund'] }))
+    : await PATCH(patchReq({ payload_field_selection: ['payment', 'refund'] }), { params: Promise.resolve({ id }) }));
+  expect(ok.status).toBe(method === 'POST' ? 201 : 200);
+  if (method === 'POST') createdEndpointIds.push((await ok.json()).data.id);
 });

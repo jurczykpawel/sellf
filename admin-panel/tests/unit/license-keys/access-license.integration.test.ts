@@ -95,6 +95,32 @@ describe('licenses bound to access grants', () => {
     expect((await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, second.data!.id)).error).toBeNull();
     expect((await db.from('issued_licenses').select('revoked_at').eq('id', firstLicense.license.id).single()).data?.revoked_at).toBeNull();
   });
+  it.each([30, null])('a time-limited grant issues a license that ends with the access (product duration %s days)', async (days) => {
+    expect((await db.from('products').update({ license_duration_days: days }).eq('id', product)).error).toBeNull();
+    try {
+      const accessEnds = new Date(Date.now() + 7 * 86400_000);
+      const granted = await mutateAccess(db, 'grant', buyer, actor(), { issue_license: true, access_duration_days: 7, access_expires_at: accessEnds.toISOString() }, undefined, product).single();
+      expect(granted.error).toBeNull();
+      const issued = await issue(granted.data!.id);
+      if (!issued.ok) throw Error(issued.error);
+      const claims = parseLicenseClaims(issued.license.token);
+      expect(claims!.exp).toBe(Math.floor(accessEnds.getTime() / 1000));
+      const saved = await db.from('issued_licenses').select('expires_at').eq('id', issued.license.id).single();
+      expect(new Date(saved.data!.expires_at!).getTime()).toBe(claims!.exp! * 1000);
+      await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, granted.data!.id);
+    } finally {
+      await db.from('products').update({ license_duration_days: 30 }).eq('id', product);
+    }
+  });
+  it('a grant ending after the product license period keeps the product period', async () => {
+    const granted = await mutateAccess(db, 'grant', buyer, actor(), { issue_license: true, access_expires_at: new Date(Date.now() + 90 * 86400_000).toISOString() }, undefined, product).single();
+    expect(granted.error).toBeNull();
+    const issued = await issue(granted.data!.id);
+    if (!issued.ok) throw Error(issued.error);
+    const claims = parseLicenseClaims(issued.license.token);
+    expect(claims!.exp! - claims!.iat).toBe(30 * 86400);
+    await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, granted.data!.id);
+  });
   it('does not issue a license for a grant with issuance disabled', async () => {
     const granted = await mutateAccess(db, 'grant', buyer, actor(), { issue_license: false }, undefined, product).single();
     expect(granted.error).toBeNull();

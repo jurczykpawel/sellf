@@ -45,6 +45,13 @@ it.each(['pi_order', null])('identifies the saved order and explicit minor-unit 
   expect(mocks.licenses.mock.calls[0][1].orderId).toBe(paymentIntentId ?? 'cs_order');
 });
 
+it('a card order reports the currency in upper case and its Stripe settlement, like refund and transfer events', async () => {
+  // Stripe Checkout sends ISO currency codes in lower case (session.currency = "pln").
+  await fulfillPaidOrder({ ...common(), currency: 'pln', stripe: {} as Stripe, sessionId: 'cs_order', paymentIntentId: 'pi_order' });
+  const payload = mocks.trigger.mock.calls[0][1];
+  expect(payload.order).toMatchObject({ currency: 'PLN', settledVia: 'stripe', paymentIntentId: 'pi_order' });
+});
+
 it('a paid Stripe order schedules the first access link before the outbound webhooks (W336)', async () => {
   mocks.schedule.mockImplementation(async () => { expect(mocks.trigger).not.toHaveBeenCalled(); return true; });
   await fulfillPaidOrder({ ...common(), stripe: {} as Stripe, sessionId: 'cs_order', metadata: { locale: 'pl' } });

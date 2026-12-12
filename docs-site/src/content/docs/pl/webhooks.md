@@ -83,6 +83,7 @@ kolejne zdarzenie lub weryfikację zakupu. Zapis zakończonej transakcji nie ozn
 Zamówienie przelewem opłacone kartą ze strony zamówienia (tylko póki czeka na płatność, nigdy po anulowaniu) wysyła `purchase.completed` z
 `order.settledVia: "stripe"` i `order.paymentIntentId` Stripe (do uzgodnienia płatności i zwrotu);
 przelew zaksięgowany przez sprzedawcę ma `settledVia: "bank_transfer"` i `paymentIntentId: null`.
+Zakup kartą też ma `settledVia: "stripe"`. `order.currency` to kod ISO 4217 wielkimi literami (`"PLN"`), tak jak w `refund.issued` i zdarzeniach przelewu.
 `customer.firstName` / `lastName` są uzupełniane z kupującego zapisanego w `orderDetails.buyer`.
 
 `purchase.completed` zawiera `attribution`, gdy zamówienie ma zapisane źródło
@@ -275,6 +276,25 @@ listę i sprawdź podpis oraz pierwotny termin tokenu. Endpoint CRL zwraca
 cofnięta także po wygraniu sporu, wybierz **Pozostaw licencję cofniętą** w ustawieniach
 wydanych licencji. Cofnięcia ze starszych wersji nie mają zapisanego powiązania ze
 sporem i wymagają osobnej decyzji sprzedawcy.
+
+### Własny kształt payloadu endpointu — Pro
+
+Endpoint może wysyłać tylko wybrane sekcje `data` i dodawać własne pola najwyższego poziomu.
+
+- **Wybór pól** (`payload_field_selection`) to lista kluczy najwyższego poziomu w `data`, na przykład
+  `["customer", "order"]` dla `purchase.completed` albo `["payment", "refund"]` dla `refund.issued`.
+  `null` wysyła całe `data`. Każde zdarzenie zachowuje te z wymienionych kluczy, które ma. Zapis
+  odrzuca pustą listę i nazwy, które nie są kluczem najwyższego poziomu żadnego zdarzenia (np.
+  `customer.email`), odpowiedzią `400 INVALID_INPUT` z `details.payload_field_selection`. W panelu pola
+  wyboru pokazują sekcje zdarzeń endpointu; odznaczenie jednej zostawia sekcje pozostałych zdarzeń.
+- **Dodatkowe pola** (`custom_payload_fields`) trafiają obok `id`, `event`, `timestamp` i `data`
+  i nie mogą ich zastąpić. Wartości tekstowe mogą zawierać podstawienia: `{{email}}`, `{{first_name}}`,
+  `{{last_name}}`, `{{amount}}` (jednostki najmniejsze), `{{amount_major}}`, `{{currency}}`,
+  `{{product_name}}`, `{{product_slug}}`, `{{order_id}}` i `{{custom_<id>}}`. W `refund.issued`
+  i zdarzeniach sporów dane zamówienia pochodzą z `data.payment` (`{{order_id}}` to ID płatności,
+  `{{amount}}` i `{{currency}}` to zapłacona kwota). Ścieżka z kropkami czyta tekst lub liczbę wprost
+  z `data`, na przykład `{{refund.amount}}` albo `{{customer.locale}}`. Podstawienie bez wartości daje
+  pusty tekst.
 
 ## Automatyczne ponowienia
 
