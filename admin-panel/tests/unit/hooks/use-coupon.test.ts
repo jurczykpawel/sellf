@@ -82,7 +82,7 @@ it('keeps the OTO scope when a previous email lookup finishes later', async () =
   expect(price.totalPayable).toBe(110);
   vi.useRealTimers();
 });
-it('names an automatically applied coupon in the signed-in buyer's confirmation', async () => {
+it('names an automatically applied coupon in its confirmation to the signed-in buyer', async () => {
   vi.useFakeTimers();
   fetchMock.mockResolvedValue({ json: async () => ({ found: true, code: 'BUYER10', discount_type: 'percentage', discount_value: 10 }) });
   renderHook(() => useCoupon({ productId: 'p1', email: 'buyer@example.com', signedIn: true }));
