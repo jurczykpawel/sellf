@@ -1385,5 +1385,8 @@
   "f33502ce3f3bd7aa07ef397b8ad08454713d4ec1": [
     "api.md",
     "bank-transfers.md"
+  ],
+  "e5eb0002aa660792d361cc9b138e8fc0358fa520": [
+    "none — Stripe API version follows the SDK pin; endive monthly versions are additive and no docs page names the version"
   ]
 }
