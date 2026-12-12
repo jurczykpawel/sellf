@@ -59,6 +59,8 @@ Szczegóły płatności w panelu administratora pokazują pełną notatkę kupuj
 
 Gdy dostawca poczty nie potwierdzi wyniku, szczegóły płatności pokazują „stan doręczenia nieznany” dla danych przelewu, przypomnienia, anulowania lub potwierdzenia wpłaty. Automatyczne ponawianie pozostaje wstrzymane, również po przerwaniu procesu podczas wysyłki. Przycisk **Ponów wysyłkę maila** pojawia się po 5 minutach i tylko wtedy, gdy rodzaj wiadomości pasuje do aktualnego statusu zamówienia. Zmiana statusu czyści nieaktualne flagi, np. przypomnienie po opłaceniu. Historia zapisuje żądanie i faktyczny wynik ponowienia; sukces wymaga potwierdzonej wysyłki. Ponowienie może spowodować drugi mail i wysyła nowy link — link z pierwszego maila może przestać działać. Znana odmowa pozwala na zwykłe automatyczne ponowienie.
 
+Dane do przelewu wychodzą tylko do zamówienia, które czeka na wpłatę. Zamówienie opłacone, zanim dane do przelewu dotarły, dostaje zamiast nich potwierdzenie wpłaty.
+
 Lista i szczegóły płatności w API v1 zwracają czasy rezerwacji powiadomień: `transfer_mail_sent_at`, `reminder_mail_sent_at`, `cancelled_mail_sent_at` i `transfer_paid_mail_sent_at`. W połączeniu z flagami `*_delivery_unknown` i aktualnym statusem pozwalają ustalić dostępność ponowienia.
 
 Po odmowie przyjęcia spóźnionego przelewu panel pokazuje jedno potwierdzenie, że zamówienie pozostaje anulowane. Przycisk **Jednak przyjmij** otwiera formularz przyjęcia wpłaty. Błędy operacji pojawiają się w sekcji przelewu.
