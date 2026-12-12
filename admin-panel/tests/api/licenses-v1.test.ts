@@ -80,7 +80,7 @@ describe('licenses API v1', () => {
     expect(verified.valid && verified.claims.email === email && verified.claims.tier === 'pro').toBe(true);
 
     const mails = await waitForMail(email);
-    expect(mails.some(html => html.includes(data.token) && html.includes(`w133-plugin-${product}`))).toBe(true);
+    expect(mails.some(html => html.includes(data.token) && html.includes('W133 Plugin') && !html.includes(`/p/w133-plugin-${product}`))).toBe(true);
     const buyer = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(u => u.email === email);
     expect(JSON.stringify(buyer?.user_metadata ?? {})).not.toContain(data.token);
 
