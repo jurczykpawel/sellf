@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { isDemoMode } from '@/lib/demo-guard';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
+import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
 import { buildLoginMagicLinkRedirect, buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
@@ -18,6 +19,18 @@ export function licenseMailKey(email: string, order: string): string {
 }
 
 /**
+ * Validity line of the key mail, read from the signed tokens themselves so every path (purchase,
+ * manual license, access grant) states it. Several keys share the line only when they end together.
+ */
+function licenseExpiryMailData(input: LicenseMailInput, locale: 'pl' | 'en'): Record<string, string> {
+  const ends = new Set((input.keys ? Object.values(input.keys) : [input.token]).map(token => parseLicenseClaims(token)?.exp ?? null));
+  const [exp] = ends;
+  if (ends.size !== 1 || !exp) return {};
+  const iso = new Date(exp * 1000).toISOString();
+  return { license_expires_at: iso, license_expires_text: formatTransferDeadline(iso, locale) };
+}
+
+/**
  * `pending`: the mail is parked in auth_mail_retries and the retry worker delivers it (e.g. after the auth mail limit).
  * `skipped`: buyer emails are off, so the mail is left to the webhook channel.
  */
@@ -31,7 +44,7 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
   try {
     const account = input.locale || !input.userId ? null : (await db.auth.admin.getUserById(input.userId)).data;
     locale = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
-    const data: Record<string, string | Record<string, string>> = { ...input.mailData, locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
+    const data: Record<string, string | Record<string, string>> = { ...input.mailData, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
     delete data.license_mail_managed;
     delete data.purchase_mail_pending;
     const mailKey = licenseMailKey(input.email, parseLicenseClaims(input.token)?.order ?? input.token);
