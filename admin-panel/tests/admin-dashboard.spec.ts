@@ -163,6 +163,11 @@ test.describe('Authenticated Admin Dashboard', () => {
     await wModal.locator('input[type="checkbox"]').first().check();
     await wModal.locator('button[type="submit"]').click();
 
+    // The full signing secret is shown once after create (W384); close that dialog first.
+    const secretDialog = page.getByRole('dialog', { name: /Webhook signing secret|Sekret podpisu webhooka/i });
+    await secretDialog.getByRole('button', { name: /I saved the secret|Zapisałem sekret/i }).click();
+    await expect(secretDialog).toBeHidden();
+
     // Verify
     await expect(page.locator('table').getByText(webhookUrl).first()).toBeVisible({ timeout: 10000 });
 
