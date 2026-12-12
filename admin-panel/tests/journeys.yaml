@@ -5790,6 +5790,27 @@
         "integration",
         "unit"
       ]
+    },
+    {
+      "id": "J793",
+      "title": "Guest typing an address does not receive a coupon bound to that address",
+      "values": {
+        "persona": "guest",
+        "entry": "checkout",
+        "product": "coupon",
+        "payment": "none",
+        "moment": "immediate",
+        "operation": "read"
+      },
+      "status": "automated",
+      "end_state": {
+        "buyer": "A guest enters a personal code manually; a signed-in buyer gets their own address-bound coupon applied automatically. Post-purchase offer coupons still arrive in the offer link.",
+        "seller": "A coupon limited to an address is revealed only to the signed-in owner of that address.",
+        "integrator": "Receives found=false for guests from the automatic coupon lookup."
+      },
+      "layers": [
+        "unit"
+      ]
     }
   ],
   "escapes": [
