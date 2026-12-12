@@ -114,3 +114,122 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean) TO service_role;
+
+-- ===== W389: refund of an order paid by bank transfer, recorded by the seller =====
+-- The seller sends the money back from the bank and confirms the amount in Sellf. The order becomes
+-- partially_refunded/refunded under its row lock; the status triggers end access, guest claims, seats
+-- and licenses as for a Stripe refund (release_transfer_access, revoke_terminal_order_licenses).
+-- One transfer_refunds row per refund gives it an identity; the audit entry, the approved refund
+-- request and the refund.issued outbox event commit in the same transaction.
+-- p_request_tag identifies the caller's request: a repeated tag returns the recorded refund instead of
+-- a second one (within p_window_seconds, or always when the window is NULL).
+CREATE TABLE public.transfer_refunds (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  transaction_id uuid NOT NULL REFERENCES public.payment_transactions(id) ON DELETE CASCADE,
+  amount integer NOT NULL CHECK (amount > 0),
+  currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+  request_tag text NOT NULL CHECK (length(request_tag) BETWEEN 1 AND 128),
+  refunded_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  refund_request_id uuid REFERENCES public.refund_requests(id) ON DELETE SET NULL,
+  reason text CHECK (reason IS NULL OR length(reason) <= 1000),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX transfer_refunds_transaction_tag_idx ON public.transfer_refunds(transaction_id, request_tag, created_at DESC);
+CREATE INDEX transfer_refunds_refunded_by_idx ON public.transfer_refunds(refunded_by);
+CREATE INDEX transfer_refunds_refund_request_id_idx ON public.transfer_refunds(refund_request_id);
+ALTER TABLE public.transfer_refunds ENABLE ROW LEVEL SECURITY;
+CREATE POLICY transfer_refunds_service ON public.transfer_refunds FOR ALL TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON public.transfer_refunds FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.transfer_refunds TO service_role;
+
+DO $$
+DECLARE def text; added text;
+BEGIN
+  SELECT pg_get_constraintdef(oid) INTO def FROM pg_constraint
+    WHERE conname='business_events_event_type_check' AND conrelid='public.business_events'::regclass;
+  IF def IS NULL OR def NOT LIKE '%])))' THEN RAISE EXCEPTION 'Unexpected business_events constraint'; END IF;
+  SELECT string_agg(format(', %L::text', t),'') INTO added FROM unnest(ARRAY['refund.issued']) t
+    WHERE position(quote_literal(t) IN def)=0;
+  IF added IS NOT NULL THEN
+    ALTER TABLE public.business_events DROP CONSTRAINT business_events_event_type_check;
+    EXECUTE 'ALTER TABLE public.business_events ADD CONSTRAINT business_events_event_type_check '
+      ||left(def,length(def)-4)||added||'])))';
+  END IF;
+END $$;
+
+CREATE FUNCTION public.record_transfer_refund(
+  p_transaction_id uuid, p_amount integer, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text,
+  p_window_seconds integer DEFAULT NULL, p_reason text DEFAULT NULL, p_refund_request_id uuid DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  t public.payment_transactions; prior public.transfer_refunds; refund public.transfer_refunds;
+  remaining numeric; refundable_before numeric; total numeric; next_status text; v_at timestamptz := now();
+  note text := nullif(btrim(p_reason), '');
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
+  IF p_admin_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
+    RAISE EXCEPTION 'Administrator required' USING ERRCODE = '42501';
+  END IF;
+  IF p_amount IS NULL OR p_amount <= 0 OR p_source NOT IN ('admin', 'api', 'refund_request')
+     OR p_request_tag IS NULL OR length(p_request_tag) NOT BETWEEN 1 AND 128
+     OR (p_window_seconds IS NOT NULL AND p_window_seconds <= 0) OR length(note) > 1000
+     OR (p_source = 'refund_request') IS DISTINCT FROM (p_refund_request_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'Invalid transfer refund' USING ERRCODE = '22023';
+  END IF;
+  PERFORM public.set_business_event_actor(p_actor);
+
+  SELECT * INTO t FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'error', 'not_found'); END IF;
+  IF t.payment_provider <> 'bank_transfer' OR t.stripe_payment_intent_id IS NOT NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_transfer');
+  END IF;
+  SELECT * INTO prior FROM public.transfer_refunds r WHERE r.transaction_id = t.id AND r.request_tag = p_request_tag
+    AND (p_window_seconds IS NULL OR r.created_at >= now() - make_interval(secs => p_window_seconds))
+    ORDER BY r.created_at DESC LIMIT 1;
+  IF FOUND THEN
+    IF prior.amount <> p_amount THEN RETURN jsonb_build_object('success', false, 'error', 'request_tag_reused'); END IF;
+    RETURN jsonb_build_object('success', true, 'replayed', true, 'refundId', prior.id, 'amount', prior.amount,
+      'currency', prior.currency, 'status', t.status, 'totalRefunded', coalesce(t.refunded_amount, 0), 'refundedAt', prior.created_at);
+  END IF;
+  IF t.status NOT IN ('completed', 'partially_refunded') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_refundable', 'status', t.status);
+  END IF;
+  refundable_before := coalesce(t.refunded_amount, 0);
+  remaining := t.amount - refundable_before;
+  IF p_amount > remaining THEN
+    RETURN jsonb_build_object('success', false, 'error', 'exceeds_remaining', 'remaining', remaining);
+  END IF;
+  IF p_refund_request_id IS NOT NULL THEN
+    PERFORM 1 FROM public.refund_requests q
+      WHERE q.id = p_refund_request_id AND q.transaction_id = t.id AND q.status IN ('pending', 'rejected') FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'error', 'request_not_open'); END IF;
+  END IF;
+
+  total := refundable_before + p_amount;
+  next_status := CASE WHEN total >= t.amount THEN 'refunded' ELSE 'partially_refunded' END;
+  INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason)
+    VALUES (t.id, p_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note) RETURNING * INTO refund;
+  UPDATE public.payment_transactions SET status = next_status, refunded_amount = total, refunded_at = v_at,
+    refunded_by = p_admin_id, refund_reason = note, updated_at = now() WHERE id = t.id;
+  IF p_refund_request_id IS NOT NULL THEN
+    PERFORM public.decide_refund_request(p_refund_request_id, 'approved', p_admin_id, note, p_actor);
+  END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, old_values, new_values)
+    VALUES ('payment_transactions', 'UPDATE', p_admin_id,
+      jsonb_build_object('transaction_id', t.id, 'status', t.status, 'refunded_amount', refundable_before),
+      jsonb_build_object('action', 'transfer_refund_recorded', 'transaction_id', t.id, 'transfer_refund_id', refund.id,
+        'amount', p_amount, 'currency', refund.currency, 'status', next_status, 'refunded_amount', total,
+        'source', p_source, 'refund_request_id', p_refund_request_id, 'reason', note));
+  PERFORM public.record_business_event('refund.issued', t.product_id, jsonb_build_object(
+    'transactionId', t.id, 'transferRefundId', refund.id,
+    'refund', jsonb_build_object('amount', p_amount, 'currency', refund.currency, 'reason', note,
+      'previousRefundedAmount', refundable_before, 'totalRefunded', total, 'isFullRefund', next_status = 'refunded',
+      'statusBefore', t.status, 'statusAfter', next_status, 'refundedAt', v_at,
+      'initiatedByAdminId', p_admin_id, 'refundRequestId', p_refund_request_id, 'source', p_source)),
+    'refund.issued:transfer:' || refund.id);
+  RETURN jsonb_build_object('success', true, 'replayed', false, 'refundId', refund.id, 'amount', p_amount,
+    'currency', refund.currency, 'status', next_status, 'statusBefore', t.status, 'totalRefunded', total, 'refundedAt', v_at);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.record_transfer_refund(uuid, integer, uuid, jsonb, text, text, integer, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_transfer_refund(uuid, integer, uuid, jsonb, text, text, integer, text, uuid) TO service_role;

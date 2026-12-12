@@ -4752,6 +4752,71 @@ export type Database = {
         }
         Relationships: []
       }
+      transfer_refunds: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          id: string
+          reason: string | null
+          refund_request_id: string | null
+          refunded_by: string | null
+          request_tag: string
+          transaction_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency: string
+          id?: string
+          reason?: string | null
+          refund_request_id?: string | null
+          refunded_by?: string | null
+          request_tag: string
+          transaction_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          reason?: string | null
+          refund_request_id?: string | null
+          refunded_by?: string | null
+          request_tag?: string
+          transaction_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transfer_refunds_refund_request_id_fkey"
+            columns: ["refund_request_id"]
+            isOneToOne: false
+            referencedRelation: "refund_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transfer_refunds_refunded_by_fkey"
+            columns: ["refunded_by"]
+            isOneToOne: false
+            referencedRelation: "seller_customer_stats"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "transfer_refunds_refunded_by_fkey"
+            columns: ["refunded_by"]
+            isOneToOne: false
+            referencedRelation: "user_access_stats"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "transfer_refunds_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "payment_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tutorial_progress: {
         Row: {
           seen_at: string
@@ -7301,6 +7366,20 @@ export type Database = {
           verification_state: string
         }
         Returns: boolean
+      }
+      record_transfer_refund: {
+        Args: {
+          p_actor: Json
+          p_admin_id: string
+          p_amount: number
+          p_reason?: string
+          p_refund_request_id?: string
+          p_request_tag: string
+          p_source: string
+          p_transaction_id: string
+          p_window_seconds?: number
+        }
+        Returns: Json
       }
       release_unpaid_transfer: {
         Args: { p_id: string; p_now: string }
