@@ -43,7 +43,11 @@ export interface RefundIssuedPayload {
     stripeCustomerId: string | null;
   };
   refund: {
+    /** How the money went back: a Stripe refund, or a bank transfer the seller sent and confirmed. */
+    method: 'stripe' | 'bank_transfer';
     stripeRefundId: string | null;
+    /** Sellf identity of a bank transfer refund (stripeRefundId is then null). */
+    transferRefundId?: string;
     previousStatus?: string | null;
     statusVersion?: number;
     amount: number;
@@ -240,6 +244,7 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
   initiatedByAdminId?: string | null;
   refundRequestId?: string | null;
   source: RefundIssuedPayload['refund']['source'];
+  transferRefundId?: string;
 }): Promise<RefundIssuedPayload> {
   const currency = (input.refundCurrency || input.transaction.currency || '').toUpperCase();
 
@@ -307,7 +312,9 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
       },
     }),
     refund: {
+      method: input.transferRefundId ? 'bank_transfer' : 'stripe',
       stripeRefundId: input.stripeRefundId,
+      ...(input.transferRefundId && { transferRefundId: input.transferRefundId }),
       amount: input.refundAmount,
       currency,
       reason: input.refundReason || null,
@@ -353,4 +360,49 @@ export async function emitRefundIssuedWebhook(input: Parameters<typeof buildRefu
     emitted = true;
   }
   return emitted;
+}
+
+/** refund.issued queued by record_transfer_refund (business_events payload). */
+interface TransferRefundEventData {
+  transactionId: string;
+  transferRefundId: string;
+  refund: {
+    amount: number; currency: string; reason: string | null; previousRefundedAmount: number; totalRefunded: number;
+    isFullRefund: boolean; statusBefore: string; statusAfter: string; refundedAt: string;
+    initiatedByAdminId: string | null; refundRequestId: string | null; source: 'admin' | 'api' | 'refund_request';
+  };
+}
+
+/**
+ * The refund.issued payload of a bank transfer refund, built from the committed event like a Stripe one
+ * (customer, product, order, VAT breakdown for the credit note).
+ * @see supabase/migrations/20261212190000_release_2026_12_1.sql (record_transfer_refund)
+ */
+export async function buildTransferRefundIssuedPayload(supabaseClient: AnySupabaseClient, data: TransferRefundEventData): Promise<RefundIssuedPayload> {
+  const { data: transaction, error } = await supabaseClient
+    .from('payment_transactions')
+    .select('id, user_id, product_id, product_name, session_id, stripe_payment_intent_id, amount, currency, status, customer_email')
+    .eq('id', data.transactionId)
+    .maybeSingle();
+  if (error || !transaction) throw new Error('Refunded order unavailable');
+  const refund = data.refund;
+  return buildRefundIssuedPayloadFromTransaction({
+    supabaseClient,
+    transaction,
+    stripeRefundId: null,
+    transferRefundId: data.transferRefundId,
+    refundAmount: Number(refund.amount),
+    refundCurrency: refund.currency,
+    refundReason: refund.reason,
+    refundStatus: 'succeeded',
+    previousRefundedAmount: Number(refund.previousRefundedAmount),
+    totalRefunded: Number(refund.totalRefunded),
+    isFullRefund: refund.isFullRefund,
+    statusBefore: refund.statusBefore,
+    statusAfter: refund.statusAfter,
+    refundedAt: refund.refundedAt,
+    initiatedByAdminId: refund.initiatedByAdminId,
+    ...(refund.refundRequestId ? { refundRequestId: refund.refundRequestId } : {}),
+    source: refund.source,
+  });
 }

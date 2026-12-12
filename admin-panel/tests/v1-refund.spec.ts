@@ -7,6 +7,7 @@
  * Uses page-based requests for proper session cookie handling
  */
 
+import { randomUUID } from 'node:crypto';
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'fs';
@@ -84,20 +85,14 @@ test.describe('v1 API: Refund Tests', () => {
     // Add to admin_users table
     await supabaseAdmin.from('admin_users').insert({ user_id: adminUserId });
 
-    // Get existing active product with non-zero price
-    const { data: products } = await supabaseAdmin
+    // Own product: another spec may archive or delete a shared one while this file runs.
+    const { data: product, error: productError } = await supabaseAdmin
       .from('products')
+      .insert({ name: 'Refund API fixture', slug: `refund-api-${randomUUID()}`, price: 49, currency: 'PLN', is_active: true })
       .select('id, name, price, currency')
-      .eq('is_active', true)
-      .not('price', 'is', null)
-      .gt('price', 0)
-      .limit(1);
-
-    if (!products || products.length === 0) {
-      throw new Error('No active products with non-zero price found for testing');
-    }
-
-    testProduct = products[0];
+      .single();
+    if (productError) throw productError;
+    testProduct = product;
   });
 
   test.beforeEach(async () => {
@@ -136,6 +131,7 @@ test.describe('v1 API: Refund Tests', () => {
   });
 
   test.afterAll(async () => {
+    if (testProduct?.id) await supabaseAdmin.from('products').delete().eq('id', testProduct.id);
     if (adminUserId) {
       await supabaseAdmin.from('admin_users').delete().eq('user_id', adminUserId);
       await supabaseAdmin.auth.admin.deleteUser(adminUserId);
@@ -512,19 +508,21 @@ test.describe('v1 API: Refund Tests', () => {
 test.describe('v1 API: Refund - Access Revocation Source Verification', () => {
   const routePath = join(__dirname, '../src/app/api/v1/payments/[id]/refund/route.ts');
   const routeSource = readFileSync(routePath, 'utf-8');
+  // The route delegates the refund to the operation shared by every refund entry point.
+  const operationSource = readFileSync(join(__dirname, '../src/lib/refunds/issue.ts'), 'utf-8');
 
   test('SECURITY: Refund route delegates access revocation to shared service', async () => {
-    // Route imports and calls the shared revocation function
-    expect(routeSource).toContain('revokeTransactionAccess');
-    expect(routeSource).toContain("from '@/lib/services/access-revocation'");
+    expect(routeSource).toContain('issueRefund(');
+    expect(operationSource).toContain('revokeTransactionAccess');
+    expect(operationSource).toContain("from '@/lib/services/access-revocation'");
 
     // Passes payment context to revocation function
-    expect(routeSource).toContain('transactionId:');
-    expect(routeSource).toContain('userId: payment.user_id');
-    expect(routeSource).toContain('productId: payment.product_id');
-    expect(routeSource).toContain('sessionId: payment.session_id');
+    expect(operationSource).toContain('transactionId: transaction.id');
+    expect(operationSource).toContain('userId: transaction.user_id');
+    expect(operationSource).toContain('productId: transaction.product_id');
+    expect(operationSource).toContain('sessionId: transaction.session_id');
 
     // Access revocation only on full refund
-    expect(routeSource).toContain('isFullRefund');
+    expect(operationSource).toContain('isFullRefund');
   });
 });

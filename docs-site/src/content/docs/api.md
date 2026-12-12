@@ -518,7 +518,7 @@ change Omnibus lowest-price history. This type is available to all sellers.
 | GET | `/payments/stats` | `analytics:read` | Payment statistics (aggregates only) |
 | GET | `/analytics/attribution` | `analytics:read` | Where purchases came from — aggregates by channel / UTM, net of refunds, major units ([Purchase sources](/purchase-attribution/)) |
 | POST | `/payments/export` | `payments:read` | Export payments (CSV) |
-| POST | `/payments/{id}/refund` | `payments:refund` | Refund a payment, including partial refunds |
+| POST | `/payments/{id}/refund` | `payments:refund` | Refund a payment, including partial refunds (`amount`, `reason`); optional `Idempotency-Key` header; a bank transfer order needs `bank_transfer_sent: true` (see below) |
 | POST | `/payments/{id}/mark-paid` | `payments:write` | Book a bank transfer (`amount` minor units, `paidAt`); for a cancelled order add `acceptCancelled: true` and `reason`, and `acceptOversold: true` when the preview says `oversold`, otherwise 409 `CONFLICT` with `error.details.code: ["oversold_confirmation_required"]` ([Bank transfers](/bank-transfers/)) |
 | POST | `/payments/{id}/cancel` | `payments:write` | Cancel an unpaid bank transfer order (`reason`) |
 | POST | `/payments/{id}/invoice-issued` | `payments:write` | Mark an invoice issued outside Sellf (the order no longer expires) |
@@ -583,6 +583,25 @@ Buyers can file a refund request only for a paid order (`completed` or `partiall
 a bank transfer, cancelled or disputed offers no request. Approving a request whose payment is not refundable
 returns `409 CONFLICT` with `details.reason = ["payment_not_refundable"]` and leaves it `pending`; reject it instead.
 Each order has one request: a pending, rejected or approved request blocks a new one; only a cancelled request can be filed again.
+Approving a request for an order paid by bank transfer requires `bank_transfer_sent: true` (the money was sent back
+from your bank). The approved amount follows one rule for Stripe and bank transfers: the `amount` you send (minor
+units; it may exceed the request), otherwise the `requested_amount`, at most what is still refundable; a request for
+the whole order refunds the rest. When a Stripe refund
+of an approved request fails later, the request returns to `pending` (a `refund.requested` event with
+`statusBefore: "approved"`) so it can be decided again.
+
+**Repeated refund requests.** `POST /payments/{id}/refund` accepts an `Idempotency-Key` header (1–255 printable ASCII
+characters). A key belongs to the API key that sends it: another API key with the same header makes its own refund.
+A request repeated with the same key — for example after a client timeout — returns the refund made by
+the first one with `idempotent_replay: true` instead of refunding again; the same key with a different `amount`
+returns `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Without the header, the same request (same
+`amount`, same API key) repeated within 10 minutes is treated the same way; a deliberate second refund of the
+same amount within that window needs its own key. A refund that failed or was canceled in Stripe does not count.
+For an order paid by bank transfer, send the money back from your bank, then call the endpoint with
+`bank_transfer_sent: true` (without `amount`: the whole remaining amount; a repeat with the same key returns that
+refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,
+license and webhook effects as a Stripe refund. Without that flag the request returns `400` with
+`details.reason = ["bank_transfer_not_confirmed"]`.
 
 ### Licenses (Pro)
 

@@ -29,6 +29,8 @@ export interface PaymentTransaction {
   order_number?: number | null;
   coupon_code?: string | null;
   payment_provider?: string;
+  /** Subscription invoice orders: the Stripe subscription row this payment belongs to. */
+  subscription_id?: string | null;
   payment_due_at?: string | null;
   transfer_details?: Json | null;
   transfer_mail_sent_at?: string | null;
@@ -130,6 +132,10 @@ export interface RefundRequest {
   transactionId: string;
   amount?: number; // Partial refund amount, if not provided - full refund
   reason?: string;
+  /** One per refund dialog: a repeated submit returns the first refund. */
+  idempotencyKey?: string;
+  /** Bank transfer orders: the seller sent the money back from the bank. */
+  bankTransferSent?: boolean;
 }
 
 export interface RefundResponse {

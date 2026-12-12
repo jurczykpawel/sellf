@@ -430,22 +430,24 @@ describe('revokeTransactionAccess', () => {
   });
 
   describe('Source code verification', () => {
-    it('all 7 refund paths import and call revokeTransactionAccess()', () => {
+    it('every refund path revokes access through the shared service', () => {
       const { readFileSync } = require('fs');
       const { join } = require('path');
+      const read = (p: string) => readFileSync(join(__dirname, '../../../../', p), 'utf-8');
 
-      const refundPaths = [
-        'src/app/api/webhooks/stripe/route.ts',
+      for (const p of ['src/app/api/webhooks/stripe/route.ts', 'src/lib/refunds/issue.ts']) {
+        const source = read(p);
+        expect(source).toContain('revokeTransactionAccess');
+        expect(source).toContain("from '@/lib/services/access-revocation'");
+      }
+      // Panel, admin route, API v1 and refund request approval share one refund operation.
+      for (const p of [
         'src/app/api/admin/payments/refund/route.ts',
         'src/app/api/v1/payments/[id]/refund/route.ts',
         'src/lib/actions/payment.ts',
         'src/app/api/v1/refund-requests/[id]/route.ts',
-      ];
-
-      for (const p of refundPaths) {
-        const source = readFileSync(join(__dirname, '../../../../', p), 'utf-8');
-        expect(source).toContain('revokeTransactionAccess');
-        expect(source).toContain("from '@/lib/services/access-revocation'");
+      ]) {
+        expect(read(p)).toContain("from '@/lib/refunds/issue'");
       }
     });
 

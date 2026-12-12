@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { minorOrderLines } from '@/lib/orders/event-money';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { buildLicenseRevokeWebhookData, buildLicenseRestoreWebhookData, buildLicenseIssuedWebhookData } from '@/lib/services/license-revoke-webhook-payload';
+import { buildTransferRefundIssuedPayload } from '@/lib/services/refund-webhook-payload';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -52,6 +53,8 @@ export async function runBusinessEvents(db = createAdminClient()): Promise<{ pro
           : buildLicenseRevokeWebhookData(row, origin);
         payload = { ...licensePayload, ...(data.disputeId && { dispute: { stripeDisputeId: data.disputeId } }) };
       }
+      // A bank transfer refund: the same refund.issued payload as a Stripe refund.
+      if (event.event_type === 'refund.issued') payload = await buildTransferRefundIssuedPayload(db, data as Parameters<typeof buildTransferRefundIssuedPayload>[1]);
       const productIds = event.event_type === 'order.abandoned'
         ? [...new Set([event.product_id, ...(data.lines ?? []).map((line: { product_id: string | null }) => line.product_id)].filter((id): id is string => Boolean(id)))]
         : event.product_id ?? undefined; // partner payouts are account-level (no product)

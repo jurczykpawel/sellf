@@ -55,7 +55,7 @@ it('refunds a partial amount and blocks more than what remains @J192', async () 
   fireEvent.change(amount, { target: { value: '25' } });
   expect((screen.getByRole('button', { name: /partialRefund/ }) as HTMLButtonElement).disabled).toBe(false);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /partialRefund/ })); });
-  expect(processRefund).toHaveBeenCalledWith({ transactionId: tx.id, amount: 2500, reason: 'requested_by_customer' });
+  expect(processRefund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: tx.id, amount: 2500, reason: 'requested_by_customer', idempotencyKey: expect.any(String) }));
 });
 
 it('an empty amount refunds the full remaining amount', async () => {
@@ -64,13 +64,33 @@ it('an empty amount refunds the full remaining amount', async () => {
   fireEvent.click(screen.getByText('refund'));
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'duplicate' } });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /fullRefundSentence/ })); });
-  expect(processRefund).toHaveBeenCalledWith({ transactionId: tx.id, amount: 5000, reason: 'duplicate' });
+  expect(processRefund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: tx.id, amount: 5000, reason: 'duplicate' }));
 });
 
-it('does not offer Stripe refunds for a booked bank transfer', () => {
+it('records a bank transfer refund only after the seller confirms sending the money', async () => {
+  processRefund.mockResolvedValue({ success: true, message: 'ok' });
   render(createElement(PaymentTransactionsTable, { transactions: [{ ...tx, payment_provider: 'bank_transfer', stripe_payment_intent_id: null }] }));
-  expect(screen.queryByRole('button', { name: 'refund' })).toBeNull();
+  fireEvent.click(screen.getByText('refund'));
+  expect(screen.getByText(/transferInstruction/)).toBeTruthy();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'requested_by_customer' } });
+  const record = screen.getByRole('button', { name: 'transferRecord' }) as HTMLButtonElement;
+  expect(record.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox'));
+  await act(async () => { fireEvent.click(record); });
+  expect(processRefund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: tx.id, amount: 7000, bankTransferSent: true }));
 });
+
+it('a repeated submit of the same dialog sends the same request key', async () => {
+  processRefund.mockResolvedValue({ success: false, message: 'timeout' });
+  render(createElement(PaymentTransactionsTable, { transactions: [tx] }));
+  fireEvent.click(screen.getByText('refund'));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'duplicate' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /fullRefundSentence/ })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /fullRefundSentence/ })); });
+  expect(processRefund).toHaveBeenCalledTimes(2);
+  expect(processRefund.mock.calls[0][0].idempotencyKey).toBe(processRefund.mock.calls[1][0].idempotencyKey);
+});
+
 it('explains that a JPY refund must use whole units and permits a corrected amount', () => {
   render(createElement(PaymentTransactionsTable, { transactions: [{ ...tx, currency: 'JPY', amount: 200 }] }));
   fireEvent.click(screen.getByText('refund'));
@@ -92,4 +112,10 @@ it('shows a refund that Stripe failed on the order row and in its details @J34',
   const failedRefund = { ...tx, refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
   await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failedRefund], initialDetailsId: tx.id })); });
   expect(screen.getAllByText('refundFailed:{"id":"re_failed"}').length).toBe(2);
+});
+
+it('describes a failed refund of a subscription order: paid, subscription cancelled, access removed', async () => {
+  const failed = { ...tx, subscription_id: 'sub-row-1', refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
+  await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failed], initialDetailsId: tx.id })); });
+  expect(screen.getAllByText('refundFailedSubscription:{"id":"re_failed"}').length).toBe(2);
 });

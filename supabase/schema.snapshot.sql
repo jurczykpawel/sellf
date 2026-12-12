@@ -4536,7 +4536,7 @@ CREATE TABLE public.business_events (
     last_error text,
     abandoned_at timestamp with time zone,
     CONSTRAINT business_events_attempts_check CHECK ((attempts >= 0)),
-    CONSTRAINT business_events_event_type_check CHECK ((event_type = ANY (ARRAY['access.granted'::text, 'access.updated'::text, 'access.revoked'::text, 'access.expired'::text, 'order.abandoned'::text, 'seats.held'::text, 'seats.confirmed'::text, 'seats.released'::text, 'license.revoked'::text, 'license.restored'::text, 'invoicing.issued'::text, 'invoicing.failed'::text, 'invoicing.corrected'::text, 'commission.accrued'::text, 'commission.reversed'::text, 'payout.reserved'::text, 'payout.paid'::text, 'payout.cancelled'::text, 'refund.requested'::text, 'refund.request_approved'::text, 'refund.request_rejected'::text, 'refund.request_cancelled'::text, 'product.published'::text, 'product.unpublished'::text, 'product.price_changed'::text, 'product.sold_out'::text, 'license.issued'::text, 'license.expired'::text, 'order.participants_updated'::text, 'subscription.renewal_upcoming'::text, 'license.updated'::text, 'product.created'::text, 'product.updated'::text, 'product.deleted'::text]))),
+    CONSTRAINT business_events_event_type_check CHECK ((event_type = ANY (ARRAY['access.granted'::text, 'access.updated'::text, 'access.revoked'::text, 'access.expired'::text, 'order.abandoned'::text, 'seats.held'::text, 'seats.confirmed'::text, 'seats.released'::text, 'license.revoked'::text, 'license.restored'::text, 'invoicing.issued'::text, 'invoicing.failed'::text, 'invoicing.corrected'::text, 'commission.accrued'::text, 'commission.reversed'::text, 'payout.reserved'::text, 'payout.paid'::text, 'payout.cancelled'::text, 'refund.requested'::text, 'refund.request_approved'::text, 'refund.request_rejected'::text, 'refund.request_cancelled'::text, 'product.published'::text, 'product.unpublished'::text, 'product.price_changed'::text, 'product.sold_out'::text, 'license.issued'::text, 'license.expired'::text, 'order.participants_updated'::text, 'subscription.renewal_upcoming'::text, 'license.updated'::text, 'product.created'::text, 'product.updated'::text, 'product.deleted'::text, 'refund.issued'::text]))),
     CONSTRAINT business_events_last_error_check CHECK (((last_error IS NULL) OR (length(last_error) <= 200)))
 );
 
@@ -12244,6 +12244,90 @@ $$;
 ALTER FUNCTION public.record_template_credential_status(template_id text, expected_key text, expected_iv text, expected_tag text, verification_state text, checked_at timestamp with time zone) OWNER TO postgres;
 
 --
+-- Name: record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer DEFAULT NULL::integer, p_window_seconds integer DEFAULT NULL::integer, p_reason text DEFAULT NULL::text, p_refund_request_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  t public.payment_transactions; prior public.transfer_refunds; refund public.transfer_refunds;
+  remaining numeric; refundable_before numeric; total numeric; next_status text; v_at timestamptz := now();
+  note text := nullif(btrim(p_reason), ''); v_amount integer;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
+  IF p_admin_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
+    RAISE EXCEPTION 'Administrator required' USING ERRCODE = '42501';
+  END IF;
+  IF (p_amount IS NOT NULL AND p_amount <= 0) OR p_source NOT IN ('admin', 'api', 'refund_request')
+     OR p_request_tag IS NULL OR length(p_request_tag) NOT BETWEEN 1 AND 128
+     OR (p_window_seconds IS NOT NULL AND p_window_seconds <= 0) OR length(note) > 1000
+     OR (p_source = 'refund_request') IS DISTINCT FROM (p_refund_request_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'Invalid transfer refund' USING ERRCODE = '22023';
+  END IF;
+  PERFORM public.set_business_event_actor(p_actor);
+
+  SELECT * INTO t FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'error', 'not_found'); END IF;
+  IF t.payment_provider <> 'bank_transfer' OR t.stripe_payment_intent_id IS NOT NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_transfer');
+  END IF;
+  SELECT * INTO prior FROM public.transfer_refunds r WHERE r.transaction_id = t.id AND r.request_tag = p_request_tag
+    AND (p_window_seconds IS NULL OR r.created_at >= now() - make_interval(secs => p_window_seconds))
+    ORDER BY r.created_at DESC LIMIT 1;
+  IF FOUND THEN
+    -- Without an amount the request is "everything still refundable": a repeat matches any amount.
+    IF p_amount IS NOT NULL AND prior.amount <> p_amount THEN RETURN jsonb_build_object('success', false, 'error', 'request_tag_reused'); END IF;
+    RETURN jsonb_build_object('success', true, 'replayed', true, 'refundId', prior.id, 'amount', prior.amount,
+      'currency', prior.currency, 'status', t.status, 'totalRefunded', coalesce(t.refunded_amount, 0), 'refundedAt', prior.created_at);
+  END IF;
+  IF t.status NOT IN ('completed', 'partially_refunded') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'not_refundable', 'status', t.status);
+  END IF;
+  refundable_before := coalesce(t.refunded_amount, 0);
+  remaining := t.amount - refundable_before;
+  v_amount := coalesce(p_amount, remaining::integer);
+  IF v_amount <= 0 THEN RETURN jsonb_build_object('success', false, 'error', 'not_refundable', 'status', t.status); END IF;
+  IF v_amount > remaining THEN
+    RETURN jsonb_build_object('success', false, 'error', 'exceeds_remaining', 'remaining', remaining);
+  END IF;
+  IF p_refund_request_id IS NOT NULL THEN
+    PERFORM 1 FROM public.refund_requests q
+      WHERE q.id = p_refund_request_id AND q.transaction_id = t.id AND q.status IN ('pending', 'rejected') FOR UPDATE;
+    IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'error', 'request_not_open'); END IF;
+  END IF;
+
+  total := refundable_before + v_amount;
+  next_status := CASE WHEN total >= t.amount THEN 'refunded' ELSE 'partially_refunded' END;
+  INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason)
+    VALUES (t.id, v_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note) RETURNING * INTO refund;
+  UPDATE public.payment_transactions SET status = next_status, refunded_amount = total, refunded_at = v_at,
+    refunded_by = p_admin_id, refund_reason = note, updated_at = now() WHERE id = t.id;
+  IF p_refund_request_id IS NOT NULL THEN
+    PERFORM public.decide_refund_request(p_refund_request_id, 'approved', p_admin_id, note, p_actor);
+  END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, old_values, new_values)
+    VALUES ('payment_transactions', 'UPDATE', p_admin_id,
+      jsonb_build_object('transaction_id', t.id, 'status', t.status, 'refunded_amount', refundable_before),
+      jsonb_build_object('action', 'transfer_refund_recorded', 'transaction_id', t.id, 'transfer_refund_id', refund.id,
+        'amount', v_amount, 'currency', refund.currency, 'status', next_status, 'refunded_amount', total,
+        'source', p_source, 'refund_request_id', p_refund_request_id, 'reason', note));
+  PERFORM public.record_business_event('refund.issued', t.product_id, jsonb_build_object(
+    'transactionId', t.id, 'transferRefundId', refund.id,
+    'refund', jsonb_build_object('amount', v_amount, 'currency', refund.currency, 'reason', note,
+      'previousRefundedAmount', refundable_before, 'totalRefunded', total, 'isFullRefund', next_status = 'refunded',
+      'statusBefore', t.status, 'statusAfter', next_status, 'refundedAt', v_at,
+      'initiatedByAdminId', p_admin_id, 'refundRequestId', p_refund_request_id, 'source', p_source)),
+    'refund.issued:transfer:' || refund.id);
+  RETURN jsonb_build_object('success', true, 'replayed', false, 'refundId', refund.id, 'amount', v_amount,
+    'currency', refund.currency, 'status', next_status, 'statusBefore', t.status, 'totalRefunded', total, 'refundedAt', v_at);
+END $$;
+
+
+ALTER FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_reason text, p_refund_request_id uuid) OWNER TO postgres;
+
+--
 -- Name: refuse_access_from_ended_subscription(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12547,10 +12631,10 @@ $$;
 ALTER FUNCTION public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) OWNER TO postgres;
 
 --
--- Name: restore_order_after_failed_refund(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: restore_order_after_failed_refund(uuid, boolean, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid) RETURNS jsonb
+CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean DEFAULT false, p_refund_id text DEFAULT NULL::text, p_refund_request_id uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -12559,6 +12643,7 @@ DECLARE
   previous_order text := current_setting('sellf.paid_order', true);
   product_set uuid[]; before jsonb; product uuid; term_end timestamptz; prior jsonb;
   claimant uuid; restored_access integer := 0; restored_licenses integer := 0; guest_restored boolean := false;
+  reopened integer := 0;
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
@@ -12569,16 +12654,31 @@ BEGIN
     OR t.refund_status IS NULL OR t.refund_status NOT IN ('failed', 'canceled') THEN
     RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed');
   END IF;
-  SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id;
-  IF NOT FOUND OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
-    RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund');
+  SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id FOR UPDATE;
+  -- The request approved for THIS refund promised the money back; with the refund failed it awaits a new
+  -- decision. Once per failed refund, so a later delivery leaves a renewed decision of the seller in place.
+  IF FOUND AND r.status IN ('failed', 'canceled') AND r.request_reopened_at IS NULL
+    AND p_refund_request_id IS NOT NULL AND p_refund_id IS NOT DISTINCT FROM t.refund_id THEN
+    UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+      updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
+    GET DIAGNOSTICS reopened = ROW_COUNT;
+    UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = r.stripe_refund_id;
+  END IF;
+  IF r.stripe_refund_id IS NULL OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund', 'requestsReopened', reopened);
   END IF;
   IF EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = t.id AND d.status <> 'won') THEN
-    RETURN jsonb_build_object('restored', false, 'reason', 'disputed');
+    RETURN jsonb_build_object('restored', false, 'reason', 'disputed', 'requestsReopened', reopened);
   END IF;
   IF t.subscription_id IS NOT NULL THEN
-    RETURN jsonb_build_object('restored', false, 'reason', 'subscription');
+    RETURN jsonb_build_object('restored', false, 'reason', 'subscription', 'requestsReopened', reopened);
   END IF;
+  -- Once per failed refund: what the seller decides after that restore stays. Only the delivery that
+  -- revoked the order itself after the restore (a concurrent succeeded read) undoes its own revocation.
+  IF r.restored_at IS NOT NULL AND NOT coalesce(p_after_own_revocation, false) THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'already_restored', 'requestsReopened', reopened);
+  END IF;
+  UPDATE public.payment_refunds SET restored_at = now() WHERE stripe_refund_id = r.stripe_refund_id;
 
   -- Licenses the refund revoked (a manual or dispute revocation keeps its own reason and stays).
   UPDATE public.issued_licenses l SET revoked_at = NULL
@@ -12639,11 +12739,11 @@ BEGIN
   PERFORM set_config('sellf.paid_order', coalesce(previous_order, ''), true);
 
   RETURN jsonb_build_object('restored', restored_access > 0 OR restored_licenses > 0 OR guest_restored,
-    'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored);
+    'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored, 'requestsReopened', reopened);
 END $$;
 
 
-ALTER FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean, p_refund_id text, p_refund_request_id uuid) OWNER TO postgres;
 
 --
 -- Name: restore_product_as(jsonb, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16351,6 +16451,8 @@ CREATE TABLE public.payment_refunds (
     notified_version integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    restored_at timestamp with time zone,
+    request_reopened_at timestamp with time zone,
     CONSTRAINT payment_refunds_amount_check CHECK ((amount > 0)),
     CONSTRAINT payment_refunds_check CHECK (((notified_version >= 0) AND (notified_version <= version))),
     CONSTRAINT payment_refunds_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text)),
@@ -17131,6 +17233,29 @@ ALTER TABLE public.tracking_logs OWNER TO postgres;
 
 COMMENT ON COLUMN public.tracking_logs.destination IS 'Where the event was sent: gtm_ss, fb_capi, or both';
 
+
+--
+-- Name: transfer_refunds; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.transfer_refunds (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    transaction_id uuid NOT NULL,
+    amount integer NOT NULL,
+    currency text NOT NULL,
+    request_tag text NOT NULL,
+    refunded_by uuid,
+    refund_request_id uuid,
+    reason text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT transfer_refunds_amount_check CHECK ((amount > 0)),
+    CONSTRAINT transfer_refunds_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text)),
+    CONSTRAINT transfer_refunds_reason_check CHECK (((reason IS NULL) OR (length(reason) <= 1000))),
+    CONSTRAINT transfer_refunds_request_tag_check CHECK (((length(request_tag) >= 1) AND (length(request_tag) <= 128)))
+);
+
+
+ALTER TABLE public.transfer_refunds OWNER TO postgres;
 
 --
 -- Name: tutorial_progress; Type: TABLE; Schema: public; Owner: postgres
@@ -18272,6 +18397,14 @@ ALTER TABLE ONLY public.template_credentials
 
 ALTER TABLE ONLY public.tracking_logs
     ADD CONSTRAINT tracking_logs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: transfer_refunds transfer_refunds_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.transfer_refunds
+    ADD CONSTRAINT transfer_refunds_pkey PRIMARY KEY (id);
 
 
 --
@@ -20021,6 +20154,27 @@ CREATE INDEX subscriptions_renewal_notice_due_idx ON public.subscriptions USING 
 --
 
 CREATE INDEX transfer_access_idx ON public.user_product_access USING btree (transfer_transaction_id) WHERE (transfer_transaction_id IS NOT NULL);
+
+
+--
+-- Name: transfer_refunds_refund_request_id_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX transfer_refunds_refund_request_id_idx ON public.transfer_refunds USING btree (refund_request_id);
+
+
+--
+-- Name: transfer_refunds_refunded_by_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX transfer_refunds_refunded_by_idx ON public.transfer_refunds USING btree (refunded_by);
+
+
+--
+-- Name: transfer_refunds_transaction_tag_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX transfer_refunds_transaction_tag_idx ON public.transfer_refunds USING btree (transaction_id, request_tag, created_at DESC);
 
 
 --
@@ -21779,6 +21933,30 @@ ALTER TABLE ONLY public.subscriptions
 
 ALTER TABLE ONLY public.subscriptions
     ADD CONSTRAINT subscriptions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: transfer_refunds transfer_refunds_refund_request_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.transfer_refunds
+    ADD CONSTRAINT transfer_refunds_refund_request_id_fkey FOREIGN KEY (refund_request_id) REFERENCES public.refund_requests(id) ON DELETE SET NULL;
+
+
+--
+-- Name: transfer_refunds transfer_refunds_refunded_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.transfer_refunds
+    ADD CONSTRAINT transfer_refunds_refunded_by_fkey FOREIGN KEY (refunded_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: transfer_refunds transfer_refunds_transaction_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.transfer_refunds
+    ADD CONSTRAINT transfer_refunds_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES public.payment_transactions(id) ON DELETE CASCADE;
 
 
 --
@@ -23586,6 +23764,19 @@ CREATE POLICY template_credentials_service_read ON public.template_credentials F
 ALTER TABLE public.tracking_logs ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: transfer_refunds; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.transfer_refunds ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: transfer_refunds transfer_refunds_service; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY transfer_refunds_service ON public.transfer_refunds TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: tutorial_progress; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -24724,6 +24915,8 @@ function | public.record_order_payment_refund(p_attempt uuid, p_refund_id text) 
 function | public.record_order_payment_refund(p_attempt uuid, p_refund_id text) | service_role | EXECUTE | postgres | -
 function | public.record_template_credential_status(template_id text, expected_key text, expected_iv text, expected_tag text, verification_state text, checked_at timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.record_template_credential_status(template_id text, expected_key text, expected_iv text, expected_tag text, verification_state text, checked_at timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_reason text, p_refund_request_id uuid) | postgres | EXECUTE | postgres | -
+function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_reason text, p_refund_request_id uuid) | service_role | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | postgres | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | service_role | EXECUTE | postgres | -
 function | public.release_event_order() | postgres | EXECUTE | postgres | -
@@ -24742,8 +24935,8 @@ function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_pub
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | postgres | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | service_role | EXECUTE | postgres | -
-function | public.restore_order_after_failed_refund(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
-function | public.restore_order_after_failed_refund(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
+function | public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean, p_refund_id text, p_refund_request_id uuid) | postgres | EXECUTE | postgres | -
+function | public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean, p_refund_id text, p_refund_request_id uuid) | service_role | EXECUTE | postgres | -
 function | public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid) | postgres | EXECUTE | postgres | -
 function | public.restore_product_as(event_actor jsonb, p_product_id uuid, actor_id uuid) | service_role | EXECUTE | postgres | -
 function | public.retain_disputed_access() | postgres | EXECUTE | postgres | -
@@ -26604,6 +26797,20 @@ table | public.tracking_logs | service_role | SELECT | postgres | -
 table | public.tracking_logs | service_role | TRIGGER | postgres | -
 table | public.tracking_logs | service_role | TRUNCATE | postgres | -
 table | public.tracking_logs | service_role | UPDATE | postgres | -
+table | public.transfer_refunds | postgres | DELETE | postgres | -
+table | public.transfer_refunds | postgres | INSERT | postgres | -
+table | public.transfer_refunds | postgres | REFERENCES | postgres | -
+table | public.transfer_refunds | postgres | SELECT | postgres | -
+table | public.transfer_refunds | postgres | TRIGGER | postgres | -
+table | public.transfer_refunds | postgres | TRUNCATE | postgres | -
+table | public.transfer_refunds | postgres | UPDATE | postgres | -
+table | public.transfer_refunds | service_role | DELETE | postgres | -
+table | public.transfer_refunds | service_role | INSERT | postgres | -
+table | public.transfer_refunds | service_role | REFERENCES | postgres | -
+table | public.transfer_refunds | service_role | SELECT | postgres | -
+table | public.transfer_refunds | service_role | TRIGGER | postgres | -
+table | public.transfer_refunds | service_role | TRUNCATE | postgres | -
+table | public.transfer_refunds | service_role | UPDATE | postgres | -
 table | public.tutorial_progress | authenticated | INSERT | postgres | -
 table | public.tutorial_progress | authenticated | SELECT | postgres | -
 table | public.tutorial_progress | postgres | DELETE | postgres | -
@@ -27143,6 +27350,7 @@ tags | 0
 telemetry_state | 1
 template_credentials | 0
 tracking_logs | 0
+transfer_refunds | 0
 tutorial_progress | 0
 user_product_access | 0
 variant_groups | 0

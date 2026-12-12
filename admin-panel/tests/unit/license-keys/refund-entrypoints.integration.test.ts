@@ -12,7 +12,7 @@ vi.mock('@/lib/auth-server',()=>({requireAdminApiWithRequest:async()=>({user:{id
 vi.mock('@/lib/actions/admin-auth',()=>({withAdminClient:async(fn:(ctx:{user:{id:string};dataClient:SupabaseClient<Database>})=>Promise<unknown>)=>fn({user:{id:h.actor},dataClient:h.db!})}));
 vi.mock('@/lib/api',async original=>({...await original<typeof import('@/lib/api')>(),authenticate:async()=>({supabase:h.db,admin:{userId:h.actor},method:'session'})}));
 vi.mock('@/lib/rate-limiting',async original=>({...await original<typeof import('@/lib/rate-limiting')>(),checkRateLimit:async()=>true}));
-vi.mock('@/lib/stripe/server',()=>({getStripeServer:async()=>({refunds:{create:async()=>recorded.data[0]}})}));
+vi.mock('@/lib/stripe/server',()=>({getStripeServer:async()=>({refunds:{list:async()=>({data:[]}),create:async()=>recorded.data[0]}})}));
 import { createAdminClient } from '@/lib/supabase/admin';
 import { processRefund } from '@/lib/actions/payment';
 import { POST as adminRefund } from '@/app/api/admin/payments/refund/route';

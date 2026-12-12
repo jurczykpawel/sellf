@@ -47,6 +47,17 @@ export function remainingRefundableAmount(transaction: { amount: number; refunde
   return Math.max(0, Math.round(transaction.amount - (transaction.refunded_amount ?? 0)));
 }
 
+/**
+ * What approving a refund request returns when the seller gives no amount: what the buyer asked for,
+ * at most what is still refundable. A request for the whole order (or without an amount) returns the
+ * rest. Only an amount the seller enters explicitly can be higher than the request.
+ */
+export function approvalRefundAmount(input: { requestedAmount: number | null; transactionAmount: number; remaining: number }): number {
+  const requested = Math.round(Number(input.requestedAmount ?? 0));
+  if (!Number.isFinite(requested) || requested <= 0 || requested >= input.transactionAmount) return input.remaining;
+  return Math.min(requested, input.remaining);
+}
+
 export interface RefundApprovalLogInput {
   refundRequestId: string;
   transactionId: string;

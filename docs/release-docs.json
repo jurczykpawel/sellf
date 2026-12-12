@@ -1361,5 +1361,29 @@
   ],
   "8afaa0968adad1f629bfd88be71a0d1e3fb61a7d": [
     "custom-checkout.md"
+  ],
+  "264d0884b4900badb9157cd6edd9bc29814d1920": [
+    "webhooks.md",
+    "api.md"
+  ],
+  "cd6698a1bb1856e77330898c8f171284c825e81f": [
+    "bank-transfers.md",
+    "webhooks.md"
+  ],
+  "b9997ea7216b0fe89e4dc53aac77c2208e0f46a0": [
+    "api.md",
+    "bank-transfers.md",
+    "webhooks.md"
+  ],
+  "0c0173de1c32f27d631a0c8261047962a0aa5dd6": [
+    "webhooks.md"
+  ],
+  "a7659e59f6f51bf54dfd86306a16025663c5a42b": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "f33502ce3f3bd7aa07ef397b8ad08454713d4ec1": [
+    "api.md",
+    "bank-transfers.md"
   ]
 }
