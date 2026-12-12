@@ -1,22 +1,35 @@
+/** @see src/lib/webhooks/mask.ts */
 import { describe, it, expect } from 'vitest';
 import { maskWebhookSecret } from '@/lib/webhooks/mask';
 
 describe('maskWebhookSecret', () => {
-  it('keeps the prefix and replaces the rest for whsec_ secrets', () => {
-    expect(maskWebhookSecret('whsec_909e8935194549c9b23d79dec8220179')).toBe('whsec_••••••••••••••••');
+  it('keeps the prefix and the last 4 characters of a whsec_ secret', () => {
+    expect(maskWebhookSecret(`whsec_${'9'.repeat(28)}0179`)).toBe('whsec_…0179');
   });
 
-  it('keeps the prefix for any letters_underscore format', () => {
-    expect(maskWebhookSecret('sf_abcdef0123')).toBe('sf_••••••••••••••••');
+  it('shows only the last 4 characters of a secret without a prefix', () => {
+    expect(maskWebhookSecret(`${'9'.repeat(28)}0179`)).toBe('…0179');
   });
 
-  it('returns dots only for legacy hex-only secrets (no prefix)', () => {
-    expect(maskWebhookSecret('909e8935194549c9b23d79dec8220179')).toBe('••••••••••••••••');
+  it('shows no characters of a short secret', () => {
+    expect(maskWebhookSecret('whsec_legacy')).toBe('whsec_…');
+    expect(maskWebhookSecret('local-fixture')).toBe('…');
   });
 
-  it('handles missing secrets', () => {
-    expect(maskWebhookSecret(undefined)).toBe('••••••••••••••••');
-    expect(maskWebhookSecret(null)).toBe('••••••••••••••••');
-    expect(maskWebhookSecret('')).toBe('••••••••••••••••');
+  it('returns an empty string for a missing secret', () => {
+    expect(maskWebhookSecret(undefined)).toBe('');
+    expect(maskWebhookSecret(null)).toBe('');
+    expect(maskWebhookSecret('')).toBe('');
+  });
+});
+
+describe('webhook secret contract for API and MCP clients', () => {
+  it('describes the masked reads and the one-time full value', async () => {
+    const { buildOpenApiSpec } = await import('@/lib/api/openapi/spec');
+    const { mcpOperations } = await import('@/lib/mcp/operations');
+    const ops = mcpOperations(buildOpenApiSpec() as never);
+    const describe = (id: string) => ops.find((op) => op.name === id)?.description ?? '';
+    for (const id of ['list_webhooks', 'get_webhook', 'update_webhook']) expect(describe(id)).toContain('whsec_…a1b2');
+    for (const id of ['create_webhook', 'rotate_webhook_secret']) expect(describe(id)).toMatch(/full .*secret.*once/);
   });
 });

@@ -205,7 +205,7 @@ export default function WebhookFormModal({
                 placeholder={t('urlPlaceholder')}
               />
               {urlError && <p id="webhook-url-error" role="alert" className="mt-1 text-xs text-sf-danger">{urlError}</p>}
-              <p id="webhook-url-warning" className="mt-1.5 text-xs text-amber-600">
+              <p id="webhook-url-warning" className="mt-1.5 text-xs text-sf-warning">
                 {t('urlSensitiveDataWarning', {
                   defaultValue:
                     'Outbound payloads contain customer email, Stripe identifiers, and invoice URLs. Use a domain you control.',
