@@ -104,6 +104,9 @@ export default function OrderBumpList({ bumps, selectedBumpIds, onToggle }: Orde
                   <button
                     type="button"
                     onClick={() => onToggle(bump.bump_product_id)}
+                    aria-pressed={isSelected}
+                    // The visible "Add"/"Added" plus the add-on's title, so a screen reader names the add-on.
+                    aria-label={t('bumpToggleLabel', { action: t(isSelected ? 'addedToOrder' : 'addToOrder'), title: bump.bump_title })}
                     className={`
                       flex-shrink-0 px-4 py-2 rounded-lg text-sm font-semibold border transition-all duration-200 active:scale-[0.97]
                       ${isSelected

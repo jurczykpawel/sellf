@@ -58,7 +58,7 @@ KSeF authorization and automatic submission in Fakturownia itself.
 
 The standard checkout and product checkout profiles share one invoice section. A NIP or EU VAT number sets the company country; a Polish NIP can fetch details from GUS when the shop integration is configured. A company without a tax ID or outside the EU selects its country and enters its name and address manually. Street, postal code and city are separate fields. A Polish postal code is written as 00-000; five digits without the dash are accepted and formatted. A separate recipient requires a Polish NIP. Online payment and traditional bank transfer use the same details. See [checkout data](/custom-checkout/).
 
-Saved buyer company details from embedded Stripe Checkout are visible in **Payments → Details**, including company name, tax ID and address, even without a checkout profile. A collected Stripe tax ID is treated as an invoice request.
+Saved buyer company details from embedded Stripe Checkout are visible in **Payments → Details**, including company name, tax ID and address, even without a checkout profile. A collected Stripe tax ID is treated as an invoice request. When the buyer pays as a company, Stripe reports the company name as the customer name; Sellf stores it only as the company name and takes the buyer's first and last name from the person's name Stripe collected, leaving them empty when there is none.
 
 When saving invoice settings, invalid account domains, missing API tokens and invalid description templates are explained next to the corresponding field. Focus moves to the first invalid field; rejected settings are not saved. A blank token retains the saved token only for the same account.
 

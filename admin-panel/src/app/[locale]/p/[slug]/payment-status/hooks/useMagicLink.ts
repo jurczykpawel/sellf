@@ -37,8 +37,10 @@ export function useMagicLink({
   showInteractiveWarning,
   onSendFailed,
   autoSend = true,
-}: UseMagicLinkParams): MagicLinkState & { sendMagicLink: () => Promise<void>; error: string | null; retryCountdown: number } {
+}: UseMagicLinkParams): MagicLinkState & { sendMagicLink: () => Promise<void>; error: string | null; retryCountdown: number; deferred: boolean } {
   const [magicLinkSent, setMagicLinkSent] = useState(!autoSend);
+  // The link waits for the purchase to be stored and leaves within a minute (QA3-G U2 follow-up).
+  const [deferred, setDeferred] = useState(false);
   const [sendingMagicLink, setSendingMagicLink] = useState(false);
   const [showSpinnerForMinTime, setShowSpinnerForMinTime] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +83,7 @@ export function useMagicLink({
 
       if (result.ok) {
         setMagicLinkSent(true);
+        setDeferred(result.deferred === true);
         setRetryCountdown(60);
         captchaReset();
         setTimeout(() => setShowSpinnerForMinTime(false), 100);
@@ -170,5 +173,6 @@ export function useMagicLink({
     showSpinnerForMinTime,
     sendMagicLink,
     error,
+    deferred,
   };
 }

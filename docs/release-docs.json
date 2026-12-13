@@ -1587,5 +1587,35 @@
   ],
   "3da196ad8c8d6f9862779a749045eb051cbbad5c": [
     "none — the editor sends the sale counter reset through the panel API client; the documented reset is unchanged"
+  ],
+  "0b13c7f80b8791fbabbfc01dd67baa1b2f9b7ffe": [
+    "email-setup.md"
+  ],
+  "973f0d1e231b8c68bfec15e014f8b9d805d092f3": [
+    "buyer-emails.md"
+  ],
+  "b90cf6a52c000d75e1a499cfd1c059a884dc3be2": [
+    "none — accessible name and pressed state of the add-on button; no documented behaviour changes"
+  ],
+  "9e258178db7ad71c69f3d6abe5a7d76eae30653a": [
+    "none — contrast and motion of buyer notices; no documented behaviour changes"
+  ],
+  "20c355e6ec5e4b3d1dea81ef02573343b0dddc21": [
+    "none — keyboard focus after a refused payment; validation rules unchanged"
+  ],
+  "1df3dcfb7b031300de97c74be83d69a831ac211a": [
+    "invoicing.md"
+  ],
+  "2fc4d0e72ceda9e3258cf0b0b3e60c7f084e387c": [
+    "none — layout of dialogs under the cookie banner on phones; no documented behaviour changes"
+  ],
+  "628e182b033df6176ef1babdebe11521817ea22f": [
+    "none — buyer video player build and control labels; the player has no user documentation page"
+  ],
+  "a702eabde37dcfc0e29fb52c690caebd3c47529c": [
+    "email-setup.md"
+  ],
+  "53faee23d09302646e77ad4a33873030b5e13872": [
+    "buyer-emails.md"
   ]
 }

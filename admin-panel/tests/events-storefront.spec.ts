@@ -106,7 +106,7 @@ test('(f) recording bump gives three registered participants recording access', 
     // direct call with the first session's secret then answers 409 "expired" (GHA 45846594459): use the session the page holds.
     const intents: Response[] = [];
     page.on('response', r => { if (new URL(r.url()).pathname === '/api/create-payment-intent' && r.request().method() === 'POST' && !r.request().postDataJSON()?.expireOnly) intents.push(r); });
-    await open(page); await page.getByRole('button', { name: 'Dodaj', exact: true }).click();
+    await open(page); await page.getByRole('button', { name: 'Dodaj: Nagranie', exact: true }).click();
     for (let i=0;i<3;i++) for (const [key,value] of Object.entries(people[i])) await page.locator(`[id="participants.${i}.${key}"]`).fill(value);
     await startNativeCheckout(page);
     await expect(page.locator('[data-test-email]')).toHaveAttribute('data-test-email', 'event-buyer@example.com');

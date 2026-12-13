@@ -56,11 +56,12 @@ it.each(['pl', 'en'])('renders confirmation and magic link purchase details in %
 });
 
 // Supabase Auth escapes HTML characters in the subject as it does in the body; the subject is not
-// HTML, so the buyer would read the entity. Each of those characters arrives as its look-alike.
+// HTML, so the buyer would read the entity. Each of those characters arrives as its look-alike, quotes
+// as an opening and closing pair (R pkt 8).
 it.each(['pl', 'en'])('shows a product name with special characters in the %s subject as typed', async locale => {
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
   const name = `Pakiet A&B+C 'Żółć' "Łódź" <1>`;
-  const shown = 'Pakiet A＆B＋C ’Żółć’ ”Łódź” ‹1›';
+  const shown = 'Pakiet A＆B＋C ‘Żółć’ “Łódź” ‹1›';
   for (const [confirmed, purchase] of [[false, true], [true, true], [true, false]]) {
     const email = `subject-${locale}-${confirmed}-${purchase}-${crypto.randomUUID()}@example.com`;
     let id: string | undefined;

@@ -88,6 +88,24 @@ describe('U4 payment-status access heading', () => {
     const heading = screen.getByRole('heading', { name: /toAccessYourProduct/ });
     expect(heading.className).not.toMatch(/animate-pulse|opacity-/);
   });
+
+  // The concrete pair the tester measured (W344r): accent heading on the accent-soft box over the raised card.
+  it.each(['dark', 'light'] as const)('accent heading on its soft box reads at 4.5:1 (%s)', (mode) => {
+    render(createElement(MagicLinkStatus, {
+      product: { id: 'p', name: 'Product', slug: 'product', description: '', icon: '', price: 10, currency: 'PLN' },
+      customerEmail: 'buyer@example.com', magicLinkSent: true, termsAccepted: true,
+      captchaToken: 'ok', captchaError: null, captchaTimeout: false, showInteractiveWarning: false,
+      magicLinkError: null, retryCountdown: 0, sending: false,
+      onTermsAccept: vi.fn(), onCaptchaSuccess: vi.fn(), onCaptchaError: vi.fn(), onCaptchaTimeout: vi.fn(),
+      onBeforeInteractive: vi.fn(), onAfterInteractive: vi.fn(), sendMagicLink: vi.fn(async () => {}),
+    }));
+    const heading = screen.getByRole('heading', { name: /toAccessYourProduct/ });
+    expect(heading.className).toContain('text-sf-accent');
+    expect(heading.parentElement!.className).toContain('bg-sf-accent-soft');
+    const card = parseColor(resolve(mode, 'sf-raised'));
+    const box = compositeOver(parseColor(resolve(mode, 'sf-accent-soft')), card);
+    expect(contrastRatio(resolve(mode, 'sf-accent'), box), mode).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 describe('U3 FilterBar icon buttons', () => {

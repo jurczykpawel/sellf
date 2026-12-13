@@ -1,4 +1,4 @@
-custom-media-element@1.4.6
+custom-media-element@1.4.7
 
 License: MIT
 
@@ -29,7 +29,7 @@ SOFTWARE.
 
 ---
 
-hls-video-element@1.5.11
+hls-video-element@1.5.12
 
 License: MIT
 
@@ -60,7 +60,7 @@ SOFTWARE.
 
 ---
 
-hls.js@1.6.16
+hls.js@1.6.19
 
 License: Apache-2.0
 

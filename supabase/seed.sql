@@ -120,7 +120,9 @@ INSERT INTO shop_config (
   '{}'::jsonb, -- Empty cache, populated on first local-mode checkout
   NULL, -- Upload logo to imgbb.com
   'system',
-  '{}'::jsonb,
+  -- The local stack sends Auth mail with the templates of supabase/config.toml, so they are current
+  -- (keep equal to AUTH_EMAIL_TEMPLATES_VERSION, admin-panel/src/lib/auth/auth-email-templates.ts).
+  '{"auth_email_templates_version": "2026.12.0"}'::jsonb,
   false -- Buyer transactional mail is handled by webhook integrations by default
 )
 ON CONFLICT DO NOTHING;
