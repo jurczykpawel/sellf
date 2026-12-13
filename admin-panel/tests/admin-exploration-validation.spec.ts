@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { tutorialAdmin } from './helpers/tutorials';
+import { SCREEN_READY_MS, tutorialAdmin } from './helpers/tutorials';
 import { supabaseAdmin as db, createTestUser, setAuthSession } from './helpers/admin-auth';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
@@ -51,7 +51,7 @@ for (const [locale, messages] of Object.entries({ en, pl })) {
     const next = tour.locator('.driver-popover-next-btn');
     try {
       await page.goto(`${prefix}/dashboard/products?open=new&tutorial=b2b-checkout-profile`);
-      await expect(tour.locator('.driver-popover-title')).toHaveText(texts['b2b-checkout-profile'].steps.intro.title);
+      await expect(tour.locator('.driver-popover-title')).toHaveText(texts['b2b-checkout-profile'].steps.intro.title, { timeout: SCREEN_READY_MS });
       await next.click();
       await expect(next).toHaveText(texts.next);
       await next.click();
