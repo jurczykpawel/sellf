@@ -544,7 +544,7 @@ pending_retry --(admin Force now)-->    pending_retry [next_retry_at=now]
 
 Manual `/retry`, `/replay` and `/force-retry` operations require an admin panel session. API keys receive `403`, including keys with `webhooks:write`. `/cancel` and `/archive` continue to use `webhooks:write`.
 
-Changing an endpoint URL records the change time and closes scheduled deliveries created before it. These deliveries cannot be retried (`409`), even if the previous URL is restored. The worker checks the destination again before sending. New deliveries created after the change remain eligible. Business events retain their original creation time when handed to the delivery queue.
+Changing an endpoint URL records the change time and closes scheduled deliveries created before it. These deliveries cannot be retried (`409`), even if the previous URL is restored. The worker checks the destination again before sending. New deliveries created after the change remain eligible. `GET /api/v1/webhooks/logs` marks the older ones with `endpoint_url_changed: true`; the panel shows them as "Closed: URL changed" without Replay or Force retry and leaves them out of batch actions. Replay is available both in **View all DLQ** and in the endpoint's **Delivery Logs** window. Business events retain their original creation time when handed to the delivery queue.
 
 | Method & Path | Effect |
 |---------------|--------|

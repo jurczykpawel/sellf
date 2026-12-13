@@ -733,7 +733,7 @@ Lista zdarzeń w panelu opisuje wszystkie trzy; **Testuj endpoint** pokazuje pe�
 
 ### Zmiana adresu i ponawianie dostaw
 
-Zmiana URL webhooka zapisuje czas zmiany i zamyka oczekujące dostawy utworzone wcześniej. Nie można ich ponowić (HTTP `409`), także po przywróceniu poprzedniego adresu. Worker ponownie sprawdza adres przed wysyłką. Nowe dostawy pozostają dostępne do ponowienia. Zdarzenia biznesowe zachowują pierwotny czas utworzenia przy przekazaniu do kolejki dostaw.
+Zmiana URL webhooka zapisuje czas zmiany i zamyka oczekujące dostawy utworzone wcześniej. Nie można ich ponowić (HTTP `409`), także po przywróceniu poprzedniego adresu. Worker ponownie sprawdza adres przed wysyłką. Nowe dostawy pozostają dostępne do ponowienia. `GET /api/v1/webhooks/logs` oznacza starsze polem `endpoint_url_changed: true`; panel pokazuje je jako „Zamknięte: zmiana adresu” bez Replay i wymuszonej próby oraz pomija w akcjach zbiorczych. Replay jest dostępny w **View all DLQ** i w oknie **Delivery Logs** endpointu. Zdarzenia biznesowe zachowują pierwotny czas utworzenia przy przekazaniu do kolejki dostaw.
 
 Operacje `/api/v1/webhooks/logs/{logId}/retry`, `/replay`, `/force-retry` oraz `/api/v1/webhooks/events/{id}/retry` wymagają sesji administratora w panelu. Klucz API, również z zakresem `webhooks:write`, otrzyma HTTP `403`. Anulowanie i archiwizacja nadal korzystają z `webhooks:write`.
 
