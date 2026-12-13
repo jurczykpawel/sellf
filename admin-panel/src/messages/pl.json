@@ -140,7 +140,7 @@
     "checkout": "W koszyku",
     "product_page": "Na stronie produktu",
     "errors": {
-      "embed_incompatible": "Wyłącz embed w ustawieniach produktu przed dodaniem tego modułu lub zmianą trybu ilości.",
+      "embed_incompatible": "Ten koszyk nie działa w embedzie: ma uczestników albo ustawienie ilości, którego embed nie obsługuje. Wyłącz embed w ustawieniach produktu albo usuń te ustawienia koszyka.",
       "invalid": "Sprawdź ustawienia modułów (ilość 1–100, co najmniej jeden typ nabywcy).",
       "duplicate_module": "Każdy moduł można włączyć tylko raz.",
       "duplicate_type": "Typy nabywcy nie mogą się powtarzać.",

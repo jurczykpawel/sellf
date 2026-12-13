@@ -140,7 +140,7 @@
     "checkout": "In checkout",
     "product_page": "On product page",
     "errors": {
-      "embed_incompatible": "Disable embed in product settings before adding this module or changing the quantity mode.",
+      "embed_incompatible": "This cart does not work in the embed: it has participants or a quantity setting the embed does not support. Turn off the embed in the product settings or remove those cart settings.",
       "invalid": "Check module settings (quantity 1–100, at least one buyer type).",
       "duplicate_module": "Each module may be enabled once.",
       "duplicate_type": "Buyer types must be unique.",
