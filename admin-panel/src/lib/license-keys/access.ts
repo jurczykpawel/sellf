@@ -5,6 +5,7 @@ import { API_SCOPES } from '@/lib/api/scope-constants';
 import { parseLicenseClaims, signLicense } from '@/lib/license-keys/format';
 import { licenseExpiry } from '@/lib/license-keys/issue';
 import { loadActiveSellerKey } from '@/lib/license-keys/keys';
+import { sendLicenseMail } from '@/lib/license-keys/license-mail';
 import { licenseRequestSchema, issueRequestedLicense } from '@/lib/license-keys/request';
 import { mutateAccess, mutateAccessAudited } from '@/lib/services/business-events';
 import type { LicenseRequestResult } from '@/lib/license-keys/request';
@@ -94,10 +95,24 @@ async function renewGrantLicense(admin: AdminClient, accessId: string, accessExp
 }
 
 /**
+ * Mail the buyer the saved key that replaced their grant license, with the policy, retry queue and
+ * once-per-order key of every license mail. Never fails the access change it follows.
+ */
+async function mailReplacedGrantLicense(admin: AdminClient, accessId: string, orderId: string): Promise<void> {
+  const { data, error } = await admin.from('issued_licenses').select('email,user_id,license_key,customer_locale,products(slug,name)')
+    .eq('access_grant_id', accessId).eq('order_id', orderId).maybeSingle();
+  if (error || !data?.products || !data.email) { console.error('[access-license] Replacement key mail skipped: license unavailable'); return; }
+  const locale = data.customer_locale === 'pl' || data.customer_locale === 'en' ? data.customer_locale : undefined;
+  const delivery = await sendLicenseMail(admin, { userId: data.user_id, email: data.email, token: data.license_key, productSlug: data.products.slug,
+    productName: (data.products.name ?? '').slice(0, 500), ...(locale ? { locale } : {}) });
+  if (delivery === 'failed') console.error('[access-license] Replacement key mail failed');
+}
+
+/**
  * Change the end of a manual grant. The license the grant carries ends with the access, saved in the same
  * transaction (mutate_access): re-signed on a later end (license.updated), replaced on an earlier one
- * (license.revoked + license.issued). Without an active signing key nothing changes
- * (LICENSE_SIGNING_KEY_MISSING).
+ * (license.revoked + license.issued, and the new key mailed to the buyer after the commit). Without an
+ * active signing key nothing changes (LICENSE_SIGNING_KEY_MISSING).
  */
 export async function updateGrantAccess(
   admin: AdminClient,
@@ -110,10 +125,12 @@ export async function updateGrantAccess(
     const { data, error } = input.audit
       ? await mutateAccessAudited(admin, 'update', input.userId, input.actor.id, input.audit, values, input.accessId).single()
       : await mutateAccess(admin, 'update', input.userId, input.actor, values, input.accessId).single();
-    return { data, error };
+    return { data, error, replacedOrder: error ? undefined : renewal?.order_id };
   };
   const first = await change();
   // The license changed between reading and saving (another change of the same grant): sign again once
   // on the saved state.
-  return first.error?.code === ACCESS_LICENSE_CHANGED ? change() : first;
+  const { replacedOrder, ...result } = first.error?.code === ACCESS_LICENSE_CHANGED ? await change() : first;
+  if (replacedOrder) await mailReplacedGrantLicense(admin, input.accessId, replacedOrder).catch(() => console.error('[access-license] Replacement key mail failed'));
+  return result;
 }
