@@ -257,3 +257,13 @@ describe('features sections', () => {
     expect(() => mapApiInputToProductRow({ vat_rate: 100.5 }, 'update')).toThrowError();
   });
 });
+
+describe('sale counter in product reads', () => {
+  it('returns how many units sold at the sale price, read-only', async () => {
+    const { PRODUCT_API_FIELDS } = await import('@/lib/validations/product');
+    const { ProductResponseDTO } = await import('@/lib/api/dto/product');
+    expect(PRODUCT_API_FIELDS.split(',').map(field => field.trim())).toContain('sale_quantity_sold');
+    expect(ProductResponseDTO.shape).toHaveProperty('sale_quantity_sold');
+    expect(mapApiInputToProductRow({ name: 'Sample', slug: 'sample', price: 10, sale_quantity_sold: 0 } as never, 'update')).not.toHaveProperty('sale_quantity_sold');
+  });
+});

@@ -5362,6 +5362,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      _order_coupon_discount: {
+        Args: { p_transaction_id: string }
+        Returns: number
+      }
       _order_grant_and_record: {
         Args: {
           p_coupon_id: string
@@ -7412,6 +7416,10 @@ export type Database = {
           p_seller_id: string
         }
         Returns: string
+      }
+      reset_sale_quantity_sold: {
+        Args: { p_performed_by: string; p_product_id: string }
+        Returns: number
       }
       resolve_payment_reconciliation: {
         Args: { p_admin: string; p_id: string }

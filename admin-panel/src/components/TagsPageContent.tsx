@@ -5,6 +5,9 @@ import { useTranslations } from 'next-intl'
 import { Tag, deleteTag } from '@/lib/actions/tags'
 import { Plus, Edit, Trash2 } from 'lucide-react'
 import TagFormModal from './TagFormModal'
+import RecordLoadingOverlay from './ui/RecordLoadingOverlay'
+import { useStoredRecord } from '@/hooks/useStoredRecord'
+import { isExpectedApiError } from '@/lib/api/client'
 import { toast } from 'sonner'
 
 export default function TagsPageContent({ initialTags }: { initialTags: Tag[] }) {
@@ -13,6 +16,7 @@ export default function TagsPageContent({ initialTags }: { initialTags: Tag[] })
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingTag, setEditingTag] = useState<Tag | null>(null)
+  const storedTag = useStoredRecord<Tag>('tags')
   const [tagToDelete, setTagToDelete] = useState<Tag | null>(null)
 
   const handleDelete = async (tag: Tag) => {
@@ -34,9 +38,16 @@ export default function TagsPageContent({ initialTags }: { initialTags: Tag[] })
     setIsModalOpen(true)
   }
 
-  const openEditModal = (tag: Tag) => {
-    setEditingTag(tag)
-    setIsModalOpen(true)
+  // The form starts from the stored tag: a list row can predate the last save.
+  const openEditModal = async (id: string) => {
+    try {
+      const stored = await storedTag.load(id)
+      if (!stored) return
+      setEditingTag(stored)
+      setIsModalOpen(true)
+    } catch (err) {
+      if (!isExpectedApiError(err)) toast.error(t('recordLoadError'))
+    }
   }
 
   return (
@@ -75,7 +86,8 @@ export default function TagsPageContent({ initialTags }: { initialTags: Tag[] })
                   <td className="p-4 text-right">
                     <div className="flex justify-end gap-2">
                       <button
-                        onClick={() => openEditModal(tag)}
+                        type="button"
+                        onClick={() => { void openEditModal(tag.id) }}
                         className="p-2 text-sf-muted hover:text-sf-accent hover:bg-sf-accent-soft transition-colors"
                         title={commonT('edit')}
                       >
@@ -96,6 +108,8 @@ export default function TagsPageContent({ initialTags }: { initialTags: Tag[] })
           </tbody>
         </table>
       </div>
+
+      {storedTag.loadingId && <RecordLoadingOverlay onCancel={storedTag.cancel} />}
 
       <TagFormModal
         isOpen={isModalOpen}

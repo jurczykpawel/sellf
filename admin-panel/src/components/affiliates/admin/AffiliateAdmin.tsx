@@ -127,6 +127,8 @@ export function AffiliateApplication({ program, locale }: { program: Application
   const [channelLength, setChannelLength] = useState(0);
   const approved = program?.applicationStatus === 'approved';
   const formRef = useRef<HTMLFormElement>(null);
+  // `busy` disables the button only after a re-render; a second click before it must not send again.
+  const submitting = useRef(false);
   if (done || program?.applicationStatus) return <section className="mx-auto grid w-full min-w-0 max-w-2xl gap-4 rounded-xl border border-sf-border bg-sf-raised p-6 text-sf-heading [overflow-wrap:anywhere]">
     <h1 className="text-2xl font-semibold">{approved ? t.alreadyPartner : t.applicationReceived}</h1>
     <p role="status">{done || program?.applicationStatus === 'pending' ? t.pending : statusLabel(program!.applicationStatus!, t)}</p>
@@ -148,13 +150,15 @@ export function AffiliateApplication({ program, locale }: { program: Application
       if (first instanceof HTMLElement) first.focus();
       return;
     }
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     try {
       const result = await applyToProgram(parsed.data);
       if (result.success) { setDone(true); window.dispatchEvent(new Event('affiliate-membership-changed')); }
       else if (result.errorCode === 'CODE_TAKEN') { setErrors({ code: t.codeTaken }); formRef.current?.querySelector<HTMLInputElement>('[name=code]')?.focus(); }
       else setNotice(message(result, t));
-    } catch { setNotice(t.error); } finally { setToken(''); setReset(value => value + 1); setBusy(false); }
+    } catch { setNotice(t.error); } finally { submitting.current = false; setToken(''); setReset(value => value + 1); setBusy(false); }
   }
   return <section aria-labelledby={`${id}-title`} className="mx-auto grid w-full min-w-0 max-w-2xl gap-5 text-sf-heading"><header><h1 id={`${id}-title`} className="[overflow-wrap:anywhere] text-3xl font-semibold tracking-tight">{t.title}</h1><p className="mt-2 text-sm text-sf-body">{t.applicationHint}</p></header>
     <form ref={formRef} noValidate onSubmit={event => { event.preventDefault(); void submit(new FormData(event.currentTarget)); }} className="grid min-w-0 gap-5 rounded-xl border border-sf-border bg-sf-raised p-5">

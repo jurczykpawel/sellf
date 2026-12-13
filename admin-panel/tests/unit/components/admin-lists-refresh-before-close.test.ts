@@ -31,8 +31,9 @@ const dialogStub = ({ title, save, close }: Stub) =>
     createElement('button', { onClick: save }, 'save'));
 
 vi.mock('@/components/OrderBumpFormModal', () => ({
-  default: ({ isSubmitting, onSubmit, onClose }: { isSubmitting: boolean; onSubmit: (d: unknown) => Promise<void>; onClose: () => void }) =>
+  default: ({ isSubmitting, editingBump, onSubmit, onClose }: { isSubmitting: boolean; editingBump: { bump_title: string } | null; onSubmit: (d: unknown) => Promise<void>; onClose: () => void }) =>
     createElement('div', { role: 'dialog' },
+      createElement('output', null, editingBump?.bump_title ?? 'new'),
       createElement('button', { onClick: onClose }, 'close'),
       createElement('button', { disabled: isSubmitting, onClick: () => { void onSubmit({ bump_title: 'New' }).catch(() => {}); } }, 'save'),
       createElement('button', { onClick: () => { void onSubmit({ bump_title: 'New' }).catch(() => {}); void onSubmit({ bump_title: 'New' }).catch(() => {}); } }, 'save twice')),
@@ -146,6 +147,36 @@ it('order bumps: an older list response does not replace a newer one', async () 
   expect(view.queryByText('Older')).toBeNull();
 });
 
+it('order bumps: the form starts from the stored bump, not the list row', async () => {
+  mocks.getCustom.mockResolvedValue([bump('Row copy')]);
+  mocks.get.mockResolvedValue(bump('Stored'));
+  const view = render(createElement(OrderBumpsPageContent));
+  await act(async () => {});
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'edit' })); });
+  expect(mocks.get).toHaveBeenCalledWith('order-bumps', 'b1');
+  expect(shown(view)).toBe('Stored');
+});
+
+it('order bumps: a bump that cannot be read opens no form and says so', async () => {
+  mocks.getCustom.mockResolvedValue([bump('Row copy')]);
+  mocks.get.mockRejectedValue(new Error('offline'));
+  const view = render(createElement(OrderBumpsPageContent));
+  await act(async () => {});
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'edit' })); });
+  expect(view.queryByRole('dialog')).toBeNull();
+  expect(mocks.toastError).toHaveBeenCalledWith('recordLoadError');
+});
+
+it('variant groups: the form starts from the stored group, not the list row', async () => {
+  mocks.getCustom.mockResolvedValue([group('Row copy')]);
+  mocks.get.mockResolvedValue(group('Stored'));
+  const view = render(createElement(VariantsPageContent));
+  await act(async () => {});
+  await act(async () => { fireEvent.click(view.getByTitle('edit')); });
+  expect(mocks.get).toHaveBeenCalledWith('variant-groups', 'g1');
+  expect(groupName(view)).toBe('Stored');
+});
+
 // ===== VARIANT GROUPS (real form modal) =====
 
 it('variant groups: the modal cannot be closed and saves once while the save runs; the refreshing list offers no stale group', async () => {
@@ -153,9 +184,10 @@ it('variant groups: the modal cannot be closed and saves once while the save run
   let failRefresh!: (err: Error) => void;
   mocks.getCustom.mockResolvedValueOnce([group('Before')]).mockImplementationOnce(() => new Promise((_, reject) => { failRefresh = reject; }));
   mocks.update.mockImplementation(() => new Promise(resolve => { resolveSave = resolve; }));
+  mocks.get.mockResolvedValue(group('Before'));
   const view = render(createElement(VariantsPageContent));
   await act(async () => {});
-  fireEvent.click(view.getByTitle('edit'));
+  await act(async () => { fireEvent.click(view.getByTitle('edit')); });
   expect(groupName(view)).toBe('Before');
 
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'saveChanges' })); });

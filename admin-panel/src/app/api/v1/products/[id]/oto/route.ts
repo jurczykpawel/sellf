@@ -51,7 +51,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .eq('id', productId)
       .single();
 
-    if (productError || !product) {
+    if (productError && productError.code !== 'PGRST116') {
+      console.error('[GET oto] Failed to read product:', productError);
+      return apiError(request, 'INTERNAL_ERROR', 'Failed to read the product');
+    }
+    if (!product) {
       return apiError(request, 'NOT_FOUND', 'Product not found');
     }
 
@@ -79,9 +83,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       .eq('is_active', true)
       .maybeSingle();
 
+    // A failed read is not "no offer": the editor would save that and remove the stored offer.
     if (error) {
-      console.error('Failed to fetch OTO config:', error);
-      return jsonResponse(successResponse({ has_oto: false }), request);
+      console.error('[GET oto] Failed to read OTO config:', error);
+      return apiError(request, 'INTERNAL_ERROR', 'Failed to read the one-time offer');
     }
 
     if (!otoOffer) {

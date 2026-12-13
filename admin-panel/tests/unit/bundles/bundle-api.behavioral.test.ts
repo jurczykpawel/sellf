@@ -122,6 +122,27 @@ describe.skipIf(!db)('upsertBundleItems', () => {
     expect(await components(bundle)).toEqual([original]);
   });
 
+  it('keeps an archived bundle a bundle until it is restored', async () => {
+    const bundle = await mkProduct({ is_bundle: true });
+    const component = await mkProduct();
+    await upsertBundleItems(db!, bundle, [component]);
+    await db!.from('products').update({ archived_at: new Date().toISOString(), is_active: false }).eq('id', bundle);
+    const refused = await db!.from('products').update({ is_bundle: false }).eq('id', bundle);
+    expect(refused.error?.details).toBe('bundle_archived');
+    expect((await db!.from('products').select('is_bundle').eq('id', bundle).single()).data?.is_bundle).toBe(true);
+    expect(await components(bundle)).toEqual([component]);
+
+    const restored = await db!.from('products').update({ archived_at: null }).eq('id', bundle);
+    expect(restored.error).toBeNull();
+    expect((await db!.from('products').update({ is_bundle: false }).eq('id', bundle)).error).toBeNull();
+  });
+
+  it('keeps an archived single product from becoming a bundle', async () => {
+    const product = await mkProduct({ archived_at: new Date().toISOString(), is_active: false });
+    const refused = await db!.from('products').update({ is_bundle: true }).eq('id', product);
+    expect(refused.error?.details).toBe('bundle_archived');
+  });
+
   it('saves fields and composition together, and an archived bundle keeps both unchanged (W343r P2)', async () => {
     const bundle = await mkProduct({ is_bundle: true });
     const original = await mkProduct();

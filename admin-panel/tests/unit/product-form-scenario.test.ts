@@ -35,7 +35,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSea
 vi.mock('@/components/providers/config-provider', () => ({ useConfig: () => ({ trustedDownloadDomains: [] }) }));
 vi.mock('@/lib/actions/categories', () => ({ getCategories: vi.fn().mockResolvedValue({ success: true, data: [] }), getProductCategories: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
 vi.mock('@/lib/actions/tags', () => ({ getTags: vi.fn().mockResolvedValue({ success: true, data: [] }), getProductTags: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
-vi.mock('@/lib/actions/shop-config', () => ({ getMyShopConfig: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/api/dashboard-reads', () => ({ readProductDefaults: vi.fn().mockResolvedValue(null) }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn().mockResolvedValue({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }), from: () => ({ select: () => ({ eq: () => ({ order: vi.fn().mockResolvedValue({ data: [{ component_product_id: 'c1', display_order: 0 }, { component_product_id: 'c2', display_order: 1 }], error: null }) }) }) }) }) }));
 vi.mock('@/hooks/useProducts', () => ({ fetchAllProductsForDropdown: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/lib/api/client', async original => ({ ...(await original<typeof import('@/lib/api/client')>()), api: { getCustom: vi.fn().mockResolvedValue({ has_oto: false }), list: vi.fn().mockResolvedValue({ data: [] }) } }));
@@ -124,6 +124,8 @@ describe('difference before switching', () => {
     const subscription = form({ ux_product_type: 'subscription', product_type: 'subscription', recurring_price: 30, billing_interval: 'month', billing_interval_count: 1 });
     expect(scenarioChanges(subscription, applyScenario(subscription, 'download'), money).map(change => [change.key, change.before, change.after])).toEqual([
       ['payment', { key: 'payment.subscription' }, { key: 'payment.standard' }],
+      // The recurring price becomes the price of the one-time product.
+      ['price', { key: 'amount', values: { amount: '0 PLN' } }, { key: 'amount', values: { amount: '30 PLN' } }],
       ['billing', { key: 'billing', values: { amount: '30 PLN', interval: 'month', count: 1 } }, { key: 'none' }],
     ]);
     const bundle = form({ is_bundle: true, bundleItemIds: ['a', 'b', 'c'] });
@@ -295,6 +297,27 @@ describe('"What are you selling?" when creating', () => {
     expect(buyerSummary()).toContain('wybór terminu');
   });
 
+  // Owner run 12.12 P1: the price follows the switch to a subscription and back, also when typed during the preview.
+  it('carries the price into the recurring price and back, including a price typed while the preview is open', async () => {
+    await openNew();
+    await act(async () => { fireEvent.click(within(picker()).getByRole('button', { name: s('manual') })); });
+    await act(async () => { fireEvent.change(document.getElementById('price')!, { target: { value: '100' } }); });
+    await act(async () => { fireEvent.blur(document.getElementById('price')!); });
+    await act(async () => { fireEvent.click(within(bar()).getByRole('button', { name: s('choose') })); });
+    await act(async () => { fireEvent.click(option('subscription')); });
+    const preview = () => screen.queryByRole('region', { name: /Zmienić scenariusz/ });
+    if (preview()) await act(async () => { fireEvent.click(within(preview()!).getByRole('button', { name: s('confirm.apply') })); });
+    expect((document.getElementById('recurring_price') as HTMLInputElement).value).toBe('100');
+
+    await act(async () => { fireEvent.click(within(bar()).getByRole('button', { name: s('changeLabel') })); });
+    await act(async () => { fireEvent.click(option('download')); });
+    await act(async () => { fireEvent.change(document.getElementById('recurring_price')!, { target: { value: '99' } }); });
+    const priceLine = within(preview()!).getAllByRole('listitem').map(item => item.textContent).find(text => text?.startsWith(s('fields.price')));
+    expect(priceLine).toMatch(/100.*→.*99/);
+    await act(async () => { fireEvent.click(within(preview()!).getByRole('button', { name: s('confirm.apply') })); });
+    expect((document.getElementById('price') as HTMLInputElement).value).toBe('99');
+  });
+
   // REG rc.7 E2-B3/B4: the confirmation answers one click and Escape the same way as its own buttons.
   async function confirmFreeAfterPrice(skipFirst: boolean) {
     const view = await openNew();
@@ -452,6 +475,26 @@ describe('"What are you selling?" when editing', () => {
   });
 });
 
+describe('an archived product in the editor', () => {
+  it('cannot be switched to active before it is restored', async () => {
+    await openStored({ archived_at: '2026-12-01T10:00:00Z', is_active: false } as Partial<Product>);
+    await act(async () => { fireEvent.click(within(nav()).getByRole('button', { name: new RegExp(lookup('admin.products.form.sections.sales.title') as string) })); });
+    const active = document.getElementById('is_active') as HTMLInputElement;
+    expect(active.disabled).toBe(true);
+    expect(active.getAttribute('aria-describedby')).toBe('is_active-archived');
+    expect(document.getElementById('is_active-archived')?.textContent).toBe(lookup('admin.products.form.archivedActiveHint'));
+  });
+
+  it('a copy of an archived product can be made active', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const draft = { ...stored({ is_active: false }), id: '', slug: '', archived_at: null } as unknown as Product;
+    render(createElement(ProductCreationWizard, { isOpen: true, product: draft, onSubmit, onClose: vi.fn(), isSubmitting: false, error: null }));
+    await act(async () => {});
+    await act(async () => { fireEvent.click(within(nav()).getByRole('button', { name: new RegExp(lookup('admin.products.form.sections.sales.title') as string) })); });
+    expect((document.getElementById('is_active') as HTMLInputElement).disabled).toBe(false);
+  });
+});
+
 // ===== ONE-OFF FORM TUTORIAL =====
 
 describe('form tutorial', () => {
@@ -484,4 +527,15 @@ it.each([
   button.focus();
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
   expect(document.activeElement).toBe(button);
+});
+
+describe('leaving the page with unsaved product changes', () => {
+  const leave = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+
+  it('asks the browser to confirm only while an edit is unsaved', async () => {
+    await openStored({});
+    expect(leave()).toBe(false);
+    fireEvent.change(document.getElementById('name')!, { target: { value: 'Renamed course' } });
+    expect(leave()).toBe(true);
+  });
 });

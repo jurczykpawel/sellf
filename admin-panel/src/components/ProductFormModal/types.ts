@@ -180,6 +180,8 @@ export interface SalePriceSectionProps extends SectionProps {
   salePriceDisplayValue: string;
   setSalePriceDisplayValue: (value: string) => void;
   omnibusEnabled: boolean;
+  /** Resets the stored count of units sold at the sale price; resolves false when it failed. Absent for a new product. */
+  onResetSaleCounter?: () => Promise<boolean>;
 }
 
 export interface ContentDeliverySectionProps extends SectionProps {
@@ -220,6 +222,8 @@ export type RefundSectionProps = SectionProps;
 
 export interface AdvancedSectionProps extends SectionProps {
   omnibusEnabled: boolean;
+  /** A stored product in the archive: it stays inactive until it is restored. */
+  archived?: boolean;
 }
 
 export interface AvailabilitySectionProps extends SectionProps {

@@ -109,6 +109,21 @@ describe('product-defaults registry', () => {
       expect(result.trial_days).toBeNull();
     });
 
+    it('carries the one-time price into the recurring price when switching to a subscription', () => {
+      const result = applyProductTypeDefaults({ ...initialFormData, price: 100 }, 'subscription');
+      expect(result.recurring_price).toBe(100);
+      // An already entered recurring price is kept.
+      expect(applyProductTypeDefaults({ ...initialFormData, price: 100, recurring_price: 30 }, 'subscription').recurring_price).toBe(30);
+      // A free product has no price to carry.
+      expect(applyProductTypeDefaults({ ...initialFormData, price: 0 }, 'subscription').recurring_price).toBeNull();
+    });
+
+    it('carries the recurring price into the one-time price when leaving a subscription for a paid product', () => {
+      const subscription = { ...initialFormData, ux_product_type: 'subscription' as const, product_type: 'subscription' as const, price: 100, recurring_price: 99, billing_interval: 'month' as const, billing_interval_count: 1 };
+      expect(applyProductTypeDefaults(subscription, 'standard').price).toBe(99);
+      expect(applyProductTypeDefaults({ ...subscription, recurring_price: null }, 'standard').price).toBe(100);
+    });
+
     it('preserves unrelated fields (name, slug, icon, categories)', () => {
       const input = {
         ...initialFormData,

@@ -51,6 +51,8 @@ export default function LicenseKeysSettings({ hasLicenseIssuance = true }: Licen
   }, [fetchSettings]);
 
   const handleGenerate = async () => {
+    // A new key replaces the one that signs new licenses; the first key needs no confirmation.
+    if (info && !window.confirm(t('confirmGenerate'))) return;
     setWorking(true);
     try {
       const res = await generateSellerLicenseKey();

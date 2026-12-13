@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validateCreateProduct, validateUpdateProduct } from '@/lib/validations/product';
 import { collectRequiredFieldErrors, serverFieldErrors } from '@/components/ProductFormModal/hooks/required-fields';
-import { initialFormData } from '@/components/ProductFormModal/types';
+import { initialFormData, initialOtoState } from '@/components/ProductFormModal/types';
 import { ContentDeliverySection } from '@/components/ProductFormModal/sections/ContentDeliverySection';
 import { ProductTypeRadio } from '@/components/ProductFormModal/sections/ProductTypeRadio';
 import { PostPurchaseSection } from '@/components/ProductFormModal/sections/PostPurchaseSection';
@@ -19,7 +19,7 @@ vi.mock('next-intl', () => ({ useLocale: () => 'pl', useTranslations: () => (key
 vi.mock('@/components/providers/config-provider', () => ({ useConfig: () => ({ trustedDownloadDomains: ['drive.google.com'] }) }));
 vi.mock('@/lib/actions/categories', () => ({ getCategories: vi.fn().mockResolvedValue({ success: true, data: [] }), getProductCategories: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
 vi.mock('@/lib/actions/tags', () => ({ getTags: vi.fn().mockResolvedValue({ success: true, data: [] }), getProductTags: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
-vi.mock('@/lib/actions/shop-config', () => ({ getMyShopConfig: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/api/dashboard-reads', () => ({ readProductDefaults: vi.fn().mockResolvedValue(null) }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn().mockResolvedValue({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }) }) }));
 vi.mock('@/hooks/useProducts', () => ({ fetchAllProductsForDropdown: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/lib/api/client', async original => ({ ...(await original<typeof import('@/lib/api/client')>()), api: { getCustom: vi.fn().mockResolvedValue({ has_oto: false }) } }));
@@ -72,7 +72,7 @@ describe('field errors', () => {
     expect(collectRequiredFieldErrors({ ...base, slug: 'a'.repeat(81) }, '10', 'stripe_tax').slug).toBe('invalid');
   });
   it('maps actual API _errors and direct fields', () => {
-    expect(serverFieldErrors({ bundleItemIds: ['archived'] })).toEqual({ bundleItemIds: 'invalid' });
+    expect(serverFieldErrors({ bundleItemIds: ['archived'] })).toEqual({ bundleItemIds: 'archived' });
     expect(serverFieldErrors({ _errors: ['name: Too big', 'Slug cannot end with hyphens', 'trial_days must be an integer between 0 and 730', 'license_tier: Too big'], price: ['too big'] }))
       .toMatchObject({ name: 'invalid', slug: 'invalid', trial_days: 'invalid', license_tier: 'invalid', price: expect.any(String) });
   });
@@ -177,4 +177,14 @@ it('lets the seller type a hyphenated slug in the visible field', async () => {
 it('distinguishes upper price limits from minimum price feedback', () => {
   expect(serverFieldErrors({ price: ['Price cannot exceed 999999.99'] }).price).toBe('invalid');
   expect(serverFieldErrors({ price: ['Price must be at least the minimum charge'] }).price).toBe('below_minimum');
+});
+
+it('every one-time offer field and switch has an accessible name', () => {
+  const course = { ...base, id: 'c2', slug: 'course-2', name: 'Course 2', price: 99 } as Product;
+  const oto = { ...initialOtoState, enabled: true, productId: 'c2', downsellEnabled: true };
+  const { container } = render(createElement(PostPurchaseSection, { formData: { ...base, success_redirect_url: '/checkout/course-2' }, setFormData: vi.fn(), t, products: [course], loadingProducts: false, oto, setOto: vi.fn() }));
+  const unnamed = Array.from(container.querySelectorAll('input, select'))
+    .filter(field => (field as HTMLInputElement).type !== 'hidden')
+    .filter(field => !field.getAttribute('aria-label') && !field.getAttribute('aria-labelledby') && !(field.id && container.querySelector(`label[for="${field.id}"]`)) && !field.closest('label')?.textContent?.trim());
+  expect(unnamed.map(field => field.outerHTML.slice(0, 80))).toEqual([]);
 });
