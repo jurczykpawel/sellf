@@ -2,27 +2,18 @@
 
 /**
  * "Source" box in the payment details: where the order came from, frozen at purchase.
- * @see src/lib/actions/attribution.ts
+ * @see src/lib/actions/payment-details.ts (getPaymentDetailSections)
  */
 
-import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { getPurchaseAttribution } from '@/lib/actions/attribution';
+import type { ActionResponse } from '@/lib/actions/admin-auth';
 import type { PurchaseAttributionView } from '@/lib/attribution/report';
 
 const KNOWN_CHANNELS = ['email', 'paid_social', 'paid_search', 'organic_social', 'organic_search', 'referral', 'affiliate', 'direct', 'other', 'unknown'];
 
-export default function AttributionSection({ transactionId }: { transactionId: string }) {
+export default function AttributionSection({ result }: { result: ActionResponse<PurchaseAttributionView | null> | null }) {
   const t = useTranslations('admin.payments.attribution');
-  const [state, setState] = useState<{ loading: boolean; data: PurchaseAttributionView | null; error: boolean }>({ loading: true, data: null, error: false });
-
-  useEffect(() => {
-    let active = true;
-    getPurchaseAttribution(transactionId).then(result => {
-      if (active) setState({ loading: false, data: result.data ?? null, error: !result.success });
-    });
-    return () => { active = false; };
-  }, [transactionId]);
+  const state = { loading: !result, data: result?.data ?? null, error: Boolean(result && !result.success) };
 
   const channelLabel = (channel: string | null) =>
     channel ? (KNOWN_CHANNELS.includes(channel) ? t(`channels.${channel}`) : channel) : '—';

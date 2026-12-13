@@ -12,9 +12,12 @@ import type { PaymentTransaction } from '@/types/payment';
 const { processRefund } = vi.hoisted(() => ({ processRefund: vi.fn() }));
 vi.mock('@/lib/actions/payment', () => ({ processRefund }));
 vi.mock('@/lib/actions/payment-details', () => ({
-  getPaymentPartnerDetails: async () => ({ success:true, data:[] }),
-  getPaymentEventDetails: async () => ({ success:true, data:null }),
-  getPaymentLicenseDetails: async () => ({ success:true, data:{email:'jan@example.com',productId:'prod-1',licenseId:null} }),
+  getPaymentDetailSections: async () => ({ success:true, data:{
+    partners: { success:true, data:[] },
+    event: { success:true, data:null },
+    license: { success:true, data:{email:'jan@example.com',productId:'prod-1',licenseId:null} },
+    attribution: { success:true, data:null },
+  } }),
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) => values ? `${key}:${JSON.stringify(values)}` : key,
