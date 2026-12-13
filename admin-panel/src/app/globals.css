@@ -902,7 +902,9 @@ input[type="date"]:focus::-webkit-datetime-edit-year-field {
 }
 
 /* Cookie banner on narrow screens: compact so it never hides the primary
-   action of the page, and reserve its height at the end of the page. */
+   action of the page, and reserve its height at the end of the page and of an
+   open dialog's overlay (focus stays in the dialog, so its buttons must stay
+   reachable above the banner). */
 @media (max-width: 640px) {
   #cc-main .cm { max-height: 45vh; }
   #cc-main .cm__texts { padding-top: .6rem; }
@@ -913,7 +915,8 @@ input[type="date"]:focus::-webkit-datetime-edit-year-field {
   #cc-main .cm .cm__btn-group { flex-direction: row !important; gap: .375rem; }
   #cc-main .cm .cm__btn-group .cm__btn { flex: 1 1 0; margin: 0 !important; padding: .55em .5em; font-size: .85rem; }
   #cc-main .cm .cm__btn + .cm__btn, #cc-main .cm .cm__btn-group + .cm__btn-group { margin-top: .375rem !important; }
-  html.show--consent body { padding-bottom: 13rem; }
+  html.show--consent body,
+  html.show--consent .sf-modal-overlay { padding-bottom: 13rem; }
 }
 
 /* Guided tutorials (driver.js popover) */
