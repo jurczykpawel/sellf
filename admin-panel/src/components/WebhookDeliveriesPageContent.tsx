@@ -88,6 +88,8 @@ export default function WebhookDeliveriesPageContent() {
         {FILTER_ORDER.map((value) => (
           <button
             key={value}
+            type="button"
+            aria-pressed={filter === value}
             onClick={() => setFilter(value)}
             className={`px-3 py-2 text-xs font-medium border-2 transition-colors ${
               filter === value
