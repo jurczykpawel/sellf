@@ -160,6 +160,25 @@ describe('refund that Stripe fails @J34', () => {
       ${assert(`${requestStatus(requestA)}='approved'`, 'A redelivered failure must keep the renewed decision')}`)).not.toThrow();
   });
 
+  it('reopens the request of a failed refund that is no longer the last refund of the order @J34', () => {
+    // Request A: 1500 of 5000 refunded through Stripe; a later manual refund of 1000 succeeds;
+    // then Stripe fails the request's refund. The order's last refund is the manual one.
+    expect(() => run(`
+      INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency,admin_id,admin_response,processed_at)
+        VALUES('${requestA}','${ids.tx}','${ids.buyer}','w376-buyer@example.com','${ids.timed}','approved',1500,'PLN','${ids.seller}','OK',now());
+      SELECT public.observe_payment_refund('${ids.tx}','re_w393_request_a',1500,'PLN','succeeded');
+      SELECT public.observe_payment_refund('${ids.tx}','re_w393_manual',1000,'PLN','succeeded');
+      SELECT public.observe_payment_refund('${ids.tx}','re_w393_request_a',1500,'PLN','failed');
+      UPDATE public.payment_transactions SET status='partially_refunded',refunded_amount=1000,refund_id='re_w393_manual',refund_status='succeeded' WHERE id='${ids.tx}';
+      ${restoreFor(ids.tx, 're_w393_request_a', requestA)}
+      ${assert(`${requestStatus(requestA)}='pending'`, 'The request of the failed refund must await a new decision')}
+      UPDATE public.refund_requests SET status='approved',admin_id='${ids.seller}',processed_at=now() WHERE id='${requestA}';
+      ${restoreFor(ids.tx, 're_w393_request_a', requestA)}
+      ${assert(`${requestStatus(requestA)}='approved'`, 'A redelivered failure must keep the renewed decision')}
+      ${restoreFor(ids.tx, 're_w393_manual', requestA)}
+      ${assert(`${requestStatus(requestA)}='approved'`, 'A refund that did not fail reopens nothing')}`)).not.toThrow();
+  });
+
   it('keeps a request whose money already came back when a later manual refund fails @J34', () => {
     // Request A: 30 of 100 refunded and settled. A manual refund of the remaining 70 then fails.
     expect(() => run(`

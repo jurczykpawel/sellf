@@ -12639,7 +12639,7 @@ CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, 
     SET search_path TO ''
     AS $$
 DECLARE
-  t public.payment_transactions; r public.payment_refunds;
+  t public.payment_transactions; r public.payment_refunds; failed_refund public.payment_refunds;
   previous_order text := current_setting('sellf.paid_order', true);
   product_set uuid[]; before jsonb; product uuid; term_end timestamptz; prior jsonb;
   claimant uuid; restored_access integer := 0; restored_licenses integer := 0; guest_restored boolean := false;
@@ -12650,20 +12650,24 @@ BEGIN
   END IF;
   SELECT * INTO t FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('restored', false, 'reason', 'not_found'); END IF;
+  -- The request approved for the refund this delivery reports promised the money back; with that refund
+  -- failed it awaits a new decision, whichever refund of the order came last. Once per failed refund, so a
+  -- later delivery leaves a renewed decision of the seller in place.
+  IF p_refund_request_id IS NOT NULL AND p_refund_id IS NOT NULL THEN
+    SELECT * INTO failed_refund FROM public.payment_refunds
+      WHERE stripe_refund_id = p_refund_id AND transaction_id = t.id FOR UPDATE;
+    IF FOUND AND failed_refund.status IN ('failed', 'canceled') AND failed_refund.request_reopened_at IS NULL THEN
+      UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
+      GET DIAGNOSTICS reopened = ROW_COUNT;
+      UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = failed_refund.stripe_refund_id;
+    END IF;
+  END IF;
   IF t.status NOT IN ('completed', 'partially_refunded') OR t.amount <= 0 OR coalesce(t.refunded_amount, 0) >= t.amount
     OR t.refund_status IS NULL OR t.refund_status NOT IN ('failed', 'canceled') THEN
-    RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed');
+    RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed', 'requestsReopened', reopened);
   END IF;
   SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id FOR UPDATE;
-  -- The request approved for THIS refund promised the money back; with the refund failed it awaits a new
-  -- decision. Once per failed refund, so a later delivery leaves a renewed decision of the seller in place.
-  IF FOUND AND r.status IN ('failed', 'canceled') AND r.request_reopened_at IS NULL
-    AND p_refund_request_id IS NOT NULL AND p_refund_id IS NOT DISTINCT FROM t.refund_id THEN
-    UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
-      updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
-    GET DIAGNOSTICS reopened = ROW_COUNT;
-    UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = r.stripe_refund_id;
-  END IF;
   IF r.stripe_refund_id IS NULL OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
     RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund', 'requestsReopened', reopened);
   END IF;
