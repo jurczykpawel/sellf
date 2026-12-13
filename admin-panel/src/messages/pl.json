@@ -2533,7 +2533,8 @@
         "invalid_format": "Niepoprawny format adresu URL.",
         "unresolvable": "Nie udało się rozpoznać nazwy hosta.",
         "no_dns_records": "Host nie ma rekordów DNS (A/AAAA).",
-        "resolves_private": "Host wskazuje na prywatny lub zarezerwowany adres IP."
+        "resolves_private": "Host wskazuje na prywatny lub zarezerwowany adres IP.",
+        "credentials_in_url": "Adres nie może zawierać nazwy użytkownika ani hasła. Dane logowania wyślij w nagłówku własnym."
       },
       "events": "Zdarzenia",
       "secret": "Sekret Podpisu",

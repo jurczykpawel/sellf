@@ -2533,7 +2533,8 @@
         "invalid_format": "Invalid URL format.",
         "unresolvable": "The hostname could not be resolved.",
         "no_dns_records": "The hostname has no DNS records (A/AAAA).",
-        "resolves_private": "The hostname resolves to a private or reserved IP address."
+        "resolves_private": "The hostname resolves to a private or reserved IP address.",
+        "credentials_in_url": "The URL cannot contain a user name or password. Send credentials in a custom header."
       },
       "events": "Events",
       "secret": "Signing Secret",

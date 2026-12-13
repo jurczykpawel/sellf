@@ -20,7 +20,7 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import {
-  validateWebhookUrlAsync,
+  validateWebhookUrlForSave,
   validateEventTypes,
   validateProductFilter,
   validateCustomPayloadFields,
@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate URL (SSRF protection — sync hostname checks + DNS resolution)
-    const urlValidation = await validateWebhookUrlAsync(url);
+    const urlValidation = await validateWebhookUrlForSave(url);
     if (!urlValidation.valid) {
       return apiError(request, 'INVALID_INPUT', urlValidation.error || 'Invalid webhook URL', urlValidation.reason ? { url_reason: [urlValidation.reason] } : undefined);
     }

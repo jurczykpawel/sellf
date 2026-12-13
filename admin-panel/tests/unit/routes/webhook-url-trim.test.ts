@@ -7,7 +7,7 @@ vi.mock('@/lib/api', async (actual) => ({
   ...(await actual<typeof import('@/lib/api')>()), authenticate: mocks.authenticate,
 }));
 vi.mock('@/lib/validations/webhook', async (actual) => ({
-  ...(await actual<typeof import('@/lib/validations/webhook')>()), validateWebhookUrlAsync: mocks.validate,
+  ...(await actual<typeof import('@/lib/validations/webhook')>()), validateWebhookUrlForSave: mocks.validate,
 }));
 vi.mock('@/lib/license/resolve', async (actual) => ({
   ...(await actual<typeof import('@/lib/license/resolve')>()), checkFeature: vi.fn(async () => true),
