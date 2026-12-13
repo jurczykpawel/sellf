@@ -1388,5 +1388,18 @@
   ],
   "e5eb0002aa660792d361cc9b138e8fc0358fa520": [
     "none — Stripe API version follows the SDK pin; endive monthly versions are additive and no docs page names the version"
+  ],
+  "09f4fc428950a02e948fc227de0e86c8d50ef801": [
+    "api.md"
+  ],
+  "005096fb473feb1b9345b914534d9e8b110e5bb7": [
+    "none — the API never accepted the download type; only the published schema changes, and no docs page lists the delivery types"
+  ],
+  "8f865ee611533afc8c25844263de649890e0eba1": [
+    "none — the health endpoint limit is not documented; monitors and the container healthcheck simply stop seeing 429"
+  ],
+  "303a65e5ab771b3874000a8cceb4769e85d986ee": [
+    "api.md",
+    "bank-transfers.md"
   ]
 }

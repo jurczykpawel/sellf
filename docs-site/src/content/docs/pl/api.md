@@ -90,7 +90,11 @@ licencji i webhooków co zwrot w Stripe. Bez tej flagi odpowiedź to `400` z
 `details.reason = ["bank_transfer_not_confirmed"]`. Zatwierdzenie prośby o zwrot (`PATCH /refund-requests/{id}`) dla
 takiego zamówienia wymaga tak samo `bank_transfer_sent: true`. Kwota zatwierdzenia jest taka sama dla Stripe i
 przelewu: podane `amount` (najmniejsze jednostki; może być wyższe niż w prośbie), a bez niego kwota z prośby
-(`requested_amount`), najwyżej tyle, ile zostało do zwrotu; prośba o całość zwraca pozostałą kwotę. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do
+(`requested_amount`), najwyżej tyle, ile zostało do zwrotu; prośba o całość zwraca pozostałą kwotę. Kwota `amount` wyższa niż to, co zostało do zwrotu, daje `400` z
+`details.reason = ["amount_exceeds_refundable"]`; odczytaj prośbę ponownie i zdecyduj o aktualnej kwocie. Każda pozycja
+`GET /refund-requests` niesie dane potrzebne do decyzji: `refund_method` (`stripe` albo `bank_transfer`),
+`refundable_amount` (ile w najmniejszych jednostkach zostało do zwrotu), `approval_amount` (ile zwróci zatwierdzenie bez
+`amount`) i `failed_refund_id` (ustawione, gdy ostatni zwrot zamówienia nie powiódł się w Stripe). Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do
 `pending` (zdarzenie `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
 
 Pola przychodu w statystykach płatności i analityce oznaczają **kwoty brutto po odjęciu zwrotów** dla zamówień zakończonych i częściowo zwróconych. `net_revenue` również zawiera kwotę po zwrotach. Sumy zwrotów są podawane osobno, więc nie odejmuj ich ponownie od przychodu. Granice okresów są liczone w UTC. CSV zachowuje osobno pierwotną kwotę i kwotę zwrotu: odejmij zwrot, aby porównać przychód po zwrotach.

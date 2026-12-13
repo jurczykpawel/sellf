@@ -586,7 +586,11 @@ Each order has one request: a pending, rejected or approved request blocks a new
 Approving a request for an order paid by bank transfer requires `bank_transfer_sent: true` (the money was sent back
 from your bank). The approved amount follows one rule for Stripe and bank transfers: the `amount` you send (minor
 units; it may exceed the request), otherwise the `requested_amount`, at most what is still refundable; a request for
-the whole order refunds the rest. When a Stripe refund
+the whole order refunds the rest. An `amount` above what is still refundable returns `400` with
+`details.reason = ["amount_exceeds_refundable"]`; read the request again and decide on the current amount.
+Each item of `GET /refund-requests` carries what the decision needs: `refund_method` (`stripe` or `bank_transfer`),
+`refundable_amount` (minor units still refundable on the order), `approval_amount` (what an approval without
+`amount` refunds) and `failed_refund_id` (set when the order's last refund failed in Stripe). When a Stripe refund
 of an approved request fails later, the request returns to `pending` (a `refund.requested` event with
 `statusBefore: "approved"`) so it can be decided again.
 
