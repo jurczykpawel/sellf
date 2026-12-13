@@ -1517,5 +1517,8 @@
   ],
   "24b27c020cc0ee35743c5730888e3c0b5ebaa02f": [
     "none — a double click on Apply now sends one partner application; the documented application flow is unchanged"
+  ],
+  "5dfda6dc11cd89bdb0ac5beca6d8df743a05273b": [
+    "none — restores the full-address button names already in this release cycle; no documented behaviour changes"
   ]
 }
