@@ -4,6 +4,7 @@
  * @see leads/config.ts — shared consent settings validation
  */
 
+import { maxLengthMessage } from '@/lib/validations/messages';
 import { validateLeadSettings } from '@/lib/leads/config';
 import { parseCheckoutProfile } from '@/lib/checkout-modules/profile';
 import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
@@ -179,7 +180,7 @@ export function validateName(name: unknown): ValidationResult {
     if (trimmedName.length === 0) {
       errors.push('Name cannot be empty');
     } else if (trimmedName.length > 200) {
-      errors.push('Name must be less than 200 characters');
+      errors.push(maxLengthMessage('Name', 200));
     }
   }
   
@@ -199,7 +200,7 @@ function validateDescription(description: unknown): ValidationResult {
     const trimmedDescription = description.trim();
 
     if (trimmedDescription.length > 1000) {
-      errors.push('Description must be less than 1000 characters');
+      errors.push(maxLengthMessage('Description', 1000));
     }
   }
   
@@ -264,7 +265,7 @@ function validateIcon(icon: unknown): ValidationResult {
     errors.push('Icon is required');
   } else if (icon.length > 20) {
     // Allow longer length for multi-codepoint emojis (e.g., 🛠️ = 3 chars)
-    errors.push('Icon must be less than 20 characters');
+    errors.push(maxLengthMessage('Icon', 20));
   } else {
     // Check if it's a valid icon: either emoji(s) or alphanumeric icon name
     const isAlphanumericIcon = /^[a-zA-Z0-9-_]+$/.test(icon);

@@ -30,6 +30,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createPlatformClient } from '@/lib/supabase/admin';
 import { requireAdminApi } from '@/lib/auth-server';
 import { logApiKeyAuditEvent } from '@/lib/api/api-key-audit';
+import { maxLengthMessage } from '@/lib/validations/messages';
 import type { Database } from '@/types/database';
 
 type ApiKeyInsert = Database['public']['Tables']['api_keys']['Insert'];
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.name.length > 100) {
-      throw new ApiValidationError('Name must be less than 100 characters');
+      throw new ApiValidationError(maxLengthMessage('Name', 100));
     }
 
     // Resolve scopes: wildcard expansion + per-tier policy. The returned
