@@ -604,13 +604,13 @@ test.describe('Refused save and buyer summary', () => {
 // that fetch settles would act on placeholder values (taxMode='local',
 // vat_rate=null) — wrongly blocking a valid product, or (in edit mode, where
 // no DB trigger back-fills vat_rate) silently saving vat_rate=null. These
-// tests force the race with a delayed server action and assert the wizard
-// waits instead of racing ahead.
+// tests hold that read (GET /api/admin/dashboard?read=productDefaults) and
+// assert the wizard waits instead of racing ahead.
 async function holdShopSettings(page: Page): Promise<() => void> {
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/pl/dashboard/products*', async route => {
-    if (route.request().method() === 'POST') await gate;
+  await page.route('**/api/admin/dashboard?*', async route => {
+    if (new URL(route.request().url()).searchParams.get('read') === 'productDefaults') await gate;
     await route.continue();
   });
   return release;
