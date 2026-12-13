@@ -96,7 +96,10 @@ przelewu: podane `amount` (najmniejsze jednostki; może być wyższe niż w pro�
 `refundable_amount` (ile w najmniejszych jednostkach zostało do zwrotu), `approval_amount` (ile zwróci zatwierdzenie bez
 `amount`), `failed_refund_id` (ustawione, gdy ostatni zwrot zamówienia nie powiódł się w Stripe) i `payment_status`
 (bieżący status zamówienia). Zatwierdzenie prośby, której zamówienie w międzyczasie się zmieniło (zwrot, spór), daje `409`
-z `details.reason = ["payment_not_refundable"]`; panel wtedy odczytuje listę ponownie i podaje bieżący status zamówienia. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do
+z `details.reason = ["payment_not_refundable"]`; panel wtedy odczytuje listę ponownie i podaje bieżący status zamówienia.
+Zwrot zapisany albo decyzja podjęta między odczytem a zatwierdzeniem daje `409` z `amount_exceeds_refundable`
+(do zwrotu zostało mniej; panel pokazuje nową kwotę) albo `request_not_open` (prośba jest już rozpatrzona; panel podaje
+jej status). Zatwierdzenie prośby, która nie jest już otwarta, również podaje `request_not_open`. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do
 `pending` (zdarzenie `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
 
 Pola przychodu w statystykach płatności i analityce oznaczają **kwoty brutto po odjęciu zwrotów** dla zamówień zakończonych i częściowo zwróconych. `net_revenue` również zawiera kwotę po zwrotach. Sumy zwrotów są podawane osobno, więc nie odejmuj ich ponownie od przychodu. Granice okresów są liczone w UTC. CSV zachowuje osobno pierwotną kwotę i kwotę zwrotu: odejmij zwrot, aby porównać przychód po zwrotach.
