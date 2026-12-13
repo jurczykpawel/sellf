@@ -475,6 +475,26 @@ describe('"What are you selling?" when editing', () => {
   });
 });
 
+describe('an archived product in the editor', () => {
+  it('cannot be switched to active before it is restored', async () => {
+    await openStored({ archived_at: '2026-12-01T10:00:00Z', is_active: false } as Partial<Product>);
+    await act(async () => { fireEvent.click(within(nav()).getByRole('button', { name: new RegExp(lookup('admin.products.form.sections.sales.title') as string) })); });
+    const active = document.getElementById('is_active') as HTMLInputElement;
+    expect(active.disabled).toBe(true);
+    expect(active.getAttribute('aria-describedby')).toBe('is_active-archived');
+    expect(document.getElementById('is_active-archived')?.textContent).toBe(lookup('admin.products.form.archivedActiveHint'));
+  });
+
+  it('a copy of an archived product can be made active', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const draft = { ...stored({ is_active: false }), id: '', slug: '', archived_at: null } as unknown as Product;
+    render(createElement(ProductCreationWizard, { isOpen: true, product: draft, onSubmit, onClose: vi.fn(), isSubmitting: false, error: null }));
+    await act(async () => {});
+    await act(async () => { fireEvent.click(within(nav()).getByRole('button', { name: new RegExp(lookup('admin.products.form.sections.sales.title') as string) })); });
+    expect((document.getElementById('is_active') as HTMLInputElement).disabled).toBe(false);
+  });
+});
+
 // ===== ONE-OFF FORM TUTORIAL =====
 
 describe('form tutorial', () => {

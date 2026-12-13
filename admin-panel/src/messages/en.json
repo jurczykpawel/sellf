@@ -2036,6 +2036,7 @@
         "addContentItem": "Add Content Item",
         "advancedSettings": "Advanced Settings",
         "productActive": "Product is active and visible to users",
+        "archivedActiveHint": "This product is in the archive. Restore it from the product list before activating it.",
         "productListed": "Listed on store page",
         "productListedHelp": "Unlisted products can still be purchased via direct checkout link",
         "featuredProduct": "Featured product",

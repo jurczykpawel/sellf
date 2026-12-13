@@ -58,6 +58,8 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
   const locale = useLocale();
 
   const isEditMode = !!(product && product.id);
+  // Only a stored product is in the archive; a copy of one is a new product.
+  const productArchived = isEditMode && !!product?.archived_at;
   // A blank new product opens on "What are you selling?" instead of the name field.
   const isBlankNew = !product && !defaultIsBundle;
 
@@ -211,7 +213,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
             <span className="text-2xl">{formData.icon}</span>
           }
           badge={isEditMode ? (
-            product?.archived_at
+            productArchived
               ? { text: t('archived'), variant: 'neutral' as const }
               : !formData.is_active
               ? { text: t('inactive'), variant: 'neutral' as const }
@@ -288,7 +290,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
                   validateContentItemUrl={validateContentItemUrl}
                   products={products}
                   currentProductId={product?.id}
-                  productArchived={!!product?.archived_at}
+                  productArchived={productArchived}
                   hasLicenseIssuance={hasLicenseIssuance}
                   fieldErrors={fieldErrors}
                   setFieldErrors={setFieldErrors}
@@ -318,6 +320,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
                   salePriceDisplayValue={salePriceDisplayValue}
                   setSalePriceDisplayValue={setSalePriceDisplayValue}
                   omnibusEnabled={omnibusEnabled}
+                  productArchived={productArchived}
                   hasWaitlistWebhook={hasWaitlistWebhook}
                   products={products}
                   loadingProducts={loadingProducts}

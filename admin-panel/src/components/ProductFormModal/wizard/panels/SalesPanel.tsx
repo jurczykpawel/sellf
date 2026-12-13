@@ -24,6 +24,7 @@ interface SalesPanelProps {
   salePriceDisplayValue: string;
   setSalePriceDisplayValue: (value: string) => void;
   omnibusEnabled: boolean;
+  productArchived?: boolean;
   hasWaitlistWebhook: boolean | null;
   products: Product[];
   loadingProducts: boolean;
@@ -34,7 +35,7 @@ interface SalesPanelProps {
 
 /** When and where the product sells: promotion, availability, visibility, after purchase, refunds, embed, commission. */
 export const SalesPanel: React.FC<SalesPanelProps> = ({
-  formData, setFormData, t, salePriceDisplayValue, setSalePriceDisplayValue, omnibusEnabled,
+  formData, setFormData, t, salePriceDisplayValue, setSalePriceDisplayValue, omnibusEnabled, productArchived,
   hasWaitlistWebhook, products, loadingProducts, currentProductId, oto, setOto,
 }) => {
   const isTipJar = formData.checkout_template === 'tip-jar';
@@ -52,7 +53,7 @@ export const SalesPanel: React.FC<SalesPanelProps> = ({
         <AvailabilitySection formData={formData} setFormData={setFormData} t={t} hasWaitlistWebhook={hasWaitlistWebhook} />
       </FormGroup>
       <FormGroup title={t('sections.groups.visibility')}>
-        <AdvancedSection formData={formData} setFormData={setFormData} t={t} omnibusEnabled={omnibusEnabled} />
+        <AdvancedSection formData={formData} setFormData={setFormData} t={t} omnibusEnabled={omnibusEnabled} archived={productArchived} />
         <FeaturedToggle formData={formData} setFormData={setFormData} t={t} />
       </FormGroup>
       <PostPurchaseSection

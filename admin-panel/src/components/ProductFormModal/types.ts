@@ -220,6 +220,8 @@ export type RefundSectionProps = SectionProps;
 
 export interface AdvancedSectionProps extends SectionProps {
   omnibusEnabled: boolean;
+  /** A stored product in the archive: it stays inactive until it is restored. */
+  archived?: boolean;
 }
 
 export interface AvailabilitySectionProps extends SectionProps {

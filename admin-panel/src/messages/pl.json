@@ -2036,6 +2036,7 @@
         "addContentItem": "Dodaj element treści",
         "advancedSettings": "Ustawienia zaawansowane",
         "productActive": "Produkt jest aktywny i widoczny dla użytkowników",
+        "archivedActiveHint": "Produkt jest w archiwum. Przywróć go z listy produktów, zanim go włączysz.",
         "productListed": "Widoczny na stronie sklepu",
         "productListedHelp": "Ukryte produkty można nadal kupić przez bezpośredni link",
         "featuredProduct": "Produkt wyróżniony",
