@@ -1410,5 +1410,8 @@
   ],
   "bfb7ad60094f6dfb2ab04d740d3ffac5b7ecb68d": [
     "bank-transfers.md"
+  ],
+  "1b7ab7e8e60e28cb4d3901b664e479bfe6c7e9ca": [
+    "none — only the wording of validation messages changes; limits are unchanged and not listed in the docs"
   ]
 }
