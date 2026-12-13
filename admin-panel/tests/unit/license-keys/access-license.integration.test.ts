@@ -4,7 +4,8 @@ import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vites
 import { useSupabaseBuyerEmails } from '../../helpers/buyer-email-setting';
 import { waitForEmail, searchMessages } from '../../helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
-import { issueAccessLicense } from '@/lib/license-keys/access';
+import { issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
+import * as buyerEmailPolicy from '@/lib/auth/magic-link/buyer-email-policy';
 import * as licenseMail from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { mutateAccess } from '@/lib/services/business-events';
@@ -169,4 +170,76 @@ describe('licenses bound to access grants', () => {
     }
   });
 
+  describe('a changed access end and the buyer key mail (W396)', () => {
+    const DAY = 86400_000;
+    // A license bound to the grant without its own mail, so the next mail to this buyer is the replacement.
+    async function grantWithLicense(accessExpiresAt: string | null) {
+      const granted = await mutateAccess(db, 'grant', buyer, actor(), { issue_license: true, access_expires_at: accessExpiresAt }, undefined, product).single();
+      expect(granted.error).toBeNull();
+      const id = granted.data!.id;
+      const issued = await issueLicense(db, { productId: product, email, userId: buyer, orderId: `access_${id}`, accessGrantId: id, accessExpiresAt });
+      expect(issued?.id).toBeTruthy();
+      return { id, token: issued!.token };
+    }
+    const endAt = (id: string, at: Date) => updateGrantAccess(db, { userId: buyer, accessId: id, actor: actor(), values: { access_expires_at: at.toISOString() } });
+
+    it('mails the replacement key once after an earlier end, and not again for the same end', async () => {
+      const { id, token } = await grantWithLicense(null);
+      const mail = vi.spyOn(licenseMail, 'sendLicenseMail');
+      try {
+        const ends = new Date(Date.now() + 7 * DAY);
+        expect((await endAt(id, ends)).error).toBeNull();
+        const replaced = await db.from('issued_licenses').select('license_key').eq('order_id', `access_${id}.1`).single();
+        expect(replaced.error).toBeNull();
+        const message = await waitForEmail(email);
+        expect(message.HTML).toContain(replaced.data!.license_key);
+        expect(message.HTML).not.toContain(token);
+        expect((await endAt(id, ends)).error).toBeNull();
+        expect(mail).toHaveBeenCalledTimes(1);
+        expect((await searchMessages(email)).filter(m => m.Subject.includes('Licencja dostępu'))).toHaveLength(1);
+      } finally {
+        mail.mockRestore();
+        await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
+      }
+    });
+    it('sends no mail when a later end re-signs the same license', async () => {
+      const { id } = await grantWithLicense(new Date(Date.now() + 7 * DAY).toISOString());
+      const mail = vi.spyOn(licenseMail, 'sendLicenseMail');
+      try {
+        expect((await endAt(id, new Date(Date.now() + 20 * DAY))).error).toBeNull();
+        expect((await db.from('issued_licenses').select('order_id').eq('access_grant_id', id)).data).toEqual([{ order_id: `access_${id}` }]);
+        expect(mail).not.toHaveBeenCalled();
+      } finally {
+        mail.mockRestore();
+        await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
+      }
+    });
+    it('leaves the replacement key to the webhook channel when buyer emails are off', async () => {
+      const { id } = await grantWithLicense(null);
+      const policy = vi.spyOn(buyerEmailPolicy, 'readBuyerEmailPolicy').mockResolvedValue(false);
+      const mail = vi.spyOn(licenseMail, 'sendLicenseMail');
+      try {
+        expect((await endAt(id, new Date(Date.now() + 7 * DAY))).error).toBeNull();
+        expect(mail).toHaveBeenCalledTimes(1);
+        expect(await mail.mock.results[0].value).toBe('skipped');
+      } finally {
+        policy.mockRestore(); mail.mockRestore();
+        await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
+      }
+    });
+    it('keeps the saved access change when the mail fails', async () => {
+      const { id } = await grantWithLicense(null);
+      const mail = vi.spyOn(licenseMail, 'sendLicenseMail').mockResolvedValue('failed');
+      try {
+        const ends = new Date(Date.now() + 7 * DAY);
+        expect((await endAt(id, ends)).error).toBeNull();
+        expect(mail).toHaveBeenCalledTimes(1);
+        const saved = await db.from('user_product_access').select('access_expires_at').eq('id', id).single();
+        expect(Date.parse(saved.data!.access_expires_at!)).toBe(ends.getTime());
+      } finally {
+        mail.mockRestore();
+        await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
+      }
+    });
+  });
 });

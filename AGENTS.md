@@ -179,6 +179,13 @@ bun run tttt       # = cd .. && npx supabase db reset && cd admin-panel && playw
 `payment_disputes` stores service-only entitlement snapshots and the persisted
 consumer outcome. `apply_payment_dispute` locks the payment, suspends account grants
 without deleting their IDs, and removes unclaimed guest purchases until resolution.
+A grant another source still covers (`access_sources_besides_order`, the same count a refund
+uses: another paid order, subscription, bundle or independent grant) keeps that source's term and
+is recorded as retained (`retainedVersion`), so refunding that source during the dispute suspends
+it and a win restores the disputed period; `accessRevoked` is true only when something was suspended.
+Every change a dispute makes to a grant (suspension, retention, win) re-records the grant's state in the
+other open disputes that still hold it (`disputes_holding_access`, `record_disputed_access_state`), so
+disputes of two orders of one product resolve in any order.
 A win restores original access dates only while the grant still exists unchanged;
 full refunds, manual deletion and ended subscription rights take precedence.
 Restored guest purchases carry their original product terms into the normal claim

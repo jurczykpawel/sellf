@@ -353,7 +353,9 @@ units, uppercase `currency`, and `createdAt` (ISO 8601 UTC). `data.payment` iden
 include `data.subscription.id` and `stripeSubscriptionId` when available.
 
 `accessRevoked` and `accessRestored` describe the persisted dispute decision.
-Created and lost disputes suspend access. After `won`, the payment returns to its
+Created and lost disputes suspend the access this payment gave. `accessRevoked: true` means
+an entitlement was actually suspended; it is `false` when the buyer keeps every product of the
+order through another source (for example a second paid order of the same product). After `won`, the payment returns to its
 previous state (`completed` or `partially_refunded`) and access retains its original
 expiry. `accessRestored: true` means an entitlement actually returned; a full refund,
 a manually deleted grant, an elapsed term or an ended subscription prevents restoration.
