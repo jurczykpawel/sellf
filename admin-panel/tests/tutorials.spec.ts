@@ -163,7 +163,8 @@ test.describe('unpaid transfer order', () => {
     await page.keyboard.press('Escape');
     await expect(popover(page)).toHaveCount(0);
     await page.getByPlaceholder(/e-mail|email/i).first().fill(buyer);
-    await page.getByRole('button', { name: 'Szczegóły' }).first().click();
+    // The search filters the list after a pause: open the details from this order's own row, not whatever row is first.
+    await page.getByRole('row').filter({ hasText: buyer }).getByRole('button', { name: 'Szczegóły' }).click();
     await walk(page, 'unpaid-orders', ['intro', 'instructions', 'markPaid', 'cancel', 'lifecycle', 'invoice']);
     await pollSeen(session.userId).toContain('unpaid-orders');
     const help = page.getByTestId('tutorial-help-unpaid-orders');
