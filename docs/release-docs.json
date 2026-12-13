@@ -1617,5 +1617,8 @@
   ],
   "53faee23d09302646e77ad4a33873030b5e13872": [
     "buyer-emails.md"
+  ],
+  "6ad28af84552b483d2a9484331fe7fde07fee420": [
+    "none — keyboard focus returns to the coupon row button after editing; no documented behaviour changes"
   ]
 }
