@@ -10473,7 +10473,7 @@ CREATE FUNCTION public.mutate_access(p_action text, p_user_id uuid, p_product_id
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access;
+DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access; old public.issued_licenses;
   renewal jsonb := CASE WHEN p_action = 'update' THEN p_values->'grant_license' END;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
@@ -10493,12 +10493,23 @@ BEGIN
       UPDATE public.user_product_access SET license_requested = true WHERE id = a.id RETURNING * INTO a;
     END IF;
     IF renewal IS NOT NULL THEN
-      -- license.updated: emitted by capture_license_expiry_updated for the new expires_at.
-      UPDATE public.issued_licenses l SET license_key = renewal->>'license_key', kid = renewal->>'kid',
-          expires_at = (renewal->>'expires_at')::timestamptz
+      SELECT * INTO old FROM public.issued_licenses l
         WHERE l.id = (renewal->>'id')::uuid AND l.access_grant_id = a.id AND l.revoked_at IS NULL
-          AND l.license_key = renewal->>'previous_key';
+          AND l.license_key = renewal->>'previous_key' FOR UPDATE;
       IF NOT FOUND THEN RAISE EXCEPTION 'Access license changed meanwhile' USING ERRCODE='40001'; END IF;
+      IF renewal ? 'order_id' THEN
+        PERFORM public.revoke_issued_licenses(ARRAY[old.id], NULL, 'manual');
+        -- bind_access_license accepts only this grant's own numbered order identity.
+        INSERT INTO public.issued_licenses(seller_id, original_seller_id, product_id, email, user_id, order_id, access_grant_id,
+            customer_locale, kid, license_key, expires_at, issuance_source, license_domain)
+          VALUES(old.seller_id, old.original_seller_id, old.product_id, old.email, old.user_id, renewal->>'order_id', a.id,
+            old.customer_locale, renewal->>'kid', renewal->>'license_key', (renewal->>'expires_at')::timestamptz, old.issuance_source, old.license_domain);
+      ELSE
+        -- license.updated: emitted by capture_license_expiry_updated for the new expires_at.
+        UPDATE public.issued_licenses l SET license_key = renewal->>'license_key', kid = renewal->>'kid',
+            expires_at = (renewal->>'expires_at')::timestamptz
+          WHERE l.id = old.id;
+      END IF;
     END IF;
     RETURN NEXT a;
   END LOOP;
