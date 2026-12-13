@@ -14,7 +14,8 @@ vi.mock('next-intl', async (importOriginal) => {
   return createNextIntlMock(await importOriginal<typeof import('next-intl')>());
 });
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('@/hooks/useProducts', () => ({ useProductsDropdown: () => ({ products: [], loading: false, fetchProducts: vi.fn() }) }));
+const productList = vi.hoisted(() => ({ items: [] as { id: string; name: string }[] }));
+vi.mock('@/hooks/useProducts', () => ({ useProductsDropdown: () => ({ products: productList.items, loading: false, fetchProducts: vi.fn() }) }));
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api/client')>()), api: { postCustom: vi.fn() } }));
 
 /** Stored endpoint as GET /api/v1/webhooks/:id returns it (map values of any JSON type, selection as a list). */
@@ -26,7 +27,7 @@ const stored = {
   has_custom_headers: true, custom_header_names: ['X-Token'],
 } as unknown as WebhookEndpoint;
 
-afterEach(() => { cleanup(); });
+afterEach(() => { cleanup(); productList.items = []; });
 
 function renderForm() {
   vi.stubGlobal('React', React);
@@ -87,4 +88,13 @@ it('a changed product scope is sent', () => {
   fireEvent.click(screen.getByText('scopeModeAll'));
   fireEvent.submit(document.getElementById('webhook-form')!);
   expect(onSubmit.mock.calls[0][0]).toMatchObject({ product_filter_mode: 'all', product_ids: [] });
+});
+
+it('narrowing a webhook from all products to chosen ones sends the new scope', () => {
+  productList.items = [{ id: 'p1', name: 'Course' }, { id: 'p2', name: 'Ebook' }];
+  const onSubmit = renderForm();
+  fireEvent.click(screen.getByText('scopeModeSelected'));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Course' }));
+  fireEvent.submit(document.getElementById('webhook-form')!);
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({ product_filter_mode: 'selected', product_ids: ['p1'] });
 });
