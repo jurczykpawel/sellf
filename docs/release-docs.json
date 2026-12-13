@@ -1635,5 +1635,9 @@
   ],
   "0ecae596e1e755e66aa60d67b6b43d2e85180b69": [
     "none — the checkout shows its existing translated session error instead of the browser's timeout text; no page documents checkout error texts"
+  ],
+  "4879cf8ea810060ab2e6534519c14d0bf909e1dc": [
+    "custom-checkout.md",
+    "webhooks.md"
   ]
 }
