@@ -15,8 +15,8 @@ test('the details of a cancelled transfer order show the cancellation reason @J1
   try {
     expect((await db.from('payment_transactions').update({ status: 'cancelled', cancel_reason: 'admin', cancel_note: note }).eq('id', order!.id)).error).toBeNull();
     await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
-    await page.goto('/pl/dashboard/payments');
-    await page.getByRole('row').filter({ hasText: email }).getByRole('button', { name: /szczegóły/i }).click();
+    // The order link opens its details directly, wherever the order is in the list.
+    await page.goto(`/pl/dashboard/payments?order=${order!.id}`);
     await expect(page.locator('[data-tour="unpaid-lifecycle"] li').filter({ hasText: 'Anulowane przez administratora' })).toContainText(note);
   } finally { expect((await db.from('payment_transactions').delete().eq('id', order!.id)).error).toBeNull(); }
 });
