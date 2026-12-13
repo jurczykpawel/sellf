@@ -55,3 +55,36 @@ it('editing one extra field keeps the other values and their types', () => {
   expect(sent.custom_payload_fields).toEqual({ source: 'shop', priority: 3, meta: { plan: 'pro' } });
   expect(sent).not.toHaveProperty('payload_field_selection');
 });
+
+const scoped = { ...stored, product_filter_mode: 'selected', product_ids: ['p1', 'p2'] } as unknown as WebhookEndpoint;
+
+function submitScoped(props: Record<string, unknown> = {}) {
+  vi.stubGlobal('React', React);
+  const onSubmit = vi.fn().mockResolvedValue(undefined);
+  render(createElement(WebhookFormModal, { isOpen: true, onClose: vi.fn(), onSubmit, editingEndpoint: scoped, isSubmitting: false, ...props }));
+  fireEvent.change(screen.getByDisplayValue('Hook'), { target: { value: 'Renamed' } });
+  fireEvent.submit(document.getElementById('webhook-form')!);
+  return onSubmit.mock.calls[0][0];
+}
+
+it('a save that leaves the product scope as stored does not send it', () => {
+  const sent = submitScoped();
+  expect(sent.description).toBe('Renamed');
+  expect(sent).not.toHaveProperty('product_filter_mode');
+  expect(sent).not.toHaveProperty('product_ids');
+});
+
+it('a save while product scoping is unavailable keeps the stored scope instead of widening it to all products', () => {
+  const sent = submitScoped({ scopingLocked: true });
+  expect(sent).not.toHaveProperty('product_filter_mode');
+  expect(sent).not.toHaveProperty('product_ids');
+});
+
+it('a changed product scope is sent', () => {
+  vi.stubGlobal('React', React);
+  const onSubmit = vi.fn().mockResolvedValue(undefined);
+  render(createElement(WebhookFormModal, { isOpen: true, onClose: vi.fn(), onSubmit, editingEndpoint: scoped, isSubmitting: false }));
+  fireEvent.click(screen.getByText('scopeModeAll'));
+  fireEvent.submit(document.getElementById('webhook-form')!);
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({ product_filter_mode: 'all', product_ids: [] });
+});
