@@ -23,7 +23,7 @@ import {
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
 import {
-  validateWebhookUrlAsync,
+  validateWebhookUrlForSave,
   validateEventTypes,
   validateProductFilter,
   validateCustomPayloadFields,
@@ -162,11 +162,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     // Validate and set URL if provided
     if (body.url !== undefined) {
-      const urlValidation = await validateWebhookUrlAsync(body.url);
+      const url = typeof body.url === 'string' ? body.url.trim() : body.url;
+      const urlValidation = await validateWebhookUrlForSave(url);
       if (!urlValidation.valid) {
         return apiError(request, 'INVALID_INPUT', urlValidation.error || 'Invalid webhook URL', urlValidation.reason ? { url_reason: [urlValidation.reason] } : undefined);
       }
-      updates.url = body.url;
+      updates.url = url;
     }
 
     // Validate and set events if provided

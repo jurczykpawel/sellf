@@ -219,7 +219,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(
         request,
         'INVALID_INPUT',
-        `Cannot ${action} refund request with status '${refundRequest.status}'.`
+        `Cannot ${action} refund request with status '${refundRequest.status}'.`,
+        { reason: ['request_not_open'] }
       );
     }
 
@@ -272,7 +273,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
     if (typeof amount === 'number' && amount > remaining) {
-      return apiError(request, 'INVALID_INPUT', `amount exceeds the refundable amount (${remaining})`);
+      return apiError(request, 'INVALID_INPUT', `amount exceeds the refundable amount (${remaining})`,
+        { reason: ['amount_exceeds_refundable'] });
     }
 
     // A bank transfer is sent back by the seller; Sellf records it once confirmed (W389).
@@ -318,7 +320,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
           p_request_id: id, p_status: 'pending', p_admin_id: adminUserId, p_admin_response: null, p_actor: eventActor,
         });
       }
-      if (result.error === 'not_refundable' || result.error === 'exceeds_remaining' || result.error === 'request_not_open') {
+      // Another refund or decision landed between the checks above and the refund: name what changed.
+      if (result.error === 'exceeds_remaining') {
+        return apiError(request, 'CONFLICT', 'Less is left to refund than when the request was read.', { reason: ['amount_exceeds_refundable'] });
+      }
+      if (result.error === 'request_not_open') {
+        return apiError(request, 'CONFLICT', 'The refund request has already been decided.', { reason: ['request_not_open'] });
+      }
+      if (result.error === 'not_refundable') {
         return apiError(request, 'CONFLICT', 'The payment cannot be refunded in its current state.', { reason: ['payment_not_refundable'] });
       }
       return apiError(

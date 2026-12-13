@@ -49,6 +49,8 @@ export interface PaymentTransaction {
   transfer_declared_at?: string | null;
   transfer_declared_note?: string | null;
   cancel_reason?: 'admin' | 'payment_window_expired' | string | null;
+  /** The reason the administrator gave when cancelling. */
+  cancel_note?: string | null;
   reopened_at?: string | null;
   invoice?: InvoiceInfo | null;
   id: string;

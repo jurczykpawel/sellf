@@ -3,15 +3,14 @@
 import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import pl from '@/messages/pl.json';
 import en from '@/messages/en.json';
 
-const action = vi.hoisted(() => ({ getPurchaseAttribution: vi.fn() }));
-vi.mock('@/lib/actions/attribution', () => action);
 import AttributionSection from '@/components/admin/AttributionSection';
+import type { PurchaseAttributionView } from '@/lib/attribution/report';
 
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(cleanup);
 const view = {
   channel: 'email', first_channel: 'paid_social', kind: 'payment', mode: 'stored', consent: 'analytics',
   last: { source: 'listmonk', medium: 'email', campaign: 'mail-05', content: 'cta-1', term: null, utm_id: null, referrer_host: null, landing_path: '/oferta', at: null },
@@ -21,8 +20,7 @@ const view = {
 };
 
 it('shows channel, last and first touch in Polish', async () => {
-  action.getPurchaseAttribution.mockResolvedValue({ success: true, data: view });
-  render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl }, React.createElement(AttributionSection, { transactionId: 't1' })));
+  render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl }, React.createElement(AttributionSection, { result: { success: true, data: view as unknown as PurchaseAttributionView } })));
   expect(await screen.findByRole('heading', {name:'Skąd przyszedł kupujący'})).toBeTruthy();
   expect(screen.getByText('E-mail')).toBeTruthy();
   expect(screen.getByText('listmonk')).toBeTruthy();
@@ -33,7 +31,6 @@ it('shows channel, last and first touch in Polish', async () => {
 });
 
 it('says plainly when an order has no recorded source', async () => {
-  action.getPurchaseAttribution.mockResolvedValue({ success: true, data: null });
-  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(AttributionSection, { transactionId: 't2' })));
+  render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(AttributionSection, { result: { success: true, data: null } })));
   expect(await screen.findByText('No source recorded for this order')).toBeTruthy();
 });

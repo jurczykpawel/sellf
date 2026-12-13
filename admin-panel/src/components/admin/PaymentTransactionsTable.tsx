@@ -23,6 +23,7 @@ import PaymentPartnerSection from '@/components/admin/PaymentPartnerSection';
 import AttributionSection from '@/components/admin/AttributionSection';
 import InvoiceSection from '@/components/admin/InvoiceSection';
 import OrderDetailsSection from '@/components/admin/OrderDetailsSection';
+import { usePaymentDetailSections } from '@/hooks/usePaymentDetailSections';
 import type { PaymentTransaction, PaymentTransactionLineItem } from '@/types/payment';
 
 interface PaymentTransactionsTableProps {
@@ -93,6 +94,7 @@ export default function PaymentTransactionsTable({
   const refundAmount = refundTransaction ? parseRefundAmountInput(refundAmountInput, refundRemaining, refundTransaction.currency) : null;
   const refundByTransfer = refundTransaction ? refundMethod(refundTransaction) === 'bank_transfer' : false;
   const detailsTransaction = transactions.find(transaction => transaction.id === detailsTransactionId) ?? null;
+  const { sections: detailSections, reload: reloadDetailSections } = usePaymentDetailSections(detailsTransaction?.id ?? null);
 
   const handleRefund = async (transactionId: string, amount?: number) => {
     if (refundingId) return;
@@ -410,10 +412,10 @@ export default function PaymentTransactionsTable({
               </div>
             </div>
 
-<PaymentEventSection transactionId={detailsTransaction.id} currency={detailsTransaction.currency} />
-<PaymentPartnerSection transactionId={detailsTransaction.id} />
-<AttributionSection transactionId={detailsTransaction.id} />
-<BankTransferSection transaction={detailsTransaction} onRefresh={async () => { await onRefreshData?.(); }} />
+<PaymentEventSection result={detailSections?.event ?? null} currency={detailsTransaction.currency} />
+<PaymentPartnerSection result={detailSections?.partners ?? null} />
+<AttributionSection result={detailSections?.attribution ?? null} />
+<BankTransferSection transaction={detailsTransaction} onRefresh={async () => { reloadDetailSections(); await onRefreshData?.(); }} />
 <InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />
             <OrderDetailsSection
               details={detailsTransaction.order_details}
@@ -461,7 +463,7 @@ export default function PaymentTransactionsTable({
             </div>
 
             <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-              <PaymentLicenseLink transactionId={detailsTransaction.id} />
+              <PaymentLicenseLink result={detailSections?.license ?? null} />
               <button
                 onClick={() => setDetailsTransactionId(null)}
                 className="bg-sf-accent-bg hover:bg-sf-accent-hover text-white font-semibold py-2 px-4 rounded-lg transition-colors"

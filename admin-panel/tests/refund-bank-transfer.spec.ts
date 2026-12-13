@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin, supabaseAdmin as db } from './helpers/admin-auth';
+import { openRefundRequestsForProduct } from './helpers/refund-requests';
 import pl from '@/messages/pl.json';
 
 async function checked<T>({ data, error }: { data: T; error: unknown }): Promise<NonNullable<T>> { if (error) throw error; return data!; }
@@ -87,7 +88,7 @@ test('the approval dialog shows and refunds the amount the buyer asked for @J34'
     transaction_id: order.id, product_id: productId, customer_email: email, requested_amount: 1500, currency: 'PLN', status: 'pending',
   }).select('id').single());
   await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
-  await page.goto('/pl/dashboard/refund-requests');
+  await openRefundRequestsForProduct(page, productId);
   const row = page.getByRole('row').filter({ hasText: email });
   await row.getByRole('button', { name: pl.refundRequests.approve, exact: true }).click();
 

@@ -123,6 +123,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Parse request body
     const body = await parseJsonBody<Record<string, unknown>>(request);
 
+    // Archive state has its own operations (they check sales history and bundles); a status
+    // field here would otherwise be dropped without effect.
+    if ('status' in body) {
+      return apiError(request, 'INVALID_INPUT', 'status cannot be changed here: archive with DELETE /api/v1/products/{id}, return with POST /api/v1/products/{id}/restore');
+    }
+
     // Extract categories, tags, and bundle components separately
     const { categories: categoriesRaw, tags: tagsRaw, bundleItemIds: bundleItemIdsRaw, ...productDataRaw } = body;
 

@@ -19,11 +19,16 @@ import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCurso
 import { validateUUID } from '@/lib/validations/product';
 import { isValidEventType } from '@/lib/validations/webhook';
 
+function isBeforeUrlChange(createdAt: string, urlChangedAt: string | null): boolean {
+  return urlChangedAt !== null && new Date(createdAt).getTime() < new Date(urlChangedAt).getTime();
+}
+
 interface WebhookEndpointRelation {
   id: string;
   url: string;
   description: string | null;
   is_active: boolean;
+  url_changed_at: string | null;
 }
 
 export async function OPTIONS(request: NextRequest) {
@@ -84,7 +89,8 @@ export async function GET(request: NextRequest) {
           id,
           url,
           description,
-          is_active
+          is_active,
+          url_changed_at
         )
       `);
 
@@ -157,6 +163,9 @@ export async function GET(request: NextRequest) {
       next_retry_at: log.next_retry_at,
       failed_permanently_at: log.failed_permanently_at,
       created_at: log.created_at,
+      // Same rule as check_webhook_delivery_target: deliveries created before the address
+      // changed cannot be sent again.
+      endpoint_url_changed: isBeforeUrlChange(log.created_at, (log.endpoint as unknown as WebhookEndpointRelation | null)?.url_changed_at ?? null),
     })));
 
     const { items, pagination } = createPaginationResponse(

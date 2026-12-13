@@ -1,8 +1,10 @@
 /**
  * Access validation utilities with strict security checks
  * SECURITY: All input data MUST be validated before database operations
- * No external dependencies - pure TypeScript validation
+ * Pure TypeScript validation
  */
+
+import { maxLengthMessage } from '@/lib/validations/messages';
 
 // Validation result type
 export interface ValidationResult {
@@ -53,7 +55,7 @@ function validateSlug(slug: string): ValidationResult {
     if (trimmedSlug.length === 0) {
       errors.push('Slug cannot be empty');
     } else if (trimmedSlug.length > 100) {
-      errors.push('Slug must be less than 100 characters');
+      errors.push(maxLengthMessage('Slug', 100));
     } else if (!/^[a-z0-9-]+$/.test(trimmedSlug)) {
       errors.push('Slug can only contain lowercase letters, numbers, and hyphens');
     } else if (trimmedSlug.startsWith('-') || trimmedSlug.endsWith('-')) {

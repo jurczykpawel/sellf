@@ -268,6 +268,22 @@ $$;
 ALTER FUNCTION public._insert_order_lines(p_transaction_id uuid, p_currency text, p_lines jsonb, p_offline boolean) OWNER TO postgres;
 
 --
+-- Name: _order_coupon_discount(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._order_coupon_discount(p_transaction_id uuid) RETURNS numeric
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(sum(greatest(li.total_price - li.discounted_total, 0)), 0)
+  FROM public.payment_line_items li
+  WHERE li.transaction_id = p_transaction_id AND li.discounted_total IS NOT NULL;
+$$;
+
+
+ALTER FUNCTION public._order_coupon_discount(p_transaction_id uuid) OWNER TO postgres;
+
+--
 -- Name: _order_grant_and_record(uuid, uuid, uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1004,7 +1020,7 @@ BEGIN
         COALESCE(current_user_id, existing_user_id),
         customer_email_param,
         transaction_id_var,
-        0
+        public._order_coupon_discount(transaction_id_var)
       );
     END IF;
 END;
@@ -1026,7 +1042,7 @@ BEGIN
   SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id=p_id;
   IF tx.coupon_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id) THEN
     INSERT INTO public.coupon_redemptions(coupon_id,user_id,customer_email,transaction_id,discount_amount)
-      VALUES(tx.coupon_id,tx.user_id,tx.customer_email,tx.id,0);
+      VALUES(tx.coupon_id,tx.user_id,tx.customer_email,tx.id,public._order_coupon_discount(tx.id));
     UPDATE public.coupons SET current_usage_count=coalesce(current_usage_count,0)+1 WHERE id=tx.coupon_id;
   END IF;
   UPDATE public.payment_transactions SET status='awaiting_payment',cancel_reason=NULL,access_terms='{}'::jsonb,
@@ -1235,10 +1251,17 @@ BEGIN
   IF NOT FOUND OR tx.payment_provider<>'bank_transfer' THEN RETURN jsonb_build_object('success',false,'error','not_found'); END IF;
   SELECT status INTO invoice_status FROM public.invoices WHERE transaction_id=p_id;
   IF p_action='mark-paid' THEN
+    -- The order's state decides first; a refused amount is named on its own.
+    IF tx.status NOT IN ('awaiting_payment','completed','cancelled') THEN
+      RETURN jsonb_build_object('success',false,'error','order_not_awaiting_payment');
+    END IF;
     IF p_paid_at IS NULL THEN RAISE EXCEPTION 'Invalid payment date' USING ERRCODE='22023'; END IF;
     IF p_paid_at>now() THEN RETURN jsonb_build_object('success',false,'error','paid_at_future'); END IF;
     IF p_paid_at<(date_trunc('day',tx.created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') THEN
       RETURN jsonb_build_object('success',false,'error','paid_at_before_order');
+    END IF;
+    IF tx.status<>'cancelled' AND p_amount IS DISTINCT FROM tx.amount THEN
+      RETURN jsonb_build_object('success',false,'error','amount_mismatch');
     END IF;
     IF tx.status='cancelled' THEN
       IF NOT coalesce(p_accept_cancelled,false) THEN RETURN jsonb_build_object('success',false,'error','order_cancelled'); END IF;
@@ -12721,7 +12744,7 @@ CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, 
     SET search_path TO ''
     AS $$
 DECLARE
-  t public.payment_transactions; r public.payment_refunds;
+  t public.payment_transactions; r public.payment_refunds; failed_refund public.payment_refunds;
   previous_order text := current_setting('sellf.paid_order', true);
   product_set uuid[]; before jsonb; product uuid; term_end timestamptz; prior jsonb;
   claimant uuid; restored_access integer := 0; restored_licenses integer := 0; guest_restored boolean := false;
@@ -12732,20 +12755,24 @@ BEGIN
   END IF;
   SELECT * INTO t FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('restored', false, 'reason', 'not_found'); END IF;
+  -- The request approved for the refund this delivery reports promised the money back; with that refund
+  -- failed it awaits a new decision, whichever refund of the order came last. Once per failed refund, so a
+  -- later delivery leaves a renewed decision of the seller in place.
+  IF p_refund_request_id IS NOT NULL AND p_refund_id IS NOT NULL THEN
+    SELECT * INTO failed_refund FROM public.payment_refunds
+      WHERE stripe_refund_id = p_refund_id AND transaction_id = t.id FOR UPDATE;
+    IF FOUND AND failed_refund.status IN ('failed', 'canceled') AND failed_refund.request_reopened_at IS NULL THEN
+      UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
+      GET DIAGNOSTICS reopened = ROW_COUNT;
+      UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = failed_refund.stripe_refund_id;
+    END IF;
+  END IF;
   IF t.status NOT IN ('completed', 'partially_refunded') OR t.amount <= 0 OR coalesce(t.refunded_amount, 0) >= t.amount
     OR t.refund_status IS NULL OR t.refund_status NOT IN ('failed', 'canceled') THEN
-    RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed');
+    RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed', 'requestsReopened', reopened);
   END IF;
   SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id FOR UPDATE;
-  -- The request approved for THIS refund promised the money back; with the refund failed it awaits a new
-  -- decision. Once per failed refund, so a later delivery leaves a renewed decision of the seller in place.
-  IF FOUND AND r.status IN ('failed', 'canceled') AND r.request_reopened_at IS NULL
-    AND p_refund_request_id IS NOT NULL AND p_refund_id IS NOT DISTINCT FROM t.refund_id THEN
-    UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
-      updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
-    GET DIAGNOSTICS reopened = ROW_COUNT;
-    UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = r.stripe_refund_id;
-  END IF;
   IF r.stripe_refund_id IS NULL OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
     RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund', 'requestsReopened', reopened);
   END IF;
@@ -24469,6 +24496,8 @@ function | public._claim_guest_purchases_before_disputes(p_user_id uuid) | postg
 function | public._event_line_seats(p_transaction_id uuid, p_session_id uuid, p_tier_id uuid, p_at timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public._event_line_seats(p_transaction_id uuid, p_session_id uuid, p_tier_id uuid, p_at timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public._insert_order_lines(p_transaction_id uuid, p_currency text, p_lines jsonb, p_offline boolean) | postgres | EXECUTE | postgres | -
+function | public._order_coupon_discount(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
+function | public._order_coupon_discount(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
 function | public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) | postgres | EXECUTE | postgres | -
 function | public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) | service_role | EXECUTE | postgres | -
 function | public._place_order_without_event(p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -

@@ -181,6 +181,27 @@ describe('requestMagicLink', () => {
     expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_other', captchaToken: 'good-token', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'invalid_request' });
     expect(deliverMagicLink).not.toHaveBeenCalled();
   });
+  it('parks the link of a named paid order past the IP limit instead of refusing it', async () => {
+    checkRateLimit.mockResolvedValueOnce(false);
+    policyRetry.mockClear();
+    const result = await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'good-token', flow: 'post_checkout', productSlug: 'widget' });
+    expect(result).toMatchObject({ ok: false, queued: true });
+    expect(verifyCaptchaToken).toHaveBeenCalled();
+    expect(policyRetry).toHaveBeenCalledWith(expect.objectContaining({ email: 'paid.buyer@example.com', kind: 'post_checkout', code: 'rate_limited',
+      redirectTo: expect.stringContaining('/auth/callback') }));
+    expect(deliverMagicLink).not.toHaveBeenCalled();
+  });
+  it('still refuses past the IP limit when the captcha fails or no paid order is named', async () => {
+    checkRateLimit.mockResolvedValue(false);
+    policyRetry.mockClear();
+    verifyCaptchaToken.mockResolvedValueOnce({ success: false });
+    expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'bad', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'rate_limited' });
+    expect(await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'rate_limited' });
+    resolvePaymentRefBuyer.mockResolvedValueOnce(null);
+    expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_other', captchaToken: 'good-token', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'rate_limited' });
+    expect(policyRetry).not.toHaveBeenCalled();
+    expect(deliverMagicLink).not.toHaveBeenCalled();
+  });
   it('checks the captcha before looking up the paid order', async () => {
     verifyCaptchaToken.mockResolvedValueOnce({ success: false });
     expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'bad', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'captcha_failed' });

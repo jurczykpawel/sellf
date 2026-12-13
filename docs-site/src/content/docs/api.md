@@ -93,7 +93,7 @@ All paths below are relative to `/api/v1`. Units apply to both input and output 
 | `GET/PUT /products/{id}/oto` | `discount_value`, `downsell_discount_value` | Major when the corresponding discount type is `fixed`; percentage points when `percentage` (`25` = 25%) |
 | `GET/PUT /products/{id}/cocreator` | `rule.fixed_minor` / `cocreator.fixed_minor` (decimal string); `percentage_bps` | Minor; `percentage_bps` in basis points (`1000` = 10%) |
 | `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `discount_value` | Major for `fixed`; percentage points for `percentage` |
-| `GET /coupons/{id}/stats` | `summary.total_discount_amount`, redemption `discount_amount`, `daily_usage[].amount`, `usage_by_product[].amount` | Major |
+| `GET /coupons/{id}/stats` | `summary.total_discount_amount`, `summary.total_discount_by_currency[].amount`, redemption `discount_amount`, `daily_usage[].amount`, `daily_usage[].amount_by_currency[].amount`, `usage_by_product[].amount`, `usage_by_product[].amount_by_currency[].amount` | Major |
 | `GET /payments`, `GET /payments/{id}`, `PATCH /payments/{id}` | `amount`, `refunded_amount`, `refund.amount`, `net_total`, `tax_total` where returned | Minor |
 | `GET /payments` | `line_items[].unit_price`, `line_items[].total_price` | Major |
 | `GET /payments` | `line_items[].net_amount`, `line_items[].tax_amount` | Minor |
@@ -429,6 +429,7 @@ An existing active bundle containing an already archived component can still be 
   the content and still see it under My products. Repeating the call returns the same 200.
 - `GET /products?status=archived` lists archived products. The other `status` values (`all`, `active`, `inactive`) never include them.
 - `POST /products/{id}/restore` moves it back to the product list as inactive; activate it with `PATCH {"is_active": true}`.
+- `PATCH` with a `status` field returns **400** `INVALID_INPUT` naming these two operations; archiving goes through `DELETE`.
   Activating an archived product returns **409**.
 - `DELETE /products/{id}?permanent=true` deletes an archived product: **204**. Orders, invoices, licenses, ended
   subscriptions and reservations for past sessions stay with `product_id: null` and the product name from the time of
@@ -508,6 +509,14 @@ the current price. Zero uses the existing free-access flow; embed directs buyers
 to the standard checkout for free access. JPY requires integers. Coupons do not
 change Omnibus lowest-price history. This type is available to all sellers.
 
+`GET /coupons/{id}/stats` counts the discount each order actually received: the list total of its
+saved order lines minus their discounted total (bumps included). Orders completed before Sellf saved
+the discounted line totals hold only the price paid, so their redemptions report `discount_amount: 0`.
+Amounts are added up per order currency, because a coupon without a currency is used in several:
+`summary.total_discount_by_currency`, `daily_usage[].amount_by_currency` and `usage_by_product[].amount_by_currency`
+list `{ currency, amount }`, and each of `recent_redemptions` carries its `currency`. `total_discount_amount` and
+`amount` hold the same sum only when all orders share one currency; with several currencies they are `null`.
+
 ### Payments
 
 | Method | Path | Scope | Description |
@@ -586,7 +595,16 @@ Each order has one request: a pending, rejected or approved request blocks a new
 Approving a request for an order paid by bank transfer requires `bank_transfer_sent: true` (the money was sent back
 from your bank). The approved amount follows one rule for Stripe and bank transfers: the `amount` you send (minor
 units; it may exceed the request), otherwise the `requested_amount`, at most what is still refundable; a request for
-the whole order refunds the rest. When a Stripe refund
+the whole order refunds the rest. An `amount` above what is still refundable returns `400` with
+`details.reason = ["amount_exceeds_refundable"]`; read the request again and decide on the current amount.
+Each item of `GET /refund-requests` carries what the decision needs: `refund_method` (`stripe` or `bank_transfer`),
+`refundable_amount` (minor units still refundable on the order), `approval_amount` (what an approval without
+`amount` refunds), `failed_refund_id` (set when the order's last refund failed in Stripe) and `payment_status`
+(the order's current status). Approving a request whose order changed in the meantime (refunded, disputed) returns `409`
+with `details.reason = ["payment_not_refundable"]`; the panel then re-reads the list and names the order's current status.
+A refund recorded or a decision made between reading and approving returns `409` with `amount_exceeds_refundable`
+(less is left to refund; the panel shows the new amount) or `request_not_open` (the request was already decided; the
+panel names its status). Approving a request that is no longer open also names `request_not_open`. When a Stripe refund
 of an approved request fails later, the request returns to `pending` (a `refund.requested` event with
 `statusBefore: "approved"`) so it can be decided again.
 
