@@ -93,7 +93,7 @@ All paths below are relative to `/api/v1`. Units apply to both input and output 
 | `GET/PUT /products/{id}/oto` | `discount_value`, `downsell_discount_value` | Major when the corresponding discount type is `fixed`; percentage points when `percentage` (`25` = 25%) |
 | `GET/PUT /products/{id}/cocreator` | `rule.fixed_minor` / `cocreator.fixed_minor` (decimal string); `percentage_bps` | Minor; `percentage_bps` in basis points (`1000` = 10%) |
 | `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `discount_value` | Major for `fixed`; percentage points for `percentage` |
-| `GET /coupons/{id}/stats` | `summary.total_discount_amount`, redemption `discount_amount`, `daily_usage[].amount`, `usage_by_product[].amount` | Major |
+| `GET /coupons/{id}/stats` | `summary.total_discount_amount`, `summary.total_discount_by_currency[].amount`, redemption `discount_amount`, `daily_usage[].amount`, `daily_usage[].amount_by_currency[].amount`, `usage_by_product[].amount`, `usage_by_product[].amount_by_currency[].amount` | Major |
 | `GET /payments`, `GET /payments/{id}`, `PATCH /payments/{id}` | `amount`, `refunded_amount`, `refund.amount`, `net_total`, `tax_total` where returned | Minor |
 | `GET /payments` | `line_items[].unit_price`, `line_items[].total_price` | Major |
 | `GET /payments` | `line_items[].net_amount`, `line_items[].tax_amount` | Minor |
@@ -512,6 +512,10 @@ change Omnibus lowest-price history. This type is available to all sellers.
 `GET /coupons/{id}/stats` counts the discount each order actually received: the list total of its
 saved order lines minus their discounted total (bumps included). Orders completed before Sellf saved
 the discounted line totals hold only the price paid, so their redemptions report `discount_amount: 0`.
+Amounts are added up per order currency, because a coupon without a currency is used in several:
+`summary.total_discount_by_currency`, `daily_usage[].amount_by_currency` and `usage_by_product[].amount_by_currency`
+list `{ currency, amount }`, and each of `recent_redemptions` carries its `currency`. `total_discount_amount` and
+`amount` hold the same sum only when all orders share one currency; with several currencies they are `null`.
 
 ### Payments
 

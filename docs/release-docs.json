@@ -1491,5 +1491,8 @@
   ],
   "7795c8b85bdd5dd2f7465b6e1ecabdf8b42e8a39": [
     "none — keeps the released 2026.12.0 reopening behaviour after this cycle's redefinition of the function"
+  ],
+  "ce8b7b3b58001086aaa305fc3c9b1e3f72ce4775": [
+    "api.md"
   ]
 }
