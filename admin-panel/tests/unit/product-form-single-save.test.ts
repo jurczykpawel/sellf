@@ -18,8 +18,8 @@ vi.mock('@/components/providers/config-provider', () => {
 });
 vi.mock('@/lib/actions/categories', () => ({ getCategories: vi.fn().mockResolvedValue({ success: true, data: [] }), getProductCategories: mocks.getProductCategories }));
 vi.mock('@/lib/actions/tags', () => ({ getTags: vi.fn().mockResolvedValue({ success: true, data: [] }), getProductTags: mocks.getProductTags }));
-vi.mock('@/lib/actions/shop-config', () => ({
-  getMyShopConfig: vi.fn().mockResolvedValue({ default_currency: 'PLN', tax_rate: 0.23, omnibus_enabled: false, tax_mode: 'local', is_vat_exempt: false }),
+vi.mock('@/lib/api/dashboard-reads', () => ({
+  readProductDefaults: vi.fn().mockResolvedValue({ default_currency: 'PLN', tax_rate: 0.23, omnibus_enabled: false, tax_mode: 'local', is_vat_exempt: false, vat_exempt_note: null }),
 }));
 vi.mock('@/lib/supabase/client', () => ({
   createClient: vi.fn().mockResolvedValue({

@@ -13,7 +13,7 @@ import { marketingFieldsSchema } from '@/lib/validations/product-marketing';
 import { getIconEmoji } from '@/utils/themeUtils';
 import { getCategories, Category } from '@/lib/actions/categories';
 import { getTags, Tag } from '@/lib/actions/tags';
-import { getMyShopConfig } from '@/lib/actions/shop-config';
+import { readProductDefaults } from '@/lib/api/dashboard-reads';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { getVideoValidationMessage } from '@/lib/playerstack';
@@ -95,7 +95,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   // Tax mode from shop config
   const [taxMode, setTaxMode] = useState<TaxMode>('local');
 
-  // Whether the async getMyShopConfig() fetch (below) has settled at least
+  // Whether the async readProductDefaults() fetch (below) has settled at least
   // once for this modal-open session. formData.vat_rate is seeded from that
   // fetch for new products, and taxMode/shopDefaultVatRate feed required-
   // field validation (collectVatErrors) directly. Advancing/submitting the
@@ -174,8 +174,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       };
       fetchTags();
 
-      // Fetch shop config from caller's own schema (seller sees their own, not platform's)
-      getMyShopConfig().then(config => {
+      // Shop defaults as a GET: a server action here waited behind the page's other queued actions.
+      readProductDefaults().then(config => {
         if (!active) return;
         if (config) {
           // Default currency for new products

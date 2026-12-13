@@ -600,7 +600,7 @@ test.describe('Refused save and buyer summary', () => {
 });
 
 // The wizard seeds taxMode + vat_rate defaults from an async shop-config
-// fetch (getMyShopConfig, in useProductForm). Advancing or submitting before
+// fetch (readProductDefaults, in useProductForm). Advancing or submitting before
 // that fetch settles would act on placeholder values (taxMode='local',
 // vat_rate=null) — wrongly blocking a valid product, or (in edit mode, where
 // no DB trigger back-fills vat_rate) silently saving vat_rate=null. These
