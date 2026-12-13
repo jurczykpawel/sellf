@@ -1,0 +1,40 @@
+// @vitest-environment happy-dom
+/**
+ * The editor's Reset next to "Sold at sale price" asks first, resets the stored count and shows
+ * it at zero without marking the form as changed; declining or a failure keeps the count.
+ * @see src/components/ProductFormModal/sections/SalePriceSection.tsx
+ */
+import React, { createElement, useState } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SalePriceSection } from '@/components/ProductFormModal/sections/SalePriceSection';
+import { initialFormData } from '@/components/ProductFormModal/types';
+
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
+const t = (key: string) => key;
+
+function Harness({ onReset }: { onReset: () => Promise<boolean> }) {
+  const [formData, setFormData] = useState({ ...initialFormData, price: 100, sale_price: 50, sale_quantity_limit: 10, sale_quantity_sold: 7 });
+  return createElement(SalePriceSection, { formData, setFormData, t, salePriceDisplayValue: '50', setSalePriceDisplayValue: () => {}, omnibusEnabled: false, onResetSaleCounter: onReset });
+}
+
+beforeEach(() => { vi.stubGlobal('React', React); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it('asks before resetting and does nothing when the seller declines', async () => {
+  const onReset = vi.fn();
+  vi.stubGlobal('confirm', vi.fn(() => false));
+  render(createElement(Harness, { onReset }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'resetSaleCounter' })); });
+  expect(window.confirm).toHaveBeenCalledWith('resetSaleCounterConfirm');
+  expect(onReset).not.toHaveBeenCalled();
+});
+
+it('resets through the editor and says so when it fails', async () => {
+  vi.stubGlobal('confirm', vi.fn(() => true));
+  const onReset = vi.fn().mockResolvedValue(false);
+  render(createElement(Harness, { onReset }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'resetSaleCounter' })); });
+  expect(onReset).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alert').textContent).toBe('resetSaleCounterError');
+});

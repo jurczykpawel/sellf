@@ -127,3 +127,20 @@ it('retries a failed read without discarding edits and then allows saving', asyn
   await act(async () => { await result.current.handleSubmit(submitEvent); });
   expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'Edited name', bundleItemIds: ['p2'], oto_product_id: 'p3' }));
 });
+
+it('resetting the sale counter shows it at zero and leaves the form unchanged', async () => {
+  mocks.getCustom.mockResolvedValue({ has_oto: false });
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ previous: 7, sale_quantity_sold: 0 })));
+  vi.stubGlobal('fetch', fetch);
+  const product = stored({ sale_quantity_sold: 7, sale_price: 30 } as Partial<Product>);
+  const { result } = renderHook(() => useProductForm({ product, isOpen: true, onSubmit }));
+  await act(async () => {});
+  expect(result.current.formData.sale_quantity_sold).toBe(7);
+  let ok = false;
+  await act(async () => { ok = await result.current.resetSaleCounter(); });
+  expect(ok).toBe(true);
+  expect(fetch).toHaveBeenCalledWith('/api/admin/products/p1/sale-counter', expect.objectContaining({ method: 'POST' }));
+  expect(result.current.formData.sale_quantity_sold).toBe(0);
+  expect(result.current.isDirty).toBe(false);
+  vi.unstubAllGlobals();
+});

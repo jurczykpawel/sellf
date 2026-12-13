@@ -119,6 +119,21 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     setFormData(value);
     setPristineForm(value);
   }, []);
+  // The count is stored by the system, so a reset changes the saved value and the form's baseline together.
+  const productId = product?.id;
+  const resetSaleCounter = useCallback(async (): Promise<boolean> => {
+    if (!productId) return false;
+    try {
+      const response = await fetch(`/api/admin/products/${productId}/sale-counter`, { method: 'POST' });
+      if (!response.ok) return false;
+      const zero = (prev: ProductFormData) => ({ ...prev, sale_quantity_sold: 0 });
+      setFormData(zero);
+      setPristineForm(zero);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [productId]);
   const initializeOto = useCallback((value: React.SetStateAction<OtoState>) => {
     setOto(value);
     setPristineOto(value);
@@ -781,6 +796,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   return {
     // Form data
     isDirty,
+    resetSaleCounter,
     formData,
     setFormData,
     priceDisplayValue,

@@ -79,6 +79,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
 
   const {
     formData,
+    resetSaleCounter,
     isDirty,
     setFormData,
     priceDisplayValue,
@@ -320,6 +321,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
                   salePriceDisplayValue={salePriceDisplayValue}
                   setSalePriceDisplayValue={setSalePriceDisplayValue}
                   omnibusEnabled={omnibusEnabled}
+                  onResetSaleCounter={isEditMode ? resetSaleCounter : undefined}
                   productArchived={productArchived}
                   hasWaitlistWebhook={hasWaitlistWebhook}
                   products={products}

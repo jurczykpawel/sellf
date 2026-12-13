@@ -12702,6 +12702,38 @@ END $$;
 ALTER FUNCTION public.reset_license_expiry_notice() OWNER TO postgres;
 
 --
+-- Name: reset_sale_quantity_sold(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_previous integer;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_product_id IS NULL OR p_performed_by IS NULL THEN
+    RAISE EXCEPTION 'Invalid counter reset' USING ERRCODE = '22023';
+  END IF;
+  SELECT sale_quantity_sold INTO v_previous FROM public.products WHERE id = p_product_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
+  END IF;
+  UPDATE public.products SET sale_quantity_sold = 0 WHERE id = p_product_id;
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('products', 'UPDATE', p_performed_by, p_performed_by,
+    jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', coalesce(v_previous, 0)),
+    jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', 0));
+  RETURN coalesce(v_previous, 0);
+END $$;
+
+
+ALTER FUNCTION public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) OWNER TO postgres;
+
+--
 -- Name: resolve_payment_reconciliation(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -25065,6 +25097,8 @@ function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_pub
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | postgres | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | service_role | EXECUTE | postgres | -
+function | public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) | postgres | EXECUTE | postgres | -
+function | public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) | service_role | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | postgres | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | service_role | EXECUTE | postgres | -
 function | public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean, p_refund_id text, p_refund_request_id uuid) | postgres | EXECUTE | postgres | -

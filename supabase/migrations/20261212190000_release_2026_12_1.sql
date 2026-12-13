@@ -1431,3 +1431,31 @@ GRANT EXECUTE ON FUNCTION public.keep_archived_bundle_shape() TO service_role;
 DROP TRIGGER IF EXISTS keep_archived_bundle_shape ON public.products;
 CREATE TRIGGER keep_archived_bundle_shape BEFORE UPDATE OF is_bundle ON public.products
   FOR EACH ROW EXECUTE FUNCTION public.keep_archived_bundle_shape();
+
+-- ===== W393b: the seller resets the count of units sold at the sale price =====
+-- The count gates sale_quantity_limit; a reset starts a new sale allowance. The change and its
+-- audit entry commit together; the previous value is returned for the panel.
+CREATE OR REPLACE FUNCTION public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_previous integer;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_product_id IS NULL OR p_performed_by IS NULL THEN
+    RAISE EXCEPTION 'Invalid counter reset' USING ERRCODE = '22023';
+  END IF;
+  SELECT sale_quantity_sold INTO v_previous FROM public.products WHERE id = p_product_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Product not found' USING ERRCODE = 'P0002';
+  END IF;
+  UPDATE public.products SET sale_quantity_sold = 0 WHERE id = p_product_id;
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('products', 'UPDATE', p_performed_by, p_performed_by,
+    jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', coalesce(v_previous, 0)),
+    jsonb_build_object('action', 'product.sale_counter.reset', 'product_id', p_product_id, 'sale_quantity_sold', 0));
+  RETURN coalesce(v_previous, 0);
+END $$;
+REVOKE ALL ON FUNCTION public.reset_sale_quantity_sold(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reset_sale_quantity_sold(uuid, uuid) TO service_role;

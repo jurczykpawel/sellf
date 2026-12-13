@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useLocale } from 'next-intl';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import { getCurrencySymbol } from '@/lib/constants';
@@ -16,7 +16,21 @@ export function SalePriceSection({
   t,
   salePriceDisplayValue,
   setSalePriceDisplayValue,
+  onResetSaleCounter,
 }: SalePriceSectionProps) {
+  const [resettingCounter, setResettingCounter] = useState(false);
+  const [counterResetFailed, setCounterResetFailed] = useState(false);
+  // A reset starts the sale limit again, so the seller confirms it; the stored count changes at once.
+  const resetSaleCounter = async () => {
+    if (!onResetSaleCounter || !window.confirm(t('resetSaleCounterConfirm'))) return;
+    setResettingCounter(true);
+    setCounterResetFailed(false);
+    try {
+      setCounterResetFailed(!(await onResetSaleCounter()));
+    } finally {
+      setResettingCounter(false);
+    }
+  };
   const locale = useLocale();
   const handleSalePriceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const inputValue = e.target.value;
@@ -144,7 +158,19 @@ export function SalePriceSection({
                     </span>
                   )}
                 </div>
+                {onResetSaleCounter && (
+                  <button
+                    type="button"
+                    onClick={() => { void resetSaleCounter(); }}
+                    disabled={resettingCounter}
+                    aria-busy={resettingCounter || undefined}
+                    className="px-3 py-2.5 text-sm font-medium text-sf-danger bg-sf-danger-soft border border-sf-danger/20 transition-colors disabled:opacity-50"
+                  >
+                    {t('resetSaleCounter')}
+                  </button>
+                )}
               </div>
+              {counterResetFailed && <p role="alert" className="mt-1 text-sm text-sf-danger">{t('resetSaleCounterError')}</p>}
               <p className="mt-1 text-xs text-sf-muted">
                 {t('saleQuantitySoldDescription', { defaultValue: 'Number of units sold at the promotional price.' })}
               </p>
