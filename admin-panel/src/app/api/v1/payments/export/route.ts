@@ -34,8 +34,8 @@ export async function OPTIONS(request: NextRequest) {
  *
  * Body:
  * - status: 'all' | 'completed' | 'refunded' | 'failed' | 'pending' (default: 'all')
- * - date_from: ISO date string (optional)
- * - date_to: ISO date string (optional)
+ * - date_from / date_to: ISO 8601 date or date-time with Z/offset (paymentDateSchema); anything else is 400
+ *   with error.details.<field>
  * - product_id: UUID (optional)
  * - search / searchTerm: free-text payment search (max 200 characters)
  * - dateRange: lookback in days, or 'all' (optional)
@@ -52,7 +52,9 @@ export async function POST(request: NextRequest) {
     }
 
     const parsed = exportFiltersSchema.safeParse(await parseJsonBody<unknown>(request));
-    if (!parsed.success) return apiError(request, 'INVALID_INPUT', 'Invalid export filters');
+    // Each refused field is named the way GET /payments names an unreadable date: { field: ['invalid'] }.
+    if (!parsed.success) return apiError(request, 'INVALID_INPUT', 'Invalid export filters',
+      Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0] ?? 'body'), ['invalid']])));
     const filters = parsed.data;
     if (filters.status && filters.status !== 'all' && ![...VALID_PAYMENT_STATUSES, 'failed'].includes(filters.status)) {
       return apiError(request, 'INVALID_INPUT', 'Invalid payment status');
@@ -103,19 +105,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Apply date range filter
-    if (filters.date_from) {
-      const fromDate = new Date(filters.date_from);
-      if (!isNaN(fromDate.getTime())) {
-        query = query.gte('created_at', fromDate.toISOString());
-      }
-    }
-
-    if (filters.date_to) {
-      const toDate = new Date(filters.date_to);
-      if (!isNaN(toDate.getTime())) {
-        query = query.lte('created_at', toDate.toISOString());
-      }
-    }
+    if (filters.date_from) query = query.gte('created_at', new Date(filters.date_from).toISOString());
+    if (filters.date_to) query = query.lte('created_at', new Date(filters.date_to).toISOString());
 
     if (filters.product_id) {
       query = query.eq('product_id', filters.product_id);

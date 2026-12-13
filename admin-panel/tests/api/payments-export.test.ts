@@ -256,6 +256,14 @@ describe('Payments Export API v1', () => {
       expect(data.error!.code).toBe('INVALID_INPUT');
     });
 
+    it('names the unreadable date field like the payment list does', async () => {
+      for (const field of ['date_from', 'date_to'] as const) {
+        const { status, data } = await post<{ error: { code: string; details?: Record<string, string[]> } }>('/api/v1/payments/export', { [field]: 1 });
+        expect(status).toBe(400);
+        expect(data.error).toMatchObject({ code: 'INVALID_INPUT', details: { [field]: ['invalid'] } });
+      }
+    });
+
     it('should return empty CSV with headers when no data matches', async () => {
       const apiKey = await createTestApiKey();
 
