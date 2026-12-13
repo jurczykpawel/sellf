@@ -20,6 +20,8 @@ import { formatPrice } from '@/lib/constants';
 import Link from 'next/link';
 import { api, isExpectedApiError } from '@/lib/api/client';
 import { useLatestRequest } from '@/hooks/useLatestRequest';
+import { useStoredRecord } from '@/hooks/useStoredRecord';
+import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
 
 interface OrderBumpWithDetails {
@@ -65,6 +67,7 @@ const OrderBumpsPageContent: React.FC = () => {
   // State for modals
   const [showBumpForm, setShowBumpForm] = useState(false);
   const [editingBump, setEditingBump] = useState<OrderBumpWithDetails | null>(null);
+  const storedBump = useStoredRecord<OrderBumpWithDetails>('order-bumps');
   const [submitting, setSubmitting] = useState(false);
   // Set synchronously: two clicks before a re-render both see submitting === false.
   const saveInFlight = useRef(false);
@@ -178,6 +181,18 @@ const OrderBumpsPageContent: React.FC = () => {
       toast.success(t('toggleSuccess', { status: t(!bump.is_active ? 'activated' : 'deactivated') }));
     } catch (err) {
       if (!isExpectedApiError(err)) toast.error(err instanceof Error ? err.message : t('statusError'));
+    }
+  };
+
+  // The form starts from the stored bump: a list row can predate the last save.
+  const openEdit = async (id: string) => {
+    try {
+      const stored = await storedBump.load(id);
+      if (!stored) return;
+      setEditingBump(stored);
+      setShowBumpForm(true);
+    } catch (err) {
+      if (!isExpectedApiError(err)) toast.error(t('recordLoadError'));
     }
   };
 
@@ -355,10 +370,8 @@ const OrderBumpsPageContent: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                       <div className="flex items-center justify-end space-x-3">
                         <button
-                          onClick={() => {
-                            setEditingBump(bump);
-                            setShowBumpForm(true);
-                          }}
+                          type="button"
+                          onClick={() => { void openEdit(bump.id); }}
                           className="text-sf-accent hover:opacity-80"
                         >
                           {t('edit')}
@@ -378,6 +391,8 @@ const OrderBumpsPageContent: React.FC = () => {
           </div>
         )}
       </div>
+
+      {storedBump.loadingId && <RecordLoadingOverlay onCancel={storedBump.cancel} />}
 
       {/* Order Bump Form Modal */}
       {showBumpForm && (

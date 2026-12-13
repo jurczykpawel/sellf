@@ -7421,6 +7421,10 @@ export type Database = {
         }
         Returns: string
       }
+      reset_sale_quantity_sold: {
+        Args: { p_performed_by: string; p_product_id: string }
+        Returns: number
+      }
       resolve_payment_reconciliation: {
         Args: { p_admin: string; p_id: string }
         Returns: boolean

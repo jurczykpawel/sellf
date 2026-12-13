@@ -176,6 +176,8 @@ export default function CustomPaymentForm({
   const parsedProfile = storedCheckoutProfileSchema.safeParse(product.checkout_profile);
   const profile = parsedProfile.success ? parsedProfile.data : null;
   const { errors: moduleErrors, setErrors: setModuleErrors } = profileForm;
+  // The "check the marked fields" summary lasts only while a field is marked (an import or edit can fix them all).
+  const shownError = errorMessage === t('profile.fixFields') && moduleErrors.length === 0 ? '' : errorMessage;
   // Invoice section of the standard checkout; a saved profile company opens it filled in.
   const invoiceSection = useInvoiceSection({
     // A subscription has no order row to keep a recipient on, so it never offers one.
@@ -550,9 +552,9 @@ export default function CustomPaymentForm({
       </div>
 
       {/* Error Message */}
-      {(errorMessage || checkoutResult.type === 'error') && (
+      {(shownError || checkoutResult.type === 'error') && (
         <div id="checkout-payment-error" role="alert" tabIndex={-1} className="p-4 bg-sf-danger-soft border border-sf-danger/20 rounded-lg">
-          <p className="text-sf-danger text-sm">{checkoutResult.type === 'error' ? t('paymentLoadError') : errorMessage}</p>
+          <p className="text-sf-danger text-sm">{checkoutResult.type === 'error' ? t('paymentLoadError') : shownError}</p>
         </div>
       )}
 

@@ -754,6 +754,8 @@ Operacje `/api/v1/webhooks/logs/{logId}/retry`, `/replay`, `/force-retry` oraz `
 
 Utworzenie lub edycja endpointu z nieistniejącym lub usuniętym produktem w `product_ids` zwraca HTTP **400**, `VALIDATION_ERROR` i `error.details.product_ids`. Popraw wybór produktów i ponów zapis. Podczas edycji pola endpointu i zakres produktów są zapisywane razem; niepoprawna edycja zachowuje poprzednie ustawienia, także gdy wybrany produkt zostanie usunięty w trakcie aktualizacji.
 
+Przy edycji webhooka w panelu zakres produktów jest wysyłany tylko wtedy, gdy go zmienisz. Bez zakresu produktów w Twoim planie edytowany webhook zachowuje produkty, do których był ograniczony.
+
 W logach dostaw przejdź klawiszem Tab do przycisku z nazwą zdarzenia. Enter lub Spacja rozwija i zwija payload oraz odpowiedź. Przycisk udostępnia stan rozwinięcia i zachowuje fokus klawiatury.
 
 ### Walidacja formularza webhooka i dane w logach dostaw

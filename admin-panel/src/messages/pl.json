@@ -140,7 +140,7 @@
     "checkout": "W koszyku",
     "product_page": "Na stronie produktu",
     "errors": {
-      "embed_incompatible": "Wyłącz embed w ustawieniach produktu przed dodaniem tego modułu lub zmianą trybu ilości.",
+      "embed_incompatible": "Ten koszyk nie działa w embedzie: ma uczestników albo ustawienie ilości, którego embed nie obsługuje. Wyłącz embed w ustawieniach produktu albo usuń te ustawienia koszyka.",
       "invalid": "Sprawdź ustawienia modułów (ilość 1–100, co najmniej jeden typ nabywcy).",
       "duplicate_module": "Każdy moduł można włączyć tylko raz.",
       "duplicate_type": "Typy nabywcy nie mogą się powtarzać.",
@@ -1820,11 +1820,13 @@
       "createError": "Nie udało się utworzyć produktu",
       "validationFailed": "Popraw zaznaczone pola formularza.",
       "updateSuccess": "Produkt \"{name}\" został pomyślnie zaktualizowany",
+      "savedWithWarnings": "Zapisano produkt „{name}”, ale jego kategorie, tagi lub oferta OTO nie zostały zapisane. Otwórz produkt i zapisz go ponownie.",
       "updateError": "Nie udało się zaktualizować produktu",
       "loadError": "Nie udało się wczytać produktu. Spróbuj ponownie.",
       "notFoundError": "Nie znaleziono produktu (mógł zostać usunięty).",
       "bundleArchivedError": "Ten pakiet jest w archiwum. Przywróć go, zanim zmienisz jego skład.",
       "productArchivedError": "Ten produkt jest w archiwum. Przywróć go, zanim go aktywujesz.",
+      "sessionsReservedError": "Nie można usunąć terminu ani puli miejsc, na które są już rezerwacje.",
       "deleteSuccess": "Produkt \"{name}\" został pomyślnie usunięty",
       "statusActivated": "Produkt aktywowany pomyślnie",
       "statusDeactivated": "Produkt dezaktywowany pomyślnie",
@@ -1980,6 +1982,7 @@
           "title": "Składniki zestawu",
           "help": "Wybierz produkty wchodzące w skład zestawu. Kupujący otrzymują dostęp do wszystkich w jednym zakupie.",
           "archivedHelp": "Nie można dodać produktu z archiwum do pakietu. Najpierw przywróć produkt.",
+          "invalidHelp": "Sprawdź składniki pakietu: każdy produkt może wystąpić raz i musi być produktem jednorazowym (nie pakietem ani abonamentem).",
           "lockedArchived": "Ten pakiet jest w archiwum, więc jego skład jest zablokowany. Przywróć pakiet, aby go zmienić.",
           "addLabel": "Dodaj składnik",
           "searchPlaceholder": "Szukaj produktów do dodania...",
@@ -2086,6 +2089,7 @@
         "addContentItem": "Dodaj element treści",
         "advancedSettings": "Ustawienia zaawansowane",
         "productActive": "Produkt jest aktywny i widoczny dla użytkowników",
+        "archivedActiveHint": "Produkt jest w archiwum. Przywróć go z listy produktów, zanim go włączysz.",
         "productListed": "Widoczny na stronie sklepu",
         "productListedHelp": "Ukryte produkty można nadal kupić przez bezpośredni link",
         "featuredProduct": "Produkt wyróżniony",
@@ -2154,9 +2158,10 @@
         "saleQuantityLimitPlaceholder": "Bez limitu",
         "saleQuantityLimitDescription": "Maks. jednostek w cenie promocyjnej. Zostaw puste dla nieograniczonego.",
         "saleQuantitySoldLabel": "Sprzedane po cenie promocyjnej",
+        "resetSaleCounter": "Wyzeruj licznik",
+        "resetSaleCounterConfirm": "Wyzerować liczbę sztuk sprzedanych w cenie promocyjnej? Limit promocji zacznie się liczyć od nowa.",
+        "resetSaleCounterError": "Nie udało się wyzerować licznika. Spróbuj ponownie.",
         "saleQuantitySoldDescription": "Liczba jednostek sprzedanych po cenie promocyjnej.",
-        "resetSaleCounter": "Zresetuj licznik",
-        "reset": "Resetuj",
         "saleQuantityLimitReached": "Osiągnięto limit ilości. Klienci zobaczą cenę regularną.",
         "duplicateLabel": "Duplikuj {name}",
         "refundSettings": {
@@ -2189,7 +2194,8 @@
           "createProduct": "Utwórz produkt",
           "continueSetup": "Dalej",
           "loadingConfig": "Ładowanie ustawień sklepu…",
-          "storedDataError": "Nie udało się wczytać oferty OTO lub zawartości pakietu tego produktu. Zapis jest zablokowany, żeby ich nie skasować. Zamknij okno i otwórz produkt ponownie.",
+          "storedDataError": "Nie udało się wczytać oferty OTO lub zawartości pakietu tego produktu. Zapis jest zablokowany, żeby ich nie skasować; Twoje zmiany zostają w formularzu.",
+          "storedDataRetry": "Spróbuj ponownie",
           "back": "Wstecz",
           "cancel": "Anuluj",
           "earlyCreateHint": "Możesz utworzyć produkt teraz z samymi podstawami lub kontynuować konfigurację dostawy treści, promocji cenowych i więcej.",
@@ -3018,6 +3024,7 @@
       "editError": "Nie udało się zaktualizować klucza API"
     },
     "coupons": {
+      "recordLoadError": "Nie udało się wczytać kuponu. Spróbuj ponownie.",
       "minimumWarning": "Dla {count, plural, one {produktu} other {produktów}} {products} kwota po rabacie spadnie poniżej minimalnej płatności Stripe. Kupujący zapłaci wtedy minimalną kwotę, a nie cenę po rabacie. Kupon 100% daje dostęp za darmo.",
       "title": "Kupony",
       "description": "Zarządzaj kodami rabatowymi i promocjami",
@@ -3126,6 +3133,7 @@
       "affiliateBoundHint": "Ten kupon jest przypisany do partnera — dezaktywuj go zamiast usuwać."
     },
     "orderBumps": {
+      "recordLoadError": "Nie udało się wczytać order bumpa. Spróbuj ponownie.",
       "title": "Order Bumps",
       "description": "Zarządzaj ofertami dosprzedaży (upsell)",
       "create": "Utwórz Bump",
@@ -3524,6 +3532,7 @@
       }
     },
     "variantsPage": {
+      "recordLoadError": "Nie udało się wczytać grupy wariantów. Spróbuj ponownie.",
       "title": "Warianty produktów",
       "description": "Zarządzaj grupami wariantów - produktami zgrupowanymi jako opcje do wyboru dla klientów.",
       "createGroup": "Utwórz grupę wariantów",
@@ -3592,6 +3601,7 @@
       "inactiveGroup": "Nieaktywna"
     },
     "tags": {
+      "recordLoadError": "Nie udało się wczytać tagu. Spróbuj ponownie.",
       "title": "Tagi",
       "createTag": "Utwórz tag",
       "editTag": "Edytuj tag",
@@ -4342,6 +4352,7 @@
       "jwksUrl": "Adres JWKS",
       "generate": "Wygeneruj klucz",
       "generating": "Generowanie…",
+      "confirmGenerate": "Wygenerować nowy klucz podpisujący? Nowe licencje będzie podpisywał nowy klucz. Obecny zostanie wycofany, ale wydane licencje dalej działają.",
       "upload": "Wgraj klucz",
       "uploading": "Wgrywanie…",
       "uploadLabel": "Wklej klucz prywatny EC P-256 w formacie PEM",

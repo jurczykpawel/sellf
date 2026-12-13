@@ -126,9 +126,9 @@ export const ProductUpdateDTO = z.object(baseShape).partial().strip().refine(isE
 export type ProductCreateInput = z.infer<typeof ProductCreateDTO>;
 export type ProductUpdateInput = z.infer<typeof ProductUpdateDTO>;
 
-export const ProductCategoriesSchema = z.array(z.string().uuid()).max(50).optional();
-export const ProductTagsSchema = z.array(z.string().uuid()).max(50).optional();
-export const BundleItemIdsSchema = z.array(z.string().uuid()).max(100)
+const ProductCategoriesSchema = z.array(z.string().uuid()).max(50).optional();
+const ProductTagsSchema = z.array(z.string().uuid()).max(50).optional();
+const BundleItemIdsSchema = z.array(z.string().uuid()).max(100)
   .refine((ids) => new Set(ids).size === ids.length, 'Each component can be listed once')
   .optional();
 
@@ -138,6 +138,30 @@ export const ProductRelationsDTO = z.object({
   tags: ProductTagsSchema.describe('Tag UUIDs (PATCH replaces the whole set)'),
   bundleItemIds: BundleItemIdsSchema.describe('Component product UUIDs of a bundle (is_bundle: true)'),
 });
+
+/** `error.details` of the 409 answer for a slug another product uses: the error belongs to the slug field. */
+export const SLUG_TAKEN_DETAILS = { slug: ['taken'] };
+
+export type ProductRelations = z.infer<typeof ProductRelationsDTO>;
+const RELATION_FIELDS = ['categories', 'tags', 'bundleItemIds'] as const;
+
+/**
+ * Splits a POST/PATCH body into its relation fields and the product columns. Relation errors are
+ * keyed by the field they belong to (e.g. `bundleItemIds`), so the panel shows them next to it.
+ */
+export function parseProductRelations(body: Record<string, unknown>):
+  { relations: ProductRelations; productData: Record<string, unknown> } | { errors: Record<string, string[]> } {
+  const productData = Object.fromEntries(Object.entries(body).filter(([key]) => !(RELATION_FIELDS as readonly string[]).includes(key)));
+  const parsed = ProductRelationsDTO.safeParse({ categories: body.categories, tags: body.tags, bundleItemIds: body.bundleItemIds });
+  if (parsed.success) return { relations: parsed.data, productData };
+  const errors: Record<string, string[]> = {};
+  for (const issue of parsed.error.issues) {
+    const [field, ...rest] = issue.path.map(String);
+    const message = rest.length ? `${rest.join('.')}: ${issue.message}` : issue.message;
+    (errors[field ?? '_errors'] ??= []).push(message);
+  }
+  return { errors };
+}
 
 const embeddedTerm = z.object({ id: z.uuid(), name: z.string(), slug: z.string() }).loose();
 
@@ -175,6 +199,7 @@ export const ProductResponseDTO = z.object({
   ...columns('description long_description icon image_url thumbnail_url preview_video_url available_from available_until vat_exempt_note sale_price_until success_redirect_url license_tier', z.string().nullable()),
   ...columns('vat_rate custom_price_min sale_price recurring_price', z.number().nullable()),
   ...columns('auto_grant_duration_days refund_period_days sale_quantity_limit billing_interval_count trial_days license_duration_days', z.number().int().nullable()),
+  sale_quantity_sold: z.number().int().describe('Units sold at the sale price (counted by the system, read-only)'),
   ...columns('preview_video_config content_config marketing_fields', jsonObject),
   price: z.number().describe('Major currency units'),
   product_type: productType,

@@ -8,6 +8,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const VALID_PAYMENT_STATUSES = ['pending', 'completed', 'refunded', 'partially_refunded', 'disputed', 'abandoned', 'awaiting_payment', 'cancelled'];
 
+/** Payment date filters (list, CSV export, OpenAPI): an ISO 8601 date or a date-time with Z or an offset. */
+export const paymentDateSchema = z.union([z.iso.date(), z.iso.datetime({ offset: true })])
+  .describe('ISO 8601 date (2026-12-01) or date-time with Z or an offset (2026-12-01T10:00:00Z)');
+
 /** Order number typed as `1300` or `#1300`; null for anything else (or beyond bigint-safe range). */
 /** Body of POST /api/v1/payments/export; also documents it in OpenAPI. */
 export const exportFiltersSchema = z.object({
@@ -15,8 +19,8 @@ export const exportFiltersSchema = z.object({
   searchTerm: z.string().max(200).optional(),
   search: z.string().max(200).optional().describe('Free-text payment search'),
   product_id: z.uuid().optional(),
-  date_from: z.string().refine(value => Number.isFinite(Date.parse(value))).optional().describe('ISO date'),
-  date_to: z.string().refine(value => Number.isFinite(Date.parse(value))).optional().describe('ISO date'),
+  date_from: paymentDateSchema.optional(),
+  date_to: paymentDateSchema.optional(),
   dateRange: z.string().refine(value => value === 'all' || (/^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 3650)).optional().describe("'all' or a number of days (1-3650)"),
 });
 

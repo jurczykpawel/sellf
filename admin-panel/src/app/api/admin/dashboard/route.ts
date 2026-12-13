@@ -1,5 +1,6 @@
 /**
- * Dashboard reads (charts, revenue, goal, filters) as plain GETs instead of server actions.
+ * Dashboard reads (charts, revenue, goal, filters) and the product editor's shop defaults as plain
+ * GETs instead of server actions.
  * A server action POSTs to the route the router is navigating to, where it does not exist, and
  * fails before the dashboard unmounts; a fetch goes to a fixed URL and can be aborted.
  * Authorization stays in the wrapped actions; this route only requires an admin session.
@@ -11,10 +12,12 @@ import { createClient } from '@/lib/supabase/server';
 import { requireAdminApi } from '@/lib/auth-server';
 import { getRevenueGoal, getRevenueStats, getHourlyRevenueStats, getSalesChartData } from '@/lib/actions/analytics';
 import { getExchangeRates, getUsedCurrencies } from '@/lib/actions/currency';
-import { getMyDefaultCurrency } from '@/lib/actions/shop-config';
+import { getMyDefaultCurrency, getMyShopConfig } from '@/lib/actions/shop-config';
 import { getProductsList } from '@/lib/actions/products';
 import { getDashboardStats } from '@/lib/actions/dashboard';
 import { isValidTimezone } from '@/lib/timezone';
+import type { ShopConfig } from '@/lib/actions/shop-config';
+import type { ProductEditorShopDefaults } from '@/lib/api/dashboard-reads';
 
 const productId = z.uuid().optional();
 const isoDate = z.iso.datetime().optional();
@@ -31,7 +34,15 @@ const reads = {
   currencies: z.object({}),
   products: z.object({}),
   overview: z.object({}),
+  productDefaults: z.object({}),
 };
+
+/** Shop settings the product editor starts from; only these leave the server. */
+function productDefaultsOf(config: ShopConfig | null): ProductEditorShopDefaults | null {
+  if (!config) return null;
+  const { default_currency, tax_rate, tax_mode, omnibus_enabled, is_vat_exempt, vat_exempt_note } = config;
+  return { default_currency, tax_rate: tax_rate ?? null, tax_mode, omnibus_enabled, is_vat_exempt: is_vat_exempt ?? false, vat_exempt_note: vat_exempt_note ?? null };
+}
 
 function fail(code: string, message: string, status: number) {
   return NextResponse.json({ error: { code, message } }, { status });
@@ -56,6 +67,7 @@ export async function GET(request: NextRequest) {
       currencies: () => getUsedCurrencies(),
       products: () => getProductsList(),
       overview: () => getDashboardStats(),
+      productDefaults: () => getMyShopConfig().then(productDefaultsOf),
     }[read as keyof typeof reads]();
 
     return NextResponse.json({ data }, { headers: { 'Cache-Control': 'no-store' } });

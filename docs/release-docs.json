@@ -1498,6 +1498,96 @@
   "80ca7af2da0c2f5d7b1b65015a1de6e2358e6c03": [
     "api.md"
   ],
+  "081c5b94dc3e837d1d1cbb08a491d002095905dc": [
+    "api.md"
+  ],
+  "f0f5db351cba62911bf627d06be07dfb789dc8b4": [
+    "none — the product editor keeps stored one-time offer values and offers a retry of a failed read; no documented API or setting changed"
+  ],
+  "4863068782cffb8481c278b25e54a19ea7ef0cf8": [
+    "api.md"
+  ],
+  "647bf296eadaee00110cb21a40f977af50bc59c1": [
+    "none — the editor carries the typed price into the recurring price on a scenario switch; panel form behaviour only"
+  ],
+  "c31f9d7b80148d47b16ff02e7fe9a4c95cb55565": [
+    "api.md"
+  ],
+  "03146da71af22d77d4928eef5cbccdaea26b97e0": [
+    "none — checkout formats a Polish postal code when the field is left; the accepted format is unchanged"
+  ],
+  "305b0edda07be9dcb33f525a51560e1386b8b28b": [
+    "api.md"
+  ],
+  "2fb634c9fbaf35ffb067adb7d4c13eac076a9080": [
+    "api.md"
+  ],
+  "0380b3e2696ba32bda1a6952c34e9b26282f6dd2": [
+    "none — the editor disables the Active switch of an archived product that the API already refuses; panel form behaviour only"
+  ],
+  "22e7c257a7851f22f804f0a48867e0b98cfb09e0": [
+    "none — the panel shows a warning instead of success when a save left relations unwritten; the 207 response is unchanged"
+  ],
+  "f4d12f2b579181f8bb042f9e2bb2de1ac25c3f99": [
+    "none — the editor reads shop defaults through an internal admin read; no public API or setting changed"
+  ],
+  "122a921b5c1eb32d112e7b34438430353bb52d11": [
+    "license-integration.md"
+  ],
+  "8423dc1f497db9f5ec484be69b55b13a05d63366": [
+    "none — rewords the editor's refusal message for a cart the embed cannot sell; the rule is unchanged"
+  ],
+  "4b686ef8dab5c700f389e95d8e4a79e95a4e04cd": [
+    "none — keyboard focus return after closing an edit form; no documented behaviour"
+  ],
+  "a31c9624389a9611c74f4436d17b724fa6c388b7": [
+    "none — screen reader state of the delivery filter buttons; no documented behaviour"
+  ],
+  "602b936fc0a52eb61469105d740b0e974c11c529": [
+    "none — edit forms read the stored record before opening; the saved data and APIs are unchanged"
+  ],
+  "cbc2e92643ac2d578c31c34c99826790328630e9": [
+    "none — a late dashboard read no longer replaces a revenue goal just saved; no documented behaviour"
+  ],
+  "af2070f90dbc365fbf5f936c0dea0db6b0a8f38e": [
+    "none — the editor's embed usage note counts only served purchases; internal admin read, undocumented"
+  ],
+  "49de4cd37606007d9154c99d196036baa72a6d71": [
+    "none — checkout hides the field summary once no field is marked; no documented behaviour"
+  ],
+  "76544a4c644bd2f355353e42e76ab6d08bcb5b13": [
+    "webhooks.md"
+  ],
+  "3c5f119af5527a0ca973c31ce12aa02e6188f3c0": [
+    "none — the bundle editor shows archived and inactive components by name; panel display only"
+  ],
+  "941181a9d53a166c603dc000b1eaa13d14c08b18": [
+    "none — accessible names of webhook row buttons; no documented behaviour"
+  ],
+  "b58b673169f74c630e37821e46edbbd516e9e3d1": [
+    "none — accessible names of one-time offer fields in the product editor; no documented behaviour"
+  ],
+  "80e5b0648e08dbce25422b3c843d20d025bc8a8c": [
+    "api.md"
+  ],
+  "fa5416e4f9c024dcdf69e54f9d643093b826920f": [
+    "api.md"
+  ],
+  "26a8bdbfe4f2e0cad50af9b5d0a1e644424bf9af": [
+    "none — the browser asks before leaving the product editor with unsaved changes; no documented behaviour changes"
+  ],
+  "24b27c020cc0ee35743c5730888e3c0b5ebaa02f": [
+    "none — a double click on Apply now sends one partner application; the documented application flow is unchanged"
+  ],
+  "5dfda6dc11cd89bdb0ac5beca6d8df743a05273b": [
+    "none — restores the full-address button names already in this release cycle; no documented behaviour changes"
+  ],
+  "0d901adfa18b2961f1f1f8d077cad99e710ad02b": [
+    "api.md"
+  ],
+  "3da196ad8c8d6f9862779a749045eb051cbbad5c": [
+    "none — the editor sends the sale counter reset through the panel API client; the documented reset is unchanged"
+  ],
   "0b13c7f80b8791fbabbfc01dd67baa1b2f9b7ffe": [
     "email-setup.md"
   ],

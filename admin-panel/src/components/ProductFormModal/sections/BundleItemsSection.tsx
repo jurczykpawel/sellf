@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
 import OrderedItemPicker from '@/components/ui/OrderedItemPicker';
+import { api } from '@/lib/api/client';
 import { computeBundleAnchor } from '@/lib/services/bundle-pricing';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import type { Product } from '@/types';
@@ -35,12 +36,25 @@ export function BundleItemsSection({
   // Stable reference for the ordered selection so memo deps don't churn each render.
   const selectedIds = useMemo(() => formData.bundleItemIds ?? [], [formData.bundleItemIds]);
 
+  // The editor's list holds active products only; selected components outside it (archived or
+  // inactive) are read by id so the list and the price comparison include them.
+  const [readComponents, setReadComponents] = useState<Product[]>([]);
+  const missingKey = selectedIds.filter(id => !products.some(p => p.id === id) && !readComponents.some(p => p.id === id)).join(',');
+  useEffect(() => {
+    if (!missingKey) return;
+    let active = true;
+    void Promise.all(missingKey.split(',').map(id => api.get<Product>('products', id).catch(() => null)))
+      .then(found => { if (active) setReadComponents(prev => [...prev, ...found.filter((p): p is Product => p !== null)]); });
+    return () => { active = false; };
+  }, [missingKey]);
+
   // Index products by id for O(1) lookup when resolving the ordered selection.
   const productsById = useMemo(() => {
     const map = new Map<string, Product>();
+    for (const p of readComponents) map.set(p.id, p);
     for (const p of products) map.set(p.id, p);
     return map;
-  }, [products]);
+  }, [products, readComponents]);
 
   // Eligible components: not a bundle itself, not a subscription, not the product
   // being edited (no self-reference).
@@ -95,14 +109,19 @@ export function BundleItemsSection({
       ) : (
         <OrderedItemPicker
           label={t('bundle.addLabel')}
-          items={eligible.map(product => ({ id: product.id, name: product.name, image: product.thumbnail_url ?? product.image_url,
-            detail: formatPrice(getEffectiveUnitPrice(product), product.currency, locale), unavailable: !product.is_active }))}
+          items={[...eligible, ...selectedComponents.filter(component => !eligible.includes(component))].map(product => ({
+            id: product.id, name: product.name, image: product.thumbnail_url ?? product.image_url,
+            detail: formatPrice(getEffectiveUnitPrice(product), product.currency, locale),
+            // A selected component outside the eligible list (archived, inactive) is shown, not offered.
+            unavailable: !product.is_active || !eligible.includes(product) }))}
           selectedIds={selectedIds}
           onChange={setSelected}
         />
       )}
 
-      {fieldErrors?.bundleItemIds && <p role="alert" className="text-sm text-sf-danger">{t('bundle.archivedHelp')}</p>}
+      {fieldErrors?.bundleItemIds && (
+        <p role="alert" className="text-sm text-sf-danger">{t(fieldErrors.bundleItemIds === 'archived' ? 'bundle.archivedHelp' : 'bundle.invalidHelp')}</p>
+      )}
 
       {/* Live anchor */}
       {selectedComponents.length > 0 && (

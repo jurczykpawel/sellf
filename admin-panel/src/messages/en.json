@@ -140,7 +140,7 @@
     "checkout": "In checkout",
     "product_page": "On product page",
     "errors": {
-      "embed_incompatible": "Disable embed in product settings before adding this module or changing the quantity mode.",
+      "embed_incompatible": "This cart does not work in the embed: it has participants or a quantity setting the embed does not support. Turn off the embed in the product settings or remove those cart settings.",
       "invalid": "Check module settings (quantity 1–100, at least one buyer type).",
       "duplicate_module": "Each module may be enabled once.",
       "duplicate_type": "Buyer types must be unique.",
@@ -1820,11 +1820,13 @@
       "createError": "Failed to create product",
       "validationFailed": "Fix the highlighted form fields.",
       "updateSuccess": "Product \"{name}\" was successfully updated",
+      "savedWithWarnings": "Saved “{name}”, but its categories, tags or OTO offer were not saved. Open the product and save it again.",
       "updateError": "Failed to update product",
       "loadError": "Could not load the product. Try again.",
       "notFoundError": "Product not found (it may have been deleted).",
       "bundleArchivedError": "This bundle is in the archive. Restore it before changing its contents.",
       "productArchivedError": "This product is in the archive. Restore it before activating it.",
+      "sessionsReservedError": "A date or seat tier with reservations cannot be removed.",
       "deleteSuccess": "Product \"{name}\" was successfully deleted",
       "statusActivated": "Product activated successfully",
       "statusDeactivated": "Product deactivated successfully",
@@ -1980,6 +1982,7 @@
           "title": "Bundle components",
           "help": "Pick the products included in this bundle. Buyers get access to all of them in one purchase.",
           "archivedHelp": "Archived products cannot be added to a bundle. Restore the product first.",
+          "invalidHelp": "Check the bundle components: each product can appear once and must be a one-time product (not a bundle or a subscription).",
           "lockedArchived": "This bundle is in the archive, so its contents are locked. Restore the bundle to change them.",
           "addLabel": "Add a component",
           "searchPlaceholder": "Search products to add...",
@@ -2086,6 +2089,7 @@
         "addContentItem": "Add Content Item",
         "advancedSettings": "Advanced Settings",
         "productActive": "Product is active and visible to users",
+        "archivedActiveHint": "This product is in the archive. Restore it from the product list before activating it.",
         "productListed": "Listed on store page",
         "productListedHelp": "Unlisted products can still be purchased via direct checkout link",
         "featuredProduct": "Featured product",
@@ -2154,9 +2158,10 @@
         "saleQuantityLimitPlaceholder": "No limit",
         "saleQuantityLimitDescription": "Max units at sale price. Leave empty for unlimited.",
         "saleQuantitySoldLabel": "Sold at Sale Price",
-        "saleQuantitySoldDescription": "Number of units sold at the promotional price.",
         "resetSaleCounter": "Reset counter",
-        "reset": "Reset",
+        "resetSaleCounterConfirm": "Reset the number of units sold at the sale price to 0? The sale limit starts again from now.",
+        "resetSaleCounterError": "Could not reset the counter. Try again.",
+        "saleQuantitySoldDescription": "Number of units sold at the promotional price.",
         "saleQuantityLimitReached": "Sale quantity limit reached. Customers will see the regular price.",
         "duplicateLabel": "Duplicate {name}",
         "refundSettings": {
@@ -2189,7 +2194,8 @@
           "createProduct": "Create Product",
           "continueSetup": "Continue Setup",
           "loadingConfig": "Loading shop settings…",
-          "storedDataError": "Could not load this product's OTO offer or bundle contents. Saving is blocked so they are not erased. Close the window and open the product again.",
+          "storedDataError": "Could not load this product's OTO offer or bundle contents. Saving is blocked so they are not erased; your changes stay in the form.",
+          "storedDataRetry": "Try again",
           "back": "Back",
           "cancel": "Cancel",
           "earlyCreateHint": "You can create your product now with just the essentials, or continue to configure content delivery, pricing promotions, and more.",
@@ -3018,6 +3024,7 @@
       "editError": "Failed to update API key"
     },
     "coupons": {
+      "recordLoadError": "Could not load the coupon. Try again.",
       "minimumWarning": "For {count, plural, one {product} other {products}} {products} the discounted amount falls below the Stripe minimum payment. Buyers will then pay the minimum, not the discounted price. A 100% coupon gives free access.",
       "title": "Coupons",
       "description": "Manage discount codes and promotions",
@@ -3126,6 +3133,7 @@
       "affiliateBoundHint": "This coupon is bound to a partner. Deactivate it instead."
     },
     "orderBumps": {
+      "recordLoadError": "Could not load the order bump. Try again.",
       "title": "Order Bumps",
       "description": "Manage pre-purchase upsell offers",
       "create": "Create Bump",
@@ -3524,6 +3532,7 @@
       }
     },
     "variantsPage": {
+      "recordLoadError": "Could not load the variant group. Try again.",
       "title": "Product Variants",
       "description": "Manage variant groups - products grouped as selectable options for customers.",
       "createGroup": "Create Variant Group",
@@ -3592,6 +3601,7 @@
       "inactiveGroup": "Inactive"
     },
     "tags": {
+      "recordLoadError": "Could not load the tag. Try again.",
       "title": "Tags",
       "createTag": "Create Tag",
       "editTag": "Edit Tag",
@@ -4342,6 +4352,7 @@
       "jwksUrl": "JWKS URL",
       "generate": "Generate key",
       "generating": "Generating…",
+      "confirmGenerate": "Generate a new signing key? New licenses will be signed with the new key. The current key is retired, and licenses already issued keep working.",
       "upload": "Upload key",
       "uploading": "Uploading…",
       "uploadLabel": "Paste a PEM-encoded EC P-256 private key",

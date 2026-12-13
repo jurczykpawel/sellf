@@ -33,7 +33,7 @@ import {
   WHOLE_AMOUNT_FIELDS,
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
-import { mapApiInputToProductRow, ProductCategoriesSchema, ProductTagsSchema, BundleItemIdsSchema } from '@/lib/api/dto/product';
+import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { ARCHIVED_BUNDLE_DETAILS, ARCHIVED_BUNDLE_MESSAGE, BundleArchivedError, bundleComponentError, upsertBundleItems } from '@/lib/services/bundle-items';
 import { accessActor } from '@/lib/services/business-events';
 import { hasProductBeenSold } from '@/lib/validations/product-type-guard';
@@ -129,24 +129,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INVALID_INPUT', 'status cannot be changed here: archive with DELETE /api/v1/products/{id}, return with POST /api/v1/products/{id}/restore');
     }
 
-    // Extract categories, tags, and bundle components separately
-    const { categories: categoriesRaw, tags: tagsRaw, bundleItemIds: bundleItemIdsRaw, ...productDataRaw } = body;
-
-    let categories: string[] | undefined;
-    let tags: string[] | undefined;
-    let bundleItemIds: string[] | undefined;
-    try {
-      categories = ProductCategoriesSchema.parse(categoriesRaw);
-      tags = ProductTagsSchema.parse(tagsRaw);
-      bundleItemIds = BundleItemIdsSchema.parse(bundleItemIdsRaw);
-    } catch (err) {
-      if (err instanceof z.ZodError) {
-        throw new ApiValidationError('Validation failed', {
-          _errors: err.issues.map((i) => `${i.path.join('.') || '_'}: ${i.message}`),
-        });
-      }
-      throw err;
-    }
+    // Categories, tags and bundle components are stored separately from the product columns.
+    const parsedBody = parseProductRelations(body);
+    if ('errors' in parsedBody) throw new ApiValidationError('Validation failed', parsedBody.errors);
+    const { productData: productDataRaw, relations: { categories, tags } } = parsedBody;
+    let { bundleItemIds } = parsedBody.relations;
 
     let sanitizedData: Record<string, unknown>;
     try {
@@ -204,7 +191,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       }
 
       if (existingProduct) {
-        return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
+        return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists', SLUG_TAKEN_DETAILS);
       }
     }
 
@@ -338,11 +325,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         if (details === 'bundle_archived') return apiError(request, 'CONFLICT', ARCHIVED_BUNDLE_MESSAGE, ARCHIVED_BUNDLE_DETAILS);
         const componentError = bundleComponentError(updateError);
         if (componentError) throw componentError;
-        if (updateError.code === '23503') return apiError(request, 'CONFLICT', 'Cannot remove reserved sessions or tiers');
+        if (updateError.code === '23503') return apiError(request, 'CONFLICT', 'Cannot remove reserved sessions or tiers', { code: ['sessions_reserved'] });
         if (updateError.code === 'P0002') return apiError(request, 'NOT_FOUND', 'Product not found');
         const code = (updateError as { code?: string }).code;
         if (code === '23505') {
-          return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
+          return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists', SLUG_TAKEN_DETAILS);
         }
         if (code === '23514' && updateError.message.includes('products_archived_not_active')) {
           return apiError(request, 'CONFLICT', 'Restore the product from the archive before activating it', { code: ['product_archived'] });

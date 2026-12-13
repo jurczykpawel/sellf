@@ -23,7 +23,7 @@ import { accessLicenseSchema } from '@/lib/license-keys/access';
 import { maintenanceChangeSchema, maintenanceStatusSchema } from '@/lib/maintenance/setting';
 import { licenseRequestSchema } from '@/lib/license-keys/request';
 import { transferOperationSchema } from '@/lib/orders/bank-transfer-admin';
-import { exportFiltersSchema } from '@/lib/payments/search';
+import { exportFiltersSchema, paymentDateSchema } from '@/lib/payments/search';
 import { refundRequestListItemSchema } from '@/lib/refunds/api-transform';
 import { PRODUCT_SORT_COLUMNS } from '@/lib/validations/product';
 import { validationResultSchema } from '@/lib/storefront-templates/json';
@@ -306,7 +306,7 @@ const COUPONS: ApiOperation[] = [
 const PAYMENTS: ApiOperation[] = [
   { operationId: 'list_payments', method: 'GET', path: '/payments', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'list', summary: 'List payments',
     query: z.object({ ...page, status: z.string().optional(), product_id: uuid.optional(), email: z.string().optional(), search: z.string().max(200).optional(),
-      date_from: z.string().optional().describe('ISO date'), date_to: z.string().optional().describe('ISO date'), sort: z.string().optional(), embed: z.string().optional() }) },
+      date_from: paymentDateSchema.optional(), date_to: paymentDateSchema.optional(), sort: z.string().optional(), embed: z.string().optional() }) },
   { operationId: 'get_payment', method: 'GET', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Get a payment' },
   { operationId: 'update_payment_metadata', method: 'PATCH', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Merge metadata into a payment', bodyHint: '{ metadata: object } (merged, not replaced)' },
   { operationId: 'refund_payment', method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',

@@ -32,6 +32,7 @@ const WebhookRow = ({
 }) => {
   const t = useTranslations('admin.webhooks');
   const tCommon = useTranslations('common');
+  // Buttons are named after the webhook: its description, else its full address (two webhooks may share a host).
   const name = endpoint.description || endpoint.url;
 
   return (

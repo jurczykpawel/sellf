@@ -7,6 +7,13 @@ import { createAdminClient } from '@/lib/supabase/admin';
 
 const querySchema = z.object({ productId: z.string().uuid() });
 
+/**
+ * Log statuses that show the embed really served a buyer on a seller's page: a checkout session,
+ * a sent access link, or a buyer sent on to the standard checkout. Refused, rate-limited, filtered
+ * and failed attempts (e.g. a probe from an origin that is not allowed) are not usage.
+ */
+const EMBED_USAGE_STATUSES = ['session_created', 'magic_link_sent', 'standard_checkout_required'];
+
 export async function GET(request: NextRequest) {
   try {
     await requireAdminApiWithRequest(request);
@@ -34,7 +41,8 @@ export async function GET(request: NextRequest) {
     );
     if (request.nextUrl.searchParams.get('usage') === '1') {
       const { data: lastUsage, error } = await adminClient.from('embed_checkout_log').select('origin,created_at')
-        .eq('product_id', parsed.data.productId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+        .eq('product_id', parsed.data.productId).in('status', EMBED_USAGE_STATUSES)
+        .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (error) return NextResponse.json({ error: 'Embed usage unavailable' }, { status: 500 });
       return NextResponse.json({ origins, lastUsage }, { headers: { 'Cache-Control': 'no-store' } });
     }
