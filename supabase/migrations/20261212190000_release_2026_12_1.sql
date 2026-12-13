@@ -578,7 +578,8 @@ END $$;
 -- (license.revoked, its order on the revocation list, since its key verifies offline until its own end) and
 -- the new one is saved (license.issued), in the same transaction as the access change. A later end keeps
 -- re-signing the same license (license.updated). A license changed in the meantime rejects the whole change
--- (40001), so the caller can repeat it with the current key.
+-- with PT409 (HTTP 409, which PostgREST answers at once instead of retrying the same stale key as it does
+-- for 40001), so the caller can repeat it with the current key.
 CREATE OR REPLACE FUNCTION public.mutate_access(p_action text, p_user_id uuid, p_product_id uuid DEFAULT NULL, p_access_id uuid DEFAULT NULL, p_values jsonb DEFAULT '{}', p_actor jsonb DEFAULT '{}')
 RETURNS SETOF public.user_product_access LANGUAGE plpgsql SET search_path = '' AS $$
 DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access; old public.issued_licenses;
@@ -604,7 +605,7 @@ BEGIN
       SELECT * INTO old FROM public.issued_licenses l
         WHERE l.id = (renewal->>'id')::uuid AND l.access_grant_id = a.id AND l.revoked_at IS NULL
           AND l.license_key = renewal->>'previous_key' FOR UPDATE;
-      IF NOT FOUND THEN RAISE EXCEPTION 'Access license changed meanwhile' USING ERRCODE='40001'; END IF;
+      IF NOT FOUND THEN RAISE EXCEPTION 'Access license changed meanwhile' USING ERRCODE='PT409'; END IF;
       IF renewal ? 'order_id' THEN
         PERFORM public.revoke_issued_licenses(ARRAY[old.id], NULL, 'manual');
         -- bind_access_license accepts only this grant's own numbered order identity.

@@ -8,7 +8,7 @@
 
 import { NextRequest } from 'next/server';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
-import { LICENSE_SIGNING_KEY_MISSING, updateGrantAccess } from '@/lib/license-keys/access';
+import { ACCESS_LICENSE_CHANGED, LICENSE_SIGNING_KEY_MISSING, updateGrantAccess } from '@/lib/license-keys/access';
 import { accessActor } from '@/lib/services/business-events';
 import {
   handleCorsPreFlight,
@@ -196,6 +196,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     if (updateError?.code === LICENSE_SIGNING_KEY_MISSING) {
       return jsonResponse({ error: { code: updateError.code, message: updateError.message } }, request, 409);
+    }
+    if (updateError?.code === ACCESS_LICENSE_CHANGED) {
+      return apiError(request, 'CONFLICT', 'The access changed at the same time; read it again and repeat the change.');
     }
     if (updateError) {
       console.error('Error updating access:', updateError);

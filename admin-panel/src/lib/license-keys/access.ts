@@ -61,6 +61,8 @@ export async function grantLicenseWasRevoked(admin: AdminClient, accessId: strin
 
 /** Error code when a grant's license must be signed again and the seller has no active signing key. */
 export const LICENSE_SIGNING_KEY_MISSING = 'LICENSE_SIGNING_KEY_MISSING';
+/** Error code (PT409) when the grant's license changed between reading and saving, also after the one retry. */
+export const ACCESS_LICENSE_CHANGED = 'PT409';
 const LICENSE_SIGNING_KEY_MISSING_MESSAGE = 'The access carries a license and the seller has no active license signing key (Settings → System), so the access was not changed.';
 
 /** The re-signed license of a grant; `order_id` marks a replacement under a new order identity. */
@@ -111,6 +113,7 @@ export async function updateGrantAccess(
     return { data, error };
   };
   const first = await change();
-  // The license changed between reading and saving (another change of the same grant): sign again once.
-  return first.error?.code === '40001' ? change() : first;
+  // The license changed between reading and saving (another change of the same grant): sign again once
+  // on the saved state.
+  return first.error?.code === ACCESS_LICENSE_CHANGED ? change() : first;
 }

@@ -194,6 +194,25 @@ describe('access license API', () => {
     expect(await events('license.issued', current.id)).toHaveLength(1);
     expect(await events('license.updated', data.license.id)).toHaveLength(0);
   });
+  it('settles two simultaneous end changes of one licensed grant quickly: both end in step with one active license @J20', async () => {
+    const grant = await call('POST', key, { product_id: product, access_duration_days: 30 });
+    expect(grant.status).toBe(201);
+    const { data } = await grant.json();
+    const started = Date.now();
+    const [shorter, longer] = await Promise.all([
+      call('PATCH', key, { access_duration_days: 5 }, `/${data.id}`),
+      call('PATCH', key, { access_duration_days: 60 }, `/${data.id}`),
+    ]);
+    expect(Date.now() - started).toBeLessThan(5000);
+    // Each request either applies on the current state or is refused with a readable conflict.
+    for (const answer of [shorter, longer]) expect([200, 409]).toContain(answer.status);
+    expect([shorter.status, longer.status]).toContain(200);
+    for (const answer of [shorter, longer]) if (answer.status === 409) expect((await answer.json()).error.code).toBe('CONFLICT');
+    const accessEnd = (await db.from('user_product_access').select('access_expires_at').eq('id', data.id).single()).data!.access_expires_at!;
+    const active = (await db.from('issued_licenses').select('license_key,expires_at').eq('access_grant_id', data.id).is('revoked_at', null)).data!;
+    expect(active).toHaveLength(1);
+    expect(parseLicenseClaims(active[0].license_key)?.exp).toBe(Math.floor(Date.parse(accessEnd) / 1000));
+  });
   it('refuses to change the end of a licensed grant without an active signing key and keeps the access @J20', async () => {
     const grant = await call('POST', key, { product_id: product, access_duration_days: 7 });
     expect(grant.status).toBe(201);
