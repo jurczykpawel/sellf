@@ -1508,5 +1508,14 @@
   ],
   "80e5b0648e08dbce25422b3c843d20d025bc8a8c": [
     "api.md"
+  ],
+  "fa5416e4f9c024dcdf69e54f9d643093b826920f": [
+    "api.md"
+  ],
+  "26a8bdbfe4f2e0cad50af9b5d0a1e644424bf9af": [
+    "none — the browser asks before leaving the product editor with unsaved changes; no documented behaviour changes"
+  ],
+  "24b27c020cc0ee35743c5730888e3c0b5ebaa02f": [
+    "none — a double click on Apply now sends one partner application; the documented application flow is unchanged"
   ]
 }
