@@ -16,7 +16,7 @@ import { useStoredRecord } from '@/hooks/useStoredRecord';
 import RecordLoadingOverlay from '@/components/ui/RecordLoadingOverlay';
 import { BaseModal } from '@/components/ui/Modal';
 
-const pending = vi.hoisted(() => ({ resolve: (_: unknown) => {}, reject: (_: unknown) => {} }));
+const pending = vi.hoisted(() => ({ resolve: (() => {}) as (value: unknown) => void, reject: (() => {}) as (reason: unknown) => void }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('@/lib/api/client', () => ({
   api: { get: () => new Promise((resolve, reject) => { pending.resolve = resolve; pending.reject = reject; }) },
