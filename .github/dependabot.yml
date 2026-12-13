@@ -85,6 +85,8 @@ updates:
   - dependency-name: node
     versions:
     - '>=23'
+  # Bun stays on 1.3.14 (CI, Dockerfile, bun.lock v1): 1.4.x writes lockfileVersion 3, which 1.3.14
+  # cannot read, and reports changed overrides for the same lockfile. Moving to 1.4 is its own change.
   - dependency-name: oven/bun
     versions:
-    - '>=2'
+    - '>=1.4'
