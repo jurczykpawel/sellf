@@ -391,6 +391,7 @@
     "addToYourOrder": "Dodaj do zamówienia",
     "addToOrder": "Dodaj",
     "addedToOrder": "Dodano",
+    "bumpToggleLabel": "{action}: {title}",
     "specialOfferEnds": "Oferta specjalna kończy się za:",
     "couponPlaceholder": "Wpisz kod",
     "applyCoupon": "Zastosuj",
