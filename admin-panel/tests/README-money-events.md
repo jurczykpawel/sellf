@@ -9,7 +9,7 @@ From `admin-panel`, after checking load1 < 28:
 
 ```sh
 E2E_MODE=true TEST_DNS_SERVERS=1.1.1.1 \
-NODE_OPTIONS=--require=./tests/helpers/public-dns.cjs \
+NODE_OPTIONS=--require=./tests/helpers/test-dns.cjs \
 QUIET_MODE=1 bunx playwright test --config=playwright.money-events.config.ts --workers=1
 ```
 
