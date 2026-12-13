@@ -214,7 +214,7 @@ export async function GET(request: NextRequest) {
  * - is_active: boolean (optional, default: true)
  * - is_featured: boolean (optional, default: false)
  * - icon: string (optional, default: '📦')
- * - content_delivery_type: 'content' | 'redirect' | 'download' (optional, default: 'content')
+ * - content_delivery_type: 'content' | 'redirect' (optional, default: 'content'; CONTENT_DELIVERY_TYPES)
  * - content_config: object (optional)
  * - available_from: string ISO date (optional)
  * - available_until: string ISO date (optional)

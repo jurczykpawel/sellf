@@ -66,3 +66,54 @@ it('has both messages in Polish and English', async () => {
   const en = (await import('@/messages/en.json')).default as unknown as { bankTransfer: Record<string, string> };
   for (const key of ['paidAtBeforeOrder', 'paidAtFuture']) { expect(msg[key]).toBeTruthy(); expect(en.bankTransfer[key]).toBeTruthy(); }
 });
+
+// ===== W393a: all field problems at once, named refusals =====
+
+it('names a missing receipt date in the app, together with a wrong amount, without the browser bubble', async () => {
+  const { date, submit, view } = setup();
+  expect((date.closest('form') as HTMLFormElement).noValidate).toBe(true);
+  const amount = view.container.querySelector('input[type="number"]') as HTMLInputElement;
+  fireEvent.change(amount, { target: { value: '1' } });
+  submit();
+  expect(await screen.findByText(msg.amountMismatch)).toBeTruthy();
+  expect(screen.getByText(msg.paidAtRequired)).toBeTruthy();
+  expect(date.getAttribute('aria-invalid')).toBe('true');
+  expect(h.update).not.toHaveBeenCalled();
+});
+
+it('names a missing receipt date when the amount is right', async () => {
+  const { submit } = setup();
+  submit();
+  expect(await screen.findByText(msg.paidAtRequired)).toBeTruthy();
+  expect(screen.queryByText(msg.operationError)).toBeNull();
+  expect(h.update).not.toHaveBeenCalled();
+});
+
+it('shows a refused amount at the amount field and a closed order as its own state', async () => {
+  h.update.mockResolvedValueOnce({ success: false, code: 'amount_mismatch' }).mockResolvedValueOnce({ success: false, code: 'order_not_awaiting_payment' });
+  const { date, submit } = setup();
+  fireEvent.change(date, { target: { value: '2026-11-03' } });
+  submit();
+  expect(await screen.findByText(msg.amountMismatch)).toBeTruthy();
+  submit();
+  expect(await screen.findByText(msg.notAwaitingPayment)).toBeTruthy();
+  expect(screen.queryByText(msg.operationError)).toBeNull();
+});
+
+it('names an amount refusal by its own code and message through the shared operation', async () => {
+  const refusal = (error: string) => ({ rpc: vi.fn(async () => ({ data: { success: false, error }, error: null })) } as unknown as SupabaseClient<Database>);
+  const mismatch = await operateTransfer(refusal('amount_mismatch'), 'actor', tx.id, { action: 'mark-paid', amount: 1, paidAt: '2026-11-03T00:00:00Z', acceptCancelled: true, reason: 'late' });
+  expect(mismatch).toMatchObject({ success: false, code: 'amount_mismatch' });
+  expect(mismatch.error).toMatch(/amount/i);
+  expect(mismatch.error).not.toMatch(/awaiting payment/i);
+  const closed = await operateTransfer(refusal('order_not_awaiting_payment'), 'actor', tx.id, { action: 'mark-paid', amount: 12300, paidAt: '2026-11-03T00:00:00Z' });
+  expect(closed).toMatchObject({ success: false, code: 'order_not_awaiting_payment' });
+  expect(closed.error).not.toMatch(/amount/i);
+});
+
+it('says the late transfer preview is loading instead of an empty box', async () => {
+  const cancelled = { ...tx, status: 'cancelled', invoice: null } as unknown as PaymentTransaction;
+  render(createElement(NextIntlClientProvider, { locale: 'pl', messages: pl, timeZone: 'UTC' }, createElement(BankTransferSection, { transaction: cancelled, onRefresh: vi.fn() })));
+  const preview = screen.getByRole('region', { name: msg.latePreview });
+  expect(preview.textContent).toContain(msg.latePreviewLoading);
+});

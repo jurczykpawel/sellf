@@ -1,23 +1,15 @@
 'use client';
-/** Session reserved by this purchase, including released seats. */
-import { useEffect, useState } from 'react';
+/** Session reserved by this purchase, including released seats. Data: getPaymentDetailSections. */
 import { useLocale, useTranslations } from 'next-intl';
-import { getPaymentEventDetails } from '@/lib/actions/payment-details';
+import type { ActionResponse } from '@/lib/actions/admin-auth';
 import type { PaymentEventDetail } from '@/lib/actions/payment-details';
 
-export default function PaymentEventSection({ transactionId, currency }: { transactionId: string; currency: string }) {
+export default function PaymentEventSection({ result, currency }: { result: ActionResponse<PaymentEventDetail | null> | null; currency: string }) {
   const t = useTranslations('admin.payments.event'), locale = useLocale();
-  const [state, setState] = useState<{ id: string; data: PaymentEventDetail | null; error: boolean } | null>(null);
-  useEffect(() => {
-    let active = true;
-    getPaymentEventDetails(transactionId).then(r => { if (active) setState({ id: transactionId, data: r.data ?? null, error: !r.success }); })
-      .catch(() => { if (active) setState({ id: transactionId, data: null, error: true }); });
-    return () => { active = false; };
-  }, [transactionId]);
-  if (!state || state.id !== transactionId) return null;
-  if (state.error) return <p role="status">{t('error')}</p>;
-  if (!state.data) return null;
-  const { session, tier, quantity, status, purchased_starts_at: purchasedStartsAt } = state.data;
+  if (!result) return null;
+  if (!result.success) return <p role="status">{t('error')}</p>;
+  if (!result.data) return null;
+  const { session, tier, quantity, status, purchased_starts_at: purchasedStartsAt } = result.data;
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: session.timezone }).format(new Date(value));
   const url = session.online_url && /^https?:\/\//i.test(session.online_url) ? session.online_url : null;
   return <section aria-label={t('title')} className="my-4 rounded-xl border border-sf-border bg-sf-base p-4 space-y-2">

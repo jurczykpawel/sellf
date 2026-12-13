@@ -20,7 +20,7 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import {
-  validateWebhookUrlAsync,
+  validateWebhookUrlForSave,
   validateEventTypes,
   validateProductFilter,
   validateCustomPayloadFields,
@@ -185,7 +185,8 @@ export async function POST(request: NextRequest) {
       product_ids?: string[];
     }>(request);
 
-    const { url, events, description, is_active = true, product_filter_mode, product_ids } = body;
+    const { events, description, is_active = true, product_filter_mode, product_ids } = body;
+    const url = typeof body.url === 'string' ? body.url.trim() : body.url;
     const { custom_headers, custom_payload_fields, payload_field_selection } = body as {
       custom_headers?: Record<string, string>;
       custom_payload_fields?: Record<string, unknown>;
@@ -202,7 +203,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate URL (SSRF protection — sync hostname checks + DNS resolution)
-    const urlValidation = await validateWebhookUrlAsync(url);
+    const urlValidation = await validateWebhookUrlForSave(url);
     if (!urlValidation.valid) {
       return apiError(request, 'INVALID_INPUT', urlValidation.error || 'Invalid webhook URL', urlValidation.reason ? { url_reason: [urlValidation.reason] } : undefined);
     }

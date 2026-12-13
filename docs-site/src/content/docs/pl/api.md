@@ -59,7 +59,7 @@ Jednostki pozostają częścią kontraktu v1 i nie są automatycznie przeliczane
 | `GET/PUT /products/{id}/oto` | `discount_value`, `downsell_discount_value` | Główna dla odpowiedniego typu rabatu `fixed`; punkty procentowe dla `percentage` (`25` = 25%) |
 | `GET/PUT /products/{id}/cocreator` | `rule.fixed_minor` / `cocreator.fixed_minor` (tekst dziesiętny); `percentage_bps` | Najmniejsza; `percentage_bps` w punktach bazowych (`1000` = 10%) |
 | `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `discount_value` | Główna dla `fixed`; punkty procentowe dla `percentage` |
-| `GET /coupons/{id}/stats` | `summary.total_discount_amount`, `discount_amount` realizacji kuponu, `daily_usage[].amount`, `usage_by_product[].amount` | Główna |
+| `GET /coupons/{id}/stats` | `summary.total_discount_amount`, `summary.total_discount_by_currency[].amount`, `discount_amount` realizacji kuponu, `daily_usage[].amount`, `daily_usage[].amount_by_currency[].amount`, `usage_by_product[].amount`, `usage_by_product[].amount_by_currency[].amount` | Główna |
 | `GET /payments`, `GET /payments/{id}`, `PATCH /payments/{id}` | `amount`, `refunded_amount`, `refund.amount`, `net_total`, `tax_total`, jeśli zwracane | Najmniejsza |
 | `GET /payments` | `line_items[].unit_price`, `line_items[].total_price` | Główna |
 | `GET /payments` | `line_items[].net_amount`, `line_items[].tax_amount` | Najmniejsza |
@@ -90,7 +90,16 @@ licencji i webhooków co zwrot w Stripe. Bez tej flagi odpowiedź to `400` z
 `details.reason = ["bank_transfer_not_confirmed"]`. Zatwierdzenie prośby o zwrot (`PATCH /refund-requests/{id}`) dla
 takiego zamówienia wymaga tak samo `bank_transfer_sent: true`. Kwota zatwierdzenia jest taka sama dla Stripe i
 przelewu: podane `amount` (najmniejsze jednostki; może być wyższe niż w prośbie), a bez niego kwota z prośby
-(`requested_amount`), najwyżej tyle, ile zostało do zwrotu; prośba o całość zwraca pozostałą kwotę. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do
+(`requested_amount`), najwyżej tyle, ile zostało do zwrotu; prośba o całość zwraca pozostałą kwotę. Kwota `amount` wyższa niż to, co zostało do zwrotu, daje `400` z
+`details.reason = ["amount_exceeds_refundable"]`; odczytaj prośbę ponownie i zdecyduj o aktualnej kwocie. Każda pozycja
+`GET /refund-requests` niesie dane potrzebne do decyzji: `refund_method` (`stripe` albo `bank_transfer`),
+`refundable_amount` (ile w najmniejszych jednostkach zostało do zwrotu), `approval_amount` (ile zwróci zatwierdzenie bez
+`amount`), `failed_refund_id` (ustawione, gdy ostatni zwrot zamówienia nie powiódł się w Stripe) i `payment_status`
+(bieżący status zamówienia). Zatwierdzenie prośby, której zamówienie w międzyczasie się zmieniło (zwrot, spór), daje `409`
+z `details.reason = ["payment_not_refundable"]`; panel wtedy odczytuje listę ponownie i podaje bieżący status zamówienia.
+Zwrot zapisany albo decyzja podjęta między odczytem a zatwierdzeniem daje `409` z `amount_exceeds_refundable`
+(do zwrotu zostało mniej; panel pokazuje nową kwotę) albo `request_not_open` (prośba jest już rozpatrzona; panel podaje
+jej status). Zatwierdzenie prośby, która nie jest już otwarta, również podaje `request_not_open`. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do
 `pending` (zdarzenie `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
 
 Pola przychodu w statystykach płatności i analityce oznaczają **kwoty brutto po odjęciu zwrotów** dla zamówień zakończonych i częściowo zwróconych. `net_revenue` również zawiera kwotę po zwrotach. Sumy zwrotów są podawane osobno, więc nie odejmuj ich ponownie od przychodu. Granice okresów są liczone w UTC. CSV zachowuje osobno pierwotną kwotę i kwotę zwrotu: odejmij zwrot, aby porównać przychód po zwrotach.
@@ -143,6 +152,7 @@ Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić �
   z dostępem nadal widzą treść i produkt w „Moich produktach”. Ponowne wywołanie zwraca to samo 200.
 - `GET /products?status=archived` zwraca produkty z archiwum. Pozostałe wartości `status` (`all`, `active`, `inactive`) ich nie zawierają.
 - `POST /products/{id}/restore` przywraca produkt na listę jako nieaktywny; włączysz go przez `PATCH {"is_active": true}`.
+- `PATCH` z polem `status` zwraca **400** `INVALID_INPUT` ze wskazaniem tych dwóch operacji; archiwizacja idzie przez `DELETE`.
   Włączenie produktu w archiwum zwraca **409**.
 - `DELETE /products/{id}?permanent=true` usuwa produkt z archiwum trwale: **204**. Zamówienia, faktury, licencje, zakończone
   subskrypcje i rezerwacje minionych terminów zostają z `product_id: null` i nazwą produktu z chwili zakupu (`product_name`);
@@ -197,6 +207,14 @@ niezależnie od `exclude_order_bumps`. Wyższa cena ustalona nigdy nie podnosi b
 Cena zero korzysta z istniejącej ścieżki darmowego dostępu; embed odsyła wtedy do
 standardowego checkout. JPY wymaga liczb całkowitych. Kupony nie zmieniają historii
 najniższej ceny Omnibus. Typ dostępny dla wszystkich sprzedawców.
+
+`GET /coupons/{id}/stats` liczy rabat, który zamówienie faktycznie dostało: suma cen katalogowych
+zapisanych pozycji zamówienia minus suma po rabacie (razem z dodatkami). Zamówienia zakończone, zanim
+Sellf zapisywał ceny pozycji po rabacie, mają tylko zapłaconą cenę, więc ich realizacje pokazują `discount_amount: 0`.
+Kwoty są sumowane osobno dla każdej waluty zamówienia, bo kupon bez waluty działa w kilku:
+`summary.total_discount_by_currency`, `daily_usage[].amount_by_currency` i `usage_by_product[].amount_by_currency`
+to listy `{ currency, amount }`, a każda pozycja `recent_redemptions` ma swoje `currency`. `total_discount_amount`
+i `amount` zawierają tę samą sumę tylko wtedy, gdy wszystkie zamówienia są w jednej walucie; przy kilku walutach mają `null`.
 
 ## Przelewy tradycyjne
 

@@ -2540,7 +2540,8 @@
         "invalid_format": "Invalid URL format.",
         "unresolvable": "The hostname could not be resolved.",
         "no_dns_records": "The hostname has no DNS records (A/AAAA).",
-        "resolves_private": "The hostname resolves to a private or reserved IP address."
+        "resolves_private": "The hostname resolves to a private or reserved IP address.",
+        "credentials_in_url": "The URL cannot contain a user name or password. Send credentials in a custom header."
       },
       "events": "Events",
       "secret": "Signing Secret",
@@ -2751,6 +2752,7 @@
         "replayConfirm": "Reset retry counter and re-queue this delivery?",
         "replaySuccess": "Delivery re-queued",
         "destinationChanged": "The endpoint URL changed. Deliveries created before the change cannot be retried.",
+        "destinationChangedBadge": "Closed: URL changed",
         "replayError": "Failed to re-queue delivery",
         "forceRetry": "Retry now",
         "forceRetrySuccess": "Retry scheduled",
@@ -4675,8 +4677,9 @@
     "approveStripeAmountWarning": "The buyer gets {amount} back through Stripe. A full refund also removes access to the product.",
     "approveTransferWarning": "This order was paid by bank transfer. Send {amount} back to the buyer from your bank account, then confirm below: Sellf records the refund, removes access on a full refund and notifies your integrations.",
     "transferAmountLabel": "Amount sent back ({currency})",
-    "transferAmountHint": "Leave empty to refund the requested amount ({amount}).",
-    "transferAmountInvalid": "Enter an amount greater than zero and at most {amount}.",
+    "refundAmountLabel": "Refund amount ({currency})",
+    "amountHint": "Leave empty to refund the requested amount ({amount}).",
+    "amountInvalid": "Enter an amount greater than zero and at most {amount}.",
     "transferConfirm": "I have sent {amount} back to the buyer by bank transfer",
     "confirmApproveTransfer": "Approve and record the refund",
     "refundFailedReopened": "Refund {id} failed in Stripe; the request awaits a new decision.",
@@ -4687,7 +4690,10 @@
     "naLabel": "N/A",
     "invalidPrice": "Invalid Price",
     "processError": "Failed to process refund request",
-    "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead."
+    "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead.",
+    "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again.",
+    "paymentStatusChanged": "The order changed since the list was loaded and can no longer be refunded (status: {status}). Reject the request or close this window.",
+    "requestAlreadyDecided": "This request was decided in the meantime (status: {status}). The list is up to date; close this window."
   },
   "demo": {
     "authBlocked": "Demo mode: sign-up, login links, password resets, and password or email changes are disabled. Use the demo login and password.",
@@ -6611,6 +6617,9 @@
       "reason": "Cancellation reason",
       "cancel": "Cancel order",
       "amountMismatch": "The booked amount must equal the full order amount.",
+      "paidAtRequired": "Enter the date the transfer reached your account.",
+      "notAwaitingPayment": "This order is no longer awaiting payment. Refresh the list to see its current state.",
+      "latePreviewLoading": "Loading the preview…",
       "paidAtBeforeOrder": "The receipt date cannot be earlier than the order date.",
       "paidAtFuture": "The receipt date cannot be in the future.",
       "operationError": "Operation failed. Check the amount, receipt date and current order status.",

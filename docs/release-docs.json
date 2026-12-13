@@ -1437,6 +1437,67 @@
   "2e4f139c7190cb9afd0db11bd135ed0dcc1060cd": [
     "custom-checkout.md"
   ],
+  "09f4fc428950a02e948fc227de0e86c8d50ef801": [
+    "api.md"
+  ],
+  "005096fb473feb1b9345b914534d9e8b110e5bb7": [
+    "none — the API never accepted the download type; only the published schema changes, and no docs page lists the delivery types"
+  ],
+  "8f865ee611533afc8c25844263de649890e0eba1": [
+    "none — the health endpoint limit is not documented; monitors and the container healthcheck simply stop seeing 429"
+  ],
+  "303a65e5ab771b3874000a8cceb4769e85d986ee": [
+    "api.md",
+    "bank-transfers.md"
+  ],
+  "4ea8776c1cb74e94e30e47d29073b749053d86ea": [
+    "bank-transfers.md"
+  ],
+  "4d6404299a9f64adb34a6cd9c1c66f0bae7762c1": [
+    "buyer-emails.md"
+  ],
+  "bfb7ad60094f6dfb2ab04d740d3ffac5b7ecb68d": [
+    "bank-transfers.md"
+  ],
+  "1b7ab7e8e60e28cb4d3901b664e479bfe6c7e9ca": [
+    "none — only the wording of validation messages changes; limits are unchanged and not listed in the docs"
+  ],
+  "1bbddee0eb8753182b2596fd2069e499297f5a88": [
+    "none — the stored address loses only surrounding whitespace; delivery to it was already working"
+  ],
+  "c398b0aec55cdda442c8dcd81ae4c9769e0845b4": [
+    "webhooks.md"
+  ],
+  "84cb77a87f8e2ba81f701cb860808a6048c26b88": [
+    "webhooks.md"
+  ],
+  "09041c6297a03f602274655eb7156ac2f2770afa": [
+    "none — the dialog shows the same sections; only the number of requests and the refresh after an order action change"
+  ],
+  "6f6bf2bf738f185531c627e4a332db4b79238336": [
+    "api.md"
+  ],
+  "638b6c688d4d9760cef962f79c228cb816e4cab2": [
+    "bank-transfers.md"
+  ],
+  "7952755dce8c8b237b91cb01d4795a8c86b8b779": [
+    "none — OpenAPI descriptions now list codes the API already returns and docs-site already describes"
+  ],
+  "66b3a78f8866edaaebe696dfedb4439f490cc247": [
+    "api.md"
+  ],
+  "5298e91c3f70e8db9c544e09b42560fab444a5c1": [
+    "api.md"
+  ],
+  "7795c8b85bdd5dd2f7465b6e1ecabdf8b42e8a39": [
+    "none — keeps the released 2026.12.0 reopening behaviour after this cycle's redefinition of the function"
+  ],
+  "ce8b7b3b58001086aaa305fc3c9b1e3f72ce4775": [
+    "api.md"
+  ],
+  "80ca7af2da0c2f5d7b1b65015a1de6e2358e6c03": [
+    "api.md"
+  ],
   "081c5b94dc3e837d1d1cbb08a491d002095905dc": [
     "api.md"
   ],

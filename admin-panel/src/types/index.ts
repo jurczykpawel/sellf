@@ -1,4 +1,5 @@
 import type { ProductMarketingFields } from '@/lib/validations/product-marketing';
+import type { ContentDeliveryType } from '@/lib/validations/product';
 
 export interface Product {
   event_mode?: boolean;
@@ -60,7 +61,7 @@ export interface Product {
   // Auto-grant access duration for users
   auto_grant_duration_days?: number | null
   // Content delivery fields (clean implementation)
-  content_delivery_type: 'redirect' | 'content'
+  content_delivery_type: ContentDeliveryType
   content_config: ProductContentConfig
   // Funnel / OTO settings
   success_redirect_url?: string | null
@@ -374,6 +375,8 @@ export interface RefundRequest {
   approval_amount?: number | null;
   /** The order's last refund did not complete (the request went back to pending). */
   failed_refund_id?: string | null;
+  /** Current status of the order. */
+  payment_status?: string | null;
 }
 
 export interface RefundEligibility {

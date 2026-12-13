@@ -18,6 +18,18 @@ export type DeliveryFilter =
   | 'retried'
   | 'all';
 
+/** Replays one dead-letter delivery; returns the message key for the outcome. */
+export async function replayWebhookDelivery(logId: string): Promise<'replaySuccess' | 'destinationChanged' | 'replayError' | null> {
+  try {
+    await api.postCustom(`webhooks/logs/${logId}/replay`, {});
+    return 'replaySuccess';
+  } catch (err) {
+    if (isExpectedApiError(err)) return null;
+    console.error(err);
+    return err instanceof ApiError && err.status === 409 && err.message.startsWith('Endpoint URL changed') ? 'destinationChanged' : 'replayError';
+  }
+}
+
 export function useWebhookDeliveries() {
   const t = useTranslations('admin.webhooks.logs');
   const tCommon = useTranslations('common');
@@ -73,13 +85,11 @@ export function useWebhookDeliveries() {
     async (logId: string) => {
       setReplayingId(logId);
       try {
-        await api.postCustom(`webhooks/logs/${logId}/replay`, {});
-        toast.success(t('replaySuccess'));
-        await fetchLogs();
-      } catch (err) {
-        if (isExpectedApiError(err)) return;
-        console.error(err);
-        toast.error(t(err instanceof ApiError && err.status === 409 && err.message.startsWith('Endpoint URL changed') ? 'destinationChanged' : 'replayError'));
+        const outcome = await replayWebhookDelivery(logId);
+        if (outcome === 'replaySuccess') {
+          toast.success(t(outcome));
+          await fetchLogs();
+        } else if (outcome) toast.error(t(outcome));
       } finally {
         setReplayingId(null);
       }
