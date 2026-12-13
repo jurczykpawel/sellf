@@ -1616,7 +1616,7 @@
     "magicLinkSent": "Magic Link Sent!",
     "checkEmailForLoginLink": "Check your email ({email}) for the login link.",
     "paidLinkSoon": "Purchase paid",
-    "paidLinkSoonDetails": "We are finishing saving your purchase. We will send the login link to {email} within a minute; you can close this page.",
+    "paidLinkSoonDetails": "We are finishing saving your purchase. We will send the login link to {email} as soon as the purchase is saved (usually within a minute); you can close this page.",
     "emailInvalidError": "Invalid email address. Please check your email and try logging in directly.",
     "captchaFailedError": "Security verification failed. The captcha has been refreshed - please try again.",
     "rateLimitError": "Too many requests. Please wait a moment and try logging in directly.",

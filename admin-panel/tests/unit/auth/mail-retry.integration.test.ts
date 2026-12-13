@@ -89,15 +89,22 @@ describe('auth mail retry @J292', () => {
     expect(dueIn).toBeLessThan(40_000);
   });
 
-  it('a purchase still being stored at the retry keeps its code and waits for the next attempt', async () => {
+  // The buyer page says the link follows soon (P2-1): a purchase still being stored is checked again in
+  // about 20 s, without using up a mailer attempt (no mail is sent while it waits), within its 30-minute window.
+  it('a purchase still being stored at the retry is checked again in about 20 s without using an attempt', async () => {
     const email = `retry-pending-again-${run}@example.com`; emails.push(email);
     eventMailForSlug.mockResolvedValue({ purchase_mail_pending: 'true' });
     await paidLink(email);
-    await due(email);
-    await runAuthMailRetries(db);
+    for (let round = 0; round < AUTH_MAIL_MAX_ATTEMPTS + 2; round++) {
+      await due(email);
+      await runAuthMailRetries(db);
+    }
     expect(callsFor(email)).toHaveLength(0);
     const [row] = (await rows(email)).data!;
-    expect(row).toMatchObject({ attempts: 1, last_error: 'purchase_pending', given_up_at: null });
+    expect(row).toMatchObject({ attempts: 0, last_error: 'purchase_pending', given_up_at: null });
+    const dueIn = new Date(row.next_attempt_at).getTime() - Date.now();
+    expect(dueIn).toBeGreaterThan(10_000);
+    expect(dueIn).toBeLessThan(40_000);
   });
 
   it('a parked link whose purchase was fully refunded or lost in a dispute before the retry is dropped, not mailed', async () => {

@@ -1616,7 +1616,7 @@
     "magicLinkSent": "Magiczny link wysłany!",
     "checkEmailForLoginLink": "Sprawdź swoją skrzynkę e-mail ({email}) w poszukiwaniu linku logowania.",
     "paidLinkSoon": "Zakup opłacony",
-    "paidLinkSoonDetails": "Kończymy zapisywanie zakupu. Link logowania wyślemy na {email} w ciągu minuty; możesz zamknąć tę stronę.",
+    "paidLinkSoonDetails": "Kończymy zapisywanie zakupu. Link logowania wyślemy na {email}, gdy tylko zakup się zapisze (zwykle w ciągu minuty); możesz zamknąć tę stronę.",
     "emailInvalidError": "Nieprawidłowy adres e-mail. Sprawdź poprawność i spróbuj ponownie.",
     "captchaFailedError": "Weryfikacja captcha nie powiodła się. Captcha została odświeżona - spróbuj ponownie.",
     "rateLimitError": "Zbyt wiele prób. Poczekaj chwilę przed ponowną próbą.",
