@@ -10,6 +10,7 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { fulfillStripeOrder } from '@/lib/services/fulfill-paid-order';
 import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
+import { logRejectedPayment } from '@/lib/payment/rejected-payment-log';
 import { readCartVersion } from '@/lib/stripe/checkout-session-update';
 import { isOwnStripeMarker, isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { redactEmail } from '@/lib/logger';
@@ -644,11 +645,8 @@ export async function verifyPaymentSession(
           }
 
           if (!paymentResult?.success) {
-            console.error(
-              '[verify-payment] PAYMENT_DB_REJECTED | session=%s | product=%s | email=%s | coupon_id=%s | amount=%d cents | reason=%s',
-              session.id, productId, redactEmail(customerEmail), couponId ?? 'none',
-              session.amount_total, paymentResult?.error ?? 'unknown'
-            );
+            logRejectedPayment({ source: 'verify-payment', reference: `session=${session.id}`, productId, email: customerEmail,
+              couponId, amount: session.amount_total, result: paymentResult });
             return {
               ...baseResponse,
               access_granted: false,
@@ -929,11 +927,8 @@ export async function verifyPaymentIntent(
           }
 
           if (!paymentResult?.success) {
-            console.error(
-              '[verify-payment] PAYMENT_DB_REJECTED | pi=%s | product=%s | email=%s | coupon_id=%s | amount=%d cents | reason=%s',
-              paymentIntent.id, productId, redactEmail(customerEmail), couponId ?? 'none',
-              paymentIntent.amount, paymentResult?.error ?? 'unknown'
-            );
+            logRejectedPayment({ source: 'verify-payment', reference: `pi=${paymentIntent.id}`, productId, email: customerEmail,
+              couponId, amount: paymentIntent.amount, result: paymentResult });
             return {
               ...baseResponse,
               access_granted: false,
