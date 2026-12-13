@@ -32,7 +32,8 @@ const WebhookRow = ({
 }) => {
   const t = useTranslations('admin.webhooks');
   const tCommon = useTranslations('common');
-  const name = endpoint.description || endpoint.url;
+  // Buttons are named after the webhook: its description, else the host of its address.
+  const name = endpoint.description || hostOf(endpoint.url);
 
   return (
     <tr className={`hover:bg-sf-hover transition-colors`}>
@@ -174,4 +175,8 @@ export default function WebhookListTable({
       </table>
     </div>
   );
+}
+
+function hostOf(url: string): string {
+  try { return new URL(url).host || url; } catch { return url; }
 }
