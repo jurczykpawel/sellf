@@ -5430,6 +5430,18 @@ export type Database = {
         Args: { p_id: string }
         Returns: Json
       }
+      access_sources_besides_order: {
+        Args: {
+          p_product_id: string
+          p_transaction_id: string
+          p_user_id: string
+        }
+        Returns: {
+          expires: string
+          permanent: boolean
+          remaining: number
+        }[]
+      }
       admin_bank_transfer_order: {
         Args: {
           p_accept_cancelled?: boolean
@@ -6266,6 +6278,10 @@ export type Database = {
       declare_transfer: {
         Args: { p_id: string; p_note: string; p_now: string }
         Returns: Json
+      }
+      disputes_holding_access: {
+        Args: { p_access_id: string; p_except: string }
+        Returns: string[]
       }
       enqueue_webhook_delivery: {
         Args: {
@@ -7341,6 +7357,10 @@ export type Database = {
           p_payload: Json
           p_product: string
         }
+        Returns: undefined
+      }
+      record_disputed_access_state: {
+        Args: { p_access_id: string; p_disputes: string[] }
         Returns: undefined
       }
       record_free_attribution: {
