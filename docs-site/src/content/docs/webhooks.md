@@ -389,7 +389,11 @@ that dispute: you receive `license.issued` followed by `license.revoked` with
 it (`license.restored`).
 
 `license.updated` reports a changed license expiry deadline, including cancellation without
-a refund. Its `license.expiresAt` is the ledger deadline; the signed token is unchanged.
+a refund. Its `license.expiresAt` is the ledger deadline, and `licenseKey` carries the key that is
+valid now. For a subscription the signed token is unchanged. For a license issued with a manual
+access grant, changing the access end (for example extending it by a few days) re-signs the key with the new
+expiry (same order, issue time and claims), so `licenseKey` is the new key to deliver; the previous
+key still verifies offline until its own expiry.
 
 ### `license.revoked` / `license.restored` — Pro
 
@@ -784,7 +788,10 @@ Stripe events for the same period do not produce further updates. When a refund 
 `sourceOrders` contains the related orders that were paid (completed, partially refunded, refunded or
 disputed), newest first; abandoned and unpaid checkouts are not listed. `sourceOrder` is populated only
 when there is one unambiguous order; the buyer language then comes from it, and otherwise from the
-newest order in `sourceOrders`. Manual or unlinked grants may have no order. `occurredAt` records the change,
+newest order in `sourceOrders`. For a bundle component the related orders are those that granted
+that component (each order keeps its own component list), so after a refund `access.revoked` names
+the refunded order and `revocationReason: "refund"` even when the bundle's composition changed later.
+Manual or unlinked grants may have no order. `occurredAt` records the change,
 while the envelope timestamp records delivery preparation. Consumers should use the explicit
 state and dates, not infer access from payment status or from the time a webhook arrives.
 

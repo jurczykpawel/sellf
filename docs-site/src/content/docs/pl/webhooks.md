@@ -270,7 +270,11 @@ z `dispute.stripeDisputeId`; `purchase.completed.licenses[]` jej nie zawiera. Wy
 spór ją przywraca (`license.restored`).
 
 `license.updated` informuje o zmianie terminu wygaśnięcia, również przy anulowaniu bez
-zwrotu. Pole `license.expiresAt` podaje termin z rejestru; podpisany token pozostaje ten sam.
+zwrotu. Pole `license.expiresAt` podaje termin z rejestru, a `licenseKey` klucz ważny w tej chwili.
+Przy subskrypcji podpisany token pozostaje ten sam. Licencja wydana z ręcznym nadaniem dostępu
+po zmianie końca dostępu (np. przedłużeniu o kilka dni) dostaje klucz podpisany na nowo z nowym terminem
+(to samo zamówienie, data wydania i dane), więc `licenseKey` to nowy klucz do przekazania
+kupującemu; poprzedni klucz działa offline do swojego terminu.
 
 ## `license.revoked` / `license.restored` — Pro
 
@@ -545,7 +549,10 @@ Stripe dla tego samego okresu nie dają kolejnych aktualizacji. Gdy zwrot lub an
 `sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
 sporne), od najnowszego; porzucone i nieopłacone koszyki się tu nie pojawiają. `sourceOrder` jest
 wypełnione tylko przy jednym jednoznacznym zamówieniu; język kupującego pochodzi wtedy z niego,
-a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
+a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Dla składnika pakietu powiązane są zamówienia,
+które ten składnik nadały (każde zamówienie zachowuje własną listę składników), więc po zwrocie `access.revoked`
+wskazuje zwrócone zamówienie i `revocationReason: "refund"` także po późniejszej zmianie składu pakietu.
+Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
 opisuje zmianę, a timestamp koperty przygotowanie dostawy. Nie należy wyliczać dostępu ze stanu
 płatności ani z chwili odebrania webhooka — służą do tego jawny stan i zapisane daty.
 

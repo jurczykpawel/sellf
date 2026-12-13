@@ -12,7 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { licenseMailKey } from '@/lib/license-keys/license-mail';
-import { accessLicenseSchema, issueAccessLicense } from '@/lib/license-keys/access';
+import { accessLicenseSchema, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { mutateAccessAudited } from '@/lib/services/business-events';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -192,10 +192,17 @@ export async function POST(
 
     // The grant and its audit entry commit together (mutate_access_audited): a refused entry grants
     // nothing, and no entry exists for a grant that did not happen. A retry for a pending license
-    // changes no access, so only the license (with its own entry) is issued.
-    const { data: newAccess, error: accessError } = existingAccess ? { data: existingAccess, error: null } : await mutateAccessAudited(adminClient, 'grant', userId, adminUser.id,
-      { product_id: productId, product_name: product.name, action: 'admin_grant_access' },
-      { access_duration_days: accessData.access_duration_days ?? null, access_expires_at: accessData.access_expires_at ?? null, issue_license: issueLicense }, undefined, productId).single();
+    // changes no access, so only the license (with its own entry) is issued. After the grant's license
+    // was revoked by hand, the repeated grant sets the requested end and issues a new license.
+    const audit = { product_id: productId, product_name: product.name, action: 'admin_grant_access' };
+    const regrant = existingAccess ? await grantLicenseWasRevoked(adminClient, existingAccess.id) : false;
+    const { data: newAccess, error: accessError } = !existingAccess
+      ? await mutateAccessAudited(adminClient, 'grant', userId, adminUser.id, audit,
+        { access_duration_days: accessData.access_duration_days ?? null, access_expires_at: accessData.access_expires_at ?? null, issue_license: issueLicense }, undefined, productId).single()
+      : regrant
+        ? await updateGrantAccess(adminClient, { userId, accessId: existingAccess.id, actor: { type: 'user', id: adminUser.id }, audit,
+          values: { access_expires_at: accessData.access_expires_at ?? null, access_duration_days: accessData.access_duration_days ?? null } })
+        : { data: existingAccess, error: null };
 
     if (accessError || !newAccess) {
       console.error('Error granting access:', accessError);
@@ -209,7 +216,7 @@ export async function POST(
         source: 'manual', origin: new URL(request.url).origin, license: options.data.license,
       });
       if (!issued.ok) return NextResponse.json({ error: issued.error, error_code: 'LICENSE_ISSUANCE_FAILED', access: newAccess, fieldErrors: issued.fieldErrors }, { status: issued.status });
-      license = { id: issued.license.id, status: 'issued', email_sent: issued.license.emailSent, email_pending: issued.license.emailPending };
+      license = { id: issued.license.id, status: 'issued', email_sent: issued.license.emailSent, email_pending: issued.license.emailPending, email_retry_at: issued.license.emailRetryAt, email_pending_reason: issued.license.emailPendingReason };
     }
 
     return NextResponse.json({

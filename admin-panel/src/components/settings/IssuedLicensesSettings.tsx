@@ -8,6 +8,7 @@ import { formatAdminDate } from '@/lib/timezone';
 import { normalizeLicenseDomain } from '@/lib/license-keys/domain';
 import { licenseEmailSchema } from '@/lib/license-keys/email';
 import { useLatestRequest } from '@/hooks/useLatestRequest';
+import { pendingMailTime } from '@/lib/auth/magic-link/submit';
 import TutorialTrigger from '@/components/tutorials/TutorialTrigger';
 
 interface FieldDefinition {
@@ -154,6 +155,7 @@ export default function IssuedLicensesSettings({ enabled, initialEmail = '', ini
       setRevealed((current) => ({ ...current, [body.license.id]: body.license.token }));
       await navigator.clipboard.writeText(body.license.token);
       toast.success(t('issuedAndCopied'));
+      if (body.license.emailPending) toast.info(t(body.license.emailPendingReason === 'address_limit' ? 'mailPendingAddressLimit' : 'mailPendingRetry', { time: pendingMailTime(body.license.emailRetryAt, locale) }));
       setEmail('');
       setDomain('');
       setValues({});

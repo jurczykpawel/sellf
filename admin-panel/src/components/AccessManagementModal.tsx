@@ -9,6 +9,7 @@ import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
 import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import { formatAdminDate } from '@/lib/timezone';
+import { pendingMailTime } from '@/lib/auth/magic-link/submit';
 
 interface AccessManagementModalProps {
   user: UserWithAccess;
@@ -156,7 +157,8 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
 
       // Refresh user access
       await fetchUserAccess();
-      if (responseData.license?.email_pending) setNotice(t('licenseMailPending'));
+      const pendingMail = responseData.license?.email_pending ? responseData.license : null;
+      if (pendingMail) setNotice(t(pendingMail.email_pending_reason === 'address_limit' ? 'licenseMailPendingAddressLimit' : 'licenseMailPendingRetry', { time: pendingMailTime(pendingMail.email_retry_at, locale) }));
       setShowAddForm(false);
       setRevokeLicenses(values => ({ ...values, [selectedProductId]: true }));
       setSelectedProductId('');

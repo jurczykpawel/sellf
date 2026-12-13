@@ -119,6 +119,52 @@ describe('access license API', () => {
     expect((await db.from('issued_licenses').select('id').eq('id', data.license.id).single()).error).toBeNull();
     expect((await db.from('auth_mail_retries').select('kind').eq('email', buyerEmail)).data).toEqual([{ kind: 'license' }]);
   });
+  it('re-grants access after its license was revoked by hand: new end, new license, the revocation stays @J22', async () => {
+    const first = await call('POST', key, { product_id: product, access_duration_days: 7 });
+    expect(first.status).toBe(201);
+    const firstLicense = (await first.json()).data.license.id as string;
+    expect((await db.rpc('revoke_issued_licenses', { p_license_ids: [firstLicense], p_actor: seller, p_reason: 'manual' })).error).toBeNull();
+
+    const again = await call('POST', key, { product_id: product, access_duration_days: 30 });
+    expect(again.status).toBe(201);
+    const { data } = await again.json();
+    expect(data.license.id).not.toBe(firstLicense);
+    expect(Date.parse(data.expires_at)).toBeGreaterThan(Date.now() + 29 * 86400_000);
+    const licenses = await db.from('issued_licenses').select('id,order_id,revoked_at,revocation_reason,expires_at,license_key').eq('access_grant_id', data.id).order('issued_at');
+    expect(licenses.data).toHaveLength(2);
+    expect(licenses.data![0]).toMatchObject({ id: firstLicense, revocation_reason: 'manual' });
+    expect(licenses.data![0].revoked_at).toBeTruthy();
+    const current = licenses.data![1];
+    expect(current.revoked_at).toBeNull();
+    // A new order identity: the revocation list keeps the old key revoked without touching the new one.
+    expect(current.order_id).not.toBe(licenses.data![0].order_id);
+    expect(parseLicenseClaims(current.license_key)?.exp).toBe(Math.floor(Date.parse(data.expires_at) / 1000));
+
+    // Revoking the access revokes the license it carries now.
+    expect((await call('DELETE', key, undefined, `/${data.id}`)).status).toBe(204);
+    expect((await db.from('issued_licenses').select('revoked_at').eq('id', current.id).single()).data?.revoked_at).toBeTruthy();
+  });
+  it('extends the grant license together with the access and announces the new key @J20', async () => {
+    const grant = await call('POST', key, { product_id: product, access_duration_days: 7 });
+    expect(grant.status).toBe(201);
+    const { data } = await grant.json();
+    const before = (await db.from('issued_licenses').select('license_key,expires_at,order_id').eq('id', data.license.id).single()).data!;
+    expect(Date.parse(before.expires_at!)).toBe(Math.floor(Date.parse(data.expires_at) / 1000) * 1000);
+
+    const extended = await call('PATCH', key, { extend_days: 3 }, `/${data.id}`);
+    expect(extended.status).toBe(200);
+    const accessEnd = (await db.from('user_product_access').select('access_expires_at').eq('id', data.id).single()).data!.access_expires_at!;
+    expect(Date.parse(accessEnd)).toBe(Date.parse(data.expires_at) + 3 * 86400_000);
+    const after = (await db.from('issued_licenses').select('license_key,expires_at,order_id,revoked_at').eq('id', data.license.id).single()).data!;
+    expect(after.revoked_at).toBeNull();
+    expect(after.order_id).toBe(before.order_id);
+    expect(Date.parse(after.expires_at!)).toBe(Math.floor(Date.parse(accessEnd) / 1000) * 1000);
+    const claims = parseLicenseClaims(after.license_key)!;
+    expect(claims.exp).toBe(Math.floor(Date.parse(accessEnd) / 1000));
+    expect(claims).toMatchObject({ order: before.order_id, iat: parseLicenseClaims(before.license_key)!.iat });
+    const events = await db.from('business_events').select('payload').eq('event_type', 'license.updated').filter('payload->licenseRow->>id', 'eq', data.license.id);
+    expect(events.data).toHaveLength(1);
+  });
   it('reports issuance failure instead of a successful grant and allows retry', async () => {
     const grant = await call('POST', key, { product_id: missing });
     expect(grant.status).toBe(409);

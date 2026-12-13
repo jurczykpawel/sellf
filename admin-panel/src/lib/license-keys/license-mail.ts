@@ -2,7 +2,9 @@
 import { createHash } from 'node:crypto';
 import { isDemoMode } from '@/lib/demo-guard';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
+import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
+import { ADDRESS_LIMIT_CODE, deferForAddressLimit } from '@/lib/auth/magic-link/retry';
 import { buildLoginMagicLinkRedirect, buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -15,6 +17,18 @@ interface LicenseMailInput { userId: string | null; email: string; productSlug: 
 
 export function licenseMailKey(email: string, order: string): string {
   return createHash('sha256').update(JSON.stringify([email.trim().toLowerCase(), order])).digest('hex');
+}
+
+/**
+ * Validity line of the key mail, read from the signed tokens themselves so every path (purchase,
+ * manual license, access grant) states it. Several keys share the line only when they end together.
+ */
+function licenseExpiryMailData(input: LicenseMailInput, locale: 'pl' | 'en'): Record<string, string> {
+  const ends = new Set((input.keys ? Object.values(input.keys) : [input.token]).map(token => parseLicenseClaims(token)?.exp ?? null));
+  const [exp] = ends;
+  if (ends.size !== 1 || !exp) return {};
+  const iso = new Date(exp * 1000).toISOString();
+  return { license_expires_at: iso, license_expires_text: formatTransferDeadline(iso, locale) };
 }
 
 /**
@@ -31,7 +45,7 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
   try {
     const account = input.locale || !input.userId ? null : (await db.auth.admin.getUserById(input.userId)).data;
     locale = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
-    const data: Record<string, string | Record<string, string>> = { ...input.mailData, locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
+    const data: Record<string, string | Record<string, string>> = { ...input.mailData, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
     delete data.license_mail_managed;
     delete data.purchase_mail_pending;
     const mailKey = licenseMailKey(input.email, parseLicenseClaims(input.token)?.order ?? input.token);
@@ -60,6 +74,9 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
     });
     const finished = await db.rpc('finish_license_mail', { p_retry_id: retryId, p_completed: result.ok, p_error: result.ok ? null : result.code });
     if (finished.error) console.error('[license-mail] Delivery state awaiting recovery');
+    else if (!result.ok && result.code === 'address_rate_limited' && !await deferForAddressLimit(db, claimed.data)) {
+      console.error('[license-mail] Address limit wait not saved; the worker reschedules it');
+    }
     if (!result.ok) console.error('[license-mail] Delivery failed:', result.code, result.queued ? '(queued for retry)' : '');
     if (finished.error) return 'failed';
     return result.ok ? (result.skipped ? 'skipped' : 'sent') : 'pending';
@@ -74,6 +91,17 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
       if (cleared.error) console.error('[license-mail] License key cleanup failed');
     }
   }
+}
+
+/**
+ * Why and until when a key mail waits in the queue: the inbox's daily limit (due when it resets) or a
+ * refused delivery (due at the next retry). Null when the mail is not waiting.
+ */
+export async function pendingLicenseMail(db: SupabaseClient, email: string, token: string): Promise<{ retryAt: string; reason: 'address_limit' | 'delivery_retry' } | null> {
+  const key = licenseMailKey(email, parseLicenseClaims(token)?.order ?? token);
+  const { data, error } = await db.from('auth_mail_retries').select('next_attempt_at,last_error').eq('license_mail_key', key).is('given_up_at', null).maybeSingle();
+  if (error || !data) return null;
+  return { retryAt: data.next_attempt_at, reason: data.last_error === ADDRESS_LIMIT_CODE ? 'address_limit' : 'delivery_retry' };
 }
 
 /** Deliver all licenses of an order together, with one sign-in link. */
