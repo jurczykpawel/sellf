@@ -5430,6 +5430,18 @@ export type Database = {
         Args: { p_id: string }
         Returns: Json
       }
+      access_sources_besides_order: {
+        Args: {
+          p_product_id: string
+          p_transaction_id: string
+          p_user_id: string
+        }
+        Returns: {
+          expires: string
+          permanent: boolean
+          remaining: number
+        }[]
+      }
       admin_bank_transfer_order: {
         Args: {
           p_accept_cancelled?: boolean
