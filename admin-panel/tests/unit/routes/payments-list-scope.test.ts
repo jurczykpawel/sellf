@@ -126,9 +126,15 @@ it('provides notice reservation times for the seller retry controls', async () =
   for (const key of Object.keys(times)) expect(selected.mock.calls[0][0]).toContain(key);
 });
 
-it.each(['date_from', 'date_to'])('refuses an unreadable %s instead of listing every payment', async param => {
+it.each([['date_from', 'notadate'], ['date_to', 'notadate'], ['date_from', '1'], ['date_to', 'December 1, 2026']])('refuses %s=%s, which is not an ISO 8601 date, instead of guessing', async (param, value) => {
   mockKeyScopes(['payments:read']);
-  const response = await GET(makeRequest(makeKey('e'), `?${param}=notadate`));
+  const response = await GET(makeRequest(makeKey('e'), `?${param}=${encodeURIComponent(value)}`));
   expect(response.status).toBe(400);
   expect((await response.json()).error.details).toEqual({ [param]: ['invalid'] });
+});
+
+it.each(['2026-12-01', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00.123+02:00'])('accepts the ISO 8601 date %s', async value => {
+  mockKeyScopes(['payments:read']);
+  const response = await GET(makeRequest(makeKey('f'), `?date_from=${encodeURIComponent(value)}`));
+  expect(response.status).toBe(200);
 });
