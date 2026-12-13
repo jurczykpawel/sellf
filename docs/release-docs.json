@@ -1388,5 +1388,27 @@
   ],
   "e5eb0002aa660792d361cc9b138e8fc0358fa520": [
     "none — Stripe API version follows the SDK pin; endive monthly versions are additive and no docs page names the version"
+  ],
+  "2b86c4d25e0be24ff31966b5d683c0dce29897b8": [
+    "bank-transfers.md"
+  ],
+  "14b6c60b3bb21222be0ac6fe23cb90e9e2450d23": [
+    "buyer-emails.md"
+  ],
+  "e1f1b374cd82a069750620aeccf559c5eeebebbc": [
+    "webhooks.md"
+  ],
+  "e8c9fb22b3e95579243110ac6caeb98793e81cc4": [
+    "email-setup.md",
+    "api.md",
+    "buyer-emails.md"
+  ],
+  "5bce7db732808ed15160c25ee85bab85fa524f8e": [
+    "api.md",
+    "webhooks.md",
+    "license-integration.md"
+  ],
+  "4152205dc5e85bcd4a4ea9e4ae7f84acdcfdc769": [
+    "buyer-emails.md"
   ]
 }

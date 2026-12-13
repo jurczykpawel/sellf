@@ -422,7 +422,7 @@ If your full hash is in `order_hashes`, the license is revoked. Your application
 - `exp` is set at issuance from **Validity (days)**. It is in the signed key, so your application can check it offline.
 - `exp: null` means the key never expires.
 - For subscriptions, the key may outlive the subscription: when a subscription ends, the order goes on the revocation list, even if `exp` is later. Check the list.
-- Changing the expiry in Sellf (`license.updated`) does not change keys already issued.
+- Changing the expiry in Sellf (`license.updated`) does not change keys already issued. A license issued with a manual access grant is the exception: when the access end changes, Sellf signs a new key with the new expiry (same order), shows it in the buyer's account and sends it as `licenseKey` in `license.updated`. The previous key keeps verifying offline until its own expiry.
 
 ## Common problems
 

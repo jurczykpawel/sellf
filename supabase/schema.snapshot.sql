@@ -3542,17 +3542,18 @@ ALTER FUNCTION public.begin_pending_order_update(p_order jsonb, p_lines jsonb) O
 CREATE FUNCTION public.bind_access_license() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO ''
-    AS $$
+    AS $_$
 DECLARE a public.user_product_access;
 BEGIN
   IF NEW.access_grant_id IS NULL THEN RETURN NEW; END IF;
   SELECT * INTO a FROM public.user_product_access WHERE id = NEW.access_grant_id FOR UPDATE;
   IF NOT FOUND OR NOT a.license_requested OR a.user_id IS DISTINCT FROM NEW.user_id
-    OR a.product_id IS DISTINCT FROM NEW.product_id OR NEW.order_id <> 'access_' || a.id::text THEN
+    OR a.product_id IS DISTINCT FROM NEW.product_id
+    OR NEW.order_id !~ ('^access_' || a.id::text || '(\.[1-9][0-9]{0,8})?$') THEN
     RAISE EXCEPTION 'Access grant is not available for license issuance';
   END IF;
   RETURN NEW;
-END $$;
+END $_$;
 
 
 ALTER FUNCTION public.bind_access_license() OWNER TO postgres;
@@ -3682,7 +3683,7 @@ BEGIN
     SELECT u.email INTO email FROM auth.users u WHERE u.id=uid;
     SELECT jsonb_agg(jsonb_build_object('id',t.id,'orderNumber',t.order_number) ORDER BY t.created_at DESC,t.id) INTO orders FROM public.payment_transactions t
       WHERE t.id=(r->>'transfer_transaction_id')::uuid OR (t.status IN ('completed','partially_refunded','refunded','disputed') AND
-        (t.product_id=pid OR EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=t.product_id AND b.component_product_id=pid)
+        (t.product_id=pid OR pid IN (SELECT public.order_granted_components(t.id))
           OR EXISTS(SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id=t.id AND (l.product_id=pid OR EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=l.product_id AND b.component_product_id=pid))))
         AND (t.user_id=uid OR EXISTS(SELECT 1 FROM public.guest_purchases g WHERE (g.transaction_id=t.id OR (g.transaction_id IS NULL AND g.session_id=t.session_id)) AND g.claimed_by_user_id=uid AND g.claimed_at=transaction_timestamp())));
     reason := coalesce(reason,context->>'reason',CASE
@@ -10465,20 +10466,31 @@ CREATE FUNCTION public.mutate_access(p_action text, p_user_id uuid, p_product_id
     SET search_path TO ''
     AS $$
 DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access;
+  renewal jsonb := CASE WHEN p_action = 'update' THEN p_values->'grant_license' END;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF renewal IS NOT NULL AND jsonb_typeof(renewal) <> 'object' THEN RAISE EXCEPTION 'Invalid access license' USING ERRCODE='22023'; END IF;
   PERFORM set_config('sellf.grant_source', 'manual', true);
   IF p_action = 'revoke' THEN
     FOR a IN SELECT * FROM public.user_product_access WHERE user_id = p_user_id
       AND (id = p_access_id OR (p_access_id IS NULL AND product_id = p_product_id)) FOR UPDATE LOOP
       IF coalesce((p_values->>'revoke_license')::boolean, false) THEN
-        PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text], 'manual');
+        PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text]
+          || ARRAY(SELECT l.order_id FROM public.issued_licenses l WHERE l.access_grant_id = a.id AND l.revoked_at IS NULL), 'manual');
       END IF;
     END LOOP;
   END IF;
-  FOR a IN SELECT * FROM public.mutate_access_impl(p_action, p_user_id, p_product_id, p_access_id, p_values, p_actor) LOOP
+  FOR a IN SELECT * FROM public.mutate_access_impl(p_action, p_user_id, p_product_id, p_access_id, p_values - 'grant_license', p_actor) LOOP
     IF p_action = 'grant' AND coalesce((p_values->>'issue_license')::boolean, false) THEN
       UPDATE public.user_product_access SET license_requested = true WHERE id = a.id RETURNING * INTO a;
+    END IF;
+    IF renewal IS NOT NULL THEN
+      -- license.updated: emitted by capture_license_expiry_updated for the new expires_at.
+      UPDATE public.issued_licenses l SET license_key = renewal->>'license_key', kid = renewal->>'kid',
+          expires_at = (renewal->>'expires_at')::timestamptz
+        WHERE l.id = (renewal->>'id')::uuid AND l.access_grant_id = a.id AND l.revoked_at IS NULL
+          AND l.license_key = renewal->>'previous_key';
+      IF NOT FOUND THEN RAISE EXCEPTION 'Access license changed meanwhile' USING ERRCODE='40001'; END IF;
     END IF;
     RETURN NEXT a;
   END LOOP;
@@ -17920,14 +17932,6 @@ ALTER TABLE ONLY public.invoicing_config
 
 
 --
--- Name: issued_licenses issued_licenses_access_grant_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.issued_licenses
-    ADD CONSTRAINT issued_licenses_access_grant_id_key UNIQUE (access_grant_id);
-
-
---
 -- Name: issued_licenses issued_licenses_order_id_product_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19825,6 +19829,20 @@ CREATE INDEX invoices_payment_sync_idx ON public.invoices USING btree (updated_a
 --
 
 CREATE INDEX invoices_retry_idx ON public.invoices USING btree (updated_at) WHERE (status = ANY (ARRAY['failed'::text, 'issuing'::text]));
+
+
+--
+-- Name: issued_licenses_access_grant_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX issued_licenses_access_grant_idx ON public.issued_licenses USING btree (access_grant_id) WHERE (access_grant_id IS NOT NULL);
+
+
+--
+-- Name: issued_licenses_active_access_grant; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX issued_licenses_active_access_grant ON public.issued_licenses USING btree (access_grant_id) WHERE ((access_grant_id IS NOT NULL) AND (revoked_at IS NULL));
 
 
 --

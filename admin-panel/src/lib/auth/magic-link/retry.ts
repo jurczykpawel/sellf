@@ -71,6 +71,21 @@ export async function queueAuthMailRetry(input: QueueInput): Promise<MagicLinkRe
   return { ok: false, code, queued: true };
 }
 
+/** Queue code of a mail waiting for the daily per-address limit (address-limit.ts), not for the mailer. */
+export const ADDRESS_LIMIT_CODE = 'address_rate_limited';
+
+/**
+ * A queued mail past the inbox's daily maximum is due when that limit resets (the time the buyer page
+ * and the seller panel announce), not after the mailer backoff.
+ */
+export async function deferForAddressLimit(db: SupabaseClient, id: string, attempts?: number): Promise<boolean> {
+  const { error } = await db.from('auth_mail_retries').update({
+    last_error: ADDRESS_LIMIT_CODE, next_attempt_at: new Date(Date.now() + addressMailRetryAfterSeconds() * 1000).toISOString(),
+    ...(attempts === undefined ? {} : { attempts }),
+  }).eq('id', id);
+  return !error;
+}
+
 function postCheckoutRedirect(productSlug: string, locale: 'pl' | 'en'): string {
   return buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug, locale, sessionId: undefined, paymentIntentId: undefined });
 }
@@ -204,12 +219,8 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
       }
     }
     if (purchaseReady && !await allowMailToAddress(row.email)) {
-      // The inbox got its daily maximum: the mail waits until the limit window resets (the time the
-      // page announced) without using up an attempt.
-      await db.from('auth_mail_retries').update({
-        attempts: Math.max(row.attempts - 1, 0), last_error: 'rate_limited',
-        next_attempt_at: new Date(Date.now() + addressMailRetryAfterSeconds() * 1000).toISOString(),
-      }).eq('id', row.id);
+      // Waiting for the inbox limit does not use up an attempt.
+      await deferForAddressLimit(db, row.id, Math.max(row.attempts - 1, 0));
       continue;
     }
     const result: { ok: true } | { ok: false; code: AuthMailRetryCode } = !purchaseReady ? { ok: false, code: deliveryCode } : await deliverMagicLink({ email: row.email, redirectTo: row.redirect_to, shouldCreateUser: true, transactionalOnly: row.kind === 'license', data: row.data });
