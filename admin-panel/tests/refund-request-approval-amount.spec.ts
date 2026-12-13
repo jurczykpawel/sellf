@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin, supabaseAdmin as db } from './helpers/admin-auth';
+import { openRefundRequestsForProduct } from './helpers/refund-requests';
 import pl from '@/messages/pl.json';
 
 async function checked<T>({ data, error }: { data: T; error: unknown }): Promise<NonNullable<T>> { if (error) throw error; return data!; }
@@ -27,17 +28,6 @@ async function order(provider: 'stripe' | 'bank_transfer', requested: number): P
     transaction_id: tx.id, product_id: productId, customer_email: email, requested_amount: requested, currency: 'PLN', status: 'pending',
   }).select('id').single());
   return { id: tx.id, email, requestId: request.id };
-}
-
-/** Opens the request list narrowed to this file's product, so its rows are found whatever else the list holds. */
-async function openOwnRequests(page: import('@playwright/test').Page): Promise<void> {
-  await page.route('**/api/v1/refund-requests?*', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const url = new URL(route.request().url());
-    url.searchParams.set('product_id', productId);
-    await route.continue({ url: url.toString() });
-  });
-  await page.goto('/pl/dashboard/refund-requests');
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -61,7 +51,7 @@ test('a Stripe refund request is approved with the amount the seller enters @J34
     sent = route.request().postDataJSON();
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { id: requestId, status: 'approved' } }) });
   });
-  await openOwnRequests(page);
+  await openRefundRequestsForProduct(page, productId);
   await page.getByRole('row').filter({ hasText: email }).getByRole('button', { name: pl.refundRequests.approve, exact: true }).click();
 
   const field = page.getByLabel(pl.refundRequests.refundAmountLabel.replace('{currency}', 'PLN'));
@@ -75,7 +65,7 @@ test('a Stripe refund request is approved with the amount the seller enters @J34
 test('a stale refundable amount is re-read and shown instead of an unexplained error @J34', async ({ page }) => {
   const { id, email, requestId } = await order('bank_transfer', 5000);
   await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
-  await openOwnRequests(page);
+  await openRefundRequestsForProduct(page, productId);
   await page.getByRole('row').filter({ hasText: email }).getByRole('button', { name: pl.refundRequests.approve, exact: true }).click();
   await expect(page.getByText(/^Kwota 50,00\s*zł została odesłana kupującemu przelewem$/)).toBeVisible();
 
@@ -97,7 +87,7 @@ test('a stale refundable amount is re-read and shown instead of an unexplained e
 test('a payment refunded in the meantime is re-read and named instead of a generic error @J34', async ({ page }) => {
   const { id, email, requestId } = await order('bank_transfer', 1000);
   await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
-  await openOwnRequests(page);
+  await openRefundRequestsForProduct(page, productId);
   await page.getByRole('row').filter({ hasText: email }).getByRole('button', { name: pl.refundRequests.approve, exact: true }).click();
   // The whole order is refunded elsewhere while the dialog is open.
   await checked(await db.from('payment_transactions').update({ status: 'refunded', refunded_amount: 5000 }).eq('id', id).select('id'));
