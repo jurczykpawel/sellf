@@ -413,7 +413,8 @@ test('URL changes keep earlier deliveries closed in API and panel @J71', async (
     }
     const closed = await supabaseAdmin.from('webhook_logs').select('status,next_retry_at').eq('id', log.data!.id).single();
     expect(closed.data).toMatchObject({ status: 'permanently_failed', next_retry_at: null });
-    for (const [locale, message] of [['pl', 'Adres webhooka został zmieniony.'], ['en', 'The endpoint URL changed.']]) {
+    // The panel names the closure instead of offering a Replay the server refuses.
+    for (const [locale, message] of [['pl', 'Zamknięte: zmiana adresu'], ['en', 'Closed: URL changed']]) {
       await page.goto(`/${locale}/dashboard/webhooks/deliveries`);
       const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Endpoint', exact: true }) });
       const row = table.getByRole('row').filter({ hasText: `${url}-new` });
@@ -424,8 +425,8 @@ test('URL changes keep earlier deliveries closed in API and panel @J71', async (
         await expect(table).toBeVisible();
       }
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: /Powtórz|Replay/i }).click();
-      await expect(page.getByText(message, { exact: false })).toBeVisible();
+      await expect(row.getByText(message, { exact: true })).toBeVisible();
+      await expect(row.getByRole('button', { name: /Powtórz|Replay/i })).toHaveCount(0);
     }
     const fresh = await supabaseAdmin.from('webhook_logs').insert({ endpoint_id: endpointId, event_type: 'purchase.completed', payload: {}, status: 'permanently_failed' }).select('id').single();
     expect(fresh.error).toBeNull();
