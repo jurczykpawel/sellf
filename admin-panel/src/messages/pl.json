@@ -4661,8 +4661,9 @@
     "approveStripeAmountWarning": "Kupujący dostanie przez Stripe zwrot {amount}. Pełny zwrot odbiera też dostęp do produktu.",
     "approveTransferWarning": "To zamówienie opłacono przelewem. Odeślij kupującemu {amount} przelewem ze swojego konta i potwierdź poniżej: Sellf zapisze zwrot, przy pełnym zwrocie odbierze dostęp i powiadomi Twoje integracje.",
     "transferAmountLabel": "Odesłana kwota ({currency})",
-    "transferAmountHint": "Puste pole = kwota z prośby ({amount}).",
-    "transferAmountInvalid": "Podaj kwotę większą od zera, najwyżej {amount}.",
+    "refundAmountLabel": "Kwota zwrotu ({currency})",
+    "amountHint": "Puste pole = kwota z prośby ({amount}).",
+    "amountInvalid": "Podaj kwotę większą od zera, najwyżej {amount}.",
     "transferConfirm": "Kwota {amount} została odesłana kupującemu przelewem",
     "confirmApproveTransfer": "Zatwierdź i zapisz zwrot",
     "refundFailedReopened": "Zwrot {id} nie powiódł się w Stripe; prośba czeka na ponowną decyzję.",
@@ -4673,7 +4674,8 @@
     "naLabel": "N/D",
     "invalidPrice": "Nieprawidłowa cena",
     "processError": "Nie udało się przetworzyć prośby o zwrot",
-    "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę."
+    "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę.",
+    "refundableChanged": "Od wczytania listy zapisano inny zwrot tego zamówienia: do zwrotu zostało {amount}. Sprawdź kwotę i potwierdź ponownie."
   },
   "demo": {
     "authBlocked": "Tryb demo: rejestracja, linki logowania, reset hasła oraz zmiana hasła i adresu e-mail są wyłączone. Użyj loginu i hasła demo.",

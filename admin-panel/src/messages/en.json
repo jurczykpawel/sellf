@@ -4661,8 +4661,9 @@
     "approveStripeAmountWarning": "The buyer gets {amount} back through Stripe. A full refund also removes access to the product.",
     "approveTransferWarning": "This order was paid by bank transfer. Send {amount} back to the buyer from your bank account, then confirm below: Sellf records the refund, removes access on a full refund and notifies your integrations.",
     "transferAmountLabel": "Amount sent back ({currency})",
-    "transferAmountHint": "Leave empty to refund the requested amount ({amount}).",
-    "transferAmountInvalid": "Enter an amount greater than zero and at most {amount}.",
+    "refundAmountLabel": "Refund amount ({currency})",
+    "amountHint": "Leave empty to refund the requested amount ({amount}).",
+    "amountInvalid": "Enter an amount greater than zero and at most {amount}.",
     "transferConfirm": "I have sent {amount} back to the buyer by bank transfer",
     "confirmApproveTransfer": "Approve and record the refund",
     "refundFailedReopened": "Refund {id} failed in Stripe; the request awaits a new decision.",
@@ -4673,7 +4674,8 @@
     "naLabel": "N/A",
     "invalidPrice": "Invalid Price",
     "processError": "Failed to process refund request",
-    "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead."
+    "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead.",
+    "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again."
   },
   "demo": {
     "authBlocked": "Demo mode: sign-up, login links, password resets, and password or email changes are disabled. Use the demo login and password.",

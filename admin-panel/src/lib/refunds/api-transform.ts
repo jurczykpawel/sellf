@@ -1,5 +1,45 @@
+/**
+ * Refund request list item: the `GET /api/v1/refund-requests` response the admin panel and integrators read.
+ * The schema is the published OpenAPI response; the transform is typed by it.
+ * @see src/lib/api/openapi/operations.ts (list_refund_requests)
+ */
+import { z } from 'zod';
 import { approvalRefundAmount } from '@/lib/refunds/flow';
 import { refundMethod } from '@/lib/refunds/payment-status';
+
+const minor = z.number().int().describe('Minor units');
+const nullableString = z.string().nullable();
+
+export const refundRequestListItemSchema = z.strictObject({
+  id: z.string(),
+  user_id: nullableString,
+  product_id: z.string(),
+  transaction_id: z.string(),
+  customer_email: z.string(),
+  requested_amount: minor,
+  currency: z.string(),
+  reason: nullableString,
+  status: z.string(),
+  admin_response: nullableString,
+  processed_at: nullableString,
+  created_at: z.string(),
+  updated_at: z.string(),
+  product_name: z.string().optional(),
+  purchase_date: z.string().optional(),
+  refund_method: z.enum(['stripe', 'bank_transfer']).nullable()
+    .describe('How an approval returns the money: a Stripe refund, or a bank transfer the seller sends and confirms (bank_transfer_sent: true)'),
+  refundable_amount: minor.nullable().describe('Minor units still refundable on the order'),
+  approval_amount: minor.nullable()
+    .describe('Minor units an approval without amount refunds: the requested amount, at most the refundable rest'),
+  failed_refund_id: nullableString
+    .describe('The order\'s last refund failed or was canceled in Stripe; the request went back to pending for a new decision'),
+  product: z.strictObject({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),
+  transaction: z.strictObject({
+    id: z.string(), customer_email: z.string(), amount: minor, currency: z.string(), created_at: z.string(),
+  }).nullable(),
+});
+
+export type RefundRequestListItem = z.infer<typeof refundRequestListItemSchema>;
 
 interface RefundListProductRelation {
   id: string;
@@ -43,7 +83,7 @@ function firstRelation<T>(relation: T | T[] | null): T | null {
   return relation;
 }
 
-export function transformRefundRequestListItem(req: RefundListRow) {
+export function transformRefundRequestListItem(req: RefundListRow): RefundRequestListItem {
   const product = firstRelation(req.product);
   const transaction = firstRelation(req.transaction);
 

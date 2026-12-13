@@ -272,7 +272,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
     if (typeof amount === 'number' && amount > remaining) {
-      return apiError(request, 'INVALID_INPUT', `amount exceeds the refundable amount (${remaining})`);
+      return apiError(request, 'INVALID_INPUT', `amount exceeds the refundable amount (${remaining})`,
+        { reason: ['amount_exceeds_refundable'] });
     }
 
     // A bank transfer is sent back by the seller; Sellf records it once confirmed (W389).
