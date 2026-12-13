@@ -1401,5 +1401,8 @@
   "303a65e5ab771b3874000a8cceb4769e85d986ee": [
     "api.md",
     "bank-transfers.md"
+  ],
+  "4ea8776c1cb74e94e30e47d29073b749053d86ea": [
+    "bank-transfers.md"
   ]
 }
