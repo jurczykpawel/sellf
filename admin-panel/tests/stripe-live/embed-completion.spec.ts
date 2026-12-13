@@ -10,7 +10,7 @@ import { test, expect } from '../helpers/proxy-test';
 import Stripe from 'stripe';
 import type { AddressInfo } from 'node:net';
 import { supabaseAdmin as db, createTestUser } from '../helpers/admin-auth';
-import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
+import { deleteAuthUserByEmail, deleteCoupons } from '../helpers/db-cleanup';
 import { extractMagicLink, getMessage, searchMessages } from '../helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { declineLinkSignup } from '../helpers/stripe-link';
@@ -144,9 +144,8 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
         await db.from('issued_licenses').delete().eq('product_id', productId);
         if (licenseKid) await db.from('seller_license_keys').delete().eq('kid', licenseKid);
       }
-      for (const table of ['coupon_redemptions', 'coupon_reservations']) if (couponId) await db.from(table).delete().eq('coupon_id', couponId);
       for (const table of ['guest_purchases', 'user_product_access', 'payment_transactions']) if (productId) await db.from(table).delete().eq('product_id', productId);
-      if (couponId) await db.from('coupons').delete().eq('id', couponId);
+      await deleteCoupons(db, [couponId]);
       await db.from('embed_checkout_log').delete().eq('product_slug', slug);
       if (productId) await db.from('products').delete().eq('id', productId);
       await db.from('seller_embed_settings').delete().eq('seller_id', seller.userId);

@@ -35,9 +35,10 @@ export async function verifyAdminAccess(): Promise<User> {
     .eq('user_id', user.id)
     .single();
 
+  // A signed-in buyer (e.g. sent to the panel after login) belongs in their own area, the same
+  // destination the auth callback picks for non-administrators.
   if (adminError || !adminNode) {
-    console.warn(`Unauthorized access attempt by ${sanitizeForLog(user.email || 'unknown')}`);
-    redirect('/');
+    redirect('/my-products');
   }
 
   return user;

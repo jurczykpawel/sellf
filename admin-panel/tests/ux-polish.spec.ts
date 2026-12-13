@@ -6,6 +6,7 @@ import { acceptAllCookies } from './helpers/consent';
 import { maskEmail } from '@/lib/utils/mask-email';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 test.describe.configure({ mode: 'serial' });
 const productId = randomUUID();
@@ -40,7 +41,7 @@ test.afterAll(async () => {
   await supabaseAdmin.from('payment_line_items').delete().eq('transaction_id', transactionId);
   await supabaseAdmin.from('coupon_redemptions').delete().eq('transaction_id', transactionId);
   await supabaseAdmin.from('payment_transactions').delete().eq('id', transactionId);
-  await supabaseAdmin.from('coupons').delete().eq('id', couponId);
+  await deleteCoupons(supabaseAdmin, [couponId]);
   await supabaseAdmin.from('products').delete().in('id', [productId, upsellId, downsellId]);
   await admin?.cleanup();
 });
