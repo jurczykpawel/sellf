@@ -97,6 +97,18 @@ test('a payment refunded in the meantime is re-read and named instead of a gener
   expect((await checked(await db.from('refund_requests').select('status').eq('id', requestId).single())).status).toBe('pending');
 });
 
+test('a request decided in the meantime is named instead of a generic error @J34', async ({ page }) => {
+  const { email, requestId } = await order('bank_transfer', 1000);
+  await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
+  await openRefundRequestsForProduct(page, productId);
+  await page.getByRole('row').filter({ hasText: email }).getByRole('button', { name: pl.refundRequests.approve, exact: true }).click();
+  // Another admin approves the same request while this dialog is open.
+  await checked(await db.from('refund_requests').update({ status: 'approved' }).eq('id', requestId).select('id'));
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: pl.refundRequests.confirmApproveTransfer }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText(pl.refundRequests.approved);
+});
+
 test('the API names an amount above the refundable rest @J34', async ({ page }) => {
   const { requestId } = await order('bank_transfer', 1000);
   await loginAsAdmin(page, 'demo@sellf.app', 'demo123');

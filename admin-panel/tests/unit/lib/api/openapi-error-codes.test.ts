@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { API_OPERATIONS } from '@/lib/api/openapi/operations';
 
 const expected: Record<string, string[]> = {
-  review_refund_request: ['amount_exceeds_refundable', 'payment_not_refundable'],
+  review_refund_request: ['amount_exceeds_refundable', 'payment_not_refundable', 'request_not_open'],
   mark_payment_paid: ['order_not_awaiting_payment', 'amount_mismatch', 'oversold_confirmation_required'],
   create_webhook: ['credentials_in_url'],
   update_webhook: ['credentials_in_url'],

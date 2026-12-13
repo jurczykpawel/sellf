@@ -337,7 +337,9 @@ const REFUNDS: ApiOperation[] = [
       + 'Approval refunds amount when given (it may exceed the request); without it, the requested_amount, at most what is still refundable '
       + '(a request for the whole order refunds the rest). The same rule applies to Stripe and bank transfer payments. '
       + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer. '
-      + 'An amount above what is still refundable returns 400 with details.reason amount_exceeds_refundable (read the request again for the current refundable_amount).',
+      + 'An amount above what is still refundable returns 400 with details.reason amount_exceeds_refundable (read the request again for the current refundable_amount). '
+      + 'When another refund or decision lands meanwhile the answer is 409 with amount_exceeds_refundable (less is left) or request_not_open (already decided); '
+      + 'a request that is no longer open names request_not_open.',
     bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back)' },
 ];
 

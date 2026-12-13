@@ -34,7 +34,8 @@ export default function RefundRequestsPage() {
   const [amountInput, setAmountInput] = useState('');
   const [transferSent, setTransferSent] = useState(false);
   const [refundableChanged, setRefundableChanged] = useState<number | null>(null);
-  const [paymentChanged, setPaymentChanged] = useState<string | null>(null);
+  // What changed since the list was read (order refunded elsewhere, request decided by someone else).
+  const [changeNotice, setChangeNotice] = useState<string | null>(null);
   const tPaymentStatus = useTranslations('admin.payments.transactions.statuses');
 
   const loadRequests = useCallback(async (): Promise<RefundRequest[] | null> => {
@@ -83,7 +84,7 @@ export default function RefundRequestsPage() {
     setAmountInput('');
     setTransferSent(false);
     setRefundableChanged(null);
-    setPaymentChanged(null);
+    setChangeNotice(null);
     setActionModalOpen(true);
   };
 
@@ -167,13 +168,24 @@ export default function RefundRequestsPage() {
         if (data.error?.details?.reason?.includes('payment_not_refundable')) {
           const fresh = (await loadRequests())?.find((request) => request.id === selectedRequest.id);
           if (fresh?.payment_status) {
+            const status = fresh.payment_status;
             setSelectedRequest(fresh);
             setRefundableChanged(null);
-            setPaymentChanged(fresh.payment_status);
+            setChangeNotice(t('paymentStatusChanged', { status: tPaymentStatus.has(status) ? tPaymentStatus(status) : status }));
             return;
           }
           toast.error(t('paymentNotRefundableError'));
           return;
+        }
+        // Someone else decided the request in the meantime: say how, the list is already current.
+        if (data.error?.details?.reason?.includes('request_not_open')) {
+          const fresh = (await loadRequests())?.find((request) => request.id === selectedRequest.id);
+          if (fresh) {
+            setSelectedRequest(fresh);
+            setRefundableChanged(null);
+            setChangeNotice(t('requestAlreadyDecided', { status: t(fresh.status) }));
+            return;
+          }
         }
         // Another refund changed what is left since the list was read: show the current amounts.
         if (data.error?.details?.reason?.includes('amount_exceeds_refundable')) {
@@ -183,7 +195,7 @@ export default function RefundRequestsPage() {
             setAmountInput('');
             setTransferSent(false);
             setRefundableChanged(fresh.refundable_amount ?? 0);
-            setPaymentChanged(null);
+            setChangeNotice(null);
             return;
           }
         }
@@ -415,8 +427,8 @@ export default function RefundRequestsPage() {
 
             {actionType === 'approve' && (
               <div className="mb-4 space-y-3">
-                {paymentChanged !== null && (
-                  <p role="alert" className="text-sm text-sf-danger">{t('paymentStatusChanged', { status: tPaymentStatus.has(paymentChanged) ? tPaymentStatus(paymentChanged) : paymentChanged })}</p>
+                {changeNotice !== null && (
+                  <p role="alert" className="text-sm text-sf-danger">{changeNotice}</p>
                 )}
                 {refundableChanged !== null && (
                   <p role="alert" className="text-sm text-sf-danger">{t('refundableChanged', { amount: formatMinor(refundableChanged) })}</p>
