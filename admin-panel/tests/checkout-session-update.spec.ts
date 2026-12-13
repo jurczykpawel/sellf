@@ -14,6 +14,7 @@ import { supabaseAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
 import { clearPaidCheckout, refundEvent, recordedEvent, sendStripeEvent, testStripe } from './helpers/stripe-test-events';
 import { declineLinkSignup } from './helpers/stripe-link';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -55,9 +56,7 @@ test.afterAll(async () => {
     await supabaseAdmin.from('guest_purchases').delete().in('transaction_id', ids);
     await supabaseAdmin.from('payment_transactions').delete().in('id', ids);
   }
-  await supabaseAdmin.from('coupon_redemptions').delete().eq('coupon_id', couponId);
-  await supabaseAdmin.from('coupon_reservations').delete().eq('coupon_id', couponId);
-  await supabaseAdmin.from('coupons').delete().eq('id', couponId);
+  await deleteCoupons(supabaseAdmin, [couponId]);
   await supabaseAdmin.from('order_bumps').delete().eq('main_product_id', productIds[0]);
   await supabaseAdmin.from('products').delete().in('id', productIds);
   // The guest's sign-in mail may wait in the retry queue (local auth mail limit).
