@@ -403,7 +403,8 @@ it('waits for purchase fulfillment before issuing the first sign-in link', async
   deliverMagicLink.mockClear();
   checkRateLimit.mockResolvedValue(true); checkRateLimitForIdentifier.mockResolvedValue(true);
   verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmailAction.mockResolvedValue({ isValid: true });
-  expect(await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'course' })).toEqual({ ok: true });
+  // The page says the link follows within a minute, not that it was sent (QA3-G U2 follow-up).
+  expect(await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'course' })).toEqual({ ok: true, deferred: true });
   expect(deliverMagicLink).not.toHaveBeenCalled();
 });
 

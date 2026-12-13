@@ -236,6 +236,16 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
       processed++;
       continue;
     }
+    if (!purchaseReady) {
+      // Nothing was sent: the purchase is still being stored. Check again soon without using up a mailer
+      // attempt, so the link follows the stored purchase within seconds (bounded by PURCHASE_PENDING_WINDOW_MS).
+      await db.from('auth_mail_retries').update({
+        last_error: deliveryCode, attempts: Math.max(row.attempts - 1, 0),
+        next_attempt_at: new Date(Date.now() + PURCHASE_PENDING_RETRY_SECONDS * 1000).toISOString(),
+      }).eq('id', row.id);
+      wakeAuthMailRetries((PURCHASE_PENDING_RETRY_SECONDS + 1) * 1000);
+      continue;
+    }
     errors++;
     const giveUp = row.attempts >= AUTH_MAIL_MAX_ATTEMPTS;
     const wait = BACKOFF_MINUTES[Math.min(row.attempts - 1, BACKOFF_MINUTES.length - 1)];

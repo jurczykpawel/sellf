@@ -1,11 +1,13 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { createElement, useEffect, useMemo, useState } from 'react';
 import type { ContentItemConfig } from '@/types';
+import type { PlayerControlId } from '@/lib/playerstack';
 import {
   buildPlayerstackRenderConfig,
   getTwitchParent,
+  PLAYER_CONTROL_STRINGS,
   PLAYERSTACK_SCRIPT_SRC,
   PLAYERSTACK_SCRIPT_INTEGRITY,
 } from '@/lib/playerstack';
@@ -57,6 +59,8 @@ function loadPlayerstackScript(): Promise<void> {
 
 export default function PlayerstackEmbed({ url, title, config, poster }: PlayerstackEmbedProps) {
   const t = useTranslations('productView');
+  const tControls = useTranslations('productView.playerControls');
+  const locale = useLocale();
   const [scriptReady, setScriptReady] = useState(false);
   const [scriptError, setScriptError] = useState(false);
   const [twitchParent] = useState<string | null>(() => getTwitchParent());
@@ -77,10 +81,16 @@ export default function PlayerstackEmbed({ url, title, config, poster }: Players
     };
   }, []);
 
-  const renderConfig = useMemo(
-    () => buildPlayerstackRenderConfig({ url, title, config, poster, twitchParent, playLabel: title ? t('playVideoTitled', { title }) : t('playVideo') }),
-    [url, title, config, poster, twitchParent, t]
-  );
+  const renderConfig = useMemo(() => {
+    // Raw strings: media-chrome fills the {time} placeholders itself.
+    const labels = Object.fromEntries(
+      (Object.entries(PLAYER_CONTROL_STRINGS) as Array<[PlayerControlId, string]>).map(([id, english]) => [english, tControls.raw(id) as string])
+    );
+    return buildPlayerstackRenderConfig({
+      url, title, config, poster, twitchParent, lang: locale, labels,
+      playLabel: title ? t('playVideoTitled', { title }) : t('playVideo'),
+    });
+  }, [url, title, config, poster, twitchParent, t, tControls, locale]);
 
   if (!renderConfig) {
     return null;

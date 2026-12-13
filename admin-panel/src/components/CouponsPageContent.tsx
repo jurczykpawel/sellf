@@ -609,6 +609,7 @@ const CouponsPageContent: React.FC = () => {
           onSubmit={editingCoupon ? handleUpdate : handleCreate}
           onClose={() => { setShowForm(false); setEditingCoupon(null); }}
           isSubmitting={isSubmitting}
+          returnFocusTo={editingCoupon ? storedCoupon.opener : undefined}
         />
       )}
 

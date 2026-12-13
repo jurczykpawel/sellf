@@ -45,7 +45,9 @@ it.each(['pl', 'en'].flatMap(locale => [false, true].flatMap(confirmed => [false
   const finishing = finishesDuringWait ? new Promise(resolve => setTimeout(resolve, 700)).then(async () => {
     expect((await db.from('payment_transactions').update({ fulfillment_pending: false }).eq('id', tx.data!.id)).error).toBeNull();
   }) : null;
-  expect(await requestMagicLink({ flow: 'post_checkout', email, productSlug: product.data!.slug, locale, captchaToken: 'local-boundary' })).toEqual({ ok: true });
+  // A link parked until the purchase is saved is reported as deferred, so the page says it is coming (U2 follow-up).
+  expect(await requestMagicLink({ flow: 'post_checkout', email, productSlug: product.data!.slug, locale, captchaToken: 'local-boundary' }))
+    .toEqual(finishing ? { ok: true } : { ok: true, deferred: true });
   if (finishing) {
     await finishing;
     // Only the sent marker remains: nothing is pending for a second delivery (W336).

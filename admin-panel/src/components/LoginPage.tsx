@@ -82,34 +82,6 @@ export default function LoginPage({ shopName = 'Sellf' }: { shopName?: string })
 
   return (
     <div className="min-h-screen bg-sf-deep flex items-center justify-center p-4">
-      {/* CSS Animations */}
-      <style>{`
-        @keyframes fadeInShake {
-          0% {
-            opacity: 0;
-            transform: translateY(-10px) scale(0.95);
-          }
-          60% {
-            opacity: 1;
-            transform: translateY(0) scale(1.02);
-          }
-          80% {
-            transform: translateY(-2px) scale(1.01);
-          }
-          90% {
-            transform: translateY(1px) scale(1);
-          }
-          100% {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-          }
-        }
-
-        .animate-fade-in-shake {
-          animation: fadeInShake 0.8s ease-out forwards;
-        }
-      `}</style>
-
       <SiteMenu mode="floating" position="top-right" />
 
       <div className="absolute inset-0 bg-[url('/grid.svg')] bg-center [mask-image:linear-gradient(180deg,white,rgba(255,255,255,0))]"></div>

@@ -5308,6 +5308,53 @@ END $$;
 ALTER FUNCTION public.complete_order_payment_attempt(p_attempt uuid, p_session_id text, p_payment_intent text, p_amount numeric, p_now timestamp with time zone) OWNER TO postgres;
 
 --
+-- Name: confirm_auth_email_templates(text, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.confirm_auth_email_templates(p_version text, p_performed_by uuid, p_details jsonb DEFAULT '{}'::jsonb) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  v_row public.shop_config;
+  v_previous TEXT;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_version IS NULL OR p_version !~ '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$' OR p_performed_by IS NULL
+     OR (p_details IS NOT NULL AND jsonb_typeof(p_details) <> 'object') THEN
+    RAISE EXCEPTION 'Invalid confirmation' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT * INTO v_row FROM public.shop_config LIMIT 1 FOR UPDATE;
+
+  v_previous := CASE WHEN jsonb_typeof(v_row.custom_settings -> 'auth_email_templates_version') = 'string'
+    THEN v_row.custom_settings ->> 'auth_email_templates_version' END;
+
+  UPDATE public.shop_config
+  SET custom_settings = jsonb_set(
+        CASE WHEN jsonb_typeof(custom_settings) = 'object' THEN custom_settings ELSE '{}'::jsonb END,
+        '{auth_email_templates_version}', to_jsonb(p_version), true),
+      updated_at = now()
+  WHERE id = v_row.id;
+
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES (
+    'shop_config', 'UPDATE', p_performed_by, p_performed_by,
+    jsonb_build_object('auth_email_templates_version', v_previous),
+    coalesce(p_details, '{}'::jsonb) || jsonb_build_object('auth_email_templates_version', p_version)
+  );
+
+  RETURN v_previous;
+END;
+$_$;
+
+
+ALTER FUNCTION public.confirm_auth_email_templates(p_version text, p_performed_by uuid, p_details jsonb) OWNER TO postgres;
+
+--
 -- Name: confirm_event_order(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -24770,6 +24817,8 @@ function | public.complete_offline_order(p_transaction_id uuid, p_paid_minor num
 function | public.complete_offline_order(p_transaction_id uuid, p_paid_minor numeric) | service_role | EXECUTE | postgres | -
 function | public.complete_order_payment_attempt(p_attempt uuid, p_session_id text, p_payment_intent text, p_amount numeric, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.complete_order_payment_attempt(p_attempt uuid, p_session_id text, p_payment_intent text, p_amount numeric, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.confirm_auth_email_templates(p_version text, p_performed_by uuid, p_details jsonb) | postgres | EXECUTE | postgres | -
+function | public.confirm_auth_email_templates(p_version text, p_performed_by uuid, p_details jsonb) | service_role | EXECUTE | postgres | -
 function | public.confirm_event_order(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
 function | public.confirm_event_order(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
 function | public.confirm_lead_submission(p_token_hash text, p_email text) | postgres | EXECUTE | postgres | -

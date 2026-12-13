@@ -152,7 +152,7 @@ test('entered coupon, quantity, add-on and coupon removal keep one Stripe sessio
     await page.locator('button[type="submit"]').click();
     await validationStarted;
     await expect(page.getByLabel('Quantity', { exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Added', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Added: Session update bonus', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
   } finally { resumeValidation(); }
   await page.waitForURL(/payment\/success|payment-status/, { timeout: 120000 });

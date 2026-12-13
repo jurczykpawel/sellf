@@ -7,12 +7,19 @@ import type { MagicLinkResult } from './types';
 /**
  * Supabase Auth renders the subject with Go's html/template, which writes & + ' " < > as HTML
  * entities, and a subject is plain text, so the buyer would read `A&#43;B`. The subject gets the
- * look-alike of each such character instead; the body keeps the original text.
+ * look-alike of each such character instead; the body keeps the original text. A quote becomes the
+ * typographic opening one at the start of a word (start, after a space or an opening bracket) and the
+ * closing one elsewhere, so `'C'` reads ‘C’ and an apostrophe stays ’.
  * @see supabase/templates/README.md (mailer_subjects_*)
  */
-const SUBJECT_LOOKALIKES: Record<string, string> = { '&': '＆', '+': '＋', "'": '’', '"': '”', '<': '‹', '>': '›' };
+const SUBJECT_LOOKALIKES: Record<string, string> = { '&': '＆', '+': '＋', '<': '‹', '>': '›' };
+const SUBJECT_QUOTES: Record<string, { open: string; close: string }> = { "'": { open: '‘', close: '’' }, '"': { open: '“', close: '”' } };
 export function toMailSubjectText(value: string): string {
-  return value.replace(/[&+'"<>]/g, char => SUBJECT_LOOKALIKES[char]);
+  return value.replace(/[&+'"<>]/g, (char, offset: number) => {
+    const quote = SUBJECT_QUOTES[char];
+    if (!quote) return SUBJECT_LOOKALIKES[char];
+    return offset === 0 || /[\s([{]/.test(value[offset - 1]) ? quote.open : quote.close;
+  });
 }
 
 export interface DeliverMagicLinkInput {
