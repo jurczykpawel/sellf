@@ -1431,5 +1431,8 @@
   ],
   "638b6c688d4d9760cef962f79c228cb816e4cab2": [
     "bank-transfers.md"
+  ],
+  "7952755dce8c8b237b91cb01d4795a8c86b8b779": [
+    "none — OpenAPI descriptions now list codes the API already returns and docs-site already describes"
   ]
 }
