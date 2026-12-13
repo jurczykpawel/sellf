@@ -145,6 +145,7 @@ Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić �
   z dostępem nadal widzą treść i produkt w „Moich produktach”. Ponowne wywołanie zwraca to samo 200.
 - `GET /products?status=archived` zwraca produkty z archiwum. Pozostałe wartości `status` (`all`, `active`, `inactive`) ich nie zawierają.
 - `POST /products/{id}/restore` przywraca produkt na listę jako nieaktywny; włączysz go przez `PATCH {"is_active": true}`.
+- `PATCH` z polem `status` zwraca **400** `INVALID_INPUT` ze wskazaniem tych dwóch operacji; archiwizacja idzie przez `DELETE`.
   Włączenie produktu w archiwum zwraca **409**.
 - `DELETE /products/{id}?permanent=true` usuwa produkt z archiwum trwale: **204**. Zamówienia, faktury, licencje, zakończone
   subskrypcje i rezerwacje minionych terminów zostają z `product_id: null` i nazwą produktu z chwili zakupu (`product_name`);

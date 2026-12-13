@@ -429,6 +429,7 @@ An existing active bundle containing an already archived component can still be 
   the content and still see it under My products. Repeating the call returns the same 200.
 - `GET /products?status=archived` lists archived products. The other `status` values (`all`, `active`, `inactive`) never include them.
 - `POST /products/{id}/restore` moves it back to the product list as inactive; activate it with `PATCH {"is_active": true}`.
+- `PATCH` with a `status` field returns **400** `INVALID_INPUT` naming these two operations; archiving goes through `DELETE`.
   Activating an archived product returns **409**.
 - `DELETE /products/{id}?permanent=true` deletes an archived product: **204**. Orders, invoices, licenses, ended
   subscriptions and reservations for past sessions stay with `product_id: null` and the product name from the time of
