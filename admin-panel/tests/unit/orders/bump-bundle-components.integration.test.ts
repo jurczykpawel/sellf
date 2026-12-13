@@ -4,9 +4,12 @@
  * refund takes them back and a restore after a failed refund gives back the same term as the purchase.
  * @see supabase/migrations/20261212190000_release_2026_12_1.sql (W391f: snapshot_order_bundle_components, grant_product_and_bundle_components)
  */
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, afterEach, expect, it } from 'vitest';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
+import { getTestDatabaseContainer } from '../../helpers/database-container';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const txs: string[] = []; const users: string[] = []; const products: string[] = []; const offers: string[] = [];
@@ -127,4 +130,32 @@ it('a component in both the main bundle and the bump bundle gets the same term a
 
   expect(await owned(userId)).toEqual([s.main, s.bundle, s.c1].sort());
   expect(Math.abs(Date.parse((await expiry(userId, s.c1))!) - Date.parse(purchased!))).toBeLessThan(60_000);
+});
+
+/** The upgrade backfill of the release migration, exactly as shipped. */
+function backfill(): string {
+  const migration = readFileSync(new URL('../../../../supabase/migrations/20261212190000_release_2026_12_1.sql', import.meta.url), 'utf8');
+  const start = migration.indexOf('-- Orders completed before this release');
+  const end = migration.indexOf('bundle_components_recorded_at IS NULL;', start) + 'bundle_components_recorded_at IS NULL;'.length;
+  expect(start).toBeGreaterThan(0);
+  return migration.slice(start, end);
+}
+
+it('the upgrade records the add-on bundle of a cancelled 12.0 order, so reopening the transfer grants its components @J731', async () => {
+  const s = await shop({ mainBundle: true }); await compose(s.bundle, s.c1);
+  const email = address();
+  const userId = await buyer(email);
+  const tx = await place(s, email, userId, 'bank_transfer');
+  // As 2026.12.0 left it: the main bundle recorded, the add-on bundle not, the transfer cancelled.
+  await checked(await db.from('payment_transactions').update({ status: 'cancelled', cancel_reason: 'admin', bundle_components_recorded_at: new Date().toISOString() }).eq('id', tx.id));
+  await checked(await db.from('order_bundle_components').delete().eq('transaction_id', tx.id));
+  const block = backfill();
+  // Twice in one transaction: a repeated run must not fail on its own temporary table.
+  execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'],
+    { input: `BEGIN;\n${block}\n${block}\nCOMMIT;`, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+
+  expect((await db.rpc('_reopen_cancelled_transfer', { p_id: tx.id })).error).toBeNull();
+  const done = await db.rpc('complete_offline_order', { p_transaction_id: tx.id, p_paid_minor: tx.amount });
+  expect(done.error).toBeNull(); expect(done.data).toMatchObject({ success: true });
+  expect(await owned(userId)).toEqual([s.main, s.bundle, s.c1].sort());
 });

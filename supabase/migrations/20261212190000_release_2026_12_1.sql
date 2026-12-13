@@ -1387,13 +1387,17 @@ REVOKE ALL ON FUNCTION public.record_order_bump_bundle_components() FROM PUBLIC,
 CREATE TRIGGER record_order_bump_bundle_components AFTER INSERT ON public.payment_line_items
   FOR EACH ROW EXECUTE FUNCTION public.record_order_bump_bundle_components();
 
--- Orders completed before this release: their add-on bundles are recorded as composed now.
+-- Orders completed before this release: their add-on bundles are recorded as composed now. So are orders that
+-- 2026.12.0 already marked recorded (main bundle) whatever their status: a cancelled transfer reopened later
+-- grants from the record only.
+DROP TABLE IF EXISTS w391f_bump_bundle_orders;
 CREATE TEMP TABLE w391f_bump_bundle_orders ON COMMIT DROP AS
 SELECT DISTINCT t.id FROM public.payment_transactions t
 JOIN public.payment_line_items l ON l.transaction_id = t.id AND l.item_type = 'order_bump'
 JOIN public.products p ON p.id = l.product_id AND p.is_bundle
 WHERE t.status IN ('completed', 'partially_refunded', 'refunded', 'disputed')
-  OR (t.status = 'awaiting_payment' AND coalesce((t.metadata->>'access_on_placement')::boolean, false));
+  OR (t.status = 'awaiting_payment' AND coalesce((t.metadata->>'access_on_placement')::boolean, false))
+  OR t.bundle_components_recorded_at IS NOT NULL;
 INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
 SELECT l.transaction_id, b.component_product_id, b.bundle_product_id
 FROM w391f_bump_bundle_orders o
