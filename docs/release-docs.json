@@ -1505,5 +1505,8 @@
   ],
   "b58b673169f74c630e37821e46edbbd516e9e3d1": [
     "none — accessible names of one-time offer fields in the product editor; no documented behaviour"
+  ],
+  "80e5b0648e08dbce25422b3c843d20d025bc8a8c": [
+    "api.md"
   ]
 }
