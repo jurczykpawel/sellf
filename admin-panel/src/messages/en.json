@@ -2104,8 +2104,6 @@
         "saleQuantityLimitDescription": "Max units at sale price. Leave empty for unlimited.",
         "saleQuantitySoldLabel": "Sold at Sale Price",
         "saleQuantitySoldDescription": "Number of units sold at the promotional price.",
-        "resetSaleCounter": "Reset counter",
-        "reset": "Reset",
         "saleQuantityLimitReached": "Sale quantity limit reached. Customers will see the regular price.",
         "duplicateLabel": "Duplicate {name}",
         "refundSettings": {

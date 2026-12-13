@@ -196,6 +196,7 @@ export const ProductResponseDTO = z.object({
   ...columns('description long_description icon image_url thumbnail_url preview_video_url available_from available_until vat_exempt_note sale_price_until success_redirect_url license_tier', z.string().nullable()),
   ...columns('vat_rate custom_price_min sale_price recurring_price', z.number().nullable()),
   ...columns('auto_grant_duration_days refund_period_days sale_quantity_limit billing_interval_count trial_days license_duration_days', z.number().int().nullable()),
+  sale_quantity_sold: z.number().int().describe('Units sold at the sale price (counted by the system, read-only)'),
   ...columns('preview_video_config content_config marketing_fields', jsonObject),
   price: z.number().describe('Major currency units'),
   product_type: productType,

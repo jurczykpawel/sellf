@@ -127,12 +127,12 @@ export function SalePriceSection({
             </p>
           </div>
 
-          {/* Quantity Sold Display & Reset */}
+          {/* Units sold at the sale price (system counter, read-only) */}
           {formData.sale_quantity_sold !== undefined && formData.sale_quantity_sold > 0 && (
             <div>
-              <label className="block text-sm font-medium text-sf-body mb-2">
+              <p className="block text-sm font-medium text-sf-body mb-2">
                 {t('saleQuantitySoldLabel', { defaultValue: 'Sold at Sale Price' })}
-              </label>
+              </p>
               <div className="flex items-center gap-3">
                 <div className="flex-1 px-3 py-2.5 bg-sf-raised border-2 border-sf-border-medium">
                   <span className="text-lg font-semibold text-sf-heading">
@@ -144,14 +144,6 @@ export function SalePriceSection({
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, sale_quantity_sold: 0 }))}
-                  className="px-3 py-2.5 text-sm font-medium text-sf-danger bg-sf-danger-soft hover:bg-sf-danger-soft border border-sf-danger/20 transition-colors"
-                  title={t('resetSaleCounter', { defaultValue: 'Reset counter' })}
-                >
-                  {t('reset', { defaultValue: 'Reset' })}
-                </button>
               </div>
               <p className="mt-1 text-xs text-sf-muted">
                 {t('saleQuantitySoldDescription', { defaultValue: 'Number of units sold at the promotional price.' })}

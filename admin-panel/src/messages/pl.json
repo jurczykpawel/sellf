@@ -2104,8 +2104,6 @@
         "saleQuantityLimitDescription": "Maks. jednostek w cenie promocyjnej. Zostaw puste dla nieograniczonego.",
         "saleQuantitySoldLabel": "Sprzedane po cenie promocyjnej",
         "saleQuantitySoldDescription": "Liczba jednostek sprzedanych po cenie promocyjnej.",
-        "resetSaleCounter": "Zresetuj licznik",
-        "reset": "Resetuj",
         "saleQuantityLimitReached": "Osiągnięto limit ilości. Klienci zobaczą cenę regularną.",
         "duplicateLabel": "Duplikuj {name}",
         "refundSettings": {
