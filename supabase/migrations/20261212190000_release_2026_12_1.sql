@@ -501,17 +501,13 @@ BEGIN
   IF is_bundle_var IS TRUE THEN
     order_scoped := transaction_id_param IS NOT NULL AND EXISTS (
       SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND product_id = product_id_param);
-    line_recorded := NOT order_scoped AND transaction_id_param IS NOT NULL
-      AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param);
-    IF order_scoped THEN PERFORM public.snapshot_order_bundle_components(transaction_id_param);
-    ELSIF line_recorded AND NOT EXISTS (SELECT 1 FROM public.order_bundle_components
-        WHERE transaction_id = transaction_id_param AND bundle_product_id = product_id_param) THEN
-      -- A bundle on another line of the order (an order bump): the order records what it grants the first time.
-      INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
-      SELECT transaction_id_param, b.component_product_id, b.bundle_product_id
-      FROM public.bundle_items b WHERE b.bundle_product_id = product_id_param
-      ON CONFLICT DO NOTHING;
+    -- A bundle on another line of the order (an order bump) grants what the order recorded when it
+    -- completed (snapshot_order_bundle_components); components added to the bundle later are not part of it.
+    IF transaction_id_param IS NOT NULL THEN
+      PERFORM public.snapshot_order_bundle_components(transaction_id_param);
     END IF;
+    line_recorded := NOT order_scoped AND transaction_id_param IS NOT NULL
+      AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND bundle_components_recorded_at IS NOT NULL);
     FOR comp_rec IN
       SELECT DISTINCT c.component_product_id FROM (
         SELECT g AS component_product_id FROM public.order_granted_components(transaction_id_param) g WHERE order_scoped
@@ -523,6 +519,13 @@ BEGIN
       ) c
       ORDER BY c.component_product_id
     LOOP
+      -- One order grants a component once, also when two of its bundles contain it: the term this order
+      -- recorded for the current access stands (the same term a restore after a failed refund gives back).
+      CONTINUE WHEN transaction_id_param IS NOT NULL AND EXISTS (
+        SELECT 1 FROM public.payment_transactions t JOIN public.user_product_access a
+          ON a.user_id = user_id_param AND a.product_id = comp_rec.component_product_id
+        WHERE t.id = transaction_id_param
+          AND (t.access_terms->(user_id_param::text || ':' || comp_rec.component_product_id::text)->>'grantVersion')::integer = a.version);
       BEGIN
         -- Grants the component regardless of is_active (an inactive component is a SUCCESS).
         comp_result := public.grant_bundle_component_access(user_id_param, comp_rec.component_product_id);
@@ -1339,3 +1342,71 @@ BEGIN
   END LOOP;
   PERFORM set_config('sellf.grant_source', coalesce(previous, ''), true);
 END $$;
+
+-- A bundle bought as an order bump is part of the order as it was composed when the order completed,
+-- like the main bundle: the order records its components then (an empty bundle records none), and every
+-- later grant (guest claim, transfer settlement, restore) gives exactly those.
+CREATE OR REPLACE FUNCTION public.snapshot_order_bundle_components(p_transaction_id uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE tx public.payment_transactions;
+BEGIN
+  SELECT * INTO tx FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
+  IF NOT FOUND OR tx.bundle_components_recorded_at IS NOT NULL OR NOT EXISTS (
+    SELECT 1 FROM public.products p WHERE p.is_bundle AND (p.id = tx.product_id OR p.id IN (
+      SELECT l.product_id FROM public.payment_line_items l WHERE l.transaction_id = tx.id AND l.item_type = 'order_bump'))) THEN
+    RETURN;
+  END IF;
+  INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
+  SELECT tx.id, b.component_product_id, b.bundle_product_id
+  FROM public.bundle_items b
+  WHERE b.bundle_product_id = tx.product_id OR b.bundle_product_id IN (
+    SELECT l.product_id FROM public.payment_line_items l WHERE l.transaction_id = tx.id AND l.item_type = 'order_bump')
+  ON CONFLICT DO NOTHING;
+  UPDATE public.payment_transactions SET bundle_components_recorded_at = now() WHERE id = tx.id;
+END $$;
+
+-- An order completed when it was saved gets its add-on lines afterwards: each bundle line is recorded as it arrives.
+CREATE OR REPLACE FUNCTION public.record_order_bump_bundle_components() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NEW.item_type = 'order_bump' AND EXISTS (SELECT 1 FROM public.products WHERE id = NEW.product_id AND is_bundle)
+    AND EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.id = NEW.transaction_id AND (t.status = 'completed'
+      OR (t.status = 'awaiting_payment' AND coalesce((t.metadata->>'access_on_placement')::boolean, false)))) THEN
+    IF EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = NEW.transaction_id AND bundle_components_recorded_at IS NULL) THEN
+      PERFORM public.snapshot_order_bundle_components(NEW.transaction_id);
+    ELSE
+      INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
+      SELECT NEW.transaction_id, b.component_product_id, b.bundle_product_id
+      FROM public.bundle_items b WHERE b.bundle_product_id = NEW.product_id
+      ON CONFLICT DO NOTHING;
+    END IF;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.record_order_bump_bundle_components() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER record_order_bump_bundle_components AFTER INSERT ON public.payment_line_items
+  FOR EACH ROW EXECUTE FUNCTION public.record_order_bump_bundle_components();
+
+-- Orders completed before this release: their add-on bundles are recorded as composed now.
+CREATE TEMP TABLE w391f_bump_bundle_orders ON COMMIT DROP AS
+SELECT DISTINCT t.id FROM public.payment_transactions t
+JOIN public.payment_line_items l ON l.transaction_id = t.id AND l.item_type = 'order_bump'
+JOIN public.products p ON p.id = l.product_id AND p.is_bundle
+WHERE t.status IN ('completed', 'partially_refunded', 'refunded', 'disputed')
+  OR (t.status = 'awaiting_payment' AND coalesce((t.metadata->>'access_on_placement')::boolean, false));
+INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
+SELECT l.transaction_id, b.component_product_id, b.bundle_product_id
+FROM w391f_bump_bundle_orders o
+JOIN public.payment_line_items l ON l.transaction_id = o.id AND l.item_type = 'order_bump'
+JOIN public.bundle_items b ON b.bundle_product_id = l.product_id
+WHERE NOT EXISTS (SELECT 1 FROM public.order_bundle_components r
+  WHERE r.transaction_id = l.transaction_id AND r.bundle_product_id = l.product_id)
+ON CONFLICT DO NOTHING;
+INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
+SELECT t.id, b.component_product_id, b.bundle_product_id
+FROM w391f_bump_bundle_orders o JOIN public.payment_transactions t ON t.id = o.id
+JOIN public.bundle_items b ON b.bundle_product_id = t.product_id
+WHERE t.bundle_components_recorded_at IS NULL
+ON CONFLICT DO NOTHING;
+UPDATE public.payment_transactions t SET bundle_components_recorded_at = now()
+FROM w391f_bump_bundle_orders o WHERE t.id = o.id AND t.bundle_components_recorded_at IS NULL;

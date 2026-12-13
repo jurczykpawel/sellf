@@ -8578,17 +8578,13 @@ BEGIN
   IF is_bundle_var IS TRUE THEN
     order_scoped := transaction_id_param IS NOT NULL AND EXISTS (
       SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND product_id = product_id_param);
-    line_recorded := NOT order_scoped AND transaction_id_param IS NOT NULL
-      AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param);
-    IF order_scoped THEN PERFORM public.snapshot_order_bundle_components(transaction_id_param);
-    ELSIF line_recorded AND NOT EXISTS (SELECT 1 FROM public.order_bundle_components
-        WHERE transaction_id = transaction_id_param AND bundle_product_id = product_id_param) THEN
-      -- A bundle on another line of the order (an order bump): the order records what it grants the first time.
-      INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
-      SELECT transaction_id_param, b.component_product_id, b.bundle_product_id
-      FROM public.bundle_items b WHERE b.bundle_product_id = product_id_param
-      ON CONFLICT DO NOTHING;
+    -- A bundle on another line of the order (an order bump) grants what the order recorded when it
+    -- completed (snapshot_order_bundle_components); components added to the bundle later are not part of it.
+    IF transaction_id_param IS NOT NULL THEN
+      PERFORM public.snapshot_order_bundle_components(transaction_id_param);
     END IF;
+    line_recorded := NOT order_scoped AND transaction_id_param IS NOT NULL
+      AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND bundle_components_recorded_at IS NOT NULL);
     FOR comp_rec IN
       SELECT DISTINCT c.component_product_id FROM (
         SELECT g AS component_product_id FROM public.order_granted_components(transaction_id_param) g WHERE order_scoped
@@ -8600,6 +8596,13 @@ BEGIN
       ) c
       ORDER BY c.component_product_id
     LOOP
+      -- One order grants a component once, also when two of its bundles contain it: the term this order
+      -- recorded for the current access stands (the same term a restore after a failed refund gives back).
+      CONTINUE WHEN transaction_id_param IS NOT NULL AND EXISTS (
+        SELECT 1 FROM public.payment_transactions t JOIN public.user_product_access a
+          ON a.user_id = user_id_param AND a.product_id = comp_rec.component_product_id
+        WHERE t.id = transaction_id_param
+          AND (t.access_terms->(user_id_param::text || ':' || comp_rec.component_product_id::text)->>'grantVersion')::integer = a.version);
       BEGIN
         -- Grants the component regardless of is_active (an inactive component is a SUCCESS).
         comp_result := public.grant_bundle_component_access(user_id_param, comp_rec.component_product_id);
@@ -12211,6 +12214,33 @@ END $$;
 ALTER FUNCTION public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer) OWNER TO postgres;
 
 --
+-- Name: record_order_bump_bundle_components(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_order_bump_bundle_components() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NEW.item_type = 'order_bump' AND EXISTS (SELECT 1 FROM public.products WHERE id = NEW.product_id AND is_bundle)
+    AND EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.id = NEW.transaction_id AND (t.status = 'completed'
+      OR (t.status = 'awaiting_payment' AND coalesce((t.metadata->>'access_on_placement')::boolean, false)))) THEN
+    IF EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = NEW.transaction_id AND bundle_components_recorded_at IS NULL) THEN
+      PERFORM public.snapshot_order_bundle_components(NEW.transaction_id);
+    ELSE
+      INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
+      SELECT NEW.transaction_id, b.component_product_id, b.bundle_product_id
+      FROM public.bundle_items b WHERE b.bundle_product_id = NEW.product_id
+      ON CONFLICT DO NOTHING;
+    END IF;
+  END IF;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION public.record_order_bump_bundle_components() OWNER TO postgres;
+
+--
 -- Name: record_order_bundle_components(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13968,13 +13998,16 @@ CREATE FUNCTION public.snapshot_order_bundle_components(p_transaction_id uuid) R
 DECLARE tx public.payment_transactions;
 BEGIN
   SELECT * INTO tx FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
-  IF NOT FOUND OR tx.bundle_components_recorded_at IS NOT NULL
-    OR NOT EXISTS (SELECT 1 FROM public.products WHERE id = tx.product_id AND is_bundle) THEN
+  IF NOT FOUND OR tx.bundle_components_recorded_at IS NOT NULL OR NOT EXISTS (
+    SELECT 1 FROM public.products p WHERE p.is_bundle AND (p.id = tx.product_id OR p.id IN (
+      SELECT l.product_id FROM public.payment_line_items l WHERE l.transaction_id = tx.id AND l.item_type = 'order_bump'))) THEN
     RETURN;
   END IF;
   INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
   SELECT tx.id, b.component_product_id, b.bundle_product_id
-  FROM public.bundle_items b WHERE b.bundle_product_id = tx.product_id
+  FROM public.bundle_items b
+  WHERE b.bundle_product_id = tx.product_id OR b.bundle_product_id IN (
+    SELECT l.product_id FROM public.payment_line_items l WHERE l.transaction_id = tx.id AND l.item_type = 'order_bump')
   ON CONFLICT DO NOTHING;
   UPDATE public.payment_transactions SET bundle_components_recorded_at = now() WHERE id = tx.id;
 END $$;
@@ -20843,6 +20876,13 @@ CREATE TRIGGER purchase_product_name BEFORE INSERT ON public.subscriptions FOR E
 
 
 --
+-- Name: payment_line_items record_order_bump_bundle_components; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER record_order_bump_bundle_components AFTER INSERT ON public.payment_line_items FOR EACH ROW EXECUTE FUNCTION public.record_order_bump_bundle_components();
+
+
+--
 -- Name: payment_transactions record_order_bundle_components; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -24970,6 +25010,8 @@ function | public.record_invoice_correction(p_transaction uuid, p_actor uuid) | 
 function | public.record_invoice_correction(p_transaction uuid, p_actor uuid) | service_role | EXECUTE | postgres | -
 function | public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer) | postgres | EXECUTE | postgres | -
 function | public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer) | service_role | EXECUTE | postgres | -
+function | public.record_order_bump_bundle_components() | postgres | EXECUTE | postgres | -
+function | public.record_order_bump_bundle_components() | service_role | EXECUTE | postgres | -
 function | public.record_order_bundle_components() | postgres | EXECUTE | postgres | -
 function | public.record_order_bundle_components() | service_role | EXECUTE | postgres | -
 function | public.record_order_payment_refund(p_attempt uuid, p_refund_id text) | postgres | EXECUTE | postgres | -
