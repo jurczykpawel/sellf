@@ -14,6 +14,10 @@ import { CHECKOUT_TEMPLATE_SLUGS } from '@/lib/checkout-templates/types';
 import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
 
+/** How a product delivers what was bought; the products_content_delivery_type_check constraint stores the same values. */
+export const CONTENT_DELIVERY_TYPES = ['content', 'redirect'] as const;
+export type ContentDeliveryType = typeof CONTENT_DELIVERY_TYPES[number];
+
 /**
  * Explicit field list for Products API v1 responses.
  * Excludes internal/sensitive fields: sale_price, sale_price_until,
@@ -278,11 +282,9 @@ function validateIcon(icon: unknown): ValidationResult {
 
 function validateContentDeliveryType(type: unknown): ValidationResult {
   const errors: string[] = [];
-  const validTypes = ['content', 'redirect'];
-  
   if (!type || typeof type !== 'string') {
     errors.push('Content delivery type is required');
-  } else if (!validTypes.includes(type)) {
+  } else if (!(CONTENT_DELIVERY_TYPES as readonly string[]).includes(type)) {
     errors.push('Invalid content delivery type');
   }
   
