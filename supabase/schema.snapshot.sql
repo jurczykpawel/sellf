@@ -194,7 +194,7 @@ BEGIN
       IF claim.product_id=claim.main_product_id THEN
         FOR bump IN SELECT product_id,access_duration_override FROM public.payment_line_items
           WHERE transaction_id=claim.transaction_id AND item_type='order_bump' LOOP
-          PERFORM public.grant_product_access_service_role(p_user_id,bump.product_id,override_duration_days_param=>bump.access_duration_override);
+          PERFORM public.grant_product_and_bundle_components(p_user_id,bump.product_id,bump.access_duration_override,claim.transaction_id);
           claimed:=claimed+1;
         END LOOP;
       END IF;
@@ -308,7 +308,7 @@ BEGIN
     PERFORM public.grant_product_and_bundle_components(p_user_id,tx.product_id,NULL,tx.id);
     PERFORM set_config('sellf.paid_order',tx.id::text,true);
     FOR line IN SELECT product_id,access_duration_override FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='order_bump' LOOP
-      PERFORM public.grant_product_access_service_role(p_user_id,line.product_id,override_duration_days_param=>line.access_duration_override);
+      PERFORM public.grant_product_and_bundle_components(p_user_id,line.product_id,line.access_duration_override,tx.id);
     END LOOP;
     IF p_requested_user_id IS NULL AND p_existing_user_id IS NOT NULL THEN
       RETURN jsonb_build_object('success',true,'scenario','guest_purchase_user_exists_with_bump','access_granted',true,'is_guest_purchase',false,
@@ -620,10 +620,8 @@ BEGIN
             WHERE pli.transaction_id = existing_transaction_id
               AND pli.item_type = 'order_bump'
           LOOP
-            PERFORM public.grant_product_access_service_role(
-              current_user_id,
-              bump_rec.product_id,
-              override_duration_days_param => bump_rec.access_duration_override
+            PERFORM public.grant_product_and_bundle_components(
+              current_user_id, bump_rec.product_id, bump_rec.access_duration_override, existing_transaction_id
             );
           END LOOP;
 
@@ -8565,6 +8563,7 @@ DECLARE
   previous_paid_order text := current_setting('sellf.paid_order', true);
   is_bundle_var boolean;
   order_scoped boolean;
+  line_recorded boolean;
   comp_rec record;
   comp_result jsonb;
   granted integer := 0;
@@ -8579,19 +8578,25 @@ BEGIN
   IF is_bundle_var IS TRUE THEN
     order_scoped := transaction_id_param IS NOT NULL AND EXISTS (
       SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND product_id = product_id_param);
+    line_recorded := NOT order_scoped AND transaction_id_param IS NOT NULL
+      AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param);
     IF order_scoped THEN PERFORM public.snapshot_order_bundle_components(transaction_id_param);
-    ELSIF transaction_id_param IS NOT NULL AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param) THEN
-      -- An add-on bundle of the order (a claimed order bump): the order records the components it grants now.
+    ELSIF line_recorded AND NOT EXISTS (SELECT 1 FROM public.order_bundle_components
+        WHERE transaction_id = transaction_id_param AND bundle_product_id = product_id_param) THEN
+      -- A bundle on another line of the order (an order bump): the order records what it grants the first time.
       INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
       SELECT transaction_id_param, b.component_product_id, b.bundle_product_id
       FROM public.bundle_items b WHERE b.bundle_product_id = product_id_param
       ON CONFLICT DO NOTHING;
     END IF;
     FOR comp_rec IN
-      SELECT c.component_product_id FROM (
+      SELECT DISTINCT c.component_product_id FROM (
         SELECT g AS component_product_id FROM public.order_granted_components(transaction_id_param) g WHERE order_scoped
         UNION ALL
-        SELECT b.component_product_id FROM public.bundle_items b WHERE NOT order_scoped AND b.bundle_product_id = product_id_param
+        SELECT o.component_product_id FROM public.order_bundle_components o
+          WHERE line_recorded AND o.transaction_id = transaction_id_param AND o.bundle_product_id = product_id_param
+        UNION ALL
+        SELECT b.component_product_id FROM public.bundle_items b WHERE NOT order_scoped AND NOT line_recorded AND b.bundle_product_id = product_id_param
       ) c
       ORDER BY c.component_product_id
     LOOP
@@ -12750,9 +12755,9 @@ BEGIN
       WHERE l.transaction_id = t.id AND l.item_type = 'order_bump' AND l.product_id IS NOT NULL
         AND l.product_id IS DISTINCT FROM t.product_id ORDER BY l.product_id
     LOOP
-      PERFORM public.grant_product_access_service_role(t.user_id, product, override_duration_days_param => (
+      PERFORM public.grant_product_and_bundle_components(t.user_id, product, (
         SELECT l.access_duration_override FROM public.payment_line_items l
-        WHERE l.transaction_id = t.id AND l.product_id = product AND l.item_type = 'order_bump' LIMIT 1));
+        WHERE l.transaction_id = t.id AND l.product_id = product AND l.item_type = 'order_bump' LIMIT 1), t.id);
     END LOOP;
     -- A grant starts a new period; the order's own term decides how long the access lasts.
     FOREACH product IN ARRAY coalesce(product_set, '{}') LOOP
@@ -13926,11 +13931,7 @@ BEGIN
     ORDER BY 1, 2, 3
   LOOP
     IF recipient.buyer IS NOT NULL THEN
-      IF recipient.product = tx.product_id THEN
-        PERFORM public.grant_product_and_bundle_components(recipient.buyer, recipient.product, recipient.duration, tx.id);
-      ELSE
-        PERFORM public.grant_product_access_service_role(recipient.buyer, recipient.product, override_duration_days_param => recipient.duration);
-      END IF;
+      PERFORM public.grant_product_and_bundle_components(recipient.buyer, recipient.product, recipient.duration, tx.id);
     END IF;
   END LOOP;
   PERFORM set_config('sellf.transfer_payment', coalesce(previous_payment, ''), true);
@@ -18035,7 +18036,7 @@ ALTER TABLE ONLY public.order_bumps
 --
 
 ALTER TABLE ONLY public.order_bundle_components
-    ADD CONSTRAINT order_bundle_components_pkey PRIMARY KEY (transaction_id, component_product_id);
+    ADD CONSTRAINT order_bundle_components_pkey PRIMARY KEY (transaction_id, bundle_product_id, component_product_id);
 
 
 --
