@@ -3277,10 +3277,15 @@ BEGIN
     WHERE id=t.id;
   SELECT stripe_subscription_id INTO stripe_subscription FROM public.subscriptions WHERE id=t.subscription_id;
   -- Revoked = an entitlement is suspended by this dispute, not kept by another source of the buyer.
+  -- A guest keeps the product only through another guest purchase that registration would still claim
+  -- (same order condition as _claim_guest_purchases_before_disputes).
   access_suspended := p_status<>'won' AND (EXISTS(SELECT 1 FROM jsonb_array_elements(d.account_access) i
       WHERE NOT i ? 'retainedVersion' OR (i->>'retainedExpiresAt')::timestamptz=d.suspended_at)
     OR EXISTS(SELECT 1 FROM jsonb_array_elements(d.guest_access) g WHERE NOT EXISTS(SELECT 1 FROM public.guest_purchases o
-      WHERE o.customer_email=g->>'customer_email' AND o.product_id=(g->>'product_id')::uuid AND o.claimed_by_user_id IS NULL)));
+      LEFT JOIN public.payment_transactions pt ON pt.id=o.transaction_id OR (o.transaction_id IS NULL AND pt.session_id=o.session_id)
+      WHERE o.customer_email=g->>'customer_email' AND o.product_id=(g->>'product_id')::uuid AND o.claimed_by_user_id IS NULL
+        AND (pt.id IS NULL OR (pt.id<>t.id AND pt.status NOT IN ('refunded','disputed','cancelled')
+          AND (pt.amount=0 OR coalesce(pt.refunded_amount,0)<pt.amount))))));
   result := jsonb_build_object(
     'customer',jsonb_build_object('email',t.customer_email,'userId',t.user_id),
     'product',jsonb_build_object('id',t.product_id),

@@ -397,3 +397,54 @@ describe('disputes of both paid orders of the same product @J38', () => {
   });
 });
 
+
+describe('guest dispute with an earlier order of the same e-mail @J38', () => {
+  const guestRows = async (order: Order) => checked(await db.from('guest_purchases').select('id').eq('transaction_id', order.id));
+  const newId = () => `dp_w395${randomUUID().replaceAll('-', '')}`;
+
+  it.each(['panel', 'webhook'] as const)('an earlier order refunded in full (%s): the dispute of the new order suspends the product', async path => {
+    const s = await shop();
+    const email = `w395-guest-refunded-${randomUUID()}@example.com`;
+    await refund(await buy(s, email, null, 'panel'), path);
+    const order = await buy(s, email, null, 'panel'), id = newId();
+    expect(await dispute(order, id, created, false)).toMatchObject({ dispute: { accessRevoked: true } });
+    expect(await guestRows(order)).toEqual([]);
+    expect(await dispute(order, id, lost, true)).toMatchObject({ dispute: { accessRevoked: true } });
+    expect(await holdings(s, 'guest', email, null)).toEqual([]);
+  });
+
+  it.each(['refunded', 'cancelled', 'disputed'] as const)('an earlier order left as a guest purchase but %s: the dispute of the new order reports the product revoked', async status => {
+    const s = await shop();
+    const email = `w395-guest-stale-${randomUUID()}@example.com`;
+    const earlier = await buy(s, email, null, 'panel');
+    await checked(await db.from('payment_transactions').update({ status, refunded_amount: status === 'refunded' ? earlier.amount : 0 }).eq('id', earlier.id).select('id'));
+    const order = await buy(s, email, null, 'panel'), id = newId();
+    expect(await dispute(order, id, created, false)).toMatchObject({ dispute: { accessRevoked: true } });
+    expect(await dispute(order, id, lost, true)).toMatchObject({ dispute: { accessRevoked: true } });
+  });
+
+  it('an earlier order refunded in part: the product stays and the dispute reports it kept', async () => {
+    const s = await shop();
+    const email = `w395-guest-partial-${randomUUID()}@example.com`;
+    const earlier = await buy(s, email, null, 'panel');
+    await checked(await db.from('payment_transactions').update({ status: 'partially_refunded', refunded_amount: 100 }).eq('id', earlier.id).select('id'));
+    const order = await buy(s, email, null, 'panel'), id = newId();
+    expect(await dispute(order, id, created, false)).toMatchObject({ dispute: { accessRevoked: false } });
+    expect(await guestRows(order)).toEqual([]);
+    expect(await dispute(order, id, lost, true)).toMatchObject({ dispute: { accessRevoked: false } });
+    expect(await holdings(s, 'guest', email, null)).toEqual([s.main, s.bump].sort());
+  });
+
+  it('an earlier order whose dispute was won: a dispute of the next order keeps the product from the earlier one', async () => {
+    const s = await shop();
+    const email = `w395-guest-won-${randomUUID()}@example.com`;
+    const earlier = await buy(s, email, null, 'panel'), first = newId();
+    expect(await dispute(earlier, first, created, false)).toMatchObject({ dispute: { accessRevoked: true } });
+    expect(await dispute(earlier, first, won, true)).toMatchObject({ dispute: { accessRevoked: false, accessRestored: true } });
+    const order = await buy(s, email, null, 'panel'), id = newId();
+    expect(await dispute(order, id, created, false)).toMatchObject({ dispute: { accessRevoked: false } });
+    expect(await guestRows(order)).toEqual([]);
+    expect(await dispute(order, id, lost, true)).toMatchObject({ dispute: { accessRevoked: false } });
+    expect(await holdings(s, 'guest', email, null)).toEqual([s.main, s.bump].sort());
+  });
+});

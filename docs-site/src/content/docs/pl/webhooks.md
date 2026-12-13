@@ -236,7 +236,8 @@ oraz `stripeSubscriptionId`, jeśli jest dostępny.
 `accessRevoked` i `accessRestored` opisują wynik zapisanej obsługi sporu.
 Otwarcie i przegrany spór zawieszają dostęp dany przez tę płatność. `accessRevoked: true` oznacza
 rzeczywiście zawieszone uprawnienie; wartość `false` oznacza, że kupujący zachowuje każdy produkt
-zamówienia z innego źródła (na przykład z drugiego opłaconego zamówienia tego samego produktu). Po `won` płatność wraca do wcześniejszego
+zamówienia z innego źródła (na przykład z drugiego opłaconego zamówienia tego samego produktu; zwrócone,
+anulowane lub sporne zamówienie z tego samego adresu e-mail się nie liczy). Po `won` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,
 ręczne usunięcie grantu, upływ terminu lub zakończenie subskrypcji blokują odtworzenie.
