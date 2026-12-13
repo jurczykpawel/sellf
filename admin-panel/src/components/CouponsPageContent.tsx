@@ -26,6 +26,8 @@ import { api, ApiError, isExpectedApiError } from '@/lib/api/client';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
 import { fetchCouponsPage } from '@/lib/coupons/fetch-coupons-page';
 import { useLatestRequest } from '@/hooks/useLatestRequest';
+import { useStoredRecord } from '@/hooks/useStoredRecord';
+import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 import { formatAdminDate } from '@/lib/timezone';
 
 // Wait for the seller to stop typing before hitting the server — avoids
@@ -106,6 +108,7 @@ const CouponsPageContent: React.FC = () => {
   // Modals
   const [showForm, setShowForm] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
+  const storedCoupon = useStoredRecord<Coupon>('coupons');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [couponToDelete, setCouponToDelete] = useState<Coupon | null>(null);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
@@ -361,6 +364,18 @@ const CouponsPageContent: React.FC = () => {
     }
   };
 
+  // The form starts from the stored coupon: a list row can predate the last save.
+  const openEdit = async (id: string) => {
+    try {
+      const stored = await storedCoupon.load(id);
+      if (!stored) return;
+      setEditingCoupon(stored);
+      setShowForm(true);
+    } catch (err) {
+      if (!isExpectedApiError(err)) toast.error(t('recordLoadError'));
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -557,7 +572,7 @@ const CouponsPageContent: React.FC = () => {
                           <button onClick={() => setCouponToDelete(coupon)} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
                         ) : (
                           <>
-                            <button onClick={() => { setEditingCoupon(coupon); setShowForm(true); }} className="text-sf-accent hover:opacity-80">{t('edit')}</button>
+                            <button type="button" onClick={() => { void openEdit(coupon.id); }} className="text-sf-accent hover:opacity-80">{t('edit')}</button>
                             <button onClick={() => setCouponToDelete(coupon)} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
                           </>
                         )}
@@ -583,6 +598,8 @@ const CouponsPageContent: React.FC = () => {
           </button>
         </div>
       )}
+
+      {storedCoupon.loadingId && <RecordLoadingOverlay onCancel={storedCoupon.cancel} />}
 
       {/* Modals */}
       {showForm && (

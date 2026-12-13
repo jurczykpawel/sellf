@@ -2967,6 +2967,7 @@
       "editError": "Failed to update API key"
     },
     "coupons": {
+      "recordLoadError": "Could not load the coupon. Try again.",
       "minimumWarning": "For {count, plural, one {product} other {products}} {products} the discounted amount falls below the Stripe minimum payment. Buyers will then pay the minimum, not the discounted price. A 100% coupon gives free access.",
       "title": "Coupons",
       "description": "Manage discount codes and promotions",
@@ -3075,6 +3076,7 @@
       "affiliateBoundHint": "This coupon is bound to a partner. Deactivate it instead."
     },
     "orderBumps": {
+      "recordLoadError": "Could not load the order bump. Try again.",
       "title": "Order Bumps",
       "description": "Manage pre-purchase upsell offers",
       "create": "Create Bump",
@@ -3473,6 +3475,7 @@
       }
     },
     "variantsPage": {
+      "recordLoadError": "Could not load the variant group. Try again.",
       "title": "Product Variants",
       "description": "Manage variant groups - products grouped as selectable options for customers.",
       "createGroup": "Create Variant Group",
@@ -3541,6 +3544,7 @@
       "inactiveGroup": "Inactive"
     },
     "tags": {
+      "recordLoadError": "Could not load the tag. Try again.",
       "title": "Tags",
       "createTag": "Create Tag",
       "editTag": "Edit Tag",

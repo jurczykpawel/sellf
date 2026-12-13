@@ -2967,6 +2967,7 @@
       "editError": "Nie udało się zaktualizować klucza API"
     },
     "coupons": {
+      "recordLoadError": "Nie udało się wczytać kuponu. Spróbuj ponownie.",
       "minimumWarning": "Dla {count, plural, one {produktu} other {produktów}} {products} kwota po rabacie spadnie poniżej minimalnej płatności Stripe. Kupujący zapłaci wtedy minimalną kwotę, a nie cenę po rabacie. Kupon 100% daje dostęp za darmo.",
       "title": "Kupony",
       "description": "Zarządzaj kodami rabatowymi i promocjami",
@@ -3075,6 +3076,7 @@
       "affiliateBoundHint": "Ten kupon jest przypisany do partnera — dezaktywuj go zamiast usuwać."
     },
     "orderBumps": {
+      "recordLoadError": "Nie udało się wczytać order bumpa. Spróbuj ponownie.",
       "title": "Order Bumps",
       "description": "Zarządzaj ofertami dosprzedaży (upsell)",
       "create": "Utwórz Bump",
@@ -3473,6 +3475,7 @@
       }
     },
     "variantsPage": {
+      "recordLoadError": "Nie udało się wczytać grupy wariantów. Spróbuj ponownie.",
       "title": "Warianty produktów",
       "description": "Zarządzaj grupami wariantów - produktami zgrupowanymi jako opcje do wyboru dla klientów.",
       "createGroup": "Utwórz grupę wariantów",
@@ -3541,6 +3544,7 @@
       "inactiveGroup": "Nieaktywna"
     },
     "tags": {
+      "recordLoadError": "Nie udało się wczytać tagu. Spróbuj ponownie.",
       "title": "Tagi",
       "createTag": "Utwórz tag",
       "editTag": "Edytuj tag",
