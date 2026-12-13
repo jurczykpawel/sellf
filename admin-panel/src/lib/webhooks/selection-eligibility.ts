@@ -11,7 +11,8 @@ export interface BatchEligibility {
 //   POST /webhooks/logs/:id/replay      → status='permanently_failed' only
 //   POST /webhooks/logs/:id/force-retry → status='pending_retry' only
 //   POST /webhooks/logs/:id/cancel      → status='pending_retry' only
-// Stale selections (ids not in the current log list) are silently dropped.
+// Stale selections (ids not in the current log list) and deliveries created before the
+// endpoint address changed (refused by all three endpoints) are dropped.
 export function computeEligibility(
   logs: WebhookLog[],
   selectedIds: Set<string>,
@@ -20,7 +21,7 @@ export function computeEligibility(
   const forceRetryIds: string[] = [];
   const cancelIds: string[] = [];
   for (const log of logs) {
-    if (!selectedIds.has(log.id)) continue;
+    if (!selectedIds.has(log.id) || log.endpoint_url_changed) continue;
     if (log.status === 'permanently_failed') {
       replayIds.push(log.id);
     } else if (log.status === 'pending_retry') {

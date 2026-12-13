@@ -2745,6 +2745,7 @@
         "replayConfirm": "Reset retry counter and re-queue this delivery?",
         "replaySuccess": "Delivery re-queued",
         "destinationChanged": "The endpoint URL changed. Deliveries created before the change cannot be retried.",
+        "destinationChangedBadge": "Closed: URL changed",
         "replayError": "Failed to re-queue delivery",
         "forceRetry": "Retry now",
         "forceRetrySuccess": "Retry scheduled",

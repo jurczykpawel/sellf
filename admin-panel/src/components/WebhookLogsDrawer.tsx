@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import WebhookLogsTable from './webhooks/WebhookLogsTable';
 import { api, isExpectedApiError } from '@/lib/api/client';
 import { useLatestRequest } from '@/hooks/useLatestRequest';
+import { replayWebhookDelivery } from '@/hooks/useWebhookDeliveries';
 
 interface WebhookLogsDrawerProps {
   endpoint: WebhookEndpoint;
@@ -24,6 +25,7 @@ export default function WebhookLogsDrawer({ endpoint, onClose, isOpen, onRefresh
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'success' | 'failed' | 'archived' | 'retried'>('all');
   const [retrying, setRetrying] = useState<string | null>(null);
+  const [replaying, setReplaying] = useState<string | null>(null);
   const [showInactiveWarning, setShowInactiveWarning] = useState(false);
   const [pendingRetryLogId, setPendingRetryLogId] = useState<string | null>(null);
 
@@ -103,6 +105,20 @@ export default function WebhookLogsDrawer({ endpoint, onClose, isOpen, onRefresh
     }
   };
 
+  const replay = async (logId: string) => {
+    setReplaying(logId);
+    try {
+      const outcome = await replayWebhookDelivery(logId);
+      if (outcome === 'replaySuccess') {
+        toast.success(t(outcome));
+        fetchLogs();
+        onRefresh?.();
+      } else if (outcome) toast.error(t(outcome));
+    } finally {
+      setReplaying(null);
+    }
+  };
+
   const confirmInactiveRetry = () => {
     if (pendingRetryLogId) {
       executeRetry(pendingRetryLogId);
@@ -149,6 +165,8 @@ export default function WebhookLogsDrawer({ endpoint, onClose, isOpen, onRefresh
                 logs={logs}
                 onRetry={handleRetryClick}
                 retryingId={retrying}
+                onReplay={replay}
+                replayingId={replaying}
                 showEndpointColumn={false}
                 onRefresh={fetchLogs}
               />

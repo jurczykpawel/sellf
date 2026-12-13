@@ -43,7 +43,10 @@ export interface WebhookLog {
 
   response_body: string;
   error_message?: string;
-  duration_ms: number;
+  duration_ms: number | null;
+
+  /** Created before the endpoint address changed; the server refuses Replay and Force retry. */
+  endpoint_url_changed?: boolean;
 
   attempt_count: number;
   max_attempts: number;
