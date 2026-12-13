@@ -33,7 +33,7 @@ for (const [locale, messages] of [['en', en], ['pl', pl]] as const) {
   it(`explains an archived component rejection in ${locale}`, () => {
     const view = render(React.createElement(NextIntlClientProvider, { locale, messages },
       React.createElement(BundleItemsSection, { formData: initialFormData, setFormData: () => {}, products: [],
-        fieldErrors: { bundleItemIds: 'invalid' }, t: key => key === 'bundle.archivedHelp' ? messages.admin.products.form.bundle.archivedHelp : key })));
+        fieldErrors: { bundleItemIds: 'archived' }, t: key => key === 'bundle.archivedHelp' ? messages.admin.products.form.bundle.archivedHelp : key })));
     expect(view.getByRole('alert').textContent).toBe(messages.admin.products.form.bundle.archivedHelp);
   });
 }
