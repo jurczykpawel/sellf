@@ -194,6 +194,22 @@ describe('access license API', () => {
     expect(await events('license.issued', current.id)).toHaveLength(1);
     expect(await events('license.updated', data.license.id)).toHaveLength(0);
   });
+  it('refuses to change the end of a licensed grant without an active signing key and keeps the access @J20', async () => {
+    const grant = await call('POST', key, { product_id: product, access_duration_days: 7 });
+    expect(grant.status).toBe(201);
+    const { data } = await grant.json();
+    const before = (await db.from('user_product_access').select('access_expires_at').eq('id', data.id).single()).data!.access_expires_at;
+    expect((await db.from('seller_license_keys').update({ is_active: false }).eq('seller_id', seller)).error).toBeNull();
+    try {
+      const extended = await call('PATCH', key, { extend_days: 3 }, `/${data.id}`);
+      expect(extended.status).toBe(409);
+      expect((await extended.json()).error).toMatchObject({ code: 'LICENSE_SIGNING_KEY_MISSING', message: expect.stringContaining('signing key') });
+    } finally {
+      expect((await db.from('seller_license_keys').update({ is_active: true }).eq('seller_id', seller)).error).toBeNull();
+    }
+    expect((await db.from('user_product_access').select('access_expires_at').eq('id', data.id).single()).data!.access_expires_at).toBe(before);
+    expect((await db.from('issued_licenses').select('revoked_at').eq('id', data.license.id).single()).data!.revoked_at).toBeNull();
+  });
   it('reports issuance failure instead of a successful grant and allows retry', async () => {
     const grant = await call('POST', key, { product_id: missing });
     expect(grant.status).toBe(409);

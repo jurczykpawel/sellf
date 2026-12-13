@@ -2473,6 +2473,7 @@
         "licenseMailPendingAddressLimit": "Licencja przyznana. Ten adres dostał już dziś 5 maili logowania od sklepu (dzienny limit na adres), więc mail z kluczem wyślemy automatycznie {time}. Klucz jest już widoczny na koncie kupującego.",
         "licenseMailPendingRetry": "Licencja przyznana, ale poczta nie przyjęła teraz maila z kluczem. Wyślemy go automatycznie, kolejna próba {time}. Klucz jest już widoczny na koncie kupującego.",
         "licenseError": "Nie udało się zakończyć wystawiania lub wysłania licencji. Dostęp mógł zostać zapisany. Popraw pola lub ponów przyznanie dostępu.",
+        "licenseSigningKeyMissing": "Dostęp ma licencję, a sklep nie ma aktywnego klucza do podpisywania licencji (Ustawienia → System). Dostępu nie zmieniono.",
         "title": "Zarządzaj dostępem użytkownika",
         "subtitle": "Zarządzanie dostępem do produktów dla {email}",
         "error": "Błąd",

@@ -62,3 +62,9 @@ it('refreshes the access list when the license step fails after the access was s
   expect(await screen.findByText(pl.admin.users.accessModal.licenseError)).toBeTruthy();
   await waitFor(() => expect(screen.getByText('Kurs z licencją', { selector: 'h4' })).toBeTruthy());
 });
+
+it.each(['pl', 'en'] as const)('names the missing license signing key when the access could not be changed (%s) @J20', async (locale) => {
+  state.post = { status: 409, body: { error: 'The access carries a license and the seller has no active license signing key', error_code: 'LICENSE_SIGNING_KEY_MISSING' } };
+  await grant(locale);
+  expect(await screen.findByText((locale === 'pl' ? pl : en).admin.users.accessModal.licenseSigningKeyMissing)).toBeTruthy();
+});
