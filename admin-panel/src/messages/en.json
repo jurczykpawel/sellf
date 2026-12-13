@@ -4291,6 +4291,7 @@
       "jwksUrl": "JWKS URL",
       "generate": "Generate key",
       "generating": "Generating…",
+      "confirmGenerate": "Generate a new signing key? New licenses will be signed with the new key. The current key is retired, and licenses already issued keep working.",
       "upload": "Upload key",
       "uploading": "Uploading…",
       "uploadLabel": "Paste a PEM-encoded EC P-256 private key",

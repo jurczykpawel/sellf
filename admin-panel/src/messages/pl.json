@@ -4291,6 +4291,7 @@
       "jwksUrl": "Adres JWKS",
       "generate": "Wygeneruj klucz",
       "generating": "Generowanie…",
+      "confirmGenerate": "Wygenerować nowy klucz podpisujący? Nowe licencje będzie podpisywał nowy klucz. Obecny zostanie wycofany, ale wydane licencje dalej działają.",
       "upload": "Wgraj klucz",
       "uploading": "Wgrywanie…",
       "uploadLabel": "Wklej klucz prywatny EC P-256 w formacie PEM",
