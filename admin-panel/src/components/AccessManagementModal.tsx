@@ -152,7 +152,7 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
           await fetchUserAccess();
           onAccessChange();
         }
-        throw new Error(responseData.error_code === 'LICENSE_ISSUANCE_FAILED' ? t('licenseError') : responseData.error_code === 'LICENSE_SIGNING_KEY_MISSING' ? t('licenseSigningKeyMissing') : responseData.error?.message || responseData.error || t('grantAccessError'));
+        throw new Error(responseData.error_code === 'LICENSE_ISSUANCE_FAILED' ? t('licenseError') : responseData.error?.message || responseData.error || t('grantAccessError'));
       }
 
       // Refresh user access

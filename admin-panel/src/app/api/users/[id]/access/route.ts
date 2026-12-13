@@ -12,7 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { licenseMailKey } from '@/lib/license-keys/license-mail';
-import { accessLicenseSchema, grantLicenseWasRevoked, issueAccessLicense, LICENSE_SIGNING_KEY_MISSING, updateGrantAccess } from '@/lib/license-keys/access';
+import { accessLicenseSchema, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { mutateAccessAudited } from '@/lib/services/business-events';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -204,9 +204,6 @@ export async function POST(
           values: { access_expires_at: accessData.access_expires_at ?? null, access_duration_days: accessData.access_duration_days ?? null } })
         : { data: existingAccess, error: null };
 
-    if (accessError?.code === LICENSE_SIGNING_KEY_MISSING) {
-      return NextResponse.json({ error: accessError.message, error_code: LICENSE_SIGNING_KEY_MISSING }, { status: 409 });
-    }
     if (accessError || !newAccess) {
       console.error('Error granting access:', accessError);
       return NextResponse.json({ error: 'Failed to grant access' }, { status: 500 });

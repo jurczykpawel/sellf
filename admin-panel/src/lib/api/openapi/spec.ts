@@ -105,6 +105,9 @@ function buildOperation(op: ApiOperation, idOf: Map<z.ZodType, string>): JsonObj
     responses['401'] = { description: 'Missing or invalid credentials', content: { 'application/json': { schema: errorSchema } } };
     responses['403'] = { description: op.scope ? `Key lacks scope ${op.scope}` : 'Not allowed', content: { 'application/json': { schema: errorSchema } } };
   }
+  for (const [status, description] of Object.entries(op.errors ?? {})) {
+    responses[status] = { description, content: { 'application/json': { schema: errorSchema } } };
+  }
   responses['429'] = { description: 'Rate limited', content: { 'application/json': { schema: errorSchema } } };
   responses.default = { description: 'Error', content: { 'application/json': { schema: errorSchema } } };
 
