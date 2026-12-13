@@ -25,14 +25,14 @@ export function canManageAccessLicense(scopes: string[]): boolean {
 
 /**
  * Order identity of the license a grant should carry now: its active license's, the grant's own for the
- * first one, or the next numbered one after a manual revocation (access_<grant>.<n>). A new identity keeps
- * the revoked key on the revocation list without listing the new key.
+ * first one, or the next numbered one (access_<grant>.<n>) after a revocation or when `next` asks for a
+ * replacement. A new identity keeps the revoked key on the revocation list without listing the new key.
  */
-async function grantLicenseOrder(admin: AdminClient, accessId: string): Promise<{ orderId: string } | { error: string }> {
+async function grantLicenseOrder(admin: AdminClient, accessId: string, next = false): Promise<{ orderId: string } | { error: string }> {
   const { data, error } = await admin.from('issued_licenses').select('order_id,revoked_at').eq('access_grant_id', accessId);
   if (error) return { error: 'Access license unavailable' };
   const active = data.find(license => !license.revoked_at);
-  if (active) return { orderId: active.order_id };
+  if (active && !next) return { orderId: active.order_id };
   return { orderId: data.length ? `access_${accessId}.${data.length}` : `access_${accessId}` };
 }
 
@@ -59,14 +59,22 @@ export async function grantLicenseWasRevoked(admin: AdminClient, accessId: strin
   return data.length > 0 && data.every(license => license.revoked_at);
 }
 
-interface GrantLicenseRenewal { id: string; previous_key: string; license_key: string; kid: string; expires_at: string | null }
+/** Error code when a grant's license must be signed again and the seller has no active signing key. */
+export const LICENSE_SIGNING_KEY_MISSING = 'LICENSE_SIGNING_KEY_MISSING';
+/** Error code (PT409) when the grant's license changed between reading and saving, also after the one retry. */
+export const ACCESS_LICENSE_CHANGED = 'PT409';
+const LICENSE_SIGNING_KEY_MISSING_MESSAGE = 'The access carries a license and the seller has no active license signing key (Settings → System), so the access was not changed.';
+
+/** The re-signed license of a grant; `order_id` marks a replacement under a new order identity. */
+interface GrantLicenseRenewal { id: string; previous_key: string; license_key: string; kid: string; expires_at: string | null; order_id?: string }
 
 /**
- * The grant's active license re-signed to end with the access (same order, issue time and claims; the
- * product's validity counted from issuance still caps it). Null when it has no active license or already
- * ends then.
+ * The grant's active license signed to end with the access (same issue time and claims; the product's
+ * validity counted from issuance still caps it). A later end re-signs it under the same order. An earlier
+ * end replaces it under the next order identity, so the old key, which still verifies offline until its
+ * own end, goes on the revocation list. Null when it has no active license or already ends then.
  */
-async function renewGrantLicense(admin: AdminClient, accessId: string, accessExpiresAt: string | null): Promise<GrantLicenseRenewal | null> {
+async function renewGrantLicense(admin: AdminClient, accessId: string, accessExpiresAt: string | null): Promise<GrantLicenseRenewal | null | typeof LICENSE_SIGNING_KEY_MISSING> {
   const { data: license, error } = await admin.from('issued_licenses').select('id,license_key,expires_at,seller_id,products(license_duration_days)')
     .eq('access_grant_id', accessId).is('revoked_at', null).maybeSingle();
   if (error) throw new Error('Access license unavailable');
@@ -77,13 +85,19 @@ async function renewGrantLicense(admin: AdminClient, accessId: string, accessExp
   const expiresAt = exp === null ? null : new Date(exp * 1000).toISOString();
   if (exp === claims.exp && (license.expires_at === null ? expiresAt === null : expiresAt !== null && Date.parse(license.expires_at) === Date.parse(expiresAt))) return null;
   const key = license.seller_id ? await loadActiveSellerKey(admin, license.seller_id) : null;
-  if (!key) throw new Error('No active signing key for the access license');
-  return { id: license.id, previous_key: license.license_key, license_key: signLicense({ ...claims, kid: key.kid, exp }, key.privateKeyPem), kid: key.kid, expires_at: expiresAt };
+  if (!key) return LICENSE_SIGNING_KEY_MISSING;
+  const shortened = exp !== null && (claims.exp === null || exp < claims.exp);
+  const order = shortened ? await grantLicenseOrder(admin, accessId, true) : null;
+  if (order && 'error' in order) throw new Error(order.error);
+  const signed = { ...claims, kid: key.kid, exp, ...(order ? { order: order.orderId } : {}) };
+  return { id: license.id, previous_key: license.license_key, license_key: signLicense(signed, key.privateKeyPem), kid: key.kid, expires_at: expiresAt, ...(order ? { order_id: order.orderId } : {}) };
 }
 
 /**
- * Change the end of a manual grant. The license the grant carries ends with the access: it is re-signed
- * and saved in the same transaction (mutate_access), which emits license.updated.
+ * Change the end of a manual grant. The license the grant carries ends with the access, saved in the same
+ * transaction (mutate_access): re-signed on a later end (license.updated), replaced on an earlier one
+ * (license.revoked + license.issued). Without an active signing key nothing changes
+ * (LICENSE_SIGNING_KEY_MISSING).
  */
 export async function updateGrantAccess(
   admin: AdminClient,
@@ -91,12 +105,15 @@ export async function updateGrantAccess(
 ) {
   const change = async () => {
     const renewal = await renewGrantLicense(admin, input.accessId, input.values.access_expires_at);
+    if (renewal === LICENSE_SIGNING_KEY_MISSING) return { data: null, error: { code: LICENSE_SIGNING_KEY_MISSING, message: LICENSE_SIGNING_KEY_MISSING_MESSAGE } };
     const values = { ...input.values, ...(renewal ? { grant_license: { ...renewal } } : {}) };
-    return input.audit
-      ? mutateAccessAudited(admin, 'update', input.userId, input.actor.id, input.audit, values, input.accessId).single()
-      : mutateAccess(admin, 'update', input.userId, input.actor, values, input.accessId).single();
+    const { data, error } = input.audit
+      ? await mutateAccessAudited(admin, 'update', input.userId, input.actor.id, input.audit, values, input.accessId).single()
+      : await mutateAccess(admin, 'update', input.userId, input.actor, values, input.accessId).single();
+    return { data, error };
   };
   const first = await change();
-  // The license changed between reading and saving (another change of the same grant): sign again once.
-  return first.error?.code === '40001' ? change() : first;
+  // The license changed between reading and saving (another change of the same grant): sign again once
+  // on the saved state.
+  return first.error?.code === ACCESS_LICENSE_CHANGED ? change() : first;
 }

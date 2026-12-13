@@ -154,3 +154,11 @@ describe('generated OpenAPI document', () => {
     expect(text).not.toMatch(/sk_(live|test)_[A-Za-z0-9]|whsec_[A-Za-z0-9]|sf_live_[A-Za-z0-9]{8}/);
   });
 });
+
+describe('documented error answers', () => {
+  it('lists the 409 of changing an access end next to its success answer', () => {
+    const patch = (buildOpenApiSpec().paths['/users/{id}/access/{accessId}'] as Record<string, { responses: Record<string, { description: string }> }>).patch;
+    expect(patch.responses['409'].description).toContain('LICENSE_SIGNING_KEY_MISSING');
+    expect(patch.responses['409'].description).toContain('CONFLICT');
+  });
+});

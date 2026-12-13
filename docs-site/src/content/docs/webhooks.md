@@ -375,7 +375,9 @@ a manually removed main grant may stay absent while a purchased add-on returns.
 purchase, free product, manual issuance in the panel, or `POST /api/v1/licenses`
 (`license.issuanceSource` is `purchase`, `manual` or `api`). `license.expired` is sent
 once when an active license passes `expiresAt` (checked every 30 seconds by the
-business-event cycle); revoked licenses do not expire again.
+business-event cycle); revoked licenses do not expire again. A license that gets a new
+`expiresAt` after it expired (for example an extended access grant) sends `license.expired`
+again when it passes the new date.
 `license.issued.customer` contains `email` and `userId` (`null` for a guest).
 `license.issued` additionally includes `licenseKey`, the signed token needed to deliver a key to the buyer.
 Other license lifecycle events never contain the token. Treat the signed webhook body as confidential;
@@ -391,9 +393,13 @@ it (`license.restored`).
 `license.updated` reports a changed license expiry deadline, including cancellation without
 a refund. Its `license.expiresAt` is the ledger deadline, and `licenseKey` carries the key that is
 valid now. For a subscription the signed token is unchanged. For a license issued with a manual
-access grant, changing the access end (for example extending it by a few days) re-signs the key with the new
+access grant, a later access end (for example extending it by a few days) re-signs the key with the new
 expiry (same order, issue time and claims), so `licenseKey` is the new key to deliver; the previous
-key still verifies offline until its own expiry.
+key still verifies offline until its own expiry. An earlier access end replaces the license instead:
+the old license is revoked (`license.revoked`, `revocationReason: "manual"`, its order goes on the
+CRL, so the old key stops working once your verifier refreshes the CRL) and a new license with the
+shorter expiry and the next order of the grant (`access_<grant>.<n>`) is issued (`license.issued`
+with the new `licenseKey`).
 
 ### `license.revoked` / `license.restored` — Pro
 
@@ -791,6 +797,8 @@ when there is one unambiguous order; the buyer language then comes from it, and 
 newest order in `sourceOrders`. For a bundle component the related orders are those that granted
 that component (each order keeps its own component list), so after a refund `access.revoked` names
 the refunded order and `revocationReason: "refund"` even when the bundle's composition changed later.
+The same applies to a bundle bought as an order bump: a component added to that bundle after the
+purchase does not name the order.
 Manual or unlinked grants may have no order. `occurredAt` records the change,
 while the envelope timestamp records delivery preparation. Consumers should use the explicit
 state and dates, not infer access from payment status or from the time a webhook arrives.
