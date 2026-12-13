@@ -268,6 +268,22 @@ $$;
 ALTER FUNCTION public._insert_order_lines(p_transaction_id uuid, p_currency text, p_lines jsonb, p_offline boolean) OWNER TO postgres;
 
 --
+-- Name: _order_coupon_discount(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._order_coupon_discount(p_transaction_id uuid) RETURNS numeric
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(sum(greatest(li.total_price - li.discounted_total, 0)), 0)
+  FROM public.payment_line_items li
+  WHERE li.transaction_id = p_transaction_id AND li.discounted_total IS NOT NULL;
+$$;
+
+
+ALTER FUNCTION public._order_coupon_discount(p_transaction_id uuid) OWNER TO postgres;
+
+--
 -- Name: _order_grant_and_record(uuid, uuid, uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1006,7 +1022,7 @@ BEGIN
         COALESCE(current_user_id, existing_user_id),
         customer_email_param,
         transaction_id_var,
-        0
+        public._order_coupon_discount(transaction_id_var)
       );
     END IF;
 END;
@@ -1028,10 +1044,10 @@ BEGIN
   SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id=p_id;
   IF tx.coupon_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id) THEN
     INSERT INTO public.coupon_redemptions(coupon_id,user_id,customer_email,transaction_id,discount_amount)
-      VALUES(tx.coupon_id,tx.user_id,tx.customer_email,tx.id,0);
+      VALUES(tx.coupon_id,tx.user_id,tx.customer_email,tx.id,public._order_coupon_discount(tx.id));
     UPDATE public.coupons SET current_usage_count=coalesce(current_usage_count,0)+1 WHERE id=tx.coupon_id;
   END IF;
-  UPDATE public.payment_transactions SET status='awaiting_payment',cancel_reason=NULL,access_terms='{}'::jsonb,
+  UPDATE public.payment_transactions SET status='awaiting_payment',cancel_reason=NULL,
     metadata=coalesce(metadata,'{}')||'{"access_on_placement":false}'::jsonb WHERE id=tx.id;
 END $$;
 
@@ -24379,6 +24395,8 @@ function | public._claim_guest_purchases_before_disputes(p_user_id uuid) | postg
 function | public._event_line_seats(p_transaction_id uuid, p_session_id uuid, p_tier_id uuid, p_at timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public._event_line_seats(p_transaction_id uuid, p_session_id uuid, p_tier_id uuid, p_at timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public._insert_order_lines(p_transaction_id uuid, p_currency text, p_lines jsonb, p_offline boolean) | postgres | EXECUTE | postgres | -
+function | public._order_coupon_discount(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
+function | public._order_coupon_discount(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
 function | public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) | postgres | EXECUTE | postgres | -
 function | public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) | service_role | EXECUTE | postgres | -
 function | public._place_order_without_event(p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -

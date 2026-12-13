@@ -445,3 +445,101 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean,boolean) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean,boolean) TO service_role;
+
+-- ===== W393a: coupon redemptions record the discount the order received =====
+-- The discount is read from the order's saved lines (list total minus discounted total, in major units).
+-- Orders without saved discounted totals (completed before saved pricing) keep 0: their lines hold only
+-- the price paid, so the discount cannot be reconstructed.
+CREATE OR REPLACE FUNCTION public._order_coupon_discount(p_transaction_id uuid)
+RETURNS numeric LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT coalesce(sum(greatest(li.total_price - li.discounted_total, 0)), 0)
+  FROM public.payment_line_items li
+  WHERE li.transaction_id = p_transaction_id AND li.discounted_total IS NOT NULL;
+$$;
+REVOKE ALL ON FUNCTION public._order_coupon_discount(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._order_coupon_discount(uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public._redeem_coupon_for_order(
+  coupon_id_param uuid, current_user_id uuid, existing_user_id uuid,
+  customer_email_param text, transaction_id_var uuid
+) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  reservation jsonb;
+  coupon_error text;
+BEGIN
+    IF coupon_id_param IS NOT NULL THEN
+      SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id = transaction_id_var;
+      PERFORM 1 FROM public.coupons WHERE id = coupon_id_param FOR UPDATE;
+      IF tx.payment_provider = 'stripe' AND NOT EXISTS (
+        SELECT 1 FROM public.coupon_reservations
+        WHERE coupon_id = coupon_id_param AND customer_email = customer_email_param AND expires_at > now()
+      ) THEN
+        reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency);
+        IF NOT coalesce((reservation->>'valid')::boolean, false)
+          OR (reservation->>'id')::uuid IS DISTINCT FROM coupon_id_param THEN
+          coupon_error := left(coalesce(reservation->>'error', 'Coupon is not available for this order'), 200);
+          UPDATE public.payment_transactions
+            SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('coupon_not_redeemed', coupon_error)
+            WHERE id = tx.id;
+          PERFORM public._record_payment_reconciliation(tx.id, 'coupon_not_redeemed',
+            jsonb_build_object('coupon_error', coupon_error, 'coupon_id', coupon_id_param));
+          RETURN;
+        END IF;
+      END IF;
+
+      DELETE FROM public.coupon_reservations
+      WHERE coupon_id = coupon_id_param
+        AND customer_email = customer_email_param
+        AND expires_at > NOW();
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'No valid coupon reservation found. Coupon may have expired or reached limit.';
+      END IF;
+
+      UPDATE public.coupons
+      SET current_usage_count = COALESCE(current_usage_count, 0) + 1
+      WHERE id = coupon_id_param
+        AND (tx.payment_provider = 'stripe' OR is_active = true)
+        AND (usage_limit_global IS NULL OR COALESCE(current_usage_count, 0) < usage_limit_global);
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Coupon limit reached despite reservation (system error)';
+      END IF;
+
+      INSERT INTO public.coupon_redemptions (
+        coupon_id, user_id, customer_email, transaction_id, discount_amount
+      ) VALUES (
+        coupon_id_param,
+        COALESCE(current_user_id, existing_user_id),
+        customer_email_param,
+        transaction_id_var,
+        public._order_coupon_discount(transaction_id_var)
+      );
+    END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._redeem_coupon_for_order(uuid,uuid,uuid,text,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._redeem_coupon_for_order(uuid,uuid,uuid,text,uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public._reopen_cancelled_transfer(p_id uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE tx public.payment_transactions%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id=p_id;
+  IF tx.coupon_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id) THEN
+    INSERT INTO public.coupon_redemptions(coupon_id,user_id,customer_email,transaction_id,discount_amount)
+      VALUES(tx.coupon_id,tx.user_id,tx.customer_email,tx.id,public._order_coupon_discount(tx.id));
+    UPDATE public.coupons SET current_usage_count=coalesce(current_usage_count,0)+1 WHERE id=tx.coupon_id;
+  END IF;
+  UPDATE public.payment_transactions SET status='awaiting_payment',cancel_reason=NULL,
+    metadata=coalesce(metadata,'{}')||'{"access_on_placement":false}'::jsonb WHERE id=tx.id;
+END $$;
+REVOKE ALL ON FUNCTION public._reopen_cancelled_transfer(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public._reopen_cancelled_transfer(uuid) TO service_role;
+
+-- Redemptions already saved with 0 for orders whose lines carry the discount get the real amount.
+UPDATE public.coupon_redemptions r
+SET discount_amount = public._order_coupon_discount(r.transaction_id)
+WHERE r.discount_amount = 0 AND r.transaction_id IS NOT NULL
+  AND public._order_coupon_discount(r.transaction_id) > 0;
