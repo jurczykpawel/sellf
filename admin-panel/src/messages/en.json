@@ -1928,6 +1928,7 @@
           "title": "Bundle components",
           "help": "Pick the products included in this bundle. Buyers get access to all of them in one purchase.",
           "archivedHelp": "Archived products cannot be added to a bundle. Restore the product first.",
+          "invalidHelp": "Check the bundle components: each product can appear once and must be a one-time product (not a bundle or a subscription).",
           "lockedArchived": "This bundle is in the archive, so its contents are locked. Restore the bundle to change them.",
           "addLabel": "Add a component",
           "searchPlaceholder": "Search products to add...",

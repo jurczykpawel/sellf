@@ -227,3 +227,26 @@ it('refuses to restore a bundle with archived components and names them for the 
   expect(error.message).toContain('Course A, Course B');
   expect(error.details).toEqual({ code: ['bundle_components_archived'], components: ['Course A, Course B'] });
 });
+
+describe('relation field errors', () => {
+  beforeEach(() => {
+    mocks.authenticate.mockResolvedValue({ method: 'session', admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  });
+  const component = 'aaaaaaaa-0000-4000-a000-000000000002';
+
+  it.each(['POST', 'PATCH'])('%s reports a component listed twice under bundleItemIds', async (method) => {
+    const request = new NextRequest('http://localhost/api/v1/products', {
+      method, body: JSON.stringify({ name: 'Bundle', slug: 'bundle', price: 49, currency: 'USD', is_bundle: true, bundleItemIds: [component, component] }),
+    });
+    const response = method === 'POST' ? await POST(request) : await PATCH(request, context);
+    expect(response.status).toBe(400);
+    const { error } = await response.json();
+    expect(error.details).toEqual({ bundleItemIds: ['Each component can be listed once'] });
+  });
+
+  it('reports an invalid tag id under tags', async () => {
+    const request = new NextRequest('http://localhost/api/v1/products', { method: 'PATCH', body: JSON.stringify({ tags: ['not-a-uuid'] }) });
+    const { error } = await (await PATCH(request, context)).json();
+    expect(Object.keys(error.details)).toEqual(['tags']);
+  });
+});

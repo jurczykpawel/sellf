@@ -1928,6 +1928,7 @@
           "title": "Składniki zestawu",
           "help": "Wybierz produkty wchodzące w skład zestawu. Kupujący otrzymują dostęp do wszystkich w jednym zakupie.",
           "archivedHelp": "Nie można dodać produktu z archiwum do pakietu. Najpierw przywróć produkt.",
+          "invalidHelp": "Sprawdź składniki pakietu: każdy produkt może wystąpić raz i musi być produktem jednorazowym (nie pakietem ani abonamentem).",
           "lockedArchived": "Ten pakiet jest w archiwum, więc jego skład jest zablokowany. Przywróć pakiet, aby go zmienić.",
           "addLabel": "Dodaj składnik",
           "searchPlaceholder": "Szukaj produktów do dodania...",

@@ -271,3 +271,11 @@ describe('amounts the currency cannot hold', () => {
     expect(collectRequiredFieldErrors({ ...pwyw, custom_price_min: 50 }, '', 'local').custom_price_min).toBeUndefined();
   });
 });
+
+describe('bundle component errors from the server', () => {
+  it('tells an archived component apart from any other invalid component list', () => {
+    expect(serverFieldErrors({ bundleItemIds: ['archived'] }).bundleItemIds).toBe('archived');
+    expect(serverFieldErrors({ bundleItemIds: ['invalid'] }).bundleItemIds).toBe('invalid');
+    expect(serverFieldErrors({ bundleItemIds: ['Each component can be listed once'] }).bundleItemIds).toBe('invalid');
+  });
+});

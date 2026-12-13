@@ -102,7 +102,9 @@ export function BundleItemsSection({
         />
       )}
 
-      {fieldErrors?.bundleItemIds && <p role="alert" className="text-sm text-sf-danger">{t('bundle.archivedHelp')}</p>}
+      {fieldErrors?.bundleItemIds && (
+        <p role="alert" className="text-sm text-sf-danger">{t(fieldErrors.bundleItemIds === 'archived' ? 'bundle.archivedHelp' : 'bundle.invalidHelp')}</p>
+      )}
 
       {/* Live anchor */}
       {selectedComponents.length > 0 && (

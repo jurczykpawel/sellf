@@ -126,9 +126,9 @@ export const ProductUpdateDTO = z.object(baseShape).partial().strip().refine(isE
 export type ProductCreateInput = z.infer<typeof ProductCreateDTO>;
 export type ProductUpdateInput = z.infer<typeof ProductUpdateDTO>;
 
-export const ProductCategoriesSchema = z.array(z.string().uuid()).max(50).optional();
-export const ProductTagsSchema = z.array(z.string().uuid()).max(50).optional();
-export const BundleItemIdsSchema = z.array(z.string().uuid()).max(100)
+const ProductCategoriesSchema = z.array(z.string().uuid()).max(50).optional();
+const ProductTagsSchema = z.array(z.string().uuid()).max(50).optional();
+const BundleItemIdsSchema = z.array(z.string().uuid()).max(100)
   .refine((ids) => new Set(ids).size === ids.length, 'Each component can be listed once')
   .optional();
 
@@ -138,6 +138,27 @@ export const ProductRelationsDTO = z.object({
   tags: ProductTagsSchema.describe('Tag UUIDs (PATCH replaces the whole set)'),
   bundleItemIds: BundleItemIdsSchema.describe('Component product UUIDs of a bundle (is_bundle: true)'),
 });
+
+export type ProductRelations = z.infer<typeof ProductRelationsDTO>;
+const RELATION_FIELDS = ['categories', 'tags', 'bundleItemIds'] as const;
+
+/**
+ * Splits a POST/PATCH body into its relation fields and the product columns. Relation errors are
+ * keyed by the field they belong to (e.g. `bundleItemIds`), so the panel shows them next to it.
+ */
+export function parseProductRelations(body: Record<string, unknown>):
+  { relations: ProductRelations; productData: Record<string, unknown> } | { errors: Record<string, string[]> } {
+  const productData = Object.fromEntries(Object.entries(body).filter(([key]) => !(RELATION_FIELDS as readonly string[]).includes(key)));
+  const parsed = ProductRelationsDTO.safeParse({ categories: body.categories, tags: body.tags, bundleItemIds: body.bundleItemIds });
+  if (parsed.success) return { relations: parsed.data, productData };
+  const errors: Record<string, string[]> = {};
+  for (const issue of parsed.error.issues) {
+    const [field, ...rest] = issue.path.map(String);
+    const message = rest.length ? `${rest.join('.')}: ${issue.message}` : issue.message;
+    (errors[field ?? '_errors'] ??= []).push(message);
+  }
+  return { errors };
+}
 
 const embeddedTerm = z.object({ id: z.uuid(), name: z.string(), slug: z.string() }).loose();
 
