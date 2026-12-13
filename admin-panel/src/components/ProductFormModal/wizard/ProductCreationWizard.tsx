@@ -98,6 +98,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     taxMode,
     shopConfigLoaded,
     storedDataState,
+    retryStoredData,
     oto,
     setOto,
     urlValidation,
@@ -233,7 +234,17 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
             isStored={isEditMode}
           />
           {storedDataState === 'failed' && (
-            <Message type="error" title={t('error')} message={t('wizard.storedDataError')} className="mb-6" />
+            <Message
+              type="error"
+              title={t('error')}
+              message={t('wizard.storedDataError')}
+              className="mb-6"
+              action={(
+                <button type="button" onClick={retryStoredData} className="text-sm font-medium underline underline-offset-2">
+                  {t('wizard.storedDataRetry')}
+                </button>
+              )}
+            />
           )}
           {error && (
             <Message

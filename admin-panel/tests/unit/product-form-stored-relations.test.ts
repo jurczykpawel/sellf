@@ -100,3 +100,30 @@ it('saves the stored OTO offer and bundle components once they are read', async 
   await act(async () => { await result.current.handleSubmit(submitEvent); });
   expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ bundleItemIds: ['p2'], oto_enabled: true, oto_product_id: 'p3' }));
 });
+
+it('keeps a stored zero OTO discount instead of replacing it with the default', async () => {
+  mocks.getCustom.mockResolvedValue({ has_oto: true, oto_product_id: 'p3', discount_type: 'fixed', discount_value: 0, duration_minutes: 10 });
+  const { result } = open(stored());
+  await act(async () => {});
+  expect(result.current.oto.discountValue).toBe(0);
+  await act(async () => { await result.current.handleSubmit(submitEvent); });
+  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ oto_discount_value: 0 }));
+});
+
+it('retries a failed read without discarding edits and then allows saving', async () => {
+  mocks.getCustom.mockRejectedValueOnce(new Error('offline'));
+  const { result } = open(stored({ is_bundle: true }));
+  await act(async () => {});
+  expect(result.current.storedDataState).toBe('failed');
+  expect(mocks.bundleRead).toHaveBeenCalledTimes(1);
+
+  act(() => { result.current.setFormData(prev => ({ ...prev, name: 'Edited name' })); });
+  mocks.getCustom.mockResolvedValue({ has_oto: true, oto_product_id: 'p3', discount_type: 'percentage', discount_value: 30, duration_minutes: 10 });
+  await act(async () => { result.current.retryStoredData(); });
+  expect(result.current.storedDataState).toBe('ready');
+  // The bundle components were read already: only the failed OTO read runs again.
+  expect(mocks.bundleRead).toHaveBeenCalledTimes(1);
+  expect(result.current.formData.name).toBe('Edited name');
+  await act(async () => { await result.current.handleSubmit(submitEvent); });
+  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'Edited name', bundleItemIds: ['p2'], oto_product_id: 'p3' }));
+});

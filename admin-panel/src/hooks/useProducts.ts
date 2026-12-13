@@ -67,6 +67,23 @@ interface ProductCreateData {
   oto_downsell_duration_minutes?: number | null;
 }
 
+type OtoFields = Pick<ProductCreateData, 'oto_product_id' | 'oto_discount_type' | 'oto_discount_value' | 'oto_duration_minutes'
+  | 'oto_downsell_product_id' | 'oto_downsell_discount_type' | 'oto_downsell_discount_value' | 'oto_downsell_duration_minutes'>;
+
+/** Body of PUT /products/:id/oto; only unset values take the defaults (a zero discount stays zero). */
+function otoPayload(fields: OtoFields) {
+  return {
+    oto_product_id: fields.oto_product_id,
+    discount_type: fields.oto_discount_type || 'percentage',
+    discount_value: fields.oto_discount_value ?? 20,
+    duration_minutes: fields.oto_duration_minutes ?? 15,
+    downsell_product_id: fields.oto_downsell_product_id || null,
+    downsell_discount_type: fields.oto_downsell_discount_type || null,
+    downsell_discount_value: fields.oto_downsell_discount_value ?? null,
+    downsell_duration_minutes: fields.oto_downsell_duration_minutes ?? null,
+  };
+}
+
 type ProductUpdateData = Partial<ProductCreateData>;
 
 /**
@@ -190,16 +207,10 @@ export function useProducts(params: UseProductsParams = {}): UseProductsResult {
     // If OTO is enabled, save OTO configuration using v1 API
     if (oto_enabled && oto_product_id && product.id) {
       try {
-        await api.putCustom(`products/${product.id}/oto`, {
-          oto_product_id,
-          discount_type: oto_discount_type || 'percentage',
-          discount_value: oto_discount_value || 20,
-          duration_minutes: oto_duration_minutes || 15,
-          downsell_product_id: oto_downsell_product_id || null,
-          downsell_discount_type: oto_downsell_discount_type || null,
-          downsell_discount_value: oto_downsell_discount_value ?? null,
-          downsell_duration_minutes: oto_downsell_duration_minutes ?? null,
-        });
+        await api.putCustom(`products/${product.id}/oto`, otoPayload({
+          oto_product_id, oto_discount_type, oto_discount_value, oto_duration_minutes,
+          oto_downsell_product_id, oto_downsell_discount_type, oto_downsell_discount_value, oto_downsell_duration_minutes,
+        }));
       } catch (otoErr) {
         console.error('Failed to save OTO configuration:', otoErr);
         // Don't throw - product was created successfully
@@ -230,16 +241,10 @@ export function useProducts(params: UseProductsParams = {}): UseProductsResult {
     try {
       if (oto_enabled && oto_product_id) {
         // Create or update OTO
-        await api.putCustom(`products/${id}/oto`, {
-          oto_product_id,
-          discount_type: oto_discount_type || 'percentage',
-          discount_value: oto_discount_value || 20,
-          duration_minutes: oto_duration_minutes || 15,
-          downsell_product_id: oto_downsell_product_id || null,
-          downsell_discount_type: oto_downsell_discount_type || null,
-          downsell_discount_value: oto_downsell_discount_value ?? null,
-          downsell_duration_minutes: oto_downsell_duration_minutes ?? null,
-        });
+        await api.putCustom(`products/${id}/oto`, otoPayload({
+          oto_product_id, oto_discount_type, oto_discount_value, oto_duration_minutes,
+          oto_downsell_product_id, oto_downsell_discount_type, oto_downsell_discount_value, oto_downsell_duration_minutes,
+        }));
       } else {
         // Delete OTO configuration
         await api.deleteCustom(`products/${id}/oto`);

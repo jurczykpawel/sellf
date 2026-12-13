@@ -107,6 +107,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   // Relations of a stored product read separately (OTO offer, bundle components). Saving waits
   // for them: a save before they arrive would send their empty defaults and wipe the stored ones.
   const [storedDataState, setStoredDataState] = useState<'loading' | 'ready' | 'failed'>('ready');
+  // 0 = first read of this form session; each "Try again" bumps it.
+  const [storedReadAttempt, setStoredReadAttempt] = useState(0);
 
   // OTO (One-Time Offer) state
   const [oto, setOto] = useState<OtoState>(initialOtoState);
@@ -234,6 +236,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       setLoadingProducts(true);
       setUrlValidation({});
       setStoredDataState(product?.id ? 'loading' : 'ready');
+      setStoredReadAttempt(0);
       if (product) {
         // For existing products. ux_product_type is form-only state — derive it
         // from the loaded fields so the radio reflects the product's true shape.
@@ -340,14 +343,27 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     }
   }
 
+  // Reads already completed for the open product: a retry repeats only the failed ones, so it
+  // never overwrites what the seller has edited since.
+  const storedReads = useRef<{ productId?: string; bundle: boolean; oto: boolean }>({ bundle: false, oto: false });
+  const retryStoredData = useCallback(() => {
+    setStoredDataState('loading');
+    setStoredReadAttempt(attempt => attempt + 1);
+  }, []);
+
   useEffect(() => {
     // A duplicate draft has no id yet: nothing stored to fetch.
     if (!isOpen || !product?.id) return;
     let active = true;
     const productId = product.id;
+    if (storedReadAttempt === 0 || storedReads.current.productId !== productId) {
+      storedReads.current = { productId, bundle: false, oto: false };
+    }
+    const done = storedReads.current;
 
     const readBundleItems = async (): Promise<void> => {
-      if (!product.is_bundle) return;
+      if (done.bundle) return;
+      if (!product.is_bundle) { done.bundle = true; return; }
       const supabase = await createClient();
       const { data, error } = await supabase
         .from('bundle_items')
@@ -360,9 +376,11 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
         ...prev,
         bundleItemIds: data.map((r: { component_product_id: string }) => r.component_product_id),
       }));
+      done.bundle = true;
     };
 
     const readOto = async (): Promise<void> => {
+      if (done.oto) return;
       const data = await api.getCustom<{
         has_oto: boolean;
         oto_product_id?: string;
@@ -380,18 +398,19 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
         initializeOto({
           enabled: true,
           productId: data.oto_product_id || '',
-          discountType: data.discount_type || 'percentage',
-          discountValue: data.discount_value || 20,
-          durationMinutes: data.duration_minutes || 15,
+          discountType: data.discount_type || initialOtoState.discountType,
+          discountValue: data.discount_value ?? initialOtoState.discountValue,
+          durationMinutes: data.duration_minutes ?? initialOtoState.durationMinutes,
           downsellEnabled: hasDownsell,
           downsellProductId: data.downsell_product_id || '',
-          downsellDiscountType: data.downsell_discount_type || 'percentage',
-          downsellDiscountValue: data.downsell_discount_value ?? 50,
-          downsellDurationMinutes: data.downsell_duration_minutes ?? 15,
+          downsellDiscountType: data.downsell_discount_type || initialOtoState.downsellDiscountType,
+          downsellDiscountValue: data.downsell_discount_value ?? initialOtoState.downsellDiscountValue,
+          downsellDurationMinutes: data.downsell_duration_minutes ?? initialOtoState.downsellDurationMinutes,
         });
       } else {
         initializeOto(initialOtoState);
       }
+      done.oto = true;
     };
 
     Promise.all([readBundleItems(), readOto()])
@@ -402,7 +421,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       });
 
     return () => { active = false; };
-  }, [product, isOpen, initializeForm, initializeOto]);
+    // product is read for its id and is_bundle only; a new attempt re-runs the failed reads.
+  }, [product, isOpen, initializeForm, initializeOto, storedReadAttempt]);
 
   // Fetch products for OTO dropdown using v1 API
   useEffect(() => {
@@ -613,17 +633,24 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
   // The page shows the toast; here a rejected save is caught (no unhandled ApiError)
   // and server field errors are put next to their fields.
-  const submitAndShowFieldErrors = useCallback((data: Parameters<typeof onSubmit>[0]) => {
-    void Promise.resolve(onSubmit(data)).catch((err: unknown) => {
+  // One save at a time, from the first check (waitlist webhook) until the page has finished saving.
+  const saveInFlight = useRef(false);
+  const submitAndShowFieldErrors = useCallback(async (data: Parameters<typeof onSubmit>[0]): Promise<void> => {
+    saveInFlight.current = true;
+    try {
+      await onSubmit(data);
+    } catch (err) {
       const errors = serverFieldErrors(err instanceof ApiError ? err.details : undefined);
       if (Object.keys(errors).length) rejectSave(errors);
-    });
+    } finally {
+      saveInFlight.current = false;
+    }
   }, [onSubmit, rejectSave]);
 
   // Proceed with submit after user confirms waitlist warning
   const proceedWithSubmit = useCallback(() => {
-    if (pendingSubmitData) {
-      submitAndShowFieldErrors(pendingSubmitData);
+    if (pendingSubmitData && !saveInFlight.current) {
+      void submitAndShowFieldErrors(pendingSubmitData);
       setPendingSubmitData(null);
       setWaitlistWarning({ show: false, productsCount: 0 });
     }
@@ -734,18 +761,21 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       oto_downsell_duration_minutes: oto.downsellDurationMinutes,
     };
 
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
     // Check waitlist config if enabling waitlist
     if (formData.enable_waitlist) {
-      const config = await checkWaitlistConfig();
-      if (!config.has_webhook) {
-        // Show warning modal
+      const config = await checkWaitlistConfig().catch(() => null);
+      if (config && !config.has_webhook) {
+        // Show warning modal; the seller decides, the lock is released meanwhile.
+        saveInFlight.current = false;
         setPendingSubmitData(submitData);
         setWaitlistWarning({ show: true, productsCount: config.products_count });
         return;
       }
     }
 
-    submitAndShowFieldErrors(submitData);
+    await submitAndShowFieldErrors(submitData);
   }, [formData, oto, submitAndShowFieldErrors, validateContentItemUrl, checkWaitlistConfig, shopConfigLoaded, storedDataState, collectSaveErrors, rejectSave]);
 
   return {
@@ -781,6 +811,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     taxMode,
     shopConfigLoaded,
     storedDataState,
+    retryStoredData,
 
     // OTO
     oto,
