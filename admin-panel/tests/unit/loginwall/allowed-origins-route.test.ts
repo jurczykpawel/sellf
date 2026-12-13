@@ -110,9 +110,50 @@ it('returns the latest embed usage only after checking administrator authorizati
   mockProductLookup(SELLER_ID);
   const original = adminClient.from.getMockImplementation()!;
   const usage = { origin: 'https://customer.example', created_at: '2026-11-23T10:00:00Z' };
-  const chain = { select: () => chain, eq: vi.fn(() => chain), order: () => chain, limit: () => chain, maybeSingle: async () => ({ data: usage, error: null }) };
+  const chain = { select: () => chain, eq: vi.fn(() => chain), in: () => chain, order: () => chain, limit: () => chain, maybeSingle: async () => ({ data: usage, error: null }) };
   adminClient.from.mockImplementation((table: string) => table === 'embed_checkout_log' ? chain : original(table));
   const res = await GET(makeRequest(`?productId=${PRODUCT_ID}&usage=1`));
   expect(await res.json()).toMatchObject({ lastUsage: usage });
   expect(chain.eq).toHaveBeenCalledWith('product_id', PRODUCT_ID);
+});
+
+/** The log table as rows the route's query filters, orders and limits. */
+function mockEmbedLog(rows: { product_id: string; status: string; origin: string; created_at: string }[]) {
+  const products = { select: () => products, eq: () => products, maybeSingle: async () => ({ data: { seller_id: SELLER_ID }, error: null }) };
+  adminClient.from.mockImplementation((table: string) => {
+    if (table === 'products') return products;
+    let result = [...rows];
+    const log = {
+      select: () => log,
+      eq: (column: keyof typeof rows[number], value: string) => { result = result.filter(r => r[column] === value); return log; },
+      in: (column: keyof typeof rows[number], values: string[]) => { result = result.filter(r => values.includes(r[column])); return log; },
+      order: () => { result.sort((a, b) => b.created_at.localeCompare(a.created_at)); return log; },
+      limit: (n: number) => { result = result.slice(0, n); return log; },
+      maybeSingle: async () => ({ data: result[0] ? { origin: result[0].origin, created_at: result[0].created_at } : null, error: null }),
+    };
+    return log;
+  });
+}
+
+describe('embed usage shown in the product editor', () => {
+  it('counts a sale or a sent access link, not a refused or filtered attempt', async () => {
+    vi.mocked(requireAdminApiWithRequest).mockResolvedValue({} as never);
+    vi.mocked(loadAllowedOriginsForProduct).mockResolvedValue(['https://shop.test']);
+    mockEmbedLog([
+      { product_id: PRODUCT_ID, status: 'session_created', origin: 'https://shop.test', created_at: '2026-12-01T10:00:00Z' },
+      { product_id: PRODUCT_ID, status: 'denied', origin: 'https://probe.test', created_at: '2026-12-02T10:00:00Z' },
+      { product_id: PRODUCT_ID, status: 'rate_limited', origin: 'https://probe.test', created_at: '2026-12-03T10:00:00Z' },
+      { product_id: PRODUCT_ID, status: 'bot_filtered', origin: 'https://probe.test', created_at: '2026-12-04T10:00:00Z' },
+    ]);
+    const body = await (await GET(makeRequest(`?productId=${PRODUCT_ID}&usage=1`))).json();
+    expect(body.lastUsage).toEqual({ origin: 'https://shop.test', created_at: '2026-12-01T10:00:00Z' });
+  });
+
+  it('reports no usage when only refused attempts were logged', async () => {
+    vi.mocked(requireAdminApiWithRequest).mockResolvedValue({} as never);
+    vi.mocked(loadAllowedOriginsForProduct).mockResolvedValue([]);
+    mockEmbedLog([{ product_id: PRODUCT_ID, status: 'denied', origin: 'https://probe.test', created_at: '2026-12-02T10:00:00Z' }]);
+    const body = await (await GET(makeRequest(`?productId=${PRODUCT_ID}&usage=1`))).json();
+    expect(body.lastUsage).toBeNull();
+  });
 });
