@@ -12,7 +12,7 @@ const cleanup: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const step of cleanup.splice(0).reverse()) await step(); });
 
 async function product(fields: Record<string, unknown> = {}) {
-  const { data, error } = await db.from('products').insert({ name: 'W391 bundle', slug: `w391-b-${crypto.randomUUID()}`, price: 10, currency: 'PLN', ...fields }).select('id').single();
+  const { data, error } = await db.from('products').insert({ name: 'Bundle event', slug: `bundle-event-${crypto.randomUUID()}`, price: 10, currency: 'PLN', ...fields }).select('id').single();
   expect(error).toBeNull();
   cleanup.push(() => db.from('products').delete().eq('id', data!.id));
   return data!.id as string;
@@ -33,7 +33,7 @@ it.each([
   const component = await product();
   expect((await db.from('bundle_items').insert({ bundle_product_id: bundle, component_product_id: component })).error).toBeNull();
   cleanup.push(() => db.from('bundle_items').delete().eq('bundle_product_id', bundle));
-  const user = await db.auth.admin.createUser({ email: `w391-bundle-${crypto.randomUUID()}@example.com`, email_confirm: true });
+  const user = await db.auth.admin.createUser({ email: `bundle-event-${crypto.randomUUID()}@example.com`, email_confirm: true });
   expect(user.error).toBeNull();
   const userId = user.data.user!.id;
   cleanup.push(() => db.auth.admin.deleteUser(userId));
