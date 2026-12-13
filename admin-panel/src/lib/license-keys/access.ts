@@ -61,10 +61,20 @@ export async function grantLicenseWasRevoked(admin: AdminClient, accessId: strin
 }
 
 /** Error code when a grant's license must be signed again and the seller has no active signing key. */
-export const LICENSE_SIGNING_KEY_MISSING = 'LICENSE_SIGNING_KEY_MISSING';
+const LICENSE_SIGNING_KEY_MISSING = 'LICENSE_SIGNING_KEY_MISSING';
 /** Error code (PT409) when the grant's license changed between reading and saving, also after the one retry. */
-export const ACCESS_LICENSE_CHANGED = 'PT409';
-const LICENSE_SIGNING_KEY_MISSING_MESSAGE = 'The access carries a license and the seller has no active license signing key (Settings → System), so the access was not changed.';
+const ACCESS_LICENSE_CHANGED = 'PT409';
+const LICENSE_SIGNING_KEY_MISSING_MESSAGE = 'The access carries a license and the seller has no active license signing key (Settings → License), so the access was not changed.';
+
+/**
+ * The 409 every caller of updateGrantAccess answers when it changed nothing for a reason the admin can act
+ * on (activate a signing key; read the access again and repeat). Null for any other error.
+ */
+export function grantAccessConflict(error: { code?: string } | null | undefined): { code: typeof LICENSE_SIGNING_KEY_MISSING | 'CONFLICT'; message: string } | null {
+  if (error?.code === LICENSE_SIGNING_KEY_MISSING) return { code: LICENSE_SIGNING_KEY_MISSING, message: LICENSE_SIGNING_KEY_MISSING_MESSAGE };
+  if (error?.code === ACCESS_LICENSE_CHANGED) return { code: 'CONFLICT', message: 'The access changed at the same time; read it again and repeat the change.' };
+  return null;
+}
 
 /** The re-signed license of a grant; `order_id` marks a replacement under a new order identity. */
 interface GrantLicenseRenewal { id: string; previous_key: string; license_key: string; kid: string; expires_at: string | null; order_id?: string }

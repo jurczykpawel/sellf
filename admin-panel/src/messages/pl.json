@@ -2530,6 +2530,8 @@
         "licenseSettings": "Licencja z produktu: poziom {tier}, ważność: {days}.",
         "licenseMailPendingAddressLimit": "Licencja przyznana. Ten adres dostał już dziś 5 maili logowania od sklepu (dzienny limit na adres), więc mail z kluczem wyślemy automatycznie {time}. Klucz jest już widoczny na koncie kupującego.",
         "licenseMailPendingRetry": "Licencja przyznana, ale poczta nie przyjęła teraz maila z kluczem. Wyślemy go automatycznie, kolejna próba {time}. Klucz jest już widoczny na koncie kupującego.",
+        "licenseSigningKeyMissing": "Nic nie zmieniono: ten dostęp ma licencję, a w sklepie nie ma aktywnego klucza podpisującego licencje. Wygeneruj lub wgraj klucz w Ustawienia → Licencja → Klucz podpisujący licencje i przyznaj dostęp ponownie.",
+        "accessChangedConflict": "Ten dostęp zmienił się w tym samym czasie w innym miejscu. Nic nie zapisano: zamknij i otwórz okno ponownie, potem spróbuj jeszcze raz.",
         "licenseError": "Nie udało się zakończyć wystawiania lub wysłania licencji. Dostęp mógł zostać zapisany. Popraw pola lub ponów przyznanie dostępu.",
         "title": "Zarządzaj dostępem użytkownika",
         "subtitle": "Zarządzanie dostępem do produktów dla {email}",
