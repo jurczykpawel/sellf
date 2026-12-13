@@ -6,6 +6,7 @@
  * @see src/lib/auth/auth-email-templates.ts
  * @see src/components/dashboard/AuthEmailTemplatesNotice.tsx
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import React from 'react';
@@ -45,6 +46,17 @@ describe('Auth mail templates of this release', () => {
     expect(needsAuthEmailTemplatesNotice(undefined)).toBe(true);
     expect(needsAuthEmailTemplatesNotice('2026.11.0')).toBe(true);
     expect(needsAuthEmailTemplatesNotice(AUTH_EMAIL_TEMPLATES_VERSION)).toBe(false);
+  });
+
+  // Changing a template file or subject must raise AUTH_EMAIL_TEMPLATES_VERSION (and this pin), or shops
+  // that confirmed the previous templates would never be asked to paste the new ones.
+  it('pins the template files and subjects to AUTH_EMAIL_TEMPLATES_VERSION', () => {
+    const hash = createHash('sha256');
+    for (const template of AUTH_EMAIL_TEMPLATES) hash.update(readFileSync(join(root, 'supabase/templates', template.file)));
+    for (const template of AUTH_EMAIL_TEMPLATES) hash.update(`subject = '${template.subject}'`);
+    expect({ version: AUTH_EMAIL_TEMPLATES_VERSION, sha256: hash.digest('hex') }).toEqual({
+      version: '2026.12.0', sha256: '2499c9f17070baba64ffc5d1be3fbbed325d52718be545d010a3a29562d757d9',
+    });
   });
 
   it('the local stack, which uses the config.toml templates, starts confirmed', () => {

@@ -6,7 +6,7 @@
  * @see supabase/migrations/20261212190000_release_2026_12_1.sql
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { AUTH_EMAIL_TEMPLATES_VERSION, confirmAuthEmailTemplates, readConfirmedAuthEmailTemplatesVersion, type TemplatesClient } from '@/lib/auth/auth-email-templates';
 
@@ -43,8 +43,11 @@ describe('Auth mail templates confirmation + audit entry in one transaction', ()
     const rest = { ...original }; delete rest.auth_email_templates_version;
     await setCustomSettings({ ...rest, unrelated_setting: 'kept' });
   });
-  afterAll(async () => {
+  // Other suites read the same shop row: give it back after every test, not only at the end.
+  afterEach(async () => {
     await setCustomSettings(original);
+  });
+  afterAll(async () => {
     await admin.from('audit_log').delete().eq('performed_by', adminUserId);
     await admin.auth.admin.deleteUser(adminUserId);
   });
