@@ -424,7 +424,7 @@ Jeśli Twój pełny skrót jest w `order_hashes`, licencja jest cofnięta. Aplik
 - `exp` jest ustalane przy wystawieniu na podstawie pola **Ważność (dni)**. Jest częścią podpisanego klucza, więc aplikacja sprawdza je offline.
 - `exp: null` oznacza klucz bezterminowy.
 - Przy subskrypcjach klucz może być ważny dłużej niż subskrypcja: gdy subskrypcja się kończy, zamówienie trafia na listę cofniętych, nawet jeśli `exp` jest późniejsze. Sprawdzaj listę.
-- Zmiana daty ważności w Sellfie (`license.updated`) nie zmienia kluczy, które już wystawiono. Wyjątkiem jest licencja wydana z ręcznym nadaniem dostępu: po zmianie końca dostępu Sellf podpisuje nowy klucz z nowym terminem (to samo zamówienie), pokazuje go na koncie kupującego i wysyła jako `licenseKey` w `license.updated`. Poprzedni klucz działa offline do swojego terminu.
+- Zmiana daty ważności w Sellfie (`license.updated`) nie zmienia kluczy, które już wystawiono. Wyjątkiem jest licencja wydana z ręcznym nadaniem dostępu. Gdy koniec dostępu przesunie się na później, Sellf podpisuje nowy klucz z nowym terminem (to samo zamówienie), pokazuje go na koncie kupującego i wysyła jako `licenseKey` w `license.updated`; poprzedni klucz działa offline do swojego terminu. Gdy koniec dostępu przesunie się na wcześniej, Sellf odwołuje starą licencję (jej zamówienie trafia na listę cofniętych, więc stary klucz przestaje działać po odświeżeniu CRL) i wydaje nowy klucz z krótszym terminem pod kolejnym zamówieniem nadania; kupujący widzi go na koncie, a `license.issued` przekazuje go jako `licenseKey`.
 
 ## Typowe problemy
 
