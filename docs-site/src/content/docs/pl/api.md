@@ -203,6 +203,10 @@ Cena zero korzysta z istniejącej ścieżki darmowego dostępu; embed odsyła wt
 standardowego checkout. JPY wymaga liczb całkowitych. Kupony nie zmieniają historii
 najniższej ceny Omnibus. Typ dostępny dla wszystkich sprzedawców.
 
+`GET /coupons/{id}/stats` liczy rabat, który zamówienie faktycznie dostało: suma cen katalogowych
+zapisanych pozycji zamówienia minus suma po rabacie (razem z dodatkami). Zamówienia zakończone, zanim
+Sellf zapisywał ceny pozycji po rabacie, mają tylko zapłaconą cenę, więc ich realizacje pokazują `discount_amount: 0`.
+
 ## Przelewy tradycyjne
 
 Z uprawnieniem `payments:write`: `POST /payments/{id}/mark-paid` (zaksięgowanie przelewu: `amount`, `paidAt`), `POST /payments/{id}/cancel` (`reason`) i `POST /payments/{id}/invoice-issued`. Przelew, który doszedł po anulowaniu, przyjmujesz przez `mark-paid` z `acceptCancelled: true` i `reason`. Najpierw sprawdź `GET /payments/{id}/late-transfer-preview` (`payments:read`): gdy `seats.oversold` jest prawdą, przyjęcie przekroczy limit miejsc w terminie albo w progu cenowym i wymaga `acceptOversold: true`. Bez tego odpowiedź to **409** `CONFLICT` z `error.details.code: ["oversold_confirmation_required"]` (inne odmowy, np. zła kwota, zostają 400 `VALIDATION_ERROR`). Szczegóły: [Przelewy tradycyjne](/pl/bank-transfers/).

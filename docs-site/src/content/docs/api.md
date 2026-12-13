@@ -509,6 +509,10 @@ the current price. Zero uses the existing free-access flow; embed directs buyers
 to the standard checkout for free access. JPY requires integers. Coupons do not
 change Omnibus lowest-price history. This type is available to all sellers.
 
+`GET /coupons/{id}/stats` counts the discount each order actually received: the list total of its
+saved order lines minus their discounted total (bumps included). Orders completed before Sellf saved
+the discounted line totals hold only the price paid, so their redemptions report `discount_amount: 0`.
+
 ### Payments
 
 | Method | Path | Scope | Description |
