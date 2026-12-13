@@ -356,7 +356,8 @@ include `data.subscription.id` and `stripeSubscriptionId` when available.
 Created and lost disputes suspend the access this payment gave. `accessRevoked: true` means
 an entitlement was actually suspended; it is `false` when the buyer keeps every product of the
 order through another source (for example a second paid order of the same product; a refunded,
-cancelled or disputed order of the same e-mail does not count). After `won`, the payment returns to its
+cancelled or disputed order of the same e-mail does not count), and when the order no longer gave access
+before the dispute (fully refunded or cancelled). After `won`, the payment returns to its
 previous state (`completed` or `partially_refunded`) and access retains its original
 expiry. `accessRestored: true` means an entitlement actually returned; a full refund,
 a manually deleted grant, an elapsed term or an ended subscription prevents restoration.
@@ -383,7 +384,7 @@ business-event cycle); revoked licenses do not expire again. A license that gets
 again when it passes the new date.
 `license.issued.customer` contains `email` and `userId` (`null` for a guest).
 `license.issued` additionally includes `licenseKey`, the signed token needed to deliver a key to the buyer.
-Other license lifecycle events never contain the token. Treat the signed webhook body as confidential;
+`license.updated` carries `licenseKey` too: the key that is valid now. The other license lifecycle events never contain the token. Treat the signed webhook body as confidential;
 do not write keys to application logs. License subscriptions and dispatch remain Pro-gated.
 Supabase buyer emails are optional; manual/API `sendEmail: true` also respects the shop switch.
 See [Buyer emails](/buyer-emails/) for the channel policy.
@@ -997,7 +998,7 @@ In delivery logs, Tab to the event-name button and press Enter or Space to expan
 
 The form requires at least one event and allows up to 500 characters in the description. Invalid values show a message beside the affected fields.
 
-Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (no spaces, colons or non-ASCII characters); values must fit one HTTP header line. Transport headers (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) and `X-Sellf-*` are reserved, regardless of case. Both the dashboard and API v1 reject invalid entries before saving. `Authorization` and headers such as `X-Tenant` are supported; values remain write-only. Put credentials there: an endpoint URL with a user name or password (`https://user:pass@…`) is refused on save with `url_reason: credentials_in_url` (endpoints saved earlier keep receiving events), and spaces around the URL are removed.
+Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (no spaces, colons or non-ASCII characters); values must fit one HTTP header line. Transport headers (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) and `X-Sellf-*` are reserved, regardless of case. Both the dashboard and API v1 reject invalid entries before saving. `Authorization` and headers such as `X-Tenant` are supported; values remain write-only. Put credentials there: an endpoint URL with a user name or password (`https://user:pass@…`) is refused on save with **400** `INVALID_INPUT` and `error.details.url_reason: ["credentials_in_url"]` (endpoints saved earlier keep receiving events), and spaces around the URL are removed.
 
 The endpoint log drawer and delivery dashboard show readable event data through `GET /api/v1/webhooks/logs`. License keys, buyer tokens and payment/participant links are replaced with `[REDACTED]`, including in older logs. A stored payload that cannot be decoded appears as `null`. Session access requires an administrator. API keys require `webhooks:read`. Redaction applies to the log view. Signed deliveries use the endpoint’s configured payload.
 

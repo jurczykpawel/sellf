@@ -237,7 +237,8 @@ oraz `stripeSubscriptionId`, jeśli jest dostępny.
 Otwarcie i przegrany spór zawieszają dostęp dany przez tę płatność. `accessRevoked: true` oznacza
 rzeczywiście zawieszone uprawnienie; wartość `false` oznacza, że kupujący zachowuje każdy produkt
 zamówienia z innego źródła (na przykład z drugiego opłaconego zamówienia tego samego produktu; zwrócone,
-anulowane lub sporne zamówienie z tego samego adresu e-mail się nie liczy). Po `won` płatność wraca do wcześniejszego
+anulowane lub sporne zamówienie z tego samego adresu e-mail się nie liczy), a także wtedy, gdy zamówienie
+już przed sporem nie dawało dostępu (było w całości zwrócone albo anulowane). Po `won` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,
 ręczne usunięcie grantu, upływ terminu lub zakończenie subskrypcji blokują odtworzenie.
@@ -264,7 +265,7 @@ gdy aktywna licencja minie `expiresAt` (sprawdzane co 30 sekund w cyklu zdarzeń
 licencja odwołana nie wygasa drugi raz. Licencja, która po wygaśnięciu dostanie nowe
 `expiresAt` (np. po przedłużeniu nadanego dostępu), wyśle `license.expired` ponownie,
 gdy minie nowy termin. `license.issued` zawiera dodatkowo `licenseKey`,
-czyli podpisany klucz do przekazania kupującemu. Inne zdarzenia cyklu licencji nie zawierają tokenu.
+czyli podpisany klucz do przekazania kupującemu. `license.updated` też zawiera `licenseKey`: klucz ważny w tej chwili. Pozostałe zdarzenia cyklu licencji nie zawierają tokenu.
 Nie zapisuj klucza w logach aplikacji. Subskrypcja i wysyłka zdarzeń licencji nadal wymagają Pro.
 Opcja `sendEmail` przy ręcznym wydaniu lub wydaniu przez API uwzględnia przełącznik sklepu.
 Zobacz [Maile do kupujących](/pl/buyer-emails/) dla zasad wysyłki.
@@ -765,7 +766,7 @@ W logach dostaw przejdź klawiszem Tab do przycisku z nazwą zdarzenia. Enter lu
 
 Formularz wymaga co najmniej jednego zdarzenia i przyjmuje opis do 500 znaków. Komunikat o błędzie pojawia się przy odpowiednim polu.
 
-Nazwa własnego nagłówka musi być [tokenem HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (bez spacji, dwukropków i znaków spoza ASCII), a wartość mieścić się w jednym wierszu nagłówka HTTP. Nagłówki transportowe (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) i `X-Sellf-*` są zastrzeżone bez względu na wielkość liter. Panel i API v1 odrzucają błędne wpisy przed zapisem. Możesz używać `Authorization` i nagłówków takich jak `X-Tenant`; ich wartości pozostają dostępne wyłącznie do zapisu. Tam umieszczaj dane logowania: adres endpointu z nazwą użytkownika lub hasłem (`https://user:pass@…`) jest odrzucany przy zapisie z `url_reason: credentials_in_url` (endpointy zapisane wcześniej nadal dostają zdarzenia), a spacje wokół adresu są usuwane.
+Nazwa własnego nagłówka musi być [tokenem HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (bez spacji, dwukropków i znaków spoza ASCII), a wartość mieścić się w jednym wierszu nagłówka HTTP. Nagłówki transportowe (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) i `X-Sellf-*` są zastrzeżone bez względu na wielkość liter. Panel i API v1 odrzucają błędne wpisy przed zapisem. Możesz używać `Authorization` i nagłówków takich jak `X-Tenant`; ich wartości pozostają dostępne wyłącznie do zapisu. Tam umieszczaj dane logowania: adres endpointu z nazwą użytkownika lub hasłem (`https://user:pass@…`) jest odrzucany przy zapisie z **400** `INVALID_INPUT` i `error.details.url_reason: ["credentials_in_url"]` (endpointy zapisane wcześniej nadal dostają zdarzenia), a spacje wokół adresu są usuwane.
 
 Panel logów endpointu i widok dostaw pokazują czytelne dane zdarzenia przez `GET /api/v1/webhooks/logs`. Klucze licencji, tokeny kupującego oraz linki do płatności i uczestników są zastępowane przez `[REDACTED]`, także w starszych logach. Gdy zapisanych danych nie da się odczytać, payload ma wartość `null`. Dostęp przez sesję wymaga administratora, a klucz API zakresu `webhooks:read`. Maskowanie dotyczy widoku logów. Podpisana dostawa zawiera dane określone w konfiguracji endpointu.
 

@@ -7,7 +7,7 @@
 
 import { NextRequest } from 'next/server';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
-import { accessLicenseSchema, canManageAccessLicense, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
+import { accessLicenseSchema, canManageAccessLicense, grantAccessConflict, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { accessActor, mutateAccess } from '@/lib/services/business-events';
 import {
   handleCorsPreFlight,
@@ -221,6 +221,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           values: { access_expires_at: accessData.access_expires_at ?? null, access_duration_days: accessData.access_duration_days ?? null } })
         : { data: existingAccess, error: null };
 
+    const conflict = grantAccessConflict(accessError);
+    if (conflict) return jsonResponse({ error: conflict }, request, 409);
     if (accessError) {
       // Check for foreign key violation (user doesn't exist)
       if (accessError.code === '23503') {

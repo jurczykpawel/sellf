@@ -62,3 +62,15 @@ it('refreshes the access list when the license step fails after the access was s
   expect(await screen.findByText(pl.admin.users.accessModal.licenseError)).toBeTruthy();
   await waitFor(() => expect(screen.getByText('Kurs z licencją', { selector: 'h4' })).toBeTruthy());
 });
+
+it('explains a repeated grant refused for a missing signing key in the admin language (PL)', async () => {
+  state.post = { status: 409, body: { error: 'The access carries a license and the seller has no active license signing key (Settings → License), so the access was not changed.', error_code: 'LICENSE_SIGNING_KEY_MISSING' } };
+  await grant('pl');
+  expect(await screen.findByText(pl.admin.users.accessModal.licenseSigningKeyMissing)).toBeTruthy();
+});
+
+it('explains a repeated grant refused for a change at the same time in the admin language (EN)', async () => {
+  state.post = { status: 409, body: { error: 'The access changed at the same time; read it again and repeat the change.', error_code: 'CONFLICT' } };
+  await grant('en');
+  expect(await screen.findByText(en.admin.users.accessModal.accessChangedConflict)).toBeTruthy();
+});
