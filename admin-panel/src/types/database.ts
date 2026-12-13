@@ -6279,6 +6279,10 @@ export type Database = {
         Args: { p_id: string; p_note: string; p_now: string }
         Returns: Json
       }
+      disputes_holding_access: {
+        Args: { p_access_id: string; p_except: string }
+        Returns: string[]
+      }
       enqueue_webhook_delivery: {
         Args: {
           p_delivery_key: string
@@ -7353,6 +7357,10 @@ export type Database = {
           p_payload: Json
           p_product: string
         }
+        Returns: undefined
+      }
+      record_disputed_access_state: {
+        Args: { p_access_id: string; p_disputes: string[] }
         Returns: undefined
       }
       record_free_attribution: {

@@ -371,3 +371,29 @@ describe('dispute of one of two paid orders of the same product @J38', () => {
   });
 });
 
+const outcomes = (['won', 'lost'] as const).flatMap(first => (['won', 'lost'] as const).map(second => [first, second] as const));
+const bothDisputed = (['claimed', 'user'] as const).flatMap(buyer => ([0, 1] as const).flatMap(openedFirst =>
+  ([0, 1] as const).flatMap(decidedFirst => outcomes.map(([first, second]) => ({ buyer, openedFirst, decidedFirst, first, second })))));
+
+describe('disputes of both paid orders of the same product @J38', () => {
+  it.each(bothDisputed)('$buyer: opened #$openedFirst first, #$decidedFirst decided first ($first, then $second)', async ({ buyer, openedFirst, decidedFirst, first, second }) => {
+    const s = await shop();
+    const { owner, orders, licenses } = await twoOrders(s, buyer, 'panel');
+    const ids = [`dp_w395${randomUUID().replaceAll('-', '')}`, `dp_w395${randomUUID().replaceAll('-', '')}`];
+    const paid = [s.main, s.bump].sort();
+    await dispute(orders[openedFirst], ids[openedFirst], created, false);
+    await dispute(orders[1 - openedFirst], ids[1 - openedFirst], created, false);
+    expect(await accessTo(owner!, paid)).toEqual([]);
+    expect([await revoked(licenses[0]), await revoked(licenses[1])]).toEqual([true, true]);
+
+    const decide = (index: number, outcome: 'won' | 'lost') => dispute(orders[index], ids[index], outcome === 'won' ? won : lost, true);
+    const firstResult = await decide(decidedFirst, first) as { dispute: { accessRestored: boolean } };
+    expect(firstResult.dispute.accessRestored).toBe(first === 'won');
+    expect(await accessTo(owner!, paid)).toEqual(first === 'won' ? paid : []);
+    await decide(1 - decidedFirst, second);
+    expect(await accessTo(owner!, paid)).toEqual(first === 'won' || second === 'won' ? paid : []);
+    expect(await revoked(licenses[decidedFirst])).toBe(first === 'lost');
+    expect(await revoked(licenses[1 - decidedFirst])).toBe(second === 'lost');
+  });
+});
+
