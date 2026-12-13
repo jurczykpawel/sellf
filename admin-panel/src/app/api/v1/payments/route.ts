@@ -75,6 +75,13 @@ export async function GET(request: NextRequest) {
       return apiError(request, 'INVALID_INPUT', 'Search query must be 200 characters or less');
     }
 
+    // An unreadable date must not widen the list to every payment.
+    for (const [param, value] of [['date_from', dateFrom], ['date_to', dateTo]] as const) {
+      if (value && isNaN(new Date(value).getTime())) {
+        return apiError(request, 'INVALID_INPUT', `Invalid ${param}: use an ISO 8601 date`, { [param]: ['invalid'] });
+      }
+    }
+
     // Build query
     let query = paymentSearchQuery(adminClient, search)
       .select(`
@@ -140,19 +147,8 @@ export async function GET(request: NextRequest) {
 
 
     // Filter by date range
-    if (dateFrom) {
-      const fromDate = new Date(dateFrom);
-      if (!isNaN(fromDate.getTime())) {
-        query = query.gte('created_at', fromDate.toISOString());
-      }
-    }
-
-    if (dateTo) {
-      const toDate = new Date(dateTo);
-      if (!isNaN(toDate.getTime())) {
-        query = query.lte('created_at', toDate.toISOString());
-      }
-    }
+    if (dateFrom) query = query.gte('created_at', new Date(dateFrom).toISOString());
+    if (dateTo) query = query.lte('created_at', new Date(dateTo).toISOString());
 
     // Sorting
     const isDescending = sort.startsWith('-');

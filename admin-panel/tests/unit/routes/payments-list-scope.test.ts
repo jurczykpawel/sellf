@@ -67,10 +67,10 @@ function makeKey(seed: string): string {
   return `sf_test_${hex}`;
 }
 
-function makeRequest(key: string): NextRequest {
+function makeRequest(key: string, query = ''): NextRequest {
   const headers = new Headers();
   headers.set('authorization', `Bearer ${key}`);
-  return new NextRequest('http://localhost/api/v1/payments', { method: 'GET', headers });
+  return new NextRequest(`http://localhost/api/v1/payments${query}`, { method: 'GET', headers });
 }
 
 function mockKeyScopes(scopes: string[]) {
@@ -124,4 +124,11 @@ it('provides notice reservation times for the seller retry controls', async () =
   expect(response.status).toBe(200);
   expect((await response.json()).data[0]).toMatchObject(times);
   for (const key of Object.keys(times)) expect(selected.mock.calls[0][0]).toContain(key);
+});
+
+it.each(['date_from', 'date_to'])('refuses an unreadable %s instead of listing every payment', async param => {
+  mockKeyScopes(['payments:read']);
+  const response = await GET(makeRequest(makeKey('e'), `?${param}=notadate`));
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.details).toEqual({ [param]: ['invalid'] });
 });
