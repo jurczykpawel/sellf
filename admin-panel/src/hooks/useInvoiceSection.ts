@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { detectTaxId, validateInvoiceSection } from '@/lib/checkout/invoice-section';
+import { detectTaxId, formatPolishPostalCode, validateInvoiceSection } from '@/lib/checkout/invoice-section';
 import { canLookUpCompany, lookupInvoiceCompany } from '@/lib/checkout/invoice-company-lookup';
 import type { InvoiceFieldError, InvoiceSectionInput } from '@/lib/checkout/invoice-section';
 
@@ -137,6 +137,20 @@ export function useInvoiceSection({ recipientEnabled, prefill, initialWant = fal
     if (detected.status === 'invalid') setErrors(current => ({ ...current, [`${ROLE_PREFIX[role]}.tax_id`]: detected.code }));
   }, [buyer, recipient]);
 
+  /** Leaving a Polish postal code shows it as NN-NNN, or its error at once (the same rule as on submit). */
+  const blurPostalCode = useCallback((role: InvoiceRole) => {
+    const party = role === 'buyer' ? buyer : recipient;
+    const country = role === 'recipient' ? 'PL' : party.fields.country;
+    const value = party.fields.postalCode;
+    if (country !== 'PL' || !value.trim()) return;
+    const formatted = formatPolishPostalCode(value);
+    if (formatted) {
+      if (formatted !== value) setParty(role, current => ({ ...current, fields: { ...current.fields, postalCode: formatted } }));
+    } else {
+      setErrors(current => ({ ...current, [`${ROLE_PREFIX[role]}.postal_code`]: 'postal_code_format' }));
+    }
+  }, [buyer, recipient, setParty]);
+
   const startEditing = useCallback((role: InvoiceRole) => setParty(role, party => ({ ...party, editing: true })), [setParty]);
 
   const setWant = useCallback((value: boolean) => { setWantState(value); setErrors({}); dropPendingLookup('buyer'); dropPendingLookup('recipient'); }, [dropPendingLookup]);
@@ -194,7 +208,7 @@ export function useInvoiceSection({ recipientEnabled, prefill, initialWant = fal
 
   return {
     want, setWant, mode, setMode, buyer, recipient, wantRecipient, setWantRecipient, recipientEnabled,
-    errors, setField, setTaxId, blurTaxId, startEditing, view, toSubmit, validate, applyServerErrors,
+    errors, setField, setTaxId, blurTaxId, blurPostalCode, startEditing, view, toSubmit, validate, applyServerErrors,
   };
 }
 
