@@ -80,7 +80,7 @@ describe('auth mail retry @J292', () => {
   it('a link parked while the purchase is still being stored has its own code and is due in about 20 s', async () => {
     const email = `retry-pending-${run}@example.com`; emails.push(email);
     eventMailForSlug.mockResolvedValue({ purchase_mail_pending: 'true' });
-    expect(await paidLink(email)).toEqual({ ok: true });
+    expect(await paidLink(email)).toEqual({ ok: true, deferred: true });
     expect(callsFor(email)).toHaveLength(0);
     const [row] = (await rows(email)).data!;
     expect(row).toMatchObject({ kind: 'post_checkout', attempts: 0, last_error: 'purchase_pending' });

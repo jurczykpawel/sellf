@@ -1,13 +1,16 @@
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import CaptchaWidget from '@/components/captcha/CaptchaWidget';
 import TermsCheckbox from '@/components/TermsCheckbox';
+import { magicLinkRetryAt } from '@/lib/auth/magic-link/submit';
 import { Product } from '../types';
 
 interface MagicLinkStatusProps {
   product: Product;
   customerEmail?: string;
   magicLinkSent: boolean;
+  /** The link waits for the purchase to be stored and leaves within a minute. */
+  linkDeferred?: boolean;
   termsAccepted: boolean;
   captchaToken: string | null;
   captchaError: string | null;
@@ -33,6 +36,7 @@ export default function MagicLinkStatus({
   product,
   customerEmail,
   magicLinkSent,
+  linkDeferred = false,
   termsAccepted,
   captchaToken,
   captchaError,
@@ -54,6 +58,13 @@ export default function MagicLinkStatus({
   const t = useTranslations('paymentStatus');
   const tCompliance = useTranslations('compliance');
   const tSecurity = useTranslations('security');
+  const locale = useLocale();
+  // A wait past a minute (the daily address limit) reads as the time it ends, not thousands of seconds.
+  const resendLabel = retryCountdown <= 0
+    ? t('resendLoginLink')
+    : retryCountdown > 60
+      ? t('resendLinkAt', { time: magicLinkRetryAt(retryCountdown, locale) })
+      : t('resendLinkCountdown', { seconds: retryCountdown });
 
   // Terms are always accepted in checkout before reaching this page
   const termsOk = true;
@@ -142,10 +153,10 @@ export default function MagicLinkStatus({
           // Show success message if magic link was sent successfully
           <div className="bg-sf-success-soft border border-sf-success/30 rounded-lg p-4 mb-6">
             <h3 className="text-lg font-semibold text-sf-success mb-2">
-              ✅ {t('magicLinkSent')}
+              ✅ {linkDeferred ? t('paidLinkSoon') : t('magicLinkSent')}
             </h3>
             <p className="text-sf-success text-sm">
-              {t('checkEmailForLoginLink', { email: customerEmail || '' })}
+              {linkDeferred ? t('paidLinkSoonDetails', { email: customerEmail || '' }) : t('checkEmailForLoginLink', { email: customerEmail || '' })}
             </p>
             {/* Show countdown if redirect is configured */}
             {redirectUrl && countdown !== undefined && (
@@ -202,7 +213,7 @@ export default function MagicLinkStatus({
             <div className="mt-3">
               <button type="button" onClick={sendMagicLink} disabled={sending || !captchaToken || retryCountdown > 0}
                 className="inline-block px-4 py-2 bg-sf-accent-bg text-white text-sm rounded disabled:opacity-50">
-                {retryCountdown > 0 ? t('resendLinkCountdown', { seconds: retryCountdown }) : t('resendLoginLink')}
+                {resendLabel}
               </button>
               <Link 
                 href="/login?message=payment_completed_login_required" 

@@ -62,7 +62,7 @@ export async function sendMagicLinkRequest(req: MagicLinkClientRequest): Promise
     });
     const json = await response.json();
 
-    if (response.ok) return { ok: true };
+    if (response.ok) return json?.deferred === true ? { ok: true, deferred: true } : { ok: true };
     if (isKnownErrorCode(json?.code)) {
       const fieldErrors = isFieldErrors(json.fieldErrors) ? json.fieldErrors : undefined;
       return { ok: false, code: json.code, ...(Number.isInteger(json.retryAfterSeconds) && json.retryAfterSeconds > 0 && json.retryAfterSeconds <= 86400 ? { retryAfterSeconds: json.retryAfterSeconds } : {}), ...(fieldErrors ? { fieldErrors } : {}), ...(json.queued === true ? { queued: true as const } : {}) };
