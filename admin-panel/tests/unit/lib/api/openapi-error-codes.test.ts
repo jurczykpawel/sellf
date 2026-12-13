@@ -8,6 +8,7 @@ const expected: Record<string, string[]> = {
   create_webhook: ['credentials_in_url'],
   update_webhook: ['credentials_in_url'],
   update_product: ['status'],
+  get_coupon_stats: ['total_discount_by_currency', 'amount_by_currency'],
 };
 
 describe('OpenAPI refusal codes', () => {

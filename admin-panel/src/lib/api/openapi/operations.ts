@@ -297,7 +297,10 @@ const COUPONS: ApiOperation[] = [
   { operationId: 'get_coupon', method: 'GET', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Get a coupon' },
   { operationId: 'update_coupon', method: 'PATCH', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_WRITE, summary: 'Update a coupon', bodyHint: 'Any field accepted on create; null clears expires_at and usage limits' },
   { operationId: 'delete_coupon', method: 'DELETE', path: '/coupons/{id}', tag: 'Coupons', scope: S.COUPONS_WRITE, envelope: 'empty', status: [204], summary: 'Delete a coupon' },
-  { operationId: 'get_coupon_stats', method: 'GET', path: '/coupons/{id}/stats', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Usage statistics of a coupon' },
+  { operationId: 'get_coupon_stats', method: 'GET', path: '/coupons/{id}/stats', tag: 'Coupons', scope: S.COUPONS_READ, summary: 'Usage statistics of a coupon',
+    description: 'Discounts are added up per order currency (a coupon without a currency is used in several): '
+      + 'summary.total_discount_by_currency, daily_usage[].amount_by_currency and usage_by_product[].amount_by_currency list { currency, amount } in major units; '
+      + 'each recent redemption carries its currency. total_discount_amount and amount hold the same sum only when all orders share one currency, otherwise null.' },
 ];
 
 const PAYMENTS: ApiOperation[] = [
