@@ -24,6 +24,8 @@ vi.mock('@/lib/api/client', () => ({
 
 function Editor() {
   const stored = useStoredRecord<{ id: string }>('products');
+  // Stands in for a navigation (Back to ?open=) that starts another load while the layer is shown.
+  const reload = () => { void stored.load('p2').then(record => { if (record) setOpen(true); }).catch(() => {}); };
   const [open, setOpen] = useState(false);
   const openStored = async () => {
     try { if (await stored.load('p1')) setOpen(true); } catch { /* the page shows a toast */ }
@@ -33,6 +35,7 @@ function Editor() {
     createElement(BaseModal, { isOpen: open, onClose: () => setOpen(false), initialFocusSelector: 'input', returnFocusTo: stored.opener },
       createElement('input', { 'aria-label': 'Name' })),
     stored.loadingId && createElement(RecordLoadingOverlay, { onCancel: stored.cancel }),
+    createElement('button', { type: 'button', hidden: true, onClick: reload }, 'reload'),
   );
 }
 
@@ -83,4 +86,16 @@ it('keeps loading when the second click of a double click lands on the loading l
   fireEvent.click(layer!);
   await act(async () => { pending.resolve({ id: 'p1' }); });
   expect(screen.getByRole('dialog')).toBeTruthy();
+});
+
+it('a second load started while the layer is shown keeps the first opener', async () => {
+  render(createElement(Editor));
+  const edit = await clickEdit();
+  // Focus is on the layer's Cancel button now; the new load must not remember it.
+  fireEvent.click(screen.getByText('reload'));
+  await act(async () => {});
+  await act(async () => { pending.resolve({ id: 'p2' }); });
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await act(async () => {});
+  expect(document.activeElement).toBe(edit);
 });
