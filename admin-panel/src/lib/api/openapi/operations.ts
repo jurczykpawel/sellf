@@ -183,7 +183,8 @@ const PRODUCTS: ApiOperation[] = [
   },
   {
     operationId: 'update_product', method: 'PATCH', path: '/products/{id}', tag: 'Products', scope: S.PRODUCTS_WRITE, status: [200, 207],
-    summary: 'Update a product', description: 'Partial update. categories/tags/bundleItemIds replace the whole set when present. 207: the product was saved but a category/tag write failed; see _warnings.',
+    summary: 'Update a product', description: 'Partial update. categories/tags/bundleItemIds replace the whole set when present. 207: the product was saved but a category/tag write failed; see _warnings. '
+      + 'A status field is refused with 400 INVALID_INPUT: archive with DELETE /products/{id}, return with POST /products/{id}/restore.',
     body: z.intersection(ProductUpdateDTO, ProductRelationsDTO), response: ProductResponseDTO,
   },
   {
@@ -311,7 +312,9 @@ const PAYMENTS: ApiOperation[] = [
       .describe('Any unique value per intended refund (1-255 printable ASCII); reuse it when retrying the same request') }),
     bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank)' },
   { operationId: 'mark_payment_paid', method: 'POST', path: '/payments/{id}/mark-paid', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Record a received bank transfer',
-    description: 'Over the seat limit the answer is 409 oversold_confirmation_required: check late-transfer-preview, then resend with acceptOversold: true.', body: transferBody('mark-paid') },
+    description: 'Over the seat limit the answer is 409 oversold_confirmation_required: check late-transfer-preview, then resend with acceptOversold: true. '
+      + 'Other refusals are 400 with details.code: amount_mismatch (amount is not the full order amount in minor units), '
+      + 'order_not_awaiting_payment (the order is already paid, refunded or otherwise closed), order_cancelled (accept the late transfer explicitly).', body: transferBody('mark-paid') },
   { operationId: 'cancel_payment', method: 'POST', path: '/payments/{id}/cancel', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Cancel an unpaid bank-transfer order', body: transferBody('cancel') },
   { operationId: 'mark_payment_invoice_issued', method: 'POST', path: '/payments/{id}/invoice-issued', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Hold a transfer order without expiry (invoice issued outside Sellf)', body: transferBody('invoice-issued') },
   { operationId: 'get_late_transfer_preview', method: 'GET', path: '/payments/{id}/late-transfer-preview', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Facts before accepting a late bank transfer', description: 'Price then vs now, seats left, coupon state, whether acceptance oversells. No personal data.' },
@@ -328,7 +331,8 @@ const REFUNDS: ApiOperation[] = [
     description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending. '
       + 'Approval refunds amount when given (it may exceed the request); without it, the requested_amount, at most what is still refundable '
       + '(a request for the whole order refunds the rest). The same rule applies to Stripe and bank transfer payments. '
-      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer.',
+      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer. '
+      + 'An amount above what is still refundable returns 400 with details.reason amount_exceeds_refundable (read the request again for the current refundable_amount).',
     bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back)' },
 ];
 
@@ -363,9 +367,9 @@ const WEBHOOKS: ApiOperation[] = [
     description: 'The signing secret is masked (`whsec_…a1b2`, prefix and last 4 characters); the full value is returned only when the endpoint is created and when its secret is rotated.',
     query: z.object({ ...page, status: z.enum(['all', 'active', 'inactive']).optional() }) },
   { operationId: 'create_webhook', method: 'POST', path: '/webhooks', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, status: [201], summary: 'Create a webhook endpoint',
-    description: 'The response carries the full signing secret (`secret`) once; store it now. Later reads return it masked (`whsec_…a1b2`). If you lose it, rotate the secret.', bodyHint: 'url (https, required), events[] (required), description?, is_active?, product_filter_mode?, product_ids?, custom_payload_fields?' },
+    description: 'The response carries the full signing secret (`secret`) once; store it now. Later reads return it masked (`whsec_…a1b2`). If you lose it, rotate the secret. Spaces around url are removed; a url with a user name or password is refused with 400 details.url_reason credentials_in_url (send credentials in custom_headers).', bodyHint: 'url (https, required), events[] (required), description?, is_active?, product_filter_mode?, product_ids?, custom_payload_fields?' },
   { operationId: 'get_webhook', method: 'GET', path: '/webhooks/{id}', tag: 'Webhooks', scope: S.WEBHOOKS_READ, summary: 'Get a webhook endpoint', description: 'The signing secret is masked (`whsec_…a1b2`, prefix and last 4 characters); the full value is returned only when the endpoint is created and when its secret is rotated.' },
-  { operationId: 'update_webhook', method: 'PATCH', path: '/webhooks/{id}', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, summary: 'Update a webhook endpoint', description: 'Endpoint fields and product scope are updated together. An invalid update preserves the previous settings. The response returns the signing secret masked (`whsec_…a1b2`).', bodyHint: 'Any of: url, events[], description, is_active, product_filter_mode + product_ids, custom_payload_fields' },
+  { operationId: 'update_webhook', method: 'PATCH', path: '/webhooks/{id}', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, summary: 'Update a webhook endpoint', description: 'Endpoint fields and product scope are updated together. An invalid update preserves the previous settings. The response returns the signing secret masked (`whsec_…a1b2`). Spaces around url are removed; a url with a user name or password is refused with 400 details.url_reason credentials_in_url.', bodyHint: 'Any of: url, events[], description, is_active, product_filter_mode + product_ids, custom_payload_fields' },
   { operationId: 'delete_webhook', method: 'DELETE', path: '/webhooks/{id}', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, envelope: 'empty', status: [204], summary: 'Delete a webhook endpoint' },
   { operationId: 'rotate_webhook_secret', method: 'POST', path: '/webhooks/{id}/rotate-secret', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, noBody: true, summary: 'Replace the signing secret of an endpoint', description: 'The old secret stops working immediately. The response carries the new full secret (`secret`) once; later reads return it masked (`whsec_…a1b2`). Each successful call replaces the secret again.' },
   { operationId: 'test_webhook', method: 'POST', path: '/webhooks/{id}/test', tag: 'Webhooks', scope: S.WEBHOOKS_WRITE, summary: 'Send a test delivery', bodyHint: 'event_type? (default: first subscribed event)' },
