@@ -112,6 +112,8 @@ describe('saved pricing completion', () => {
     const tx = await place('stripe', { coupon_id: cid });
     for (let i = 0; i < 2; i++) expect((await complete(tx, { coupon_id_param: cid })).data).toMatchObject({ success: true });
     expect((await checked(await db.from('coupons').select('current_usage_count').eq('id', cid).single())).current_usage_count).toBe(1);
+    // A paid order records the discount it got (list 200, after the coupon 160), not 0.
+    expect((await checked(await db.from('coupon_redemptions').select('discount_amount').eq('transaction_id', tx.id))).map(r => Number(r.discount_amount))).toEqual([40]);
   });
   it('marks rows without a snapshot as legacy', async () => {
     const r = await complete({ session_id: `cs_${crypto.randomUUID().replaceAll('-', '')}`, product_id: products[0], customer_email: email, amount: 10000, currency: 'PLN' });

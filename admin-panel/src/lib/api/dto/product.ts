@@ -5,7 +5,7 @@ import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
 
 import { marketingFieldsSchema } from '@/lib/validations/product-marketing';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
-import { MAX_LICENSE_DURATION_DAYS } from '@/lib/validations/product';
+import { CONTENT_DELIVERY_TYPES, MAX_LICENSE_DURATION_DAYS } from '@/lib/validations/product';
 import { minimumChargeAmount } from '@/lib/currency/minor-units';
 
 const SLUG_RE = /^[a-z0-9-]+$/;
@@ -14,7 +14,7 @@ const isoDateOrEmpty = z
   .union([z.string().datetime({ offset: true }), z.literal(''), z.null()])
   .optional();
 
-const contentDelivery = z.enum(['content', 'redirect', 'download']);
+const contentDelivery = z.enum(CONTENT_DELIVERY_TYPES);
 const productType = z.enum(['one_time', 'subscription']);
 
 // Mirrors the { title, items } sections expected by validateFeatures and the product page
@@ -178,7 +178,7 @@ export const ProductResponseDTO = z.object({
   ...columns('preview_video_config content_config marketing_fields', jsonObject),
   price: z.number().describe('Major currency units'),
   product_type: productType,
-  content_delivery_type: z.enum(['content', 'redirect']),
+  content_delivery_type: contentDelivery,
   checkout_template: z.enum(['default', 'tip-jar', 'oto']),
   billing_interval: z.enum(['day', 'week', 'month', 'year']).nullable(),
   features: z.array(jsonObject).nullable(),

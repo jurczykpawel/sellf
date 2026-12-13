@@ -20,8 +20,9 @@ export async function OPTIONS() {
 
 export async function GET() {
   try {
-    // Rate limiting: 60 requests per minute
-    const rateLimitOk = await checkRateLimit('health', 60, 60);
+    // 60 requests per minute per address: the container healthcheck (docker-compose.yml) and
+    // uptime monitors poll from one address.
+    const rateLimitOk = await checkRateLimit('health', 60, 1);
     if (!rateLimitOk) {
       return NextResponse.json(
         { status: 'error', error: 'Too many requests. Please try again later.' },

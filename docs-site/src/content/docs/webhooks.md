@@ -554,7 +554,7 @@ pending_retry --(admin Force now)-->    pending_retry [next_retry_at=now]
 
 Manual `/retry`, `/replay` and `/force-retry` operations require an admin panel session. API keys receive `403`, including keys with `webhooks:write`. `/cancel` and `/archive` continue to use `webhooks:write`.
 
-Changing an endpoint URL records the change time and closes scheduled deliveries created before it. These deliveries cannot be retried (`409`), even if the previous URL is restored. The worker checks the destination again before sending. New deliveries created after the change remain eligible. Business events retain their original creation time when handed to the delivery queue.
+Changing an endpoint URL records the change time and closes scheduled deliveries created before it. These deliveries cannot be retried (`409`), even if the previous URL is restored. The worker checks the destination again before sending. New deliveries created after the change remain eligible. `GET /api/v1/webhooks/logs` marks the older ones with `endpoint_url_changed: true`; the panel shows them as "Closed: URL changed" without Replay or Force retry and leaves them out of batch actions. Replay is available both in **View all DLQ** and in the endpoint's **Delivery Logs** window. Business events retain their original creation time when handed to the delivery queue.
 
 | Method & Path | Effect |
 |---------------|--------|
@@ -992,7 +992,7 @@ In delivery logs, Tab to the event-name button and press Enter or Space to expan
 
 The form requires at least one event and allows up to 500 characters in the description. Invalid values show a message beside the affected fields.
 
-Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (no spaces, colons or non-ASCII characters); values must fit one HTTP header line. Transport headers (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) and `X-Sellf-*` are reserved, regardless of case. Both the dashboard and API v1 reject invalid entries before saving. `Authorization` and headers such as `X-Tenant` are supported; values remain write-only.
+Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (no spaces, colons or non-ASCII characters); values must fit one HTTP header line. Transport headers (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) and `X-Sellf-*` are reserved, regardless of case. Both the dashboard and API v1 reject invalid entries before saving. `Authorization` and headers such as `X-Tenant` are supported; values remain write-only. Put credentials there: an endpoint URL with a user name or password (`https://user:pass@…`) is refused on save with `url_reason: credentials_in_url` (endpoints saved earlier keep receiving events), and spaces around the URL are removed.
 
 The endpoint log drawer and delivery dashboard show readable event data through `GET /api/v1/webhooks/logs`. License keys, buyer tokens and payment/participant links are replaced with `[REDACTED]`, including in older logs. A stored payload that cannot be decoded appears as `null`. Session access requires an administrator. API keys require `webhooks:read`. Redaction applies to the log view. Signed deliveries use the endpoint’s configured payload.
 

@@ -1,7 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ allowed: true, reservation: null as unknown, line: null as unknown, from: vi.fn() }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: async (fn: (ctx: unknown) => unknown) => m.allowed ? fn({ dataClient: { from: m.from } }) : { success: false } }));
-import { getPaymentEventDetails } from '@/lib/actions/payment-details';
+import { getPaymentDetailSections } from '@/lib/actions/payment-details';
+/** The event section of the dialog's single request; the request's own refusal when it fails. */
+const getPaymentEventDetails = async (transactionId: string) => { const r = await getPaymentDetailSections(transactionId); return r.success ? r.data!.event : r; };
 const id = '00000000-0000-4000-8000-000000000001';
 beforeEach(() => { m.allowed = true; m.reservation = null; m.line = null; m.from.mockReset().mockImplementation((table: string) => { const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: table === 'seat_reservations' ? m.reservation : m.line, error: null }) }; return q; }); });
 it('returns no event for an ordinary purchase', async () => { expect(await getPaymentEventDetails(id)).toEqual({ success: true, data: null }); });

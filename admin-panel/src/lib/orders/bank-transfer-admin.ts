@@ -33,6 +33,8 @@ export async function operateTransfer(db: SupabaseClient<Database>, actor: strin
       : code === 'oversold_confirmation_required' ? 'Accepting this order goes over the seat limit; confirm it explicitly (acceptOversold)'
       : code === 'paid_at_before_order' ? 'The receipt date cannot be earlier than the order date'
       : code === 'paid_at_future' ? 'The receipt date cannot be in the future'
+      : code === 'amount_mismatch' ? 'The booked amount must equal the full order amount in minor units'
+      : code === 'order_not_awaiting_payment' ? 'The order is not awaiting payment'
       : 'The order must be awaiting payment and the booked amount must equal its full amount in minor units', ...(code ? { code } : {}) };
   }
   // The order is closed: a Stripe page the buyer still has open must not take a payment (a late one is refunded).

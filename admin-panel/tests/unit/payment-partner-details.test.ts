@@ -1,7 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ allowed: true, rows: [] as unknown[], from: vi.fn(), error: null as unknown }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: async (fn: (ctx: unknown) => unknown) => m.allowed ? fn({ dataClient: { from: m.from } }) : { success: false, errorCode: 'FORBIDDEN' } }));
-import { getPaymentPartnerDetails } from '@/lib/actions/payment-details';
+import { getPaymentDetailSections } from '@/lib/actions/payment-details';
+/** The partners section of the dialog's single request; the request's own refusal when it fails. */
+const getPaymentPartnerDetails = async (transactionId: string) => { const r = await getPaymentDetailSections(transactionId); return r.success ? r.data!.partners : r; };
 const id = '00000000-0000-4000-8000-000000000001';
 beforeEach(() => { m.allowed = true; m.error = null; m.rows = []; m.from.mockReset().mockImplementation(() => ({ select: () => ({ eq: async () => ({ data: m.rows, error: m.error }) }) })); });
 it('reads only commissions for the selected payment and hides the section without commissions', async () => {

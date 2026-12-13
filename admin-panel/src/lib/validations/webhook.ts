@@ -317,3 +317,20 @@ export function validateProductFilter(
 
   return { valid: true };
 }
+
+/**
+ * Validator for saving an endpoint address. A user name or password inside the address would be
+ * stored and shown with it; credentials belong in a custom header. Delivery keeps using
+ * validateWebhookUrlAsync, so addresses saved earlier keep receiving events.
+ */
+export async function validateWebhookUrlForSave(urlString: string): Promise<WebhookUrlValidation> {
+  try {
+    const url = new URL(urlString);
+    if (url.username || url.password) {
+      return reject('credentials_in_url', 'URL cannot contain a user name or password; send credentials in a custom header');
+    }
+  } catch {
+    return reject('invalid_format', 'Invalid URL format');
+  }
+  return validateWebhookUrlAsync(urlString);
+}
