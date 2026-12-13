@@ -375,6 +375,8 @@ export interface RefundRequest {
   approval_amount?: number | null;
   /** The order's last refund did not complete (the request went back to pending). */
   failed_refund_id?: string | null;
+  /** Current status of the order. */
+  payment_status?: string | null;
 }
 
 export interface RefundEligibility {

@@ -33,6 +33,8 @@ export const refundRequestListItemSchema = z.strictObject({
     .describe('Minor units an approval without amount refunds: the requested amount, at most the refundable rest'),
   failed_refund_id: nullableString
     .describe('The order\'s last refund failed or was canceled in Stripe; the request went back to pending for a new decision'),
+  payment_status: nullableString
+    .describe('Current status of the order (completed, partially_refunded, refunded, disputed, ...); approval needs a refundable one'),
   product: z.strictObject({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),
   transaction: z.strictObject({
     id: z.string(), customer_email: z.string(), amount: minor, currency: z.string(), created_at: z.string(),
@@ -58,6 +60,7 @@ interface RefundListTransactionRelation {
   refunded_amount?: number | null;
   refund_id?: string | null;
   refund_status?: string | null;
+  status?: string | null;
 }
 
 interface RefundListRow {
@@ -114,6 +117,7 @@ export function transformRefundRequestListItem(req: RefundListRow): RefundReques
     // The last refund of the order did not complete: the request was reopened for a new decision.
     failed_refund_id: transaction?.refund_id && (transaction.refund_status === 'failed' || transaction.refund_status === 'canceled')
       ? transaction.refund_id : null,
+    payment_status: transaction?.status ?? null,
     product: product ? { id: product.id, name: product.name, slug: product.slug } : null,
     transaction: transaction
       ? {

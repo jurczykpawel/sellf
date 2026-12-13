@@ -86,7 +86,8 @@ export async function GET(request: NextRequest) {
           stripe_payment_intent_id,
           refunded_amount,
           refund_id,
-          refund_status
+          refund_status,
+          status
         )
       `);
 

@@ -4677,7 +4677,8 @@
     "invalidPrice": "Invalid Price",
     "processError": "Failed to process refund request",
     "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead.",
-    "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again."
+    "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again.",
+    "paymentStatusChanged": "The order changed since the list was loaded and can no longer be refunded (status: {status}). Reject the request or close this window."
   },
   "demo": {
     "authBlocked": "Demo mode: sign-up, login links, password resets, and password or email changes are disabled. Use the demo login and password.",

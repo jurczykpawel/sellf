@@ -34,6 +34,8 @@ export default function RefundRequestsPage() {
   const [amountInput, setAmountInput] = useState('');
   const [transferSent, setTransferSent] = useState(false);
   const [refundableChanged, setRefundableChanged] = useState<number | null>(null);
+  const [paymentChanged, setPaymentChanged] = useState<string | null>(null);
+  const tPaymentStatus = useTranslations('admin.payments.transactions.statuses');
 
   const loadRequests = useCallback(async (): Promise<RefundRequest[] | null> => {
     try {
@@ -81,6 +83,7 @@ export default function RefundRequestsPage() {
     setAmountInput('');
     setTransferSent(false);
     setRefundableChanged(null);
+    setPaymentChanged(null);
     setActionModalOpen(true);
   };
 
@@ -160,7 +163,15 @@ export default function RefundRequestsPage() {
       const data = await response.json();
 
       if (!response.ok) {
+        // The order changed since the list was read (e.g. refunded elsewhere): show its current state.
         if (data.error?.details?.reason?.includes('payment_not_refundable')) {
+          const fresh = (await loadRequests())?.find((request) => request.id === selectedRequest.id);
+          if (fresh?.payment_status) {
+            setSelectedRequest(fresh);
+            setRefundableChanged(null);
+            setPaymentChanged(fresh.payment_status);
+            return;
+          }
           toast.error(t('paymentNotRefundableError'));
           return;
         }
@@ -172,6 +183,7 @@ export default function RefundRequestsPage() {
             setAmountInput('');
             setTransferSent(false);
             setRefundableChanged(fresh.refundable_amount ?? 0);
+            setPaymentChanged(null);
             return;
           }
         }
@@ -403,6 +415,9 @@ export default function RefundRequestsPage() {
 
             {actionType === 'approve' && (
               <div className="mb-4 space-y-3">
+                {paymentChanged !== null && (
+                  <p role="alert" className="text-sm text-sf-danger">{t('paymentStatusChanged', { status: tPaymentStatus.has(paymentChanged) ? tPaymentStatus(paymentChanged) : paymentChanged })}</p>
+                )}
                 {refundableChanged !== null && (
                   <p role="alert" className="text-sm text-sf-danger">{t('refundableChanged', { amount: formatMinor(refundableChanged) })}</p>
                 )}
