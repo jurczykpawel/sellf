@@ -528,3 +528,14 @@ it.each([
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)); });
   expect(document.activeElement).toBe(button);
 });
+
+describe('leaving the page with unsaved product changes', () => {
+  const leave = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
+
+  it('asks the browser to confirm only while an edit is unsaved', async () => {
+    await openStored({});
+    expect(leave()).toBe(false);
+    fireEvent.change(document.getElementById('name')!, { target: { value: 'Renamed course' } });
+    expect(leave()).toBe(true);
+  });
+});

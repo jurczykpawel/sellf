@@ -120,11 +120,19 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     hasWaitlistWebhook,
   } = useProductForm({ product, isOpen, onSubmit, defaultIsBundle });
 
+  const unsaved = isEditMode ? isDirty : formData.name !== '' || formData.price > 0 || formData.description !== '';
   const handleClose = useCallback(() => {
-    const unsaved = isEditMode ? isDirty : formData.name !== '' || formData.price > 0 || formData.description !== '';
     if (unsaved) setShowExitConfirm(true);
     else onClose();
-  }, [isDirty, isEditMode, formData.name, formData.price, formData.description, onClose]);
+  }, [unsaved, onClose]);
+
+  // Reloading or leaving the page drops unsaved changes too, so the browser asks first.
+  useEffect(() => {
+    if (!isOpen || !unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isOpen, unsaved]);
 
   const handleContinue = useCallback(() => {
     // The "Dalej" button is disabled while shopConfigLoaded is false
