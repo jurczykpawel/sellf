@@ -591,7 +591,9 @@ the whole order refunds the rest. An `amount` above what is still refundable ret
 `details.reason = ["amount_exceeds_refundable"]`; read the request again and decide on the current amount.
 Each item of `GET /refund-requests` carries what the decision needs: `refund_method` (`stripe` or `bank_transfer`),
 `refundable_amount` (minor units still refundable on the order), `approval_amount` (what an approval without
-`amount` refunds) and `failed_refund_id` (set when the order's last refund failed in Stripe). When a Stripe refund
+`amount` refunds), `failed_refund_id` (set when the order's last refund failed in Stripe) and `payment_status`
+(the order's current status). Approving a request whose order changed in the meantime (refunded, disputed) returns `409`
+with `details.reason = ["payment_not_refundable"]`; the panel then re-reads the list and names the order's current status. When a Stripe refund
 of an approved request fails later, the request returns to `pending` (a `refund.requested` event with
 `statusBefore: "approved"`) so it can be decided again.
 
