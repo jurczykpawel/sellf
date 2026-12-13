@@ -124,8 +124,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   const resetSaleCounter = useCallback(async (): Promise<boolean> => {
     if (!productId) return false;
     try {
-      const response = await fetch(`/api/admin/products/${productId}/sale-counter`, { method: 'POST' });
-      if (!response.ok) return false;
+      // Through the API client, so an expired session refreshes or announces itself like every other panel call.
+      await api.postInternal(`admin/products/${productId}/sale-counter`);
       const zero = (prev: ProductFormData) => ({ ...prev, sale_quantity_sold: 0 });
       setFormData(zero);
       setPristineForm(zero);

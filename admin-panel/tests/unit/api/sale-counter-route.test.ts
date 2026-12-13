@@ -24,12 +24,14 @@ it('resets the counter as the signed-in admin', async () => {
   m.rpc.mockResolvedValue({ data: 7, error: null });
   const response = await call();
   expect(m.rpc).toHaveBeenCalledWith('reset_sale_quantity_sold', { p_product_id: ID, p_performed_by: 'admin-1' });
-  expect(await response.json()).toEqual({ previous: 7, sale_quantity_sold: 0 });
+  expect(await response.json()).toEqual({ data: { previous: 7, sale_quantity_sold: 0 } });
 });
 
 it('answers 404 for an unknown product and 400 for a malformed id', async () => {
   m.admin.mockResolvedValue({ user: { id: 'admin-1' } });
   m.rpc.mockResolvedValue({ data: null, error: { code: 'P0002', message: 'Product not found' } });
-  expect((await call()).status).toBe(404);
+  const missing = await call();
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).toEqual({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
   expect((await call('nope')).status).toBe(400);
 });

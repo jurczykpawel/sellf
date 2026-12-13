@@ -11,7 +11,7 @@ import type React from 'react';
 import { useProductForm } from '@/components/ProductFormModal/hooks/useProductForm';
 import type { Product } from '@/types';
 
-const mocks = vi.hoisted(() => ({ getCustom: vi.fn(), bundleRead: vi.fn(), getProductCategories: vi.fn(), getProductTags: vi.fn() }));
+const mocks = vi.hoisted(() => ({ postInternal: vi.fn(), getCustom: vi.fn(), bundleRead: vi.fn(), getProductCategories: vi.fn(), getProductTags: vi.fn() }));
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
 vi.mock('@/components/providers/config-provider', () => {
@@ -30,7 +30,7 @@ vi.mock('@/lib/supabase/client', () => ({
   }),
 }));
 vi.mock('@/hooks/useProducts', () => ({ fetchAllProductsForDropdown: vi.fn().mockResolvedValue([]) }));
-vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api/client')>()), api: { getCustom: mocks.getCustom } }));
+vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api/client')>()), api: { getCustom: mocks.getCustom, postInternal: mocks.postInternal } }));
 vi.mock('@/utils/themeUtils', () => ({ getIconEmoji: () => '🚀' }));
 
 /** Stored product as GET /api/v1/products/:id returns it: categories and tags embedded. */
@@ -130,8 +130,7 @@ it('retries a failed read without discarding edits and then allows saving', asyn
 
 it('resetting the sale counter shows it at zero and leaves the form unchanged', async () => {
   mocks.getCustom.mockResolvedValue({ has_oto: false });
-  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ previous: 7, sale_quantity_sold: 0 })));
-  vi.stubGlobal('fetch', fetch);
+  mocks.postInternal.mockResolvedValue({ previous: 7, sale_quantity_sold: 0 });
   const product = stored({ sale_quantity_sold: 7, sale_price: 30 } as Partial<Product>);
   const { result } = renderHook(() => useProductForm({ product, isOpen: true, onSubmit }));
   await act(async () => {});
@@ -139,8 +138,19 @@ it('resetting the sale counter shows it at zero and leaves the form unchanged', 
   let ok = false;
   await act(async () => { ok = await result.current.resetSaleCounter(); });
   expect(ok).toBe(true);
-  expect(fetch).toHaveBeenCalledWith('/api/admin/products/p1/sale-counter', expect.objectContaining({ method: 'POST' }));
+  expect(mocks.postInternal).toHaveBeenCalledWith('admin/products/p1/sale-counter');
   expect(result.current.formData.sale_quantity_sold).toBe(0);
   expect(result.current.isDirty).toBe(false);
-  vi.unstubAllGlobals();
+});
+
+it('a refused sale counter reset keeps the count and reports failure', async () => {
+  mocks.getCustom.mockResolvedValue({ has_oto: false });
+  mocks.postInternal.mockRejectedValue(new Error('Session expired'));
+  const product = stored({ sale_quantity_sold: 7, sale_price: 30 } as Partial<Product>);
+  const { result } = renderHook(() => useProductForm({ product, isOpen: true, onSubmit }));
+  await act(async () => {});
+  let ok = true;
+  await act(async () => { ok = await result.current.resetSaleCounter(); });
+  expect(ok).toBe(false);
+  expect(result.current.formData.sale_quantity_sold).toBe(7);
 });

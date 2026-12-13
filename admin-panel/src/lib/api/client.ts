@@ -309,6 +309,21 @@ class ApiClient {
   }
 
   /**
+   * POST request to a session-authenticated internal route outside `/api/v1`; resolves to its `data`.
+   */
+  async postInternal<T>(path: string, data: Record<string, unknown> = {}): Promise<T> {
+    const response = await request(`/api/${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(data),
+    });
+
+    const result = await handleResponse<SingleResponse<T>>(response);
+    return result.data;
+  }
+
+  /**
    * POST request to create resource
    */
   async create<T>(resource: string, data: Record<string, unknown>): Promise<T> {
