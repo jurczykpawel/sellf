@@ -545,3 +545,30 @@ BEGIN
   PERFORM set_config('sellf.paid_order', coalesce(previous_paid_order, ''), true);
   RETURN jsonb_build_object('success', true, 'granted', granted);
 END $$;
+
+-- A new end date makes an announced expiry pending again, whoever changes it (an extended manual grant,
+-- a subscription end): the license announces license.expired once per end date it reaches (P2-2).
+CREATE OR REPLACE FUNCTION public.reset_license_expiry_notice() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN NEW.expiry_notified_at := NULL; END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.reset_license_expiry_notice() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER reset_license_expiry_notice BEFORE UPDATE OF expires_at ON public.issued_licenses
+  FOR EACH ROW EXECUTE FUNCTION public.reset_license_expiry_notice();
+
+CREATE OR REPLACE FUNCTION public.capture_expired_licenses() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE count integer;
+BEGIN
+  WITH lapsed AS (
+    UPDATE public.issued_licenses l SET expiry_notified_at=now() WHERE l.id IN (
+      SELECT id FROM public.issued_licenses WHERE expires_at<=now() AND revoked_at IS NULL AND expiry_notified_at IS NULL
+      ORDER BY expires_at FOR UPDATE SKIP LOCKED LIMIT 100) RETURNING l.*
+  ) INSERT INTO public.business_events(event_type,product_id,payload,deduplication_key)
+    SELECT 'license.expired',lapsed.product_id,jsonb_build_object('licenseRow',public.license_event_snapshot(lapsed)),
+      'license.expired:'||lapsed.id||':'||lapsed.expires_at FROM lapsed
+    ON CONFLICT(deduplication_key) DO NOTHING;
+  GET DIAGNOSTICS count=ROW_COUNT; RETURN count;
+END $$;

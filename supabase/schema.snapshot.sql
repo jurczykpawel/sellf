@@ -3826,7 +3826,8 @@ BEGIN
       ORDER BY expires_at FOR UPDATE SKIP LOCKED LIMIT 100) RETURNING l.*
   ) INSERT INTO public.business_events(event_type,product_id,payload,deduplication_key)
     SELECT 'license.expired',lapsed.product_id,jsonb_build_object('licenseRow',public.license_event_snapshot(lapsed)),
-      'license.expired:'||lapsed.id FROM lapsed;
+      'license.expired:'||lapsed.id||':'||lapsed.expires_at FROM lapsed
+    ON CONFLICT(deduplication_key) DO NOTHING;
   GET DIAGNOSTICS count=ROW_COUNT; RETURN count;
 END $$;
 
@@ -12621,6 +12622,22 @@ COMMENT ON FUNCTION public.replace_seller_license_key(p_seller_id uuid, p_kid te
 
 
 --
+-- Name: reset_license_expiry_notice(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.reset_license_expiry_notice() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN NEW.expiry_notified_at := NULL; END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.reset_license_expiry_notice() OWNER TO postgres;
+
+--
 -- Name: resolve_payment_reconciliation(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20835,6 +20852,13 @@ CREATE TRIGGER refuse_access_from_ended_subscription BEFORE INSERT OR UPDATE OF 
 
 
 --
+-- Name: issued_licenses reset_license_expiry_notice; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER reset_license_expiry_notice BEFORE UPDATE OF expires_at ON public.issued_licenses FOR EACH ROW EXECUTE FUNCTION public.reset_license_expiry_notice();
+
+
+--
 -- Name: user_product_access retain_disputed_access; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -24958,6 +24982,8 @@ function | public.replace_bundle_items(p_bundle_id uuid, p_component_ids uuid[])
 function | public.replace_bundle_items(p_bundle_id uuid, p_component_ids uuid[]) | service_role | EXECUTE | postgres | -
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | postgres | EXECUTE | postgres | -
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
+function | public.reset_license_expiry_notice() | postgres | EXECUTE | postgres | -
+function | public.reset_license_expiry_notice() | service_role | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | postgres | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | service_role | EXECUTE | postgres | -
 function | public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean, p_refund_id text, p_refund_request_id uuid) | postgres | EXECUTE | postgres | -
