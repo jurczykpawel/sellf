@@ -1620,5 +1620,20 @@
   ],
   "6ad28af84552b483d2a9484331fe7fde07fee420": [
     "none — keyboard focus returns to the coupon row button after editing; no documented behaviour changes"
+  ],
+  "cbdf9255f1eb7b0dede26c19caec56aa0098c247": [
+    "none — only the server log level and text for an already refunded or disputed order change; the webhook answer is unchanged"
+  ],
+  "159c6deb0e293684d6990fe4dcfb79076d1a866c": [
+    "none — a refund whose subscription Stripe no longer has now completes instead of retrying; the documented refund and cancellation result is unchanged"
+  ],
+  "67357b32c20a9ea075ef2519533fb012bdd1465c": [
+    "none — only server log level and text change for subscription events; processing and webhook answers are unchanged"
+  ],
+  "390ec5e2c13e02ce30d083826d3fc611f50c3cdd": [
+    "none — a signed-in non-administrator reaching a panel page lands on /my-products instead of the home page; no page documents that redirect"
+  ],
+  "0ecae596e1e755e66aa60d67b6b43d2e85180b69": [
+    "none — the checkout shows its existing translated session error instead of the browser's timeout text; no page documents checkout error texts"
   ]
 }

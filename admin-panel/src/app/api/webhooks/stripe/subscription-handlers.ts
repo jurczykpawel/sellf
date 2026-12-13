@@ -148,7 +148,16 @@ async function ensureStripeCustomerMapping(
     },
     { onConflict: 'user_id' }
   );
-  if (error) console.error('[ensureStripeCustomerMapping] upsert error:', error);
+  if (!error) return;
+  // The Stripe customer is unique per account: it may already belong to another account.
+  if (error.code === '23505') {
+    const { data: holder } = await supabase.from('stripe_customers').select('user_id')
+      .eq('stripe_customer_id', stripeCustomerId).maybeSingle();
+    if (holder?.user_id === userId) return;
+    console.warn('[ensureStripeCustomerMapping] Stripe customer %s belongs to another account; its mapping is kept', stripeCustomerId);
+    return;
+  }
+  console.error('[ensureStripeCustomerMapping] upsert error:', error);
 }
 
 interface SubscriptionContext {
@@ -346,7 +355,7 @@ async function resolveSubscriptionContext(
 
   const fetched = await fetchProductForSummary(supabase, productId);
   if (!fetched) {
-    console.error('[resolveSubscriptionContext] product not found:', productId);
+    console.warn('[resolveSubscriptionContext] Subscription %s refers to product %s, which this shop does not have; event acknowledged without changes', sub.id, productId);
     return { ok: false, reason: 'Product not found' };
   }
   const product = fetched.summary;

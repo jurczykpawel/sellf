@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import type { Page } from '@playwright/test';
 import { acceptAllCookies } from './helpers/consent';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 const slug = `public-hydration-${Date.now()}`;
 const email = 'contact@example.com';
@@ -34,11 +35,7 @@ test.beforeAll(async () => {
   expect(coupon.error).toBeNull(); couponId = coupon.data!.id;
 });
 test.afterAll(async () => {
-  if (couponId) {
-    await admin.from('coupon_reservations').delete().eq('coupon_id', couponId);
-    await admin.from('coupon_redemptions').delete().eq('coupon_id', couponId);
-    await admin.from('coupons').delete().eq('id', couponId);
-  }
+  await deleteCoupons(admin, [couponId]);
   if (profileProductId) {
     await admin.from('payment_transactions').delete().eq('product_id', profileProductId);
     const removed = await admin.from('products').delete().eq('id', profileProductId); expect(removed.error).toBeNull();

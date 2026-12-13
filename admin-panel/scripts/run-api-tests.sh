@@ -25,6 +25,8 @@ bash scripts/kill-dev-server.sh "$PORT" >/dev/null 2>&1 || true
 : > "$LOG"
 
 # Real ALTCHA verification (magic-link + captcha replay tests need it), regardless of .env.local.
+# Reserved test domains (example.com webhook addresses) resolve locally; see tests/helpers/test-dns.cjs.
+NODE_OPTIONS="${NODE_OPTIONS:-} --require=./tests/helpers/test-dns.cjs" \
 E2E_MODE=true NEXT_PUBLIC_TURNSTILE_TEST_MODE=false PORT=$PORT bun run dev > "$LOG" 2>&1 &
 SERVER_PID=$!
 

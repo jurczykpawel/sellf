@@ -96,7 +96,7 @@ export async function deleteAuthUserByEmail(db: SupabaseClient, email: string): 
 export async function deleteCouponsForEmail(db: SupabaseClient, email: string): Promise<void> {
   const { data, error } = await db.from('coupons').select('id').contains('allowed_emails', JSON.stringify([email]));
   if (error) throw new Error(`cleanup lookup coupons for ${email} failed: ${error.message}`);
-  await deleteCouponsById(db, (data ?? []).map(row => row.id as string));
+  await deleteCoupons(db, (data ?? []).map(row => row.id as string));
 }
 
 /** Deletes test coupons by code, together with the open orders a visited checkout placed with them. */
@@ -104,7 +104,7 @@ export async function deleteCouponsByCode(db: SupabaseClient, codes: string[]): 
   if (codes.length === 0) return;
   const { data, error } = await db.from('coupons').select('id').in('code', codes);
   if (error) throw new Error(`cleanup lookup coupons failed: ${error.message}`);
-  await deleteCouponsById(db, (data ?? []).map(row => row.id as string));
+  await deleteCoupons(db, (data ?? []).map(row => row.id as string));
 }
 
 /**
@@ -112,7 +112,8 @@ export async function deleteCouponsByCode(db: SupabaseClient, codes: string[]): 
  * coupon, and the order may land after the test's own assertions. Orders and cart versions keep
  * coupons with ON DELETE RESTRICT, so they go first: the coupon belongs to this test alone.
  */
-async function deleteCouponsById(db: SupabaseClient, ids: string[]): Promise<void> {
+export async function deleteCoupons(db: SupabaseClient, couponIds: Array<string | null | undefined>): Promise<void> {
+  const ids = couponIds.filter((id): id is string => Boolean(id));
   if (ids.length === 0) return;
   const { data: orders, error } = await db.from('payment_transactions').select('id').in('coupon_id', ids);
   if (error) throw new Error(`cleanup lookup coupon orders failed: ${error.message}`);

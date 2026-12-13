@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import Stripe from 'stripe';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
 
 function mockSupabase(row: unknown, error: unknown = null) {
@@ -104,6 +105,25 @@ describe('scheduleSubscriptionCancelAfterFullRefund', () => {
       reason: 'Failed to load subscription row: database unavailable',
     });
     expect(stripe.subscriptions.update).not.toHaveBeenCalled();
+  });
+
+  it('treats a subscription Stripe no longer has as nothing to cancel', async () => {
+    const stripe = mockStripe();
+    // Shape recorded from the sandbox: retrieve of an unknown subscription id.
+    stripe.subscriptions.retrieve.mockRejectedValueOnce(Stripe.errors.StripeError.generate({
+      type: 'invalid_request_error', code: 'resource_missing', param: 'id', statusCode: 404,
+      message: "No such subscription: 'sub_123'", doc_url: 'https://stripe.com/docs/error-codes/resource-missing',
+    } as never));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = await scheduleSubscriptionCancelAfterFullRefund({
+        supabase: mockSupabase({ stripe_subscription_id: 'sub_123', status: 'active' }) as never,
+        stripe: stripe as never, transaction: { id: 'tx_1', subscription_id: 'sub_row_1' },
+      });
+      expect(result).toEqual({ ok: true, canceled: false, reason: 'not_in_stripe' });
+      expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('nothing to cancel'), 'sub_123');
+    } finally { warn.mockRestore(); }
   });
 
   it('returns a failure when Stripe cannot schedule cancellation', async () => {
