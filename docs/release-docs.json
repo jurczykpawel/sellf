@@ -1413,5 +1413,8 @@
   ],
   "1b7ab7e8e60e28cb4d3901b664e479bfe6c7e9ca": [
     "none — only the wording of validation messages changes; limits are unchanged and not listed in the docs"
+  ],
+  "1bbddee0eb8753182b2596fd2069e499297f5a88": [
+    "none — the stored address loses only surrounding whitespace; delivery to it was already working"
   ]
 }
