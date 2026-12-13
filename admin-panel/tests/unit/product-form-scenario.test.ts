@@ -124,6 +124,8 @@ describe('difference before switching', () => {
     const subscription = form({ ux_product_type: 'subscription', product_type: 'subscription', recurring_price: 30, billing_interval: 'month', billing_interval_count: 1 });
     expect(scenarioChanges(subscription, applyScenario(subscription, 'download'), money).map(change => [change.key, change.before, change.after])).toEqual([
       ['payment', { key: 'payment.subscription' }, { key: 'payment.standard' }],
+      // The recurring price becomes the price of the one-time product.
+      ['price', { key: 'amount', values: { amount: '0 PLN' } }, { key: 'amount', values: { amount: '30 PLN' } }],
       ['billing', { key: 'billing', values: { amount: '30 PLN', interval: 'month', count: 1 } }, { key: 'none' }],
     ]);
     const bundle = form({ is_bundle: true, bundleItemIds: ['a', 'b', 'c'] });
@@ -293,6 +295,27 @@ describe('"What are you selling?" when creating', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: s('confirm.apply') })); });
     expect(bar().textContent).toContain(s('options.event.name'));
     expect(buyerSummary()).toContain('wybór terminu');
+  });
+
+  // Owner run 12.12 P1: the price follows the switch to a subscription and back, also when typed during the preview.
+  it('carries the price into the recurring price and back, including a price typed while the preview is open', async () => {
+    await openNew();
+    await act(async () => { fireEvent.click(within(picker()).getByRole('button', { name: s('manual') })); });
+    await act(async () => { fireEvent.change(document.getElementById('price')!, { target: { value: '100' } }); });
+    await act(async () => { fireEvent.blur(document.getElementById('price')!); });
+    await act(async () => { fireEvent.click(within(bar()).getByRole('button', { name: s('choose') })); });
+    await act(async () => { fireEvent.click(option('subscription')); });
+    const preview = () => screen.queryByRole('region', { name: /Zmienić scenariusz/ });
+    if (preview()) await act(async () => { fireEvent.click(within(preview()!).getByRole('button', { name: s('confirm.apply') })); });
+    expect((document.getElementById('recurring_price') as HTMLInputElement).value).toBe('100');
+
+    await act(async () => { fireEvent.click(within(bar()).getByRole('button', { name: s('changeLabel') })); });
+    await act(async () => { fireEvent.click(option('download')); });
+    await act(async () => { fireEvent.change(document.getElementById('recurring_price')!, { target: { value: '99' } }); });
+    const priceLine = within(preview()!).getAllByRole('listitem').map(item => item.textContent).find(text => text?.startsWith(s('fields.price')));
+    expect(priceLine).toMatch(/100.*→.*99/);
+    await act(async () => { fireEvent.click(within(preview()!).getByRole('button', { name: s('confirm.apply') })); });
+    expect((document.getElementById('price') as HTMLInputElement).value).toBe('99');
   });
 
   // REG rc.7 E2-B3/B4: the confirmation answers one click and Escape the same way as its own buttons.
