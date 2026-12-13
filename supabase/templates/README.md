@@ -39,7 +39,7 @@ Przy aktualizacji wgraj **oba** pliki HTML i ustaw tematy:
 
 Temat dopisuje nazwę produktu, gdy mail go dotyczy (zakup, darmowy produkt, przelew, klucz licencyjny).
 Nazwę w temacie bierze z `.Data.purchase_product_subject`: Supabase Auth zamienia w temacie znaki `& + ' " < >` na encje HTML
-(`A+B` → `A&#43;B`), więc Sellf podaje tam nazwę z ich odpowiednikami (`＆ ＋ ’ ” ‹ ›`). Treść maila pokazuje oryginalną nazwę
+(`A+B` → `A&#43;B`), więc Sellf podaje tam nazwę z ich odpowiednikami (`＆ ＋ ‹ ›`, cudzysłowy jako para: `‘C’`, `“D”`). Treść maila pokazuje oryginalną nazwę
 z `.Data.purchase_product`. Temat bez `purchase_product_subject` (np. starszy temat albo dane sprzed 2026.12.0) wraca do `.Data.purchase_product`.
 Dane do przelewu przychodzą jako obiekt `.Data.transfer` (`holder`, `account` w grupach po cztery cyfry, `bank`, `title`, `amount`, `due`) i są
 rysowane jako tabela; klucz licencyjny jako `.Data.license_key`, a komplet kluczy koszyka jako mapę nazwa → klucz w `.Data.license_keys`; potwierdzenie wpłaty jako `.Data.payment_received`.
