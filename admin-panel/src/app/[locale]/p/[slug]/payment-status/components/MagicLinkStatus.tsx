@@ -231,9 +231,9 @@ export default function MagicLinkStatus({
             🎯 {t('toAccessYourProduct')}
           </h3>
           <div className="text-sm text-sf-body space-y-2">
-            <p className="animate-slideInLeft delay-100">{t('step1CheckEmail', { email: customerEmail ? `(${customerEmail})` : '' })}</p>
-            <p className="animate-slideInLeft delay-200">{t('step2ClickMagicLink')}</p>
-            <p className="animate-slideInLeft delay-300">{t('step3AutoRedirect')}</p>
+            <p className="animate-slideInLeft" style={{ animationDelay: '100ms' }}>{t('step1CheckEmail', { email: customerEmail ? `(${customerEmail})` : '' })}</p>
+            <p className="animate-slideInLeft" style={{ animationDelay: '200ms' }}>{t('step2ClickMagicLink')}</p>
+            <p className="animate-slideInLeft" style={{ animationDelay: '300ms' }}>{t('step3AutoRedirect')}</p>
           </div>
         </div>
         )}
