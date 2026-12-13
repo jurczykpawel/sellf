@@ -100,19 +100,18 @@ for (const locale of ['pl', 'en'] as const) {
     await expect(dialog.getByPlaceholder(messages.orderedPicker.search)).toHaveCount(0);
   });
 
-  test(`${locale}: activating an archived product is refused in the panel language and focus stays in the form`, async ({ page }) => {
+  test(`${locale}: an archived product cannot be activated: the panel locks the field with a hint and the API refuses`, async ({ page }) => {
     const id = await product({ is_active: false });
     expect((await db.from('products').update({ archived_at: new Date().toISOString() }).eq('id', id)).error).toBeNull();
     await tutorialAdmin(page, 'editor-feedback', false);
     await page.goto(`/${locale}/dashboard/products?open=${id}&section=sales`);
-    const save = await readySave(page, p.form.updateProduct);
-    await expect(save).toBeEnabled();
-    await page.locator('#is_active').check();
-    const refused = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes(`/api/v1/products/${id}`));
-    await save.click();
-    expect((await refused).status()).toBe(409);
-    await expect(page.locator('[data-sonner-toast]').filter({ hasText: p.productArchivedError })).toBeVisible();
-    await expect(save).toBeFocused();
+    await readySave(page, p.form.updateProduct);
+    const active = page.locator('#is_active');
+    await expect(active).toBeDisabled();
+    await expect(active).not.toBeChecked();
+    await expect(page.locator('#is_active-archived')).toHaveText(p.form.archivedActiveHint);
+    // A client that skips the panel is refused by the API, and the product stays inactive.
+    expect((await page.request.patch(`/api/v1/products/${id}`, { data: { is_active: true } })).status()).toBe(409);
     expect((await db.from('products').select('is_active').eq('id', id).single()).data?.is_active).toBe(false);
   });
 

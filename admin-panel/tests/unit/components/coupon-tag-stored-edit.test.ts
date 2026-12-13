@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CouponsPageContent from '@/components/CouponsPageContent';
 import TagsPageContent from '@/components/TagsPageContent';
 
-const mocks = vi.hoisted(() => ({ fetchPage: vi.fn(), get: vi.fn(), toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ couponModal: vi.fn(), fetchPage: vi.fn(), get: vi.fn(), toastError: vi.fn() }));
 
 vi.mock('next-intl', async (importOriginal) => {
   const { createNextIntlMock } = await import('@/../tests/mocks/next-intl');
@@ -24,7 +24,10 @@ vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOrigina
 vi.mock('@/lib/actions/tags', () => ({ deleteTag: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: mocks.toastError, warning: vi.fn() } }));
 vi.mock('@/components/CouponFormModal', () => ({
-  default: ({ editingCoupon }: { editingCoupon: { name: string } | null }) => createElement('div', { role: 'dialog' }, editingCoupon?.name ?? 'new'),
+  default: (props: { editingCoupon: { name: string } | null; returnFocusTo?: HTMLElement | null }) => {
+    mocks.couponModal(props);
+    return createElement('div', { role: 'dialog' }, props.editingCoupon?.name ?? 'new');
+  },
 }));
 vi.mock('@/components/TagFormModal', () => ({
   default: ({ isOpen, tag }: { isOpen: boolean; tag: { name: string } | null }) => isOpen ? createElement('div', { role: 'dialog' }, tag?.name ?? 'new') : null,
@@ -44,6 +47,17 @@ it('coupons: the form starts from the stored coupon, not the list row', async ()
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'edit' })); });
   expect(mocks.get).toHaveBeenCalledWith('coupons', 'c1');
   expect(view.getByRole('dialog').textContent).toBe('Stored');
+});
+
+it('coupons: the edit form returns focus to the row button that opened it', async () => {
+  mocks.fetchPage.mockResolvedValue({ coupons: [coupon('Row copy')], nextCursor: null, hasMore: false });
+  mocks.get.mockResolvedValue(coupon('Stored'));
+  const view = render(createElement(CouponsPageContent));
+  await act(async () => {});
+  const edit = view.getByRole('button', { name: 'edit' });
+  edit.focus();
+  await act(async () => { fireEvent.click(edit); });
+  expect(mocks.couponModal.mock.lastCall?.[0].returnFocusTo).toBe(edit);
 });
 
 it('coupons: a coupon that cannot be read opens no form and says so', async () => {

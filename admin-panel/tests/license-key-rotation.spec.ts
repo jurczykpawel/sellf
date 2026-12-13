@@ -43,7 +43,10 @@ test('seller changes the signing key; the old key stays published as retired and
   const before = await issueLicense(db, { productId: product, email: 'buyer@example.com', userId: null, orderId: `order_${randomUUID()}` });
   expect(before?.kid).toBe(first.kid);
 
+  // Replacing an existing key asks first (REG-B U4); the seller confirms.
+  const confirmed = new Promise<string>(resolve => page.once('dialog', dialog => { resolve(dialog.message()); void dialog.accept(); }));
   await page.getByRole('button', { name: 'Generate key' }).click();
+  expect(await confirmed).toContain('Generate a new signing key?');
   await expect(field(page, 'Key ID')).not.toHaveText(first.kid, { timeout: 30000 });
   const second = await shownKey(page);
   kids.push(second.kid);
