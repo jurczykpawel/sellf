@@ -36,7 +36,7 @@ import {
   validateProductSortColumn,
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
-import { mapApiInputToProductRow, parseProductRelations } from '@/lib/api/dto/product';
+import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { bundleComponentError } from '@/lib/services/bundle-items';
 import { accessActor } from '@/lib/services/business-events';
 
@@ -280,7 +280,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (existingProduct) {
-      return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
+      return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists', SLUG_TAKEN_DETAILS);
     }
 
     // Create product. A bundle and its components are saved in one transaction, so a refused
@@ -309,7 +309,7 @@ export async function POST(request: NextRequest) {
       const componentError = bundleComponentError(createError);
       if (componentError) throw componentError;
       if (createError.code === '23505') {
-        return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
+        return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists', SLUG_TAKEN_DETAILS);
       }
       if (createError.code === '23514') {
         throw new ApiValidationError('Validation failed', {

@@ -250,3 +250,26 @@ describe('relation field errors', () => {
     expect(Object.keys(error.details)).toEqual(['tags']);
   });
 });
+
+describe('refusals the panel words in its own language', () => {
+  beforeEach(() => {
+    mocks.authenticate.mockResolvedValue({ method: 'session', admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  });
+  const failRpc = (error: { code: string; message: string }) => mocks.rpc.mockReturnValue({ select: () => ({ single: async () => ({ data: null, error }) }) });
+
+  it.each(['POST', 'PATCH'])('%s marks a taken slug on the slug field', async (method) => {
+    failRpc({ code: '23505', message: 'duplicate key value violates unique constraint "products_slug_key"' });
+    const request = new NextRequest('http://localhost/api/v1/products', { method, body: JSON.stringify({ name: 'Course', slug: 'course', price: 49, currency: 'USD' }) });
+    const response = method === 'POST' ? await POST(request) : await PATCH(request, context);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.details).toEqual({ slug: ['taken'] });
+  });
+
+  it('names reserved sessions that cannot be removed', async () => {
+    failRpc({ code: '23503', message: 'update or delete on table "product_sessions" violates foreign key constraint' });
+    const request = new NextRequest('http://localhost/api/v1/products', { method: 'PATCH', body: JSON.stringify({ name: 'Course' }) });
+    const response = await PATCH(request, context);
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.details).toEqual({ code: ['sessions_reserved'] });
+  });
+});

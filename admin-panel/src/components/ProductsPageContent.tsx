@@ -24,11 +24,13 @@ import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 // Server-side failures carry English text; show the localized fallback instead.
 const isServerError = (err: unknown): boolean => err instanceof ApiError && err.status >= 500;
 // API validation messages are English and generic; the form shows the exact field instead.
-const isValidationError = (err: unknown): boolean => err instanceof ApiError && err.status === 400;
+// A taken slug (409) also belongs to a field, so it reads the same way.
+const isValidationError = (err: unknown): boolean => err instanceof ApiError && (err.status === 400 || !!err.details?.slug);
 // Refusals the API marks with `error.details.code`, worded in the panel language instead of the API's English.
 const REFUSAL_MESSAGE_KEYS: Record<string, string> = {
   bundle_archived: 'bundleArchivedError',
   product_archived: 'productArchivedError',
+  sessions_reserved: 'sessionsReservedError',
 };
 const refusalMessageKey = (err: unknown): string | undefined =>
   err instanceof ApiError ? REFUSAL_MESSAGE_KEYS[err.details?.code?.[0] ?? ''] : undefined;

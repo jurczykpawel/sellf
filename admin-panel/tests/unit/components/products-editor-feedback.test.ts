@@ -93,6 +93,8 @@ it.each([
   ['en', 'bundle_archived', 'This bundle is in the archive. Restore it before changing its contents.'],
   ['pl', 'product_archived', 'Ten produkt jest w archiwum. Przywróć go, zanim go aktywujesz.'],
   ['en', 'product_archived', 'This product is in the archive. Restore it before activating it.'],
+  ['pl', 'sessions_reserved', 'Nie można usunąć terminu ani puli miejsc, na które są już rezerwacje.'],
+  ['en', 'sessions_reserved', 'A date or seat tier with reservations cannot be removed.'],
 ] as const)('a refused save (%s, %s) is worded in the panel language', async (locale, code, text) => {
   mocks.get.mockResolvedValue(product);
   mocks.update.mockRejectedValue(new ApiError('CONFLICT', 'Restore it from the archive first', 409, { code: [code] }));
@@ -140,4 +142,17 @@ it('saving an editor opened from a link removes ?open= from the URL and focuses 
   expect(view.queryByRole('dialog')).toBeNull();
   expect(window.location.pathname + window.location.search).toBe('/pl/dashboard/products?page=2');
   expect(document.activeElement).toBe(document.getElementById('product-edit-p1'));
+});
+
+it.each([
+  ['pl', 'Popraw zaznaczone pola formularza.'],
+  ['en', 'Fix the highlighted form fields.'],
+] as const)('a slug another product uses points at the slug field (%s)', async (locale, text) => {
+  mocks.get.mockResolvedValue(product);
+  mocks.update.mockRejectedValue(new ApiError('ALREADY_EXISTS', 'A product with this slug already exists', 409, { slug: ['taken'] }));
+  mocks.params = new URLSearchParams('open=p1');
+  const view = show(locale);
+  await act(async () => {});
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
+  expect(mocks.toastError).toHaveBeenCalledWith(text);
 });

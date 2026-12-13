@@ -124,6 +124,7 @@ export function collectRequiredFieldErrors(
 function serverFieldCode(field: string, messages: string[]): string {
   if (field === 'license_duration_days') return 'license_duration';
   if (field === 'bundleItemIds') return messages.includes('archived') ? 'archived' : 'invalid';
+  if (field === 'slug' && messages.includes('taken')) return 'taken';
   return field === 'price' && messages.some(message => /at least|minimum/i.test(message)) ? 'below_minimum' : 'invalid';
 }
 export function serverFieldErrors(details: Record<string, string[]> | undefined): Record<string, string> {

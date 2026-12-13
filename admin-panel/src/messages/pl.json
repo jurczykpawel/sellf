@@ -1773,6 +1773,7 @@
       "notFoundError": "Nie znaleziono produktu (mógł zostać usunięty).",
       "bundleArchivedError": "Ten pakiet jest w archiwum. Przywróć go, zanim zmienisz jego skład.",
       "productArchivedError": "Ten produkt jest w archiwum. Przywróć go, zanim go aktywujesz.",
+      "sessionsReservedError": "Nie można usunąć terminu ani puli miejsc, na które są już rezerwacje.",
       "deleteSuccess": "Produkt \"{name}\" został pomyślnie usunięty",
       "statusActivated": "Produkt aktywowany pomyślnie",
       "statusDeactivated": "Produkt dezaktywowany pomyślnie",

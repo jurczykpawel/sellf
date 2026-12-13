@@ -1773,6 +1773,7 @@
       "notFoundError": "Product not found (it may have been deleted).",
       "bundleArchivedError": "This bundle is in the archive. Restore it before changing its contents.",
       "productArchivedError": "This product is in the archive. Restore it before activating it.",
+      "sessionsReservedError": "A date or seat tier with reservations cannot be removed.",
       "deleteSuccess": "Product \"{name}\" was successfully deleted",
       "statusActivated": "Product activated successfully",
       "statusDeactivated": "Product deactivated successfully",

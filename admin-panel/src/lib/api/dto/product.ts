@@ -139,6 +139,9 @@ export const ProductRelationsDTO = z.object({
   bundleItemIds: BundleItemIdsSchema.describe('Component product UUIDs of a bundle (is_bundle: true)'),
 });
 
+/** `error.details` of the 409 answer for a slug another product uses: the error belongs to the slug field. */
+export const SLUG_TAKEN_DETAILS = { slug: ['taken'] };
+
 export type ProductRelations = z.infer<typeof ProductRelationsDTO>;
 const RELATION_FIELDS = ['categories', 'tags', 'bundleItemIds'] as const;
 
