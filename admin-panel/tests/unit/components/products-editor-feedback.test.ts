@@ -16,15 +16,15 @@ import ProductsPageContent from '@/components/ProductsPageContent';
 import { ApiError } from '@/lib/api/client';
 import type { Product } from '@/types';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), update: vi.fn(), toastError: vi.fn(), params: new URLSearchParams(), listed: true }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), update: vi.fn(), putCustom: vi.fn(), toastError: vi.fn(), toastWarning: vi.fn(), toastSuccess: vi.fn(), params: new URLSearchParams(), listed: true }));
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => mocks.params,
   useRouter: () => ({ replace: vi.fn() }),
 }));
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: mocks.toastError, warning: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError, warning: mocks.toastWarning } }));
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api/client')>()),
-  api: { list: mocks.list, get: mocks.get, update: mocks.update, deleteCustom: async () => undefined },
+  api: { list: mocks.list, get: mocks.get, update: mocks.update, putCustom: mocks.putCustom, deleteCustom: async () => undefined },
 }));
 vi.mock('@/components/FilterBar', () => ({ default: () => null }));
 vi.mock('@/components/ProductsTable', () => ({
@@ -155,4 +155,31 @@ it.each([
   await act(async () => {});
   await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
   expect(mocks.toastError).toHaveBeenCalledWith(text);
+});
+
+it.each([
+  ['pl', 'Zapisano produkt „Course”, ale jego kategorie, tagi lub oferta OTO nie zostały zapisane. Otwórz produkt i zapisz go ponownie.'],
+  ['en', 'Saved “Course”, but its categories, tags or OTO offer were not saved. Open the product and save it again.'],
+] as const)('a save with parts not written warns instead of reporting success (%s)', async (locale, text) => {
+  mocks.get.mockResolvedValue(product);
+  mocks.update.mockResolvedValue({ ...product, _warnings: ['failed to attach one or more tags'] });
+  mocks.params = new URLSearchParams('open=p1');
+  const view = show(locale);
+  await act(async () => {});
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
+  expect(mocks.toastWarning).toHaveBeenCalledWith(text);
+  expect(mocks.toastSuccess).not.toHaveBeenCalled();
+});
+
+it('a one-time offer that could not be saved is reported too', async () => {
+  // The editor stand-in submits the loaded product, here with an OTO offer turned on.
+  mocks.get.mockResolvedValue({ ...product, oto_enabled: true, oto_product_id: 'p3' });
+  mocks.update.mockResolvedValue(product);
+  mocks.putCustom.mockRejectedValue(new ApiError('INTERNAL_ERROR', 'boom', 500));
+  mocks.params = new URLSearchParams('open=p1');
+  const view = show('en');
+  await act(async () => {});
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'save' })); });
+  expect(mocks.toastWarning).toHaveBeenCalledTimes(1);
+  expect(mocks.toastSuccess).not.toHaveBeenCalled();
 });

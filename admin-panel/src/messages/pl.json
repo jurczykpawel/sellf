@@ -1768,6 +1768,7 @@
       "createError": "Nie udało się utworzyć produktu",
       "validationFailed": "Popraw zaznaczone pola formularza.",
       "updateSuccess": "Produkt \"{name}\" został pomyślnie zaktualizowany",
+      "savedWithWarnings": "Zapisano produkt „{name}”, ale jego kategorie, tagi lub oferta OTO nie zostały zapisane. Otwórz produkt i zapisz go ponownie.",
       "updateError": "Nie udało się zaktualizować produktu",
       "loadError": "Nie udało się wczytać produktu. Spróbuj ponownie.",
       "notFoundError": "Nie znaleziono produktu (mógł zostać usunięty).",

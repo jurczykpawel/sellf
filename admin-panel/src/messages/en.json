@@ -1768,6 +1768,7 @@
       "createError": "Failed to create product",
       "validationFailed": "Fix the highlighted form fields.",
       "updateSuccess": "Product \"{name}\" was successfully updated",
+      "savedWithWarnings": "Saved “{name}”, but its categories, tags or OTO offer were not saved. Open the product and save it again.",
       "updateError": "Failed to update product",
       "loadError": "Could not load the product. Try again.",
       "notFoundError": "Product not found (it may have been deleted).",

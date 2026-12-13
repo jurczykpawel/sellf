@@ -14,7 +14,7 @@ import ProductRemoveDialog from './ProductRemoveDialog';
 import { exportProductsToCsv } from '@/utils/csvExport';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
-import { useProducts, type ProductStatusFilter } from '@/hooks/useProducts';
+import { useProducts, type ProductStatusFilter, type SavedProduct } from '@/hooks/useProducts';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
 import { duplicateProductDraft } from '@/lib/product-duplicate';
 import { ApiError, isExpectedApiError } from '@/lib/api/client';
@@ -184,18 +184,24 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     clearEditorParams();
   };
 
+  // A save that left categories, tags or the OTO offer unwritten is not reported as a success.
+  const announceSaved = (saved: SavedProduct, success: string, name: string) => {
+    if (saved._warnings?.length) toast.warning(t('savedWithWarnings', { name }));
+    else toast.success(success);
+  };
+
   // CRUD Handlers
   const handleCreateProduct = async (formData: ProductFormData) => {
     setSubmitting(true);
     try {
       // Use the v1 API hook to create the product (OTO is handled inside the hook)
-      await createProduct(formData);
+      const saved = await createProduct(formData);
 
       setShowProductForm(false);
       clearEditorParams();
       // Not awaited: a slow list read must not keep the next wizard locked as submitting.
       void fetchProducts();
-      toast.success(t('createSuccess', { name: formData.name }));
+      announceSaved(saved, t('createSuccess', { name: formData.name }), formData.name);
       setTimeout(() => {
         addButtonRef.current?.focus();
       }, 0);
@@ -212,11 +218,11 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     setSubmitting(true);
     try {
       // Use the v1 API hook to update the product (OTO is handled inside the hook)
-      await updateProduct(editingProduct.id, formData);
+      const saved = await updateProduct(editingProduct.id, formData);
 
       closeEditor();
       void fetchProducts();
-      toast.success(t('updateSuccess', { name: formData.name }));
+      announceSaved(saved, t('updateSuccess', { name: formData.name }), formData.name);
     } catch (err) {
       const refusal = refusalMessageKey(err);
       toast.error(refusal ? t(refusal) : isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('updateError'));
