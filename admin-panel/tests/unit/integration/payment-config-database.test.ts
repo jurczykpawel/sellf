@@ -32,8 +32,13 @@ describe('Payment Config Database - RLS Policies & Constraints', () => {
   let testNonAdminUserId: string;
   let adminClient: any;
   let nonAdminClient: any;
+  // The shop has one payment configuration row; checkout tests running against the same database read it.
+  let savedConfig: Record<string, unknown> | null = null;
 
   beforeAll(async () => {
+    const saved = await supabaseAdmin.from('payment_method_config').select('*').eq('id', 1).maybeSingle();
+    if (saved.error) throw saved.error;
+    savedConfig = saved.data;
     // Create admin user
     const { data: adminAuth } = await supabaseAdmin.auth.admin.createUser({
       email: ADMIN_EMAIL,
@@ -83,7 +88,10 @@ describe('Payment Config Database - RLS Policies & Constraints', () => {
   });
 
   afterAll(async () => {
-    // Cleanup
+    const restored = savedConfig
+      ? await supabaseAdmin.from('payment_method_config').upsert(savedConfig)
+      : await supabaseAdmin.from('payment_method_config').delete().eq('id', 1);
+    if (restored.error) throw restored.error;
     if (testAdminUserId) {
       await supabaseAdmin.from('admin_users').delete().eq('user_id', testAdminUserId);
       await supabaseAdmin.auth.admin.deleteUser(testAdminUserId);
