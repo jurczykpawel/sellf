@@ -14,7 +14,8 @@ vi.mock('next-intl', async (importOriginal) => {
   return createNextIntlMock(await importOriginal<typeof import('next-intl')>());
 });
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('@/hooks/useProducts', () => ({ useProductsDropdown: () => ({ products: [], loading: false, fetchProducts: vi.fn() }) }));
+const productList = vi.hoisted(() => ({ items: [] as { id: string; name: string }[] }));
+vi.mock('@/hooks/useProducts', () => ({ useProductsDropdown: () => ({ products: productList.items, loading: false, fetchProducts: vi.fn() }) }));
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api/client')>()), api: { postCustom: vi.fn() } }));
 
 /** Stored endpoint as GET /api/v1/webhooks/:id returns it (map values of any JSON type, selection as a list). */
@@ -26,7 +27,7 @@ const stored = {
   has_custom_headers: true, custom_header_names: ['X-Token'],
 } as unknown as WebhookEndpoint;
 
-afterEach(() => { cleanup(); });
+afterEach(() => { cleanup(); productList.items = []; });
 
 function renderForm() {
   vi.stubGlobal('React', React);
@@ -54,4 +55,46 @@ it('editing one extra field keeps the other values and their types', () => {
   const sent = onSubmit.mock.calls[0][0];
   expect(sent.custom_payload_fields).toEqual({ source: 'shop', priority: 3, meta: { plan: 'pro' } });
   expect(sent).not.toHaveProperty('payload_field_selection');
+});
+
+const scoped = { ...stored, product_filter_mode: 'selected', product_ids: ['p1', 'p2'] } as unknown as WebhookEndpoint;
+
+function submitScoped(props: Record<string, unknown> = {}) {
+  vi.stubGlobal('React', React);
+  const onSubmit = vi.fn().mockResolvedValue(undefined);
+  render(createElement(WebhookFormModal, { isOpen: true, onClose: vi.fn(), onSubmit, editingEndpoint: scoped, isSubmitting: false, ...props }));
+  fireEvent.change(screen.getByDisplayValue('Hook'), { target: { value: 'Renamed' } });
+  fireEvent.submit(document.getElementById('webhook-form')!);
+  return onSubmit.mock.calls[0][0];
+}
+
+it('a save that leaves the product scope as stored does not send it', () => {
+  const sent = submitScoped();
+  expect(sent.description).toBe('Renamed');
+  expect(sent).not.toHaveProperty('product_filter_mode');
+  expect(sent).not.toHaveProperty('product_ids');
+});
+
+it('a save while product scoping is unavailable keeps the stored scope instead of widening it to all products', () => {
+  const sent = submitScoped({ scopingLocked: true });
+  expect(sent).not.toHaveProperty('product_filter_mode');
+  expect(sent).not.toHaveProperty('product_ids');
+});
+
+it('a changed product scope is sent', () => {
+  vi.stubGlobal('React', React);
+  const onSubmit = vi.fn().mockResolvedValue(undefined);
+  render(createElement(WebhookFormModal, { isOpen: true, onClose: vi.fn(), onSubmit, editingEndpoint: scoped, isSubmitting: false }));
+  fireEvent.click(screen.getByText('scopeModeAll'));
+  fireEvent.submit(document.getElementById('webhook-form')!);
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({ product_filter_mode: 'all', product_ids: [] });
+});
+
+it('narrowing a webhook from all products to chosen ones sends the new scope', () => {
+  productList.items = [{ id: 'p1', name: 'Course' }, { id: 'p2', name: 'Ebook' }];
+  const onSubmit = renderForm();
+  fireEvent.click(screen.getByText('scopeModeSelected'));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Course' }));
+  fireEvent.submit(document.getElementById('webhook-form')!);
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({ product_filter_mode: 'selected', product_ids: ['p1'] });
 });

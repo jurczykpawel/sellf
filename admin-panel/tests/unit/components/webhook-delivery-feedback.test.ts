@@ -71,7 +71,9 @@ describe('webhook delivery feedback', () => {
     await waitFor(() => expect(fetch).toHaveBeenLastCalledWith(
       '/api/v1/webhooks/logs?status=success&limit=50',
       expect.anything(),
-    ));
+    ));    // The chosen filter is announced as pressed; the others are not.
+    expect(screen.getByRole('button', { name: 'Success Only' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'DLQ (permanently failed)' }).getAttribute('aria-pressed')).toBe('false');
   });
 
   it('includes scheduled and exhausted deliveries in the failures panel', async () => {

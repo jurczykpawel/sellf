@@ -103,6 +103,12 @@ export interface InvoicePartyResult { party: InvoiceParty; errors: InvoicePartyE
 /** A Polish postal code as NN-NNN; five digits without the dash are accepted and formatted. */
 const POLISH_POSTAL_CODE = /^(\d{2})-?(\d{3})$/;
 
+/** The Polish postal code written as NN-NNN, or null when the value is not one. */
+export function formatPolishPostalCode(value: string): string | null {
+  const polish = POLISH_POSTAL_CODE.exec(value.trim());
+  return polish ? `${polish[1]}-${polish[2]}` : null;
+}
+
 function checkAddress(party: Record<AddressKey, string>, country: string, errors: InvoicePartyError[]): Record<AddressKey, string> {
   const out = {} as Record<AddressKey, string>;
   for (const [key, max] of Object.entries(ADDRESS_LIMITS) as [AddressKey, number][]) {
@@ -111,8 +117,8 @@ function checkAddress(party: Record<AddressKey, string>, country: string, errors
     else if (value.length > max) errors.push({ key, code: 'too_long' });
     else if (/[\u0000-\u001f\u007f<>]/.test(value)) errors.push({ key, code: 'invalid_text' });
     else if (key === 'postal_code' && country === 'PL') {
-      const polish = POLISH_POSTAL_CODE.exec(value);
-      if (polish) value = `${polish[1]}-${polish[2]}`;
+      const formatted = formatPolishPostalCode(value);
+      if (formatted) value = formatted;
       else errors.push({ key, code: 'postal_code_format' });
     }
     out[key] = value;

@@ -55,6 +55,19 @@ export default function WebhookFormModal({
     : { url: '', description: '', events: [] as string[], product_filter_mode: 'all' as 'all' | 'selected', product_ids: [] as string[] };
 
   const [formData, setFormData] = useState(() => buildFormData(editingEndpoint));
+
+  // An edit sends the product scope only when the admin changed it: an unchanged scope is not
+  // revalidated, and a scope the admin cannot change (scoping unavailable) stays as stored.
+  const productScopePayload = (): Pick<WebhookEndpoint, 'product_filter_mode' | 'product_ids'> | Record<string, never> => {
+    const mode = scopingLocked ? 'all' : formData.product_filter_mode;
+    const ids = mode === 'selected' ? formData.product_ids : [];
+    if (!editingEndpoint) return { product_filter_mode: mode, product_ids: ids };
+    if (scopingLocked) return {};
+    const stored = buildFormData(editingEndpoint);
+    const storedIds = stored.product_filter_mode === 'selected' ? stored.product_ids : [];
+    const unchanged = mode === stored.product_filter_mode && ids.length === storedIds.length && ids.every(id => storedIds.includes(id));
+    return unchanged ? {} : { product_filter_mode: mode, product_ids: ids };
+  };
   const [productFilter, setProductFilter] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ description?: string; events?: string; headers?: string; fields?: string }>({});
   const urlError = submitError?.field === 'url' ? submitError.message : undefined;
@@ -172,18 +185,13 @@ export default function WebhookFormModal({
               document.getElementById(errors.headers ? 'webhook-header-0' : errors.description ? 'webhook-description' : errors.events ? 'webhook-events' : 'webhook-fields')?.focus();
               return;
             }
-            const mode = scopingLocked ? 'all' : formData.product_filter_mode;
             const customization = customizationLocked ? {} : buildCustomizationPayload({
               ...customState,
               hadHeaders: editingEndpoint?.has_custom_headers ?? false,
               initial: editingEndpoint ? buildCustomState(editingEndpoint) : undefined,
             }, fieldEvents);
-            onSubmit({
-              ...formData,
-              product_filter_mode: mode,
-              product_ids: mode === 'selected' ? formData.product_ids : [],
-              ...customization,
-            });
+            const { url, description, events } = formData;
+            onSubmit({ url, description, events, ...productScopePayload(), ...customization });
           }}
           className="space-y-4"
         >

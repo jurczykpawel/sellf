@@ -58,6 +58,8 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
   const locale = useLocale();
 
   const isEditMode = !!(product && product.id);
+  // Only a stored product is in the archive; a copy of one is a new product.
+  const productArchived = isEditMode && !!product?.archived_at;
   // A blank new product opens on "What are you selling?" instead of the name field.
   const isBlankNew = !product && !defaultIsBundle;
 
@@ -77,6 +79,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
 
   const {
     formData,
+    resetSaleCounter,
     isDirty,
     setFormData,
     priceDisplayValue,
@@ -98,6 +101,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     taxMode,
     shopConfigLoaded,
     storedDataState,
+    retryStoredData,
     oto,
     setOto,
     urlValidation,
@@ -116,11 +120,19 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
     hasWaitlistWebhook,
   } = useProductForm({ product, isOpen, onSubmit, defaultIsBundle });
 
+  const unsaved = isEditMode ? isDirty : formData.name !== '' || formData.price > 0 || formData.description !== '';
   const handleClose = useCallback(() => {
-    const unsaved = isEditMode ? isDirty : formData.name !== '' || formData.price > 0 || formData.description !== '';
     if (unsaved) setShowExitConfirm(true);
     else onClose();
-  }, [isDirty, isEditMode, formData.name, formData.price, formData.description, onClose]);
+  }, [unsaved, onClose]);
+
+  // Reloading or leaving the page drops unsaved changes too, so the browser asks first.
+  useEffect(() => {
+    if (!isOpen || !unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isOpen, unsaved]);
 
   const handleContinue = useCallback(() => {
     // The "Dalej" button is disabled while shopConfigLoaded is false
@@ -210,7 +222,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
             <span className="text-2xl">{formData.icon}</span>
           }
           badge={isEditMode ? (
-            product?.archived_at
+            productArchived
               ? { text: t('archived'), variant: 'neutral' as const }
               : !formData.is_active
               ? { text: t('inactive'), variant: 'neutral' as const }
@@ -233,7 +245,17 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
             isStored={isEditMode}
           />
           {storedDataState === 'failed' && (
-            <Message type="error" title={t('error')} message={t('wizard.storedDataError')} className="mb-6" />
+            <Message
+              type="error"
+              title={t('error')}
+              message={t('wizard.storedDataError')}
+              className="mb-6"
+              action={(
+                <button type="button" onClick={retryStoredData} className="text-sm font-medium underline underline-offset-2">
+                  {t('wizard.storedDataRetry')}
+                </button>
+              )}
+            />
           )}
           {error && (
             <Message
@@ -277,7 +299,7 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
                   validateContentItemUrl={validateContentItemUrl}
                   products={products}
                   currentProductId={product?.id}
-                  productArchived={!!product?.archived_at}
+                  productArchived={productArchived}
                   hasLicenseIssuance={hasLicenseIssuance}
                   fieldErrors={fieldErrors}
                   setFieldErrors={setFieldErrors}
@@ -307,6 +329,8 @@ const ProductCreationWizard: React.FC<ProductCreationWizardProps> = ({
                   salePriceDisplayValue={salePriceDisplayValue}
                   setSalePriceDisplayValue={setSalePriceDisplayValue}
                   omnibusEnabled={omnibusEnabled}
+                  onResetSaleCounter={isEditMode ? resetSaleCounter : undefined}
+                  productArchived={productArchived}
                   hasWaitlistWebhook={hasWaitlistWebhook}
                   products={products}
                   loadingProducts={loadingProducts}

@@ -67,6 +67,7 @@ function AddressBlock({ section, role, disabled }: { section: InvoiceSectionStat
           id={ids[key]}
           value={party.fields[key]}
           onChange={e => section.setField(role, key, e.target.value)}
+          onBlur={key === 'postalCode' ? () => section.blurPostalCode(role) : undefined}
           autoComplete={AUTOCOMPLETE[key]}
           disabled={disabled}
           aria-invalid={!!code}

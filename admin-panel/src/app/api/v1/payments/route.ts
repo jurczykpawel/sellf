@@ -18,7 +18,7 @@ import {
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
 import { parseSearchParam } from '@/lib/api/filters';
 import { escapeIlikePattern, validateUUID } from '@/lib/validations/product';
-import { paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
+import { paymentDateSchema, paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
 import { firstRelated } from '@/lib/supabase/relations';
 import { PURCHASE_ATTRIBUTION_COLUMNS, toPurchaseAttributionView } from '@/lib/attribution/report';
 import type { PaymentTransactionLineItem } from '@/types/payment';
@@ -41,8 +41,8 @@ export async function OPTIONS(request: NextRequest) {
  * - email: string (filter by customer email substring)
  * - search: string, max 200 chars (exact order number such as `1300` or `#1300`, or free-text match across customer email,
  *   Stripe session id, Stripe payment intent id, exact transaction id, and product name/slug)
- * - date_from: string ISO date (filter from date)
- * - date_to: string ISO date (filter to date)
+ * - date_from: ISO 8601 date or date-time with Z/offset (paymentDateSchema); anything else is 400
+ * - date_to: same format as date_from
  * - sort: string (default '-created_at')
  * - embed: 'attribution' — adds `attribution` (frozen purchase source, @see lib/attribution/report.ts)
  */
@@ -73,6 +73,13 @@ export async function GET(request: NextRequest) {
 
     if (search.length > 200) {
       return apiError(request, 'INVALID_INPUT', 'Search query must be 200 characters or less');
+    }
+
+    // An unreadable date must not widen the list to every payment.
+    for (const [param, value] of [['date_from', dateFrom], ['date_to', dateTo]] as const) {
+      if (value !== null && !paymentDateSchema.safeParse(value).success) {
+        return apiError(request, 'INVALID_INPUT', `Invalid ${param}: use an ISO 8601 date`, { [param]: ['invalid'] });
+      }
     }
 
     // Build query
@@ -140,19 +147,8 @@ export async function GET(request: NextRequest) {
 
 
     // Filter by date range
-    if (dateFrom) {
-      const fromDate = new Date(dateFrom);
-      if (!isNaN(fromDate.getTime())) {
-        query = query.gte('created_at', fromDate.toISOString());
-      }
-    }
-
-    if (dateTo) {
-      const toDate = new Date(dateTo);
-      if (!isNaN(toDate.getTime())) {
-        query = query.lte('created_at', toDate.toISOString());
-      }
-    }
+    if (dateFrom) query = query.gte('created_at', new Date(dateFrom).toISOString());
+    if (dateTo) query = query.lte('created_at', new Date(dateTo).toISOString());
 
     // Sorting
     const isDescending = sort.startsWith('-');

@@ -31,8 +31,8 @@ interface UseProductsResult {
     hasMore: boolean;
   };
   fetchProducts: () => Promise<void>;
-  createProduct: (data: ProductCreateData) => Promise<Product>;
-  updateProduct: (id: string, data: ProductUpdateData) => Promise<Product>;
+  createProduct: (data: ProductCreateData) => Promise<SavedProduct>;
+  updateProduct: (id: string, data: ProductUpdateData) => Promise<SavedProduct>;
   restoreProduct: (id: string) => Promise<void>;
   toggleStatus: (id: string, currentStatus: boolean) => Promise<void>;
   toggleFeatured: (id: string, currentFeatured: boolean) => Promise<void>;
@@ -65,6 +65,31 @@ interface ProductCreateData {
   oto_downsell_discount_type?: string | null;
   oto_downsell_discount_value?: number | null;
   oto_downsell_duration_minutes?: number | null;
+}
+
+/** A saved product; `_warnings` lists parts that were not written (categories, tags, OTO offer). */
+export type SavedProduct = Product & { _warnings?: string[] };
+
+/** Keeps the product saved and reports a failed OTO write next to the API's own warnings. */
+function withOtoWarning(product: SavedProduct, failed: boolean): SavedProduct {
+  return failed ? { ...product, _warnings: [...(product._warnings ?? []), 'failed to save the one-time offer'] } : product;
+}
+
+type OtoFields = Pick<ProductCreateData, 'oto_product_id' | 'oto_discount_type' | 'oto_discount_value' | 'oto_duration_minutes'
+  | 'oto_downsell_product_id' | 'oto_downsell_discount_type' | 'oto_downsell_discount_value' | 'oto_downsell_duration_minutes'>;
+
+/** Body of PUT /products/:id/oto; only unset values take the defaults (a zero discount stays zero). */
+function otoPayload(fields: OtoFields) {
+  return {
+    oto_product_id: fields.oto_product_id,
+    discount_type: fields.oto_discount_type || 'percentage',
+    discount_value: fields.oto_discount_value ?? 20,
+    duration_minutes: fields.oto_duration_minutes ?? 15,
+    downsell_product_id: fields.oto_downsell_product_id || null,
+    downsell_discount_type: fields.oto_downsell_discount_type || null,
+    downsell_discount_value: fields.oto_downsell_discount_value ?? null,
+    downsell_duration_minutes: fields.oto_downsell_duration_minutes ?? null,
+  };
 }
 
 type ProductUpdateData = Partial<ProductCreateData>;
@@ -173,7 +198,7 @@ export function useProducts(params: UseProductsParams = {}): UseProductsResult {
   /**
    * Create a new product
    */
-  const createProduct = useCallback(async (data: ProductCreateData): Promise<Product> => {
+  const createProduct = useCallback(async (data: ProductCreateData): Promise<SavedProduct> => {
     // Extract OTO fields - they're handled separately. ux_product_type is
     // form-only UX state; the API doesn't accept it.
     const {
@@ -185,34 +210,30 @@ export function useProducts(params: UseProductsParams = {}): UseProductsResult {
     void _uxTypeCreate;
 
     // Create the product
-    const product = await api.create<Product>('products', productData);
+    const product = await api.create<SavedProduct>('products', productData);
 
     // If OTO is enabled, save OTO configuration using v1 API
+    let otoFailed = false;
     if (oto_enabled && oto_product_id && product.id) {
       try {
-        await api.putCustom(`products/${product.id}/oto`, {
-          oto_product_id,
-          discount_type: oto_discount_type || 'percentage',
-          discount_value: oto_discount_value || 20,
-          duration_minutes: oto_duration_minutes || 15,
-          downsell_product_id: oto_downsell_product_id || null,
-          downsell_discount_type: oto_downsell_discount_type || null,
-          downsell_discount_value: oto_downsell_discount_value ?? null,
-          downsell_duration_minutes: oto_downsell_duration_minutes ?? null,
-        });
+        await api.putCustom(`products/${product.id}/oto`, otoPayload({
+          oto_product_id, oto_discount_type, oto_discount_value, oto_duration_minutes,
+          oto_downsell_product_id, oto_downsell_discount_type, oto_downsell_discount_value, oto_downsell_duration_minutes,
+        }));
       } catch (otoErr) {
         console.error('Failed to save OTO configuration:', otoErr);
-        // Don't throw - product was created successfully
+        // The product was created; the caller reports the offer as not saved.
+        otoFailed = true;
       }
     }
 
-    return product;
+    return withOtoWarning(product, otoFailed);
   }, []);
 
   /**
    * Update an existing product
    */
-  const updateProduct = useCallback(async (id: string, data: ProductUpdateData): Promise<Product> => {
+  const updateProduct = useCallback(async (id: string, data: ProductUpdateData): Promise<SavedProduct> => {
     // Extract OTO fields - they're handled separately. ux_product_type is
     // form-only UX state; the API doesn't accept it.
     const {
@@ -224,32 +245,28 @@ export function useProducts(params: UseProductsParams = {}): UseProductsResult {
     void _uxTypeUpdate;
 
     // Update the product
-    const product = await api.update<Product>('products', id, productData);
+    const product = await api.update<SavedProduct>('products', id, productData);
 
     // Save OTO configuration using v1 API (create/update/delete)
+    let otoFailed = false;
     try {
       if (oto_enabled && oto_product_id) {
         // Create or update OTO
-        await api.putCustom(`products/${id}/oto`, {
-          oto_product_id,
-          discount_type: oto_discount_type || 'percentage',
-          discount_value: oto_discount_value || 20,
-          duration_minutes: oto_duration_minutes || 15,
-          downsell_product_id: oto_downsell_product_id || null,
-          downsell_discount_type: oto_downsell_discount_type || null,
-          downsell_discount_value: oto_downsell_discount_value ?? null,
-          downsell_duration_minutes: oto_downsell_duration_minutes ?? null,
-        });
+        await api.putCustom(`products/${id}/oto`, otoPayload({
+          oto_product_id, oto_discount_type, oto_discount_value, oto_duration_minutes,
+          oto_downsell_product_id, oto_downsell_discount_type, oto_downsell_discount_value, oto_downsell_duration_minutes,
+        }));
       } else {
         // Delete OTO configuration
         await api.deleteCustom(`products/${id}/oto`);
       }
     } catch (otoErr) {
       console.error('Failed to save OTO configuration:', otoErr);
-      // Don't throw - product was updated successfully
+      // The product was updated; the caller reports the offer as not saved.
+      otoFailed = true;
     }
 
-    return product;
+    return withOtoWarning(product, otoFailed);
   }, []);
 
   /**

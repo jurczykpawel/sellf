@@ -36,7 +36,7 @@ import {
   validateProductSortColumn,
   PRODUCT_API_FIELDS,
 } from '@/lib/validations/product';
-import { mapApiInputToProductRow, ProductCategoriesSchema, ProductTagsSchema, BundleItemIdsSchema } from '@/lib/api/dto/product';
+import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { bundleComponentError } from '@/lib/services/bundle-items';
 import { accessActor } from '@/lib/services/business-events';
 
@@ -230,24 +230,10 @@ export async function POST(request: NextRequest) {
     // Parse request body
     const body = await parseJsonBody<Record<string, unknown>>(request);
 
-    // Extract categories, tags, and bundle components separately
-    const { categories: categoriesRaw, tags: tagsRaw, bundleItemIds: bundleItemIdsRaw, ...productDataRaw } = body;
-
-    let categories: string[] | undefined;
-    let tags: string[] | undefined;
-    let bundleItemIds: string[] | undefined;
-    try {
-      categories = ProductCategoriesSchema.parse(categoriesRaw);
-      tags = ProductTagsSchema.parse(tagsRaw);
-      bundleItemIds = BundleItemIdsSchema.parse(bundleItemIdsRaw);
-    } catch (err) {
-      if (err instanceof z.ZodError) {
-        throw new ApiValidationError('Validation failed', {
-          _errors: err.issues.map((i) => `${i.path.join('.') || '_'}: ${i.message}`),
-        });
-      }
-      throw err;
-    }
+    // Categories, tags and bundle components are stored separately from the product columns.
+    const parsedBody = parseProductRelations(body);
+    if ('errors' in parsedBody) throw new ApiValidationError('Validation failed', parsedBody.errors);
+    const { productData: productDataRaw, relations: { categories, tags, bundleItemIds } } = parsedBody;
 
     let sanitizedData: Record<string, unknown>;
     try {
@@ -294,7 +280,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (existingProduct) {
-      return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
+      return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists', SLUG_TAKEN_DETAILS);
     }
 
     // Create product. A bundle and its components are saved in one transaction, so a refused
@@ -323,7 +309,7 @@ export async function POST(request: NextRequest) {
       const componentError = bundleComponentError(createError);
       if (componentError) throw componentError;
       if (createError.code === '23505') {
-        return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists');
+        return apiError(request, 'ALREADY_EXISTS', 'A product with this slug already exists', SLUG_TAKEN_DETAILS);
       }
       if (createError.code === '23514') {
         throw new ApiValidationError('Validation failed', {

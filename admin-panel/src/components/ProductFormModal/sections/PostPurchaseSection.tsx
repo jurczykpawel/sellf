@@ -113,12 +113,12 @@ export function PostPurchaseSection({
       <div className="space-y-4">
         {/* Product Selection */}
         <div className="space-y-3">
-          <label className="block text-sm font-medium text-sf-body">
+          <label htmlFor="oto-redirect-product" className="block text-sm font-medium text-sf-body">
             {t('postPurchase.redirectProduct', { defaultValue: 'Redirect to product' })}
             <span className="text-xs text-sf-muted ml-1">({t('postPurchase.optional')})</span>
           </label>
 
-          <select
+          <select id="oto-redirect-product"
             value={selectedRedirectProduct?.slug || ''}
             onChange={handleProductSelect}
             className="w-full px-3 py-2.5 border-2 border-sf-border-medium focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent bg-sf-input text-sf-heading"
@@ -163,6 +163,7 @@ export function PostPurchaseSection({
               type="text"
               id="success_redirect_url"
               name="success_redirect_url"
+              aria-label={t('postPurchase.redirectUrl')}
               value={formData.success_redirect_url || ''}
               onChange={handleUrlChange}
               className="w-full px-3 py-2.5 border-2 border-sf-border-medium focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent bg-sf-input text-sf-heading"
@@ -230,6 +231,7 @@ export function PostPurchaseSection({
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
                   type="checkbox"
+                  aria-label={t('oto.addDiscount')}
                   checked={oto.enabled}
                   onChange={(e) => {
                     setOto(prev => ({
@@ -250,10 +252,10 @@ export function PostPurchaseSection({
                 {/* Discount Configuration */}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-sf-body mb-2">
+                    <label htmlFor="oto-discount-type" className="block text-sm font-medium text-sf-body mb-2">
                       {t('oto.discountType', { defaultValue: 'Discount Type' })}
                     </label>
-                    <select
+                    <select id="oto-discount-type"
                       value={oto.discountType}
                       onChange={(e) => setOto(prev => ({ ...prev, discountType: e.target.value as 'percentage' | 'fixed' }))}
                       className="w-full px-3 py-2.5 border-2 border-sf-border-medium focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent bg-sf-input text-sf-heading"
@@ -263,11 +265,11 @@ export function PostPurchaseSection({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-sf-body mb-2">
+                    <label htmlFor="oto-discount-value" className="block text-sm font-medium text-sf-body mb-2">
                       {t('oto.discountValue', { defaultValue: 'Discount Value' })}
                     </label>
                     <div className="relative">
-                      <input
+                      <input id="oto-discount-value"
                         type="number"
                         value={oto.discountValue}
                         onChange={(e) => setOto(prev => ({ ...prev, discountValue: Math.max(0, Number(e.target.value)) }))}
@@ -284,11 +286,11 @@ export function PostPurchaseSection({
 
                 {/* Duration */}
                 <div>
-                  <label className="block text-sm font-medium text-sf-body mb-2">
+                  <label htmlFor="oto-duration" className="block text-sm font-medium text-sf-body mb-2">
                     {t('oto.duration', { defaultValue: 'Offer Duration' })}
                   </label>
                   <div className="flex items-center gap-3">
-                    <input
+                    <input id="oto-duration"
                       type="number"
                       value={oto.durationMinutes}
                       onChange={(e) => setOto(prev => ({ ...prev, durationMinutes: Math.max(1, Math.min(1440, Number(e.target.value))) }))}
@@ -344,6 +346,7 @@ export function PostPurchaseSection({
                     <label className="relative inline-flex items-center cursor-pointer flex-shrink-0">
                       <input
                         type="checkbox"
+                        aria-label={t('oto.downsellTitle')}
                         className="sr-only peer"
                         checked={oto.downsellEnabled}
                         onChange={(e) => setOto(prev => ({ ...prev, downsellEnabled: e.target.checked }))}
@@ -356,10 +359,10 @@ export function PostPurchaseSection({
                     <div className="mt-4 space-y-4">
                       {/* Downsell product picker */}
                       <div>
-                        <label className="block text-sm font-medium text-sf-body mb-2">
+                        <label htmlFor="oto-downsell-product" className="block text-sm font-medium text-sf-body mb-2">
                           {t('oto.downsellProduct', { defaultValue: 'Downsell product' })}
                         </label>
-                        <select
+                        <select id="oto-downsell-product"
                           value={oto.downsellProductId}
                           onChange={(e) => setOto(prev => ({ ...prev, downsellProductId: e.target.value }))}
                           disabled={loadingProducts}
@@ -379,10 +382,10 @@ export function PostPurchaseSection({
                       {/* Downsell discount config */}
                       <div className="grid grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-sm font-medium text-sf-body mb-2">
+                          <label htmlFor="oto-downsell-discount-type" className="block text-sm font-medium text-sf-body mb-2">
                             {t('oto.discountType', { defaultValue: 'Discount Type' })}
                           </label>
-                          <select
+                          <select id="oto-downsell-discount-type"
                             value={oto.downsellDiscountType}
                             onChange={(e) => setOto(prev => ({ ...prev, downsellDiscountType: e.target.value as 'percentage' | 'fixed' }))}
                             className="w-full px-3 py-2.5 border-2 border-sf-border-medium focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent bg-sf-input text-sf-heading"
@@ -392,11 +395,11 @@ export function PostPurchaseSection({
                           </select>
                         </div>
                         <div>
-                          <label className="block text-sm font-medium text-sf-body mb-2">
+                          <label htmlFor="oto-downsell-discount-value" className="block text-sm font-medium text-sf-body mb-2">
                             {t('oto.discountValue', { defaultValue: 'Discount Value' })}
                           </label>
                           <div className="relative">
-                            <input
+                            <input id="oto-downsell-discount-value"
                               type="number"
                               value={oto.downsellDiscountValue}
                               onChange={(e) => setOto(prev => ({ ...prev, downsellDiscountValue: Math.max(0, Number(e.target.value)) }))}
@@ -413,11 +416,11 @@ export function PostPurchaseSection({
 
                       {/* Downsell duration */}
                       <div>
-                        <label className="block text-sm font-medium text-sf-body mb-2">
+                        <label htmlFor="oto-downsell-duration" className="block text-sm font-medium text-sf-body mb-2">
                           {t('oto.duration', { defaultValue: 'Offer Duration' })}
                         </label>
                         <div className="flex items-center gap-3">
-                          <input
+                          <input id="oto-downsell-duration"
                             type="number"
                             value={oto.downsellDurationMinutes}
                             onChange={(e) => setOto(prev => ({ ...prev, downsellDurationMinutes: Math.max(1, Math.min(1440, Number(e.target.value))) }))}

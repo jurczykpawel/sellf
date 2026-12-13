@@ -44,7 +44,9 @@ export function useStoredRecord<T>(resource: string): StoredRecordLoader<T> {
 
   const load = useCallback(async (id: string): Promise<T | null> => {
     const isCurrent = begin();
-    const control = focusedControl();
+    // A load started while another is still shown (e.g. Back to ?open=) finds focus on the loading
+    // layer; the control that opened the first load stays the one to return to.
+    const control = pendingOpener.current ?? focusedControl();
     pendingOpener.current = control;
     setOpener(control);
     setLoadingId(id);

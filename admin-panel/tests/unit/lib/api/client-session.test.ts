@@ -31,7 +31,9 @@ describe('admin session recovery', () => {
     await operation();
     expect(refreshSession).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1]).toEqual(fetchMock.mock.calls[0]);
+    // Same request; each attempt gets its own read-timeout signal.
+    const withoutSignal = ([url, init]: Parameters<typeof fetch>) => [url, { ...init, signal: undefined }];
+    expect(withoutSignal(fetchMock.mock.calls[1])).toEqual(withoutSignal(fetchMock.mock.calls[0]));
     expect(refreshSession.mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[1]);
   });
 
