@@ -9241,6 +9241,24 @@ $$;
 ALTER FUNCTION public.jsonschema_subset_walk(schema jsonb, instance jsonb, depth integer, budget integer) OWNER TO postgres;
 
 --
+-- Name: keep_archived_bundle_shape(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.keep_archived_bundle_shape() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF OLD.archived_at IS NOT NULL AND NEW.archived_at IS NOT NULL AND NEW.is_bundle IS DISTINCT FROM OLD.is_bundle THEN
+    RAISE EXCEPTION 'Restore the bundle from the archive before editing its contents' USING ERRCODE = '55000', DETAIL = 'bundle_archived';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.keep_archived_bundle_shape() OWNER TO postgres;
+
+--
 -- Name: keep_bundle_component_available(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20604,6 +20622,13 @@ CREATE TRIGGER issued_licenses_stamp_original_seller_id BEFORE INSERT ON public.
 
 
 --
+-- Name: products keep_archived_bundle_shape; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER keep_archived_bundle_shape BEFORE UPDATE OF is_bundle ON public.products FOR EACH ROW EXECUTE FUNCTION public.keep_archived_bundle_shape();
+
+
+--
 -- Name: products keep_bundle_component_available; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -24799,6 +24824,8 @@ function | public.jsonschema_subset_pattern(pattern text) | postgres | EXECUTE |
 function | public.jsonschema_subset_pattern(pattern text) | service_role | EXECUTE | postgres | -
 function | public.jsonschema_subset_walk(schema jsonb, instance jsonb, depth integer, budget integer) | postgres | EXECUTE | postgres | -
 function | public.jsonschema_subset_walk(schema jsonb, instance jsonb, depth integer, budget integer) | service_role | EXECUTE | postgres | -
+function | public.keep_archived_bundle_shape() | postgres | EXECUTE | postgres | -
+function | public.keep_archived_bundle_shape() | service_role | EXECUTE | postgres | -
 function | public.keep_bundle_component_available() | postgres | EXECUTE | postgres | -
 function | public.keep_bundle_component_available() | service_role | EXECUTE | postgres | -
 function | public.keep_ended_subscription_ended() | postgres | EXECUTE | postgres | -

@@ -396,3 +396,21 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.mutate_access(text,uuid,uuid,uuid,jsonb,jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mutate_access(text,uuid,uuid,uuid,jsonb,jsonb) TO service_role;
+
+
+-- ===== W393b: an archived product keeps its bundle shape until it is restored =====
+-- Purchases without a snapshot read bundle_items of the archived bundle, so neither the
+-- composition nor is_bundle changes while the product is in the archive.
+CREATE OR REPLACE FUNCTION public.keep_archived_bundle_shape() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF OLD.archived_at IS NOT NULL AND NEW.archived_at IS NOT NULL AND NEW.is_bundle IS DISTINCT FROM OLD.is_bundle THEN
+    RAISE EXCEPTION 'Restore the bundle from the archive before editing its contents' USING ERRCODE = '55000', DETAIL = 'bundle_archived';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.keep_archived_bundle_shape() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.keep_archived_bundle_shape() TO service_role;
+DROP TRIGGER IF EXISTS keep_archived_bundle_shape ON public.products;
+CREATE TRIGGER keep_archived_bundle_shape BEFORE UPDATE OF is_bundle ON public.products
+  FOR EACH ROW EXECUTE FUNCTION public.keep_archived_bundle_shape();
