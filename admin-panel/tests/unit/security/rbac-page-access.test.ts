@@ -526,6 +526,7 @@ describe('All server action files have auth wrappers', () => {
       'admin-auth.ts',
       'analytics.ts',
       'attribution.ts',
+      'auth-email-templates.ts', // Admin-only notice and audited confirmation via withAdminClient
       'categories.ts',
       'checkout.ts',
       'checkout-funnel.ts', // Admin-only analytics via withAdminClient

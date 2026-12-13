@@ -1596,3 +1596,56 @@ UPDATE public.coupon_redemptions r
 SET discount_amount = public._order_coupon_discount(r.transaction_id)
 WHERE r.discount_amount = 0 AND r.transaction_id IS NOT NULL
   AND public._order_coupon_discount(r.transaction_id) > 0;
+
+-- ===== W393c: the admin confirms the Supabase Auth mail templates of a release =====
+-- The updater cannot change Supabase Auth templates (project configuration, not the database), and
+-- Sellf cannot read them without a Management API token. The dashboard shows the templates to paste
+-- until the admin confirms them; the confirmed release is stored in shop_config.custom_settings
+-- (auth_email_templates_version) with an audit entry in the same transaction, like
+-- set_invoice_recipient_enabled: a refused entry saves nothing.
+-- @see admin-panel/src/lib/auth/auth-email-templates.ts
+CREATE OR REPLACE FUNCTION public.confirm_auth_email_templates(
+  p_version TEXT,
+  p_performed_by UUID,
+  p_details JSONB DEFAULT '{}'::jsonb
+) RETURNS TEXT
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_row public.shop_config;
+  v_previous TEXT;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_version IS NULL OR p_version !~ '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$' OR p_performed_by IS NULL
+     OR (p_details IS NOT NULL AND jsonb_typeof(p_details) <> 'object') THEN
+    RAISE EXCEPTION 'Invalid confirmation' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT * INTO v_row FROM public.shop_config LIMIT 1 FOR UPDATE;
+
+  v_previous := CASE WHEN jsonb_typeof(v_row.custom_settings -> 'auth_email_templates_version') = 'string'
+    THEN v_row.custom_settings ->> 'auth_email_templates_version' END;
+
+  UPDATE public.shop_config
+  SET custom_settings = jsonb_set(
+        CASE WHEN jsonb_typeof(custom_settings) = 'object' THEN custom_settings ELSE '{}'::jsonb END,
+        '{auth_email_templates_version}', to_jsonb(p_version), true),
+      updated_at = now()
+  WHERE id = v_row.id;
+
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES (
+    'shop_config', 'UPDATE', p_performed_by, p_performed_by,
+    jsonb_build_object('auth_email_templates_version', v_previous),
+    coalesce(p_details, '{}'::jsonb) || jsonb_build_object('auth_email_templates_version', p_version)
+  );
+
+  RETURN v_previous;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.confirm_auth_email_templates(TEXT, UUID, JSONB) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.confirm_auth_email_templates(TEXT, UUID, JSONB) TO service_role;

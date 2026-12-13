@@ -1028,6 +1028,22 @@
     "revokeAccess": "Revoke Access",
     "accessManagement": "Access Management"
   },
+  "authEmailTemplates": {
+    "title": "Update the Supabase Auth mail templates",
+    "intro": "Sellf {version} changed the sign-in and purchase mail templates. An update cannot change them in your Supabase project, so paste the two templates and their subjects. Until then buyers get the old mail text, and product names with special characters (such as & or +) may show as HTML codes in the subject.",
+    "steps": "In Supabase open Authentication → Email Templates. For each template below, paste the content of the file and the subject, then save.",
+    "templates": {
+      "confirmation": "Confirm signup",
+      "magic_link": "Magic Link"
+    },
+    "openFile": "Open {file}",
+    "subjectLabel": "Subject",
+    "copySubject": "Copy subject",
+    "copied": "Copied",
+    "guide": "Step-by-step guide",
+    "confirm": "I have updated the templates",
+    "confirmFailed": "Could not save. Please try again."
+  },
   "dashboard": {
     "title": "Dashboard",
     "welcome": "Welcome to Sellf Admin",

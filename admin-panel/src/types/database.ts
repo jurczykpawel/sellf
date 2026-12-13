@@ -5362,6 +5362,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      _order_coupon_discount: {
+        Args: { p_transaction_id: string }
+        Returns: number
+      }
       _order_grant_and_record: {
         Args: {
           p_coupon_id: string
@@ -6182,6 +6186,10 @@ export type Database = {
           p_session_id: string
         }
         Returns: Json
+      }
+      confirm_auth_email_templates: {
+        Args: { p_details?: Json; p_performed_by: string; p_version: string }
+        Returns: string
       }
       confirm_event_order: {
         Args: { p_transaction_id: string }
