@@ -5362,6 +5362,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      _order_coupon_discount: {
+        Args: { p_transaction_id: string }
+        Returns: number
+      }
       _order_grant_and_record: {
         Args: {
           p_coupon_id: string
