@@ -21,8 +21,8 @@ const input = 'block rounded border border-sf-border bg-sf-input p-2';
 export default function BankTransferSection({ transaction: tx, onRefresh }: { transaction: PaymentTransaction; onRefresh(): void | Promise<void> }) {
   const t = useTranslations('bankTransfer'), nav = useTranslations('navigation'), locale = useLocale();
   const [amount, setAmount] = useState(String(fromMinorUnits(tx.amount, tx.currency))), [paidAt, setPaidAt] = useState(''), [reason, setReason] = useState('');
-  const amountErrorId = useId();
-  const [amountError, setAmountError] = useState('');
+  const amountErrorId = useId(), paidAtErrorId = useId();
+  const [amountError, setAmountError] = useState(''), [paidAtError, setPaidAtError] = useState('');
   const amountRef = useRef<HTMLInputElement>(null), amountErrorRef = useRef<HTMLParagraphElement>(null);
   const [amountRefusals, setAmountRefusals] = useState(0);
   // Every refused amount is shown where the seller looks: the field takes focus and its message scrolls into view.
@@ -67,15 +67,22 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
   // Receipt date window (UTC days, as sent to the server): order day … today. @see supabase/tests/transfer-paid-at-window.sql
   const orderDay = tx.created_at ? tx.created_at.slice(0, 10) : undefined, today = new Date().toISOString().slice(0, 10);
   const failure = (code?: string) => t(code === 'paid_at_before_order' ? 'paidAtBeforeOrder' : code === 'paid_at_future' ? 'paidAtFuture'
-    : code === 'oversold_confirmation_required' ? 'lateOversoldRequired' : 'operationError');
+    : code === 'oversold_confirmation_required' ? 'lateOversoldRequired' : code === 'order_not_awaiting_payment' ? 'notAwaitingPayment' : 'operationError');
   async function run(action: 'mark-paid' | 'cancel' | 'invoice-issued' | 'accept-late') {
     if (lock.current) return;
     setMessage('');
     setSignedOut(false);
     setAmountError('');
-    if ((action === 'mark-paid' || action === 'accept-late') && toMinorUnits(Number(amount), tx.currency) !== tx.amount) { setAmountError(t('amountMismatch')); setAmountRefusals(n => n + 1); return; }
-    if ((action === 'mark-paid' || action === 'accept-late') && orderDay && paidAt && paidAt < orderDay) { setMessage(failure('paid_at_before_order')); return; }
-    if ((action === 'mark-paid' || action === 'accept-late') && paidAt > today) { setMessage(failure('paid_at_future')); return; }
+    setPaidAtError('');
+    if (action === 'mark-paid' || action === 'accept-late') {
+      // Every problem of the two fields is named at once, next to its field.
+      const wrongAmount = toMinorUnits(Number(amount), tx.currency) !== tx.amount;
+      if (wrongAmount) { setAmountError(t('amountMismatch')); setAmountRefusals(n => n + 1); }
+      if (!paidAt) setPaidAtError(t('paidAtRequired'));
+      if (wrongAmount || !paidAt) return;
+      if (orderDay && paidAt < orderDay) { setMessage(failure('paid_at_before_order')); return; }
+      if (paidAt > today) { setMessage(failure('paid_at_future')); return; }
+    }
     lock.current = true;
     setPending(action);
     try {
@@ -88,7 +95,8 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
       else if (r.errorCode === 'UNAUTHORIZED') setSignedOut(true);
       else {
         if (r.code === 'oversold_confirmation_required') setOverLimitRefused(true);
-        setMessage(failure(r.code));
+        if (r.code === 'amount_mismatch') { setAmountError(t('amountMismatch')); setAmountRefusals(n => n + 1); }
+        else setMessage(failure(r.code));
       }
     } catch { setMessage(t('operationError')); } finally { lock.current = false; setPending(null); }
   }
@@ -96,7 +104,8 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
   const paidFields = <>
     <div><label>{t('bookedAmount')} ({tx.currency})<input ref={amountRef} className={input} type="number" min="0" step={currencyExponent(tx.currency) === 0 ? '1' : '0.01'} required value={amount} aria-invalid={!!amountError} aria-describedby={amountError ? amountErrorId : undefined} onChange={e => { setAmount(e.target.value); setAmountError(''); }} /></label>
     {amountError && <p ref={amountErrorRef} id={amountErrorId} role="alert" className="mt-1 text-sm text-sf-danger">{amountError}</p>}</div>
-    <label>{t('paidAt')}<input className={input} type="date" required min={orderDay} max={today} value={paidAt} onChange={e => setPaidAt(e.target.value)} /></label>
+    <div><label>{t('paidAt')}<input className={input} type="date" required min={orderDay} max={today} value={paidAt} aria-invalid={!!paidAtError} aria-describedby={paidAtError ? paidAtErrorId : undefined} onChange={e => { setPaidAt(e.target.value); setPaidAtError(''); }} /></label>
+    {paidAtError && <p id={paidAtErrorId} role="alert" className="mt-1 text-sm text-sf-danger">{paidAtError}</p>}</div>
   </>;
   return <section aria-label={t('title')}>
     {tx.status === 'awaiting_payment' && <><TutorialTrigger id="unpaid-orders" /><TutorialHelpButton id="unpaid-orders" /></>}
@@ -113,7 +122,7 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
     })}
     <div data-tour="unpaid-instructions"><TransferInstructions transfer={tx.transfer_details ?? null} amount={tx.amount} currency={tx.currency} dueAt={transferDeadline(tx)} /></div>
     {tx.status === 'awaiting_payment' && <div className="space-y-3">
-      <form data-tour="unpaid-mark-paid" onSubmit={e => { e.preventDefault(); void run('mark-paid'); }} className="flex flex-wrap gap-3 items-end">
+      <form data-tour="unpaid-mark-paid" noValidate onSubmit={e => { e.preventDefault(); void run('mark-paid'); }} className="flex flex-wrap gap-3 items-end">
         {paidFields}
         <button aria-busy={busy} disabled={busy} className={primaryButton}>{progress('mark-paid', 'markPaid')}</button>
       </form>
@@ -137,6 +146,7 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
       {/* Facts at the moment of the decision; acceptance always keeps the order price. */}
       <section aria-label={t('latePreview')} className="rounded border border-sf-border p-3 text-sm">
         <h4 className="font-semibold">{t('latePreview')}</h4>
+        {preview === null && <p role="status">{t('latePreviewLoading')}</p>}
         {preview === 'error' && <p>{t('latePreviewError')}</p>}
         {preview && preview !== 'error' && <ul className="mt-1 space-y-1">
           <li>{t('latePrice', { then: price(preview.unitPrice), today: preview.unitPriceToday === null ? t('latePriceTodayUnavailable') : price(preview.unitPriceToday) })}{preview.priceChanged && preview.unitPriceToday !== null ? ` ${t('latePriceChanged')}` : ''}</li>
@@ -150,7 +160,7 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
       {declined ? <div className="flex flex-wrap items-center gap-3">
         <p role="status">{t('lateDeclined')}</p>
         <button type="button" onClick={() => setDeclined(false)} className={`${buttonStyle} border border-sf-border`}>{t('lateReconsider')}</button>
-      </div> : <form onSubmit={e => { e.preventDefault(); void run('accept-late'); }} className="flex flex-wrap gap-3 items-end" aria-label={t('acceptLate')}>
+      </div> : <form noValidate onSubmit={e => { e.preventDefault(); void run('accept-late'); }} className="flex flex-wrap gap-3 items-end" aria-label={t('acceptLate')}>
         {paidFields}
         <label>{t('lateReason')}<input className={input} required maxLength={1000} value={lateReason} onChange={e => setLateReason(e.target.value)} /></label>
         {overLimit && <label className="flex min-h-11 items-center gap-2 font-semibold text-sf-warning">

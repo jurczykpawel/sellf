@@ -1237,10 +1237,17 @@ BEGIN
   IF NOT FOUND OR tx.payment_provider<>'bank_transfer' THEN RETURN jsonb_build_object('success',false,'error','not_found'); END IF;
   SELECT status INTO invoice_status FROM public.invoices WHERE transaction_id=p_id;
   IF p_action='mark-paid' THEN
+    -- The order's state decides first; a refused amount is named on its own.
+    IF tx.status NOT IN ('awaiting_payment','completed','cancelled') THEN
+      RETURN jsonb_build_object('success',false,'error','order_not_awaiting_payment');
+    END IF;
     IF p_paid_at IS NULL THEN RAISE EXCEPTION 'Invalid payment date' USING ERRCODE='22023'; END IF;
     IF p_paid_at>now() THEN RETURN jsonb_build_object('success',false,'error','paid_at_future'); END IF;
     IF p_paid_at<(date_trunc('day',tx.created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') THEN
       RETURN jsonb_build_object('success',false,'error','paid_at_before_order');
+    END IF;
+    IF tx.status<>'cancelled' AND p_amount IS DISTINCT FROM tx.amount THEN
+      RETURN jsonb_build_object('success',false,'error','amount_mismatch');
     END IF;
     IF tx.status='cancelled' THEN
       IF NOT coalesce(p_accept_cancelled,false) THEN RETURN jsonb_build_object('success',false,'error','order_cancelled'); END IF;
