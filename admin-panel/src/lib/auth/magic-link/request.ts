@@ -19,7 +19,7 @@ import { allowMailToAddress, addressMailRetryAfterSeconds } from './address-limi
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import { deliverMagicLink } from './deliver';
 import { resolvePaymentRefBuyer } from './payment-ref';
-import { markPostCheckoutMailSent, PURCHASE_PENDING_CODE, queueAuthMailRetry } from './retry';
+import { ADDRESS_LIMIT_CODE, markPostCheckoutMailSent, PURCHASE_PENDING_CODE, queueAuthMailRetry } from './retry';
 import type { AuthMailRetryKind } from './retry';
 import type { MagicLinkFlow, MagicLinkResult } from './types';
 
@@ -100,7 +100,7 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
   const knownPurchase = input.retry === 'license' || (input.retry === 'post_checkout' && Boolean(input.data?.purchase_product));
   if (!emailAllowed) {
     if (!input.retry || !knownPurchase) return { ok: false, code: 'address_rate_limited', retryAfterSeconds: addressMailRetryAfterSeconds() };
-    const parked = await queueAuthMailRetry({ email: normalizedEmail, redirectTo: input.redirectTo, data: input.data, kind: input.retry, code: 'rate_limited', reopenSent: input.resend });
+    const parked = await queueAuthMailRetry({ email: normalizedEmail, redirectTo: input.redirectTo, data: input.data, kind: input.retry, code: ADDRESS_LIMIT_CODE, reopenSent: input.resend });
     // The queue can deliver it only when the inbox limit resets: the page must say when, not "within minutes".
     return !parked.ok && parked.queued ? { ...parked, retryAfterSeconds: addressMailRetryAfterSeconds() } : parked;
   }

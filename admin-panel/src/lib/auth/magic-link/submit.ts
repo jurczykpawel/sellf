@@ -62,6 +62,12 @@ export async function submitMagicLink(input: SubmitMagicLinkInput): Promise<Magi
   return { ok: true };
 }
 
+/** Local time a queued mail goes out (its saved due time); a missing time reads as "within a day". */
+export function pendingMailTime(dueAt: string | null | undefined, locale: string): string {
+  const due = dueAt ? Date.parse(dueAt) : NaN;
+  return magicLinkRetryAt(Number.isNaN(due) ? undefined : Math.max(0, Math.round((due - Date.now()) / 1000)), locale);
+}
+
 /** When the address limit opens again, to the minute with the time zone (seconds would be noise). */
 export function magicLinkRetryAt(seconds: number | undefined, locale: string): string {
   return new Date(Date.now() + (seconds ?? 86400) * 1000).toLocaleString(locale, {

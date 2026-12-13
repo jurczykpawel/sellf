@@ -194,7 +194,7 @@ BEGIN
       IF claim.product_id=claim.main_product_id THEN
         FOR bump IN SELECT product_id,access_duration_override FROM public.payment_line_items
           WHERE transaction_id=claim.transaction_id AND item_type='order_bump' LOOP
-          PERFORM public.grant_product_access_service_role(p_user_id,bump.product_id,override_duration_days_param=>bump.access_duration_override);
+          PERFORM public.grant_product_and_bundle_components(p_user_id,bump.product_id,bump.access_duration_override,claim.transaction_id);
           claimed:=claimed+1;
         END LOOP;
       END IF;
@@ -324,7 +324,7 @@ BEGIN
     PERFORM public.grant_product_and_bundle_components(p_user_id,tx.product_id,NULL,tx.id);
     PERFORM set_config('sellf.paid_order',tx.id::text,true);
     FOR line IN SELECT product_id,access_duration_override FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='order_bump' LOOP
-      PERFORM public.grant_product_access_service_role(p_user_id,line.product_id,override_duration_days_param=>line.access_duration_override);
+      PERFORM public.grant_product_and_bundle_components(p_user_id,line.product_id,line.access_duration_override,tx.id);
     END LOOP;
     IF p_requested_user_id IS NULL AND p_existing_user_id IS NOT NULL THEN
       RETURN jsonb_build_object('success',true,'scenario','guest_purchase_user_exists_with_bump','access_granted',true,'is_guest_purchase',false,
@@ -636,10 +636,8 @@ BEGIN
             WHERE pli.transaction_id = existing_transaction_id
               AND pli.item_type = 'order_bump'
           LOOP
-            PERFORM public.grant_product_access_service_role(
-              current_user_id,
-              bump_rec.product_id,
-              override_duration_days_param => bump_rec.access_duration_override
+            PERFORM public.grant_product_and_bundle_components(
+              current_user_id, bump_rec.product_id, bump_rec.access_duration_override, existing_transaction_id
             );
           END LOOP;
 
@@ -3565,17 +3563,18 @@ ALTER FUNCTION public.begin_pending_order_update(p_order jsonb, p_lines jsonb) O
 CREATE FUNCTION public.bind_access_license() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO ''
-    AS $$
+    AS $_$
 DECLARE a public.user_product_access;
 BEGIN
   IF NEW.access_grant_id IS NULL THEN RETURN NEW; END IF;
   SELECT * INTO a FROM public.user_product_access WHERE id = NEW.access_grant_id FOR UPDATE;
   IF NOT FOUND OR NOT a.license_requested OR a.user_id IS DISTINCT FROM NEW.user_id
-    OR a.product_id IS DISTINCT FROM NEW.product_id OR NEW.order_id <> 'access_' || a.id::text THEN
+    OR a.product_id IS DISTINCT FROM NEW.product_id
+    OR NEW.order_id !~ ('^access_' || a.id::text || '(\.[1-9][0-9]{0,8})?$') THEN
     RAISE EXCEPTION 'Access grant is not available for license issuance';
   END IF;
   RETURN NEW;
-END $$;
+END $_$;
 
 
 ALTER FUNCTION public.bind_access_license() OWNER TO postgres;
@@ -3705,8 +3704,8 @@ BEGIN
     SELECT u.email INTO email FROM auth.users u WHERE u.id=uid;
     SELECT jsonb_agg(jsonb_build_object('id',t.id,'orderNumber',t.order_number) ORDER BY t.created_at DESC,t.id) INTO orders FROM public.payment_transactions t
       WHERE t.id=(r->>'transfer_transaction_id')::uuid OR (t.status IN ('completed','partially_refunded','refunded','disputed') AND
-        (t.product_id=pid OR EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=t.product_id AND b.component_product_id=pid)
-          OR EXISTS(SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id=t.id AND (l.product_id=pid OR EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=l.product_id AND b.component_product_id=pid))))
+        (t.product_id=pid OR pid IN (SELECT public.order_granted_components(t.id))
+          OR EXISTS(SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id=t.id AND l.product_id=pid))
         AND (t.user_id=uid OR EXISTS(SELECT 1 FROM public.guest_purchases g WHERE (g.transaction_id=t.id OR (g.transaction_id IS NULL AND g.session_id=t.session_id)) AND g.claimed_by_user_id=uid AND g.claimed_at=transaction_timestamp())));
     reason := coalesce(reason,context->>'reason',CASE
       WHEN EXISTS(SELECT 1 FROM public.guest_purchases g WHERE g.claimed_by_user_id=uid AND g.claimed_at=transaction_timestamp() AND (g.product_id=pid OR EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=g.product_id AND b.component_product_id=pid) OR EXISTS(SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id=g.transaction_id AND l.product_id=pid))) THEN 'guest_purchase_claimed'
@@ -3848,7 +3847,8 @@ BEGIN
       ORDER BY expires_at FOR UPDATE SKIP LOCKED LIMIT 100) RETURNING l.*
   ) INSERT INTO public.business_events(event_type,product_id,payload,deduplication_key)
     SELECT 'license.expired',lapsed.product_id,jsonb_build_object('licenseRow',public.license_event_snapshot(lapsed)),
-      'license.expired:'||lapsed.id FROM lapsed;
+      'license.expired:'||lapsed.id||':'||lapsed.expires_at FROM lapsed
+    ON CONFLICT(deduplication_key) DO NOTHING;
   GET DIAGNOSTICS count=ROW_COUNT; RETURN count;
 END $$;
 
@@ -8586,6 +8586,7 @@ DECLARE
   previous_paid_order text := current_setting('sellf.paid_order', true);
   is_bundle_var boolean;
   order_scoped boolean;
+  line_recorded boolean;
   comp_rec record;
   comp_result jsonb;
   granted integer := 0;
@@ -8600,15 +8601,31 @@ BEGIN
   IF is_bundle_var IS TRUE THEN
     order_scoped := transaction_id_param IS NOT NULL AND EXISTS (
       SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND product_id = product_id_param);
-    IF order_scoped THEN PERFORM public.snapshot_order_bundle_components(transaction_id_param); END IF;
+    -- A bundle on another line of the order (an order bump) grants what the order recorded when it
+    -- completed (snapshot_order_bundle_components); components added to the bundle later are not part of it.
+    IF transaction_id_param IS NOT NULL THEN
+      PERFORM public.snapshot_order_bundle_components(transaction_id_param);
+    END IF;
+    line_recorded := NOT order_scoped AND transaction_id_param IS NOT NULL
+      AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND bundle_components_recorded_at IS NOT NULL);
     FOR comp_rec IN
-      SELECT c.component_product_id FROM (
+      SELECT DISTINCT c.component_product_id FROM (
         SELECT g AS component_product_id FROM public.order_granted_components(transaction_id_param) g WHERE order_scoped
         UNION ALL
-        SELECT b.component_product_id FROM public.bundle_items b WHERE NOT order_scoped AND b.bundle_product_id = product_id_param
+        SELECT o.component_product_id FROM public.order_bundle_components o
+          WHERE line_recorded AND o.transaction_id = transaction_id_param AND o.bundle_product_id = product_id_param
+        UNION ALL
+        SELECT b.component_product_id FROM public.bundle_items b WHERE NOT order_scoped AND NOT line_recorded AND b.bundle_product_id = product_id_param
       ) c
       ORDER BY c.component_product_id
     LOOP
+      -- One order grants a component once, also when two of its bundles contain it: the term this order
+      -- recorded for the current access stands (the same term a restore after a failed refund gives back).
+      CONTINUE WHEN transaction_id_param IS NOT NULL AND EXISTS (
+        SELECT 1 FROM public.payment_transactions t JOIN public.user_product_access a
+          ON a.user_id = user_id_param AND a.product_id = comp_rec.component_product_id
+        WHERE t.id = transaction_id_param
+          AND (t.access_terms->(user_id_param::text || ':' || comp_rec.component_product_id::text)->>'grantVersion')::integer = a.version);
       BEGIN
         -- Grants the component regardless of is_active (an inactive component is a SUCCESS).
         comp_result := public.grant_bundle_component_access(user_id_param, comp_rec.component_product_id);
@@ -10487,21 +10504,43 @@ CREATE FUNCTION public.mutate_access(p_action text, p_user_id uuid, p_product_id
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access;
+DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access; old public.issued_licenses;
+  renewal jsonb := CASE WHEN p_action = 'update' THEN p_values->'grant_license' END;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  IF renewal IS NOT NULL AND jsonb_typeof(renewal) <> 'object' THEN RAISE EXCEPTION 'Invalid access license' USING ERRCODE='22023'; END IF;
   PERFORM set_config('sellf.grant_source', 'manual', true);
   IF p_action = 'revoke' THEN
     FOR a IN SELECT * FROM public.user_product_access WHERE user_id = p_user_id
       AND (id = p_access_id OR (p_access_id IS NULL AND product_id = p_product_id)) FOR UPDATE LOOP
       IF coalesce((p_values->>'revoke_license')::boolean, false) THEN
-        PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text], 'manual');
+        PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text]
+          || ARRAY(SELECT l.order_id FROM public.issued_licenses l WHERE l.access_grant_id = a.id AND l.revoked_at IS NULL), 'manual');
       END IF;
     END LOOP;
   END IF;
-  FOR a IN SELECT * FROM public.mutate_access_impl(p_action, p_user_id, p_product_id, p_access_id, p_values, p_actor) LOOP
+  FOR a IN SELECT * FROM public.mutate_access_impl(p_action, p_user_id, p_product_id, p_access_id, p_values - 'grant_license', p_actor) LOOP
     IF p_action = 'grant' AND coalesce((p_values->>'issue_license')::boolean, false) THEN
       UPDATE public.user_product_access SET license_requested = true WHERE id = a.id RETURNING * INTO a;
+    END IF;
+    IF renewal IS NOT NULL THEN
+      SELECT * INTO old FROM public.issued_licenses l
+        WHERE l.id = (renewal->>'id')::uuid AND l.access_grant_id = a.id AND l.revoked_at IS NULL
+          AND l.license_key = renewal->>'previous_key' FOR UPDATE;
+      IF NOT FOUND THEN RAISE EXCEPTION 'Access license changed meanwhile' USING ERRCODE='PT409'; END IF;
+      IF renewal ? 'order_id' THEN
+        PERFORM public.revoke_issued_licenses(ARRAY[old.id], NULL, 'manual');
+        -- bind_access_license accepts only this grant's own numbered order identity.
+        INSERT INTO public.issued_licenses(seller_id, original_seller_id, product_id, email, user_id, order_id, access_grant_id,
+            customer_locale, kid, license_key, expires_at, issuance_source, license_domain)
+          VALUES(old.seller_id, old.original_seller_id, old.product_id, old.email, old.user_id, renewal->>'order_id', a.id,
+            old.customer_locale, renewal->>'kid', renewal->>'license_key', (renewal->>'expires_at')::timestamptz, old.issuance_source, old.license_domain);
+      ELSE
+        -- license.updated: emitted by capture_license_expiry_updated for the new expires_at.
+        UPDATE public.issued_licenses l SET license_key = renewal->>'license_key', kid = renewal->>'kid',
+            expires_at = (renewal->>'expires_at')::timestamptz
+          WHERE l.id = old.id;
+      END IF;
     END IF;
     RETURN NEXT a;
   END LOOP;
@@ -12198,6 +12237,33 @@ END $$;
 ALTER FUNCTION public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer) OWNER TO postgres;
 
 --
+-- Name: record_order_bump_bundle_components(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_order_bump_bundle_components() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NEW.item_type = 'order_bump' AND EXISTS (SELECT 1 FROM public.products WHERE id = NEW.product_id AND is_bundle)
+    AND EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.id = NEW.transaction_id AND (t.status = 'completed'
+      OR (t.status = 'awaiting_payment' AND coalesce((t.metadata->>'access_on_placement')::boolean, false)))) THEN
+    IF EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = NEW.transaction_id AND bundle_components_recorded_at IS NULL) THEN
+      PERFORM public.snapshot_order_bundle_components(NEW.transaction_id);
+    ELSE
+      INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
+      SELECT NEW.transaction_id, b.component_product_id, b.bundle_product_id
+      FROM public.bundle_items b WHERE b.bundle_product_id = NEW.product_id
+      ON CONFLICT DO NOTHING;
+    END IF;
+  END IF;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION public.record_order_bump_bundle_components() OWNER TO postgres;
+
+--
 -- Name: record_order_bundle_components(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12625,6 +12691,22 @@ COMMENT ON FUNCTION public.replace_seller_license_key(p_seller_id uuid, p_kid te
 
 
 --
+-- Name: reset_license_expiry_notice(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.reset_license_expiry_notice() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN NEW.expiry_notified_at := NULL; END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.reset_license_expiry_notice() OWNER TO postgres;
+
+--
 -- Name: resolve_payment_reconciliation(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12730,9 +12812,9 @@ BEGIN
       WHERE l.transaction_id = t.id AND l.item_type = 'order_bump' AND l.product_id IS NOT NULL
         AND l.product_id IS DISTINCT FROM t.product_id ORDER BY l.product_id
     LOOP
-      PERFORM public.grant_product_access_service_role(t.user_id, product, override_duration_days_param => (
+      PERFORM public.grant_product_and_bundle_components(t.user_id, product, (
         SELECT l.access_duration_override FROM public.payment_line_items l
-        WHERE l.transaction_id = t.id AND l.product_id = product AND l.item_type = 'order_bump' LIMIT 1));
+        WHERE l.transaction_id = t.id AND l.product_id = product AND l.item_type = 'order_bump' LIMIT 1), t.id);
     END LOOP;
     -- A grant starts a new period; the order's own term decides how long the access lasts.
     FOREACH product IN ARRAY coalesce(product_set, '{}') LOOP
@@ -13906,11 +13988,7 @@ BEGIN
     ORDER BY 1, 2, 3
   LOOP
     IF recipient.buyer IS NOT NULL THEN
-      IF recipient.product = tx.product_id THEN
-        PERFORM public.grant_product_and_bundle_components(recipient.buyer, recipient.product, recipient.duration, tx.id);
-      ELSE
-        PERFORM public.grant_product_access_service_role(recipient.buyer, recipient.product, override_duration_days_param => recipient.duration);
-      END IF;
+      PERFORM public.grant_product_and_bundle_components(recipient.buyer, recipient.product, recipient.duration, tx.id);
     END IF;
   END LOOP;
   PERFORM set_config('sellf.transfer_payment', coalesce(previous_payment, ''), true);
@@ -13947,13 +14025,16 @@ CREATE FUNCTION public.snapshot_order_bundle_components(p_transaction_id uuid) R
 DECLARE tx public.payment_transactions;
 BEGIN
   SELECT * INTO tx FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
-  IF NOT FOUND OR tx.bundle_components_recorded_at IS NOT NULL
-    OR NOT EXISTS (SELECT 1 FROM public.products WHERE id = tx.product_id AND is_bundle) THEN
+  IF NOT FOUND OR tx.bundle_components_recorded_at IS NOT NULL OR NOT EXISTS (
+    SELECT 1 FROM public.products p WHERE p.is_bundle AND (p.id = tx.product_id OR p.id IN (
+      SELECT l.product_id FROM public.payment_line_items l WHERE l.transaction_id = tx.id AND l.item_type = 'order_bump'))) THEN
     RETURN;
   END IF;
   INSERT INTO public.order_bundle_components (transaction_id, component_product_id, bundle_product_id)
   SELECT tx.id, b.component_product_id, b.bundle_product_id
-  FROM public.bundle_items b WHERE b.bundle_product_id = tx.product_id
+  FROM public.bundle_items b
+  WHERE b.bundle_product_id = tx.product_id OR b.bundle_product_id IN (
+    SELECT l.product_id FROM public.payment_line_items l WHERE l.transaction_id = tx.id AND l.item_type = 'order_bump')
   ON CONFLICT DO NOTHING;
   UPDATE public.payment_transactions SET bundle_components_recorded_at = now() WHERE id = tx.id;
 END $$;
@@ -17947,14 +18028,6 @@ ALTER TABLE ONLY public.invoicing_config
 
 
 --
--- Name: issued_licenses issued_licenses_access_grant_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.issued_licenses
-    ADD CONSTRAINT issued_licenses_access_grant_id_key UNIQUE (access_grant_id);
-
-
---
 -- Name: issued_licenses issued_licenses_order_id_product_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18023,7 +18096,7 @@ ALTER TABLE ONLY public.order_bumps
 --
 
 ALTER TABLE ONLY public.order_bundle_components
-    ADD CONSTRAINT order_bundle_components_pkey PRIMARY KEY (transaction_id, component_product_id);
+    ADD CONSTRAINT order_bundle_components_pkey PRIMARY KEY (transaction_id, bundle_product_id, component_product_id);
 
 
 --
@@ -19855,6 +19928,20 @@ CREATE INDEX invoices_retry_idx ON public.invoices USING btree (updated_at) WHER
 
 
 --
+-- Name: issued_licenses_access_grant_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX issued_licenses_access_grant_idx ON public.issued_licenses USING btree (access_grant_id) WHERE (access_grant_id IS NOT NULL);
+
+
+--
+-- Name: issued_licenses_active_access_grant; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX issued_licenses_active_access_grant ON public.issued_licenses USING btree (access_grant_id) WHERE ((access_grant_id IS NOT NULL) AND (revoked_at IS NULL));
+
+
+--
 -- Name: issued_licenses_dispute_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -20816,6 +20903,13 @@ CREATE TRIGGER purchase_product_name BEFORE INSERT ON public.subscriptions FOR E
 
 
 --
+-- Name: payment_line_items record_order_bump_bundle_components; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER record_order_bump_bundle_components AFTER INSERT ON public.payment_line_items FOR EACH ROW EXECUTE FUNCTION public.record_order_bump_bundle_components();
+
+
+--
 -- Name: payment_transactions record_order_bundle_components; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -20834,6 +20928,13 @@ CREATE TRIGGER refund_request_business_event AFTER INSERT OR UPDATE OF status ON
 --
 
 CREATE TRIGGER refuse_access_from_ended_subscription BEFORE INSERT OR UPDATE OF subscription_id, access_expires_at ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION public.refuse_access_from_ended_subscription();
+
+
+--
+-- Name: issued_licenses reset_license_expiry_notice; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER reset_license_expiry_notice BEFORE UPDATE OF expires_at ON public.issued_licenses FOR EACH ROW EXECUTE FUNCTION public.reset_license_expiry_notice();
 
 
 --
@@ -24938,6 +25039,8 @@ function | public.record_invoice_correction(p_transaction uuid, p_actor uuid) | 
 function | public.record_invoice_correction(p_transaction uuid, p_actor uuid) | service_role | EXECUTE | postgres | -
 function | public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer) | postgres | EXECUTE | postgres | -
 function | public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer) | service_role | EXECUTE | postgres | -
+function | public.record_order_bump_bundle_components() | postgres | EXECUTE | postgres | -
+function | public.record_order_bump_bundle_components() | service_role | EXECUTE | postgres | -
 function | public.record_order_bundle_components() | postgres | EXECUTE | postgres | -
 function | public.record_order_bundle_components() | service_role | EXECUTE | postgres | -
 function | public.record_order_payment_refund(p_attempt uuid, p_refund_id text) | postgres | EXECUTE | postgres | -
@@ -24962,6 +25065,8 @@ function | public.replace_bundle_items(p_bundle_id uuid, p_component_ids uuid[])
 function | public.replace_bundle_items(p_bundle_id uuid, p_component_ids uuid[]) | service_role | EXECUTE | postgres | -
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | postgres | EXECUTE | postgres | -
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
+function | public.reset_license_expiry_notice() | postgres | EXECUTE | postgres | -
+function | public.reset_license_expiry_notice() | service_role | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | postgres | EXECUTE | postgres | -
 function | public.resolve_payment_reconciliation(p_id uuid, p_admin uuid) | service_role | EXECUTE | postgres | -
 function | public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean, p_refund_id text, p_refund_request_id uuid) | postgres | EXECUTE | postgres | -

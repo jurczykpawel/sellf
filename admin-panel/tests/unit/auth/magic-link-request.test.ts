@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const policyRetry = vi.hoisted(() => vi.fn(async () => ({ ok: false as const, code: 'send_failed' as const, queued: true as const })));
 const markPostCheckoutMailSent = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock('@/lib/auth/magic-link/retry', () => ({ queueAuthMailRetry: policyRetry, markPostCheckoutMailSent, PURCHASE_PENDING_CODE: 'purchase_pending' }));
+vi.mock('@/lib/auth/magic-link/retry', () => ({ queueAuthMailRetry: policyRetry, markPostCheckoutMailSent, PURCHASE_PENDING_CODE: 'purchase_pending', ADDRESS_LIMIT_CODE: 'address_rate_limited' }));
 const buyerPolicy = vi.hoisted(() => vi.fn(async (): Promise<boolean | null> => false));
 vi.mock('@/lib/auth/magic-link/buyer-email-policy', () => ({ readBuyerEmailPolicy: buyerPolicy }));
 const eventMailForSlug = vi.hoisted(() => vi.fn(async () => ({ purchase_product: 'Course' } as Record<string,string>)));
@@ -420,7 +420,7 @@ describe('post-payment link past the daily per-address limit @J292', () => {
   it('is parked for a confirmed purchase so the buyer still gets it @J292', async () => {
     eventMailForSlug.mockResolvedValueOnce({ purchase_product: 'Course', purchase_amount: '10 PLN' });
     await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'course' });
-    expect(policyRetry).toHaveBeenCalledWith(expect.objectContaining({ kind: 'post_checkout', code: 'rate_limited' }));
+    expect(policyRetry).toHaveBeenCalledWith(expect.objectContaining({ kind: 'post_checkout', code: 'address_rate_limited' }));
   });
 
   it('is refused, not parked, when no purchase for that address and product is known @J292', async () => {

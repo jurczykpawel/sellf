@@ -1,5 +1,5 @@
 export const ORDER_NOTICES = {
-  placed: { kind: 'transfer_placed', column: 'transfer_mail_sent_at', state: 'transfer_mail_delivery_unknown', statuses: ['awaiting_payment', 'completed'] },
+  placed: { kind: 'transfer_placed', column: 'transfer_mail_sent_at', state: 'transfer_mail_delivery_unknown', statuses: ['awaiting_payment'] },
   reminder: { kind: 'payment_reminder', column: 'reminder_mail_sent_at', state: 'reminder_mail_delivery_unknown', statuses: ['awaiting_payment'] },
   cancelled: { kind: 'order_cancelled', column: 'cancelled_mail_sent_at', state: 'cancelled_mail_delivery_unknown', statuses: ['cancelled'] },
   paid: { kind: undefined, column: 'transfer_paid_mail_sent_at', state: 'transfer_paid_mail_delivery_unknown', statuses: ['completed'] },

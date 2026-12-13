@@ -4,7 +4,7 @@ import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { transferDeadline } from '@/lib/orders/transfer-format';
 import { orderMoney, minorOrderLines } from '@/lib/orders/event-money';
 import { sendOrderNotice } from '@/lib/orders/transfer-mail';
-import { paidNoticeDue } from '@/lib/orders/notice-state';
+import { ORDER_NOTICES, paidNoticeDue } from '@/lib/orders/notice-state';
 import { buildOrderPayLink } from '@/lib/orders/transfer-token';
 import { expireOrderPaymentSessions, sessionsToExpire } from '@/lib/orders/payment-attempt-sessions';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -159,7 +159,8 @@ export async function runTransferJob(db: SupabaseClient<Database>, job: 'bank-tr
     if (error) throw new Error('Transfer fulfillment unavailable');
     for (const tx of data ?? []) await run(tx.id, () => fulfillTransfer(db, tx.id));
     const mail = await db.from('payment_transactions').select('id').eq('payment_provider', 'bank_transfer')
-      .in('status', ['awaiting_payment', 'completed']).is('transfer_mail_sent_at', null)
+      // Transfer details only while the transfer is still awaited; a paid order gets the payment confirmation.
+      .in('status', [...ORDER_NOTICES.placed.statuses]).is('transfer_mail_sent_at', null)
       // Recovery window: orders placed before the mail was sent for every transfer are not mailed retroactively.
       .gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).limit(BATCH);
     if (mail.error) throw new Error('Transfer mail unavailable');

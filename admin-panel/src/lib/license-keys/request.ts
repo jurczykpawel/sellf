@@ -9,7 +9,7 @@ import 'server-only';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 
-import { sendLicenseMail } from '@/lib/license-keys/license-mail';
+import { pendingLicenseMail, sendLicenseMail } from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { parseLicenseClaims, type LicenseClaims } from '@/lib/license-keys/format';
@@ -18,7 +18,6 @@ import { licenseEmailSchema } from '@/lib/license-keys/email';
 import { createAdminClient, createPlatformClient } from '@/lib/supabase/admin';
 import { recordAuditEntry } from '@/lib/audit/audit-entry';
 import { PREDEFINED_CUSTOM_FIELDS, validateCustomFieldDefinitions, validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 import { licenseDurationError } from '@/lib/validations/product';
 
 export const licenseRequestSchema = z.object({
@@ -41,8 +40,11 @@ export interface IssuedLicenseView {
   jwksUrl: string;
   crlUrl: string;
   emailSent: boolean;
-  /** The key mail is queued for automatic delivery (auth mail limit); access and license are saved. */
+  /** The key mail is queued for automatic delivery; access and license are saved. */
   emailPending: boolean;
+  /** When the queued mail is due and why it waits (the inbox's daily limit or a refused delivery). */
+  emailRetryAt: string | null;
+  emailPendingReason: 'address_limit' | 'delivery_retry' | null;
 }
 
 export type LicenseRequestResult =
@@ -51,7 +53,7 @@ export type LicenseRequestResult =
 
 export async function issueRequestedLicense(
   input: LicenseRequestInput,
-  ctx: { actorUserId: string; source: 'manual' | 'api'; origin: string; accessGrantId?: string; accessExpiresAt?: string | null; userId?: string },
+  ctx: { actorUserId: string; source: 'manual' | 'api'; origin: string; accessGrantId?: string; accessOrderId?: string; accessExpiresAt?: string | null; userId?: string },
 ): Promise<LicenseRequestResult> {
   const admin = createAdminClient();
   const product = await admin.from('products').select('slug, name, custom_checkout_fields, license_duration_days').eq('id', input.productId).single();
@@ -73,7 +75,7 @@ export async function issueRequestedLicense(
     // The license, its license.issued event and the audit entry commit together: when audit_log
     // refuses the entry (e.g. the actor is no auth user), no license exists and no event is queued.
     result = await issueLicense(admin, {
-      productId: input.productId, email: input.email, userId: ctx.userId ?? null, orderId: ctx.accessGrantId ? `access_${ctx.accessGrantId}` : `${ctx.source}_${randomUUID()}`,
+      productId: input.productId, email: input.email, userId: ctx.userId ?? null, orderId: ctx.accessGrantId ? ctx.accessOrderId ?? `access_${ctx.accessGrantId}` : `${ctx.source}_${randomUUID()}`,
       accessGrantId: ctx.accessGrantId, accessExpiresAt: ctx.accessExpiresAt,
       customFieldValues: values.values, source: ctx.source, locale,
     }, { audit: { performedBy: ctx.actorUserId, values: { action } } });
@@ -101,17 +103,17 @@ export async function issueRequestedLicense(
 
   let emailSent = false;
   let emailPending = false;
+  let pendingMail: Awaited<ReturnType<typeof pendingLicenseMail>> = null;
   if (ctx.accessGrantId || input.sendEmail !== false) {
     // Both paths share the durable retry queue: a mail the provider refuses for now is delivered later.
-    const exp = claims?.exp ? new Date(claims.exp * 1000).toISOString() : null;
     const delivery = await sendLicenseMail(admin, { userId: ctx.userId ?? null, email: input.email, token: result.token, productSlug: product.data.slug, productName: (product.data.name ?? '').slice(0, 500), locale,
       // A license issued without an access grant gives no product access: its link opens the buyer's account.
-      landing: ctx.accessGrantId ? 'product' : 'account',
-      ...(exp && { mailData: { license_expires_at: exp, license_expires_text: formatTransferDeadline(exp, locale) } }) });
+      landing: ctx.accessGrantId ? 'product' : 'account' });
     if (delivery === 'failed' && ctx.accessGrantId) return { ok: false, status: 500, error: 'Access and license saved, but the license email could not be sent.' };
     // A mail left to the webhook channel (buyer emails off) counts as sent only for a grant, as before.
     emailSent = delivery === 'sent' || (delivery === 'skipped' && Boolean(ctx.accessGrantId));
     emailPending = delivery === 'pending';
+    if (emailPending) pendingMail = await pendingLicenseMail(admin, input.email, result.token);
   }
 
   return {
@@ -122,6 +124,8 @@ export async function issueRequestedLicense(
       crlUrl: `${ctx.origin}/api/licenses/revoked?seller=${result.sellerId}`,
       emailSent,
       emailPending,
+      emailRetryAt: pendingMail?.retryAt ?? null,
+      emailPendingReason: pendingMail?.reason ?? null,
     },
   };
 }

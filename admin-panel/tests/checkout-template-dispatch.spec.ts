@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { deleteChecked, deleteOtoOffersFor } from './helpers/db-cleanup';
+import { deleteChecked, deleteCouponsByCode, deleteOtoOffersFor } from './helpers/db-cleanup';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -124,9 +124,7 @@ test.describe('Checkout template dispatch (default / oto)', () => {
       await expect(page.getByTestId('oto-countdown-banner')).toBeVisible({ timeout: 15000 });
       await expect(page.getByTestId('oto-decline-button')).toBeVisible();
     } finally {
-      if (otoCouponCodes.length > 0) {
-        await deleteChecked('coupons', supabaseAdmin.from('coupons').delete().in('code', otoCouponCodes));
-      }
+      await deleteCouponsByCode(supabaseAdmin, otoCouponCodes);
       // oto_offers must go first: downsell_product_id is ON DELETE SET NULL, but the
       // oto_offers_downsell_consistency CHECK requires the downsell columns to move together,
       // so a bare SET NULL from deleting the downsell product violates it.

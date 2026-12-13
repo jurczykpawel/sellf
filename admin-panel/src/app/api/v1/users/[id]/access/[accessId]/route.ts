@@ -8,7 +8,8 @@
 
 import { NextRequest } from 'next/server';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
-import { accessActor, mutateAccess } from '@/lib/services/business-events';
+import { ACCESS_LICENSE_CHANGED, LICENSE_SIGNING_KEY_MISSING, updateGrantAccess } from '@/lib/license-keys/access';
+import { accessActor } from '@/lib/services/business-events';
 import {
   handleCorsPreFlight,
   jsonResponse,
@@ -187,9 +188,18 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'VALIDATION_ERROR', 'No valid update fields provided');
     }
 
-    // Update access
-    const { error: updateError } = await mutateAccess(adminClient, 'update', userId, accessActor(auth), updateData, accessId);
+    // Update access; the license the grant carries follows the new end in the same transaction.
+    const { error: updateError } = await updateGrantAccess(adminClient, {
+      userId, accessId, actor: accessActor(auth),
+      values: { access_expires_at: updateData.access_expires_at as string, ...('access_duration_days' in updateData ? { access_duration_days: updateData.access_duration_days as number } : {}) },
+    });
 
+    if (updateError?.code === LICENSE_SIGNING_KEY_MISSING) {
+      return jsonResponse({ error: { code: updateError.code, message: updateError.message } }, request, 409);
+    }
+    if (updateError?.code === ACCESS_LICENSE_CHANGED) {
+      return apiError(request, 'CONFLICT', 'The access changed at the same time; read it again and repeat the change.');
+    }
     if (updateError) {
       console.error('Error updating access:', updateError);
       return apiError(request, 'INTERNAL_ERROR', 'Failed to update access');

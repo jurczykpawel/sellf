@@ -258,7 +258,9 @@ ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dost
 ścieżki: zakup, darmowy produkt, ręczne wydanie w panelu albo `POST /api/v1/licenses`
 (`license.issuanceSource`: `purchase`, `manual` lub `api`). `license.expired` przychodzi raz,
 gdy aktywna licencja minie `expiresAt` (sprawdzane co 30 sekund w cyklu zdarzeń);
-licencja odwołana nie wygasa drugi raz. `license.issued` zawiera dodatkowo `licenseKey`,
+licencja odwołana nie wygasa drugi raz. Licencja, która po wygaśnięciu dostanie nowe
+`expiresAt` (np. po przedłużeniu nadanego dostępu), wyśle `license.expired` ponownie,
+gdy minie nowy termin. `license.issued` zawiera dodatkowo `licenseKey`,
 czyli podpisany klucz do przekazania kupującemu. Inne zdarzenia cyklu licencji nie zawierają tokenu.
 Nie zapisuj klucza w logach aplikacji. Subskrypcja i wysyłka zdarzeń licencji nadal wymagają Pro.
 Opcja `sendEmail` przy ręcznym wydaniu lub wydaniu przez API uwzględnia przełącznik sklepu.
@@ -270,7 +272,15 @@ z `dispute.stripeDisputeId`; `purchase.completed.licenses[]` jej nie zawiera. Wy
 spór ją przywraca (`license.restored`).
 
 `license.updated` informuje o zmianie terminu wygaśnięcia, również przy anulowaniu bez
-zwrotu. Pole `license.expiresAt` podaje termin z rejestru; podpisany token pozostaje ten sam.
+zwrotu. Pole `license.expiresAt` podaje termin z rejestru, a `licenseKey` klucz ważny w tej chwili.
+Przy subskrypcji podpisany token pozostaje ten sam. Licencja wydana z ręcznym nadaniem dostępu
+po przesunięciu końca dostępu na później (np. przedłużeniu o kilka dni) dostaje klucz podpisany na nowo z nowym terminem
+(to samo zamówienie, data wydania i dane), więc `licenseKey` to nowy klucz do przekazania
+kupującemu; poprzedni klucz działa offline do swojego terminu. Przy skróceniu dostępu Sellf wymienia
+licencję: stara zostaje odwołana (`license.revoked`, `revocationReason: "manual"`, jej zamówienie trafia
+na listę cofniętych, więc stary klucz przestaje działać, gdy weryfikator odświeży CRL), a nowa licencja
+z krótszym terminem i kolejnym zamówieniem nadania (`access_<nadanie>.<n>`) przychodzi jako
+`license.issued` z nowym `licenseKey`.
 
 ## `license.revoked` / `license.restored` — Pro
 
@@ -545,7 +555,12 @@ Stripe dla tego samego okresu nie dają kolejnych aktualizacji. Gdy zwrot lub an
 `sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
 sporne), od najnowszego; porzucone i nieopłacone koszyki się tu nie pojawiają. `sourceOrder` jest
 wypełnione tylko przy jednym jednoznacznym zamówieniu; język kupującego pochodzi wtedy z niego,
-a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
+a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Dla składnika pakietu powiązane są zamówienia,
+które ten składnik nadały (każde zamówienie zachowuje własną listę składników), więc po zwrocie `access.revoked`
+wskazuje zwrócone zamówienie i `revocationReason: "refund"` także po późniejszej zmianie składu pakietu.
+Tak samo jest z pakietem kupionym jako dodatek do zamówienia: składnik dodany do pakietu po zakupie
+nie wskazuje tego zamówienia.
+Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
 opisuje zmianę, a timestamp koperty przygotowanie dostawy. Nie należy wyliczać dostępu ze stanu
 płatności ani z chwili odebrania webhooka — służą do tego jawny stan i zapisane daty.
 
