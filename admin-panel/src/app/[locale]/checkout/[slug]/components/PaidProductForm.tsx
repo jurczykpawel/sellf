@@ -82,6 +82,8 @@ interface PaidProductFormProps {
 }
 
 const noopSubscribe = () => () => {};
+/** How long the browser waits for a checkout session to be created, updated or expired. */
+const SESSION_REQUEST_TIMEOUT_MS = 15_000;
 
 export default function PaidProductForm({ product, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleComponents, layoutMode = 'standalone', afterCheckoutSlot }: PaidProductFormProps) {
   const t = useTranslations('checkout');
@@ -164,7 +166,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     if (!identity.clientSecret?.startsWith('cs_')) return;
     try {
       const response = await fetch('/api/create-payment-intent', {
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
         method: 'POST',
         keepalive: true,
         headers: { 'Content-Type': 'application/json' },
@@ -487,7 +489,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       key: checkoutSessionSignature,
       run: async previous => {
         const update = async () => {
-          const signal = AbortSignal.timeout(15000);
+          // One wait covers the retries too: Stripe Elements bounds the whole server update.
+          const signal = AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS);
           const send = () => fetch('/api/create-payment-intent', {
             signal,
             method: 'POST',
@@ -566,6 +569,11 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
         }
         if (err instanceof Error && err.message === 'Invalid custom field values' && 'details' in err) {
           setCustomFieldErrors(err.details as Record<string, string>);
+          setError(t('createSessionError'));
+          return;
+        }
+        // A request the browser stopped waiting for carries a browser message ("signal timed out").
+        if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
           setError(t('createSessionError'));
           return;
         }
