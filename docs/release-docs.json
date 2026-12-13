@@ -1410,5 +1410,19 @@
   ],
   "4152205dc5e85bcd4a4ea9e4ae7f84acdcfdc769": [
     "buyer-emails.md"
+  ],
+  "778b5e2d12ad5052149d57a10c5696973e76da1e": [
+    "webhooks.md"
+  ],
+  "3ba1214424c975852812d2e0138a7271cf06f7d0": [
+    "webhooks.md"
+  ],
+  "2f6d2f03a5a7036c9d962fce86e79e5f63999b5a": [
+    "api.md",
+    "webhooks.md",
+    "license-integration.md"
+  ],
+  "86ac0811e561ecd032645f1eb6866439ff1573d9": [
+    "api.md"
   ]
 }
