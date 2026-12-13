@@ -15,7 +15,8 @@ it('GETs /api/admin/dashboard with the read and its parameters, skipping empty o
   await expect(readDashboard('chart', { days: 30, productId: undefined }, controller.signal)).resolves.toEqual([1]);
   const [url, options] = fetchMock.mock.calls[0];
   expect(url).toBe('/api/admin/dashboard?read=chart&days=30');
-  expect(options.signal).toBe(controller.signal);
+  controller.abort();
+  expect(options.signal.aborted).toBe(true);
 });
 
 it('rejects with an AbortError once the signal is aborted, which is expected', async () => {

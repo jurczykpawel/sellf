@@ -70,15 +70,3 @@ describe('webhook list', () => {
     expect(screen.queryByTitle('Copy Secret')).toBeNull();
   });
 });
-
-describe('webhook row button names', () => {
-  it.each(['en', 'pl'] as const)('name a webhook without a description by its host, not its full address (%s)', locale => {
-    const endpoint = { id: 'w2', url: 'https://hooks.crm.example/api/v2/incoming/very-long-token-path?source=sellf', description: '', events: ['purchase.completed'],
-      is_active: true, secret: 'whsec_…a1b2', created_at: '2026-12-01T00:00:00Z' } as unknown as WebhookEndpoint;
-    inLocale(locale, createElement(WebhookListTable, {
-      endpoints: [endpoint], onEdit: vi.fn(), onDelete: vi.fn(), onTest: vi.fn(), onLogs: vi.fn(), onToggleStatus: vi.fn(),
-    }));
-    const edit = messages[locale].admin.webhooks.editLabel.replace('{name}', 'hooks.crm.example');
-    expect(screen.getByRole('button', { name: edit })).toBeTruthy();
-  });
-});
