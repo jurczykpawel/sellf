@@ -92,6 +92,8 @@ export interface ApiOperation {
   envelope?: 'data' | 'list' | 'raw' | 'empty' | 'csv';
   /** Success status codes (default 200). */
   status?: number[];
+  /** Documented error answers besides the common ones, status → description. */
+  errors?: Record<number, string>;
   /** Hide from the generated MCP layer (W221b). */
   mcpExclude?: boolean;
 }
@@ -343,7 +345,9 @@ const USERS: ApiOperation[] = [
     query: z.object({ product_id: uuid, revoke_license: z.enum(['true', 'false']).optional() }) },
   { operationId: 'get_user_access', method: 'GET', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_READ, summary: 'Get one access entry' },
   { operationId: 'update_user_access', method: 'PATCH', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, summary: 'Extend or change an access entry',
-    bodyHint: 'One of: extend_days, access_expires_at (ISO date), access_duration_days' },
+    description: 'A license issued with the grant follows the new end: a later end re-signs it (license.updated), an earlier one replaces it with a new key (license.revoked + license.issued).',
+    bodyHint: 'One of: extend_days, access_expires_at (ISO date), access_duration_days',
+    errors: { 409: 'Nothing changed: LICENSE_SIGNING_KEY_MISSING (the grant license must be signed and no signing key is active) or CONFLICT (the same access changed at the same time; read it again and repeat)' } },
   { operationId: 'revoke_user_access', method: 'DELETE', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, status: [200, 204], summary: 'Revoke one access entry',
     description: 'Same license rule as revoking by product.', query: z.object({ product_id: uuid.optional().describe('Ignored when accessId is given'), revoke_license: z.enum(['true', 'false']).optional() }) },
 ];
