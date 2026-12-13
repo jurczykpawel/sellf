@@ -11,8 +11,9 @@ export interface BatchEligibility {
 //   POST /webhooks/logs/:id/replay      → status='permanently_failed' only
 //   POST /webhooks/logs/:id/force-retry → status='pending_retry' only
 //   POST /webhooks/logs/:id/cancel      → status='pending_retry' only
-// Stale selections (ids not in the current log list) and deliveries created before the
-// endpoint address changed (refused by all three endpoints) are dropped.
+// Stale selections (ids not in the current log list) are dropped, and so are deliveries
+// created before the endpoint address changed: replay and force-retry refuse them (409), and
+// the address change already closed them (permanently_failed), so cancel has nothing to stop.
 export function computeEligibility(
   logs: WebhookLog[],
   selectedIds: Set<string>,
