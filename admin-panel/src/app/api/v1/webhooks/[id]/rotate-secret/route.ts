@@ -3,13 +3,12 @@
  * @see supabase/migrations/20261110235900_release_2026_11_0_storefront_core.sql
  */
 import { NextRequest } from 'next/server';
-import { randomBytes } from 'crypto';
 import {
   authenticate, API_SCOPES, ApiAuthError, apiError, handleApiError,
   handleCorsPreFlight, jsonResponse, successResponse,
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
-import { encryptWebhookSecret } from '@/lib/webhooks/signing-secret';
+import { encryptWebhookSecret, generateWebhookSecret } from '@/lib/webhooks/signing-secret';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -27,7 +26,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INVALID_INPUT', 'Invalid webhook ID format');
     }
 
-    const secret = `whsec_${randomBytes(32).toString('hex')}`;
+    const secret = generateWebhookSecret();
     const stored = await encryptWebhookSecret(secret);
     const { data, error } = await auth.supabase.rpc('rotate_webhook_secret', {
       p_endpoint_id: id,

@@ -1285,7 +1285,7 @@ describe.skipIf(!hasSupabase)('canonical paid order fulfillment', () => {
     expect(fieldError).toBeNull();
     const endpoints: string[] = [];
     for (let n = 0; n < 2; n++) {
-      const { data, error } = await db!.from('webhook_endpoints').insert({ url: 'https://example.com/receive', events: ['purchase.completed'], product_filter_mode: 'selected' }).select('id').single();
+      const { data, error } = await db!.from('webhook_endpoints').insert({ url: 'https://example.com/receive', secret: 'whsec_receive_fixture', events: ['purchase.completed'], product_filter_mode: 'selected' }).select('id').single();
       expect(error).toBeNull(); endpoints.push(data!.id);
       const { error: linkError } = await db!.from('webhook_endpoint_products').insert({ webhook_endpoint_id: data!.id, product_id: product.id }); expect(linkError).toBeNull();
     }

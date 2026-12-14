@@ -26,7 +26,7 @@ import {
   validateCustomPayloadFields,
 } from '@/lib/validations/webhook';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
-import { maskedWebhookSecret } from '@/lib/webhooks/signing-secret';
+import { encryptWebhookSecret, generateWebhookSecret, maskedWebhookSecret } from '@/lib/webhooks/signing-secret';
 import { checkFeature } from '@/lib/license/resolve';
 import { findDeniedEventFeature } from '@/lib/webhooks/event-feature-gate';
 import { validateEndpointProducts, setEndpointScoping, getEndpointProductIdsMap } from '@/lib/webhooks/endpoint-products';
@@ -283,6 +283,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // The readable secret is returned once below; only its encrypted form is stored.
+    const secret = generateWebhookSecret();
+    let storedSecret: string;
+    try {
+      storedSecret = await encryptWebhookSecret(secret);
+    } catch (encryptionError) {
+      console.error('[webhooks] Signing secret not encrypted:', encryptionError instanceof Error ? encryptionError.message : 'Unknown error');
+      return apiError(request, 'INTERNAL_ERROR', 'Failed to create webhook');
+    }
+
     // Create the endpoint as 'all'; promote to 'selected' atomically below so a
     // scoping failure never leaves a half-created 'selected'+no-links endpoint.
     const { data: webhook, error } = await adminClient
@@ -292,11 +302,12 @@ export async function POST(request: NextRequest) {
         events,
         description: description || null,
         is_active,
+        secret: storedSecret,
         custom_headers_encrypted,
         custom_payload_fields: custom_payload_fields ?? null,
         payload_field_selection: payload_field_selection ?? null,
       })
-      .select('id, url, events, description, is_active, secret, product_filter_mode, created_at, updated_at')
+      .select('id, url, events, description, is_active, product_filter_mode, created_at, updated_at')
       .single();
 
     if (error) {
@@ -327,7 +338,7 @@ export async function POST(request: NextRequest) {
         events: webhook.events,
         description: webhook.description,
         is_active: webhook.is_active,
-        secret: webhook.secret,
+        secret,
         product_filter_mode: scoped ? 'selected' : webhook.product_filter_mode,
         product_ids: linkedProductIds,
         created_at: webhook.created_at,
