@@ -1,0 +1,45 @@
+# Payment disputes
+
+`payment_disputes` stores service-only entitlement snapshots and the persisted
+consumer outcome. `apply_payment_dispute` locks the payment, suspends account grants
+without deleting their IDs, and removes unclaimed guest purchases until resolution.
+A grant another source still covers (`access_sources_besides_order`, the same count a refund
+uses: another paid order, subscription, bundle or independent grant) keeps that source's term and
+is recorded as retained (`retainedVersion`), so refunding that source during the dispute suspends
+it and a win restores the disputed period; `accessRevoked` is true only when something was suspended.
+Every change a dispute makes to a grant (suspension, retention, win) re-records the grant's state in the
+other open disputes that still hold it (`disputes_holding_access`, `record_disputed_access_state`), so
+disputes of two orders of one product resolve in any order.
+A win restores original access dates only while the grant still exists unchanged;
+full refunds, manual deletion and ended subscription rights take precedence.
+Restored guest purchases carry their original product terms into the normal claim
+function; the access trigger applies those dates before capturing its business event.
+Licenses whose revocation is still owned by that dispute return after a win; manual/refund decisions take precedence and the signed token and expiry remain unchanged. The signed delivery queue deduplicates each
+provider dispute/status. Unmatched events check local product/subscription bindings
+through Stripe before requesting redelivery; a confirmed local binding stays
+retriable until storage succeeds, while an unrelated product is acknowledged.
+
+# Refund notifications
+
+`payment_refunds` stores each Stripe refund identity and current status;
+`payment_refund_events` retains every observed status version until queued.
+Service-only RPCs `observe_payment_refund` / `confirm_refund_notification` serialize
+observations and retain notification progress. Outgoing `refund.issued` is unique
+per refund ID; later transitions use `refund.updated` with `previousStatus` and
+`statusVersion`. Webhook queue delivery keys deduplicate endpoint/refund/version.
+Partial refunds persist `partially_refunded`; remaining refunds stay available.
+
+# Invoicing
+
+`invoicing_config` holds server-only provider settings and an encrypted API token.
+`invoices` has one row per transaction; admin reads use RLS, writes use service role.
+`issueInvoiceForTransaction(id)` claims a durable attempt before provider calls,
+looks up the stable instance/order `oid`, then issues with `oid_unique`.
+Purchase fulfillment runs automatic issuance after its completion webhook; existing
+invoice references enrich the event. Bank-transfer placement calls the same function
+when integrated. Schedule `invoices-retry` each minute; failed attempts back off up
+to five tries and interrupted attempts become eligible after ten minutes. The cron
+also synchronizes paid status for transfer invoices. Missing transfer invoices are
+recovered only from `invoicing_config.auto_since`, reset when auto is enabled or
+the provider account changes; manual mode clears it. Corrections remain manual at
+the provider, with an admin marker after full refund/cancellation.

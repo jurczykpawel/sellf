@@ -6,7 +6,7 @@
  * Static analysis tests verifying security rules are enforced across
  * SQL migrations and TypeScript source files. No live DB, no network.
  *
- * @see CLAUDE.md → "Supabase/PostgreSQL Security Rules"
+ * @see docs/agents/security-rules.md → "Supabase/PostgreSQL Security Rules"
  * ============================================================================
  */
 

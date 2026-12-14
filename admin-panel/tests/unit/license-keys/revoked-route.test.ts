@@ -77,7 +77,7 @@ describe('GET /api/licenses/revoked', () => {
   });
 
   it('accepts exactly a 4-char hex prefix and nothing shorter or longer', async () => {
-    // The k-anonymity bucket size is fixed at 4 hex chars (documented in AGENTS.md); a
+    // The k-anonymity bucket size is fixed at 4 hex chars (documented in docs/agents/features/license-keys.md); a
     // shorter prefix would widen the bucket, a longer one would narrow it too far.
     expect((await GET(req(`seller=${SELLER}&prefix=aa`))).status).toBe(400);
     expect((await GET(req(`seller=${SELLER}&prefix=aaa`))).status).toBe(400);

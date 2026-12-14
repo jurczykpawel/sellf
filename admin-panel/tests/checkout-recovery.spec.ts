@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { test, startNativeCheckout, waitForNativeCheckoutReady } from './helpers/checkout-intent';
+import { test, startNativeCheckout, waitForNativeCheckoutReady, clickNativeCheckoutPay } from './helpers/checkout-intent';
 import Stripe from 'stripe';
 import { supabaseAdmin as db, setAuthSession } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
@@ -105,7 +105,7 @@ for (const locale of ['en', 'pl'] as const) test(`checkout imports clear errors 
     await page.locator('#checkoutEmail').fill('fields@example.com');
     await waitForNativeCheckoutReady(page);
     for (const checkbox of await page.locator('[data-checkout-session-id] input[type=checkbox][required]').all()) await checkbox.check();
-    const pay = page.locator('[data-checkout-session-id] button[type="submit"]'); await expect(pay).toBeEnabled(); await pay.click();
+    await clickNativeCheckoutPay(page);
     await expect(page.locator('[id="participants.0.first_name"]')).toHaveAttribute('aria-invalid', 'true');
     await page.locator('details').filter({ has: page.getByLabel((locale === 'pl' ? pl : en).checkout.profile.pasteLabel) }).locator('summary').click();
     await page.getByLabel((locale === 'pl' ? pl : en).checkout.profile.pasteLabel).fill('Jan;Nowak;jan@example.com\nAnna;Kowalska;anna@example.com');
@@ -122,7 +122,7 @@ for (const locale of ['en', 'pl'] as const) test(`checkout imports clear errors 
     for (const checkbox of await page.locator('[data-checkout-session-id] input[type=checkbox][required]').all()) await checkbox.check();
     await page.route('https://api.stripe.com/**/confirm', route => route.abort());
     const saved = page.waitForResponse(response => response.url().endsWith('/api/update-payment-metadata') && response.request().method() === 'POST');
-    await page.locator('[data-checkout-session-id] button[type="submit"]').click();
+    await clickNativeCheckoutPay(page);
     expect((await saved).status()).toBe(200);
     const activeSession = (await page.locator('[data-checkout-session-id]').getAttribute('data-checkout-session-id'))!;
     sessions.push(activeSession);
