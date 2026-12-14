@@ -261,7 +261,9 @@ unavailable); `payment.id` keeps the Sellf transaction ID.
 Fired exactly once per refund (full or partial, from any path): per Stripe refund ID, or per recorded bank
 transfer refund. `refund.method` is `"stripe"` or `"bank_transfer"`; a bank transfer refund (an order paid by
 transfer, sent back by the seller and confirmed in Sellf) has `stripeRefundId: null`, a Sellf `transferRefundId`,
-`status: "succeeded"` and no later `refund.updated`. Carries the VAT breakdown of the
+`status: "succeeded"`, `statusVersion: 1` and no later `refund.updated`. For both methods `reason` is the reason
+chosen from the list (`duplicate`, `fraudulent`, `requested_by_customer`; an approved buyer request sends
+`requested_by_customer`); the seller's own note stays with the order and the request. Carries the VAT breakdown of the
 refunded amount so you can issue a credit note (faktura korygująca):
 
 ```json

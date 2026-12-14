@@ -184,9 +184,9 @@ describe('refund repeated after a client timeout', () => {
 });
 
 describe('refund amount from the panel', () => {
-  it.each([12.5, 0, -100, Number.NaN])('refuses %s with a readable message, without calling Stripe', async amount => {
+  it.each([12.5, 0, -100, Number.NaN])('refuses %s with the code the panel translates, without calling Stripe', async amount => {
     const result = await processRefund({ transactionId: ID, amount });
-    expect(result).toMatchObject({ success: false, message: expect.stringMatching(/positive whole number/) });
+    expect(result).toMatchObject({ success: false, errorCode: 'invalid_amount' });
     expect(mocks.create).not.toHaveBeenCalled();
   });
 });

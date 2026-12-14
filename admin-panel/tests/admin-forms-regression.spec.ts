@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { tutorialAdmin } from './helpers/tutorials';
+import { SCREEN_READY_MS, tutorialAdmin } from './helpers/tutorials';
 import { supabaseAdmin as db } from './helpers/admin-auth';
 import { openFormSection } from './helpers/product-form';
 import { checkAccessibility } from './helpers/axe';
@@ -69,7 +69,7 @@ for (const locale of ['pl', 'en'] as const) {
       await page.goto(`/${locale}/dashboard/templates`);
       await page.getByTestId('tutorial-menu-button').click();
       await page.getByTestId('tutorial-link-product-form').click();
-      await expect(page.locator('.driver-popover.sellf-tour')).toBeVisible();
+      await expect(page.locator('.driver-popover.sellf-tour')).toBeVisible({ timeout: SCREEN_READY_MS });
       await page.keyboard.press('Escape');
       await expect(page.locator('.driver-popover.sellf-tour')).toHaveCount(0);
       await expect(page.getByRole('dialog')).toHaveCount(1);

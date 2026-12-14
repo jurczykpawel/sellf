@@ -24,6 +24,7 @@ import AttributionSection from '@/components/admin/AttributionSection';
 import InvoiceSection from '@/components/admin/InvoiceSection';
 import OrderDetailsSection from '@/components/admin/OrderDetailsSection';
 import { usePaymentDetailSections } from '@/hooks/usePaymentDetailSections';
+import type { IssueRefundError } from '@/lib/refunds/issue';
 import type { PaymentTransaction, PaymentTransactionLineItem } from '@/types/payment';
 
 interface PaymentTransactionsTableProps {
@@ -37,6 +38,9 @@ interface PaymentTransactionsTableProps {
 
 /** `#1300` when the order has a number, otherwise the short id. */
 /** A refund Stripe failed or canceled: the order keeps the money, so the panel names it. */
+/** Refusals that mean the order changed after the list was loaded. */
+const ORDER_CHANGED_REFUSALS = new Set<IssueRefundError>(['not_found', 'not_refundable', 'exceeds_remaining']);
+
 function failedRefund(transaction: PaymentTransaction): { id: string } | null {
   const refund = transaction.refund;
   return refund && (refund.status === 'failed' || refund.status === 'canceled') ? refund : null;
@@ -114,6 +118,13 @@ export default function PaymentTransactionsTable({
         toast.success(tRefund('success'));
         closeRefundModal();
         onRefreshData?.();
+      } else if (result.errorCode) {
+        toast.error(tRefund(`errors.${result.errorCode}`));
+        // The order changed meanwhile: show it as it is now (an open dialog reads the new remaining amount).
+        if (ORDER_CHANGED_REFUSALS.has(result.errorCode)) {
+          if (result.errorCode !== 'exceeds_remaining') closeRefundModal();
+          onRefreshData?.();
+        }
       } else {
         toast.error(result.message);
       }

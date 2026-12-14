@@ -50,8 +50,9 @@ export interface IssueRefundInput {
   transactionId: string;
   /** Minor units; absent = everything still refundable. */
   amount?: number | null;
+  /** The reason from the list, sent to receivers in refund.issued. */
   reason?: StripeRefundReason | null;
-  /** Stored as the order's refund reason (defaults to `reason`). */
+  /** The seller's own words, stored as the order's refund reason (defaults to `reason`); never sent as `reason`. */
   note?: string | null;
   source: 'admin' | 'api' | 'refund_request';
   adminId: string;
@@ -63,9 +64,11 @@ export interface IssueRefundInput {
   bankTransferSent?: boolean;
 }
 
-export type IssueRefundError =
-  | 'invalid_amount' | 'not_found' | 'not_refundable' | 'no_payment_intent' | 'exceeds_remaining' | 'transfer_not_confirmed'
-  | 'idempotency_conflict' | 'request_not_open' | 'payment_system_unavailable' | 'provider_failed';
+export const ISSUE_REFUND_ERRORS = [
+  'invalid_amount', 'not_found', 'not_refundable', 'no_payment_intent', 'exceeds_remaining', 'transfer_not_confirmed',
+  'idempotency_conflict', 'request_not_open', 'payment_system_unavailable', 'provider_failed',
+] as const;
+export type IssueRefundError = typeof ISSUE_REFUND_ERRORS[number];
 
 export type IssueRefundResult =
   | {
@@ -125,7 +128,7 @@ async function recordTransferRefund(input: IssueRefundInput, transaction: Paymen
   const { data, error } = await input.db.rpc('record_transfer_refund', {
     p_transaction_id: transaction.id, p_amount: input.amount ?? undefined, p_admin_id: input.adminId, p_actor: { ...input.actor },
     p_source: input.source, p_request_tag: tag.tag, p_window_seconds: tag.windowSeconds ?? undefined,
-    p_reason: input.note ?? input.reason ?? undefined, p_refund_request_id: input.refundRequestId,
+    p_reason: input.reason ?? undefined, p_note: input.note ?? undefined, p_refund_request_id: input.refundRequestId,
   });
   if (error || !data) throw new Error('Could not record the transfer refund');
   const result = data as unknown as TransferRefundResult;
@@ -138,7 +141,7 @@ async function recordTransferRefund(input: IssueRefundInput, transaction: Paymen
   }
   return {
     ok: true, method: 'bank_transfer', replayed: result.replayed === true,
-    refund: { id: result.refundId, amount: result.amount, currency: result.currency, status: 'succeeded', reason: input.note ?? input.reason ?? null },
+    refund: { id: result.refundId, amount: result.amount, currency: result.currency, status: 'succeeded', reason: input.reason ?? null },
     paymentStatus: result.status, totalRefunded: Number(result.totalRefunded), recorded: true,
     accessRevocationFailed: false, subscriptionCancelFailed: false,
   };

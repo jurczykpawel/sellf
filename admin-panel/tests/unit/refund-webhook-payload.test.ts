@@ -3,6 +3,7 @@ import failedRefund from '../fixtures/stripe/refund_failed_current.json';
 import {
   buildRefundIssuedPayload,
   buildRefundIssuedPayloadFromTransaction,
+  buildTransferRefundIssuedPayload,
   refundInitiatorFromStripe,
 } from '@/lib/services/refund-webhook-payload';
 
@@ -38,7 +39,6 @@ function mockSupabaseFor(opts: {
       };
       return { select: () => chain };
     },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any;
 }
 
@@ -286,4 +286,17 @@ describe('refund initiator recorded on the Stripe refund (QA4 AF-S7)', () => {
   ])('reads %j as %j', (metadata, expected) => {
     expect(refundInitiatorFromStripe({ metadata } as never)).toEqual(expected);
   });
+});
+
+it('gives a bank transfer refund the listed reason and status version 1, like a Stripe refund.issued', async () => {
+  const supabase = mockSupabaseFor({ product: productRow, tx: { ...txRow, stripe_payment_intent_id: null, net_total: null, tax_total: null } as never });
+  const payload = await buildTransferRefundIssuedPayload(supabase, {
+    transactionId: 'pay_1', transferRefundId: 'tr_1',
+    refund: {
+      amount: 12300, currency: 'PLN', reason: 'requested_by_customer', previousRefundedAmount: 0, totalRefunded: 12300,
+      isFullRefund: true, statusBefore: 'completed', statusAfter: 'refunded', refundedAt: '2026-12-14T10:00:00Z',
+      initiatedByAdminId: 'admin_1', refundRequestId: 'rq_1', source: 'refund_request',
+    },
+  });
+  expect(payload.refund).toMatchObject({ method: 'bank_transfer', transferRefundId: 'tr_1', reason: 'requested_by_customer', status: 'succeeded', statusVersion: 1 });
 });
