@@ -550,19 +550,28 @@ export function withAuth<T>(
 }
 
 /**
- * Parse and validate request body as JSON.
+ * Parse the request body as a JSON object (every API v1 body is one).
+ * A number, array, string or null is refused instead of reading as "no fields", which a route
+ * would take as the operation on the whole thing (W403: `1000` refunded the whole payment).
+ * `allowEmpty`: an empty body reads as `{}` (only for routes that document it).
  *
  * Byte-capped via the shared `readBodyWithByteLimit` (see `./body-limit`) so
  * a chunked request with no declared Content-Length is still bounded.
  */
-export async function parseJsonBody<T>(request: NextRequest): Promise<T> {
+export async function parseJsonBody<T>(request: NextRequest, options: { allowEmpty?: boolean } = {}): Promise<T> {
   // Byte-limit read is awaited outside the try below on purpose — its
   // ApiPayloadTooLargeError must propagate as-is, not get relabeled as
   // "Invalid JSON".
   const text = await readBodyWithByteLimit(request, DEFAULT_MAX_BODY_BYTES);
+  if (options.allowEmpty && text.trim() === '') return {} as T;
+  let body: unknown;
   try {
-    return JSON.parse(text) as T;
+    body = JSON.parse(text);
   } catch {
     throw new ApiValidationError('Invalid JSON in request body');
   }
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ApiValidationError('Request body must be a JSON object');
+  }
+  return body as T;
 }

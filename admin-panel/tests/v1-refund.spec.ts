@@ -169,6 +169,23 @@ test.describe('v1 API: Refund Tests', () => {
     expect(result.error.message).toContain('Only completed');
   });
 
+  test('VALIDATION: a body that is not a JSON object refunds nothing @W403', async ({ page }) => {
+    await loginAsAdmin(page);
+    // Before 2026.12.1 these bodies read as "no amount" and refunded the whole payment.
+    for (const body of ['1000', '{"amount": 100,}', '[]', '"x"']) {
+      const response = await page.request.post(`/api/v1/payments/${testTransaction.id}/refund`, {
+        data: body, headers: { 'Content-Type': 'application/json' },
+      });
+      const result = await response.json();
+      expect(response.status(), body).toBe(400);
+      expect(result.error.code, body).toBe('INVALID_INPUT');
+      expect(result.error.message, body).toMatch(/JSON object|Invalid JSON/);
+    }
+    const { data: row } = await supabaseAdmin.from('payment_transactions')
+      .select('status, refunded_amount').eq('id', testTransaction.id).single();
+    expect(row).toMatchObject({ status: 'completed', refunded_amount: 0 });
+  });
+
   test('VALIDATION: Refund rejects invalid amounts', async ({ page }) => {
     await loginAsAdmin(page);
 

@@ -158,7 +158,7 @@ async function findRepeatedRefund(stripe: Stripe, paymentIntentId: string, tag: 
 }
 
 function refundSummary(refund: Stripe.Refund, fallbackAmount: number) {
-  return { id: refund.id, amount: refund.amount ?? fallbackAmount, currency: refund.currency, status: refund.status ?? null, reason: refund.reason ?? null };
+  return { id: refund.id, amount: refund.amount ?? fallbackAmount, currency: refund.currency.toUpperCase(), status: refund.status ?? null, reason: refund.reason ?? null };
 }
 
 async function refundThroughStripe(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag): Promise<IssueRefundResult> {

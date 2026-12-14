@@ -12,6 +12,8 @@ import {
   authenticate,
   handleApiError,
   successResponse,
+  parseJsonBody,
+  ApiValidationError,
   API_SCOPES,
 } from '@/lib/api';
 import { createPlatformClient } from '@/lib/supabase/admin';
@@ -66,11 +68,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INVALID_INPUT', 'Idempotency-Key must be 1-255 printable ASCII characters');
     }
 
-    let body: { amount?: unknown; reason?: string; bank_transfer_sent?: unknown } = {};
+    // An empty body means a full refund; a body that is not a JSON object is refused (W403).
+    let body: { amount?: unknown; reason?: string; bank_transfer_sent?: unknown };
     try {
-      body = await request.json();
-    } catch {
-      // Empty body is OK - means full refund
+      body = await parseJsonBody(request, { allowEmpty: true });
+    } catch (error) {
+      if (error instanceof ApiValidationError) return apiError(request, 'INVALID_INPUT', error.message);
+      throw error;
     }
 
     const { amount, reason, bank_transfer_sent } = body;

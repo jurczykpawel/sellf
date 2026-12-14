@@ -1,5 +1,6 @@
 /**
  * A repeated refund request returns the refund it already made (panel, API v1, admin route).
+ * API v1 also refuses a request body it cannot read instead of refunding the whole payment (W403).
  * @see src/lib/refunds/issue.ts
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -188,5 +189,31 @@ describe('refund amount from the panel', () => {
     const result = await processRefund({ transactionId: ID, amount });
     expect(result).toMatchObject({ success: false, errorCode: 'invalid_amount' });
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('API v1 refund request body', () => {
+  const raw = (body?: string) => refundV1(new NextRequest(`http://localhost/api/v1/payments/${ID}/refund`, {
+    method: 'POST', ...(body !== undefined && { body }),
+  }), { params: Promise.resolve({ id: ID }) });
+
+  it.each(['1000', '{"amount": 100,}', '[]', '"x"', 'null'])('refuses body %s with 400 INVALID_INPUT and refunds nothing', async body => {
+    const res = await raw(body);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe('INVALID_INPUT');
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.transferRpc).not.toHaveBeenCalled();
+    expect(mocks.row.refunded_amount).toBe(0);
+  });
+
+  it.each([undefined, ''])('an empty body (%j) refunds the whole payment', async body => {
+    const res = await raw(body);
+    expect(res.status).toBe(200);
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({ amount: 10000 });
+  });
+
+  it('reports the Stripe refund currency in ISO 4217 upper case, like webhooks and transfer refunds', async () => {
+    const res = await v1({ amount: 3000 });
+    expect((await res.json()).data.refund.currency).toBe('PLN');
   });
 });
