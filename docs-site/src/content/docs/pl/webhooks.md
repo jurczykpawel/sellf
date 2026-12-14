@@ -24,6 +24,14 @@ odbiornik, bez ujawniania wartości, którą da się podpisać fałszywą dostaw
 ponowienia i wysyłki testowe nadal są podpisywane pełnym sekretem. Jeśli nie
 zapisałeś sekretu, wykonaj rotację i zapisz nową pełną wartość.
 
+Sellf przechowuje każdy sekret podpisujący zaszyfrowany kluczem `APP_ENCRYPTION_KEY`
+instancji, więc kopia zapasowa ani kopia bazy nie zawiera wartości, którą da się
+podpisać dostawę. Sekrety zapisane przez wersje sprzed 2026.12.2 są szyfrowane przy
+pierwszym uruchomieniu po aktualizacji i zachowują wartość: odbiorniki nie wymagają
+zmian. Przechowuj `APP_ENCRYPTION_KEY` razem z kopiami bazy. Jeśli odtworzona baza
+działa z innym kluczem, dostawy kończą się błędem `Signing secret decryption failed`,
+dopóki nie wykonasz rotacji sekretu każdego endpointu.
+
 ## Rotacja sekretu podpisującego
 
 W **Webhooki → Edytuj** wybierz **Wygeneruj nowy sekret** i potwierdź. Możesz też
