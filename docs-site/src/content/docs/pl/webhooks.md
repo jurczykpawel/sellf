@@ -28,9 +28,14 @@ Sellf przechowuje każdy sekret podpisujący zaszyfrowany kluczem `APP_ENCRYPTIO
 instancji, więc kopia zapasowa ani kopia bazy nie zawiera wartości, którą da się
 podpisać dostawę. Sekrety zapisane przez wersje sprzed 2026.12.2 są szyfrowane przy
 pierwszym uruchomieniu po aktualizacji i zachowują wartość: odbiorniki nie wymagają
-zmian. Przechowuj `APP_ENCRYPTION_KEY` razem z kopiami bazy. Jeśli odtworzona baza
+zmian. Jawny sekret wpisany później bezpośrednio do bazy zostaje zaszyfrowany w ciągu
+ok. 30 sekund. Przechowuj `APP_ENCRYPTION_KEY` razem z kopiami bazy. Jeśli odtworzona baza
 działa z innym kluczem, dostawy kończą się błędem `Signing secret decryption failed`,
 dopóki nie wykonasz rotacji sekretu każdego endpointu.
+
+Jeśli cofniesz Sellf do 2026.12.1 na bazie zaktualizowanej już do 2026.12.2,
+istniejące endpointy nadal dostarczają webhooki, ale utworzenie nowego endpointu
+kończy się błędem do czasu ponownej aktualizacji do 2026.12.2.
 
 ## Rotacja sekretu podpisującego
 
