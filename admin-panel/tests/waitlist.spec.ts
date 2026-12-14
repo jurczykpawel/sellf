@@ -66,6 +66,7 @@ test.describe('Waitlist Feature', () => {
         url: 'https://example.com/test-waitlist-webhook',
         events: ['waitlist.signup'],
         description: 'Test webhook for waitlist',
+        secret: 'whsec_waitlist_fixture',
         is_active: true
       })
       .select('id')

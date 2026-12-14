@@ -2376,7 +2376,9 @@ BEGIN
    AND NOT EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=pid)
    AND NOT public.affiliate_cocreator_candidate(pid) THEN RETURN NEW; END IF;
  END IF;
- IF pid IS NULL THEN RETURN NEW; END IF;
+ IF pid IS NULL OR public.payment_provider_kind((SELECT t.payment_provider FROM public.payment_transactions t WHERE t.id=pid)) = 'external' THEN
+  RETURN NEW;
+ END IF;
  SELECT status='disputed' INTO disputed FROM public.payment_transactions WHERE id=pid;
  INSERT INTO public.affiliate_work(payment_id,status,dispute_seen) VALUES(pid,'pending',disputed)
  ON CONFLICT(payment_id) DO UPDATE SET requested_generation=public.affiliate_work.requested_generation+1,
@@ -4358,8 +4360,9 @@ BEGIN
 
     -- Customers only see their own purchases; anything else reads as not found.
     -- The refund policy is the one the order was sold with; orders saved before the snapshot
-    -- read the current product setting.
-    SELECT pt.*, coalesce(pt.refund_policy_is_refundable, p.is_refundable) AS is_refundable,
+    -- read the current product setting. An order paid outside Sellf is never refundable here.
+    SELECT pt.*, coalesce(pt.refund_policy_is_refundable, p.is_refundable)
+          AND public.payment_provider_kind(pt.payment_provider) IS DISTINCT FROM 'external' AS is_refundable,
         CASE WHEN pt.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE pt.refund_policy_period_days END AS refund_period_days,
         p.name as product_name
     INTO transaction_record
@@ -9950,6 +9953,7 @@ BEGIN
         WHERE l.transaction_id = t.id) AS event_at
     FROM public.payment_transactions t JOIN public.products p ON p.id = t.product_id
     WHERE public.order_awaits_participants(t.order_details, p.checkout_profile, t.status)
+      AND public.payment_provider_kind(t.payment_provider) IS DISTINCT FROM 'external'
   )
   SELECT w.id, CASE
       WHEN w.event_at IS NOT NULL AND w.second_sent IS NULL AND p_now >= w.event_at - interval '2 days' AND p_now < w.event_at THEN 2
@@ -10469,6 +10473,22 @@ ALTER FUNCTION public.mark_expired_pending_payments() OWNER TO postgres;
 
 COMMENT ON FUNCTION public.mark_expired_pending_payments() IS '@graphql({"include": false})';
 
+
+--
+-- Name: mark_imported_access_expiry_notified(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.mark_imported_access_expiry_notified() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  NEW.expiry_notified_at := greatest(NEW.expiry_notified_at, NEW.access_expires_at);
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.mark_imported_access_expiry_notified() OWNER TO postgres;
 
 --
 -- Name: mark_post_checkout_mail_sent(text, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11529,6 +11549,20 @@ $$;
 ALTER FUNCTION public.owns_product_access(p_product_id uuid, p_include_expired boolean) OWNER TO postgres;
 
 --
+-- Name: payment_provider_kind(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.payment_provider_kind(p_provider text) RETURNS text
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT k.kind FROM public.payment_providers k WHERE k.id = p_provider;
+$$;
+
+
+ALTER FUNCTION public.payment_provider_kind(p_provider text) OWNER TO postgres;
+
+--
 -- Name: pending_free_grant_products(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12558,7 +12592,7 @@ CREATE FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id 
 DECLARE
   t public.payment_transactions; prior public.transfer_refunds; refund public.transfer_refunds;
   remaining numeric; refundable_before numeric; total numeric; next_status text; v_at timestamptz := now();
-  note text := coalesce(nullif(btrim(p_note), ''), p_reason); v_amount integer;
+  note text := coalesce(nullif(btrim(p_note), ''), p_reason); v_amount integer; v_kind text;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
   IF p_admin_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
@@ -12575,7 +12609,8 @@ BEGIN
 
   SELECT * INTO t FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'error', 'not_found'); END IF;
-  IF t.payment_provider <> 'bank_transfer' OR t.stripe_payment_intent_id IS NOT NULL THEN
+  v_kind := public.payment_provider_kind(t.payment_provider);
+  IF v_kind IS DISTINCT FROM 'external' AND (v_kind IS DISTINCT FROM 'offline' OR t.stripe_payment_intent_id IS NOT NULL) THEN
     RETURN jsonb_build_object('success', false, 'error', 'not_transfer');
   END IF;
   SELECT * INTO prior FROM public.transfer_refunds r WHERE r.transaction_id = t.id AND r.request_tag = p_request_tag
@@ -12711,6 +12746,7 @@ CREATE FUNCTION public.release_transfer_access() RETURNS trigger
     AS $$
 DECLARE buyer uuid; product uuid;
 BEGIN
+  IF NOT coalesce(public.payment_provider_kind(NEW.payment_provider) IN ('offline', 'external'), false) THEN RETURN NEW; END IF;
   IF (NEW.status = 'cancelled' AND OLD.status = 'awaiting_payment')
     OR (NEW.status = 'refunded' AND NEW.status IS DISTINCT FROM OLD.status) THEN
     IF NEW.status = 'refunded' OR OLD.access_terms <> '{}'::jsonb
@@ -14293,6 +14329,7 @@ BEGIN
         'unknown', 'none', 'none', 'unknown'
       FROM new_rows t
       WHERE t.status IN ('completed','awaiting_payment','partially_refunded','refunded','disputed') AND %s
+        AND public.payment_provider_kind(t.payment_provider) IS DISTINCT FROM 'external'
       ON CONFLICT DO NOTHING$q$, plain);
   EXCEPTION WHEN OTHERS THEN
     -- Attribution must never break a payment: retry order by order (each swallows its own error).
@@ -14326,6 +14363,7 @@ DECLARE
   coupon uuid;
 BEGIN
   IF n.status NOT IN ('completed','awaiting_payment','partially_refunded','refunded','disputed') THEN RETURN; END IF;
+  IF public.payment_provider_kind(n.payment_provider) = 'external' THEN RETURN; END IF;
   IF EXISTS (SELECT 1 FROM public.purchase_attribution WHERE transaction_id = n.id) THEN RETURN; END IF;
   BEGIN
     IF n.subscription_id IS NOT NULL THEN
@@ -14389,7 +14427,19 @@ CREATE FUNCTION public.snapshot_refund_policy() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+DECLARE provider text;
 BEGIN
+  -- to_jsonb: also runs against historical table shapes without payment_provider (order-schema backfill test).
+  IF TG_TABLE_NAME = 'payment_transactions' THEN
+    provider := to_jsonb(NEW)->>'payment_provider';
+  ELSE
+    SELECT t.payment_provider INTO provider FROM public.payment_transactions t WHERE t.id = NEW.transaction_id;
+  END IF;
+  IF public.payment_provider_kind(provider) = 'external' THEN
+    NEW.refund_policy_is_refundable := false;
+    NEW.refund_policy_period_days := NULL;
+    RETURN NEW;
+  END IF;
   IF NEW.refund_policy_is_refundable IS NULL AND NEW.product_id IS NOT NULL THEN
     SELECT p.is_refundable, p.refund_period_days INTO NEW.refund_policy_is_refundable, NEW.refund_policy_period_days
     FROM public.products p WHERE p.id = NEW.product_id;
@@ -15254,7 +15304,7 @@ CREATE TABLE public.webhook_endpoints (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     url text NOT NULL,
     events text[] DEFAULT '{}'::text[] NOT NULL,
-    secret text DEFAULT ('whsec_'::text || replace((gen_random_uuid())::text, '-'::text, ''::text)) NOT NULL,
+    secret text NOT NULL,
     description text,
     is_active boolean DEFAULT true,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -15275,6 +15325,13 @@ ALTER TABLE public.webhook_endpoints OWNER TO postgres;
 --
 
 COMMENT ON TABLE public.webhook_endpoints IS 'Webhook endpoint configurations';
+
+
+--
+-- Name: COLUMN webhook_endpoints.secret; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.webhook_endpoints.secret IS 'Outbound webhook signing secret, AES-256-GCM encrypted by the application (enc:v1: prefix).';
 
 
 --
@@ -20854,7 +20911,7 @@ CREATE TRIGGER audit_user_product_access AFTER INSERT OR DELETE OR UPDATE ON pub
 -- Name: payment_transactions bank_transfer_access_release; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
-CREATE TRIGGER bank_transfer_access_release AFTER UPDATE OF status ON public.payment_transactions FOR EACH ROW WHEN ((new.payment_provider = 'bank_transfer'::text)) EXECUTE FUNCTION public.release_transfer_access();
+CREATE TRIGGER bank_transfer_access_release AFTER UPDATE OF status ON public.payment_transactions FOR EACH ROW WHEN ((new.status IS DISTINCT FROM old.status)) EXECUTE FUNCTION public.release_transfer_access();
 
 
 --
@@ -21513,6 +21570,13 @@ CREATE TRIGGER z_retain_independent_access BEFORE INSERT OR UPDATE ON public.use
 --
 
 CREATE TRIGGER zz_keep_refunded_subscription_access_ended BEFORE INSERT OR UPDATE ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION public.keep_refunded_subscription_access_ended();
+
+
+--
+-- Name: user_product_access zz_mark_imported_expiry_notified; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER zz_mark_imported_expiry_notified BEFORE INSERT ON public.user_product_access FOR EACH ROW WHEN (((new.grant_source = 'import'::text) AND (new.access_expires_at <= now()))) EXECUTE FUNCTION public.mark_imported_access_expiry_notified();
 
 
 --
@@ -25381,6 +25445,8 @@ function | public.mark_checkout_details_missing() | postgres | EXECUTE | postgre
 function | public.mark_checkout_details_missing() | service_role | EXECUTE | postgres | -
 function | public.mark_expired_pending_payments() | postgres | EXECUTE | postgres | -
 function | public.mark_expired_pending_payments() | service_role | EXECUTE | postgres | -
+function | public.mark_imported_access_expiry_notified() | postgres | EXECUTE | postgres | -
+function | public.mark_imported_access_expiry_notified() | service_role | EXECUTE | postgres | -
 function | public.mark_post_checkout_mail_sent(p_email text, p_redirects text[]) | postgres | EXECUTE | postgres | -
 function | public.mark_post_checkout_mail_sent(p_email text, p_redirects text[]) | service_role | EXECUTE | postgres | -
 function | public.migrate_guest_payment_data_to_profile(p_user_id uuid) | postgres | EXECUTE | postgres | -
@@ -25421,6 +25487,8 @@ function | public.owns_product_access(p_product_id uuid, p_include_expired boole
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | authenticated | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | postgres | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | service_role | EXECUTE | postgres | -
+function | public.payment_provider_kind(p_provider text) | postgres | EXECUTE | postgres | -
+function | public.payment_provider_kind(p_provider text) | service_role | EXECUTE | postgres | -
 function | public.pending_free_grant_products() | authenticated | EXECUTE | postgres | -
 function | public.pending_free_grant_products() | postgres | EXECUTE | postgres | -
 function | public.pending_free_grant_products() | service_role | EXECUTE | postgres | -

@@ -3323,6 +3323,7 @@
         "types": {
           "paid": "Paid",
           "transfer": "Bank transfer",
+          "import": "Imported",
           "free": "Free",
           "manual": "Granted manually",
           "lead": "Lead",
@@ -3490,6 +3491,8 @@
         "partialRefundSentence": "Refund {amount}",
         "transferInstruction": "This order was paid by bank transfer. Send {amount} back to the buyer from your bank account first; Sellf then records the refund, removes access on a full refund and notifies your integrations.",
         "transferConfirm": "I have sent {amount} back to the buyer by bank transfer",
+        "externalInstruction": "This order was paid outside Sellf (imported history). Return {amount} to the buyer the way they paid; Sellf only records the refund, removes access on a full refund and notifies your integrations.",
+        "externalConfirm": "I have returned {amount} to the buyer outside Sellf",
         "transferRecord": "Record the refund",
         "title": "Process Refund",
         "reason": "Refund Reason",

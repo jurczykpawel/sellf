@@ -6,6 +6,7 @@ import { WebhookService } from '@/lib/services/webhook-service';
 import { buildLicenseRevokeWebhookData, buildLicenseRestoreWebhookData, buildLicenseIssuedWebhookData } from '@/lib/services/license-revoke-webhook-payload';
 import { buildTransferRefundIssuedPayload } from '@/lib/services/refund-webhook-payload';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
+import { encryptStoredWebhookSecrets } from '@/lib/webhooks/signing-secret';
 import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from '@/types/database';
@@ -29,6 +30,9 @@ export function mutateAccessAudited(db: SupabaseClient<Database>, action: 'grant
 const DETECTION_STEPS = ['capture_expired_access', 'capture_expired_licenses', 'capture_due_renewal_notices'] as const;
 
 export async function runBusinessEvents(db = createAdminClient()): Promise<{ processed: number; errors: number }> {
+  // Readable signing secrets written after start (manual SQL, demo reset) are encrypted here;
+  // with none left this is one select that returns no rows.
+  await encryptStoredWebhookSecrets(db);
   // Detection and delivery are independent: claiming counts an attempt, so a failed detection
   // step must not keep the claimed events from being delivered.
   let detectionErrors = 0;

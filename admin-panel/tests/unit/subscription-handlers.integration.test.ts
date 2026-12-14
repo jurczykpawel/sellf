@@ -1915,7 +1915,7 @@ describe.skipIf(!hasSupabase)('invoice fulfillment recovery with local DB', () =
     const sub = makeFakeSubscription('cus_recovery', product.id, { metadata: { product_id: product.id, user_id: userId } });
     const stripeShim = { subscriptions: { retrieve: async () => sub }, customers: { retrieve: async () => ({ id: 'cus_recovery', email }) } } as unknown as Stripe;
     const invoice = makeFakeInvoice(sub.id, 'cus_recovery', email);
-    const { data: endpoint, error: endpointError } = await platformClient!.from('webhook_endpoints').insert({ url: 'https://example.com/invoice', events: ['invoice.paid'], product_filter_mode: 'selected' }).select('id').single();
+    const { data: endpoint, error: endpointError } = await platformClient!.from('webhook_endpoints').insert({ url: 'https://example.com/invoice', secret: 'whsec_invoice_fixture', events: ['invoice.paid'], product_filter_mode: 'selected' }).select('id').single();
     expect(endpointError).toBeNull();
     await platformClient!.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpoint!.id, product_id: product.id });
     const licenseSpy = vi.spyOn(licenseIssue, 'issueLicense').mockRejectedValueOnce(new Error('License temporarily unavailable')).mockResolvedValue(null);

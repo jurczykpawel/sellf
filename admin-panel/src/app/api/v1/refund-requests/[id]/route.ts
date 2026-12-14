@@ -17,7 +17,7 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
-import { isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import { approvalRefundAmount, buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
 import { issueRefund } from '@/lib/refunds/issue';
 import { accessActor } from '@/lib/services/business-events';
@@ -279,7 +279,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     // A bank transfer is sent back by the seller; Sellf records it once confirmed (W389).
     const method = refundMethod(transaction);
-    if (method === 'bank_transfer' && bank_transfer_sent !== true) {
+    if (isRecordedRefund(method) && bank_transfer_sent !== true) {
       return apiError(request, 'INVALID_INPUT',
         'This payment was made by bank transfer: send the money back from your bank, then approve with bank_transfer_sent: true.',
         { reason: ['bank_transfer_not_confirmed'] });

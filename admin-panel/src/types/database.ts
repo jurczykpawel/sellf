@@ -5265,7 +5265,7 @@ export type Database = {
           is_active?: boolean | null
           payload_field_selection?: Json | null
           product_filter_mode?: string
-          secret?: string
+          secret: string
           updated_at?: string
           url: string
           url_changed_at?: string | null
@@ -7400,6 +7400,7 @@ export type Database = {
         Args: { p_include_expired?: boolean; p_product_id: string }
         Returns: boolean
       }
+      payment_provider_kind: { Args: { p_provider: string }; Returns: string }
       pending_free_grant_products: {
         Args: never
         Returns: {

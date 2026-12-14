@@ -6,7 +6,8 @@
 import { useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
-import { isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { providerKind } from '@/lib/payments/providers';
 import { processRefund } from '@/lib/actions/payment';
 import { getTransactionRefundProgress } from '@/lib/refunds/transaction-refund-progress';
 import { parseRefundAmountInput } from '@/lib/refunds/refund-amount';
@@ -96,7 +97,9 @@ export default function PaymentTransactionsTable({
   const refundTransaction = showRefundModal ? transactions.find(transaction => transaction.id === showRefundModal) ?? null : null;
   const refundRemaining = refundTransaction ? Math.max(refundTransaction.amount - (refundTransaction.refunded_amount || 0), 0) : 0;
   const refundAmount = refundTransaction ? parseRefundAmountInput(refundAmountInput, refundRemaining, refundTransaction.currency) : null;
-  const refundByTransfer = refundTransaction ? refundMethod(refundTransaction) === 'bank_transfer' : false;
+  const refundMethodChosen = refundTransaction ? refundMethod(refundTransaction) : null;
+  const refundByTransfer = refundMethodChosen !== null && isRecordedRefund(refundMethodChosen);
+  const refundCopy = refundMethodChosen === 'external' ? 'external' : 'transfer';
   const detailsTransaction = transactions.find(transaction => transaction.id === detailsTransactionId) ?? null;
   const { sections: detailSections, reload: reloadDetailSections } = usePaymentDetailSections(detailsTransaction?.id ?? null);
 
@@ -427,7 +430,7 @@ export default function PaymentTransactionsTable({
 <PaymentPartnerSection result={detailSections?.partners ?? null} />
 <AttributionSection result={detailSections?.attribution ?? null} />
 <BankTransferSection transaction={detailsTransaction} onRefresh={async () => { reloadDetailSections(); await onRefreshData?.(); }} />
-<InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />
+{providerKind(detailsTransaction.payment_provider) !== 'external' && <InvoiceSection transactionId={detailsTransaction.id} status={detailsTransaction.status} invoice={detailsTransaction.invoice} invoiceHoldAt={detailsTransaction.invoice_hold_at} onRefresh={() => { setDetailsTransactionId(null); onRefreshData?.(); }} />}
             <OrderDetailsSection
               details={detailsTransaction.order_details}
               customFields={formatCustomFieldsForDisplay(detailsTransaction.custom_field_values, detailsTransaction.product?.custom_checkout_fields, locale)}
@@ -497,7 +500,7 @@ export default function PaymentTransactionsTable({
             <div className="space-y-4">
               {refundByTransfer && refundTransaction && (
                 <p className="text-sm text-sf-body">
-                  {tRefund('transferInstruction', { amount: formatCurrency(refundAmount?.ok ? refundAmount.amountMinor : refundRemaining, refundTransaction.currency) })}
+                  {tRefund(`${refundCopy}Instruction`, { amount: formatCurrency(refundAmount?.ok ? refundAmount.amountMinor : refundRemaining, refundTransaction.currency) })}
                 </p>
               )}
               <div>
@@ -551,7 +554,7 @@ export default function PaymentTransactionsTable({
                     onChange={(e) => setTransferSent(e.target.checked)}
                     className="mt-1"
                   />
-                  <span>{tRefund('transferConfirm', { amount: formatCurrency(refundAmount?.ok ? refundAmount.amountMinor : refundRemaining, refundTransaction.currency) })}</span>
+                  <span>{tRefund(`${refundCopy}Confirm`, { amount: formatCurrency(refundAmount?.ok ? refundAmount.amountMinor : refundRemaining, refundTransaction.currency) })}</span>
                 </label>
               )}
               <div className="flex space-x-3">

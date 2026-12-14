@@ -389,6 +389,7 @@ test.describe('Database Security Checks', () => {
       .insert({
         url: 'https://test-length-check.example.com/hook',
         events: ['payment.completed'],
+        secret: 'whsec_length_fixture',
         is_active: false,
       })
       .select()

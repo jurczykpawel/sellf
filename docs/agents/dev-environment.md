@@ -60,8 +60,9 @@ CLOUDFLARE_TURNSTILE_SECRET_KEY=...
 # Login Wall (HMAC for the content-gating handoff token — see docs/agents/features/login-wall.md)
 LOGINWALL_SECRET=  # openssl rand -hex 32
 
-# AES-256-GCM key encrypting every DB-stored secret (Stripe DB-mode key, webhook
-# signing secret, license-issuer keys). Production startup refuses to boot without
+# AES-256-GCM key encrypting every DB-stored secret (Stripe DB-mode key and its
+# Stripe webhook signing secret, outbound webhook signing secrets, license-issuer
+# keys). Production startup refuses to boot without
 # a valid one (see startup-assertions.ts).
 APP_ENCRYPTION_KEY=  # openssl rand -base64 32
 

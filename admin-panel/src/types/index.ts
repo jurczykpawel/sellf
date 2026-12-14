@@ -1,5 +1,6 @@
 import type { ProductMarketingFields } from '@/lib/validations/product-marketing';
 import type { ContentDeliveryType } from '@/lib/validations/product';
+import type { RefundMethod } from '@/lib/refunds/payment-status';
 
 export interface Product {
   event_mode?: boolean;
@@ -368,7 +369,7 @@ export interface RefundRequest {
   purchase_date?: string;
   stripe_payment_intent_id?: string;
   /** stripe = refunded through Stripe on approval; bank_transfer = the seller sends it and confirms. */
-  refund_method?: 'stripe' | 'bank_transfer' | null;
+  refund_method?: RefundMethod | null;
   /** Minor units still refundable on the order. */
   refundable_amount?: number | null;
   /** Minor units an approval without an amount returns (the request, at most the refundable rest). */

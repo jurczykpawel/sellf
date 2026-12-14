@@ -1668,10 +1668,28 @@
   "066398ceaa31e99ed569052924e5d377eff3bc6a": [
     "none — the refund test samples now match the documented refund.issued/refund.updated payload (webhooks.md already lists refund.method); no documented behaviour changes"
   ],
+  "b679af88a31fb6f4ae51b8b67b4265569a9ae83f": [
+    "webhooks.md"
+  ],
   "c9c0044df5c575b6b4eb112c8fd07fde34855ed8": [
     "none — schema only; import behaviour documented in P6"
   ],
   "24a56f023f8d3a2b109ce20bc4d9041797653d4b": [
     "none — schema only, unreleased section of this release; import behaviour documented in P6"
+  ],
+  "4540aa85042c4930a1227631ead9a2e2ba709473": [
+    "webhooks.md"
+  ],
+  "014c444ff4576154dd6fd0782046347c3ba3719c": [
+    "none — import guards; import behaviour documented in P6"
+  ],
+  "2234407df3f8203b8911a67323290913a84fbc02": [
+    "none — import guards; import behaviour documented in P6"
+  ],
+  "50aaefe81a2e0ac85e8c09b9ecee58646fe932d0": [
+    "none — import guards; import behaviour documented in P6"
+  ],
+  "25c9d6d4708fc8c912e692b6555369f9facbbecc": [
+    "none — import guards; import behaviour documented in P6"
   ]
 }

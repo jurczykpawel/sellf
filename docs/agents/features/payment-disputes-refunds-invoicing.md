@@ -43,3 +43,14 @@ also synchronizes paid status for transfer invoices. Missing transfer invoices a
 recovered only from `invoicing_config.auto_since`, reset when auto is enabled or
 the provider account changes; manual mode clears it. Corrections remain manual at
 the provider, with an admin marker after full refund/cancellation.
+
+# Orders paid outside Sellf (provider kind `external`, history import)
+
+The provider's class comes from the `payment_providers` registry (`payment_provider_kind()` in SQL,
+`providerKind()` in `lib/payments/providers.ts`). Such an order is only a record:
+`issueInvoiceForTransaction` refuses it (`Order is not invoiceable`) before any provider call and the panel
+hides its invoice section; `refundMethod()` returns `external`, so a refund is recorded through
+`record_transfer_refund` after the seller confirms it (`bankTransferSent`), never sent to Stripe;
+`release_transfer_access` then ends only the access in the order's `access_terms` (independent access stays).
+`snapshot_refund_policy` saves it as not refundable and `check_refund_eligibility` answers
+`product_not_refundable`, so the buyer cannot request a refund (owner decision 14.12).
