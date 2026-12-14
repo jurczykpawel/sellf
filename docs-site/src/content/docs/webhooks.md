@@ -23,6 +23,19 @@ check which secret a receiver uses without exposing a value that could sign a fa
 delivery. Deliveries, retries and test sends are still signed with the full secret.
 If you did not save the secret, rotate it to get a new full value.
 
+Sellf stores every signing secret encrypted with the instance `APP_ENCRYPTION_KEY`,
+so a database backup or copy does not contain a value that can sign a delivery.
+Secrets saved by versions before 2026.12.2 are encrypted at the first start after
+the update and keep their value: receivers need no change. A readable secret written
+directly to the database later is encrypted within about 30 seconds. Keep `APP_ENCRYPTION_KEY`
+together with your database backups. If a restored database runs with a different
+key, deliveries fail with `Signing secret decryption failed` until you rotate the
+secret of each endpoint.
+
+If you roll back to 2026.12.1 on a database already updated to 2026.12.2, existing
+endpoints keep delivering, but creating a new webhook endpoint returns an error
+until you update to 2026.12.2 again.
+
 ## Signing secret rotation
 
 In **Webhooks → Edit**, choose **Generate new secret** and confirm. Alternatively,

@@ -5265,7 +5265,7 @@ export type Database = {
           is_active?: boolean | null
           payload_field_selection?: Json | null
           product_filter_mode?: string
-          secret?: string
+          secret: string
           updated_at?: string
           url: string
           url_changed_at?: string | null

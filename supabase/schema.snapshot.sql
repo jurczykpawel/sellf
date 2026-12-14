@@ -15304,7 +15304,7 @@ CREATE TABLE public.webhook_endpoints (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     url text NOT NULL,
     events text[] DEFAULT '{}'::text[] NOT NULL,
-    secret text DEFAULT ('whsec_'::text || replace((gen_random_uuid())::text, '-'::text, ''::text)) NOT NULL,
+    secret text NOT NULL,
     description text,
     is_active boolean DEFAULT true,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
@@ -15325,6 +15325,13 @@ ALTER TABLE public.webhook_endpoints OWNER TO postgres;
 --
 
 COMMENT ON TABLE public.webhook_endpoints IS 'Webhook endpoint configurations';
+
+
+--
+-- Name: COLUMN webhook_endpoints.secret; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.webhook_endpoints.secret IS 'Outbound webhook signing secret, AES-256-GCM encrypted by the application (enc:v1: prefix).';
 
 
 --
