@@ -113,8 +113,7 @@ describe('release documentation gate through the bump command', () => {
     expect(r.stderr).toContain(hash);
   });
   it('checks coverage on a tagged release and refuses missing tag history', () => {
-    // --check verifies the version files already hold the checked version: use the repository's own.
-    const version = readVersions(root)['admin-panel/package.json']!;
+    const version = readVersions(root)['package.json'] as string;
     commit('feat: add checkout');
     git('tag', `v${version}`);
     expect(run('--check', version).status).toBe(1);
