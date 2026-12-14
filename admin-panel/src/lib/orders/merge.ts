@@ -1,14 +1,28 @@
 /**
- * Unified admin orders list: paid orders, bank transfers, free claims, manual grants,
- * subscriptions and lead sign-ups (demo feedback 2026-10-29 #12).
+ * Unified admin orders list: paid orders, bank transfers, orders imported from a previous shop, free claims,
+ * manual grants, subscriptions and lead sign-ups (demo feedback 2026-10-29 #12).
  * Pure — the route loads rows, this classifies, merges and pages.
  * Access rows are classified by their recorded `grant_source` (never by product price);
  * rows that a payment already explains (purchase / bundle / bank_transfer) are not loaded.
  * @see src/app/api/admin/orders/route.ts
  * @see supabase/migrations/20261110235906_release_2026_11_0_fulfillment_orders.sql
  */
-export type OrderType = 'paid' | 'transfer' | 'free' | 'manual' | 'subscription' | 'lead' | 'other';
-export const ORDER_TYPES: readonly OrderType[] = ['paid', 'transfer', 'free', 'manual', 'subscription', 'lead', 'other'];
+import { PAYMENT_PROVIDERS, providerKind } from '@/lib/payments/providers';
+import type { PaymentProviderKind } from '@/lib/payments/providers';
+
+export type OrderType = 'paid' | 'transfer' | 'import' | 'free' | 'manual' | 'subscription' | 'lead' | 'other';
+export const ORDER_TYPES: readonly OrderType[] = ['paid', 'transfer', 'import', 'free', 'manual', 'subscription', 'lead', 'other'];
+
+/** Order type of a payment by its provider's behaviour class: paid through a gateway, by bank transfer, or outside Sellf (import). */
+const TYPE_BY_PROVIDER_KIND: Record<PaymentProviderKind, OrderType> = { gateway: 'paid', offline: 'transfer', external: 'import' };
+/** Providers listed under a payment order type (a row read without its provider has the column default, stripe). */
+export function providersOfOrderType(type: OrderType): string[] {
+  return Object.entries(PAYMENT_PROVIDERS).filter(([, { kind }]) => TYPE_BY_PROVIDER_KIND[kind] === type).map(([id]) => id);
+}
+function paymentOrderType(provider: string | null): OrderType {
+  const kind = providerKind(provider ?? 'stripe');
+  return kind ? TYPE_BY_PROVIDER_KIND[kind] : 'other';
+}
 
 /** Grant sources whose access row is already represented by its payment transaction. */
 export const PAYMENT_GRANT_SOURCES = ['purchase', 'bundle', 'bank_transfer'] as const;
@@ -72,7 +86,7 @@ export function mergeOrders({ transactions, accesses, leads, products, emails, n
   };
   const rows: OrderRow[] = [
     ...transactions.map((t): OrderRow => ({
-      id: `tx:${t.id}`, type: t.payment_provider === 'bank_transfer' ? 'transfer' : 'paid', status: t.status,
+      id: `tx:${t.id}`, type: paymentOrderType(t.payment_provider), status: t.status,
       createdAt: t.created_at, orderNumber: t.order_number, email: t.customer_email ?? (t.user_id ? emails.get(t.user_id) ?? null : null),
       ...base(t.product_id, t.product_name), amount: t.amount, currency: t.currency, transactionId: t.id,
     })),
