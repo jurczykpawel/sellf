@@ -4,6 +4,7 @@ import { firstRelated } from '@/lib/supabase/relations';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { configuredProvider, readInvoiceConfig } from '@/lib/invoicing/config';
 import { buildInvoiceInput, invoiceDate } from '@/lib/invoicing/input';
+import { PAYMENT_PROVIDERS, providerKind } from '@/lib/payments/providers';
 import type { InvoiceInput, InvoiceProvider, IssueResult } from '@/lib/invoicing/provider';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -31,7 +32,10 @@ export async function issueInvoiceForTransaction(transactionId: string, options:
     const config = await readInvoiceConfig(client);
     if (!config || config.provider === 'none' || (!options.manual && !options.retry && config.mode !== 'auto')) return null;
     const { data: tx } = await client.from('payment_transactions').select('*').eq('id', transactionId).single();
-    if (!tx || !['completed','partially_refunded','awaiting_payment'].includes(tx.status)) return { success: false, error: 'Order is not invoiceable' };
+    // An order paid outside Sellf (history import) was invoiced, if at all, where it was paid.
+    if (!tx || !['completed','partially_refunded','awaiting_payment'].includes(tx.status) || providerKind(tx.payment_provider) === 'external') {
+      return { success: false, error: 'Order is not invoiceable' };
+    }
     const deadline: unknown = Reflect.get(tx, 'payment_due_at');
     if (tx.status === 'awaiting_payment' && typeof deadline !== 'string') return { success: false, error: 'Payment deadline required' };
     const { data: existing } = await client.from('invoices').select('*').eq('transaction_id', transactionId).maybeSingle();
@@ -70,6 +74,8 @@ export async function issueInvoiceForTransaction(transactionId: string, options:
     });
   } catch { return { success: false, error: 'Invoice service unavailable' }; }
 }
+/** Providers whose orders Sellf itself saw paid (not history imported from another shop). */
+const PAID_IN_SELLF_PROVIDERS = Object.entries(PAYMENT_PROVIDERS).filter(([, { kind }]) => kind !== 'external').map(([id]) => id);
 export async function retryInvoices(): Promise<{ processed: number; errors: number }> {
   const client = createAdminClient();
   const config = await readInvoiceConfig(client);
@@ -80,7 +86,10 @@ export async function retryInvoices(): Promise<{ processed: number; errors: numb
   }
   const [attempts, payments] = await Promise.all([
     client.from('invoices').select('transaction_id').or('status.eq.issuing,and(status.eq.failed,attempts.lt.5)').order('updated_at').limit(100),
-    client.from('invoices').select('transaction_id,provider_invoice_id,provider_domain,payment_transactions!inner(status,updated_at,paid_at)').eq('status', 'issued').eq('payment_synced', false).eq('payment_transactions.status', 'completed').order('updated_at').limit(100),
+    client.from('invoices').select('transaction_id,provider_invoice_id,provider_domain,payment_transactions!inner(status,updated_at,paid_at)').eq('status', 'issued').eq('payment_synced', false).eq('payment_transactions.status', 'completed')
+      // An invoice brought over with an order paid outside Sellf stays as the previous shop left it (filtered here, so
+      // such rows never fill the batch).
+      .in('payment_transactions.payment_provider', PAID_IN_SELLF_PROVIDERS).order('updated_at').limit(100),
   ]);
   if (attempts.error || payments.error) return { processed: 0, errors: 1 };
   let processed = 0, errors = 0;
