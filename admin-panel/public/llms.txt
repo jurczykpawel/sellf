@@ -24,12 +24,22 @@ Built by Paweł Jurczyk (github.com/jurczykpawel). 17 years IT background. Open-
 - Marketing landing: /en/about, /pl/about
 - Tenant storefront: /en/store, /pl/store
 
+## Recipe: move a shop to Sellf (history import)
+
+Needs an API key with `imports:write` (existing keys do not have it) and `products:write`. Nothing in an import mails buyers, sends webhooks, issues invoices or pays partners.
+
+1. Create the products first (`create_product`), with the checkout modules and custom fields the old orders carry.
+2. Open a batch with `create_import` (`source_system`, e.g. `woocommerce`) and keep its `id`.
+3. Send the `customer` items with `add_import_items`, up to 100 per request. Missing accounts are created confirmed, without any mail.
+4. Send orders and access with `dry_run=true` first, fix every `invalid` item, then send them for real. Amounts are minor units; a repeated item answers `unchanged`, a changed one `conflict`.
+5. Check the result with `get_import` (totals per currency, date range) and `list_import_items` (`outcome=invalid` or `conflict`).
+
 <!-- BEGIN GENERATED: API v1 from the operation registry (admin-panel/src/lib/api/openapi/operations.ts); run `bun run llms:update` in admin-panel -->
 ## API v1 for agents
 
 Admin API of a Sellf instance. Authenticate with `Authorization: Bearer <API key>` (Settings → API Keys). Each operation lists the scope it needs in `x-required-scope`. Amounts are in major currency units unless stated otherwise.
 
-Paths are relative to the Sellf instance origin (e.g. `https://shop.example.com/api/v1/products`). Full machine-readable description with request and response schemas: `/api/v1/openapi.json` (OpenAPI 3.1, public). MCP: `POST /api/mcp` with the same API key exposes one tool per operation, named by `operationId`, with the JSON request body under `body`; `/api/mcp?mode=compact` exposes `search_operations` + `call_operation` instead. 114 operations; each line: method and path — operationId · required scope — summary.
+Paths are relative to the Sellf instance origin (e.g. `https://shop.example.com/api/v1/products`). Full machine-readable description with request and response schemas: `/api/v1/openapi.json` (OpenAPI 3.1, public). MCP: `POST /api/mcp` with the same API key exposes one tool per operation, named by `operationId`, with the JSON request body under `body`; `/api/mcp?mode=compact` exposes `search_operations` + `call_operation` instead. 119 operations; each line: method and path — operationId · required scope — summary.
 
 ### Products
 
@@ -159,6 +169,16 @@ Signed license keys for licensed products: issue, read, revoke (Pro).
 - `POST /api/v1/licenses` — `issue_license` · licenses:write — Issue a license key
 - `GET /api/v1/licenses/{id}` — `get_license` · licenses:read — Get a license with its signed token
 - `DELETE /api/v1/licenses/{id}` — `revoke_license` · licenses:write — Revoke a license permanently
+
+### Imports
+
+History import from another shop: open a batch, send customers, orders and access (100 per request, dry_run first), read the report. Silent: no mail, webhook, invoice or commission.
+
+- `POST /api/v1/imports` — `create_import` · imports:write — Open a history import batch
+- `GET /api/v1/imports` — `list_imports` · imports:read — List history import batches (newest first)
+- `POST /api/v1/imports/{id}/items` — `add_import_items` · imports:write — Import up to 100 customers, orders or access entries
+- `GET /api/v1/imports/{id}/items` — `list_import_items` · imports:read — List the recorded results of the items of a batch
+- `GET /api/v1/imports/{id}` — `get_import` · imports:read — Read a history import batch with its report
 
 ### Webhooks
 
