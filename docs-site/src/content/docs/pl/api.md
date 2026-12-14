@@ -236,7 +236,7 @@ już rozpatrzona; panel podaje jej status). Zatwierdzenie prośby, która nie je
 
 Z uprawnieniem `payments:write`: `POST /payments/{id}/mark-paid` (zaksięgowanie przelewu: `amount`, `paidAt`), `POST /payments/{id}/cancel` (`reason`) i `POST /payments/{id}/invoice-issued`. Przelew, który doszedł po anulowaniu, przyjmujesz przez `mark-paid` z `acceptCancelled: true` i `reason`. Najpierw sprawdź `GET /payments/{id}/late-transfer-preview` (`payments:read`): gdy `seats.oversold` jest prawdą, przyjęcie przekroczy limit miejsc w terminie albo w progu cenowym i wymaga `acceptOversold: true`. Bez tego odpowiedź to **409** `CONFLICT` z `error.details.code: ["oversold_confirmation_required"]` (inne odmowy, np. zła kwota, zostają 400 `VALIDATION_ERROR`). Szczegóły: [Przelewy tradycyjne](/pl/bank-transfers/).
 
-`GET /payments` i `GET /payments/{id}` zwracają też `subscription_id` (identyfikator subskrypcji w Sellf, do której należy zamówienie, w innym wypadku `null`) i `cancel_note` (powód podany przez administratora przy anulowaniu zamówienia na przelew, w innym wypadku `null`).
+`GET /payments` i `GET /payments/{id}` zwracają też `subscription_id` (identyfikator subskrypcji w Sellf, do której należy zamówienie, w innym wypadku `null`), `cancel_note` (powód podany przez administratora przy anulowaniu zamówienia na przelew, w innym wypadku `null`) i `provider_payment_ref` (numer płatności u operatora płatności, np. identyfikator transakcji Tpay zamówienia przeniesionego z poprzedniego sklepu, w innym wypadku `null`; widoczny też w szczegółach zamówienia w panelu).
 
 ## Licencje (Pro)
 

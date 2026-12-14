@@ -54,6 +54,8 @@ export interface PaymentTransaction {
   cancel_note?: string | null;
   reopened_at?: string | null;
   invoice?: InvoiceInfo | null;
+  /** Payment number at the payment operator (e.g. Tpay), when known. */
+  provider_payment_ref?: string | null;
   id: string;
   session_id: string;
   user_id: string | null;
