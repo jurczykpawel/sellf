@@ -1637,11 +1637,17 @@ VALUES ('e4120000-0000-4000-a000-000000000001','woocommerce','Woo export 2026-03
   '2026-12-01T12:05:00Z','2026-12-01T12:06:00Z')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.payment_transactions(id,product_id,customer_email,amount,currency,status,payment_provider,pricing_snapshot_version,
-  paid_at,created_at,updated_at,fulfillment_pending,refund_policy_is_refundable,source_system,source_ref,source_gateway,import_batch_id,metadata)
+  paid_at,created_at,updated_at,fulfillment_pending,refund_policy_is_refundable,source_system,source_ref,source_gateway,provider_payment_ref,
+  import_batch_id,custom_field_values)
 VALUES ('e4120000-0000-4000-a000-000000000002','e3000000-0000-4000-a000-000000000003','imported.buyer@example.com',1900,'PLN','completed','import',1,
-  '2026-03-12T10:16:40Z','2026-03-12T10:15:00Z','2026-12-01T12:05:30Z',false,false,'woocommerce','4512','Tpay',
-  'e4120000-0000-4000-a000-000000000001','{"import":{"gatewayRef":"TR-2026-ABC","batchId":"e4120000-0000-4000-a000-000000000001"}}')
+  '2026-03-12T10:16:40Z','2026-03-12T10:15:00Z','2026-12-01T12:05:30Z',false,false,'woocommerce','4512','Tpay','TR-2026-ABC',
+  'e4120000-0000-4000-a000-000000000001','{}')
 ON CONFLICT (id) DO NOTHING;
+-- The invoice the previous shop issued in Fakturownia: issued and paid there, so Sellf never issues, retries or syncs it.
+INSERT INTO public.invoices(transaction_id,provider,status,external_key,provider_domain,provider_invoice_id,number,view_url,payment_synced,created_at,updated_at)
+VALUES ('e4120000-0000-4000-a000-000000000002','fakturownia','issued','import:woocommerce:4512','demo.fakturownia.pl','123456789',
+  'FV 4512/03/2026','https://demo.fakturownia.pl/invoice/4512',true,'2026-12-01T12:05:30Z','2026-12-01T12:05:30Z')
+ON CONFLICT DO NOTHING;
 INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,discounted_total,currency,product_name)
 SELECT 'e4120000-0000-4000-a000-000000000002','e3000000-0000-4000-a000-000000000003','main_product',1,19,19,19,'PLN','Nagranie warsztatu'
 WHERE NOT EXISTS (SELECT 1 FROM public.payment_line_items WHERE transaction_id='e4120000-0000-4000-a000-000000000002');

@@ -48,8 +48,10 @@ the provider, with an admin marker after full refund/cancellation.
 
 The provider's class comes from the `payment_providers` registry (`payment_provider_kind()` in SQL,
 `providerKind()` in `lib/payments/providers.ts`). Such an order is only a record:
-`issueInvoiceForTransaction` refuses it (`Order is not invoiceable`) before any provider call and the panel
-hides its invoice section; `refundMethod()` returns `external`, so a refund is recorded through
+`issueInvoiceForTransaction` refuses it (`Order is not invoiceable`) before any provider call; the panel's
+invoice section offers no issue/retry (`issuable=false`) but shows an imported invoice's number, link and correction.
+An invoice brought over by the import (`import_history_items`) is stored `issued` with `payment_synced=true`, and
+`retryInvoices` skips external orders in both its retry and paid-sync queries; `refundMethod()` returns `external`, so a refund is recorded through
 `record_transfer_refund` after the seller confirms it (`bankTransferSent`), never sent to Stripe;
 `release_transfer_access` then ends only the access in the order's `access_terms` (independent access stays).
 `snapshot_refund_policy` saves it as not refundable and `check_refund_eligibility` answers

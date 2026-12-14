@@ -571,3 +571,448 @@ GRANT EXECUTE ON FUNCTION public.mark_imported_access_expiry_notified() TO servi
 CREATE TRIGGER zz_mark_imported_expiry_notified BEFORE INSERT ON public.user_product_access
   FOR EACH ROW WHEN (NEW.grant_source = 'import' AND NEW.access_expires_at <= now())
   EXECUTE FUNCTION public.mark_imported_access_expiry_notified();
+
+-- ===== W415: import RPC =====
+-- The number the payment operator (Tpay, Przelewy24, a bank…) gave the payment, shown with the order. Any provider
+-- may carry it; a history import brings it from the previous shop.
+ALTER TABLE public.payment_transactions
+  ADD COLUMN provider_payment_ref text CONSTRAINT payment_transactions_provider_payment_ref_check
+    CHECK (length(provider_payment_ref) BETWEEN 1 AND 128 AND provider_payment_ref !~ '[[:cntrl:]]');
+COMMENT ON COLUMN public.payment_transactions.provider_payment_ref IS
+  'Payment number at the payment operator (e.g. a Tpay transaction id), for the seller''s reference.';
+
+-- Access written by a history import was announced, if at all, by the previous shop: while an import batch writes
+-- (sellf.import_batch, set for one transaction by import_history_items) no access event is captured.
+DROP TRIGGER access_business_event ON public.user_product_access;
+CREATE TRIGGER access_business_event AFTER INSERT OR DELETE OR UPDATE ON public.user_product_access
+  FOR EACH ROW WHEN (nullif(current_setting('sellf.import_batch', true), '') IS NULL)
+  EXECUTE FUNCTION public.capture_business_event();
+
+-- Same snapshot, dated: an imported order's source counts in the month it was bought (reports read created_at),
+-- and a click id from then expires counting from then.
+DROP FUNCTION public.insert_purchase_attribution(uuid, uuid, uuid, text, jsonb, uuid);
+CREATE FUNCTION public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid,
+    p_created_at timestamp with time zone DEFAULT now()) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  l jsonb := CASE WHEN jsonb_typeof(p_payload->'last') = 'object' THEN p_payload->'last' END;
+  f jsonb := CASE WHEN jsonb_typeof(p_payload->'first') = 'object' THEN p_payload->'first' END;
+  c jsonb := CASE WHEN jsonb_typeof(p_payload->'click') = 'object' THEN p_payload->'click' END;
+  consent text := CASE WHEN p_payload->>'consent' IN ('analytics','marketing') THEN p_payload->>'consent' ELSE 'none' END;
+  click_type text;
+  click_value text;
+  ls text; lm text; lc text; lco text; lt text; lid text; lrh text; llp text; lat timestamptz;
+  fs text; fm text; fc text; fco text; ft text; fid text; frh text; flp text; fat timestamptz;
+  ch text;
+  fch text;
+  member uuid;
+  retention integer;
+  sessions integer;
+BEGIN
+  IF c IS NOT NULL AND consent = 'marketing' THEN
+    click_type := public.attribution_text(c, 'type', 20);
+    IF click_type !~ '^[a-z_]{2,20}$' THEN click_type := NULL; END IF;
+    click_value := public.attribution_text(c, 'value', 255);
+  END IF;
+  IF l IS NOT NULL THEN
+    ls := lower(public.attribution_text(l,'source',200)); lm := lower(public.attribution_text(l,'medium',200));
+    lc := public.attribution_text(l,'campaign',200); lco := public.attribution_text(l,'content',200);
+    lt := public.attribution_text(l,'term',200); lid := public.attribution_text(l,'id',200);
+    lrh := lower(public.attribution_text(l,'referrer_host',253)); llp := public.attribution_text(l,'landing_path',300);
+    lat := public.attribution_time(l,'at');
+  END IF;
+  IF f IS NOT NULL THEN
+    fs := lower(public.attribution_text(f,'source',200)); fm := lower(public.attribution_text(f,'medium',200));
+    fc := public.attribution_text(f,'campaign',200); fco := public.attribution_text(f,'content',200);
+    ft := public.attribution_text(f,'term',200); fid := public.attribution_text(f,'id',200);
+    frh := lower(public.attribution_text(f,'referrer_host',253)); flp := public.attribution_text(f,'landing_path',300);
+    fat := public.attribution_time(f,'at');
+  END IF;
+  IF p_payload IS NULL THEN
+    ch := 'unknown';
+  ELSE
+    ch := public.classify_attribution_channel(ls, lm, lc, lrh, click_type);
+    IF f IS NOT NULL THEN
+      fch := public.classify_attribution_channel(fs, fm, fc, frh, NULL);
+    END IF;
+  END IF;
+  IF p_coupon IS NOT NULL THEN
+    SELECT b.member_id INTO member FROM public.affiliate_coupon_bindings b WHERE b.coupon_id = p_coupon AND b.retired_at IS NULL;
+    IF member IS NOT NULL THEN ch := 'affiliate'; END IF;
+  END IF;
+  IF click_value IS NOT NULL THEN
+    SELECT s.click_id_retention_days INTO retention FROM public.attribution_settings s WHERE s.id = 1;
+  END IF;
+  sessions := CASE WHEN jsonb_typeof(p_payload->'sessions_count') = 'number'
+    AND (p_payload->>'sessions_count') ~ '^[0-9]{1,5}$' AND (p_payload->>'sessions_count')::integer BETWEEN 1 AND 10000
+    THEN (p_payload->>'sessions_count')::integer END;
+  INSERT INTO public.purchase_attribution(
+    transaction_id, product_id, user_id, kind, channel, first_channel, affiliate_member_id, mode, consent,
+    last_source, last_medium, last_campaign, last_content, last_term, last_utm_id, last_referrer_host, last_landing_path, last_at,
+    first_source, first_medium, first_campaign, first_content, first_term, first_utm_id, first_referrer_host, first_landing_path, first_at,
+    sessions_count, first_seen_at, click_id_type, click_id, click_id_expires_at, device_class, country, created_at
+  ) VALUES (
+    p_tx, p_product, p_user, p_kind, ch, fch, member,
+    CASE WHEN p_payload->>'mode' IN ('url','stored') THEN p_payload->>'mode' ELSE 'none' END, consent,
+    ls, lm, lc, lco, lt, lid, lrh, llp, lat,
+    fs, fm, fc, fco, ft, fid, frh, flp, fat,
+    sessions, CASE WHEN p_payload IS NOT NULL THEN public.attribution_time(p_payload,'first_seen_at') END,
+    click_type, click_value, CASE WHEN click_value IS NOT NULL THEN p_created_at + make_interval(days => coalesce(retention, 30)) END,
+    CASE WHEN p_payload->>'device_class' IN ('desktop','mobile','tablet','bot') THEN p_payload->>'device_class' ELSE 'unknown' END,
+    CASE WHEN p_payload->>'country' ~ '^[A-Z]{2}$' THEN p_payload->>'country' END,
+    p_created_at
+  ) ON CONFLICT DO NOTHING;
+END $_$;
+REVOKE EXECUTE ON FUNCTION public.insert_purchase_attribution(uuid, uuid, uuid, text, jsonb, uuid, timestamp with time zone) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.insert_purchase_attribution(uuid, uuid, uuid, text, jsonb, uuid, timestamp with time zone) TO service_role;
+
+-- History import values: a time must carry its offset (no 'now'/'yesterday'), an amount is an integer in minor
+-- units. A malformed value raises a data exception, which import_history_item reports as invalid_value.
+CREATE FUNCTION public.import_time(p_value jsonb) RETURNS timestamp with time zone
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_value IS NULL OR p_value = 'null'::jsonb THEN RETURN NULL; END IF;
+  IF jsonb_typeof(p_value) <> 'string'
+    OR p_value #>> '{}' !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)$' THEN
+    RAISE EXCEPTION 'invalid time' USING ERRCODE = '22007';
+  END IF;
+  RETURN (p_value #>> '{}')::timestamptz;
+END $$;
+
+CREATE FUNCTION public.import_amount(p_value jsonb) RETURNS bigint
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_value IS NULL OR p_value = 'null'::jsonb THEN RETURN NULL; END IF;
+  IF jsonb_typeof(p_value) <> 'number' OR p_value::text !~ '^\d{1,8}$' THEN
+    RAISE EXCEPTION 'invalid amount' USING ERRCODE = '22023';
+  END IF;
+  RETURN p_value::text::bigint;
+END $$;
+
+-- A product named by UUID or slug (archived ones too: their buyers keep access).
+CREATE FUNCTION public.import_product(p_ref text) RETURNS public.products
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT p.* FROM public.products p
+  WHERE CASE WHEN p_ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN p.id = p_ref::uuid ELSE p.slug = p_ref END
+$$;
+
+-- An imported access row with its source dates, unless the buyer already holds the product: that row is the
+-- seller's to merge, so it stays as it is (conflict access_exists). The expiry of a past end is marked as
+-- announced by zz_mark_imported_expiry_notified.
+CREATE FUNCTION public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone,
+    p_expires timestamp with time zone, p_independent boolean) RETURNS public.user_product_access
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  grant_row public.user_product_access;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = p_user AND a.product_id = p_product) THEN
+    RETURN NULL;
+  END IF;
+  INSERT INTO public.user_product_access(user_id, product_id, access_granted_at, access_expires_at, grant_source, independent_access)
+  VALUES (p_user, p_product, p_granted, p_expires, 'import',
+    CASE WHEN p_independent THEN jsonb_build_object('grantedAt', p_granted, 'expiresAt', p_expires) END)
+  RETURNING * INTO grant_row;
+  RETURN grant_row;
+END $$;
+
+-- One order of the previous shop, stored like a purchase made in Sellf. Amounts arrive in minor units; lines are
+-- stored in major units like every order line. Everything is checked before the first write.
+CREATE FUNCTION public.import_history_order(p_batch public.import_batches, p_item jsonb, p_user uuid) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  status text := CASE p_item->>'status' WHEN 'paid' THEN 'completed' WHEN 'refunded' THEN 'refunded'
+    WHEN 'partially_refunded' THEN 'partially_refunded' END;
+  placed timestamptz := public.import_time(p_item->'placed_at');
+  paid timestamptz := coalesce(public.import_time(p_item->'paid_at'), placed);
+  total bigint := public.import_amount(p_item->'total');
+  refunded bigint := public.import_amount(p_item->'refunded_total');
+  details jsonb := nullif(p_item->'order_details', 'null'::jsonb);
+  answers jsonb := coalesce(nullif(p_item->'custom_field_values', 'null'::jsonb), '{}'::jsonb);
+  invoice jsonb := nullif(p_item->'invoice', 'null'::jsonb);
+  attribution jsonb := nullif(p_item->'attribution', 'null'::jsonb);
+  grants jsonb := coalesce(nullif(p_item->'access', 'null'::jsonb), '[]'::jsonb);
+  invalid jsonb := jsonb_build_object('outcome', 'invalid');
+  line jsonb; entry jsonb; prod public.products; main public.products; sess public.product_sessions;
+  lines jsonb := '[]'; ordered uuid[] := '{}'; planned jsonb := '[]'; sum bigint := 0; qty bigint; unit bigint;
+  granted timestamptz; expires timestamptz; grant_row public.user_product_access;
+  terms jsonb := '{}'; access_results jsonb := '[]'; tx public.payment_transactions;
+BEGIN
+  IF status IS NULL THEN RETURN invalid || '{"error_code":"invalid_status"}'; END IF;
+  IF placed IS NULL THEN RETURN invalid || '{"error_code":"invalid_value"}'; END IF;
+  IF total IS NULL OR total = 0 THEN RETURN invalid || '{"error_code":"invalid_total"}'; END IF;
+  refunded := CASE status WHEN 'completed' THEN coalesce(refunded, 0) WHEN 'refunded' THEN coalesce(refunded, total) ELSE refunded END;
+  IF (status = 'completed' AND refunded <> 0) OR (status = 'refunded' AND refunded <> total)
+    OR (status = 'partially_refunded' AND (refunded IS NULL OR refunded = 0 OR refunded >= total)) THEN
+    RETURN invalid || '{"error_code":"invalid_refund"}';
+  END IF;
+  IF jsonb_typeof(p_item->'lines') IS DISTINCT FROM 'array' OR jsonb_array_length(p_item->'lines') NOT BETWEEN 1 AND 100 THEN
+    RETURN invalid || '{"error_code":"invalid_lines"}';
+  END IF;
+
+  FOR line IN SELECT value FROM jsonb_array_elements(p_item->'lines') LOOP
+    prod := public.import_product(line->>'product');
+    IF prod.id IS NULL THEN RETURN invalid || '{"error_code":"product_not_found"}'; END IF;
+    IF prod.product_type = 'subscription' THEN RETURN invalid || '{"error_code":"subscription_not_supported"}'; END IF;
+    IF prod.id = ANY (ordered) THEN RETURN invalid || '{"error_code":"duplicate_product_line"}'; END IF;
+    qty := coalesce(public.import_amount(line->'quantity'), 1);
+    unit := public.import_amount(line->'unit_price');
+    IF unit IS NULL OR qty NOT BETWEEN 1 AND 100 THEN RETURN invalid || '{"error_code":"invalid_value"}'; END IF;
+    sess := NULL;
+    IF nullif(line->'session', 'null'::jsonb) IS NOT NULL THEN
+      IF line->>'session' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        SELECT s.* INTO sess FROM public.product_sessions s WHERE s.product_id = prod.id AND s.id = (line->>'session')::uuid;
+      ELSE
+        SELECT s.* INTO sess FROM public.product_sessions s WHERE s.product_id = prod.id AND s.starts_at = public.import_time(line->'session');
+      END IF;
+      -- Dates are the seller's product data: the import links to them and never creates one.
+      IF sess.id IS NULL THEN RETURN invalid || '{"error_code":"session_not_found"}'; END IF;
+    END IF;
+    IF main.id IS NULL THEN main := prod; END IF;
+    ordered := ordered || prod.id;
+    sum := sum + unit * qty;
+    lines := lines || jsonb_build_array(jsonb_build_object('product_id', prod.id,
+      'name', coalesce(nullif(btrim(line->>'name'), ''), prod.name), 'quantity', qty, 'unit', unit,
+      'session_id', sess.id, 'session_label', sess.title, 'session_starts_at', sess.starts_at));
+  END LOOP;
+  IF sum <> total THEN RETURN invalid || '{"error_code":"lines_total_mismatch"}'; END IF;
+
+  IF jsonb_typeof(grants) <> 'array' OR jsonb_array_length(grants) > 100 THEN RETURN invalid || '{"error_code":"invalid_value"}'; END IF;
+  FOR entry IN SELECT value FROM jsonb_array_elements(grants) LOOP
+    prod := public.import_product(entry->>'product');
+    IF prod.id IS NULL THEN RETURN invalid || '{"error_code":"product_not_found"}'; END IF;
+    IF status = 'refunded' THEN RETURN invalid || '{"error_code":"access_on_refunded_order"}'; END IF;
+    IF NOT (prod.id = ANY (ordered) OR EXISTS (SELECT 1 FROM public.bundle_items b
+        WHERE b.bundle_product_id = ANY (ordered) AND b.component_product_id = prod.id)) THEN
+      RETURN invalid || '{"error_code":"access_not_in_order"}';
+    END IF;
+    granted := coalesce(public.import_time(entry->'granted_at'), paid);
+    expires := public.import_time(entry->'expires_at');
+    IF expires < granted THEN RETURN invalid || '{"error_code":"invalid_access_dates"}'; END IF;
+    planned := planned || jsonb_build_array(jsonb_build_object('ref', entry->>'product', 'product_id', prod.id,
+      'granted', granted, 'expires', expires));
+  END LOOP;
+
+  -- Checkout module details and custom answers are validated by the application with the checkout's own schemas
+  -- (lib/imports/order-details.ts); here only what the main product collects is kept.
+  IF details IS NOT NULL AND (jsonb_typeof(details) <> 'object' OR EXISTS (SELECT 1 FROM jsonb_object_keys(details) k
+      WHERE k NOT IN (SELECT m->>'id' FROM jsonb_array_elements(coalesce(main.checkout_profile->'modules', '[]'::jsonb)) m))) THEN
+    RETURN invalid || '{"error_code":"unknown_order_detail"}';
+  END IF;
+  IF jsonb_typeof(answers) <> 'object' OR EXISTS (SELECT 1 FROM jsonb_each(answers) a
+      WHERE jsonb_typeof(a.value) <> 'string' OR a.key NOT IN (SELECT f->>'id' FROM jsonb_array_elements(main.custom_checkout_fields) f)) THEN
+    RETURN invalid || '{"error_code":"unknown_custom_field"}';
+  END IF;
+  IF invoice IS NOT NULL THEN
+    IF jsonb_typeof(invoice) <> 'object' THEN RETURN invalid || '{"error_code":"invalid_invoice"}'; END IF;
+    IF invoice->>'provider' IS DISTINCT FROM 'fakturownia' THEN RETURN invalid || '{"error_code":"invoice_provider_unsupported"}'; END IF;
+    IF coalesce(length(btrim(invoice->>'number')), 0) NOT BETWEEN 1 AND 100
+      OR coalesce(length(btrim(invoice->>'provider_domain')), 0) NOT BETWEEN 1 AND 253
+      OR coalesce(invoice->>'view_url', '') !~ '^https://[^[:space:]]+$' OR length(invoice->>'view_url') > 2000
+      OR coalesce(invoice->>'status', 'issued') NOT IN ('issued', 'corrected') THEN
+      RETURN invalid || '{"error_code":"invalid_invoice"}';
+    END IF;
+  END IF;
+  IF attribution IS NOT NULL AND jsonb_typeof(attribution) <> 'object' THEN RETURN invalid || '{"error_code":"invalid_value"}'; END IF;
+
+  -- Access first, so the order is stored with its terms in the shape record_order_access_term writes.
+  FOR entry IN SELECT value FROM jsonb_array_elements(planned) LOOP
+    grant_row := public.import_access_row(p_user, (entry->>'product_id')::uuid, (entry->>'granted')::timestamptz,
+      (entry->>'expires')::timestamptz, false);
+    IF grant_row.id IS NULL THEN
+      access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'conflict', 'error_code', 'access_exists'));
+    ELSE
+      terms := terms || jsonb_build_object(p_user::text || ':' || grant_row.product_id::text, jsonb_build_object(
+        'grantedAt', grant_row.access_granted_at, 'expiresAt', grant_row.access_expires_at,
+        'grantVersion', grant_row.version, 'grantExpiresAt', grant_row.access_expires_at));
+      access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'created'));
+    END IF;
+  END LOOP;
+
+  INSERT INTO public.payment_transactions(product_id, user_id, customer_email, amount, currency, status, payment_provider,
+    pricing_snapshot_version, paid_at, created_at, fulfillment_pending, refunded_amount, refunded_at,
+    source_system, source_ref, source_gateway, provider_payment_ref, import_batch_id, order_details, custom_field_values, access_terms)
+  VALUES (main.id, p_user, btrim(p_item->>'email'), total, upper(p_item->>'currency'), status, 'import',
+    1, paid, placed, false, refunded, CASE WHEN refunded > 0 THEN coalesce(public.import_time(p_item->'refunded_at'), paid) END,
+    p_batch.source_system, p_item->>'ref', nullif(btrim(p_item->>'gateway'), ''), nullif(btrim(p_item->>'provider_payment_ref'), ''),
+    p_batch.id, details, answers, terms)
+  RETURNING * INTO tx;
+
+  INSERT INTO public.payment_line_items(transaction_id, product_id, item_type, quantity, unit_price, total_price, discounted_total,
+    currency, product_name, session_id, session_label, session_starts_at)
+  SELECT tx.id, (l.value->>'product_id')::uuid,
+    CASE WHEN l.ordinality = 1 THEN 'main_product' ELSE 'order_bump' END::public.line_item_type,
+    (l.value->>'quantity')::integer, round((l.value->>'unit')::numeric / 100, 2),
+    round((l.value->>'unit')::numeric * (l.value->>'quantity')::integer / 100, 2),
+    round((l.value->>'unit')::numeric * (l.value->>'quantity')::integer / 100, 2),
+    tx.currency, l.value->>'name', (l.value->>'session_id')::uuid, l.value->>'session_label', (l.value->>'session_starts_at')::timestamptz
+  FROM jsonb_array_elements(lines) WITH ORDINALITY AS l(value, ordinality)
+  ORDER BY l.ordinality;
+
+  -- An invoice the previous shop issued: kept as issued and paid, so nothing in Sellf issues, retries or syncs it.
+  IF invoice IS NOT NULL THEN
+    INSERT INTO public.invoices(transaction_id, provider, status, external_key, provider_domain, provider_invoice_id, number, view_url, payment_synced)
+    VALUES (tx.id, 'fakturownia', coalesce(invoice->>'status', 'issued'), 'import:' || p_batch.source_system || ':' || tx.source_ref,
+      btrim(invoice->>'provider_domain'), nullif(btrim(invoice->>'provider_invoice_id'), ''), btrim(invoice->>'number'), invoice->>'view_url', true);
+  END IF;
+  -- The source the previous shop saw, written explicitly (the automatic snapshot skips orders paid outside Sellf).
+  IF attribution IS NOT NULL THEN
+    PERFORM public.insert_purchase_attribution(tx.id, main.id, p_user, 'payment', attribution, NULL, placed);
+  END IF;
+  RETURN jsonb_build_object('outcome', 'created', 'target_id', tx.id, 'order_number', tx.order_number, 'access', access_results);
+END $_$;
+
+-- A customer account exists before its items arrive (the API creates missing ones without mail). It counts as
+-- created by the import when the import created it (app_metadata.sellf_import names this source and ref).
+CREATE FUNCTION public.import_history_customer(p_batch public.import_batches, p_item jsonb, p_user uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT jsonb_build_object('outcome', CASE WHEN u.raw_app_meta_data->'sellf_import'->>'source' = p_batch.source_system
+      AND u.raw_app_meta_data->'sellf_import'->>'ref' = p_item->>'ref' THEN 'created' ELSE 'unchanged' END, 'target_id', u.id)
+  FROM auth.users u WHERE u.id = p_user
+$$;
+
+-- Access the previous shop granted without an order: kept as access granted on its own (independent_access),
+-- so refunds of other orders never shorten it.
+CREATE FUNCTION public.import_history_access(p_item jsonb, p_user uuid) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  prod public.products := public.import_product(p_item->>'product');
+  granted timestamptz := public.import_time(p_item->'granted_at');
+  expires timestamptz := public.import_time(p_item->'expires_at');
+  grant_row public.user_product_access;
+BEGIN
+  IF prod.id IS NULL THEN RETURN '{"outcome":"invalid","error_code":"product_not_found"}'; END IF;
+  IF prod.product_type = 'subscription' THEN RETURN '{"outcome":"invalid","error_code":"subscription_not_supported"}'; END IF;
+  IF granted IS NULL THEN RETURN '{"outcome":"invalid","error_code":"invalid_value"}'; END IF;
+  IF expires < granted THEN RETURN '{"outcome":"invalid","error_code":"invalid_access_dates"}'; END IF;
+  grant_row := public.import_access_row(p_user, prod.id, granted, expires, true);
+  IF grant_row.id IS NULL THEN RETURN '{"outcome":"conflict","error_code":"access_exists"}'; END IF;
+  RETURN jsonb_build_object('outcome', 'created', 'target_id', grant_row.id, 'target_version', grant_row.version);
+END $$;
+
+-- One item: idempotent per (source system, kind, ref). An item already imported answers unchanged (same content,
+-- also from another batch) or conflict (content_differs) and is never overwritten. A value Sellf cannot store
+-- makes only this item invalid.
+CREATE FUNCTION public.import_history_item(p_batch public.import_batches, p_item jsonb) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  item_kind text := p_item->>'kind';
+  item_ref text := p_item->>'ref';
+  hash text := encode(extensions.digest(p_item::text, 'sha256'), 'hex');
+  prior public.import_items;
+  buyer uuid;
+  res jsonb;
+BEGIN
+  IF jsonb_typeof(p_item) IS DISTINCT FROM 'object' OR item_kind IS NULL OR item_kind NOT IN ('customer', 'order', 'access') THEN
+    RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref, 'outcome', 'invalid', 'error_code', 'invalid_kind');
+  END IF;
+  IF item_ref IS NULL OR length(item_ref) NOT BETWEEN 1 AND 64 THEN
+    RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref, 'outcome', 'invalid', 'error_code', 'invalid_ref');
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('import:' || p_batch.source_system || ':' || item_kind || ':' || item_ref, 0));
+  SELECT i.* INTO prior FROM public.import_items i
+  WHERE i.source_system = p_batch.source_system AND i.kind = item_kind AND i.source_ref = item_ref AND i.outcome = 'created';
+  IF prior.id IS NOT NULL THEN
+    res := jsonb_build_object('outcome', CASE WHEN prior.content_hash = hash THEN 'unchanged' ELSE 'conflict' END,
+      'target_id', prior.target_id)
+      || CASE WHEN prior.content_hash = hash THEN '{}'::jsonb ELSE '{"error_code":"content_differs"}'::jsonb END
+      || CASE WHEN item_kind = 'order' THEN jsonb_build_object('order_number',
+        (SELECT t.order_number FROM public.payment_transactions t WHERE t.id = prior.target_id)) ELSE '{}'::jsonb END;
+  ELSIF item_kind = 'order' AND EXISTS (SELECT 1 FROM public.payment_transactions t
+      WHERE t.source_system = p_batch.source_system AND t.source_ref = item_ref) THEN
+    res := '{"outcome":"conflict","error_code":"order_exists"}';
+  ELSE
+    SELECT u.id INTO buyer FROM auth.users u WHERE lower(u.email) = lower(btrim(p_item->>'email')) ORDER BY u.created_at LIMIT 1;
+    IF buyer IS NULL THEN
+      res := '{"outcome":"invalid","error_code":"customer_missing"}';
+    ELSE
+      BEGIN
+        res := CASE item_kind WHEN 'customer' THEN public.import_history_customer(p_batch, p_item, buyer)
+          WHEN 'order' THEN public.import_history_order(p_batch, p_item, buyer)
+          ELSE public.import_history_access(p_item, buyer) END;
+      EXCEPTION WHEN data_exception OR check_violation OR not_null_violation THEN
+        res := '{"outcome":"invalid","error_code":"invalid_value"}';
+      END;
+    END IF;
+  END IF;
+  INSERT INTO public.import_items(batch_id, source_system, kind, source_ref, outcome, target_id, target_version, content_hash, error_code)
+  VALUES (p_batch.id, p_batch.source_system, item_kind, item_ref, res->>'outcome', (res->>'target_id')::uuid,
+    (res->>'target_version')::integer, hash, res->>'error_code');
+  RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref) || (res - 'target_version');
+END $$;
+
+-- Up to 100 items of an open batch, in one transaction: a technical error changes nothing, an invalid item does not
+-- stop the others. A dry run answers the same and keeps nothing (order numbers it drew stay unused).
+-- Nothing here mails, invoices, pays partners or raises business events (sellf.import_batch).
+CREATE FUNCTION public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  batch public.import_batches;
+  item jsonb;
+  results jsonb := '[]';
+  counts jsonb;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items) NOT BETWEEN 1 AND 100 THEN
+    RAISE EXCEPTION 'items_invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT b.* INTO batch FROM public.import_batches b WHERE b.id = p_batch FOR UPDATE;
+  IF batch.id IS NULL THEN RAISE EXCEPTION 'batch_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF batch.status <> 'open' THEN RAISE EXCEPTION 'batch_not_open' USING ERRCODE = '55000'; END IF;
+  PERFORM set_config('sellf.import_batch', p_batch::text, true);
+  BEGIN
+    FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+      results := results || jsonb_build_array(public.import_history_item(batch, item));
+    END LOOP;
+    IF p_dry_run THEN RAISE EXCEPTION 'dry run' USING ERRCODE = 'SFDRY'; END IF;
+  EXCEPTION WHEN SQLSTATE 'SFDRY' THEN
+    -- Nothing created in a dry run exists, so it has no id or number.
+    results := (SELECT jsonb_agg(CASE WHEN r->>'outcome' = 'created' THEN r || '{"target_id":null}'::jsonb
+        || CASE WHEN r ? 'order_number' THEN '{"order_number":null}'::jsonb ELSE '{}'::jsonb END ELSE r END ORDER BY n)
+      FROM jsonb_array_elements(results) WITH ORDINALITY AS x(r, n));
+  END;
+  PERFORM set_config('sellf.import_batch', '', true);
+  SELECT jsonb_build_object('created', count(*) FILTER (WHERE r->>'outcome' = 'created'),
+    'unchanged', count(*) FILTER (WHERE r->>'outcome' = 'unchanged'), 'conflict', count(*) FILTER (WHERE r->>'outcome' = 'conflict'),
+    'invalid', count(*) FILTER (WHERE r->>'outcome' = 'invalid'))
+  INTO counts FROM jsonb_array_elements(results) r;
+  IF NOT p_dry_run THEN
+    INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+    VALUES ('import_batches', 'UPDATE', batch.created_by, batch.created_by,
+      jsonb_build_object('action', 'import_batch_items', 'batch_id', batch.id, 'counts', counts));
+  END IF;
+  RETURN jsonb_build_object('batch_id', batch.id, 'dry_run', p_dry_run, 'results', results, 'counts', counts);
+END $$;
+
+-- Helpers run only inside import_history_items (as its owner).
+REVOKE EXECUTE ON FUNCTION public.import_time(jsonb) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_amount(jsonb) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_product(text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_access_row(uuid, uuid, timestamp with time zone, timestamp with time zone, boolean) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_history_order(public.import_batches, jsonb, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_history_customer(public.import_batches, jsonb, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_history_access(jsonb, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_history_item(public.import_batches, jsonb) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_history_items(uuid, jsonb, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.import_history_items(uuid, jsonb, boolean) TO service_role;

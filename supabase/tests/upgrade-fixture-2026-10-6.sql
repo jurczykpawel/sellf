@@ -69,8 +69,11 @@ INSERT INTO public.guest_purchases(customer_email,product_id,transaction_amount,
 SELECT customer_email,product_id,amount,session_id FROM public.payment_transactions WHERE session_id IN ('cs_upgrade_1','cs_upgrade_3','cs_upgrade_5');
 INSERT INTO public.user_product_access(user_id,product_id)
 VALUES ('a1100000-0000-4000-8000-000000000001',pg_temp.upgrade_id('upgrade-exempt'));
-INSERT INTO public.webhook_endpoints(id,url,events,description)
-VALUES (pg_temp.upgrade_id('upgrade-webhook'),'https://example.com/upgrade-webhook',ARRAY['purchase.completed'],'Historical endpoint');
+-- 2026.10.6 stored a readable secret from this column DEFAULT; 2026.12.2 dropped
+-- the DEFAULT, so the fixture computes the 10.6 value with the same expression.
+INSERT INTO public.webhook_endpoints(id,url,events,description,secret)
+VALUES (pg_temp.upgrade_id('upgrade-webhook'),'https://example.com/upgrade-webhook',ARRAY['purchase.completed'],'Historical endpoint',
+        'whsec_' || replace(gen_random_uuid()::text, '-', ''));
 INSERT INTO public.webhook_logs(endpoint_id,event_type,payload,status,http_status)
 VALUES (pg_temp.upgrade_id('upgrade-webhook'),'purchase.completed','{"session_id":"cs_upgrade_1"}','success',200);
 COMMIT;

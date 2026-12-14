@@ -1,6 +1,7 @@
 /**
- * An order imported from a previous shop in the admin payments view: Sellf offers no invoice for it and a
- * refund is only recorded (the seller returned the money outside Sellf), never sent through Stripe.
+ * An order imported from a previous shop in the admin payments view: it shows the operator's payment number and
+ * the invoice the previous shop issued, Sellf offers to issue none, and a refund is only recorded (the seller
+ * returned the money outside Sellf), never sent through Stripe.
  * @see src/components/admin/PaymentTransactionsTable.tsx
  * @see src/lib/refunds/issue.ts, src/lib/invoicing/service.ts
  */
@@ -23,24 +24,32 @@ test.beforeAll(async () => {
   const tx = await checked(await db.from('payment_transactions').insert({
     product_id: productId, customer_email: `imported-${tag}@example.com`, amount: 19900, currency: 'PLN', status: 'completed',
     payment_provider: 'import', pricing_snapshot_version: 1, paid_at: new Date().toISOString(), fulfillment_pending: false,
-    source_system: 'e2eimport', source_ref: tag, source_gateway: 'Tpay', import_batch_id: batchId,
+    source_system: 'e2eimport', source_ref: tag, source_gateway: 'Tpay', provider_payment_ref: `TR-${tag}`, import_batch_id: batchId,
   }).select('id,order_number').single());
   order = { id: tx.id, order_number: tx.order_number! };
+  await checked(await db.from('invoices').insert({ transaction_id: tx.id, provider: 'fakturownia', status: 'issued', external_key: `import:e2eimport:${tag}`,
+    provider_domain: 'e2e.fakturownia.pl', number: `FV ${tag}`, view_url: `https://e2e.fakturownia.pl/invoice/${tag}`, payment_synced: true }).select('id').single());
 });
 test.afterAll(async () => {
   await db.from('transfer_refunds').delete().eq('transaction_id', order.id);
+  await db.from('invoices').delete().eq('transaction_id', order.id);
   await db.from('payment_transactions').delete().eq('id', order.id);
   await db.from('import_batches').delete().eq('id', batchId);
   await db.from('products').delete().eq('id', productId);
 });
 
-test('an imported order offers no invoice and records a refund made outside Sellf', async ({ page }) => {
+test('an imported order shows its payment number and invoice, offers no new invoice and records a refund made outside Sellf', async ({ page }) => {
   await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
   await page.goto(`/pl/dashboard/payments?order=${order.order_number}`);
   const details = page.getByRole('dialog', { name: 'Szczegóły transakcji' });
   await expect(details).toBeVisible();
   await expect(details.getByText(`imported-${tag}@example.com`).first()).toBeVisible();
-  await expect(details.getByRole('region', { name: pl.invoicing.title })).toHaveCount(0);
+  await expect(details.getByText(`TR-${tag}`)).toBeVisible();
+  await expect(details.getByText(pl.admin.payments.transactions.providerPaymentRef)).toBeVisible();
+  const invoice = details.getByRole('region', { name: pl.invoicing.title });
+  await expect(invoice.getByRole('link', { name: `FV ${tag}` })).toHaveAttribute('href', `https://e2e.fakturownia.pl/invoice/${tag}`);
+  await expect(invoice.getByText(pl.invoicing.notIssuable)).toBeVisible();
+  await expect(invoice.getByRole('button')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(details).not.toBeVisible();
 
