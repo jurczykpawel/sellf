@@ -29,3 +29,5 @@ a subscription is excluded; the current product default cannot disprove historic
 cannot be split, so a matching legacy order conservatively retains the whole known deadline.
 Orders without a matching row use the date/duration fallback in EN/PL `custom-checkout.md`.
 Grant wrappers preserve the requested unlimited independent grant in a scoped `sellf.independent_permanent` context; finite grants that add no days to permanent paid access create no extra period. New independent grants store their own grantedAt, so later paid grants cannot move the component-period start. Order terms also capture actually granted bundle-add-on components, and revocation includes saved buyer/product keys or transfer-owned rows. Reopening a cancelled transfer clears obsolete terms before its new paid grant.
+
+Imported access (`grant_source = 'import'`) keeps its source dates; `zz_mark_imported_expiry_notified` (BEFORE INSERT only) sets `expiry_notified_at` when the end date is already past, so the expiry job never announces a historical expiry. The import RPC only inserts grants, never updates existing ones (`access_exists` conflict).

@@ -60,3 +60,5 @@ Product CRUD uses `capture_product_lifecycle_event` and the same outbox for
 minor-unit prices; `products.webhook_revision` is database-owned. No-op/protected-only
 writes are silent. Product routing is saved before cascading deletes; the worker removes
 internal routing metadata before signed delivery. See docs-site webhooks PL/EN.
+
+History import (`import_history_items`) sets the transaction-local `sellf.import_batch`; while it is set, `access_business_event` captures nothing, so imported grants emit no `access.granted`/`access.revoked` webhooks. Imported orders are inserted already settled, so no order event fires either.
