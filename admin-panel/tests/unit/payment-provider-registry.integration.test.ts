@@ -54,8 +54,9 @@ const importedOrder = (ref: string, id = 'gen_random_uuid()') =>
      '2026-03-12T10:16:40Z','${source}','${ref}','Tpay','${ids.batch}')`;
 
 describe('payment provider registry', () => {
-  it('accepts exactly the Stripe and bank-transfer rows the previous rule accepted', () => {
-    // Every combination of the columns the provider rule reads, judged by the 2026.12.1 rule verbatim.
+  it('accepts exactly the Stripe and bank-transfer rows the previous rules accepted', () => {
+    // Every combination of the columns the provider rules read, judged by the 2026.12.1 rules verbatim.
+    // An order is never settled by the import provider (nothing moved money in Sellf).
     const out = run(`DO $test$
       DECLARE p text; s text; v int; pi text; sv text; i int := 0; ok boolean; was boolean; constraint_name text;
       BEGIN
@@ -63,11 +64,12 @@ describe('payment provider registry', () => {
         FOR s IN SELECT unnest(ARRAY[NULL,'cs_ok','bad-session']) LOOP
         FOR v IN SELECT unnest(ARRAY[NULL,1]) LOOP
         FOR pi IN SELECT unnest(ARRAY[NULL,'pi_ok']) LOOP
-        FOR sv IN SELECT unnest(ARRAY[NULL,'stripe','bank_transfer']) LOOP
+        FOR sv IN SELECT unnest(ARRAY[NULL,'stripe','bank_transfer','import']) LOOP
           i := i + 1;
           was := ((p = 'stripe' AND s IS NOT NULL AND length(s) BETWEEN 1 AND 255 AND s ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$')
             OR (p = 'bank_transfer' AND s IS NULL AND v IS NOT NULL
-              AND (pi IS NULL OR (sv IS NOT DISTINCT FROM 'stripe' AND pi ~ '^pi_[A-Za-z0-9_]+$')))) IS DISTINCT FROM false;
+              AND (pi IS NULL OR (sv IS NOT DISTINCT FROM 'stripe' AND pi ~ '^pi_[A-Za-z0-9_]+$')))) IS DISTINCT FROM false
+            AND (sv IS NULL OR sv IN ('bank_transfer','stripe'));
           BEGIN
             INSERT INTO public.payment_transactions(product_id,customer_email,amount,currency,status,payment_provider,
                 pricing_snapshot_version,session_id,stripe_payment_intent_id,settled_via)
@@ -76,7 +78,7 @@ describe('payment provider registry', () => {
             ok := true;
           EXCEPTION WHEN check_violation THEN
             GET STACKED DIAGNOSTICS constraint_name = CONSTRAINT_NAME;
-            IF constraint_name <> 'payment_transactions_provider_ref_chk' THEN
+            IF constraint_name NOT IN ('payment_transactions_provider_ref_chk','payment_transactions_settled_via_check') THEN
               RAISE EXCEPTION 'case %: unexpected rule %', i, constraint_name;
             END IF;
             ok := false;
@@ -85,10 +87,10 @@ describe('payment provider registry', () => {
             RAISE EXCEPTION 'case % (%,%,%,%,%): accepted=% but the previous rule says %', i, p, s, v, pi, sv, ok, was;
           END IF;
         END LOOP; END LOOP; END LOOP; END LOOP; END LOOP;
-        RAISE NOTICE 'checked %', i;
+        PERFORM set_config('w412.cases', i::text, true);
       END $test$;
-      SELECT 'cases=' || 72;`);
-    expect(out).toContain('cases=72');
+      SELECT 'cases=' || current_setting('w412.cases');`);
+    expect(out).toContain('cases=96');
   });
 
   it('refuses an unknown provider until it has a registry row, with no change to any table rule', () => {
@@ -136,7 +138,9 @@ describe('imported order provenance', () => {
         'Only import orders belong to a batch')}
       ${rejects(order('import', ',import_batch_id,source_system', `,'${ids.batch}','${source}'`), '23514', 'An import order needs its source number')}
       ${rejects(order('import', ',import_batch_id,source_system,source_ref', `,'${ids.batch}','Woo Commerce','1'`), '23514',
-        'Source system is a slug')}`)).not.toThrow();
+        'Source system is a slug')}
+      ${rejects(order('bank_transfer', ',source_ref', `,'4512'`), '23514', 'A source number needs its source system')}
+      ${rejects(order('bank_transfer', ',source_system', `,'${source}'`), '23514', 'A source system needs its source number')}`)).not.toThrow();
   });
 
   it('records import items once per source key and accepts import as an access source', () => {
@@ -150,7 +154,9 @@ describe('imported order provenance', () => {
       ${rejects(`INSERT INTO public.import_items(batch_id,source_system,kind,source_ref,outcome)
         VALUES('${ids.batch}','${source}','refund','r-1','created')`, '23514', 'Item kind is known')}
       INSERT INTO public.user_product_access(user_id,product_id,grant_source,access_granted_at)
-        VALUES('${ids.buyer}','${ids.product}','import','2026-03-12T10:16:40Z');`)).not.toThrow();
+        VALUES('${ids.buyer}','${ids.product}','import','2026-03-12T10:16:40Z');
+      ${assert(`EXISTS (SELECT 1 FROM public.user_product_access WHERE user_id='${ids.buyer}' AND product_id='${ids.product}'
+        AND grant_source='import' AND access_granted_at='2026-03-12T10:16:40Z'::timestamptz)`, 'Imported access keeps its source and date')}`)).not.toThrow();
   });
 });
 

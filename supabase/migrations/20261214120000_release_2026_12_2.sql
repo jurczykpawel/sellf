@@ -18,8 +18,9 @@ CREATE TABLE public.payment_providers (
 INSERT INTO public.payment_providers(id, kind) VALUES
   ('stripe', 'gateway'), ('bank_transfer', 'offline'), ('import', 'external');
 
--- Existing rows hold only stripe / bank_transfer (and settled_via NULL or one of them): the checks below
--- validate them without rewriting any row.
+-- Existing rows hold only stripe / bank_transfer (and settled_via NULL or one of them), so the keys below hold
+-- for every row; no row is rewritten. The updater applies the release in one transaction, so the table stays
+-- locked until COMMIT either way: NOT VALID + VALIDATE only separates adding a key from checking existing rows.
 ALTER TABLE public.payment_transactions
   ADD CONSTRAINT payment_transactions_payment_provider_fkey
     FOREIGN KEY (payment_provider) REFERENCES public.payment_providers(id) NOT VALID,
@@ -29,7 +30,9 @@ ALTER TABLE public.payment_transactions VALIDATE CONSTRAINT payment_transactions
 ALTER TABLE public.payment_transactions VALIDATE CONSTRAINT payment_transactions_settled_via_fkey;
 ALTER TABLE public.payment_transactions
   DROP CONSTRAINT payment_transactions_payment_provider_check,
-  DROP CONSTRAINT payment_transactions_settled_via_check;
+  DROP CONSTRAINT payment_transactions_settled_via_check,
+  -- settled_via names the provider that moved the money in Sellf, so never the import provider (paid outside).
+  ADD CONSTRAINT payment_transactions_settled_via_check CHECK (settled_via IS DISTINCT FROM 'import');
 
 -- Stripe columns belong to Stripe; every other provider follows the bank-transfer rule (no Stripe session,
 -- a pricing snapshot, a payment intent only when the order was settled through Stripe). For stripe and
@@ -66,7 +69,9 @@ ALTER TABLE public.payment_transactions
   ADD COLUMN import_batch_id uuid CONSTRAINT payment_transactions_import_batch_id_fkey REFERENCES public.import_batches(id),
   ADD CONSTRAINT payment_transactions_import_source_chk CHECK (
     ((payment_provider = 'import') = (import_batch_id IS NOT NULL))
-    AND (import_batch_id IS NULL OR (source_system IS NOT NULL AND source_ref IS NOT NULL)));
+    AND (import_batch_id IS NULL OR (source_system IS NOT NULL AND source_ref IS NOT NULL))),
+  -- A source number is unique within its source system, so neither is stored without the other.
+  ADD CONSTRAINT payment_transactions_source_pair_chk CHECK ((source_ref IS NULL) = (source_system IS NULL));
 CREATE UNIQUE INDEX payment_transactions_source_ref_key
   ON public.payment_transactions(source_system, source_ref) WHERE source_ref IS NOT NULL;
 CREATE INDEX payment_transactions_import_batch_idx
