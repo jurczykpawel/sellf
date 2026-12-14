@@ -124,6 +124,7 @@ export async function deleteCoupons(couponIds: Array<string | null | undefined>)
   const list = `ARRAY[${ids.map(id => `'${id}'`).join(',')}]::uuid[]`;
   execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-q', '-v', 'ON_ERROR_STOP=1'], {
     input: `BEGIN;
+SET LOCAL lock_timeout = '30s';
 SELECT 1 FROM public.coupons WHERE id = ANY(${list}) FOR UPDATE;
 DELETE FROM public.guest_purchases WHERE transaction_id IN (SELECT id FROM public.payment_transactions WHERE coupon_id = ANY(${list}));
 DELETE FROM public.payment_transactions WHERE coupon_id = ANY(${list});
@@ -131,7 +132,7 @@ DELETE FROM public.checkout_cart_versions WHERE coupon_id = ANY(${list});
 DELETE FROM public.coupon_redemptions WHERE coupon_id = ANY(${list});
 DELETE FROM public.coupons WHERE id = ANY(${list});
 COMMIT;`,
-    encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'],
+    encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'], timeout: 60_000,
   });
 }
 
