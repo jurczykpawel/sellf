@@ -11,7 +11,7 @@
  * The clean database is a throwaway Supabase stack (own project id and ports, only the
  * database container, no seed) built by the pinned Supabase CLI, so the result does not
  * depend on the developer's own stack and is the same locally and in CI. Consolidating
- * migrations before a release is correct when `schema:check` still passes (AGENTS.md,
+ * migrations before a release is correct when `schema:check` still passes (docs/agents/migrations.md,
  * Release migration policy, point 4).
  *
  * @see .github/workflows/lint-migrations.yml (job schema-snapshot)

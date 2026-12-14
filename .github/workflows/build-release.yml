@@ -106,7 +106,7 @@ jobs:
         with:
           extra_args: --results verified,unknown
 
-  # Blocking migration gate (AGENTS.md, Release migration policy): lint rules, migration order
+  # Blocking migration gate (docs/agents/migrations.md, Release migration policy): lint rules, migration order
   # append-only against the PREVIOUS release tag, at most 8 migrations added since it, and the
   # schema built from all migrations equal to supabase/schema.snapshot.sql.
   migrations:

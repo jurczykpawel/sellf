@@ -2,7 +2,7 @@
  * Telemetry transport + orchestrated send cycle.
  *
  *  - postTelemetry()     — SSRF-guarded POST (https-only host guard + redirect:'error',
- *                          AGENTS.md rule #12), 10s timeout, one retry. Never throws.
+ *                          docs/agents/security-rules.md rule #12), 10s timeout, one retry. Never throws.
  *  - runTelemetryCycle() — claim (sole DB gate) -> collect -> build -> self-validate
  *                          against the strict contract -> post -> confirm. Never throws;
  *                          any failure degrades to 'failed'/'skipped' with no payload or

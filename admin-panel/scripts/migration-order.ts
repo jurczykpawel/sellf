@@ -9,7 +9,7 @@
  * - the entries of the last release tag stay a byte-identical prefix (append-only), and the
  *   released files themselves are not modified or deleted;
  * - entries added after the last tag are not released yet and may be rewritten while
- *   migrations are consolidated before the release (AGENTS.md, Release migration policy 2–3).
+ *   migrations are consolidated before the release (docs/agents/migrations.md, Release migration policy 2–3).
  *
  * The file lives outside `supabase/migrations` so the release tarball's migrations directory stays
  * `.sql`-only for the installed upgrade runners.
