@@ -9,6 +9,7 @@ import BaseModal from '@/components/ui/BaseModal';
 import type { RefundRequest } from '@/types';
 import { getAdminRefundActions } from '@/lib/refunds/flow';
 import { parseRefundAmountInput } from '@/lib/refunds/refund-amount';
+import { isRecordedRefund } from '@/lib/refunds/payment-status';
 
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 const formatPriceLocalized = (locale: string, price: number | null, currency: string | null = 'USD', naLabel = 'N/A', invalidLabel = 'Invalid Price') => {
@@ -130,7 +131,7 @@ export default function RefundRequestsPage() {
   };
 
   // Bank transfer orders: the seller sends the money back and confirms the transfer here (W389).
-  const approveByTransfer = actionType === 'approve' && selectedRequest?.refund_method === 'bank_transfer';
+  const approveByTransfer = actionType === 'approve' && !!selectedRequest?.refund_method && isRecordedRefund(selectedRequest.refund_method);
   const refundable = selectedRequest?.refundable_amount ?? 0;
   // What the approval returns unless the seller enters another amount: what the buyer asked for.
   const approvalAmount = selectedRequest?.approval_amount ?? refundable;

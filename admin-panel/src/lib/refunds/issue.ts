@@ -5,6 +5,7 @@
  * Stripe payments: a Stripe refund, then the order, access, subscription and refund.issued.
  * Bank transfer payments: the seller sends the money back from the bank and confirms the amount;
  * record_transfer_refund records it with the same effects (status triggers, audit, refund.issued).
+ * Orders paid outside Sellf (history import): the seller confirms the refund made there; recorded the same way.
  *
  * Repeated requests: each caller request has a tag. With an idempotency key the tag is that key of that
  * caller (API key or admin) and a repeat returns the refund recorded for it, without a time limit. Without a key the tag is the
@@ -24,7 +25,7 @@ import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
 import { remainingRefundableAmount } from '@/lib/refunds/flow';
-import { getPaymentRefundStatus, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { getPaymentRefundStatus, isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventActor } from '@/lib/services/business-events';
 import type { RefundMethod } from '@/lib/refunds/payment-status';
@@ -60,7 +61,7 @@ export interface IssueRefundInput {
   /** Required when source is refund_request. */
   refundRequestId?: string;
   idempotencyKey?: string | null;
-  /** Bank transfer orders: the seller confirms the money was sent from the bank. */
+  /** Recorded refunds (bank transfer, paid outside Sellf): the seller confirms the money was sent back. */
   bankTransferSent?: boolean;
 }
 
@@ -115,14 +116,15 @@ export async function issueRefund(input: IssueRefundInput): Promise<IssueRefundR
     .from('payment_transactions').select('*').eq('id', input.transactionId).maybeSingle();
   if (error || !transaction) return { ok: false, error: 'not_found' };
   const tag = requestTag(input);
-  return refundMethod(transaction) === 'bank_transfer'
-    ? recordTransferRefund(input, transaction, tag)
+  const method = refundMethod(transaction);
+  return isRecordedRefund(method)
+    ? recordRefund(input, transaction, tag, method)
     : refundThroughStripe(input, transaction, tag);
 }
 
-// ===== BANK TRANSFER =====
+// ===== RECORDED (bank transfer, paid outside Sellf) =====
 
-async function recordTransferRefund(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag): Promise<IssueRefundResult> {
+async function recordRefund(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag, method: RefundMethod): Promise<IssueRefundResult> {
   if (!input.bankTransferSent) return { ok: false, error: 'transfer_not_confirmed' };
   // No amount = everything still refundable, decided under the order's lock, so a repeat is recognized first.
   const { data, error } = await input.db.rpc('record_transfer_refund', {
@@ -140,7 +142,7 @@ async function recordTransferRefund(input: IssueRefundInput, transaction: Paymen
     return { ok: false, error: mapped[result.error ?? ''] ?? 'not_refundable', status: result.status, remaining: result.remaining };
   }
   return {
-    ok: true, method: 'bank_transfer', replayed: result.replayed === true,
+    ok: true, method, replayed: result.replayed === true,
     refund: { id: result.refundId, amount: result.amount, currency: result.currency, status: 'succeeded', reason: input.reason ?? null },
     paymentStatus: result.status, totalRefunded: Number(result.totalRefunded), recorded: true,
     accessRevocationFailed: false, subscriptionCancelFailed: false,

@@ -3323,6 +3323,7 @@
         "types": {
           "paid": "Płatne",
           "transfer": "Przelew",
+          "import": "Import",
           "free": "Darmowe",
           "manual": "Nadane ręcznie",
           "lead": "Lead",
@@ -3490,6 +3491,8 @@
         "partialRefundSentence": "Zwróć {amount}",
         "transferInstruction": "To zamówienie opłacono przelewem. Najpierw odeślij kupującemu {amount} przelewem ze swojego konta; potem Sellf zapisze zwrot, przy pełnym zwrocie odbierze dostęp i powiadomi Twoje integracje.",
         "transferConfirm": "Kwota {amount} została odesłana kupującemu przelewem",
+        "externalInstruction": "To zamówienie opłacono poza Sellf (zaimportowana historia). Zwróć kupującemu {amount} tak, jak zapłacił; Sellf tylko zapisze zwrot, przy pełnym zwrocie odbierze dostęp i powiadomi Twoje integracje.",
+        "externalConfirm": "Kwota {amount} została zwrócona kupującemu poza Sellf",
         "transferRecord": "Zapisz zwrot",
         "title": "Przetwórz zwrot",
         "reason": "Powód zwrotu",
