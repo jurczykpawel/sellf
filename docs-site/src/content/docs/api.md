@@ -358,6 +358,9 @@ HTTP status: **429 Too Many Requests**
 | `INTERNAL_ERROR` | 500 | Server error |
 | `SERVICE_UNAVAILABLE` | 503 | Service temporarily unavailable |
 
+A request body is a JSON object. Endpoints that read a body answer `400` to a body that is not one (a bare number,
+an array, a string, `null`), as they do to invalid JSON, and change nothing.
+
 ---
 
 ## Pagination
@@ -611,6 +614,12 @@ A refund recorded or a decision made between reading and approving returns `409`
 panel names its status). Approving a request that is no longer open also names `request_not_open`. When a Stripe refund
 of an approved request fails later, the request returns to `pending` (a `refund.requested` event with
 `statusBefore: "approved"`) so it can be decided again.
+
+**Refund request body.** Without a body (empty), `POST /payments/{id}/refund` refunds the whole remaining amount.
+A body you send must be a JSON object, e.g. `{"amount": 1000}`. Any other body (a bare number such as `1000`, an
+array, a string, `null`, or JSON with a syntax error such as a trailing comma) returns `400 INVALID_INPUT` and
+refunds nothing; before 2026.12.1 such a body refunded the whole payment. `refund.currency` in the response is the
+ISO 4217 code in upper case (`PLN`) for Stripe and bank transfer refunds alike, as in webhooks.
 
 **Repeated refund requests.** `POST /payments/{id}/refund` accepts an `Idempotency-Key` header (1–255 printable ASCII
 characters). A key belongs to the API key that sends it: another API key with the same header makes its own refund.

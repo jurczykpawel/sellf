@@ -1661,5 +1661,11 @@
   ],
   "f7a20f92f495a01c0b46d15d9cb4178494f9efbc": [
     "none — the panel refund dialog now shows its existing refusals in the panel language; no documented behaviour changes"
+  ],
+  "bdd242c8cb53f4f027e2c65af4cc0c98f561aa16": [
+    "api.md"
+  ],
+  "066398ceaa31e99ed569052924e5d377eff3bc6a": [
+    "none — the refund test samples now match the documented refund.issued/refund.updated payload (webhooks.md already lists refund.method); no documented behaviour changes"
   ]
 }
