@@ -6,7 +6,11 @@
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import PaymentTransactionsTable from '@/components/admin/PaymentTransactionsTable';
+import en from '@/messages/en.json';
+import pl from '@/messages/pl.json';
+import { ISSUE_REFUND_ERRORS } from '@/lib/refunds/issue';
 import type { PaymentTransaction } from '@/types/payment';
 
 const { processRefund } = vi.hoisted(() => ({ processRefund: vi.fn() }));
@@ -27,7 +31,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/components/admin/BankTransferSection', () => ({ default: () => null }));
 vi.mock('@/components/admin/InvoiceSection', () => ({ default: () => null }));
 vi.mock('@/components/admin/OrderDetailsSection', () => ({ default: () => null }));
-afterEach(() => { cleanup(); processRefund.mockReset(); });
+afterEach(() => { cleanup(); processRefund.mockReset(); vi.mocked(toast.error).mockReset(); });
 
 const tx = {
   id: '11111111-2222-3333-4444-555555555555', order_number: 1300, customer_email: 'jan@example.com',
@@ -121,4 +125,24 @@ it('describes a failed refund of a subscription order: paid, subscription cancel
   const failed = { ...tx, subscription_id: 'sub-row-1', refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
   await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failed], initialDetailsId: tx.id })); });
   expect(screen.getAllByText('refundFailedSubscription:{"id":"re_failed"}').length).toBe(2);
+});
+
+it('names a refund that is no longer possible in the panel language and shows the order as it is now', async () => {
+  processRefund.mockResolvedValue({ success: false, message: 'Refund failed', errorCode: 'not_refundable' });
+  const onRefreshData = vi.fn();
+  render(createElement(PaymentTransactionsTable, { transactions: [tx], onRefreshData }));
+  fireEvent.click(screen.getByText('refund'));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'duplicate' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /fullRefundSentence/ })); });
+  expect(toast.error).toHaveBeenCalledWith('errors.not_refundable');
+  expect(onRefreshData).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: /fullRefundSentence/ })).toBeNull();
+});
+
+it('has a Polish and an English message for every refund refusal', () => {
+  for (const messages of [en, pl]) {
+    const errors = (messages.admin.payments.refund as { errors?: Record<string, string> }).errors ?? {};
+    expect(ISSUE_REFUND_ERRORS.filter(code => !errors[code])).toEqual([]);
+  }
+  expect(pl.admin.payments.refund).not.toEqual(en.admin.payments.refund);
 });

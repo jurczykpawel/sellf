@@ -4,26 +4,13 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { issueRefund, isValidIdempotencyKey, STRIPE_REFUND_REASONS } from '@/lib/refunds/issue';
+import { ISSUE_REFUND_ERRORS, issueRefund, isValidIdempotencyKey, STRIPE_REFUND_REASONS } from '@/lib/refunds/issue';
 import { withAdminClient } from '@/lib/actions/admin-auth';
-import type { IssueRefundError, StripeRefundReason } from '@/lib/refunds/issue';
+import type { StripeRefundReason } from '@/lib/refunds/issue';
 import type {
   RefundRequest,
   RefundResponse
 } from '@/types/payment';
-
-const REFUND_ERRORS: Record<IssueRefundError, string> = {
-  invalid_amount: 'Refund amount must be a positive whole number in the smallest currency unit',
-  not_found: 'Transaction not found or already refunded',
-  not_refundable: 'Transaction not found or already refunded',
-  no_payment_intent: 'Transaction has no Stripe payment intent',
-  exceeds_remaining: 'Refund amount exceeds available amount',
-  transfer_not_confirmed: 'Confirm that you sent the money back by bank transfer',
-  idempotency_conflict: 'This refund was already submitted with a different amount',
-  request_not_open: 'Refund request is not open',
-  payment_system_unavailable: 'Payment system unavailable',
-  provider_failed: 'Refund processing failed',
-};
 
 /**
  * Process refund - Admin only Server Action
@@ -46,7 +33,8 @@ export async function processRefund(data: RefundRequest): Promise<RefundResponse
       idempotencyKey: data.idempotencyKey ?? null,
       bankTransferSent: data.bankTransferSent === true,
     });
-    if (!result.ok) return { success: false, error: REFUND_ERRORS[result.error] };
+    // The panel names the refusal in its language from the code.
+    if (!result.ok) return { success: false, error: 'Refund refused', errorCode: result.error };
 
     revalidatePath('/dashboard/payments');
     revalidatePath('/dashboard/transactions');
@@ -69,6 +57,7 @@ export async function processRefund(data: RefundRequest): Promise<RefundResponse
     return {
       success: false,
       message: authResult.error || 'Authentication failed',
+      errorCode: ISSUE_REFUND_ERRORS.find(code => code === authResult.errorCode),
     };
   }
 
