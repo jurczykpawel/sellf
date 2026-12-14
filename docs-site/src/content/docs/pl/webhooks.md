@@ -158,7 +158,9 @@ Kwoty są w najmniejszych jednostkach waluty. `refund.issued` powstaje dokładni
 na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`
 albo `"bank_transfer"`: zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
 i potwierdza to w Sellf) ma `stripeRefundId: null`, identyfikator Sellf `transferRefundId`,
-`status: "succeeded"` i nie dostaje później `refund.updated`. Każda późniejsza
+`status: "succeeded"`, `statusVersion: 1` i nie dostaje później `refund.updated`. Przy obu metodach `reason`
+to powód wybrany z listy (`duplicate`, `fraudulent`, `requested_by_customer`; zatwierdzona prośba kupującego
+wysyła `requested_by_customer`), a własna notatka sprzedawcy zostaje przy zamówieniu i prośbie. Każda późniejsza
 zmiana statusu wysyła osobne `refund.updated`: `stripeRefundId`, `previousStatus`,
 `status`, `statusVersion`, pełne `amount`, `currency`, `totalRefunded`, `isFullRefund`
 oraz `payment.statusAfter`. Zmiana statusu nie oznacza kolejnej korekty faktury;

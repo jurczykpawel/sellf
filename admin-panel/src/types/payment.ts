@@ -3,6 +3,7 @@
 
 import type { Json } from './database';
 import type { TaxComponent } from '@/lib/services/tax-snapshot';
+import type { IssueRefundError } from '@/lib/refunds/issue';
 
 export interface PaymentSession {
   id: string;
@@ -145,6 +146,8 @@ export interface RefundResponse {
   refundId?: string;
   amount?: number;
   message: string;
+  /** Why the refund was refused; the panel shows it in its language. */
+  errorCode?: IssueRefundError;
 }
 
 export interface GuestPurchase {

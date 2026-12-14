@@ -386,7 +386,7 @@ export async function buildTransferRefundIssuedPayload(supabaseClient: AnySupaba
     .maybeSingle();
   if (error || !transaction) throw new Error('Refunded order unavailable');
   const refund = data.refund;
-  return buildRefundIssuedPayloadFromTransaction({
+  const payload = await buildRefundIssuedPayloadFromTransaction({
     supabaseClient,
     transaction,
     stripeRefundId: null,
@@ -405,4 +405,7 @@ export async function buildTransferRefundIssuedPayload(supabaseClient: AnySupaba
     ...(refund.refundRequestId ? { refundRequestId: refund.refundRequestId } : {}),
     source: refund.source,
   });
+  // A transfer refund is recorded as succeeded and never changes: its first and only status version.
+  payload.refund.statusVersion = 1;
+  return payload;
 }

@@ -10,6 +10,7 @@ vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: async (fn: (ctx: u
 import { POST } from '@/app/api/admin/payments/refund/route';
 import { POST as refundV1 } from '@/app/api/v1/payments/[id]/refund/route';
 import { processRefund } from '@/lib/actions/payment';
+import { issueRefund } from '@/lib/refunds/issue';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.row.stripe_payment_intent_id = null;
@@ -26,8 +27,7 @@ it('asks the seller to send a bank transfer refund first via the admin route', a
 });
 it('asks the seller to send a bank transfer refund first via the panel action', async () => {
   const result = await processRefund({ transactionId: 'tx' });
-  expect(result.success).toBe(false);
-  expect(result.message).toMatch(/bank transfer/i);
+  expect(result).toMatchObject({ success: false, errorCode: 'transfer_not_confirmed' });
   expect(mocks.stripe).not.toHaveBeenCalled();
 });
 
@@ -43,7 +43,7 @@ it('allows a transfer order settled online to reach the Stripe refund operation'
   mocks.row.stripe_payment_intent_id = 'pi_settled_online';
   const result = await processRefund({ transactionId: 'tx' });
   expect(mocks.stripe).toHaveBeenCalledOnce();
-  expect(result.message).toBe('Payment system unavailable');
+  expect(result).toMatchObject({ success: false, errorCode: 'payment_system_unavailable' });
 });
 
 it('records a bank transfer refund the seller confirmed, without Stripe', async () => {
@@ -54,4 +54,13 @@ it('records a bank transfer refund the seller confirmed, without Stripe', async 
   // No amount: the database refunds the rest under the order's lock, so a repeat is recognized first.
   expect(mocks.rpc).toHaveBeenCalledWith('record_transfer_refund', expect.objectContaining({ p_amount: undefined, p_source: 'api', p_window_seconds: 600 }));
   expect(mocks.stripe).not.toHaveBeenCalled();
+});
+
+it('records the listed reason of a bank transfer refund apart from the seller note', async () => {
+  const result = await issueRefund({
+    db: mocks.client(), transactionId: 'tx', amount: 1000, reason: 'requested_by_customer', note: 'Sent back on Monday',
+    source: 'refund_request', refundRequestId: 'rq-1', adminId: 'admin', actor: { type: 'user', id: 'admin' }, bankTransferSent: true,
+  });
+  expect(mocks.rpc).toHaveBeenCalledWith('record_transfer_refund', expect.objectContaining({ p_reason: 'requested_by_customer', p_note: 'Sent back on Monday' }));
+  expect(result).toMatchObject({ ok: true, refund: { reason: 'requested_by_customer' } });
 });
