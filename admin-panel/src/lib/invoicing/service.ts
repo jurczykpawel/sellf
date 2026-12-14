@@ -84,11 +84,12 @@ export async function retryInvoices(): Promise<{ processed: number; errors: numb
       .gte('created_at', config.auto_since).eq('payment_provider', 'bank_transfer').in('status', ['awaiting_payment', 'completed']).is('invoices', null).order('created_at').limit(100);
     for (const tx of missing ?? []) await issueInvoiceForTransaction(tx.id, { client });
   }
+  // An invoice brought over with an order paid outside Sellf stays as the previous shop left it: it is neither
+  // retried nor marked paid, and such rows never fill a batch.
   const [attempts, payments] = await Promise.all([
-    client.from('invoices').select('transaction_id').or('status.eq.issuing,and(status.eq.failed,attempts.lt.5)').order('updated_at').limit(100),
+    client.from('invoices').select('transaction_id,payment_transactions!inner(payment_provider)').or('status.eq.issuing,and(status.eq.failed,attempts.lt.5)')
+      .in('payment_transactions.payment_provider', PAID_IN_SELLF_PROVIDERS).order('updated_at').limit(100),
     client.from('invoices').select('transaction_id,provider_invoice_id,provider_domain,payment_transactions!inner(status,updated_at,paid_at)').eq('status', 'issued').eq('payment_synced', false).eq('payment_transactions.status', 'completed')
-      // An invoice brought over with an order paid outside Sellf stays as the previous shop left it (filtered here, so
-      // such rows never fill the batch).
       .in('payment_transactions.payment_provider', PAID_IN_SELLF_PROVIDERS).order('updated_at').limit(100),
   ]);
   if (attempts.error || payments.error) return { processed: 0, errors: 1 };
