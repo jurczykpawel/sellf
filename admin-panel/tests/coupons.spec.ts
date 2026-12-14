@@ -27,7 +27,7 @@ test.describe('Smart Coupons System', () => {
         .or(`main_product_id.in.(${createdProductIds.join(',')}),bump_product_id.in.(${createdProductIds.join(',')})`);
       await supabaseAdmin.from('products').delete().in('id', createdProductIds);
     }
-    await deleteCoupons(supabaseAdmin, createdCouponIds);
+    await deleteCoupons(createdCouponIds);
   });
 
   // Clear rate limits before each test to prevent "Too many requests" errors

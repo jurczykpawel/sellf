@@ -56,7 +56,7 @@ test.afterAll(async () => {
     await supabaseAdmin.from('guest_purchases').delete().in('transaction_id', ids);
     await supabaseAdmin.from('payment_transactions').delete().in('id', ids);
   }
-  await deleteCoupons(supabaseAdmin, [couponId]);
+  await deleteCoupons([couponId]);
   await supabaseAdmin.from('order_bumps').delete().eq('main_product_id', productIds[0]);
   await supabaseAdmin.from('products').delete().in('id', productIds);
   // The guest's sign-in mail may wait in the retry queue (local auth mail limit).

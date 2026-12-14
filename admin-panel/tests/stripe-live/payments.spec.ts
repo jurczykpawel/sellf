@@ -32,6 +32,8 @@ interface Scenario {
   domain: string;
   buyerId?: string;
   endpointId?: string;
+  /** Readable signing secret this test created; the stored column is encrypted by the app (W413). */
+  endpointSecret?: string;
   sessionIds: string[];
   subscription: boolean;
   coupon?: { id: string; code: string };
@@ -113,8 +115,9 @@ async function setup(s: Scenario, loggedIn: boolean): Promise<void> {
     s.productIds.push(bump.id);
     await insert('order_bumps', { main_product_id: main.id, bump_product_id: bump.id, bump_title: 'Live test bonus', bump_price: s.netCouponQuantity ? 19 : 2, is_active: true });
   }
+  s.endpointSecret = randomUUID();
   const endpoint = await insert('webhook_endpoints', {
-    url: `${process.env.STRIPE_LIVE_RECEIVER_URL}/${s.slug}`, secret: randomUUID(),
+    url: `${process.env.STRIPE_LIVE_RECEIVER_URL}/${s.slug}`, secret: s.endpointSecret,
     description: s.slug, product_filter_mode: 'selected', is_active: true,
     events: [s.subscription ? 'invoice.paid' : 'purchase.completed'],
   });
@@ -579,8 +582,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         },{timeout:90000}).toBe(2);
         const revoked=deliveries(s).filter(row=>row.body.event==='license.revoked');
         expect(revoked.map(row=>(row.body.data as {license:{id:string}}).license.id).sort()).toEqual(licenses.map(row=>row.id).sort());
-        const endpoint=(await rows('webhook_endpoints','id',s.endpointId!))[0];
-        for(const delivery of revoked)expect(verifyWebhookSignature(endpoint.secret,delivery.rawBody,delivery.headers['x-sellf-signature'])).toBe(true);
+        for(const delivery of revoked)expect(verifyWebhookSignature(s.endpointSecret!,delivery.rawBody,delivery.headers['x-sellf-signature'])).toBe(true);
         expect((await rows('issued_licenses','email',s.email)).map(row=>row.license_key).sort()).toEqual(licenses.map(row=>row.license_key).sort());
       } finally {await admin.cleanup();}
     }

@@ -130,7 +130,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await deleteCoupons(supabaseAdminClient, [couponId, fixedCouponId]);
+  await deleteCoupons([couponId, fixedCouponId]);
   if (productId) {
     await supabaseAdminClient.from('user_product_access').delete().eq('product_id', productId);
     await supabaseAdminClient.from('products').delete().eq('id', productId);
