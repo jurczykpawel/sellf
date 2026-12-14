@@ -192,6 +192,15 @@ i `amount` zawierają tę samą sumę tylko wtedy, gdy wszystkie zamówienia są
 
 ## Zwroty
 
+**Ciało żądania zwrotu.** Bez ciała (puste) `POST /payments/{id}/refund` zwraca całą pozostałą kwotę. Wysłane ciało
+musi być obiektem JSON, np. `{"amount": 1000}`. Każde inne ciało (sama liczba, np. `1000`, tablica, tekst, `null`
+albo JSON z błędem składni, np. przecinkiem na końcu) kończy się odpowiedzią `400 INVALID_INPUT` i niczego nie
+zwraca; przed 2026.12.1 takie ciało zwracało całą płatność. `refund.currency` w odpowiedzi to kod ISO 4217 wielkimi
+literami (`PLN`) dla zwrotu w Stripe i przelewem, tak jak w webhookach.
+
+Ciało każdego żądania API to obiekt JSON. Endpointy, które czytają ciało, na inne ciało (sama liczba, tablica,
+tekst, `null`) odpowiadają `400`, tak jak na niepoprawny JSON, i niczego nie zmieniają.
+
 **Powtórzone żądania zwrotu.** `POST /payments/{id}/refund` przyjmuje nagłówek `Idempotency-Key` (1–255 drukowalnych
 znaków ASCII). Klucz należy do klucza API, który go wysyła: inny klucz API z tym samym nagłówkiem wykona własny zwrot.
 Żądanie powtórzone z tym samym kluczem, np. po przekroczeniu czasu po stronie klienta, dostaje w odpowiedzi zwrot
