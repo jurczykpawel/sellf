@@ -267,4 +267,28 @@ describe('import_history_items', () => {
     expect(() => run(call([order('c-9')], { batch: ids.closed }))).toThrow(/batch_not_open/);
     expect(() => run(`SET LOCAL ROLE authenticated; ${call([order('c-9')])}`)).toThrow(/permission denied/);
   });
+
+  it('refuses a caller whose token is not the service role even with execute rights (42501)', () => {
+    for (const role of ['authenticated', 'anon']) {
+      expect(() => run(`SET LOCAL request.jwt.claims='{"role":"${role}"}'; ${call([order('c-9')])}`)).toThrow(/Service role required/);
+    }
+  });
+
+  it('records an item the API refused as invalid with its code, without touching it', () => {
+    const out = run(`SELECT public.import_history_items('${ids.batch}', $items$${JSON.stringify([order('x-1'), order('x-2')])}$items$::jsonb, false,
+        '["invalid_order_details", null]'::jsonb);
+      ${assert(`NOT EXISTS(SELECT 1 FROM public.payment_transactions WHERE source_system='${source}' AND source_ref='x-1')`, 'A refused order is not stored')}
+      ${assert(`(SELECT outcome||':'||error_code FROM public.import_items WHERE source_system='${source}' AND source_ref='x-1')='invalid:invalid_order_details'`, 'The refusal is in the report')}
+      ${assert(`EXISTS(SELECT 1 FROM public.payment_transactions WHERE source_system='${source}' AND source_ref='x-2')`, 'The other item is stored')}`);
+    expect(answers(out)[0].results.map(r => [r.outcome, r.error_code ?? null])).toEqual([['invalid', 'invalid_order_details'], ['created', null]]);
+    expect(answers(out)[0].counts).toEqual({ created: 1, unchanged: 0, conflict: 0, invalid: 1 });
+  });
+
+  it('stores lines of a zero-decimal currency without dividing the minor amount', () => {
+    expect(() => run(`${call([order('jpy-1', { currency: 'JPY', total: 1500,
+      lines: [{ product: 'w415-course', unit_price: 1000 }, { product: ids.recording, unit_price: 500 }] })])}
+      ${assert(`(${importedTx('jpy-1')}).amount=1500 AND (${importedTx('jpy-1')}).currency='JPY'`, 'JPY total kept')}
+      ${assert(`(SELECT array_agg(unit_price::text||'/'||total_price::text ORDER BY item_type) FROM public.payment_line_items
+        WHERE transaction_id=(${importedTx('jpy-1')}).id)=ARRAY['1000.00/1000.00','500.00/500.00']`, 'JPY lines equal the minor amount')}`)).not.toThrow();
+  });
 });
