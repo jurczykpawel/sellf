@@ -1691,5 +1691,14 @@
   ],
   "25c9d6d4708fc8c912e692b6555369f9facbbecc": [
     "none — import guards; import behaviour documented in P6"
+  ],
+  "720099e801ab7c5204cf9f9abfb4d156d820f826": [
+    "none — import RPC; documented in P6"
+  ],
+  "d06d265a52db16102155c8dc32447f6a354a5cf8": [
+    "api.md"
+  ],
+  "0a8bb32cbab810516018802b6c1e8d59a45d6303": [
+    "none — the retry queue already refused these orders; it now skips them in the query"
   ]
 }
