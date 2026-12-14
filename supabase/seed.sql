@@ -465,7 +465,7 @@ VALUES ('COURSE20', 'Course Special 20%', 'percentage', 20, (SELECT jsonb_build_
 -- Insert sample webhook data
 -- 1. Sample Webhook Endpoint
 -- The sample secret is inserted readable, like one saved by an earlier version;
--- the application encrypts it in place at start (src/lib/webhooks/signing-secret.ts).
+-- the application encrypts it in place (src/lib/webhooks/signing-secret.ts).
 INSERT INTO webhook_endpoints (id, url, events, description, is_active, secret)
 VALUES (
   '88888888-8888-4888-a888-888888888888',
