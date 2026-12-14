@@ -63,8 +63,11 @@ export async function clickNativeCheckoutPay(page: Page): Promise<void> {
   await expect(pay).toBeEnabled({ timeout: 30000 });
   // Centre it: aligning the bottom edge to the viewport ("if needed") snaps the scroll offset to whole pixels,
   // so a button at a fractional position stays clipped by a fraction of a pixel (GHA Linux fonts: ratio 0.9927).
-  await pay.evaluate(element => element.scrollIntoView({ block: 'center' }));
-  await waitForSettledPosition(pay);
+  // Centre, let Stripe finish growing (it can push Pay partly below the fold), then centre the settled button again.
+  for (let pass = 0; pass < 2; pass++) {
+    await pay.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await waitForSettledPosition(pay);
+  }
   await expect(pay).toBeInViewport({ ratio: 1 });
   await pay.click();
 }
