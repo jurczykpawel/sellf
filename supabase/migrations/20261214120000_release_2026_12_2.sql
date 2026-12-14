@@ -1016,3 +1016,48 @@ REVOKE EXECUTE ON FUNCTION public.import_history_access(jsonb, uuid) FROM PUBLIC
 REVOKE EXECUTE ON FUNCTION public.import_history_item(public.import_batches, jsonb) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE EXECUTE ON FUNCTION public.import_history_items(uuid, jsonb, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.import_history_items(uuid, jsonb, boolean) TO service_role;
+
+-- ===== W419: API v1 and webhook fixes =====
+
+-- PUT /api/v1/products/{id}/cocreator for the person already assigned saves a new display_name;
+-- the rename and its audit entry commit together with the rule revision.
+CREATE OR REPLACE FUNCTION public.affiliate_cocreator_set(p_actor uuid, p_product uuid, p_expected_revision integer, p_email text, p_display_name text, p_percentage_bps integer, p_fixed_minor bigint, p_currency text) RETURNS public.affiliate_cocreator_rules
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE result public.affiliate_cocreator_rules; revision integer; target uuid; m public.affiliate_memberships;
+ renamed public.affiliate_memberships; new_name text := left(nullif(btrim(p_display_name),''),120);
+BEGIN
+ PERFORM public.affiliate_admin(p_actor);
+ PERFORM 1 FROM public.products WHERE id=p_product AND product_type='one_time' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'One-time product required' USING ERRCODE='22023'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.affiliate_programs) THEN RAISE EXCEPTION 'Program settings required' USING ERRCODE='22023'; END IF;
+ SELECT coalesce(max(r.revision),0) INTO revision FROM public.affiliate_cocreator_rules r WHERE r.product_id=p_product;
+ IF revision IS DISTINCT FROM p_expected_revision THEN RAISE EXCEPTION 'Revision changed' USING ERRCODE='PT409'; END IF;
+ IF p_email IS NOT NULL THEN
+  SELECT u.id INTO target FROM auth.users u WHERE lower(btrim(u.email))=lower(btrim(p_email)) AND u.deleted_at IS NULL
+   ORDER BY u.created_at LIMIT 1;
+  IF target IS NULL THEN RAISE EXCEPTION 'Account required' USING ERRCODE='P0002'; END IF;
+  SELECT * INTO m FROM public.affiliate_memberships WHERE user_id=target FOR UPDATE;
+  IF m.id IS NULL THEN
+   INSERT INTO public.affiliate_memberships(user_id,code,status,display_name,is_partner)
+    VALUES(target,'creator-'||replace(target::text,'-',''),'approved',
+     coalesce(new_name,left(split_part(btrim(p_email),'@',1),120)),false) RETURNING * INTO m;
+   INSERT INTO public.affiliate_membership_events(member_id,version,status) VALUES(m.id,m.version,m.status);
+   PERFORM public.affiliate_audit('affiliate_memberships',NULL,to_jsonb(m),p_actor);
+  -- The seller's own assignment is the approval of the creator role; a partner application still
+  -- awaiting review ('pending') does not block it, a rejected/suspended/terminated membership does.
+  ELSIF m.status NOT IN ('approved','pending') THEN RAISE EXCEPTION 'Approved member required' USING ERRCODE='22023';
+  ELSIF new_name IS NOT NULL AND new_name IS DISTINCT FROM m.display_name THEN
+   UPDATE public.affiliate_memberships SET display_name=new_name,version=version+1 WHERE id=m.id RETURNING * INTO renamed;
+   INSERT INTO public.affiliate_membership_events(member_id,version,status) VALUES(renamed.id,renamed.version,renamed.status);
+   PERFORM public.affiliate_audit('affiliate_memberships',to_jsonb(m),to_jsonb(renamed),p_actor);
+  END IF;
+ ELSIF p_percentage_bps IS NOT NULL OR p_fixed_minor IS NOT NULL OR p_currency IS NOT NULL THEN
+  RAISE EXCEPTION 'Person required' USING ERRCODE='22023';
+ END IF;
+ INSERT INTO public.affiliate_cocreator_rules(product_id,revision,member_id,percentage_bps,fixed_minor,currency)
+  VALUES(p_product,revision+1,m.id,p_percentage_bps,p_fixed_minor,p_currency) RETURNING * INTO result;
+ PERFORM public.affiliate_audit('affiliate_cocreator_rules',NULL,to_jsonb(result),p_actor);
+ RETURN result;
+END $$;

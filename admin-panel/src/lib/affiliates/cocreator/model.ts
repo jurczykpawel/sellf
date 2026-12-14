@@ -14,7 +14,7 @@ export const cocreatorRateSchema = z.union([
 /** API v1 PUT body: the product comes from the path; omitting expected_revision overwrites the current setting. */
 export const cocreatorPutSchema = z.strictObject({
   email: z.email().max(254).describe('E-mail of an existing account (the person signs in once before being assigned)'),
-  display_name: z.string().trim().min(1).max(120).optional().describe('Name shown in the payout list; defaults to the part of the e-mail before @'),
+  display_name: z.string().trim().min(1).max(120).optional().describe('Name shown in the payout list; defaults to the part of the e-mail before @; a different name renames an already named person'),
   rule: cocreatorRateSchema,
   expected_revision: revisionSchema.optional().describe('Revision read earlier; a newer one returns 409'),
 });

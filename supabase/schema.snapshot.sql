@@ -2152,6 +2152,7 @@ CREATE FUNCTION public.affiliate_cocreator_set(p_actor uuid, p_product uuid, p_e
     SET search_path TO ''
     AS $$
 DECLARE result public.affiliate_cocreator_rules; revision integer; target uuid; m public.affiliate_memberships;
+ renamed public.affiliate_memberships; new_name text := left(nullif(btrim(p_display_name),''),120);
 BEGIN
  PERFORM public.affiliate_admin(p_actor);
  PERFORM 1 FROM public.products WHERE id=p_product AND product_type='one_time' FOR UPDATE;
@@ -2167,12 +2168,16 @@ BEGIN
   IF m.id IS NULL THEN
    INSERT INTO public.affiliate_memberships(user_id,code,status,display_name,is_partner)
     VALUES(target,'creator-'||replace(target::text,'-',''),'approved',
-     left(coalesce(nullif(btrim(p_display_name),''),split_part(btrim(p_email),'@',1)),120),false) RETURNING * INTO m;
+     coalesce(new_name,left(split_part(btrim(p_email),'@',1),120)),false) RETURNING * INTO m;
    INSERT INTO public.affiliate_membership_events(member_id,version,status) VALUES(m.id,m.version,m.status);
    PERFORM public.affiliate_audit('affiliate_memberships',NULL,to_jsonb(m),p_actor);
   -- The seller's own assignment is the approval of the creator role; a partner application still
   -- awaiting review ('pending') does not block it, a rejected/suspended/terminated membership does.
   ELSIF m.status NOT IN ('approved','pending') THEN RAISE EXCEPTION 'Approved member required' USING ERRCODE='22023';
+  ELSIF new_name IS NOT NULL AND new_name IS DISTINCT FROM m.display_name THEN
+   UPDATE public.affiliate_memberships SET display_name=new_name,version=version+1 WHERE id=m.id RETURNING * INTO renamed;
+   INSERT INTO public.affiliate_membership_events(member_id,version,status) VALUES(renamed.id,renamed.version,renamed.status);
+   PERFORM public.affiliate_audit('affiliate_memberships',to_jsonb(m),to_jsonb(renamed),p_actor);
   END IF;
  ELSIF p_percentage_bps IS NOT NULL OR p_fixed_minor IS NOT NULL OR p_currency IS NOT NULL THEN
   RAISE EXCEPTION 'Person required' USING ERRCODE='22023';

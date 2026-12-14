@@ -466,6 +466,10 @@ PUT /api/v1/products/{id}/cocreator
 
 - `rule` is either `{ "percentage_bps": 1..10000 }` (percent of the line's net amount) or
   `{ "fixed_minor": "1500", "currency": "PLN" }` (minor units, capped at the line's net amount).
+- Optional `display_name` (1–120 characters) names the person. Without it a new co-creator is named after the part of
+  the e-mail before `@`. Sending a different `display_name` for a person who already has a name renames them
+  (since 2026.12.2; earlier it was ignored); the old and new name are written to the audit log in the same transaction.
+  Without `display_name` the saved name stays.
 - The person needs an account: they sign in once with that e-mail. Unknown e-mail: **404**. Subscriptions and missing
   partner program settings (hold days, payout thresholds): **400**. Stale `expected_revision`: **409** (omit it to overwrite).
 - Only purchases whose checkout started after the change earn the new share; earlier purchases keep what they had.

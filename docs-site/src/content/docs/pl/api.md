@@ -165,6 +165,9 @@ PUT /api/v1/products/{id}/cocreator
 
 - `rule` to `{ "percentage_bps": 1..10000 }` (procent kwoty netto pozycji) albo
   `{ "fixed_minor": "1500", "currency": "PLN" }` (jednostki najmniejsze, najwyżej kwota netto pozycji).
+- Opcjonalne `display_name` (1–120 znaków) to nazwa osoby. Bez niego nowy współtwórca dostaje nazwę z części adresu
+  przed `@`. Inne `display_name` dla osoby, która ma już nazwę, zmienia ją (od 2026.12.2; wcześniej było pomijane);
+  stara i nowa nazwa trafiają do dziennika audytu w tej samej transakcji. Bez `display_name` zapisana nazwa zostaje.
 - Osoba musi mieć konto: raz loguje się tym adresem. Nieznany e-mail: **404**. Subskrypcja albo brak ustawień
   programu partnerskiego (okres wstrzymania, progi wypłat): **400**. Nieaktualne `expected_revision`: **409**
   (pominięcie nadpisuje).
