@@ -158,7 +158,9 @@ curl https://your-domain.com/api/v1/products \
 
 ### Session (admin panel)
 
-The admin panel uses HTTP-only session cookies (Supabase Auth). Session auth grants full access to all endpoints.
+The admin panel uses HTTP-only session cookies (Supabase Auth). Session auth grants full access to all endpoints to
+admins. A signed-in user without admin rights who sends no API key gets `403 FORBIDDEN` (before 2026.12.2: `401
+UNAUTHORIZED`); `401` is reserved for callers who are not signed in or whose key is missing or invalid.
 
 ### Error responses
 
@@ -166,7 +168,7 @@ The admin panel uses HTTP-only session cookies (Supabase Auth). Session auth gra
 |-------------|------------|---------|
 | 401 | `UNAUTHORIZED` | No authentication provided |
 | 401 | `INVALID_TOKEN` | Key is invalid, expired, or revoked |
-| 403 | `FORBIDDEN` | Key lacks required scope |
+| 403 | `FORBIDDEN` | Key lacks required scope, or a signed-in session without admin rights |
 | 429 | `RATE_LIMITED` | Too many requests |
 
 ---
@@ -348,7 +350,7 @@ HTTP status: **429 Too Many Requests**
 |------|-------------|-------------|
 | `UNAUTHORIZED` | 401 | No authentication provided |
 | `INVALID_TOKEN` | 401 | Invalid, expired, or revoked key |
-| `FORBIDDEN` | 403 | Missing required scope |
+| `FORBIDDEN` | 403 | Missing required scope, or signed in without admin rights |
 | `VALIDATION_ERROR` | 400 | Input validation failed |
 | `INVALID_INPUT` | 400 | Malformed request body |
 | `NOT_FOUND` | 404 | Resource not found |

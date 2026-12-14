@@ -36,7 +36,7 @@ test('mobile buyer sees buyer links and cannot open administrator pages', async 
   await expect(bar.locator('a[href*="dashboard"]')).toHaveCount(0);
   await page.goto('/pl/dashboard/products');
   await expect(page).not.toHaveURL(/dashboard/);
-  expect((await page.request.get('/api/v1/products')).status()).toBe(401);
+  expect((await page.request.get('/api/v1/products')).status()).toBe(403);
 });
 
 for (const action of ['mark-paid', 'cancel'] as const) {
