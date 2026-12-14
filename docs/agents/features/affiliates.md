@@ -11,7 +11,8 @@ an accounting source. Affiliate projections exclude buyer data.
 
 Redemption/payment triggers enqueue `sync(payment_id)` transactionally. The worker
 (`admin-panel/src/lib/affiliates/sync/worker.ts`) claims leases and applies generations
-through service-only RPCs. Configure a separate minute cron with `CRON_SECRET`:
+through service-only RPCs. Orders paid outside Sellf (provider kind `external`, history import)
+are never enqueued (`affiliate_enqueue`), also after a recorded refund. Configure a separate minute cron with `CRON_SECRET`:
 
 ```cron
 * * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" "$SELLF_URL/api/cron?job=affiliate-sync" > /dev/null

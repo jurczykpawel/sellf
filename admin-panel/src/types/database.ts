@@ -7400,6 +7400,7 @@ export type Database = {
         Args: { p_include_expired?: boolean; p_product_id: string }
         Returns: boolean
       }
+      payment_provider_kind: { Args: { p_provider: string }; Returns: string }
       pending_free_grant_products: {
         Args: never
         Returns: {
