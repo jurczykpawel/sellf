@@ -1655,5 +1655,11 @@
   ],
   "d11d8a50e3809c594de368a949f1e0d009c0952a": [
     "api.md"
+  ],
+  "a4cd8a42e7aded0383d4836df451357507f661c9": [
+    "webhooks.md"
+  ],
+  "f7a20f92f495a01c0b46d15d9cb4178494f9efbc": [
+    "none — the panel refund dialog now shows its existing refusals in the panel language; no documented behaviour changes"
   ]
 }
