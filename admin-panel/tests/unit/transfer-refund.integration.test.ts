@@ -106,6 +106,21 @@ describe('refund of an order paid by bank transfer @J34', () => {
       ${assert(`(SELECT refund_request_id FROM public.transfer_refunds WHERE transaction_id='${ids.tx}')='${ids.request}'`, 'Refund names its request')}`)).not.toThrow();
   });
 
+  it('sends the reason chosen from the list in refund.issued and keeps the seller note with the order and the request', () => {
+    expect(() => run(`INSERT INTO public.refund_requests(id,transaction_id,user_id,customer_email,product_id,status,requested_amount,currency)
+        VALUES('${ids.request}','${ids.tx}','${ids.buyer}','w389-buyer@example.com','${ids.product}','pending',5000,'PLN');
+      SELECT public.record_transfer_refund('${ids.tx}','${ids.admin}',${actor},'refund_request','r1',5000,NULL,'Sent back on Monday','${ids.request}','requested_by_customer');
+      ${assert(`(SELECT payload->'refund'->>'reason' FROM public.business_events WHERE event_type='refund.issued' AND payload->>'transactionId'='${ids.tx}')='requested_by_customer'`, 'refund.issued must carry the listed reason')}
+      ${assert(`(SELECT admin_response FROM public.refund_requests WHERE id='${ids.request}')='Sent back on Monday'`, 'The note answers the request')}
+      ${assert(`${tx('refund_reason')}='Sent back on Monday'`, 'The note stays with the order')}
+      ${assert(`EXISTS(SELECT 1 FROM public.audit_log WHERE new_values->>'action'='transfer_refund_recorded' AND new_values->>'note'='Sent back on Monday'
+        AND new_values->>'refund_reason'='requested_by_customer')`, 'The audit entry keeps both')}`)).not.toThrow();
+  });
+
+  it('refuses a reason outside the list @J34', () => {
+    expect(() => run(refund(1000, 'k1', "NULL,NULL,NULL,'Sent back on Monday'"))).toThrow(/Invalid transfer refund/);
+  });
+
   it('refuses what is not a paid transfer order or exceeds the rest, without changes @J34', () => {
     const out = run(`
       INSERT INTO public.payment_transactions(id,product_id,customer_email,stripe_payment_intent_id,amount,currency,status,payment_provider,pricing_snapshot_version,settled_via)
@@ -121,7 +136,7 @@ describe('refund of an order paid by bank transfer @J34', () => {
 
   it('is reserved for the service role @J34', () => {
     expect(() => run(`SET LOCAL ROLE authenticated;
-      ${assert(`NOT has_function_privilege(current_user,'public.record_transfer_refund(uuid,uuid,jsonb,text,text,integer,integer,text,uuid)','EXECUTE')`, 'Unexpected privilege')}
+      ${assert(`NOT has_function_privilege(current_user,'public.record_transfer_refund(uuid,uuid,jsonb,text,text,integer,integer,text,uuid,text)','EXECUTE')`, 'Unexpected privilege')}
       ${assert(`NOT has_table_privilege(current_user,'public.transfer_refunds','SELECT')`, 'Unexpected table privilege')}`)).not.toThrow();
   });
 });

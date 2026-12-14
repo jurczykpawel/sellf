@@ -7403,6 +7403,7 @@ export type Database = {
           p_actor: Json
           p_admin_id: string
           p_amount?: number
+          p_note?: string
           p_reason?: string
           p_refund_request_id?: string
           p_request_tag: string

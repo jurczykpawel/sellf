@@ -143,6 +143,8 @@ GRANT EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean
 -- request and the refund.issued outbox event commit in the same transaction.
 -- p_request_tag identifies the caller's request: a repeated tag returns the recorded refund instead of
 -- a second one (within p_window_seconds, or always when the window is NULL).
+-- p_reason is the refund reason from the list (as for a Stripe refund) and goes to refund.issued; the
+-- seller's p_note answers the refund request and stays with the order and the audit entry.
 CREATE TABLE public.transfer_refunds (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   transaction_id uuid NOT NULL REFERENCES public.payment_transactions(id) ON DELETE CASCADE,
@@ -179,13 +181,14 @@ END $$;
 
 CREATE FUNCTION public.record_transfer_refund(
   p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text,
-  p_amount integer DEFAULT NULL, p_window_seconds integer DEFAULT NULL, p_reason text DEFAULT NULL, p_refund_request_id uuid DEFAULT NULL
+  p_amount integer DEFAULT NULL, p_window_seconds integer DEFAULT NULL, p_note text DEFAULT NULL, p_refund_request_id uuid DEFAULT NULL,
+  p_reason text DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   t public.payment_transactions; prior public.transfer_refunds; refund public.transfer_refunds;
   remaining numeric; refundable_before numeric; total numeric; next_status text; v_at timestamptz := now();
-  note text := nullif(btrim(p_reason), ''); v_amount integer;
+  note text := coalesce(nullif(btrim(p_note), ''), p_reason); v_amount integer;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
   IF p_admin_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
@@ -194,6 +197,7 @@ BEGIN
   IF (p_amount IS NOT NULL AND p_amount <= 0) OR p_source NOT IN ('admin', 'api', 'refund_request')
      OR p_request_tag IS NULL OR length(p_request_tag) NOT BETWEEN 1 AND 128
      OR (p_window_seconds IS NOT NULL AND p_window_seconds <= 0) OR length(note) > 1000
+     OR p_reason NOT IN ('duplicate', 'fraudulent', 'requested_by_customer')
      OR (p_source = 'refund_request') IS DISTINCT FROM (p_refund_request_id IS NOT NULL) THEN
     RAISE EXCEPTION 'Invalid transfer refund' USING ERRCODE = '22023';
   END IF;
@@ -243,10 +247,10 @@ BEGIN
       jsonb_build_object('transaction_id', t.id, 'status', t.status, 'refunded_amount', refundable_before),
       jsonb_build_object('action', 'transfer_refund_recorded', 'transaction_id', t.id, 'transfer_refund_id', refund.id,
         'amount', v_amount, 'currency', refund.currency, 'status', next_status, 'refunded_amount', total,
-        'source', p_source, 'refund_request_id', p_refund_request_id, 'reason', note));
+        'source', p_source, 'refund_request_id', p_refund_request_id, 'refund_reason', p_reason, 'note', note));
   PERFORM public.record_business_event('refund.issued', t.product_id, jsonb_build_object(
     'transactionId', t.id, 'transferRefundId', refund.id,
-    'refund', jsonb_build_object('amount', v_amount, 'currency', refund.currency, 'reason', note,
+    'refund', jsonb_build_object('amount', v_amount, 'currency', refund.currency, 'reason', p_reason,
       'previousRefundedAmount', refundable_before, 'totalRefunded', total, 'isFullRefund', next_status = 'refunded',
       'statusBefore', t.status, 'statusAfter', next_status, 'refundedAt', v_at,
       'initiatedByAdminId', p_admin_id, 'refundRequestId', p_refund_request_id, 'source', p_source)),
@@ -254,8 +258,8 @@ BEGIN
   RETURN jsonb_build_object('success', true, 'replayed', false, 'refundId', refund.id, 'amount', v_amount,
     'currency', refund.currency, 'status', next_status, 'statusBefore', t.status, 'totalRefunded', total, 'refundedAt', v_at);
 END $$;
-REVOKE EXECUTE ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid) TO service_role;
+REVOKE EXECUTE ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid, text) TO service_role;
 
 -- ===== W391: licenses, access and order mails =====
 -- access.* of a bundle component names the order through the components that order granted (its
