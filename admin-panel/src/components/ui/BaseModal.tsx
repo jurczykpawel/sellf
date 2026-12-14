@@ -154,7 +154,8 @@ const BaseModal: React.FC<BaseModalProps> = ({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm overflow-y-auto"
+      // sf-modal-overlay: globals.css keeps room for the phone cookie banner below the dialog.
+      className="sf-modal-overlay fixed inset-0 z-50 bg-black/50 backdrop-blur-sm overflow-y-auto"
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"

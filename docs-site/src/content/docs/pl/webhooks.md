@@ -155,7 +155,12 @@ Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
 Potwierdzenie pełnego zwrotu wymaga statusu `succeeded`, `isFullRefund: true`
 i `totalRefunded >= payment.amount` przy dodatniej kwocie płatności.
 Kwoty są w najmniejszych jednostkach waluty. `refund.issued` powstaje dokładnie raz
-na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. Każda późniejsza
+na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`
+albo `"bank_transfer"`: zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
+i potwierdza to w Sellf) ma `stripeRefundId: null`, identyfikator Sellf `transferRefundId`,
+`status: "succeeded"`, `statusVersion: 1` i nie dostaje później `refund.updated`. Przy obu metodach `reason`
+to powód wybrany z listy (`duplicate`, `fraudulent`, `requested_by_customer`; zatwierdzona prośba kupującego
+wysyła `requested_by_customer`), a własna notatka sprzedawcy zostaje przy zamówieniu i prośbie. Każda późniejsza
 zmiana statusu wysyła osobne `refund.updated`: `stripeRefundId`, `previousStatus`,
 `status`, `statusVersion`, pełne `amount`, `currency`, `totalRefunded`, `isFullRefund`
 oraz `payment.statusAfter`. Zmiana statusu nie oznacza kolejnej korekty faktury;
@@ -170,9 +175,14 @@ zmienić się na `failed` albo `requires_action`. Gdy pełny zwrot skończy się
 zamówieniu to, co zwrot zabrał: płatność znów ma status `completed` (`payment.statusAfter`),
 kupujący odzyskuje dostęp z pierwotnym terminem (przychodzi `access.granted`), zakup gościa
 znów można przypisać do konta, a licencje cofnięte przez ten zwrot wracają (`license.restored`).
-Zamówienia subskrypcji zostają anulowane, bo pełny zwrot anulował subskrypcję w Stripe.
+Zamówienia subskrypcji zostają anulowane, bo pełny zwrot anulował subskrypcję w Stripe;
+**Płatności** opisują to przy zamówieniu (opłacone, subskrypcja anulowana, dostęp odebrany).
 **Płatności** pokazują nieudany zwrot przy zamówieniu, a `GET /api/v1/payments` zwraca
-`refund.status`. Częściowy zwrot ustawia
+`refund.status`. Sellf oddaje zamówienie raz na każdy nieudany zwrot: powtórzone powiadomienie
+Stripe zachowuje dostęp albo licencje, które sprzedawca odebrał potem ręcznie. Zatwierdzona
+prośba o zwrot, z której powstał nieudany zwrot, wraca raz do `pending` (`refund.requested` ze
+`statusBefore: "approved"`) i czeka na ponowną decyzję; inne prośby zamówienia, a także prośby
+przy zwrocie zrobionym ręcznie bez prośby, zostają bez zmian. Częściowy zwrot ustawia
 `partially_refunded` w DB, API płatności, panelu i payloadzie.
 `GET /api/v1/payments/{id}` zwraca `refund.id`, `refund.status` (null, jeśli nie
 został zaobserwowany) i łączną kwotę `refund.amount`.
@@ -226,7 +236,11 @@ zdarzenie z produktem i klientem. Dla subskrypcji dochodzi `data.subscription.id
 oraz `stripeSubscriptionId`, jeśli jest dostępny.
 
 `accessRevoked` i `accessRestored` opisują wynik zapisanej obsługi sporu.
-Otwarcie i przegrany spór zawieszają dostęp. Po `won` płatność wraca do wcześniejszego
+Otwarcie i przegrany spór zawieszają dostęp dany przez tę płatność. `accessRevoked: true` oznacza
+rzeczywiście zawieszone uprawnienie; wartość `false` oznacza, że kupujący zachowuje każdy produkt
+zamówienia z innego źródła (na przykład z drugiego opłaconego zamówienia tego samego produktu; zwrócone,
+anulowane lub sporne zamówienie z tego samego adresu e-mail się nie liczy), a także wtedy, gdy zamówienie
+już przed sporem nie dawało dostępu (było w całości zwrócone albo anulowane). Po `won` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,
 ręczne usunięcie grantu, upływ terminu lub zakończenie subskrypcji blokują odtworzenie.
@@ -250,8 +264,10 @@ ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dost
 ścieżki: zakup, darmowy produkt, ręczne wydanie w panelu albo `POST /api/v1/licenses`
 (`license.issuanceSource`: `purchase`, `manual` lub `api`). `license.expired` przychodzi raz,
 gdy aktywna licencja minie `expiresAt` (sprawdzane co 30 sekund w cyklu zdarzeń);
-licencja odwołana nie wygasa drugi raz. `license.issued` zawiera dodatkowo `licenseKey`,
-czyli podpisany klucz do przekazania kupującemu. Inne zdarzenia cyklu licencji nie zawierają tokenu.
+licencja odwołana nie wygasa drugi raz. Licencja, która po wygaśnięciu dostanie nowe
+`expiresAt` (np. po przedłużeniu nadanego dostępu), wyśle `license.expired` ponownie,
+gdy minie nowy termin. `license.issued` zawiera dodatkowo `licenseKey`,
+czyli podpisany klucz do przekazania kupującemu. `license.updated` też zawiera `licenseKey`: klucz ważny w tej chwili. Pozostałe zdarzenia cyklu licencji nie zawierają tokenu.
 Nie zapisuj klucza w logach aplikacji. Subskrypcja i wysyłka zdarzeń licencji nadal wymagają Pro.
 Opcja `sendEmail` przy ręcznym wydaniu lub wydaniu przez API uwzględnia przełącznik sklepu.
 Zobacz [Maile do kupujących](/pl/buyer-emails/) dla zasad wysyłki.
@@ -262,7 +278,15 @@ z `dispute.stripeDisputeId`; `purchase.completed.licenses[]` jej nie zawiera. Wy
 spór ją przywraca (`license.restored`).
 
 `license.updated` informuje o zmianie terminu wygaśnięcia, również przy anulowaniu bez
-zwrotu. Pole `license.expiresAt` podaje termin z rejestru; podpisany token pozostaje ten sam.
+zwrotu. Pole `license.expiresAt` podaje termin z rejestru, a `licenseKey` klucz ważny w tej chwili.
+Przy subskrypcji podpisany token pozostaje ten sam. Licencja wydana z ręcznym nadaniem dostępu
+po przesunięciu końca dostępu na później (np. przedłużeniu o kilka dni) dostaje klucz podpisany na nowo z nowym terminem
+(to samo zamówienie, data wydania i dane), więc `licenseKey` to nowy klucz do przekazania
+kupującemu; poprzedni klucz działa offline do swojego terminu. Przy skróceniu dostępu Sellf wymienia
+licencję: stara zostaje odwołana (`license.revoked`, `revocationReason: "manual"`, jej zamówienie trafia
+na listę cofniętych, więc stary klucz przestaje działać, gdy weryfikator odświeży CRL), a nowa licencja
+z krótszym terminem i kolejnym zamówieniem nadania (`access_<nadanie>.<n>`) przychodzi jako
+`license.issued` z nowym `licenseKey`.
 
 ## `license.revoked` / `license.restored` — Pro
 
@@ -537,7 +561,12 @@ Stripe dla tego samego okresu nie dają kolejnych aktualizacji. Gdy zwrot lub an
 `sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
 sporne), od najnowszego; porzucone i nieopłacone koszyki się tu nie pojawiają. `sourceOrder` jest
 wypełnione tylko przy jednym jednoznacznym zamówieniu; język kupującego pochodzi wtedy z niego,
-a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
+a w innym przypadku z najnowszego zamówienia w `sourceOrders`. Dla składnika pakietu powiązane są zamówienia,
+które ten składnik nadały (każde zamówienie zachowuje własną listę składników), więc po zwrocie `access.revoked`
+wskazuje zwrócone zamówienie i `revocationReason: "refund"` także po późniejszej zmianie składu pakietu.
+Tak samo jest z pakietem kupionym jako dodatek do zamówienia: składnik dodany do pakietu po zakupie
+nie wskazuje tego zamówienia.
+Ręczne lub niepowiązane granty mogą nie mieć zamówienia. `occurredAt`
 opisuje zmianę, a timestamp koperty przygotowanie dostawy. Nie należy wyliczać dostępu ze stanu
 płatności ani z chwili odebrania webhooka — służą do tego jawny stan i zapisane daty.
 
@@ -593,7 +622,7 @@ ma ten sam klucz dostawy, więc odbiorca dostaje je raz; mimo to deduplikuj po `
 | `product.price_changed` | Zmieniła się cena, cena promocyjna, koniec promocji, cena cykliczna albo waluta. | `price.before/after`: `price`, `salePrice`, `salePriceUntil`, `recurringPrice`, `currency` w jednostkach mniejszych. |
 | `product.sold_out` | Miejsca wstrzymane (niewygasłe) i potwierdzone osiągnęły pojemność terminu wydarzenia. | `session.id/label/startsAt/capacity/taken/remaining`, `reservation`, która go wypełniła. Zwolnione później miejsca zgłasza `seats.released`. |
 
-`actor` to zalogowany administrator (`user`) albo klucz API (`api_key`) przy zmianach z panelu lub API v1, a `system` przy zmianach automatycznych (synchronizacja, zadania cykliczne; działania kupującego zgłaszają `user`). Prośba o zwrot cofnięta do `pending` po nieudanym zwrocie w Stripe jest ogłaszana ponownie jako `refund.requested` ze `statusBefore = "approved"`.
+`actor` to zalogowany administrator (`user`) albo klucz API (`api_key`) przy zmianach z panelu lub API v1, a `system` przy zmianach automatycznych (synchronizacja, zadania cykliczne; działania kupującego zgłaszają `user`). Prośba o zwrot cofnięta do `pending` po nieudanym zwrocie w Stripe, który zatwierdziła, jest ogłaszana ponownie jako `refund.requested` ze `statusBefore = "approved"`.
 
 Prowizja partnera staje się wypłacalna, gdy minie `eligibleAt`; Sellf nie wysyła osobnego zdarzenia
 na ten moment, punktem zatwierdzenia jest `payout.reserved`. Okna publikacji (`availableFrom/Until`)
@@ -725,11 +754,13 @@ Lista zdarzeń w panelu opisuje wszystkie trzy; **Testuj endpoint** pokazuje pe�
 
 ### Zmiana adresu i ponawianie dostaw
 
-Zmiana URL webhooka zapisuje czas zmiany i zamyka oczekujące dostawy utworzone wcześniej. Nie można ich ponowić (HTTP `409`), także po przywróceniu poprzedniego adresu. Worker ponownie sprawdza adres przed wysyłką. Nowe dostawy pozostają dostępne do ponowienia. Zdarzenia biznesowe zachowują pierwotny czas utworzenia przy przekazaniu do kolejki dostaw.
+Zmiana URL webhooka zapisuje czas zmiany i zamyka oczekujące dostawy utworzone wcześniej. Nie można ich ponowić (HTTP `409`), także po przywróceniu poprzedniego adresu. Worker ponownie sprawdza adres przed wysyłką. Nowe dostawy pozostają dostępne do ponowienia. `GET /api/v1/webhooks/logs` oznacza starsze polem `endpoint_url_changed: true`; panel pokazuje je jako „Zamknięte: zmiana adresu” bez Replay i wymuszonej próby oraz pomija w akcjach zbiorczych. Replay jest dostępny w **View all DLQ** i w oknie **Delivery Logs** endpointu. Zdarzenia biznesowe zachowują pierwotny czas utworzenia przy przekazaniu do kolejki dostaw.
 
 Operacje `/api/v1/webhooks/logs/{logId}/retry`, `/replay`, `/force-retry` oraz `/api/v1/webhooks/events/{id}/retry` wymagają sesji administratora w panelu. Klucz API, również z zakresem `webhooks:write`, otrzyma HTTP `403`. Anulowanie i archiwizacja nadal korzystają z `webhooks:write`.
 
 Utworzenie lub edycja endpointu z nieistniejącym lub usuniętym produktem w `product_ids` zwraca HTTP **400**, `VALIDATION_ERROR` i `error.details.product_ids`. Popraw wybór produktów i ponów zapis. Podczas edycji pola endpointu i zakres produktów są zapisywane razem; niepoprawna edycja zachowuje poprzednie ustawienia, także gdy wybrany produkt zostanie usunięty w trakcie aktualizacji.
+
+Przy edycji webhooka w panelu zakres produktów jest wysyłany tylko wtedy, gdy go zmienisz. Bez zakresu produktów w Twoim planie edytowany webhook zachowuje produkty, do których był ograniczony.
 
 W logach dostaw przejdź klawiszem Tab do przycisku z nazwą zdarzenia. Enter lub Spacja rozwija i zwija payload oraz odpowiedź. Przycisk udostępnia stan rozwinięcia i zachowuje fokus klawiatury.
 
@@ -737,7 +768,7 @@ W logach dostaw przejdź klawiszem Tab do przycisku z nazwą zdarzenia. Enter lu
 
 Formularz wymaga co najmniej jednego zdarzenia i przyjmuje opis do 500 znaków. Komunikat o błędzie pojawia się przy odpowiednim polu.
 
-Nazwa własnego nagłówka musi być [tokenem HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (bez spacji, dwukropków i znaków spoza ASCII), a wartość mieścić się w jednym wierszu nagłówka HTTP. Nagłówki transportowe (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) i `X-Sellf-*` są zastrzeżone bez względu na wielkość liter. Panel i API v1 odrzucają błędne wpisy przed zapisem. Możesz używać `Authorization` i nagłówków takich jak `X-Tenant`; ich wartości pozostają dostępne wyłącznie do zapisu.
+Nazwa własnego nagłówka musi być [tokenem HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (bez spacji, dwukropków i znaków spoza ASCII), a wartość mieścić się w jednym wierszu nagłówka HTTP. Nagłówki transportowe (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) i `X-Sellf-*` są zastrzeżone bez względu na wielkość liter. Panel i API v1 odrzucają błędne wpisy przed zapisem. Możesz używać `Authorization` i nagłówków takich jak `X-Tenant`; ich wartości pozostają dostępne wyłącznie do zapisu. Tam umieszczaj dane logowania: adres endpointu z nazwą użytkownika lub hasłem (`https://user:pass@…`) jest odrzucany przy zapisie z **400** `INVALID_INPUT` i `error.details.url_reason: ["credentials_in_url"]` (endpointy zapisane wcześniej nadal dostają zdarzenia), a spacje wokół adresu są usuwane.
 
 Panel logów endpointu i widok dostaw pokazują czytelne dane zdarzenia przez `GET /api/v1/webhooks/logs`. Klucze licencji, tokeny kupującego oraz linki do płatności i uczestników są zastępowane przez `[REDACTED]`, także w starszych logach. Gdy zapisanych danych nie da się odczytać, payload ma wartość `null`. Dostęp przez sesję wymaga administratora, a klucz API zakresu `webhooks:read`. Maskowanie dotyczy widoku logów. Podpisana dostawa zawiera dane określone w konfiguracji endpointu.
 

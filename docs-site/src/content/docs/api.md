@@ -93,7 +93,7 @@ All paths below are relative to `/api/v1`. Units apply to both input and output 
 | `GET/PUT /products/{id}/oto` | `discount_value`, `downsell_discount_value` | Major when the corresponding discount type is `fixed`; percentage points when `percentage` (`25` = 25%) |
 | `GET/PUT /products/{id}/cocreator` | `rule.fixed_minor` / `cocreator.fixed_minor` (decimal string); `percentage_bps` | Minor; `percentage_bps` in basis points (`1000` = 10%) |
 | `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `discount_value` | Major for `fixed`; percentage points for `percentage` |
-| `GET /coupons/{id}/stats` | `summary.total_discount_amount`, redemption `discount_amount`, `daily_usage[].amount`, `usage_by_product[].amount` | Major |
+| `GET /coupons/{id}/stats` | `summary.total_discount_amount`, `summary.total_discount_by_currency[].amount`, redemption `discount_amount`, `daily_usage[].amount`, `daily_usage[].amount_by_currency[].amount`, `usage_by_product[].amount`, `usage_by_product[].amount_by_currency[].amount` | Major |
 | `GET /payments`, `GET /payments/{id}`, `PATCH /payments/{id}` | `amount`, `refunded_amount`, `refund.amount`, `net_total`, `tax_total` where returned | Minor |
 | `GET /payments` | `line_items[].unit_price`, `line_items[].total_price` | Major |
 | `GET /payments` | `line_items[].net_amount`, `line_items[].tax_amount` | Minor |
@@ -358,6 +358,9 @@ HTTP status: **429 Too Many Requests**
 | `INTERNAL_ERROR` | 500 | Server error |
 | `SERVICE_UNAVAILABLE` | 503 | Service temporarily unavailable |
 
+A request body is a JSON object. Endpoints that read a body answer `400` to a body that is not one (a bare number,
+an array, a string, `null`), as they do to invalid JSON, and change nothing.
+
 ---
 
 ## Pagination
@@ -419,6 +422,8 @@ First remove the component from those bundles explicitly.
 A component of an **archived bundle** can be archived: the bundle keeps its composition for its buyers, so Delete moves the component to the archive even when it has no sales. Deleting it permanently stays refused (**409**) until you restore the component, then that bundle, and remove the component from it. Restoring a bundle whose components are archived returns **409** `CONFLICT` with `error.details.code: ["bundle_components_archived"]` and the component names in the message and in `error.details.components`; the panel names them too. A refused operation leaves the product and bundle contents unchanged.
 Archived products cannot be added to a bundle (including through `bundleItemIds`); restore the component first. Invalid replacements leave the previous composition unchanged. A `POST` whose `bundleItemIds` are refused (unknown or repeated id, another bundle, a subscription, an archived product) returns **400** `VALIDATION_ERROR` and creates nothing, so the corrected request can reuse the same slug. If a containing bundle is archived, restore that bundle before editing its contents. Changing `bundleItemIds` of an archived bundle returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]` and saves nothing (activating an archived product: `["product_archived"]`); sending its saved list unchanged is accepted.
 
+Changing `is_bundle` of an archived product returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]`; restore the product first. Refused `categories`, `tags` or `bundleItemIds` values are reported under their own field in `error.details` (for example `error.details.bundleItemIds`). A slug that is already taken returns **409** `ALREADY_EXISTS` with `error.details.slug: ["taken"]`; removing event sessions that already have reservations returns **409** with `error.details.code: ["sessions_reserved"]`. `GET /products/{id}` includes `sale_quantity_sold`, the number of units sold at the sale price; it is read-only in the API. In the product editor, **Reset counter** sets it back to 0 after a confirmation, so the sale limit starts again; the reset is recorded in the audit log. `GET /products/{id}/oto` answers **500** `INTERNAL_ERROR` when the offer cannot be read, never `has_oto: false`, so a client does not mistake a failed read for "no offer". `GET /payments` answers **400** `INVALID_INPUT` with `error.details.date_from` or `error.details.date_to` set to `["invalid"]` when that filter is not an ISO 8601 date (`2026-12-01`) or date-time with `Z` or an offset (`2026-12-01T10:00:00Z`), instead of ignoring or guessing it. `POST /payments/export` accepts the same formats and answers **400** `INVALID_INPUT` to any other value, with the same `error.details.date_from` or `error.details.date_to` (any other refused filter is named in `error.details` the same way).
+
 An existing active bundle containing an already archived component can still be purchased and grants access to that component. Its checkout shows every component, including archived ones; archiving a standalone offer does not remove bundle entitlements.
 
 - `DELETE /products/{id}` on a product **without** orders, licenses, buyer access or subscriptions deletes it: **204**.
@@ -429,6 +434,7 @@ An existing active bundle containing an already archived component can still be 
   the content and still see it under My products. Repeating the call returns the same 200.
 - `GET /products?status=archived` lists archived products. The other `status` values (`all`, `active`, `inactive`) never include them.
 - `POST /products/{id}/restore` moves it back to the product list as inactive; activate it with `PATCH {"is_active": true}`.
+- `PATCH` with a `status` field returns **400** `INVALID_INPUT` naming these two operations; archiving goes through `DELETE`.
   Activating an archived product returns **409**.
 - `DELETE /products/{id}?permanent=true` deletes an archived product: **204**. Orders, invoices, licenses, ended
   subscriptions and reservations for past sessions stay with `product_id: null` and the product name from the time of
@@ -481,7 +487,7 @@ PUT /api/v1/products/{id}/cocreator
 
 ### License on access grants
 
-`POST /users/{id}/access` accepts `issue_license` (default `true`) and optional `license: { domain, customFieldValues, locale }`. For products configured to issue licenses, it uses the product tier and duration; a grant with an end date (`access_duration_days` or `access_expires_at`) caps the license at that date, so the key never outlives the access. Sellf emails the key and returns `license: { id, status, email_sent, email_pending }`. `email_pending: true` means the grant and the key are saved but the mail provider refused the email for now (for example Supabase Auth's per-recipient limit); Sellf retries it automatically. Set `issue_license: false` for access alone. A bundle issues only its own license, without component licenses.
+`POST /users/{id}/access` accepts `issue_license` (default `true`) and optional `license: { domain, customFieldValues, locale }`. For products configured to issue licenses, it uses the product tier and duration; a grant with an end date (`access_duration_days` or `access_expires_at`) caps the license at that date, so the key never outlives the access. Sellf emails the key and returns `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` means the grant and the key are saved and the email is queued; Sellf sends it automatically at `email_retry_at`. `email_pending_reason` is `address_limit` when the address already received its daily maximum of sign-in emails from the shop (the email waits until that limit resets), or `delivery_retry` when the mail service refused it for now. Set `issue_license: false` for access alone. A bundle issues only its own license, without component licenses. Repeating the grant for a product the user already has only retries a pending license, with one exception: when the grant's license was revoked by hand, the repeated grant sets the requested access end and issues a new license (a new `license.order`, so the revoked key stays on the revocation list). Changing the end of such a grant with `PATCH /users/{id}/access/{accessId}` keeps its license ending with the access: a later end re-signs the license and emits `license.updated` with the new `licenseKey`; an earlier end revokes the old license (its key goes on the revocation list) and issues a new one with the shorter expiry (`license.revoked` + `license.issued` with the new `licenseKey`), and the buyer receives the new key by email. When the license has to be signed and the seller has no active signing key, the request answers `409` with `error.code: "LICENSE_SIGNING_KEY_MISSING"` and the access stays unchanged. When two changes of the same access end arrive at the same moment, both are answered within a few seconds: one is saved, and the other is applied to the saved state or answered with `409` and `error.code: "CONFLICT"` (read the access again and repeat). A repeated grant after a license revoked by hand (`POST /users/{id}/access`) changes the access end the same way and can answer the same two `409` codes, `LICENSE_SIGNING_KEY_MISSING` and `CONFLICT`, with nothing changed. When its new license cannot be issued (for example, no active signing key), it answers `409` `LICENSE_ISSUANCE_FAILED` with the saved `access`; repeat the grant once the cause is fixed.
 
 Issuing or revoking a key additionally requires `licenses:write`. Without that scope only access changes, and `license_warning` explains the skipped license operation. Issuance failure, or an email that could not be sent nor queued, returns `LICENSE_ISSUANCE_FAILED` with the saved access; repeating POST continues the same grant and key.
 
@@ -508,6 +514,14 @@ the current price. Zero uses the existing free-access flow; embed directs buyers
 to the standard checkout for free access. JPY requires integers. Coupons do not
 change Omnibus lowest-price history. This type is available to all sellers.
 
+`GET /coupons/{id}/stats` counts the discount each order actually received: the list total of its
+saved order lines minus their discounted total (bumps included). Orders completed before Sellf saved
+the discounted line totals hold only the price paid, so their redemptions report `discount_amount: 0`.
+Amounts are added up per order currency, because a coupon without a currency is used in several:
+`summary.total_discount_by_currency`, `daily_usage[].amount_by_currency` and `usage_by_product[].amount_by_currency`
+list `{ currency, amount }`, and each of `recent_redemptions` carries its `currency`. `total_discount_amount` and
+`amount` hold the same sum only when all orders share one currency; with several currencies they are `null`.
+
 ### Payments
 
 | Method | Path | Scope | Description |
@@ -518,11 +532,13 @@ change Omnibus lowest-price history. This type is available to all sellers.
 | GET | `/payments/stats` | `analytics:read` | Payment statistics (aggregates only) |
 | GET | `/analytics/attribution` | `analytics:read` | Where purchases came from — aggregates by channel / UTM, net of refunds, major units ([Purchase sources](/purchase-attribution/)) |
 | POST | `/payments/export` | `payments:read` | Export payments (CSV) |
-| POST | `/payments/{id}/refund` | `payments:refund` | Refund a payment, including partial refunds |
+| POST | `/payments/{id}/refund` | `payments:refund` | Refund a payment, including partial refunds (`amount`, `reason`); optional `Idempotency-Key` header; a bank transfer order needs `bank_transfer_sent: true` (see below) |
 | POST | `/payments/{id}/mark-paid` | `payments:write` | Book a bank transfer (`amount` minor units, `paidAt`); for a cancelled order add `acceptCancelled: true` and `reason`, and `acceptOversold: true` when the preview says `oversold`, otherwise 409 `CONFLICT` with `error.details.code: ["oversold_confirmation_required"]` ([Bank transfers](/bank-transfers/)) |
 | POST | `/payments/{id}/cancel` | `payments:write` | Cancel an unpaid bank transfer order (`reason`) |
 | POST | `/payments/{id}/invoice-issued` | `payments:write` | Mark an invoice issued outside Sellf (the order no longer expires) |
 | GET | `/payments/{id}/late-transfer-preview` | `payments:read` | Facts before accepting a transfer that arrived after cancellation: price then and today, seats in the session and price tier, `oversold`, coupon state ([Bank transfers](/bank-transfers/)) |
+
+`GET /payments` and `GET /payments/{id}` also return `subscription_id` (the id of the Sellf subscription the order belongs to, otherwise `null`) and `cancel_note` (the reason the administrator gave when cancelling a bank transfer order, otherwise `null`).
 
 ### Order Bumps
 
@@ -583,6 +599,40 @@ Buyers can file a refund request only for a paid order (`completed` or `partiall
 a bank transfer, cancelled or disputed offers no request. Approving a request whose payment is not refundable
 returns `409 CONFLICT` with `details.reason = ["payment_not_refundable"]` and leaves it `pending`; reject it instead.
 Each order has one request: a pending, rejected or approved request blocks a new one; only a cancelled request can be filed again.
+Approving a request for an order paid by bank transfer requires `bank_transfer_sent: true` (the money was sent back
+from your bank). The approved amount follows one rule for Stripe and bank transfers: the `amount` you send (minor
+units; it may exceed the request), otherwise the `requested_amount`, at most what is still refundable; a request for
+the whole order refunds the rest. An `amount` above what is still refundable returns `400` with
+`details.reason = ["amount_exceeds_refundable"]`; read the request again and decide on the current amount.
+Each item of `GET /refund-requests` carries what the decision needs: `refund_method` (`stripe` or `bank_transfer`),
+`refundable_amount` (minor units still refundable on the order), `approval_amount` (what an approval without
+`amount` refunds), `failed_refund_id` (set when the order's last refund failed or was canceled in Stripe) and `payment_status`
+(the order's current status). Approving a request whose order changed in the meantime (refunded, disputed) returns `409`
+with `details.reason = ["payment_not_refundable"]`; the panel then re-reads the list and names the order's current status.
+A refund recorded or a decision made between reading and approving returns `409` with `amount_exceeds_refundable`
+(less is left to refund; the panel shows the new amount) or `request_not_open` (the request was already decided; the
+panel names its status). Approving a request that is no longer open also names `request_not_open`. When a Stripe refund
+of an approved request fails later, the request returns to `pending` (a `refund.requested` event with
+`statusBefore: "approved"`) so it can be decided again.
+
+**Refund request body.** Without a body (empty), `POST /payments/{id}/refund` refunds the whole remaining amount.
+A body you send must be a JSON object, e.g. `{"amount": 1000}`. Any other body (a bare number such as `1000`, an
+array, a string, `null`, or JSON with a syntax error such as a trailing comma) returns `400 INVALID_INPUT` and
+refunds nothing; before 2026.12.1 such a body refunded the whole payment. `refund.currency` in the response is the
+ISO 4217 code in upper case (`PLN`) for Stripe and bank transfer refunds alike, as in webhooks.
+
+**Repeated refund requests.** `POST /payments/{id}/refund` accepts an `Idempotency-Key` header (1–255 printable ASCII
+characters). A key belongs to the API key that sends it: another API key with the same header makes its own refund.
+A request repeated with the same key — for example after a client timeout — returns the refund made by
+the first one with `idempotent_replay: true` instead of refunding again; the same key with a different `amount`
+returns `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Without the header, the same request (same
+`amount`, same API key) repeated within 10 minutes is treated the same way; a deliberate second refund of the
+same amount within that window needs its own key. A refund that failed or was canceled in Stripe does not count.
+For an order paid by bank transfer, send the money back from your bank, then call the endpoint with
+`bank_transfer_sent: true` (without `amount`: the whole remaining amount; a repeat with the same key returns that
+refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,
+license and webhook effects as a Stripe refund. Without that flag the request returns `400` with
+`details.reason = ["bank_transfer_not_confirmed"]`.
 
 ### Licenses (Pro)
 

@@ -53,7 +53,7 @@ describe('payment export filters', () => {
     expect(payments.or).not.toHaveBeenCalled();
     expect(payments.gte).not.toHaveBeenCalled();
   });
-  it.each([{ searchTerm: 42 }, { searchTerm: 'x'.repeat(201) }, null, { date_from: 'invalid' }])('rejects invalid filters %j before quota', async body => {
+  it.each([{ searchTerm: 42 }, { searchTerm: 'x'.repeat(201) }, null, { date_from: 'invalid' }, { date_to: '1' }])('rejects invalid filters %j before quota', async body => {
     expect((await POST(request(body))).status).toBe(400);
     expect(mocks.rate).not.toHaveBeenCalled();
   });

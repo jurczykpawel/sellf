@@ -148,9 +148,22 @@ export default function CustomPaymentForm({
   const paymentLoading = paymentInputPending && checkoutResult.type !== 'error';
   const [errorMessage, setErrorMessage] = useState('');
   const [emailError, setEmailError] = useState('');
+  // A refused "Pay" moves focus to the first field to fix, else to the error message (REG-rc4-C U2).
+  const formRef = useRef<HTMLFormElement>(null);
+  const [refusals, setRefusals] = useState(0);
+  useEffect(() => {
+    if (!refusals) return;
+    const form = formRef.current;
+    (form?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? form?.querySelector<HTMLElement>('#checkout-payment-error'))?.focus();
+  }, [refusals]);
+  const refuse = (message?: string) => {
+    if (message) setErrorMessage(message);
+    setRefusals(count => count + 1);
+  };
   const [sessionExpired, setSessionExpired] = useState(false);
   const currentCart = useRef({ cartSignature, quantityInvalid });
   const submitting = useRef(false);
+  const validatedEmail = useRef<string | null>(null);
   useLayoutEffect(() => { currentCart.current = { cartSignature, quantityInvalid }; }, [cartSignature, quantityInvalid]);
   useEffect(() => {
     if (sessionDeadline === undefined || isProcessing) return;
@@ -163,6 +176,8 @@ export default function CustomPaymentForm({
   const parsedProfile = storedCheckoutProfileSchema.safeParse(product.checkout_profile);
   const profile = parsedProfile.success ? parsedProfile.data : null;
   const { errors: moduleErrors, setErrors: setModuleErrors } = profileForm;
+  // The "check the marked fields" summary lasts only while a field is marked (an import or edit can fix them all).
+  const shownError = errorMessage === t('profile.fixFields') && moduleErrors.length === 0 ? '' : errorMessage;
   // Invoice section of the standard checkout; a saved profile company opens it filled in.
   const invoiceSection = useInvoiceSection({
     // A subscription has no order row to keep a recipient on, so it never offers one.
@@ -211,29 +226,32 @@ export default function CustomPaymentForm({
 
     const finalEmail = linkEmail || email;
     if (!finalEmail) {
-      setErrorMessage(t('emailRequired', { defaultValue: 'Email is required' }));
+      refuse(t('emailRequired', { defaultValue: 'Email is required' }));
       return;
     }
 
     if (emailMismatch && !emailConfirmed) {
-      setErrorMessage(t('confirmEmailRequired', { defaultValue: 'Please confirm the product assignment to your account' }));
+      refuse(t('confirmEmailRequired', { defaultValue: 'Please confirm the product assignment to your account' }));
       return;
     }
 
-    if (!profile && invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH) return;
+    if (!profile && invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH) {
+      refuse();
+      return;
+    }
 
     if (!profile && (!invoice.fullName || invoice.fullName.trim().length === 0)) {
-      setErrorMessage(t('nameRequired', { defaultValue: 'Name is required' }));
+      refuse(t('nameRequired', { defaultValue: 'Name is required' }));
       return;
     }
 
     if (showTos && !termsAccepted) {
-      setErrorMessage(t('termsRequired', { defaultValue: 'Please accept Terms and Conditions' }));
+      refuse(t('termsRequired', { defaultValue: 'Please accept Terms and Conditions' }));
       return;
     }
 
     if (!profile && !invoiceSection.validate()) {
-      setErrorMessage(t('invoiceSection.fixFields'));
+      refuse(t('invoiceSection.fixFields'));
       return;
     }
 
@@ -241,7 +259,7 @@ export default function CustomPaymentForm({
       const fieldCheck = validateCustomFieldValues(customFieldDefs, customFieldValues, { requireAll: true });
       if (!fieldCheck.ok) {
         onCustomFieldErrorsChange?.(fieldCheck.errors);
-        setErrorMessage(t('customFieldsInvalid'));
+        refuse(t('customFieldsInvalid'));
         return;
       }
     }
@@ -252,28 +270,32 @@ export default function CustomPaymentForm({
     setEmailError('');
 
     try {
-      const validationResponse = await fetch('/api/validate-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: finalEmail }),
-      });
-      const validation = (await validationResponse
-        .json()
-        .catch(() => null)) as EmailValidationResponse | null;
-      if (!validationResponse.ok || !validation?.success || !validation.data?.isValid) {
-        const code = validation?.error?.detail;
-        if (code === 'EMAIL_TOO_LONG' || code === 'INVALID_EMAIL_FORMAT') {
-          setEmailError(t(code === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
-          document.getElementById('checkoutEmail')?.focus();
+      // An address passes the check once per checkout: retrying a declined card does not ask again.
+      if (validatedEmail.current !== finalEmail) {
+        const validationResponse = await fetch('/api/validate-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: finalEmail }),
+        });
+        const validation = (await validationResponse
+          .json()
+          .catch(() => null)) as EmailValidationResponse | null;
+        if (!validationResponse.ok || !validation?.success || !validation.data?.isValid) {
+          const code = validation?.error?.detail;
+          if (code === 'EMAIL_TOO_LONG' || code === 'INVALID_EMAIL_FORMAT') {
+            setEmailError(t(code === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
+            document.getElementById('checkoutEmail')?.focus();
+            setIsProcessing(false);
+            return;
+          }
+          setErrorMessage(
+            getCheckoutRequestError(validationResponse.status, validation?.data?.error || validation?.error?.message,
+              'Invalid or disposable email address not allowed', t('emailValidationRateLimit'))
+          );
           setIsProcessing(false);
           return;
         }
-        setErrorMessage(
-          getCheckoutRequestError(validationResponse.status, validation?.data?.error || validation?.error?.message,
-            'Invalid or disposable email address not allowed', t('emailValidationRateLimit'))
-        );
-        setIsProcessing(false);
-        return;
+        validatedEmail.current = finalEmail;
       }
 
       if (clientSecret) {
@@ -302,13 +324,13 @@ export default function CustomPaymentForm({
           if (updateResponse.status === 422 && Array.isArray(errorBody.errors)) {
             if (profile) setModuleErrors(errorBody.errors);
             else invoiceSection.applyServerErrors(errorBody.errors);
-            setErrorMessage(t(profile ? 'profile.fixFields' : 'invoiceSection.fixFields'));
+            refuse(t(profile ? 'profile.fixFields' : 'invoiceSection.fixFields'));
             setIsProcessing(false);
             return;
           }
           if (errorBody?.error === 'Invalid custom field values' && errorBody.details) {
             onCustomFieldErrorsChange?.(errorBody.details);
-            setErrorMessage(t('customFieldsInvalid'));
+            refuse(t('customFieldsInvalid'));
             setIsProcessing(false);
             return;
           }
@@ -418,7 +440,7 @@ export default function CustomPaymentForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-6">
       <DemoCheckoutNotice />
 
       {/* Email */}
@@ -481,8 +503,8 @@ export default function CustomPaymentForm({
         <input
           type="text"
           id="fullName"
-          aria-invalid={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH}
-          aria-describedby={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH ? 'fullName-error' : undefined}
+          aria-invalid={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH || (!invoice.fullName.trim() && errorMessage === t('nameRequired'))}
+          aria-describedby={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH ? 'fullName-error' : !invoice.fullName.trim() && errorMessage === t('nameRequired') ? 'checkout-payment-error' : undefined}
           value={invoice.fullName}
           onChange={(e) => invoice.setFullName(e.target.value)}
           placeholder={t('fullNamePlaceholder')}
@@ -530,9 +552,9 @@ export default function CustomPaymentForm({
       </div>
 
       {/* Error Message */}
-      {(errorMessage || checkoutResult.type === 'error') && (
-        <div id="checkout-payment-error" role="alert" className="p-4 bg-sf-danger-soft border border-sf-danger/20 rounded-lg">
-          <p className="text-sf-danger text-sm">{checkoutResult.type === 'error' ? t('paymentLoadError') : errorMessage}</p>
+      {(shownError || checkoutResult.type === 'error') && (
+        <div id="checkout-payment-error" role="alert" tabIndex={-1} className="p-4 bg-sf-danger-soft border border-sf-danger/20 rounded-lg">
+          <p className="text-sf-danger text-sm">{checkoutResult.type === 'error' ? t('paymentLoadError') : shownError}</p>
         </div>
       )}
 

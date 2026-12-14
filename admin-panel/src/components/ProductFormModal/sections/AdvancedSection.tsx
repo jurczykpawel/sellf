@@ -8,6 +8,7 @@ export function AdvancedSection({
   setFormData,
   t,
   omnibusEnabled,
+  archived = false,
 }: AdvancedSectionProps) {
   const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, checked } = e.target;
@@ -26,12 +27,15 @@ export function AdvancedSection({
           name="is_active"
           checked={formData.is_active}
           onChange={handleCheckboxChange}
-          className="h-4 w-4 text-sf-accent focus:ring-sf-accent border-sf-border rounded"
+          disabled={archived}
+          aria-describedby={archived ? 'is_active-archived' : undefined}
+          className="h-4 w-4 text-sf-accent focus:ring-sf-accent border-sf-border rounded disabled:opacity-50"
         />
         <label htmlFor="is_active" className="ml-3 block text-sm font-medium text-sf-heading">
           {t('productActive')}
         </label>
       </div>
+      {archived && <p id="is_active-archived" className="-mt-2 ml-7 text-xs text-sf-muted">{t('archivedActiveHint')}</p>}
 
       <div className="flex items-center">
         <input

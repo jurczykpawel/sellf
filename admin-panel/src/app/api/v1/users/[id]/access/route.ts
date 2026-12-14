@@ -7,7 +7,7 @@
 
 import { NextRequest } from 'next/server';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
-import { accessLicenseSchema, canManageAccessLicense, issueAccessLicense } from '@/lib/license-keys/access';
+import { accessLicenseSchema, canManageAccessLicense, grantAccessConflict, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { accessActor, mutateAccess } from '@/lib/services/business-events';
 import {
   handleCorsPreFlight,
@@ -210,10 +210,19 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       accessData.access_expires_at = sanitizedData.access_expires_at as string;
     }
 
-    // Grant access
-    const { data: newAccess, error: accessError } = existingAccess ? { data: existingAccess, error: null } : await mutateAccess(adminClient, 'grant', userId, accessActor(auth),
-      { access_duration_days: accessData.access_duration_days ?? null, access_expires_at: accessData.access_expires_at ?? null, issue_license: issueLicense }, undefined, productId).single();
+    // Grant access. A repeated grant only retries a pending license, except after its license was revoked
+    // by hand: then it sets the requested end and issues a new license (the revoked one stays revoked).
+    const regrant = existingAccess ? await grantLicenseWasRevoked(adminClient, existingAccess.id) : false;
+    const { data: newAccess, error: accessError } = !existingAccess
+      ? await mutateAccess(adminClient, 'grant', userId, accessActor(auth),
+        { access_duration_days: accessData.access_duration_days ?? null, access_expires_at: accessData.access_expires_at ?? null, issue_license: issueLicense }, undefined, productId).single()
+      : regrant
+        ? await updateGrantAccess(adminClient, { userId, accessId: existingAccess.id, actor: accessActor(auth),
+          values: { access_expires_at: accessData.access_expires_at ?? null, access_duration_days: accessData.access_duration_days ?? null } })
+        : { data: existingAccess, error: null };
 
+    const conflict = grantAccessConflict(accessError);
+    if (conflict) return jsonResponse({ error: conflict }, request, 409);
     if (accessError) {
       // Check for foreign key violation (user doesn't exist)
       if (accessError.code === '23503') {
@@ -230,7 +239,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         source: 'api', origin: new URL(request.url).origin, license: options.data.license,
       });
       if (!issued.ok) return jsonResponse({ error: { code: 'LICENSE_ISSUANCE_FAILED', message: issued.error }, access: newAccess, fieldErrors: issued.fieldErrors }, request, issued.status);
-      license = { id: issued.license.id, status: 'issued', email_sent: issued.license.emailSent, email_pending: issued.license.emailPending };
+      license = { id: issued.license.id, status: 'issued', email_sent: issued.license.emailSent, email_pending: issued.license.emailPending, email_retry_at: issued.license.emailRetryAt, email_pending_reason: issued.license.emailPendingReason };
     }
 
     return jsonResponse(

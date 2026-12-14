@@ -164,3 +164,13 @@ it.each(['en', 'pl'] as const)('explains the promotion channel and partner code 
   expect(description(t.code)).toMatch(/partner-anna/);
   expect(description(t.code)).toMatch(locale === 'pl' ? /prowizji/ : /commission/);
 });
+it('a double click on Apply sends one application', async () => {
+  const t = affiliateAdminMessages.en; render(<AffiliateApplication locale="en" program={program} />);
+  actions.applyToProgram.mockImplementation(() => new Promise(() => {}));
+  fireEvent.change(screen.getByLabelText(t.code), { target: { value: 'partner-a' } }); fireEvent.change(screen.getByLabelText(t.name), { target: { value: 'Partner A' } });
+  fireEvent.click(screen.getByLabelText(t.accept)); fireEvent.click(screen.getByText('Solve captcha'));
+  const form = screen.getByRole('button', { name: t.apply }).closest('form')!;
+  fireEvent.submit(form); fireEvent.submit(form);
+  await waitFor(() => expect(actions.applyToProgram).toHaveBeenCalled());
+  expect(actions.applyToProgram).toHaveBeenCalledTimes(1);
+});

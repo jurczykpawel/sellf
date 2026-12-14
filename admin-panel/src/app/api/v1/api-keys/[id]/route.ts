@@ -25,6 +25,7 @@ import { requireAdminApi } from '@/lib/auth-server';
 import { resolveApiKeyOwner } from '@/lib/api/owner-resolution';
 import { logApiKeyAuditEvent } from '@/lib/api/api-key-audit';
 import { validateUUID } from '@/lib/validations/product';
+import { maxLengthMessage } from '@/lib/validations/messages';
 import type { Database } from '@/types/database';
 
 type ApiKeyUpdate = Database['public']['Tables']['api_keys']['Update'];
@@ -159,7 +160,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         throw new ApiValidationError('Name cannot be empty');
       }
       if (body.name.length > 100) {
-        throw new ApiValidationError('Name must be less than 100 characters');
+        throw new ApiValidationError(maxLengthMessage('Name', 100));
       }
       updateData.name = body.name.trim();
     }

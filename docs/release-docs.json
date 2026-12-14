@@ -1340,5 +1340,332 @@
   "bc1e27dbca6f4cb00621835bae8fdb14e810afab": [
     "webhooks.md",
     "api.md"
+  ],
+  "32b38a9b2f0d0687e5fb85654a6b3bde9e124a86": [
+    "none — build-time docs-site dependency pin (css-what 8.1.0); no product behaviour change"
+  ],
+  "33201f261545754b109721cc265f627bfed951bc": [
+    "bank-transfers.md"
+  ],
+  "a551b39203e825143b22fb08cf1d6c9c8ca8f90e": [
+    "custom-checkout.md"
+  ],
+  "518700c929633f827eb7706b911a82f7d8bf0366": [
+    "custom-checkout.md"
+  ],
+  "52359328deda36ac18724afb3be91ff541511ca2": [
+    "buyer-emails.md"
+  ],
+  "f62916127b6785fec6e9214d7c72e53692560ee7": [
+    "bank-transfers.md"
+  ],
+  "8afaa0968adad1f629bfd88be71a0d1e3fb61a7d": [
+    "custom-checkout.md"
+  ],
+  "264d0884b4900badb9157cd6edd9bc29814d1920": [
+    "webhooks.md",
+    "api.md"
+  ],
+  "cd6698a1bb1856e77330898c8f171284c825e81f": [
+    "bank-transfers.md",
+    "webhooks.md"
+  ],
+  "b9997ea7216b0fe89e4dc53aac77c2208e0f46a0": [
+    "api.md",
+    "bank-transfers.md",
+    "webhooks.md"
+  ],
+  "0c0173de1c32f27d631a0c8261047962a0aa5dd6": [
+    "webhooks.md"
+  ],
+  "a7659e59f6f51bf54dfd86306a16025663c5a42b": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "f33502ce3f3bd7aa07ef397b8ad08454713d4ec1": [
+    "api.md",
+    "bank-transfers.md"
+  ],
+  "e5eb0002aa660792d361cc9b138e8fc0358fa520": [
+    "none — Stripe API version follows the SDK pin; endive monthly versions are additive and no docs page names the version"
+  ],
+  "2b86c4d25e0be24ff31966b5d683c0dce29897b8": [
+    "bank-transfers.md"
+  ],
+  "14b6c60b3bb21222be0ac6fe23cb90e9e2450d23": [
+    "buyer-emails.md"
+  ],
+  "e1f1b374cd82a069750620aeccf559c5eeebebbc": [
+    "webhooks.md"
+  ],
+  "e8c9fb22b3e95579243110ac6caeb98793e81cc4": [
+    "email-setup.md",
+    "api.md",
+    "buyer-emails.md"
+  ],
+  "5bce7db732808ed15160c25ee85bab85fa524f8e": [
+    "api.md",
+    "webhooks.md",
+    "license-integration.md"
+  ],
+  "4152205dc5e85bcd4a4ea9e4ae7f84acdcfdc769": [
+    "buyer-emails.md"
+  ],
+  "778b5e2d12ad5052149d57a10c5696973e76da1e": [
+    "webhooks.md"
+  ],
+  "3ba1214424c975852812d2e0138a7271cf06f7d0": [
+    "webhooks.md"
+  ],
+  "2f6d2f03a5a7036c9d962fce86e79e5f63999b5a": [
+    "api.md",
+    "webhooks.md",
+    "license-integration.md"
+  ],
+  "86ac0811e561ecd032645f1eb6866439ff1573d9": [
+    "api.md"
+  ],
+  "11a954a7f5b744b5ebc36941b6eefa9812d345fe": [
+    "api.md"
+  ],
+  "72dd30797496983c7dd3f2a25627a407aecdcc73": [
+    "custom-checkout.md"
+  ],
+  "b9341a242ad06a0f43118f8c4dae20f0bdcfd75e": [
+    "custom-checkout.md"
+  ],
+  "2e4f139c7190cb9afd0db11bd135ed0dcc1060cd": [
+    "custom-checkout.md"
+  ],
+  "09f4fc428950a02e948fc227de0e86c8d50ef801": [
+    "api.md"
+  ],
+  "005096fb473feb1b9345b914534d9e8b110e5bb7": [
+    "none — the API never accepted the download type; only the published schema changes, and no docs page lists the delivery types"
+  ],
+  "8f865ee611533afc8c25844263de649890e0eba1": [
+    "none — the health endpoint limit is not documented; monitors and the container healthcheck simply stop seeing 429"
+  ],
+  "303a65e5ab771b3874000a8cceb4769e85d986ee": [
+    "api.md",
+    "bank-transfers.md"
+  ],
+  "4ea8776c1cb74e94e30e47d29073b749053d86ea": [
+    "bank-transfers.md"
+  ],
+  "4d6404299a9f64adb34a6cd9c1c66f0bae7762c1": [
+    "buyer-emails.md"
+  ],
+  "bfb7ad60094f6dfb2ab04d740d3ffac5b7ecb68d": [
+    "bank-transfers.md"
+  ],
+  "1b7ab7e8e60e28cb4d3901b664e479bfe6c7e9ca": [
+    "none — only the wording of validation messages changes; limits are unchanged and not listed in the docs"
+  ],
+  "1bbddee0eb8753182b2596fd2069e499297f5a88": [
+    "none — the stored address loses only surrounding whitespace; delivery to it was already working"
+  ],
+  "c398b0aec55cdda442c8dcd81ae4c9769e0845b4": [
+    "webhooks.md"
+  ],
+  "84cb77a87f8e2ba81f701cb860808a6048c26b88": [
+    "webhooks.md"
+  ],
+  "09041c6297a03f602274655eb7156ac2f2770afa": [
+    "none — the dialog shows the same sections; only the number of requests and the refresh after an order action change"
+  ],
+  "6f6bf2bf738f185531c627e4a332db4b79238336": [
+    "api.md"
+  ],
+  "638b6c688d4d9760cef962f79c228cb816e4cab2": [
+    "bank-transfers.md"
+  ],
+  "7952755dce8c8b237b91cb01d4795a8c86b8b779": [
+    "none — OpenAPI descriptions now list codes the API already returns and docs-site already describes"
+  ],
+  "66b3a78f8866edaaebe696dfedb4439f490cc247": [
+    "api.md"
+  ],
+  "5298e91c3f70e8db9c544e09b42560fab444a5c1": [
+    "api.md"
+  ],
+  "7795c8b85bdd5dd2f7465b6e1ecabdf8b42e8a39": [
+    "none — keeps the released 2026.12.0 reopening behaviour after this cycle's redefinition of the function"
+  ],
+  "ce8b7b3b58001086aaa305fc3c9b1e3f72ce4775": [
+    "api.md"
+  ],
+  "80ca7af2da0c2f5d7b1b65015a1de6e2358e6c03": [
+    "api.md"
+  ],
+  "081c5b94dc3e837d1d1cbb08a491d002095905dc": [
+    "api.md"
+  ],
+  "f0f5db351cba62911bf627d06be07dfb789dc8b4": [
+    "none — the product editor keeps stored one-time offer values and offers a retry of a failed read; no documented API or setting changed"
+  ],
+  "4863068782cffb8481c278b25e54a19ea7ef0cf8": [
+    "api.md"
+  ],
+  "647bf296eadaee00110cb21a40f977af50bc59c1": [
+    "none — the editor carries the typed price into the recurring price on a scenario switch; panel form behaviour only"
+  ],
+  "c31f9d7b80148d47b16ff02e7fe9a4c95cb55565": [
+    "api.md"
+  ],
+  "03146da71af22d77d4928eef5cbccdaea26b97e0": [
+    "none — checkout formats a Polish postal code when the field is left; the accepted format is unchanged"
+  ],
+  "305b0edda07be9dcb33f525a51560e1386b8b28b": [
+    "api.md"
+  ],
+  "2fb634c9fbaf35ffb067adb7d4c13eac076a9080": [
+    "api.md"
+  ],
+  "0380b3e2696ba32bda1a6952c34e9b26282f6dd2": [
+    "none — the editor disables the Active switch of an archived product that the API already refuses; panel form behaviour only"
+  ],
+  "22e7c257a7851f22f804f0a48867e0b98cfb09e0": [
+    "none — the panel shows a warning instead of success when a save left relations unwritten; the 207 response is unchanged"
+  ],
+  "f4d12f2b579181f8bb042f9e2bb2de1ac25c3f99": [
+    "none — the editor reads shop defaults through an internal admin read; no public API or setting changed"
+  ],
+  "122a921b5c1eb32d112e7b34438430353bb52d11": [
+    "license-integration.md"
+  ],
+  "8423dc1f497db9f5ec484be69b55b13a05d63366": [
+    "none — rewords the editor's refusal message for a cart the embed cannot sell; the rule is unchanged"
+  ],
+  "4b686ef8dab5c700f389e95d8e4a79e95a4e04cd": [
+    "none — keyboard focus return after closing an edit form; no documented behaviour"
+  ],
+  "a31c9624389a9611c74f4436d17b724fa6c388b7": [
+    "none — screen reader state of the delivery filter buttons; no documented behaviour"
+  ],
+  "602b936fc0a52eb61469105d740b0e974c11c529": [
+    "none — edit forms read the stored record before opening; the saved data and APIs are unchanged"
+  ],
+  "cbc2e92643ac2d578c31c34c99826790328630e9": [
+    "none — a late dashboard read no longer replaces a revenue goal just saved; no documented behaviour"
+  ],
+  "af2070f90dbc365fbf5f936c0dea0db6b0a8f38e": [
+    "none — the editor's embed usage note counts only served purchases; internal admin read, undocumented"
+  ],
+  "49de4cd37606007d9154c99d196036baa72a6d71": [
+    "none — checkout hides the field summary once no field is marked; no documented behaviour"
+  ],
+  "76544a4c644bd2f355353e42e76ab6d08bcb5b13": [
+    "webhooks.md"
+  ],
+  "3c5f119af5527a0ca973c31ce12aa02e6188f3c0": [
+    "none — the bundle editor shows archived and inactive components by name; panel display only"
+  ],
+  "941181a9d53a166c603dc000b1eaa13d14c08b18": [
+    "none — accessible names of webhook row buttons; no documented behaviour"
+  ],
+  "b58b673169f74c630e37821e46edbbd516e9e3d1": [
+    "none — accessible names of one-time offer fields in the product editor; no documented behaviour"
+  ],
+  "80e5b0648e08dbce25422b3c843d20d025bc8a8c": [
+    "api.md"
+  ],
+  "fa5416e4f9c024dcdf69e54f9d643093b826920f": [
+    "api.md"
+  ],
+  "26a8bdbfe4f2e0cad50af9b5d0a1e644424bf9af": [
+    "none — the browser asks before leaving the product editor with unsaved changes; no documented behaviour changes"
+  ],
+  "24b27c020cc0ee35743c5730888e3c0b5ebaa02f": [
+    "none — a double click on Apply now sends one partner application; the documented application flow is unchanged"
+  ],
+  "5dfda6dc11cd89bdb0ac5beca6d8df743a05273b": [
+    "none — restores the full-address button names already in this release cycle; no documented behaviour changes"
+  ],
+  "0d901adfa18b2961f1f1f8d077cad99e710ad02b": [
+    "api.md"
+  ],
+  "3da196ad8c8d6f9862779a749045eb051cbbad5c": [
+    "none — the editor sends the sale counter reset through the panel API client; the documented reset is unchanged"
+  ],
+  "0b13c7f80b8791fbabbfc01dd67baa1b2f9b7ffe": [
+    "email-setup.md"
+  ],
+  "973f0d1e231b8c68bfec15e014f8b9d805d092f3": [
+    "buyer-emails.md"
+  ],
+  "b90cf6a52c000d75e1a499cfd1c059a884dc3be2": [
+    "none — accessible name and pressed state of the add-on button; no documented behaviour changes"
+  ],
+  "9e258178db7ad71c69f3d6abe5a7d76eae30653a": [
+    "none — contrast and motion of buyer notices; no documented behaviour changes"
+  ],
+  "20c355e6ec5e4b3d1dea81ef02573343b0dddc21": [
+    "none — keyboard focus after a refused payment; validation rules unchanged"
+  ],
+  "1df3dcfb7b031300de97c74be83d69a831ac211a": [
+    "invoicing.md"
+  ],
+  "2fc4d0e72ceda9e3258cf0b0b3e60c7f084e387c": [
+    "none — layout of dialogs under the cookie banner on phones; no documented behaviour changes"
+  ],
+  "628e182b033df6176ef1babdebe11521817ea22f": [
+    "none — buyer video player build and control labels; the player has no user documentation page"
+  ],
+  "a702eabde37dcfc0e29fb52c690caebd3c47529c": [
+    "email-setup.md"
+  ],
+  "53faee23d09302646e77ad4a33873030b5e13872": [
+    "buyer-emails.md"
+  ],
+  "6ad28af84552b483d2a9484331fe7fde07fee420": [
+    "none — keyboard focus returns to the coupon row button after editing; no documented behaviour changes"
+  ],
+  "cbdf9255f1eb7b0dede26c19caec56aa0098c247": [
+    "none — only the server log level and text for an already refunded or disputed order change; the webhook answer is unchanged"
+  ],
+  "159c6deb0e293684d6990fe4dcfb79076d1a866c": [
+    "none — a refund whose subscription Stripe no longer has now completes instead of retrying; the documented refund and cancellation result is unchanged"
+  ],
+  "67357b32c20a9ea075ef2519533fb012bdd1465c": [
+    "none — only server log level and text change for subscription events; processing and webhook answers are unchanged"
+  ],
+  "390ec5e2c13e02ce30d083826d3fc611f50c3cdd": [
+    "none — a signed-in non-administrator reaching a panel page lands on /my-products instead of the home page; no page documents that redirect"
+  ],
+  "0ecae596e1e755e66aa60d67b6b43d2e85180b69": [
+    "none — the checkout shows its existing translated session error instead of the browser's timeout text; no page documents checkout error texts"
+  ],
+  "4879cf8ea810060ab2e6534519c14d0bf909e1dc": [
+    "custom-checkout.md",
+    "webhooks.md"
+  ],
+  "d783bb8b0fe2d6a8249e9c0ad55ef97542ffe8cb": [
+    "license-integration.md",
+    "buyer-emails.md"
+  ],
+  "2f6794e132822590783096624e9ff0f708281e79": [
+    "custom-checkout.md"
+  ],
+  "d2e970c6a7165882196575a008f183f3def9c65f": [
+    "webhooks.md"
+  ],
+  "bc0851782ba78b01f026f7faee547c37f5c95d40": [
+    "api.md"
+  ],
+  "d11d8a50e3809c594de368a949f1e0d009c0952a": [
+    "api.md"
+  ],
+  "a4cd8a42e7aded0383d4836df451357507f661c9": [
+    "webhooks.md"
+  ],
+  "f7a20f92f495a01c0b46d15d9cb4178494f9efbc": [
+    "none — the panel refund dialog now shows its existing refusals in the panel language; no documented behaviour changes"
+  ],
+  "bdd242c8cb53f4f027e2c65af4cc0c98f561aa16": [
+    "api.md"
+  ],
+  "066398ceaa31e99ed569052924e5d377eff3bc6a": [
+    "none — the refund test samples now match the documented refund.issued/refund.updated payload (webhooks.md already lists refund.method); no documented behaviour changes"
   ]
 }

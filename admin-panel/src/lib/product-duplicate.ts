@@ -16,6 +16,8 @@ export function duplicateProductDraft(product: Product, namePrefix: string): Pro
     slug: '',
     created_at: '' as Product['created_at'],
     updated_at: '' as Product['updated_at'],
+    // The copy is a new product: it starts outside the archive.
+    archived_at: null,
     sessions: product.sessions?.map(session => ({ ...withoutId(session), tiers: session.tiers.map(withoutId) })),
   };
 }

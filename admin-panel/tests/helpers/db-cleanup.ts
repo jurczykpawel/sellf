@@ -94,10 +94,38 @@ export async function deleteAuthUserByEmail(db: SupabaseClient, email: string): 
  * rejects with "invalid input syntax for type json".
  */
 export async function deleteCouponsForEmail(db: SupabaseClient, email: string): Promise<void> {
-  await deleteChecked(
-    'coupons',
-    db.from('coupons').delete().contains('allowed_emails', JSON.stringify([email])),
-  );
+  const { data, error } = await db.from('coupons').select('id').contains('allowed_emails', JSON.stringify([email]));
+  if (error) throw new Error(`cleanup lookup coupons for ${email} failed: ${error.message}`);
+  await deleteCoupons(db, (data ?? []).map(row => row.id as string));
+}
+
+/** Deletes test coupons by code, together with the open orders a visited checkout placed with them. */
+export async function deleteCouponsByCode(db: SupabaseClient, codes: string[]): Promise<void> {
+  if (codes.length === 0) return;
+  const { data, error } = await db.from('coupons').select('id').in('code', codes);
+  if (error) throw new Error(`cleanup lookup coupons failed: ${error.message}`);
+  await deleteCoupons(db, (data ?? []).map(row => row.id as string));
+}
+
+/**
+ * A checkout page opened with a coupon places an order (and its cart version) that references the
+ * coupon, and the order may land after the test's own assertions. Orders and cart versions keep
+ * coupons with ON DELETE RESTRICT, so they go first: the coupon belongs to this test alone.
+ */
+export async function deleteCoupons(db: SupabaseClient, couponIds: Array<string | null | undefined>): Promise<void> {
+  const ids = couponIds.filter((id): id is string => Boolean(id));
+  if (ids.length === 0) return;
+  const { data: orders, error } = await db.from('payment_transactions').select('id').in('coupon_id', ids);
+  if (error) throw new Error(`cleanup lookup coupon orders failed: ${error.message}`);
+  const orderIds = (orders ?? []).map(row => row.id as string);
+  if (orderIds.length > 0) {
+    await deleteChecked('guest_purchases', db.from('guest_purchases').delete().in('transaction_id', orderIds));
+    await deleteChecked('payment_transactions', db.from('payment_transactions').delete().in('id', orderIds));
+  }
+  // A later cart version of another order may have dropped or swapped the coupon.
+  await deleteChecked('checkout_cart_versions', db.from('checkout_cart_versions').delete().in('coupon_id', ids));
+  await deleteChecked('coupon_redemptions', db.from('coupon_redemptions').delete().in('coupon_id', ids));
+  await deleteChecked('coupons', db.from('coupons').delete().in('id', ids));
 }
 
 export function deferPendingBusinessEvents(): () => void {

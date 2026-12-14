@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { setAuthSession } from './helpers/admin-auth';
 import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { deleteCouponsByCode } from './helpers/db-cleanup';
 
 // NOTE: Run with --workers=1 because tests modify global DB state
 
@@ -73,9 +74,7 @@ test.describe('OTO (One-Time Offer) System', () => {
   // Cleanup after all tests
   test.afterAll(async () => {
     // Delete OTO coupons
-    if (otoCouponCode) {
-      await supabaseAdmin.from('coupons').delete().eq('code', otoCouponCode);
-    }
+    if (otoCouponCode) await deleteCouponsByCode(supabaseAdmin, [otoCouponCode]);
     // Delete OTO offer
     if (otoOfferId) {
       await supabaseAdmin.from('oto_offers').delete().eq('id', otoOfferId);
@@ -409,9 +408,7 @@ test.describe('OTO Fixed Discount Type', () => {
   });
 
   test.afterAll(async () => {
-    if (couponCode) {
-      await supabaseAdmin.from('coupons').delete().eq('code', couponCode);
-    }
+    if (couponCode) await deleteCouponsByCode(supabaseAdmin, [couponCode]);
     if (otoOffer?.id) {
       await supabaseAdmin.from('oto_offers').delete().eq('id', otoOffer.id);
     }
@@ -501,7 +498,7 @@ test.describe('OTO Coupon Restrictions', () => {
     expect(coupon?.usage_limit_per_user).toBe(1);
 
     // Cleanup
-    await supabaseAdmin.from('coupons').delete().eq('code', otoResult.coupon_code);
+    await deleteCouponsByCode(supabaseAdmin, [otoResult.coupon_code]);
     await supabaseAdmin.from('oto_offers').delete().eq('id', otoOffer!.id);
     await supabaseAdmin.from('payment_transactions').delete().eq('id', transaction.id);
     await supabaseAdmin.from('products').delete().eq('id', sourceProduct.id);
@@ -548,7 +545,7 @@ test.describe('OTO Coupon Restrictions', () => {
     expect(coupon?.allowed_product_ids).not.toContain(otherProduct.id);
 
     // Cleanup
-    await supabaseAdmin.from('coupons').delete().eq('code', otoResult.coupon_code);
+    await deleteCouponsByCode(supabaseAdmin, [otoResult.coupon_code]);
     await supabaseAdmin.from('oto_offers').delete().eq('id', otoOffer!.id);
     await supabaseAdmin.from('payment_transactions').delete().eq('id', transaction.id);
     await supabaseAdmin.from('products').delete().eq('id', sourceProduct.id);
@@ -595,7 +592,7 @@ test.describe('OTO Coupon Restrictions', () => {
     expect(coupon?.allowed_emails).toHaveLength(1);
 
     // Cleanup
-    await supabaseAdmin.from('coupons').delete().eq('code', otoResult.coupon_code);
+    await deleteCouponsByCode(supabaseAdmin, [otoResult.coupon_code]);
     await supabaseAdmin.from('oto_offers').delete().eq('id', otoOffer!.id);
     await supabaseAdmin.from('payment_transactions').delete().eq('id', transaction.id);
     await supabaseAdmin.from('products').delete().eq('id', sourceProduct.id);
@@ -814,7 +811,7 @@ test.describe('OTO Duration Settings', () => {
     expect(diffMinutes).toBeLessThanOrEqual(5.1);
 
     // Cleanup
-    await supabaseAdmin.from('coupons').delete().eq('code', otoResult.coupon_code);
+    await deleteCouponsByCode(supabaseAdmin, [otoResult.coupon_code]);
     await supabaseAdmin.from('oto_offers').delete().eq('id', otoOffer!.id);
     await supabaseAdmin.from('payment_transactions').delete().eq('id', transaction.id);
     await supabaseAdmin.from('products').delete().eq('id', sourceProduct.id);
@@ -860,7 +857,7 @@ test.describe('OTO Duration Settings', () => {
     expect(diffMinutes).toBeLessThanOrEqual(30.1);
 
     // Cleanup
-    await supabaseAdmin.from('coupons').delete().eq('code', otoResult.coupon_code);
+    await deleteCouponsByCode(supabaseAdmin, [otoResult.coupon_code]);
     await supabaseAdmin.from('oto_offers').delete().eq('id', otoOffer!.id);
     await supabaseAdmin.from('payment_transactions').delete().eq('id', transaction.id);
     await supabaseAdmin.from('products').delete().eq('id', sourceProduct.id);
@@ -1053,7 +1050,7 @@ test.describe('OTO Skip - User Already Owns Product', () => {
     expect(otoResult.coupon_code).toMatch(/^OTO-[A-Z0-9]+$/);
 
     // Cleanup
-    await supabaseAdmin.from('coupons').delete().eq('code', otoResult.coupon_code);
+    await deleteCouponsByCode(supabaseAdmin, [otoResult.coupon_code]);
     await supabaseAdmin.from('user_product_access').delete().eq('user_id', testUserId);
     await supabaseAdmin.auth.admin.deleteUser(testUserId);
     await supabaseAdmin.from('payment_transactions').delete().eq('id', transaction.id);
@@ -1259,9 +1256,7 @@ test.describe('OTO Checkout Page E2E', () => {
   });
 
   test.afterAll(async () => {
-    if (couponCode) {
-      await supabaseAdmin.from('coupons').delete().eq('code', couponCode);
-    }
+    if (couponCode) await deleteCouponsByCode(supabaseAdmin, [couponCode]);
     if (otoOffer?.id) {
       await supabaseAdmin.from('oto_offers').delete().eq('id', otoOffer.id);
     }

@@ -265,6 +265,39 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
     expect(pending.data.user?.email_confirmed_at).toBeFalsy();
   });
 
+  it('a subscription for a product this shop does not have is acknowledged with a warning, not an error', async () => {
+    const email = `sub-unknown-product-${crypto.randomUUID()}@sellf-test.local`;
+    const customer = await createConfirmedCustomer(email);
+    createdStripeCustomerIds.push(customer.id);
+    const sub = makeFakeSubscription(customer.id, crypto.randomUUID());
+    const errors = vi.spyOn(console, 'error');
+    const warnings = vi.spyOn(console, 'warn');
+    const result = await handleSubscriptionCreated(sub, supabaseSeller as never, platformClient as never, stripe!);
+    expect(result).toEqual({ processed: false, message: 'Product not found' });
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('product not found');
+    expect(warnings.mock.calls.flat().join(' ')).toContain(sub.id);
+  });
+
+  it('keeps the Stripe customer of another account and warns instead of logging a database error', async () => {
+    const holderEmail = `sub-holder-${crypto.randomUUID()}@sellf-test.local`;
+    const holder = await platformClient!.auth.admin.createUser({ email: holderEmail, email_confirm: true });
+    if (holder.error) throw holder.error;
+    createdAuthUserIds.push(holder.data.user.id);
+    const email = `sub-buyer-${crypto.randomUUID()}@sellf-test.local`;
+    const product = await createSubscriptionProduct();
+    const customer = await createConfirmedCustomer(email);
+    createdStripeCustomerIds.push(customer.id);
+    expect((await supabaseSeller!.from('stripe_customers').insert({ user_id: holder.data.user.id, stripe_customer_id: customer.id })).error).toBeNull();
+    const errors = vi.spyOn(console, 'error');
+    const warnings = vi.spyOn(console, 'warn');
+    const result = await handleSubscriptionCreated(makeFakeSubscription(customer.id, product.id), supabaseSeller as never, platformClient as never, stripe!);
+    expect(result.processed).toBe(true);
+    expect(errors.mock.calls.flat().map(String).join(' ')).not.toContain('ensureStripeCustomerMapping');
+    expect(warnings.mock.calls.flat().map(String).join(' ')).toContain(customer.id);
+    const { data } = await supabaseSeller!.from('stripe_customers').select('user_id').eq('stripe_customer_id', customer.id).single();
+    expect(data?.user_id).toBe(holder.data.user.id);
+  });
+
   it('handleSubscriptionCreated grants user_product_access for a trialing subscription', async () => {
     // Stripe does not invoice during the default trial period, so the
     // first invoice.paid arrives only when the trial ends. Without a

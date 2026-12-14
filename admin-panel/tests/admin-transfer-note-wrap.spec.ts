@@ -11,9 +11,8 @@ for (const note of ['X'.repeat(200), 'Przelew wysłany, proszę o sprawdzenie wp
     try {
       await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
       for (const locale of ['pl', 'en']) {
-        await page.goto(`/${locale}/dashboard/payments`);
-        const row = page.getByRole('row').filter({ hasText: email });
-        await row.getByRole('button', { name: /szczegóły|details/i }).click();
+        // The order link opens its details directly, wherever the order is in the list.
+        await page.goto(`/${locale}/dashboard/payments?order=${order!.id}`);
         const item = page.locator('[data-tour="unpaid-lifecycle"] li').filter({ hasText: note });
         await expect(item).toContainText(note);
         for (const width of [1440, 390]) {

@@ -3,6 +3,7 @@
 
 import type { Json } from './database';
 import type { TaxComponent } from '@/lib/services/tax-snapshot';
+import type { IssueRefundError } from '@/lib/refunds/issue';
 
 export interface PaymentSession {
   id: string;
@@ -29,6 +30,8 @@ export interface PaymentTransaction {
   order_number?: number | null;
   coupon_code?: string | null;
   payment_provider?: string;
+  /** Subscription invoice orders: the Stripe subscription row this payment belongs to. */
+  subscription_id?: string | null;
   payment_due_at?: string | null;
   transfer_details?: Json | null;
   transfer_mail_sent_at?: string | null;
@@ -47,6 +50,8 @@ export interface PaymentTransaction {
   transfer_declared_at?: string | null;
   transfer_declared_note?: string | null;
   cancel_reason?: 'admin' | 'payment_window_expired' | string | null;
+  /** The reason the administrator gave when cancelling. */
+  cancel_note?: string | null;
   reopened_at?: string | null;
   invoice?: InvoiceInfo | null;
   id: string;
@@ -130,6 +135,10 @@ export interface RefundRequest {
   transactionId: string;
   amount?: number; // Partial refund amount, if not provided - full refund
   reason?: string;
+  /** One per refund dialog: a repeated submit returns the first refund. */
+  idempotencyKey?: string;
+  /** Bank transfer orders: the seller sent the money back from the bank. */
+  bankTransferSent?: boolean;
 }
 
 export interface RefundResponse {
@@ -137,6 +146,8 @@ export interface RefundResponse {
   refundId?: string;
   amount?: number;
   message: string;
+  /** Why the refund was refused; the panel shows it in its language. */
+  errorCode?: IssueRefundError;
 }
 
 export interface GuestPurchase {

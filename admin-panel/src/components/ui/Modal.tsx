@@ -254,13 +254,16 @@ interface MessageProps {
   title?: string;
   message: string;
   className?: string;
+  /** Optional control under the message, e.g. a retry button. */
+  action?: React.ReactNode;
 }
 
-export const Message: React.FC<MessageProps> = ({ 
-  type, 
-  title, 
-  message, 
-  className = '' 
+export const Message: React.FC<MessageProps> = ({
+  type,
+  title,
+  message,
+  className = '',
+  action,
 }) => {
   const getTypeClasses = () => {
     switch (type) {
@@ -321,6 +324,7 @@ export const Message: React.FC<MessageProps> = ({
           <p className={title ? 'mt-1 text-sm' : 'text-sm'}>
             {message}
           </p>
+          {action && <div className="mt-3">{action}</div>}
         </div>
       </div>
     </div>

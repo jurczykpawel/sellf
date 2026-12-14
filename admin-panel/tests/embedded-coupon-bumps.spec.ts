@@ -1,5 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -12,22 +13,6 @@ if (!SUPABASE_URL || !SERVICE_ROLE_KEY || !STRIPE_SECRET_KEY) {
 }
 
 const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
-
-async function getStripeCheckoutSession(sessionId: string) {
-  const sessionRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${sessionId}`, {
-    headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}` },
-  });
-  expect(sessionRes.ok, `Stripe checkout session fetch failed: ${sessionRes.status}`).toBeTruthy();
-  const session = await sessionRes.json();
-
-  const lineItemsRes = await fetch(`https://api.stripe.com/v1/checkout/sessions/${sessionId}/line_items`, {
-    headers: { Authorization: `Bearer ${STRIPE_SECRET_KEY}` },
-  });
-  expect(lineItemsRes.ok, `Stripe line items fetch failed: ${lineItemsRes.status}`).toBeTruthy();
-  const lineItems = await lineItemsRes.json();
-
-  return { session, lineItems: lineItems.data as Array<{ amount_total: number; description: string }> };
-}
 
 test.describe('Embedded checkout coupon + order bumps', () => {
   const productIds: string[] = [];
@@ -47,11 +32,7 @@ test.describe('Embedded checkout coupon + order bumps', () => {
   });
 
   test.afterEach(async () => {
-    if (couponIds.length > 0) {
-      await supabaseAdmin.from('coupon_reservations').delete().in('coupon_id', couponIds);
-      await supabaseAdmin.from('coupon_redemptions').delete().in('coupon_id', couponIds);
-      await supabaseAdmin.from('coupons').delete().in('id', couponIds.splice(0, couponIds.length));
-    }
+    await deleteCoupons(supabaseAdmin, couponIds.splice(0, couponIds.length));
     if (orderBumpIds.length > 0) {
       await supabaseAdmin.from('order_bumps').delete().in('id', orderBumpIds.splice(0, orderBumpIds.length));
     }

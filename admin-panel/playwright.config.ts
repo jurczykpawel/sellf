@@ -54,6 +54,9 @@ const FX_STUB_PORT = Number(process.env.FX_STUB_PORT || 3779);
 const APP_PORT = Number(process.env.PW_PORT || 3777);
 const APP_COMMAND = process.env.PW_PRODUCTION === '1' ? 'start' : process.env.PW_WEBPACK === '1' ? 'dev:webpack' : 'dev';
 const FX_STUB_BASE_URL = `http://127.0.0.1:${FX_STUB_PORT}/v1`;
+// Reserved test domains (https://example.com/… webhook addresses) resolve inside the server process,
+// so the address check on save never waits on public DNS — see tests/helpers/test-dns.cjs.
+const SERVER_NODE_OPTIONS = "'--max-old-space-size=8192 --require=./tests/helpers/test-dns.cjs'";
 
 // Visual test projects run a subset of tests at different viewports with screenshots
 const VISUAL_TESTS = [
@@ -257,8 +260,8 @@ export default defineConfig({
       // stub above instead of the real frankfurter.dev host (see currencyService.ts /
       // startup-assertions.ts — this override is refused outside test runs in production).
       command: isRateLimitTestMode
-        ? `NODE_OPTIONS=--max-old-space-size=8192 E2E_MODE=true NEXT_PUBLIC_TURNSTILE_TEST_MODE=${APP_COMMAND === 'start' ? 'false' : 'true'} CURRENCY_ECB_BASE_URL=${APP_COMMAND === 'start' ? '' : FX_STUB_BASE_URL} PORT=${APP_PORT} RATE_LIMIT_TEST_MODE=true bun run ${APP_COMMAND}`
-        : `NODE_OPTIONS=--max-old-space-size=8192 E2E_MODE=true NEXT_PUBLIC_TURNSTILE_TEST_MODE=${APP_COMMAND === 'start' ? 'false' : 'true'} CURRENCY_ECB_BASE_URL=${APP_COMMAND === 'start' ? '' : FX_STUB_BASE_URL} PORT=${APP_PORT} bun run ${APP_COMMAND}`,
+        ? `NODE_OPTIONS=${SERVER_NODE_OPTIONS} E2E_MODE=true NEXT_PUBLIC_TURNSTILE_TEST_MODE=${APP_COMMAND === 'start' ? 'false' : 'true'} CURRENCY_ECB_BASE_URL=${APP_COMMAND === 'start' ? '' : FX_STUB_BASE_URL} PORT=${APP_PORT} RATE_LIMIT_TEST_MODE=true bun run ${APP_COMMAND}`
+        : `NODE_OPTIONS=${SERVER_NODE_OPTIONS} E2E_MODE=true NEXT_PUBLIC_TURNSTILE_TEST_MODE=${APP_COMMAND === 'start' ? 'false' : 'true'} CURRENCY_ECB_BASE_URL=${APP_COMMAND === 'start' ? '' : FX_STUB_BASE_URL} PORT=${APP_PORT} bun run ${APP_COMMAND}`,
       // The server's canonical origin is the address the tests reach it at, whatever .env.local says:
       // the same-origin guards on session writes compare the request Origin with SITE_URL.
       env: { SITE_URL: `http://localhost:${APP_PORT}`, ...templateAuthorEnvironment() },

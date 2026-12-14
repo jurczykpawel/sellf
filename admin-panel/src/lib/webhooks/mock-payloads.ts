@@ -2,6 +2,7 @@
  * Mock payloads for webhook testing and preview.
  * Used by both server-side WebhookService and client-side WebhookTestModal.
  */
+import type { RefundIssuedPayload } from '@/lib/services/refund-webhook-payload';
 const ACCESS_SAMPLE = {
   customer: { locale: 'en', email: 'customer@example.com', userId: '00000000-0000-4000-8000-000000000002' }, product: { id: '00000000-0000-4000-8000-000000000003', name: 'Example course', slug: 'example-course' },
   actor: { type: 'system', id: null }, reason: 'access_change', sourceOrder: null, sourceOrders: [],
@@ -239,7 +240,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
   'refund.updated': {
     customer: { locale: 'en', email: 'customer@example.com', userId: null }, product: { id: 'product_example' },
     payment: { id: 'payment_example', statusAfter: 'refunded' },
-    refund: { stripeRefundId: 're_example', previousStatus: 'pending', status: 'succeeded',
+    refund: { method: 'stripe', stripeRefundId: 're_example', previousStatus: 'pending', status: 'succeeded',
       statusVersion: 2, amount: 1100, totalRefunded: 1100, currency: 'PLN', isFullRefund: true },
   },
   'refund.issued': {
@@ -263,7 +264,9 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
       statusAfter: 'refunded'
     },
     refund: {
+      method: 'stripe',
       stripeRefundId: 're_test_123',
+      statusVersion: 1,
       amount: 4999,
       currency: 'USD',
       reason: 'requested_by_customer',
@@ -278,7 +281,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
       tax: 935,
       vatRate: 23
     }
-  },
+  } satisfies RefundIssuedPayload,
   'license.revoked': {
     customer: { email: 'customer@example.com', userId: null, locale: 'en' },
     license: {
@@ -326,6 +329,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
   },
   'license.updated': {
+    licenseKey: 'example.signed-license',
     customer: { email: 'customer@example.com', userId: null, locale: 'en' },
     license: {
       id: 'lic_12345678', order: 'cs_test_a1b2c3d4e5f6g7h8i9j0', email: 'customer@example.com',

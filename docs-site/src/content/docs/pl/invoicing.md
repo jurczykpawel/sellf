@@ -58,7 +58,7 @@ Autoryzację KSeF i automatyczną wysyłkę skonfiguruj w samej Fakturowni.
 
 Zwykły koszyk i profil produktu korzystają z jednej sekcji faktury. Numer NIP lub VAT UE ustala kraj firmy; polski NIP może pobrać dane z GUS po skonfigurowaniu integracji sklepu. Firma bez NIP lub spoza UE wybiera kraj i wpisuje nazwę oraz adres ręcznie. Adres ma osobne pola ulicy, kodu pocztowego i miasta. Polski kod pocztowy ma format 00-000; pięć cyfr bez myślnika jest przyjmowane i formatowane. Osobny odbiorca wymaga polskiego NIP. Te same dane są używane przy płatności online i przelewie tradycyjnym. Zobacz [dane w koszyku](/pl/custom-checkout/).
 
-Zapisane dane firmy z osadzonego Stripe Checkout są widoczne w **Płatności → Szczegóły**: nazwa firmy, NIP i adres, także bez profilu danych z koszyka. NIP zebrany przez Stripe oznacza prośbę o fakturę.
+Zapisane dane firmy z osadzonego Stripe Checkout są widoczne w **Płatności → Szczegóły**: nazwa firmy, NIP i adres, także bez profilu danych z koszyka. NIP zebrany przez Stripe oznacza prośbę o fakturę. Gdy kupujący płaci jako firma, Stripe podaje nazwę firmy jako nazwę klienta; Sellf zapisuje ją wyłącznie jako nazwę firmy, a imię i nazwisko kupującego bierze z imienia i nazwiska osoby zebranego przez Stripe (gdy go brak, zostają puste).
 
 Przy zapisywaniu ustawień faktur błędna domena konta, brak tokenu API i błędny szablon opisu mają wyjaśnienie przy odpowiednim polu. Fokus przechodzi do pierwszego błędu; odrzucone ustawienia nie są zapisywane. Pusty token zachowuje zapisany token tylko dla tego samego konta.
 

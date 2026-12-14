@@ -1,6 +1,6 @@
 /** Observe automatic online checkout, or confirm an available method choice. */
 import { test as base, expect } from './proxy-test';
-import type { Page, Request, Response } from '@playwright/test';
+import type { Locator, Page, Request, Response } from '@playwright/test';
 import { assertStripeTransport } from './stripe-transport';
 
 const captured = new WeakMap<Page, Response[]>();
@@ -63,7 +63,28 @@ export async function clickNativeCheckoutPay(page: Page): Promise<void> {
   await expect(pay).toBeEnabled({ timeout: 30000 });
   // Centre it: aligning the bottom edge to the viewport ("if needed") snaps the scroll offset to whole pixels,
   // so a button at a fractional position stays clipped by a fraction of a pixel (GHA Linux fonts: ratio 0.9927).
-  await pay.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  // Centre, let Stripe finish growing (it can push Pay partly below the fold), then centre the settled button again.
+  for (let pass = 0; pass < 2; pass++) {
+    await pay.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await waitForSettledPosition(pay);
+  }
   await expect(pay).toBeInViewport({ ratio: 1 });
   await pay.click();
+}
+
+/**
+ * Wait until Pay keeps its place for three reads in a row. Stripe grows its Payment Element after it scrolls into
+ * view (in English the Link "Save my information for faster checkout" form, ~50 px), after Playwright's own
+ * two-frame stability check, so the click lands on the blank space above Pay and nothing is submitted
+ * (W404: J711 en twice in the release gate, 2 of ~80 local runs with two workers, no /api/validate-email in the trace).
+ */
+async function waitForSettledPosition(target: Locator): Promise<void> {
+  let previous = '';
+  let unchanged = 0;
+  await expect.poll(async () => {
+    const box = JSON.stringify(await target.boundingBox());
+    unchanged = box === previous ? unchanged + 1 : 0;
+    previous = box;
+    return unchanged;
+  }, { intervals: [250], timeout: 15000 }).toBeGreaterThanOrEqual(2);
 }

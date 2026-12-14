@@ -11,7 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { API_OPERATIONS, API_SCHEMAS, API_TAGS, type ApiOperation } from '@/lib/api/openapi/operations';
+import { API_OPERATIONS, API_SCHEMAS, API_TAGS, type AnyObject, type ApiOperation } from '@/lib/api/openapi/operations';
 
 type JsonObject = Record<string, unknown>;
 export interface OpenApiDocument {
@@ -88,10 +88,11 @@ function successContent(op: ApiOperation, idOf: Map<z.ZodType, string>): JsonObj
 
 function buildOperation(op: ApiOperation, idOf: Map<z.ZodType, string>): JsonObject {
   const pathParams = [...op.path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({ name, in: 'path', required: true, schema: { type: 'string' } }));
-  const queryParams = Object.entries(op.query?.shape ?? {}).map(([name, field]) => {
+  const fieldParams = (fields: AnyObject | undefined, location: 'query' | 'header') => Object.entries(fields?.shape ?? {}).map(([name, field]) => {
     const { description, ...schema } = stripMeta(z.toJSONSchema(field as z.ZodType, { io: 'input', unrepresentable: 'any' }) as JsonObject) as JsonObject & { description?: string };
-    return { name, in: 'query', required: !(field as z.ZodType).safeParse(undefined).success, schema, ...(description ? { description } : {}) };
+    return { name, in: location, required: !(field as z.ZodType).safeParse(undefined).success, schema, ...(description ? { description } : {}) };
   });
+  const queryParams = [...fieldParams(op.query, 'query'), ...fieldParams(op.headers, 'header')];
   const template = op.tag === 'Offers' || op.tag === 'Templates';
   const errorSchema = template ? ref('TemplateError') : ref('Error');
   const statuses = op.status ?? [200];
@@ -103,6 +104,9 @@ function buildOperation(op: ApiOperation, idOf: Map<z.ZodType, string>): JsonObj
   if (op.auth !== 'public') {
     responses['401'] = { description: 'Missing or invalid credentials', content: { 'application/json': { schema: errorSchema } } };
     responses['403'] = { description: op.scope ? `Key lacks scope ${op.scope}` : 'Not allowed', content: { 'application/json': { schema: errorSchema } } };
+  }
+  for (const [status, description] of Object.entries(op.errors ?? {})) {
+    responses[status] = { description, content: { 'application/json': { schema: errorSchema } } };
   }
   responses['429'] = { description: 'Rate limited', content: { 'application/json': { schema: errorSchema } } };
   responses.default = { description: 'Error', content: { 'application/json': { schema: errorSchema } } };

@@ -7,6 +7,7 @@
 
 import { test, expect } from '@playwright/test';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 // Helper to create fresh Supabase admin client
 function createFreshAdminClient(): SupabaseClient {
@@ -75,11 +76,7 @@ test.describe('Coupon Race Condition Security', () => {
 
   test.afterAll(async () => {
     // Cleanup test data
-    if (couponId) {
-      await supabaseAdmin.from('coupon_reservations').delete().eq('coupon_id', couponId);
-      await supabaseAdmin.from('coupon_redemptions').delete().eq('coupon_id', couponId);
-      await supabaseAdmin.from('coupons').delete().eq('id', couponId);
-    }
+    await deleteCoupons(supabaseAdmin, [couponId]);
     // The race winner creates a real payment_transaction on the owned product.
     if (productId) await deleteOwnedProduct(supabaseAdmin, productId);
   });
@@ -177,8 +174,7 @@ test.describe('Coupon Race Condition Security', () => {
     const { count } = await supabaseAdmin.from('coupon_reservations').select('*', { count: 'exact', head: true }).eq('coupon_id', perUserCoupon.id);
     expect(count).toBe(0);
 
-    await supabaseAdmin.from('coupon_reservations').delete().eq('coupon_id', perUserCoupon.id);
-    await supabaseAdmin.from('coupons').delete().eq('id', perUserCoupon.id);
+    await deleteCoupons(supabaseAdmin, [perUserCoupon.id]);
   });
 
   test('SECURITY: Per-user limit blocks payment after first redemption', async ({ request }) => {
@@ -218,7 +214,7 @@ test.describe('Coupon Race Condition Security', () => {
     }
 
     // Verify redemption was inserted
-    const { data: redemptions, count } = await supabaseAdmin
+    const { count } = await supabaseAdmin
       .from('coupon_redemptions')
       .select('*', { count: 'exact' })
       .eq('coupon_id', limitCoupon.id)
@@ -247,9 +243,7 @@ test.describe('Coupon Race Condition Security', () => {
     console.log(`✅ CORRECT: Per-user limit blocks after first redemption`);
 
     // Cleanup
-    await supabaseAdmin.from('coupon_redemptions').delete().eq('coupon_id', limitCoupon.id);
-    await supabaseAdmin.from('coupon_reservations').delete().eq('coupon_id', limitCoupon.id);
-    await supabaseAdmin.from('coupons').delete().eq('id', limitCoupon.id);
+    await deleteCoupons(supabaseAdmin, [limitCoupon.id]);
   });
 
   test('SECURITY: Reservation expires after timeout', async ({ request }) => {

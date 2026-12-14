@@ -10,9 +10,11 @@ import { getStripeServer } from '@/lib/stripe/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { fulfillStripeOrder } from '@/lib/services/fulfill-paid-order';
 import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
+import { logRejectedPayment } from '@/lib/payment/rejected-payment-log';
 import { readCartVersion } from '@/lib/stripe/checkout-session-update';
 import { isOwnStripeMarker, isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { redactEmail } from '@/lib/logger';
+import { savedOrderLocale } from '@/lib/webhooks/customer-locale';
 import type Stripe from 'stripe';
 import type { User } from '@supabase/supabase-js';
 
@@ -327,6 +329,8 @@ async function getProcessedPaymentFromDatabase(
       status,
       fulfillment_pending,
       created_at,
+      metadata,
+      subscription_id,
       products:product_id (
         id,
         slug,
@@ -394,6 +398,8 @@ async function getProcessedPaymentFromDatabase(
       hasAccess,
     });
 
+  const locale = await savedOrderLocale(serviceClient, transaction).catch(() => undefined);
+
   // Generate OTO info if applicable
   let otoInfo: OtoInfo = { has_oto: false };
   if (transaction.status === 'completed') try {
@@ -420,7 +426,9 @@ async function getProcessedPaymentFromDatabase(
     amount_total: transaction.amount, // Already in cents (DB stores cents, same as Stripe amount_total)
     currency: transaction.currency,
     metadata: {
-      product_id: transaction.product_id
+      product_id: transaction.product_id,
+      // The buyer's checkout language: mail sent from this receipt uses it, whoever opens the page.
+      ...(locale ? { locale } : {}),
     },
     created: Math.floor(new Date(transaction.created_at).getTime() / 1000),
     access_granted: hasAccess,
@@ -637,11 +645,8 @@ export async function verifyPaymentSession(
           }
 
           if (!paymentResult?.success) {
-            console.error(
-              '[verify-payment] PAYMENT_DB_REJECTED | session=%s | product=%s | email=%s | coupon_id=%s | amount=%d cents | reason=%s',
-              session.id, productId, redactEmail(customerEmail), couponId ?? 'none',
-              session.amount_total, paymentResult?.error ?? 'unknown'
-            );
+            logRejectedPayment({ source: 'verify-payment', reference: `session=${session.id}`, productId, email: customerEmail,
+              couponId, amount: session.amount_total, result: paymentResult });
             return {
               ...baseResponse,
               access_granted: false,
@@ -922,11 +927,8 @@ export async function verifyPaymentIntent(
           }
 
           if (!paymentResult?.success) {
-            console.error(
-              '[verify-payment] PAYMENT_DB_REJECTED | pi=%s | product=%s | email=%s | coupon_id=%s | amount=%d cents | reason=%s',
-              paymentIntent.id, productId, redactEmail(customerEmail), couponId ?? 'none',
-              paymentIntent.amount, paymentResult?.error ?? 'unknown'
-            );
+            logRejectedPayment({ source: 'verify-payment', reference: `pi=${paymentIntent.id}`, productId, email: customerEmail,
+              couponId, amount: paymentIntent.amount, result: paymentResult });
             return {
               ...baseResponse,
               access_granted: false,

@@ -559,6 +559,49 @@ describe.skipIf(!hasSupabase)('checkout.session.completed — handler behavior',
 });
 
 // ==============================================================================================
+describe.skipIf(!hasSupabase)('redelivered completion of a refunded order', () => {
+  async function refundedOrder() {
+    const product = await createProduct();
+    const cs = uniq('cs');
+    const pi = uniq('pi');
+    const email = uniq('guest') + '@example.com';
+    createdEmails.push(email);
+    const id = await seedPendingTx({ sessionId: cs, productId: product.id, email, pi, status: 'completed' });
+    const { error } = await db!.from('payment_transactions').update({ status: 'refunded', refunded_amount: 1000 }).eq('id', id);
+    if (error) throw new Error(`refund seed failed: ${error.message}`);
+    return { product, cs, pi, email };
+  }
+  function loggedErrors(spy: ReturnType<typeof vi.spyOn>): string {
+    return spy.mock.calls.map(call => call.map(String).join(' ')).join('\n');
+  }
+
+  it('checkout.session.completed: acknowledged and logged as information, not as an error', async () => {
+    const { product, cs, pi, email } = await refundedOrder();
+    const errors = vi.spyOn(console, 'error');
+    try {
+      const { status, json } = await post(checkoutEvent({
+        id: cs, mode: 'payment', payment_status: 'paid', metadata: { product_id: product.id },
+        customer_details: { email }, payment_intent: pi, amount_total: 1000, amount_subtotal: 1000, currency: 'usd',
+      }));
+      expect(status).toBe(200);
+      expect(json.skipped).toBe('Order already refunded or disputed');
+      expect(loggedErrors(errors)).not.toContain('PAYMENT_DB_REJECTED');
+    } finally { errors.mockRestore(); }
+  });
+
+  it('payment_intent.succeeded: acknowledged and logged as information, not as an error', async () => {
+    const { product, pi, email } = await refundedOrder();
+    const errors = vi.spyOn(console, 'error');
+    try {
+      const { status, json } = await post(piEvent({ id: pi, amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: product.id } }));
+      expect(status).toBe(200);
+      expect(json.skipped).toBe('Order already refunded or disputed');
+      expect(loggedErrors(errors)).not.toContain('PAYMENT_DB_REJECTED');
+    } finally { errors.mockRestore(); }
+  });
+});
+
+// ==============================================================================================
 describe.skipIf(!hasSupabase)('payment_intent.succeeded — handler behavior', () => {
   it('missing product_id/email → terminal → 200 skipped', async () => {
     const { status, json } = await post(piEvent({ id: uniq('pi'), amount: 1000, currency: 'usd', metadata: {} }));

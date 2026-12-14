@@ -132,6 +132,7 @@ export const WEBHOOK_URL_REASONS = [
   'unresolvable',
   'no_dns_records',
   'resolves_private',
+  'credentials_in_url',
 ] as const;
 
 export type WebhookUrlReason = typeof WEBHOOK_URL_REASONS[number];

@@ -15,6 +15,7 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
 vi.mock('@/hooks/useTracking', () => ({ useTracking: () => ({ track: vi.fn() }) }));
 vi.mock('@/components/checkout/InvoiceSection', () => ({ default: () => null }));
 vi.mock('@/components/DemoCheckoutNotice', () => ({ default: () => null }));
+vi.mock('@/components/checkout/CheckoutProfileFields', () => ({ default: () => null }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); vi.useRealTimers(); });
 
 function tree(locale: 'en' | 'pl', extra = {}) {
@@ -189,4 +190,43 @@ it.each(['en', 'pl'] as const)('shows a custom field the server refused beside i
   expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(messages.customFieldErrors.invalidDomain);
   expect(screen.getAllByRole('alert').map(a => a.textContent).join(' ')).toContain(messages.customFieldsInvalid);
   expect(stripe.confirm).not.toHaveBeenCalled();
+});
+
+it('checks the buyer address once per checkout, so repeated declined cards never reach the address check limit @J792', async () => {
+  const fetch = vi.fn(async (url: string) => url === '/api/validate-email'
+    ? Response.json({ success: true, data: { isValid: true } })
+    : Response.json({ success: true }));
+  vi.stubGlobal('fetch', fetch);
+  stripe.confirm.mockResolvedValue({ type: 'error', error: { message: 'Your card was declined.' } });
+  const view = form('en');
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  for (let attempt = 1; attempt <= 7; attempt++) {
+    fireEvent.submit(view.container.querySelector('form')!);
+    await waitFor(() => expect(stripe.confirm).toHaveBeenCalledTimes(attempt));
+    await screen.findByText('Your card was declined.');
+  }
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/validate-email')).toHaveLength(1);
+  // A different address is checked again.
+  view.rerender(tree('en', { email: 'other@example.com' }));
+  fireEvent.submit(view.container.querySelector('form')!);
+  await waitFor(() => expect(stripe.confirm).toHaveBeenCalledTimes(8));
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/validate-email')).toHaveLength(2);
+});
+
+it.each(['en', 'pl'] as const)('drops the "check the marked fields" summary in %s once no field is marked any more', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/validate-email'
+    ? Response.json({ success: true, data: { isValid: true } })
+    : Response.json({ errors: [{ field: 'participants.0.email', code: 'invalid' }] }, { status: 422 })));
+  const profile = { v: 1, modules: [{ id: 'buyer', types: ['person'] }] };
+  const marked = [{ field: 'participants.0.email', code: 'invalid' }];
+  const withErrors = (errors: unknown[]) => tree(locale, { product: { id: 'product', price: 100, currency: 'PLN', checkout_profile: profile }, profileForm: { errors, setErrors: vi.fn(), validate: () => true, values: {} } });
+  const view = render(withErrors([]));
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  fireEvent.submit(view.container.querySelector('form')!);
+  const summary = (locale === 'pl' ? pl : en).checkout.profile.fixFields;
+  view.rerender(withErrors(marked));
+  await screen.findByText(summary);
+  // A pasted participant list fixed the marked fields.
+  view.rerender(withErrors([]));
+  expect(screen.queryByText(summary)).toBeNull();
 });

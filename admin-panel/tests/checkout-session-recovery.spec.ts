@@ -1,7 +1,7 @@
 /** Real local checkout recovery and localized email feedback. */
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
-import { test, startNativeCheckout, waitForNativeCheckoutReady } from './helpers/checkout-intent';
+import { test, startNativeCheckout, waitForNativeCheckoutReady, clickNativeCheckoutPay } from './helpers/checkout-intent';
 import { supabaseAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
 import { clearPaidCheckout, testStripe } from './helpers/stripe-test-events';
@@ -80,8 +80,9 @@ for (const locale of ['en', 'pl']) {
     await page.locator('#checkoutEmail').fill('r'.repeat(255) + '@example.com');
     await page.locator('#fullName').fill('Email Buyer');
     for (const checkbox of await page.locator('input[type=checkbox][required]').all()) if (await checkbox.isVisible() && !await checkbox.isChecked()) await checkbox.check();
-    await expect(page.locator('button[type=submit]')).toBeEnabled();
-    await page.locator('button[type=submit]').click();
+    const checked = page.waitForResponse(response => response.url().endsWith('/api/validate-email'));
+    await clickNativeCheckoutPay(page);
+    expect((await checked).status()).toBe(400);
     const error = page.locator('#checkout-email-error');
     await expect(error).toHaveText(locale === 'pl' ? 'Adres e-mail może mieć maksymalnie 254 znaki.' : 'Email addresses can have at most 254 characters.');
     await expect(page.locator('#checkoutEmail')).toHaveAttribute('aria-describedby', 'checkout-email-error');

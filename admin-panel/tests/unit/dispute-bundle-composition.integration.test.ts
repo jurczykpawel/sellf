@@ -31,7 +31,7 @@ function run(body: string): void {
       ('${ids.bundle}','${ids.kept}',0),('${ids.bundle}','${ids.removed}',1);
     INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,amount,currency,status)
       VALUES('${ids.tx}','${ids.bundle}','${ids.buyer}','dispute-bundle@example.com','cs_w264_bundle',4000,'PLN','completed');
-    SELECT public.grant_product_and_bundle_components('${ids.buyer}','${ids.bundle}');
+    SELECT public.grant_product_and_bundle_components('${ids.buyer}','${ids.bundle}',NULL,'${ids.tx}');
     INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,amount,currency,status)
       VALUES('${ids.other}','${ids.added}','${ids.buyer}','dispute-bundle@example.com','cs_w264_other',1000,'PLN','completed');
     SELECT public.grant_product_access_service_role('${ids.buyer}','${ids.added}');

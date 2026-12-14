@@ -271,3 +271,21 @@ describe('amounts the currency cannot hold', () => {
     expect(collectRequiredFieldErrors({ ...pwyw, custom_price_min: 50 }, '', 'local').custom_price_min).toBeUndefined();
   });
 });
+
+describe('bundle component errors from the server', () => {
+  it('tells an archived component apart from any other invalid component list', () => {
+    expect(serverFieldErrors({ bundleItemIds: ['archived'] }).bundleItemIds).toBe('archived');
+    expect(serverFieldErrors({ bundleItemIds: ['invalid'] }).bundleItemIds).toBe('invalid');
+    expect(serverFieldErrors({ bundleItemIds: ['Each component can be listed once'] }).bundleItemIds).toBe('invalid');
+  });
+});
+
+describe('slug used by another product', () => {
+  it('marks the slug as taken and words it apart from a malformed slug', async () => {
+    const { productFieldErrorMessage } = await import('@/components/ProductFormModal/field-error-message');
+    expect(serverFieldErrors({ slug: ['taken'] }).slug).toBe('taken');
+    expect(serverFieldErrors({ slug: ['Invalid slug'] }).slug).toBe('invalid');
+    expect(productFieldErrorMessage('slug_taken', 'pl')).toBe('Ten adres ma już inny produkt. Wpisz inny.');
+    expect(productFieldErrorMessage('slug_taken', 'en')).toBe('Another product already uses this address. Enter a different one.');
+  });
+});

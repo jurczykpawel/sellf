@@ -35,6 +35,8 @@ Each key at the JWKS URL is a standard public key in JWK format (`kty: "EC"`, `c
 :::note[Changing the key]
 You can change the signing key at any time: click **Generate key** or **Upload key** again. From then on new licenses are signed with the new key. The old key is **retired**, not cancelled: it stays at the JWKS URL with `"status": "retired"`, so licenses signed with it keep working. Your application needs no change, because it picks the key by `kid` from the same list.
 
+When a key already exists, **Generate key** asks for confirmation first, because the new key replaces the one that signs new licenses.
+
 Saving the new key and retiring the previous one happen in one transaction. A verifier should keep accepting `retired` keys and refresh JWKS when it encounters an unknown `kid`. This is a planned signing-key change.
 
 A changed key does not help if someone has stolen your private key: the old key keeps verifying licenses. Sellf does not yet offer cancelling a leaked key.
@@ -422,7 +424,7 @@ If your full hash is in `order_hashes`, the license is revoked. Your application
 - `exp` is set at issuance from **Validity (days)**. It is in the signed key, so your application can check it offline.
 - `exp: null` means the key never expires.
 - For subscriptions, the key may outlive the subscription: when a subscription ends, the order goes on the revocation list, even if `exp` is later. Check the list.
-- Changing the expiry in Sellf (`license.updated`) does not change keys already issued.
+- Changing the expiry in Sellf (`license.updated`) does not change keys already issued. A license issued with a manual access grant is the exception. When the access end moves later, Sellf signs a new key with the new expiry (same order), shows it in the buyer's account and sends it as `licenseKey` in `license.updated`; the previous key keeps verifying offline until its own expiry. When the access end moves earlier, Sellf revokes the old license (its order goes on the revocation list, so the old key stops working once the CRL is refreshed) and issues a new key with the shorter expiry under the next order of the grant; the buyer's account shows it, `license.issued` carries it as `licenseKey`, and Sellf emails it to the buyer once when buyer emails are on (with buyer emails off, send it from `license.issued`).
 
 ## Common problems
 

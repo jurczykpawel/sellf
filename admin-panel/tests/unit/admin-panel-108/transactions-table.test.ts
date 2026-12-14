@@ -6,15 +6,22 @@
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import PaymentTransactionsTable from '@/components/admin/PaymentTransactionsTable';
+import en from '@/messages/en.json';
+import pl from '@/messages/pl.json';
+import { ISSUE_REFUND_ERRORS } from '@/lib/refunds/issue';
 import type { PaymentTransaction } from '@/types/payment';
 
 const { processRefund } = vi.hoisted(() => ({ processRefund: vi.fn() }));
 vi.mock('@/lib/actions/payment', () => ({ processRefund }));
 vi.mock('@/lib/actions/payment-details', () => ({
-  getPaymentPartnerDetails: async () => ({ success:true, data:[] }),
-  getPaymentEventDetails: async () => ({ success:true, data:null }),
-  getPaymentLicenseDetails: async () => ({ success:true, data:{email:'jan@example.com',productId:'prod-1',licenseId:null} }),
+  getPaymentDetailSections: async () => ({ success:true, data:{
+    partners: { success:true, data:[] },
+    event: { success:true, data:null },
+    license: { success:true, data:{email:'jan@example.com',productId:'prod-1',licenseId:null} },
+    attribution: { success:true, data:null },
+  } }),
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) => values ? `${key}:${JSON.stringify(values)}` : key,
@@ -24,7 +31,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/components/admin/BankTransferSection', () => ({ default: () => null }));
 vi.mock('@/components/admin/InvoiceSection', () => ({ default: () => null }));
 vi.mock('@/components/admin/OrderDetailsSection', () => ({ default: () => null }));
-afterEach(() => { cleanup(); processRefund.mockReset(); });
+afterEach(() => { cleanup(); processRefund.mockReset(); vi.mocked(toast.error).mockReset(); });
 
 const tx = {
   id: '11111111-2222-3333-4444-555555555555', order_number: 1300, customer_email: 'jan@example.com',
@@ -55,7 +62,7 @@ it('refunds a partial amount and blocks more than what remains @J192', async () 
   fireEvent.change(amount, { target: { value: '25' } });
   expect((screen.getByRole('button', { name: /partialRefund/ }) as HTMLButtonElement).disabled).toBe(false);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /partialRefund/ })); });
-  expect(processRefund).toHaveBeenCalledWith({ transactionId: tx.id, amount: 2500, reason: 'requested_by_customer' });
+  expect(processRefund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: tx.id, amount: 2500, reason: 'requested_by_customer', idempotencyKey: expect.any(String) }));
 });
 
 it('an empty amount refunds the full remaining amount', async () => {
@@ -64,13 +71,33 @@ it('an empty amount refunds the full remaining amount', async () => {
   fireEvent.click(screen.getByText('refund'));
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'duplicate' } });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /fullRefundSentence/ })); });
-  expect(processRefund).toHaveBeenCalledWith({ transactionId: tx.id, amount: 5000, reason: 'duplicate' });
+  expect(processRefund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: tx.id, amount: 5000, reason: 'duplicate' }));
 });
 
-it('does not offer Stripe refunds for a booked bank transfer', () => {
+it('records a bank transfer refund only after the seller confirms sending the money', async () => {
+  processRefund.mockResolvedValue({ success: true, message: 'ok' });
   render(createElement(PaymentTransactionsTable, { transactions: [{ ...tx, payment_provider: 'bank_transfer', stripe_payment_intent_id: null }] }));
-  expect(screen.queryByRole('button', { name: 'refund' })).toBeNull();
+  fireEvent.click(screen.getByText('refund'));
+  expect(screen.getByText(/transferInstruction/)).toBeTruthy();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'requested_by_customer' } });
+  const record = screen.getByRole('button', { name: 'transferRecord' }) as HTMLButtonElement;
+  expect(record.disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox'));
+  await act(async () => { fireEvent.click(record); });
+  expect(processRefund).toHaveBeenCalledWith(expect.objectContaining({ transactionId: tx.id, amount: 7000, bankTransferSent: true }));
 });
+
+it('a repeated submit of the same dialog sends the same request key', async () => {
+  processRefund.mockResolvedValue({ success: false, message: 'timeout' });
+  render(createElement(PaymentTransactionsTable, { transactions: [tx] }));
+  fireEvent.click(screen.getByText('refund'));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'duplicate' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /fullRefundSentence/ })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /fullRefundSentence/ })); });
+  expect(processRefund).toHaveBeenCalledTimes(2);
+  expect(processRefund.mock.calls[0][0].idempotencyKey).toBe(processRefund.mock.calls[1][0].idempotencyKey);
+});
+
 it('explains that a JPY refund must use whole units and permits a corrected amount', () => {
   render(createElement(PaymentTransactionsTable, { transactions: [{ ...tx, currency: 'JPY', amount: 200 }] }));
   fireEvent.click(screen.getByText('refund'));
@@ -92,4 +119,30 @@ it('shows a refund that Stripe failed on the order row and in its details @J34',
   const failedRefund = { ...tx, refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
   await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failedRefund], initialDetailsId: tx.id })); });
   expect(screen.getAllByText('refundFailed:{"id":"re_failed"}').length).toBe(2);
+});
+
+it('describes a failed refund of a subscription order: paid, subscription cancelled, access removed', async () => {
+  const failed = { ...tx, subscription_id: 'sub-row-1', refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
+  await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failed], initialDetailsId: tx.id })); });
+  expect(screen.getAllByText('refundFailedSubscription:{"id":"re_failed"}').length).toBe(2);
+});
+
+it('names a refund that is no longer possible in the panel language and shows the order as it is now', async () => {
+  processRefund.mockResolvedValue({ success: false, message: 'Refund failed', errorCode: 'not_refundable' });
+  const onRefreshData = vi.fn();
+  render(createElement(PaymentTransactionsTable, { transactions: [tx], onRefreshData }));
+  fireEvent.click(screen.getByText('refund'));
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'duplicate' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /fullRefundSentence/ })); });
+  expect(toast.error).toHaveBeenCalledWith('errors.not_refundable');
+  expect(onRefreshData).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: /fullRefundSentence/ })).toBeNull();
+});
+
+it('has a Polish and an English message for every refund refusal', () => {
+  for (const messages of [en, pl]) {
+    const errors = (messages.admin.payments.refund as { errors?: Record<string, string> }).errors ?? {};
+    expect(ISSUE_REFUND_ERRORS.filter(code => !errors[code])).toEqual([]);
+  }
+  expect(pl.admin.payments.refund).not.toEqual(en.admin.payments.refund);
 });

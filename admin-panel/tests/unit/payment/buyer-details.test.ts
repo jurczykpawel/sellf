@@ -118,6 +118,20 @@ it('records an organization invoice requested through Stripe tax collection', as
   expect((client.rpc as ReturnType<typeof vi.fn>).mock.calls[0][1].p_buyer).toMatchObject({ type: 'organization', needs_invoice: true, nip: '5260250274', company_name: 'Embedded Company' });
 });
 
+// Stripe sets customer_details.name to the business name when the buyer pays as a company; the
+// person's name is individual_name (REG-rc6-A U-2: the buyer read as first name "Embedded").
+it('never splits a company name into the buyer first and last name', async () => {
+  const client = makeClient({ data: 1 });
+  await backfillBuyerDetails(client, { sessionId: 'cs_embed_company_name', metadata: {}, customerDetails: embeddedCompany as never });
+  expect((client.rpc as ReturnType<typeof vi.fn>).mock.calls[0][1].p_buyer).toMatchObject({ first_name: '', last_name: '', full_name: '', company_name: 'Embedded Company' });
+});
+
+it('takes the person from individual_name next to a company', async () => {
+  const client = makeClient({ data: 1 });
+  await backfillBuyerDetails(client, { sessionId: 'cs_embed_company_person', metadata: {}, customerDetails: { ...embeddedCompany, individual_name: 'Jan Kowalski' } as never });
+  expect((client.rpc as ReturnType<typeof vi.fn>).mock.calls[0][1].p_buyer).toMatchObject({ first_name: 'Jan', last_name: 'Kowalski', full_name: 'Jan Kowalski', company_name: 'Embedded Company' });
+});
+
 it('keeps an invoice for a named person personal when no company identifier was collected', async () => {
   const client = makeClient({ data: 1 });
   await backfillBuyerDetails(client, { sessionId: 'cs_person_invoice', metadata: { needs_invoice: 'true' }, customerDetails: { name: 'Jan Nowak', tax_ids: [] } as never });

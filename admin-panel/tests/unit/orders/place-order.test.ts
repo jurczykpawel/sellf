@@ -98,7 +98,9 @@ describe('place_order', () => {
     expect((await checked(await db.from('coupons').select('current_usage_count').eq('id', id).single())).current_usage_count).toBe(1);
     expect(await checked(await db.from('coupon_reservations').select('*').eq('coupon_id', id))).toHaveLength(0);
     const redemptions = await checked(await db.from('coupon_redemptions').select('*').eq('transaction_id', r.data.transaction_id));
-    expect(redemptions).toHaveLength(1); expect(redemptions[0]).toMatchObject({ coupon_id: id, user_id: userId, discount_amount: 0 });
+    expect(redemptions).toHaveLength(1);
+    // Coupon statistics read the granted discount from the redemption: list 200, after the coupon 180.
+    expect(redemptions[0]).toMatchObject({ coupon_id: id, user_id: userId, discount_amount: 20 });
   });
   it('rolls back the whole order and reservation when the coupon limit is reached', async () => {
     const id = await coupon(0);

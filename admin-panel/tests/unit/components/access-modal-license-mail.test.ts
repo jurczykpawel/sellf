@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * Granting access with a license in the admin panel: a key mail held back by the mail provider limit
- * is a successful grant with a delivery notice, and a grant whose license step failed still shows the
+ * Granting access with a license in the admin panel: a key mail held back (daily address limit or a refused
+ * delivery) is a successful grant with a notice naming the reason and the send time, and a grant whose license step failed still shows the
  * saved access instead of a stale list.
  * @see src/components/AccessManagementModal.tsx
  */
@@ -42,18 +42,18 @@ async function grant(locale: 'pl' | 'en') {
   fireEvent.click(screen.getByRole('button', { name: t.grantAccess }));
 }
 
-it('reports a granted license whose mail waits for the provider limit and shows the new access (PL)', async () => {
-  state.post = { status: 201, body: { license: { id: 'l1', status: 'issued', email_sent: false, email_pending: true }, access: savedAccess } };
+it('reports a granted license whose mail waits for the daily address limit, with its send time, and shows the new access (PL) @J291', async () => {
+  state.post = { status: 201, body: { license: { id: 'l1', status: 'issued', email_sent: false, email_pending: true, email_pending_reason: 'address_limit', email_retry_at: '2099-01-02T00:00:00Z' }, access: savedAccess } };
   await grant('pl');
-  expect(await screen.findByText('Licencja przyznana, mail czeka na wysłanie (limit dostawcy poczty). Wyślemy go automatycznie.')).toBeTruthy();
+  expect(await screen.findByText(/Ten adres dostał już dziś 5 maili logowania od sklepu.*2099/)).toBeTruthy();
   expect(screen.getByText('Kurs z licencją')).toBeTruthy();
   expect(screen.queryByText(pl.admin.users.accessModal.licenseError)).toBeNull();
 });
 
-it('uses the English notice in the English panel', async () => {
-  state.post = { status: 201, body: { license: { id: 'l1', status: 'issued', email_sent: false, email_pending: true }, access: savedAccess } };
+it('uses the English notice in the English panel, naming the next attempt of a refused mail @J291', async () => {
+  state.post = { status: 201, body: { license: { id: 'l1', status: 'issued', email_sent: false, email_pending: true, email_pending_reason: 'delivery_retry', email_retry_at: '2099-01-02T00:02:00Z' }, access: savedAccess } };
   await grant('en');
-  expect(await screen.findByText('License granted. The email is waiting to be sent (mail provider limit); we will send it automatically.')).toBeTruthy();
+  expect(await screen.findByText(/did not accept the key email right now.*next attempt .*2099/)).toBeTruthy();
 });
 
 it('refreshes the access list when the license step fails after the access was saved', async () => {
@@ -61,4 +61,16 @@ it('refreshes the access list when the license step fails after the access was s
   await grant('pl');
   expect(await screen.findByText(pl.admin.users.accessModal.licenseError)).toBeTruthy();
   await waitFor(() => expect(screen.getByText('Kurs z licencją', { selector: 'h4' })).toBeTruthy());
+});
+
+it('explains a repeated grant refused for a missing signing key in the admin language (PL)', async () => {
+  state.post = { status: 409, body: { error: 'The access carries a license and the seller has no active license signing key (Settings → License), so the access was not changed.', error_code: 'LICENSE_SIGNING_KEY_MISSING' } };
+  await grant('pl');
+  expect(await screen.findByText(pl.admin.users.accessModal.licenseSigningKeyMissing)).toBeTruthy();
+});
+
+it('explains a repeated grant refused for a change at the same time in the admin language (EN)', async () => {
+  state.post = { status: 409, body: { error: 'The access changed at the same time; read it again and repeat the change.', error_code: 'CONFLICT' } };
+  await grant('en');
+  expect(await screen.findByText(en.admin.users.accessModal.accessChangedConflict)).toBeTruthy();
 });

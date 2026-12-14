@@ -6,8 +6,10 @@ export default defineConfig({
   ...config,
   testMatch: '**/invoicing.spec.ts',
   workers: 1,
-  webServer: (Array.isArray(config.webServer) ? config.webServer : []).map(server => ({
-    ...server,
-    command: server.command.replace('NODE_OPTIONS=--max-old-space-size=8192', `NODE_OPTIONS="--max-old-space-size=8192 --import=${process.cwd()}/tests/helpers/fakturownia-mock.mjs"`),
-  })),
+  webServer: (Array.isArray(config.webServer) ? config.webServer : []).map(server => {
+    if (!server.command.includes('E2E_MODE=true')) return server;
+    const command = server.command.replace('--max-old-space-size=8192', `--max-old-space-size=8192 --import=${process.cwd()}/tests/helpers/fakturownia-mock.mjs`);
+    if (command === server.command) throw new Error('Invoice acceptance could not add the Fakturownia fixture to the app server');
+    return { ...server, command };
+  }),
 });

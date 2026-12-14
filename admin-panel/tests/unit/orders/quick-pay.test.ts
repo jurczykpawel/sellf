@@ -58,7 +58,7 @@ describe('quote', () => {
 
 describe('session', () => {
   it('opens one attempt and a 30 minute Stripe Checkout session for the exact amount with an idempotency key', async () => {
-    const { client, rpc } = db({}, { open_order_payment_attempt: { id: attemptId, reused: false, status: 'opening' } });
+    const { client, rpc } = db({}, { open_order_payment_attempt: { id: attemptId, reused: false, status: 'opening', expires_at: '2026-02-02T12:30:00+00:00' } });
     const create = vi.fn(async () => ({ id: 'cs_quick', url: 'https://checkout.stripe.com/c/pay/cs_quick' }));
     const stripe = { checkout: { sessions: { create } } } as unknown as Stripe;
     const result = await createQuickPaySession(client, stripe, tx, { mode: 'settle', amount: 8000, currency: 'PLN' }, { baseUrl: 'https://shop.example', returnUrl: 'https://shop.example/pl/order/x/transfer?token=t', now: NOW, productName: 'Warsztat' });
@@ -72,9 +72,9 @@ describe('session', () => {
     expect(rpc).toHaveBeenCalledWith('attach_order_payment_session', { p_attempt: attemptId, p_session_id: 'cs_quick', p_url: 'https://checkout.stripe.com/c/pay/cs_quick' });
   });
   it('a session created after the order was cancelled meanwhile is expired at once and never shown to the buyer', async () => {
-    const { client } = db({}, { open_order_payment_attempt: { id: attemptId, reused: false, status: 'opening' } });
+    const { client } = db({}, { open_order_payment_attempt: { id: attemptId, reused: false, status: 'opening', expires_at: '2026-02-02T12:30:00+00:00' } });
     (client.rpc as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (name: string) => name === 'attach_order_payment_session'
-      ? { data: null, error: { message: 'Attempt not opening' } } : { data: { id: attemptId, reused: false, status: 'opening' }, error: null });
+      ? { data: null, error: { message: 'Attempt not opening' } } : { data: { id: attemptId, reused: false, status: 'opening', expires_at: '2026-02-02T12:30:00+00:00' }, error: null });
     const create = vi.fn(async () => ({ id: 'cs_late', url: 'https://checkout.stripe.com/c/pay/cs_late' })), expire = vi.fn(async () => ({}));
     await expect(createQuickPaySession(client, { checkout: { sessions: { create, expire } } } as unknown as Stripe, tx, { mode: 'settle', amount: 8000, currency: 'PLN' },
       { baseUrl: 'https://shop.example', returnUrl: 'https://shop.example/r', now: NOW, productName: 'W' })).rejects.toThrow();

@@ -28,4 +28,11 @@ describe('webhook events configuration', () => {
       ).toBeTruthy();
     }
   });
+
+  it('the refund test payloads carry how the money went back, like real deliveries', () => {
+    for (const event of ['refund.issued', 'refund.updated']) {
+      expect(WEBHOOK_MOCK_PAYLOADS[event].refund.method, event).toBe('stripe');
+    }
+    expect(WEBHOOK_MOCK_PAYLOADS['refund.issued'].refund.statusVersion).toBe(1);
+  });
 });

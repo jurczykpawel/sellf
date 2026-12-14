@@ -153,9 +153,9 @@ test('receiver can confirm a full refund, preserve a partial refund and renew th
       const intent = await stripe.paymentIntents.create({ amount: 1100, currency: 'pln', payment_method: 'pm_card_createDispute',
         automatic_payment_methods: { enabled: true, allow_redirects: 'never' }, confirm: true });
       const transaction = await insert('payment_transactions', { product_id: product.id, amount: intent.amount,
-        currency: 'PLN', customer_email: `dispute-${run}@example.com`, session_id: intent.id,
+        currency: 'PLN', customer_email: `dispute-${outcome}-${run}@example.com`, session_id: intent.id,
         stripe_payment_intent_id: intent.id, status: 'completed' });
-      await insert('guest_purchases', { product_id: product.id, customer_email: `dispute-${run}@example.com`,
+      await insert('guest_purchases', { product_id: product.id, customer_email: `dispute-${outcome}-${run}@example.com`,
         transaction_amount: intent.amount, session_id: intent.id, transaction_id: transaction.id });
       const created = (await stripe.events.list({ type: 'charge.dispute.created', limit: 100 })).data
         .find(item => (item.data.object as Stripe.Dispute).charge === intent.latest_charge);

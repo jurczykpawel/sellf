@@ -6,6 +6,7 @@ import { acceptAllCookies } from './helpers/consent';
 import { fillInvoiceParty, mockGusNotFound } from './helpers/invoice-section';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 let product: { id: string; slug: string }, code: string, couponId: string;
 let bank: Record<string, unknown>;
@@ -31,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(async () => {
   await db.from('guest_purchases').delete().eq('product_id', product.id);
   await db.from('payment_transactions').delete().eq('product_id', product.id);
-  await db.from('coupons').delete().eq('id', couponId);
+  await deleteCoupons(db, [couponId]);
   await db.from('products').delete().eq('id', product.id);
 });
 for (const event of [false, true]) test(`${event ? 'event tier 67' : 'product 49'} from coupon link charges 30 in Elements`, async ({ page }) => {
@@ -83,5 +84,5 @@ test('v1 creates and edits a set-price coupon with currency validation @J100', a
       expect((await page.request.patch(`/api/v1/coupons/${id}`, { data })).status()).toBe(400);
     }
     expect((await page.request.patch(`/api/v1/coupons/${id}`, { data: { currency: 'JPY', discount_value: 30 } })).status()).toBe(200);
-  } finally { if (id) await db.from('coupons').delete().eq('id', id); }
+  } finally { await deleteCoupons(db, [id]); }
 });

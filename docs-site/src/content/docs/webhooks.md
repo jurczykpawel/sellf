@@ -258,7 +258,12 @@ Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `acces
 `payment.orderNumber` is the Sellf order number for the refunded payment (`null` when
 unavailable); `payment.id` keeps the Sellf transaction ID.
 
-Fired exactly once per Stripe refund ID (full or partial, from any path). Carries the VAT breakdown of the
+Fired exactly once per refund (full or partial, from any path): per Stripe refund ID, or per recorded bank
+transfer refund. `refund.method` is `"stripe"` or `"bank_transfer"`; a bank transfer refund (an order paid by
+transfer, sent back by the seller and confirmed in Sellf) has `stripeRefundId: null`, a Sellf `transferRefundId`,
+`status: "succeeded"`, `statusVersion: 1` and no later `refund.updated`. For both methods `reason` is the reason
+chosen from the list (`duplicate`, `fraudulent`, `requested_by_customer`; an approved buyer request sends
+`requested_by_customer`); the seller's own note stays with the order and the request. Carries the VAT breakdown of the
 refunded amount so you can issue a credit note (faktura korygująca):
 
 ```json
@@ -266,7 +271,7 @@ refunded amount so you can issue a credit note (faktura korygująca):
   "event": "refund.issued",
   "payment": { "id": "…", "amount": 12300, "currency": "PLN", "statusBefore": "completed", "statusAfter": "refunded" },
   "refund": {
-    "stripeRefundId": "re_…", "amount": 6150, "currency": "PLN",
+    "method": "stripe", "stripeRefundId": "re_…", "amount": 6150, "currency": "PLN",
     "reason": "requested_by_customer", "status": "succeeded",
     "isFullRefund": false, "totalRefunded": 6150, "refundedAt": "…",
     "source": "stripe_webhook",
@@ -325,8 +330,14 @@ and Sellf gives the order back what the refund took: the payment reads `complete
 (`payment.statusAfter`), the buyer's access returns with its original term (an
 `access.granted` event follows), a guest purchase can be claimed again, and licenses revoked
 by that refund are restored (`license.restored`). Subscription orders stay cancelled, because
-the full refund cancelled the Stripe subscription. **Payments** shows the failed refund on the
-order, and `GET /api/v1/payments` returns `refund.status`.
+the full refund cancelled the Stripe subscription; **Payments** says so at the order (paid,
+subscription cancelled, access removed). **Payments** shows the failed refund on the
+order, and `GET /api/v1/payments` returns `refund.status`. Sellf gives the order back once per
+failed refund: a redelivered Stripe notification keeps access or licenses the seller removed
+by hand after that. The approved refund request whose approval made the failed refund returns
+to `pending` once (`refund.requested` with `statusBefore: "approved"`) and waits for a new
+decision; other requests of the order, and orders refunded by hand without a request, keep
+their requests unchanged.
 
 ### `dispute.created` / `dispute.closed` — payment disputes
 
@@ -344,7 +355,11 @@ units, uppercase `currency`, and `createdAt` (ISO 8601 UTC). `data.payment` iden
 include `data.subscription.id` and `stripeSubscriptionId` when available.
 
 `accessRevoked` and `accessRestored` describe the persisted dispute decision.
-Created and lost disputes suspend access. After `won`, the payment returns to its
+Created and lost disputes suspend the access this payment gave. `accessRevoked: true` means
+an entitlement was actually suspended; it is `false` when the buyer keeps every product of the
+order through another source (for example a second paid order of the same product; a refunded,
+cancelled or disputed order of the same e-mail does not count), and when the order no longer gave access
+before the dispute (fully refunded or cancelled). After `won`, the payment returns to its
 previous state (`completed` or `partially_refunded`) and access retains its original
 expiry. `accessRestored: true` means an entitlement actually returned; a full refund,
 a manually deleted grant, an elapsed term or an ended subscription prevents restoration.
@@ -366,10 +381,12 @@ a manually removed main grant may stay absent while a purchased add-on returns.
 purchase, free product, manual issuance in the panel, or `POST /api/v1/licenses`
 (`license.issuanceSource` is `purchase`, `manual` or `api`). `license.expired` is sent
 once when an active license passes `expiresAt` (checked every 30 seconds by the
-business-event cycle); revoked licenses do not expire again.
+business-event cycle); revoked licenses do not expire again. A license that gets a new
+`expiresAt` after it expired (for example an extended access grant) sends `license.expired`
+again when it passes the new date.
 `license.issued.customer` contains `email` and `userId` (`null` for a guest).
 `license.issued` additionally includes `licenseKey`, the signed token needed to deliver a key to the buyer.
-Other license lifecycle events never contain the token. Treat the signed webhook body as confidential;
+`license.updated` carries `licenseKey` too: the key that is valid now. The other license lifecycle events never contain the token. Treat the signed webhook body as confidential;
 do not write keys to application logs. License subscriptions and dispatch remain Pro-gated.
 Supabase buyer emails are optional; manual/API `sendEmail: true` also respects the shop switch.
 See [Buyer emails](/buyer-emails/) for the channel policy.
@@ -380,7 +397,15 @@ that dispute: you receive `license.issued` followed by `license.revoked` with
 it (`license.restored`).
 
 `license.updated` reports a changed license expiry deadline, including cancellation without
-a refund. Its `license.expiresAt` is the ledger deadline; the signed token is unchanged.
+a refund. Its `license.expiresAt` is the ledger deadline, and `licenseKey` carries the key that is
+valid now. For a subscription the signed token is unchanged. For a license issued with a manual
+access grant, a later access end (for example extending it by a few days) re-signs the key with the new
+expiry (same order, issue time and claims), so `licenseKey` is the new key to deliver; the previous
+key still verifies offline until its own expiry. An earlier access end replaces the license instead:
+the old license is revoked (`license.revoked`, `revocationReason: "manual"`, its order goes on the
+CRL, so the old key stops working once your verifier refreshes the CRL) and a new license with the
+shorter expiry and the next order of the grant (`access_<grant>.<n>`) is issued (`license.issued`
+with the new `licenseKey`).
 
 ### `license.revoked` / `license.restored` — Pro
 
@@ -535,7 +560,7 @@ pending_retry --(admin Force now)-->    pending_retry [next_retry_at=now]
 
 Manual `/retry`, `/replay` and `/force-retry` operations require an admin panel session. API keys receive `403`, including keys with `webhooks:write`. `/cancel` and `/archive` continue to use `webhooks:write`.
 
-Changing an endpoint URL records the change time and closes scheduled deliveries created before it. These deliveries cannot be retried (`409`), even if the previous URL is restored. The worker checks the destination again before sending. New deliveries created after the change remain eligible. Business events retain their original creation time when handed to the delivery queue.
+Changing an endpoint URL records the change time and closes scheduled deliveries created before it. These deliveries cannot be retried (`409`), even if the previous URL is restored. The worker checks the destination again before sending. New deliveries created after the change remain eligible. `GET /api/v1/webhooks/logs` marks the older ones with `endpoint_url_changed: true`; the panel shows them as "Closed: URL changed" without Replay or Force retry and leaves them out of batch actions. Replay is available both in **View all DLQ** and in the endpoint's **Delivery Logs** window. Business events retain their original creation time when handed to the delivery queue.
 
 | Method & Path | Effect |
 |---------------|--------|
@@ -775,7 +800,12 @@ Stripe events for the same period do not produce further updates. When a refund 
 `sourceOrders` contains the related orders that were paid (completed, partially refunded, refunded or
 disputed), newest first; abandoned and unpaid checkouts are not listed. `sourceOrder` is populated only
 when there is one unambiguous order; the buyer language then comes from it, and otherwise from the
-newest order in `sourceOrders`. Manual or unlinked grants may have no order. `occurredAt` records the change,
+newest order in `sourceOrders`. For a bundle component the related orders are those that granted
+that component (each order keeps its own component list), so after a refund `access.revoked` names
+the refunded order and `revocationReason: "refund"` even when the bundle's composition changed later.
+The same applies to a bundle bought as an order bump: a component added to that bundle after the
+purchase does not name the order.
+Manual or unlinked grants may have no order. `occurredAt` records the change,
 while the envelope timestamp records delivery preparation. Consumers should use the explicit
 state and dates, not infer access from payment status or from the time a webhook arrives.
 
@@ -831,7 +861,7 @@ the receiver gets it once; still deduplicate by envelope `id`.
 | `product.price_changed` | Price, sale price, sale end, recurring price or currency changed. | `price.before/after` with `price`, `salePrice`, `salePriceUntil`, `recurringPrice`, `currency` in minor units. |
 | `product.sold_out` | Held (unexpired) plus confirmed seats reached an event session's capacity. | `session.id/label/startsAt/capacity/taken/remaining`, the `reservation` that filled it. Seats freed later are reported by `seats.released`. |
 
-`actor` is the authenticated admin (`user`) or API key (`api_key`) for changes made through the admin panel or the v1 API, and `system` for automatic changes (sync, scheduled jobs, buyer actions report `user`). A refund request returned to `pending` after a failed Stripe refund is announced again as `refund.requested` with `statusBefore = "approved"`. Upgrading to 2026.12.0 cancels approvals recorded before the order was paid (`refund.request_cancelled`, actor `system`); the buyer can then file the request again once the order is paid, announced as `refund.requested` with `statusBefore = "cancelled"`. No refund request event is sent for an unpaid order: such a request is refused.
+`actor` is the authenticated admin (`user`) or API key (`api_key`) for changes made through the admin panel or the v1 API, and `system` for automatic changes (sync, scheduled jobs, buyer actions report `user`). The refund request returned to `pending` after the failed Stripe refund it approved is announced again as `refund.requested` with `statusBefore = "approved"`. Upgrading to 2026.12.0 cancels approvals recorded before the order was paid (`refund.request_cancelled`, actor `system`); the buyer can then file the request again once the order is paid, announced as `refund.requested` with `statusBefore = "cancelled"`. No refund request event is sent for an unpaid order: such a request is refused.
 
 A partner commission becomes payable when `eligibleAt` passes; Sellf does not send a separate event
 for that moment, the approval point is `payout.reserved`. Publication windows (`availableFrom/Until`)
@@ -962,13 +992,15 @@ The dashboard event picker describes all three; **Test endpoint** previews a com
 
 Creating or updating an endpoint with a missing or deleted product in `product_ids` returns HTTP **400**, `VALIDATION_ERROR`, with `error.details.product_ids`. Correct the selected products and retry. Updates save endpoint fields and product scope together; an invalid update keeps the previous settings, including when a selected product is deleted during the update.
 
+When you edit a webhook in the panel, its product scope is sent only if you changed it. Without per-product scoping in your plan, an edited webhook keeps the products it was limited to.
+
 In delivery logs, Tab to the event-name button and press Enter or Space to expand or collapse the payload and response. The button exposes its expanded state and keeps keyboard focus.
 
 ### Webhook form validation and delivery log data
 
 The form requires at least one event and allows up to 500 characters in the description. Invalid values show a message beside the affected fields.
 
-Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (no spaces, colons or non-ASCII characters); values must fit one HTTP header line. Transport headers (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) and `X-Sellf-*` are reserved, regardless of case. Both the dashboard and API v1 reject invalid entries before saving. `Authorization` and headers such as `X-Tenant` are supported; values remain write-only.
+Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (no spaces, colons or non-ASCII characters); values must fit one HTTP header line. Transport headers (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) and `X-Sellf-*` are reserved, regardless of case. Both the dashboard and API v1 reject invalid entries before saving. `Authorization` and headers such as `X-Tenant` are supported; values remain write-only. Put credentials there: an endpoint URL with a user name or password (`https://user:pass@…`) is refused on save with **400** `INVALID_INPUT` and `error.details.url_reason: ["credentials_in_url"]` (endpoints saved earlier keep receiving events), and spaces around the URL are removed.
 
 The endpoint log drawer and delivery dashboard show readable event data through `GET /api/v1/webhooks/logs`. License keys, buyer tokens and payment/participant links are replaced with `[REDACTED]`, including in older logs. A stored payload that cannot be decoded appears as `null`. Session access requires an administrator. API keys require `webhooks:read`. Redaction applies to the log view. Signed deliveries use the endpoint’s configured payload.
 

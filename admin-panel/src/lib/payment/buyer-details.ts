@@ -102,11 +102,14 @@ export async function backfillBuyerDetails(
   try {
     const meta = input.metadata ?? {};
     const details = input.customerDetails;
+    // Stripe's `name` is the business name when the buyer pays as a company; the person is
+    // `individual_name`, so a company name never becomes the buyer's first and last name.
+    const personName = details?.individual_name || (details?.business_name ? undefined : details?.name);
     const buyer = buildBuyerDetails(
       {
         firstName: meta.first_name,
         lastName: meta.last_name,
-        fullName: meta.full_name || details?.name,
+        fullName: meta.full_name || personName,
         termsAccepted: meta.terms_accepted === 'true',
         needsInvoice: meta.needs_invoice === 'true' || Boolean(details?.tax_ids?.length),
         buyerType: meta.nip || details?.tax_ids?.length ? 'organization' : undefined,

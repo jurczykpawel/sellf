@@ -27,6 +27,8 @@ export function applyProductTypeDefaults(
     case 'standard':
       return {
         ...prev,
+        // Leaving a subscription, the amount the seller entered (the recurring price) becomes the price.
+        price: prev.product_type === 'subscription' && prev.recurring_price != null ? prev.recurring_price : prev.price,
         ux_product_type: 'standard',
         checkout_template: 'default',
         product_type: 'one_time',
@@ -45,6 +47,8 @@ export function applyProductTypeDefaults(
         allow_custom_price: false,
         billing_interval: prev.billing_interval ?? 'month',
         billing_interval_count: prev.billing_interval_count ?? 1,
+        // A subscription is paid by its recurring price; the price entered so far becomes it.
+        recurring_price: prev.recurring_price ?? (prev.price > 0 ? prev.price : null),
         trial_days: prev.trial_days ?? null,
       };
     case 'tip-jar':

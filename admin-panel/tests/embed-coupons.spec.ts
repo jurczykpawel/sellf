@@ -20,6 +20,7 @@ import Stripe from 'stripe';
 import { createTestAdmin } from './helpers/admin-auth';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { acceptAllCookies } from './helpers/consent';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -39,7 +40,6 @@ const stripe = new Stripe(STRIPE_SECRET_KEY);
 
 const PRICE = 20; // USD
 const DISCOUNT_PERCENT = 25;
-const FULL_AMOUNT = 2000;
 const DISCOUNTED_AMOUNT = 1500;
 
 const marker = `embed-coupon-${randomUUID().slice(0, 8)}`;
@@ -163,9 +163,7 @@ test.afterAll(async ({ browser }) => {
     await stripe.checkout.sessions.expire(id).catch(() => undefined);
     await admin.from('payment_transactions').delete().eq('session_id', id).eq('status', 'pending');
   }
-  await admin.from('coupon_reservations').delete().eq('coupon_id', couponId);
-  await admin.from('coupon_redemptions').delete().eq('coupon_id', couponId);
-  await admin.from('coupons').delete().eq('id', couponId);
+  await deleteCoupons(admin, [couponId]);
   await admin.from('embed_checkout_log').delete().eq('product_slug', slug);
   await admin.from('products').delete().eq('id', productId);
   await admin.from('seller_embed_settings').delete().eq('seller_id', sellerId);

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BaseModal from '@/components/ui/BaseModal';
 import { initialFormData } from '@/components/ProductFormModal/types';
-import { getMyShopConfig } from '@/lib/actions/shop-config';
+import { readProductDefaults } from '@/lib/api/dashboard-reads';
 import { useProductForm } from '@/components/ProductFormModal/hooks/useProductForm';
 import type { Product } from '@/types';
 
@@ -16,7 +16,7 @@ vi.mock('@/components/providers/config-provider', () => {
 });
 vi.mock('@/lib/actions/categories', () => ({ getCategories: vi.fn().mockResolvedValue({ success: true, data: [] }), getProductCategories: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
 vi.mock('@/lib/actions/tags', () => ({ getTags: vi.fn().mockResolvedValue({ success: true, data: [] }), getProductTags: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
-vi.mock('@/lib/actions/shop-config', () => ({ getMyShopConfig: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/api/dashboard-reads', () => ({ readProductDefaults: vi.fn().mockResolvedValue(null) }));
 vi.mock('@/lib/supabase/client', () => ({
   createClient: vi.fn().mockResolvedValue({ rpc: vi.fn().mockResolvedValue({ data: null, error: null }) }),
 }));
@@ -147,7 +147,7 @@ describe('Product form marketing submission', () => {
 });
 
 it('reopens a new product in the known shop currency while defaults reload', async () => {
-  vi.mocked(getMyShopConfig).mockResolvedValueOnce({ default_currency: 'PLN' } as Awaited<ReturnType<typeof getMyShopConfig>>).mockImplementationOnce(() => new Promise(() => {}));
+  vi.mocked(readProductDefaults).mockResolvedValueOnce({ default_currency: 'PLN' } as Awaited<ReturnType<typeof readProductDefaults>>).mockImplementationOnce(() => new Promise(() => {}));
   const { result, rerender } = renderHook(({ isOpen }) => useProductForm({ isOpen, onSubmit }), { initialProps: { isOpen: true } });
   await act(async () => {});
   expect(result.current.formData.currency).toBe('PLN');
@@ -157,18 +157,18 @@ it('reopens a new product in the known shop currency while defaults reload', asy
 });
 
 it('keeps an existing product currency when an earlier new-product settings read finishes', async () => {
-  let finish: (value: Awaited<ReturnType<typeof getMyShopConfig>>) => void = () => {};
-  vi.mocked(getMyShopConfig).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(null);
+  let finish: (value: Awaited<ReturnType<typeof readProductDefaults>>) => void = () => {};
+  vi.mocked(readProductDefaults).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(null);
   const existing = { ...initialFormData, id: 'existing-usd', name: 'Existing', slug: 'existing', currency: 'USD' } as Product;
   const { result, rerender } = renderHook(({ product }: { product?: Product }) => useProductForm({ isOpen: true, onSubmit, product }), { initialProps: { product: undefined as Product | undefined } });
   rerender({ product: existing });
-  await act(async () => { finish({ default_currency: 'PLN' } as Awaited<ReturnType<typeof getMyShopConfig>>); });
+  await act(async () => { finish({ default_currency: 'PLN' } as Awaited<ReturnType<typeof readProductDefaults>>); });
   expect(result.current.formData.currency).toBe('USD');
 });
 
 it('refreshes the default currency for a new form session after shop settings change', async () => {
-  vi.mocked(getMyShopConfig).mockResolvedValueOnce({ default_currency: 'PLN' } as Awaited<ReturnType<typeof getMyShopConfig>>)
-    .mockResolvedValueOnce({ default_currency: 'EUR' } as Awaited<ReturnType<typeof getMyShopConfig>>);
+  vi.mocked(readProductDefaults).mockResolvedValueOnce({ default_currency: 'PLN' } as Awaited<ReturnType<typeof readProductDefaults>>)
+    .mockResolvedValueOnce({ default_currency: 'EUR' } as Awaited<ReturnType<typeof readProductDefaults>>);
   const { result, rerender } = renderHook(({ isOpen }) => useProductForm({ isOpen, onSubmit }), { initialProps: { isOpen: true } });
   await act(async () => {});
   expect(result.current.formData.currency).toBe('PLN');
@@ -179,11 +179,11 @@ it('refreshes the default currency for a new form session after shop settings ch
 });
 
 it('preserves a manually selected currency while shop defaults load', async () => {
-  let finish: (value: Awaited<ReturnType<typeof getMyShopConfig>>) => void = () => {};
-  vi.mocked(getMyShopConfig).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let finish: (value: Awaited<ReturnType<typeof readProductDefaults>>) => void = () => {};
+  vi.mocked(readProductDefaults).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const { result } = renderHook(() => useProductForm({ isOpen: true, onSubmit }));
   act(() => result.current.setFormData(previous => ({ ...previous, currency: 'EUR' })));
-  await act(async () => { finish({ default_currency: 'PLN' } as Awaited<ReturnType<typeof getMyShopConfig>>); });
+  await act(async () => { finish({ default_currency: 'PLN' } as Awaited<ReturnType<typeof readProductDefaults>>); });
   expect(result.current.formData.currency).toBe('EUR');
 });
 

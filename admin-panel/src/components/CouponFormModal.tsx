@@ -32,6 +32,8 @@ interface CouponFormModalProps {
   onSubmit: (formData: any) => Promise<void>;
   onClose: () => void;
   isSubmitting: boolean;
+  /** Control that opened the form; focus returns to it on close (the loading layer held focus meanwhile). */
+  returnFocusTo?: HTMLElement | null;
 }
 
 const CouponFormModal: React.FC<CouponFormModalProps> = ({
@@ -40,6 +42,7 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
   onSubmit,
   onClose,
   isSubmitting,
+  returnFocusTo,
 }) => {
   const t = useTranslations('admin.coupons');
   const locale = useLocale();
@@ -170,6 +173,7 @@ const CouponFormModal: React.FC<CouponFormModalProps> = ({
     <BaseModal
       isOpen
       onClose={onClose}
+      returnFocusTo={returnFocusTo}
       labelledBy="coupon-form-title"
       size="lg"
       showCloseButton={false}

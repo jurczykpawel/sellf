@@ -62,9 +62,9 @@ for (const theme of ['light', 'dark'] as const) {
       await open(page, theme, width, `/pl/p/${slug}`);
       for (const label of ['PDF', 'ZIP', 'VID', 'AUD', 'DOC', 'XLS', 'IMG', 'FILE']) await expect(page.getByText(label, { exact: true })).toBeVisible();
       await expect(page.getByLabel('Odtwórz film: Lekcja wideo', { exact: true })).toBeAttached();
-      // The pinned Playerstack build nests its play button in a focusable overlay (see the W379 report);
-      // the player is checked by the play-button assertion above until the next Playerstack pin.
-      await checkAccessibility(page, { excludeSelectors: ['#cc-main', 'player-stack'] });
+      // The player is checked too (BUG-C4: the play button is no longer nested in a focusable overlay).
+      await expect(page.getByTestId('playerstack-embed')).toBeAttached();
+      await checkAccessibility(page, { excludeSelectors: ['#cc-main'] });
     });
 
     test(`My purchases passes axe (${theme}, ${width}px)`, async ({ page }) => {

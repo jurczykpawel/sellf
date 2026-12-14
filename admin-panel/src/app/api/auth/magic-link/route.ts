@@ -156,7 +156,7 @@ export async function POST(request: Request) {
       await storeFreeCheckoutAttribution(createAdminClient(), parsed.productSlug, parsed.email,
         parsed.attribution, attributionRequestContext(request.headers));
     }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json(result.deferred ? { ok: true, deferred: true } : { ok: true });
   }
   return NextResponse.json(result, { status: STATUS_BY_CODE[result.code], ...(result.retryAfterSeconds ? { headers: { 'Retry-After': String(result.retryAfterSeconds) } } : {}) });
 }

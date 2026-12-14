@@ -30,55 +30,6 @@ export default function PaymentStatusLayout({
           50% { background-position: 100% 50%; }
           100% { background-position: 0% 50%; }
         }
-
-        @keyframes fadeInPulse {
-          0% {
-            opacity: 0;
-            transform: scale(0.95);
-            box-shadow: 0 0 0 0 var(--sf-accent-glow);
-          }
-          50% {
-            transform: scale(1.02);
-            box-shadow: 0 0 0 10px transparent;
-          }
-          100% {
-            opacity: 1;
-            transform: scale(1);
-            box-shadow: 0 0 0 0 transparent;
-          }
-        }
-
-        @keyframes slideInLeft {
-          0% {
-            opacity: 0;
-            transform: translateX(-20px);
-          }
-          100% {
-            opacity: 1;
-            transform: translateX(0);
-          }
-        }
-
-        .animate-fadeInPulse {
-          animation: fadeInPulse 1.5s ease-out forwards;
-        }
-
-        .animate-slideInLeft {
-          animation: slideInLeft 0.6s ease-out forwards;
-          opacity: 0;
-        }
-
-        .delay-100 {
-          animation-delay: 0.1s;
-        }
-
-        .delay-200 {
-          animation-delay: 0.2s;
-        }
-
-        .delay-300 {
-          animation-delay: 0.3s;
-        }
       `}</style>
 
       {/* Main Content */}

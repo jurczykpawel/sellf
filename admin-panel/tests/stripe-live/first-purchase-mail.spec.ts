@@ -55,6 +55,8 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
   let receiptSessionId: string | undefined;
   let bankConfig: Record<string, unknown> | undefined;
   const customerIds = new Set<string>();
+  // A failed cleanup step must not hide the failure that ended the test.
+  let failure: unknown;
   try {
     if (kind === 'signed-in') {
       const result = await db.auth.admin.createUser({ email, password, email_confirm: true });
@@ -246,41 +248,52 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
       await page.screenshot({ path: test.info().outputPath('subscription-refund-receipt.png') });
     }
 
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    for (const id of ids) for (const sub of await rows('subscriptions', 'product_id', id)) {
-      if (sub.status !== 'canceled') await stripe.subscriptions.cancel(sub.stripe_subscription_id);
-      await expect.poll(async () => (await rows('subscriptions', 'product_id', id)).every(row => row.status === 'canceled'), { timeout: 60000 }).toBe(true);
+    try {
+      for (const id of ids) for (const sub of await rows('subscriptions', 'product_id', id)) {
+        // Stripe answers "No such subscription" when asked to cancel one it has already ended.
+        if (sub.status !== 'canceled' && (await stripe.subscriptions.retrieve(sub.stripe_subscription_id)).status !== 'canceled') {
+          await stripe.subscriptions.cancel(sub.stripe_subscription_id);
+        }
+        await expect.poll(async () => (await rows('subscriptions', 'product_id', id)).every(row => row.status === 'canceled'), { timeout: 60000 }).toBe(true);
+      }
+      for (const productId of ids) for (const tx of await rows('payment_transactions', 'product_id', productId)) {
+        if (tx.session_id?.startsWith('cs_') && !sessions.includes(tx.session_id)) sessions.push(tx.session_id);
+      }
+      for (const id of sessions) {
+        const session = await stripe.checkout.sessions.retrieve(id);
+        if (session.status === 'open') await stripe.checkout.sessions.expire(id);
+      }
+      for (const id of ids) {
+        const product = (await rows('products', 'id', id))[0];
+        const price = product?.stripe_price_id ? await stripe.prices.retrieve(product.stripe_price_id) : null;
+        const productId = product?.stripe_product_id || (typeof price?.product === 'string' ? price.product : price?.product.id);
+        if (productId) await stripe.products.update(productId, { default_price: '', active: false });
+        if (price) await stripe.prices.update(price.id, { active: false });
+      }
+      await remove('guest_purchases', 'product_id', ids);
+      await remove('user_product_access', 'product_id', ids);
+      if (couponId) {
+        await remove('coupon_redemptions', 'coupon_id', [couponId]);
+        await remove('coupon_reservations', 'coupon_id', [couponId]);
+      }
+      await remove('payment_transactions', 'product_id', ids);
+      await remove('subscriptions', 'product_id', ids);
+      if (groupId) await remove('variant_groups', 'id', [groupId]);
+      await remove('bundle_items', 'bundle_product_id', ids);
+      await remove('products', 'id', ids);
+      if (couponId) await remove('coupons', 'id', [couponId]);
+      if (bankConfig) expect((await db.from('bank_transfer_config').update(bankConfig).eq('id', true)).error).toBeNull();
+      await remove('auth_mail_retries', 'email', [email]);
+      await deleteAuthUserByEmail(db, email);
+      for (const id of customerIds) await stripe.customers.del(id);
+    } catch (cleanupError) {
+      if (failure === undefined) throw cleanupError;
+      console.error('[first-purchase-mail] cleanup failed after the test failed:', cleanupError instanceof Error ? cleanupError.message : cleanupError);
     }
-    for (const productId of ids) for (const tx of await rows('payment_transactions', 'product_id', productId)) {
-      if (tx.session_id?.startsWith('cs_') && !sessions.includes(tx.session_id)) sessions.push(tx.session_id);
-    }
-    for (const id of sessions) {
-      const session = await stripe.checkout.sessions.retrieve(id);
-      if (session.status === 'open') await stripe.checkout.sessions.expire(id);
-    }
-    for (const id of ids) {
-      const product = (await rows('products', 'id', id))[0];
-      const price = product?.stripe_price_id ? await stripe.prices.retrieve(product.stripe_price_id) : null;
-      const productId = product?.stripe_product_id || (typeof price?.product === 'string' ? price.product : price?.product.id);
-      if (productId) await stripe.products.update(productId, { default_price: '', active: false });
-      if (price) await stripe.prices.update(price.id, { active: false });
-    }
-    await remove('guest_purchases', 'product_id', ids);
-    await remove('user_product_access', 'product_id', ids);
-    if (couponId) {
-      await remove('coupon_redemptions', 'coupon_id', [couponId]);
-      await remove('coupon_reservations', 'coupon_id', [couponId]);
-    }
-    await remove('payment_transactions', 'product_id', ids);
-    await remove('subscriptions', 'product_id', ids);
-    if (groupId) await remove('variant_groups', 'id', [groupId]);
-    await remove('bundle_items', 'bundle_product_id', ids);
-    await remove('products', 'id', ids);
-    if (couponId) await remove('coupons', 'id', [couponId]);
-    if (bankConfig) expect((await db.from('bank_transfer_config').update(bankConfig).eq('id', true)).error).toBeNull();
-    await remove('auth_mail_retries', 'email', [email]);
-    await deleteAuthUserByEmail(db, email);
-    for (const id of customerIds) await stripe.customers.del(id);
   }
 }
 test('new guest subscription first mail confirms access after the invoice is booked @J140', async ({ page }) => {

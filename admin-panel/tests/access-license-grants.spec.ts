@@ -101,7 +101,8 @@ test('second license grant within a minute shows the saved access and a pending 
       if (i === 0) holdAuthMailInterval(buyer.email);
       await expect(dialog.locator('h4', { hasText: `Limit UI ${i}` })).toBeVisible();
     }
-    await expect(dialog.getByText('Licencja przyznana, mail czeka na wysłanie (limit dostawcy poczty). Wyślemy go automatycznie.')).toBeVisible();
+    // A refused delivery (not the daily address limit): the notice names the next attempt.
+    await expect(dialog.getByText(/Licencja przyznana, ale poczta nie przyjęła teraz maila z kluczem\. Wyślemy go automatycznie, kolejna próba \d/)).toBeVisible();
     await expect(dialog.getByText('Nie udało się zakończyć wystawiania')).toHaveCount(0);
     expect((await db.from('issued_licenses').select('id').in('product_id', products)).data).toHaveLength(2);
     expect((await db.from('auth_mail_retries').select('kind').eq('email', buyer.email.toLowerCase())).data).toEqual([{ kind: 'license' }]);

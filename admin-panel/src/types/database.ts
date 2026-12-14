@@ -2670,6 +2670,8 @@ export type Database = {
           currency: string
           notified_version: number
           previous_status: string | null
+          request_reopened_at: string | null
+          restored_at: string | null
           status: string | null
           stripe_refund_id: string
           transaction_id: string
@@ -2682,6 +2684,8 @@ export type Database = {
           currency: string
           notified_version?: number
           previous_status?: string | null
+          request_reopened_at?: string | null
+          restored_at?: string | null
           status?: string | null
           stripe_refund_id: string
           transaction_id: string
@@ -2694,6 +2698,8 @@ export type Database = {
           currency?: string
           notified_version?: number
           previous_status?: string | null
+          request_reopened_at?: string | null
+          restored_at?: string | null
           status?: string | null
           stripe_refund_id?: string
           transaction_id?: string
@@ -4749,6 +4755,71 @@ export type Database = {
         }
         Relationships: []
       }
+      transfer_refunds: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          id: string
+          reason: string | null
+          refund_request_id: string | null
+          refunded_by: string | null
+          request_tag: string
+          transaction_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency: string
+          id?: string
+          reason?: string | null
+          refund_request_id?: string | null
+          refunded_by?: string | null
+          request_tag: string
+          transaction_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          reason?: string | null
+          refund_request_id?: string | null
+          refunded_by?: string | null
+          request_tag?: string
+          transaction_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transfer_refunds_refund_request_id_fkey"
+            columns: ["refund_request_id"]
+            isOneToOne: false
+            referencedRelation: "refund_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transfer_refunds_refunded_by_fkey"
+            columns: ["refunded_by"]
+            isOneToOne: false
+            referencedRelation: "seller_customer_stats"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "transfer_refunds_refunded_by_fkey"
+            columns: ["refunded_by"]
+            isOneToOne: false
+            referencedRelation: "user_access_stats"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "transfer_refunds_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "payment_transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tutorial_progress: {
         Row: {
           seen_at: string
@@ -5291,6 +5362,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      _order_coupon_discount: {
+        Args: { p_transaction_id: string }
+        Returns: number
+      }
       _order_grant_and_record: {
         Args: {
           p_coupon_id: string
@@ -5354,6 +5429,18 @@ export type Database = {
       _supersede_order_payment_attempts: {
         Args: { p_id: string }
         Returns: Json
+      }
+      access_sources_besides_order: {
+        Args: {
+          p_product_id: string
+          p_transaction_id: string
+          p_user_id: string
+        }
+        Returns: {
+          expires: string
+          permanent: boolean
+          remaining: number
+        }[]
       }
       admin_bank_transfer_order: {
         Args: {
@@ -6112,6 +6199,10 @@ export type Database = {
         }
         Returns: Json
       }
+      confirm_auth_email_templates: {
+        Args: { p_details?: Json; p_performed_by: string; p_version: string }
+        Returns: string
+      }
       confirm_event_order: {
         Args: { p_transaction_id: string }
         Returns: undefined
@@ -6187,6 +6278,10 @@ export type Database = {
       declare_transfer: {
         Args: { p_id: string; p_note: string; p_now: string }
         Returns: Json
+      }
+      disputes_holding_access: {
+        Args: { p_access_id: string; p_except: string }
+        Returns: string[]
       }
       enqueue_webhook_delivery: {
         Args: {
@@ -7264,6 +7359,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      record_disputed_access_state: {
+        Args: { p_access_id: string; p_disputes: string[] }
+        Returns: undefined
+      }
       record_free_attribution: {
         Args: { p_payload: Json; p_product: string; p_user: string }
         Returns: undefined
@@ -7299,6 +7398,21 @@ export type Database = {
         }
         Returns: boolean
       }
+      record_transfer_refund: {
+        Args: {
+          p_actor: Json
+          p_admin_id: string
+          p_amount?: number
+          p_note?: string
+          p_reason?: string
+          p_refund_request_id?: string
+          p_request_tag: string
+          p_source: string
+          p_transaction_id: string
+          p_window_seconds?: number
+        }
+        Returns: Json
+      }
       release_unpaid_transfer: {
         Args: { p_id: string; p_now: string }
         Returns: Json
@@ -7328,12 +7442,21 @@ export type Database = {
         }
         Returns: string
       }
+      reset_sale_quantity_sold: {
+        Args: { p_performed_by: string; p_product_id: string }
+        Returns: number
+      }
       resolve_payment_reconciliation: {
         Args: { p_admin: string; p_id: string }
         Returns: boolean
       }
       restore_order_after_failed_refund: {
-        Args: { p_transaction_id: string }
+        Args: {
+          p_after_own_revocation?: boolean
+          p_refund_id?: string
+          p_refund_request_id?: string
+          p_transaction_id: string
+        }
         Returns: Json
       }
       restore_product_as: {

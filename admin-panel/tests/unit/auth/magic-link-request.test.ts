@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const policyRetry = vi.hoisted(() => vi.fn(async () => ({ ok: false as const, code: 'send_failed' as const, queued: true as const })));
 const markPostCheckoutMailSent = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock('@/lib/auth/magic-link/retry', () => ({ queueAuthMailRetry: policyRetry, markPostCheckoutMailSent, PURCHASE_PENDING_CODE: 'purchase_pending' }));
+vi.mock('@/lib/auth/magic-link/retry', () => ({ queueAuthMailRetry: policyRetry, markPostCheckoutMailSent, PURCHASE_PENDING_CODE: 'purchase_pending', ADDRESS_LIMIT_CODE: 'address_rate_limited' }));
 const buyerPolicy = vi.hoisted(() => vi.fn(async (): Promise<boolean | null> => false));
 vi.mock('@/lib/auth/magic-link/buyer-email-policy', () => ({ readBuyerEmailPolicy: buyerPolicy }));
 const eventMailForSlug = vi.hoisted(() => vi.fn(async () => ({ purchase_product: 'Course' } as Record<string,string>)));
 vi.mock('@/lib/events/mail', () => ({ eventMailForSlug }));
-const resolvePaymentRefEmail = vi.hoisted(() => vi.fn(async (): Promise<string | null> => 'paid.buyer@example.com'));
-vi.mock('@/lib/auth/magic-link/payment-ref', () => ({ resolvePaymentRefEmail }));
+const resolvePaymentRefBuyer = vi.hoisted(() => vi.fn(async (): Promise<{ email: string; locale: 'pl' | 'en' } | null> => ({ email: 'paid.buyer@example.com', locale: 'pl' })));
+vi.mock('@/lib/auth/magic-link/payment-ref', () => ({ resolvePaymentRefBuyer }));
 const deliverMagicLink = vi.hoisted(() => vi.fn());
 const verifyCaptchaToken = vi.hoisted(() => vi.fn());
 const validateEmailAction = vi.hoisted(() => vi.fn());
@@ -41,7 +41,7 @@ describe('requestMagicLink', () => {
     vi.stubEnv('DEMO_MODE', 'false');
     deliverMagicLink.mockReset();
     markPostCheckoutMailSent.mockClear();
-    resolvePaymentRefEmail.mockClear();
+    resolvePaymentRefBuyer.mockClear();
     verifyCaptchaToken.mockReset();
     validateEmailAction.mockReset();
     checkRateLimit.mockReset();
@@ -168,18 +168,44 @@ describe('requestMagicLink', () => {
   it('sends a post_checkout link to the address of the paid order it names', async () => {
     const result = await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'good-token', flow: 'post_checkout', productSlug: 'widget', resend: true });
     expect(result).toEqual({ ok: true });
-    expect(resolvePaymentRefEmail).toHaveBeenCalledWith('cs_test_abc', 'widget');
+    expect(resolvePaymentRefBuyer).toHaveBeenCalledWith('cs_test_abc', 'widget');
     expect(deliverMagicLink).toHaveBeenCalledWith(expect.objectContaining({ email: 'paid.buyer@example.com' }));
   });
+  it('writes a link for a named order in the order language, not the language of the page that asked @J791', async () => {
+    await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'good-token', flow: 'post_checkout', productSlug: 'widget', locale: 'en', resend: true });
+    expect(eventMailForSlug).toHaveBeenCalledWith('paid.buyer@example.com', 'widget', 'pl');
+    expect(deliverMagicLink).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ locale: 'pl' }), redirectTo: expect.stringContaining('%2Fpl%2F') }));
+  });
   it('refuses a post_checkout link for an order that is not a paid guest purchase of that product', async () => {
-    resolvePaymentRefEmail.mockResolvedValueOnce(null);
+    resolvePaymentRefBuyer.mockResolvedValueOnce(null);
     expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_other', captchaToken: 'good-token', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'invalid_request' });
+    expect(deliverMagicLink).not.toHaveBeenCalled();
+  });
+  it('parks the link of a named paid order past the IP limit instead of refusing it', async () => {
+    checkRateLimit.mockResolvedValueOnce(false);
+    policyRetry.mockClear();
+    const result = await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'good-token', flow: 'post_checkout', productSlug: 'widget' });
+    expect(result).toMatchObject({ ok: false, queued: true });
+    expect(verifyCaptchaToken).toHaveBeenCalled();
+    expect(policyRetry).toHaveBeenCalledWith(expect.objectContaining({ email: 'paid.buyer@example.com', kind: 'post_checkout', code: 'rate_limited',
+      redirectTo: expect.stringContaining('/auth/callback') }));
+    expect(deliverMagicLink).not.toHaveBeenCalled();
+  });
+  it('still refuses past the IP limit when the captcha fails or no paid order is named', async () => {
+    checkRateLimit.mockResolvedValue(false);
+    policyRetry.mockClear();
+    verifyCaptchaToken.mockResolvedValueOnce({ success: false });
+    expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'bad', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'rate_limited' });
+    expect(await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'rate_limited' });
+    resolvePaymentRefBuyer.mockResolvedValueOnce(null);
+    expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_other', captchaToken: 'good-token', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'rate_limited' });
+    expect(policyRetry).not.toHaveBeenCalled();
     expect(deliverMagicLink).not.toHaveBeenCalled();
   });
   it('checks the captcha before looking up the paid order', async () => {
     verifyCaptchaToken.mockResolvedValueOnce({ success: false });
     expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'bad', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'captcha_failed' });
-    expect(resolvePaymentRefEmail).not.toHaveBeenCalled();
+    expect(resolvePaymentRefBuyer).not.toHaveBeenCalled();
   });
 
   it('delivers a post_checkout magic link with the post-checkout redirect', async () => {
@@ -377,7 +403,8 @@ it('waits for purchase fulfillment before issuing the first sign-in link', async
   deliverMagicLink.mockClear();
   checkRateLimit.mockResolvedValue(true); checkRateLimitForIdentifier.mockResolvedValue(true);
   verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmailAction.mockResolvedValue({ isValid: true });
-  expect(await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'course' })).toEqual({ ok: true });
+  // The page says the link follows within a minute, not that it was sent (QA3-G U2 follow-up).
+  expect(await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'course' })).toEqual({ ok: true, deferred: true });
   expect(deliverMagicLink).not.toHaveBeenCalled();
 });
 
@@ -394,7 +421,7 @@ describe('post-payment link past the daily per-address limit @J292', () => {
   it('is parked for a confirmed purchase so the buyer still gets it @J292', async () => {
     eventMailForSlug.mockResolvedValueOnce({ purchase_product: 'Course', purchase_amount: '10 PLN' });
     await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'course' });
-    expect(policyRetry).toHaveBeenCalledWith(expect.objectContaining({ kind: 'post_checkout', code: 'rate_limited' }));
+    expect(policyRetry).toHaveBeenCalledWith(expect.objectContaining({ kind: 'post_checkout', code: 'address_rate_limited' }));
   });
 
   it('is refused, not parked, when no purchase for that address and product is known @J292', async () => {

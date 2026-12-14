@@ -210,6 +210,7 @@ export default function PaymentStatusView({
             product={product}
             customerEmail={customerEmail}
             magicLinkSent={magicLink.sent}
+            linkDeferred={magicLink.deferred}
             termsAccepted={terms.accepted}
             captchaToken={turnstile.token}
             captchaError={turnstile.error}

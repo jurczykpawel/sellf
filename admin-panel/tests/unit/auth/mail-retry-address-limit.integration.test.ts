@@ -62,7 +62,7 @@ describe('daily per-address limit on queued purchase mails @J292', () => {
     for (let i = 0; i < 5; i++) expect(await otherLink(email, i)).toEqual({ ok: true });
     const parked = await paidLink(email);
     // The page is told when the inbox limit lets the queued link out, not "within minutes" (U3).
-    expect(parked).toEqual({ ok: false, code: 'rate_limited', queued: true, retryAfterSeconds: expect.any(Number) });
+    expect(parked).toEqual({ ok: false, code: 'address_rate_limited', queued: true, retryAfterSeconds: expect.any(Number) });
     const retryAfter = (parked as { retryAfterSeconds: number }).retryAfterSeconds;
     expect(Math.abs(retryAfter - addressMailRetryAfterSeconds())).toBeLessThanOrEqual(5);
     expect(callsFor(email)).toHaveLength(5);
@@ -73,7 +73,7 @@ describe('daily per-address limit on queued purchase mails @J292', () => {
     expect(callsFor(email)).toHaveLength(5);
     // The delivered links left sent markers (W336); the parked link is the row for its own redirect.
     const row = (await db.from('auth_mail_retries').select('*').eq('email', email).eq('redirect_to', redirectTo).single()).data!;
-    expect(row).toMatchObject({ given_up_at: null, attempts: 0, last_error: 'rate_limited' });
+    expect(row).toMatchObject({ given_up_at: null, attempts: 0, last_error: 'address_rate_limited' });
     // The queue waits exactly until the limit window the page announced, not a fresh 24 hours.
     expect(Math.abs(new Date(row.next_attempt_at).getTime() - (Date.now() + retryAfter * 1000))).toBeLessThanOrEqual(10_000);
   });

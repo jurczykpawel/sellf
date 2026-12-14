@@ -27,7 +27,7 @@ export interface SubmitMagicLinkInput {
 }
 
 export type MagicLinkSubmitResult =
-  | { ok: true }
+  | { ok: true; deferred?: true }
   | { ok: false; reason: 'captcha_missing' | MagicLinkErrorCode; fieldErrors?: Record<string, string>; retryAfterSeconds?: number; queued?: true };
 
 /**
@@ -59,7 +59,13 @@ export async function submitMagicLink(input: SubmitMagicLinkInput): Promise<Magi
     return { ok: false, reason: result.code, ...(result.retryAfterSeconds ? { retryAfterSeconds: result.retryAfterSeconds } : {}), ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {}), ...(result.queued ? { queued: true as const } : {}) };
   }
 
-  return { ok: true };
+  return result.deferred ? { ok: true, deferred: true } : { ok: true };
+}
+
+/** Local time a queued mail goes out (its saved due time); a missing time reads as "within a day". */
+export function pendingMailTime(dueAt: string | null | undefined, locale: string): string {
+  const due = dueAt ? Date.parse(dueAt) : NaN;
+  return magicLinkRetryAt(Number.isNaN(due) ? undefined : Math.max(0, Math.round((due - Date.now()) / 1000)), locale);
 }
 
 /** When the address limit opens again, to the minute with the time zone (seconds would be noise). */

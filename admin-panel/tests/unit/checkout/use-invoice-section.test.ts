@@ -190,4 +190,32 @@ describe('useInvoiceSection', () => {
     expect(result.current.toSubmit().buyer.tax_id).toBe('');
   });
 
+
+  it('formats a Polish postal code when the buyer leaves the field, and flags a wrong one right away', () => {
+    const { result } = renderHook(() => useInvoiceSection({ recipientEnabled: true }));
+    act(() => result.current.setWant(true));
+    act(() => result.current.setField('buyer', 'postalCode', '12345'));
+    act(() => result.current.blurPostalCode('buyer'));
+    expect(result.current.buyer.fields.postalCode).toBe('12-345');
+    expect(result.current.errors['invoice.postal_code']).toBeUndefined();
+
+    act(() => result.current.setField('recipient', 'postalCode', 'xx'));
+    act(() => result.current.blurPostalCode('recipient'));
+    expect(result.current.errors['recipient.postal_code']).toBe('postal_code_format');
+    act(() => result.current.setField('recipient', 'postalCode', '00-950'));
+    expect(result.current.errors['recipient.postal_code']).toBeUndefined();
+  });
+
+  it('leaves a foreign postal code and an empty field as typed until submit', () => {
+    const { result } = renderHook(() => useInvoiceSection({ recipientEnabled: false }));
+    act(() => result.current.setWant(true));
+    act(() => result.current.setMode('manual'));
+    act(() => result.current.setField('buyer', 'country', 'DE'));
+    act(() => result.current.setField('buyer', 'postalCode', '10115'));
+    act(() => result.current.blurPostalCode('buyer'));
+    expect(result.current.buyer.fields.postalCode).toBe('10115');
+    act(() => result.current.setField('buyer', 'postalCode', ''));
+    act(() => result.current.blurPostalCode('buyer'));
+    expect(result.current.errors['invoice.postal_code']).toBeUndefined();
+  });
 });
