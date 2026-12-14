@@ -280,3 +280,5 @@ W formularzach kategorii i tagów błędny slug oraz za długa nazwa lub opis wy
 Nazwa klucza jest wymagana i może mieć najwyżej 100 znaków. Etykiety formularza są powiązane z polami, a błąd nazwy pojawia się przy polu w języku panelu. Edycja zmienia nazwę. Aby zmienić uprawnienia lub limit zapytań, utwórz nowy klucz.
 
 Otwarty formularz klucza zachowuje wpisaną nazwę podczas odświeżania panelu. Otwarcie innego klucza usuwa błąd poprzedniego pola.
+
+Zakresy importu historii: `imports:read` (lista partii importu, raport partii i wyniki pozycji) i `imports:write` (import klientów, zamówień i dostępów z innego sklepu; zakłada konta bez wysyłania maili). Klucze utworzone przed 2026.12.2 zachowują swoje zakresy, więc dawny klucz z pełnym dostępem nie ma uprawnień importu: utwórz nowy klucz z tymi zakresami. Import zakłada konta i dopisuje przychód, dlatego nigdy nie trafia do klucza przypadkiem.

@@ -2986,6 +2986,8 @@
         "systemWrite": "System (operacje)",
         "licensesRead": "Licencje (odczyt)",
         "licensesWrite": "Licencje (zapis)",
+        "importsRead": "Importy (odczyt)",
+        "importsWrite": "Importy (zapis)",
         "templatesRead": "Szablony (odczyt)",
         "templatesWrite": "Szablony (zapis)",
         "templatesActivate": "Szablony (aktywacja)"
@@ -3011,6 +3013,8 @@
         "systemWrite": "Uruchamianie operacji systemowych (aktualizacja) i zmiana ustawień koszyka",
         "licensesRead": "Przeglądanie wydanych licencji",
         "licensesWrite": "Wystawianie i cofanie licencji",
+        "importsRead": "Przeglądanie partii importu historii i ich pozycji",
+        "importsWrite": "Import klientów, zamówień i dostępów z innego sklepu (zakłada konta bez wysyłania maili)",
         "templatesRead": "Wyświetlanie konfiguracji szablonów",
         "templatesWrite": "Edycja szkiców szablonów",
         "templatesActivate": "Publikowanie i przywracanie szablonów"
