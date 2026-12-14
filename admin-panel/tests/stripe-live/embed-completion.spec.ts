@@ -145,7 +145,7 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
         if (licenseKid) await db.from('seller_license_keys').delete().eq('kid', licenseKid);
       }
       for (const table of ['guest_purchases', 'user_product_access', 'payment_transactions']) if (productId) await db.from(table).delete().eq('product_id', productId);
-      await deleteCoupons(db, [couponId]);
+      await deleteCoupons([couponId]);
       await db.from('embed_checkout_log').delete().eq('product_slug', slug);
       if (productId) await db.from('products').delete().eq('id', productId);
       await db.from('seller_embed_settings').delete().eq('seller_id', seller.userId);

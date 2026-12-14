@@ -35,7 +35,7 @@ test.beforeAll(async () => {
   expect(coupon.error).toBeNull(); couponId = coupon.data!.id;
 });
 test.afterAll(async () => {
-  await deleteCoupons(admin, [couponId]);
+  await deleteCoupons([couponId]);
   if (profileProductId) {
     await admin.from('payment_transactions').delete().eq('product_id', profileProductId);
     const removed = await admin.from('products').delete().eq('id', profileProductId); expect(removed.error).toBeNull();

@@ -380,7 +380,7 @@ test.describe('Order Bump with Coupon', () => {
 
   test.afterAll(async () => {
     await productGuard.restore();
-    await deleteCoupons(supabaseAdmin, [couponExcludeBumps?.id, couponIncludeBumps?.id]);
+    await deleteCoupons([couponExcludeBumps?.id, couponIncludeBumps?.id]);
     if (orderBump) {
       await supabaseAdmin.from('order_bumps').delete().eq('id', orderBump.id);
     }

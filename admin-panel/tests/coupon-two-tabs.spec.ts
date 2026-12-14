@@ -87,7 +87,7 @@ test.afterAll(async ({ browser }) => {
     await db.from('guest_purchases').delete().eq('product_id', product.id);
     await db.from('user_product_access').delete().eq('product_id', product.id);
     await db.from('payment_transactions').delete().eq('product_id', product.id);
-    await deleteCoupons(db, [coupon?.id]);
+    await deleteCoupons([coupon?.id]);
     await db.from('products').delete().eq('id', product.id);
   }
   const users = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.filter(user => user.email === email);

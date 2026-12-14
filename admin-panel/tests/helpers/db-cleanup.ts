@@ -96,7 +96,7 @@ export async function deleteAuthUserByEmail(db: SupabaseClient, email: string): 
 export async function deleteCouponsForEmail(db: SupabaseClient, email: string): Promise<void> {
   const { data, error } = await db.from('coupons').select('id').contains('allowed_emails', JSON.stringify([email]));
   if (error) throw new Error(`cleanup lookup coupons for ${email} failed: ${error.message}`);
-  await deleteCoupons(db, (data ?? []).map(row => row.id as string));
+  await deleteCoupons((data ?? []).map(row => row.id as string));
 }
 
 /** Deletes test coupons by code, together with the open orders a visited checkout placed with them. */
@@ -104,28 +104,35 @@ export async function deleteCouponsByCode(db: SupabaseClient, codes: string[]): 
   if (codes.length === 0) return;
   const { data, error } = await db.from('coupons').select('id').in('code', codes);
   if (error) throw new Error(`cleanup lookup coupons failed: ${error.message}`);
-  await deleteCoupons(db, (data ?? []).map(row => row.id as string));
+  await deleteCoupons((data ?? []).map(row => row.id as string));
 }
 
 /**
- * A checkout page opened with a coupon places an order (and its cart version) that references the
- * coupon, and the order may land after the test's own assertions. Orders and cart versions keep
- * coupons with ON DELETE RESTRICT, so they go first: the coupon belongs to this test alone.
+ * A checkout page opened with a coupon places an order (and cart versions) that reference the coupon,
+ * and the browser's request may still be running when the test cleans up. Orders, cart versions and
+ * redemptions keep coupons with ON DELETE RESTRICT. One transaction first locks the coupon rows:
+ * a write already running finishes before the lock is granted and is deleted below, and a later
+ * write waits for the lock and then fails because the coupon is gone. The coupon belongs to this
+ * test alone, so its orders do too.
  */
-export async function deleteCoupons(db: SupabaseClient, couponIds: Array<string | null | undefined>): Promise<void> {
+export async function deleteCoupons(couponIds: Array<string | null | undefined>): Promise<void> {
   const ids = couponIds.filter((id): id is string => Boolean(id));
   if (ids.length === 0) return;
-  const { data: orders, error } = await db.from('payment_transactions').select('id').in('coupon_id', ids);
-  if (error) throw new Error(`cleanup lookup coupon orders failed: ${error.message}`);
-  const orderIds = (orders ?? []).map(row => row.id as string);
-  if (orderIds.length > 0) {
-    await deleteChecked('guest_purchases', db.from('guest_purchases').delete().in('transaction_id', orderIds));
-    await deleteChecked('payment_transactions', db.from('payment_transactions').delete().in('id', orderIds));
+  if (ids.some(id => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
+    throw new Error('cleanup coupons failed: invalid coupon id');
   }
-  // A later cart version of another order may have dropped or swapped the coupon.
-  await deleteChecked('checkout_cart_versions', db.from('checkout_cart_versions').delete().in('coupon_id', ids));
-  await deleteChecked('coupon_redemptions', db.from('coupon_redemptions').delete().in('coupon_id', ids));
-  await deleteChecked('coupons', db.from('coupons').delete().in('id', ids));
+  const list = `ARRAY[${ids.map(id => `'${id}'`).join(',')}]::uuid[]`;
+  execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-q', '-v', 'ON_ERROR_STOP=1'], {
+    input: `BEGIN;
+SELECT 1 FROM public.coupons WHERE id = ANY(${list}) FOR UPDATE;
+DELETE FROM public.guest_purchases WHERE transaction_id IN (SELECT id FROM public.payment_transactions WHERE coupon_id = ANY(${list}));
+DELETE FROM public.payment_transactions WHERE coupon_id = ANY(${list});
+DELETE FROM public.checkout_cart_versions WHERE coupon_id = ANY(${list});
+DELETE FROM public.coupon_redemptions WHERE coupon_id = ANY(${list});
+DELETE FROM public.coupons WHERE id = ANY(${list});
+COMMIT;`,
+    encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'],
+  });
 }
 
 export function deferPendingBusinessEvents(): () => void {
