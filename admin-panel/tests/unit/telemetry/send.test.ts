@@ -38,7 +38,7 @@ describe('postTelemetry', () => {
   it('rejects an unsafe URL without throwing', async () => {
     expect(await postTelemetry(env(), 'http://127.0.0.1/i')).toBe(false);
   });
-  it('uses redirect:error and POSTs JSON (SSRF + AGENTS.md rule #12)', async () => {
+  it('uses redirect:error and POSTs JSON (SSRF + docs/agents/security-rules.md rule #12)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 202 }));
     vi.stubGlobal('fetch', fetchMock);
     await postTelemetry(env(), 'https://telemetry.techskills.academy/v1/ingest');

@@ -63,3 +63,40 @@ with a signed link `/{locale}/order/:id/participants?token=` (`lib/orders/partic
 signed-in owner needs no token). `POST /api/orders/participants` validates like checkout and calls
 `submit_order_participants`, which stores the list once and commits `order.participants_updated` to `business_events`
 in the same transaction. Sellers see waiting orders in the payments page panel (`list_orders_missing_participants`).
+
+<!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
+
+### Set-price coupons and cart tracking
+
+`set_price` coupons use a currency-matched final unit price for the main line only.
+Shared coupon allocation receives line quantity; bumps retain their price. Saved
+order lines retain list and discounted totals separately. Zero uses existing free
+access. Native checkout emits `add_to_cart` once on entry to payment through the
+existing analytics-consent gate; its payload includes quantity and selected bumps.
+
+### Data Flow Patterns
+
+**Purchase Flow (on the admin panel):**
+1. Buyer visits `/p/[slug]` → clicks Purchase
+2. `/api/create-embedded-checkout` creates a Stripe session
+3. Buyer completes payment in Stripe Embedded Checkout
+4. Stripe webhook → `/api/webhooks/stripe` records the transaction
+5. Guest payments land in `guest_purchases`; authenticated buyers get a row in `user_product_access`
+6. Buyer redirected with `session_id` → `/api/verify-payment` confirms access
+
+**On-site checkout cart changes (W219):** `/api/create-payment-intent` (Checkout Session, `ui_mode: 'elements'`) updates the buyer's open session on a quantity / add-on / coupon / amount change instead of creating another one. Invariant: a paid payment always settles, whatever the order of cart change, Stripe update and payment (W219b). `begin_pending_order_update` stores the new cart as the next row of `checkout_cart_versions` (version 1 = the placed cart) and locks the session (a second update within 60 s → HTTP 409 `CHECKOUT_UPDATE_IN_PROGRESS`, the browser retries); `checkout.sessions.update` replaces `line_items` + metadata (also `payment_intent_data.metadata`) incl. `sellf_cart_version`; `finish_pending_order_update` makes the version the saved order only when Stripe's answer carries that version and the cart's subtotal (then the reservation of a dropped coupon is released). Failure, timeout or unclear answer: every version stays, the old session is expired and a new one created as before. The webhook / verify-payment pass `cart_version_param` (from session metadata) to `process_stripe_payment_completion_with_bump`, which applies that version before the amount checks. A new session (old one expired, row `abandoned`) also when Stripe cannot change it: other email/language/return URL, event seats, subscription, payment in progress. Sessions with another installation's marker are never updated nor expired. Coupons are priced into line amounts, never Stripe discounts. @see `admin-panel/src/lib/stripe/checkout-session-update.ts`.
+
+**Embedded Checkout (on a seller's external page):**
+1. Seller pastes the `<script src=".../embed/v1/checkout.js" data-...>` snippet
+2. Loader fetches `/api/embed/checkout-session` for paid products (anonymous, captcha-gated)
+3. Stripe Embedded Checkout renders inline; payment hits the same webhook path
+4. Free products go through `/api/embed/free-access` (captcha + magic link)
+
+### Free checkout field context
+
+Free magic-link requests validate custom answers before email and persist them in service-only `free_grant_contexts`.
+The redirect carries only an opaque request UUID; authenticated lookup is bound to the verified email and product.
+`grant_free_with_context` copies answers into `user_product_access.custom_field_values` before the access event is captured.
+The signer and lead event read that saved snapshot. Other-login pending grants consult the same store even without an auth metadata marker.
+The older marker RPC remains supported for existing links; consumed contexts expire separately from the durable access snapshot.
+Manual license domains follow the product's `_sellf_license_domain` definition; products without that field issue unbound tokens.

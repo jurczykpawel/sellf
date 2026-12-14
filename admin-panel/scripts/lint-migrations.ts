@@ -180,7 +180,7 @@ const KNOWN_RPC_INCOMPAT_MIGRATIONS = new Set<string>([
   '20260319000000_is_admin_service_role_bypass.sql',
 ]);
 
-/** AGENTS.md, Release migration policy point 2 (hard limit per release). */
+/** docs/agents/migrations.md, Release migration policy point 2 (hard limit per release). */
 const RELEASE_MIGRATION_LIMIT = 8;
 
 function main() {
