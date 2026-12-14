@@ -1670,5 +1670,11 @@
   ],
   "b679af88a31fb6f4ae51b8b67b4265569a9ae83f": [
     "webhooks.md"
+  ],
+  "c9c0044df5c575b6b4eb112c8fd07fde34855ed8": [
+    "none — schema only; import behaviour documented in P6"
+  ],
+  "24a56f023f8d3a2b109ce20bc4d9041797653d4b": [
+    "none — schema only, unreleased section of this release; import behaviour documented in P6"
   ]
 }

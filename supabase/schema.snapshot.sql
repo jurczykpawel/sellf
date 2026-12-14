@@ -9771,21 +9771,29 @@ CREATE TABLE public.payment_transactions (
     transfer_paid_mail_attempts integer DEFAULT 0 NOT NULL,
     refund_policy_is_refundable boolean,
     refund_policy_period_days integer,
+    source_system text,
+    source_ref text,
+    source_gateway text,
+    import_batch_id uuid,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
     CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
     CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
     CONSTRAINT payment_transactions_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
     CONSTRAINT payment_transactions_customer_email_check CHECK (public.validate_email_format(customer_email)),
+    CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
     CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
-    CONSTRAINT payment_transactions_payment_provider_check CHECK ((payment_provider = ANY (ARRAY['stripe'::text, 'bank_transfer'::text]))),
     CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
-    CONSTRAINT payment_transactions_provider_ref_chk CHECK ((((payment_provider = 'stripe'::text) AND (session_id IS NOT NULL) AND ((length(session_id) >= 1) AND (length(session_id) <= 255)) AND (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$'::text)) OR ((payment_provider = 'bank_transfer'::text) AND (session_id IS NULL) AND (pricing_snapshot_version IS NOT NULL) AND ((stripe_payment_intent_id IS NULL) OR ((NOT (settled_via IS DISTINCT FROM 'stripe'::text)) AND (stripe_payment_intent_id ~ '^pi_[A-Za-z0-9_]+$'::text)))))),
+    CONSTRAINT payment_transactions_provider_ref_chk CHECK ((((payment_provider = 'stripe'::text) = (session_id IS NOT NULL)) AND ((session_id IS NULL) OR (((length(session_id) >= 1) AND (length(session_id) <= 255)) AND (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$'::text))) AND ((payment_provider = 'stripe'::text) OR (pricing_snapshot_version IS NOT NULL)) AND ((stripe_payment_intent_id IS NULL) OR (payment_provider = 'stripe'::text) OR ((NOT (settled_via IS DISTINCT FROM 'stripe'::text)) AND (stripe_payment_intent_id ~ '^pi_[A-Za-z0-9_]+$'::text))))),
     CONSTRAINT payment_transactions_refund_id_check CHECK (((refund_id IS NULL) OR (((length(refund_id) >= 1) AND (length(refund_id) <= 255)) AND (refund_id ~* '^re_[a-zA-Z0-9_]+$'::text)))),
     CONSTRAINT payment_transactions_refund_reason_check CHECK (((refund_reason IS NULL) OR ((length(refund_reason) >= 1) AND (length(refund_reason) <= 1000)))),
     CONSTRAINT payment_transactions_refund_status_check CHECK ((refund_status = ANY (ARRAY['pending'::text, 'requires_action'::text, 'succeeded'::text, 'failed'::text, 'canceled'::text]))),
     CONSTRAINT payment_transactions_refunded_amount_check CHECK (((refunded_amount >= (0)::numeric) AND (refunded_amount IS NOT NULL))),
-    CONSTRAINT payment_transactions_settled_via_check CHECK ((settled_via = ANY (ARRAY['bank_transfer'::text, 'stripe'::text]))),
+    CONSTRAINT payment_transactions_settled_via_check CHECK ((settled_via IS DISTINCT FROM 'import'::text)),
+    CONSTRAINT payment_transactions_source_gateway_check CHECK (((length(source_gateway) >= 1) AND (length(source_gateway) <= 64))),
+    CONSTRAINT payment_transactions_source_pair_chk CHECK (((source_ref IS NULL) = (source_system IS NULL))),
+    CONSTRAINT payment_transactions_source_ref_check CHECK (((length(source_ref) >= 1) AND (length(source_ref) <= 64))),
+    CONSTRAINT payment_transactions_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
     CONSTRAINT payment_transactions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'completed'::text, 'refunded'::text, 'partially_refunded'::text, 'disputed'::text, 'abandoned'::text, 'awaiting_payment'::text, 'cancelled'::text]))),
     CONSTRAINT payment_transactions_stripe_payment_intent_id_check CHECK (((stripe_payment_intent_id IS NULL) OR (((length(stripe_payment_intent_id) >= 1) AND (length(stripe_payment_intent_id) <= 255)) AND (stripe_payment_intent_id ~* '^pi_[a-zA-Z0-9_]+$'::text)))),
     CONSTRAINT payment_transactions_tax_snapshot_status_chk CHECK ((tax_snapshot_status = ANY (ARRAY['none'::text, 'captured'::text, 'partial'::text, 'unavailable'::text, 'local'::text]))),
@@ -10671,7 +10679,7 @@ CREATE TABLE public.user_product_access (
     CONSTRAINT check_access_expiration CHECK (((access_expires_at IS NULL) OR (access_expires_at >= access_granted_at))),
     CONSTRAINT user_product_access_access_duration_days_check CHECK (((access_duration_days IS NULL) OR ((access_duration_days > 0) AND (access_duration_days <= 3650)))),
     CONSTRAINT user_product_access_custom_field_values_check CHECK ((jsonb_typeof(custom_field_values) = 'object'::text)),
-    CONSTRAINT user_product_access_grant_source_chk CHECK ((grant_source = ANY (ARRAY['purchase'::text, 'bundle'::text, 'bank_transfer'::text, 'subscription'::text, 'free'::text, 'manual'::text, 'unknown'::text])))
+    CONSTRAINT user_product_access_grant_source_chk CHECK ((grant_source = ANY (ARRAY['purchase'::text, 'bundle'::text, 'bank_transfer'::text, 'subscription'::text, 'free'::text, 'manual'::text, 'unknown'::text, 'import'::text])))
 );
 
 
@@ -15981,6 +15989,70 @@ COMMENT ON COLUMN public.guest_purchases.metadata IS 'Additional purchase metada
 
 
 --
+-- Name: import_batches; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.import_batches (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    source_system text NOT NULL,
+    label text,
+    status text DEFAULT 'open'::text NOT NULL,
+    created_by uuid NOT NULL,
+    api_key_id uuid,
+    summary jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    completed_at timestamp with time zone,
+    reverted_at timestamp with time zone,
+    CONSTRAINT import_batches_label_check CHECK ((length(label) <= 200)),
+    CONSTRAINT import_batches_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
+    CONSTRAINT import_batches_status_check CHECK ((status = ANY (ARRAY['open'::text, 'completed'::text, 'reverted'::text]))),
+    CONSTRAINT import_batches_summary_check CHECK ((jsonb_typeof(summary) = 'object'::text))
+);
+
+
+ALTER TABLE public.import_batches OWNER TO postgres;
+
+--
+-- Name: import_items; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.import_items (
+    id bigint NOT NULL,
+    batch_id uuid NOT NULL,
+    source_system text NOT NULL,
+    kind text NOT NULL,
+    source_ref text NOT NULL,
+    outcome text NOT NULL,
+    target_id uuid,
+    target_version integer,
+    content_hash text,
+    error_code text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT import_items_error_code_check CHECK (((length(error_code) >= 1) AND (length(error_code) <= 64))),
+    CONSTRAINT import_items_kind_check CHECK ((kind = ANY (ARRAY['customer'::text, 'order'::text, 'access'::text]))),
+    CONSTRAINT import_items_outcome_check CHECK ((outcome = ANY (ARRAY['created'::text, 'unchanged'::text, 'conflict'::text, 'invalid'::text]))),
+    CONSTRAINT import_items_source_ref_check CHECK (((length(source_ref) >= 1) AND (length(source_ref) <= 64))),
+    CONSTRAINT import_items_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text))
+);
+
+
+ALTER TABLE public.import_items OWNER TO postgres;
+
+--
+-- Name: import_items_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.import_items ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.import_items_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+--
 -- Name: integrations_config; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -16726,6 +16798,21 @@ ALTER TABLE public.payment_order_number_seq OWNER TO postgres;
 
 ALTER SEQUENCE public.payment_order_number_seq OWNED BY public.payment_transactions.order_number;
 
+
+--
+-- Name: payment_providers; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.payment_providers (
+    id text NOT NULL,
+    kind text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT payment_providers_id_check CHECK ((id ~ '^[a-z][a-z0-9_]{1,31}$'::text)),
+    CONSTRAINT payment_providers_kind_check CHECK ((kind = ANY (ARRAY['gateway'::text, 'offline'::text, 'external'::text])))
+);
+
+
+ALTER TABLE public.payment_providers OWNER TO postgres;
 
 --
 -- Name: payment_refund_events; Type: TABLE; Schema: public; Owner: postgres
@@ -18189,6 +18276,22 @@ ALTER TABLE ONLY public.guest_purchases
 
 
 --
+-- Name: import_batches import_batches_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.import_batches
+    ADD CONSTRAINT import_batches_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: import_items import_items_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.import_items
+    ADD CONSTRAINT import_items_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: integrations_config integrations_config_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18346,6 +18449,14 @@ ALTER TABLE ONLY public.payment_line_items
 
 ALTER TABLE ONLY public.payment_method_config
     ADD CONSTRAINT payment_method_config_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: payment_providers payment_providers_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.payment_providers
+    ADD CONSTRAINT payment_providers_pkey PRIMARY KEY (id);
 
 
 --
@@ -20115,6 +20226,20 @@ CREATE INDEX idx_webhook_logs_status ON public.webhook_logs USING btree (status)
 
 
 --
+-- Name: import_items_batch_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX import_items_batch_idx ON public.import_items USING btree (batch_id, kind);
+
+
+--
+-- Name: import_items_ref_key; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX import_items_ref_key ON public.import_items USING btree (source_system, kind, source_ref) WHERE (outcome = 'created'::text);
+
+
+--
 -- Name: invoices_payment_sync_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -20238,6 +20363,20 @@ CREATE INDEX payment_refunds_transaction_id_idx ON public.payment_refunds USING 
 --
 
 CREATE INDEX payment_transactions_coupon_idx ON public.payment_transactions USING btree (coupon_id) WHERE (coupon_id IS NOT NULL);
+
+
+--
+-- Name: payment_transactions_import_batch_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX payment_transactions_import_batch_idx ON public.payment_transactions USING btree (import_batch_id) WHERE (import_batch_id IS NOT NULL);
+
+
+--
+-- Name: payment_transactions_source_ref_key; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX payment_transactions_source_ref_key ON public.payment_transactions USING btree (source_system, source_ref) WHERE (source_ref IS NOT NULL);
 
 
 --
@@ -21744,6 +21883,14 @@ ALTER TABLE ONLY public.guest_purchases
 
 
 --
+-- Name: import_items import_items_batch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.import_items
+    ADD CONSTRAINT import_items_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES public.import_batches(id);
+
+
+--
 -- Name: invoices invoices_transaction_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -21928,6 +22075,22 @@ ALTER TABLE ONLY public.payment_transactions
 
 
 --
+-- Name: payment_transactions payment_transactions_import_batch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.payment_transactions
+    ADD CONSTRAINT payment_transactions_import_batch_id_fkey FOREIGN KEY (import_batch_id) REFERENCES public.import_batches(id);
+
+
+--
+-- Name: payment_transactions payment_transactions_payment_provider_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.payment_transactions
+    ADD CONSTRAINT payment_transactions_payment_provider_fkey FOREIGN KEY (payment_provider) REFERENCES public.payment_providers(id);
+
+
+--
 -- Name: payment_transactions payment_transactions_product_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -21941,6 +22104,14 @@ ALTER TABLE ONLY public.payment_transactions
 
 ALTER TABLE ONLY public.payment_transactions
     ADD CONSTRAINT payment_transactions_refunded_by_fkey FOREIGN KEY (refunded_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: payment_transactions payment_transactions_settled_via_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.payment_transactions
+    ADD CONSTRAINT payment_transactions_settled_via_fkey FOREIGN KEY (settled_via) REFERENCES public.payment_providers(id);
 
 
 --
@@ -22426,10 +22597,31 @@ CREATE POLICY "Admin read" ON public.checkout_cart_versions FOR SELECT TO authen
 
 
 --
+-- Name: import_batches Admin read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Admin read" ON public.import_batches FOR SELECT TO authenticated USING (( SELECT public.is_admin() AS is_admin));
+
+
+--
+-- Name: import_items Admin read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Admin read" ON public.import_items FOR SELECT TO authenticated USING (( SELECT public.is_admin() AS is_admin));
+
+
+--
 -- Name: order_payment_attempts Admin read; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY "Admin read" ON public.order_payment_attempts FOR SELECT TO authenticated USING (( SELECT public.is_admin() AS is_admin));
+
+
+--
+-- Name: payment_providers Admin read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Admin read" ON public.payment_providers FOR SELECT TO authenticated USING (( SELECT public.is_admin() AS is_admin));
 
 
 --
@@ -23055,6 +23247,20 @@ CREATE POLICY "Service role full access" ON public.checkout_cart_versions TO ser
 
 
 --
+-- Name: import_batches Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.import_batches TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: import_items Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.import_items TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: issued_licenses Service role full access; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -23073,6 +23279,13 @@ CREATE POLICY "Service role full access" ON public.license_mail_receipts TO serv
 --
 
 CREATE POLICY "Service role full access" ON public.order_payment_attempts TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: payment_providers Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.payment_providers TO service_role USING (true) WITH CHECK (true);
 
 
 --
@@ -23705,6 +23918,18 @@ CREATE POLICY history_service_read ON public.storefront_config_history FOR SELEC
 
 
 --
+-- Name: import_batches; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.import_batches ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: import_items; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.import_items ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: integrations_config; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -23870,6 +24095,12 @@ ALTER TABLE public.payment_line_items ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.payment_method_config ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: payment_providers; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.payment_providers ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: payment_refund_events; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -25484,6 +25715,12 @@ sequence | public.affiliate_creator_terms_id_seq | postgres | UPDATE | postgres 
 sequence | public.affiliate_creator_terms_id_seq | postgres | USAGE | postgres | -
 sequence | public.affiliate_creator_terms_id_seq | service_role | UPDATE | postgres | -
 sequence | public.affiliate_creator_terms_id_seq | service_role | USAGE | postgres | -
+sequence | public.import_items_id_seq | postgres | SELECT | postgres | -
+sequence | public.import_items_id_seq | postgres | UPDATE | postgres | -
+sequence | public.import_items_id_seq | postgres | USAGE | postgres | -
+sequence | public.import_items_id_seq | service_role | SELECT | postgres | -
+sequence | public.import_items_id_seq | service_role | UPDATE | postgres | -
+sequence | public.import_items_id_seq | service_role | USAGE | postgres | -
 sequence | public.payment_order_number_seq | postgres | SELECT | postgres | -
 sequence | public.payment_order_number_seq | postgres | UPDATE | postgres | -
 sequence | public.payment_order_number_seq | postgres | USAGE | postgres | -
@@ -26475,6 +26712,36 @@ table | public.guest_purchases | service_role | SELECT | postgres | -
 table | public.guest_purchases | service_role | TRIGGER | postgres | -
 table | public.guest_purchases | service_role | TRUNCATE | postgres | -
 table | public.guest_purchases | service_role | UPDATE | postgres | -
+table | public.import_batches | authenticated | SELECT | postgres | -
+table | public.import_batches | postgres | DELETE | postgres | -
+table | public.import_batches | postgres | INSERT | postgres | -
+table | public.import_batches | postgres | REFERENCES | postgres | -
+table | public.import_batches | postgres | SELECT | postgres | -
+table | public.import_batches | postgres | TRIGGER | postgres | -
+table | public.import_batches | postgres | TRUNCATE | postgres | -
+table | public.import_batches | postgres | UPDATE | postgres | -
+table | public.import_batches | service_role | DELETE | postgres | -
+table | public.import_batches | service_role | INSERT | postgres | -
+table | public.import_batches | service_role | REFERENCES | postgres | -
+table | public.import_batches | service_role | SELECT | postgres | -
+table | public.import_batches | service_role | TRIGGER | postgres | -
+table | public.import_batches | service_role | TRUNCATE | postgres | -
+table | public.import_batches | service_role | UPDATE | postgres | -
+table | public.import_items | authenticated | SELECT | postgres | -
+table | public.import_items | postgres | DELETE | postgres | -
+table | public.import_items | postgres | INSERT | postgres | -
+table | public.import_items | postgres | REFERENCES | postgres | -
+table | public.import_items | postgres | SELECT | postgres | -
+table | public.import_items | postgres | TRIGGER | postgres | -
+table | public.import_items | postgres | TRUNCATE | postgres | -
+table | public.import_items | postgres | UPDATE | postgres | -
+table | public.import_items | service_role | DELETE | postgres | -
+table | public.import_items | service_role | INSERT | postgres | -
+table | public.import_items | service_role | REFERENCES | postgres | -
+table | public.import_items | service_role | SELECT | postgres | -
+table | public.import_items | service_role | TRIGGER | postgres | -
+table | public.import_items | service_role | TRUNCATE | postgres | -
+table | public.import_items | service_role | UPDATE | postgres | -
 table | public.integrations_config | authenticated | DELETE | postgres | -
 table | public.integrations_config | authenticated | INSERT | postgres | -
 table | public.integrations_config | authenticated | SELECT | postgres | -
@@ -26698,6 +26965,21 @@ table | public.payment_method_config | service_role | SELECT | postgres | -
 table | public.payment_method_config | service_role | TRIGGER | postgres | -
 table | public.payment_method_config | service_role | TRUNCATE | postgres | -
 table | public.payment_method_config | service_role | UPDATE | postgres | -
+table | public.payment_providers | authenticated | SELECT | postgres | -
+table | public.payment_providers | postgres | DELETE | postgres | -
+table | public.payment_providers | postgres | INSERT | postgres | -
+table | public.payment_providers | postgres | REFERENCES | postgres | -
+table | public.payment_providers | postgres | SELECT | postgres | -
+table | public.payment_providers | postgres | TRIGGER | postgres | -
+table | public.payment_providers | postgres | TRUNCATE | postgres | -
+table | public.payment_providers | postgres | UPDATE | postgres | -
+table | public.payment_providers | service_role | DELETE | postgres | -
+table | public.payment_providers | service_role | INSERT | postgres | -
+table | public.payment_providers | service_role | REFERENCES | postgres | -
+table | public.payment_providers | service_role | SELECT | postgres | -
+table | public.payment_providers | service_role | TRIGGER | postgres | -
+table | public.payment_providers | service_role | TRUNCATE | postgres | -
+table | public.payment_providers | service_role | UPDATE | postgres | -
 table | public.payment_refund_events | postgres | DELETE | postgres | -
 table | public.payment_refund_events | postgres | INSERT | postgres | -
 table | public.payment_refund_events | postgres | REFERENCES | postgres | -
@@ -27656,6 +27938,8 @@ custom_scripts | 0
 embed_checkout_log | 0
 free_grant_contexts | 0
 guest_purchases | 0
+import_batches | 0
+import_items | 0
 integrations_config | 1
 invoices | 0
 invoicing_config | 1
@@ -27671,6 +27955,7 @@ oto_offers | 0
 payment_disputes | 0
 payment_line_items | 0
 payment_method_config | 1
+payment_providers | 3
 payment_refund_events | 0
 payment_refunds | 0
 payment_transactions | 0
