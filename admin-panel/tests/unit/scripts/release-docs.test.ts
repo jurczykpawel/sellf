@@ -113,11 +113,13 @@ describe('release documentation gate through the bump command', () => {
     expect(r.stderr).toContain(hash);
   });
   it('checks coverage on a tagged release and refuses missing tag history', () => {
+    // --check verifies the version files already hold the checked version: use the repository's own.
+    const version = readVersions(root)['admin-panel/package.json']!;
     commit('feat: add checkout');
-    git('tag', 'v2026.12.0');
-    expect(run('--check', '2026.12.0').status).toBe(1);
+    git('tag', `v${version}`);
+    expect(run('--check', version).status).toBe(1);
     git('tag', '-d', 'v2000.1.0');
-    expect(run('--check', '2026.12.0').stderr).toContain('No previous stable tag');
+    expect(run('--check', version).stderr).toContain('No previous stable tag');
   });
   it('notes use the same records and refuse missing records', () => {
     const hash = commit('fix: improve checkout');
