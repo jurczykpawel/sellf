@@ -1722,6 +1722,95 @@ export type Database = {
           },
         ]
       }
+      import_batches: {
+        Row: {
+          api_key_id: string | null
+          completed_at: string | null
+          created_at: string
+          created_by: string
+          id: string
+          label: string | null
+          reverted_at: string | null
+          source_system: string
+          status: string
+          summary: Json
+        }
+        Insert: {
+          api_key_id?: string | null
+          completed_at?: string | null
+          created_at?: string
+          created_by: string
+          id?: string
+          label?: string | null
+          reverted_at?: string | null
+          source_system: string
+          status?: string
+          summary?: Json
+        }
+        Update: {
+          api_key_id?: string | null
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          label?: string | null
+          reverted_at?: string | null
+          source_system?: string
+          status?: string
+          summary?: Json
+        }
+        Relationships: []
+      }
+      import_items: {
+        Row: {
+          batch_id: string
+          content_hash: string | null
+          created_at: string
+          error_code: string | null
+          id: number
+          kind: string
+          outcome: string
+          source_ref: string
+          source_system: string
+          target_id: string | null
+          target_version: number | null
+        }
+        Insert: {
+          batch_id: string
+          content_hash?: string | null
+          created_at?: string
+          error_code?: string | null
+          id?: never
+          kind: string
+          outcome: string
+          source_ref: string
+          source_system: string
+          target_id?: string | null
+          target_version?: number | null
+        }
+        Update: {
+          batch_id?: string
+          content_hash?: string | null
+          created_at?: string
+          error_code?: string | null
+          id?: never
+          kind?: string
+          outcome?: string
+          source_ref?: string
+          source_system?: string
+          target_id?: string | null
+          target_version?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "import_items_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       integrations_config: {
         Row: {
           consent_logging_enabled: boolean | null
@@ -2628,6 +2717,24 @@ export type Database = {
           },
         ]
       }
+      payment_providers: {
+        Row: {
+          created_at: string
+          id: string
+          kind: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          kind: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          kind?: string
+        }
+        Relationships: []
+      }
       payment_refund_events: {
         Row: {
           created_at: string
@@ -2734,6 +2841,7 @@ export type Database = {
           expires_at: string | null
           fulfillment_pending: boolean
           id: string
+          import_batch_id: string | null
           invoice_hold_at: string | null
           livemode: boolean
           metadata: Json
@@ -2771,6 +2879,9 @@ export type Database = {
           reopened_at: string | null
           session_id: string | null
           settled_via: string | null
+          source_gateway: string | null
+          source_ref: string | null
+          source_system: string | null
           status: string
           stripe_invoice_id: string | null
           stripe_payment_intent_id: string | null
@@ -2806,6 +2917,7 @@ export type Database = {
           expires_at?: string | null
           fulfillment_pending?: boolean
           id?: string
+          import_batch_id?: string | null
           invoice_hold_at?: string | null
           livemode?: boolean
           metadata?: Json
@@ -2843,6 +2955,9 @@ export type Database = {
           reopened_at?: string | null
           session_id?: string | null
           settled_via?: string | null
+          source_gateway?: string | null
+          source_ref?: string | null
+          source_system?: string | null
           status?: string
           stripe_invoice_id?: string | null
           stripe_payment_intent_id?: string | null
@@ -2878,6 +2993,7 @@ export type Database = {
           expires_at?: string | null
           fulfillment_pending?: boolean
           id?: string
+          import_batch_id?: string | null
           invoice_hold_at?: string | null
           livemode?: boolean
           metadata?: Json
@@ -2915,6 +3031,9 @@ export type Database = {
           reopened_at?: string | null
           session_id?: string | null
           settled_via?: string | null
+          source_gateway?: string | null
+          source_ref?: string | null
+          source_system?: string | null
           status?: string
           stripe_invoice_id?: string | null
           stripe_payment_intent_id?: string | null
@@ -2942,6 +3061,20 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "payment_transactions_import_batch_id_fkey"
+            columns: ["import_batch_id"]
+            isOneToOne: false
+            referencedRelation: "import_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_transactions_payment_provider_fkey"
+            columns: ["payment_provider"]
+            isOneToOne: false
+            referencedRelation: "payment_providers"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "payment_transactions_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
@@ -2961,6 +3094,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "user_access_stats"
             referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "payment_transactions_settled_via_fkey"
+            columns: ["settled_via"]
+            isOneToOne: false
+            referencedRelation: "payment_providers"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "payment_transactions_subscription_id_fkey"
@@ -7602,6 +7742,7 @@ export type Database = {
           expires_at: string | null
           fulfillment_pending: boolean
           id: string
+          import_batch_id: string | null
           invoice_hold_at: string | null
           livemode: boolean
           metadata: Json
@@ -7639,6 +7780,9 @@ export type Database = {
           reopened_at: string | null
           session_id: string | null
           settled_via: string | null
+          source_gateway: string | null
+          source_ref: string | null
+          source_system: string | null
           status: string
           stripe_invoice_id: string | null
           stripe_payment_intent_id: string | null
