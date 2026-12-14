@@ -2864,6 +2864,7 @@ export type Database = {
           pricing_snapshot_version: number | null
           product_id: string | null
           product_name: string | null
+          provider_payment_ref: string | null
           refund_id: string | null
           refund_policy_is_refundable: boolean | null
           refund_policy_period_days: number | null
@@ -2940,6 +2941,7 @@ export type Database = {
           pricing_snapshot_version?: number | null
           product_id?: string | null
           product_name?: string | null
+          provider_payment_ref?: string | null
           refund_id?: string | null
           refund_policy_is_refundable?: boolean | null
           refund_policy_period_days?: number | null
@@ -3016,6 +3018,7 @@ export type Database = {
           pricing_snapshot_version?: number | null
           product_id?: string | null
           product_name?: string | null
+          provider_payment_ref?: string | null
           refund_id?: string | null
           refund_policy_is_refundable?: boolean | null
           refund_policy_period_days?: number | null
@@ -6823,6 +6826,149 @@ export type Database = {
         Args: { p_id: string; p_now: string }
         Returns: Json
       }
+      import_access_row: {
+        Args: {
+          p_expires: string
+          p_granted: string
+          p_independent: boolean
+          p_product: string
+          p_user: string
+        }
+        Returns: {
+          access_duration_days: number | null
+          access_expires_at: string | null
+          access_granted_at: string
+          created_at: string
+          custom_field_values: Json
+          expiry_notified_at: string | null
+          grant_source: string
+          id: string
+          independent_access: Json | null
+          license_requested: boolean
+          product_id: string
+          subscription_id: string | null
+          transfer_transaction_id: string | null
+          user_id: string
+          version: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "user_product_access"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      import_amount: { Args: { p_value: Json }; Returns: number }
+      import_history_access: {
+        Args: { p_item: Json; p_user: string }
+        Returns: Json
+      }
+      import_history_customer: {
+        Args: {
+          p_batch: Database["public"]["Tables"]["import_batches"]["Row"]
+          p_item: Json
+          p_user: string
+        }
+        Returns: Json
+      }
+      import_history_item: {
+        Args: {
+          p_batch: Database["public"]["Tables"]["import_batches"]["Row"]
+          p_item: Json
+        }
+        Returns: Json
+      }
+      import_history_items: {
+        Args: { p_batch: string; p_dry_run?: boolean; p_items: Json }
+        Returns: Json
+      }
+      import_history_order: {
+        Args: {
+          p_batch: Database["public"]["Tables"]["import_batches"]["Row"]
+          p_item: Json
+          p_user: string
+        }
+        Returns: Json
+      }
+      import_product: {
+        Args: { p_ref: string }
+        Returns: {
+          allow_custom_price: boolean
+          allow_repeat_purchase: boolean
+          archived_at: string | null
+          auto_grant_duration_days: number | null
+          available_from: string | null
+          available_until: string | null
+          billing_interval: string | null
+          billing_interval_count: number | null
+          checkout_profile: Json | null
+          checkout_template: string
+          content_config: Json
+          content_delivery_type: string
+          created_at: string
+          currency: string
+          custom_checkout_fields: Json
+          custom_price_min: number | null
+          custom_price_presets: Json | null
+          description: string | null
+          embed_enabled: boolean
+          enable_waitlist: boolean
+          event_mode: boolean
+          features: Json | null
+          icon: string | null
+          id: string
+          image_url: string | null
+          is_active: boolean
+          is_bundle: boolean
+          is_featured: boolean
+          is_listed: boolean
+          is_refundable: boolean
+          issue_license_on_purchase: boolean
+          layout_template: string
+          lead_consent_required: boolean
+          lead_consent_text_en: string
+          lead_consent_text_pl: string
+          lead_consent_version: string
+          license_duration_days: number | null
+          license_tier: string | null
+          long_description: string | null
+          marketing_fields: Json
+          name: string
+          omnibus_exempt: boolean
+          pass_params_to_redirect: boolean
+          preview_video_config: Json
+          preview_video_url: string | null
+          price: number
+          price_includes_vat: boolean
+          product_type: string
+          recurring_price: number | null
+          refund_period_days: number | null
+          sale_price: number | null
+          sale_price_until: string | null
+          sale_quantity_limit: number | null
+          sale_quantity_sold: number
+          seller_id: string | null
+          show_price_presets: boolean
+          slug: string
+          stripe_price_id: string | null
+          stripe_product_id: string | null
+          success_redirect_url: string | null
+          thumbnail_url: string | null
+          trial_days: number | null
+          updated_at: string
+          vat_exempt: boolean
+          vat_exempt_note: string | null
+          vat_rate: number | null
+          webhook_revision: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "products"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      import_time: { Args: { p_value: Json }; Returns: string }
       increment_coupon_usage: {
         Args: { coupon_id_param: string }
         Returns: undefined
@@ -6849,6 +6995,7 @@ export type Database = {
       insert_purchase_attribution: {
         Args: {
           p_coupon: string
+          p_created_at?: string
           p_kind: string
           p_payload: Json
           p_product: string
@@ -7766,6 +7913,7 @@ export type Database = {
           pricing_snapshot_version: number | null
           product_id: string | null
           product_name: string | null
+          provider_payment_ref: string | null
           refund_id: string | null
           refund_policy_is_refundable: boolean | null
           refund_policy_period_days: number | null

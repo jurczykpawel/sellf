@@ -8913,6 +8913,647 @@ END $$;
 ALTER FUNCTION public.hold_transfer_for_invoice(p_id uuid, p_now timestamp with time zone) OWNER TO postgres;
 
 --
+-- Name: user_product_access; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.user_product_access (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    product_id uuid NOT NULL,
+    access_granted_at timestamp with time zone DEFAULT now() NOT NULL,
+    access_expires_at timestamp with time zone,
+    access_duration_days integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    expiry_notified_at timestamp with time zone,
+    subscription_id uuid,
+    transfer_transaction_id uuid,
+    custom_field_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    grant_source text NOT NULL,
+    license_requested boolean DEFAULT false NOT NULL,
+    independent_access jsonb,
+    CONSTRAINT check_access_expiration CHECK (((access_expires_at IS NULL) OR (access_expires_at >= access_granted_at))),
+    CONSTRAINT user_product_access_access_duration_days_check CHECK (((access_duration_days IS NULL) OR ((access_duration_days > 0) AND (access_duration_days <= 3650)))),
+    CONSTRAINT user_product_access_custom_field_values_check CHECK ((jsonb_typeof(custom_field_values) = 'object'::text)),
+    CONSTRAINT user_product_access_grant_source_chk CHECK ((grant_source = ANY (ARRAY['purchase'::text, 'bundle'::text, 'bank_transfer'::text, 'subscription'::text, 'free'::text, 'manual'::text, 'unknown'::text, 'import'::text])))
+);
+
+
+ALTER TABLE public.user_product_access OWNER TO postgres;
+
+--
+-- Name: import_access_row(uuid, uuid, timestamp with time zone, timestamp with time zone, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone, p_expires timestamp with time zone, p_independent boolean) RETURNS public.user_product_access
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  grant_row public.user_product_access;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = p_user AND a.product_id = p_product) THEN
+    RETURN NULL;
+  END IF;
+  INSERT INTO public.user_product_access(user_id, product_id, access_granted_at, access_expires_at, grant_source, independent_access)
+  VALUES (p_user, p_product, p_granted, p_expires, 'import',
+    CASE WHEN p_independent THEN jsonb_build_object('grantedAt', p_granted, 'expiresAt', p_expires) END)
+  RETURNING * INTO grant_row;
+  RETURN grant_row;
+END $$;
+
+
+ALTER FUNCTION public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone, p_expires timestamp with time zone, p_independent boolean) OWNER TO postgres;
+
+--
+-- Name: import_amount(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_amount(p_value jsonb) RETURNS bigint
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  IF p_value IS NULL OR p_value = 'null'::jsonb THEN RETURN NULL; END IF;
+  IF jsonb_typeof(p_value) <> 'number' OR p_value::text !~ '^\d{1,8}$' THEN
+    RAISE EXCEPTION 'invalid amount' USING ERRCODE = '22023';
+  END IF;
+  RETURN p_value::text::bigint;
+END $_$;
+
+
+ALTER FUNCTION public.import_amount(p_value jsonb) OWNER TO postgres;
+
+--
+-- Name: import_history_access(jsonb, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_history_access(p_item jsonb, p_user uuid) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  prod public.products := public.import_product(p_item->>'product');
+  granted timestamptz := public.import_time(p_item->'granted_at');
+  expires timestamptz := public.import_time(p_item->'expires_at');
+  grant_row public.user_product_access;
+BEGIN
+  IF prod.id IS NULL THEN RETURN '{"outcome":"invalid","error_code":"product_not_found"}'; END IF;
+  IF prod.product_type = 'subscription' THEN RETURN '{"outcome":"invalid","error_code":"subscription_not_supported"}'; END IF;
+  IF granted IS NULL THEN RETURN '{"outcome":"invalid","error_code":"invalid_value"}'; END IF;
+  IF expires < granted THEN RETURN '{"outcome":"invalid","error_code":"invalid_access_dates"}'; END IF;
+  grant_row := public.import_access_row(p_user, prod.id, granted, expires, true);
+  IF grant_row.id IS NULL THEN RETURN '{"outcome":"conflict","error_code":"access_exists"}'; END IF;
+  RETURN jsonb_build_object('outcome', 'created', 'target_id', grant_row.id, 'target_version', grant_row.version);
+END $$;
+
+
+ALTER FUNCTION public.import_history_access(p_item jsonb, p_user uuid) OWNER TO postgres;
+
+--
+-- Name: import_batches; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.import_batches (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    source_system text NOT NULL,
+    label text,
+    status text DEFAULT 'open'::text NOT NULL,
+    created_by uuid NOT NULL,
+    api_key_id uuid,
+    summary jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    completed_at timestamp with time zone,
+    reverted_at timestamp with time zone,
+    CONSTRAINT import_batches_label_check CHECK ((length(label) <= 200)),
+    CONSTRAINT import_batches_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
+    CONSTRAINT import_batches_status_check CHECK ((status = ANY (ARRAY['open'::text, 'completed'::text, 'reverted'::text]))),
+    CONSTRAINT import_batches_summary_check CHECK ((jsonb_typeof(summary) = 'object'::text))
+);
+
+
+ALTER TABLE public.import_batches OWNER TO postgres;
+
+--
+-- Name: import_history_customer(public.import_batches, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_history_customer(p_batch public.import_batches, p_item jsonb, p_user uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT jsonb_build_object('outcome', CASE WHEN u.raw_app_meta_data->'sellf_import'->>'source' = p_batch.source_system
+      AND u.raw_app_meta_data->'sellf_import'->>'ref' = p_item->>'ref' THEN 'created' ELSE 'unchanged' END, 'target_id', u.id)
+  FROM auth.users u WHERE u.id = p_user
+$$;
+
+
+ALTER FUNCTION public.import_history_customer(p_batch public.import_batches, p_item jsonb, p_user uuid) OWNER TO postgres;
+
+--
+-- Name: import_history_item(public.import_batches, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_history_item(p_batch public.import_batches, p_item jsonb) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  item_kind text := p_item->>'kind';
+  item_ref text := p_item->>'ref';
+  hash text := encode(extensions.digest(p_item::text, 'sha256'), 'hex');
+  prior public.import_items;
+  buyer uuid;
+  res jsonb;
+BEGIN
+  IF jsonb_typeof(p_item) IS DISTINCT FROM 'object' OR item_kind IS NULL OR item_kind NOT IN ('customer', 'order', 'access') THEN
+    RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref, 'outcome', 'invalid', 'error_code', 'invalid_kind');
+  END IF;
+  IF item_ref IS NULL OR length(item_ref) NOT BETWEEN 1 AND 64 THEN
+    RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref, 'outcome', 'invalid', 'error_code', 'invalid_ref');
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('import:' || p_batch.source_system || ':' || item_kind || ':' || item_ref, 0));
+  SELECT i.* INTO prior FROM public.import_items i
+  WHERE i.source_system = p_batch.source_system AND i.kind = item_kind AND i.source_ref = item_ref AND i.outcome = 'created';
+  IF prior.id IS NOT NULL THEN
+    res := jsonb_build_object('outcome', CASE WHEN prior.content_hash = hash THEN 'unchanged' ELSE 'conflict' END,
+      'target_id', prior.target_id)
+      || CASE WHEN prior.content_hash = hash THEN '{}'::jsonb ELSE '{"error_code":"content_differs"}'::jsonb END
+      || CASE WHEN item_kind = 'order' THEN jsonb_build_object('order_number',
+        (SELECT t.order_number FROM public.payment_transactions t WHERE t.id = prior.target_id)) ELSE '{}'::jsonb END;
+  ELSIF item_kind = 'order' AND EXISTS (SELECT 1 FROM public.payment_transactions t
+      WHERE t.source_system = p_batch.source_system AND t.source_ref = item_ref) THEN
+    res := '{"outcome":"conflict","error_code":"order_exists"}';
+  ELSE
+    SELECT u.id INTO buyer FROM auth.users u WHERE lower(u.email) = lower(btrim(p_item->>'email')) ORDER BY u.created_at LIMIT 1;
+    IF buyer IS NULL THEN
+      res := '{"outcome":"invalid","error_code":"customer_missing"}';
+    ELSE
+      BEGIN
+        res := CASE item_kind WHEN 'customer' THEN public.import_history_customer(p_batch, p_item, buyer)
+          WHEN 'order' THEN public.import_history_order(p_batch, p_item, buyer)
+          ELSE public.import_history_access(p_item, buyer) END;
+      EXCEPTION WHEN data_exception OR check_violation OR not_null_violation THEN
+        res := '{"outcome":"invalid","error_code":"invalid_value"}';
+      END;
+    END IF;
+  END IF;
+  INSERT INTO public.import_items(batch_id, source_system, kind, source_ref, outcome, target_id, target_version, content_hash, error_code)
+  VALUES (p_batch.id, p_batch.source_system, item_kind, item_ref, res->>'outcome', (res->>'target_id')::uuid,
+    (res->>'target_version')::integer, hash, res->>'error_code');
+  RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref) || (res - 'target_version');
+END $$;
+
+
+ALTER FUNCTION public.import_history_item(p_batch public.import_batches, p_item jsonb) OWNER TO postgres;
+
+--
+-- Name: import_history_items(uuid, jsonb, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  batch public.import_batches;
+  item jsonb;
+  results jsonb := '[]';
+  counts jsonb;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items) NOT BETWEEN 1 AND 100 THEN
+    RAISE EXCEPTION 'items_invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT b.* INTO batch FROM public.import_batches b WHERE b.id = p_batch FOR UPDATE;
+  IF batch.id IS NULL THEN RAISE EXCEPTION 'batch_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF batch.status <> 'open' THEN RAISE EXCEPTION 'batch_not_open' USING ERRCODE = '55000'; END IF;
+  PERFORM set_config('sellf.import_batch', p_batch::text, true);
+  BEGIN
+    FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+      results := results || jsonb_build_array(public.import_history_item(batch, item));
+    END LOOP;
+    IF p_dry_run THEN RAISE EXCEPTION 'dry run' USING ERRCODE = 'SFDRY'; END IF;
+  EXCEPTION WHEN SQLSTATE 'SFDRY' THEN
+    -- Nothing created in a dry run exists, so it has no id or number.
+    results := (SELECT jsonb_agg(CASE WHEN r->>'outcome' = 'created' THEN r || '{"target_id":null}'::jsonb
+        || CASE WHEN r ? 'order_number' THEN '{"order_number":null}'::jsonb ELSE '{}'::jsonb END ELSE r END ORDER BY n)
+      FROM jsonb_array_elements(results) WITH ORDINALITY AS x(r, n));
+  END;
+  PERFORM set_config('sellf.import_batch', '', true);
+  SELECT jsonb_build_object('created', count(*) FILTER (WHERE r->>'outcome' = 'created'),
+    'unchanged', count(*) FILTER (WHERE r->>'outcome' = 'unchanged'), 'conflict', count(*) FILTER (WHERE r->>'outcome' = 'conflict'),
+    'invalid', count(*) FILTER (WHERE r->>'outcome' = 'invalid'))
+  INTO counts FROM jsonb_array_elements(results) r;
+  IF NOT p_dry_run THEN
+    INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+    VALUES ('import_batches', 'UPDATE', batch.created_by, batch.created_by,
+      jsonb_build_object('action', 'import_batch_items', 'batch_id', batch.id, 'counts', counts));
+  END IF;
+  RETURN jsonb_build_object('batch_id', batch.id, 'dry_run', p_dry_run, 'results', results, 'counts', counts);
+END $$;
+
+
+ALTER FUNCTION public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean) OWNER TO postgres;
+
+--
+-- Name: import_history_order(public.import_batches, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_history_order(p_batch public.import_batches, p_item jsonb, p_user uuid) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  status text := CASE p_item->>'status' WHEN 'paid' THEN 'completed' WHEN 'refunded' THEN 'refunded'
+    WHEN 'partially_refunded' THEN 'partially_refunded' END;
+  placed timestamptz := public.import_time(p_item->'placed_at');
+  paid timestamptz := coalesce(public.import_time(p_item->'paid_at'), placed);
+  total bigint := public.import_amount(p_item->'total');
+  refunded bigint := public.import_amount(p_item->'refunded_total');
+  details jsonb := nullif(p_item->'order_details', 'null'::jsonb);
+  answers jsonb := coalesce(nullif(p_item->'custom_field_values', 'null'::jsonb), '{}'::jsonb);
+  invoice jsonb := nullif(p_item->'invoice', 'null'::jsonb);
+  attribution jsonb := nullif(p_item->'attribution', 'null'::jsonb);
+  grants jsonb := coalesce(nullif(p_item->'access', 'null'::jsonb), '[]'::jsonb);
+  invalid jsonb := jsonb_build_object('outcome', 'invalid');
+  line jsonb; entry jsonb; prod public.products; main public.products; sess public.product_sessions;
+  lines jsonb := '[]'; ordered uuid[] := '{}'; planned jsonb := '[]'; sum bigint := 0; qty bigint; unit bigint;
+  granted timestamptz; expires timestamptz; grant_row public.user_product_access;
+  terms jsonb := '{}'; access_results jsonb := '[]'; tx public.payment_transactions;
+BEGIN
+  IF status IS NULL THEN RETURN invalid || '{"error_code":"invalid_status"}'; END IF;
+  IF placed IS NULL THEN RETURN invalid || '{"error_code":"invalid_value"}'; END IF;
+  IF total IS NULL OR total = 0 THEN RETURN invalid || '{"error_code":"invalid_total"}'; END IF;
+  refunded := CASE status WHEN 'completed' THEN coalesce(refunded, 0) WHEN 'refunded' THEN coalesce(refunded, total) ELSE refunded END;
+  IF (status = 'completed' AND refunded <> 0) OR (status = 'refunded' AND refunded <> total)
+    OR (status = 'partially_refunded' AND (refunded IS NULL OR refunded = 0 OR refunded >= total)) THEN
+    RETURN invalid || '{"error_code":"invalid_refund"}';
+  END IF;
+  IF jsonb_typeof(p_item->'lines') IS DISTINCT FROM 'array' OR jsonb_array_length(p_item->'lines') NOT BETWEEN 1 AND 100 THEN
+    RETURN invalid || '{"error_code":"invalid_lines"}';
+  END IF;
+
+  FOR line IN SELECT value FROM jsonb_array_elements(p_item->'lines') LOOP
+    prod := public.import_product(line->>'product');
+    IF prod.id IS NULL THEN RETURN invalid || '{"error_code":"product_not_found"}'; END IF;
+    IF prod.product_type = 'subscription' THEN RETURN invalid || '{"error_code":"subscription_not_supported"}'; END IF;
+    IF prod.id = ANY (ordered) THEN RETURN invalid || '{"error_code":"duplicate_product_line"}'; END IF;
+    qty := coalesce(public.import_amount(line->'quantity'), 1);
+    unit := public.import_amount(line->'unit_price');
+    IF unit IS NULL OR qty NOT BETWEEN 1 AND 100 THEN RETURN invalid || '{"error_code":"invalid_value"}'; END IF;
+    sess := NULL;
+    IF nullif(line->'session', 'null'::jsonb) IS NOT NULL THEN
+      IF line->>'session' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        SELECT s.* INTO sess FROM public.product_sessions s WHERE s.product_id = prod.id AND s.id = (line->>'session')::uuid;
+      ELSE
+        SELECT s.* INTO sess FROM public.product_sessions s WHERE s.product_id = prod.id AND s.starts_at = public.import_time(line->'session');
+      END IF;
+      -- Dates are the seller's product data: the import links to them and never creates one.
+      IF sess.id IS NULL THEN RETURN invalid || '{"error_code":"session_not_found"}'; END IF;
+    END IF;
+    IF main.id IS NULL THEN main := prod; END IF;
+    ordered := ordered || prod.id;
+    sum := sum + unit * qty;
+    lines := lines || jsonb_build_array(jsonb_build_object('product_id', prod.id,
+      'name', coalesce(nullif(btrim(line->>'name'), ''), prod.name), 'quantity', qty, 'unit', unit,
+      'session_id', sess.id, 'session_label', sess.title, 'session_starts_at', sess.starts_at));
+  END LOOP;
+  IF sum <> total THEN RETURN invalid || '{"error_code":"lines_total_mismatch"}'; END IF;
+
+  IF jsonb_typeof(grants) <> 'array' OR jsonb_array_length(grants) > 100 THEN RETURN invalid || '{"error_code":"invalid_value"}'; END IF;
+  FOR entry IN SELECT value FROM jsonb_array_elements(grants) LOOP
+    prod := public.import_product(entry->>'product');
+    IF prod.id IS NULL THEN RETURN invalid || '{"error_code":"product_not_found"}'; END IF;
+    IF status = 'refunded' THEN RETURN invalid || '{"error_code":"access_on_refunded_order"}'; END IF;
+    IF NOT (prod.id = ANY (ordered) OR EXISTS (SELECT 1 FROM public.bundle_items b
+        WHERE b.bundle_product_id = ANY (ordered) AND b.component_product_id = prod.id)) THEN
+      RETURN invalid || '{"error_code":"access_not_in_order"}';
+    END IF;
+    granted := coalesce(public.import_time(entry->'granted_at'), paid);
+    expires := public.import_time(entry->'expires_at');
+    IF expires < granted THEN RETURN invalid || '{"error_code":"invalid_access_dates"}'; END IF;
+    planned := planned || jsonb_build_array(jsonb_build_object('ref', entry->>'product', 'product_id', prod.id,
+      'granted', granted, 'expires', expires));
+  END LOOP;
+
+  -- Checkout module details and custom answers are validated by the application with the checkout's own schemas
+  -- (lib/imports/order-details.ts); here only what the main product collects is kept.
+  IF details IS NOT NULL AND (jsonb_typeof(details) <> 'object' OR EXISTS (SELECT 1 FROM jsonb_object_keys(details) k
+      WHERE k NOT IN (SELECT m->>'id' FROM jsonb_array_elements(coalesce(main.checkout_profile->'modules', '[]'::jsonb)) m))) THEN
+    RETURN invalid || '{"error_code":"unknown_order_detail"}';
+  END IF;
+  IF jsonb_typeof(answers) <> 'object' OR EXISTS (SELECT 1 FROM jsonb_each(answers) a
+      WHERE jsonb_typeof(a.value) <> 'string' OR a.key NOT IN (SELECT f->>'id' FROM jsonb_array_elements(main.custom_checkout_fields) f)) THEN
+    RETURN invalid || '{"error_code":"unknown_custom_field"}';
+  END IF;
+  IF invoice IS NOT NULL THEN
+    IF jsonb_typeof(invoice) <> 'object' THEN RETURN invalid || '{"error_code":"invalid_invoice"}'; END IF;
+    IF invoice->>'provider' IS DISTINCT FROM 'fakturownia' THEN RETURN invalid || '{"error_code":"invoice_provider_unsupported"}'; END IF;
+    IF coalesce(length(btrim(invoice->>'number')), 0) NOT BETWEEN 1 AND 100
+      OR coalesce(length(btrim(invoice->>'provider_domain')), 0) NOT BETWEEN 1 AND 253
+      OR coalesce(invoice->>'view_url', '') !~ '^https://[^[:space:]]+$' OR length(invoice->>'view_url') > 2000
+      OR coalesce(invoice->>'status', 'issued') NOT IN ('issued', 'corrected') THEN
+      RETURN invalid || '{"error_code":"invalid_invoice"}';
+    END IF;
+  END IF;
+  IF attribution IS NOT NULL AND jsonb_typeof(attribution) <> 'object' THEN RETURN invalid || '{"error_code":"invalid_value"}'; END IF;
+
+  -- Access first, so the order is stored with its terms in the shape record_order_access_term writes.
+  FOR entry IN SELECT value FROM jsonb_array_elements(planned) LOOP
+    grant_row := public.import_access_row(p_user, (entry->>'product_id')::uuid, (entry->>'granted')::timestamptz,
+      (entry->>'expires')::timestamptz, false);
+    IF grant_row.id IS NULL THEN
+      access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'conflict', 'error_code', 'access_exists'));
+    ELSE
+      terms := terms || jsonb_build_object(p_user::text || ':' || grant_row.product_id::text, jsonb_build_object(
+        'grantedAt', grant_row.access_granted_at, 'expiresAt', grant_row.access_expires_at,
+        'grantVersion', grant_row.version, 'grantExpiresAt', grant_row.access_expires_at));
+      access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'created'));
+    END IF;
+  END LOOP;
+
+  INSERT INTO public.payment_transactions(product_id, user_id, customer_email, amount, currency, status, payment_provider,
+    pricing_snapshot_version, paid_at, created_at, fulfillment_pending, refunded_amount, refunded_at,
+    source_system, source_ref, source_gateway, provider_payment_ref, import_batch_id, order_details, custom_field_values, access_terms)
+  VALUES (main.id, p_user, btrim(p_item->>'email'), total, upper(p_item->>'currency'), status, 'import',
+    1, paid, placed, false, refunded, CASE WHEN refunded > 0 THEN coalesce(public.import_time(p_item->'refunded_at'), paid) END,
+    p_batch.source_system, p_item->>'ref', nullif(btrim(p_item->>'gateway'), ''), nullif(btrim(p_item->>'provider_payment_ref'), ''),
+    p_batch.id, details, answers, terms)
+  RETURNING * INTO tx;
+
+  INSERT INTO public.payment_line_items(transaction_id, product_id, item_type, quantity, unit_price, total_price, discounted_total,
+    currency, product_name, session_id, session_label, session_starts_at)
+  SELECT tx.id, (l.value->>'product_id')::uuid,
+    CASE WHEN l.ordinality = 1 THEN 'main_product' ELSE 'order_bump' END::public.line_item_type,
+    (l.value->>'quantity')::integer, round((l.value->>'unit')::numeric / 100, 2),
+    round((l.value->>'unit')::numeric * (l.value->>'quantity')::integer / 100, 2),
+    round((l.value->>'unit')::numeric * (l.value->>'quantity')::integer / 100, 2),
+    tx.currency, l.value->>'name', (l.value->>'session_id')::uuid, l.value->>'session_label', (l.value->>'session_starts_at')::timestamptz
+  FROM jsonb_array_elements(lines) WITH ORDINALITY AS l(value, ordinality)
+  ORDER BY l.ordinality;
+
+  -- An invoice the previous shop issued: kept as issued and paid, so nothing in Sellf issues, retries or syncs it.
+  IF invoice IS NOT NULL THEN
+    INSERT INTO public.invoices(transaction_id, provider, status, external_key, provider_domain, provider_invoice_id, number, view_url, payment_synced)
+    VALUES (tx.id, 'fakturownia', coalesce(invoice->>'status', 'issued'), 'import:' || p_batch.source_system || ':' || tx.source_ref,
+      btrim(invoice->>'provider_domain'), nullif(btrim(invoice->>'provider_invoice_id'), ''), btrim(invoice->>'number'), invoice->>'view_url', true);
+  END IF;
+  -- The source the previous shop saw, written explicitly (the automatic snapshot skips orders paid outside Sellf).
+  IF attribution IS NOT NULL THEN
+    PERFORM public.insert_purchase_attribution(tx.id, main.id, p_user, 'payment', attribution, NULL, placed);
+  END IF;
+  RETURN jsonb_build_object('outcome', 'created', 'target_id', tx.id, 'order_number', tx.order_number, 'access', access_results);
+END $_$;
+
+
+ALTER FUNCTION public.import_history_order(p_batch public.import_batches, p_item jsonb, p_user uuid) OWNER TO postgres;
+
+--
+-- Name: product_marketing_valid(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.product_marketing_valid(instance jsonb) RETURNS boolean
+    LANGUAGE sql IMMUTABLE STRICT SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$ SELECT public.jsonschema_subset_matches('{"anyOf":[{"type":"object","properties":{"format":{"anyOf":[{"type":"string","enum":["course","workshop","ebook","template","tool","service","bundle","other"]},{"type":"null"}]},"sourceLocale":{"type":"string","const":"en"},"en":{"type":"object","properties":{"result":{"anyOf":[{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},{"type":"null"}]},"tools":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":80},"uniqueItems":true},"requirements":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},"uniqueItems":true}},"required":["result","tools","requirements"],"additionalProperties":false},"pl":{"type":"object","properties":{"result":{"anyOf":[{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},{"type":"null"}]},"tools":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":80},"uniqueItems":true},"requirements":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},"uniqueItems":true}},"required":["result","tools","requirements"],"additionalProperties":false}},"required":["format","sourceLocale","en"],"additionalProperties":false},{"type":"object","properties":{"format":{"anyOf":[{"type":"string","enum":["course","workshop","ebook","template","tool","service","bundle","other"]},{"type":"null"}]},"sourceLocale":{"type":"string","const":"pl"},"en":{"type":"object","properties":{"result":{"anyOf":[{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},{"type":"null"}]},"tools":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":80},"uniqueItems":true},"requirements":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},"uniqueItems":true}},"required":["result","tools","requirements"],"additionalProperties":false},"pl":{"type":"object","properties":{"result":{"anyOf":[{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},{"type":"null"}]},"tools":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":80},"uniqueItems":true},"requirements":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},"uniqueItems":true}},"required":["result","tools","requirements"],"additionalProperties":false}},"required":["format","sourceLocale","pl"],"additionalProperties":false}]}'::json, instance); $_$;
+
+
+ALTER FUNCTION public.product_marketing_valid(instance jsonb) OWNER TO postgres;
+
+--
+-- Name: products; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.products (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name text NOT NULL,
+    slug text NOT NULL,
+    description text,
+    long_description text,
+    icon text,
+    image_url text,
+    thumbnail_url text,
+    price numeric DEFAULT 0 NOT NULL,
+    currency text DEFAULT 'USD'::text NOT NULL,
+    vat_rate numeric(5,2) DEFAULT NULL::numeric,
+    price_includes_vat boolean DEFAULT true NOT NULL,
+    features jsonb DEFAULT '[]'::jsonb,
+    layout_template text DEFAULT 'default'::text NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    is_featured boolean DEFAULT false NOT NULL,
+    is_listed boolean DEFAULT true NOT NULL,
+    available_from timestamp with time zone,
+    available_until timestamp with time zone,
+    auto_grant_duration_days integer,
+    content_delivery_type text DEFAULT 'content'::text NOT NULL,
+    content_config jsonb DEFAULT '{}'::jsonb NOT NULL,
+    success_redirect_url text,
+    pass_params_to_redirect boolean DEFAULT false NOT NULL,
+    is_refundable boolean DEFAULT false NOT NULL,
+    refund_period_days integer,
+    enable_waitlist boolean DEFAULT false NOT NULL,
+    allow_custom_price boolean DEFAULT false NOT NULL,
+    custom_price_min numeric(10,2) DEFAULT 5.00,
+    show_price_presets boolean DEFAULT true NOT NULL,
+    custom_price_presets jsonb DEFAULT '[5, 10, 25]'::jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    omnibus_exempt boolean DEFAULT false NOT NULL,
+    sale_price numeric,
+    sale_price_until timestamp with time zone,
+    sale_quantity_limit integer,
+    sale_quantity_sold integer DEFAULT 0 NOT NULL,
+    preview_video_url text,
+    product_type text DEFAULT 'one_time'::text NOT NULL,
+    billing_interval text,
+    billing_interval_count integer,
+    recurring_price numeric(10,2),
+    trial_days integer,
+    stripe_price_id text,
+    embed_enabled boolean DEFAULT false NOT NULL,
+    seller_id uuid,
+    checkout_template text DEFAULT 'default'::text NOT NULL,
+    custom_checkout_fields jsonb DEFAULT '[]'::jsonb NOT NULL,
+    preview_video_config jsonb DEFAULT '{}'::jsonb NOT NULL,
+    stripe_product_id text,
+    issue_license_on_purchase boolean DEFAULT false NOT NULL,
+    license_tier text,
+    license_duration_days integer,
+    vat_exempt boolean DEFAULT false NOT NULL,
+    vat_exempt_note text,
+    is_bundle boolean DEFAULT false NOT NULL,
+    marketing_fields jsonb DEFAULT '{"en": {"tools": [], "result": null, "requirements": []}, "format": null, "sourceLocale": "en"}'::jsonb NOT NULL,
+    allow_repeat_purchase boolean DEFAULT false NOT NULL,
+    checkout_profile jsonb,
+    event_mode boolean DEFAULT false NOT NULL,
+    lead_consent_required boolean DEFAULT false NOT NULL,
+    lead_consent_version text DEFAULT '1'::text NOT NULL,
+    lead_consent_text_pl text DEFAULT 'Chcę otrzymywać wiadomości o nowych materiałach i produktach. Mogę wypisać się w każdej chwili.'::text NOT NULL,
+    lead_consent_text_en text DEFAULT 'I want to receive news about new materials and products. I can unsubscribe at any time.'::text NOT NULL,
+    webhook_revision bigint DEFAULT 0 NOT NULL,
+    archived_at timestamp with time zone,
+    CONSTRAINT check_availability_dates CHECK (((available_from IS NULL) OR (available_until IS NULL) OR (available_from < available_until))),
+    CONSTRAINT preview_video_config_is_object CHECK ((jsonb_typeof(preview_video_config) = 'object'::text)),
+    CONSTRAINT products_archived_not_active CHECK (((archived_at IS NULL) OR (NOT is_active))),
+    CONSTRAINT products_auto_grant_duration_days_check CHECK (((auto_grant_duration_days > 0) AND (auto_grant_duration_days <= 3650))),
+    CONSTRAINT products_billing_interval_check CHECK (((billing_interval IS NULL) OR (billing_interval = ANY (ARRAY['day'::text, 'week'::text, 'month'::text, 'year'::text])))),
+    CONSTRAINT products_billing_interval_count_check CHECK (((billing_interval_count IS NULL) OR (billing_interval_count > 0))),
+    CONSTRAINT products_checkout_profile_check CHECK (((checkout_profile IS NULL) OR ((jsonb_typeof(checkout_profile) = 'object'::text) AND (octet_length((checkout_profile)::text) <= 8192)))),
+    CONSTRAINT products_checkout_template_check CHECK ((checkout_template = ANY (ARRAY['default'::text, 'tip-jar'::text, 'oto'::text]))),
+    CONSTRAINT products_content_delivery_type_check CHECK ((content_delivery_type = ANY (ARRAY['redirect'::text, 'content'::text]))),
+    CONSTRAINT products_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
+    CONSTRAINT products_custom_price_min_check CHECK ((custom_price_min >= (0)::numeric)),
+    CONSTRAINT products_description_check CHECK ((length(description) <= 2000)),
+    CONSTRAINT products_event_mode_check CHECK (((NOT event_mode) OR ((product_type = 'one_time'::text) AND (NOT is_bundle) AND (NOT allow_custom_price)))),
+    CONSTRAINT products_icon_check CHECK ((length(icon) <= 500)),
+    CONSTRAINT products_layout_template_check CHECK ((length(layout_template) <= 100)),
+    CONSTRAINT products_lead_consent_text_en_check CHECK (((length(btrim(lead_consent_text_en)) >= 1) AND (length(btrim(lead_consent_text_en)) <= 500))),
+    CONSTRAINT products_lead_consent_text_pl_check CHECK (((length(btrim(lead_consent_text_pl)) >= 1) AND (length(btrim(lead_consent_text_pl)) <= 500))),
+    CONSTRAINT products_lead_consent_version_check CHECK ((lead_consent_version ~ '^[a-zA-Z0-9._-]{1,60}$'::text)),
+    CONSTRAINT products_license_duration_days_check CHECK (((license_duration_days IS NULL) OR (license_duration_days > 0))),
+    CONSTRAINT products_marketing_shape CHECK (public.product_marketing_valid(marketing_fields)),
+    CONSTRAINT products_marketing_size CHECK ((octet_length((marketing_fields)::text) <= 8192)),
+    CONSTRAINT products_name_check CHECK ((length(name) <= 255)),
+    CONSTRAINT products_price_check CHECK ((price >= (0)::numeric)),
+    CONSTRAINT products_product_type_check CHECK ((product_type = ANY (ARRAY['one_time'::text, 'subscription'::text]))),
+    CONSTRAINT products_recurring_price_check CHECK (((recurring_price IS NULL) OR (recurring_price >= (0)::numeric))),
+    CONSTRAINT products_refund_period_days_check CHECK (((refund_period_days IS NULL) OR ((refund_period_days > 0) AND (refund_period_days <= 365)))),
+    CONSTRAINT products_sale_price_check CHECK ((sale_price >= (0)::numeric)),
+    CONSTRAINT products_sale_quantity_limit_check CHECK (((sale_quantity_limit IS NULL) OR (sale_quantity_limit > 0))),
+    CONSTRAINT products_sale_quantity_sold_check CHECK ((sale_quantity_sold >= 0)),
+    CONSTRAINT products_slug_check CHECK (((slug ~ '^[a-zA-Z0-9_-]+$'::text) AND ((length(slug) >= 1) AND (length(slug) <= 100)))),
+    CONSTRAINT products_subscription_complete CHECK (((product_type = 'one_time'::text) OR ((product_type = 'subscription'::text) AND (billing_interval IS NOT NULL) AND (billing_interval_count IS NOT NULL) AND (recurring_price IS NOT NULL)))),
+    CONSTRAINT products_tipjar_requires_pwyw CHECK (((checkout_template <> 'tip-jar'::text) OR (allow_custom_price = true))),
+    CONSTRAINT products_trial_days_check CHECK (((trial_days IS NULL) OR ((trial_days >= 0) AND (trial_days <= 730)))),
+    CONSTRAINT products_webhook_revision_check CHECK ((webhook_revision >= 0))
+);
+
+
+ALTER TABLE public.products OWNER TO postgres;
+
+--
+-- Name: TABLE products; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.products IS 'Products catalog with sellf integration support';
+
+
+--
+-- Name: COLUMN products.slug; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.slug IS 'URL-safe unique identifier for sellf system';
+
+
+--
+-- Name: COLUMN products.content_config; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.content_config IS 'JSON configuration for content delivery and sellf integration';
+
+
+--
+-- Name: COLUMN products.omnibus_exempt; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.omnibus_exempt IS 'Exempt this product from Omnibus price history display (e.g., perishable goods, new arrivals <30 days)';
+
+
+--
+-- Name: COLUMN products.sale_price; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.sale_price IS 'Promotional price for the product. When set and active (not expired), this is the public discounted price that triggers Omnibus display.';
+
+
+--
+-- Name: COLUMN products.sale_price_until; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.sale_price_until IS 'Optional expiration date for sale_price. NULL means sale price is active indefinitely. When date passes, sale_price is no longer used.';
+
+
+--
+-- Name: COLUMN products.sale_quantity_limit; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.sale_quantity_limit IS 'Maximum number of units that can be sold at sale price (NULL = unlimited). When limit is reached, sale_price is no longer used.';
+
+
+--
+-- Name: COLUMN products.sale_quantity_sold; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.sale_quantity_sold IS 'Number of units already sold at sale price. Automatically incremented on successful payment when sale is active.';
+
+
+--
+-- Name: COLUMN products.checkout_template; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.checkout_template IS 'Slug of the React template that renders /checkout/<slug>. Allowed values mirrored in admin-panel/src/lib/checkout-templates/types.ts.';
+
+
+--
+-- Name: COLUMN products.custom_checkout_fields; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.custom_checkout_fields IS 'Array of {id,type,label,required,max_length,placeholder?} definitions. Shape validated at API layer (lib/validations/custom-checkout-fields.ts).';
+
+
+--
+-- Name: COLUMN products.stripe_product_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.stripe_product_id IS 'Stripe Product ID lazily created the first time a buyer initiates a PWYW subscription for this product. Reused for subsequent dynamic-price subscriptions so we never accumulate one Stripe Product per donation amount.';
+
+
+--
+-- Name: COLUMN products.vat_exempt; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.vat_exempt IS 'Product sold VAT-exempt ("zwolniony / zw."), distinct from a 0% rate. Carried into the order tax snapshot. Default for new products inherits shop_config.is_vat_exempt.';
+
+
+--
+-- Name: import_product(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_product(p_ref text) RETURNS public.products
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $_$
+  SELECT p.* FROM public.products p
+  WHERE CASE WHEN p_ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN p.id = p_ref::uuid ELSE p.slug = p_ref END
+$_$;
+
+
+ALTER FUNCTION public.import_product(p_ref text) OWNER TO postgres;
+
+--
+-- Name: import_time(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_time(p_value jsonb) RETURNS timestamp with time zone
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  IF p_value IS NULL OR p_value = 'null'::jsonb THEN RETURN NULL; END IF;
+  IF jsonb_typeof(p_value) <> 'string'
+    OR p_value #>> '{}' !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)$' THEN
+    RAISE EXCEPTION 'invalid time' USING ERRCODE = '22007';
+  END IF;
+  RETURN (p_value #>> '{}')::timestamptz;
+END $_$;
+
+
+ALTER FUNCTION public.import_time(p_value jsonb) OWNER TO postgres;
+
+--
 -- Name: increment_coupon_usage(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9028,10 +9669,10 @@ COMMENT ON FUNCTION public.increment_webhook_attempt(p_log_id uuid, p_status tex
 
 
 --
--- Name: insert_purchase_attribution(uuid, uuid, uuid, text, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: insert_purchase_attribution(uuid, uuid, uuid, text, jsonb, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid) RETURNS void
+CREATE FUNCTION public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid, p_created_at timestamp with time zone DEFAULT now()) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -9091,21 +9732,22 @@ BEGIN
     transaction_id, product_id, user_id, kind, channel, first_channel, affiliate_member_id, mode, consent,
     last_source, last_medium, last_campaign, last_content, last_term, last_utm_id, last_referrer_host, last_landing_path, last_at,
     first_source, first_medium, first_campaign, first_content, first_term, first_utm_id, first_referrer_host, first_landing_path, first_at,
-    sessions_count, first_seen_at, click_id_type, click_id, click_id_expires_at, device_class, country
+    sessions_count, first_seen_at, click_id_type, click_id, click_id_expires_at, device_class, country, created_at
   ) VALUES (
     p_tx, p_product, p_user, p_kind, ch, fch, member,
     CASE WHEN p_payload->>'mode' IN ('url','stored') THEN p_payload->>'mode' ELSE 'none' END, consent,
     ls, lm, lc, lco, lt, lid, lrh, llp, lat,
     fs, fm, fc, fco, ft, fid, frh, flp, fat,
     sessions, CASE WHEN p_payload IS NOT NULL THEN public.attribution_time(p_payload,'first_seen_at') END,
-    click_type, click_value, CASE WHEN click_value IS NOT NULL THEN now() + make_interval(days => coalesce(retention, 30)) END,
+    click_type, click_value, CASE WHEN click_value IS NOT NULL THEN p_created_at + make_interval(days => coalesce(retention, 30)) END,
     CASE WHEN p_payload->>'device_class' IN ('desktop','mobile','tablet','bot') THEN p_payload->>'device_class' ELSE 'unknown' END,
-    CASE WHEN p_payload->>'country' ~ '^[A-Z]{2}$' THEN p_payload->>'country' END
+    CASE WHEN p_payload->>'country' ~ '^[A-Z]{2}$' THEN p_payload->>'country' END,
+    p_created_at
   ) ON CONFLICT DO NOTHING;
 END $_$;
 
 
-ALTER FUNCTION public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid) OWNER TO postgres;
+ALTER FUNCTION public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid, p_created_at timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: invoice_holds_transfer(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9778,6 +10420,7 @@ CREATE TABLE public.payment_transactions (
     source_ref text,
     source_gateway text,
     import_batch_id uuid,
+    provider_payment_ref text,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
     CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
@@ -9787,6 +10430,7 @@ CREATE TABLE public.payment_transactions (
     CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
     CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
     CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
+    CONSTRAINT payment_transactions_provider_payment_ref_check CHECK ((((length(provider_payment_ref) >= 1) AND (length(provider_payment_ref) <= 128)) AND (provider_payment_ref !~ '[[:cntrl:]]'::text))),
     CONSTRAINT payment_transactions_provider_ref_chk CHECK ((((payment_provider = 'stripe'::text) = (session_id IS NOT NULL)) AND ((session_id IS NULL) OR (((length(session_id) >= 1) AND (length(session_id) <= 255)) AND (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$'::text))) AND ((payment_provider = 'stripe'::text) OR (pricing_snapshot_version IS NOT NULL)) AND ((stripe_payment_intent_id IS NULL) OR (payment_provider = 'stripe'::text) OR ((NOT (settled_via IS DISTINCT FROM 'stripe'::text)) AND (stripe_payment_intent_id ~ '^pi_[A-Za-z0-9_]+$'::text))))),
     CONSTRAINT payment_transactions_refund_id_check CHECK (((refund_id IS NULL) OR (((length(refund_id) >= 1) AND (length(refund_id) <= 255)) AND (refund_id ~* '^re_[a-zA-Z0-9_]+$'::text)))),
     CONSTRAINT payment_transactions_refund_reason_check CHECK (((refund_reason IS NULL) OR ((length(refund_reason) >= 1) AND (length(refund_reason) <= 1000)))),
@@ -9896,6 +10540,13 @@ COMMENT ON COLUMN public.payment_transactions.refund_policy_is_refundable IS 'Pr
 --
 
 COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Product refund_period_days when the order was saved (NULL with a set policy = no time limit).';
+
+
+--
+-- Name: COLUMN payment_transactions.provider_payment_ref; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.provider_payment_ref IS 'Payment number at the payment operator (e.g. a Tpay transaction id), for the seller''s reference.';
 
 
 --
@@ -10677,35 +11328,6 @@ COMMENT ON FUNCTION public.migrate_guest_purchases(p_user_id uuid, p_email text)
 
 
 --
--- Name: user_product_access; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.user_product_access (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    user_id uuid NOT NULL,
-    product_id uuid NOT NULL,
-    access_granted_at timestamp with time zone DEFAULT now() NOT NULL,
-    access_expires_at timestamp with time zone,
-    access_duration_days integer,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    version integer DEFAULT 1 NOT NULL,
-    expiry_notified_at timestamp with time zone,
-    subscription_id uuid,
-    transfer_transaction_id uuid,
-    custom_field_values jsonb DEFAULT '{}'::jsonb NOT NULL,
-    grant_source text NOT NULL,
-    license_requested boolean DEFAULT false NOT NULL,
-    independent_access jsonb,
-    CONSTRAINT check_access_expiration CHECK (((access_expires_at IS NULL) OR (access_expires_at >= access_granted_at))),
-    CONSTRAINT user_product_access_access_duration_days_check CHECK (((access_duration_days IS NULL) OR ((access_duration_days > 0) AND (access_duration_days <= 3650)))),
-    CONSTRAINT user_product_access_custom_field_values_check CHECK ((jsonb_typeof(custom_field_values) = 'object'::text)),
-    CONSTRAINT user_product_access_grant_source_chk CHECK ((grant_source = ANY (ARRAY['purchase'::text, 'bundle'::text, 'bank_transfer'::text, 'subscription'::text, 'free'::text, 'manual'::text, 'unknown'::text, 'import'::text])))
-);
-
-
-ALTER TABLE public.user_product_access OWNER TO postgres;
-
---
 -- Name: mutate_access(text, uuid, uuid, uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -10820,213 +11442,6 @@ END $$;
 
 
 ALTER FUNCTION public.mutate_access_impl(p_action text, p_user_id uuid, p_product_id uuid, p_access_id uuid, p_values jsonb, p_actor jsonb) OWNER TO postgres;
-
---
--- Name: product_marketing_valid(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.product_marketing_valid(instance jsonb) RETURNS boolean
-    LANGUAGE sql IMMUTABLE STRICT SECURITY DEFINER
-    SET search_path TO ''
-    AS $_$ SELECT public.jsonschema_subset_matches('{"anyOf":[{"type":"object","properties":{"format":{"anyOf":[{"type":"string","enum":["course","workshop","ebook","template","tool","service","bundle","other"]},{"type":"null"}]},"sourceLocale":{"type":"string","const":"en"},"en":{"type":"object","properties":{"result":{"anyOf":[{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},{"type":"null"}]},"tools":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":80},"uniqueItems":true},"requirements":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},"uniqueItems":true}},"required":["result","tools","requirements"],"additionalProperties":false},"pl":{"type":"object","properties":{"result":{"anyOf":[{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},{"type":"null"}]},"tools":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":80},"uniqueItems":true},"requirements":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},"uniqueItems":true}},"required":["result","tools","requirements"],"additionalProperties":false}},"required":["format","sourceLocale","en"],"additionalProperties":false},{"type":"object","properties":{"format":{"anyOf":[{"type":"string","enum":["course","workshop","ebook","template","tool","service","bundle","other"]},{"type":"null"}]},"sourceLocale":{"type":"string","const":"pl"},"en":{"type":"object","properties":{"result":{"anyOf":[{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},{"type":"null"}]},"tools":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":80},"uniqueItems":true},"requirements":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},"uniqueItems":true}},"required":["result","tools","requirements"],"additionalProperties":false},"pl":{"type":"object","properties":{"result":{"anyOf":[{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},{"type":"null"}]},"tools":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":80},"uniqueItems":true},"requirements":{"maxItems":12,"type":"array","items":{"type":"string","pattern":"^(?![\\s\\S]*(?:[<>]|(?:https?|ftp|javascript|data|mailto):|:\\/\\/|[wW][wW][wW]\\.|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[$\\u20AC\\u00A3]\\s*\\d|\\d\\s*(?:USD|EUR|PLN|GBP|z\\u0142)|[\\u0000\\uFEFF\\uFFFD]))[\\s\\S]*$","maxLength":240},"uniqueItems":true}},"required":["result","tools","requirements"],"additionalProperties":false}},"required":["format","sourceLocale","pl"],"additionalProperties":false}]}'::json, instance); $_$;
-
-
-ALTER FUNCTION public.product_marketing_valid(instance jsonb) OWNER TO postgres;
-
---
--- Name: products; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.products (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    name text NOT NULL,
-    slug text NOT NULL,
-    description text,
-    long_description text,
-    icon text,
-    image_url text,
-    thumbnail_url text,
-    price numeric DEFAULT 0 NOT NULL,
-    currency text DEFAULT 'USD'::text NOT NULL,
-    vat_rate numeric(5,2) DEFAULT NULL::numeric,
-    price_includes_vat boolean DEFAULT true NOT NULL,
-    features jsonb DEFAULT '[]'::jsonb,
-    layout_template text DEFAULT 'default'::text NOT NULL,
-    is_active boolean DEFAULT true NOT NULL,
-    is_featured boolean DEFAULT false NOT NULL,
-    is_listed boolean DEFAULT true NOT NULL,
-    available_from timestamp with time zone,
-    available_until timestamp with time zone,
-    auto_grant_duration_days integer,
-    content_delivery_type text DEFAULT 'content'::text NOT NULL,
-    content_config jsonb DEFAULT '{}'::jsonb NOT NULL,
-    success_redirect_url text,
-    pass_params_to_redirect boolean DEFAULT false NOT NULL,
-    is_refundable boolean DEFAULT false NOT NULL,
-    refund_period_days integer,
-    enable_waitlist boolean DEFAULT false NOT NULL,
-    allow_custom_price boolean DEFAULT false NOT NULL,
-    custom_price_min numeric(10,2) DEFAULT 5.00,
-    show_price_presets boolean DEFAULT true NOT NULL,
-    custom_price_presets jsonb DEFAULT '[5, 10, 25]'::jsonb,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    omnibus_exempt boolean DEFAULT false NOT NULL,
-    sale_price numeric,
-    sale_price_until timestamp with time zone,
-    sale_quantity_limit integer,
-    sale_quantity_sold integer DEFAULT 0 NOT NULL,
-    preview_video_url text,
-    product_type text DEFAULT 'one_time'::text NOT NULL,
-    billing_interval text,
-    billing_interval_count integer,
-    recurring_price numeric(10,2),
-    trial_days integer,
-    stripe_price_id text,
-    embed_enabled boolean DEFAULT false NOT NULL,
-    seller_id uuid,
-    checkout_template text DEFAULT 'default'::text NOT NULL,
-    custom_checkout_fields jsonb DEFAULT '[]'::jsonb NOT NULL,
-    preview_video_config jsonb DEFAULT '{}'::jsonb NOT NULL,
-    stripe_product_id text,
-    issue_license_on_purchase boolean DEFAULT false NOT NULL,
-    license_tier text,
-    license_duration_days integer,
-    vat_exempt boolean DEFAULT false NOT NULL,
-    vat_exempt_note text,
-    is_bundle boolean DEFAULT false NOT NULL,
-    marketing_fields jsonb DEFAULT '{"en": {"tools": [], "result": null, "requirements": []}, "format": null, "sourceLocale": "en"}'::jsonb NOT NULL,
-    allow_repeat_purchase boolean DEFAULT false NOT NULL,
-    checkout_profile jsonb,
-    event_mode boolean DEFAULT false NOT NULL,
-    lead_consent_required boolean DEFAULT false NOT NULL,
-    lead_consent_version text DEFAULT '1'::text NOT NULL,
-    lead_consent_text_pl text DEFAULT 'Chcę otrzymywać wiadomości o nowych materiałach i produktach. Mogę wypisać się w każdej chwili.'::text NOT NULL,
-    lead_consent_text_en text DEFAULT 'I want to receive news about new materials and products. I can unsubscribe at any time.'::text NOT NULL,
-    webhook_revision bigint DEFAULT 0 NOT NULL,
-    archived_at timestamp with time zone,
-    CONSTRAINT check_availability_dates CHECK (((available_from IS NULL) OR (available_until IS NULL) OR (available_from < available_until))),
-    CONSTRAINT preview_video_config_is_object CHECK ((jsonb_typeof(preview_video_config) = 'object'::text)),
-    CONSTRAINT products_archived_not_active CHECK (((archived_at IS NULL) OR (NOT is_active))),
-    CONSTRAINT products_auto_grant_duration_days_check CHECK (((auto_grant_duration_days > 0) AND (auto_grant_duration_days <= 3650))),
-    CONSTRAINT products_billing_interval_check CHECK (((billing_interval IS NULL) OR (billing_interval = ANY (ARRAY['day'::text, 'week'::text, 'month'::text, 'year'::text])))),
-    CONSTRAINT products_billing_interval_count_check CHECK (((billing_interval_count IS NULL) OR (billing_interval_count > 0))),
-    CONSTRAINT products_checkout_profile_check CHECK (((checkout_profile IS NULL) OR ((jsonb_typeof(checkout_profile) = 'object'::text) AND (octet_length((checkout_profile)::text) <= 8192)))),
-    CONSTRAINT products_checkout_template_check CHECK ((checkout_template = ANY (ARRAY['default'::text, 'tip-jar'::text, 'oto'::text]))),
-    CONSTRAINT products_content_delivery_type_check CHECK ((content_delivery_type = ANY (ARRAY['redirect'::text, 'content'::text]))),
-    CONSTRAINT products_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
-    CONSTRAINT products_custom_price_min_check CHECK ((custom_price_min >= (0)::numeric)),
-    CONSTRAINT products_description_check CHECK ((length(description) <= 2000)),
-    CONSTRAINT products_event_mode_check CHECK (((NOT event_mode) OR ((product_type = 'one_time'::text) AND (NOT is_bundle) AND (NOT allow_custom_price)))),
-    CONSTRAINT products_icon_check CHECK ((length(icon) <= 500)),
-    CONSTRAINT products_layout_template_check CHECK ((length(layout_template) <= 100)),
-    CONSTRAINT products_lead_consent_text_en_check CHECK (((length(btrim(lead_consent_text_en)) >= 1) AND (length(btrim(lead_consent_text_en)) <= 500))),
-    CONSTRAINT products_lead_consent_text_pl_check CHECK (((length(btrim(lead_consent_text_pl)) >= 1) AND (length(btrim(lead_consent_text_pl)) <= 500))),
-    CONSTRAINT products_lead_consent_version_check CHECK ((lead_consent_version ~ '^[a-zA-Z0-9._-]{1,60}$'::text)),
-    CONSTRAINT products_license_duration_days_check CHECK (((license_duration_days IS NULL) OR (license_duration_days > 0))),
-    CONSTRAINT products_marketing_shape CHECK (public.product_marketing_valid(marketing_fields)),
-    CONSTRAINT products_marketing_size CHECK ((octet_length((marketing_fields)::text) <= 8192)),
-    CONSTRAINT products_name_check CHECK ((length(name) <= 255)),
-    CONSTRAINT products_price_check CHECK ((price >= (0)::numeric)),
-    CONSTRAINT products_product_type_check CHECK ((product_type = ANY (ARRAY['one_time'::text, 'subscription'::text]))),
-    CONSTRAINT products_recurring_price_check CHECK (((recurring_price IS NULL) OR (recurring_price >= (0)::numeric))),
-    CONSTRAINT products_refund_period_days_check CHECK (((refund_period_days IS NULL) OR ((refund_period_days > 0) AND (refund_period_days <= 365)))),
-    CONSTRAINT products_sale_price_check CHECK ((sale_price >= (0)::numeric)),
-    CONSTRAINT products_sale_quantity_limit_check CHECK (((sale_quantity_limit IS NULL) OR (sale_quantity_limit > 0))),
-    CONSTRAINT products_sale_quantity_sold_check CHECK ((sale_quantity_sold >= 0)),
-    CONSTRAINT products_slug_check CHECK (((slug ~ '^[a-zA-Z0-9_-]+$'::text) AND ((length(slug) >= 1) AND (length(slug) <= 100)))),
-    CONSTRAINT products_subscription_complete CHECK (((product_type = 'one_time'::text) OR ((product_type = 'subscription'::text) AND (billing_interval IS NOT NULL) AND (billing_interval_count IS NOT NULL) AND (recurring_price IS NOT NULL)))),
-    CONSTRAINT products_tipjar_requires_pwyw CHECK (((checkout_template <> 'tip-jar'::text) OR (allow_custom_price = true))),
-    CONSTRAINT products_trial_days_check CHECK (((trial_days IS NULL) OR ((trial_days >= 0) AND (trial_days <= 730)))),
-    CONSTRAINT products_webhook_revision_check CHECK ((webhook_revision >= 0))
-);
-
-
-ALTER TABLE public.products OWNER TO postgres;
-
---
--- Name: TABLE products; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON TABLE public.products IS 'Products catalog with sellf integration support';
-
-
---
--- Name: COLUMN products.slug; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.slug IS 'URL-safe unique identifier for sellf system';
-
-
---
--- Name: COLUMN products.content_config; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.content_config IS 'JSON configuration for content delivery and sellf integration';
-
-
---
--- Name: COLUMN products.omnibus_exempt; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.omnibus_exempt IS 'Exempt this product from Omnibus price history display (e.g., perishable goods, new arrivals <30 days)';
-
-
---
--- Name: COLUMN products.sale_price; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.sale_price IS 'Promotional price for the product. When set and active (not expired), this is the public discounted price that triggers Omnibus display.';
-
-
---
--- Name: COLUMN products.sale_price_until; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.sale_price_until IS 'Optional expiration date for sale_price. NULL means sale price is active indefinitely. When date passes, sale_price is no longer used.';
-
-
---
--- Name: COLUMN products.sale_quantity_limit; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.sale_quantity_limit IS 'Maximum number of units that can be sold at sale price (NULL = unlimited). When limit is reached, sale_price is no longer used.';
-
-
---
--- Name: COLUMN products.sale_quantity_sold; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.sale_quantity_sold IS 'Number of units already sold at sale price. Automatically incremented on successful payment when sale is active.';
-
-
---
--- Name: COLUMN products.checkout_template; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.checkout_template IS 'Slug of the React template that renders /checkout/<slug>. Allowed values mirrored in admin-panel/src/lib/checkout-templates/types.ts.';
-
-
---
--- Name: COLUMN products.custom_checkout_fields; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.custom_checkout_fields IS 'Array of {id,type,label,required,max_length,placeholder?} definitions. Shape validated at API layer (lib/validations/custom-checkout-fields.ts).';
-
-
---
--- Name: COLUMN products.stripe_product_id; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.stripe_product_id IS 'Stripe Product ID lazily created the first time a buyer initiates a PWYW subscription for this product. Reused for subsequent dynamic-price subscriptions so we never accumulate one Stripe Product per donation amount.';
-
-
---
--- Name: COLUMN products.vat_exempt; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.products.vat_exempt IS 'Product sold VAT-exempt ("zwolniony / zw."), distinct from a 0% rate. Carried into the order tax snapshot. Default for new products inherits shop_config.is_vat_exempt.';
-
 
 --
 -- Name: mutate_bundle_product_as(jsonb, jsonb, uuid, uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16039,30 +16454,6 @@ COMMENT ON COLUMN public.guest_purchases.metadata IS 'Additional purchase metada
 
 
 --
--- Name: import_batches; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.import_batches (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    source_system text NOT NULL,
-    label text,
-    status text DEFAULT 'open'::text NOT NULL,
-    created_by uuid NOT NULL,
-    api_key_id uuid,
-    summary jsonb DEFAULT '{}'::jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    completed_at timestamp with time zone,
-    reverted_at timestamp with time zone,
-    CONSTRAINT import_batches_label_check CHECK ((length(label) <= 200)),
-    CONSTRAINT import_batches_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
-    CONSTRAINT import_batches_status_check CHECK ((status = ANY (ARRAY['open'::text, 'completed'::text, 'reverted'::text]))),
-    CONSTRAINT import_batches_summary_check CHECK ((jsonb_typeof(summary) = 'object'::text))
-);
-
-
-ALTER TABLE public.import_batches OWNER TO postgres;
-
---
 -- Name: import_items; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -20729,7 +21120,7 @@ ALTER STATISTICS public.storefront_products_name OWNER TO postgres;
 -- Name: user_product_access access_business_event; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
-CREATE TRIGGER access_business_event AFTER INSERT OR DELETE OR UPDATE ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION public.capture_business_event();
+CREATE TRIGGER access_business_event AFTER INSERT OR DELETE OR UPDATE ON public.user_product_access FOR EACH ROW WHEN ((NULLIF(current_setting('sellf.import_batch'::text, true), ''::text) IS NULL)) EXECUTE FUNCTION public.capture_business_event();
 
 
 --
@@ -25377,6 +25768,16 @@ function | public.handle_user_email_confirmation() | postgres | EXECUTE | postgr
 function | public.handle_user_email_confirmation() | service_role | EXECUTE | postgres | -
 function | public.hold_transfer_for_invoice(p_id uuid, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.hold_transfer_for_invoice(p_id uuid, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone, p_expires timestamp with time zone, p_independent boolean) | postgres | EXECUTE | postgres | -
+function | public.import_amount(p_value jsonb) | postgres | EXECUTE | postgres | -
+function | public.import_history_access(p_item jsonb, p_user uuid) | postgres | EXECUTE | postgres | -
+function | public.import_history_customer(p_batch import_batches, p_item jsonb, p_user uuid) | postgres | EXECUTE | postgres | -
+function | public.import_history_item(p_batch import_batches, p_item jsonb) | postgres | EXECUTE | postgres | -
+function | public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean) | postgres | EXECUTE | postgres | -
+function | public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean) | service_role | EXECUTE | postgres | -
+function | public.import_history_order(p_batch import_batches, p_item jsonb, p_user uuid) | postgres | EXECUTE | postgres | -
+function | public.import_product(p_ref text) | postgres | EXECUTE | postgres | -
+function | public.import_time(p_value jsonb) | postgres | EXECUTE | postgres | -
 function | public.increment_coupon_usage(coupon_id_param uuid) | postgres | EXECUTE | postgres | -
 function | public.increment_coupon_usage(coupon_id_param uuid) | service_role | EXECUTE | postgres | -
 function | public.increment_sale_quantity_sold(p_product_id uuid) | postgres | EXECUTE | postgres | -
@@ -25385,8 +25786,8 @@ function | public.increment_sale_quantity_sold(p_product_id uuid, p_quantity int
 function | public.increment_sale_quantity_sold(p_product_id uuid, p_quantity integer) | service_role | EXECUTE | postgres | -
 function | public.increment_webhook_attempt(p_log_id uuid, p_status text, p_http_status integer, p_response_body text, p_error_message text, p_duration_ms integer, p_next_retry_at timestamp with time zone, p_failed_permanently_at timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.increment_webhook_attempt(p_log_id uuid, p_status text, p_http_status integer, p_response_body text, p_error_message text, p_duration_ms integer, p_next_retry_at timestamp with time zone, p_failed_permanently_at timestamp with time zone) | service_role | EXECUTE | postgres | -
-function | public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid) | postgres | EXECUTE | postgres | -
-function | public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid) | service_role | EXECUTE | postgres | -
+function | public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid, p_created_at timestamp with time zone) | postgres | EXECUTE | postgres | -
+function | public.insert_purchase_attribution(p_tx uuid, p_product uuid, p_user uuid, p_kind text, p_payload jsonb, p_coupon uuid, p_created_at timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.invoice_holds_transfer() | postgres | EXECUTE | postgres | -
 function | public.invoice_holds_transfer() | service_role | EXECUTE | postgres | -
 function | public.is_admin(user_id_param uuid) | anon | EXECUTE | postgres | -
