@@ -1,15 +1,17 @@
 /**
  * Outbound webhook signing secrets are stored only in encrypted form: the database
- * never generates a readable default, and the boot-time pass converts secrets saved
- * by earlier versions without changing their value.
+ * never generates a readable default, and the pass run at start and in every
+ * business-events cycle converts readable secrets without changing their value.
  *
  * @see src/lib/webhooks/signing-secret.ts
  * @see src/instrumentation.ts
+ * @see src/lib/services/business-events.ts
  */
 import { randomUUID } from 'crypto';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { decryptWebhookSecret, encryptStoredWebhookSecrets } from '@/lib/webhooks/signing-secret';
+import { runBusinessEvents } from '@/lib/services/business-events';
 
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const run = randomUUID();
@@ -55,7 +57,7 @@ describe('webhook signing secret storage', () => {
       expect(await decryptWebhookSecret(stored)).toBe(legacy[index]);
     }
     const { count, error } = await db.from('webhook_endpoints')
-      .select('id', { count: 'exact', head: true }).not('secret', 'like', 'enc:v1:%');
+      .select('id', { count: 'exact', head: true }).in('id', ids).not('secret', 'like', 'enc:v1:%');
     expect(error).toBeNull();
     expect(count).toBe(0);
 
@@ -79,5 +81,14 @@ describe('webhook signing secret storage', () => {
     vi.unstubAllEnvs();
     expect(await encryptStoredWebhookSecrets(db)).toBeGreaterThanOrEqual(1);
     expect(await decryptWebhookSecret(await storedSecret(id))).toBe(legacy);
+  });
+
+  it('encrypts a readable secret written after start in the next business-events cycle', async () => {
+    const readable = `whsec_${'4d'.repeat(16)}`;
+    const id = await insertEndpoint(readable);
+    await runBusinessEvents(db);
+    const stored = await storedSecret(id);
+    expect(stored.startsWith('enc:v1:')).toBe(true);
+    expect(await decryptWebhookSecret(stored)).toBe(readable);
   });
 });

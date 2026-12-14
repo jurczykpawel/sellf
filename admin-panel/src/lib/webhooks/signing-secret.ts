@@ -3,8 +3,8 @@
  *
  * Every secret is generated here and stored as `enc:v1:` + AES-256-GCM ciphertext
  * (APP_ENCRYPTION_KEY); the database has no default value. Secrets saved readable by
- * earlier versions are converted in place at server start (instrumentation.ts) and
- * still sign correctly until then.
+ * earlier versions or written later by SQL are converted in place at server start
+ * (instrumentation.ts) and in every business-events cycle, and sign correctly until then.
  *
  * @see services/secret-encryption.ts
  * @see services/webhook-queue/dispatcher.ts
@@ -53,7 +53,7 @@ export async function maskedWebhookSecret(stored: string | null | undefined): Pr
  * verifying with the secret they have. Each row is a compare-and-swap on the value
  * read, so a secret rotated meanwhile is never overwritten and parallel starts are
  * harmless. Returns the number of rows converted; never throws (a row that fails
- * stays as it is and is retried at the next start).
+ * stays as it is and is retried in the next cycle).
  */
 export async function encryptStoredWebhookSecrets(client: Pick<SupabaseClient, 'from'>): Promise<number> {
   try {
