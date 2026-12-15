@@ -245,6 +245,8 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
     if (error instanceof Stripe.errors.StripeIdempotencyError) return { ok: false, error: 'idempotency_conflict' };
     // Stripe is still running the first request with this key (its own retries did not outlast it).
     if (error instanceof Stripe.errors.StripeError && error.code === 'idempotency_key_in_use') return { ok: false, error: 'request_in_progress' };
+    // Refunded in Stripe (e.g. in its dashboard) before Sellf recorded it: already refunded, not a Stripe failure.
+    if (error instanceof Stripe.errors.StripeError && error.code === 'charge_already_refunded') return { ok: false, error: 'not_refundable', status: 'refunded' };
     if (error instanceof Stripe.errors.StripeError) {
       console.error('[refund] Stripe refund failed:', error.code ?? error.type);
       return { ok: false, error: 'provider_failed' };

@@ -204,6 +204,9 @@ musi być obiektem JSON, np. `{"amount": 1000}`. Każde inne ciało (sama liczba
 albo JSON z błędem składni, np. przecinkiem na końcu) kończy się odpowiedzią `400 INVALID_INPUT` i niczego nie
 zwraca; przed 2026.12.1 takie ciało zwracało całą płatność. `refund.currency` w odpowiedzi to kod ISO 4217 wielkimi
 literami (`PLN`) dla zwrotu w Stripe i przelewem, tak jak w webhookach.
+Płatność zwrócona w całości bezpośrednio w Stripe (np. w panelu Stripe), zanim Sellf to zapisał, kończy się odpowiedzią
+`400 INVALID_INPUT` z `details.reason = ["already_refunded"]` i niczego nie zwraca; przed 2026.12.2 wyglądało to jak
+nieudany zwrot. Sellf zapisuje zwrot ze Stripe, gdy dotrze webhook `charge.refunded`.
 
 Ciało każdego żądania API to obiekt JSON. Endpointy, które czytają ciało, na inne ciało (sama liczba, tablica,
 tekst, `null`) odpowiadają `400`, tak jak na niepoprawny JSON, i niczego nie zmieniają.

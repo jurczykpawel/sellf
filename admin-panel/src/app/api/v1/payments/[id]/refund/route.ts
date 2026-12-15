@@ -177,6 +177,7 @@ function refundErrorResponse(request: NextRequest, result: Extract<IssueRefundRe
     case 'not_found':
       return apiError(request, 'NOT_FOUND', 'Payment not found');
     case 'not_refundable':
+      if (result.status === 'refunded') return apiError(request, 'INVALID_INPUT', 'Payment is already refunded', { reason: ['already_refunded'] });
       return apiError(request, 'INVALID_INPUT', 'Only completed or partially refunded payments can be refunded');
     case 'no_payment_intent':
       return apiError(request, 'INVALID_INPUT', 'Payment does not have a Stripe payment intent');

@@ -637,6 +637,9 @@ A body you send must be a JSON object, e.g. `{"amount": 1000}`. Any other body (
 array, a string, `null`, or JSON with a syntax error such as a trailing comma) returns `400 INVALID_INPUT` and
 refunds nothing; before 2026.12.1 such a body refunded the whole payment. `refund.currency` in the response is the
 ISO 4217 code in upper case (`PLN`) for Stripe and bank transfer refunds alike, as in webhooks.
+A payment that was already refunded in full directly in Stripe (for example in the Stripe Dashboard) before Sellf
+recorded it answers `400 INVALID_INPUT` with `details.reason = ["already_refunded"]` and refunds nothing; before
+2026.12.2 it answered as a failed refund. Sellf records the Stripe refund when its `charge.refunded` webhook arrives.
 
 **Repeated refund requests.** `POST /payments/{id}/refund` accepts an `Idempotency-Key` header (1–255 printable ASCII
 characters). A key belongs to the API key that sends it: another API key with the same header makes its own refund.

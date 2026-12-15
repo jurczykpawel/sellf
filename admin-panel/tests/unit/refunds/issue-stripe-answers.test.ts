@@ -1,7 +1,7 @@
 /**
- * Two requests with the same Idempotency-Key that both start before either is recorded: the second
- * one answers with the first refund (a replay), or "in progress" while the first is still running.
- * Money goes back once either way.
+ * Stripe answers the refund operation turns into results: two requests with the same Idempotency-Key that
+ * both start before either is recorded (the second replays the first refund, or is "in progress" while the
+ * first is still running; money goes back once), and a payment Stripe already refunded.
  *
  * @see src/lib/refunds/issue.ts
  */
@@ -60,4 +60,12 @@ it('answers "in progress" while the first request with the key is still running 
   }));
 
   expect(await request()).toEqual({ ok: false, error: 'request_in_progress' });
+});
+
+it('reports a payment Stripe already refunded in full as already refunded, not as a provider failure', async () => {
+  mocks.stripe.refunds.create.mockRejectedValue(new Stripe.errors.StripeInvalidRequestError({
+    type: 'invalid_request_error', code: 'charge_already_refunded', message: 'Charge ch_1 has already been refunded.',
+  }));
+
+  expect(await request()).toEqual({ ok: false, error: 'not_refundable', status: 'refunded' });
 });
