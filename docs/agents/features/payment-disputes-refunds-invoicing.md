@@ -13,9 +13,11 @@ disputes of two orders of one product resolve in any order. Each saved grant kee
 (`undisputedExpiresAt`); the term a win restores is that less the periods (`order_access_period`) of the orders
 other open disputes still hold, never less than its own order's term (`disputed_access_restore_expiry`), so two
 won disputes give back both stacked periods. A dispute with other orders standing retains their stacked sum
-(`access_sources_besides_order`, three 30-day orders: 60 days, a win: 90). A refund during a dispute drops the
-saved pre-dispute term and caps the dispute's restore at its own order plus the still standing orders
-(`access_order_chain_end`). Disputes
+(`access_sources_besides_order`, three 30-day orders: 60 days, a win: 90). A refund during disputes re-records each
+open dispute's pre-dispute term as the chain of the still standing orders and the orders of all open disputes of
+the grant (`access_order_chain_end`), and derives its restore from it by the same `disputed_access_restore_expiry`
+(orders A, B, C of 30 days, A and B disputed, C refunded, both won: 60 in any order of events). A grant without an
+end before the disputes restores none unless another open dispute holds an order without an end. Disputes
 are locked before access rows (as in `revoke_order_product_access`).
 A win restores original access dates only while the grant still exists unchanged;
 full refunds, manual deletion and ended subscription rights take precedence.

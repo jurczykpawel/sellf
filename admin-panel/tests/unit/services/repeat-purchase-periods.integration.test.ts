@@ -232,3 +232,39 @@ it.each(['anon', 'authenticated', 'service_role'])('%s cannot call the order cha
   expect(() => run(`SET LOCAL ROLE ${role}; SELECT public.access_order_chain_end('${buyer}','${product}','{}');`))
     .toThrow(/permission denied for function access_order_chain_end/);
 });
+
+// W425b: every order of disputes, a refund and their outcomes ends where counting the standing purchases from zero does.
+type StackEvent = 'disputeA' | 'disputeB' | 'refundC' | 'resolveA' | 'resolveB';
+function stackEventOrders(events: StackEvent[] = ['disputeA', 'disputeB', 'refundC', 'resolveA', 'resolveB']): StackEvent[][] {
+  if (events.length === 0) return [[]];
+  return events.flatMap(next => (next === 'resolveA' && events.includes('disputeA')) || (next === 'resolveB' && events.includes('disputeB'))
+    ? [] : stackEventOrders(events.filter(e => e !== next)).map(rest => [next, ...rest]));
+}
+const outcomes = [['won', 'won'], ['won', 'lost'], ['lost', 'won'], ['lost', 'lost']] as const;
+function stackPermutations(setup: string, outcomeA: 'won' | 'lost', outcomeB: 'won' | 'lost', expected: string) {
+  const sql: Record<StackEvent, string> = {
+    disputeA: disputeOf(a, disputeIds[a], 'needs_response'), disputeB: disputeOf(b, disputeIds[b], 'needs_response'),
+    refundC: refund(c), resolveA: disputeOf(a, disputeIds[a], outcomeA), resolveB: disputeOf(b, disputeIds[b], outcomeB),
+  };
+  return `${setup} SAVEPOINT stack; ${stackEventOrders().map(events => `${events.map(e => sql[e]).join('')}
+    DO $test$ BEGIN IF NOT (${expected}) THEN RAISE EXCEPTION 'Order % ends elsewhere', '${events.join(' > ')}'; END IF; END $test$;
+    ROLLBACK TO SAVEPOINT stack;`).join('\n')}`;
+}
+const endsIn = (days: number | null) => days === 0
+  ? `NOT EXISTS(${access} AND (access_expires_at IS NULL OR access_expires_at>now()))`
+  : `EXISTS(${access} AND ${days === null ? 'access_expires_at IS NULL' : `access_expires_at=now()+interval '${days} days'`})`;
+it('covers all thirty orders of two disputes and a refund @J34', () => {
+  expect(stackEventOrders()).toHaveLength(30);
+});
+it.each(outcomes)('disputes of A (%s) and B (%s) with C refunded in any order keep the standing periods @J34', (outcomeA, outcomeB) => {
+  const days = 30 * [outcomeA, outcomeB].filter(o => o === 'won').length;
+  expect(() => run(stackPermutations(three, outcomeA, outcomeB, endsIn(days)))).not.toThrow();
+});
+it.each(outcomes)('a permanent B among them: A %s, B %s, C refunded in any order @J34', (outcomeA, outcomeB) => {
+  const days = outcomeB === 'won' ? null : outcomeA === 'won' ? 30 : 0;
+  expect(() => run(stackPermutations(permanentB, outcomeA, outcomeB, endsIn(days)))).not.toThrow();
+});
+it('refunding a disputed purchase leaves the other won dispute both standing periods @J34', () => {
+  expect(() => run(`${three}${disputeOf(a, disputeIds[a], 'needs_response')}${disputeOf(b, disputeIds[b], 'needs_response')}
+    ${refund(a)}${expiresIn(30)}${disputeOf(b, disputeIds[b], 'won')}${expiresIn(60)}`)).not.toThrow();
+});

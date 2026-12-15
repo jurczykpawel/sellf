@@ -6033,8 +6033,8 @@ CREATE FUNCTION public.disputed_access_restore_expiry(p_dispute_id text, p_stand
       AND o.stripe_dispute_id IS DISTINCT FROM p_standing AND o.transaction_id <> own.transaction_id
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(o.account_access) i WHERE i->>'id' = p_access_id::text)
   )
-  SELECT CASE WHEN p_undisputed IS NULL OR EXISTS (SELECT 1 FROM others WHERE period IS NULL)
-    THEN least(p_undisputed, own.ends)
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM others WHERE period IS NULL) THEN least(p_undisputed, own.ends)
+    WHEN p_undisputed IS NULL THEN NULL
     ELSE greatest(p_undisputed - coalesce((SELECT sum(period) FROM others), interval '0'), least(p_undisputed, own.ends)) END
   FROM own;
 $$;
@@ -14281,7 +14281,8 @@ CREATE FUNCTION public.revoke_order_product_access(p_transaction_id uuid, p_user
     SET search_path TO ''
     AS $$
 DECLARE t public.payment_transactions; current_access public.user_product_access;
-  remaining integer; permanent boolean; expires timestamptz; standing uuid[]; removed integer; suspended boolean; pending_disputes text[]; next_version integer;
+  remaining integer; permanent boolean; expires timestamptz; standing uuid[]; disputed uuid[]; undisputed timestamptz;
+  removed integer; suspended boolean; pending_disputes text[]; next_version integer;
   saved_context text := current_setting('sellf.event_context',true);
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
@@ -14329,12 +14330,20 @@ BEGIN
     WHERE user_id = p_user_id AND product_id = p_product_id
       AND (access_expires_at IS DISTINCT FROM expires OR subscription_id = t.subscription_id OR transfer_transaction_id = t.id);
     IF suspended THEN
+      SELECT coalesce(array_agg(DISTINCT d.transaction_id), '{}') INTO disputed FROM public.payment_disputes d
+      WHERE NOT d.closed AND d.status <> 'won'
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item WHERE item->>'id' = current_access.id::text);
+      undisputed := nullif(public.access_order_chain_end(p_user_id, p_product_id,
+        ARRAY(SELECT DISTINCT o FROM unnest(coalesce(standing, '{}') || disputed) o)), 'infinity');
       UPDATE public.payment_disputes d SET account_access = (
-        SELECT jsonb_agg(CASE WHEN item->>'id' = current_access.id::text THEN
-          jsonb_set(item - 'undisputedExpiresAt', '{access_expires_at}', coalesce(to_jsonb(least((item->>'access_expires_at')::timestamptz,
-            nullif(public.access_order_chain_end(p_user_id, p_product_id, coalesce(standing, '{}') || d.transaction_id), 'infinity'))), 'null'::jsonb))
-            || jsonb_build_object('retainedVersion', next_version, 'retainedExpiresAt', expires, 'retainedDuration', current_access.access_duration_days) ELSE item END)
-        FROM jsonb_array_elements(d.account_access) item)
+        SELECT jsonb_agg(CASE WHEN x.item->>'id' = current_access.id::text THEN
+          x.item || jsonb_build_object('undisputedExpiresAt', l.since, 'access_expires_at', public.disputed_access_restore_expiry(
+              d.stripe_dispute_id, NULL, current_access.id, p_user_id, p_product_id, l.since),
+            'retainedVersion', next_version, 'retainedExpiresAt', expires, 'retainedDuration', current_access.access_duration_days)
+          ELSE x.item END ORDER BY x.ord)
+        FROM jsonb_array_elements(d.account_access) WITH ORDINALITY x(item, ord),
+          LATERAL (SELECT least((CASE WHEN x.item ? 'undisputedExpiresAt' THEN x.item->>'undisputedExpiresAt'
+            ELSE x.item->>'access_expires_at' END)::timestamptz, undisputed) AS since) l)
       WHERE d.stripe_dispute_id = ANY(pending_disputes);
     END IF;
     PERFORM set_config('sellf.event_context',coalesce(saved_context,''),true);
