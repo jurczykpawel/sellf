@@ -237,9 +237,9 @@ export default function PaymentTransactionsTable({
                       <div className="text-sm text-sf-muted" data-testid="import-origin">
                         {formatImportOrigin(importOrigin(transaction)!, t('importWord'))}
                       </div>
-                    ) : transaction.stripe_payment_intent_id && (
+                    ) : (
                       <div className="text-sm text-sf-muted">
-                        {transaction.stripe_payment_intent_id.slice(0, 20)}...
+                        {transaction.stripe_payment_intent_id?.slice(0, 20)}...
                       </div>
                     )}
                   </td>

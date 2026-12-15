@@ -3309,7 +3309,7 @@
         "partiallyRefunded": "Partially refunded",
         "disputed": "Disputed",
         "abandoned": "Abandoned",
-        "searchPlaceholder": "Search by order no. (e.g. 1300), email, product...",
+        "searchPlaceholder": "Search by order no. (e.g. 1300, or #4512 from a previous shop), email, product...",
         "last7Days": "Last 7 days",
         "last30Days": "Last 30 days",
         "last90Days": "Last 90 days",
