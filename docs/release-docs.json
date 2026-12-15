@@ -1856,5 +1856,9 @@
   ],
   "e29aac768847f749cb27a7b156e0b28133f61b1c": [
     "custom-checkout.md"
+  ],
+  "61e1cf308b4b8b724aa57c32dbb75675c3544b7c": [
+    "custom-checkout.md",
+    "configuration.md"
   ]
 }
