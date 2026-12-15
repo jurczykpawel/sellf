@@ -10,6 +10,7 @@ import * as licenseMail from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { mutateAccess } from '@/lib/services/business-events';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
+import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 import type { Database } from '@/types/database';
 
 vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
@@ -202,15 +203,39 @@ describe('licenses bound to access grants', () => {
         await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
       }
     });
-    it('sends no mail when a later end re-signs the same license', async () => {
+    it('mails the re-signed key and its new date once after a later end, and not again for the same end (W425)', async () => {
+      const { id, token } = await grantWithLicense(new Date(Date.now() + 7 * DAY).toISOString());
+      const mail = vi.spyOn(licenseMail, 'sendLicenseMail');
+      try {
+        const ends = new Date(Date.now() + 20 * DAY);
+        expect((await endAt(id, ends)).error).toBeNull();
+        const renewed = await db.from('issued_licenses').select('order_id,license_key').eq('access_grant_id', id);
+        expect(renewed.data?.map(license => license.order_id)).toEqual([`access_${id}`]);
+        const key = renewed.data![0].license_key;
+        expect(key).not.toBe(token);
+        expect(parseLicenseClaims(key)?.exp).toBe(Math.floor(ends.getTime() / 1000));
+        const message = await waitForEmail(email);
+        expect(message.HTML).toContain(key);
+        expect(message.HTML).not.toContain(token);
+        expect(message.HTML).toContain(formatTransferDeadline(new Date(Math.floor(ends.getTime() / 1000) * 1000).toISOString(), 'en'));
+        expect((await endAt(id, ends)).error).toBeNull();
+        expect(mail).toHaveBeenCalledTimes(1);
+        expect((await searchMessages(email)).filter(m => m.Subject.includes('Licencja dostępu'))).toHaveLength(1);
+      } finally {
+        mail.mockRestore();
+        await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
+      }
+    });
+    it('leaves the re-signed key to the webhook channel when buyer emails are off (W425)', async () => {
       const { id } = await grantWithLicense(new Date(Date.now() + 7 * DAY).toISOString());
+      const policy = vi.spyOn(buyerEmailPolicy, 'readBuyerEmailPolicy').mockResolvedValue(false);
       const mail = vi.spyOn(licenseMail, 'sendLicenseMail');
       try {
         expect((await endAt(id, new Date(Date.now() + 20 * DAY))).error).toBeNull();
-        expect((await db.from('issued_licenses').select('order_id').eq('access_grant_id', id)).data).toEqual([{ order_id: `access_${id}` }]);
-        expect(mail).not.toHaveBeenCalled();
+        expect(mail).toHaveBeenCalledTimes(1);
+        expect(await mail.mock.results[0].value).toBe('skipped');
       } finally {
-        mail.mockRestore();
+        policy.mockRestore(); mail.mockRestore();
         await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
       }
     });

@@ -13,7 +13,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * `landing`: where the mail's sign-in link leads. `product` (default) suits a license that comes with
  * product access; `account` suits a license issued on its own, whose buyer has no access to open.
  */
-interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en' }
+interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en'; renewed?: boolean }
 
 export function licenseMailKey(email: string, order: string): string {
   return createHash('sha256').update(JSON.stringify([email.trim().toLowerCase(), order])).digest('hex');
@@ -48,7 +48,9 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
     const data: Record<string, string | Record<string, string>> = { ...input.mailData, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
     delete data.license_mail_managed;
     delete data.purchase_mail_pending;
-    const mailKey = licenseMailKey(input.email, parseLicenseClaims(input.token)?.order ?? input.token);
+    // A key re-signed under the same order with a new end is mailed once per end, not once per order.
+    const claims = parseLicenseClaims(input.token);
+    const mailKey = licenseMailKey(input.email, input.renewed && claims ? `${claims.order}@${claims.exp ?? 'none'}` : claims?.order ?? input.token);
     const redirect = new URL(input.landing === 'account'
       ? buildLoginMagicLinkRedirect(getSellfBaseUrl(), undefined, locale)
       : buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug: input.productSlug, locale, sessionId: undefined, paymentIntentId: undefined }));
