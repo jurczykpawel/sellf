@@ -1822,5 +1822,8 @@
   ],
   "6eeda2469207b320d9afc9c228056ba3b16ecc6c": [
     "none — wording of a panel notice only; no documented behaviour changes"
+  ],
+  "0991f5bf2fc24bcc42b040a7a7de585aedfe4454": [
+    "none — invoicing docs do not describe the payment form printed on the invoice; only the provider field value changes for bank-transfer orders"
   ]
 }
