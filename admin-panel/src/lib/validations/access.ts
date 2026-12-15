@@ -68,7 +68,17 @@ function validateSlug(slug: string): ValidationResult {
   return { isValid: errors.length === 0, errors };
 }
 
-function validateDate(date: string): ValidationResult {
+/** An access end date: in the future, at most ten years ahead (the same rule as granting access). */
+export function validateAccessExpiry(date: string, now: Date = new Date()): ValidationResult {
+  return validateDate(date, now);
+}
+
+/** The term of a grant in whole days (rounded) from the grant to its end, at least 1; kept in step when the end changes. */
+export function grantTermDays(grantedAt: string, endsAt: string): number {
+  return Math.max(1, Math.round((Date.parse(endsAt) - Date.parse(grantedAt)) / 86_400_000));
+}
+
+function validateDate(date: string, now: Date = new Date()): ValidationResult {
   const errors: string[] = [];
   
   if (!date || typeof date !== 'string') {
@@ -77,7 +87,6 @@ function validateDate(date: string): ValidationResult {
     errors.push('Invalid date format');
   } else {
     const parsedDate = new Date(date);
-    const now = new Date();
     const maxFutureDate = new Date(now.getFullYear() + 10, now.getMonth(), now.getDate());
     
     if (parsedDate <= now) {

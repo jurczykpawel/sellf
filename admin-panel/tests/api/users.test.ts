@@ -413,6 +413,34 @@ describe('Users API v1', () => {
       expect(data.data!.expires_at).toBeTruthy();
     });
 
+    it('refuses an end date beyond ten years and keeps duration_days in step with the new end (W429-2, W429-3)', async () => {
+      const { data: product } = await supabase
+        .from('products')
+        .insert({ name: 'Term Sync Test Product', slug: uniqueSlug(), description: 'Product for access term sync', price: 1199, is_active: true })
+        .select()
+        .single();
+      createdProductIds.push(product!.id);
+      const grantResult = await post<ApiResponse<UserAccess>>(`/api/v1/users/${testUserId}/access`, { product_id: product!.id, access_duration_days: 30 });
+      const accessId = grantResult.data.data!.id;
+      createdAccessIds.push(accessId);
+      const url = `/api/v1/users/${testUserId}/access/${accessId}`;
+
+      const far = await patch<ApiResponse<UserAccess>>(url, { access_expires_at: '9999-12-31T00:00:00Z' });
+      expect(far.status).toBe(400);
+      const tooMuch = await patch<ApiResponse<UserAccess>>(url, { extend_days: 3650 });
+      expect(tooMuch.status).toBe(400);
+      expect((await get<ApiResponse<UserAccess>>(url)).data.data!.duration_days).toBe(30);
+
+      const extended = await patch<ApiResponse<UserAccess>>(url, { extend_days: 30 });
+      expect(extended.status).toBe(200);
+      expect(extended.data.data!.duration_days).toBe(60);
+
+      const end = new Date(Date.now() + 100 * 86_400_000).toISOString();
+      const moved = await patch<ApiResponse<UserAccess>>(url, { access_expires_at: end });
+      expect(moved.status).toBe(200);
+      expect(moved.data.data!.duration_days).toBe(100);
+    });
+
     it('should return 404 for non-existent access', async () => {
       const fakeAccessId = '11111111-1111-4111-a111-111111111111';
       const { status } = await patch<ApiResponse<UserAccess>>(

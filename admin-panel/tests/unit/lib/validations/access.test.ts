@@ -9,6 +9,8 @@ import {
   validateGrantAccess,
   validateUserAction,
   validateAccessCheck,
+  validateAccessExpiry,
+  grantTermDays,
   sanitizeGrantAccessData,
   sanitizeUserActionData,
   sanitizeAccessCheckData,
@@ -323,3 +325,20 @@ describe('Access Validation', () => {
     });
   });
 });
+
+describe('access end date on change (W429-2, W429-3)', () => {
+  const now = new Date('2026-12-15T10:00:00Z');
+
+  it('refuses an end date that is not in the future or lies beyond ten years', () => {
+    expect(validateAccessExpiry('9999-12-31T00:00:00Z', now).errors).toContain('Date cannot be more than 10 years in the future');
+    expect(validateAccessExpiry('2026-12-15T09:00:00Z', now).errors).toContain('Date must be in the future');
+    expect(validateAccessExpiry('2030-01-01T00:00:00Z', now).isValid).toBe(true);
+  });
+
+  it('counts the term in whole days from the grant to the new end', () => {
+    expect(grantTermDays('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z')).toBe(31);
+    expect(grantTermDays('2026-12-01T00:00:00Z', '2026-12-01T06:00:00Z')).toBe(1);
+    expect(grantTermDays('2026-12-01T00:00:00Z', '2026-11-01T00:00:00Z')).toBe(1);
+  });
+});
+
