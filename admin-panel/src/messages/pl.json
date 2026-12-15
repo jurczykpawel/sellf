@@ -924,6 +924,7 @@
     "fieldErrors": {
       "first_name": "Imię może mieć najwyżej 100 znaków.",
       "last_name": "Nazwisko może mieć najwyżej 100 znaków.",
+      "company_name": "Nazwa firmy może mieć najwyżej 200 znaków i nie może zawierać tabulatorów ani podziałów wiersza.",
       "tax_id": "NIP jest za krótki. Wpisz co najmniej 5 cyfr lub liter.",
       "zip_code": "Kod pocztowy może mieć najwyżej 20 znaków."
     },

@@ -924,6 +924,7 @@
     "fieldErrors": {
       "first_name": "First name can have at most 100 characters.",
       "last_name": "Last name can have at most 100 characters.",
+      "company_name": "Company name can have at most 200 characters and no tabs or line breaks.",
       "tax_id": "Tax ID is too short. Enter at least 5 letters or digits.",
       "zip_code": "Postal code can have at most 20 characters."
     },

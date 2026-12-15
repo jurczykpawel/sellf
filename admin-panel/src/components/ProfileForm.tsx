@@ -7,7 +7,7 @@ import { ProfileInput } from '@/lib/validations/profile'
 import { validateTaxId } from '@/lib/validation/nip'
 import { lookupCompanyByNip } from '@/lib/gus/lookup'
 
-const PROFILE_ERROR_FIELDS = ['first_name', 'last_name', 'tax_id', 'zip_code'] as const
+const PROFILE_ERROR_FIELDS = ['first_name', 'last_name', 'company_name', 'tax_id', 'zip_code'] as const
 type ProfileErrorField = typeof PROFILE_ERROR_FIELDS[number]
 
 interface ProfileFormProps {
@@ -233,8 +233,10 @@ export default function ProfileForm({ initialData, userEmail }: ProfileFormProps
                 value={formData.company_name || ''}
                 onChange={(e) => handleChange('company_name', e.target.value)}
                 placeholder={t('fields.companyNamePlaceholder')}
+                {...fieldError('company_name', 'profile-company-name')}
                 className="w-full border-2 border-sf-border-medium px-3 py-2 bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent outline-none"
               />
+              {fieldErrorText('company_name', 'profile-company-name')}
             </div>
             
             <div>
