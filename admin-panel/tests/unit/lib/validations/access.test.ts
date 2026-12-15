@@ -9,8 +9,7 @@ import {
   validateGrantAccess,
   validateUserAction,
   validateAccessCheck,
-  validateAccessExpiry,
-  grantTermDays,
+  accessTerm,
   sanitizeGrantAccessData,
   sanitizeUserActionData,
   sanitizeAccessCheckData,
@@ -326,19 +325,34 @@ describe('Access Validation', () => {
   });
 });
 
-describe('access end date on change (W429-2, W429-3)', () => {
+describe('accessTerm (W429-2, W429-3, W429b)', () => {
   const now = new Date('2026-12-15T10:00:00Z');
+  const grantedAt = '2026-12-01T00:00:00Z';
 
-  it('refuses an end date that is not in the future or lies beyond ten years', () => {
-    expect(validateAccessExpiry('9999-12-31T00:00:00Z', now).errors).toContain('Date cannot be more than 10 years in the future');
-    expect(validateAccessExpiry('2026-12-15T09:00:00Z', now).errors).toContain('Date must be in the future');
-    expect(validateAccessExpiry('2030-01-01T00:00:00Z', now).isValid).toBe(true);
+  it('refuses an end that is not in the future or lies beyond ten years', () => {
+    expect(accessTerm({ end: '9999-12-31T00:00:00Z', now })).toEqual({ ok: false, error: 'Date cannot be more than 10 years in the future' });
+    expect(accessTerm({ end: '2026-12-15T09:00:00Z', now })).toEqual({ ok: false, error: 'Date must be in the future' });
+    expect(accessTerm({ end: 'nonsense', now }).ok).toBe(false);
   });
 
-  it('counts the term in whole days from the grant to the new end', () => {
-    expect(grantTermDays('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z')).toBe(31);
-    expect(grantTermDays('2026-12-01T00:00:00Z', '2026-12-01T06:00:00Z')).toBe(1);
-    expect(grantTermDays('2026-12-01T00:00:00Z', '2026-11-01T00:00:00Z')).toBe(1);
+  it('counts the term in whole days from the grant to the end', () => {
+    expect(accessTerm({ end: '2027-01-01T00:00:00Z', grantedAt, now })).toMatchObject({ ok: true, duration: 31 });
+    expect(accessTerm({ end: '2026-12-15T12:00:00Z', grantedAt: '2026-12-15T10:00:00Z', now })).toMatchObject({ ok: true, duration: 1 });
+  });
+
+  it('leaves the duration empty when the end lies further from the grant than 3650 days (no CHECK violation)', () => {
+    expect(accessTerm({ end: '2036-06-01T00:00:00Z', grantedAt: '2023-12-01T00:00:00Z', now })).toMatchObject({ ok: true, duration: null });
+  });
+
+  it('keeps the requested days and counts them from now', () => {
+    expect(accessTerm({ durationDays: 30, now })).toEqual({ ok: true, expires: '2027-01-14T10:00:00.000Z', duration: 30 });
+    expect(accessTerm({ durationDays: 3651, now }).ok).toBe(false);
+    expect(accessTerm({ durationDays: 1.5, now }).ok).toBe(false);
+  });
+
+  it('adds days to the later of the current end and now', () => {
+    expect(accessTerm({ extendDays: 10, currentEnd: '2026-12-20T10:00:00Z', grantedAt, now })).toMatchObject({ ok: true, expires: '2026-12-30T10:00:00.000Z', duration: 29 });
+    expect(accessTerm({ extendDays: 10, currentEnd: '2026-01-01T00:00:00Z', grantedAt, now })).toMatchObject({ ok: true, expires: '2026-12-25T10:00:00.000Z' });
+    expect(accessTerm({ extendDays: 3650, currentEnd: '2035-12-01T00:00:00Z', grantedAt, now }).ok).toBe(false);
   });
 });
-
