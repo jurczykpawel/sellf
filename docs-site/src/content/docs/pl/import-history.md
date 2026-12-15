@@ -71,8 +71,8 @@ Odpowiedź podaje numer zamówienia w Sellf, np. `{ "kind": "order", "ref": "451
 
 ## W panelu
 
-- **Płatności → Transakcje** i **Zamówienia** pokazują przy numerze zamówienia, skąd ono pochodzi: **Import · woocommerce · przelewy24 · #4512** (bez bramki, jeśli nie było jej w danych).
-- Wpisz w wyszukiwarce `4512` albo `#4512`, żeby znaleźć zamówienie po numerze z poprzedniego sklepu. W **Zamówieniach** typ **Import** pokazuje tylko zamówienia z importu.
+- Obie listy pokazują, skąd pochodzi zamówienie: **Import · woocommerce · przelewy24 · #4512** (bez bramki, jeśli nie było jej w danych). W **Płatności → Transakcje** napis stoi pod numerem zamówienia, a w **Zamówieniach** w kolumnie **Typ**.
+- Wpisz w wyszukiwarce `4512` albo `#4512`, żeby znaleźć zamówienie po numerze z poprzedniego sklepu. W **Zamówieniach** typ **Import** pokazuje zaimportowane zamówienia i dostępy zaimportowane bez zamówienia; taki dostęp nie ma numeru zamówienia, a w kolumnie Typ ma samo **Import**. Dostęp, który przyszedł z zaimportowanym zamówieniem, widać tylko jako to zamówienie.
 - **Zwrot:** pieniądze za zaimportowane zamówienie oddajesz poza Sellf; Sellf tylko zapisuje zwrot i nigdy nie wysyła go przez Stripe. W panelu potwierdzasz, że pieniądze zostały oddane; przez API wysyłasz `bank_transfer_sent: true` do `POST /api/v1/payments/{id}/refund`. Webhook [`refund.issued`](/pl/webhooks/) ma `refund.method: "external"`. Zapisany zwrot kończy dostęp z tego zamówienia, jak przy każdym zamówieniu.
 
 ## Cofnięcie partii
