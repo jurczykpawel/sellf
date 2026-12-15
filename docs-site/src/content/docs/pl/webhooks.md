@@ -94,6 +94,8 @@ Nagłówki `X-Sellf-Event` i `X-Sellf-Signature` nadal obowiązują. Podpis ma p
 `id`. Przy ponowieniu podpis jest obliczany ponownie. Pole `timestamp` w zapisanym
 payloadzie pozostaje stałe.
 
+Dostarczenie wysyła nagłówek `User-Agent: Sellf-Webhooks/<wersja>` (od 2026.12.2; własny nagłówek `User-Agent` go zastępuje). Przekierowania nie są śledzone: endpoint odpowiadający `3xx` kończy dostarczenie komunikatem, że odpowiedział przekierowaniem; zapisz docelowy adres URL.
+
 ## Zakupy i subskrypcje
 
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC
@@ -322,8 +324,8 @@ podpisany w tokenie (płatność `pi_…`, sesja checkoutu, faktura odnowienia `
 offline albo `api_…`); `license.orderId` i `license.orderNumber` wskazują zamówienie Sellf (null przy
 ręcznym lub API wydaniu bez zamówienia). Pola te mają wszystkie zdarzenia `license.*`.
 `revocationReason` (na górze danych i w `license.revocationReason`) mówi, dlaczego licencja przestała
-działać: `refund` (pełny zwrot), `dispute`, `manual` (panel albo `DELETE /api/v1/licenses/{id}`) ,
-`subscription_cancelled` lub `expired` (subskrypcja zakończona bez zapłaty); dla aktywnej licencji ma wartość null. Wygaśnięcie to osobne `license.expired`. Przywrócenie dodaje
+działać: `refund` (pełny zwrot), `dispute`, `manual` (panel albo `DELETE /api/v1/licenses/{id}`),
+`order_cancelled` (zamówienie anulowano; od 2026.12.2, wcześniej było `manual`), `subscription_cancelled` lub `expired` (subskrypcja zakończona bez zapłaty); dla aktywnej licencji ma wartość null. Wygaśnięcie to osobne `license.expired`. Przywrócenie dodaje
 `license.restoredAt`, a powiązany spór — `dispute.stripeDisputeId`. Token nie jest
 wysyłany. Po usunięciu odwołania można używać tego samego tokenu; wygasły pozostaje wygasły.
 

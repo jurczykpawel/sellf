@@ -443,8 +443,8 @@ renewal invoice `in_…`, offline order id or `api_…`); `license.orderId` and 
 name the Sellf order behind it (null for manual/API issuance without an order). All `license.*`
 events carry these fields.
 `revocationReason` (top level and `license.revocationReason`) says why the license stopped
-working: `refund` (full refund), `dispute`, `manual` (panel or `DELETE /api/v1/licenses/{id}`)
-`subscription_cancelled` or `expired` (subscription ended unpaid); it is null while the license is active. Expiry is a separate event
+working: `refund` (full refund), `dispute`, `manual` (panel or `DELETE /api/v1/licenses/{id}`),
+`order_cancelled` (the order was cancelled; since 2026.12.2, before it said `manual`), `subscription_cancelled` or `expired` (subscription ended unpaid); it is null while the license is active. Expiry is a separate event
 (`license.expired`).
 Restoration adds `license.restoredAt`; an associated dispute appears as
 `dispute.stripeDisputeId`. The signed token is never included. The original token
@@ -486,6 +486,9 @@ An endpoint can send only some sections of `data` and add extra top-level fields
 | `X-Sellf-Signature` | `t=<unix_seconds>,v1=<sig>` — `v1` is `HMAC-SHA256(secret, "<t>.<raw_body>")` as lowercase hex. The send timestamp `t` is **inside** the signature (replay-resistant), and `v1=` is versioned so the algorithm can rotate. |
 | `X-Sellf-Retry-Attempt` | Present on attempts 2 through max; integer (`"2"`, `"3"`, …) |
 | `X-Sellf-Retry` | `"true"` on legacy admin Resend (the old `/retry` endpoint) |
+| `User-Agent` | `Sellf-Webhooks/<version>` (since 2026.12.2; a `User-Agent` custom header replaces it) |
+
+Redirects are not followed: an endpoint that answers `3xx` fails the delivery with the message that it answered with a redirect; save the final URL.
 
 The event time stays in the payload body (`timestamp`).
 
