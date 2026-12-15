@@ -166,7 +166,7 @@ test.describe('v1 API: Refund Tests', () => {
     console.log(`   Message: ${result.error?.message}`);
 
     expect(response.status()).toBe(400);
-    expect(result.error.message).toContain('Only completed');
+    expect(result.error.details).toEqual({ reason: ['already_refunded'] });
   });
 
   test('VALIDATION: a body that is not a JSON object refunds nothing @W403', async ({ page }) => {
@@ -249,10 +249,9 @@ test.describe('v1 API: Refund Tests', () => {
     console.log(`   Response: HTTP ${response.status()}`);
     console.log(`   Error: ${result.error?.message || result.error?.code}`);
 
-    // v1 API returns 401 for non-admin users because admin endpoints
-    // treat "not an admin" as "no valid admin auth" rather than "forbidden"
-    expect(response.status()).toBe(401);
-    expect(result.error.code).toBe('UNAUTHORIZED');
+    // A signed-in user without admin rights is identified but not allowed.
+    expect(response.status()).toBe(403);
+    expect(result.error.code).toBe('FORBIDDEN');
 
     // Cleanup
     await supabaseAdmin.auth.admin.deleteUser(regularUser!.id);
