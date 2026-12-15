@@ -205,6 +205,12 @@ export default function RefundRequestsPage() {
 
       setActionModalOpen(false);
       setSelectedRequest(null);
+      if (actionType === 'approve') {
+        const refunded = typeof data.data?.refunded_amount === 'number' ? data.data.refunded_amount : shownAmount;
+        toast.success(t('approvedToast', { amount: formatMinor(refunded) }));
+      } else {
+        toast.success(t('rejectedToast'));
+      }
       await fetchRequests();
     } catch (err) {
       console.error('[handleAction] Error:', err);

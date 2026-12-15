@@ -4770,6 +4770,8 @@
     "confirmReject": "Reject Request",
     "naLabel": "N/A",
     "invalidPrice": "Invalid Price",
+    "approvedToast": "Request approved: {amount} refunded.",
+    "rejectedToast": "Refund request rejected.",
     "processError": "Failed to process refund request",
     "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead.",
     "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again.",

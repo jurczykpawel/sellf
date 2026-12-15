@@ -4770,6 +4770,8 @@
     "confirmReject": "Odrzuć prośbę",
     "naLabel": "N/D",
     "invalidPrice": "Nieprawidłowa cena",
+    "approvedToast": "Prośba zatwierdzona: zwrócono {amount}.",
+    "rejectedToast": "Prośba o zwrot odrzucona.",
     "processError": "Nie udało się przetworzyć prośby o zwrot",
     "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę.",
     "refundableChanged": "Od wczytania listy zapisano inny zwrot tego zamówienia: do zwrotu zostało {amount}. Sprawdź kwotę i potwierdź ponownie.",
