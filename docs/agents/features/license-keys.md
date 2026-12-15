@@ -46,8 +46,8 @@ transaction and records delayed fulfillment as already revoked. Free grants reta
 `free_<user>_<product>` reference and have no payment transaction. On **subscription end**
 (`customer.subscription.deleted` revokes the licenses of the subscription's invoices; a cancellation
 at period end keeps them valid until then; a subscription ending `unpaid`/`incomplete_expired` revokes them as `expired`) and **manually** via `DELETE /api/admin/licenses/:id`.
-All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` / `manual` /
-`subscription_cancelled` / `expired`; dispute ownership reports `dispute`), sent as `revocationReason` on
+All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` / `manual` / `order_cancelled` /
+`subscription_cancelled` / `expired`; dispute ownership reports `dispute`; the list is `LICENSE_REVOCATION_REASONS` in `license-keys/revoke.ts`), sent as `revocationReason` on
 `license.revoked`; `license.*` also carry the Sellf `orderId`/`orderNumber`. Two surfaces then turn the token off:
 
 - **CRL (k-anonymity range query)** — `GET /api/licenses/revoked?seller=<id>&prefix=<hex>`. Every `crlUrl` Sellf hands out
