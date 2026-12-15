@@ -213,6 +213,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'product.unpublished',
   'product.price_changed',
   'product.sold_out',
+  'import.completed',
   // Other accepted event names
   'license.updated',
   'payment.completed',

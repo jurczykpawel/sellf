@@ -653,6 +653,51 @@ Prowizja partnera staje się wypłacalna, gdy minie `eligibleAt`; Sellf nie wysy
 na ten moment, punktem zatwierdzenia jest `payout.reserved`. Okna publikacji (`availableFrom/Until`)
 są w treści, ale sam upływ czasu nie generuje zdarzenia.
 
+## Import historii: `import.completed`
+
+Import historii (zamówienia, klienci i dostępy przeniesione przez API z innego sklepu) nie wysyła
+webhooków za to, co importuje: ani `purchase.completed`, ani `access.granted`, ani zdarzeń zamówienia.
+Gdy sprzedawca zakończy partię (`POST /api/v1/imports/{id}/complete`), Sellf wysyła za nią **jedno**
+`import.completed` do endpointów zapisanych na to zdarzenie. Ponowne zakończenie nic nie wysyła.
+Późniejsze cofnięcie partii nie wysyła zdarzenia i nie odwołuje tego. Jeden wyjątek od cichego importu:
+konto, które import zakłada dla e-maila z wcześniejszym zakupem gościa w Sellf, przejmuje ten zakup jak
+przy każdej rejestracji, więc za ten wcześniejszy zakup wychodzi `access.granted`.
+
+| Pole | Znaczenie |
+|---|---|
+| `import.id`, `sourceSystem`, `label` | Partia i sklep, z którego pochodzi. |
+| `import.counts.{customer,order,access}` | Wyniki pozycji (`created`, `unchanged`, `conflict`, `invalid`), każda pozycja raz. |
+| `import.unidentified` | Odrzucone pozycje bez rozpoznawalnego rodzaju. |
+| `import.totals[]` | Zaimportowane zamówienia w każdej walucie: `orders`, `amount` i `refunded` w jednostkach minor. |
+| `import.placedFrom`, `import.placedTo` | Zakres dat zamówień ze źródła (`null`, gdy partia nie ma zamówień). |
+| `actor` | Administrator, który zakończył partię (klucz API działa w imieniu swojego administratora). `product` to `null`. |
+
+```json
+{
+  "amountUnit": "minor",
+  "actor": { "type": "user", "id": "6f1c…" },
+  "occurredAt": "2026-12-17T09:41:12Z",
+  "product": null,
+  "import": {
+    "id": "3a7e…",
+    "sourceSystem": "woocommerce",
+    "label": "Woo orders 2024–2026",
+    "status": "completed",
+    "createdAt": "2026-12-17T09:02:44Z",
+    "completedAt": "2026-12-17T09:41:12Z",
+    "counts": {
+      "customer": { "created": 120, "unchanged": 3, "conflict": 0, "invalid": 0 },
+      "order": { "created": 310, "unchanged": 0, "conflict": 1, "invalid": 2 },
+      "access": { "created": 40, "unchanged": 0, "conflict": 0, "invalid": 0 }
+    },
+    "unidentified": 0,
+    "totals": [{ "currency": "PLN", "orders": 310, "amount": 6169000, "refunded": 39800 }],
+    "placedFrom": "2024-01-05T08:00:00Z",
+    "placedTo": "2026-12-14T19:30:00Z"
+  }
+}
+```
+
 ## Zgłoszenia PlayerStack
 
 [Formularze potwierdzane mailem i zgoda marketingowa](/pl/playerstack-leads/).

@@ -25,8 +25,8 @@ import { licenseRequestSchema } from '@/lib/license-keys/request';
 import { transferOperationSchema } from '@/lib/orders/bank-transfer-admin';
 import { exportFiltersSchema, paymentDateSchema } from '@/lib/payments/search';
 import {
-  importBatchCreateSchema, importBatchReportSchema, importBatchSchema, importItemRowSchema, importItemsListQuerySchema, importItemsQuerySchema,
-  importItemsRequestSchema, importItemsResponseSchema,
+  importBatchCreateSchema, importBatchReportSchema, importBatchSchema, importCompleteResponseSchema, importItemRowSchema, importItemsListQuerySchema,
+  importItemsQuerySchema, importItemsRequestSchema, importItemsResponseSchema, importRevertResponseSchema,
 } from '@/lib/imports/api';
 import { refundRequestListItemSchema } from '@/lib/refunds/api-transform';
 import { PRODUCT_SORT_COLUMNS } from '@/lib/validations/product';
@@ -56,7 +56,8 @@ export const API_TAGS = {
   Refunds: 'Refund requests submitted by buyers: review, approve or reject.',
   Users: 'Buyers and their product access (grant, extend, revoke; optional license on grant/revoke).',
   Licenses: 'Signed license keys for licensed products: issue, read, revoke (Pro).',
-  Imports: 'History import from another shop: open a batch, send customers, orders and access (100 per request, dry_run first), read the report. Silent: no mail, webhook, invoice or commission.',
+  Imports: 'History import from another shop: open a batch, send customers, orders and access (100 per request, dry_run first), read the report, complete it (one import.completed webhook) or revert it. '
+    + 'Imported orders and access send no mail, webhook, invoice or commission. One exception: a new account for an e-mail that bought in Sellf as a guest before claims that purchase, as at any sign-up, and that sends access.granted for it.',
   Webhooks: 'Outgoing signed webhooks: endpoints, delivery logs, retries, abandoned business events.',
   Analytics: 'Read-only sales metrics and purchase attribution.',
   Settings: 'Shop-level settings: checkout options and tracking/consent integrations.',
@@ -384,7 +385,7 @@ const IMPORTS: ApiOperation[] = [
     body: importBatchCreateSchema, response: importBatchSchema },
   { operationId: 'add_import_items', method: 'POST', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Import up to 100 customers, orders or access entries',
     description: 'Each item answers on its own: created, unchanged (same content already imported, also from another batch), conflict (content_differs, order_exists, access_exists; never overwritten) or invalid (error_code, errors). '
-      + 'All amounts are minor units. A missing account for an item e-mail is created confirmed and without any mail; a customer item gives it a name and language. '
+      + 'All amounts are minor units. A missing account for an item e-mail is created confirmed and without any mail; a customer item gives it a name and language. If that e-mail bought in Sellf as a guest before, the new account claims that purchase as at any sign-up, which sends access.granted for it. '
       + 'Order modules and custom_field_values are checked with the main product checkout profile; the product must collect them. Line session is optional (omit past dates that do not exist in the product). '
       + 'dry_run=true checks everything and keeps nothing: no account is created, a new customer answers created with target_id null and account would_create, and orders or access of that e-mail answer customer_missing until a real run creates the account (send customers for real first, then dry-run the rest). A dry run still uses order numbers. '
       + 'One request is one transaction: a technical error (500) stores nothing from it and is safe to repeat.',
@@ -393,7 +394,16 @@ const IMPORTS: ApiOperation[] = [
   { operationId: 'list_imports', method: 'GET', path: '/imports', tag: 'Imports', scope: S.IMPORTS_READ, envelope: 'list', summary: 'List history import batches (newest first)',
     query: z.object(page), response: importBatchSchema },
   { operationId: 'get_import', method: 'GET', path: '/imports/{id}', tag: 'Imports', scope: S.IMPORTS_READ, summary: 'Read a history import batch with its report',
-    description: 'Item outcomes per kind, imported orders per currency (minor units) and the source date range of the orders.', response: importBatchReportSchema },
+    description: 'Item outcomes per kind (each item once), imported orders per currency (minor units), the source date range of the orders, and revert_blockers: what revert_import would refuse because of.', response: importBatchReportSchema },
+  { operationId: 'complete_import', method: 'POST', path: '/imports/{id}/complete', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Complete a history import batch',
+    description: 'Closes the batch (no more items) with its summary and sends one import.completed webhook to endpoints subscribed to it. Repeating it answers 200 with the batch and sends nothing again.',
+    response: importCompleteResponseSchema, errors: { 404: 'Batch not found', 409: 'details.reason batch_reverted' } },
+  { operationId: 'revert_import', method: 'POST', path: '/imports/{id}/revert', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Revert a history import batch',
+    description: 'Removes everything the batch created (orders with their lines, invoices and attribution, access, item results) in one transaction, then deletes the accounts it created that hold nothing else; '
+      + 'an account that signed in or holds something from outside the batch (e.g. an earlier guest purchase it claimed) is kept and listed. Sends no webhook; an import.completed sent earlier is not withdrawn. '
+      + 'While something was built on the batch (a refund, refund request, invoice issued in Sellf, dispute, license, a changed order or access, an account of the batch that signed in) the answer is 409 with details.blockers (as revert_blockers of get_import) and nothing changes. '
+      + 'Repeating it on a reverted batch only retries deleting its accounts. Correcting an import = revert, then import again.',
+    response: importRevertResponseSchema, errors: { 404: 'Batch not found', 409: 'details.reason batch_has_blockers, details.blockers [{ kind, id, order_number?, source_ref?, email? }]' } },
   { operationId: 'list_import_items', method: 'GET', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_READ, envelope: 'list', summary: 'List the recorded results of the items of a batch',
     description: 'In the order they were recorded; filter e.g. outcome=conflict to see what needs attention.', query: importItemsListQuerySchema, response: importItemRowSchema },
 ];
