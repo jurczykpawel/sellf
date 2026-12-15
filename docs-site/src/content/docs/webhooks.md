@@ -887,6 +887,51 @@ A partner commission becomes payable when `eligibleAt` passes; Sellf does not se
 for that moment, the approval point is `payout.reserved`. Publication windows (`availableFrom/Until`)
 are reported in the payload but their passage in time does not produce an event.
 
+## History import: `import.completed`
+
+A history import (orders, customers and access moved from another shop through the API) sends no
+webhook for what it imports: no `purchase.completed`, `access.granted` or order event. When the seller
+completes the batch (`POST /api/v1/imports/{id}/complete`), Sellf sends **one** `import.completed` for
+it, to endpoints subscribed to that event. Completing again sends nothing. Reverting the batch later
+sends no event and does not withdraw this one. One exception to the quiet import: an account the
+import creates for an e-mail that earlier bought in Sellf as a guest claims that purchase, as at any
+sign-up, which sends `access.granted` for that earlier purchase.
+
+| Field | Meaning |
+|---|---|
+| `import.id`, `sourceSystem`, `label` | The batch and the previous shop it came from. |
+| `import.counts.{customer,order,access}` | Item outcomes (`created`, `unchanged`, `conflict`, `invalid`), each item once. |
+| `import.unidentified` | Invalid items without a usable kind. |
+| `import.totals[]` | Imported orders per currency: `orders`, `amount` and `refunded` in minor units. |
+| `import.placedFrom`, `import.placedTo` | Source date range of the imported orders (`null` without orders). |
+| `actor` | The admin who completed it (an API key acts for its admin). `product` is `null`. |
+
+```json
+{
+  "amountUnit": "minor",
+  "actor": { "type": "user", "id": "6f1c…" },
+  "occurredAt": "2026-12-17T09:41:12Z",
+  "product": null,
+  "import": {
+    "id": "3a7e…",
+    "sourceSystem": "woocommerce",
+    "label": "Woo orders 2024–2026",
+    "status": "completed",
+    "createdAt": "2026-12-17T09:02:44Z",
+    "completedAt": "2026-12-17T09:41:12Z",
+    "counts": {
+      "customer": { "created": 120, "unchanged": 3, "conflict": 0, "invalid": 0 },
+      "order": { "created": 310, "unchanged": 0, "conflict": 1, "invalid": 2 },
+      "access": { "created": 40, "unchanged": 0, "conflict": 0, "invalid": 0 }
+    },
+    "unidentified": 0,
+    "totals": [{ "currency": "PLN", "orders": 310, "amount": 6169000, "refunded": 39800 }],
+    "placedFrom": "2024-01-05T08:00:00Z",
+    "placedTo": "2026-12-14T19:30:00Z"
+  }
+}
+```
+
 ## PlayerStack leads
 
 [Email-confirmed lead forms and marketing consent](/playerstack-leads/).

@@ -2679,6 +2679,7 @@
         "product_unpublished": "Produkt wycofany",
         "product_price_changed": "Zmiana ceny produktu",
         "product_sold_out": "Produkt wyprzedany",
+        "import_completed": "Import historii zakończony",
         "payment_completed": "Płatność zakończona",
         "payment_refunded": "Płatność zwrócona",
         "payment_failed": "Płatność nieudana",
@@ -2753,7 +2754,8 @@
         "product_published": "Produkt trafił do sprzedaży (aktywowany albo utworzony jako aktywny).",
         "product_unpublished": "Produkt wycofano ze sprzedaży (dezaktywowany albo usunięty).",
         "product_price_changed": "Zmieniła się cena, cena promocyjna albo waluta produktu. Zawiera ceny przed i po, w groszach.",
-        "product_sold_out": "Termin wydarzenia osiągnął limit miejsc. Zawiera termin, pojemność i rezerwację, która go wypełniła."
+        "product_sold_out": "Termin wydarzenia osiągnął limit miejsc. Zawiera termin, pojemność i rezerwację, która go wypełniła.",
+        "import_completed": "Partię importu historii zakończono (raz na partię). Zawiera system źródłowy, liczby pozycji według rodzaju, sumy zaimportowanych zamówień w walutach w jednostkach minor i zakres dat ze źródła. Zaimportowane zamówienia i dostępy nie wysyłają innych webhooków."
       },
       "abandonedEvents": {
         "title": "Zdarzenia porzucone przed wysyłką",

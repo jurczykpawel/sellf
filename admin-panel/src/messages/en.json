@@ -2679,6 +2679,7 @@
         "product_unpublished": "Product Unpublished",
         "product_price_changed": "Product Price Changed",
         "product_sold_out": "Product Sold Out",
+        "import_completed": "History Import Completed",
         "payment_completed": "Payment Completed",
         "payment_refunded": "Payment Refunded",
         "payment_failed": "Payment Failed",
@@ -2753,7 +2754,8 @@
         "product_published": "A product became available for sale (activated or created active).",
         "product_unpublished": "A product was withdrawn from sale (deactivated or deleted).",
         "product_price_changed": "A product's price, sale price or currency changed. Includes before/after prices in minor units.",
-        "product_sold_out": "An event session reached its seat capacity. Includes session, capacity and the reservation that filled it."
+        "product_sold_out": "An event session reached its seat capacity. Includes session, capacity and the reservation that filled it.",
+        "import_completed": "A history import batch was completed (once per batch). Includes the source system, item counts per kind, imported order totals per currency in minor units and the source date range. Imported orders and access send no other webhook."
       },
       "abandonedEvents": {
         "title": "Events abandoned before delivery",
