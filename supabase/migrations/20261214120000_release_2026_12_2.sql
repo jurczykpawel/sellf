@@ -2335,14 +2335,13 @@ GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service
 -- After every refund, dispute event and failed-refund restore the access end is computed from scratch from what
 -- stands now (access_entitled_end), never from earlier saved terms of a dispute:
 -- * a standing order is paid, not (fully) refunded and has no dispute other than a won one;
--- * orders whose term holds their own period ('own', recorded since 12.2) follow one another as stacked
+-- * orders whose term holds their own period ('own', recorded at purchase) follow one another as stacked
 --   purchases do (each from its own start when the access had lapsed);
 -- * an administrator's deadline ('set' in independent_access, with the access version it was set at) is the
 --   base: orders granted before it are part of it, later ones follow it; an added grant ('add') is one more
 --   period of the chain;
--- * terms left unmarked by the migration below (the 12.0 backfill saved the whole known deadline on every
---   order) and independent grants from before 12.2 are not summed: the latest of them, never beyond the
---   deadline the access has (or had before its open disputes), is the base that later orders follow;
+-- * data from before 12.2 is moved into these same shapes by the migration below (an order's term is its own
+--   period, an independent grant is one more period of the chain), so the rule has no branch for it;
 -- * subscriptions keep their own open or paid period unless one of their payments was refunded or is
 --   disputed, and a bundle access no order backs gives its component
 --   that component's period, each next to the rest (the latest end counts).
@@ -2397,31 +2396,17 @@ END $function$
 
 ;
 
--- Terms recorded at purchase in 12.0 and 12.1 (record_order_access_term) already hold the order's own period:
--- expiresAt = its grant start + its period, grantExpiresAt = the whole deadline after the grant. The 12.0
--- backfill of older orders saved the whole known deadline on every order of a buyer and product instead:
--- grantedAt = the access start and expiresAt = grantExpiresAt = the access end, the same values on each of
--- them. So a term whose expiresAt differs from grantExpiresAt is the order's own; a term with equal ends is
--- the order's own only when several such terms of that buyer and product exist and no other one shares its
--- grantedAt (a purchase after a lapse or during a paused dispute). A single equal-ends term stays as from
--- before 12.2: counted once, which gives the same end. Access rows are not changed here.
-WITH terms AS (
-  SELECT t.id, k.key, (k.value->>'grantedAt')::timestamptz AS granted,
-    (k.value->>'expiresAt')::timestamptz IS NOT DISTINCT FROM (k.value->>'grantExpiresAt')::timestamptz AS whole
-  FROM public.payment_transactions t, jsonb_each(t.access_terms) k
-  WHERE jsonb_typeof(k.value) = 'object' AND NOT k.value ? 'own'
-), counted AS (
-  SELECT x.*, count(*) FILTER (WHERE x.whole) OVER (PARTITION BY x.key) AS whole_terms,
-    count(*) FILTER (WHERE x.whole) OVER (PARTITION BY x.key, x.granted) AS same_start
-  FROM terms x
-), marked AS (
-  SELECT c.id, c.key FROM counted c WHERE NOT c.whole OR (c.whole_terms > 1 AND c.same_start = 1)
-)
+-- Data from before 12.2 gets the shape the rule reads, with no per-case guessing (the shop owner chose the
+-- simplest migration over keeping old repeat purchases exact):
+-- * every order term not yet marked becomes the order's own period ('own'), as it is;
+-- * an independent grant without a kind (12.0 backfill, 12.1 grants) becomes one added period ('add') from its
+--   start (the access start when the old record has none) to its saved end. An administrator's deadline has no
+--   record that tells it from other grants, and an added period never cuts what orders bought after it gave.
+-- Dates are not changed and access rows keep their end; no access event is captured for the marking.
 UPDATE public.payment_transactions t SET access_terms = (
-  SELECT jsonb_object_agg(k.key, CASE WHEN EXISTS (SELECT 1 FROM marked m WHERE m.id = t.id AND m.key = k.key)
-    THEN k.value || '{"own": true}'::jsonb ELSE k.value END)
+  SELECT jsonb_object_agg(k.key, CASE WHEN jsonb_typeof(k.value) = 'object' THEN k.value || '{"own": true}'::jsonb ELSE k.value END)
   FROM jsonb_each(t.access_terms) k)
-WHERE t.id IN (SELECT id FROM marked);
+WHERE EXISTS (SELECT 1 FROM jsonb_each(t.access_terms) k WHERE jsonb_typeof(k.value) = 'object' AND NOT k.value ? 'own');
 
 -- Every change of the access end or duration that the recomputation below did not make records what it is:
 -- 'add' for a grant that adds a period (free/bundle claim, administrator grant), 'set' for a deadline set by
@@ -2479,6 +2464,13 @@ BEGIN
   RETURN NEW;
 END $function$;
 
+-- Independent grants of older data (see the data migration above), after the trigger that retains them knows the marking.
+SELECT set_config('sellf.access_recompute', 'on', true), set_config('sellf.import_batch', '1', true);
+UPDATE public.user_product_access SET independent_access = independent_access
+  || jsonb_build_object('kind', 'add', 'version', version, 'grantedAt', coalesce(independent_access->'grantedAt', to_jsonb(access_granted_at)))
+WHERE independent_access IS NOT NULL AND NOT independent_access ? 'kind';
+SELECT set_config('sellf.access_recompute', '', true), set_config('sellf.import_batch', '', true);
+
 -- The orders of a buyer that still give a product: paid (or placed with access), not fully refunded, and
 -- without a dispute other than a won one.
 CREATE FUNCTION public.standing_access_orders(p_user_id uuid, p_product_id uuid, p_transfer uuid) RETURNS SETOF uuid
@@ -2506,8 +2498,8 @@ REVOKE EXECUTE ON FUNCTION public.standing_access_orders(uuid, uuid, uuid) FROM 
 
 -- The end of the access as the current state gives it (see the section comment). live: a source gives the
 -- product now (an end later than now or none); ends NULL with live = no end. manual_set: an administrator's
--- deadline stands. p_dispute_id: a dispute just decided, whose saved pre-dispute deadline still caps the
--- grants from before 12.2.
+-- deadline stands. p_dispute_id: a dispute just decided, whose saved pre-dispute deadline still caps a
+-- bundle access.
 CREATE FUNCTION public.access_entitled_end(p_user_id uuid, p_product_id uuid, p_dispute_id text)
   RETURNS TABLE(live boolean, ends timestamptz, manual_set boolean)
     LANGUAGE plpgsql STABLE
@@ -2515,7 +2507,7 @@ CREATE FUNCTION public.access_entitled_end(p_user_id uuid, p_product_id uuid, p_
     AS $$
 DECLARE a public.user_product_access; term_key text := p_user_id::text || ':' || p_product_id::text;
   indep jsonb; is_set boolean; set_version integer; chain_end timestamptz; link record;
-  older_any boolean; older_open boolean; older_end timestamptz; cap_open boolean; cap timestamptz;
+  cap_open boolean; cap timestamptz;
   sub_any boolean; sub_open boolean; sub_end timestamptz; bundle_open boolean; bundle_end timestamptz; result timestamptz;
 BEGIN
   SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
@@ -2527,28 +2519,14 @@ BEGIN
     chain_end := (indep->>'expiresAt')::timestamptz;
     set_version := coalesce((indep->>'version')::integer, 0);
   END IF;
-  -- Sources from before 12.2 and a bundle access never reach beyond the deadline the access has, or had
-  -- before its open (or just decided) disputes.
+  -- A bundle access no order backs never reaches beyond the deadline the access has, or had before its open
+  -- (or just decided) disputes.
   SELECT bool_or(c.ends IS NULL), max(c.ends) INTO cap_open, cap FROM (
     SELECT a.access_expires_at AS ends
     UNION ALL
     SELECT (i->>'access_expires_at')::timestamptz FROM public.payment_disputes d, jsonb_array_elements(d.account_access) i
     WHERE ((NOT d.closed AND d.status <> 'won') OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
   ) c;
-  IF NOT is_set THEN
-    SELECT count(*) > 0, bool_or(x.ends IS NULL), max(x.ends) INTO older_any, older_open, older_end FROM (
-      SELECT public.order_access_expiry(o.id, p_user_id, p_product_id) AS ends FROM public.payment_transactions o
-      WHERE o.id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
-        AND NOT coalesce((o.access_terms->term_key->>'own')::boolean, false)
-      UNION ALL
-      SELECT (indep->>'expiresAt')::timestamptz WHERE indep IS NOT NULL AND NOT indep ? 'kind'
-    ) x;
-    IF older_any THEN
-      older_end := CASE WHEN cap_open THEN older_end WHEN older_open THEN cap ELSE least(older_end, cap) END;
-      IF cap_open AND older_open THEN RETURN QUERY SELECT true, NULL::timestamptz, false; RETURN; END IF;
-      chain_end := older_end;
-    END IF;
-  END IF;
   FOR link IN
     SELECT (o.access_terms->term_key->>'grantedAt')::timestamptz AS starts, (o.access_terms->term_key->>'expiresAt')::timestamptz AS ends, o.id::text AS k
     FROM public.payment_transactions o

@@ -1,11 +1,10 @@
 /** Refunds retain only the current periods of the remaining sources. */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { expect, it } from 'vitest';
 import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import won from '../../fixtures/stripe/charge_dispute_closed_won.json';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { olderAccessData } from '../../helpers/older-access-data';
 const buyer = 'e2970000-0000-4000-a000-000000000001';
 const product = 'e2970000-0000-4000-a000-000000000002';
 const a = 'e2970000-0000-4000-a000-000000000003';
@@ -21,6 +20,10 @@ function order(id: string, age = 0, productId = product, extra = "'{}'") {
 const grant = (id: string, productId = product, override = 'NULL') => `SELECT public.grant_product_and_bundle_components('${buyer}','${productId}',${override},'${id}');`;
 const refund = (id: string) => `UPDATE public.payment_transactions SET status='refunded',refunded_amount=4000 WHERE id='${id}';
   SELECT public.revoke_order_product_access('${id}','${buyer}','${product}');`;
+// An order bought before 12.2, as the 12.0 backfill and the purchase code saved it: a term without 'own', then
+// the 12.2 migration moves it into the shape the rule reads.
+const olderTerm = (id: string, start: string, end: string) => `UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
+  jsonb_build_object('grantedAt',${start},'expiresAt',${end},'grantVersion',1,'grantExpiresAt',${end})) WHERE id='${id}';`;
 function run(body: string) {
   execFileSync('docker', ['exec','-i',getTestDatabaseContainer(),'psql','-X','-U','postgres','-v','ON_ERROR_STOP=1'], {
     input: `BEGIN; SET LOCAL request.jwt.claims='{"role":"service_role"}';
@@ -46,6 +49,7 @@ it.each([a,b])('uses each remaining purchase start after refunding %s @J34', id 
   const days = id === a ? 30 : 20;
   expect(() => run(`${order(a,10)}
     INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at,access_duration_days) VALUES('${buyer}','${product}',now()-interval '10 days',now()+interval '20 days',30);
+    ${olderTerm(a, "now()-interval '10 days'", "now()+interval '20 days'")}${olderAccessData}
     ${order(b)}${grant(b)}${refund(id)}
     ${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '${days} days')`)}`)).not.toThrow();
 });
@@ -74,6 +78,7 @@ it('dates a legacy guest period from its claim @J34', () => {
   expect(() => run(`${order(a,100)}
     INSERT INTO public.guest_purchases(product_id,customer_email,session_id,transaction_id,transaction_amount,claimed_by_user_id,claimed_at)
       VALUES('${product}','periods@example.com','cs_${a.replaceAll('-', '')}','${a}',4000,'${buyer}',now()-interval '10 days');
+    ${olderTerm(a, "now()-interval '10 days'", "now()+interval '20 days'")}${olderAccessData}
     ${order(b)}${grant(b)}${refund(b)}
     ${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '20 days')`)}`)).not.toThrow();
 });
@@ -344,54 +349,52 @@ it.each(outcomesOf('AB'))('P2: a disputed permanent A and a disputed B with C st
   expect(() => run(everyOrder(`${buyAs('A', '0')}${buyAs('B')}${buyAs('C')}`, ['dA', 'xA', 'dB', 'xB'], outcome,
     endsIn(outcome.A === 'won' ? null : 30 * (1 + (outcome.B === 'won' ? 1 : 0)))))).not.toThrow();
 });
-// Rows from before 12.2 carry no markers and the 12.0 backfill saved the whole known deadline on every old
-// order: the old orders count once (60 days), never summed; a new purchase follows them.
+// Rows from before 12.2 carry no markers; the 12.2 migration makes every old term the order's own period, as
+// saved. The 12.0 backfill saved the whole known deadline (60 days) on each of two old orders, so each counts
+// 60 days now (the owner chose the simplest migration over keeping such old repeat purchases exact).
 const legacyOrder = (k: string) => `INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,amount,currency,status,created_at,paid_at,metadata,access_terms)
   VALUES('${ord(k)}','${product}','${buyer}','periods@example.com','cs_legacy_${k}',4000,'PLN','completed',now(),now(),'{}',
   jsonb_build_object('${buyer}:${product}',jsonb_build_object('grantedAt',now(),'expiresAt',now()+interval '60 days','grantVersion',1,'grantExpiresAt',now()+interval '60 days')));`;
 const legacyAccess = `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at,access_duration_days)
-  VALUES('${buyer}','${product}',now(),now()+interval '60 days',30);${legacyOrder('A')}${legacyOrder('B')}`;
-it.each(outcomesOf('AB'))('legacy: two old orders at 60 days and a new 30-day purchase C refunded, disputes %o @J34', outcome => {
-  const standing = Object.values(outcome).includes('won');
-  expect(() => run(everyOrder(`${legacyAccess}${buyAs('C')}`, ['dA', 'xA', 'dB', 'xB', 'rC'], outcome, endsIn(standing ? 60 : 0)))).not.toThrow();
+  VALUES('${buyer}','${product}',now(),now()+interval '60 days',30);${legacyOrder('A')}${legacyOrder('B')}${olderAccessData}`;
+it.each(outcomesOf('AB'))('legacy: two old orders of 60 days each and a new 30-day purchase C refunded, disputes %o @J34', outcome => {
+  expect(() => run(everyOrder(`${legacyAccess}${buyAs('C')}`, ['dA', 'xA', 'dB', 'xB', 'rC'], outcome, endsIn(60 * wonCount(outcome))))).not.toThrow();
 });
-it('legacy: two old orders keep 60 days, not 120, while a new purchase is disputed and won @J34', () => {
-  expect(() => run(`${legacyAccess}${buyAs('C')}${expiresIn(90)}${disputeEvent('C', 'needs_response')}${expiresIn(60)}
-    ${disputeEvent('C', 'won')}${expiresIn(90)}`)).not.toThrow();
+it('legacy: two old orders count 60 days each (120), and a new purchase disputed and won follows them @J34', () => {
+  expect(() => run(`${legacyAccess}${buyAs('C')}${expiresIn(90)}${disputeEvent('C', 'needs_response')}${expiresIn(120)}
+    ${disputeEvent('C', 'won')}${expiresIn(150)}`)).not.toThrow();
 });
-it('legacy: a deadline shortened before 12.2 is not extended by a refund of an old order @J34', () => {
-  // Written as the system writes it: before 12.2 such a change left no marker.
-  expect(() => run(`${legacyAccess} SET LOCAL sellf.access_recompute = 'on';
-    UPDATE public.user_product_access SET access_expires_at=now()+interval '20 days' WHERE user_id='${buyer}' AND product_id='${product}';
-    SET LOCAL sellf.access_recompute = ''; ${refundOf('A')}${expiresIn(20)}${disputeEvent('B', 'needs_response')}${disputeEvent('B', 'won')}${expiresIn(20)}`)).not.toThrow();
+it('legacy: an independent grant of 12.0/12.1 becomes one added period that a refunded purchase leaves @J34', () => {
+  // As 12.0/12.1 saved it: an end and a start, no kind.
+  expect(() => run(`INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at,access_duration_days,independent_access)
+    VALUES('${buyer}','${product}',now(),now()+interval '20 days',30,jsonb_build_object('expiresAt',now()+interval '20 days','grantedAt',now()));
+    ${olderAccessData}${assertion(`EXISTS(${access} AND independent_access->>'kind'='add' AND access_expires_at=now()+interval '20 days')`)}
+    ${buyAs('C')}${expiresIn(50)}${disputeEvent('C', 'needs_response')}${expiresIn(20)}${disputeEvent('C', 'won')}${expiresIn(50)}${refundOf('C')}${expiresIn(20)}`)).not.toThrow();
 });
 
-// W425d: terms recorded at purchase in 12.0/12.1 carry no 'own' marker; the 12.2 migration marks them by
-// their shape, while the 12.0 backfill (equal ends, one shared start) stays counted once.
-const migrationSql = readFileSync(path.resolve(__dirname, '../../../../supabase/migrations/20261214120000_release_2026_12_2.sql'), 'utf8');
-const markOwnTerms = migrationSql.slice(migrationSql.indexOf('WITH terms AS ('), migrationSql.indexOf('WHERE t.id IN (SELECT id FROM marked);') + 'WHERE t.id IN (SELECT id FROM marked);'.length);
+// W425d/e: terms recorded at purchase in 12.0/12.1 carry no 'own' marker; the 12.2 migration marks every one.
 const asBefore122 = `UPDATE public.payment_transactions SET access_terms=jsonb_set(access_terms,'{${buyer}:${product}}',(access_terms->'${buyer}:${product}')-'own') WHERE access_terms ? '${buyer}:${product}';`;
 const ownOf = (k: string) => `(SELECT access_terms->'${buyer}:${product}' ? 'own' FROM public.payment_transactions WHERE id='${ord(k)}')`;
 it('upgrade: 12.1 purchase terms become own periods, so a refund after the upgrade keeps the others (U9) @J34', () => {
-  expect(markOwnTerms).toMatch(/^WITH terms AS \([\s\S]+UPDATE public\.payment_transactions/);
-  expect(() => run(`${buyAs('A')}${buyAs('B')}${buyAs('C')}${asBefore122}${markOwnTerms}
-    ${assertion(`NOT ${ownOf('A')} AND ${ownOf('B')} AND ${ownOf('C')}`)}
+  expect(olderAccessData).toMatch(/^UPDATE public\.payment_transactions t SET access_terms/);
+  expect(() => run(`${buyAs('A')}${buyAs('B')}${buyAs('C')}${asBefore122}${olderAccessData}
+    ${assertion(`${ownOf('A')} AND ${ownOf('B')} AND ${ownOf('C')}`)}
     ${refundOf('C')}${expiresIn(60)}${refundOf('A')}${expiresIn(30)}`)).not.toThrow();
 });
 it('upgrade: a dispute open at the upgrade and won afterwards gives back both 12.1 periods (U2) @J34', () => {
-  expect(() => run(`${buyAs('A')}${buyAs('B')}${disputeEvent('A', 'needs_response')}${asBefore122}${markOwnTerms}
+  expect(() => run(`${buyAs('A')}${buyAs('B')}${disputeEvent('A', 'needs_response')}${asBefore122}${olderAccessData}
     ${disputeEvent('A', 'won')}${expiresIn(60)}`)).not.toThrow();
 });
 it('upgrade: a purchase made during a dispute on 12.1 counts after the upgrade (U8) @J34', () => {
   // One transaction has one now(): A is dated an hour earlier, as a purchase before the dispute would be.
   const earlier = `UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',access_terms->'${buyer}:${product}'
     ||jsonb_build_object('grantedAt',now()-interval '1 hour','expiresAt',now()+interval '30 days'-interval '1 hour','grantExpiresAt',now()+interval '30 days'-interval '1 hour')) WHERE id='${ord('A')}';`;
-  expect(() => run(`${buyAs('A')}${earlier}${disputeEvent('A', 'needs_response')}${buyAs('B')}${asBefore122}${markOwnTerms}
+  expect(() => run(`${buyAs('A')}${earlier}${disputeEvent('A', 'needs_response')}${buyAs('B')}${asBefore122}${olderAccessData}
     ${assertion(`${ownOf('A')} AND ${ownOf('B')}`)}${disputeEvent('A', 'won')}
     ${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '60 days'-interval '1 hour')`)}`)).not.toThrow();
 });
-it('upgrade: two backfilled 12.0 orders stay counted once (60 days, not 120) @J34', () => {
-  expect(() => run(`${legacyAccess}${markOwnTerms}${assertion(`NOT ${ownOf('A')} AND NOT ${ownOf('B')}`)}
+it('upgrade: two backfilled 12.0 orders each count their saved period (120 days, not 60) @J34', () => {
+  expect(() => run(`${legacyAccess}${assertion(`${ownOf('A')} AND ${ownOf('B')}`)}
     ${buyAs('C')}${expiresIn(90)}${refundOf('A')}${expiresIn(90)}${refundOf('C')}${expiresIn(60)}`)).not.toThrow();
 });
 

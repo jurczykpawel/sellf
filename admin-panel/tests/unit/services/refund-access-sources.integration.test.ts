@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import { expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { olderAccessData } from '../../helpers/older-access-data';
 
 function sql(body: string): string {
   return execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-XAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], {
@@ -23,6 +24,7 @@ function backfill(user: string) {
     ALTER TABLE ${schema}.user_product_access DROP COLUMN independent_access;
     ALTER TABLE ${schema}.user_product_access ADD COLUMN independent_access jsonb;
     ${block.replaceAll('public.', `${schema}.`)}
+    ${olderAccessData.replaceAll('public.', `${schema}.`)}
     UPDATE public.user_product_access a SET independent_access=b.independent_access FROM ${schema}.user_product_access b WHERE a.id=b.id AND a.user_id='${user}';
     UPDATE public.payment_transactions t SET access_terms=b.access_terms FROM ${schema}.payment_transactions b WHERE t.id=b.id
       AND (t.user_id='${user}' OR EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.transaction_id=t.id AND g.claimed_by_user_id='${user}'));

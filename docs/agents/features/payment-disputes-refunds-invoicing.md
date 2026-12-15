@@ -9,7 +9,7 @@ stand, a won one stands again, so any order of disputes, refunds, purchases and 
 the standing purchases from zero does (three 30-day orders, A and B disputed, C refunded, both won: 60;
 A won and B lost: 30). A grant with no source left is paused at the latest `suspended_at` of its open disputes, never before
 the grant start (`access-paused-by-dispute.ts` recognises the buyer's paused access by that same end); `accessRevoked` is true while a saved grant is paused. Saved
-pre-dispute ends only cap grants from before 12.2 and subscription-owned access. Disputes are locked before
+pre-dispute ends only cap subscription-owned access and a bundle access no order backs. Disputes are locked before
 access rows (as in `revoke_order_product_access`).
 A win restores access only from what still stands; full refunds, manual deletion, an administrator's
 later deadline and ended subscription rights take precedence.

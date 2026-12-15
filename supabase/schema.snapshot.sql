@@ -1184,7 +1184,7 @@ CREATE FUNCTION public.access_entitled_end(p_user_id uuid, p_product_id uuid, p_
     AS $$
 DECLARE a public.user_product_access; term_key text := p_user_id::text || ':' || p_product_id::text;
   indep jsonb; is_set boolean; set_version integer; chain_end timestamptz; link record;
-  older_any boolean; older_open boolean; older_end timestamptz; cap_open boolean; cap timestamptz;
+  cap_open boolean; cap timestamptz;
   sub_any boolean; sub_open boolean; sub_end timestamptz; bundle_open boolean; bundle_end timestamptz; result timestamptz;
 BEGIN
   SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
@@ -1196,28 +1196,14 @@ BEGIN
     chain_end := (indep->>'expiresAt')::timestamptz;
     set_version := coalesce((indep->>'version')::integer, 0);
   END IF;
-  -- Sources from before 12.2 and a bundle access never reach beyond the deadline the access has, or had
-  -- before its open (or just decided) disputes.
+  -- A bundle access no order backs never reaches beyond the deadline the access has, or had before its open
+  -- (or just decided) disputes.
   SELECT bool_or(c.ends IS NULL), max(c.ends) INTO cap_open, cap FROM (
     SELECT a.access_expires_at AS ends
     UNION ALL
     SELECT (i->>'access_expires_at')::timestamptz FROM public.payment_disputes d, jsonb_array_elements(d.account_access) i
     WHERE ((NOT d.closed AND d.status <> 'won') OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
   ) c;
-  IF NOT is_set THEN
-    SELECT count(*) > 0, bool_or(x.ends IS NULL), max(x.ends) INTO older_any, older_open, older_end FROM (
-      SELECT public.order_access_expiry(o.id, p_user_id, p_product_id) AS ends FROM public.payment_transactions o
-      WHERE o.id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
-        AND NOT coalesce((o.access_terms->term_key->>'own')::boolean, false)
-      UNION ALL
-      SELECT (indep->>'expiresAt')::timestamptz WHERE indep IS NOT NULL AND NOT indep ? 'kind'
-    ) x;
-    IF older_any THEN
-      older_end := CASE WHEN cap_open THEN older_end WHEN older_open THEN cap ELSE least(older_end, cap) END;
-      IF cap_open AND older_open THEN RETURN QUERY SELECT true, NULL::timestamptz, false; RETURN; END IF;
-      chain_end := older_end;
-    END IF;
-  END IF;
   FOR link IN
     SELECT (o.access_terms->term_key->>'grantedAt')::timestamptz AS starts, (o.access_terms->term_key->>'expiresAt')::timestamptz AS ends, o.id::text AS k
     FROM public.payment_transactions o
