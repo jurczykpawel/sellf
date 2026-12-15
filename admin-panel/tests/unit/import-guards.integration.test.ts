@@ -27,7 +27,10 @@ const seededImport = 'e4120000-0000-4000-a000-000000000002';
 const actor = `'{"type":"user","id":"${ids.admin}"}'::jsonb`;
 const participantsLater = `'{"modules":[{"id":"participants","required":true,"allow_later":true}]}'::jsonb`;
 
-/** Buyer, admin, a refundable product with a co-creator and a participants step, and an imported paid order of it. */
+/**
+ * Buyer, admin, a refundable product with a co-creator and a participants step, and an imported paid order of it,
+ * in the shapes the import writes (its order term and an imported standalone access, built by the same constructors).
+ */
 const fixture = `
   INSERT INTO auth.users(id,email,email_confirmed_at) VALUES('${ids.buyer}','w414-buyer@example.com',now()),
     ('${ids.admin}','w414-admin@example.com',now());
@@ -42,15 +45,14 @@ const fixture = `
       pricing_snapshot_version,paid_at,created_at,fulfillment_pending,source_system,source_ref,source_gateway,import_batch_id,access_terms)
     VALUES('${ids.tx}','${ids.product}','${ids.buyer}','w414-buyer@example.com',19900,'PLN','completed','import',1,
       now()-interval '3 days',now()-interval '3 days',false,'w414test','w414-order-1','Tpay','${ids.batch}',
-      jsonb_build_object('${ids.buyer}:${ids.product}', jsonb_build_object('grantedAt',now()-interval '3 days','expiresAt',NULL,
-        'grantVersion',1,'grantExpiresAt',NULL)));
+      jsonb_build_object('${ids.buyer}:${ids.product}', public.access_order_term(now()-interval '3 days',NULL,1,NULL)));
   INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,currency,product_name)
     VALUES('${ids.tx}','${ids.product}','main_product',1,199,199,'PLN','Imported course');
   INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,grant_source)
     VALUES('${ids.orderAccess}','${ids.buyer}','${ids.product}',now()-interval '3 days','import');
   INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,grant_source,independent_access)
     VALUES('${ids.standaloneAccess}','${ids.buyer}','${ids.standalone}',now()-interval '3 days','import',
-      jsonb_build_object('grantedAt',now()-interval '3 days','expiresAt',NULL));`;
+      public.access_independent_grant('add',now()-interval '3 days',NULL,1));`;
 
 function run(body: string, withFixture = true): string {
   const sql = `BEGIN;
@@ -84,9 +86,9 @@ describe('orders imported from a previous shop', () => {
     expect(out).toMatch(/"success": ?true/);
   });
 
-  it('keeps access the buyer also holds on its own when the order is refunded', () => {
-    expect(() => run(`UPDATE public.user_product_access SET independent_access=jsonb_build_object('grantedAt',access_granted_at,'expiresAt',NULL,'kind','add','version',version)
-        WHERE id='${ids.orderAccess}';
+  it('keeps access the administrator set by hand when the order is refunded', () => {
+    expect(() => run(`SELECT count(*) FROM public.mutate_access('update','${ids.buyer}',NULL,'${ids.orderAccess}','{"access_expires_at":null}',${actor});
+      ${assert(`(SELECT independent_access->>'kind'='set' FROM public.user_product_access WHERE id='${ids.orderAccess}')`, 'A manual change is an administrator deadline')}
       ${refund('NULL', 'w414-independent')}
       ${assert(`${tx('status')}='refunded'`, 'The refund must be recorded')}
       ${assert(accessExists(ids.orderAccess), 'Access held on its own must survive the refund of the order')}`)).not.toThrow();

@@ -24,7 +24,7 @@ function backfill(user: string) {
     ALTER TABLE ${schema}.user_product_access DROP COLUMN independent_access;
     ALTER TABLE ${schema}.user_product_access ADD COLUMN independent_access jsonb;
     ${block.replaceAll('public.', `${schema}.`)}
-    ${olderAccessData.replaceAll('public.', `${schema}.`)}
+    ${olderAccessData.replace(new RegExp(`public\\.(${tables.join('|')})\\b`, 'g'), `${schema}.$1`)}
     UPDATE public.user_product_access a SET independent_access=b.independent_access FROM ${schema}.user_product_access b WHERE a.id=b.id AND a.user_id='${user}';
     UPDATE public.payment_transactions t SET access_terms=b.access_terms FROM ${schema}.payment_transactions b WHERE t.id=b.id
       AND (t.user_id='${user}' OR EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.transaction_id=t.id AND g.claimed_by_user_id='${user}'));
@@ -275,7 +275,7 @@ it.each(['terms', 'payment'])('records only effective placement grants before la
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const paid = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '105 days',paid_at=now()-interval '105 days',
-      access_terms=jsonb_build_object('${f.user}:${f.product}',jsonb_build_object('grantedAt',now()-interval '105 days','expiresAt',now()+interval '260 days')) WHERE id='${paid}';
+      access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '105 days',now()+interval '260 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '260 days')) WHERE id='${paid}';
       SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '105 days',access_expires_at=now()+interval '260 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;`);
     const transfer = f.buy(f.product,'bank_transfer','awaiting_payment');
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '5 days' WHERE id='${transfer}';`);
@@ -295,7 +295,7 @@ it.each(['bump', 'bundle-component', 'twice'])('retains only days added by an or
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const paid = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',paid_at=now()-interval '100 days',
-      access_terms=jsonb_build_object('${f.user}:${f.product}',jsonb_build_object('grantedAt',now()-interval '100 days','expiresAt',now()+interval '265 days')) WHERE id='${paid}';
+      access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '100 days',now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '265 days')) WHERE id='${paid}';
       SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '100 days',access_expires_at=now()+interval '265 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;
       UPDATE public.products SET auto_grant_duration_days=30 WHERE id='${f.product}';`);
     const count = path === 'twice' ? 2 : 1;
@@ -415,7 +415,7 @@ it('preserves the paid period after reopening a cancelled transfer and refunding
   try {
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const transfer = f.buy(f.product,'bank_transfer','awaiting_payment');
-    sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',access_terms=jsonb_build_object('${f.user}:${f.product}',jsonb_build_object('grantedAt',now()-interval '100 days','expiresAt',now()+interval '265 days')) WHERE id='${transfer}';
+    sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '100 days',now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '265 days')) WHERE id='${transfer}';
       SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_expires_at=now()+interval '265 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;
       SELECT public.cancel_unpaid_order('${transfer}','Fixture cancellation');`);
     const result = JSON.parse(sql(`SELECT public.admin_bank_transfer_order('${transfer}','mark-paid',4000,now(),'Late payment accepted',(SELECT user_id FROM public.admin_users LIMIT 1),true,false);`));
