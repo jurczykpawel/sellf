@@ -2,6 +2,7 @@ import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { setAuthSession } from './helpers/admin-auth';
+import { openSettingsTab } from './helpers/settings-tabs';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -51,16 +52,7 @@ test.describe('Legal Documents Settings', () => {
   // Helper: navigate to settings and activate the "Legal" tab
   // (Settings page uses tabs since the tab refactor; Legal section lives under "legal" tab)
   const gotoLegalSettings = async (page: Page) => {
-    await page.goto('/dashboard/settings');
-    await page.waitForLoadState('domcontentloaded');
-    // Click the "Legal" tab – label is "Legal" (EN) or "Prawne" (PL)
-    const legalTab = page.getByRole('button', { name: /^Legal$|^Prawne$/i });
-    await expect(legalTab).toBeVisible({ timeout: 20000 });
-    await legalTab.click();
-    // Wait for the legal section heading to actually render
-    await expect(
-      page.locator('h2', { hasText: /Legal Documents|Dokumenty prawne/i })
-    ).toBeVisible({ timeout: 10000 });
+    await openSettingsTab(page, /^Legal$|^Prawne$/i, page.locator('h2', { hasText: /Legal Documents|Dokumenty prawne/i }));
   };
 
   test.beforeAll(async () => {

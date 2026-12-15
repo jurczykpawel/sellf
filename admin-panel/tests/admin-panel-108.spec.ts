@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, setAuthSession, supabaseAdmin as db } from './helpers/admin-auth';
+import { openSettingsTab } from './helpers/settings-tabs';
 
 test('seller opens an order straight from its link and sees the Orders tab without horizontal scroll @J191 @J190', async ({ page }) => {
   const admin = await createTestAdmin('orders-link');
@@ -58,8 +59,8 @@ test('grouped menu leads to Sales > Licenses and keeps the pinned state @J194 @J
     await expect(page).toHaveURL(/\/dashboard\/licenses/);
     await expect(page.getByRole('heading', { level: 1, name: 'Wystawione licencje produktowe' })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('sf_sidebar_pinned'))).toBe('true');
-    await page.goto('/pl/dashboard/settings');
-    await page.getByRole('button', { name: /^Licencja$/i }).click();
+    // Absence is only meaningful once the Licence tab has loaded.
+    await openSettingsTab(page, /^Licencja$/i, page.getByRole('heading', { name: /Licencja Sellf/i }), '/pl/dashboard/settings');
     await expect(page.getByText('Wystaw licencję ręcznie')).toHaveCount(0);
   } finally {
     await admin.cleanup();
