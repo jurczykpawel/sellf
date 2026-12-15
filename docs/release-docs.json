@@ -1736,5 +1736,29 @@
   ],
   "05f04cc66e9e1b261531ccf69bc48ec7e9a6b1af": [
     "none — import API; documented in P6 import-history.md"
+  ],
+  "3d106807494afb59757ac88f5a356b1a18ef6aad": [
+    "none — a second cancel of a subscription Stripe already ended after a refund is no longer reported as a failure; no documented behaviour changes"
+  ],
+  "740baf219e1c161d3c8b404e7d5f217a2cbdbe96": [
+    "custom-checkout.md"
+  ],
+  "cdcac728bc37f5ecc08a9b9c68fceeadcd257268": [
+    "custom-checkout.md"
+  ],
+  "96ddb6ae4aa15da7241c88149fcbb288c957a3bb": [
+    "webhooks.md"
+  ],
+  "dd671c775a5f6697c75a3734b88698a617d6146b": [
+    "api.md"
+  ],
+  "16c1a3e08a5f476fa04a59ef39f3e5b574244d4a": [
+    "api.md"
+  ],
+  "9c8832a65f1ddbaaa16d8742ff98f73d8088c14f": [
+    "buyer-emails.md"
+  ],
+  "36018a22d83ad316ba8ea8eefd69db4e46f5c649": [
+    "webhooks.md"
   ]
 }
