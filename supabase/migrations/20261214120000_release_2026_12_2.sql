@@ -1953,3 +1953,26 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+
+-- Guest entitlements a dispute suspended, for their access.updated (a guest purchase stands for the access
+-- record a signed-in buyer has): each set-aside unclaimed purchase per product still within its term and not
+-- kept by another unclaimed purchase of the same e-mail whose order stands (the condition of accessRevoked).
+CREATE OR REPLACE FUNCTION public.dispute_suspended_guest_access(p_dispute_id text)
+  RETURNS TABLE(guest_purchase_id uuid, product_id uuid, granted_at timestamptz, expires_at timestamptz)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT (g->>'id')::uuid, term.key::uuid, (term.value->>'grantedAt')::timestamptz, (term.value->>'expiresAt')::timestamptz
+  FROM public.payment_disputes d, jsonb_array_elements(d.guest_access) g,
+    jsonb_each(coalesce(g->'metadata'->'_dispute_access_terms', '{}'::jsonb)) term
+  WHERE d.stripe_dispute_id = p_dispute_id AND (select auth.role()) = 'service_role'
+    AND (term.value->>'expiresAt' IS NULL OR (term.value->>'expiresAt')::timestamptz > now())
+    AND NOT EXISTS (SELECT 1 FROM public.guest_purchases o
+      LEFT JOIN public.payment_transactions pt ON pt.id = o.transaction_id OR (o.transaction_id IS NULL AND pt.session_id = o.session_id)
+      WHERE o.customer_email = g->>'customer_email' AND o.product_id = term.key::uuid AND o.claimed_by_user_id IS NULL
+        AND (pt.id IS NULL OR (pt.id <> d.transaction_id AND pt.status NOT IN ('refunded', 'disputed', 'cancelled')
+          AND (pt.amount = 0 OR coalesce(pt.refunded_amount, 0) < pt.amount))))
+  ORDER BY 1, 2;
+$$;
+REVOKE EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service_role;

@@ -22,6 +22,10 @@ Licenses whose revocation is still owned by that dispute return after a win; man
 provider dispute/status. Unmatched events check local product/subscription bindings
 through Stripe before requesting redelivery; a confirmed local binding stays
 retriable until storage succeeds, while an unrelated product is acknowledged.
+A guest purchase stands for the guest's access record: `dispute-handlers.ts` sends `access.updated` for each one a
+dispute suspends (`dispute_suspended_guest_access`, the accessRevoked condition per product, `stripe_dispute`) and
+for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per dispute/purchase/product.
+`dispute.created/closed` carry `payment.orderNumber`.
 
 # Refund notifications
 

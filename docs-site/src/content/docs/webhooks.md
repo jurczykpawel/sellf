@@ -362,7 +362,7 @@ New endpoints registered by Sellf include them automatically.
 `data.dispute` carries `stripeDisputeId`, `stripeChargeId`, the actual Stripe `status`
 (`needs_response`, `under_review`, `won`, `lost`, etc.), `reason`, `amount` in minor
 units, uppercase `currency`, and `createdAt` (ISO 8601 UTC). `data.payment` identifies
-`id` (the Sellf transaction), `sessionId`, `paymentIntentId`, `stripeInvoiceId`,
+`id` (the Sellf transaction), `orderNumber` (since 2026.12.2), `sessionId`, `paymentIntentId`, `stripeInvoiceId`,
 `subscriptionId`, original `amount` and `currency`. `data.product.id` and
 `data.customer.userId` / `email` bind it to the buyer. Subscription purchases also
 include `data.subscription.id` and `stripeSubscriptionId` when available.
@@ -387,6 +387,11 @@ and `payment.statusAfter`, rather than inferring access from `won` alone.
 `productId`, `userId` (null for a guest), `grantedAt` and `expiresAt` (null for
 permanent access). Guest entries also carry `guestPurchaseId`. Apply this list:
 a manually removed main grant may stay absent while a purchased add-on returns.
+A guest buyer (purchase not yet claimed) gets the same `access.updated` events as a signed-in one, with
+`customer.userId: null` and `access.id` = `guestPurchaseId`: the suspension (`reason: "stripe_dispute"`,
+`revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, since 2026.12.2), once per
+dispute, product and purchase, only for a purchase still within its term and not kept by another unclaimed purchase,
+and the return after a win (`reason: "dispute_won"`, `statusAfter: "active"`). Both name the order in `sourceOrder`.
 
 ### `license.issued` / `license.expired` / `license.updated` — Pro
 
