@@ -1,5 +1,8 @@
 import { isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 
+/** The seller's own note stored with a refund (panel refund dialog). */
+export const REFUND_NOTE_MAX_LENGTH = 2000;
+
 export const REFUND_REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
 export type RefundRequestStatus = typeof REFUND_REQUEST_STATUSES[number] | string | null;
 export type RefundAdminAction = 'approve' | 'reject';

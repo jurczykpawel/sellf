@@ -57,7 +57,8 @@ it('refunds a partial amount and blocks more than what remains @J192', async () 
   const amount = screen.getByLabelText(/amountLabel/);
   fireEvent.change(amount, { target: { value: '70,01' } });
   expect(screen.getByRole('alert').textContent).toMatch(/ExceedsRemaining/);
-  const submit = screen.getByRole('button', { name: /partialRefund|fullRefundSentence/ }) as HTMLButtonElement;
+  // Above the rest the button names no amount (neither "full" nor a partial sum) and stays disabled.
+  const submit = screen.getByRole('button', { name: 'refundSentence' }) as HTMLButtonElement;
   expect(submit.disabled).toBe(true);
   fireEvent.change(amount, { target: { value: '25' } });
   expect((screen.getByRole('button', { name: /partialRefund/ }) as HTMLButtonElement).disabled).toBe(false);
