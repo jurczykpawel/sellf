@@ -101,7 +101,7 @@ it('delivers labeled transfer instructions with a Polish due date and purchase a
     expect(mail.Subject).toBe('Dane do przelewu za zamówienie: Transfer workshop');
     expect(mail.HTML).toContain('Transfer workshop');
     const rows = visibleRows(mail.HTML!);
-    expect(rows).toEqual(expect.arrayContaining(['Odbiorca Workshop Shop', 'Numer konta PL61 1090 1014 0000 0712 1981 2874', 'Bank Test bank', 'Tytuł Zamówienie 97', 'Termin 10 grudnia 2026 01:00']));
+    expect(rows).toEqual(expect.arrayContaining(['Odbiorca Workshop Shop', 'Numer konta PL61 1090 1014 0000 0712 1981 2874', 'Bank Test bank', 'Tytuł Zamówienie 97', 'Termin 10 grudnia 2026 01:00 CET']));
     expect(rows.some(row => /^Kwota 123/.test(row))).toBe(true);
     expect(mail.HTML).not.toContain('PL61109010140000071219812874');
     expect(mail.HTML).not.toContain('2026-12-10');
