@@ -3422,6 +3422,8 @@
       },
       "transactions": {
         "licenseIssued": "Licencja wystawiona",
+        "licenseRevoked": "Licencja cofnięta",
+        "licenseRevokedDispute": "Licencja wstrzymana na czas sporu o płatność",
         "licenseError": "Nie udało się sprawdzić licencji.",
         "purchaseDate": "Data i godzina zakupu",
         "titleSentence": "Transakcje płatnicze",

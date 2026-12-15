@@ -3422,6 +3422,8 @@
       },
       "transactions": {
         "licenseIssued": "License issued",
+        "licenseRevoked": "License revoked",
+        "licenseRevokedDispute": "License suspended during the payment dispute",
         "licenseError": "Could not check the license.",
         "purchaseDate": "Purchase date and time",
         "titleSentence": "Payment transactions",

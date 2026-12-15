@@ -113,5 +113,10 @@ test('license action follows product configuration and opens the specific issued
     const response = await page.request.get(`/api/admin/licenses?licenseId=${license.id}`);
     expect(response.status()).toBe(200);
     const data = await response.json(); expect(data.licenses).toHaveLength(1); expect(data.licenses[0].id).toBe(license.id);
+    // A license a payment dispute took away is named as such, not as an issued license to use.
+    await checked(await db.from('issued_licenses').update({ revoked_at: new Date().toISOString(), revoked_by_dispute_id: `dp_details_${license.id}`, revocation_reason: 'dispute' }).eq('id', license.id).select());
+    await page.reload();
+    await expect(await rendered(page.getByRole('link',{name:pl.admin.payments.transactions.licenseRevokedDispute,exact:true}))).toHaveAttribute('href',`/dashboard/licenses?license=${license.id}`);
+    await expect(page.getByRole('link',{name:pl.admin.payments.transactions.licenseIssued,exact:true})).toHaveCount(0);
   } finally { await db.from('issued_licenses').delete().eq('id',license.id); }
 });

@@ -79,16 +79,21 @@ async function loadEvent(dataClient: DataClient, transactionId: string): Promise
   } };
 }
 
-export interface PaymentLicenseDetail { email: string; productId: string; licenseId: string | null }
+export interface PaymentLicenseDetail {
+  email: string; productId: string; licenseId: string | null;
+  /** The latest license is revoked: `dispute` while a payment dispute holds it (it returns after a win). */
+  revoked: 'dispute' | 'other' | null;
+}
 async function loadLicense(dataClient: DataClient, transactionId: string): Promise<ActionResponse<PaymentLicenseDetail | null>> {
   const tx = await dataClient.from('payment_transactions').select('product_id,customer_email,product:products(issue_license_on_purchase)').eq('id', transactionId).maybeSingle();
   if (tx.error) return { success: false, error: 'License details unavailable' };
   const row = tx.data as unknown as { product_id: string; customer_email: string | null; product: { issue_license_on_purchase: boolean } | null } | null;
   if (!row?.product?.issue_license_on_purchase || !row.customer_email) return { success: true, data: null };
-  const license = await dataClient.from('issued_licenses').select('id').eq('product_id', row.product_id)
+  const license = await dataClient.from('issued_licenses').select('id,revoked_at,revoked_by_dispute_id').eq('product_id', row.product_id)
     .ilike('email', row.customer_email.replace(/[\\%_]/g, '\\$&')).order('issued_at', { ascending: false }).limit(1).maybeSingle();
   if (license.error) return { success: false, error: 'License details unavailable' };
-  return { success: true, data: { productId: row.product_id, email: row.customer_email, licenseId: license.data?.id ?? null } };
+  const revoked = !license.data?.revoked_at ? null : license.data.revoked_by_dispute_id ? 'dispute' : 'other';
+  return { success: true, data: { productId: row.product_id, email: row.customer_email, licenseId: license.data?.id ?? null, revoked } };
 }
 
 async function loadAttribution(dataClient: DataClient, transactionId: string): Promise<ActionResponse<PurchaseAttributionView | null>> {
