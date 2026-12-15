@@ -14,29 +14,23 @@ const DEFAULT_TIMEOUT_MS = 5000;
 const MAX_RESPONSE_BODY_CHARS = 5000;
 const WEBHOOK_USER_AGENT = `Sellf-Webhooks/${APP_VERSION}`;
 
-/** undici reports a refused redirect as a bare "fetch failed"; name it so the seller can fix the URL. */
-function describeTransportError(error: Error): string {
-  const cause = (error as Error & { cause?: unknown }).cause;
-  const causeMessage = cause instanceof Error ? cause.message : '';
-  if (/redirect/i.test(`${error.message} ${causeMessage}`)) {
-    return 'The endpoint answered with a redirect (HTTP 3xx). Redirects are not followed; use the final URL.';
-  }
-  return error.message;
-}
+/**
+ * Transport failures a seller can act on, as fixed sentences. They say nothing about the payload, so they
+ * are also shown for events that carry buyer data; any other error text is not (see the catch below).
+ */
+const TRANSPORT_FAILURES: Array<{ test: RegExp; message: string }> = [
+  { test: /redirect/i, message: 'The endpoint answered with a redirect (HTTP 3xx). Redirects are not followed; use the final URL.' },
+  { test: /ENOTFOUND|EAI_AGAIN|getaddrinfo/i, message: 'The endpoint host name could not be resolved (DNS).' },
+  { test: /ECONNREFUSED/i, message: 'The endpoint refused the connection.' },
+  { test: /ECONNRESET|socket hang up|UND_ERR_SOCKET/i, message: 'The endpoint closed the connection.' },
+  { test: /CERT_|ERR_TLS|SSL|UNABLE_TO_VERIFY|DEPTH_ZERO|self[- ]signed|certificate/i, message: 'The endpoint TLS certificate was not accepted.' },
+  { test: /ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT/i, message: 'The endpoint did not answer in time.' },
+];
 
-interface EndpointSlice {
-  id: string;
-  url: string;
-  secret: string;
-  custom_headers_encrypted?: string | null;
-}
-
-interface DispatchOptions {
-  client?: SupabaseClient<any, any, any>;
-  attemptCount: number;
-  deliveryId?: string;
-  timeoutMs?: number;
-  extraHeaders?: Record<string, string>;
+function transportFailure(error: Error): string | null {
+  const cause = (error as Error & { cause?: unknown }).cause as { message?: string; code?: string } | undefined;
+  const text = `${error.message} ${cause?.message ?? ''} ${cause?.code ?? ''}`;
+  return TRANSPORT_FAILURES.find((failure) => failure.test.test(text))?.message ?? null;
 }
 
 export class WebhookDispatcher {
@@ -163,7 +157,7 @@ export class WebhookDispatcher {
         ok: false,
         httpStatus: 0,
         responseBody: null,
-        errorMessage: hasBuyerPayload(event, payload) ? 'Delivery unavailable' : describeTransportError(error),
+        errorMessage: transportFailure(error) ?? (hasBuyerPayload(event, payload) ? 'Delivery unavailable' : error.message),
         durationMs: Date.now() - startTime,
       };
     }

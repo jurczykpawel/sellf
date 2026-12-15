@@ -32,13 +32,24 @@ describe('webhook delivery transport details (W429-8, W429-10)', () => {
     expect(sent.headers!['User-Agent']).toBe('my-receiver-allowlist/1');
   });
 
-  it('says that an endpoint answered with a redirect instead of a bare "fetch failed"', async () => {
-    sent.failure = Object.assign(new TypeError('fetch failed'), { cause: new Error('unexpected redirect') });
-    const result = await WebhookDispatcher.dispatch(endpoint, 'product.updated', {}, { attemptCount: 1 });
-    expect(result.ok).toBe(false);
-    expect(result.errorMessage).toMatch(/redirect/i);
-    expect(result.errorMessage).toMatch(/not followed|final URL/i);
-    // Events that carry buyer data still reveal nothing about the transport.
+  it.each([
+    [new Error('unexpected redirect'), /redirect.*not followed/i],
+    [Object.assign(new Error('getaddrinfo ENOTFOUND hook.example'), { code: 'ENOTFOUND' }), /DNS/],
+    [Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }), /refused/],
+    [Object.assign(new Error('self-signed certificate'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' }), /TLS/],
+  ])('names the transport failure instead of a bare "fetch failed" (%s)', async (cause, expected) => {
+    sent.failure = Object.assign(new TypeError('fetch failed'), { cause });
+    // The same sentence for an event without and with buyer data: it says nothing about the payload.
+    for (const event of ['product.updated', 'purchase.completed']) {
+      const result = await WebhookDispatcher.dispatch(endpoint, event, {}, { attemptCount: 1 });
+      expect(result.ok).toBe(false);
+      expect(result.errorMessage).toMatch(expected);
+    }
+  });
+
+  it('still hides an unknown error of an event with buyer data', async () => {
+    sent.failure = new Error('boom with buyer@example.com');
     expect((await WebhookDispatcher.dispatch(endpoint, 'purchase.completed', {}, { attemptCount: 1 })).errorMessage).toBe('Delivery unavailable');
+    expect((await WebhookDispatcher.dispatch(endpoint, 'product.updated', {}, { attemptCount: 1 })).errorMessage).toBe('boom with buyer@example.com');
   });
 });
