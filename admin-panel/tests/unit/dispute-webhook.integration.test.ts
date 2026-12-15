@@ -30,8 +30,9 @@ const tx='e1172000-0000-4000-a000-000000000003';
 const endpoint='e1172000-0000-4000-a000-000000000004';
 function sql(value: string): void { execFileSync('docker',['exec','-i',getTestDatabaseContainer(),'psql','-U','postgres','-v','ON_ERROR_STOP=1'],{input:value,stdio:['pipe','pipe','pipe']}); }
 function storePayment(status = 'completed'): void {
- sql(`INSERT INTO public.payment_transactions(id,user_id,product_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status)
- VALUES('${tx}','${buyer}','${product}','dispute-route@example.com','${charge.payment_intent}','${charge.payment_intent}',${charge.amount},'PLN','${status}');
+ sql(`INSERT INTO public.payment_transactions(id,user_id,product_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status,access_terms)
+ VALUES('${tx}','${buyer}','${product}','dispute-route@example.com','${charge.payment_intent}','${charge.payment_intent}',${charge.amount},'PLN','${status}',
+ jsonb_build_object('${buyer}:${product}',jsonb_build_object('own',true,'grantedAt',now()-interval '1 day','expiresAt',now()+interval '30 days','grantVersion',1,'grantExpiresAt',now()+interval '30 days')));
  INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at) VALUES('${buyer}','${product}',now()-interval '1 day',now()+interval '30 days');`);
 }
 async function deliver(record: typeof created | typeof won, object: unknown = record.data.object, envelopeCreated = Math.floor(Date.now()/1000)): Promise<Response> {

@@ -85,7 +85,7 @@ describe('orders imported from a previous shop', () => {
   });
 
   it('keeps access the buyer also holds on its own when the order is refunded', () => {
-    expect(() => run(`UPDATE public.user_product_access SET independent_access=jsonb_build_object('grantedAt',access_granted_at,'expiresAt',NULL)
+    expect(() => run(`UPDATE public.user_product_access SET independent_access=jsonb_build_object('grantedAt',access_granted_at,'expiresAt',NULL,'kind','add','version',version)
         WHERE id='${ids.orderAccess}';
       ${refund('NULL', 'w414-independent')}
       ${assert(`${tx('status')}='refunded'`, 'The refund must be recorded')}
