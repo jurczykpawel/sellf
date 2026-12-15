@@ -272,7 +272,9 @@ Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `acces
 unavailable); `payment.id` keeps the Sellf transaction ID.
 
 Fired exactly once per refund (full or partial, from any path): per Stripe refund ID, or per recorded bank
-transfer refund. `refund.method` is `"stripe"` or `"bank_transfer"`; a bank transfer refund (an order paid by
+transfer refund. `refund.method` is `"stripe"`, `"bank_transfer"` or `"external"` (an order paid outside Sellf, e.g.
+brought over by a [history import](/import-history/), whose refund the seller made there and recorded in Sellf;
+otherwise like a bank transfer refund); a bank transfer refund (an order paid by
 transfer, sent back by the seller and confirmed in Sellf) has `stripeRefundId: null`, a Sellf `transferRefundId`,
 `status: "succeeded"`, `statusVersion: 1` and no later `refund.updated`. For both methods `reason` is the reason
 chosen from the list (`duplicate`, `fraudulent`, `requested_by_customer`; an approved buyer request sends
@@ -902,7 +904,7 @@ completes the batch (`POST /api/v1/imports/{id}/complete`), Sellf sends **one** 
 it, to endpoints subscribed to that event. Completing again sends nothing. Reverting the batch later
 sends no event and does not withdraw this one. One exception to the quiet import: an account the
 import creates for an e-mail that earlier bought in Sellf as a guest claims that purchase, as at any
-sign-up, which sends `access.granted` for that earlier purchase.
+sign-up, which sends `access.granted` for that earlier purchase. The whole procedure: [Importing sales history](/import-history/).
 
 | Field | Meaning |
 |---|---|

@@ -168,8 +168,9 @@ Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
 Potwierdzenie pełnego zwrotu wymaga statusu `succeeded`, `isFullRefund: true`
 i `totalRefunded >= payment.amount` przy dodatniej kwocie płatności.
 Kwoty są w najmniejszych jednostkach waluty. `refund.issued` powstaje dokładnie raz
-na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`
-albo `"bank_transfer"`: zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
+na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`,
+`"bank_transfer"` albo `"external"` (zamówienie opłacone poza Sellf, np. z [importu historii](/pl/import-history/):
+sprzedawca oddał pieniądze poza Sellf i zapisał zwrot w Sellf; poza tym jak zwrot przelewem): zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
 i potwierdza to w Sellf) ma `stripeRefundId: null`, identyfikator Sellf `transferRefundId`,
 `status: "succeeded"`, `statusVersion: 1` i nie dostaje później `refund.updated`. Przy obu metodach `reason`
 to powód wybrany z listy (`duplicate`, `fraudulent`, `requested_by_customer`; zatwierdzona prośba kupującego
@@ -663,7 +664,7 @@ Gdy sprzedawca zakończy partię (`POST /api/v1/imports/{id}/complete`), Sellf w
 `import.completed` do endpointów zapisanych na to zdarzenie. Ponowne zakończenie nic nie wysyła.
 Późniejsze cofnięcie partii nie wysyła zdarzenia i nie odwołuje tego. Jeden wyjątek od cichego importu:
 konto, które import zakłada dla e-maila z wcześniejszym zakupem gościa w Sellf, przejmuje ten zakup jak
-przy każdej rejestracji, więc za ten wcześniejszy zakup wychodzi `access.granted`.
+przy każdej rejestracji, więc za ten wcześniejszy zakup wychodzi `access.granted`. Cała procedura: [Import historii sprzedaży](/pl/import-history/).
 
 | Pole | Znaczenie |
 |---|---|
