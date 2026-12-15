@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), authenticate: async () => ({ method: 'api_key', admin: { userId: 'admin-1' }, supabase: mocks.client(), apiKey: { id: mocks.apiKeyId } }) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client, createPlatformClient: mocks.client }));
 vi.mock('@/lib/auth-server', () => ({ requireAdminApiWithRequest: async () => ({ user: { id: 'admin-1' } }) }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, RATE_LIMITS: { ADMIN_REFUND: {} } }));
+vi.mock('@/lib/rate-limiting', () => ({ takeRateLimitSlot: async () => ({ allowed: true, retryAfterSeconds: 0 }), RATE_LIMITS: { ADMIN_REFUND: { actionType: 'admin_refund', maxRequests: 10, windowMinutes: 60 } } }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: async (fn: (ctx: unknown) => unknown) => fn({ user: { id: 'admin-1' }, dataClient: mocks.client() }) }));
 vi.mock('@/lib/stripe/instance-marker', () => ({ stripeInstanceMetadata: async () => ({ sellf_instance: 'test' }) }));
 vi.mock('@/lib/services/access-revocation', () => ({ revokeTransactionAccess: async () => ({ success: true, warnings: [] }) }));

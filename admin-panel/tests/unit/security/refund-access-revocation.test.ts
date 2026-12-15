@@ -51,8 +51,8 @@ describe('Refund Access Revocation Security', () => {
     });
 
     it('enforces rate limiting and validates transaction status', () => {
-      expect(refundRouteSource).toContain('checkRateLimit');
-      expect(refundRouteSource).toContain('RATE_LIMITS.ADMIN_REFUND');
+      expect(refundRouteSource).toContain('limitNewRefunds: true');
+      expect(refundOperationSource).toContain('RATE_LIMITS.ADMIN_REFUND');
       expect(refundOperationSource).toContain('isRefundablePaymentStatus(transaction.status)');
       expect(refundRouteSource).toContain("'Only completed or partially refunded transactions can be refunded'");
     });

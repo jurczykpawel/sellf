@@ -248,6 +248,12 @@ już rozpatrzona; panel podaje jej status). Zatwierdzenie prośby, która nie je
 `request_not_open`. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do `pending` (zdarzenie
 `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
 
+**Limit zwrotów.** Poza limitem klucza każdy administrator (klucz API liczy się jako jego właściciel) może wykonać
+najwyżej **10 zwrotów na godzinę** przez `POST /payments/{id}/refund`. Liczą się tylko wykonane zwroty: powtórzenie
+(`idempotent_replay: true`), odrzucone żądanie (`400`) ani konflikt (`409`) nie zużywają limitu (przed 2026.12.2 liczyło się
+każde żądanie). Po przekroczeniu żądanie niczego nie zwraca i dostaje `429 RATE_LIMITED` z nagłówkiem `Retry-After`
+(liczba sekund do chwili, gdy limit znów dopuści zwrot).
+
 ## Przelewy tradycyjne
 
 Z uprawnieniem `payments:write`: `POST /payments/{id}/mark-paid` (zaksięgowanie przelewu: `amount`, `paidAt`), `POST /payments/{id}/cancel` (`reason`) i `POST /payments/{id}/invoice-issued`. Przelew, który doszedł po anulowaniu, przyjmujesz przez `mark-paid` z `acceptCancelled: true` i `reason`. Najpierw sprawdź `GET /payments/{id}/late-transfer-preview` (`payments:read`): gdy `seats.oversold` jest prawdą, przyjęcie przekroczy limit miejsc w terminie albo w progu cenowym i wymaga `acceptOversold: true`. Bez tego odpowiedź to **409** `CONFLICT` z `error.details.code: ["oversold_confirmation_required"]` (inne odmowy, np. zła kwota, zostają 400 `VALIDATION_ERROR`). Szczegóły: [Przelewy tradycyjne](/pl/bank-transfers/).

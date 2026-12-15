@@ -5,7 +5,7 @@ vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: mocks.stripe }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client, createPlatformClient: () => ({ from: () => ({ insert: async () => ({ error: null }) }) }) }));
 vi.mock('@/lib/auth-server', () => ({ requireAdminApiWithRequest: async () => ({ user: { id: 'admin' } }) }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, RATE_LIMITS: { ADMIN_REFUND: {} } }));
+vi.mock('@/lib/rate-limiting', () => ({ takeRateLimitSlot: async () => ({ allowed: true, retryAfterSeconds: 0 }), RATE_LIMITS: { ADMIN_REFUND: { actionType: 'admin_refund', maxRequests: 10, windowMinutes: 60 } } }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: async (fn: (ctx: unknown) => unknown) => fn({ user: { id: 'admin' }, dataClient: mocks.client() }) }));
 import { POST } from '@/app/api/admin/payments/refund/route';
 import { POST as refundV1 } from '@/app/api/v1/payments/[id]/refund/route';
@@ -14,7 +14,7 @@ import { issueRefund } from '@/lib/refunds/issue';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.row.stripe_payment_intent_id = null;
-  const query = { select: () => query, eq: () => query, in: () => query, single: async () => ({ data: mocks.row, error: null }), maybeSingle: async () => ({ data: mocks.row, error: null }) };
+  const query = { select: () => query, eq: () => query, in: () => query, gte: () => query, limit: async () => ({ data: [], error: null }), single: async () => ({ data: mocks.row, error: null }), maybeSingle: async () => ({ data: mocks.row, error: null }) };
   mocks.client.mockReturnValue({ from: () => query, rpc: mocks.rpc });
   mocks.rpc.mockResolvedValue({ data: { success: true, replayed: false, refundId: 'tr-1', amount: 1000, currency: 'PLN', status: 'refunded', totalRefunded: 1000 }, error: null });
   mocks.stripe.mockRejectedValue(new Error('No Stripe configuration'));

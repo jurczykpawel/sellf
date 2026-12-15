@@ -18,7 +18,7 @@ import {
 } from '@/lib/api';
 import { createPlatformClient } from '@/lib/supabase/admin';
 import { validateUUID } from '@/lib/validations/product';
-import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
+import { RATE_LIMITS } from '@/lib/rate-limiting';
 import { accessActor } from '@/lib/services/business-events';
 import { issueRefund, isValidIdempotencyKey, STRIPE_REFUND_REASONS } from '@/lib/refunds/issue';
 import type { IssueRefundResult, StripeRefundReason } from '@/lib/refunds/issue';
@@ -55,8 +55,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const auth = await authenticate(request, [API_SCOPES.PAYMENTS_REFUND]);
     const { id } = await params;
 
-    // Validate ID + body BEFORE consuming the rate-limit budget so a bad
-    // payload can't burn the admin's 10/h refund quota.
+    // Only a refund that is made takes a slot of the admin's 10/h refund limit (issueRefund).
     const idValidation = validateUUID(id);
     if (!idValidation.isValid) {
       return apiError(request, 'INVALID_INPUT', 'Invalid payment ID format');
@@ -103,22 +102,6 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INVALID_INPUT', 'bank_transfer_sent must be a boolean');
     }
 
-    // Rate limit refund operations (prevents abuse)
-    const rateLimitOk = await checkRateLimit(
-      RATE_LIMITS.ADMIN_REFUND.actionType,
-      RATE_LIMITS.ADMIN_REFUND.maxRequests,
-      RATE_LIMITS.ADMIN_REFUND.windowMinutes,
-      auth.admin.userId
-    );
-
-    if (!rateLimitOk) {
-      return apiError(
-        request,
-        'RATE_LIMITED',
-        'Rate limit exceeded. Maximum 10 refunds per hour.'
-      );
-    }
-
     const result = await issueRefund({
       db: auth.supabase,
       transactionId: id,
@@ -129,6 +112,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       actor: accessActor(auth),
       idempotencyKey,
       bankTransferSent: bank_transfer_sent === true,
+      // Prevents abuse; counts refunds made, not replays or refusals.
+      limitNewRefunds: true,
     });
 
     if (!result.ok) return refundErrorResponse(request, result);
@@ -205,6 +190,11 @@ function refundErrorResponse(request: NextRequest, result: Extract<IssueRefundRe
       return apiError(request, 'CONFLICT', 'This Idempotency-Key was already used for a different refund.', { reason: ['idempotency_key_reused'] });
     case 'request_in_progress':
       return apiError(request, 'CONFLICT', 'The first request with this Idempotency-Key is still in progress; repeat it in a moment.', { reason: ['request_in_progress'] });
+    case 'rate_limited': {
+      const limited = apiError(request, 'RATE_LIMITED', `Rate limit exceeded. Maximum ${RATE_LIMITS.ADMIN_REFUND.maxRequests} refunds per hour.`);
+      limited.headers.set('Retry-After', String(result.retryAfterSeconds ?? RATE_LIMITS.ADMIN_REFUND.windowMinutes * 60));
+      return limited;
+    }
     case 'payment_system_unavailable':
       return apiError(request, 'SERVICE_UNAVAILABLE', 'Payment system unavailable');
     default:

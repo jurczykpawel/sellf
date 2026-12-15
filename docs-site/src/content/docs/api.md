@@ -303,6 +303,12 @@ When exceeded, the API returns:
 
 HTTP status: **429 Too Many Requests**
 
+**Refund limit.** On top of the key limit, each admin (an API key counts as its owner) can make at most **10 refunds
+per hour** through `POST /payments/{id}/refund`. Only refunds that are made count: a replay
+(`idempotent_replay: true`), a refused request (`400`) or a conflict (`409`) does not use the limit (before 2026.12.2
+every request counted). Over the limit the request refunds nothing and answers `429 RATE_LIMITED` with a `Retry-After`
+header (seconds until the limit admits a refund again).
+
 ---
 
 ## Response Format

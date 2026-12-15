@@ -77,9 +77,9 @@ async function checkRateLimitUpstash(
   maxRequests: number,
   windowMinutes: number,
   identifier: string
-): Promise<boolean> {
+): Promise<RateLimitSlot> {
   const upstash = getUpstashClient();
-  if (!upstash) return true;
+  if (!upstash) return { allowed: true, retryAfterSeconds: 0 };
 
   const key = `${actionType}:${maxRequests}:${windowMinutes}`;
 
@@ -91,8 +91,8 @@ async function checkRateLimitUpstash(
     }));
   }
 
-  const { success } = await upstash.ratelimiters.get(key)!.limit(identifier);
-  return success;
+  const { success, reset } = await upstash.ratelimiters.get(key)!.limit(identifier);
+  return { allowed: success, retryAfterSeconds: Math.max(1, Math.ceil((reset - Date.now()) / 1000)) };
 }
 
 /**
@@ -103,7 +103,7 @@ async function checkRateLimitDatabase(
   maxRequests: number,
   windowMinutes: number,
   identifier: string
-): Promise<boolean> {
+): Promise<RateLimitSlot> {
   const supabase = createPlatformClient();
 
   const { data: rateLimitOk, error } = await supabase.rpc('check_application_rate_limit', {
@@ -113,50 +113,68 @@ async function checkRateLimitDatabase(
     window_minutes: windowMinutes,
   });
 
+  // check_application_rate_limit counts in epoch-aligned windows: the next one starts at the boundary.
+  const windowSeconds = windowMinutes * 60;
+  const retryAfterSeconds = Math.max(1, windowSeconds - (Math.floor(Date.now() / 1000) % windowSeconds));
   if (error) {
     console.error('Rate limit check error:', error);
-    return false;
+    return { allowed: false, retryAfterSeconds };
   }
 
-  return !!rateLimitOk;
+  return { allowed: !!rateLimitOk, retryAfterSeconds };
+}
+
+export interface RateLimitSlot {
+  allowed: boolean;
+  /** Seconds until the window admits this caller again (for Retry-After). */
+  retryAfterSeconds: number;
 }
 
 /**
- * Check if action is rate limited
+ * Take one slot of a limit for the caller (user ID when authenticated, otherwise the request fingerprint).
  *
  * @param actionType - Type of action being performed
  * @param maxRequests - Maximum requests allowed
  * @param windowMinutes - Time window in minutes
  * @param userId - Optional user ID (if authenticated)
- * @returns Promise<boolean> - true if allowed, false if rate limited
  */
+export async function takeRateLimitSlot(
+  actionType: string,
+  maxRequests: number,
+  windowMinutes: number,
+  userId?: string
+): Promise<RateLimitSlot> {
+  // Skip rate limiting in development and test mode
+  // Unless RATE_LIMIT_TEST_MODE is enabled (for running rate limit tests)
+  const isTestMode = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+  if (isTestMode && process.env.RATE_LIMIT_TEST_MODE !== 'true') {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  const identifier = await getRateLimitIdentifier(userId);
+  return takeSlot(actionType, maxRequests, windowMinutes, identifier);
+}
+
+async function takeSlot(actionType: string, maxRequests: number, windowMinutes: number, identifier: string): Promise<RateLimitSlot> {
+  try {
+    // Use Upstash if configured, otherwise the database
+    return getUpstashClient()
+      ? await checkRateLimitUpstash(actionType, maxRequests, windowMinutes, identifier)
+      : await checkRateLimitDatabase(actionType, maxRequests, windowMinutes, identifier);
+  } catch (error) {
+    console.error('Rate limit check exception:', error);
+    return { allowed: false, retryAfterSeconds: windowMinutes * 60 };
+  }
+}
+
+/** Check if action is rate limited: true if allowed, false if rate limited (see takeRateLimitSlot). */
 export async function checkRateLimit(
   actionType: string,
   maxRequests: number,
   windowMinutes: number,
   userId?: string
 ): Promise<boolean> {
-  // Skip rate limiting in development and test mode
-  // Unless RATE_LIMIT_TEST_MODE is enabled (for running rate limit tests)
-  const isTestMode = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
-  if (isTestMode && process.env.RATE_LIMIT_TEST_MODE !== 'true') {
-    return true;
-  }
-
-  const identifier = await getRateLimitIdentifier(userId);
-
-  try {
-    // Use Upstash if configured
-    if (getUpstashClient()) {
-      return await checkRateLimitUpstash(actionType, maxRequests, windowMinutes, identifier);
-    }
-
-    // Fallback to database
-    return await checkRateLimitDatabase(actionType, maxRequests, windowMinutes, identifier);
-  } catch (error) {
-    console.error('Rate limit check exception:', error);
-    return false;
-  }
+  return (await takeRateLimitSlot(actionType, maxRequests, windowMinutes, userId)).allowed;
 }
 
 export async function checkRateLimitForIdentifier(
@@ -170,16 +188,7 @@ export async function checkRateLimitForIdentifier(
     return true;
   }
 
-  try {
-    if (getUpstashClient()) {
-      return await checkRateLimitUpstash(actionType, maxRequests, windowMinutes, identifier);
-    }
-
-    return await checkRateLimitDatabase(actionType, maxRequests, windowMinutes, identifier);
-  } catch (error) {
-    console.error('Rate limit check exception:', error);
-    return false;
-  }
+  return (await takeSlot(actionType, maxRequests, windowMinutes, identifier)).allowed;
 }
 
 /**
