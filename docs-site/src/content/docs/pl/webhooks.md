@@ -252,8 +252,6 @@ kwotę i walutę zakupu. `data.product.id` i `data.customer.userId` / `email` wi
 zdarzenie z produktem i klientem. Dla subskrypcji dochodzi `data.subscription.id`
 oraz `stripeSubscriptionId`, jeśli jest dostępny.
 
-Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `purchase.completed`; zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
-
 `accessRevoked` i `accessRestored` opisują wynik zapisanej obsługi sporu.
 Otwarcie i przegrany spór zawieszają dostęp dany przez tę płatność. `accessRevoked: true` oznacza
 rzeczywiście zawieszone uprawnienie; wartość `false` oznacza, że kupujący zachowuje każdy produkt
@@ -274,6 +272,8 @@ przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbior
 `userId` (null dla gościa), `grantedAt` i `expiresAt` (null dla dostępu bezterminowego).
 Dla gościa dochodzi `guestPurchaseId`. Odbiorca powinien zastosować tę listę:
 ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dostęp do dodatku wróci.
+Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `purchase.completed`; zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
+
 Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co zalogowany kupujący, z
 `customer.userId: null` i `access.id` = `guestPurchaseId`: zawieszenie (`reason: "stripe_dispute"`,
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, od 2026.12.2), raz na spór,
