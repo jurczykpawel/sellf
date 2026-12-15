@@ -1853,5 +1853,8 @@
   ],
   "d81845ddcb774e70565cad54d2e3fcda11c4711d": [
     "none — the buyer page already tells a dispute-paused access apart; the fix keeps recognising it when a purchase made during the dispute was refunded, no documented behaviour changes"
+  ],
+  "e29aac768847f749cb27a7b156e0b28133f61b1c": [
+    "custom-checkout.md"
   ]
 }
