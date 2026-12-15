@@ -104,8 +104,13 @@ test('license action follows product configuration and opens the specific issued
   await page.goto(`/pl/dashboard/payments?order=${order}`);
   await expect(await rendered(page.getByRole('link',{name:pl.admin.payments.transactions.issueLicense,exact:true}))).toBeVisible();
   const admin = await checked(await db.from('admin_users').select('user_id').limit(1).single());
+  const dispute = `dp_details_${randomUUID()}`;
   const license = await checked(await db.from('issued_licenses').insert({ product_id: productId, seller_id: admin.user_id, original_seller_id: admin.user_id, email: 'details@example.com', order_id: txId, kid: 'details-fixture', license_key: 'fixture', issuance_source: 'purchase' }).select('id').single());
   try {
+    // The fixture order is cancelled, so the database revokes a license issued for it at once.
+    await page.reload();
+    await expect(await rendered(page.getByRole('link',{name:pl.admin.payments.transactions.licenseRevoked,exact:true}))).toHaveAttribute('href',`/dashboard/licenses?license=${license.id}`);
+    await checked(await db.from('issued_licenses').update({ revoked_at: null }).eq('id', license.id).select());
     await page.reload();
     const link = page.getByRole('link',{name:pl.admin.payments.transactions.licenseIssued,exact:true});
     await expect(await rendered(link)).toHaveAttribute('href',`/dashboard/licenses?license=${license.id}`);
@@ -114,9 +119,10 @@ test('license action follows product configuration and opens the specific issued
     expect(response.status()).toBe(200);
     const data = await response.json(); expect(data.licenses).toHaveLength(1); expect(data.licenses[0].id).toBe(license.id);
     // A license a payment dispute took away is named as such, not as an issued license to use.
-    await checked(await db.from('issued_licenses').update({ revoked_at: new Date().toISOString(), revoked_by_dispute_id: `dp_details_${license.id}`, revocation_reason: 'dispute' }).eq('id', license.id).select());
+    await checked(await db.from('payment_disputes').insert({ stripe_dispute_id: dispute, transaction_id: txId, status: 'needs_response', previous_payment_status: 'completed', suspended_at: new Date().toISOString() }).select());
+    await checked(await db.from('issued_licenses').update({ revoked_at: new Date().toISOString(), revoked_by_dispute_id: dispute, revocation_reason: 'dispute' }).eq('id', license.id).select());
     await page.reload();
     await expect(await rendered(page.getByRole('link',{name:pl.admin.payments.transactions.licenseRevokedDispute,exact:true}))).toHaveAttribute('href',`/dashboard/licenses?license=${license.id}`);
     await expect(page.getByRole('link',{name:pl.admin.payments.transactions.licenseIssued,exact:true})).toHaveCount(0);
-  } finally { await db.from('issued_licenses').delete().eq('id',license.id); }
+  } finally { await db.from('issued_licenses').delete().eq('id',license.id); await db.from('payment_disputes').delete().eq('stripe_dispute_id', dispute); }
 });
