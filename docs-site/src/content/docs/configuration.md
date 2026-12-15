@@ -88,6 +88,18 @@ creating objects, so the wizard asks you to tick each Write permission you set b
 it saves the key. Refunds use the Charges permission
 ([Stripe permissions reference](https://docs.stripe.com/keys/permissions-reference)).
 
+**After upgrading to 2026.12.2:** if you use a restricted key, Settings → Payments shows
+"Check your Stripe key permissions" until the key is checked against this list. Earlier
+versions asked for fewer permissions, so a key created then usually lacks Subscriptions,
+Invoices, Disputes, Products, Prices, Tax Rates and Payment Method Configurations, and
+PaymentIntents may be Read instead of Write. Click **Check permissions again**: Sellf runs
+the same read-only check as the wizard and names what is missing. Add it to the key in the
+Stripe Dashboard and check again. Sellf checks only when you click, never when you open the
+page. If Stripe does not answer (rate limit, network), the result says "Could not check —
+try again" and nothing changes. Secret keys (`sk_…`) have every permission and get no
+warning. Whenever a later version changes this list, the warning returns for keys checked
+against the old one.
+
 ## Internal address for the MCP endpoint
 
 `/api/mcp` forwards each tool call to the same server at `/api/v1`, by default

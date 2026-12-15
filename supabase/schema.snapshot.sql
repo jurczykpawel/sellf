@@ -18306,6 +18306,7 @@ CREATE TABLE public.stripe_configurations (
     webhook_signing_secret_enc text,
     webhook_signing_iv text,
     webhook_signing_tag text,
+    permissions_registry_version text,
     CONSTRAINT stripe_configurations_key_last_4_check CHECK ((length(key_last_4) = 4)),
     CONSTRAINT stripe_configurations_key_prefix_check CHECK ((key_prefix = ANY (ARRAY['rk_test_'::text, 'rk_live_'::text, 'sk_test_'::text, 'sk_live_'::text]))),
     CONSTRAINT stripe_configurations_mode_check CHECK ((mode = ANY (ARRAY['test'::text, 'live'::text])))
@@ -18354,6 +18355,13 @@ COMMENT ON COLUMN public.stripe_configurations.webhook_signing_iv IS 'AES-256-GC
 --
 
 COMMENT ON COLUMN public.stripe_configurations.webhook_signing_tag IS 'AES-256-GCM auth tag for webhook signing secret. Base64 encoded.';
+
+
+--
+-- Name: COLUMN stripe_configurations.permissions_registry_version; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.stripe_configurations.permissions_registry_version IS 'Stripe key permission registry version the key was last checked against; NULL = never checked against a versioned registry.';
 
 
 --

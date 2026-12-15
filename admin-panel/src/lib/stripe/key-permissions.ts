@@ -190,3 +190,39 @@ export const SELLER_STRIPE_KEY_PERMISSIONS = STRIPE_KEY_PERMISSIONS.filter(p => 
 
 /** Write access cannot be proven without creating objects in Stripe; the seller confirms it. */
 export const WRITE_PERMISSIONS_TO_CONFIRM = SELLER_STRIPE_KEY_PERMISSIONS.filter(p => p.access === 'write')
+
+/**
+ * Identifies what the registry asks the seller to grant (resource, access, level). A saved
+ * restricted key stores the version it was verified against; any change to the grants
+ * changes the version, so keys checked against an older registry are asked for a recheck.
+ */
+export function stripeKeyPermissionsVersion(registry: readonly StripeKeyPermission[]): string {
+  const canonical = registry
+    .map(p => `${p.id}:${p.stripePermission}:${p.access}:${p.level}`)
+    .sort()
+    .join('|')
+  // FNV-1a (32 bit): a short stable id, not a security boundary.
+  let hash = 0x811c9dc5
+  for (let i = 0; i < canonical.length; i++) {
+    hash ^= canonical.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0')
+}
+
+export const STRIPE_KEY_PERMISSIONS_VERSION = stripeKeyPermissionsVersion(STRIPE_KEY_PERMISSIONS)
+
+export interface SavedStripeKeyStatus {
+  key_prefix: string
+  permissions_verified: boolean
+  permissions_registry_version: string | null
+}
+
+/**
+ * True when a saved restricted key was not verified against the current registry, or its last
+ * check found missing permissions. Secret keys (sk_) have every permission.
+ */
+export function needsStripeKeyRecheck(config: SavedStripeKeyStatus): boolean {
+  if (!config.key_prefix.startsWith('rk_')) return false
+  return !config.permissions_verified || config.permissions_registry_version !== STRIPE_KEY_PERMISSIONS_VERSION
+}

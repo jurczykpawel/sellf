@@ -30,6 +30,8 @@ export interface StripeConfiguration {
 
   // Validation status
   permissions_verified: boolean;
+  /** STRIPE_KEY_PERMISSIONS_VERSION the key was last checked against (null: before 2026.12.2). */
+  permissions_registry_version: string | null;
   last_validated_at: string | null;
   account_id: string | null;
 
@@ -105,6 +107,8 @@ export interface PermissionStatus {
   operation: 'read' | 'write';
   required: boolean;
   verified: boolean;
+  /** Stripe did not answer the probe (rate limit, network): neither granted nor missing. */
+  checkFailed?: boolean;
   errorMessage?: string;
 }
 
@@ -114,7 +118,10 @@ export interface PermissionStatus {
 export interface PermissionVerificationResult {
   allGranted: boolean;
   permissions: PermissionStatus[];
+  /** Required permissions Stripe refused. */
   missingPermissions: PermissionStatus[];
+  /** Permissions Stripe could not be asked about; checking again may succeed. */
+  uncheckedPermissions: PermissionStatus[];
 }
 
 /**

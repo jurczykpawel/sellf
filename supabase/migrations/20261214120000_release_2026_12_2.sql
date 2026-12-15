@@ -2329,3 +2329,11 @@ CREATE OR REPLACE FUNCTION public.dispute_suspended_guest_access(p_dispute_id te
 $$;
 REVOKE EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service_role;
+
+-- ===== W430: Stripe key permission registry version =====
+-- Registry version a saved Stripe key was last checked against (STRIPE_KEY_PERMISSIONS_VERSION in
+-- admin-panel/src/lib/stripe/key-permissions.ts). NULL for keys saved before 2026.12.2: the panel asks the
+-- admin to check a restricted key again; table grants and RLS already cover the new column.
+ALTER TABLE public.stripe_configurations ADD COLUMN permissions_registry_version text;
+COMMENT ON COLUMN public.stripe_configurations.permissions_registry_version IS
+  'Stripe key permission registry version the key was last checked against; NULL = never checked against a versioned registry.';

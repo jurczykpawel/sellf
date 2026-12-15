@@ -88,6 +88,18 @@ przy tworzeniu obiektów, więc przed zapisaniem klucza kreator prosi o zaznacze
 każdego uprawnienia ustawionego na Write. Zwroty korzystają z uprawnienia Charges
 ([lista uprawnień Stripe](https://docs.stripe.com/keys/permissions-reference)).
 
+**Po aktualizacji do 2026.12.2:** jeśli używasz ograniczonego klucza, Ustawienia → Płatności
+pokazują „Sprawdź uprawnienia klucza Stripe”, dopóki klucz nie zostanie sprawdzony według tej
+listy. Starsze wersje prosiły o mniej uprawnień, więc klucz utworzony wtedy zwykle nie ma
+Subscriptions, Invoices, Disputes, Products, Prices, Tax Rates i Payment Method
+Configurations, a PaymentIntents może mieć Read zamiast Write. Kliknij **Sprawdź uprawnienia
+ponownie**: Sellf wykona to samo sprawdzenie tylko do odczytu co kreator i nazwie brakujące
+uprawnienia. Dodaj je do klucza w panelu Stripe i sprawdź ponownie. Sellf sprawdza tylko po
+kliknięciu, nigdy przy samym otwarciu strony. Gdy Stripe nie odpowie (limit zapytań, sieć),
+wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się nie zmienia. Klucze
+tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja
+zmieni tę listę, ostrzeżenie wróci dla kluczy sprawdzonych według poprzedniej.
+
 ## Adres wewnętrzny endpointu MCP
 
 `/api/mcp` przekazuje każde wywołanie narzędzia do tego samego serwera pod `/api/v1`,

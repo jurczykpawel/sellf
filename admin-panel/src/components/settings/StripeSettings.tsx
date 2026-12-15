@@ -3,19 +3,27 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Shield, ExternalLink, Settings, CheckCircle2, AlertCircle, Info, Copy, Check, Globe } from 'lucide-react'
 import { StripeConfigWizard } from '@/components/stripe/StripeConfigWizard'
-import { listStripeConfigs, getStripeAccountInfo, getStripeKeySource, getWebhookRegistrationInfo, createStripeWebhookEndpoint } from '@/lib/actions/stripe-config'
+import { PermissionStatusList } from '@/components/stripe/PermissionStatusList'
+import { listStripeConfigs, getStripeAccountInfo, getStripeKeySource, getWebhookRegistrationInfo, createStripeWebhookEndpoint, recheckStripeKeyPermissions } from '@/lib/actions/stripe-config'
 import { STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS } from '@/lib/constants'
-import type { StripeConfiguration, WebhookRegistrationInfo } from '@/types/stripe-config'
+import { needsStripeKeyRecheck } from '@/lib/stripe/key-permissions'
+import type { PermissionVerificationResult, StripeConfiguration, WebhookRegistrationInfo } from '@/types/stripe-config'
 import { useLocale, useTranslations } from 'next-intl'
 import SourceBadge from '@/components/ui/SourceBadge'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatAdminDate } from '@/lib/timezone';
+
+type PermissionCheckState =
+  | { status: 'checking' }
+  | { status: 'done'; result: PermissionVerificationResult }
+  | { status: 'failed' }
 
 // Session-level cache for Stripe account info — cleared on config change
 let _accountInfoCache: { accountId: string | null; accountName: string | null } | null | undefined = undefined
 
 export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  const t = useTranslations('settings.stripe')
+ const tp = useTranslations('stripe.keyPermissions')
   const locale = useLocale();
  const { role } = useAuth()
  const [isWizardOpen, setIsWizardOpen] = useState(false)
@@ -27,6 +35,7 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  const [webhookRegistering, setWebhookRegistering] = useState(false)
  const [webhookError, setWebhookError] = useState<string | null>(null)
  const [accountInfo, setAccountInfo] = useState<{ accountId: string | null; accountName: string | null } | null>(null)
+ const [permissionChecks, setPermissionChecks] = useState<Record<string, PermissionCheckState>>({})
 
  const fetchConfigs = useCallback(async (invalidateAccountCache = false) => {
 
@@ -74,6 +83,17 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
    await navigator.clipboard.writeText(webhookUrl)
    setCopied(true)
    setTimeout(() => setCopied(false), 2000)
+ }
+
+ // Only on the admin's click: opening Settings never calls Stripe for this.
+ const handleRecheckPermissions = async (configId: string) => {
+   setPermissionChecks(prev => ({ ...prev, [configId]: { status: 'checking' } }))
+   const result = await recheckStripeKeyPermissions(configId)
+   setPermissionChecks(prev => ({
+     ...prev,
+     [configId]: result.success && result.data ? { status: 'done', result: result.data } : { status: 'failed' },
+   }))
+   if (result.success && result.data && result.data.uncheckedPermissions.length === 0) await fetchConfigs()
  }
 
  const handleRegisterWebhook = async () => {
@@ -196,7 +216,7 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  {t(`mode.${config.mode}`)}
  </span>
  <span className="font-mono text-xs text-sf-body">{config.key_prefix}****{config.key_last_4}</span>
- {config.permissions_verified && (
+ {config.permissions_verified && !needsStripeKeyRecheck(config) && (
  <span className="text-xs text-sf-success flex items-center gap-1">
  <CheckCircle2 className="w-3 h-3" />
  {t('verified')}
@@ -220,6 +240,15 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  </span>
  )}
  </div>
+ {config.key_prefix.startsWith('rk_') && (
+ <StripeKeyPermissionCheck
+ needsCheck={needsStripeKeyRecheck(config)}
+ check={permissionChecks[config.id]}
+ onCheck={() => handleRecheckPermissions(config.id)}
+ t={t}
+ tp={tp}
+ />
+ )}
  </div>
  ))}
  </div>
@@ -415,4 +444,55 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  )}
  </>
  )
+}
+
+/**
+ * Restricted keys only: a warning when the key was not verified against the current permission
+ * registry (or its last check found gaps), the recheck button, and the named result.
+ */
+export function StripeKeyPermissionCheck({ needsCheck, check, onCheck, t, tp }: {
+  needsCheck: boolean
+  check: PermissionCheckState | undefined
+  onCheck: () => void
+  t: ReturnType<typeof useTranslations<'settings.stripe'>>
+  tp: ReturnType<typeof useTranslations<'stripe.keyPermissions'>>
+}) {
+  const result = check?.status === 'done' ? check.result : null
+  return (
+    <div className="mt-3 space-y-3" data-testid="stripe-key-permission-check">
+      {needsCheck && (
+        <div className="bg-sf-warning-soft border border-sf-warning/20 p-3" role="status">
+          <p className="text-sm font-medium text-sf-heading mb-1 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-sf-warning flex-shrink-0" />
+            {t('permissionCheck.title')}
+          </p>
+          <p className="text-xs text-sf-body">{t('permissionCheck.description')}</p>
+        </div>
+      )}
+      {result && result.missingPermissions.length > 0 && (
+        <div className="space-y-2" data-testid="stripe-key-permissions-missing">
+          <p className="text-sm font-medium text-sf-heading">{t('permissionCheck.missingTitle')}</p>
+          <PermissionStatusList permissions={result.missingPermissions} />
+          <p className="text-xs text-sf-body">{t('permissionCheck.missingHelp')}</p>
+        </div>
+      )}
+      {result && result.uncheckedPermissions.length > 0 && (
+        <div className="space-y-2" data-testid="stripe-key-permissions-unchecked">
+          <p className="text-sm font-medium text-sf-heading">{tp('checkFailed.title')}</p>
+          <p className="text-xs text-sf-body">{tp('checkFailed.description')}</p>
+          <PermissionStatusList permissions={result.uncheckedPermissions} />
+        </div>
+      )}
+      {result?.allGranted && <p className="text-xs text-sf-success">{t('permissionCheck.granted')}</p>}
+      {check?.status === 'failed' && <p className="text-xs text-sf-danger">{t('permissionCheck.failed')}</p>}
+      <button
+        type="button"
+        onClick={onCheck}
+        disabled={check?.status === 'checking'}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-sf-border-light text-sf-body text-xs font-medium hover:bg-sf-hover transition-colors disabled:opacity-50"
+      >
+        {check?.status === 'checking' ? t('permissionCheck.checking') : t('permissionCheck.button')}
+      </button>
+    </div>
+  )
 }

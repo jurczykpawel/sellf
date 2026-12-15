@@ -4523,6 +4523,7 @@ export type Database = {
           key_prefix: string
           last_validated_at: string | null
           mode: string
+          permissions_registry_version: string | null
           permissions_verified: boolean
           rotation_reminder_sent: boolean | null
           updated_at: string
@@ -4544,6 +4545,7 @@ export type Database = {
           key_prefix: string
           last_validated_at?: string | null
           mode: string
+          permissions_registry_version?: string | null
           permissions_verified?: boolean
           rotation_reminder_sent?: boolean | null
           updated_at?: string
@@ -4565,6 +4567,7 @@ export type Database = {
           key_prefix?: string
           last_validated_at?: string | null
           mode?: string
+          permissions_registry_version?: string | null
           permissions_verified?: boolean
           rotation_reminder_sent?: boolean | null
           updated_at?: string

@@ -248,6 +248,12 @@ export const RATE_LIMITS = {
     windowMinutes: 60,
     actionType: 'admin_coupon_create',
   },
+  // Admin rechecks a saved Stripe key: each check makes ~13 read calls to Stripe.
+  STRIPE_KEY_RECHECK: {
+    maxRequests: 10,
+    windowMinutes: 10,
+    actionType: 'stripe_key_recheck',
+  },
   // WEBHOOK ENDPOINTS
   STRIPE_WEBHOOK: {
     maxRequests: 100,

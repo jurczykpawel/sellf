@@ -3918,6 +3918,16 @@
         "live": "Tryb produkcyjny"
       },
       "verified": "Zweryfikowany",
+      "permissionCheck": {
+        "title": "Sprawdź uprawnienia klucza Stripe",
+        "description": "Ten ograniczony klucz nie był sprawdzony pod kątem uprawnień, których potrzebuje ta wersja Sellf, albo przy ostatnim sprawdzeniu czegoś brakowało. Dopóki ich nie ma, zmiana koszyka, subskrypcje czy spory mogą nie zadziałać przy pierwszym zakupie, który ich użyje.",
+        "button": "Sprawdź uprawnienia ponownie",
+        "checking": "Sprawdzanie…",
+        "granted": "Klucz ma wszystkie wymagane uprawnienia.",
+        "missingTitle": "Temu kluczowi brakuje:",
+        "missingHelp": "Dodaj je do ograniczonego klucza w panelu Stripe (Developers → API keys → edytuj klucz) i sprawdź ponownie.",
+        "failed": "Nie udało się uruchomić sprawdzenia. Spróbuj ponownie za chwilę."
+      },
       "account": "Konto",
       "created": "Utworzono",
       "rotationReminder": "Rotacja do",
@@ -4453,6 +4463,10 @@
         "recommended": "Zalecane"
       },
       "apiPermission": "Uprawnienie API: {name}",
+      "checkFailed": {
+        "title": "Nie udało się sprawdzić — spróbuj ponownie",
+        "description": "Stripe nie odpowiedział dla tych uprawnień (limit zapytań albo sieć), więc nie wiadomo jeszcze, czy klucz je ma. Sprawdź ponownie za chwilę."
+      },
       "features": {
         "charges": "Płatności i zwroty (Stripe sprawdza zwroty uprawnieniem Charges)",
         "customers": "Dane kupujących, ich adres i unijny NIP do podatku",

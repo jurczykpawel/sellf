@@ -15,6 +15,7 @@ import { useStripeConfig } from '../context/StripeConfigContext'
 import { useTranslations } from 'next-intl'
 import { validateStripeKey, saveStripeConfig } from '@/lib/actions/stripe-config'
 import { WRITE_PERMISSIONS_TO_CONFIRM } from '@/lib/stripe/key-permissions'
+import { PermissionStatusList } from '@/components/stripe/PermissionStatusList'
 
 export function Step4EnterKey() {
   const t = useTranslations('stripe.wizard.step4')
@@ -27,22 +28,24 @@ export function Step4EnterKey() {
   const [isSaving, setIsSaving] = useState(false)
   const [confirmedWrites, setConfirmedWrites] = useState<ReadonlySet<string>>(new Set())
 
+  // A validation result and the Write confirmations belong to one key: a different key starts over.
+  const changeKey = (key: string) => {
+    if (key === localKey) return
+    setLocalKey(key)
+    setApiKey(key)
+    setConfirmedWrites(new Set())
+    setValidationStatus('idle')
+    setValidationResult(null)
+  }
+
   // Auto-trim on paste
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     e.preventDefault()
-    const pastedText = e.clipboardData.getData('text').trim()
-    setLocalKey(pastedText)
-    setApiKey(pastedText)
+    changeKey(e.clipboardData.getData('text').trim())
   }
 
   // Auto-trim on blur
-  const handleBlur = () => {
-    const trimmed = localKey.trim()
-    if (trimmed !== localKey) {
-      setLocalKey(trimmed)
-      setApiKey(trimmed)
-    }
-  }
+  const handleBlur = () => changeKey(localKey.trim())
 
   // Validate on input change (debounced format validation only)
   useEffect(() => {
@@ -166,7 +169,8 @@ export function Step4EnterKey() {
       localKey.startsWith('sk_test_') ||
       localKey.startsWith('sk_live_'))
 
-  const canValidate = isValidFormat && state.validationStatus === 'idle'
+  // 'error' too: after fixing the key in Stripe, or when Stripe did not answer, the same key is checked again.
+  const canValidate = isValidFormat && (state.validationStatus === 'idle' || state.validationStatus === 'error')
 
   // Detect key type for contextual messaging
   const keyType = localKey.startsWith('sk_') ? 'secret' : localKey.startsWith('rk_') ? 'restricted' : null
@@ -184,7 +188,7 @@ export function Step4EnterKey() {
       return next
     })
   const missingRecommended =
-    state.validationResult?.permissionVerification?.permissions.filter(p => !p.required && !p.verified) ?? []
+    state.validationResult?.permissionVerification?.permissions.filter(p => !p.required && !p.verified && !p.checkFailed) ?? []
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -235,10 +239,7 @@ export function Step4EnterKey() {
         <div className="relative">
           <textarea
             value={localKey}
-            onChange={(e) => {
-              setLocalKey(e.target.value)
-              setApiKey(e.target.value)
-            }}
+            onChange={(e) => changeKey(e.target.value)}
             onPaste={handlePaste}
             onBlur={handleBlur}
             placeholder={t('input.placeholder', {
@@ -310,45 +311,35 @@ export function Step4EnterKey() {
         </div>
       )}
 
-      {/* Permission Verification Result */}
-      {state.validationResult?.permissionVerification &&
-        !state.validationResult.permissionVerification.allGranted && (
-          <div className="mb-6 bg-sf-warning-soft border border-sf-warning/20 p-4">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-sf-warning mt-0.5 flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm font-medium text-sf-heading mb-3">
-                  {t('errors.permissions.title', {
-                    defaultValue: 'Missing Required Permissions',
-                  })}
-                </p>
-                <div className="space-y-2">
-                  {state.validationResult.permissionVerification.missingPermissions.map(
-                    (perm, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center gap-2 text-sm text-sf-body"
-                      >
-                        <XCircle className="w-4 h-4 text-red-600" />
-                        <span>
-                          {perm.resource} — {tp(`access.${perm.operation}`)}
-                        </span>
-                        <span className="text-xs text-sf-muted font-mono">
-                          {tp('apiPermission', { name: `${perm.stripePermission}_${perm.operation}` })}
-                        </span>
-                      </div>
-                    )
-                  )}
-                </div>
-                <p className="mt-3 text-sm text-sf-body">
-                  {t('errors.permissions.help', {
-                    defaultValue: 'Go back to Stripe and update your key permissions.',
-                  })}
-                </p>
-              </div>
+      {/* Permission Verification Result: refused permissions, then ones Stripe did not answer for */}
+      {(state.validationResult?.permissionVerification?.missingPermissions.length ?? 0) > 0 && (
+        <div className="mb-6 bg-sf-warning-soft border border-sf-warning/20 p-4" data-testid="stripe-permissions-missing">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-sf-warning mt-0.5 flex-shrink-0" />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-sf-heading mb-3">
+                {t('errors.permissions.title', {
+                  defaultValue: 'Missing Required Permissions',
+                })}
+              </p>
+              <PermissionStatusList permissions={state.validationResult!.permissionVerification!.missingPermissions} />
+              <p className="mt-3 text-sm text-sf-body">
+                {t('errors.permissions.help', {
+                  defaultValue: 'Go back to Stripe and update your key permissions.',
+                })}
+              </p>
             </div>
           </div>
-        )}
+        </div>
+      )}
+
+      {(state.validationResult?.permissionVerification?.uncheckedPermissions.length ?? 0) > 0 && (
+        <div className="mb-6 bg-sf-raised border border-sf-border p-4" data-testid="stripe-permissions-unchecked">
+          <p className="text-sm font-medium text-sf-heading mb-1">{tp('checkFailed.title')}</p>
+          <p className="text-sm text-sf-body mb-3">{tp('checkFailed.description')}</p>
+          <PermissionStatusList permissions={state.validationResult!.permissionVerification!.uncheckedPermissions} />
+        </div>
+      )}
 
       {/* Success State */}
       {state.validationStatus === 'success' && state.validationResult?.isValid && (

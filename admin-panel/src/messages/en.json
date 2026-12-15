@@ -3918,6 +3918,16 @@
         "live": "Live Mode"
       },
       "verified": "Verified",
+      "permissionCheck": {
+        "title": "Check your Stripe key permissions",
+        "description": "This restricted key was not checked against the permissions this version of Sellf needs, or its last check found missing ones. Until it has them, features such as cart changes, subscriptions or disputes can fail at the first purchase that uses them.",
+        "button": "Check permissions again",
+        "checking": "Checking…",
+        "granted": "All required permissions are granted.",
+        "missingTitle": "This key is missing:",
+        "missingHelp": "Add them to the restricted key in the Stripe Dashboard (Developers → API keys → edit the key), then check again.",
+        "failed": "The check could not be run. Try again in a moment."
+      },
       "account": "Account",
       "created": "Created",
       "rotationReminder": "Rotate by",
@@ -4453,6 +4463,10 @@
         "recommended": "Recommended"
       },
       "apiPermission": "API permission: {name}",
+      "checkFailed": {
+        "title": "Could not check — try again",
+        "description": "Stripe did not answer for these permissions (rate limit or network), so they are neither confirmed nor missing. Check again in a moment."
+      },
       "features": {
         "charges": "Payments and refunds (Stripe checks refunds against the Charges permission)",
         "customers": "Buyer records, buyer address and EU VAT ID for taxes",

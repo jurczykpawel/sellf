@@ -4,7 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { decryptSecret } from '@/lib/services/secret-encryption'
 import type { StripeConfiguration, StripeMode } from '@/types/stripe-config'
 
-const ENV_CONFIG_SENTINEL = 'env_config_sentinel'
+/** encryption_iv of a row that stands for the env key (no stored key to decrypt). */
+export const ENV_CONFIG_SENTINEL = 'env_config_sentinel'
 
 async function readActiveStripeConfig(mode: StripeMode): Promise<StripeConfiguration | null> {
   try {
