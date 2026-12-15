@@ -50,7 +50,9 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
 `subscription_cancelled` / `expired`; dispute ownership reports `dispute`), sent as `revocationReason` on
 `license.revoked`; `license.*` also carry the Sellf `orderId`/`orderNumber`. Two surfaces then turn the token off:
 
-- **CRL (k-anonymity range query)** — `GET /api/licenses/revoked?seller=<id>&prefix=<hex>`.
+- **CRL (k-anonymity range query)** — `GET /api/licenses/revoked?seller=<id>&prefix=<hex>`. Every `crlUrl` Sellf hands out
+  (API v1 license views, `POST /licenses`, `license.*` webhooks) comes from `licenseCrlUrl()` (`src/lib/license-keys/crl-url.ts`)
+  and carries the 4-hex `prefix` of SHA-256 of that license's `order`, so it is callable as given.
   The consumer computes `SHA-256(order)`, sends a short hex **prefix** (4 chars) of that hash,
   and gets back only the revoked hashes in that bucket (via the `seller_revoked_orders(uuid,text)`
   SECURITY DEFINER RPC — **service-role only**, with an internal hex guard so a `%`/`_` can't
