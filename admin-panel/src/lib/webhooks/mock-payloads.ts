@@ -114,6 +114,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     ...(status === 'granted' || status === 'updated' ? { grantSource: 'purchase', accessEndsAt: ACCESS_SAMPLE.accessExpiresAt } : {}),
     ...(status === 'revoked' ? { revocationReason: 'refund' } : status === 'expired' ? { revocationReason: 'expired' } : {}),
     access: { id: '00000000-0000-4000-8000-000000000004', grantedAt: ACCESS_SAMPLE.accessGrantedAt, expiresAt: ACCESS_SAMPLE.accessExpiresAt,
+      updatedAt: status === 'updated' ? '2099-01-01T00:00:00Z' : null,
       expiredAt: status === 'expired' ? ACCESS_SAMPLE.accessExpiresAt : null, revokedAt: status === 'revoked' ? '2099-01-04T00:00:00Z' : null,
       statusBefore: status === 'granted' ? 'none' : 'active', statusAfter: status === 'expired' || status === 'revoked' ? status : 'active' },
   }])),
@@ -300,7 +301,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: 'refund',
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id'
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2'
   },
   'license.restored': {
     customer: { email: 'customer@example.com', userId: null, locale: 'en' },
@@ -313,7 +314,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: null,
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },
   'license.issued': {
     licenseKey: 'example.signed-license',
@@ -326,7 +327,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: null,
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },
   'license.updated': {
     licenseKey: 'example.signed-license',
@@ -339,7 +340,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: null,
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },
   'license.expired': {
     customer: { email: 'customer@example.com', userId: null, locale: 'en' },
@@ -351,7 +352,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: null,
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },
   ...Object.fromEntries((['issued', 'failed', 'corrected'] as const).map(status => [`invoicing.${status}`, {
     amountUnit: 'minor', actor: SYSTEM_ACTOR, occurredAt: SAMPLE_TIME,

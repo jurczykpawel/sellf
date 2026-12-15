@@ -32,6 +32,7 @@ function makePaymentsChain() {
   chain.eq = self;
   chain.ilike = self;
   chain.gte = self;
+  chain.lt = self;
   chain.lte = self;
   chain.in = self;
   chain.order = self;

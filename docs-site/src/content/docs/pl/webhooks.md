@@ -563,12 +563,19 @@ nadaniu (`purchase`, `bundle`, `bank_transfer`, `subscription`, `free`, `manual`
 starszych niż to pole). Używaj `grantSource` zamiast `reason`: `reason` zostaje bez zmian dla istniejących
 integracji, ale bywa wywnioskowane (np. `free_product` z ceny), więc płatny produkt odebrany z kuponem
 100% ma `grantSource: "free"`.
-Pola główne `accessGrantedAt/accessExpiresAt` zawierają te same zapisane daty.
+`grantedAt` to pierwsze nadanie tego rekordu dostępu: odnowienie, ponowny zakup i zmiana administratora go nie
+zmieniają (przed 2026.12.2 `access.updated` podawało czas ostatniego ponownego nadania). `access.updated` podaje też
+`access.updatedAt`, czyli czas zmiany (`null` w pozostałych zdarzeniach dostępu). Pola główne
+`accessGrantedAt/accessExpiresAt` zawierają te same daty.
 `access.granted` i `access.updated` podają też `accessEndsAt`: zapisany koniec dostępu, a dla
 subskrypcji koniec bieżącego opłaconego okresu (null przy dostępie bezterminowym). Subskrypcja wysyła
 `access.updated` (`reason: "subscription_renewed"`) **raz na odnowiony okres**; powtórzone zdarzenia
 Stripe dla tego samego okresu nie dają kolejnych aktualizacji. Gdy zwrot lub anulowanie przelewu zmienia zachowany dostęp, jedno `access.updated` zawiera końcowy termin i pozostałe powiązanie z subskrypcją lub przelewem; nie ma pośredniego zdarzenia samego odpięcia.
-`access.revoked` i `access.expired` podają `revocationReason`: `refund`, `dispute`, `manual`,
+Takie `access.updated` wskazuje w `sourceOrder` zamówienie, które je spowodowało (także gdy dostęp utrzymują inne
+zamówienia), i ma `reason: "payment_refunded"` z `revocationReason: "refund"` przy zwrocie albo `reason: "order_cancelled"`
+(lub własny powód anulowania, np. `payment_window_expired`) przy anulowaniu przelewu. `access.updated`, które skraca
+dostęp z powodu sporu, ma `reason: "stripe_dispute"` i `revocationReason: "dispute"`.
+`access.revoked` i `access.expired` (oraz opisane wyżej skracające `access.updated`) podają `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` albo `expired` (subskrypcja zakończona bez zapłaty lub naturalny koniec).
 `reason` zachowuje dotychczasowe znaczenie (skąd był dostęp: `purchase`, `subscription`…).
 `sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo

@@ -1279,6 +1279,9 @@ BEGIN
   IF NEW.event_type IN ('access.granted','access.updated','access.revoked','access.expired') THEN
     SELECT * INTO sub FROM public.subscriptions s WHERE s.id::text=NEW.payload->'access'->>'subscriptionId';
     IF NEW.event_type='access.expired' THEN why:='expired';
+    -- An update that shortens or suspends access says why, like a revocation.
+    ELSIF NEW.event_type='access.updated' THEN
+      why:=CASE NEW.payload->>'reason' WHEN 'payment_refunded' THEN 'refund' WHEN 'stripe_dispute' THEN 'dispute' END;
     ELSIF NEW.event_type='access.revoked' THEN
       why:=CASE
         WHEN NEW.payload->>'reason'='admin_revoke' THEN 'manual'
@@ -2152,6 +2155,7 @@ CREATE FUNCTION public.affiliate_cocreator_set(p_actor uuid, p_product uuid, p_e
     SET search_path TO ''
     AS $$
 DECLARE result public.affiliate_cocreator_rules; revision integer; target uuid; m public.affiliate_memberships;
+ renamed public.affiliate_memberships; new_name text := left(nullif(btrim(p_display_name),''),120);
 BEGIN
  PERFORM public.affiliate_admin(p_actor);
  PERFORM 1 FROM public.products WHERE id=p_product AND product_type='one_time' FOR UPDATE;
@@ -2167,12 +2171,16 @@ BEGIN
   IF m.id IS NULL THEN
    INSERT INTO public.affiliate_memberships(user_id,code,status,display_name,is_partner)
     VALUES(target,'creator-'||replace(target::text,'-',''),'approved',
-     left(coalesce(nullif(btrim(p_display_name),''),split_part(btrim(p_email),'@',1)),120),false) RETURNING * INTO m;
+     coalesce(new_name,left(split_part(btrim(p_email),'@',1),120)),false) RETURNING * INTO m;
    INSERT INTO public.affiliate_membership_events(member_id,version,status) VALUES(m.id,m.version,m.status);
    PERFORM public.affiliate_audit('affiliate_memberships',NULL,to_jsonb(m),p_actor);
   -- The seller's own assignment is the approval of the creator role; a partner application still
   -- awaiting review ('pending') does not block it, a rejected/suspended/terminated membership does.
   ELSIF m.status NOT IN ('approved','pending') THEN RAISE EXCEPTION 'Approved member required' USING ERRCODE='22023';
+  ELSIF new_name IS NOT NULL AND new_name IS DISTINCT FROM m.display_name THEN
+   UPDATE public.affiliate_memberships SET display_name=new_name,version=version+1 WHERE id=m.id RETURNING * INTO renamed;
+   INSERT INTO public.affiliate_membership_events(member_id,version,status) VALUES(renamed.id,renamed.version,renamed.status);
+   PERFORM public.affiliate_audit('affiliate_memberships',to_jsonb(m),to_jsonb(renamed),p_actor);
   END IF;
  ELSIF p_percentage_bps IS NOT NULL OR p_fixed_minor IS NOT NULL OR p_currency IS NOT NULL THEN
   RAISE EXCEPTION 'Person required' USING ERRCODE='22023';
@@ -3788,6 +3796,7 @@ DECLARE
   context jsonb := coalesce(nullif(current_setting('sellf.event_context',true),'')::jsonb,'{}');
   actor jsonb; payload jsonb; product jsonb; orders jsonb; tx public.payment_transactions;
   pid uuid; uid uuid; email text; event text; reason text; before_status text; after_status text; key text; session public.product_sessions;
+  first_granted jsonb;
 BEGIN
   actor := coalesce(context->'actor',jsonb_build_object('type',CASE WHEN auth.uid() IS NULL THEN 'system' ELSE 'user' END,'id',auth.uid()));
   IF TG_TABLE_NAME='user_product_access' THEN
@@ -3800,6 +3809,8 @@ BEGIN
       event := CASE TG_OP WHEN 'INSERT' THEN 'access.granted' WHEN 'DELETE' THEN 'access.revoked' ELSE 'access.updated' END;
     END IF;
     pid := (r->>'product_id')::uuid; uid := (r->>'user_id')::uuid;
+    -- A renewal or re-grant moves access_granted_at to its new period; receivers get the first grant of this record.
+    first_granted := to_jsonb(least((r->>'access_granted_at')::timestamptz,(r->>'created_at')::timestamptz));
     SELECT u.email INTO email FROM auth.users u WHERE u.id=uid;
     SELECT jsonb_agg(jsonb_build_object('id',t.id,'orderNumber',t.order_number) ORDER BY t.created_at DESC,t.id) INTO orders FROM public.payment_transactions t
       WHERE t.id=(r->>'transfer_transaction_id')::uuid OR (t.status IN ('completed','partially_refunded','refunded','disputed') AND
@@ -3817,9 +3828,10 @@ BEGIN
     after_status := CASE WHEN TG_OP='DELETE' THEN 'revoked' WHEN event='access.expired' THEN 'expired'
       WHEN r->>'access_expires_at' IS NULL OR (r->>'access_expires_at')::timestamptz>now() THEN 'active' ELSE 'expired' END;
     payload := jsonb_build_object('customFieldValues',r->'custom_field_values','customer',jsonb_build_object('userId',uid,'email',email),
-      'sourceOrder',CASE WHEN jsonb_array_length(orders)=1 THEN orders->0 ELSE NULL END,'sourceOrders',coalesce(orders,'[]'),
-      'accessGrantedAt',r->'access_granted_at','accessExpiresAt',r->'access_expires_at',
-      'access',jsonb_build_object('id',r->'id','grantedAt',r->'access_granted_at','expiresAt',r->'access_expires_at',
+      'sourceOrder',CASE WHEN context ? 'sourceOrder' THEN context->'sourceOrder' WHEN jsonb_array_length(orders)=1 THEN orders->0 ELSE NULL END,'sourceOrders',coalesce(orders,'[]'),
+      'accessGrantedAt',first_granted,'accessExpiresAt',r->'access_expires_at',
+      'access',jsonb_build_object('id',r->'id','grantedAt',first_granted,'expiresAt',r->'access_expires_at',
+        'updatedAt',CASE WHEN event='access.updated' THEN to_jsonb(clock_timestamp()) ELSE NULL END,
         'expiredAt',CASE WHEN event='access.expired' THEN r->'access_expires_at' ELSE NULL END,'durationDays',r->'access_duration_days','subscriptionId',r->'subscription_id','statusBefore',before_status,'statusAfter',after_status,
         'revokedAt',CASE WHEN TG_OP='DELETE' THEN to_jsonb(clock_timestamp()) ELSE NULL END));
   ELSIF TG_TABLE_NAME='seat_reservations' THEN
@@ -13819,6 +13831,7 @@ CREATE FUNCTION public.revoke_order_product_access(p_transaction_id uuid, p_user
     AS $$
 DECLARE t public.payment_transactions; current_access public.user_product_access;
   remaining integer; permanent boolean; expires timestamptz; removed integer; suspended boolean; pending_disputes text[]; next_version integer;
+  saved_context text := current_setting('sellf.event_context',true);
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
@@ -13854,6 +13867,10 @@ BEGIN
     WHERE d.stripe_dispute_id = ANY(pending_disputes) AND d.transaction_id <> t.id AND o.status = 'disputed';
   END IF;
   IF remaining > 0 OR expires IS NOT NULL THEN
+    -- The access.updated event names this order and the refund (or the caller's own reason, e.g. a cancellation).
+    PERFORM set_config('sellf.event_context',(jsonb_build_object('reason',CASE WHEN t.status='cancelled' THEN 'order_cancelled' ELSE 'payment_refunded' END)
+      ||coalesce(nullif(saved_context,'')::jsonb,'{}')
+      ||jsonb_build_object('sourceOrder',jsonb_build_object('id',t.id,'orderNumber',t.order_number)))::text,true);
     next_version := current_access.version + CASE WHEN current_access.access_expires_at IS DISTINCT FROM expires THEN 1 ELSE 0 END;
     UPDATE public.user_product_access SET access_expires_at = expires, expiry_notified_at = NULL, version = next_version,
       subscription_id = CASE WHEN subscription_id = t.subscription_id THEN NULL ELSE subscription_id END,
@@ -13869,6 +13886,7 @@ BEGIN
         FROM jsonb_array_elements(d.account_access) item)
       WHERE d.stripe_dispute_id = ANY(pending_disputes);
     END IF;
+    PERFORM set_config('sellf.event_context',coalesce(saved_context,''),true);
     RETURN false;
   END IF;
   DELETE FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;

@@ -260,6 +260,21 @@ describe('co-creator through API v1', () => {
     expect(removed.status).toBe(204);
     expect(await (await GET(new NextRequest(url), params)).json()).toMatchObject({ data: { revision: 2, cocreator: null } });
   });
+
+  it('renames the same co-creator on PUT and records the change in the audit log', async () => {
+    const member = memberOf(creatorUser);
+    const before = sql(`SELECT display_name FROM public.affiliate_memberships WHERE id='${member}'`);
+    const renamed = `Anna K. ${randomUUID().slice(0, 8)}`;
+    const response = await put({ email: creatorEmail, display_name: renamed, rule: { percentage_bps: 600 } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { cocreator: { email: creatorEmail, display_name: renamed, percentage_bps: 600 } } });
+    expect(sql(`SELECT old_values->>'display_name' || '|' || (new_values->>'display_name') || '|' || performed_by
+      FROM public.audit_log WHERE table_name='affiliate_memberships'
+      AND new_values->>'id'='${member}' AND new_values->>'display_name'='${renamed}'`)).toBe(`${before}|${renamed}|${admin}`);
+    // Without display_name the saved name stays.
+    expect((await put({ email: creatorEmail, rule: { percentage_bps: 700 } })).status).toBe(200);
+    expect(sql(`SELECT display_name FROM public.affiliate_memberships WHERE id='${member}'`)).toBe(renamed);
+  });
 });
 
 it('deletes co-creator rules with a permanently deleted product, but never one with co-creator earnings', async () => {

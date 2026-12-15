@@ -802,12 +802,19 @@ once when it was granted (`purchase`, `bundle`, `bank_transfer`, `subscription`,
 `unknown` for grants older than this field). Prefer `grantSource` over `reason`: `reason` is kept unchanged
 for existing integrations, but can be inferred (for example `free_product` from the price), so a paid
 product claimed with a 100% coupon has `grantSource: "free"`.
-The root `accessGrantedAt/accessExpiresAt` aliases contain the same saved dates.
+`grantedAt` is the first grant of this access record: a renewal, repeat purchase or administrative change keeps it
+(before 2026.12.2 `access.updated` reported the time of the last re-grant). `access.updated` also carries
+`access.updatedAt`, the time of the change (`null` in the other access events). The root
+`accessGrantedAt/accessExpiresAt` aliases contain the same dates.
 `access.granted` and `access.updated` also carry `accessEndsAt`: the saved expiry, or for a
 subscription the end of the current paid period (null for unlimited access). A subscription
 sends `access.updated` (`reason: "subscription_renewed"`) **once per renewed period**; repeated
 Stripe events for the same period do not produce further updates. When a refund or transfer cancellation changes retained access, one `access.updated` contains its final deadline and remaining subscription/transfer binding; there is no intermediate detachment event.
-`access.revoked` and `access.expired` carry `revocationReason`: `refund`, `dispute`, `manual`,
+Such an `access.updated` names the order that caused it in `sourceOrder` (also when other orders keep the access)
+and has `reason: "payment_refunded"` with `revocationReason: "refund"` for a refund, or `reason: "order_cancelled"`
+(or the cancellation's own reason, e.g. `payment_window_expired`) for a transfer cancellation. An `access.updated`
+that shortens access because of a dispute has `reason: "stripe_dispute"` and `revocationReason: "dispute"`.
+`access.revoked` and `access.expired` (and the shortening `access.updated` above) carry `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` or `expired` (a subscription that ended unpaid, or a natural expiry).
 `reason` keeps its original meaning (where the access came from: `purchase`, `subscription`, …).
 `sourceOrders` contains the related orders that were paid (completed, partially refunded, refunded or

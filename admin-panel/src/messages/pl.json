@@ -3517,6 +3517,8 @@
           "exceeds_remaining": "W międzyczasie zapisano inny zwrot, więc do zwrotu zostało mniej. Sprawdź kwotę i potwierdź ponownie.",
           "transfer_not_confirmed": "Potwierdź, że pieniądze zostały odesłane przelewem.",
           "idempotency_conflict": "Ten zwrot został już wysłany z inną kwotą.",
+          "request_in_progress": "Ten sam zwrot jest jeszcze przetwarzany. Poczekaj chwilę i sprawdź zamówienie.",
+          "rate_limited": "Osiągnięto limit zwrotów na godzinę. Spróbuj później.",
           "request_not_open": "Prośba o zwrot została już rozpatrzona.",
           "payment_system_unavailable": "System płatności jest niedostępny. Spróbuj ponownie za chwilę.",
           "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę."

@@ -50,6 +50,11 @@ The existing `InvoiceProvider`/Fakturownia stays for sellers who want it, but no
 
 `public.business_events` records access, seat and abandoned-order transitions in the same transaction as the change.
 One shared producer (`capture_business_event`) includes saved dates, state transitions, actor and reason, including guest claims.
+Access payloads: `grantedAt`/`accessGrantedAt` = `least(access_granted_at, created_at)` (first grant of the record; re-grants
+move `access_granted_at`), `access.updatedAt` = change time on `access.updated` only. A `sourceOrder` in `sellf.event_context`
+overrides the computed one; `revoke_order_product_access` sets it (plus `reason` `payment_refunded`/`order_cancelled` unless the
+caller set one) around its shortening UPDATE, and `add_event_contract_fields` maps `access.updated` reasons
+`payment_refunded`→`revocationReason: refund`, `stripe_dispute`→`dispute`.
 Administrative access mutations use `mutate_access` so actor context and data changes commit together.
 `src/lib/services/business-events.ts` leases these records and hands them to the existing signed webhook queue with stable keys.
 Instrumentation starts the production worker every 30 seconds; `/api/cron?job=business-events` is the external scheduler entry point.

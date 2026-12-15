@@ -178,8 +178,9 @@ export function apiError(
 /**
  * Authenticate via session (JWT/cookies).
  * Checks admin_users table for platform admin access.
+ * Returns 'not_admin' for a signed-in user without admin rights (answered 403, not 401).
  */
-async function authenticateViaSession(): Promise<SessionAuthResult | null> {
+async function authenticateViaSession(): Promise<SessionAuthResult | 'not_admin' | null> {
   try {
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -208,8 +209,7 @@ async function authenticateViaSession(): Promise<SessionAuthResult | null> {
       };
     }
 
-    // Not an admin
-    return null;
+    return 'not_admin';
   } catch (error) {
     console.error('[authenticateViaSession] Unexpected error:', error instanceof Error ? error.message : error);
     return null;
@@ -264,12 +264,14 @@ export function _resetApiKeyAuthCacheForTests() {
   invalidKeyCache.clear();
 }
 
+/** Any credential header counts, even a malformed one: such a caller is answered 401, not 403. */
+function hasApiKeyCredential(request: NextRequest): boolean {
+  return request.headers.has('authorization') || request.headers.has('x-api-key');
+}
+
 async function authenticateViaApiKey(request: NextRequest): Promise<Omit<ApiKeyAuthResult, 'supabase'> | null> {
   // Check for API key in Authorization header or X-API-Key header
-  const authHeader = request.headers.get('authorization');
-  const xApiKey = request.headers.get('x-api-key');
-
-  const apiKey = parseApiKeyFromHeader(authHeader) || xApiKey;
+  const apiKey = parseApiKeyFromHeader(request.headers.get('authorization')) || request.headers.get('x-api-key');
 
   if (!apiKey) {
     return null;
@@ -404,7 +406,10 @@ export async function authenticate(
 ): Promise<AuthResult> {
   // Try session auth first
   const sessionAuth = await authenticateViaSession();
-  if (sessionAuth) {
+  if (sessionAuth === 'not_admin' && !hasApiKeyCredential(request)) {
+    throw new ApiAuthError('FORBIDDEN', 'Admin access required');
+  }
+  if (sessionAuth && sessionAuth !== 'not_admin') {
     // Cookie auth relies on SameSite + CORS, which don't stop a same-site
     // sibling origin from riding the session on a state-changing request.
     // API-key/bearer callers below are unaffected — a custom Authorization

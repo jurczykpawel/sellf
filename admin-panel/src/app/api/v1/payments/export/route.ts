@@ -17,7 +17,7 @@ import {
 } from '@/lib/api';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 import { parseSearchParam } from '@/lib/api/filters';
-import { paymentSearchQuery, VALID_PAYMENT_STATUSES, exportFiltersSchema } from '@/lib/payments/search';
+import { applyPaymentDateRange, paymentSearchQuery, VALID_PAYMENT_STATUSES, exportFiltersSchema } from '@/lib/payments/search';
 import { currencyExponent, fromMinorUnits } from '@/lib/currency/minor-units';
 import { resolveCurrentTier } from '@/lib/license/resolve';
 import { hasFeature } from '@/lib/license/features';
@@ -105,8 +105,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Apply date range filter
-    if (filters.date_from) query = query.gte('created_at', new Date(filters.date_from).toISOString());
-    if (filters.date_to) query = query.lte('created_at', new Date(filters.date_to).toISOString());
+    query = applyPaymentDateRange(query, filters.date_from, filters.date_to);
 
     if (filters.product_id) {
       query = query.eq('product_id', filters.product_id);
