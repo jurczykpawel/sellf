@@ -1852,5 +1852,14 @@
   ],
   "82571ebed3350f0114cc61ffe6b82c6597e670c5": [
     "none — keeps a guest's typed address in the tab's session storage across a refresh; no documented behaviour describes the field's reset"
+  ],
+  "420bdfa82492dfd3618315c04078596b7205d729": [
+    "none — drops the tab-storage copy of a guest's address after a purchase; no documented behaviour"
+  ],
+  "b460532bf41688fe5911c2701303dc1a2b3830f7": [
+    "webhooks.md"
+  ],
+  "b4e284b002bcf24035e607e21c705a0d19fb84a0": [
+    "api.md"
   ]
 }
