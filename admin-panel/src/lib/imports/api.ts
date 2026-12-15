@@ -1,16 +1,18 @@
 /**
  * History import over API v1: request and response schemas, the per-item checks done before the database,
- * account creation without mail, and the call of `import_history_items` (retried on deadlock).
+ * account creation without mail, the call of `import_history_items` (retried on deadlock), and deleting the
+ * accounts of a reverted batch.
  *
  * Amounts are minor units on the API (like webhooks, `amountUnit: 'minor'`) and are passed to the database
  * unchanged; the only conversion (order lines to major units) is in `import_history_order` with
  * `currency_minor_factor`, so zero-decimal currencies (JPY) keep their amount.
  * @see src/app/api/v1/imports/
  * @see ./order-details.ts
- * @see supabase/migrations/20261214120000_release_2026_12_2.sql (W415: import RPC, W417: import API)
+ * @see supabase/migrations/20261214120000_release_2026_12_2.sql (W415: import RPC, W417: import API, W421: complete/revert)
  */
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { SUPPORTED_CURRENCY_CODES } from '@/lib/constants';
 import { importOrderDetails } from '@/lib/imports/order-details';
 import type { FieldError } from '@/lib/checkout-modules/registry';
 import type { ImportOrderProduct } from '@/lib/imports/order-details';
@@ -63,7 +65,8 @@ const orderItem = z.strictObject({
   kind: z.literal('order'), ref, email,
   placed_at: time,
   paid_at: time.optional().describe('Default placed_at'),
-  currency: z.string().regex(/^[A-Za-z]{3}$/),
+  currency: z.string().regex(/^[A-Za-z]{3}$/).refine(code => (SUPPORTED_CURRENCY_CODES as readonly string[]).includes(code.toUpperCase()))
+    .describe(`ISO 4217 code Sellf supports: ${SUPPORTED_CURRENCY_CODES.join(', ')}`),
   total: minor.describe('Order total in minor units; equals the sum of quantity × unit_price of the lines'),
   status: z.enum(['paid', 'refunded', 'partially_refunded']),
   refunded_total: minor.optional().describe('Required for partially_refunded; default the total for refunded'),
@@ -110,13 +113,40 @@ export const importBatchSchema = z.object({
   id: z.uuid(), source_system: z.string(), label: z.string().nullable(), status: z.enum(['open', 'completed', 'reverted']),
   created_at: z.string(), completed_at: z.string().nullable(), reverted_at: z.string().nullable(),
 });
-export const importBatchReportSchema = importBatchSchema.extend({
-  counts: z.record(kind, counts).describe('Item outcomes recorded per kind (each request adds its items, repeats included)'),
+const reportFields = {
+  counts: z.record(kind, counts).describe('Item outcomes per kind, each item once (an item sent again in the batch counts with its best result: created, else the latest)'),
+  unidentified: z.number().int().describe('Invalid items without a usable kind'),
   totals: z.array(z.object({ currency: z.string(), orders: z.number().int(), amount: z.number(), refunded: z.number() })).describe('Imported orders per currency, minor units'),
   placed_from: z.string().nullable(), placed_to: z.string().nullable(),
+};
+export const importRevertBlockerSchema = z.object({
+  kind: z.enum(['order_changed', 'order_refunded', 'order_refund_requested', 'order_invoiced', 'order_disputed', 'license_issued', 'access_changed', 'account_signed_in'])
+    .describe('What was built on the batch: an order changed, refunded, refund requested, invoiced in Sellf or disputed; a license issued; an access changed; an account the batch created signed in'),
+  id: z.uuid().describe('The order, license, access or account'),
+  order_number: z.number().int().optional(), source_ref: z.string().optional(), email: z.string().optional(),
+});
+export const importBatchReportSchema = importBatchSchema.extend({
+  ...reportFields,
+  revert_blockers: z.array(importRevertBlockerSchema).describe('What revert_import would refuse because of; empty when the batch can be reverted (and for a reverted batch)'),
+});
+export const importCompleteResponseSchema = importBatchSchema.extend({
+  summary: z.object(reportFields).describe('The report when the batch was completed; import.completed carries the same'),
+});
+const importAccount = z.object({ id: z.uuid(), email: z.string().nullable() });
+export const importRevertResponseSchema = importBatchSchema.extend({
+  already_reverted: z.boolean().describe('true: the batch was reverted earlier and this call only retried deleting its accounts'),
+  removed: z.object({ orders: z.number().int(), access: z.number().int(), invoices: z.number().int(), items: z.number().int() }).nullable()
+    .describe('What this call removed; null for a repeat'),
+  accounts: z.object({
+    deleted: z.array(importAccount),
+    retained: z.array(importAccount.extend({ reason: z.enum(['signed_in', 'has_data_outside_import']) }))
+      .describe('Kept: signed in, or holds something from outside the batch (e.g. an earlier guest purchase in Sellf the new account claimed)'),
+    failed: z.array(importAccount.extend({ error: z.string() })).describe('Not deleted now; repeat revert_import to retry'),
+  }).describe('The accounts the batch created'),
 });
 export const importItemRowSchema = z.object({
-  id: z.number().int(), kind, ref: z.string(), outcome, target_id: z.uuid().nullable(), error_code: z.string().nullable(), created_at: z.string(),
+  id: z.number().int(), kind: kind.nullable(), ref: z.string().nullable().describe('null (like kind) for an invalid item without a usable value'),
+  outcome, target_id: z.uuid().nullable(), error_code: z.string().nullable(), created_at: z.string(),
 });
 export const importItemsListQuerySchema = z.object({
   outcome: outcome.optional(), kind: kind.optional(),
@@ -234,6 +264,40 @@ export async function findMissingAccounts(admin: SupabaseClient, accounts: reado
   };
   await Promise.all(Array.from({ length: Math.min(ACCOUNT_CONCURRENCY, queue.length) }, worker));
   return missing;
+}
+
+/** An account a batch created, as revert_import_batch lists it. */
+export interface ImportBatchAccount { id: string; email: string | null; action: 'delete' | 'retain'; reason?: 'signed_in' | 'has_data_outside_import' }
+export interface ImportAccountsOutcome {
+  deleted: Array<{ id: string; email: string | null }>;
+  retained: Array<{ id: string; email: string | null; reason: 'signed_in' | 'has_data_outside_import' }>;
+  failed: Array<{ id: string; email: string | null; error: string }>;
+}
+
+/**
+ * Deletes the accounts a reverted batch created (`auth.admin.deleteUser`, users.md). The database listed them a moment
+ * ago; an account that signed in since is kept. A failure is reported, not thrown: repeating the revert retries it.
+ */
+export async function deleteImportAccounts(admin: SupabaseClient, accounts: readonly ImportBatchAccount[]): Promise<ImportAccountsOutcome> {
+  const outcome: ImportAccountsOutcome = { deleted: [], retained: [], failed: [] };
+  const queue = accounts.filter(account => {
+    if (account.action === 'delete') return true;
+    outcome.retained.push({ id: account.id, email: account.email, reason: account.reason ?? 'has_data_outside_import' });
+    return false;
+  });
+  const worker = async () => {
+    for (let account = queue.shift(); account; account = queue.shift()) {
+      const current = await admin.auth.admin.getUserById(account.id);
+      if (current.error) { outcome.failed.push({ id: account.id, email: account.email, error: current.error.message }); continue; }
+      if (current.data.user?.last_sign_in_at) { outcome.retained.push({ id: account.id, email: account.email, reason: 'signed_in' }); continue; }
+      const { error } = await admin.auth.admin.deleteUser(account.id);
+      if (error) outcome.failed.push({ id: account.id, email: account.email, error: error.message });
+      else outcome.deleted.push({ id: account.id, email: account.email });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(ACCOUNT_CONCURRENCY, queue.length) }, worker));
+  for (const list of [outcome.deleted, outcome.retained, outcome.failed]) list.sort((a, b) => a.id.localeCompare(b.id));
+  return outcome;
 }
 
 // ===== ITEM CURSOR =====
