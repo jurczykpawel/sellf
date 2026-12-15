@@ -1822,5 +1822,8 @@
   ],
   "6eeda2469207b320d9afc9c228056ba3b16ecc6c": [
     "none — wording of a panel notice only; no documented behaviour changes"
+  ],
+  "5158411fb26a4c4b49eb1c36d31af6938afc5644": [
+    "configuration.md"
   ]
 }
