@@ -35,7 +35,11 @@ import {
   getWebhookRegistrationStatus,
 } from '@/lib/stripe/webhook-registration'
 import { STRIPE_API_VERSION } from '@/lib/constants'
-import { STRIPE_KEY_PERMISSIONS, STRIPE_KEY_PERMISSIONS_VERSION } from '@/lib/stripe/key-permissions'
+import {
+  STRIPE_KEY_PERMISSIONS,
+  STRIPE_KEY_PERMISSIONS_VERSION,
+  unconfirmedWritePermissions,
+} from '@/lib/stripe/key-permissions'
 import { revalidatePath } from 'next/cache'
 
 /**
@@ -166,15 +170,27 @@ export async function testStripeKeyConnection(apiKey: string): Promise<TestConne
   }
 }
 
+/** Registry ids the seller ticked; anything else is refused before Stripe is called. */
+const confirmedWritesSchema = z.array(z.string().max(64)).max(50)
+
 /**
- * Read probes only (list limit 1 / retrieve settings): never creates anything in Stripe.
- * Write access cannot be proven this way; the wizard asks the seller to confirm
- * WRITE_PERMISSIONS_TO_CONFIRM instead. A probe Stripe refuses with a permission error is
- * missing; any other failure (rate limit, network) is unchecked, so the seller retries
- * instead of changing a key that may be fine.
+ * The one permission check for the wizard and Settings → Payments. Read access is proven with
+ * read probes only (list limit 1 / retrieve settings), never creating anything in Stripe. Write
+ * access cannot be proven that way, so for a restricted key every required Write permission must
+ * be confirmed by the seller (`confirmedWrites`, compared with the current registry here, on the
+ * server). `allGranted` — the only value ever stored as `permissions_verified` — needs both.
+ *
+ * A probe Stripe refuses with a permission error is missing; a refused key (invalid, revoked,
+ * expired) is `keyRejected`, reported once; any other failure (rate limit, network) is unchecked,
+ * so the seller retries instead of changing a key that may be fine.
  */
-async function probeStripeKeyPermissions(stripe: Stripe): Promise<PermissionVerificationResult> {
+async function checkStripeKeyPermissions(
+  apiKey: string,
+  confirmedWrites: readonly string[]
+): Promise<PermissionVerificationResult> {
+  const stripe = new Stripe(apiKey, { apiVersion: STRIPE_API_VERSION, typescript: true })
   const probed = STRIPE_KEY_PERMISSIONS.flatMap(p => (p.readProbe ? [{ ...p, readProbe: p.readProbe }] : []))
+  let keyRejected = false
   const permissions = await Promise.all(
     probed.map(async (p): Promise<PermissionStatus> => {
       const status: PermissionStatus = {
@@ -189,7 +205,9 @@ async function probeStripeKeyPermissions(stripe: Stripe): Promise<PermissionVeri
         await p.readProbe(stripe)
         status.verified = true
       } catch (error) {
-        if (error instanceof Stripe.errors.StripePermissionError) {
+        if (error instanceof Stripe.errors.StripeAuthenticationError) {
+          keyRejected = true
+        } else if (error instanceof Stripe.errors.StripePermissionError) {
           status.errorMessage = `Missing Stripe permission ${p.dashboardName} (${p.stripePermission}_read)`
         } else {
           status.checkFailed = true
@@ -199,20 +217,30 @@ async function probeStripeKeyPermissions(stripe: Stripe): Promise<PermissionVeri
       return status
     })
   )
+  if (keyRejected) {
+    return { allGranted: false, permissions, missingPermissions: [], uncheckedPermissions: [], unconfirmedWrites: [], keyRejected }
+  }
   const missingPermissions = permissions.filter(p => p.required && !p.verified && !p.checkFailed)
   const uncheckedPermissions = permissions.filter(p => p.checkFailed)
+  const unconfirmedWrites = unconfirmedWritePermissions(apiKey, confirmedWrites)
   return {
-    allGranted: missingPermissions.length === 0 && !uncheckedPermissions.some(p => p.required),
+    allGranted:
+      missingPermissions.length === 0 && !uncheckedPermissions.some(p => p.required) && unconfirmedWrites.length === 0,
     permissions,
     missingPermissions,
     uncheckedPermissions,
+    unconfirmedWrites,
+    keyRejected,
   }
 }
 
 /**
- * Verifies that the API key has all required permissions
+ * Verifies that the API key has all required permissions (Read probed, Write confirmed by the seller)
  */
-export async function verifyStripeKeyPermissions(apiKey: string): Promise<VerifyPermissionsResponse> {
+export async function verifyStripeKeyPermissions(
+  apiKey: string,
+  confirmedWrites: readonly string[] = []
+): Promise<VerifyPermissionsResponse> {
   try {
     // Admin-only: prevent using this server as a proxy to validate stolen Stripe keys
     const supabase = await createClient()
@@ -222,12 +250,11 @@ export async function verifyStripeKeyPermissions(apiKey: string): Promise<Verify
     }
     await requireAdminApi(supabase)
 
-    const stripe = new Stripe(apiKey.trim(), {
-      apiVersion: STRIPE_API_VERSION,
-      typescript: true,
-    })
-
-    return { success: true, data: await probeStripeKeyPermissions(stripe) }
+    const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
+    if (!confirmed.success) {
+      return { success: false, error: 'Invalid permission confirmation', errorCode: 'INVALID_INPUT' }
+    }
+    return { success: true, data: await checkStripeKeyPermissions(apiKey.trim(), confirmed.data) }
   } catch (error) {
     console.error('[verifyStripeKeyPermissions] Error:', error)
     return {
@@ -241,7 +268,11 @@ export async function verifyStripeKeyPermissions(apiKey: string): Promise<Verify
 /**
  * Complete validation: format + connection + permissions
  */
-export async function validateStripeKey(apiKey: string, expectedMode?: StripeMode): Promise<ValidateKeyResponse> {
+export async function validateStripeKey(
+  apiKey: string,
+  expectedMode?: StripeMode,
+  confirmedWrites: readonly string[] = []
+): Promise<ValidateKeyResponse> {
   // Step 1: Format validation
   const formatValidation = await validateStripeKeyFormat(apiKey)
 
@@ -292,7 +323,7 @@ export async function validateStripeKey(apiKey: string, expectedMode?: StripeMod
   }
 
   // Step 3: Permission verification
-  const permissionVerification = await verifyStripeKeyPermissions(apiKey)
+  const permissionVerification = await verifyStripeKeyPermissions(apiKey, confirmedWrites)
 
   if (!permissionVerification.success || !permissionVerification.data) {
     return {
@@ -306,6 +337,8 @@ export async function validateStripeKey(apiKey: string, expectedMode?: StripeMod
           permissions: [],
           missingPermissions: [],
           uncheckedPermissions: [],
+          unconfirmedWrites: [],
+          keyRejected: false,
         },
       },
     }
@@ -331,7 +364,7 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
   return withAdminAuth(async () => {
     const dataClient = createAdminClient();
     // Validate the key first
-    const validation = await validateStripeKey(input.apiKey, input.mode)
+    const validation = await validateStripeKey(input.apiKey, input.mode, input.confirmedWrites ?? [])
     if (!validation.success || !validation.data?.isValid) {
       return {
         success: false,
@@ -365,7 +398,7 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
         encryption_tag: encrypted.tag,
         key_last_4: keyLast4,
         key_prefix: formatResult.detectedPrefix!,
-        permissions_verified: true,
+        permissions_verified: validation.data.permissionVerification?.allGranted === true,
         permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
         last_validated_at: new Date().toISOString(),
         account_id: validation.data.connectionTest?.accountId || null,
@@ -402,14 +435,19 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
 const configIdSchema = z.string().uuid()
 
 /**
- * Checks a saved key again with the same read probes as the wizard (Settings → Payments,
- * "Check permissions again"). Stores the result with the registry version it was checked
- * against; a check Stripe could not answer changes nothing. Called only on the admin's
- * click, never on page load (the settings page reloads the configurations afterwards).
+ * Checks a saved key again with the wizard's check (Settings → Payments, "Check permissions
+ * again"): the same Read probes and the same Write confirmations. Stores the result with the
+ * registry version it was checked against. A check Stripe could not answer changes nothing; a
+ * key Stripe refuses is stored as not verified (it cannot take payments; a new key replaces it).
+ * Called only on the admin's click, never on page load.
  */
-export async function recheckStripeKeyPermissions(configId: string): Promise<VerifyPermissionsResponse> {
+export async function recheckStripeKeyPermissions(
+  configId: string,
+  confirmedWrites: readonly string[] = []
+): Promise<VerifyPermissionsResponse> {
   return withAdminClient(async ({ user, dataClient }) => {
-    if (!configIdSchema.safeParse(configId).success) {
+    const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
+    if (!configIdSchema.safeParse(configId).success || !confirmed.success) {
       return { success: false, error: 'Invalid configuration id', errorCode: 'INVALID_INPUT' }
     }
     const limit = RATE_LIMITS.STRIPE_KEY_RECHECK
@@ -436,8 +474,7 @@ export async function recheckStripeKeyPermissions(configId: string): Promise<Ver
       encryption_iv: config.encryption_iv,
       encryption_tag: config.encryption_tag,
     })
-    const stripe = new Stripe(apiKey, { apiVersion: STRIPE_API_VERSION, typescript: true })
-    const result = await probeStripeKeyPermissions(stripe)
+    const result = await checkStripeKeyPermissions(apiKey, confirmed.data)
     if (result.uncheckedPermissions.length > 0) return { success: true, data: result }
 
     const { error: updateError } = await dataClient

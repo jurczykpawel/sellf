@@ -3924,8 +3924,6 @@
         "button": "Sprawdź uprawnienia ponownie",
         "checking": "Sprawdzanie…",
         "granted": "Klucz ma wszystkie wymagane uprawnienia.",
-        "missingTitle": "Temu kluczowi brakuje:",
-        "missingHelp": "Dodaj je do ograniczonego klucza w panelu Stripe (Developers → API keys → edytuj klucz) i sprawdź ponownie.",
         "failed": "Nie udało się uruchomić sprawdzenia. Spróbuj ponownie za chwilę."
       },
       "account": "Konto",
@@ -4463,6 +4461,17 @@
         "recommended": "Zalecane"
       },
       "apiPermission": "Uprawnienie API: {name}",
+      "keyRejected": "Stripe odrzucił ten klucz: jest nieważny, unieważniony albo wygasł. Utwórz nowy klucz w panelu Stripe i wpisz go w kreatorze konfiguracji.",
+      "missing": {
+        "title": "Brakuje wymaganych uprawnień",
+        "help": "Dodaj je do ograniczonego klucza w panelu Stripe (Developers → API keys → edytuj klucz) i sprawdź ponownie."
+      },
+      "writeConfirm": {
+        "title": "Potwierdź dostęp Write",
+        "description": "Dostęp Read Sellf sprawdza sam. Dostęp Write da się potwierdzić tylko tworząc obiekty na Twoim koncie Stripe, więc zaznacz każde uprawnienie ustawione na Write:",
+        "pending": "Zaznacz każde wymagane uprawnienie Write; do tego czasu klucz nie jest zweryfikowany."
+      },
+      "writeUnconfirmed": "Dostęp Read potwierdzony. Zaznacz, że te uprawnienia mają poziom Write, i sprawdź ponownie: {names}",
       "checkFailed": {
         "title": "Nie udało się sprawdzić — spróbuj ponownie",
         "description": "Stripe nie odpowiedział dla tych uprawnień (limit zapytań albo sieć), więc nie wiadomo jeszcze, czy klucz je ma. Sprawdź ponownie za chwilę."
@@ -4610,10 +4619,6 @@
           },
           "connection": {
             "title": "Błąd połączenia"
-          },
-          "permissions": {
-            "title": "Brakujące uprawnienia",
-            "help": "Wróć do Stripe i zaktualizuj uprawnienia klucza."
           }
         },
         "success": {
@@ -4621,11 +4626,6 @@
           "description": "Twój klucz został zweryfikowany i wszystkie wymagane uprawnienia są przyznane.",
           "descriptionSecret": "Twój Secret Key został zweryfikowany z pełnym dostępem do API. Wszystkie funkcje płatności są teraz dostępne.",
           "descriptionRestricted": "Twój Restricted Key został zweryfikowany ze wszystkimi wymaganymi uprawnieniami."
-        },
-        "writeConfirm": {
-          "title": "Potwierdź dostęp Write",
-          "description": "Sellf sprawdził dostęp Read. Dostęp Write da się potwierdzić tylko tworząc obiekty na Twoim koncie Stripe, więc zaznacz każde uprawnienie ustawione na Write:",
-          "pending": "Zaznacz każde wymagane uprawnienie Write, aby przejść dalej."
         },
         "recommendedMissing": "Brak zalecanych uprawnień (Sellf działa bez nich):",
         "validateButton": {

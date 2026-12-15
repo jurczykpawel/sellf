@@ -82,19 +82,25 @@ column fails; without a recommended one, Sellf works and you do that step by han
 | Tax Settings | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings (display only) |
 <!-- stripe-key-permissions:end -->
 
-When you validate the key, Sellf reads each resource once (a one-item list, nothing is
-created) and names any permission the key lacks. Stripe can only prove Write access by
-creating objects, so the wizard asks you to tick each Write permission you set before
-it saves the key. Refunds use the Charges permission
+Sellf checks Read access automatically: it reads each resource once (a one-item list,
+nothing is created) and names any permission the key lacks. Stripe can only prove Write
+access by creating objects, so you confirm Write yourself: tick each Write permission you
+set in the list under the key. Sellf treats a restricted key as verified only when every
+Read check passed and every required Write permission is ticked; otherwise it says "Read
+access confirmed. Tick that these are set to Write" and names them. If Stripe rejects the
+key itself (invalid, revoked or expired), the result says so once: create a new key.
+Refunds use the Charges permission
 ([Stripe permissions reference](https://docs.stripe.com/keys/permissions-reference)).
 
 **After upgrading to 2026.12.2:** if you use a restricted key, Settings → Payments shows
 "Check your Stripe key permissions" until the key is checked against this list. Earlier
 versions asked for fewer permissions, so a key created then usually lacks Subscriptions,
 Invoices, Disputes, Products, Prices, Tax Rates and Payment Method Configurations, and
-PaymentIntents may be Read instead of Write. Click **Check permissions again**: Sellf runs
-the same read-only check as the wizard and names what is missing. Add it to the key in the
-Stripe Dashboard and check again. Sellf checks only when you click, never when you open the
+PaymentIntents may be Read instead of Write. Tick the Write permissions the key has and
+click **Check permissions again**: Sellf runs the same check as the wizard (Read checked,
+Write as you ticked it) and names what is missing. Add it to the key in the Stripe Dashboard
+and check again. The warning disappears only when Read passes and every required Write
+permission is ticked. Sellf checks only when you click, never when you open the
 page. If Stripe does not answer (rate limit, network), the result says "Could not check —
 try again" and nothing changes. Secret keys (`sk_…`) have every permission and get no
 warning. Whenever a later version changes this list, the warning returns for keys checked

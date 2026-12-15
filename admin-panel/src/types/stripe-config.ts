@@ -66,6 +66,8 @@ export type RegisterWebhookResponse = ActionResponse<WebhookRegistrationInfo>;
 export interface CreateStripeConfigInput {
   mode: StripeMode;
   apiKey: string; // Plain text key (will be encrypted before storage)
+  /** Registry ids of the Write permissions the seller ticked (see unconfirmedWritePermissions). */
+  confirmedWrites?: string[];
 }
 
 /**
@@ -122,6 +124,10 @@ export interface PermissionVerificationResult {
   missingPermissions: PermissionStatus[];
   /** Permissions Stripe could not be asked about; checking again may succeed. */
   uncheckedPermissions: PermissionStatus[];
+  /** Registry ids of required Write permissions the seller has not confirmed (restricted keys only). */
+  unconfirmedWrites: string[];
+  /** Stripe refused the key itself (invalid, revoked or expired): a new key is needed. */
+  keyRejected: boolean;
 }
 
 /**

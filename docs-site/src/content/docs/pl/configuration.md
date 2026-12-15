@@ -82,19 +82,26 @@ kolumny; bez zalecanego Sellf działa, a ten krok robisz ręcznie.
 | Tax Settings | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach (tylko podgląd) |
 <!-- stripe-key-permissions:end -->
 
-Przy walidacji klucza Sellf raz odczytuje każdy zasób (lista z jednym elementem, nic
-nie tworzy) i nazywa każde brakujące uprawnienie. Dostęp Write Stripe potwierdza tylko
-przy tworzeniu obiektów, więc przed zapisaniem klucza kreator prosi o zaznaczenie
-każdego uprawnienia ustawionego na Write. Zwroty korzystają z uprawnienia Charges
+Dostęp Read Sellf sprawdza automatycznie: raz odczytuje każdy zasób (lista z jednym
+elementem, nic nie tworzy) i nazywa każde brakujące uprawnienie. Dostęp Write Stripe
+potwierdza tylko przy tworzeniu obiektów, więc Write potwierdzasz sam: zaznacz na liście pod
+kluczem każde uprawnienie ustawione na Write. Sellf uznaje ograniczony klucz za
+zweryfikowany dopiero wtedy, gdy przeszły wszystkie sprawdzenia Read i zaznaczone są
+wszystkie wymagane uprawnienia Write; w przeciwnym razie pisze „Dostęp Read potwierdzony.
+Zaznacz, że te uprawnienia mają poziom Write” i je wymienia. Gdy Stripe odrzuci sam klucz
+(nieważny, unieważniony albo wygasły), wynik mówi to raz: utwórz nowy klucz. Zwroty
+korzystają z uprawnienia Charges
 ([lista uprawnień Stripe](https://docs.stripe.com/keys/permissions-reference)).
 
 **Po aktualizacji do 2026.12.2:** jeśli używasz ograniczonego klucza, Ustawienia → Płatności
 pokazują „Sprawdź uprawnienia klucza Stripe”, dopóki klucz nie zostanie sprawdzony według tej
 listy. Starsze wersje prosiły o mniej uprawnień, więc klucz utworzony wtedy zwykle nie ma
 Subscriptions, Invoices, Disputes, Products, Prices, Tax Rates i Payment Method
-Configurations, a PaymentIntents może mieć Read zamiast Write. Kliknij **Sprawdź uprawnienia
-ponownie**: Sellf wykona to samo sprawdzenie tylko do odczytu co kreator i nazwie brakujące
-uprawnienia. Dodaj je do klucza w panelu Stripe i sprawdź ponownie. Sellf sprawdza tylko po
+Configurations, a PaymentIntents może mieć Read zamiast Write. Zaznacz uprawnienia Write,
+które klucz ma, i kliknij **Sprawdź uprawnienia ponownie**: Sellf wykona to samo sprawdzenie
+co kreator (Read sprawdzony, Write tak, jak zaznaczysz) i nazwie brakujące uprawnienia.
+Dodaj je do klucza w panelu Stripe i sprawdź ponownie. Ostrzeżenie znika dopiero wtedy, gdy
+Read przejdzie i zaznaczone są wszystkie wymagane uprawnienia Write. Sellf sprawdza tylko po
 kliknięciu, nigdy przy samym otwarciu strony. Gdy Stripe nie odpowie (limit zapytań, sieć),
 wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się nie zmienia. Klucze
 tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja

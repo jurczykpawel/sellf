@@ -5,7 +5,7 @@
  * or unchecked ones (Stripe did not answer; checking again may succeed). Shared by the
  * setup wizard (Step4EnterKey) and Settings → Payments (StripeSettings).
  *
- * @see src/lib/actions/stripe-config.ts (probeStripeKeyPermissions)
+ * @see src/lib/actions/stripe-config.ts (checkStripeKeyPermissions)
  */
 
 import { useTranslations } from 'next-intl'

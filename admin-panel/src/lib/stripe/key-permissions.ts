@@ -192,6 +192,18 @@ export const SELLER_STRIPE_KEY_PERMISSIONS = STRIPE_KEY_PERMISSIONS.filter(p => 
 export const WRITE_PERMISSIONS_TO_CONFIRM = SELLER_STRIPE_KEY_PERMISSIONS.filter(p => p.access === 'write')
 
 /**
+ * Required Write permissions (registry ids) the seller has not confirmed for this key. The one
+ * rule for the wizard and Settings: a restricted key is verified only when this is empty and
+ * every Read probe passed. Secret keys (sk_) have every permission, so nothing to confirm.
+ * Unknown ids in `confirmed` are ignored, so a stale client cannot confirm what it never showed.
+ */
+export function unconfirmedWritePermissions(keyPrefix: string, confirmed: readonly string[]): string[] {
+  if (!keyPrefix.startsWith('rk_')) return []
+  const given = new Set(confirmed)
+  return WRITE_PERMISSIONS_TO_CONFIRM.filter(p => p.level === 'required' && !given.has(p.id)).map(p => p.id)
+}
+
+/**
  * Identifies what the registry asks the seller to grant (resource, access, level). A saved
  * restricted key stores the version it was verified against; any change to the grants
  * changes the version, so keys checked against an older registry are asked for a recheck.

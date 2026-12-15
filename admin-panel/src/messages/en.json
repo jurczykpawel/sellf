@@ -3924,8 +3924,6 @@
         "button": "Check permissions again",
         "checking": "Checking…",
         "granted": "All required permissions are granted.",
-        "missingTitle": "This key is missing:",
-        "missingHelp": "Add them to the restricted key in the Stripe Dashboard (Developers → API keys → edit the key), then check again.",
         "failed": "The check could not be run. Try again in a moment."
       },
       "account": "Account",
@@ -4463,6 +4461,17 @@
         "recommended": "Recommended"
       },
       "apiPermission": "API permission: {name}",
+      "keyRejected": "Stripe rejected this key: it is invalid, revoked or expired. Create a new key in the Stripe Dashboard and enter it with the setup wizard.",
+      "missing": {
+        "title": "Missing required permissions",
+        "help": "Add them to the restricted key in the Stripe Dashboard (Developers → API keys → edit the key), then check again."
+      },
+      "writeConfirm": {
+        "title": "Confirm Write access",
+        "description": "Sellf checks Read access itself. Write access can only be proven by creating objects in your Stripe account, so tick each permission you set to Write:",
+        "pending": "Tick every required Write permission; until then the key is not verified."
+      },
+      "writeUnconfirmed": "Read access confirmed. Tick that these are set to Write, then check again: {names}",
       "checkFailed": {
         "title": "Could not check — try again",
         "description": "Stripe did not answer for these permissions (rate limit or network), so they are neither confirmed nor missing. Check again in a moment."
@@ -4610,10 +4619,6 @@
           },
           "connection": {
             "title": "Connection Failed"
-          },
-          "permissions": {
-            "title": "Missing Required Permissions",
-            "help": "Go back to Stripe and update your key permissions."
           }
         },
         "success": {
@@ -4621,11 +4626,6 @@
           "description": "Your key has been verified and all required permissions are granted.",
           "descriptionSecret": "Your Secret Key has been verified with full API access. All payment functionality is now available.",
           "descriptionRestricted": "Your Restricted Key has been verified with all required permissions."
-        },
-        "writeConfirm": {
-          "title": "Confirm Write access",
-          "description": "Sellf checked Read access. Write access can only be proven by creating objects in your Stripe account, so tick each permission you set to Write:",
-          "pending": "Tick every required Write permission to continue."
         },
         "recommendedMissing": "Recommended permissions not granted (Sellf works without them):",
         "validateButton": {

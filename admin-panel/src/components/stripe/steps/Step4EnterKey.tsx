@@ -14,8 +14,7 @@ import {
 import { useStripeConfig } from '../context/StripeConfigContext'
 import { useTranslations } from 'next-intl'
 import { validateStripeKey, saveStripeConfig } from '@/lib/actions/stripe-config'
-import { WRITE_PERMISSIONS_TO_CONFIRM } from '@/lib/stripe/key-permissions'
-import { PermissionStatusList } from '@/components/stripe/PermissionStatusList'
+import { StripeKeyPermissionReview, toggleConfirmedWrite } from '@/components/stripe/StripeKeyPermissionReview'
 
 export function Step4EnterKey() {
   const t = useTranslations('stripe.wizard.step4')
@@ -93,7 +92,7 @@ export function Step4EnterKey() {
     setValidationStatus('validating')
 
     try {
-      const result = await validateStripeKey(localKey, state.mode)
+      const result = await validateStripeKey(localKey, state.mode, [...confirmedWrites])
 
       if (!result.success) {
         setValidationStatus('error')
@@ -131,6 +130,7 @@ export function Step4EnterKey() {
       const result = await saveStripeConfig({
         mode: state.mode,
         apiKey: localKey,
+        confirmedWrites: [...confirmedWrites],
       })
 
       if (!result.success) {
@@ -174,19 +174,13 @@ export function Step4EnterKey() {
 
   // Detect key type for contextual messaging
   const keyType = localKey.startsWith('sk_') ? 'secret' : localKey.startsWith('rk_') ? 'restricted' : null
-  // A restricted key's Write access cannot be checked without creating Stripe objects,
-  // so the seller confirms each required Write permission (secret keys have all of them).
-  const writesConfirmed =
-    keyType !== 'restricted' ||
-    WRITE_PERMISSIONS_TO_CONFIRM.every(p => p.level !== 'required' || confirmedWrites.has(p.id))
-  const canSave = state.validationStatus === 'success' && state.validationResult?.isValid && writesConfirmed
-  const toggleWrite = (id: string) =>
-    setConfirmedWrites(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  // The server decides with the ticked Write permissions (secret keys need none), so a
+  // validation result holds only for the ticks it was made with: a change means validate again.
+  const canSave = state.validationStatus === 'success' && state.validationResult?.isValid
+  const toggleWrite = (id: string) => {
+    setConfirmedWrites(prev => toggleConfirmedWrite(prev, id))
+    if (state.validationStatus === 'success') setValidationStatus('idle')
+  }
   const missingRecommended =
     state.validationResult?.permissionVerification?.permissions.filter(p => !p.required && !p.verified && !p.checkFailed) ?? []
 
@@ -311,33 +305,15 @@ export function Step4EnterKey() {
         </div>
       )}
 
-      {/* Permission Verification Result: refused permissions, then ones Stripe did not answer for */}
-      {(state.validationResult?.permissionVerification?.missingPermissions.length ?? 0) > 0 && (
-        <div className="mb-6 bg-sf-warning-soft border border-sf-warning/20 p-4" data-testid="stripe-permissions-missing">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-sf-warning mt-0.5 flex-shrink-0" />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-sf-heading mb-3">
-                {t('errors.permissions.title', {
-                  defaultValue: 'Missing Required Permissions',
-                })}
-              </p>
-              <PermissionStatusList permissions={state.validationResult!.permissionVerification!.missingPermissions} />
-              <p className="mt-3 text-sm text-sf-body">
-                {t('errors.permissions.help', {
-                  defaultValue: 'Go back to Stripe and update your key permissions.',
-                })}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {(state.validationResult?.permissionVerification?.uncheckedPermissions.length ?? 0) > 0 && (
-        <div className="mb-6 bg-sf-raised border border-sf-border p-4" data-testid="stripe-permissions-unchecked">
-          <p className="text-sm font-medium text-sf-heading mb-1">{tp('checkFailed.title')}</p>
-          <p className="text-sm text-sf-body mb-3">{tp('checkFailed.description')}</p>
-          <PermissionStatusList permissions={state.validationResult!.permissionVerification!.uncheckedPermissions} />
+      {/* Permission check: refused key, missing Read, unanswered probes, Write confirmations */}
+      {isValidFormat && (
+        <div className="mb-6">
+          <StripeKeyPermissionReview
+            restricted={keyType === 'restricted'}
+            result={state.validationResult?.permissionVerification}
+            confirmedWrites={confirmedWrites}
+            onToggleWrite={toggleWrite}
+          />
         </div>
       )}
 
@@ -385,31 +361,6 @@ export function Step4EnterKey() {
               </li>
             ))}
           </ul>
-        </div>
-      )}
-
-      {state.validationStatus === 'success' && state.validationResult?.isValid && keyType === 'restricted' && (
-        <div className="mb-6 bg-sf-base border border-sf-border p-4" data-testid="stripe-write-confirm">
-          <p className="text-sm font-medium text-sf-heading mb-1">{t('writeConfirm.title')}</p>
-          <p className="text-sm text-sf-body mb-3">{t('writeConfirm.description')}</p>
-          <div className="space-y-2">
-            {WRITE_PERMISSIONS_TO_CONFIRM.map(perm => (
-              <label key={perm.id} className="flex items-start gap-2 text-sm text-sf-body cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={confirmedWrites.has(perm.id)}
-                  onChange={() => toggleWrite(perm.id)}
-                />
-                <span>
-                  <span className="font-medium text-sf-heading">{perm.dashboardName}</span> — {tp('access.write')}
-                  {perm.level === 'recommended' && ` (${tp('level.recommended')})`}
-                  <span className="block text-xs text-sf-muted">{tp(`features.${perm.id}`)}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {!writesConfirmed && <p className="mt-3 text-xs text-sf-muted">{t('writeConfirm.pending')}</p>}
         </div>
       )}
 
