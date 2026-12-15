@@ -16,6 +16,7 @@ import CheckoutProfileFields, { CheckoutQuantityField, useCheckoutProfileValues 
 import { formatPrice, STRIPE_MAX_AMOUNT } from '@/lib/constants';
 import { parseCustomAmountInput, getPayablePricePresets } from '@/lib/payment/custom-amount';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
+import { readRememberedCheckoutEmail, rememberCheckoutEmail } from '@/lib/checkout/remembered-email';
 import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { signOutAndRedirectToCheckout } from '@/lib/actions/checkout';
 import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
@@ -223,6 +224,16 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   }
 
   const [formEmail, setFormEmail] = useState<string | undefined>(undefined);
+  // A refresh keeps what a guest typed: restore it once on mount, remember each valid address.
+  useEffect(() => {
+    if (user?.email || urlEmail) return;
+    const remembered = readRememberedCheckoutEmail(product.slug);
+    if (remembered) { setFormEmail(remembered); setEmail(remembered); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restore only once, when the page opens
+  }, []);
+  useEffect(() => {
+    if (!user?.email) rememberCheckoutEmail(product.slug, formEmail ?? email);
+  }, [user?.email, product.slug, formEmail, email]);
   const invoice = useInvoiceData(email, { initialFullName: urlName });
   const profile = parsedProfile.success ? parsedProfile.data : null;
   const profileForm = useCheckoutProfileValues(profile, invoice, user?.email ?? formEmail ?? email ?? '', quantity);
