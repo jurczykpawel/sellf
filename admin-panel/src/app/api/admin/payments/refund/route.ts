@@ -99,6 +99,7 @@ export async function POST(request: NextRequest) {
         exceeds_remaining: [`Refund amount exceeds refundable amount (${result.remaining ?? 0})`, 400],
         transfer_not_confirmed: ['Bank transfer payment: send the money back from your bank, then confirm with bankTransferSent', 400],
         idempotency_conflict: ['This Idempotency-Key was already used for a different refund', 409],
+        request_in_progress: ['The same refund is still in progress; repeat the request in a moment', 409],
         request_not_open: ['Refund request is not open', 409],
         payment_system_unavailable: ['Payment system unavailable', 503],
         provider_failed: ['Refund processing failed', 400],

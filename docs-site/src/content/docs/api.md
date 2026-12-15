@@ -639,6 +639,10 @@ the first one with `idempotent_replay: true` instead of refunding again; the sam
 returns `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Without the header, the same request (same
 `amount`, same API key) repeated within 10 minutes is treated the same way; a deliberate second refund of the
 same amount within that window needs its own key. A refund that failed or was canceled in Stripe does not count.
+Two such requests sent at the same moment also make one refund: the one that finishes second returns the same refund
+with `idempotent_replay: true` (before 2026.12.2 it answered `409 CONFLICT`). Only if the first request is still
+running in Stripe when the second gives up waiting does the second answer `409 CONFLICT` with
+`details.reason = ["request_in_progress"]`; nothing is refunded by it, so repeat it with the same key to read the result.
 For an order paid by bank transfer, send the money back from your bank, then call the endpoint with
 `bank_transfer_sent: true` (without `amount`: the whole remaining amount; a repeat with the same key returns that
 refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,

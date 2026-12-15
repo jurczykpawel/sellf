@@ -215,7 +215,10 @@ wykonany przy pierwszym żądaniu, z `idempotent_replay: true`, i pieniądze nie
 kwotą `amount` kończy się odpowiedzią `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Bez nagłówka tak
 samo traktowane jest to samo żądanie (ta sama `amount`, ten sam klucz API) powtórzone w ciągu 10 minut; jeśli w tym
 czasie celowo zwracasz drugi raz tę samą kwotę, wyślij je z własnym kluczem. Zwrot, który w Stripe się nie udał albo
-został anulowany, nie jest wtedy brany pod uwagę.
+został anulowany, nie jest wtedy brany pod uwagę. Dwa takie żądania wysłane w tej samej chwili też dają jeden zwrot:
+to, które skończy się później, dostaje ten sam zwrot z `idempotent_replay: true` (przed 2026.12.2 odpowiedź `409 CONFLICT`).
+Tylko gdy pierwsze żądanie wciąż trwa w Stripe, a drugie przestanie na nie czekać, drugie dostaje `409 CONFLICT`
+z `details.reason = ["request_in_progress"]`; ono niczego nie zwraca, więc powtórz je z tym samym kluczem, żeby odczytać wynik.
 
 **Zwrot a użycie kuponu.** Zwrot (pełny lub częściowy, w Stripe albo przelewem) ani przegrany spór **nie** oddają
 użycia kuponu: `current_usage_count` i realizacja kuponu w zamówieniu zostają, więc `usage_limit_global`

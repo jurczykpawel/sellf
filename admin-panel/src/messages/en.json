@@ -3517,6 +3517,7 @@
           "exceeds_remaining": "Another refund was recorded meanwhile, so less is left to refund. Check the amount and confirm again.",
           "transfer_not_confirmed": "Confirm that you sent the money back by bank transfer.",
           "idempotency_conflict": "This refund was already submitted with a different amount.",
+          "request_in_progress": "The same refund is still being processed. Wait a moment and check the order.",
           "request_not_open": "The refund request has already been decided.",
           "payment_system_unavailable": "The payment system is unavailable. Try again in a moment.",
           "provider_failed": "Stripe could not process the refund. Try again in a moment."

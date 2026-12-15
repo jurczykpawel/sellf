@@ -67,7 +67,7 @@ export interface IssueRefundInput {
 
 export const ISSUE_REFUND_ERRORS = [
   'invalid_amount', 'not_found', 'not_refundable', 'no_payment_intent', 'exceeds_remaining', 'transfer_not_confirmed',
-  'idempotency_conflict', 'request_not_open', 'payment_system_unavailable', 'provider_failed',
+  'idempotency_conflict', 'request_in_progress', 'request_not_open', 'payment_system_unavailable', 'provider_failed',
 ] as const;
 export type IssueRefundError = typeof ISSUE_REFUND_ERRORS[number];
 
@@ -220,6 +220,8 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
     return await recordStripeRefund(input, stripe, transaction, refund, refundAmount, alreadyRefunded);
   } catch (error) {
     if (error instanceof Stripe.errors.StripeIdempotencyError) return { ok: false, error: 'idempotency_conflict' };
+    // Stripe is still running the first request with this key (its own retries did not outlast it).
+    if (error instanceof Stripe.errors.StripeError && error.code === 'idempotency_key_in_use') return { ok: false, error: 'request_in_progress' };
     if (error instanceof Stripe.errors.StripeError) {
       console.error('[refund] Stripe refund failed:', error.code ?? error.type);
       return { ok: false, error: 'provider_failed' };
@@ -255,6 +257,19 @@ async function recordStripeRefund(
     .select('id');
   if (updateError) console.error('[refund] Order update failed after the Stripe refund:', updateError.message);
   const recorded = !updateError && !!updatedRows?.length;
+  // The same refund recorded by another writer: a request with the same key that was ahead of this one
+  // (Stripe then replays its refund), or the charge.refunded webhook.
+  const current = recorded || updateError ? null : (await input.db.from('payment_transactions')
+    .select('status, refunded_amount, refund_id').eq('id', transaction.id).maybeSingle()).data;
+  const recordedElsewhere = current?.refund_id === refund.id;
+  const replayed = (refund as Stripe.Response<Stripe.Refund>).lastResponse?.headers?.['idempotent-replayed'] === 'true';
+  // A replay: the first request already ended access and told receivers.
+  if (recordedElsewhere && replayed) {
+    return {
+      ok: true, method: 'stripe', replayed: true, refund: refundSummary(refund, refunded), paymentStatus: current.status,
+      totalRefunded: Number(current.refunded_amount), recorded: true, accessRevocationFailed: false, subscriptionCancelFailed: false,
+    };
+  }
 
   // The money went back: access ends on a full refund even when another writer recorded it.
   let accessRevocationFailed = false;
@@ -301,7 +316,8 @@ async function recordStripeRefund(
 
   return {
     ok: true, method: 'stripe', replayed: false, refund: refundSummary(refund, refunded),
-    paymentStatus: recorded ? nextStatus : transaction.status, totalRefunded, recorded,
+    paymentStatus: recorded ? nextStatus : current?.status ?? transaction.status,
+    totalRefunded: recordedElsewhere ? Number(current.refunded_amount) : totalRefunded, recorded: recorded || recordedElsewhere,
     accessRevocationFailed, subscriptionCancelFailed,
   };
 }

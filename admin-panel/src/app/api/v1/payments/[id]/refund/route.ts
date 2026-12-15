@@ -203,6 +203,8 @@ function refundErrorResponse(request: NextRequest, result: Extract<IssueRefundRe
         { reason: ['bank_transfer_not_confirmed'] });
     case 'idempotency_conflict':
       return apiError(request, 'CONFLICT', 'This Idempotency-Key was already used for a different refund.', { reason: ['idempotency_key_reused'] });
+    case 'request_in_progress':
+      return apiError(request, 'CONFLICT', 'The first request with this Idempotency-Key is still in progress; repeat it in a moment.', { reason: ['request_in_progress'] });
     case 'payment_system_unavailable':
       return apiError(request, 'SERVICE_UNAVAILABLE', 'Payment system unavailable');
     default:

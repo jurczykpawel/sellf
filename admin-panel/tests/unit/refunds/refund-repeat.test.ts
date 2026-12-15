@@ -35,7 +35,8 @@ vi.mock('@/lib/stripe/server', () => ({
       list: async () => ({ data: [...mocks.refunds] }),
       create: mocks.create.mockImplementation(async (params: { amount: number; metadata: Record<string, string> }, options?: { idempotencyKey?: string }) => {
         const known = options?.idempotencyKey ? mocks.stripeKeys.get(options.idempotencyKey) : undefined;
-        if (known) return known;
+        // Stripe marks an answer it kept for the key with the Idempotent-Replayed header.
+        if (known) return { ...known, lastResponse: { headers: { 'idempotent-replayed': 'true' }, requestId: 'req_replay', statusCode: 200 } };
         const refund: FakeRefund = { id: `re_${mocks.refunds.length + 1}`, amount: params.amount, currency: 'pln', status: 'succeeded', created: Math.floor(Date.now() / 1000), metadata: params.metadata, reason: null };
         mocks.refunds.push(refund);
         if (options?.idempotencyKey) mocks.stripeKeys.set(options.idempotencyKey, refund);
@@ -120,10 +121,21 @@ describe('refund repeated after a client timeout', () => {
     expect(mocks.row.refunded_amount).toBe(6000);
   });
 
-  it('API v1: two requests in flight at the same time create one refund', async () => {
+  it('API v1: two requests in flight at the same time create one refund; the second replays it', async () => {
     const [a, b] = await Promise.all([v1({ amount: 3000 }), v1({ amount: 3000 })]);
     expect(mocks.refunds).toHaveLength(1);
-    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const bodies = [(await a.json()).data, (await b.json()).data];
+    expect(bodies.map(body => body.refund.id)).toEqual(['re_1', 're_1']);
+    expect(bodies.filter(body => body.idempotent_replay === true)).toHaveLength(1);
+    expect(mocks.row.refunded_amount).toBe(3000);
+  });
+
+  it('API v1: two requests with the same Idempotency-Key in flight at the same time: one refund, the second replays it', async () => {
+    const [a, b] = await Promise.all([v1({ amount: 3000 }, 'order-77-refund'), v1({ amount: 3000 }, 'order-77-refund')]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(mocks.refunds).toHaveLength(1);
+    expect(mocks.row.refunded_amount).toBe(3000);
   });
 
   it('API v1: a refund that failed does not hold back the next attempt', async () => {
