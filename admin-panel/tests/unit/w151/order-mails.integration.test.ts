@@ -18,7 +18,7 @@ import { waitForEmail } from '../../helpers/mailpit';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const SIGNUP = ['Witaj w Sellf', 'Dziękujemy za rejestrację', 'Co dalej?', 'Welcome to Sellf', 'Thank you for signing up', 'What’s next?', 'Otrzymaliśmy prośbę o zalogowanie', 'request to sign in'];
-const visible = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+const visible = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#43;/g, '+').replace(/\s+/g, ' ');
 
 async function withOrder(notice: OrderNotice, locale: 'pl' | 'en', confirmed: boolean, check: (html: string, tx: { release_at: string; payment_due_at: string }) => void) {
   const email = `w151-${notice}-${locale}-${confirmed}-${crypto.randomUUID()}@example.com`;

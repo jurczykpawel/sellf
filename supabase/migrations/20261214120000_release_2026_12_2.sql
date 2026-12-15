@@ -2329,3 +2329,19 @@ CREATE OR REPLACE FUNCTION public.dispute_suspended_guest_access(p_dispute_id te
 $$;
 REVOKE EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service_role;
+
+-- ===== W429: a cancelled order's licenses say order_cancelled, not manual =====
+-- A license ended because its order was cancelled carried revocation_reason 'manual', as if the seller had
+-- revoked it by hand. New cancellations record 'order_cancelled'; rows and events already written keep their value.
+ALTER TABLE public.issued_licenses DROP CONSTRAINT issued_licenses_revocation_reason_check;
+ALTER TABLE public.issued_licenses ADD CONSTRAINT issued_licenses_revocation_reason_check
+  CHECK (revocation_reason = ANY (ARRAY['refund','dispute','manual','order_cancelled','subscription_cancelled','expired']));
+DO $$ DECLARE fn text; definition text; original text; BEGIN
+  FOREACH fn IN ARRAY ARRAY['public.revoke_terminal_order_licenses()','public.revoke_license_for_disputed_order()'] LOOP
+    SELECT pg_get_functiondef(fn::regprocedure) INTO definition;
+    original := definition;
+    definition := replace(definition, 'THEN ''manual'' ELSE ''refund''', 'THEN ''order_cancelled'' ELSE ''refund''');
+    IF definition = original THEN RAISE EXCEPTION 'Cancelled-order license reason not updated in %', fn; END IF;
+    EXECUTE definition;
+  END LOOP;
+END $$;

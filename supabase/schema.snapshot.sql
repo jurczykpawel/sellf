@@ -10608,7 +10608,7 @@ CREATE TABLE public.issued_licenses (
     CONSTRAINT issued_license_dispute_requires_revocation CHECK (((revoked_by_dispute_id IS NULL) OR (revoked_at IS NOT NULL))),
     CONSTRAINT issued_licenses_customer_locale_check CHECK ((customer_locale = ANY (ARRAY['pl'::text, 'en'::text]))),
     CONSTRAINT issued_licenses_issuance_source_check CHECK ((issuance_source = ANY (ARRAY['purchase'::text, 'manual'::text, 'api'::text]))),
-    CONSTRAINT issued_licenses_revocation_reason_check CHECK ((revocation_reason = ANY (ARRAY['refund'::text, 'dispute'::text, 'manual'::text, 'subscription_cancelled'::text, 'expired'::text])))
+    CONSTRAINT issued_licenses_revocation_reason_check CHECK ((revocation_reason = ANY (ARRAY['refund'::text, 'dispute'::text, 'manual'::text, 'order_cancelled'::text, 'subscription_cancelled'::text, 'expired'::text])))
 );
 
 
@@ -14167,7 +14167,7 @@ BEGIN
   IF tx.status IN ('refunded','cancelled') OR (tx.amount>0 AND tx.refunded_amount>=tx.amount) THEN
     NEW.revoked_at:=coalesce(NEW.revoked_at,now());
     NEW.revoked_by_dispute_id:=NULL;
-    NEW.revocation_reason:=CASE WHEN tx.status='cancelled' THEN 'manual' ELSE 'refund' END;
+    NEW.revocation_reason:=CASE WHEN tx.status='cancelled' THEN 'order_cancelled' ELSE 'refund' END;
   ELSIF tx.status='disputed' THEN
     SELECT d.stripe_dispute_id INTO dispute_id FROM public.payment_disputes d
       WHERE d.transaction_id=tx.id AND d.status<>'won' AND d.suspended_at IS NOT NULL ORDER BY d.suspended_at,d.stripe_dispute_id LIMIT 1 FOR UPDATE;
@@ -14334,7 +14334,7 @@ BEGIN
     refs:=public.license_order_references(NEW);
     PERFORM l.id FROM public.issued_licenses l WHERE l.order_id=ANY(refs) ORDER BY l.id FOR UPDATE;
     UPDATE public.issued_licenses l SET revoked_at=coalesce(l.revoked_at,now()),revoked_by_dispute_id=NULL,
-      revocation_reason=CASE WHEN NEW.status='cancelled' THEN 'manual' ELSE 'refund' END
+      revocation_reason=CASE WHEN NEW.status='cancelled' THEN 'order_cancelled' ELSE 'refund' END
       WHERE l.order_id=ANY(refs)
         AND (l.revoked_at IS NULL OR l.revoked_by_dispute_id IS NOT NULL);
   END IF;
