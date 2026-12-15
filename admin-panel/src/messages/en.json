@@ -4688,6 +4688,7 @@
     "refundedAmount": "Refunded",
     "naLabel": "N/A",
     "invalidPrice": "Invalid Price",
+    "refundRequestSent": "Refund request sent. The seller will review it.",
     "refundSubmitError": "Failed to submit refund request",
     "subscriptions": {
       "title": "Subscriptions",

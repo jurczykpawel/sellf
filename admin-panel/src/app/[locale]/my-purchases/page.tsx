@@ -200,9 +200,10 @@ export default function MyPurchasesPage() {
         throw new Error(data.error || 'Failed to submit refund request');
       }
 
-      // Close modal and refresh
+      // Close modal, confirm and refresh
       setRefundModalOpen(false);
       setSelectedPurchase(null);
+      toast.success(t('refundRequestSent'));
       await fetchPurchases();
     } catch (err) {
       console.error('[handleRefundRequest] Error:', err);

@@ -157,4 +157,12 @@ describe('buyer purchase history', () => {
     // EN also prints "Paid" as the total row label; only the status badge matters here.
     expect(screen.queryAllByText(messages.statusCompleted).filter(node => node.classList.contains('rounded-full'))).toHaveLength(0);
   });
+  it.each(['pl', 'en'] as const)('confirms a sent refund request in %s', async locale => {
+    fixture.refundable = true; fixture.eligible = true;
+    const messages = showPage(locale);
+    fireEvent.click(await screen.findByRole('button', { name: messages.requestRefund }));
+    fireEvent.click(screen.getByRole('button', { name: messages.submitRequest }));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith(messages.refundRequestSent));
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
 });

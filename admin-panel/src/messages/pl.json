@@ -4688,6 +4688,7 @@
     "refundedAmount": "Zwrócono",
     "naLabel": "N/D",
     "invalidPrice": "Nieprawidłowa cena",
+    "refundRequestSent": "Prośba o zwrot wysłana. Sprzedawca ją rozpatrzy.",
     "refundSubmitError": "Nie udało się wysłać prośby o zwrot",
     "subscriptions": {
       "title": "Subskrypcje",
