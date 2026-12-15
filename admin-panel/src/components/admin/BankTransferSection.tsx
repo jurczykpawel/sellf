@@ -80,8 +80,8 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
       if (wrongAmount) { setAmountError(t('amountMismatch')); setAmountRefusals(n => n + 1); }
       if (!paidAt) setPaidAtError(t('paidAtRequired'));
       if (wrongAmount || !paidAt) return;
-      if (orderDay && paidAt < orderDay) { setMessage(failure('paid_at_before_order')); return; }
-      if (paidAt > today) { setMessage(failure('paid_at_future')); return; }
+      if (orderDay && paidAt < orderDay) { setPaidAtError(failure('paid_at_before_order')); return; }
+      if (paidAt > today) { setPaidAtError(failure('paid_at_future')); return; }
     }
     lock.current = true;
     setPending(action);
@@ -96,6 +96,7 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
       else {
         if (r.code === 'oversold_confirmation_required') setOverLimitRefused(true);
         if (r.code === 'amount_mismatch') { setAmountError(t('amountMismatch')); setAmountRefusals(n => n + 1); }
+        else if (r.code === 'paid_at_before_order' || r.code === 'paid_at_future') setPaidAtError(failure(r.code));
         else setMessage(failure(r.code));
       }
     } catch { setMessage(t('operationError')); } finally { lock.current = false; setPending(null); }

@@ -117,3 +117,29 @@ it('says the late transfer preview is loading instead of an empty box', async ()
   const preview = screen.getByRole('region', { name: msg.latePreview });
   expect(preview.textContent).toContain(msg.latePreviewLoading);
 });
+
+// ===== W424: a wrong receipt date is named at the date field, not under the Cancel button =====
+
+const describedError = (date: HTMLInputElement) => document.getElementById(date.getAttribute('aria-describedby') ?? '')?.textContent;
+
+it('shows a receipt date before the order day at the date field', async () => {
+  const { date, submit } = setup();
+  fireEvent.change(date, { target: { value: '2020-01-01' } });
+  submit();
+  await screen.findByText(msg.paidAtBeforeOrder);
+  expect(date.getAttribute('aria-invalid')).toBe('true');
+  expect(describedError(date)).toBe(msg.paidAtBeforeOrder);
+});
+
+it('shows a receipt date the server refuses as future at the date field', async () => {
+  h.update.mockResolvedValueOnce({ success: false, code: 'paid_at_future' });
+  const { date, submit } = setup();
+  fireEvent.change(date, { target: { value: '2026-11-03' } });
+  submit();
+  await screen.findByText(msg.paidAtFuture);
+  expect(date.getAttribute('aria-invalid')).toBe('true');
+  expect(describedError(date)).toBe(msg.paidAtFuture);
+  fireEvent.change(date, { target: { value: '2026-11-04' } });
+  expect(date.getAttribute('aria-invalid')).toBe('false');
+  expect(screen.queryByText(msg.paidAtFuture)).toBeNull();
+});
