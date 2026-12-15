@@ -20,6 +20,7 @@ import { validateUUID } from '@/lib/validations/product';
 import { isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import { approvalRefundAmount, buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
 import { issueRefund } from '@/lib/refunds/issue';
+import { RATE_LIMITS } from '@/lib/rate-limiting';
 import { accessActor } from '@/lib/services/business-events';
 
 interface RouteParams {
@@ -312,6 +313,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       actor: eventActor,
       refundRequestId: id,
       bankTransferSent: bank_transfer_sent === true,
+      // The panel (signed-in admin) and an API key each keep their own hourly refund limit.
+      limitNewRefunds: authResult.method === 'session' ? RATE_LIMITS.PANEL_REFUND : RATE_LIMITS.ADMIN_REFUND,
     });
 
     // The same approval is still refunding through Stripe: it may yet return the money, so the request
@@ -325,6 +328,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         await adminClient.rpc('decide_refund_request', {
           p_request_id: id, p_status: 'pending', p_admin_id: adminUserId, p_admin_response: null, p_actor: eventActor,
         });
+      }
+      if (result.error === 'rate_limited') {
+        const limited = apiError(request, 'RATE_LIMITED', 'Too many refunds in the last hour; the request stays pending.', { reason: ['rate_limited'] });
+        limited.headers.set('Retry-After', String(result.retryAfterSeconds ?? RATE_LIMITS.ADMIN_REFUND.windowMinutes * 60));
+        return limited;
       }
       // Another refund or decision landed between the checks above and the refund: name what changed.
       if (result.error === 'exceeds_remaining') {

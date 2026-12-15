@@ -3524,7 +3524,7 @@
           "transfer_not_confirmed": "Confirm that you sent the money back by bank transfer.",
           "idempotency_conflict": "This refund was already submitted with a different amount.",
           "request_in_progress": "The same refund is still being processed. Wait a moment and check the order.",
-          "rate_limited": "You reached the limit of refunds per hour. Try again later.",
+          "rate_limited": "Too many refunds, try again in {minutes} min.",
           "request_not_open": "The refund request has already been decided.",
           "payment_system_unavailable": "The payment system is unavailable. Try again in a moment.",
           "provider_failed": "Stripe could not process the refund. Try again in a moment."
@@ -4769,6 +4769,7 @@
     "naLabel": "N/A",
     "invalidPrice": "Invalid Price",
     "processError": "Failed to process refund request",
+    "refundRateLimited": "Too many refunds, try again in {minutes} min.",
     "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead.",
     "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again.",
     "paymentStatusChanged": "The order changed since the list was loaded and can no longer be refunded (status: {status}). Reject the request or close this window.",

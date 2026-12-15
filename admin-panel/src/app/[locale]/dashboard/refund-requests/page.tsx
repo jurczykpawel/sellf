@@ -165,6 +165,11 @@ export default function RefundRequestsPage() {
       const data = await response.json();
 
       if (!response.ok) {
+        if (data.error?.details?.reason?.includes('rate_limited')) {
+          const seconds = Number(response.headers.get('Retry-After'));
+          toast.error(t('refundRateLimited', { minutes: Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds / 60) : 60 }));
+          return;
+        }
         // The order changed since the list was read (e.g. refunded elsewhere): show its current state.
         if (data.error?.details?.reason?.includes('payment_not_refundable')) {
           const fresh = (await loadRequests())?.find((request) => request.id === selectedRequest.id);

@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
       idempotencyKey,
       bankTransferSent: bankTransferSent === true,
       // Prevents abuse of compromised admin accounts; counts refunds made, not repeats or refusals.
-      limitNewRefunds: true,
+      limitNewRefunds: RATE_LIMITS.ADMIN_REFUND,
     });
 
     if (!result.ok) {

@@ -122,7 +122,9 @@ export default function PaymentTransactionsTable({
         closeRefundModal();
         onRefreshData?.();
       } else if (result.errorCode) {
-        toast.error(tRefund(`errors.${result.errorCode}`));
+        toast.error(result.errorCode === 'rate_limited'
+          ? tRefund('errors.rate_limited', { minutes: result.retryAfterMinutes ?? 60 })
+          : tRefund(`errors.${result.errorCode}`));
         // The order changed meanwhile: show it as it is now (an open dialog reads the new remaining amount).
         if (ORDER_CHANGED_REFUSALS.has(result.errorCode)) {
           if (result.errorCode !== 'exceeds_remaining') closeRefundModal();
