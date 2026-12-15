@@ -10,7 +10,23 @@ export const VALID_PAYMENT_STATUSES = ['pending', 'completed', 'refunded', 'part
 
 /** Payment date filters (list, CSV export, OpenAPI): an ISO 8601 date or a date-time with Z or an offset. */
 export const paymentDateSchema = z.union([z.iso.date(), z.iso.datetime({ offset: true })])
-  .describe('ISO 8601 date (2026-12-01) or date-time with Z or an offset (2026-12-01T10:00:00Z)');
+  .describe('ISO 8601 date (2026-12-01) or date-time with Z or an offset (2026-12-01T10:00:00Z); a date as date_to includes that whole day (UTC)');
+
+interface CreatedAtRangeQuery<Q> { gte(column: string, value: string): Q; lt(column: string, value: string): Q; lte(column: string, value: string): Q }
+
+/** Applies validated date_from / date_to: a date is a whole UTC day, so date_to as a date ends before the next day. */
+export function applyPaymentDateRange<Q extends CreatedAtRangeQuery<Q>>(query: Q, dateFrom?: string | null, dateTo?: string | null): Q {
+  let ranged = query;
+  if (dateFrom) ranged = ranged.gte('created_at', new Date(dateFrom).toISOString());
+  if (dateTo && z.iso.date().safeParse(dateTo).success) {
+    const nextDay = new Date(dateTo);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    ranged = ranged.lt('created_at', nextDay.toISOString());
+  } else if (dateTo) {
+    ranged = ranged.lte('created_at', new Date(dateTo).toISOString());
+  }
+  return ranged;
+}
 
 /** Order number typed as `1300` or `#1300`; null for anything else (or beyond bigint-safe range). */
 /** Body of POST /api/v1/payments/export; also documents it in OpenAPI. */
