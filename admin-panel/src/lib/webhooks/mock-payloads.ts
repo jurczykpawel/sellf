@@ -114,6 +114,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     ...(status === 'granted' || status === 'updated' ? { grantSource: 'purchase', accessEndsAt: ACCESS_SAMPLE.accessExpiresAt } : {}),
     ...(status === 'revoked' ? { revocationReason: 'refund' } : status === 'expired' ? { revocationReason: 'expired' } : {}),
     access: { id: '00000000-0000-4000-8000-000000000004', grantedAt: ACCESS_SAMPLE.accessGrantedAt, expiresAt: ACCESS_SAMPLE.accessExpiresAt,
+      updatedAt: status === 'updated' ? '2099-01-01T00:00:00Z' : null,
       expiredAt: status === 'expired' ? ACCESS_SAMPLE.accessExpiresAt : null, revokedAt: status === 'revoked' ? '2099-01-04T00:00:00Z' : null,
       statusBefore: status === 'granted' ? 'none' : 'active', statusAfter: status === 'expired' || status === 'revoked' ? status : 'active' },
   }])),
