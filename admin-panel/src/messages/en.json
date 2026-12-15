@@ -1043,6 +1043,7 @@
     "copied": "Copied",
     "guide": "Step-by-step guide",
     "confirm": "I have updated the templates",
+    "confirmed": "Saved. This notice will not show again for these templates.",
     "confirmFailed": "Could not save. Please try again."
   },
   "dashboard": {
@@ -2162,6 +2163,7 @@
         "resetSaleCounter": "Reset counter",
         "resetSaleCounterConfirm": "Reset the number of units sold at the sale price to 0? The sale limit starts again from now.",
         "resetSaleCounterError": "Could not reset the counter. Try again.",
+        "resetSaleCounterDone": "Counter reset. The sale limit counts from zero again.",
         "saleQuantitySoldDescription": "Number of units sold at the promotional price.",
         "saleQuantityLimitReached": "Sale quantity limit reached. Customers will see the regular price.",
         "duplicateLabel": "Duplicate {name}",
@@ -3040,6 +3042,8 @@
       "create": "Create Coupon",
       "edit": "Edit Coupon",
       "delete": "Delete Coupon",
+      "editNamed": "Edit coupon {code}",
+      "deleteNamed": "Delete coupon {code}",
       "code": "Code",
       "name": "Name",
       "discount": "Discount",

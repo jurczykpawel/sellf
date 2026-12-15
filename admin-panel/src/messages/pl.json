@@ -1043,6 +1043,7 @@
     "copied": "Skopiowano",
     "guide": "Instrukcja krok po kroku",
     "confirm": "Szablony są zaktualizowane",
+    "confirmed": "Zapisano. To powiadomienie nie pojawi się już dla tych szablonów.",
     "confirmFailed": "Nie udało się zapisać. Spróbuj ponownie."
   },
   "dashboard": {
@@ -2162,6 +2163,7 @@
         "resetSaleCounter": "Wyzeruj licznik",
         "resetSaleCounterConfirm": "Wyzerować liczbę sztuk sprzedanych w cenie promocyjnej? Limit promocji zacznie się liczyć od nowa.",
         "resetSaleCounterError": "Nie udało się wyzerować licznika. Spróbuj ponownie.",
+        "resetSaleCounterDone": "Licznik wyzerowany. Limit promocji liczy się od nowa.",
         "saleQuantitySoldDescription": "Liczba jednostek sprzedanych po cenie promocyjnej.",
         "saleQuantityLimitReached": "Osiągnięto limit ilości. Klienci zobaczą cenę regularną.",
         "duplicateLabel": "Duplikuj {name}",
@@ -3040,6 +3042,8 @@
       "create": "Utwórz kupon",
       "edit": "Edytuj kupon",
       "delete": "Usuń kupon",
+      "editNamed": "Edytuj kupon {code}",
+      "deleteNamed": "Usuń kupon {code}",
       "code": "Kod",
       "name": "Nazwa",
       "discount": "Zniżka",
