@@ -9,7 +9,11 @@ is recorded as retained (`retainedVersion`), so refunding that source during the
 it and a win restores the disputed period; `accessRevoked` is true only when something was suspended.
 Every change a dispute makes to a grant (suspension, retention, win) re-records the grant's state in the
 other open disputes that still hold it (`disputes_holding_access`, `record_disputed_access_state`), so
-disputes of two orders of one product resolve in any order.
+disputes of two orders of one product resolve in any order. Each saved grant keeps its pre-dispute term
+(`undisputedExpiresAt`); the term a win restores is that less the periods (`order_access_period`) of the orders
+other open disputes still hold, never less than its own order's term (`disputed_access_restore_expiry`), so two
+won disputes give back both stacked periods. A refund during a dispute drops the saved pre-dispute term. Disputes
+are locked before access rows (as in `revoke_order_product_access`).
 A win restores original access dates only while the grant still exists unchanged;
 full refunds, manual deletion and ended subscription rights take precedence.
 Restored guest purchases carry their original product terms into the normal claim
