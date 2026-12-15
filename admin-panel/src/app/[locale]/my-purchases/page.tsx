@@ -200,9 +200,10 @@ export default function MyPurchasesPage() {
         throw new Error(data.error || 'Failed to submit refund request');
       }
 
-      // Close modal and refresh
+      // Close modal, confirm and refresh
       setRefundModalOpen(false);
       setSelectedPurchase(null);
+      toast.success(t('refundRequestSent'));
       await fetchPurchases();
     } catch (err) {
       console.error('[handleRefundRequest] Error:', err);
@@ -251,8 +252,16 @@ export default function MyPurchasesPage() {
       );
     }
 
+    if (purchase.status === 'partially_refunded') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-raised text-sf-heading">
+          {t('statusPartiallyRefunded')}
+        </span>
+      );
+    }
+
     // "Paid" only for a payment that was paid; anything else waits for payment (W351).
-    if (purchase.status === 'completed' || purchase.status === 'partially_refunded') {
+    if (purchase.status === 'completed') {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-success-soft text-sf-success">
           {t('statusCompleted', { defaultValue: 'Paid' })}
@@ -406,7 +415,7 @@ export default function MyPurchasesPage() {
           </p>
         </header>
 
-        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
           {error && (
             <div className="mb-6 p-4 bg-sf-danger-soft border border-sf-danger/30 rounded-lg text-sf-danger">
               {error}
@@ -538,7 +547,7 @@ export default function MyPurchasesPage() {
               ))}
             </div>
           )}
-        </main>
+        </div>
 
         {/* Refund Request Modal */}
         {refundModalOpen && selectedPurchase && (

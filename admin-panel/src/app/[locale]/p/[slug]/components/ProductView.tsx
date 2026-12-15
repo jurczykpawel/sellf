@@ -21,9 +21,11 @@ interface ProductViewProps {
   initialSecureData?: SecureProductResponse;
   /** Existing issued license, also shown when content access itself expired. */
   existingLicense?: SecureProductResponse['license'];
+  /** The ended access is paused by an open payment dispute (resolved server-side). */
+  accessPausedByDispute?: boolean;
 }
 
-export default function ProductView({ product, licenseValid, previewMode = false, outcome, initialSecureData, existingLicense }: ProductViewProps) {
+export default function ProductView({ product, licenseValid, previewMode = false, outcome, initialSecureData, existingLicense, accessPausedByDispute = false }: ProductViewProps) {
   const t = useTranslations('productView');
 
   // Redirect-delivery products navigate the buyer to an external URL after
@@ -77,7 +79,7 @@ export default function ProductView({ product, licenseValid, previewMode = false
   }
 
   if (outcome.kind === 'render-expired') {
-    return <ProductExpiredState product={product} existingLicense={existingLicense} />;
+    return <ProductExpiredState product={product} existingLicense={existingLicense} pausedByDispute={accessPausedByDispute} />;
   }
 
   if (outcome.kind === 'render-content') {

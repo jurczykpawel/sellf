@@ -44,7 +44,9 @@ it.each(['pl', 'en'] as const)('never labels an unpaid status as paid in %s', as
     await screen.findByText('Unsettled plan');
     expect(screen.queryByText('Open checkout')).toBeNull();
     const badges = screen.getAllByText(/./, { selector: 'span.rounded-full' }).map(node => node.textContent);
-    expect(badges.filter(text => text === (locale === 'pl' ? 'Opłacono' : 'Paid'))).toHaveLength(1);
+    // A partly refunded order has its own badge (owner card K2), so no row here is plainly "paid".
+    expect(badges.filter(text => text === (locale === 'pl' ? 'Opłacono' : 'Paid'))).toHaveLength(0);
+    expect(badges).toContain(locale === 'pl' ? 'Częściowo zwrócono' : 'Partially refunded');
     expect(badges).toContain(locale === 'pl' ? 'Oczekuje na płatność' : 'Payment pending');
   } finally { rows.splice(0, rows.length, cancelledRow); }
 });

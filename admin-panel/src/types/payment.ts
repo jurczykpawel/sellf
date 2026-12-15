@@ -137,6 +137,8 @@ export interface RefundRequest {
   transactionId: string;
   amount?: number; // Partial refund amount, if not provided - full refund
   reason?: string;
+  /** The seller's own words, stored as the order's refund reason instead of the reason code. */
+  note?: string;
   /** One per refund dialog: a repeated submit returns the first refund. */
   idempotencyKey?: string;
   /** Bank transfer orders: the seller sent the money back from the bank. */

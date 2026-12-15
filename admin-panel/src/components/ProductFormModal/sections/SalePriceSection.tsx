@@ -19,14 +19,14 @@ export function SalePriceSection({
   onResetSaleCounter,
 }: SalePriceSectionProps) {
   const [resettingCounter, setResettingCounter] = useState(false);
-  const [counterResetFailed, setCounterResetFailed] = useState(false);
+  const [counterReset, setCounterReset] = useState<'done' | 'failed' | null>(null);
   // A reset starts the sale limit again, so the seller confirms it; the stored count changes at once.
   const resetSaleCounter = async () => {
     if (!onResetSaleCounter || !window.confirm(t('resetSaleCounterConfirm'))) return;
     setResettingCounter(true);
-    setCounterResetFailed(false);
+    setCounterReset(null);
     try {
-      setCounterResetFailed(!(await onResetSaleCounter()));
+      setCounterReset(await onResetSaleCounter() ? 'done' : 'failed');
     } finally {
       setResettingCounter(false);
     }
@@ -170,7 +170,8 @@ export function SalePriceSection({
                   </button>
                 )}
               </div>
-              {counterResetFailed && <p role="alert" className="mt-1 text-sm text-sf-danger">{t('resetSaleCounterError')}</p>}
+              {counterReset === 'failed' && <p role="alert" className="mt-1 text-sm text-sf-danger">{t('resetSaleCounterError')}</p>}
+              {counterReset === 'done' && <p role="status" className="mt-1 text-sm text-sf-success">{t('resetSaleCounterDone')}</p>}
               <p className="mt-1 text-xs text-sf-muted">
                 {t('saleQuantitySoldDescription', { defaultValue: 'Number of units sold at the promotional price.' })}
               </p>

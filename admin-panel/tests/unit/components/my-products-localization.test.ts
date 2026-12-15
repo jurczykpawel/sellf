@@ -10,7 +10,8 @@ import en from '@/messages/en.json';
 const mocks = vi.hoisted(() => ({ localizations: vi.fn(), discover: null as unknown[] | null }));
 vi.mock('@/lib/actions/product-localization', () => ({ getProductLocalizations: mocks.localizations }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', email: 'a@b.pl' }, loading: false }) }));
-vi.mock('@/components/DashboardLayout', () => ({ default: ({ children }: { children: unknown }) => createElement('div', null, children as never) }));
+// The shared layout owns the page's single <main> landmark.
+vi.mock('@/components/DashboardLayout', () => ({ default: ({ children }: { children: unknown }) => createElement('main', null, children as never) }));
 vi.mock('next/image', () => ({ default: ({ alt }: { alt: string }) => createElement('img', { alt }) }));
 
 const base = { icon: '📦', price: 49, currency: 'PLN', is_active: true, is_featured: false, created_at: '2026-01-01T00:00:00Z' };
@@ -75,4 +76,9 @@ it('still opens archived content for its buyer', async () => {
   mocks.localizations.mockResolvedValue({}); owned.is_active = false; owned.archived_at = '2026-11-19T12:00:00Z';
   render(view('pl')); await screen.findByText('Owned canonical');
   expect(screen.getAllByRole('link').some(link => link.getAttribute('href') === '/pl/p/owned')).toBe(true);
+});
+it('leaves the single <main> landmark to the shared layout', async () => {
+  mocks.localizations.mockResolvedValue({});
+  render(view('pl')); await screen.findByText('Owned canonical');
+  expect(document.querySelectorAll('main')).toHaveLength(1);
 });

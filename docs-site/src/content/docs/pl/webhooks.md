@@ -173,7 +173,9 @@ albo `"bank_transfer"`: zwrot zamówienia opłaconego przelewem (sprzedawca odsy
 i potwierdza to w Sellf) ma `stripeRefundId: null`, identyfikator Sellf `transferRefundId`,
 `status: "succeeded"`, `statusVersion: 1` i nie dostaje później `refund.updated`. Przy obu metodach `reason`
 to powód wybrany z listy (`duplicate`, `fraudulent`, `requested_by_customer`; zatwierdzona prośba kupującego
-wysyła `requested_by_customer`), a własna notatka sprzedawcy zostaje przy zamówieniu i prośbie. Każda późniejsza
+wysyła `requested_by_customer`), a własna notatka sprzedawcy zostaje przy zamówieniu i prośbie. Przy zwrocie
+w Stripe z powodem `fraudulent` Stripe dopisuje też kartę i e-mail kupującego do listy blokad Radar, dlatego panel
+ostrzega przed wyborem tego powodu. Każda późniejsza
 zmiana statusu wysyła osobne `refund.updated`: `stripeRefundId`, `previousStatus`,
 `status`, `statusVersion`, pełne `amount`, `currency`, `totalRefunded`, `isFullRefund`
 oraz `payment.statusAfter`. Zmiana statusu nie oznacza kolejnej korekty faktury;

@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 import { ISSUE_REFUND_ERRORS, issueRefund, isValidIdempotencyKey, STRIPE_REFUND_REASONS } from '@/lib/refunds/issue';
 import { withAdminClient } from '@/lib/actions/admin-auth';
 import { RATE_LIMITS } from '@/lib/rate-limiting';
+import { REFUND_NOTE_MAX_LENGTH } from '@/lib/refunds/flow';
 import type { StripeRefundReason } from '@/lib/refunds/issue';
 import type {
   RefundRequest,
@@ -24,11 +25,16 @@ export async function processRefund(data: RefundRequest): Promise<RefundResponse
     if (data.idempotencyKey !== undefined && !isValidIdempotencyKey(data.idempotencyKey)) {
       return { success: false, error: 'Invalid request' };
     }
+    if (data.note !== undefined && (typeof data.note !== 'string' || data.note.length > REFUND_NOTE_MAX_LENGTH)) {
+      return { success: false, error: 'Invalid request' };
+    }
+    const note = data.note?.trim() || null;
     const result = await issueRefund({
       db: dataClient,
       transactionId: data.transactionId,
       amount: data.amount ?? null,
       reason: reason ?? 'requested_by_customer',
+      note,
       source: 'admin',
       adminId: user.id,
       actor: { type: 'user', id: user.id },

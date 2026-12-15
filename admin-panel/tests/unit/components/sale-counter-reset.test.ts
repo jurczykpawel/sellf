@@ -38,3 +38,17 @@ it('resets through the editor and says so when it fails', async () => {
   expect(onReset).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('alert').textContent).toBe('resetSaleCounterError');
 });
+
+it('confirms a successful reset next to the counter', async () => {
+  vi.stubGlobal('confirm', vi.fn(() => true));
+  render(createElement(Harness, { onReset: vi.fn().mockResolvedValue(true) }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'resetSaleCounter' })); });
+  expect(screen.getByRole('status').textContent).toBe('resetSaleCounterDone');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('has the reset confirmation in Polish and English', async () => {
+  for (const messages of [(await import('@/messages/pl.json')).default, (await import('@/messages/en.json')).default]) {
+    expect(JSON.stringify(messages)).toContain('"resetSaleCounterDone":');
+  }
+});

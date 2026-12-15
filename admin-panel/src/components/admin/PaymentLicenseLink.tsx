@@ -11,5 +11,6 @@ export default function PaymentLicenseLink({ result }: { result: ActionResponse<
   const d = result.data;
   if (!d) return null;
   const query = d.licenseId ? new URLSearchParams({ license: d.licenseId }) : new URLSearchParams({ email: d.email, product: d.productId });
-  return <a href={`/dashboard/licenses?${query}`} className="text-sm font-medium text-sf-accent hover:text-sf-accent-hover underline">{t(d.licenseId ? 'licenseIssued' : 'issueLicense')}</a>;
+  const label = !d.licenseId ? 'issueLicense' : d.revoked === 'dispute' ? 'licenseRevokedDispute' : d.revoked ? 'licenseRevoked' : 'licenseIssued';
+  return <a href={`/dashboard/licenses?${query}`} className={`text-sm font-medium underline ${d.revoked ? 'text-sf-danger' : 'text-sf-accent hover:text-sf-accent-hover'}`}>{t(label)}</a>;
 }

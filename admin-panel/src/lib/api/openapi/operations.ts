@@ -348,8 +348,9 @@ const REFUNDS: ApiOperation[] = [
       + 'a request that is no longer open names request_not_open. While the Stripe refund of the same approval is still in progress the answer is '
       + '409 with request_in_progress and the request stays approved. An approval that would make an 11th refund within an hour '
       + '(per admin, as POST /payments/{id}/refund; 50 per hour in the panel) returns 429 RATE_LIMITED with Retry-After and details.reason rate_limited, '
-      + 'and the request stays pending.',
-    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back)' },
+      + 'and the request stays pending. '
+      + 'Send expected_status (the status you last read) to be refused with 409 request_not_open when another admin decided the request meanwhile.',
+    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back), expected_status? pending|approved|rejected|cancelled (refuse when the request changed)' },
 ];
 
 const USERS: ApiOperation[] = [

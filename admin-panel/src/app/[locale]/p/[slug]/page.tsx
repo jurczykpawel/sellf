@@ -6,6 +6,7 @@ import { createPublicClient, createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkPublicFeature } from '@/lib/license/public-snapshot';
 import { decideProductAccessOutcome } from '@/lib/payment/product-access-decision';
+import { isAccessPausedByDispute } from '@/lib/payment/access-paused-by-dispute';
 import { getShopConfig } from '@/lib/actions/shop-config';
 import { findIssuedLicense, toIssuedLicenseResponse } from '@/lib/license-keys/lookup';
 import { firstRelated } from '@/lib/supabase/relations';
@@ -147,6 +148,7 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
 
   let resolvedUser: { id: string } | null = null;
   let resolvedAccess: ResolvedUserAccess | null = null;
+  let resolvedAccessId: string | null = null;
   if (authResult?.user) {
     resolvedUser = { id: authResult.user.id };
     // Pick the most recent access row: a single buyer can legitimately have
@@ -155,13 +157,14 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
     // out of content they paid for — order by granted_at desc and limit(1).
     const { data: accessRows } = await authResult.client
       .from('user_product_access')
-      .select('access_expires_at, access_duration_days, access_granted_at')
+      .select('id, access_expires_at, access_duration_days, access_granted_at')
       .eq('user_id', authResult.user.id)
       .eq('product_id', product.id)
       .order('access_granted_at', { ascending: false })
       .limit(1);
     const accessRow = accessRows?.[0];
     if (accessRow) {
+      resolvedAccessId = accessRow.id;
       resolvedAccess = {
         access_expires_at: accessRow.access_expires_at,
         access_duration_days: accessRow.access_duration_days,
@@ -207,6 +210,10 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
       .join('&');
     redirect(`${checkoutUrl(product.slug, locale)}${carry ? `?${carry}` : ''}`);
   }
+
+  // Access a payment dispute paused looks ended; the buyer is told it is paused, not offered a new purchase.
+  const accessPausedByDispute = outcome.kind === 'render-expired' && resolvedAccessId !== null
+    && await isAccessPausedByDispute(createAdminClient(), { id: resolvedAccessId, access_expires_at: outcome.userAccess.access_expires_at ?? null });
 
   const existingLicense =
     !previewMode &&
@@ -292,6 +299,7 @@ export default async function ProductPage({ params, searchParams }: PageProps) {
       outcome={outcome}
       initialSecureData={initialSecureData}
       existingLicense={existingLicense}
+      accessPausedByDispute={accessPausedByDispute}
     />
   );
 }
