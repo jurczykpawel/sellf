@@ -247,7 +247,11 @@ Each API key has a `scopes` array that controls what it can access.
 | `system:read` | View system status and update info |
 | `licenses:read` | List issued licenses and read one license with its token (Pro) |
 | `licenses:write` | Issue and revoke licenses (Pro) |
+| `imports:read` | List history import batches, their report and item results |
+| `imports:write` | Import customers, orders and access from another shop (creates accounts without email) |
 | `*` | Full access to all resources |
+
+Keys created before 2026.12.2 keep the scopes they were created with, so a full-access key from before does not get `imports:read` or `imports:write`: create a new key with them. A history import creates accounts and revenue, so it is never granted by accident.
 
 ### Write implies read
 

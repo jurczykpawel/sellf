@@ -2986,6 +2986,8 @@
         "systemWrite": "System (Write)",
         "licensesRead": "Licenses (Read)",
         "licensesWrite": "Licenses (Write)",
+        "importsRead": "Imports (Read)",
+        "importsWrite": "Imports (Write)",
         "templatesRead": "Templates (Read)",
         "templatesWrite": "Templates (Write)",
         "templatesActivate": "Templates (Activate)"
@@ -3011,6 +3013,8 @@
         "systemWrite": "Trigger system operations (upgrade) and change checkout settings",
         "licensesRead": "View issued licenses",
         "licensesWrite": "Issue and revoke licenses",
+        "importsRead": "View history import batches and their items",
+        "importsWrite": "Import customers, orders and access from another shop (creates accounts without email)",
         "templatesRead": "View template configuration",
         "templatesWrite": "Edit template drafts",
         "templatesActivate": "Publish and restore templates"

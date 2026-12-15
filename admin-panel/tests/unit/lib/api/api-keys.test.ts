@@ -538,6 +538,8 @@ describe('API Keys', () => {
         'system:write',
         'licenses:read',
         'licenses:write',
+        'imports:read',
+        'imports:write',
       ];
       expect([...ALL_SCOPES].sort()).toEqual([...migrationSnapshot].sort());
     });

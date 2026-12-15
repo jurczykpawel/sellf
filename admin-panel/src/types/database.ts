@@ -6379,6 +6379,32 @@ export type Database = {
         Args: { p_refund_id: string; p_version: number }
         Returns: undefined
       }
+      create_import_batch: {
+        Args: {
+          p_api_key_id?: string
+          p_created_by: string
+          p_label?: string
+          p_source_system: string
+        }
+        Returns: {
+          api_key_id: string | null
+          completed_at: string | null
+          created_at: string
+          created_by: string
+          id: string
+          label: string | null
+          reverted_at: string | null
+          source_system: string
+          status: string
+          summary: Json
+        }
+        SetofOptions: {
+          from: "*"
+          to: "import_batches"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_refund_request: {
         Args: { reason_param?: string; transaction_id_param: string }
         Returns: Json
@@ -6859,6 +6885,7 @@ export type Database = {
         }
       }
       import_amount: { Args: { p_value: Json }; Returns: number }
+      import_batch_report: { Args: { p_batch: string }; Returns: Json }
       import_history_access: {
         Args: { p_item: Json; p_user: string }
         Returns: Json
@@ -6875,11 +6902,17 @@ export type Database = {
         Args: {
           p_batch: Database["public"]["Tables"]["import_batches"]["Row"]
           p_item: Json
+          p_rejected?: string
         }
         Returns: Json
       }
       import_history_items: {
-        Args: { p_batch: string; p_dry_run?: boolean; p_items: Json }
+        Args: {
+          p_batch: string
+          p_dry_run?: boolean
+          p_items: Json
+          p_rejections?: Json
+        }
         Returns: Json
       }
       import_history_order: {
