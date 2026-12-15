@@ -1772,5 +1772,18 @@
   ],
   "36018a22d83ad316ba8ea8eefd69db4e46f5c649": [
     "webhooks.md"
+  ],
+  "730b80d760ea8aeb08c0b9377228ba2107ceda77": [
+    "custom-checkout.md"
+  ],
+  "14cb7b0521098a468434833e2fdb6757bac5956b": [
+    "api.md"
+  ],
+  "2e6fcdd9032f9d2cab224524275ea2f4b062ebc7": [
+    "webhooks.md"
+  ],
+  "97b310761de6b84e3ef990fcc25acb2ee9a31d1a": [
+    "buyer-emails.md",
+    "license-integration.md"
   ]
 }
