@@ -4657,6 +4657,7 @@
     "mixedRefundPolicyNotice": "This purchase contains products with different refund policies. Refund requests are currently reviewed for the whole purchase.",
     "bundleManualRefundContact": "This bundled purchase has mixed refund policies. Contact the seller to review a partial refund.",
     "statusRefunded": "Refunded",
+    "statusPartiallyRefunded": "Partially refunded",
     "statusPendingRefund": "Refund Pending",
     "statusRefundRejected": "Refund Rejected",
     "statusDisputed": "Payment disputed",

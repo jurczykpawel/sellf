@@ -251,8 +251,16 @@ export default function MyPurchasesPage() {
       );
     }
 
+    if (purchase.status === 'partially_refunded') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-raised text-sf-heading">
+          {t('statusPartiallyRefunded')}
+        </span>
+      );
+    }
+
     // "Paid" only for a payment that was paid; anything else waits for payment (W351).
-    if (purchase.status === 'completed' || purchase.status === 'partially_refunded') {
+    if (purchase.status === 'completed') {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sf-success-soft text-sf-success">
           {t('statusCompleted', { defaultValue: 'Paid' })}

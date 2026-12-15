@@ -149,4 +149,12 @@ describe('buyer purchase history', () => {
     await screen.findByText('Main line');
     expect(document.querySelectorAll('main')).toHaveLength(1);
   });
+  it.each(['pl', 'en'] as const)('marks a partly refunded order as partly refunded, not paid, in %s', async locale => {
+    fixture.status = 'partially_refunded'; fixture.refundedAmount = 3900;
+    const messages = showPage(locale);
+    await screen.findByText('Main line');
+    expect(screen.getByText(messages.statusPartiallyRefunded)).toBeTruthy();
+    // EN also prints "Paid" as the total row label; only the status badge matters here.
+    expect(screen.queryAllByText(messages.statusCompleted).filter(node => node.classList.contains('rounded-full'))).toHaveLength(0);
+  });
 });

@@ -4657,6 +4657,7 @@
     "mixedRefundPolicyNotice": "Ten zakup zawiera produkty z różnymi zasadami zwrotu. Prośby o zwrot są obecnie rozpatrywane dla całego zakupu.",
     "bundleManualRefundContact": "Ten zestaw ma mieszane zasady zwrotu. Skontaktuj się ze sprzedawcą, aby rozpatrzyć częściowy zwrot.",
     "statusRefunded": "Zwrócono",
+    "statusPartiallyRefunded": "Częściowo zwrócono",
     "statusPendingRefund": "Oczekuje na zwrot",
     "statusRefundRejected": "Zwrot odrzucony",
     "statusDisputed": "Płatność sporna",
