@@ -40,7 +40,11 @@ User docs: `docs-site/src/content/docs/import-history.md` (EN) and `pl/import-hi
   `PaymentTransactionsTable` (list + details) and `OrdersTable`; `GET /api/v1/payments(/:id)` return the three `source_*` fields.
 - Search: `search_payment_transactions` matches `source_ref` exactly (case-insensitive, optional `#`) even when identifiers
   are off; `/api/admin/orders` matches a typed number against `order_number` OR `source_ref`. Orders type `import`
-  comes from the provider kind (`lib/orders/merge.ts`). Standalone imported access (`grant_source='import'`) is not listed in Orders.
+  comes from the provider kind (`lib/orders/merge.ts`); standalone imported access (`grant_source='import'` with
+  `independent_access` set) is listed under the same type without an order number. An imported order's access
+  (`independent_access` NULL) is never listed separately (`IMPORTED_ORDER_ACCESS_EXCLUSION`, also on the search RPC).
+  Known edge: a later free/service grant on that row sets `independent_access` while `grant_source` stays `import`,
+  so it then appears as standalone imported access.
 - Invoice: `InvoiceSection issuable={kind !== 'external'}` shows the imported invoice (number/link) with `invoicing.notIssuable`
   and no issue/correct buttons; `issueInvoiceForTransaction` and `record_invoice_correction` refuse external orders.
 - Refund: `refundMethod()` → `external` → recorded refund (`record_transfer_refund`, `bank_transfer_sent: true` over API),

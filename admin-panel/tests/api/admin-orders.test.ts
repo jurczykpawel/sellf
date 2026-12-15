@@ -30,6 +30,9 @@ describe('GET /api/admin/orders', () => {
   let paidOrderNumber = 0;
   /** The imported order's number in the previous shop: digits, like a WooCommerce order number. */
   const importRef = String(4_000_000_000 + Math.floor(Math.random() * 1_000_000_000));
+  /** Grant times of the imported access rows: a past second of this run only, so the unfiltered list can be read from just after them. */
+  const importGrantedAt = new Date(Date.UTC(2001, 0, 1) + Math.floor(Math.random() * 300_000_000) * 1000);
+  const importGranted = (secondsBefore: number) => new Date(importGrantedAt.getTime() - secondsBefore * 1000).toISOString();
 
   const list = async (query: string, cookie = adminCookie) => {
     const response = await fetch(`${API_URL}/api/admin/orders?${query}`, { headers: { Cookie: cookie } });
@@ -91,6 +94,16 @@ describe('GET /api/admin/orders', () => {
     // Sources as recorded by the granting paths (see supabase/tests/grant-source.sql). The coupon
     // user claimed a PAID product for free: the list must say "free", not guess "manual" by price.
     const couponUserId = await user('coupon');
+    // Imported access: the order's own access is explained by the imported order (never a second row);
+    // access the previous shop granted without an order is listed by itself under imports.
+    const importedUserId = await user('imported');
+    const importAccessUserId = await user('importaccess');
+    const { error: importAccessError } = await supabase.from('user_product_access').insert([
+      { user_id: importedUserId, product_id: paidId, grant_source: 'import', access_granted_at: importGranted(0), independent_access: null },
+      { user_id: importAccessUserId, product_id: paidId, grant_source: 'import', access_granted_at: importGranted(1),
+        independent_access: { grantedAt: importGranted(1), expiresAt: null } },
+    ]);
+    if (importAccessError) throw importAccessError;
     const { error: accessError } = await supabase.from('user_product_access').insert([
       { user_id: buyerId, product_id: paidId, grant_source: 'purchase' },
       { user_id: freeUserId, product_id: freeId, grant_source: 'free' },
@@ -125,6 +138,7 @@ describe('GET /api/admin/orders', () => {
       [`${tag}-coupon@example.com`, 'free', 'active'],
       [`${tag}-free@example.com`, 'free', 'active'],
       [`${tag}-imported@example.com`, 'import', 'completed'],
+      [`${tag}-importaccess@example.com`, 'import', 'active'],
       [`${tag}-lead@example.com`, 'lead', 'pending'],
       [`${tag}-manual@example.com`, 'manual', 'active'],
       [`${tag}-transfer@example.com`, 'transfer', 'awaiting_payment'],
@@ -151,14 +165,46 @@ describe('GET /api/admin/orders', () => {
     }
     const { body: whole } = await list(`search=${encodeURIComponent(tag)}`);
     expect(seen).toEqual(whole.orders!.map(o => o.id));
-    expect(seen).toHaveLength(7);
+    expect(seen).toHaveLength(8);
   });
 
   it('keeps an imported order out of the paid sales and lists it under imports', async () => {
     const paid = await list(`type=paid&search=${encodeURIComponent(tag)}`);
     expect(paid.body.orders!.map(o => [o.email, o.type])).toEqual([[`${tag}-buyer@example.com`, 'paid']]);
     const imports = await list(`type=import&search=${encodeURIComponent(tag)}`);
-    expect(imports.body.orders!.map(o => [o.email, o.type])).toEqual([[`${tag}-imported@example.com`, 'import']]);
+    expect(imports.body.orders!.map(o => [o.email, o.type, o.orderNumber === null])).toEqual([
+      [`${tag}-imported@example.com`, 'import', false],
+      [`${tag}-importaccess@example.com`, 'import', true],
+    ]);
+  });
+
+  it('lists access imported without an order once, and the access of an imported order only as that order', async () => {
+    for (const query of [`type=import&search=${encodeURIComponent(tag)}`, `search=${encodeURIComponent(tag)}`]) {
+      const { status, body } = await list(query);
+      expect(status, query).toBe(200);
+      const ours = body.orders!.filter(o => o.email?.startsWith(`${tag}-import`));
+      expect(ours.map(o => [o.email, o.id.split(':')[0]]), query).toEqual([
+        [`${tag}-imported@example.com`, 'tx'],
+        [`${tag}-importaccess@example.com`, 'access'],
+      ]);
+    }
+    // The status filter is a second row condition: both must hold.
+    const active = await list(`type=import&status=active&search=${encodeURIComponent(tag)}`);
+    expect(active.body.orders!.map(o => o.email)).toEqual([`${tag}-importaccess@example.com`]);
+    const expired = await list(`type=import&status=expired&search=${encodeURIComponent(tag)}`);
+    expect(expired.body.orders).toEqual([]);
+    // Without a search the access rows are read from the table: from just after this run's grant times, only ours are that new.
+    const after = Buffer.from(JSON.stringify({ createdAt: new Date(importGrantedAt.getTime() + 1000).toISOString(), id: 'access:0' })).toString('base64url');
+    for (const type of ['import', 'all']) {
+      const { status, body } = await list(`type=${type}&limit=2&cursor=${after}`);
+      expect(status, type).toBe(200);
+      expect(body.orders![0], type).toMatchObject({ email: `${tag}-importaccess@example.com`, type: 'import' });
+      expect(body.orders!.filter(o => o.email === `${tag}-imported@example.com`), type).toEqual([]);
+    }
+    for (const email of [`${tag}-imported@example.com`, `${tag}-importaccess@example.com`]) {
+      const { body } = await list(`search=${encodeURIComponent(email)}`);
+      expect(body.orders!.map(o => [o.email, o.type]), email).toEqual([[email, 'import']]);
+    }
   });
 
   it('finds an imported order by its number from the previous shop, typed with or without #, and names its origin', async () => {
@@ -189,6 +235,7 @@ describe('GET /api/admin/orders', () => {
       [`${tag}-buyer@example.com`, 'paid'],
       [`${tag}-coupon@example.com`, 'free'],
       [`${tag}-imported@example.com`, 'import'],
+      [`${tag}-importaccess@example.com`, 'import'],
       [`${tag}-manual@example.com`, 'manual'],
       [`${tag}-transfer@example.com`, 'transfer'],
     ].sort());

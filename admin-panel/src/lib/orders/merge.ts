@@ -28,11 +28,16 @@ function paymentOrderType(provider: string | null): OrderType {
 
 /** Grant sources whose access row is already represented by its payment transaction. */
 export const PAYMENT_GRANT_SOURCES = ['purchase', 'bundle', 'bank_transfer'] as const;
-/** Grant sources listed as their own orders, per order type. */
+/**
+ * Grant sources listed as their own orders, per order type. Imported access is listed only when the previous
+ * shop granted it without an order (`independent_access` set); an imported order's access is that order.
+ */
 export const ACCESS_SOURCES_BY_TYPE: Partial<Record<OrderType, string[]>> = {
-  free: ['free'], manual: ['manual'], subscription: ['subscription'], other: ['unknown'],
+  free: ['free'], manual: ['manual'], subscription: ['subscription'], import: ['import'], other: ['unknown'],
 };
-const TYPE_BY_SOURCE: Record<string, OrderType> = { free: 'free', manual: 'manual', subscription: 'subscription', purchase: 'paid', bundle: 'paid', bank_transfer: 'transfer' };
+/** Row filter (PostgREST `or`) dropping an imported order's access, which its imported order already represents. */
+export const IMPORTED_ORDER_ACCESS_EXCLUSION = 'grant_source.neq.import,independent_access.not.is.null';
+const TYPE_BY_SOURCE: Record<string, OrderType> = { free: 'free', manual: 'manual', subscription: 'subscription', import: 'import', purchase: 'paid', bundle: 'paid', bank_transfer: 'transfer' };
 
 export interface OrderTransactionRow {
   id: string; order_number: number | null; customer_email: string | null; user_id: string | null;

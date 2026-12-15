@@ -1,6 +1,7 @@
 /**
  * GET /api/admin/orders — unified orders list for the Payments page "Orders" tab:
- * paid orders, bank transfers, free claims, manual grants, subscriptions and lead sign-ups.
+ * paid orders, bank transfers, imported orders and access imported without an order, free claims, manual grants,
+ * subscriptions and lead sign-ups.
  * Query: type (all|paid|transfer|import|free|manual|subscription|lead|other), status, search
  * (email / order no. / an imported order's number in the previous shop, with or without #), limit (1–100, default 50), cursor (from the previous page's nextCursor).
  * Admin only; reads with the service role after the admin check.
@@ -14,7 +15,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { parseOrderNumberQuery } from '@/lib/payments/search';
-import { ACCESS_SOURCES_BY_TYPE, ORDER_TYPES, PAYMENT_GRANT_SOURCES, decodeOrdersCursor, isAfterCursor, mergeOrders, pageOrders, providersOfOrderType } from '@/lib/orders/merge';
+import { ACCESS_SOURCES_BY_TYPE, IMPORTED_ORDER_ACCESS_EXCLUSION, ORDER_TYPES, PAYMENT_GRANT_SOURCES, decodeOrdersCursor, isAfterCursor, mergeOrders, pageOrders, providersOfOrderType } from '@/lib/orders/merge';
 import type { OrderProductInfo, OrdersCursor } from '@/lib/orders/merge';
 
 const PAYMENT_STATUSES = ['completed', 'awaiting_payment', 'pending', 'refunded', 'partially_refunded', 'disputed', 'cancelled', 'abandoned'];
@@ -83,6 +84,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         .select('id,user_id,product_id,access_granted_at,access_expires_at,grant_source')
         .in('grant_source', accessSources)
         .not('grant_source', 'in', `(${PAYMENT_GRANT_SOURCES.join(',')})`)
+        .or(IMPORTED_ORDER_ACCESS_EXCLUSION)
         .order('access_granted_at', { ascending: false }).order('id', { ascending: false }).limit(fetchSize);
       const nowIso = new Date().toISOString();
       if (status === 'active') query = query.or(`access_expires_at.is.null,access_expires_at.gt.${nowIso}`);
