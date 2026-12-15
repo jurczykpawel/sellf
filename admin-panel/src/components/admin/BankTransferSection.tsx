@@ -21,7 +21,7 @@ const input = 'block rounded border border-sf-border bg-sf-input p-2';
 export default function BankTransferSection({ transaction: tx, onRefresh }: { transaction: PaymentTransaction; onRefresh(): void | Promise<void> }) {
   const t = useTranslations('bankTransfer'), nav = useTranslations('navigation'), locale = useLocale();
   const [amount, setAmount] = useState(String(fromMinorUnits(tx.amount, tx.currency))), [paidAt, setPaidAt] = useState(''), [reason, setReason] = useState('');
-  const amountErrorId = useId(), paidAtErrorId = useId();
+  const amountErrorId = useId(), paidAtErrorId = useId(), reasonHintId = useId();
   const [amountError, setAmountError] = useState(''), [paidAtError, setPaidAtError] = useState('');
   const amountRef = useRef<HTMLInputElement>(null), amountErrorRef = useRef<HTMLParagraphElement>(null);
   const [amountRefusals, setAmountRefusals] = useState(0);
@@ -128,7 +128,8 @@ export default function BankTransferSection({ transaction: tx, onRefresh }: { tr
         <button aria-busy={busy} disabled={busy} className={primaryButton}>{progress('mark-paid', 'markPaid')}</button>
       </form>
       <form data-tour="unpaid-cancel" onSubmit={e => { e.preventDefault(); void run('cancel'); }} className="flex flex-wrap items-end gap-3">
-        <label>{t('reason')}<input className={input} required maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
+        <div><label>{t('reason')}<input className={input} required maxLength={1000} value={reason} aria-describedby={reasonHintId} onChange={e => setReason(e.target.value)} /></label>
+        <p id={reasonHintId} className="mt-1 text-xs text-sf-muted">{t('reasonMailHint')}</p></div>
         <button aria-busy={busy} disabled={busy || !reason.trim()} className={`${buttonStyle} bg-sf-danger text-white hover:opacity-90`}>{progress('cancel', 'cancel')}</button>
       </form>
     </div>}

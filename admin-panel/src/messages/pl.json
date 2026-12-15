@@ -6703,6 +6703,7 @@
       "paidAt": "Data wpływu (UTC)",
       "markPaid": "Oznacz jako opłacone",
       "reason": "Powód anulowania",
+      "reasonMailHint": "Kupujący zobaczy ten tekst w mailu o anulowaniu zamówienia.",
       "cancel": "Anuluj zamówienie",
       "amountMismatch": "Zaksięgowana kwota musi równać się pełnej kwocie zamówienia.",
       "paidAtRequired": "Podaj datę wpływu przelewu na konto.",

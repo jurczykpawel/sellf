@@ -6703,6 +6703,7 @@
       "paidAt": "Date received (UTC)",
       "markPaid": "Mark as paid",
       "reason": "Cancellation reason",
+      "reasonMailHint": "The buyer sees this text in the order cancellation e-mail.",
       "cancel": "Cancel order",
       "amountMismatch": "The booked amount must equal the full order amount.",
       "paidAtRequired": "Enter the date the transfer reached your account.",

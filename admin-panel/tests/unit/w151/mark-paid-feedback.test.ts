@@ -143,3 +143,12 @@ it('shows a receipt date the server refuses as future at the date field', async 
   expect(date.getAttribute('aria-invalid')).toBe('false');
   expect(screen.queryByText(msg.paidAtFuture)).toBeNull();
 });
+
+it.each(['pl', 'en'] as const)('says at the cancellation reason that the buyer gets it in the cancellation e-mail (%s)', async locale => {
+  const messages = locale === 'pl' ? pl : (await import('@/messages/en.json')).default;
+  render(createElement(NextIntlClientProvider, { locale, messages, timeZone: 'UTC' }, createElement(BankTransferSection, { transaction: tx, onRefresh: vi.fn() })));
+  const texts = (messages as unknown as { bankTransfer: Record<string, string> }).bankTransfer;
+  const reason = screen.getByLabelText(texts.reason) as HTMLInputElement;
+  expect(texts.reasonMailHint).toBeTruthy();
+  expect(document.getElementById(reason.getAttribute('aria-describedby') ?? '')?.textContent).toBe(texts.reasonMailHint);
+});
