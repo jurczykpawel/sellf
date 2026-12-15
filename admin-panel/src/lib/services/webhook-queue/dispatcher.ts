@@ -33,6 +33,21 @@ function transportFailure(error: Error): string | null {
   return TRANSPORT_FAILURES.find((failure) => failure.test.test(text))?.message ?? null;
 }
 
+interface EndpointSlice {
+  id: string;
+  url: string;
+  secret: string;
+  custom_headers_encrypted?: string | null;
+}
+
+interface DispatchOptions {
+  client?: SupabaseClient<any, any, any>;
+  attemptCount: number;
+  deliveryId?: string;
+  timeoutMs?: number;
+  extraHeaders?: Record<string, string>;
+}
+
 export class WebhookDispatcher {
   static async dispatch(
     endpoint: EndpointSlice,
