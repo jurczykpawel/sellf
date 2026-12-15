@@ -81,6 +81,10 @@ describe('immutable order mapping', () => {
     expect(mapped.reverseCharge).not.toBe(true);
     expect(mapped.lines[0].tax).toBe(0);
   });
+  it.each([['bank_transfer', 'transfer'], ['stripe', 'card'], [undefined, 'card']])('maps payment_provider %s of a paid order to %s', (payment_provider, expected) => {
+    const mapped = buildInvoiceInput({ ...tx, payment_provider }, [line], { shop_name: 'Sklep' }, 'key', '', '{product}');
+    expect(mapped).toMatchObject({ paidAt: expect.any(String), paymentMethod: expected });
+  });
   it('keeps transfer deadline and no paid date', () => {
     const mapped = buildInvoiceInput({ ...tx, status: 'awaiting_payment', payment_due_at: '2026-11-06T10:00:00Z' }, [line], { shop_name: 'Sklep' }, 'key', '', '{product}');
     expect(mapped.dueAt).toBe('2026-11-06');
