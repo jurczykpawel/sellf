@@ -1822,5 +1822,13 @@
   ],
   "6eeda2469207b320d9afc9c228056ba3b16ecc6c": [
     "none — wording of a panel notice only; no documented behaviour changes"
+  ],
+  "d1111efa76ca4e39f9878ae5321bc486de98bd55": [
+    "import-history.md",
+    "api.md"
+  ],
+  "5ad6bdce4a15e089860f074c68ceab3a125c5ef5": [
+    "import-history.md",
+    "api.md"
   ]
 }
