@@ -285,6 +285,8 @@ export function getScopeDescription(scope: ApiScope): string {
     [API_SCOPES.SYSTEM_WRITE]: 'Trigger system operations (upgrade)',
     [API_SCOPES.LICENSES_READ]: 'View issued licenses',
     [API_SCOPES.LICENSES_WRITE]: 'Issue and revoke licenses',
+    [API_SCOPES.IMPORTS_READ]: 'View history import batches and their items',
+    [API_SCOPES.IMPORTS_WRITE]: 'Import customers, orders and access from another shop (creates accounts without email)',
   };
 
   return descriptions[scope] || scope;

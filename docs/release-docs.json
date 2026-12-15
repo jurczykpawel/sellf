@@ -1727,5 +1727,14 @@
   ],
   "c2c8fff80292a7e9d67b3a6efd564746430801cf": [
     "license-integration.md"
+  ],
+  "87c17ff27d32e6c7db70d3b36c6b0531f72fa108": [
+    "none — import API database side (batch, report, refusals, zero-decimal lines); documented in P6 import-history.md"
+  ],
+  "75f6b95940e53b71ef58a7d1b68ef5d67e24e31f": [
+    "api.md"
+  ],
+  "05f04cc66e9e1b261531ccf69bc48ec7e9a6b1af": [
+    "none — import API; documented in P6 import-history.md"
   ]
 }

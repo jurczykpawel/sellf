@@ -24,6 +24,10 @@ import { maintenanceChangeSchema, maintenanceStatusSchema } from '@/lib/maintena
 import { licenseRequestSchema } from '@/lib/license-keys/request';
 import { transferOperationSchema } from '@/lib/orders/bank-transfer-admin';
 import { exportFiltersSchema, paymentDateSchema } from '@/lib/payments/search';
+import {
+  importBatchCreateSchema, importBatchReportSchema, importBatchSchema, importItemRowSchema, importItemsListQuerySchema, importItemsQuerySchema,
+  importItemsRequestSchema, importItemsResponseSchema,
+} from '@/lib/imports/api';
 import { refundRequestListItemSchema } from '@/lib/refunds/api-transform';
 import { PRODUCT_SORT_COLUMNS } from '@/lib/validations/product';
 import { validationResultSchema } from '@/lib/storefront-templates/json';
@@ -52,6 +56,7 @@ export const API_TAGS = {
   Refunds: 'Refund requests submitted by buyers: review, approve or reject.',
   Users: 'Buyers and their product access (grant, extend, revoke; optional license on grant/revoke).',
   Licenses: 'Signed license keys for licensed products: issue, read, revoke (Pro).',
+  Imports: 'History import from another shop: open a batch, send customers, orders and access (100 per request, dry_run first), read the report. Silent: no mail, webhook, invoice or commission.',
   Webhooks: 'Outgoing signed webhooks: endpoints, delivery logs, retries, abandoned business events.',
   Analytics: 'Read-only sales metrics and purchase attribution.',
   Settings: 'Shop-level settings: checkout options and tracking/consent integrations.',
@@ -372,6 +377,26 @@ const LICENSES: ApiOperation[] = [
   { operationId: 'revoke_license', method: 'DELETE', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_WRITE, summary: 'Revoke a license permanently', description: 'Emits license.revoked.' },
 ];
 
+const IMPORTS: ApiOperation[] = [
+  { operationId: 'create_import', method: 'POST', path: '/imports', tag: 'Imports', scope: S.IMPORTS_WRITE, status: [201], summary: 'Open a history import batch',
+    description: 'source_system names the previous shop (e.g. woocommerce); items are idempotent per source_system, kind and ref across batches. Unknown fields are refused. Needs imports:write, which existing keys do not have: create a key with it.',
+    body: importBatchCreateSchema, response: importBatchSchema },
+  { operationId: 'add_import_items', method: 'POST', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Import up to 100 customers, orders or access entries',
+    description: 'Each item answers on its own: created, unchanged (same content already imported, also from another batch), conflict (content_differs, order_exists, access_exists; never overwritten) or invalid (error_code, errors). '
+      + 'All amounts are minor units. A missing account for an item e-mail is created confirmed and without any mail; a customer item gives it a name and language. '
+      + 'Order modules and custom_field_values are checked with the main product checkout profile; the product must collect them. Line session is optional (omit past dates that do not exist in the product). '
+      + 'dry_run=true checks everything and keeps nothing: no account is created, a new customer answers created with target_id null and account would_create, and orders or access of that e-mail answer customer_missing until a real run creates the account (send customers for real first, then dry-run the rest). A dry run still uses order numbers. '
+      + 'One request is one transaction: a technical error (500) stores nothing from it and is safe to repeat.',
+    query: importItemsQuerySchema, body: importItemsRequestSchema, response: importItemsResponseSchema,
+    errors: { 404: 'Batch not found', 409: 'details.reason batch_not_open: the batch is completed or reverted', 413: 'Body larger than 1 MB' } },
+  { operationId: 'list_imports', method: 'GET', path: '/imports', tag: 'Imports', scope: S.IMPORTS_READ, envelope: 'list', summary: 'List history import batches (newest first)',
+    query: z.object(page), response: importBatchSchema },
+  { operationId: 'get_import', method: 'GET', path: '/imports/{id}', tag: 'Imports', scope: S.IMPORTS_READ, summary: 'Read a history import batch with its report',
+    description: 'Item outcomes per kind, imported orders per currency (minor units) and the source date range of the orders.', response: importBatchReportSchema },
+  { operationId: 'list_import_items', method: 'GET', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_READ, envelope: 'list', summary: 'List the recorded results of the items of a batch',
+    description: 'In the order they were recorded; filter e.g. outcome=conflict to see what needs attention.', query: importItemsListQuerySchema, response: importItemRowSchema },
+];
+
 const WEBHOOKS: ApiOperation[] = [
   { operationId: 'list_webhooks', method: 'GET', path: '/webhooks', tag: 'Webhooks', scope: S.WEBHOOKS_READ, envelope: 'list', summary: 'List webhook endpoints',
     description: 'The signing secret is masked (`whsec_…a1b2`, prefix and last 4 characters); the full value is returned only when the endpoint is created and when its secret is rotated.',
@@ -443,5 +468,5 @@ const META: ApiOperation[] = [
 
 export const API_OPERATIONS: readonly ApiOperation[] = [
   ...PRODUCTS, ...OFFERS, ...TEMPLATES, ...CATALOG, ...UPSELLS, ...COUPONS, ...PAYMENTS, ...REFUNDS,
-  ...USERS, ...LICENSES, ...WEBHOOKS, ...ANALYTICS, ...SETTINGS, ...SYSTEM, ...API_KEYS, ...META,
+  ...USERS, ...LICENSES, ...IMPORTS, ...WEBHOOKS, ...ANALYTICS, ...SETTINGS, ...SYSTEM, ...API_KEYS, ...META,
 ];
