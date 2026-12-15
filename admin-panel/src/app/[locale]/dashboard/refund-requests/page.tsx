@@ -190,6 +190,12 @@ export default function RefundRequestsPage() {
             return;
           }
         }
+        // The Stripe refund of this approval is still running (the request stays approved): not a failure.
+        if (data.error?.details?.reason?.includes('request_in_progress')) {
+          await loadRequests();
+          setChangeNotice(t('refundInProgress'));
+          return;
+        }
         // Another refund changed what is left since the list was read: show the current amounts.
         if (data.error?.details?.reason?.includes('amount_exceeds_refundable')) {
           const fresh = (await loadRequests())?.find((request) => request.id === selectedRequest.id);

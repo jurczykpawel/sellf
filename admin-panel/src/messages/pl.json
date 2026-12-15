@@ -4789,7 +4789,8 @@
     "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę.",
     "refundableChanged": "Od wczytania listy zapisano inny zwrot tego zamówienia: do zwrotu zostało {amount}. Sprawdź kwotę i potwierdź ponownie.",
     "paymentStatusChanged": "Od wczytania listy zamówienie się zmieniło i nie da się go już zwrócić (status: {status}). Zamknij okno i odśwież listę.",
-    "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno."
+    "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno.",
+    "refundInProgress": "Zwrot dla tej prośby jest jeszcze przetwarzany. Poczekaj chwilę, odśwież listę i sprawdź zamówienie; nie zatwierdzaj go ponownie."
   },
   "demo": {
     "authBlocked": "Tryb demo: rejestracja, linki logowania, reset hasła oraz zmiana hasła i adresu e-mail są wyłączone. Użyj loginu i hasła demo.",
