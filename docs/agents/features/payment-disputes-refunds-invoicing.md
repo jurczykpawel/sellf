@@ -41,9 +41,9 @@ observations and retain notification progress. Outgoing `refund.issued` is uniqu
 per refund ID; later transitions use `refund.updated` with `previousStatus` and
 `statusVersion`. Webhook queue delivery keys deduplicate endpoint/refund/version.
 Partial refunds persist `partially_refunded`; remaining refunds stay available.
-Every refund entry point passes `limitNewRefunds`: API (`/api/v1/payments/{id}/refund`, `/api/admin/payments/refund`, API-key
-approval of `/api/v1/refund-requests/{id}`) `RATE_LIMITS.ADMIN_REFUND` (10/h per admin); the panel (`processRefund`, session
-approval of a refund request) `RATE_LIMITS.PANEL_REFUND` (50/h per admin, separate bucket). `issueRefund` takes a slot
+Every refund entry point passes `limitNewRefunds`: API keys (`/api/v1/payments/{id}/refund`, API-key
+approval of `/api/v1/refund-requests/{id}`) `RATE_LIMITS.ADMIN_REFUND` (10/h per admin); an admin's session (`processRefund`,
+`/api/admin/payments/refund`, session approval of a refund request) `RATE_LIMITS.PANEL_REFUND` (50/h per admin, separate bucket). `issueRefund` takes a slot
 (`takeRateLimitSlot`) only right before a new Stripe refund or a transfer refund
 `record_transfer_refund` would record (no prior `transfer_refunds` row for the request tag); `rate_limited` → 429 + `Retry-After`
 (panel: `retryAfterMinutes`, an approval stays `pending`).

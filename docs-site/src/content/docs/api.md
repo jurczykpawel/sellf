@@ -309,8 +309,8 @@ HTTP status: **429 Too Many Requests**
 
 **Refund limit.** On top of the key limit, each admin (an API key counts as its owner) can make at most **10 refunds
 per hour** through `POST /payments/{id}/refund` and by approving refund requests with `PATCH /refund-requests/{id}`
-(from 2026.12.2). Refunds an admin makes in the Sellf panel (refund button, approving a refund request) have their own
-limit of **50 per hour**; over it the panel says how many minutes to wait. Only refunds that are made count: a replay
+(from 2026.12.2). Refunds an admin makes in the Sellf panel (refund button, approving a refund request, and the panel's own
+`POST /api/admin/payments/refund` with the admin's session) have their own limit of **50 per hour**; over it the panel says how many minutes to wait. Only refunds that are made count: a replay
 (`idempotent_replay: true`), a refused request (`400`) or a conflict (`409`) does not use the limit (before 2026.12.2
 every request counted). Over the limit the request refunds nothing and answers `429 RATE_LIMITED` with a `Retry-After`
 header (seconds until the limit admits a refund again). An approval refused by the limit leaves the request `pending`

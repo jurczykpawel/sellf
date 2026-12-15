@@ -7,7 +7,9 @@
  * the 50/51 boundary is checked against the configured limit without 50 Stripe test-mode refunds; the
  * database counter behind takeRateLimitSlot has its own tests.
  *
- * @see src/lib/actions/payment.ts @see src/lib/refunds/issue.ts @see src/lib/rate-limiting.ts
+ * The admin refund route (`/api/admin/payments/refund`, an admin's session) is the panel too and counts the same way.
+ *
+ * @see src/lib/actions/payment.ts @see src/app/api/admin/payments/refund/route.ts @see src/lib/refunds/issue.ts @see src/lib/rate-limiting.ts
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -26,6 +28,7 @@ vi.mock('@/lib/stripe/instance-marker', () => ({ stripeInstanceMetadata: async (
 vi.mock('@/lib/services/access-revocation', () => ({ revokeTransactionAccess: async () => ({ success: true, warnings: [] }) }));
 vi.mock('@/lib/services/refund-webhook-payload', () => ({ emitRefundIssuedWebhook: vi.fn(), refundInitiatorMetadata: () => ({}) }));
 vi.mock('@/lib/services/subscription-refund-cancel', () => ({ scheduleSubscriptionCancelAfterFullRefund: async () => ({ ok: true }) }));
+vi.mock('@/lib/auth-server', () => ({ requireAdminApiWithRequest: async () => ({ user: { id: 'admin-1' } }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/lib/stripe/server', () => ({
   getStripeServer: async () => ({ refunds: {
@@ -38,7 +41,9 @@ vi.mock('@/lib/stripe/server', () => ({
   } }),
 }));
 
+import { NextRequest } from 'next/server';
 import { processRefund } from '@/lib/actions/payment';
+import { POST as routeRefund } from '@/app/api/admin/payments/refund/route';
 import { RATE_LIMITS } from '@/lib/rate-limiting';
 
 const ID = '11111111-2222-4333-8444-555555555555';
@@ -96,4 +101,17 @@ it('a replay, a refused amount (400) and a reused key with another amount (409) 
   }
   expect(mocks.slot).toHaveBeenCalledTimes(1);
   expect(mocks.create).toHaveBeenCalledTimes(1);
+});
+
+it('the admin refund route counts the panel limit: 50 refunds, the 51st is 429 with Retry-After and no Stripe call', async () => {
+  const viaRoute = (key: string) => routeRefund(new NextRequest('http://localhost/api/admin/payments/refund', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify({ transactionId: ID, amount: 100 }),
+  }));
+  for (let n = 1; n <= 50; n++) expect((await viaRoute(`route-${n}`)).status, `refund ${n}`).toBe(200);
+  const limited = await viaRoute('route-51');
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get('Retry-After')).toBe('1250');
+  expect(await limited.json()).toEqual({ code: 'rate_limited', error: 'Rate limit exceeded. Maximum 50 refunds per hour.' });
+  expect(mocks.create).toHaveBeenCalledTimes(50);
+  expect(mocks.slot).toHaveBeenLastCalledWith('panel_refund', 50, 60, 'admin-1');
 });

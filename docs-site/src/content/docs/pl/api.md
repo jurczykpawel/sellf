@@ -260,7 +260,7 @@ którą ktoś inny odrzucił. Gdy zwrot w Stripe zatwierdzonej prośby później
 **Limit zwrotów.** Poza limitem klucza każdy administrator (klucz API liczy się jako jego właściciel) może wykonać
 najwyżej **10 zwrotów na godzinę** przez `POST /payments/{id}/refund` i przez zatwierdzanie próśb o zwrot
 `PATCH /refund-requests/{id}` (od 2026.12.2). Zwroty, które administrator robi w panelu Sellf (przycisk zwrotu, zatwierdzenie
-prośby o zwrot), mają osobny limit **50 na godzinę**; po jego przekroczeniu panel podaje, za ile minut spróbować ponownie. Liczą się tylko wykonane zwroty: powtórzenie
+prośby o zwrot oraz panelowe `POST /api/admin/payments/refund` z sesją administratora), mają osobny limit **50 na godzinę**; po jego przekroczeniu panel podaje, za ile minut spróbować ponownie. Liczą się tylko wykonane zwroty: powtórzenie
 (`idempotent_replay: true`), odrzucone żądanie (`400`) ani konflikt (`409`) nie zużywają limitu (przed 2026.12.2 liczyło się
 każde żądanie). Po przekroczeniu żądanie niczego nie zwraca i dostaje `429 RATE_LIMITED` z nagłówkiem `Retry-After`
 (liczba sekund do chwili, gdy limit znów dopuści zwrot). Zatwierdzenie odrzucone przez limit zostawia prośbę w stanie
