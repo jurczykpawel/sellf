@@ -240,6 +240,12 @@ never extends it. Without a confirmed paid period, immediate cancellation falls 
 use the same deadline in `currentPeriodEnd`. Refunded access ends immediately; `endedAt`
 still describes Stripe's termination independently of the access deadline.
 
+A full refund of a subscription payment ends the subscription in Sellf even when Stripe no longer
+has it (for example, it was deleted with its test clock), so Stripe never reports its end. From
+2026.12.2 Sellf then sends `subscription.canceled` itself, once, with `subscription.reason:
+"not_in_stripe"`; `canceledAt`, `endedAt` and `endsAt` are the moment Sellf ended it. Every other
+`subscription.canceled` comes from Stripe and has no `reason`.
+
 `subscription.updated.previousAttributes` holds only the **previous values of normalized
 fields that changed** — `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase,

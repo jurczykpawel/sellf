@@ -50,6 +50,9 @@ order already holding that `refund_id` → replay; Stripe `idempotency_key_in_us
 `Idempotent-Replayed`) re-runs the idempotent `revokeTransactionAccess` and subscription cancel, so a repeat repairs an
 interrupted first request; `refund.issued` is not sent again. The approval route answers `request_in_progress` with 409
 and leaves the request `approved`.
+A full refund ends the local subscription row (`end_refunded_subscription`); when Stripe answers 404 for it
+(`not_in_stripe`), `scheduleSubscriptionCancelAfterFullRefund` sends `subscription.canceled` with `subscription.reason:
+'not_in_stripe'` itself (delivery key `<stripeSubscriptionId>:not_in_stripe`, so a repeat or charge.refunded sends no second).
 Refunds and lost disputes never touch coupons: `current_usage_count` and `coupon_redemptions` stay (only
 `cancel_unpaid_order` / `release_unpaid_transfer` give a use back); documented in docs-site `api.md` Coupons/Refunds.
 
