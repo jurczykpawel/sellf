@@ -1835,5 +1835,14 @@
   ],
   "6eeda2469207b320d9afc9c228056ba3b16ecc6c": [
     "none — wording of a panel notice only; no documented behaviour changes"
+  ],
+  "1a3e2afa508714845664e01f58d8bcd8381b1439": [
+    "custom-checkout.md"
+  ],
+  "11f0d730ccd89da7c6d9aaff0ad0a51e6864bb36": [
+    "custom-checkout.md"
+  ],
+  "01d2818190df6eca2bec32cc66fd6b38fdf387aa": [
+    "api.md"
   ]
 }
