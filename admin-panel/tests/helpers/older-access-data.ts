@@ -16,3 +16,6 @@ export const markOrderTerms = between('UPDATE public.payment_transactions t SET 
 export const markIndependentGrants = between("SELECT set_config('sellf.access_recompute', 'on', true)", "AND NOT independent_access ? 'kind';");
 /** Both, in the order the migration runs them. */
 export const olderAccessData = `${markOrderTerms}\n${markIndependentGrants}`;
+
+/** The body of the one access rule, to check it holds no branch for data of an earlier release. */
+export const accessEntitledEndSource = between('CREATE FUNCTION public.access_entitled_end(', 'REVOKE EXECUTE ON FUNCTION public.access_entitled_end');

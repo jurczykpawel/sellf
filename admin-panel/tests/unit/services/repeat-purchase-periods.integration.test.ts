@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import won from '../../fixtures/stripe/charge_dispute_closed_won.json';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
-import { olderAccessData } from '../../helpers/older-access-data';
+import { accessEntitledEndSource, olderAccessData } from '../../helpers/older-access-data';
 const buyer = 'e2970000-0000-4000-a000-000000000001';
 const product = 'e2970000-0000-4000-a000-000000000002';
 const a = 'e2970000-0000-4000-a000-000000000003';
@@ -396,6 +396,15 @@ it('upgrade: a purchase made during a dispute on 12.1 counts after the upgrade (
 it('upgrade: two backfilled 12.0 orders each count their saved period (120 days, not 60) @J34', () => {
   expect(() => run(`${legacyAccess}${assertion(`${ownOf('A')} AND ${ownOf('B')}`)}
     ${buyAs('C')}${expiresIn(90)}${refundOf('A')}${expiresIn(90)}${refundOf('C')}${expiresIn(60)}`)).not.toThrow();
+});
+
+// W425e: the rule reads one shape only; whatever the migration did not move into it is no source.
+it('the access rule has no branch for data of an earlier release', () => {
+  expect(accessEntitledEndSource).not.toMatch(/12\.2|backfill|older|before 12/i);
+});
+it('a term the migration did not mark gives no period (the rule reads only own terms) @J34', () => {
+  expect(() => run(`${legacyAccess.replace(legacyOrder('A') + legacyOrder('B'), '')}${legacyOrder('A')}${buyAs('C')}
+    ${disputeEvent('C', 'needs_response')}${assertion(`NOT EXISTS(${access} AND (access_expires_at IS NULL OR access_expires_at>now()))`)}`)).not.toThrow();
 });
 
 // W425d: a refund that Stripe fails gives the order back through the recomputation, with its saved term.
