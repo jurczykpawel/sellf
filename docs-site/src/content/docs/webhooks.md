@@ -819,7 +819,7 @@ Such an `access.updated` names the order that caused it in `sourceOrder` (also w
 and has `reason: "payment_refunded"` with `revocationReason: "refund"` for a refund, or `reason: "order_cancelled"`
 (or the cancellation's own reason, e.g. `payment_window_expired`) for a transfer cancellation. An `access.updated`
 that shortens access because of a dispute has `reason: "stripe_dispute"` and `revocationReason: "dispute"`.
-`access.revoked` and `access.expired` (and the shortening `access.updated` above) carry `revocationReason`: `refund`, `dispute`, `manual`,
+`access.revoked` and `access.expired` (and the `access.updated` above that a refund or dispute shortens; a transfer cancellation's has none) carry `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` or `expired` (a subscription that ended unpaid, or a natural expiry).
 `reason` keeps its original meaning (where the access came from: `purchase`, `subscription`, …).
 `sourceOrders` contains the related orders that were paid (completed, partially refunded, refunded or

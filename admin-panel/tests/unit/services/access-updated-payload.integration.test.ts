@@ -25,13 +25,18 @@ function fixture() {
     INSERT INTO public.products(id,name,slug,price,currency,auto_grant_duration_days,allow_repeat_purchase)
     VALUES('${product}','Course','${product}',40,'PLN',30,true);`);
   cleanups.push(() => sql(`DELETE FROM public.business_events WHERE product_id='${product}';
+    DELETE FROM public.payment_disputes WHERE transaction_id IN (SELECT id FROM public.payment_transactions WHERE product_id='${product}');
     DELETE FROM public.payment_transactions WHERE product_id='${product}'; DELETE FROM auth.users WHERE id='${user}';
     DELETE FROM public.products WHERE id='${product}';`));
-  function buy(): { id: string; number: number } {
+  function buy(transfer = false): { id: string; number: number } {
     const id = randomUUID();
-    sql(`INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,amount,currency,status,payment_provider,session_id,pricing_snapshot_version)
-      VALUES('${id}','${product}','${user}','${user}@example.com',4000,'PLN','completed','stripe','cs_${id.replaceAll('-', '')}',1);`);
-    sql(`SELECT public.grant_product_and_bundle_components('${user}','${product}',NULL,'${id}');`);
+    sql(transfer
+      ? `INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,amount,currency,status,payment_provider,metadata,release_at,pricing_snapshot_version)
+        VALUES('${id}','${product}','${user}','${user}@example.com',4000,'PLN','awaiting_payment','bank_transfer','{"access_on_placement":true}',now()-interval '1 minute',1);`
+      : `INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,amount,currency,status,payment_provider,session_id,pricing_snapshot_version)
+        VALUES('${id}','${product}','${user}','${user}@example.com',4000,'PLN','completed','stripe','cs_${id.replaceAll('-', '')}',1);`);
+    sql(`BEGIN; SELECT set_config('sellf.transfer_order','${transfer ? id : ''}',true);
+      SELECT public.grant_product_and_bundle_components('${user}','${product}',NULL,'${id}'); COMMIT;`);
     return { id, number: Number(sql(`SELECT order_number FROM public.payment_transactions WHERE id='${id}'`)) };
   }
   const lastUpdate = (): Record<string, unknown> & { access: Record<string, unknown> } => JSON.parse(sql(
@@ -65,5 +70,27 @@ it('names the refunded order and the refund when a refund shortens access kept b
     revocationReason: 'refund',
     sourceOrder: { id: refunded.id, orderNumber: refunded.number },
   });
+  expect(f.access()).not.toBeNull();
+});
+
+it.each([false, true])('names the dispute when a dispute shortens access (kept by another order: %s)', kept => {
+  const f = fixture();
+  if (kept) f.buy();
+  const disputed = f.buy();
+  sql(`SELECT public.apply_payment_dispute('${disputed.id}','dp_${disputed.id.replaceAll('-', '')}','needs_response',false,'fraudulent',4000,'pln',now());`);
+  expect(f.lastUpdate()).toMatchObject({ reason: 'stripe_dispute', revocationReason: 'dispute' });
+});
+
+it.each([
+  ['an administrator cancellation', (id: string) => `SELECT public.cancel_unpaid_order('${id}','Buyer changed their mind');`, 'order_cancelled'],
+  ['the end of the payment window', (id: string) => `SELECT public.release_unpaid_transfer('${id}',now());`, 'payment_window_expired'],
+])('names the transfer order when %s ends its period of access kept by another order', (_case, cancel, reason) => {
+  const f = fixture();
+  const transfer = f.buy(true);
+  expect(f.access().transfer_transaction_id).toBe(transfer.id);
+  f.buy();
+  sql(cancel(transfer.id));
+  expect(sql(`SELECT status FROM public.payment_transactions WHERE id='${transfer.id}'`)).toBe('cancelled');
+  expect(f.lastUpdate()).toMatchObject({ reason, sourceOrder: { id: transfer.id, orderNumber: transfer.number } });
   expect(f.access()).not.toBeNull();
 });

@@ -580,7 +580,7 @@ Takie `access.updated` wskazuje w `sourceOrder` zamówienie, które je spowodowa
 zamówienia), i ma `reason: "payment_refunded"` z `revocationReason: "refund"` przy zwrocie albo `reason: "order_cancelled"`
 (lub własny powód anulowania, np. `payment_window_expired`) przy anulowaniu przelewu. `access.updated`, które skraca
 dostęp z powodu sporu, ma `reason: "stripe_dispute"` i `revocationReason: "dispute"`.
-`access.revoked` i `access.expired` (oraz opisane wyżej skracające `access.updated`) podają `revocationReason`: `refund`, `dispute`, `manual`,
+`access.revoked` i `access.expired` (oraz opisane wyżej `access.updated` skracające dostęp po zwrocie lub sporze; przy anulowaniu przelewu go nie ma) podają `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` albo `expired` (subskrypcja zakończona bez zapłaty lub naturalny koniec).
 `reason` zachowuje dotychczasowe znaczenie (skąd był dostęp: `purchase`, `subscription`…).
 `sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
