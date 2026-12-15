@@ -17,7 +17,8 @@ async function apply(event: typeof created | typeof won, closed=false): Promise<
 beforeEach(async()=>{
  const account=await db.auth.admin.createUser({email:`dispute-api-${product}@example.com`,email_confirm:true});expect(account.error).toBeNull();user=account.data.user!.id;
  expect((await db.from('products').insert({id:product,name:'Dispute API contract',slug:'dispute-api-'+product,price:11,currency:'PLN'})).error).toBeNull();
- expect((await db.from('payment_transactions').insert({id:tx,user_id:user,product_id:product,customer_email:account.data.user!.email!,session_id:'pi_api_'+product.replaceAll('-',''),amount:1100,currency:'PLN',status:'partially_refunded',refunded_amount:100})).error).toBeNull();
+ expect((await db.from('payment_transactions').insert({id:tx,user_id:user,product_id:product,customer_email:account.data.user!.email!,session_id:'pi_api_'+product.replaceAll('-',''),amount:1100,currency:'PLN',status:'partially_refunded',refunded_amount:100,
+  access_terms:{[`${user}:${product}`]:{own:true,grantedAt:new Date().toISOString(),expiresAt:expires,grantVersion:1,grantExpiresAt:expires}}})).error).toBeNull();
  expect((await db.from('user_product_access').insert({id:access,user_id:user,product_id:product,access_expires_at:expires})).error).toBeNull();
 });
 afterEach(async()=>{
