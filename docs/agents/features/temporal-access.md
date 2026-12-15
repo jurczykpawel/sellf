@@ -13,7 +13,10 @@ All enforced at database level in RLS policies and access check functions.
 `payment_transactions.access_terms` records each buyer/product grant's own start and end,
 independently of the combined `user_product_access` deadline. `record_order_access_term`
 captures successful grants, including add-on overrides and bundle components. Refunds use
-`revoke_order_product_access` to retain the latest valid remaining period; active subscriptions
+`revoke_order_product_access` to retain the remaining sources; standing orders keep the stacked sum
+of their periods (`access_order_chain_end`: each period follows the previous one, from its own start
+after a lapse), never less than the latest single source. `access_sources_besides_order` computes this
+for refunds and disputes alike, so repeating a refund cannot subtract a period twice; active subscriptions
 keep their subscription-managed open access. Order and dispute snapshots also retain the grant
 version and dates needed to reconcile a later dispute outcome after a refund while preserving
 subsequent manual changes. `user_product_access.independent_access` retains the deadline of

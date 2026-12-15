@@ -5576,6 +5576,10 @@ export type Database = {
         Args: { p_id: string }
         Returns: Json
       }
+      access_order_chain_end: {
+        Args: { p_orders: string[]; p_product_id: string; p_user_id: string }
+        Returns: string
+      }
       access_sources_besides_order: {
         Args: {
           p_product_id: string
@@ -5584,6 +5588,7 @@ export type Database = {
         }
         Returns: {
           expires: string
+          orders: string[]
           permanent: boolean
           remaining: number
         }[]

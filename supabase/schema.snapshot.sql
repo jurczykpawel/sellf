@@ -1175,14 +1175,38 @@ END $$;
 ALTER FUNCTION public._supersede_order_payment_attempts(p_id uuid) OWNER TO postgres;
 
 --
+-- Name: access_order_chain_end(uuid, uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.access_order_chain_end(p_user_id uuid, p_product_id uuid, p_orders uuid[]) RETURNS timestamp with time zone
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $$
+DECLARE term record; chain_end timestamptz;
+BEGIN
+  FOR term IN SELECT public.order_access_expiry(o.id, p_user_id, p_product_id) AS ends,
+      public.order_access_period(o.id, p_user_id, p_product_id) AS period
+    FROM unnest(coalesce(p_orders, '{}')) AS o(id)
+    ORDER BY public.order_access_expiry(o.id, p_user_id, p_product_id) - public.order_access_period(o.id, p_user_id, p_product_id) NULLS FIRST, o.id
+  LOOP
+    IF term.ends IS NULL OR term.period IS NULL THEN RETURN 'infinity'; END IF;
+    chain_end := greatest(chain_end, term.ends - term.period) + term.period;
+  END LOOP;
+  RETURN chain_end;
+END $$;
+
+
+ALTER FUNCTION public.access_order_chain_end(p_user_id uuid, p_product_id uuid, p_orders uuid[]) OWNER TO postgres;
+
+--
 -- Name: access_sources_besides_order(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.access_sources_besides_order(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) RETURNS TABLE(remaining integer, permanent boolean, expires timestamp with time zone)
+CREATE FUNCTION public.access_sources_besides_order(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) RETURNS TABLE(remaining integer, permanent boolean, expires timestamp with time zone, orders uuid[])
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE t public.payment_transactions; current_access public.user_product_access;
+DECLARE t public.payment_transactions; current_access public.user_product_access; standing uuid[]; chain_end timestamptz;
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
@@ -1190,13 +1214,9 @@ BEGIN
   SELECT * INTO t FROM public.payment_transactions WHERE id = p_transaction_id;
   SELECT * INTO current_access FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id;
   IF t.id IS NULL OR current_access.id IS NULL THEN
-    RETURN QUERY SELECT 0, NULL::boolean, NULL::timestamptz; RETURN;
+    RETURN QUERY SELECT 0, NULL::boolean, NULL::timestamptz, '{}'::uuid[]; RETURN;
   END IF;
-  RETURN QUERY WITH sources AS (
-    SELECT (current_access.independent_access->>'expiresAt')::timestamptz AS ends_at
-    WHERE current_access.independent_access IS NOT NULL
-    UNION ALL
-    SELECT public.order_access_expiry(o.id, p_user_id, p_product_id) AS ends_at
+  SELECT coalesce(array_agg(o.id ORDER BY o.id), '{}') INTO standing
     FROM public.payment_transactions o
     WHERE o.id <> t.id AND o.subscription_id IS NULL
       AND (o.status IN ('completed', 'partially_refunded')
@@ -1210,7 +1230,15 @@ BEGIN
         OR EXISTS (SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id = o.id AND l.product_id = p_product_id)
         OR p_product_id IN (SELECT public.order_granted_components(o.id))
         OR o.access_terms ? (p_user_id::text || ':' || p_product_id::text)
-        OR current_access.transfer_transaction_id = o.id)
+        OR current_access.transfer_transaction_id = o.id);
+  chain_end := nullif(public.access_order_chain_end(p_user_id, p_product_id, standing), 'infinity');
+  RETURN QUERY WITH sources AS (
+    SELECT (current_access.independent_access->>'expiresAt')::timestamptz AS ends_at
+    WHERE current_access.independent_access IS NOT NULL
+    UNION ALL
+    SELECT public.order_access_expiry(o.id, p_user_id, p_product_id) FROM unnest(standing) AS o(id)
+    UNION ALL
+    SELECT chain_end WHERE cardinality(standing) > 0
     UNION ALL
     SELECT CASE WHEN s.status = 'canceled' THEN s.paid_access_expires_at ELSE NULL END
     FROM public.subscriptions s WHERE s.user_id = p_user_id AND s.product_id = p_product_id
@@ -1238,7 +1266,7 @@ BEGIN
             SELECT 1 FROM public.guest_purchases g WHERE g.claimed_by_user_id = p_user_id
               AND (g.transaction_id = o.id OR (g.transaction_id IS NULL AND g.session_id = o.session_id)))))
   )
-  SELECT count(*)::integer, bool_or(ends_at IS NULL), max(ends_at)
+  SELECT count(*)::integer, bool_or(ends_at IS NULL), max(ends_at), standing
   FROM sources WHERE ends_at IS NULL OR ends_at > now();
 END $$;
 
@@ -14253,7 +14281,7 @@ CREATE FUNCTION public.revoke_order_product_access(p_transaction_id uuid, p_user
     SET search_path TO ''
     AS $$
 DECLARE t public.payment_transactions; current_access public.user_product_access;
-  remaining integer; permanent boolean; expires timestamptz; removed integer; suspended boolean; pending_disputes text[]; next_version integer;
+  remaining integer; permanent boolean; expires timestamptz; standing uuid[]; removed integer; suspended boolean; pending_disputes text[]; next_version integer;
   saved_context text := current_setting('sellf.event_context',true);
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
@@ -14279,7 +14307,7 @@ BEGIN
             AND current_access.access_expires_at IS NOT DISTINCT FROM
               (o.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'grantExpiresAt')::timestamptz)));
   suspended := coalesce(cardinality(pending_disputes), 0) > 0;
-  SELECT s.remaining, s.permanent, s.expires INTO remaining, permanent, expires
+  SELECT s.remaining, s.permanent, s.expires, s.orders INTO remaining, permanent, expires, standing
   FROM public.access_sources_besides_order(t.id, p_user_id, p_product_id) s;
   IF remaining > 0 THEN
     expires := CASE WHEN permanent THEN NULL ELSE expires END;
@@ -14304,7 +14332,7 @@ BEGIN
       UPDATE public.payment_disputes d SET account_access = (
         SELECT jsonb_agg(CASE WHEN item->>'id' = current_access.id::text THEN
           jsonb_set(item - 'undisputedExpiresAt', '{access_expires_at}', coalesce(to_jsonb(least((item->>'access_expires_at')::timestamptz,
-            public.order_access_expiry(d.transaction_id, p_user_id, p_product_id))), 'null'::jsonb))
+            nullif(public.access_order_chain_end(p_user_id, p_product_id, coalesce(standing, '{}') || d.transaction_id), 'infinity'))), 'null'::jsonb))
             || jsonb_build_object('retainedVersion', next_version, 'retainedExpiresAt', expires, 'retainedDuration', current_access.access_duration_days) ELSE item END)
         FROM jsonb_array_elements(d.account_access) item)
       WHERE d.stripe_dispute_id = ANY(pending_disputes);
@@ -25844,6 +25872,7 @@ function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, c
 function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean) | service_role | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | service_role | EXECUTE | postgres | -
+function | public.access_order_chain_end(p_user_id uuid, p_product_id uuid, p_orders uuid[]) | postgres | EXECUTE | postgres | -
 function | public.access_sources_besides_order(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.access_sources_besides_order(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | postgres | EXECUTE | postgres | -

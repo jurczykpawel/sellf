@@ -136,14 +136,14 @@ it('retains the other purchase when refunding the disputed order itself @J34', (
   expect(() => run(`${order(a)}${grant(a)}${order(b)}${grant(b)}${apply(created,false)}${refund(a)}
     ${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '30 days')`)}`)).not.toThrow();
 });
-it.each([10,120])('restores the won period alongside a remaining %s-day purchase after a refund @J34', days => {
+it.each([10,120])('restores the won period on top of a remaining %s-day purchase after a refund @J34', days => {
   const third = 'e2970000-0000-4000-a000-000000000006';
   expect(() => run(`UPDATE public.products SET auto_grant_duration_days=90 WHERE id='${product}';
     ${order(a)}${grant(a)} UPDATE public.products SET auto_grant_duration_days=${days} WHERE id='${product}';
     ${order(b)}${grant(b)} UPDATE public.products SET auto_grant_duration_days=30 WHERE id='${product}';
     ${order(third)}${grant(third)}${apply(created,false)}${refund(third)}
     ${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '${days} days')`)}
-    ${refund(third)}${apply(won,true)}${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '${Math.max(days,90)} days')`)}`)).not.toThrow();
+    ${refund(third)}${apply(won,true)}${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '${days + 90} days')`)}`)).not.toThrow();
 });
 it('keeps the disputed period after refunding a purchase made during the dispute @J34', () => {
   expect(() => run(`UPDATE public.products SET auto_grant_duration_days=90 WHERE id='${product}';
@@ -185,4 +185,50 @@ it.each([[a, b], [b, a]])('a won and a lost dispute of two purchases give back o
     ${disputeOf(a, ids[a], 'needs_response')}${disputeOf(b, ids[b], 'needs_response')}
     ${disputeOf(loser, ids[loser], 'lost')}${disputeOf(winner, ids[winner], 'won')}
     ${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '30 days')`)}`)).not.toThrow();
+});
+
+// W425: a refund or a dispute of one of several stacked purchases takes away only that purchase's period.
+const c = 'e2970000-0000-4000-a000-000000000007';
+const three = `${order(a)}${grant(a)}${order(b)}${grant(b)}${order(c)}${grant(c)}`;
+const disputeIds: Record<string, string> = { [a]: 'dp_stack_a', [b]: 'dp_stack_b', [c]: 'dp_stack_c' };
+const expiresIn = (days: number | null) => assertion(`EXISTS(${access} AND ${days === null ? 'access_expires_at IS NULL' : `access_expires_at=now()+interval '${days} days'`})`);
+it.each([a, b, c])('a full refund of one of three thirty-day purchases (%s) leaves the other two periods @J34', id => {
+  expect(() => run(`${three}${expiresIn(90)}${refund(id)}${expiresIn(60)}${refund(id)}${expiresIn(60)}`)).not.toThrow();
+});
+it.each([a, b, c])('an open and then lost dispute of one of three purchases (%s) leaves the other two periods @J34', id => {
+  expect(() => run(`${three}${disputeOf(id, disputeIds[id], 'needs_response')}${expiresIn(60)}
+    ${disputeOf(id, disputeIds[id], 'lost')}${expiresIn(60)}`)).not.toThrow();
+});
+it.each([a, b, c])('a won dispute of one of three purchases (%s) gives back all three periods @J34', id => {
+  expect(() => run(`${three}${disputeOf(id, disputeIds[id], 'needs_response')}${expiresIn(60)}
+    ${disputeOf(id, disputeIds[id], 'won')}${expiresIn(90)}`)).not.toThrow();
+});
+it.each([[a, b], [b, c], [c, a]])('a refund of %s while %s is disputed leaves the third period, and the won dispute adds its own back @J34', (refunded, disputed) => {
+  expect(() => run(`${three}${disputeOf(disputed, disputeIds[disputed], 'needs_response')}${refund(refunded)}${expiresIn(30)}
+    ${disputeOf(disputed, disputeIds[disputed], 'won')}${expiresIn(60)}`)).not.toThrow();
+});
+it.each([a, b])('a refund then a won dispute of %s and another purchase sum the standing periods @J34', id => {
+  const other = id === a ? b : a;
+  expect(() => run(`${three}${refund(id)}${expiresIn(60)}${disputeOf(other, disputeIds[other], 'needs_response')}${expiresIn(30)}
+    ${disputeOf(other, disputeIds[other], 'won')}${expiresIn(60)}`)).not.toThrow();
+});
+it('does not take away a period that ended before a fresh purchase started a new term @J34', () => {
+  expect(() => run(`${order(a,40)}
+    INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at,access_duration_days) VALUES('${buyer}','${product}',now()-interval '40 days',now()-interval '10 days',30);
+    ${order(b)}${grant(b)}${order(c)}${grant(c)}${refund(a)}${expiresIn(60)}`)).not.toThrow();
+});
+const permanentB = `${order(a)}${grant(a)}${order(b)}${grant(b, product, '0')}${order(c)}${grant(c)}`;
+it.each([a, c])('a permanent purchase among three keeps the access permanent after refunding %s @J34', id => {
+  expect(() => run(`${permanentB}${expiresIn(null)}${refund(id)}${expiresIn(null)}`)).not.toThrow();
+});
+it('refunding the permanent purchase among three leaves the sum of the other two periods @J34', () => {
+  expect(() => run(`${permanentB}${refund(b)}${expiresIn(60)}`)).not.toThrow();
+});
+it('a won dispute of the permanent purchase among three makes the access permanent again @J34', () => {
+  expect(() => run(`${permanentB}${disputeOf(b, disputeIds[b], 'needs_response')}${expiresIn(60)}
+    ${disputeOf(b, disputeIds[b], 'won')}${expiresIn(null)}`)).not.toThrow();
+});
+it.each(['anon', 'authenticated', 'service_role'])('%s cannot call the order chain helper directly @J34', role => {
+  expect(() => run(`SET LOCAL ROLE ${role}; SELECT public.access_order_chain_end('${buyer}','${product}','{}');`))
+    .toThrow(/permission denied for function access_order_chain_end/);
 });
