@@ -125,9 +125,11 @@ export const importRevertBlockerSchema = z.object({
   id: z.uuid().describe('The order, license, access or account'),
   order_number: z.number().int().optional(), source_ref: z.string().optional(), email: z.string().optional(),
 });
+const importRemovedSchema = z.object({ orders: z.number().int(), access: z.number().int(), invoices: z.number().int(), items: z.number().int() });
 export const importBatchReportSchema = importBatchSchema.extend({
   ...reportFields,
   revert_blockers: z.array(importRevertBlockerSchema).describe('What revert_import would refuse because of; empty when the batch can be reverted (and for a reverted batch)'),
+  removed: importRemovedSchema.optional().describe('Reverted batch only: what the revert deleted. Its report is the one the batch had when it was reverted'),
 });
 export const importCompleteResponseSchema = importBatchSchema.extend({
   summary: z.object(reportFields).describe('The report when the batch was completed; import.completed carries the same'),
@@ -135,7 +137,7 @@ export const importCompleteResponseSchema = importBatchSchema.extend({
 const importAccount = z.object({ id: z.uuid(), email: z.string().nullable() });
 export const importRevertResponseSchema = importBatchSchema.extend({
   already_reverted: z.boolean().describe('true: the batch was reverted earlier and this call only retried deleting its accounts'),
-  removed: z.object({ orders: z.number().int(), access: z.number().int(), invoices: z.number().int(), items: z.number().int() }).nullable()
+  removed: importRemovedSchema.nullable()
     .describe('What this call removed; null for a repeat'),
   accounts: z.object({
     deleted: z.array(importAccount),
