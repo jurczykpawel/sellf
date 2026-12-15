@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-/** The seller sees the outcome of every refund request decision (PL/EN).
+/** The seller sees the outcome of every refund request decision (PL/EN), and a dialog left open on a
+ * request someone else decided meanwhile cannot act on it.
  * @see src/app/[locale]/dashboard/refund-requests/page.tsx
  */
 import { createElement } from 'react';
@@ -58,3 +59,32 @@ it.each(['pl', 'en'] as const)('confirms a rejected request in %s', async locale
   expect(toasts.error).not.toHaveBeenCalled();
 });
 
+it.each(['pl', 'en'] as const)('a dialog opened on a pending request that another admin rejected says so and stops in %s', async locale => {
+  server.patch = () => {
+    server.list = [{ ...pending, status: 'rejected' }];
+    return new Response(JSON.stringify({ error: { code: 'CONFLICT', message: "The refund request is now 'rejected'.", details: { reason: ['request_not_open'] } } }), { status: 409 });
+  };
+  const t = show(locale);
+  fireEvent.click(await screen.findByRole('button', { name: t.approve }));
+  const confirm = screen.getByRole('button', { name: t.confirmApprove });
+  fireEvent.click(confirm);
+  expect(await screen.findByText(t.requestAlreadyDecided.replace('{status}', t.rejected))).toBeTruthy();
+  // The dialog sent the status it showed, so the server could refuse the stale decision.
+  expect(server.bodies[0]).toMatchObject({ action: 'approve', expected_status: 'pending' });
+  expect((confirm as HTMLButtonElement).disabled).toBe(true);
+  expect(toasts.success).not.toHaveBeenCalled();
+  expect(toasts.error).not.toHaveBeenCalled();
+});
+
+it('a rejection from a dialog whose request was approved meanwhile shows the new status', async () => {
+  server.patch = () => {
+    server.list = [{ ...pending, status: 'approved' }];
+    return new Response(JSON.stringify({ error: { code: 'CONFLICT', message: "The refund request is now 'approved'.", details: { reason: ['request_not_open'] } } }), { status: 409 });
+  };
+  const t = show('pl');
+  fireEvent.click(await screen.findByRole('button', { name: t.reject }));
+  fireEvent.click(screen.getByRole('button', { name: t.confirmReject }));
+  expect(await screen.findByText(t.requestAlreadyDecided.replace('{status}', t.approved))).toBeTruthy();
+  expect(server.bodies[0]).toMatchObject({ action: 'reject', expected_status: 'pending' });
+  expect(toasts.success).not.toHaveBeenCalled();
+});

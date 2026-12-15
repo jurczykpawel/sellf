@@ -1,6 +1,7 @@
 import { isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 
-export type RefundRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled' | string | null;
+export const REFUND_REQUEST_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'] as const;
+export type RefundRequestStatus = typeof REFUND_REQUEST_STATUSES[number] | string | null;
 export type RefundAdminAction = 'approve' | 'reject';
 
 export interface CustomerRefundStateInput {

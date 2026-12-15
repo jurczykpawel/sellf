@@ -144,7 +144,7 @@ export default function RefundRequestsPage() {
   const formatMinor = (amount: number) => formatPriceLocalized(locale, amount, selectedRequest?.currency ?? null, t('naLabel'), t('invalidPrice'));
 
   const processRequest = async () => {
-    if (!selectedRequest) return;
+    if (!selectedRequest || changeNotice !== null) return;
     if (actionType === 'approve' && (!approveAmount?.ok || (approveByTransfer && !transferSent))) return;
 
     try {
@@ -159,6 +159,8 @@ export default function RefundRequestsPage() {
           // The amount shown in the dialog is the amount refunded.
           ...(approveAmount?.ok && approveAmount.amountMinor > 0 && { amount: approveAmount.amountMinor }),
           ...(approveByTransfer && { bank_transfer_sent: true }),
+          // The status this dialog shows: the server refuses when someone else decided the request meanwhile.
+          expected_status: selectedRequest.status,
         }),
       });
 
@@ -432,11 +434,12 @@ export default function RefundRequestsPage() {
               </div>
             )}
 
+            {changeNotice !== null && (
+              <p role="alert" className="mb-4 text-sm text-sf-danger">{changeNotice}</p>
+            )}
+
             {actionType === 'approve' && (
               <div className="mb-4 space-y-3">
-                {changeNotice !== null && (
-                  <p role="alert" className="text-sm text-sf-danger">{changeNotice}</p>
-                )}
                 {refundableChanged !== null && (
                   <p role="alert" className="text-sm text-sf-danger">{t('refundableChanged', { amount: formatMinor(refundableChanged) })}</p>
                 )}
@@ -479,7 +482,7 @@ export default function RefundRequestsPage() {
               </button>
               <button
                 onClick={processRequest}
-                disabled={processingId !== null || (actionType === 'approve' && (!approveAmount?.ok || (approveByTransfer && !transferSent)))}
+                disabled={processingId !== null || changeNotice !== null || (actionType === 'approve' && (!approveAmount?.ok || (approveByTransfer && !transferSent)))}
                 className={`flex-1 px-4 py-2 text-white rounded-lg transition-colors disabled:opacity-50 ${
                   actionType === 'approve'
                     ? 'bg-green-600 hover:bg-green-700'

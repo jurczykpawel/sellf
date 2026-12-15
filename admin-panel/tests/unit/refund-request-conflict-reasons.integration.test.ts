@@ -58,3 +58,25 @@ it('a request decided before the approval names request_not_open', async () => {
   const response = await approve();
   expect((await response.json()).error, String(response.status)).toMatchObject({ details: { reason: ['request_not_open'] } });
 });
+
+// A dialog opened on a pending request sends the status it showed. When another admin rejected the request
+// meanwhile, the stale dialog must not approve it (and refund the money) without the seller seeing that first.
+it('an approval from a dialog that still shows the request as pending is refused after a rejection', async () => {
+  expect((await db.from('refund_requests').update({ status: 'rejected' }).eq('id', request)).error).toBeNull();
+  h.refusal = 'unexpected_refund_attempt';
+  const response = await PATCH(new NextRequest(`http://localhost/api/v1/refund-requests/${request}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'approve', bank_transfer_sent: true, expected_status: 'pending' }),
+  }), { params: Promise.resolve({ id: request }) });
+  expect(response.status).toBe(409);
+  expect((await response.json()).error.details.reason).toEqual(['request_not_open']);
+  expect((await db.from('refund_requests').select('status').eq('id', request).single()).data?.status).toBe('rejected');
+});
+
+it('expected_status accepts only a request status', async () => {
+  const response = await PATCH(new NextRequest(`http://localhost/api/v1/refund-requests/${request}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'reject', expected_status: 'anything' }),
+  }), { params: Promise.resolve({ id: request }) });
+  expect(response.status).toBe(400);
+});

@@ -18,7 +18,7 @@ import {
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
 import { isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
-import { approvalRefundAmount, buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
+import { REFUND_REQUEST_STATUSES, approvalRefundAmount, buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
 import { issueRefund } from '@/lib/refunds/issue';
 import { accessActor } from '@/lib/services/business-events';
 
@@ -153,6 +153,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  * - admin_response: string (optional) - Response message to the customer
  * - amount: integer minor units (optional, approve) - default: the requested amount, at most the refundable rest
  * - bank_transfer_sent: true (approve of a bank transfer payment) - the money was sent back from the bank
+ * - expected_status: status the caller last saw (optional) - refused with 409 request_not_open when it changed
  *
  * @see src/lib/refunds/issue.ts
  */
@@ -174,9 +175,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       admin_response?: string;
       amount?: unknown;
       bank_transfer_sent?: unknown;
+      expected_status?: unknown;
     }>(request);
 
-    const { action, admin_response, amount, bank_transfer_sent } = body;
+    const { action, admin_response, amount, bank_transfer_sent, expected_status } = body;
 
     // Validate action
     if (!action || !['approve', 'reject'].includes(action)) {
@@ -196,6 +198,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     if (bank_transfer_sent !== undefined && typeof bank_transfer_sent !== 'boolean') {
       return apiError(request, 'INVALID_INPUT', 'bank_transfer_sent must be a boolean');
     }
+    if (expected_status !== undefined && !(typeof expected_status === 'string' && (REFUND_REQUEST_STATUSES as readonly string[]).includes(expected_status))) {
+      return apiError(request, 'INVALID_INPUT', `expected_status must be one of: ${REFUND_REQUEST_STATUSES.join(', ')}`);
+    }
 
     // Check refund request exists and is pending
     const { data: refundRequest, error: fetchError } = await adminClient
@@ -213,6 +218,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     if (fetchError || !refundRequest) {
       return apiError(request, 'NOT_FOUND', 'Refund request not found');
+    }
+
+    // Another admin decided the request after the caller read it (e.g. a dialog left open).
+    if (expected_status !== undefined && expected_status !== refundRequest.status) {
+      return apiError(request, 'CONFLICT', `The refund request is now '${refundRequest.status}'.`, { reason: ['request_not_open'] });
     }
 
     if (!canProcessRefundRequest(refundRequest.status, action as 'approve' | 'reject')) {
