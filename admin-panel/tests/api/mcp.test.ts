@@ -102,7 +102,7 @@ describe('POST /api/mcp (real app)', () => {
     await client.close();
   });
 
-  it('a key with the import scopes sees exactly the import tools and opens, dry-runs and reads a batch through them', async () => {
+  it('a key with the import scopes sees exactly the import tools and opens, dry-runs, reads, completes and reverts a batch through them', async () => {
     const importKey = `sf_test_${randomBytes(32).toString('hex')}`;
     const { data: admin } = await supabase.from('admin_users').select('id').eq('user_id', process.env.TEST_AUTH_USER_ID!).single();
     const key = await supabase.from('api_keys').insert({
@@ -114,16 +114,19 @@ describe('POST /api/mcp (real app)', () => {
     try {
       const client = new Client({ name: 'sellf-mcp-imports', version: '1.0.0' });
       await client.connect(new StreamableHTTPClientTransport(new URL(`${API_URL}/api/mcp`), { requestInit: { headers: { authorization: `Bearer ${importKey}` } } }));
-      expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(['add_import_items', 'create_import', 'get_import', 'list_import_items', 'list_imports']);
+      expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(['add_import_items', 'complete_import', 'create_import', 'get_import', 'list_import_items', 'list_imports', 'revert_import']);
       const opened = await client.callTool({ name: 'create_import', arguments: { body: { source_system: `mcp${stamp}` } } });
       expect(opened.isError).toBe(false);
       batch = JSON.parse(text(opened)).data.id as string;
       const dry = await client.callTool({ name: 'add_import_items', arguments: { id: batch, dry_run: 'true',
         body: { items: [{ kind: 'customer', ref: 'c-1', email: `mcp-import-${stamp}@example.com` }] } } });
       expect(JSON.parse(text(dry)).data).toMatchObject({ dry_run: true, counts: { created: 1 } });
-      expect(JSON.parse(text(await client.callTool({ name: 'get_import', arguments: { id: batch } }))).data).toMatchObject({ id: batch, status: 'open' });
+      expect(JSON.parse(text(await client.callTool({ name: 'get_import', arguments: { id: batch } }))).data).toMatchObject({ id: batch, status: 'open', revert_blockers: [] });
+      expect(JSON.parse(text(await client.callTool({ name: 'complete_import', arguments: { id: batch } }))).data).toMatchObject({ id: batch, status: 'completed' });
+      expect(JSON.parse(text(await client.callTool({ name: 'revert_import', arguments: { id: batch } }))).data).toMatchObject({ id: batch, status: 'reverted' });
       await client.close();
     } finally {
+      if (batch) await supabase.from('business_events').delete().eq('deduplication_key', `import.completed:${batch}`);
       if (batch) await supabase.from('import_batches').delete().eq('id', batch);
       await supabase.from('api_keys').delete().eq('id', key.data.id);
     }

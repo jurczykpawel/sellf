@@ -56,18 +56,33 @@ export async function scheduleSubscriptionCancelAfterFullRefund({
     return { ok: true, canceled: false, reason: 'missing_subscription_row' };
   }
 
-  try {
-    const current = await stripe.subscriptions.retrieve(subscription.stripe_subscription_id).catch((error: unknown) => {
+  const stripeSubscriptionId = subscription.stripe_subscription_id;
+  /** Nothing to cancel when Stripe no longer has it or it has already ended; null = still running. */
+  const ended = async (): Promise<CancelResult | null> => {
+    const current = await stripe.subscriptions.retrieve(stripeSubscriptionId).catch((error: unknown) => {
       if (isMissingInStripe(error)) return null;
       throw error;
     });
     if (!current) {
-      console.warn('[subscription-refund-cancel] Stripe has no subscription %s; nothing to cancel after the refund', subscription.stripe_subscription_id);
+      console.warn('[subscription-refund-cancel] Stripe has no subscription %s; nothing to cancel after the refund', stripeSubscriptionId);
       return { ok: true, canceled: false, reason: 'not_in_stripe' };
     }
-    if (current.status === 'canceled') return { ok: true, canceled: false, reason: 'already_ended' };
-    await stripe.subscriptions.cancel(subscription.stripe_subscription_id);
-    return { ok: true, canceled: true, stripeSubscriptionId: subscription.stripe_subscription_id };
+    return current.status === 'canceled' ? { ok: true, canceled: false, reason: 'already_ended' } : null;
+  };
+
+  try {
+    const before = await ended();
+    if (before) return before;
+    try {
+      await stripe.subscriptions.cancel(stripeSubscriptionId);
+    } catch (error) {
+      // The refund and its charge.refunded webhook both read it running: Stripe answers the later
+      // cancel with "No such subscription" once the earlier one has ended it.
+      const after = isMissingInStripe(error) ? await ended() : null;
+      if (after) return after;
+      throw error;
+    }
+    return { ok: true, canceled: true, stripeSubscriptionId };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown Stripe error';
     return { ok: false, reason: `Failed to schedule subscription cancellation: ${message}` };

@@ -86,15 +86,39 @@ describe('dispute HTTP consumer contract',()=>{
   expect((await deliver(won)).status).toBe(200);
   const events=mock.deliveries.map(x=>JSON.parse(x.body));
   const restored=events.find(x=>x.event==='dispute.closed').data.dispute.restoredAccess[0];
-  expect(events.filter(x=>x.event==='access.updated')).toHaveLength(1);
+  expect(events.filter(x=>x.event==='access.updated'&&x.data.reason==='dispute_won')).toHaveLength(1);
   const savedOrder=await createAdminClient().from('payment_transactions').select('order_number').eq('id',tx).single();
   expect(savedOrder.error).toBeNull();
-  expect(events.find(x=>x.event==='access.updated').data).toMatchObject({
+  expect(events.find(x=>x.event==='access.updated'&&x.data.reason==='dispute_won').data).toMatchObject({
    customer:{userId:null,email:'dispute-route@example.com'},product:{id:product,name:'Dispute receiver',slug:'dispute-receiver'},
    sourceOrder:{id:tx,orderNumber:savedOrder.data!.order_number},
    actor:{type:'system',id:null},
    reason:'dispute_won',accessGrantedAt:restored.grantedAt,accessExpiresAt:restored.expiresAt,
    access:{id:restored.guestPurchaseId,grantedAt:restored.grantedAt,expiresAt:restored.expiresAt,statusAfter:'active'},
+  });
+ });
+ it('notifies the receiver once when a dispute suspends a guest entitlement, like a signed-in one',async()=>{
+  storePayment();
+  sql(`DELETE FROM public.user_product_access WHERE user_id='${buyer}';
+   UPDATE public.payment_transactions SET user_id=NULL WHERE id='${tx}';
+   UPDATE public.products SET auto_grant_duration_days=30 WHERE id='${product}';
+   INSERT INTO public.guest_purchases(product_id,customer_email,session_id,transaction_amount,transaction_id,created_at)
+    VALUES('${product}','dispute-route@example.com','${charge.payment_intent}',${charge.amount},'${tx}',now()-interval '1 day');
+   UPDATE public.webhook_endpoints SET events=ARRAY['dispute.created','access.updated'] WHERE id='${endpoint}';`);
+  const guest=await createAdminClient().from('guest_purchases').select('id').eq('transaction_id',tx).single();
+  expect(guest.error).toBeNull();
+  expect((await deliver(created)).status).toBe(200);
+  expect((await deliver(created)).status).toBe(200);
+  const events=mock.deliveries.map(x=>JSON.parse(x.body));
+  const savedOrder=await createAdminClient().from('payment_transactions').select('order_number').eq('id',tx).single();
+  expect(events.find(x=>x.event==='dispute.created').data.payment).toMatchObject({id:tx,orderNumber:savedOrder.data!.order_number});
+  const suspended=events.filter(x=>x.event==='access.updated');
+  expect(suspended).toHaveLength(1);
+  expect(suspended[0].data).toMatchObject({
+   customer:{userId:null,email:'dispute-route@example.com'},product:{id:product,name:'Dispute receiver'},
+   sourceOrder:{id:tx,orderNumber:savedOrder.data!.order_number},actor:{type:'system',id:null},
+   reason:'stripe_dispute',revocationReason:'dispute',
+   access:{id:guest.data!.id,statusBefore:'active',statusAfter:'revoked'},
   });
  });
  it('does not announce restoration for a guest whose original term elapsed',async()=>{

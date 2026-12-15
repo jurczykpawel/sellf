@@ -71,7 +71,8 @@ describe('Partial vs Full Refund Security', () => {
     });
 
     it('only revokes access on full refund via shared function', () => {
-      expect(refundOperationSource).toMatch(/if \(isFullRefund\)\s*\{\s*const revocation = await revokeTransactionAccess/);
+      expect(refundOperationSource).toMatch(/const accessRevocationFailed = isFullRefund && !await revokeRefundedAccess\(input, transaction\)/);
+      expect(refundOperationSource).toMatch(/if \(!isFullRefund\) return \{ accessRevocationFailed: false/);
     });
   });
 });

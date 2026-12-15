@@ -362,7 +362,7 @@ New endpoints registered by Sellf include them automatically.
 `data.dispute` carries `stripeDisputeId`, `stripeChargeId`, the actual Stripe `status`
 (`needs_response`, `under_review`, `won`, `lost`, etc.), `reason`, `amount` in minor
 units, uppercase `currency`, and `createdAt` (ISO 8601 UTC). `data.payment` identifies
-`id` (the Sellf transaction), `sessionId`, `paymentIntentId`, `stripeInvoiceId`,
+`id` (the Sellf transaction), `orderNumber` (since 2026.12.2), `sessionId`, `paymentIntentId`, `stripeInvoiceId`,
 `subscriptionId`, original `amount` and `currency`. `data.product.id` and
 `data.customer.userId` / `email` bind it to the buyer. Subscription purchases also
 include `data.subscription.id` and `stripeSubscriptionId` when available.
@@ -387,6 +387,11 @@ and `payment.statusAfter`, rather than inferring access from `won` alone.
 `productId`, `userId` (null for a guest), `grantedAt` and `expiresAt` (null for
 permanent access). Guest entries also carry `guestPurchaseId`. Apply this list:
 a manually removed main grant may stay absent while a purchased add-on returns.
+A guest buyer (purchase not yet claimed) gets the same `access.updated` events as a signed-in one, with
+`customer.userId: null` and `access.id` = `guestPurchaseId`: the suspension (`reason: "stripe_dispute"`,
+`revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, since 2026.12.2), once per
+dispute, product and purchase, only for a purchase still within its term and not kept by another unclaimed purchase,
+and the return after a win (`reason: "dispute_won"`, `statusAfter: "active"`). Both name the order in `sourceOrder`.
 
 ### `license.issued` / `license.expired` / `license.updated` — Pro
 
@@ -814,7 +819,7 @@ Such an `access.updated` names the order that caused it in `sourceOrder` (also w
 and has `reason: "payment_refunded"` with `revocationReason: "refund"` for a refund, or `reason: "order_cancelled"`
 (or the cancellation's own reason, e.g. `payment_window_expired`) for a transfer cancellation. An `access.updated`
 that shortens access because of a dispute has `reason: "stripe_dispute"` and `revocationReason: "dispute"`.
-`access.revoked` and `access.expired` (and the shortening `access.updated` above) carry `revocationReason`: `refund`, `dispute`, `manual`,
+`access.revoked` and `access.expired` (and the `access.updated` above that a refund or dispute shortens; a transfer cancellation's has none) carry `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` or `expired` (a subscription that ended unpaid, or a natural expiry).
 `reason` keeps its original meaning (where the access came from: `purchase`, `subscription`, …).
 `sourceOrders` contains the related orders that were paid (completed, partially refunded, refunded or
@@ -887,6 +892,51 @@ A partner commission becomes payable when `eligibleAt` passes; Sellf does not se
 for that moment, the approval point is `payout.reserved`. Publication windows (`availableFrom/Until`)
 are reported in the payload but their passage in time does not produce an event.
 
+## History import: `import.completed`
+
+A history import (orders, customers and access moved from another shop through the API) sends no
+webhook for what it imports: no `purchase.completed`, `access.granted` or order event. When the seller
+completes the batch (`POST /api/v1/imports/{id}/complete`), Sellf sends **one** `import.completed` for
+it, to endpoints subscribed to that event. Completing again sends nothing. Reverting the batch later
+sends no event and does not withdraw this one. One exception to the quiet import: an account the
+import creates for an e-mail that earlier bought in Sellf as a guest claims that purchase, as at any
+sign-up, which sends `access.granted` for that earlier purchase.
+
+| Field | Meaning |
+|---|---|
+| `import.id`, `sourceSystem`, `label` | The batch and the previous shop it came from. |
+| `import.counts.{customer,order,access}` | Item outcomes (`created`, `unchanged`, `conflict`, `invalid`), each item once. |
+| `import.unidentified` | Invalid items without a usable kind. |
+| `import.totals[]` | Imported orders per currency: `orders`, `amount` and `refunded` in minor units. |
+| `import.placedFrom`, `import.placedTo` | Source date range of the imported orders (`null` without orders). |
+| `actor` | The admin who completed it (an API key acts for its admin). `product` is `null`. |
+
+```json
+{
+  "amountUnit": "minor",
+  "actor": { "type": "user", "id": "6f1c…" },
+  "occurredAt": "2026-12-17T09:41:12Z",
+  "product": null,
+  "import": {
+    "id": "3a7e…",
+    "sourceSystem": "woocommerce",
+    "label": "Woo orders 2024–2026",
+    "status": "completed",
+    "createdAt": "2026-12-17T09:02:44Z",
+    "completedAt": "2026-12-17T09:41:12Z",
+    "counts": {
+      "customer": { "created": 120, "unchanged": 3, "conflict": 0, "invalid": 0 },
+      "order": { "created": 310, "unchanged": 0, "conflict": 1, "invalid": 2 },
+      "access": { "created": 40, "unchanged": 0, "conflict": 0, "invalid": 0 }
+    },
+    "unidentified": 0,
+    "totals": [{ "currency": "PLN", "orders": 310, "amount": 6169000, "refunded": 39800 }],
+    "placedFrom": "2024-01-05T08:00:00Z",
+    "placedTo": "2026-12-14T19:30:00Z"
+  }
+}
+```
+
 ## PlayerStack leads
 
 [Email-confirmed lead forms and marketing consent](/playerstack-leads/).
@@ -908,7 +958,7 @@ The participant link and license key are delivery credentials. Send them only to
 
 ### Buyer language and confirmed leads
 
-`data.customer.locale` is always present (`pl` or `en`) in `purchase.completed`, `license.issued`, `order.placed`, `order.payment_reminder`, `order.cancelled`, `order.participants_needed`, `refund.issued`, `lead.captured`, `waitlist.signup`, `access.expired`, and subscription events that carry a customer. The language is taken from that order, transaction, subscription or lead, rather than another purchase by the same email address. Older records without a saved language use the shop default: `shop_config.custom_settings.default_locale` (`pl` or `en`, configurable through the shop configuration API). If unset, the application default applies. Waitlist requests accept an optional `locale` with the same values. Retry deliveries keep their original language. Endpoint field selection can intentionally omit customer fields. A confirmed product lead emits one `lead.captured` containing the lead ID, source, consent snapshot and confirmation dates together with the product details, access dates, custom answers and license when issued. Confirming the same lead again retains its delivery key. List-only signups retain the lead and consent fields without product access.
+`data.customer.locale` is always present (`pl` or `en`) in `purchase.completed`, `license.issued`, `order.placed`, `order.payment_reminder`, `order.cancelled`, `order.participants_needed`, `refund.issued`, `lead.captured`, `waitlist.signup`, `access.expired`, and subscription events that carry a customer. The language is taken from that order, transaction, subscription or lead, rather than another purchase by the same email address. An `access.*` event of a grant without an order (manual or API) uses the language its license was issued in, so it matches that grant's `license.*` events, else the buyer's latest order or account language (since 2026.12.2). Older records without a saved language use the shop default: `shop_config.custom_settings.default_locale` (`pl` or `en`, configurable through the shop configuration API). If unset, the application default applies. Waitlist requests accept an optional `locale` with the same values. Retry deliveries keep their original language. Endpoint field selection can intentionally omit customer fields. A confirmed product lead emits one `lead.captured` containing the lead ID, source, consent snapshot and confirmation dates together with the product details, access dates, custom answers and license when issued. Confirming the same lead again retains its delivery key. List-only signups retain the lead and consent fields without product access.
 
 ## Product creation, changes and deletion
 

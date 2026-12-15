@@ -80,6 +80,12 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
     const pending = await queueAuthMailRetry({ email: input.email.trim().toLowerCase(), redirectTo: input.redirectTo, data: input.data, kind: input.retry, code: PURCHASE_PENDING_CODE, reopenSent: input.resend });
     return !pending.ok && pending.queued ? { ok: true, deferred: true } : pending;
   }
+  // The license mail carries the purchase link; a buyer asking for the link again gets a separate one (also when parked).
+  if (input.resend && input.data?.license_mail_managed) {
+    const data = { ...input.data };
+    delete data.license_mail_managed;
+    input = { ...input, data };
+  }
   if (input.data?.license_mail_managed === 'true' && await readBuyerEmailPolicy() === true) return { ok: true, skipped: true };
   if (input.transactionalOnly) {
     try {

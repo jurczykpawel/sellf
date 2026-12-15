@@ -1,10 +1,10 @@
 /**
  * History import API v1 — one batch with its report.
  *
- * GET /api/v1/imports/:id — status, item outcomes per kind, imported orders per currency (minor units) and the
- * source date range of the orders (imports:read).
+ * GET /api/v1/imports/:id — status, item outcomes per kind, imported orders per currency (minor units), the
+ * source date range of the orders and revert_blockers, what a revert would refuse because of (imports:read).
  * @see src/lib/imports/api.ts
- * @see supabase/migrations/20261214120000_release_2026_12_2.sql (W417: import_batch_report)
+ * @see supabase/migrations/20261214120000_release_2026_12_2.sql (W417: import_batch_report, W421: import_revert_blockers)
  */
 import { NextRequest } from 'next/server';
 import { API_SCOPES, apiError, authenticate, handleApiError, handleCorsPreFlight, jsonResponse, successResponse } from '@/lib/api';
@@ -29,12 +29,15 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch the import batch');
     }
     if (!batch.data) return apiError(request, 'NOT_FOUND', 'Import batch not found');
-    const report = await admin.rpc('import_batch_report', { p_batch: id });
-    if (report.error) {
-      console.error('[v1/imports/:id] Report failed:', report.error.message);
+    const [report, blockers] = await Promise.all([
+      admin.rpc('import_batch_report', { p_batch: id }),
+      batch.data.status === 'reverted' ? Promise.resolve({ data: [], error: null }) : admin.rpc('import_revert_blockers', { p_batch: id }),
+    ]);
+    if (report.error || blockers.error) {
+      console.error('[v1/imports/:id] Report failed:', (report.error ?? blockers.error)?.message);
       return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch the import report');
     }
-    return jsonResponse(successResponse({ ...batch.data, ...(report.data as Record<string, unknown>) }), request);
+    return jsonResponse(successResponse({ ...batch.data, ...(report.data as Record<string, unknown>), revert_blockers: blockers.data }), request);
   } catch (error) {
     return handleApiError(error, request);
   }

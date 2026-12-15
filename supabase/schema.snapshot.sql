@@ -3135,7 +3135,7 @@ DECLARE
   original jsonb; item jsonb; result jsonb; product_ids uuid[]; buyer_ids uuid[];
   stamp timestamptz := now();
   restored_access jsonb := '[]'; term record; restored_until timestamptz; retained_until timestamptz;
-  kept record; access_suspended boolean; holders text[];
+  kept record; access_suspended boolean; holders text[]; undisputed text;
   restored boolean := false; changed integer; entitled boolean; can_restore boolean;
   next_status text; stripe_subscription text;
   license record; restored_license public.issued_licenses; restored_licenses jsonb:='[]'; can_restore_license boolean;
@@ -3175,6 +3175,11 @@ BEGIN
       END LOOP;
       UPDATE public.payment_disputes SET revoked_license_ids=d.revoked_license_ids WHERE stripe_dispute_id=p_dispute_id;
       PERFORM set_config('sellf.event_context','{"reason":"stripe_dispute"}',true);
+      -- Disputes before access, as revoke_order_product_access locks them.
+      PERFORM 1 FROM public.payment_disputes o WHERE NOT o.closed AND o.stripe_dispute_id<>p_dispute_id
+        AND EXISTS(SELECT 1 FROM jsonb_array_elements(o.account_access) i
+          WHERE (i->>'user_id')::uuid=ANY(buyer_ids) AND (i->>'product_id')::uuid=ANY(product_ids))
+        ORDER BY o.stripe_dispute_id FOR UPDATE;
       FOR original IN SELECT to_jsonb(a) FROM public.user_product_access a
         WHERE a.user_id=ANY(buyer_ids) AND a.product_id=ANY(product_ids)
         AND (a.access_expires_at IS NULL OR a.access_expires_at>stamp)
@@ -3182,11 +3187,21 @@ BEGIN
         AND (a.transfer_transaction_id IS NULL OR a.transfer_transaction_id=t.id) FOR UPDATE
       LOOP
         holders := public.disputes_holding_access((original->>'id')::uuid, p_dispute_id);
+        IF cardinality(holders)>0 THEN
+          -- Another open dispute already holds this access: this order's period is what the access had
+          -- before any of them, less the periods of the orders still disputed.
+          SELECT max(coalesce(i->>'undisputedExpiresAt',i->>'access_expires_at')) INTO undisputed
+            FROM public.payment_disputes o, jsonb_array_elements(o.account_access) i
+            WHERE o.stripe_dispute_id=ANY(holders) AND i->>'id'=original->>'id';
+          original := original||jsonb_build_object('undisputedExpiresAt',undisputed,'access_expires_at',
+            public.disputed_access_restore_expiry(p_dispute_id,NULL,(original->>'id')::uuid,(original->>'user_id')::uuid,
+              (original->>'product_id')::uuid,undisputed::timestamptz));
+        END IF;
         SELECT * INTO kept FROM public.access_sources_besides_order(t.id,(original->>'user_id')::uuid,(original->>'product_id')::uuid);
         IF kept.remaining>0 THEN
           -- Another source keeps the product: the access keeps its term, recorded as retained so that a later
           -- refund of that source suspends it and a won dispute gives back what this payment added.
-          retained_until := least((original->>'access_expires_at')::timestamptz, CASE WHEN kept.permanent THEN NULL ELSE kept.expires END);
+          retained_until := least((SELECT a.access_expires_at FROM public.user_product_access a WHERE a.id=(original->>'id')::uuid), CASE WHEN kept.permanent THEN NULL ELSE kept.expires END);
           UPDATE public.user_product_access SET access_expires_at=retained_until,expiry_notified_at=NULL,version=version+1
             WHERE id=(original->>'id')::uuid AND access_expires_at IS DISTINCT FROM retained_until;
           original := original||jsonb_build_object('retainedVersion',(SELECT a.version FROM public.user_product_access a WHERE a.id=(original->>'id')::uuid),
@@ -3194,8 +3209,9 @@ BEGIN
         ELSE
           UPDATE public.user_product_access SET access_expires_at=stamp,expiry_notified_at=stamp WHERE id=(original->>'id')::uuid;
         END IF;
-        PERFORM public.record_disputed_access_state((original->>'id')::uuid, holders);
         d.account_access := d.account_access||jsonb_build_array(original);
+        UPDATE public.payment_disputes SET account_access=d.account_access WHERE stripe_dispute_id=p_dispute_id;
+        PERFORM public.record_disputed_access_state((original->>'id')::uuid, holders, NULL);
       END LOOP;
       WITH removed AS (
         DELETE FROM public.guest_purchases WHERE (session_id=t.session_id OR transaction_id=t.id)
@@ -3240,6 +3256,10 @@ BEGIN
     END IF;
     IF can_restore THEN
       PERFORM set_config('sellf.event_context','{"reason":"dispute_won"}',true);
+      PERFORM 1 FROM public.payment_disputes o WHERE NOT o.closed AND o.stripe_dispute_id<>p_dispute_id
+        AND EXISTS(SELECT 1 FROM jsonb_array_elements(o.account_access) i, jsonb_array_elements(d.account_access) mine
+          WHERE i->>'id'=mine->>'id')
+        ORDER BY o.stripe_dispute_id FOR UPDATE;
       FOR item IN SELECT value FROM jsonb_array_elements(d.account_access) LOOP
         IF item->>'access_expires_at' IS NULL OR (item->>'access_expires_at')::timestamptz>stamp THEN
           holders := public.disputes_holding_access((item->>'id')::uuid, p_dispute_id);
@@ -3257,7 +3277,7 @@ BEGIN
                 THEN (item->>'retainedDuration')::integer ELSE (item->>'access_duration_days')::integer END
             RETURNING a.access_expires_at INTO restored_until;
           GET DIAGNOSTICS changed=ROW_COUNT; restored := restored OR changed>0;
-          IF changed>0 THEN PERFORM public.record_disputed_access_state((item->>'id')::uuid, holders); END IF;
+          IF changed>0 THEN PERFORM public.record_disputed_access_state((item->>'id')::uuid, holders, p_dispute_id); END IF;
           IF changed>0 THEN restored_access:=restored_access||jsonb_build_array(jsonb_build_object(
             'productId',item->'product_id','userId',item->'user_id','grantedAt',item->'access_granted_at','expiresAt',restored_until)); END IF;
         END IF;
@@ -4671,7 +4691,7 @@ CREATE TABLE public.business_events (
     last_error text,
     abandoned_at timestamp with time zone,
     CONSTRAINT business_events_attempts_check CHECK ((attempts >= 0)),
-    CONSTRAINT business_events_event_type_check CHECK ((event_type = ANY (ARRAY['access.granted'::text, 'access.updated'::text, 'access.revoked'::text, 'access.expired'::text, 'order.abandoned'::text, 'seats.held'::text, 'seats.confirmed'::text, 'seats.released'::text, 'license.revoked'::text, 'license.restored'::text, 'invoicing.issued'::text, 'invoicing.failed'::text, 'invoicing.corrected'::text, 'commission.accrued'::text, 'commission.reversed'::text, 'payout.reserved'::text, 'payout.paid'::text, 'payout.cancelled'::text, 'refund.requested'::text, 'refund.request_approved'::text, 'refund.request_rejected'::text, 'refund.request_cancelled'::text, 'product.published'::text, 'product.unpublished'::text, 'product.price_changed'::text, 'product.sold_out'::text, 'license.issued'::text, 'license.expired'::text, 'order.participants_updated'::text, 'subscription.renewal_upcoming'::text, 'license.updated'::text, 'product.created'::text, 'product.updated'::text, 'product.deleted'::text, 'refund.issued'::text]))),
+    CONSTRAINT business_events_event_type_check CHECK ((event_type = ANY (ARRAY['access.granted'::text, 'access.updated'::text, 'access.revoked'::text, 'access.expired'::text, 'order.abandoned'::text, 'seats.held'::text, 'seats.confirmed'::text, 'seats.released'::text, 'license.revoked'::text, 'license.restored'::text, 'invoicing.issued'::text, 'invoicing.failed'::text, 'invoicing.corrected'::text, 'commission.accrued'::text, 'commission.reversed'::text, 'payout.reserved'::text, 'payout.paid'::text, 'payout.cancelled'::text, 'refund.requested'::text, 'refund.request_approved'::text, 'refund.request_rejected'::text, 'refund.request_cancelled'::text, 'product.published'::text, 'product.unpublished'::text, 'product.price_changed'::text, 'product.sold_out'::text, 'license.issued'::text, 'license.expired'::text, 'order.participants_updated'::text, 'subscription.renewal_upcoming'::text, 'license.updated'::text, 'product.created'::text, 'product.updated'::text, 'product.deleted'::text, 'refund.issued'::text, 'import.completed'::text]))),
     CONSTRAINT business_events_last_error_check CHECK (((last_error IS NULL) OR (length(last_error) <= 200)))
 );
 
@@ -5343,6 +5363,47 @@ END $$;
 ALTER FUNCTION public.close_previous_webhook_deliveries() OWNER TO postgres;
 
 --
+-- Name: complete_import_batch(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.complete_import_batch(p_batch uuid, p_actor uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  batch public.import_batches;
+  report jsonb;
+  saved_context text := current_setting('sellf.event_context', true);
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  SELECT b.* INTO batch FROM public.import_batches b WHERE b.id = p_batch FOR UPDATE;
+  IF batch.id IS NULL THEN RAISE EXCEPTION 'batch_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF batch.status = 'reverted' THEN RAISE EXCEPTION 'batch_reverted' USING ERRCODE = '55000'; END IF;
+  IF batch.status = 'completed' THEN
+    RETURN to_jsonb(batch) || '{"completed_now":false}'::jsonb;
+  END IF;
+  report := public.import_batch_report(p_batch);
+  UPDATE public.import_batches SET status = 'completed', completed_at = now(), summary = report
+  WHERE id = p_batch RETURNING * INTO batch;
+  PERFORM set_config('sellf.event_context', jsonb_build_object('actor', jsonb_build_object('type', 'user', 'id', p_actor))::text, true);
+  PERFORM public.record_business_event('import.completed', NULL, jsonb_build_object('amountUnit', 'minor',
+    'import', jsonb_build_object('id', batch.id, 'sourceSystem', batch.source_system, 'label', batch.label, 'status', batch.status,
+      'createdAt', batch.created_at, 'completedAt', batch.completed_at, 'counts', report->'counts', 'unidentified', report->'unidentified',
+      'totals', report->'totals', 'placedFrom', report->'placed_from', 'placedTo', report->'placed_to')),
+    'import.completed:' || batch.id);
+  PERFORM set_config('sellf.event_context', coalesce(saved_context, ''), true);
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+  VALUES ('import_batches', 'UPDATE', p_actor, p_actor,
+    jsonb_build_object('action', 'import_batch_complete', 'batch_id', batch.id, 'counts', report->'counts'));
+  RETURN to_jsonb(batch) || '{"completed_now":true}'::jsonb;
+END $$;
+
+
+ALTER FUNCTION public.complete_import_batch(p_batch uuid, p_actor uuid) OWNER TO postgres;
+
+--
 -- Name: complete_offline_order(uuid, numeric); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5901,6 +5962,57 @@ $$;
 
 
 ALTER FUNCTION public.defer_subscription_access_until_confirmation() OWNER TO postgres;
+
+--
+-- Name: dispute_suspended_guest_access(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.dispute_suspended_guest_access(p_dispute_id text) RETURNS TABLE(guest_purchase_id uuid, product_id uuid, granted_at timestamp with time zone, expires_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT (g->>'id')::uuid, term.key::uuid, (term.value->>'grantedAt')::timestamptz, (term.value->>'expiresAt')::timestamptz
+  FROM public.payment_disputes d, jsonb_array_elements(d.guest_access) g,
+    jsonb_each(coalesce(g->'metadata'->'_dispute_access_terms', '{}'::jsonb)) term
+  WHERE d.stripe_dispute_id = p_dispute_id AND (select auth.role()) = 'service_role'
+    AND (term.value->>'expiresAt' IS NULL OR (term.value->>'expiresAt')::timestamptz > now())
+    AND NOT EXISTS (SELECT 1 FROM public.guest_purchases o
+      LEFT JOIN public.payment_transactions pt ON pt.id = o.transaction_id OR (o.transaction_id IS NULL AND pt.session_id = o.session_id)
+      WHERE o.customer_email = g->>'customer_email' AND o.product_id = term.key::uuid AND o.claimed_by_user_id IS NULL
+        AND (pt.id IS NULL OR (pt.id <> d.transaction_id AND pt.status NOT IN ('refunded', 'disputed', 'cancelled')
+          AND (pt.amount = 0 OR coalesce(pt.refunded_amount, 0) < pt.amount))))
+  ORDER BY 1, 2;
+$$;
+
+
+ALTER FUNCTION public.dispute_suspended_guest_access(p_dispute_id text) OWNER TO postgres;
+
+--
+-- Name: disputed_access_restore_expiry(text, text, uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.disputed_access_restore_expiry(p_dispute_id text, p_standing text, p_access_id uuid, p_user_id uuid, p_product_id uuid, p_undisputed timestamp with time zone) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  WITH own AS (
+    SELECT d.transaction_id, public.order_access_expiry(d.transaction_id, p_user_id, p_product_id) AS ends
+    FROM public.payment_disputes d WHERE d.stripe_dispute_id = p_dispute_id
+  ), others AS (
+    SELECT DISTINCT o.transaction_id, public.order_access_period(o.transaction_id, p_user_id, p_product_id) AS period
+    FROM public.payment_disputes o, own
+    WHERE NOT o.closed AND o.status <> 'won' AND o.stripe_dispute_id <> p_dispute_id
+      AND o.stripe_dispute_id IS DISTINCT FROM p_standing AND o.transaction_id <> own.transaction_id
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(o.account_access) i WHERE i->>'id' = p_access_id::text)
+  )
+  SELECT CASE WHEN p_undisputed IS NULL OR EXISTS (SELECT 1 FROM others WHERE period IS NULL)
+    THEN least(p_undisputed, own.ends)
+    ELSE greatest(p_undisputed - coalesce((SELECT sum(period) FROM others), interval '0'), least(p_undisputed, own.ends)) END
+  FROM own;
+$$;
+
+
+ALTER FUNCTION public.disputed_access_restore_expiry(p_dispute_id text, p_standing text, p_access_id uuid, p_user_id uuid, p_product_id uuid, p_undisputed timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: disputes_holding_access(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9031,6 +9143,38 @@ END $$;
 ALTER FUNCTION public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone, p_expires timestamp with time zone, p_independent boolean) OWNER TO postgres;
 
 --
+-- Name: import_account_retention(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_account_retention(p_user uuid) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  RETURN CASE
+    WHEN EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p_user AND u.last_sign_in_at IS NOT NULL) THEN 'signed_in'
+    WHEN EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.admin_users a WHERE a.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.claimed_by_user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.refund_requests r WHERE r.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.subscription_checkout_fields f WHERE f.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.stripe_customers c WHERE c.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.issued_licenses l WHERE l.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.coupon_redemptions r WHERE r.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.affiliate_memberships m WHERE m.user_id = p_user)
+      THEN 'has_data_outside_import'
+  END;
+END $$;
+
+
+ALTER FUNCTION public.import_account_retention(p_user uuid) OWNER TO postgres;
+
+--
 -- Name: import_amount(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9050,6 +9194,48 @@ END $_$;
 ALTER FUNCTION public.import_amount(p_value jsonb) OWNER TO postgres;
 
 --
+-- Name: import_batch_access(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_batch_access(p_batch uuid) RETURNS TABLE(id uuid, user_id uuid, product_id uuid, version integer, grant_source text, imported_version integer)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT a.id, a.user_id, a.product_id, a.version, a.grant_source, i.target_version
+  FROM public.import_items i JOIN public.user_product_access a ON a.id = i.target_id
+  WHERE i.batch_id = p_batch AND i.kind = 'access' AND i.outcome = 'created'
+  UNION ALL
+  SELECT a.id, a.user_id, a.product_id, a.version, a.grant_source,
+    (t.access_terms->(a.user_id::text || ':' || a.product_id::text)->>'grantVersion')::integer
+  FROM public.import_items i
+  CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(i.target_state->'access', '[]'::jsonb)) AS grant_id
+  JOIN public.user_product_access a ON a.id = grant_id::uuid
+  JOIN public.payment_transactions t ON t.id = i.target_id
+  WHERE i.batch_id = p_batch AND i.kind = 'order' AND i.outcome = 'created'
+$$;
+
+
+ALTER FUNCTION public.import_batch_access(p_batch uuid) OWNER TO postgres;
+
+--
+-- Name: import_batch_accounts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_batch_accounts(p_batch uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', u.id, 'email', u.email,
+      'action', CASE WHEN c.reason IS NULL THEN 'delete' ELSE 'retain' END, 'reason', c.reason)) ORDER BY u.id), '[]'::jsonb)
+  FROM auth.users u
+  CROSS JOIN LATERAL (SELECT public.import_account_retention(u.id) AS reason) c
+  WHERE u.raw_app_meta_data->'sellf_import'->>'batch' = p_batch::text
+$$;
+
+
+ALTER FUNCTION public.import_batch_accounts(p_batch uuid) OWNER TO postgres;
+
+--
 -- Name: import_batch_report(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9059,19 +9245,28 @@ CREATE FUNCTION public.import_batch_report(p_batch uuid) RETURNS jsonb
     AS $$
 DECLARE
   counts jsonb;
+  unidentified bigint;
   totals jsonb;
   placed record;
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
   END IF;
+  WITH items AS (
+    (SELECT DISTINCT ON (i.kind, i.source_ref) i.kind, i.outcome FROM public.import_items i
+      WHERE i.batch_id = p_batch AND i.kind IS NOT NULL AND i.source_ref IS NOT NULL
+      ORDER BY i.kind, i.source_ref, (i.outcome = 'created') DESC, i.id DESC)
+    UNION ALL
+    SELECT i.kind, i.outcome FROM public.import_items i WHERE i.batch_id = p_batch AND i.kind IS NOT NULL AND i.source_ref IS NULL
+  )
   SELECT jsonb_object_agg(c.kind, c.outcomes) INTO counts
   FROM (SELECT k.kind, jsonb_build_object(
-      'created', count(i.id) FILTER (WHERE i.outcome = 'created'), 'unchanged', count(i.id) FILTER (WHERE i.outcome = 'unchanged'),
-      'conflict', count(i.id) FILTER (WHERE i.outcome = 'conflict'), 'invalid', count(i.id) FILTER (WHERE i.outcome = 'invalid')) AS outcomes
+      'created', count(i.kind) FILTER (WHERE i.outcome = 'created'), 'unchanged', count(i.kind) FILTER (WHERE i.outcome = 'unchanged'),
+      'conflict', count(i.kind) FILTER (WHERE i.outcome = 'conflict'), 'invalid', count(i.kind) FILTER (WHERE i.outcome = 'invalid')) AS outcomes
     FROM (VALUES ('customer'), ('order'), ('access')) AS k(kind)
-    LEFT JOIN public.import_items i ON i.batch_id = p_batch AND i.kind = k.kind
+    LEFT JOIN items i ON i.kind = k.kind
     GROUP BY k.kind) c;
+  SELECT count(*) INTO unidentified FROM public.import_items i WHERE i.batch_id = p_batch AND i.kind IS NULL;
   SELECT coalesce(jsonb_agg(jsonb_build_object('currency', t.currency, 'orders', t.orders, 'amount', t.amount, 'refunded', t.refunded)
       ORDER BY t.currency), '[]'::jsonb)
   INTO totals
@@ -9079,7 +9274,8 @@ BEGIN
     FROM public.payment_transactions p WHERE p.import_batch_id = p_batch GROUP BY p.currency) t;
   SELECT min(p.created_at) AS placed_from, max(p.created_at) AS placed_to INTO placed
   FROM public.payment_transactions p WHERE p.import_batch_id = p_batch;
-  RETURN jsonb_build_object('counts', counts, 'totals', totals, 'placed_from', placed.placed_from, 'placed_to', placed.placed_to);
+  RETURN jsonb_build_object('counts', counts, 'unidentified', unidentified, 'totals', totals,
+    'placed_from', placed.placed_from, 'placed_to', placed.placed_to);
 END $$;
 
 
@@ -9136,36 +9332,37 @@ CREATE FUNCTION public.import_history_item(p_batch public.import_batches, p_item
     SET search_path TO ''
     AS $_$
 DECLARE
-  item_kind text := p_item->>'kind';
-  item_ref text := p_item->>'ref';
+  item_kind text := CASE WHEN jsonb_typeof(p_item) = 'object' THEN p_item->>'kind' END;
+  item_ref text := CASE WHEN jsonb_typeof(p_item) = 'object' THEN p_item->>'ref' END;
   hash text := encode(extensions.digest(p_item::text, 'sha256'), 'hex');
+  refusal text := CASE WHEN p_rejected IS NULL THEN NULL WHEN p_rejected ~ '^[a-z][a-z0-9_]{0,63}$' THEN p_rejected ELSE 'invalid_value' END;
   prior public.import_items;
   buyer uuid;
   res jsonb;
+  state jsonb;
 BEGIN
-  IF jsonb_typeof(p_item) IS DISTINCT FROM 'object' OR item_kind IS NULL OR item_kind NOT IN ('customer', 'order', 'access') THEN
-    RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref, 'outcome', 'invalid', 'error_code', 'invalid_kind');
-  END IF;
-  IF item_ref IS NULL OR length(item_ref) NOT BETWEEN 1 AND 64 THEN
-    RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref, 'outcome', 'invalid', 'error_code', 'invalid_ref');
-  END IF;
-  IF p_rejected IS NOT NULL THEN
-    -- Refused by the API before the database (e.g. checkout module values that fail the checkout's own schema):
-    -- reported like any invalid item, never stored.
-    res := jsonb_build_object('outcome', 'invalid', 'error_code', CASE WHEN p_rejected ~ '^[a-z][a-z0-9_]{0,63}$' THEN p_rejected ELSE 'invalid_value' END);
+  IF item_kind IS NULL OR item_kind NOT IN ('customer', 'order', 'access') OR item_ref IS NULL OR length(item_ref) NOT BETWEEN 1 AND 64 THEN
+    res := jsonb_build_object('outcome', 'invalid', 'error_code', coalesce(refusal,
+      CASE WHEN item_kind IS NULL OR item_kind NOT IN ('customer', 'order', 'access') THEN 'invalid_kind' ELSE 'invalid_ref' END));
     INSERT INTO public.import_items(batch_id, source_system, kind, source_ref, outcome, content_hash, error_code)
-    VALUES (p_batch.id, p_batch.source_system, item_kind, item_ref, 'invalid', hash, res->>'error_code');
+    VALUES (p_batch.id, p_batch.source_system, CASE WHEN item_kind IN ('customer', 'order', 'access') THEN item_kind END,
+      CASE WHEN length(item_ref) BETWEEN 1 AND 64 THEN item_ref END, 'invalid', hash, res->>'error_code');
     RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref) || res;
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('import:' || p_batch.source_system || ':' || item_kind || ':' || item_ref, 0));
   SELECT i.* INTO prior FROM public.import_items i
   WHERE i.source_system = p_batch.source_system AND i.kind = item_kind AND i.source_ref = item_ref AND i.outcome = 'created';
   IF prior.id IS NOT NULL THEN
-    res := jsonb_build_object('outcome', CASE WHEN prior.content_hash = hash THEN 'unchanged' ELSE 'conflict' END,
+    -- A refused item cannot be compared with what was stored (the API changes its shape), so it repeats the earlier result.
+    res := jsonb_build_object('outcome', CASE WHEN prior.content_hash = hash OR refusal IS NOT NULL THEN 'unchanged' ELSE 'conflict' END,
       'target_id', prior.target_id)
-      || CASE WHEN prior.content_hash = hash THEN '{}'::jsonb ELSE '{"error_code":"content_differs"}'::jsonb END
+      || CASE WHEN prior.content_hash = hash OR refusal IS NOT NULL THEN '{}'::jsonb ELSE '{"error_code":"content_differs"}'::jsonb END
       || CASE WHEN item_kind = 'order' THEN jsonb_build_object('order_number',
         (SELECT t.order_number FROM public.payment_transactions t WHERE t.id = prior.target_id)) ELSE '{}'::jsonb END;
+  ELSIF refusal IS NOT NULL THEN
+    -- Refused by the API before the database (e.g. checkout module values that fail the checkout's own schema):
+    -- reported like any invalid item, never stored.
+    res := jsonb_build_object('outcome', 'invalid', 'error_code', refusal);
   ELSIF item_kind = 'order' AND EXISTS (SELECT 1 FROM public.payment_transactions t
       WHERE t.source_system = p_batch.source_system AND t.source_ref = item_ref) THEN
     res := '{"outcome":"conflict","error_code":"order_exists"}';
@@ -9181,11 +9378,17 @@ BEGIN
       EXCEPTION WHEN data_exception OR check_violation OR not_null_violation THEN
         res := '{"outcome":"invalid","error_code":"invalid_value"}';
       END;
+      IF item_kind = 'order' AND res->>'outcome' = 'created' THEN
+        SELECT jsonb_build_object('status', t.status, 'refunded_amount', t.refunded_amount, 'access',
+            coalesce((SELECT jsonb_agg(a.id ORDER BY a.id) FROM jsonb_each(t.access_terms) AS term
+              JOIN public.user_product_access a ON a.user_id::text = split_part(term.key, ':', 1) AND a.product_id::text = split_part(term.key, ':', 2)), '[]'::jsonb))
+        INTO state FROM public.payment_transactions t WHERE t.id = (res->>'target_id')::uuid;
+      END IF;
     END IF;
   END IF;
-  INSERT INTO public.import_items(batch_id, source_system, kind, source_ref, outcome, target_id, target_version, content_hash, error_code)
+  INSERT INTO public.import_items(batch_id, source_system, kind, source_ref, outcome, target_id, target_version, target_state, content_hash, error_code)
   VALUES (p_batch.id, p_batch.source_system, item_kind, item_ref, res->>'outcome', (res->>'target_id')::uuid,
-    (res->>'target_version')::integer, hash, res->>'error_code');
+    (res->>'target_version')::integer, state, hash, res->>'error_code');
   RETURN jsonb_build_object('kind', item_kind, 'ref', item_ref) || (res - 'target_version');
 END $_$;
 
@@ -9622,6 +9825,62 @@ $_$;
 
 
 ALTER FUNCTION public.import_product(p_ref text) OWNER TO postgres;
+
+--
+-- Name: import_revert_blockers(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_revert_blockers(p_batch uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  result jsonb;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  WITH orders AS (
+    SELECT t.* FROM public.payment_transactions t WHERE t.import_batch_id = p_batch
+  ), access AS (
+    SELECT * FROM public.import_batch_access(p_batch)
+  ), found AS (
+    SELECT 1 AS rank, 'order_changed' AS kind, o.id, o.order_number, o.source_ref, NULL::text AS email
+    FROM orders o JOIN public.import_items i ON i.batch_id = p_batch AND i.kind = 'order' AND i.outcome = 'created' AND i.target_id = o.id
+    WHERE (i.target_state - 'access') IS DISTINCT FROM jsonb_build_object('status', o.status, 'refunded_amount', o.refunded_amount)
+    UNION ALL
+    SELECT 2, 'order_refunded', o.id, o.order_number, o.source_ref, NULL FROM orders o
+    WHERE EXISTS (SELECT 1 FROM public.transfer_refunds r WHERE r.transaction_id = o.id)
+    UNION ALL
+    SELECT 3, 'order_refund_requested', o.id, o.order_number, o.source_ref, NULL FROM orders o
+    WHERE EXISTS (SELECT 1 FROM public.refund_requests r WHERE r.transaction_id = o.id)
+    UNION ALL
+    -- The invoice an order brought from the previous shop belongs to the batch; any other was issued in Sellf.
+    SELECT 4, 'order_invoiced', o.id, o.order_number, o.source_ref, NULL FROM orders o
+    WHERE EXISTS (SELECT 1 FROM public.invoices v WHERE v.transaction_id = o.id
+      AND v.external_key IS DISTINCT FROM 'import:' || o.source_system || ':' || o.source_ref)
+    UNION ALL
+    SELECT 5, 'order_disputed', o.id, o.order_number, o.source_ref, NULL FROM orders o
+    WHERE EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = o.id)
+    UNION ALL
+    SELECT 6, 'license_issued', l.id, NULL, NULL, l.email FROM public.issued_licenses l
+    WHERE l.order_id IN (SELECT unnest(public.license_order_references(o)) FROM orders o)
+      OR l.access_grant_id IN (SELECT a.id FROM access a)
+    UNION ALL
+    SELECT 7, 'access_changed', a.id, NULL, NULL, NULL FROM access a
+    WHERE a.version IS DISTINCT FROM a.imported_version OR a.grant_source IS DISTINCT FROM 'import'
+    UNION ALL
+    SELECT 8, 'account_signed_in', u.id, NULL, NULL, u.email FROM auth.users u
+    WHERE u.raw_app_meta_data->'sellf_import'->>'batch' = p_batch::text AND u.last_sign_in_at IS NOT NULL
+  )
+  SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('kind', f.kind, 'id', f.id, 'order_number', f.order_number,
+      'source_ref', f.source_ref, 'email', f.email)) ORDER BY f.rank, f.order_number, f.id), '[]'::jsonb)
+  INTO result FROM found f;
+  RETURN result;
+END $$;
+
+
+ALTER FUNCTION public.import_revert_blockers(p_batch uuid) OWNER TO postgres;
 
 --
 -- Name: import_time(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12000,6 +12259,27 @@ $$;
 ALTER FUNCTION public.order_access_expiry(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) OWNER TO postgres;
 
 --
+-- Name: order_access_period(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.order_access_period(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) RETURNS interval
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE WHEN t.access_terms ? (p_user_id::text || ':' || p_product_id::text)
+    THEN (t.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'expiresAt')::timestamptz
+      - (t.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'grantedAt')::timestamptz
+    ELSE make_interval(days => nullif(coalesce(l.access_duration_override, p.auto_grant_duration_days), 0)) END
+  FROM public.payment_transactions t JOIN public.products p ON p.id = p_product_id
+  LEFT JOIN LATERAL (SELECT li.access_duration_override FROM public.payment_line_items li
+    WHERE li.transaction_id = t.id AND li.product_id = p_product_id AND li.item_type = 'order_bump' LIMIT 1) l ON true
+  WHERE t.id = p_transaction_id;
+$$;
+
+
+ALTER FUNCTION public.order_access_period(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) OWNER TO postgres;
+
+--
 -- Name: order_awaits_participants(jsonb, jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12804,10 +13084,10 @@ END $$;
 ALTER FUNCTION public.record_business_event(p_event text, p_product uuid, p_payload jsonb, p_key text) OWNER TO postgres;
 
 --
--- Name: record_disputed_access_state(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: record_disputed_access_state(uuid, text[], text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.record_disputed_access_state(p_access_id uuid, p_disputes text[]) RETURNS void
+CREATE FUNCTION public.record_disputed_access_state(p_access_id uuid, p_disputes text[], p_standing text) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
@@ -12818,16 +13098,17 @@ BEGIN
   IF NOT FOUND THEN RETURN; END IF;
   UPDATE public.payment_disputes d SET account_access = (
     SELECT jsonb_agg(CASE WHEN x.item->>'id' = a.id::text THEN
-      jsonb_set(x.item, '{access_expires_at}', coalesce(to_jsonb(least((x.item->>'access_expires_at')::timestamptz,
-        public.order_access_expiry(d.transaction_id, a.user_id, a.product_id))), 'null'::jsonb))
-      || jsonb_build_object('retainedVersion', a.version, 'retainedExpiresAt', a.access_expires_at, 'retainedDuration', a.access_duration_days)
+      x.item || jsonb_build_object('undisputedExpiresAt', coalesce(x.item->'undisputedExpiresAt', x.item->'access_expires_at'),
+        'access_expires_at', public.disputed_access_restore_expiry(d.stripe_dispute_id, p_standing, a.id, a.user_id, a.product_id,
+          coalesce(x.item->>'undisputedExpiresAt', x.item->>'access_expires_at')::timestamptz),
+        'retainedVersion', a.version, 'retainedExpiresAt', a.access_expires_at, 'retainedDuration', a.access_duration_days)
       ELSE x.item END ORDER BY x.ord)
     FROM jsonb_array_elements(d.account_access) WITH ORDINALITY x(item, ord))
   WHERE d.stripe_dispute_id = ANY(p_disputes);
 END $$;
 
 
-ALTER FUNCTION public.record_disputed_access_state(p_access_id uuid, p_disputes text[]) OWNER TO postgres;
+ALTER FUNCTION public.record_disputed_access_state(p_access_id uuid, p_disputes text[], p_standing text) OWNER TO postgres;
 
 --
 -- Name: record_free_attribution(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13221,16 +13502,17 @@ CREATE FUNCTION public.release_participant_recordings() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE claim record;
+DECLARE claim record; product uuid;
 BEGIN
   IF NEW.payment_provider='bank_transfer' AND coalesce((NEW.metadata->>'access_on_placement')::boolean,false) THEN RETURN NEW; END IF;
   IF NEW.status IN ('refunded','cancelled') AND NEW.status IS DISTINCT FROM OLD.status THEN
     FOR claim IN SELECT product_id,claimed_by_user_id FROM public.guest_purchases
-      WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id FOR UPDATE LOOP
+      WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id ORDER BY id FOR UPDATE LOOP
       IF claim.claimed_by_user_id IS NOT NULL THEN
-        DELETE FROM public.user_product_access WHERE user_id=claim.claimed_by_user_id AND product_id IN (
-          SELECT claim.product_id UNION SELECT component_product_id FROM public.bundle_items WHERE bundle_product_id=claim.product_id
-        );
+        FOR product IN SELECT claim.product_id UNION SELECT component_product_id FROM public.bundle_items
+          WHERE bundle_product_id=claim.product_id ORDER BY 1 LOOP
+          PERFORM public.revoke_order_product_access(NEW.id, claim.claimed_by_user_id, product);
+        END LOOP;
       END IF;
     END LOOP;
     DELETE FROM public.guest_purchases WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id;
@@ -13768,6 +14050,69 @@ END $$;
 ALTER FUNCTION public.retry_business_event(p_id uuid) OWNER TO postgres;
 
 --
+-- Name: revert_import_batch(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.revert_import_batch(p_batch uuid, p_actor uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  batch public.import_batches;
+  found jsonb;
+  report jsonb;
+  orders uuid[];
+  access uuid[];
+  removed jsonb;
+  invoices_removed bigint;
+  items_removed bigint;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  SELECT b.* INTO batch FROM public.import_batches b WHERE b.id = p_batch FOR UPDATE;
+  IF batch.id IS NULL THEN RAISE EXCEPTION 'batch_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF batch.status = 'reverted' THEN
+    RETURN jsonb_build_object('batch', to_jsonb(batch), 'reverted', true, 'already_reverted', true, 'blockers', '[]'::jsonb,
+      'accounts', public.import_batch_accounts(p_batch));
+  END IF;
+  SELECT coalesce(array_agg(t.id ORDER BY t.id), '{}') INTO orders
+  FROM (SELECT t.id FROM public.payment_transactions t WHERE t.import_batch_id = p_batch ORDER BY t.id FOR UPDATE) t;
+  SELECT coalesce(array_agg(a.id ORDER BY a.id), '{}') INTO access
+  FROM (SELECT a.id FROM public.user_product_access a WHERE a.id IN (SELECT x.id FROM public.import_batch_access(p_batch) x)
+    ORDER BY a.id FOR UPDATE) a;
+  found := public.import_revert_blockers(p_batch);
+  IF jsonb_array_length(found) > 0 THEN
+    RETURN jsonb_build_object('batch', to_jsonb(batch), 'reverted', false, 'already_reverted', false, 'blockers', found);
+  END IF;
+  report := public.import_batch_report(p_batch);
+
+  PERFORM set_config('sellf.import_batch', p_batch::text, true);
+  DELETE FROM public.user_product_access a WHERE a.id = ANY (access);
+  -- Invoices block deleting their order (RESTRICT); attribution and the other order rows go with it (CASCADE).
+  DELETE FROM public.invoices v WHERE v.transaction_id = ANY (orders);
+  GET DIAGNOSTICS invoices_removed = ROW_COUNT;
+  DELETE FROM public.payment_line_items l WHERE l.transaction_id = ANY (orders);
+  DELETE FROM public.payment_transactions t WHERE t.id = ANY (orders);
+  DELETE FROM public.import_items i WHERE i.batch_id = p_batch;
+  GET DIAGNOSTICS items_removed = ROW_COUNT;
+  PERFORM set_config('sellf.import_batch', '', true);
+
+  removed := jsonb_build_object('orders', cardinality(orders), 'access', cardinality(access), 'invoices', invoices_removed, 'items', items_removed);
+  UPDATE public.import_batches SET status = 'reverted', reverted_at = now(),
+    summary = summary || jsonb_build_object('reverted', report || jsonb_build_object('removed', removed))
+  WHERE id = p_batch RETURNING * INTO batch;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+  VALUES ('import_batches', 'UPDATE', p_actor, p_actor,
+    jsonb_build_object('action', 'import_batch_revert', 'batch_id', batch.id, 'removed', removed));
+  RETURN jsonb_build_object('batch', to_jsonb(batch), 'reverted', true, 'already_reverted', false, 'blockers', '[]'::jsonb,
+    'removed', removed, 'accounts', public.import_batch_accounts(p_batch));
+END $$;
+
+
+ALTER FUNCTION public.revert_import_batch(p_batch uuid, p_actor uuid) OWNER TO postgres;
+
+--
 -- Name: revoke_issued_licenses(uuid[], uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13958,7 +14303,7 @@ BEGIN
     IF suspended THEN
       UPDATE public.payment_disputes d SET account_access = (
         SELECT jsonb_agg(CASE WHEN item->>'id' = current_access.id::text THEN
-          jsonb_set(item, '{access_expires_at}', coalesce(to_jsonb(least((item->>'access_expires_at')::timestamptz,
+          jsonb_set(item - 'undisputedExpiresAt', '{access_expires_at}', coalesce(to_jsonb(least((item->>'access_expires_at')::timestamptz,
             public.order_access_expiry(d.transaction_id, p_user_id, p_product_id))), 'null'::jsonb))
             || jsonb_build_object('retainedVersion', next_version, 'retainedExpiresAt', expires, 'retainedDuration', current_access.access_duration_days) ELSE item END)
         FROM jsonb_array_elements(d.account_access) item)
@@ -16557,15 +16902,17 @@ CREATE TABLE public.import_items (
     id bigint NOT NULL,
     batch_id uuid NOT NULL,
     source_system text NOT NULL,
-    kind text NOT NULL,
-    source_ref text NOT NULL,
+    kind text,
+    source_ref text,
     outcome text NOT NULL,
     target_id uuid,
     target_version integer,
     content_hash text,
     error_code text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    target_state jsonb,
     CONSTRAINT import_items_error_code_check CHECK (((length(error_code) >= 1) AND (length(error_code) <= 64))),
+    CONSTRAINT import_items_identified_chk CHECK (((outcome = 'invalid'::text) OR ((kind IS NOT NULL) AND (source_ref IS NOT NULL)))),
     CONSTRAINT import_items_kind_check CHECK ((kind = ANY (ARRAY['customer'::text, 'order'::text, 'access'::text]))),
     CONSTRAINT import_items_outcome_check CHECK ((outcome = ANY (ARRAY['created'::text, 'unchanged'::text, 'conflict'::text, 'invalid'::text]))),
     CONSTRAINT import_items_source_ref_check CHECK (((length(source_ref) >= 1) AND (length(source_ref) <= 64))),
@@ -25694,6 +26041,8 @@ function | public.clear_pending_free_grant_on_access() | postgres | EXECUTE | po
 function | public.clear_pending_free_grant_on_access() | service_role | EXECUTE | postgres | -
 function | public.close_previous_webhook_deliveries() | postgres | EXECUTE | postgres | -
 function | public.close_previous_webhook_deliveries() | service_role | EXECUTE | postgres | -
+function | public.complete_import_batch(p_batch uuid, p_actor uuid) | postgres | EXECUTE | postgres | -
+function | public.complete_import_batch(p_batch uuid, p_actor uuid) | service_role | EXECUTE | postgres | -
 function | public.complete_offline_order(p_transaction_id uuid, p_paid_minor numeric) | postgres | EXECUTE | postgres | -
 function | public.complete_offline_order(p_transaction_id uuid, p_paid_minor numeric) | service_role | EXECUTE | postgres | -
 function | public.complete_order_payment_attempt(p_attempt uuid, p_session_id text, p_payment_intent text, p_amount numeric, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -25722,6 +26071,9 @@ function | public.declare_transfer(p_id uuid, p_note text, p_now timestamp with 
 function | public.declare_transfer(p_id uuid, p_note text, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.defer_subscription_access_until_confirmation() | postgres | EXECUTE | postgres | -
 function | public.defer_subscription_access_until_confirmation() | service_role | EXECUTE | postgres | -
+function | public.dispute_suspended_guest_access(p_dispute_id text) | postgres | EXECUTE | postgres | -
+function | public.dispute_suspended_guest_access(p_dispute_id text) | service_role | EXECUTE | postgres | -
+function | public.disputed_access_restore_expiry(p_dispute_id text, p_standing text, p_access_id uuid, p_user_id uuid, p_product_id uuid, p_undisputed timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.disputes_holding_access(p_access_id uuid, p_except text) | postgres | EXECUTE | postgres | -
 function | public.enable_event_repeat_purchase() | postgres | EXECUTE | postgres | -
 function | public.enable_event_repeat_purchase() | service_role | EXECUTE | postgres | -
@@ -25867,7 +26219,11 @@ function | public.handle_user_email_confirmation() | service_role | EXECUTE | po
 function | public.hold_transfer_for_invoice(p_id uuid, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.hold_transfer_for_invoice(p_id uuid, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone, p_expires timestamp with time zone, p_independent boolean) | postgres | EXECUTE | postgres | -
+function | public.import_account_retention(p_user uuid) | postgres | EXECUTE | postgres | -
+function | public.import_account_retention(p_user uuid) | service_role | EXECUTE | postgres | -
 function | public.import_amount(p_value jsonb) | postgres | EXECUTE | postgres | -
+function | public.import_batch_access(p_batch uuid) | postgres | EXECUTE | postgres | -
+function | public.import_batch_accounts(p_batch uuid) | postgres | EXECUTE | postgres | -
 function | public.import_batch_report(p_batch uuid) | postgres | EXECUTE | postgres | -
 function | public.import_batch_report(p_batch uuid) | service_role | EXECUTE | postgres | -
 function | public.import_history_access(p_item jsonb, p_user uuid) | postgres | EXECUTE | postgres | -
@@ -25877,6 +26233,8 @@ function | public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run bo
 function | public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean, p_rejections jsonb) | service_role | EXECUTE | postgres | -
 function | public.import_history_order(p_batch import_batches, p_item jsonb, p_user uuid) | postgres | EXECUTE | postgres | -
 function | public.import_product(p_ref text) | postgres | EXECUTE | postgres | -
+function | public.import_revert_blockers(p_batch uuid) | postgres | EXECUTE | postgres | -
+function | public.import_revert_blockers(p_batch uuid) | service_role | EXECUTE | postgres | -
 function | public.import_time(p_value jsonb) | postgres | EXECUTE | postgres | -
 function | public.increment_coupon_usage(coupon_id_param uuid) | postgres | EXECUTE | postgres | -
 function | public.increment_coupon_usage(coupon_id_param uuid) | service_role | EXECUTE | postgres | -
@@ -25980,6 +26338,7 @@ function | public.open_order_payment_attempt(p_id uuid, p_kind text, p_amount nu
 function | public.open_order_payment_attempt(p_id uuid, p_kind text, p_amount numeric, p_currency text, p_expires_at timestamp with time zone, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.order_access_expiry(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.order_access_expiry(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.order_access_period(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.order_awaits_participants(p_order_details jsonb, p_profile jsonb, p_status text) | postgres | EXECUTE | postgres | -
 function | public.order_awaits_participants(p_order_details jsonb, p_profile jsonb, p_status text) | service_role | EXECUTE | postgres | -
 function | public.order_granted_components(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
@@ -26037,7 +26396,7 @@ function | public.reconcile_refunded_subscription_access(p_transaction_id uuid) 
 function | public.reconcile_refunded_subscription_access(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
 function | public.record_business_event(p_event text, p_product uuid, p_payload jsonb, p_key text) | postgres | EXECUTE | postgres | -
 function | public.record_business_event(p_event text, p_product uuid, p_payload jsonb, p_key text) | service_role | EXECUTE | postgres | -
-function | public.record_disputed_access_state(p_access_id uuid, p_disputes text[]) | postgres | EXECUTE | postgres | -
+function | public.record_disputed_access_state(p_access_id uuid, p_disputes text[], p_standing text) | postgres | EXECUTE | postgres | -
 function | public.record_free_attribution(p_product uuid, p_user uuid, p_payload jsonb) | postgres | EXECUTE | postgres | -
 function | public.record_free_attribution(p_product uuid, p_user uuid, p_payload jsonb) | service_role | EXECUTE | postgres | -
 function | public.record_free_attribution_from_ref(p_product uuid, p_user uuid, p_ref text) | postgres | EXECUTE | postgres | -
@@ -26090,6 +26449,8 @@ function | public.retain_independent_access() | postgres | EXECUTE | postgres | 
 function | public.retain_independent_access() | service_role | EXECUTE | postgres | -
 function | public.retry_business_event(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public.retry_business_event(p_id uuid) | service_role | EXECUTE | postgres | -
+function | public.revert_import_batch(p_batch uuid, p_actor uuid) | postgres | EXECUTE | postgres | -
+function | public.revert_import_batch(p_batch uuid, p_actor uuid) | service_role | EXECUTE | postgres | -
 function | public.revoke_issued_licenses(p_license_ids uuid[], p_actor uuid, p_reason text) | postgres | EXECUTE | postgres | -
 function | public.revoke_issued_licenses(p_license_ids uuid[], p_actor uuid, p_reason text) | service_role | EXECUTE | postgres | -
 function | public.revoke_license_for_disputed_order() | postgres | EXECUTE | postgres | -

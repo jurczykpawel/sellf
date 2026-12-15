@@ -168,3 +168,21 @@ it('respects a manual duration edit after a refund during a dispute @J34', () =>
     UPDATE public.user_product_access SET access_duration_days=5 WHERE user_id='${buyer}' AND product_id='${product}';
     ${apply(won,true)}${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '10 days' AND access_duration_days=5)`)}`)).not.toThrow();
 });
+
+const disputeOf = (order: string, id: string, status: 'needs_response' | 'won' | 'lost') =>
+  `SELECT public.apply_payment_dispute('${order}','${id}','${status}',${status !== 'needs_response'},'fraudulent',4000,'pln',now());`;
+it.each([[a, b], [b, a]])('two won disputes of two thirty-day purchases give back both periods (won %s first) @J34', (first, second) => {
+  const ids: Record<string, string> = { [a]: 'dp_periods_a', [b]: 'dp_periods_b' };
+  expect(() => run(`${order(a)}${grant(a)}${order(b)}${grant(b)}
+    ${disputeOf(a, ids[a], 'needs_response')}${disputeOf(b, ids[b], 'needs_response')}
+    ${assertion(`EXISTS(${access} AND access_expires_at<=clock_timestamp())`)}
+    ${disputeOf(first, ids[first], 'won')}${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '30 days')`)}
+    ${disputeOf(second, ids[second], 'won')}${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '60 days')`)}`)).not.toThrow();
+});
+it.each([[a, b], [b, a]])('a won and a lost dispute of two purchases give back one period (won %s) @J34', (winner, loser) => {
+  const ids: Record<string, string> = { [a]: 'dp_periods_a', [b]: 'dp_periods_b' };
+  expect(() => run(`${order(a)}${grant(a)}${order(b)}${grant(b)}
+    ${disputeOf(a, ids[a], 'needs_response')}${disputeOf(b, ids[b], 'needs_response')}
+    ${disputeOf(loser, ids[loser], 'lost')}${disputeOf(winner, ids[winner], 'won')}
+    ${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '30 days')`)}`)).not.toThrow();
+});
