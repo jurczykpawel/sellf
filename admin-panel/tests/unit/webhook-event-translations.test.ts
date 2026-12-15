@@ -12,5 +12,5 @@ it.each([['en', en], ['pl', pl]] as const)('%s describes every selectable webhoo
 });
 
 it.each([['en', en], ['pl', pl]] as const)('%s explains the recommended Stripe webhook permission', (_locale, messages) => {
-  expect(messages).toHaveProperty('stripe.wizard.step3.step4.webhookRecommendedNote', expect.any(String));
+  expect(messages).toHaveProperty('stripe.keyPermissions.features.webhook_endpoints', expect.any(String));
 });

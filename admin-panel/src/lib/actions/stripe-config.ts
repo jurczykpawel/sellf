@@ -32,6 +32,7 @@ import {
   getWebhookRegistrationStatus,
 } from '@/lib/stripe/webhook-registration'
 import { STRIPE_API_VERSION } from '@/lib/constants'
+import { STRIPE_KEY_PERMISSIONS } from '@/lib/stripe/key-permissions'
 import { revalidatePath } from 'next/cache'
 
 /**
@@ -180,141 +181,30 @@ export async function verifyStripeKeyPermissions(apiKey: string): Promise<Verify
       typescript: true,
     })
 
-    // Clone required permissions to track verification
-    const permissions: PermissionStatus[] = (
-      [
-        {
-          resource: 'charges',
-          operation: 'write',
-          required: true,
+    // Read probes only (list limit 1 / retrieve settings): validation never creates
+    // anything in Stripe. Write access cannot be proven this way; the wizard asks the
+    // seller to confirm WRITE_PERMISSIONS_TO_CONFIRM instead.
+    const permissions: PermissionStatus[] = await Promise.all(
+      STRIPE_KEY_PERMISSIONS.flatMap(p => (p.readProbe ? [{ ...p, readProbe: p.readProbe }] : [])).map(async (p): Promise<PermissionStatus> => {
+        const status: PermissionStatus = {
+          id: p.id,
+          resource: p.dashboardName,
+          stripePermission: p.stripePermission,
+          operation: p.access,
+          required: p.level === 'required',
           verified: false,
-        },
-        {
-          resource: 'customers',
-          operation: 'write',
-          required: true,
-          verified: false,
-        },
-        {
-          resource: 'checkout.sessions',
-          operation: 'write',
-          required: true,
-          verified: false,
-        },
-        {
-          resource: 'payment_intents',
-          operation: 'read',
-          required: true,
-          verified: false,
-        },
-        {
-          resource: 'webhooks',
-          operation: 'read',
-          required: false,
-          verified: false,
-        },
-        {
-          resource: 'products',
-          operation: 'read',
-          required: false,
-          verified: false,
-        },
-        {
-          resource: 'prices',
-          operation: 'read',
-          required: false,
-          verified: false,
-        },
-      ] as const
-    ).map(p => ({ ...p }))
-
-    // Test each permission by attempting a minimal operation
-    // Note: For restricted keys, Stripe will return permission errors if access is denied
-
-    // Test charges (write) - List charges (read-like but requires charges scope)
-    try {
-      await stripe.charges.list({ limit: 1 })
-      const chargesPerm = permissions.find(p => p.resource === 'charges')
-      if (chargesPerm) chargesPerm.verified = true
-    } catch (error) {
-      if (error instanceof Stripe.errors.StripePermissionError) {
-        const chargesPerm = permissions.find(p => p.resource === 'charges')
-        if (chargesPerm) chargesPerm.errorMessage = 'Missing charges permission'
-      }
-    }
-
-    // Test customers (write)
-    try {
-      await stripe.customers.list({ limit: 1 })
-      const customersPerm = permissions.find(p => p.resource === 'customers')
-      if (customersPerm) customersPerm.verified = true
-    } catch (error) {
-      if (error instanceof Stripe.errors.StripePermissionError) {
-        const customersPerm = permissions.find(p => p.resource === 'customers')
-        if (customersPerm) customersPerm.errorMessage = 'Missing customers permission'
-      }
-    }
-
-    // Test checkout.sessions (write)
-    try {
-      await stripe.checkout.sessions.list({ limit: 1 })
-      const sessionsPerm = permissions.find(p => p.resource === 'checkout.sessions')
-      if (sessionsPerm) sessionsPerm.verified = true
-    } catch (error) {
-      if (error instanceof Stripe.errors.StripePermissionError) {
-        const sessionsPerm = permissions.find(p => p.resource === 'checkout.sessions')
-        if (sessionsPerm) sessionsPerm.errorMessage = 'Missing checkout sessions permission'
-      }
-    }
-
-    // Test payment_intents (read)
-    try {
-      await stripe.paymentIntents.list({ limit: 1 })
-      const piPerm = permissions.find(p => p.resource === 'payment_intents')
-      if (piPerm) piPerm.verified = true
-    } catch (error) {
-      if (error instanceof Stripe.errors.StripePermissionError) {
-        const piPerm = permissions.find(p => p.resource === 'payment_intents')
-        if (piPerm) piPerm.errorMessage = 'Missing payment intents permission'
-      }
-    }
-
-    // Test webhooks (read) - Optional
-    try {
-      await stripe.webhookEndpoints.list({ limit: 1 })
-      const webhooksPerm = permissions.find(p => p.resource === 'webhooks')
-      if (webhooksPerm) webhooksPerm.verified = true
-    } catch (error) {
-      // Webhooks permission is optional, so we don't fail on this
-      const webhooksPerm = permissions.find(p => p.resource === 'webhooks')
-      if (webhooksPerm && error instanceof Stripe.errors.StripePermissionError) {
-        webhooksPerm.errorMessage = 'Missing webhooks permission (optional)'
-      }
-    }
-
-    // Test products (read) - Optional
-    try {
-      await stripe.products.list({ limit: 1 })
-      const productsPerm = permissions.find(p => p.resource === 'products')
-      if (productsPerm) productsPerm.verified = true
-    } catch (error) {
-      const productsPerm = permissions.find(p => p.resource === 'products')
-      if (productsPerm && error instanceof Stripe.errors.StripePermissionError) {
-        productsPerm.errorMessage = 'Missing products permission (optional)'
-      }
-    }
-
-    // Test prices (read) - Optional
-    try {
-      await stripe.prices.list({ limit: 1 })
-      const pricesPerm = permissions.find(p => p.resource === 'prices')
-      if (pricesPerm) pricesPerm.verified = true
-    } catch (error) {
-      const pricesPerm = permissions.find(p => p.resource === 'prices')
-      if (pricesPerm && error instanceof Stripe.errors.StripePermissionError) {
-        pricesPerm.errorMessage = 'Missing prices permission (optional)'
-      }
-    }
+        }
+        try {
+          await p.readProbe(stripe)
+          status.verified = true
+        } catch (error) {
+          status.errorMessage = error instanceof Stripe.errors.StripePermissionError
+            ? `Missing Stripe permission ${p.dashboardName} (${p.stripePermission}_read)`
+            : `Could not check ${p.dashboardName} (${p.stripePermission}_read)`
+        }
+        return status
+      })
+    )
 
     // Check if all required permissions are granted
     const missingPermissions = permissions.filter(p => p.required && !p.verified)

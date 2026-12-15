@@ -57,6 +57,37 @@ payments keep their original Stripe references. If you change `SELLF_INSTANCE_ID
 put the previous marker in `SELLF_INSTANCE_ALIASES`; otherwise customers created
 under the old marker are replaced at their next checkout.
 
+## Stripe restricted key permissions
+
+Use a restricted key (`rk_live_…`, `rk_test_…`) with exactly these permissions. The
+setup wizard (Settings → Payments → Configure Stripe) shows the same list. Write
+includes Read in Stripe. Without a required permission, the feature in the last
+column fails; without a recommended one, Sellf works and you do that step by hand.
+
+<!-- stripe-key-permissions:start (generated from admin-panel/src/lib/stripe/key-permissions.ts) -->
+| Stripe Dashboard resource | Access | API permission | Level | Used for |
+| --- | --- | --- | --- | --- |
+| Charges | Write | `charge_write` | Required | Payments and refunds (Stripe checks refunds against the Charges permission) |
+| Customers | Write | `customer_write` | Required | Buyer records, buyer address and EU VAT ID for taxes |
+| Checkout Sessions | Write | `checkout_session_write` | Required | Checkout, cart changes and closing abandoned payments |
+| PaymentIntents | Write | `payment_intent_write` | Required | Payment status and buyer details saved on the payment |
+| Subscriptions | Write | `subscription_write` | Required | Subscriptions: start, cancel, resume, and cancel after a refund |
+| Invoices | Read | `invoice_read` | Required | Subscription renewals and payments waiting for confirmation |
+| Disputes | Read | `dispute_read` | Required | Payment disputes (chargebacks) |
+| Products | Write | `product_write` | Required | Stripe products for subscriptions |
+| Prices | Write | `price_write` | Required | Subscription prices and price changes |
+| Tax Rates | Write | `tax_rate_write` | Required | VAT rates at checkout |
+| Payment Method Configurations | Read | `payment_method_configurations_read` | Required | Choosing payment methods in Settings → Payments |
+| Webhook Endpoints | Write | `webhook_write` | Recommended | Automatic webhook setup (without it, add the webhook in Stripe yourself) |
+| Tax Settings | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings (display only) |
+<!-- stripe-key-permissions:end -->
+
+When you validate the key, Sellf reads each resource once (a one-item list, nothing is
+created) and names any permission the key lacks. Stripe can only prove Write access by
+creating objects, so the wizard asks you to tick each Write permission you set before
+it saves the key. Refunds use the Charges permission
+([Stripe permissions reference](https://docs.stripe.com/keys/permissions-reference)).
+
 ## Internal address for the MCP endpoint
 
 `/api/mcp` forwards each tool call to the same server at `/api/v1`, by default

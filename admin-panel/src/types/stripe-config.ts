@@ -99,7 +99,9 @@ export interface ConnectionTestResult {
  * Individual Stripe API permission status
  */
 export interface PermissionStatus {
-  resource: string; // e.g., "charges", "customers", "checkout.sessions"
+  id: string; // registry id, see src/lib/stripe/key-permissions.ts
+  resource: string; // Stripe Dashboard name, e.g. "Checkout Sessions"
+  stripePermission: string; // e.g. "checkout_session" (checked as checkout_session_read)
   operation: 'read' | 'write';
   required: boolean;
   verified: boolean;
@@ -141,54 +143,6 @@ export interface WizardState {
   validationResult: ValidationResult | null;
   isDirty: boolean;
 }
-
-/**
- * Required permissions for Sellf Stripe integration
- */
-export const REQUIRED_PERMISSIONS: readonly PermissionStatus[] = [
-  {
-    resource: 'charges',
-    operation: 'write',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'customers',
-    operation: 'write',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'checkout.sessions',
-    operation: 'write',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'payment_intents',
-    operation: 'read',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'webhooks',
-    operation: 'read',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'products',
-    operation: 'read',
-    required: false,
-    verified: false,
-  },
-  {
-    resource: 'prices',
-    operation: 'read',
-    required: false,
-    verified: false,
-  },
-] as const;
 
 /**
  * Configuration display info (safe to show in UI)

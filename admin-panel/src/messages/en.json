@@ -4443,6 +4443,32 @@
     }
   },
   "stripe": {
+    "keyPermissions": {
+      "access": {
+        "read": "Read",
+        "write": "Write"
+      },
+      "level": {
+        "required": "Required",
+        "recommended": "Recommended"
+      },
+      "apiPermission": "API permission: {name}",
+      "features": {
+        "charges": "Payments and refunds (Stripe checks refunds against the Charges permission)",
+        "customers": "Buyer records, buyer address and EU VAT ID for taxes",
+        "checkout_sessions": "Checkout, cart changes and closing abandoned payments",
+        "payment_intents": "Payment status and buyer details saved on the payment",
+        "subscriptions": "Subscriptions: start, cancel, resume, and cancel after a refund",
+        "invoices": "Subscription renewals and payments waiting for confirmation",
+        "disputes": "Payment disputes (chargebacks)",
+        "products": "Stripe products for subscriptions",
+        "prices": "Subscription prices and price changes",
+        "tax_rates": "VAT rates at checkout",
+        "payment_method_configurations": "Choosing payment methods in Settings → Payments",
+        "webhook_endpoints": "Automatic webhook setup (without it, add the webhook in Stripe yourself)",
+        "tax_settings": "Stripe Tax status in Settings (display only)"
+      }
+    },
     "wizard": {
       "title": "Stripe Configuration",
       "subtitle": "Configure your Stripe Restricted API Key",
@@ -4539,8 +4565,7 @@
           "title": "Set Required Permissions",
           "description": "Configure the following permissions for Sellf to work properly:",
           "important": "Important",
-          "importantText": "Required permissions are marked with ⚠️. Without these, Sellf will not function properly.",
-          "webhookRecommendedNote": "Enables automatic webhook configuration"
+          "importantText": "Required permissions are marked with ⚠️. Without them some sales features stop working. Set each one to the access level shown (Write includes Read)."
         },
         "step5": {
           "title": "Create & Copy the Key",
@@ -4583,6 +4608,12 @@
           "descriptionSecret": "Your Secret Key has been verified with full API access. All payment functionality is now available.",
           "descriptionRestricted": "Your Restricted Key has been verified with all required permissions."
         },
+        "writeConfirm": {
+          "title": "Confirm Write access",
+          "description": "Sellf checked Read access. Write access can only be proven by creating objects in your Stripe account, so tick each permission you set to Write:",
+          "pending": "Tick every required Write permission to continue."
+        },
+        "recommendedMissing": "Recommended permissions not granted (Sellf works without them):",
         "validateButton": {
           "validate": "Validate API Key",
           "validating": "Validating..."

@@ -14,15 +14,18 @@ import {
 import { useStripeConfig } from '../context/StripeConfigContext'
 import { useTranslations } from 'next-intl'
 import { validateStripeKey, saveStripeConfig } from '@/lib/actions/stripe-config'
+import { WRITE_PERMISSIONS_TO_CONFIRM } from '@/lib/stripe/key-permissions'
 
 export function Step4EnterKey() {
   const t = useTranslations('stripe.wizard.step4')
+  const tp = useTranslations('stripe.keyPermissions')
   const { state, setApiKey, setValidationStatus, setValidationResult, nextStep, previousStep } =
     useStripeConfig()
 
   const [showKey, setShowKey] = useState(false)
   const [localKey, setLocalKey] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const [confirmedWrites, setConfirmedWrites] = useState<ReadonlySet<string>>(new Set())
 
   // Auto-trim on paste
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -164,10 +167,24 @@ export function Step4EnterKey() {
       localKey.startsWith('sk_live_'))
 
   const canValidate = isValidFormat && state.validationStatus === 'idle'
-  const canSave = state.validationStatus === 'success' && state.validationResult?.isValid
 
   // Detect key type for contextual messaging
   const keyType = localKey.startsWith('sk_') ? 'secret' : localKey.startsWith('rk_') ? 'restricted' : null
+  // A restricted key's Write access cannot be checked without creating Stripe objects,
+  // so the seller confirms each required Write permission (secret keys have all of them).
+  const writesConfirmed =
+    keyType !== 'restricted' ||
+    WRITE_PERMISSIONS_TO_CONFIRM.every(p => p.level !== 'required' || confirmedWrites.has(p.id))
+  const canSave = state.validationStatus === 'success' && state.validationResult?.isValid && writesConfirmed
+  const toggleWrite = (id: string) =>
+    setConfirmedWrites(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const missingRecommended =
+    state.validationResult?.permissionVerification?.permissions.filter(p => !p.required && !p.verified) ?? []
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -314,11 +331,11 @@ export function Step4EnterKey() {
                       >
                         <XCircle className="w-4 h-4 text-red-600" />
                         <span>
-                          {perm.resource} - {perm.operation}
+                          {perm.resource} — {tp(`access.${perm.operation}`)}
                         </span>
-                        {perm.errorMessage && (
-                          <span className="text-xs text-sf-muted">({perm.errorMessage})</span>
-                        )}
+                        <span className="text-xs text-sf-muted font-mono">
+                          {tp('apiPermission', { name: `${perm.stripePermission}_${perm.operation}` })}
+                        </span>
                       </div>
                     )
                   )}
@@ -364,6 +381,44 @@ export function Step4EnterKey() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {state.validationStatus === 'success' && state.validationResult?.isValid && missingRecommended.length > 0 && (
+        <div className="mb-6 bg-sf-warning-soft border border-sf-warning/20 p-4 text-sm text-sf-body">
+          <p className="mb-2">{t('recommendedMissing')}</p>
+          <ul className="list-disc pl-5">
+            {missingRecommended.map(perm => (
+              <li key={perm.id}>
+                {perm.resource} — {tp(`features.${perm.id}`)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {state.validationStatus === 'success' && state.validationResult?.isValid && keyType === 'restricted' && (
+        <div className="mb-6 bg-sf-base border border-sf-border p-4" data-testid="stripe-write-confirm">
+          <p className="text-sm font-medium text-sf-heading mb-1">{t('writeConfirm.title')}</p>
+          <p className="text-sm text-sf-body mb-3">{t('writeConfirm.description')}</p>
+          <div className="space-y-2">
+            {WRITE_PERMISSIONS_TO_CONFIRM.map(perm => (
+              <label key={perm.id} className="flex items-start gap-2 text-sm text-sf-body cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={confirmedWrites.has(perm.id)}
+                  onChange={() => toggleWrite(perm.id)}
+                />
+                <span>
+                  <span className="font-medium text-sf-heading">{perm.dashboardName}</span> — {tp('access.write')}
+                  {perm.level === 'recommended' && ` (${tp('level.recommended')})`}
+                  <span className="block text-xs text-sf-muted">{tp(`features.${perm.id}`)}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {!writesConfirmed && <p className="mt-3 text-xs text-sf-muted">{t('writeConfirm.pending')}</p>}
         </div>
       )}
 

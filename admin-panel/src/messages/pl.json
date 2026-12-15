@@ -4443,6 +4443,32 @@
     }
   },
   "stripe": {
+    "keyPermissions": {
+      "access": {
+        "read": "Read (odczyt)",
+        "write": "Write (zapis)"
+      },
+      "level": {
+        "required": "Wymagane",
+        "recommended": "Zalecane"
+      },
+      "apiPermission": "Uprawnienie API: {name}",
+      "features": {
+        "charges": "Płatności i zwroty (Stripe sprawdza zwroty uprawnieniem Charges)",
+        "customers": "Dane kupujących, ich adres i unijny NIP do podatku",
+        "checkout_sessions": "Płatność, zmiana koszyka i zamykanie porzuconych płatności",
+        "payment_intents": "Stan płatności i dane kupującego zapisane przy płatności",
+        "subscriptions": "Subskrypcje: start, anulowanie, wznowienie i anulowanie po zwrocie",
+        "invoices": "Odnowienia subskrypcji i płatności czekające na potwierdzenie",
+        "disputes": "Spory o płatność (chargebacki)",
+        "products": "Produkty Stripe dla subskrypcji",
+        "prices": "Ceny subskrypcji i ich zmiany",
+        "tax_rates": "Stawki VAT przy płatności",
+        "payment_method_configurations": "Wybór metod płatności w Ustawieniach → Płatności",
+        "webhook_endpoints": "Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam)",
+        "tax_settings": "Status Stripe Tax w Ustawieniach (tylko podgląd)"
+      }
+    },
     "wizard": {
       "title": "Konfiguracja Stripe",
       "subtitle": "Skonfiguruj swój klucz API Stripe z ograniczonymi uprawnieniami",
@@ -4539,8 +4565,7 @@
           "title": "Ustaw wymagane uprawnienia",
           "description": "Skonfiguruj poniższe uprawnienia aby Sellf działał prawidłowo:",
           "important": "Ważne",
-          "importantText": "Wymagane uprawnienia są oznaczone ⚠️. Bez nich Sellf nie będzie działał prawidłowo.",
-          "webhookRecommendedNote": "Umożliwia automatyczną konfigurację webhooków"
+          "importantText": "Wymagane uprawnienia są oznaczone ⚠️. Bez nich część funkcji sprzedaży przestaje działać. Ustaw każde na pokazany poziom (Write obejmuje Read)."
         },
         "step5": {
           "title": "Utwórz i skopiuj klucz",
@@ -4583,6 +4608,12 @@
           "descriptionSecret": "Twój Secret Key został zweryfikowany z pełnym dostępem do API. Wszystkie funkcje płatności są teraz dostępne.",
           "descriptionRestricted": "Twój Restricted Key został zweryfikowany ze wszystkimi wymaganymi uprawnieniami."
         },
+        "writeConfirm": {
+          "title": "Potwierdź dostęp Write",
+          "description": "Sellf sprawdził dostęp Read. Dostęp Write da się potwierdzić tylko tworząc obiekty na Twoim koncie Stripe, więc zaznacz każde uprawnienie ustawione na Write:",
+          "pending": "Zaznacz każde wymagane uprawnienie Write, aby przejść dalej."
+        },
+        "recommendedMissing": "Brak zalecanych uprawnień (Sellf działa bez nich):",
         "validateButton": {
           "validate": "Waliduj klucz API",
           "validating": "Walidacja..."

@@ -67,12 +67,9 @@ The wizard will open with 5 steps:
 2. Ensure you're in **Test Mode** (toggle in top right)
 3. Click **"Create restricted key"**
 4. Set the key name (e.g., "Sellf Test Key")
-5. Configure permissions:
-   - ✅ **Charges**: Write
-   - ✅ **Customers**: Write
-   - ✅ **Checkout Sessions**: Write
-   - ✅ **Payment Intents**: Read
-   - ✅ **Webhooks**: Read (optional but recommended)
+5. Configure the permissions listed in
+   [Stripe restricted key permissions](/configuration/#stripe-restricted-key-permissions)
+   (the wizard's Step 3 shows the same list)
 6. Click **"Create key"**
 7. Copy the key (starts with `rk_test_`)
 
@@ -321,10 +318,10 @@ Expected output:
 4. **Expected**:
    - Connection succeeds ✅
    - Permission verification fails ❌
-   - Shows checklist:
-     - ❌ Charges (Write) - Missing
-     - ❌ Customers (Write) - Missing (you only granted Read)
-     - ❌ Checkout Sessions (Write) - Missing
+   - Lists every other required permission by name with its API permission,
+     e.g. ❌ Charges — Write (`charge_write`), ❌ Disputes — Read (`dispute_read`)
+   - Customers is not listed: validation only reads, so Read passes; Write is
+     confirmed by the seller in the checklist shown after a successful validation
 
 ### Scenario 5: Exit Confirmation
 
@@ -407,11 +404,7 @@ docker compose restart admin-panel
 1. Go back to Stripe Dashboard
 2. Edit the restricted key (or create new one)
 3. Enable ALL required permissions:
-   - Charges: Write
-   - Customers: Write
-   - Checkout Sessions: Write
-   - Payment Intents: Read
-   - Webhooks: Read (optional)
+   [Stripe restricted key permissions](/configuration/#stripe-restricted-key-permissions)
 4. Copy new key and retry
 
 ### Wizard doesn't open
