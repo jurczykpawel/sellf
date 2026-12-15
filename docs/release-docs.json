@@ -1777,7 +1777,7 @@
     "none — accessibility markup only (one main landmark); no documented behaviour changes"
   ],
   "4d36843f0f20ed54384dae864ca574dce11e654b": [
-    "none — buyer status badge label only; docs do not describe My purchases badges"
+    "buyer-emails.md"
   ],
   "75b17fa13e18e85b139ce8552387601d854b4879": [
     "none — confirmation toast only; the refund request flow is unchanged"
@@ -1816,5 +1816,11 @@
   ],
   "ce35ee5cc20e97ae3d1c83c1a6ea8158819bf797": [
     "bank-transfers.md"
+  ],
+  "f7db40733d4b3602abcfa8fbb116f0e879f2afd6": [
+    "none — wording of the paused-access message only; custom-checkout.md describes the state, not this sentence"
+  ],
+  "6eeda2469207b320d9afc9c228056ba3b16ecc6c": [
+    "none — wording of a panel notice only; no documented behaviour changes"
   ]
 }
