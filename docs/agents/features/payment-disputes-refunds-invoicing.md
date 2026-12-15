@@ -40,7 +40,10 @@ API refunds (`/api/v1/payments/{id}/refund`, `/api/admin/payments/refund`) pass 
 `RATE_LIMITS.ADMIN_REFUND` (`takeRateLimitSlot`, 10/h per admin) only right before a new Stripe refund or a transfer refund
 `record_transfer_refund` would record (no prior `transfer_refunds` row for the request tag); `rate_limited` → 429 + `Retry-After`.
 Two simultaneous requests with one Stripe idempotency key: the second sees Stripe's `Idempotent-Replayed` answer and the
-order already holding that `refund_id` → replay; Stripe `idempotency_key_in_use` → `request_in_progress` (409).
+order already holding that `refund_id` → replay; Stripe `idempotency_key_in_use` → `request_in_progress` (409). Every replay of a full refund (tag found in Stripe, or
+`Idempotent-Replayed`) re-runs the idempotent `revokeTransactionAccess` and subscription cancel, so a repeat repairs an
+interrupted first request; `refund.issued` is not sent again. The approval route answers `request_in_progress` with 409
+and leaves the request `approved`.
 Refunds and lost disputes never touch coupons: `current_usage_count` and `coupon_redemptions` stay (only
 `cancel_unpaid_order` / `release_unpaid_transfer` give a use back); documented in docs-site `api.md` Coupons/Refunds.
 

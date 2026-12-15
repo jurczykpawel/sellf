@@ -222,6 +222,8 @@ został anulowany, nie jest wtedy brany pod uwagę. Dwa takie żądania wysłane
 to, które skończy się później, dostaje ten sam zwrot z `idempotent_replay: true` (przed 2026.12.2 odpowiedź `409 CONFLICT`).
 Tylko gdy pierwsze żądanie wciąż trwa w Stripe, a drugie przestanie na nie czekać, drugie dostaje `409 CONFLICT`
 z `details.reason = ["request_in_progress"]`; ono niczego nie zwraca, więc powtórz je z tym samym kluczem, żeby odczytać wynik.
+Powtórzenie pełnego zwrotu kończy też to, czego przerwane pierwsze żądanie mogło nie zrobić: ponownie odbiera dostęp
+z zamówienia i kończy jego subskrypcję (gdy to już zrobione, nic się nie zmienia; dostęp nadany ręcznie po zwrocie zostaje).
 
 **Zwrot a użycie kuponu.** Zwrot (pełny lub częściowy, w Stripe albo przelewem) ani przegrany spór **nie** oddają
 użycia kuponu: `current_usage_count` i realizacja kuponu w zamówieniu zostają, więc `usage_limit_global`

@@ -215,7 +215,7 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
       return {
         ok: true, method: 'stripe', replayed: true, refund: refundSummary(repeated, repeated.amount),
         paymentStatus: transaction.status, totalRefunded: alreadyRefunded, recorded: true,
-        accessRevocationFailed: false, subscriptionCancelFailed: false,
+        ...await finishFullRefund(input, stripe, transaction, transaction.status === 'refunded'),
       };
     }
     if (refusal) return refusal;
@@ -288,26 +288,18 @@ async function recordStripeRefund(
     .select('status, refunded_amount, refund_id').eq('id', transaction.id).maybeSingle()).data;
   const recordedElsewhere = current?.refund_id === refund.id;
   const replayed = (refund as Stripe.Response<Stripe.Refund>).lastResponse?.headers?.['idempotent-replayed'] === 'true';
-  // A replay: the first request already ended access and told receivers.
+  // A replay: the first request told receivers. It may have stopped before ending access, so the
+  // (idempotent) end of a full refund runs again.
   if (recordedElsewhere && replayed) {
     return {
       ok: true, method: 'stripe', replayed: true, refund: refundSummary(refund, refunded), paymentStatus: current.status,
-      totalRefunded: Number(current.refunded_amount), recorded: true, accessRevocationFailed: false, subscriptionCancelFailed: false,
+      totalRefunded: Number(current.refunded_amount), recorded: true,
+      ...await finishFullRefund(input, stripe, transaction, current.status === 'refunded'),
     };
   }
 
   // The money went back: access ends on a full refund even when another writer recorded it.
-  let accessRevocationFailed = false;
-  let subscriptionCancelFailed = false;
-  if (isFullRefund) {
-    const revocation = await revokeTransactionAccess(input.db, {
-      transactionId: transaction.id, userId: transaction.user_id, productId: transaction.product_id, sessionId: transaction.session_id,
-    });
-    if (!revocation.success) {
-      accessRevocationFailed = true;
-      console.error('[refund] Revocation warnings:', revocation.warnings);
-    }
-  }
+  const accessRevocationFailed = isFullRefund && !await revokeRefundedAccess(input, transaction);
 
   // Receivers hear about it once, from the writer that recorded it (the webhook otherwise).
   if (recorded) {
@@ -331,18 +323,37 @@ async function recordStripeRefund(
     });
   }
 
-  if (isFullRefund) {
-    const cancelResult = await scheduleSubscriptionCancelAfterFullRefund({ supabase: input.db, stripe, transaction });
-    if (!cancelResult.ok) {
-      subscriptionCancelFailed = true;
-      console.error('[refund] Subscription cancel scheduling failed:', cancelResult.reason);
-    }
-  }
+  const subscriptionCancelFailed = isFullRefund && !await cancelRefundedSubscription(input, stripe, transaction);
 
   return {
     ok: true, method: 'stripe', replayed: false, refund: refundSummary(refund, refunded),
     paymentStatus: recorded ? nextStatus : current?.status ?? transaction.status,
     totalRefunded: recordedElsewhere ? Number(current.refunded_amount) : totalRefunded, recorded: recorded || recordedElsewhere,
     accessRevocationFailed, subscriptionCancelFailed,
+  };
+}
+
+/** Ends the access of a fully refunded order (idempotent); false when part of it could not be ended. */
+async function revokeRefundedAccess(input: IssueRefundInput, transaction: PaymentRow): Promise<boolean> {
+  const revocation = await revokeTransactionAccess(input.db, {
+    transactionId: transaction.id, userId: transaction.user_id, productId: transaction.product_id, sessionId: transaction.session_id,
+  });
+  if (!revocation.success) console.error('[refund] Revocation warnings:', revocation.warnings);
+  return revocation.success;
+}
+
+/** Ends the subscription of a fully refunded order in Stripe (idempotent); false when Stripe could not. */
+async function cancelRefundedSubscription(input: IssueRefundInput, stripe: Stripe, transaction: PaymentRow): Promise<boolean> {
+  const cancelResult = await scheduleSubscriptionCancelAfterFullRefund({ supabase: input.db, stripe, transaction });
+  if (!cancelResult.ok) console.error('[refund] Subscription cancel scheduling failed:', cancelResult.reason);
+  return cancelResult.ok;
+}
+
+/** A repeated request of a full refund finishes what an interrupted first request may have left undone. */
+async function finishFullRefund(input: IssueRefundInput, stripe: Stripe, transaction: PaymentRow, isFullRefund: boolean) {
+  if (!isFullRefund) return { accessRevocationFailed: false, subscriptionCancelFailed: false };
+  return {
+    accessRevocationFailed: !await revokeRefundedAccess(input, transaction),
+    subscriptionCancelFailed: !await cancelRefundedSubscription(input, stripe, transaction),
   };
 }

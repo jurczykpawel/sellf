@@ -658,6 +658,8 @@ Two such requests sent at the same moment also make one refund: the one that fin
 with `idempotent_replay: true` (before 2026.12.2 it answered `409 CONFLICT`). Only if the first request is still
 running in Stripe when the second gives up waiting does the second answer `409 CONFLICT` with
 `details.reason = ["request_in_progress"]`; nothing is refunded by it, so repeat it with the same key to read the result.
+A repeat of a full refund also finishes what an interrupted first request may have left undone: it ends the order's
+access and its subscription again (both are no-ops when already done; access granted by hand after the refund stays).
 For an order paid by bank transfer, send the money back from your bank, then call the endpoint with
 `bank_transfer_sent: true` (without `amount`: the whole remaining amount; a repeat with the same key returns that
 refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,
