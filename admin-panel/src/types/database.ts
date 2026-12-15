@@ -5584,6 +5584,24 @@ export type Database = {
           manual_set: boolean
         }[]
       }
+      access_independent_grant: {
+        Args: {
+          p_expires: string
+          p_granted: string
+          p_kind: string
+          p_version: number
+        }
+        Returns: Json
+      }
+      access_order_term: {
+        Args: {
+          p_expires: string
+          p_grant_expires: string
+          p_grant_version: number
+          p_granted: string
+        }
+        Returns: Json
+      }
       admin_bank_transfer_order: {
         Args: {
           p_accept_cancelled?: boolean

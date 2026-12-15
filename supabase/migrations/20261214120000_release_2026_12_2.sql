@@ -705,8 +705,9 @@ CREATE FUNCTION public.import_product(p_ref text) RETURNS public.products
 $$;
 
 -- An imported access row with its source dates, unless the buyer already holds the product: that row is the
--- seller's to merge, so it stays as it is (conflict access_exists). The expiry of a past end is marked as
--- announced by zz_mark_imported_expiry_notified.
+-- seller's to merge, so it stays as it is (conflict access_exists). Access granted without an order is an added
+-- period (access_independent_grant, W425). The expiry of a past end is marked as announced by
+-- zz_mark_imported_expiry_notified.
 CREATE FUNCTION public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone,
     p_expires timestamp with time zone, p_independent boolean) RETURNS public.user_product_access
     LANGUAGE plpgsql
@@ -718,9 +719,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = p_user AND a.product_id = p_product) THEN
     RETURN NULL;
   END IF;
-  INSERT INTO public.user_product_access(user_id, product_id, access_granted_at, access_expires_at, grant_source, independent_access)
-  VALUES (p_user, p_product, p_granted, p_expires, 'import',
-    CASE WHEN p_independent THEN jsonb_build_object('grantedAt', p_granted, 'expiresAt', p_expires) END)
+  INSERT INTO public.user_product_access(user_id, product_id, access_granted_at, access_expires_at, grant_source, version, independent_access)
+  VALUES (p_user, p_product, p_granted, p_expires, 'import', 1,
+    CASE WHEN p_independent THEN public.access_independent_grant('add', p_granted, p_expires, 1) END)
   RETURNING * INTO grant_row;
   RETURN grant_row;
 END $$;
@@ -833,9 +834,8 @@ BEGIN
     IF grant_row.id IS NULL THEN
       access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'conflict', 'error_code', 'access_exists'));
     ELSE
-      terms := terms || jsonb_build_object(p_user::text || ':' || grant_row.product_id::text, jsonb_build_object(
-        'grantedAt', grant_row.access_granted_at, 'expiresAt', grant_row.access_expires_at,
-        'grantVersion', grant_row.version, 'grantExpiresAt', grant_row.access_expires_at));
+      terms := terms || jsonb_build_object(p_user::text || ':' || grant_row.product_id::text, public.access_order_term(
+        grant_row.access_granted_at, grant_row.access_expires_at, grant_row.version, grant_row.access_expires_at));
       access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'created'));
     END IF;
   END LOOP;
@@ -884,8 +884,8 @@ CREATE FUNCTION public.import_history_customer(p_batch public.import_batches, p_
   FROM auth.users u WHERE u.id = p_user
 $$;
 
--- Access the previous shop granted without an order: kept as access granted on its own (independent_access),
--- so refunds of other orders never shorten it.
+-- Access the previous shop granted without an order: kept as an added period (independent_access 'add'), which
+-- a refund or dispute of another order never takes away.
 CREATE FUNCTION public.import_history_access(p_item jsonb, p_user uuid) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
@@ -1427,9 +1427,8 @@ BEGIN
     IF grant_row.id IS NULL THEN
       access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'conflict', 'error_code', 'access_exists'));
     ELSE
-      terms := terms || jsonb_build_object(p_user::text || ':' || grant_row.product_id::text, jsonb_build_object(
-        'grantedAt', grant_row.access_granted_at, 'expiresAt', grant_row.access_expires_at,
-        'grantVersion', grant_row.version, 'grantExpiresAt', grant_row.access_expires_at));
+      terms := terms || jsonb_build_object(p_user::text || ':' || grant_row.product_id::text, public.access_order_term(
+        grant_row.access_granted_at, grant_row.access_expires_at, grant_row.version, grant_row.access_expires_at));
       access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'created'));
     END IF;
   END LOOP;
@@ -2340,13 +2339,46 @@ GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service
 -- * an administrator's deadline ('set' in independent_access, with the access version it was set at) is the
 --   base: orders granted before it are part of it, later ones follow it; an added grant ('add') is one more
 --   period of the chain;
+-- * both shapes are built only by access_order_term and access_independent_grant, and the database refuses any
+--   other (CHECK), so no write path (purchase, import, grant, manual change) leaves data the rule does not read;
 -- * data from before 12.2 is moved into these same shapes by the migration below (an order's term is its own
---   period, an independent grant is one more period of the chain), so the rule has no branch for it;
+--   period, an independent grant is an administrator's deadline), so the rule has no branch for it;
 -- * subscriptions keep their own open or paid period unless one of their payments was refunded or is
 --   disputed, and a bundle access no order backs gives its component
 --   that component's period, each next to the rest (the latest end counts).
 
--- New order terms are marked as the order's own period ('own'); an existing term keeps its dates.
+-- The order's own period: from its grant to its end (NULL = no end), with the access version and end the grant
+-- left (grantVersion tells the orders an administrator's deadline covers).
+CREATE FUNCTION public.access_order_term(p_granted timestamptz, p_expires timestamptz, p_grant_version integer,
+    p_grant_expires timestamptz) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_granted IS NULL THEN RAISE EXCEPTION 'An order access term needs its start' USING ERRCODE = '22004'; END IF;
+  RETURN jsonb_build_object('grantedAt', p_granted, 'expiresAt', p_expires, 'own', true,
+    'grantVersion', p_grant_version, 'grantExpiresAt', p_grant_expires);
+END $$;
+REVOKE ALL ON FUNCTION public.access_order_term(timestamptz, timestamptz, integer, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.access_order_term(timestamptz, timestamptz, integer, timestamptz) TO service_role;
+
+-- Access held without an order: 'add' = one more period of the chain (a free or bundle claim, an administrator's
+-- grant, an imported access), 'set' = an administrator's deadline, made at access version p_version.
+CREATE FUNCTION public.access_independent_grant(p_kind text, p_granted timestamptz, p_expires timestamptz, p_version integer)
+    RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_kind IS NULL OR p_kind NOT IN ('add', 'set') OR p_granted IS NULL OR p_version IS NULL THEN
+    RAISE EXCEPTION 'Invalid independent access grant' USING ERRCODE = '22023';
+  END IF;
+  RETURN jsonb_build_object('expiresAt', p_expires, 'grantedAt', p_granted, 'kind', p_kind, 'version', p_version);
+END $$;
+REVOKE ALL ON FUNCTION public.access_independent_grant(text, timestamptz, timestamptz, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.access_independent_grant(text, timestamptz, timestamptz, integer) TO service_role;
+
+-- New order terms are the order's own period; an existing term keeps its dates and takes the version of the grant.
 CREATE OR REPLACE FUNCTION public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer)
  RETURNS void
  LANGUAGE plpgsql
@@ -2357,7 +2389,7 @@ DECLARE
   txid uuid;
   term_key text := p_user_id::text || ':' || p_product_id::text;
   restored jsonb := nullif(current_setting('sellf.event_context', true), '')::jsonb->'guest_dispute_terms'->p_product_id::text;
-  term jsonb;
+  saved jsonb; access_row public.user_product_access;
 BEGIN
   SELECT t.id INTO txid FROM public.payment_transactions t
   WHERE t.id::text = coalesce(nullif(current_setting('sellf.transfer_order', true), ''), nullif(current_setting('sellf.paid_order', true), ''))
@@ -2381,32 +2413,40 @@ BEGIN
     SELECT p.auto_grant_duration_days FROM public.products p
       WHERE p.id = p_product_id AND p.id IN (SELECT public.order_granted_components(txid))
   ) periods;
-  term := coalesce(restored, jsonb_build_object('grantedAt', now(), 'expiresAt',
-    CASE WHEN p_duration IS NULL THEN NULL ELSE now() + make_interval(days => p_duration) END))
-    || jsonb_build_object('own', true) || (SELECT jsonb_build_object('grantVersion', a.version, 'grantExpiresAt', a.access_expires_at)
-      FROM public.user_product_access a WHERE a.user_id = p_user_id AND a.product_id = p_product_id);
+  SELECT t.access_terms->term_key INTO saved FROM public.payment_transactions t WHERE t.id = txid FOR UPDATE;
   -- Restoring an order after a failed refund gives back its saved term as it was (also its grantVersion).
-  IF current_setting('sellf.restoring_order', true) = txid::text
-    AND EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.id = txid AND t.access_terms ? term_key) THEN
-    RETURN;
-  END IF;
-  UPDATE public.payment_transactions SET access_terms = access_terms || jsonb_build_object(term_key,
-    coalesce(access_terms->term_key, term) || (term - 'grantedAt' - 'expiresAt' - 'own')) WHERE id = txid;
+  IF saved IS NOT NULL AND current_setting('sellf.restoring_order', true) = txid::text THEN RETURN; END IF;
+  SELECT * INTO access_row FROM public.user_product_access x WHERE x.user_id = p_user_id AND x.product_id = p_product_id;
+  UPDATE public.payment_transactions SET access_terms = access_terms || jsonb_build_object(term_key, CASE
+    WHEN saved IS NOT NULL THEN public.access_order_term((saved->>'grantedAt')::timestamptz, (saved->>'expiresAt')::timestamptz,
+      access_row.version, access_row.access_expires_at)
+    WHEN restored IS NOT NULL THEN public.access_order_term((restored->>'grantedAt')::timestamptz, (restored->>'expiresAt')::timestamptz,
+      access_row.version, access_row.access_expires_at)
+    ELSE public.access_order_term(now(), CASE WHEN p_duration IS NULL THEN NULL ELSE now() + make_interval(days => p_duration) END,
+      access_row.version, access_row.access_expires_at) END) WHERE id = txid;
 END $function$
 
 ;
 
 -- Data from before 12.2 gets the shape the rule reads, with no per-case guessing (the shop owner chose the
 -- simplest migration over keeping old repeat purchases exact):
--- * every order term not yet marked becomes the order's own period ('own'), as it is;
--- * an independent grant without a kind (12.0 backfill, 12.1 grants) becomes one added period ('add') from its
---   start (the access start when the old record has none) to its saved end. An administrator's deadline has no
---   record that tells it from other grants, and an added period never cuts what orders bought after it gave.
--- Dates are not changed and access rows keep their end; no access event is captured for the marking.
+-- * every order term not yet marked becomes the order's own period, with its saved dates;
+-- * an independent grant without a kind (12.0 backfill, 12.1 grants and deadlines set by hand) becomes an
+--   administrator's deadline ('set') at the access version it has now, from its start (the access start when
+--   the old record has none) to its saved end: a refund or dispute of an order bought before it leaves it as it
+--   is, and a later purchase adds its period after it (the owner's decision, W425f).
+-- Dates are not changed and access rows keep their end; no access event is captured for the marking. The CHECKs
+-- after each statement refuse every other shape from then on.
 UPDATE public.payment_transactions t SET access_terms = (
-  SELECT jsonb_object_agg(k.key, CASE WHEN jsonb_typeof(k.value) = 'object' THEN k.value || '{"own": true}'::jsonb ELSE k.value END)
+  SELECT jsonb_object_agg(k.key, CASE WHEN k.value ? 'own' THEN k.value ELSE public.access_order_term((k.value->>'grantedAt')::timestamptz,
+    (k.value->>'expiresAt')::timestamptz, (k.value->>'grantVersion')::integer, (k.value->>'grantExpiresAt')::timestamptz) END)
   FROM jsonb_each(t.access_terms) k)
-WHERE EXISTS (SELECT 1 FROM jsonb_each(t.access_terms) k WHERE jsonb_typeof(k.value) = 'object' AND NOT k.value ? 'own');
+WHERE EXISTS (SELECT 1 FROM jsonb_each(t.access_terms) k WHERE NOT k.value ? 'own');
+-- Every order term is the order's own period with its start.
+ALTER TABLE public.payment_transactions ADD CONSTRAINT payment_transactions_access_terms_shape CHECK (
+  NOT jsonb_path_exists(access_terms, 'strict $.* ? (@.type() != "object")')
+  AND NOT jsonb_path_exists(access_terms,
+    '$.* ? (!(exists(@.own ? (@ == true)) && @.own.type() == "boolean" && @.grantedAt.type() == "string"))'));
 
 -- Every change of the access end or duration that the recomputation below did not make records what it is:
 -- 'add' for a grant that adds a period (free/bundle claim, administrator grant), 'set' for a deadline set by
@@ -2432,10 +2472,9 @@ BEGIN
   IF (changed OR manual) AND NEW.version IS NOT DISTINCT FROM OLD.version AND NOT by_order
     AND (manual OR (NEW.subscription_id IS NULL AND OLD.subscription_id IS NULL))
     AND coalesce(current_setting('sellf.grant_source', true), '') NOT IN ('purchase', 'bundle', 'free') THEN
-    NEW.independent_access := jsonb_build_object('expiresAt', NEW.access_expires_at,
-      'grantedAt', CASE WHEN OLD.access_expires_at <= now() THEN now()
+    NEW.independent_access := public.access_independent_grant('set', CASE WHEN OLD.access_expires_at <= now() THEN now()
         ELSE coalesce((OLD.independent_access->>'grantedAt')::timestamptz, OLD.access_granted_at) END,
-      'kind', 'set', 'version', NEW.version);
+      NEW.access_expires_at, NEW.version);
   ELSIF NEW.subscription_id IS NULL AND NEW.transfer_transaction_id IS NULL AND NOT by_order
     AND (current_setting('sellf.grant_source', true) IN ('purchase', 'bundle', 'free') OR manual
       OR (TG_OP = 'INSERT' AND NEW.grant_source IN ('free', 'manual')))
@@ -2443,33 +2482,34 @@ BEGIN
     IF TG_OP = 'INSERT' OR OLD.access_expires_at <= now()
       OR (NEW.access_expires_at IS NULL AND (OLD.access_expires_at IS NOT NULL
         OR current_setting('sellf.independent_permanent', true) = 'true')) THEN
-      NEW.independent_access := jsonb_build_object('expiresAt', NEW.access_expires_at, 'grantedAt', NEW.access_granted_at,
-        'kind', CASE WHEN was_set THEN 'set' ELSE 'add' END,
-        'version', CASE WHEN was_set THEN (OLD.independent_access->>'version')::integer ELSE NEW.version END);
+      NEW.independent_access := public.access_independent_grant(CASE WHEN was_set THEN 'set' ELSE 'add' END, NEW.access_granted_at,
+        NEW.access_expires_at, CASE WHEN was_set THEN (OLD.independent_access->>'version')::integer ELSE NEW.version END);
     ELSIF OLD.access_expires_at IS NOT NULL AND NEW.access_expires_at > OLD.access_expires_at THEN
-      NEW.independent_access := jsonb_build_object('expiresAt',
+      NEW.independent_access := public.access_independent_grant(CASE WHEN was_set THEN 'set' ELSE 'add' END,
+        CASE WHEN OLD.independent_access IS NULL OR (OLD.independent_access->>'expiresAt')::timestamptz <= now() THEN now()
+          ELSE coalesce((OLD.independent_access->>'grantedAt')::timestamptz, OLD.access_granted_at) END,
         CASE WHEN OLD.independent_access IS NOT NULL AND OLD.independent_access->>'expiresAt' IS NULL THEN NULL
           ELSE greatest(now(), (OLD.independent_access->>'expiresAt')::timestamptz)
             + (NEW.access_expires_at - OLD.access_expires_at) END,
-        'grantedAt', CASE WHEN OLD.independent_access IS NULL
-          OR (OLD.independent_access->>'expiresAt')::timestamptz <= now() THEN now()
-          ELSE coalesce((OLD.independent_access->>'grantedAt')::timestamptz, OLD.access_granted_at) END)
-        || CASE WHEN was_set THEN jsonb_build_object('kind', 'set', 'version', (OLD.independent_access->>'version')::integer)
-          WHEN OLD.independent_access IS NULL OR OLD.independent_access ? 'kind' THEN jsonb_build_object('kind', 'add', 'version', NEW.version)
-          ELSE '{}'::jsonb END;
+        CASE WHEN was_set THEN (OLD.independent_access->>'version')::integer ELSE NEW.version END);
     END IF;
   ELSIF TG_OP = 'UPDATE' AND OLD.grant_source IN ('free', 'manual') AND OLD.independent_access IS NULL THEN
-    NEW.independent_access := jsonb_build_object('expiresAt', OLD.access_expires_at, 'grantedAt', OLD.access_granted_at);
+    -- A free or manual grant that is not yet recorded (e.g. before an order changes the row) stays an added period.
+    NEW.independent_access := public.access_independent_grant('add', OLD.access_granted_at, OLD.access_expires_at, OLD.version);
   END IF;
   RETURN NEW;
 END $function$;
 
 -- Independent grants of older data (see the data migration above), after the trigger that retains them knows the marking.
 SELECT set_config('sellf.access_recompute', 'on', true), set_config('sellf.import_batch', '1', true);
-UPDATE public.user_product_access SET independent_access = independent_access
-  || jsonb_build_object('kind', 'add', 'version', version, 'grantedAt', coalesce(independent_access->'grantedAt', to_jsonb(access_granted_at)))
+UPDATE public.user_product_access SET independent_access = public.access_independent_grant('set',
+  coalesce((independent_access->>'grantedAt')::timestamptz, access_granted_at), (independent_access->>'expiresAt')::timestamptz, version)
 WHERE independent_access IS NOT NULL AND NOT independent_access ? 'kind';
 SELECT set_config('sellf.access_recompute', '', true), set_config('sellf.import_batch', '', true);
+-- Every independent grant is an added period or an administrator's deadline, with its start and version.
+ALTER TABLE public.user_product_access ADD CONSTRAINT user_product_access_independent_access_shape CHECK (independent_access IS NULL
+  OR coalesce(jsonb_typeof(independent_access) = 'object' AND independent_access->>'kind' IN ('add', 'set')
+    AND jsonb_typeof(independent_access->'grantedAt') = 'string' AND jsonb_typeof(independent_access->'version') = 'number', false));
 
 -- The orders of a buyer that still give a product: paid (or placed with access), not fully refunded, and
 -- without a dispute other than a won one.
