@@ -389,6 +389,8 @@ and `payment.statusAfter`, rather than inferring access from `won` alone.
 `productId`, `userId` (null for a guest), `grantedAt` and `expiresAt` (null for
 permanent access). Guest entries also carry `guestPurchaseId`. Apply this list:
 a manually removed main grant may stay absent while a purchased add-on returns.
+For a subscription bought by a guest who has not confirmed an account, the source of truth is `subscription.*` and `purchase.completed`; `access.*` events follow only after the account is confirmed (the guest purchase is claimed).
+
 A guest buyer (purchase not yet claimed) gets the same `access.updated` events as a signed-in one, with
 `customer.userId: null` and `access.id` = `guestPurchaseId`: the suspension (`reason: "stripe_dispute"`,
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, since 2026.12.2), once per

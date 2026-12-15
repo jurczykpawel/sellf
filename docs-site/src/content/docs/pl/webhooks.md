@@ -252,6 +252,8 @@ kwotę i walutę zakupu. `data.product.id` i `data.customer.userId` / `email` wi
 zdarzenie z produktem i klientem. Dla subskrypcji dochodzi `data.subscription.id`
 oraz `stripeSubscriptionId`, jeśli jest dostępny.
 
+Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `purchase.completed`; zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
+
 `accessRevoked` i `accessRestored` opisują wynik zapisanej obsługi sporu.
 Otwarcie i przegrany spór zawieszają dostęp dany przez tę płatność. `accessRevoked: true` oznacza
 rzeczywiście zawieszone uprawnienie; wartość `false` oznacza, że kupujący zachowuje każdy produkt
