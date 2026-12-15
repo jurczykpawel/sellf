@@ -3,7 +3,7 @@
  *
  * Tests that /api/v1/users endpoint correctly handles 2 roles:
  * - platform_admin: sees all users
- * - regular user: gets 401 (not admin)
+ * - regular user: gets 403 (signed in, not admin)
  *
  * Run: bun run test:api (requires dev server + supabase running)
  */
@@ -287,7 +287,7 @@ describe('Users API v1 — Per-Role Access Control', () => {
       await supabase.auth.admin.updateUserById(regularUserId, { password: 'password123' });
     });
 
-    it('gets 401 — not admin', async () => {
+    it('gets 403 — signed in, not admin', async () => {
       const anon = createClient(SUPABASE_URL, ANON_KEY);
       const email = (await supabase.auth.admin.getUserById(regularUserId)).data.user!.email!;
       const { data } = await anon.auth.signInWithPassword({ email, password: 'password123' });
@@ -297,7 +297,9 @@ describe('Users API v1 — Per-Role Access Control', () => {
       const response = await fetch(`${API_URL}/api/v1/users?limit=5`, {
         headers: { Cookie: cookie },
       });
-      expect(response.status).toBe(401);
+      // Identified by the session but without admin rights: 403, not 401 (that is for no or a wrong credential).
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.code).toBe('FORBIDDEN');
     });
   });
 
