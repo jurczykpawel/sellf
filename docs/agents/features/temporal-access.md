@@ -13,9 +13,14 @@ All enforced at database level in RLS policies and access check functions.
 `payment_transactions.access_terms` records each buyer/product grant's own start and end,
 independently of the combined `user_product_access` deadline. `record_order_access_term`
 captures successful grants, including add-on overrides and bundle components; since 12.2 a new term is
-marked `own` (the order's own period). After every refund, cancellation and dispute event the access end
-is recomputed from scratch from the current state (`recompute_product_access`, the only writer, which calls
-`access_entitled_end`), never from earlier saved terms:
+marked `own` (the order's own period); the 12.2 migration marks the terms recorded at purchase in 12.0/12.1
+the same way (their `expiresAt` differs from `grantExpiresAt`, or equal ends with a start no other equal-ends
+term of that buyer and product shares), while the 12.0 backfill (equal ends, one shared start = the access
+start on every order) stays unmarked; the upgrade changes no access row. After every refund, cancellation,
+dispute event and the restore of a refund Stripe failed (`restore_order_after_failed_refund`: the order keeps
+its saved term and `grantVersion`, `sellf.restoring_order`) the access end is recomputed from scratch from the
+current state (`recompute_product_access`, the only writer of a recomputed end; grants and manual changes
+write their own end and are recorded as terms or markers), never from earlier saved terms:
 - standing orders (`standing_access_orders`: paid or placed with access, not fully refunded, no dispute
   other than a won one) with `own` terms follow one another as stacked purchases do (from their own start
   after a lapse); a refund therefore removes exactly that order's period, also for purchases made during
@@ -26,9 +31,10 @@ is recomputed from scratch from the current state (`recompute_product_access`, t
   is the base: orders with `grantVersion` up to it are part of it, later ones follow it. The trigger
   `retain_independent_access` writes the marker on every such change; order grants (raise the version or
   name their order), subscription-owned rows and the recomputation itself (`sellf.access_recompute`) leave it;
-- terms and independent grants from before 12.2 (no marker; the 12.0 backfill saved the whole known
-  deadline on every order) count once, the latest of them, capped at the deadline the access has or had
-  before its open disputes; they are the base later orders follow, never summed;
+- terms left unmarked (the 12.0 backfill saved the whole known deadline on every order; a single
+  equal-ends term gives the same end either way) and independent grants from before 12.2 count once, the
+  latest of them, capped at the deadline the access has or had before its open disputes; they are the base
+  later orders follow, never summed;
 - an active subscription keeps the end of the access it owns (or the end before a dispute that paused
   it); a cancelled one its paid period, unless one of its payments was refunded or is disputed; a bundle
   access no order gave keeps its component's period (capped like the old sources).

@@ -1,5 +1,7 @@
 /** Refunds retain only the current periods of the remaining sources. */
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, it } from 'vitest';
 import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import won from '../../fixtures/stripe/charge_dispute_closed_won.json';
@@ -362,4 +364,51 @@ it('legacy: a deadline shortened before 12.2 is not extended by a refund of an o
   expect(() => run(`${legacyAccess} SET LOCAL sellf.access_recompute = 'on';
     UPDATE public.user_product_access SET access_expires_at=now()+interval '20 days' WHERE user_id='${buyer}' AND product_id='${product}';
     SET LOCAL sellf.access_recompute = ''; ${refundOf('A')}${expiresIn(20)}${disputeEvent('B', 'needs_response')}${disputeEvent('B', 'won')}${expiresIn(20)}`)).not.toThrow();
+});
+
+// W425d: terms recorded at purchase in 12.0/12.1 carry no 'own' marker; the 12.2 migration marks them by
+// their shape, while the 12.0 backfill (equal ends, one shared start) stays counted once.
+const migrationSql = readFileSync(path.resolve(__dirname, '../../../../supabase/migrations/20261214120000_release_2026_12_2.sql'), 'utf8');
+const markOwnTerms = migrationSql.slice(migrationSql.indexOf('WITH terms AS ('), migrationSql.indexOf('WHERE t.id IN (SELECT id FROM marked);') + 'WHERE t.id IN (SELECT id FROM marked);'.length);
+const asBefore122 = `UPDATE public.payment_transactions SET access_terms=jsonb_set(access_terms,'{${buyer}:${product}}',(access_terms->'${buyer}:${product}')-'own') WHERE access_terms ? '${buyer}:${product}';`;
+const ownOf = (k: string) => `(SELECT access_terms->'${buyer}:${product}' ? 'own' FROM public.payment_transactions WHERE id='${ord(k)}')`;
+it('upgrade: 12.1 purchase terms become own periods, so a refund after the upgrade keeps the others (U9) @J34', () => {
+  expect(markOwnTerms).toMatch(/^WITH terms AS \([\s\S]+UPDATE public\.payment_transactions/);
+  expect(() => run(`${buyAs('A')}${buyAs('B')}${buyAs('C')}${asBefore122}${markOwnTerms}
+    ${assertion(`NOT ${ownOf('A')} AND ${ownOf('B')} AND ${ownOf('C')}`)}
+    ${refundOf('C')}${expiresIn(60)}${refundOf('A')}${expiresIn(30)}`)).not.toThrow();
+});
+it('upgrade: a dispute open at the upgrade and won afterwards gives back both 12.1 periods (U2) @J34', () => {
+  expect(() => run(`${buyAs('A')}${buyAs('B')}${disputeEvent('A', 'needs_response')}${asBefore122}${markOwnTerms}
+    ${disputeEvent('A', 'won')}${expiresIn(60)}`)).not.toThrow();
+});
+it('upgrade: a purchase made during a dispute on 12.1 counts after the upgrade (U8) @J34', () => {
+  // One transaction has one now(): A is dated an hour earlier, as a purchase before the dispute would be.
+  const earlier = `UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',access_terms->'${buyer}:${product}'
+    ||jsonb_build_object('grantedAt',now()-interval '1 hour','expiresAt',now()+interval '30 days'-interval '1 hour','grantExpiresAt',now()+interval '30 days'-interval '1 hour')) WHERE id='${ord('A')}';`;
+  expect(() => run(`${buyAs('A')}${earlier}${disputeEvent('A', 'needs_response')}${buyAs('B')}${asBefore122}${markOwnTerms}
+    ${assertion(`${ownOf('A')} AND ${ownOf('B')}`)}${disputeEvent('A', 'won')}
+    ${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '60 days'-interval '1 hour')`)}`)).not.toThrow();
+});
+it('upgrade: two backfilled 12.0 orders stay counted once (60 days, not 120) @J34', () => {
+  expect(() => run(`${legacyAccess}${markOwnTerms}${assertion(`NOT ${ownOf('A')} AND NOT ${ownOf('B')}`)}
+    ${buyAs('C')}${expiresIn(90)}${refundOf('A')}${expiresIn(90)}${refundOf('C')}${expiresIn(60)}`)).not.toThrow();
+});
+
+// W425d: a refund that Stripe fails gives the order back through the recomputation, with its saved term.
+const failedRefund = (k: string) => `UPDATE public.payment_transactions SET status='refunded',refunded_amount=4000,refund_id='re_${k}',refund_status='succeeded' WHERE id='${ord(k)}';
+  SELECT public.observe_payment_refund('${ord(k)}','re_${k}',4000,'PLN','succeeded'); SELECT public.revoke_order_product_access('${ord(k)}','${buyer}','${product}');
+  SELECT public.observe_payment_refund('${ord(k)}','re_${k}',4000,'PLN','failed');
+  UPDATE public.payment_transactions SET status='completed',refunded_amount=0,refund_status='failed' WHERE id='${ord(k)}';
+  SELECT public.restore_order_after_failed_refund('${ord(k)}');`;
+const manualSet = (days: number) => `SELECT set_config('sellf.grant_source','manual',true);
+  UPDATE public.user_product_access SET access_expires_at=now()+make_interval(days=>${days}) WHERE user_id='${buyer}' AND product_id='${product}';
+  SELECT set_config('sellf.grant_source','',true);`;
+it('a failed refund of one of two purchases gives back the sum (M5) @J34', () => {
+  expect(() => run(`${buyAs('A')}${buyAs('B')}${failedRefund('A')}${expiresIn(60)}
+    ${assertion(`(SELECT (access_terms->'${buyer}:${product}'->>'grantVersion')::integer=1 FROM public.payment_transactions WHERE id='${ord('A')}')`)}`)).not.toThrow();
+});
+it('a failed refund of an order an administrator deadline covers keeps it covered (M5c) @J34', () => {
+  expect(() => run(`${buyAs('A')}${manualSet(100)}${buyAs('B')}${expiresIn(130)}${failedRefund('A')}${expiresIn(130)}
+    ${refundOf('B')}${expiresIn(100)}`)).not.toThrow();
 });

@@ -13223,6 +13223,11 @@ BEGIN
     CASE WHEN p_duration IS NULL THEN NULL ELSE now() + make_interval(days => p_duration) END))
     || jsonb_build_object('own', true) || (SELECT jsonb_build_object('grantVersion', a.version, 'grantExpiresAt', a.access_expires_at)
       FROM public.user_product_access a WHERE a.user_id = p_user_id AND a.product_id = p_product_id);
+  -- Restoring an order after a failed refund gives back its saved term as it was (also its grantVersion).
+  IF current_setting('sellf.restoring_order', true) = txid::text
+    AND EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.id = txid AND t.access_terms ? term_key) THEN
+    RETURN;
+  END IF;
   UPDATE public.payment_transactions SET access_terms = access_terms || jsonb_build_object(term_key,
     coalesce(access_terms->term_key, term) || (term - 'grantedAt' - 'expiresAt' - 'own')) WHERE id = txid;
 END $$;
@@ -13776,7 +13781,7 @@ CREATE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, 
 DECLARE
   t public.payment_transactions; r public.payment_refunds; failed_refund public.payment_refunds;
   previous_order text := current_setting('sellf.paid_order', true);
-  product_set uuid[]; before jsonb; product uuid; term_end timestamptz; prior jsonb;
+  product_set uuid[]; before jsonb; product uuid; prior jsonb;
   claimant uuid; restored_access integer := 0; restored_licenses integer := 0; guest_restored boolean := false;
   reopened integer := 0;
 BEGIN
@@ -13826,6 +13831,7 @@ BEGIN
   GET DIAGNOSTICS restored_licenses = ROW_COUNT;
 
   PERFORM set_config('sellf.paid_order', t.id::text, true);
+  PERFORM set_config('sellf.restoring_order', t.id::text, true);
   IF t.user_id IS NOT NULL THEN
     SELECT array_agg(DISTINCT id) INTO product_set FROM (
       SELECT t.product_id AS id
@@ -13837,8 +13843,8 @@ BEGIN
     IF t.product_id IS NOT NULL THEN
       PERFORM public.grant_product_and_bundle_components(t.user_id, t.product_id, NULL, t.id);
     END IF;
-    FOR product, term_end IN
-      SELECT l.product_id, NULL::timestamptz FROM public.payment_line_items l
+    FOR product IN
+      SELECT l.product_id FROM public.payment_line_items l
       WHERE l.transaction_id = t.id AND l.item_type = 'order_bump' AND l.product_id IS NOT NULL
         AND l.product_id IS DISTINCT FROM t.product_id ORDER BY l.product_id
     LOOP
@@ -13846,22 +13852,17 @@ BEGIN
         SELECT l.access_duration_override FROM public.payment_line_items l
         WHERE l.transaction_id = t.id AND l.product_id = product AND l.item_type = 'order_bump' LIMIT 1), t.id);
     END LOOP;
-    -- A grant starts a new period; the order's own term decides how long the access lasts.
-    FOREACH product IN ARRAY coalesce(product_set, '{}') LOOP
-      term_end := public.order_access_expiry(t.id, t.user_id, product);
+    -- The grants above recreate removed access rows; the order keeps its saved term and the end is recomputed
+    -- from what stands (this order again among them), for every product the order holds a term for.
+    FOR product IN SELECT p FROM unnest(coalesce(product_set, '{}')) p
+      UNION SELECT split_part(k, ':', 2)::uuid FROM jsonb_object_keys(t.access_terms) k WHERE split_part(k, ':', 1) = t.user_id::text
+      ORDER BY 1
+    LOOP
       prior := before -> product::text;
-      UPDATE public.user_product_access a SET access_expires_at = CASE
-          WHEN prior IS NULL THEN term_end
-          WHEN prior->>'expiresAt' IS NULL OR term_end IS NULL THEN NULL
-          ELSE greatest((prior->>'expiresAt')::timestamptz, term_end) END
-        WHERE a.user_id = t.user_id AND a.product_id = product
-          AND a.access_expires_at IS DISTINCT FROM CASE
-            WHEN prior IS NULL THEN term_end
-            WHEN prior->>'expiresAt' IS NULL OR term_end IS NULL THEN NULL
-            ELSE greatest((prior->>'expiresAt')::timestamptz, term_end) END;
       IF EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = t.user_id AND a.product_id = product) THEN
         PERFORM public.record_order_access_term(t.user_id, product, NULL);
-        IF prior IS NULL THEN restored_access := restored_access + 1; END IF;
+        PERFORM public.recompute_product_access(t.user_id, product);
+        IF prior IS NULL AND product = ANY(coalesce(product_set, '{}')) THEN restored_access := restored_access + 1; END IF;
       END IF;
     END LOOP;
   ELSIF t.product_id IS NOT NULL AND t.customer_email IS NOT NULL THEN
@@ -13876,6 +13877,7 @@ BEGIN
     IF claimant IS NOT NULL THEN PERFORM public.claim_guest_purchases_for_user(claimant); END IF;
   END IF;
   PERFORM set_config('sellf.paid_order', coalesce(previous_order, ''), true);
+  PERFORM set_config('sellf.restoring_order', '', true);
 
   RETURN jsonb_build_object('restored', restored_access > 0 OR restored_licenses > 0 OR guest_restored,
     'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored, 'requestsReopened', reopened);

@@ -2332,7 +2332,7 @@ GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service
 
 -- ===== W425: access end recomputed from the order state =====
 
--- After every refund, dispute event and manual change the access end is computed from scratch from what
+-- After every refund, dispute event and failed-refund restore the access end is computed from scratch from what
 -- stands now (access_entitled_end), never from earlier saved terms of a dispute:
 -- * a standing order is paid, not (fully) refunded and has no dispute other than a won one;
 -- * orders whose term holds their own period ('own', recorded since 12.2) follow one another as stacked
@@ -2340,9 +2340,9 @@ GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service
 -- * an administrator's deadline ('set' in independent_access, with the access version it was set at) is the
 --   base: orders granted before it are part of it, later ones follow it; an added grant ('add') is one more
 --   period of the chain;
--- * terms and independent grants from before 12.2 (no marker; the 12.0 backfill saved the whole known
---   deadline on every order) are not summed: the latest of them, never beyond the deadline the access has
---   (or had before its open disputes), is the base that later orders follow;
+-- * terms left unmarked by the migration below (the 12.0 backfill saved the whole known deadline on every
+--   order) and independent grants from before 12.2 are not summed: the latest of them, never beyond the
+--   deadline the access has (or had before its open disputes), is the base that later orders follow;
 -- * subscriptions keep their own open or paid period unless one of their payments was refunded or is
 --   disputed, and a bundle access no order backs gives its component
 --   that component's period, each next to the rest (the latest end counts).
@@ -2386,11 +2386,42 @@ BEGIN
     CASE WHEN p_duration IS NULL THEN NULL ELSE now() + make_interval(days => p_duration) END))
     || jsonb_build_object('own', true) || (SELECT jsonb_build_object('grantVersion', a.version, 'grantExpiresAt', a.access_expires_at)
       FROM public.user_product_access a WHERE a.user_id = p_user_id AND a.product_id = p_product_id);
+  -- Restoring an order after a failed refund gives back its saved term as it was (also its grantVersion).
+  IF current_setting('sellf.restoring_order', true) = txid::text
+    AND EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.id = txid AND t.access_terms ? term_key) THEN
+    RETURN;
+  END IF;
   UPDATE public.payment_transactions SET access_terms = access_terms || jsonb_build_object(term_key,
     coalesce(access_terms->term_key, term) || (term - 'grantedAt' - 'expiresAt' - 'own')) WHERE id = txid;
 END $function$
 
 ;
+
+-- Terms recorded at purchase in 12.0 and 12.1 (record_order_access_term) already hold the order's own period:
+-- expiresAt = its grant start + its period, grantExpiresAt = the whole deadline after the grant. The 12.0
+-- backfill of older orders saved the whole known deadline on every order of a buyer and product instead:
+-- grantedAt = the access start and expiresAt = grantExpiresAt = the access end, the same values on each of
+-- them. So a term whose expiresAt differs from grantExpiresAt is the order's own; a term with equal ends is
+-- the order's own only when several such terms of that buyer and product exist and no other one shares its
+-- grantedAt (a purchase after a lapse or during a paused dispute). A single equal-ends term stays as from
+-- before 12.2: counted once, which gives the same end. Access rows are not changed here.
+WITH terms AS (
+  SELECT t.id, k.key, (k.value->>'grantedAt')::timestamptz AS granted,
+    (k.value->>'expiresAt')::timestamptz IS NOT DISTINCT FROM (k.value->>'grantExpiresAt')::timestamptz AS whole
+  FROM public.payment_transactions t, jsonb_each(t.access_terms) k
+  WHERE jsonb_typeof(k.value) = 'object' AND NOT k.value ? 'own'
+), counted AS (
+  SELECT x.*, count(*) FILTER (WHERE x.whole) OVER (PARTITION BY x.key) AS whole_terms,
+    count(*) FILTER (WHERE x.whole) OVER (PARTITION BY x.key, x.granted) AS same_start
+  FROM terms x
+), marked AS (
+  SELECT c.id, c.key FROM counted c WHERE NOT c.whole OR (c.whole_terms > 1 AND c.same_start = 1)
+)
+UPDATE public.payment_transactions t SET access_terms = (
+  SELECT jsonb_object_agg(k.key, CASE WHEN EXISTS (SELECT 1 FROM marked m WHERE m.id = t.id AND m.key = k.key)
+    THEN k.value || '{"own": true}'::jsonb ELSE k.value END)
+  FROM jsonb_each(t.access_terms) k)
+WHERE t.id IN (SELECT id FROM marked);
 
 -- Every change of the access end or duration that the recomputation below did not make records what it is:
 -- 'add' for a grant that adds a period (free/bundle claim, administrator grant), 'set' for a deadline set by
@@ -2583,7 +2614,8 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION public.access_entitled_end(uuid, uuid, text) FROM PUBLIC, anon, authenticated, service_role;
 
--- The one place that writes the recomputed end. Disputes are locked before the access row (as everywhere).
+-- The one place that writes a recomputed end (refunds, cancellations, dispute events, a failed refund's
+-- restore); grants and manual changes write their own end and are recorded as terms or markers. Disputes are locked before the access row (as everywhere).
 -- With no source left the access ends: at the start of an open dispute that holds it (paused), otherwise now;
 -- an access that already ended keeps its end. p_release_order: a refunded or cancelled order whose
 -- subscription or bank-transfer ownership of the access ends in the same write. Returns the end before and after.
@@ -2628,6 +2660,119 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION public.recompute_product_access(uuid, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.recompute_product_access(uuid, uuid, text, uuid) TO service_role;
+
+-- A failed refund gives the order back through the same recomputation: the grants recreate removed rows,
+-- the order keeps its saved term (no new grantVersion) and the end follows from what stands again.
+CREATE OR REPLACE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean DEFAULT false,
+  p_refund_id text DEFAULT NULL, p_refund_request_id uuid DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  t public.payment_transactions; r public.payment_refunds; failed_refund public.payment_refunds;
+  previous_order text := current_setting('sellf.paid_order', true);
+  product_set uuid[]; before jsonb; product uuid; prior jsonb;
+  claimant uuid; restored_access integer := 0; restored_licenses integer := 0; guest_restored boolean := false;
+  reopened integer := 0;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO t FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('restored', false, 'reason', 'not_found'); END IF;
+  -- The request approved for the refund this delivery reports promised the money back; with that refund
+  -- failed it awaits a new decision, whichever refund of the order came last. Once per failed refund, so a
+  -- later delivery leaves a renewed decision of the seller in place.
+  IF p_refund_request_id IS NOT NULL AND p_refund_id IS NOT NULL THEN
+    SELECT * INTO failed_refund FROM public.payment_refunds
+      WHERE stripe_refund_id = p_refund_id AND transaction_id = t.id FOR UPDATE;
+    IF FOUND AND failed_refund.status IN ('failed', 'canceled') AND failed_refund.request_reopened_at IS NULL THEN
+      UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
+      GET DIAGNOSTICS reopened = ROW_COUNT;
+      UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = failed_refund.stripe_refund_id;
+    END IF;
+  END IF;
+  IF t.status NOT IN ('completed', 'partially_refunded') OR t.amount <= 0 OR coalesce(t.refunded_amount, 0) >= t.amount
+    OR t.refund_status IS NULL OR t.refund_status NOT IN ('failed', 'canceled') THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed', 'requestsReopened', reopened);
+  END IF;
+  SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id FOR UPDATE;
+  IF r.stripe_refund_id IS NULL OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund', 'requestsReopened', reopened);
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = t.id AND d.status <> 'won') THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'disputed', 'requestsReopened', reopened);
+  END IF;
+  IF t.subscription_id IS NOT NULL THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'subscription', 'requestsReopened', reopened);
+  END IF;
+  -- Once per failed refund: what the seller decides after that restore stays. Only the delivery that
+  -- revoked the order itself after the restore (a concurrent succeeded read) undoes its own revocation.
+  IF r.restored_at IS NOT NULL AND NOT coalesce(p_after_own_revocation, false) THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'already_restored', 'requestsReopened', reopened);
+  END IF;
+  UPDATE public.payment_refunds SET restored_at = now() WHERE stripe_refund_id = r.stripe_refund_id;
+
+  -- Licenses the refund revoked (a manual or dispute revocation keeps its own reason and stays).
+  UPDATE public.issued_licenses l SET revoked_at = NULL
+    WHERE l.order_id = ANY(public.license_order_references(t)) AND l.revoked_at IS NOT NULL
+      AND l.revocation_reason = 'refund' AND l.revoked_by_dispute_id IS NULL;
+  GET DIAGNOSTICS restored_licenses = ROW_COUNT;
+
+  PERFORM set_config('sellf.paid_order', t.id::text, true);
+  PERFORM set_config('sellf.restoring_order', t.id::text, true);
+  IF t.user_id IS NOT NULL THEN
+    SELECT array_agg(DISTINCT id) INTO product_set FROM (
+      SELECT t.product_id AS id
+      UNION SELECT l.product_id FROM public.payment_line_items l WHERE l.transaction_id = t.id AND l.item_type = 'order_bump'
+      UNION SELECT public.order_granted_components(t.id)
+    ) products WHERE id IS NOT NULL;
+    SELECT coalesce(jsonb_object_agg(a.product_id::text, jsonb_build_object('expiresAt', a.access_expires_at)), '{}')
+      INTO before FROM public.user_product_access a WHERE a.user_id = t.user_id AND a.product_id = ANY(product_set);
+    IF t.product_id IS NOT NULL THEN
+      PERFORM public.grant_product_and_bundle_components(t.user_id, t.product_id, NULL, t.id);
+    END IF;
+    FOR product IN
+      SELECT l.product_id FROM public.payment_line_items l
+      WHERE l.transaction_id = t.id AND l.item_type = 'order_bump' AND l.product_id IS NOT NULL
+        AND l.product_id IS DISTINCT FROM t.product_id ORDER BY l.product_id
+    LOOP
+      PERFORM public.grant_product_and_bundle_components(t.user_id, product, (
+        SELECT l.access_duration_override FROM public.payment_line_items l
+        WHERE l.transaction_id = t.id AND l.product_id = product AND l.item_type = 'order_bump' LIMIT 1), t.id);
+    END LOOP;
+    -- The grants above recreate removed access rows; the order keeps its saved term and the end is recomputed
+    -- from what stands (this order again among them), for every product the order holds a term for.
+    FOR product IN SELECT p FROM unnest(coalesce(product_set, '{}')) p
+      UNION SELECT split_part(k, ':', 2)::uuid FROM jsonb_object_keys(t.access_terms) k WHERE split_part(k, ':', 1) = t.user_id::text
+      ORDER BY 1
+    LOOP
+      prior := before -> product::text;
+      IF EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = t.user_id AND a.product_id = product) THEN
+        PERFORM public.record_order_access_term(t.user_id, product, NULL);
+        PERFORM public.recompute_product_access(t.user_id, product);
+        IF prior IS NULL AND product = ANY(coalesce(product_set, '{}')) THEN restored_access := restored_access + 1; END IF;
+      END IF;
+    END LOOP;
+  ELSIF t.product_id IS NOT NULL AND t.customer_email IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.transaction_id = t.id
+      OR (t.session_id IS NOT NULL AND g.session_id = t.session_id AND g.product_id = t.product_id)) THEN
+      INSERT INTO public.guest_purchases(customer_email, product_id, transaction_amount, session_id, transaction_id, created_at)
+        VALUES (t.customer_email, t.product_id, t.amount, t.session_id, t.id, coalesce(t.paid_at, t.created_at));
+      guest_restored := true;
+    END IF;
+    SELECT u.id INTO claimant FROM auth.users u
+      WHERE lower(u.email) = lower(t.customer_email) AND u.email_confirmed_at IS NOT NULL ORDER BY u.created_at LIMIT 1;
+    IF claimant IS NOT NULL THEN PERFORM public.claim_guest_purchases_for_user(claimant); END IF;
+  END IF;
+  PERFORM set_config('sellf.paid_order', coalesce(previous_order, ''), true);
+  PERFORM set_config('sellf.restoring_order', '', true);
+
+  RETURN jsonb_build_object('restored', restored_access > 0 OR restored_licenses > 0 OR guest_restored,
+    'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored, 'requestsReopened', reopened);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.restore_order_after_failed_refund(uuid, boolean, text, uuid) TO service_role;
 
 -- A refund or cancellation recomputes the access; with nothing left (no source, no administrator's
 -- deadline, no open dispute that holds it) the access is removed instead.
