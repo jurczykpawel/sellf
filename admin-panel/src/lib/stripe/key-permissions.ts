@@ -1,0 +1,115 @@
+/**
+ * Stripe restricted-key (rk_) permission registry — the single list of what Sellf
+ * needs from a seller's Stripe key.
+ *
+ * Consumers: the setup wizard (Step3CreateKey, Step4EnterKey), key validation
+ * (verifyStripeKeyPermissions) and the docs table in docs-site configuration.md.
+ * `tests/unit/lib/stripe/key-permissions.test.ts` scans every Stripe SDK call in
+ * src/ and fails when a call needs a permission this registry does not grant.
+ *
+ * Permission names follow https://docs.stripe.com/keys/permissions-reference
+ * (GET = read, POST/DELETE = write; refunds use the charge permission).
+ *
+ * @see src/lib/actions/stripe-config.ts
+ * @see src/components/stripe/steps/Step3CreateKey.tsx
+ */
+
+import type Stripe from 'stripe'
+
+export type StripeKeyAccess = 'read' | 'write'
+
+/** required: core features break without it; recommended: Sellf works, one convenience is lost. */
+export type StripeKeyPermissionLevel = 'required' | 'recommended'
+
+export interface StripeKeyPermission {
+  /** Stable id, also the i18n key under `stripe.keyPermissions`. */
+  id: string
+  /** Resource name as shown in the Stripe Dashboard restricted-key editor. */
+  dashboardName: string
+  /** Permission prefix from Stripe's permissions reference (`<prefix>_read` / `<prefix>_write`). */
+  stripePermission: string
+  access: StripeKeyAccess
+  level: StripeKeyPermissionLevel
+  /** Stripe SDK resource paths this permission covers, e.g. `checkout.sessions`. */
+  sdkResources: readonly string[]
+  /**
+   * Read-only call proving the key can read the resource (no objects created).
+   * Absent when the resource is checked by the connection test instead.
+   */
+  readProbe?: (stripe: Stripe) => Promise<unknown>
+  /** Hidden from the wizard when every key has it (checked by the connection test). */
+  shownToSeller: boolean
+}
+
+export const STRIPE_KEY_PERMISSIONS: readonly StripeKeyPermission[] = [
+  {
+    id: 'charges',
+    dashboardName: 'Charges',
+    stripePermission: 'charge',
+    access: 'write',
+    level: 'required',
+    sdkResources: ['charges', 'refunds'],
+    readProbe: s => s.charges.list({ limit: 1 }),
+    shownToSeller: true,
+  },
+  {
+    id: 'customers',
+    dashboardName: 'Customers',
+    stripePermission: 'customer',
+    access: 'write',
+    level: 'required',
+    sdkResources: ['customers'],
+    readProbe: s => s.customers.list({ limit: 1 }),
+    shownToSeller: true,
+  },
+  {
+    id: 'checkout_sessions',
+    dashboardName: 'Checkout Sessions',
+    stripePermission: 'checkout_session',
+    access: 'write',
+    level: 'required',
+    sdkResources: ['checkout.sessions'],
+    readProbe: s => s.checkout.sessions.list({ limit: 1 }),
+    shownToSeller: true,
+  },
+  {
+    id: 'payment_intents',
+    dashboardName: 'PaymentIntents',
+    stripePermission: 'payment_intent',
+    access: 'read',
+    level: 'required',
+    sdkResources: ['paymentIntents'],
+    readProbe: s => s.paymentIntents.list({ limit: 1 }),
+    shownToSeller: true,
+  },
+  {
+    id: 'webhook_endpoints',
+    dashboardName: 'Webhook Endpoints',
+    stripePermission: 'webhook',
+    access: 'read',
+    level: 'recommended',
+    sdkResources: ['webhookEndpoints'],
+    readProbe: s => s.webhookEndpoints.list({ limit: 1 }),
+    shownToSeller: true,
+  },
+  {
+    id: 'products',
+    dashboardName: 'Products',
+    stripePermission: 'product',
+    access: 'read',
+    level: 'recommended',
+    sdkResources: ['products'],
+    readProbe: s => s.products.list({ limit: 1 }),
+    shownToSeller: true,
+  },
+  {
+    id: 'prices',
+    dashboardName: 'Prices',
+    stripePermission: 'price',
+    access: 'read',
+    level: 'recommended',
+    sdkResources: ['prices'],
+    readProbe: s => s.prices.list({ limit: 1 }),
+    shownToSeller: true,
+  },
+]
