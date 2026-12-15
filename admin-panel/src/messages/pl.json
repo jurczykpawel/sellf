@@ -6666,6 +6666,7 @@
       "transfer_account": "Numer rachunku",
       "transfer_bank": "Bank",
       "transfer_title": "Tytuł przelewu",
+      "transfer_title_hint": "Przepisz go dokładnie: po tym tytule wpłata zostanie przypisana do zamówienia.",
       "amount": "Kwota",
       "dueAt": "Termin płatności",
       "print": "Drukuj / zapisz PDF",

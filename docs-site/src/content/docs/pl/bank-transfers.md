@@ -3,7 +3,7 @@ title: Przelew tradycyjny
 description: Konfiguracja terminu płatności, dostępu i faktur dla przelewów.
 ---
 
-Włącz **Przelew tradycyjny** w **Ustawienia → Płatności**. Podaj odbiorcę i polski IBAN lub NRB (sprawdzamy sumę kontrolną), opcjonalnie bank oraz szablon tytułu z `{order_number}`. Podgląd pokazuje wynikowy tytuł. Długi tytuł zawija się w podglądzie, także na telefonie, bez skracania wartości. Ustaw termin 1–60 dni (domyślnie 14), dostęp od złożenia (domyślnie włączony) i limit nieopłaconych zamówień na e-mail (domyślnie 3).
+Włącz **Przelew tradycyjny** w **Ustawienia → Płatności**. Podaj odbiorcę i polski IBAN lub NRB (sprawdzamy sumę kontrolną), opcjonalnie bank oraz szablon tytułu z `{order_number}`. Podgląd pokazuje wynikowy tytuł. Tytuł zapisuje się przy każdym zamówieniu tak, jak go wpisano, i także na angielskiej stronie zamówienia jest pokazany bez tłumaczenia (to dana, którą kupujący wpisuje w banku), z dopiskiem, żeby przepisać go dokładnie; napisz szablon w języku swoich kupujących. Długi tytuł zawija się w podglądzie, także na telefonie, bez skracania wartości. Ustaw termin 1–60 dni (domyślnie 14), dostęp od złożenia (domyślnie włączony) i limit nieopłaconych zamówień na e-mail (domyślnie 3).
 
 W profilu checkoutu produktu włącz moduł nabywcy i wybierz typy uprawnione do przelewu: osobę, organizację lub oba. Bez profilu albo przy pustym wyborze przelew jest niedostępny. Subskrypcje, pakiety i produkty z własną ceną nie obsługują tego profilu. Zmiana typu nabywcy odświeża metody płatności.
 

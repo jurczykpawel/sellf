@@ -6666,6 +6666,7 @@
       "transfer_account": "Account number",
       "transfer_bank": "Bank",
       "transfer_title": "Transfer title",
+      "transfer_title_hint": "Copy it exactly as shown: the payment is matched to the order by this title.",
       "amount": "Amount",
       "dueAt": "Payment deadline",
       "print": "Print / save PDF",
