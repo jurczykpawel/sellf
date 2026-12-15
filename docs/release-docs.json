@@ -1822,5 +1822,35 @@
   ],
   "6eeda2469207b320d9afc9c228056ba3b16ecc6c": [
     "none — wording of a panel notice only; no documented behaviour changes"
+  ],
+  "909861e1fa18f6b3f3ab4d6e8b063048503daf16": [
+    "webhooks.md"
+  ],
+  "6232378f2da750a8d36ca3e743933294acd63907": [
+    "api.md"
+  ],
+  "89e3a0bfd89da8eb1d3389e95c340772ab8ca5db": [
+    "none — accessible names and focus order in the licenses table; no documented behaviour changes"
+  ],
+  "2f80f598a81a7a49da8644d70f48561776d6a1df": [
+    "none — the profile form refuses control characters in the company name; the field limits are not documented"
+  ],
+  "3103f9f4413022fca35a2ce3c7dbbc7932631c34": [
+    "bank-transfers.md"
+  ],
+  "f9148994be6f39f42721b84f5a773a4c895ac271": [
+    "webhooks.md"
+  ],
+  "f4112337716066d9c381723b7bd943c8a1c0c871": [
+    "api.md"
+  ],
+  "8d6dc259beac4fbed0cea961fe72b6aeb1807132": [
+    "api.md"
+  ],
+  "25ed2619e8d02b5d7bf0890e7f2408372fe81dbd": [
+    "none — wording of a panel notice for an answer api.md already documents (request_in_progress)"
+  ],
+  "82571ebed3350f0114cc61ffe6b82c6597e670c5": [
+    "none — keeps a guest's typed address in the tab's session storage across a refresh; no documented behaviour describes the field's reset"
   ]
 }
