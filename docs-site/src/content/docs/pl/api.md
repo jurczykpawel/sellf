@@ -249,8 +249,8 @@ Jeśli zamówienie zmieniło się w międzyczasie (zwrot, spór), zatwierdzenie 
 `details.reason = ["payment_not_refundable"]`; panel wtedy odczytuje listę ponownie i podaje bieżący status zamówienia.
 Jeśli między odczytem a zatwierdzeniem ktoś zapisał zwrot albo podjął decyzję, odpowiedź to `409` z
 `amount_exceeds_refundable` (do zwrotu zostało mniej; panel pokazuje nową kwotę) albo `request_not_open` (prośba jest
-już rozpatrzona; panel podaje jej status). Zatwierdzenie prośby, która nie jest już otwarta, również podaje
-`request_not_open`. Gdy zwrot w Stripe tego samego zatwierdzenia jeszcze trwa, odpowiedź to `409` z `request_in_progress`,
+już rozpatrzona; panel podaje jej status). Decyzja, na którą bieżący status już nie pozwala (zatwierdzenie prośby `approved` albo `cancelled`, odrzucenie
+prośby innej niż `pending`), zwraca `400` z `request_not_open`; `expected_status` inny niż bieżący status zwraca `409` z `request_not_open`. Gdy zwrot w Stripe tego samego zatwierdzenia jeszcze trwa, odpowiedź to `409` z `request_in_progress`,
 a prośba zostaje `approved` (od 2026.12.2; wcześniej `500` i powrót prośby do `pending`). Pole `expected_status` z ostatnio odczytanym
 statusem (np. `"pending"`) sprawia, że gdy inny admin rozpatrzył prośbę w międzyczasie, odpowiedź to `409` z
 `request_not_open` i nic się nie zmienia. Panel zawsze je wysyła, więc okno otwarte za długo nie zatwierdzi prośby,

@@ -632,7 +632,7 @@ Each item of `GET /refund-requests` carries what the decision needs: `refund_met
 with `details.reason = ["payment_not_refundable"]`; the panel then re-reads the list and names the order's current status.
 A refund recorded or a decision made between reading and approving returns `409` with `amount_exceeds_refundable`
 (less is left to refund; the panel shows the new amount) or `request_not_open` (the request was already decided; the
-panel names its status). Approving a request that is no longer open also names `request_not_open`. While the Stripe
+panel names its status). A decision the current status no longer allows (approving an `approved` or `cancelled` request, rejecting one that is not `pending`) returns `400` with `request_not_open`; an `expected_status` that differs from the current status returns `409` with `request_not_open`. While the Stripe
 refund of the same approval is still in progress, the answer is `409` with `request_in_progress` and the request stays
 `approved` (since 2026.12.2; it used to return `500` and reopen the request). Send `expected_status` with the status you last read
 (e.g. `"pending"`): when another admin decided the request in the meantime, the answer is `409` with `request_not_open`
