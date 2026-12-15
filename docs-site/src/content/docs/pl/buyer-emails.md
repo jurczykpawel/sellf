@@ -39,7 +39,7 @@ Odbiorca sprawdza podpis, zapobiega ponownej wysyłce na podstawie identyfikator
 
 Mapowania i szablony Mailstacka są rozwijane osobno w jego repozytorium. Sprawdź tam obsługę wybranych zdarzeń przed wyłączeniem wysyłki Supabase. Włączenie tej samej automatyzacji w obu kanałach może spowodować podwójne maile.
 
-**Ponowne wysłanie linku logowania.** Nowy link zastępuje poprzedni, więc starszy link przestaje działać po wysłaniu nowszego. Wysyłkę ogranicza przerwa Supabase Auth między dwoma linkami na ten sam adres (60 sekund) oraz limit Sellf: 5 maili logowania na skrzynkę w ciągu 24 godzin (niżej).
+**Ponowne wysłanie linku logowania.** Nowy link zastępuje poprzedni, więc starszy link przestaje działać po wysłaniu nowszego. Wysyłkę ogranicza minimalna przerwa Supabase Auth między dwoma mailami na ten sam adres (`GOTRUE_SMTP_MAX_FREQUENCY`; 60 sekund, chyba że projekt Supabase ustawia inną wartość, a w lokalnym stosie Supabase CLI 1 sekunda) oraz limit Sellf: 5 maili logowania na skrzynkę w ciągu 24 godzin (niżej).
 
 ## Limity wysyłki i oczekujące maile
 

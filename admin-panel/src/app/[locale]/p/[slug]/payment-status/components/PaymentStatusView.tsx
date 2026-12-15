@@ -9,7 +9,6 @@ import { PaymentStatusViewProps } from '../types';
 import { getStatusInfo } from '../utils/helpers';
 import { useTracking } from '@/hooks/useTracking';
 import { generatePurchaseEventId } from '@/lib/tracking/types';
-import { forgetCheckoutEmail } from '@/lib/checkout/remembered-email';
 import {
   ErrorStatus,
   ProcessingStatus,
@@ -75,8 +74,6 @@ export default function PaymentStatusView({
       paymentStatus === 'magic_link_sent';
 
     if (!isSuccessfulPurchase) return;
-    // The buyer paid: the checkout tab keeps no copy of the address.
-    forgetCheckoutEmail(product.slug);
 
     purchaseTracked.current = true;
 

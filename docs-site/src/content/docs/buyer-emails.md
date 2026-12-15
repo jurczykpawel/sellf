@@ -39,7 +39,7 @@ The receiver must deduplicate by delivery id, validate the signature and send to
 
 Mailstack mappings/templates are managed separately in the Mailstack project. Confirm support for the selected events there before turning off Supabase delivery. Avoid enabling equivalent email automation in both channels unless duplicate emails are intentional.
 
-**Resending a sign-in link.** A new link replaces the previous one, so an older link stops working once a newer one is sent. Sending is limited by Supabase Auth's pause between two links to the same address (60 seconds) and by Sellf's limit of 5 sign-in mails per inbox in 24 hours (below).
+**Resending a sign-in link.** A new link replaces the previous one, so an older link stops working once a newer one is sent. Sending is limited by Supabase Auth's minimum interval between two emails to the same address (`GOTRUE_SMTP_MAX_FREQUENCY`; 60 seconds unless your Supabase project sets another value, 1 second on the local Supabase CLI stack) and by Sellf's limit of 5 sign-in mails per inbox in 24 hours (below).
 
 ## Delivery limits and pending mail
 
