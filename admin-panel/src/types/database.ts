@@ -1768,11 +1768,12 @@ export type Database = {
           created_at: string
           error_code: string | null
           id: number
-          kind: string
+          kind: string | null
           outcome: string
-          source_ref: string
+          source_ref: string | null
           source_system: string
           target_id: string | null
+          target_state: Json | null
           target_version: number | null
         }
         Insert: {
@@ -1781,11 +1782,12 @@ export type Database = {
           created_at?: string
           error_code?: string | null
           id?: never
-          kind: string
+          kind?: string | null
           outcome: string
-          source_ref: string
+          source_ref?: string | null
           source_system: string
           target_id?: string | null
+          target_state?: Json | null
           target_version?: number | null
         }
         Update: {
@@ -1794,11 +1796,12 @@ export type Database = {
           created_at?: string
           error_code?: string | null
           id?: never
-          kind?: string
+          kind?: string | null
           outcome?: string
-          source_ref?: string
+          source_ref?: string | null
           source_system?: string
           target_id?: string | null
+          target_state?: Json | null
           target_version?: number | null
         }
         Relationships: [
@@ -6328,6 +6331,10 @@ export type Database = {
       }
       cleanup_rate_limits: { Args: never; Returns: number }
       clear_admin_cache: { Args: never; Returns: undefined }
+      complete_import_batch: {
+        Args: { p_actor: string; p_batch: string }
+        Returns: Json
+      }
       complete_offline_order: {
         Args: { p_paid_minor: number; p_transaction_id: string }
         Returns: Json
@@ -6885,6 +6892,18 @@ export type Database = {
         }
       }
       import_amount: { Args: { p_value: Json }; Returns: number }
+      import_batch_access: {
+        Args: { p_batch: string }
+        Returns: {
+          grant_source: string
+          id: string
+          imported_version: number
+          product_id: string
+          user_id: string
+          version: number
+        }[]
+      }
+      import_batch_accounts: { Args: { p_batch: string }; Returns: Json }
       import_batch_report: { Args: { p_batch: string }; Returns: Json }
       import_history_access: {
         Args: { p_item: Json; p_user: string }
@@ -7001,6 +7020,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      import_revert_blockers: { Args: { p_batch: string }; Returns: Json }
       import_time: { Args: { p_value: Json }; Returns: string }
       increment_coupon_usage: {
         Args: { coupon_id_param: string }
@@ -7785,6 +7805,10 @@ export type Database = {
         Returns: Json
       }
       retry_business_event: { Args: { p_id: string }; Returns: boolean }
+      revert_import_batch: {
+        Args: { p_actor: string; p_batch: string }
+        Returns: Json
+      }
       revoke_issued_licenses: {
         Args: { p_actor?: string; p_license_ids: string[]; p_reason?: string }
         Returns: {
