@@ -3135,7 +3135,7 @@ DECLARE
   original jsonb; item jsonb; result jsonb; product_ids uuid[]; buyer_ids uuid[];
   stamp timestamptz := now();
   restored_access jsonb := '[]'; term record; restored_until timestamptz; retained_until timestamptz;
-  kept record; access_suspended boolean; holders text[];
+  kept record; access_suspended boolean; holders text[]; undisputed text;
   restored boolean := false; changed integer; entitled boolean; can_restore boolean;
   next_status text; stripe_subscription text;
   license record; restored_license public.issued_licenses; restored_licenses jsonb:='[]'; can_restore_license boolean;
@@ -3175,6 +3175,11 @@ BEGIN
       END LOOP;
       UPDATE public.payment_disputes SET revoked_license_ids=d.revoked_license_ids WHERE stripe_dispute_id=p_dispute_id;
       PERFORM set_config('sellf.event_context','{"reason":"stripe_dispute"}',true);
+      -- Disputes before access, as revoke_order_product_access locks them.
+      PERFORM 1 FROM public.payment_disputes o WHERE NOT o.closed AND o.stripe_dispute_id<>p_dispute_id
+        AND EXISTS(SELECT 1 FROM jsonb_array_elements(o.account_access) i
+          WHERE (i->>'user_id')::uuid=ANY(buyer_ids) AND (i->>'product_id')::uuid=ANY(product_ids))
+        ORDER BY o.stripe_dispute_id FOR UPDATE;
       FOR original IN SELECT to_jsonb(a) FROM public.user_product_access a
         WHERE a.user_id=ANY(buyer_ids) AND a.product_id=ANY(product_ids)
         AND (a.access_expires_at IS NULL OR a.access_expires_at>stamp)
@@ -3182,11 +3187,21 @@ BEGIN
         AND (a.transfer_transaction_id IS NULL OR a.transfer_transaction_id=t.id) FOR UPDATE
       LOOP
         holders := public.disputes_holding_access((original->>'id')::uuid, p_dispute_id);
+        IF cardinality(holders)>0 THEN
+          -- Another open dispute already holds this access: this order's period is what the access had
+          -- before any of them, less the periods of the orders still disputed.
+          SELECT max(coalesce(i->>'undisputedExpiresAt',i->>'access_expires_at')) INTO undisputed
+            FROM public.payment_disputes o, jsonb_array_elements(o.account_access) i
+            WHERE o.stripe_dispute_id=ANY(holders) AND i->>'id'=original->>'id';
+          original := original||jsonb_build_object('undisputedExpiresAt',undisputed,'access_expires_at',
+            public.disputed_access_restore_expiry(p_dispute_id,NULL,(original->>'id')::uuid,(original->>'user_id')::uuid,
+              (original->>'product_id')::uuid,undisputed::timestamptz));
+        END IF;
         SELECT * INTO kept FROM public.access_sources_besides_order(t.id,(original->>'user_id')::uuid,(original->>'product_id')::uuid);
         IF kept.remaining>0 THEN
           -- Another source keeps the product: the access keeps its term, recorded as retained so that a later
           -- refund of that source suspends it and a won dispute gives back what this payment added.
-          retained_until := least((original->>'access_expires_at')::timestamptz, CASE WHEN kept.permanent THEN NULL ELSE kept.expires END);
+          retained_until := least((SELECT a.access_expires_at FROM public.user_product_access a WHERE a.id=(original->>'id')::uuid), CASE WHEN kept.permanent THEN NULL ELSE kept.expires END);
           UPDATE public.user_product_access SET access_expires_at=retained_until,expiry_notified_at=NULL,version=version+1
             WHERE id=(original->>'id')::uuid AND access_expires_at IS DISTINCT FROM retained_until;
           original := original||jsonb_build_object('retainedVersion',(SELECT a.version FROM public.user_product_access a WHERE a.id=(original->>'id')::uuid),
@@ -3194,8 +3209,9 @@ BEGIN
         ELSE
           UPDATE public.user_product_access SET access_expires_at=stamp,expiry_notified_at=stamp WHERE id=(original->>'id')::uuid;
         END IF;
-        PERFORM public.record_disputed_access_state((original->>'id')::uuid, holders);
         d.account_access := d.account_access||jsonb_build_array(original);
+        UPDATE public.payment_disputes SET account_access=d.account_access WHERE stripe_dispute_id=p_dispute_id;
+        PERFORM public.record_disputed_access_state((original->>'id')::uuid, holders, NULL);
       END LOOP;
       WITH removed AS (
         DELETE FROM public.guest_purchases WHERE (session_id=t.session_id OR transaction_id=t.id)
@@ -3240,6 +3256,10 @@ BEGIN
     END IF;
     IF can_restore THEN
       PERFORM set_config('sellf.event_context','{"reason":"dispute_won"}',true);
+      PERFORM 1 FROM public.payment_disputes o WHERE NOT o.closed AND o.stripe_dispute_id<>p_dispute_id
+        AND EXISTS(SELECT 1 FROM jsonb_array_elements(o.account_access) i, jsonb_array_elements(d.account_access) mine
+          WHERE i->>'id'=mine->>'id')
+        ORDER BY o.stripe_dispute_id FOR UPDATE;
       FOR item IN SELECT value FROM jsonb_array_elements(d.account_access) LOOP
         IF item->>'access_expires_at' IS NULL OR (item->>'access_expires_at')::timestamptz>stamp THEN
           holders := public.disputes_holding_access((item->>'id')::uuid, p_dispute_id);
@@ -3257,7 +3277,7 @@ BEGIN
                 THEN (item->>'retainedDuration')::integer ELSE (item->>'access_duration_days')::integer END
             RETURNING a.access_expires_at INTO restored_until;
           GET DIAGNOSTICS changed=ROW_COUNT; restored := restored OR changed>0;
-          IF changed>0 THEN PERFORM public.record_disputed_access_state((item->>'id')::uuid, holders); END IF;
+          IF changed>0 THEN PERFORM public.record_disputed_access_state((item->>'id')::uuid, holders, p_dispute_id); END IF;
           IF changed>0 THEN restored_access:=restored_access||jsonb_build_array(jsonb_build_object(
             'productId',item->'product_id','userId',item->'user_id','grantedAt',item->'access_granted_at','expiresAt',restored_until)); END IF;
         END IF;
@@ -5942,6 +5962,57 @@ $$;
 
 
 ALTER FUNCTION public.defer_subscription_access_until_confirmation() OWNER TO postgres;
+
+--
+-- Name: dispute_suspended_guest_access(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.dispute_suspended_guest_access(p_dispute_id text) RETURNS TABLE(guest_purchase_id uuid, product_id uuid, granted_at timestamp with time zone, expires_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT (g->>'id')::uuid, term.key::uuid, (term.value->>'grantedAt')::timestamptz, (term.value->>'expiresAt')::timestamptz
+  FROM public.payment_disputes d, jsonb_array_elements(d.guest_access) g,
+    jsonb_each(coalesce(g->'metadata'->'_dispute_access_terms', '{}'::jsonb)) term
+  WHERE d.stripe_dispute_id = p_dispute_id AND (select auth.role()) = 'service_role'
+    AND (term.value->>'expiresAt' IS NULL OR (term.value->>'expiresAt')::timestamptz > now())
+    AND NOT EXISTS (SELECT 1 FROM public.guest_purchases o
+      LEFT JOIN public.payment_transactions pt ON pt.id = o.transaction_id OR (o.transaction_id IS NULL AND pt.session_id = o.session_id)
+      WHERE o.customer_email = g->>'customer_email' AND o.product_id = term.key::uuid AND o.claimed_by_user_id IS NULL
+        AND (pt.id IS NULL OR (pt.id <> d.transaction_id AND pt.status NOT IN ('refunded', 'disputed', 'cancelled')
+          AND (pt.amount = 0 OR coalesce(pt.refunded_amount, 0) < pt.amount))))
+  ORDER BY 1, 2;
+$$;
+
+
+ALTER FUNCTION public.dispute_suspended_guest_access(p_dispute_id text) OWNER TO postgres;
+
+--
+-- Name: disputed_access_restore_expiry(text, text, uuid, uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.disputed_access_restore_expiry(p_dispute_id text, p_standing text, p_access_id uuid, p_user_id uuid, p_product_id uuid, p_undisputed timestamp with time zone) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  WITH own AS (
+    SELECT d.transaction_id, public.order_access_expiry(d.transaction_id, p_user_id, p_product_id) AS ends
+    FROM public.payment_disputes d WHERE d.stripe_dispute_id = p_dispute_id
+  ), others AS (
+    SELECT DISTINCT o.transaction_id, public.order_access_period(o.transaction_id, p_user_id, p_product_id) AS period
+    FROM public.payment_disputes o, own
+    WHERE NOT o.closed AND o.status <> 'won' AND o.stripe_dispute_id <> p_dispute_id
+      AND o.stripe_dispute_id IS DISTINCT FROM p_standing AND o.transaction_id <> own.transaction_id
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(o.account_access) i WHERE i->>'id' = p_access_id::text)
+  )
+  SELECT CASE WHEN p_undisputed IS NULL OR EXISTS (SELECT 1 FROM others WHERE period IS NULL)
+    THEN least(p_undisputed, own.ends)
+    ELSE greatest(p_undisputed - coalesce((SELECT sum(period) FROM others), interval '0'), least(p_undisputed, own.ends)) END
+  FROM own;
+$$;
+
+
+ALTER FUNCTION public.disputed_access_restore_expiry(p_dispute_id text, p_standing text, p_access_id uuid, p_user_id uuid, p_product_id uuid, p_undisputed timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: disputes_holding_access(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12188,6 +12259,27 @@ $$;
 ALTER FUNCTION public.order_access_expiry(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) OWNER TO postgres;
 
 --
+-- Name: order_access_period(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.order_access_period(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) RETURNS interval
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE WHEN t.access_terms ? (p_user_id::text || ':' || p_product_id::text)
+    THEN (t.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'expiresAt')::timestamptz
+      - (t.access_terms->(p_user_id::text || ':' || p_product_id::text)->>'grantedAt')::timestamptz
+    ELSE make_interval(days => nullif(coalesce(l.access_duration_override, p.auto_grant_duration_days), 0)) END
+  FROM public.payment_transactions t JOIN public.products p ON p.id = p_product_id
+  LEFT JOIN LATERAL (SELECT li.access_duration_override FROM public.payment_line_items li
+    WHERE li.transaction_id = t.id AND li.product_id = p_product_id AND li.item_type = 'order_bump' LIMIT 1) l ON true
+  WHERE t.id = p_transaction_id;
+$$;
+
+
+ALTER FUNCTION public.order_access_period(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) OWNER TO postgres;
+
+--
 -- Name: order_awaits_participants(jsonb, jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12992,10 +13084,10 @@ END $$;
 ALTER FUNCTION public.record_business_event(p_event text, p_product uuid, p_payload jsonb, p_key text) OWNER TO postgres;
 
 --
--- Name: record_disputed_access_state(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: record_disputed_access_state(uuid, text[], text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.record_disputed_access_state(p_access_id uuid, p_disputes text[]) RETURNS void
+CREATE FUNCTION public.record_disputed_access_state(p_access_id uuid, p_disputes text[], p_standing text) RETURNS void
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
@@ -13006,16 +13098,17 @@ BEGIN
   IF NOT FOUND THEN RETURN; END IF;
   UPDATE public.payment_disputes d SET account_access = (
     SELECT jsonb_agg(CASE WHEN x.item->>'id' = a.id::text THEN
-      jsonb_set(x.item, '{access_expires_at}', coalesce(to_jsonb(least((x.item->>'access_expires_at')::timestamptz,
-        public.order_access_expiry(d.transaction_id, a.user_id, a.product_id))), 'null'::jsonb))
-      || jsonb_build_object('retainedVersion', a.version, 'retainedExpiresAt', a.access_expires_at, 'retainedDuration', a.access_duration_days)
+      x.item || jsonb_build_object('undisputedExpiresAt', coalesce(x.item->'undisputedExpiresAt', x.item->'access_expires_at'),
+        'access_expires_at', public.disputed_access_restore_expiry(d.stripe_dispute_id, p_standing, a.id, a.user_id, a.product_id,
+          coalesce(x.item->>'undisputedExpiresAt', x.item->>'access_expires_at')::timestamptz),
+        'retainedVersion', a.version, 'retainedExpiresAt', a.access_expires_at, 'retainedDuration', a.access_duration_days)
       ELSE x.item END ORDER BY x.ord)
     FROM jsonb_array_elements(d.account_access) WITH ORDINALITY x(item, ord))
   WHERE d.stripe_dispute_id = ANY(p_disputes);
 END $$;
 
 
-ALTER FUNCTION public.record_disputed_access_state(p_access_id uuid, p_disputes text[]) OWNER TO postgres;
+ALTER FUNCTION public.record_disputed_access_state(p_access_id uuid, p_disputes text[], p_standing text) OWNER TO postgres;
 
 --
 -- Name: record_free_attribution(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13409,16 +13502,17 @@ CREATE FUNCTION public.release_participant_recordings() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE claim record;
+DECLARE claim record; product uuid;
 BEGIN
   IF NEW.payment_provider='bank_transfer' AND coalesce((NEW.metadata->>'access_on_placement')::boolean,false) THEN RETURN NEW; END IF;
   IF NEW.status IN ('refunded','cancelled') AND NEW.status IS DISTINCT FROM OLD.status THEN
     FOR claim IN SELECT product_id,claimed_by_user_id FROM public.guest_purchases
-      WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id FOR UPDATE LOOP
+      WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id ORDER BY id FOR UPDATE LOOP
       IF claim.claimed_by_user_id IS NOT NULL THEN
-        DELETE FROM public.user_product_access WHERE user_id=claim.claimed_by_user_id AND product_id IN (
-          SELECT claim.product_id UNION SELECT component_product_id FROM public.bundle_items WHERE bundle_product_id=claim.product_id
-        );
+        FOR product IN SELECT claim.product_id UNION SELECT component_product_id FROM public.bundle_items
+          WHERE bundle_product_id=claim.product_id ORDER BY 1 LOOP
+          PERFORM public.revoke_order_product_access(NEW.id, claim.claimed_by_user_id, product);
+        END LOOP;
       END IF;
     END LOOP;
     DELETE FROM public.guest_purchases WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id;
@@ -14209,7 +14303,7 @@ BEGIN
     IF suspended THEN
       UPDATE public.payment_disputes d SET account_access = (
         SELECT jsonb_agg(CASE WHEN item->>'id' = current_access.id::text THEN
-          jsonb_set(item, '{access_expires_at}', coalesce(to_jsonb(least((item->>'access_expires_at')::timestamptz,
+          jsonb_set(item - 'undisputedExpiresAt', '{access_expires_at}', coalesce(to_jsonb(least((item->>'access_expires_at')::timestamptz,
             public.order_access_expiry(d.transaction_id, p_user_id, p_product_id))), 'null'::jsonb))
             || jsonb_build_object('retainedVersion', next_version, 'retainedExpiresAt', expires, 'retainedDuration', current_access.access_duration_days) ELSE item END)
         FROM jsonb_array_elements(d.account_access) item)
@@ -25977,6 +26071,9 @@ function | public.declare_transfer(p_id uuid, p_note text, p_now timestamp with 
 function | public.declare_transfer(p_id uuid, p_note text, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.defer_subscription_access_until_confirmation() | postgres | EXECUTE | postgres | -
 function | public.defer_subscription_access_until_confirmation() | service_role | EXECUTE | postgres | -
+function | public.dispute_suspended_guest_access(p_dispute_id text) | postgres | EXECUTE | postgres | -
+function | public.dispute_suspended_guest_access(p_dispute_id text) | service_role | EXECUTE | postgres | -
+function | public.disputed_access_restore_expiry(p_dispute_id text, p_standing text, p_access_id uuid, p_user_id uuid, p_product_id uuid, p_undisputed timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.disputes_holding_access(p_access_id uuid, p_except text) | postgres | EXECUTE | postgres | -
 function | public.enable_event_repeat_purchase() | postgres | EXECUTE | postgres | -
 function | public.enable_event_repeat_purchase() | service_role | EXECUTE | postgres | -
@@ -26241,6 +26338,7 @@ function | public.open_order_payment_attempt(p_id uuid, p_kind text, p_amount nu
 function | public.open_order_payment_attempt(p_id uuid, p_kind text, p_amount numeric, p_currency text, p_expires_at timestamp with time zone, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.order_access_expiry(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.order_access_expiry(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.order_access_period(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.order_awaits_participants(p_order_details jsonb, p_profile jsonb, p_status text) | postgres | EXECUTE | postgres | -
 function | public.order_awaits_participants(p_order_details jsonb, p_profile jsonb, p_status text) | service_role | EXECUTE | postgres | -
 function | public.order_granted_components(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
@@ -26298,7 +26396,7 @@ function | public.reconcile_refunded_subscription_access(p_transaction_id uuid) 
 function | public.reconcile_refunded_subscription_access(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
 function | public.record_business_event(p_event text, p_product uuid, p_payload jsonb, p_key text) | postgres | EXECUTE | postgres | -
 function | public.record_business_event(p_event text, p_product uuid, p_payload jsonb, p_key text) | service_role | EXECUTE | postgres | -
-function | public.record_disputed_access_state(p_access_id uuid, p_disputes text[]) | postgres | EXECUTE | postgres | -
+function | public.record_disputed_access_state(p_access_id uuid, p_disputes text[], p_standing text) | postgres | EXECUTE | postgres | -
 function | public.record_free_attribution(p_product uuid, p_user uuid, p_payload jsonb) | postgres | EXECUTE | postgres | -
 function | public.record_free_attribution(p_product uuid, p_user uuid, p_payload jsonb) | service_role | EXECUTE | postgres | -
 function | public.record_free_attribution_from_ref(p_product uuid, p_user uuid, p_ref text) | postgres | EXECUTE | postgres | -

@@ -6455,6 +6455,26 @@ export type Database = {
         Args: { p_id: string; p_note: string; p_now: string }
         Returns: Json
       }
+      dispute_suspended_guest_access: {
+        Args: { p_dispute_id: string }
+        Returns: {
+          expires_at: string
+          granted_at: string
+          guest_purchase_id: string
+          product_id: string
+        }[]
+      }
+      disputed_access_restore_expiry: {
+        Args: {
+          p_access_id: string
+          p_dispute_id: string
+          p_product_id: string
+          p_standing: string
+          p_undisputed: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       disputes_holding_access: {
         Args: { p_access_id: string; p_except: string }
         Returns: string[]
@@ -7589,6 +7609,14 @@ export type Database = {
         }
         Returns: string
       }
+      order_access_period: {
+        Args: {
+          p_product_id: string
+          p_transaction_id: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       order_awaits_participants: {
         Args: { p_order_details: Json; p_profile: Json; p_status: string }
         Returns: boolean
@@ -7702,7 +7730,7 @@ export type Database = {
         Returns: undefined
       }
       record_disputed_access_state: {
-        Args: { p_access_id: string; p_disputes: string[] }
+        Args: { p_access_id: string; p_disputes: string[]; p_standing: string }
         Returns: undefined
       }
       record_free_attribution: {

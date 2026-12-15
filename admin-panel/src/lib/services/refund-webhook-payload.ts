@@ -343,7 +343,8 @@ export async function emitRefundIssuedWebhook(input: Parameters<typeof buildRefu
     p_status: input.refundStatus ?? null,
     p_initial_status: input.initialRefundStatus ?? input.refundStatus ?? null,
   });
-  if (error || !data?.[0]) throw new Error('Could not record refund state');
+  // The database answer (e.g. a refund bound to another order or amount) names why the delivery is retried.
+  if (error || !data?.[0]) throw new Error(`Could not record refund state: ${error?.message ?? 'no state returned'}`);
   let emitted = false;
   for (const state of data) {
     if (state.notified_version >= state.refund_version) continue;

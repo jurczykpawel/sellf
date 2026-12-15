@@ -5,6 +5,7 @@
  *
  * @see src/lib/refunds/issue.ts
  */
+import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -41,7 +42,7 @@ beforeEach(() => {
   mocks.cancel.mockResolvedValue({ ok: true });
 });
 
-it('answers the second request with the refund the first one made and recorded', async () => {
+it('answers the second request with the refund the first one made and recorded, finishing its access and subscription', async () => {
   mocks.stripe.refunds.create.mockResolvedValue({ id: 're_1', amount: 1000, currency: 'pln', status: 'succeeded', reason: null,
     lastResponse: { headers: { 'idempotent-replayed': 'true' }, requestId: 'req_2', statusCode: 200 } });
 
@@ -50,8 +51,28 @@ it('answers the second request with the refund the first one made and recorded',
   expect(result).toMatchObject({ ok: true, replayed: true, recorded: true, paymentStatus: 'refunded', totalRefunded: 1000,
     refund: { id: 're_1', amount: 1000, currency: 'PLN' } });
   expect(mocks.emit).not.toHaveBeenCalled();
-  expect(mocks.revoke).not.toHaveBeenCalled();
-  expect(mocks.cancel).not.toHaveBeenCalled();
+  // A first request stopped after recording the refund is repaired by its repeat; both steps are idempotent.
+  expect(mocks.revoke).toHaveBeenCalledTimes(1);
+  expect(mocks.cancel).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['refunded', 1],
+  ['partially_refunded', 0],
+])('a repeat of a recorded refund (order %s) ends the access the first request may not have ended', async (status, calls) => {
+  const tag = createHash('sha256').update('key:api_key:key-1:order-1001-refund').digest('hex').slice(0, 40);
+  const saved = { ...mocks.order };
+  Object.assign(mocks.order, { status, refunded_amount: status === 'refunded' ? 1000 : 400, refund_id: 're_1' });
+  try {
+    mocks.stripe.refunds.list.mockResolvedValue({ data: [{ id: 're_1', amount: status === 'refunded' ? 1000 : 400, currency: 'pln',
+      status: 'succeeded', reason: null, created: Math.floor(Date.now() / 1000), metadata: { sellf_request: tag } }] });
+    const result = await request();
+    expect(result).toMatchObject({ ok: true, replayed: true, accessRevocationFailed: false, subscriptionCancelFailed: false });
+    expect(mocks.stripe.refunds.create).not.toHaveBeenCalled();
+    expect(mocks.emit).not.toHaveBeenCalled();
+    expect(mocks.revoke).toHaveBeenCalledTimes(calls);
+    expect(mocks.cancel).toHaveBeenCalledTimes(calls);
+  } finally { Object.assign(mocks.order, saved); }
 });
 
 it('answers "in progress" while the first request with the key is still running in Stripe', async () => {

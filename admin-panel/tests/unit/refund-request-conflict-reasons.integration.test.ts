@@ -80,3 +80,16 @@ it('expected_status accepts only a request status', async () => {
   }), { params: Promise.resolve({ id: request }) });
   expect(response.status).toBe(400);
 });
+
+it('a card refund still in progress from an earlier approval answers 409 request_in_progress and keeps the request approved', async () => {
+  expect((await db.from('payment_transactions').update({ payment_provider: 'stripe', session_id: `pi_${tx.replaceAll('-', '')}`, stripe_payment_intent_id: `pi_${tx.replaceAll('-', '')}` })
+    .eq('id', tx)).error).toBeNull();
+  h.refusal = 'request_in_progress';
+  const response = await PATCH(new NextRequest(`http://localhost/api/v1/refund-requests/${request}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'approve' }),
+  }), { params: Promise.resolve({ id: request }) });
+  expect(response.status).toBe(409);
+  expect((await response.json()).error.details.reason).toEqual(['request_in_progress']);
+  const saved = await db.from('refund_requests').select('status').eq('id', request).single();
+  expect(saved.data?.status).toBe('approved');
+});

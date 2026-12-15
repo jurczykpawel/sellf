@@ -324,6 +324,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       bankTransferSent: bank_transfer_sent === true,
     });
 
+    // The same approval is still refunding through Stripe: it may yet return the money, so the request
+    // stays approved and that first request finishes it.
+    if (!result.ok && result.error === 'request_in_progress') {
+      return apiError(request, 'CONFLICT', 'The refund of this request is still in progress; repeat the request in a moment.',
+        { reason: ['request_in_progress'] });
+    }
     if (!result.ok) {
       if (method === 'stripe') {
         await adminClient.rpc('decide_refund_request', {

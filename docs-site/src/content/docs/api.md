@@ -632,10 +632,12 @@ Each item of `GET /refund-requests` carries what the decision needs: `refund_met
 with `details.reason = ["payment_not_refundable"]`; the panel then re-reads the list and names the order's current status.
 A refund recorded or a decision made between reading and approving returns `409` with `amount_exceeds_refundable`
 (less is left to refund; the panel shows the new amount) or `request_not_open` (the request was already decided; the
-panel names its status). Approving a request that is no longer open also names `request_not_open`. Send
-`expected_status` with the status you last read (e.g. `"pending"`): when another admin decided the request in the
-meantime, the answer is `409` with `request_not_open` and nothing changes. The panel always sends it, so a window left
-open cannot approve a request someone else rejected. When a Stripe refund
+panel names its status). Approving a request that is no longer open also names `request_not_open`. While the Stripe
+refund of the same approval is still in progress, the answer is `409` with `request_in_progress` and the request stays
+`approved` (since 2026.12.2; it used to return `500` and reopen the request). Send `expected_status` with the status you last read
+(e.g. `"pending"`): when another admin decided the request in the meantime, the answer is `409` with `request_not_open`
+and nothing changes. The panel always sends it, so a window left open cannot approve a request someone else rejected.
+When a Stripe refund
 of an approved request fails later, the request returns to `pending` (a `refund.requested` event with
 `statusBefore: "approved"`) so it can be decided again.
 
@@ -659,6 +661,8 @@ Two such requests sent at the same moment also make one refund: the one that fin
 with `idempotent_replay: true` (before 2026.12.2 it answered `409 CONFLICT`). Only if the first request is still
 running in Stripe when the second gives up waiting does the second answer `409 CONFLICT` with
 `details.reason = ["request_in_progress"]`; nothing is refunded by it, so repeat it with the same key to read the result.
+A repeat of a full refund also finishes what an interrupted first request may have left undone: it ends the order's
+access and its subscription again (both are no-ops when already done; access granted by hand after the refund stays).
 For an order paid by bank transfer, send the money back from your bank, then call the endpoint with
 `bank_transfer_sent: true` (without `amount`: the whole remaining amount; a repeat with the same key returns that
 refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,

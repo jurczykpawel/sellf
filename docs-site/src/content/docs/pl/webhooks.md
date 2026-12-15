@@ -245,7 +245,7 @@ niezależnie od licencji i `license.revoked`. Na istniejącym endpoincie Stripe 
 `data.dispute` zawiera `stripeDisputeId`, `stripeChargeId`, rzeczywisty `status`
 Stripe (m.in. `needs_response`, `won`, `lost`), `reason`, `amount` w najmniejszych
 jednostkach, `currency` i `createdAt` (ISO 8601 UTC). `data.payment` zawiera `id`
-transakcji Sellf, `sessionId`, `paymentIntentId`, `stripeInvoiceId`, `subscriptionId`,
+transakcji Sellf, `orderNumber` (od 2026.12.2), `sessionId`, `paymentIntentId`, `stripeInvoiceId`, `subscriptionId`,
 kwotę i walutę zakupu. `data.product.id` i `data.customer.userId` / `email` wiążą
 zdarzenie z produktem i klientem. Dla subskrypcji dochodzi `data.subscription.id`
 oraz `stripeSubscriptionId`, jeśli jest dostępny.
@@ -270,6 +270,11 @@ przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbior
 `userId` (null dla gościa), `grantedAt` i `expiresAt` (null dla dostępu bezterminowego).
 Dla gościa dochodzi `guestPurchaseId`. Odbiorca powinien zastosować tę listę:
 ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dostęp do dodatku wróci.
+Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co zalogowany kupujący, z
+`customer.userId: null` i `access.id` = `guestPurchaseId`: zawieszenie (`reason: "stripe_dispute"`,
+`revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, od 2026.12.2), raz na spór,
+produkt i zakup, tylko dla zakupu w terminie, którego nie podtrzymuje inny nieodebrany zakup, oraz powrót po
+wygranej (`reason: "dispute_won"`, `statusAfter: "active"`). Oba wskazują zamówienie w `sourceOrder`.
 
 ## `license.issued` / `license.expired` / `license.updated` — Pro
 
@@ -577,7 +582,7 @@ Takie `access.updated` wskazuje w `sourceOrder` zamówienie, które je spowodowa
 zamówienia), i ma `reason: "payment_refunded"` z `revocationReason: "refund"` przy zwrocie albo `reason: "order_cancelled"`
 (lub własny powód anulowania, np. `payment_window_expired`) przy anulowaniu przelewu. `access.updated`, które skraca
 dostęp z powodu sporu, ma `reason: "stripe_dispute"` i `revocationReason: "dispute"`.
-`access.revoked` i `access.expired` (oraz opisane wyżej skracające `access.updated`) podają `revocationReason`: `refund`, `dispute`, `manual`,
+`access.revoked` i `access.expired` (oraz opisane wyżej `access.updated` skracające dostęp po zwrocie lub sporze; przy anulowaniu przelewu go nie ma) podają `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` albo `expired` (subskrypcja zakończona bez zapłaty lub naturalny koniec).
 `reason` zachowuje dotychczasowe znaczenie (skąd był dostęp: `purchase`, `subscription`…).
 `sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
@@ -716,7 +721,7 @@ Link uczestników i klucz licencji przekazuj wyłącznie właściwemu kupującem
 
 ### Język kupującego i potwierdzone leady
 
-`data.customer.locale` jest zawsze obecne (`pl` lub `en`) w `purchase.completed`, `license.issued`, `order.placed`, `order.payment_reminder`, `order.cancelled`, `order.participants_needed`, `refund.issued`, `lead.captured`, `waitlist.signup`, `access.expired` oraz zdarzeniach subskrypcji zawierających kupującego. Język pochodzi z danego zamówienia, transakcji, subskrypcji lub leada, a nie z innego zakupu pod tym samym adresem email. Starsze dane bez zapisanego języka korzystają z języka sklepu: `shop_config.custom_settings.default_locale` (`pl` lub `en`, ustawiane przez API konfiguracji sklepu). Przy braku ustawienia obowiązuje domyślny język aplikacji. Żądanie zapisu na listę oczekujących przyjmuje opcjonalne `locale` o tych samych wartościach. Ponowienie dostawy zachowuje pierwotny język. Wybór pól w konfiguracji endpointu może celowo pomijać pola kupującego. Potwierdzenie leada produktu emituje jedno `lead.captured`: identyfikator leada, źródło, zgoda i daty potwierdzenia trafiają do tego samego zdarzenia co szczegóły produktu, daty dostępu, własne pola oraz wydana licencja. Ponowne potwierdzenie tego samego leada zachowuje klucz dostawy. Zapis na samą listę zachowuje pola leada i zgody bez dostępu do produktu.
+`data.customer.locale` jest zawsze obecne (`pl` lub `en`) w `purchase.completed`, `license.issued`, `order.placed`, `order.payment_reminder`, `order.cancelled`, `order.participants_needed`, `refund.issued`, `lead.captured`, `waitlist.signup`, `access.expired` oraz zdarzeniach subskrypcji zawierających kupującego. Język pochodzi z danego zamówienia, transakcji, subskrypcji lub leada, a nie z innego zakupu pod tym samym adresem email. Zdarzenie `access.*` nadania bez zamówienia (ręcznego lub przez API) używa języka, w którym wydano jego licencję, więc zgadza się ze zdarzeniami `license.*` tego nadania, a bez licencji języka ostatniego zamówienia lub konta kupującego (od 2026.12.2). Starsze dane bez zapisanego języka korzystają z języka sklepu: `shop_config.custom_settings.default_locale` (`pl` lub `en`, ustawiane przez API konfiguracji sklepu). Przy braku ustawienia obowiązuje domyślny język aplikacji. Żądanie zapisu na listę oczekujących przyjmuje opcjonalne `locale` o tych samych wartościach. Ponowienie dostawy zachowuje pierwotny język. Wybór pól w konfiguracji endpointu może celowo pomijać pola kupującego. Potwierdzenie leada produktu emituje jedno `lead.captured`: identyfikator leada, źródło, zgoda i daty potwierdzenia trafiają do tego samego zdarzenia co szczegóły produktu, daty dostępu, własne pola oraz wydana licencja. Ponowne potwierdzenie tego samego leada zachowuje klucz dostawy. Zapis na samą listę zachowuje pola leada i zgody bez dostępu do produktu.
 
 ## Utworzenie, zmiana i usunięcie produktu
 

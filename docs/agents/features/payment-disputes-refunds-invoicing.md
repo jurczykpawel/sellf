@@ -9,7 +9,11 @@ is recorded as retained (`retainedVersion`), so refunding that source during the
 it and a win restores the disputed period; `accessRevoked` is true only when something was suspended.
 Every change a dispute makes to a grant (suspension, retention, win) re-records the grant's state in the
 other open disputes that still hold it (`disputes_holding_access`, `record_disputed_access_state`), so
-disputes of two orders of one product resolve in any order.
+disputes of two orders of one product resolve in any order. Each saved grant keeps its pre-dispute term
+(`undisputedExpiresAt`); the term a win restores is that less the periods (`order_access_period`) of the orders
+other open disputes still hold, never less than its own order's term (`disputed_access_restore_expiry`), so two
+won disputes give back both stacked periods. A refund during a dispute drops the saved pre-dispute term. Disputes
+are locked before access rows (as in `revoke_order_product_access`).
 A win restores original access dates only while the grant still exists unchanged;
 full refunds, manual deletion and ended subscription rights take precedence.
 Restored guest purchases carry their original product terms into the normal claim
@@ -18,6 +22,10 @@ Licenses whose revocation is still owned by that dispute return after a win; man
 provider dispute/status. Unmatched events check local product/subscription bindings
 through Stripe before requesting redelivery; a confirmed local binding stays
 retriable until storage succeeds, while an unrelated product is acknowledged.
+A guest purchase stands for the guest's access record: `dispute-handlers.ts` sends `access.updated` for each one a
+dispute suspends (`dispute_suspended_guest_access`, the accessRevoked condition per product, `stripe_dispute`) and
+for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per dispute/purchase/product.
+`dispute.created/closed` carry `payment.orderNumber`.
 
 # Refund notifications
 
@@ -32,7 +40,10 @@ API refunds (`/api/v1/payments/{id}/refund`, `/api/admin/payments/refund`) pass 
 `RATE_LIMITS.ADMIN_REFUND` (`takeRateLimitSlot`, 10/h per admin) only right before a new Stripe refund or a transfer refund
 `record_transfer_refund` would record (no prior `transfer_refunds` row for the request tag); `rate_limited` → 429 + `Retry-After`.
 Two simultaneous requests with one Stripe idempotency key: the second sees Stripe's `Idempotent-Replayed` answer and the
-order already holding that `refund_id` → replay; Stripe `idempotency_key_in_use` → `request_in_progress` (409).
+order already holding that `refund_id` → replay; Stripe `idempotency_key_in_use` → `request_in_progress` (409). Every replay of a full refund (tag found in Stripe, or
+`Idempotent-Replayed`) re-runs the idempotent `revokeTransactionAccess` and subscription cancel, so a repeat repairs an
+interrupted first request; `refund.issued` is not sent again. The approval route answers `request_in_progress` with 409
+and leaves the request `approved`.
 Refunds and lost disputes never touch coupons: `current_usage_count` and `coupon_redemptions` stay (only
 `cancel_unpaid_order` / `release_unpaid_transfer` give a use back); documented in docs-site `api.md` Coupons/Refunds.
 

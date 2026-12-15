@@ -61,7 +61,7 @@ describe('Refund Access Revocation Security', () => {
   describe('Atomicity: access revocation runs even when DB update fails', () => {
     it('revocation does not depend on the order update having been recorded', () => {
       const recordedIndex = refundOperationSource.indexOf('const recorded =');
-      const revocationIndex = refundOperationSource.indexOf('revokeTransactionAccess(input.db');
+      const revocationIndex = refundOperationSource.indexOf('isFullRefund && !await revokeRefundedAccess(input, transaction)');
       expect(recordedIndex).toBeGreaterThan(-1);
       expect(revocationIndex).toBeGreaterThan(recordedIndex);
       const between = refundOperationSource.slice(recordedIndex, revocationIndex);
@@ -69,10 +69,12 @@ describe('Refund Access Revocation Security', () => {
     });
 
     it('revokes access before telling receivers the refund is issued', () => {
-      const revocationIndex = refundOperationSource.indexOf('revokeTransactionAccess(input.db');
+      const revocationIndex = refundOperationSource.indexOf('isFullRefund && !await revokeRefundedAccess(input, transaction)');
       const notifyIndex = refundOperationSource.indexOf('await emitRefundIssuedWebhook(');
       expect(revocationIndex).toBeGreaterThan(-1);
       expect(revocationIndex).toBeLessThan(notifyIndex);
+      // The shared helper ends access through the shared revocation service.
+      expect(refundOperationSource).toMatch(/async function revokeRefundedAccess[\s\S]*?revokeTransactionAccess\(input\.db/);
     });
 
     it('returns 409 with warning when DB update fails but refund succeeds', () => {
