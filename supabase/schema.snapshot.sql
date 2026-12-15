@@ -9072,6 +9072,38 @@ END $$;
 ALTER FUNCTION public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone, p_expires timestamp with time zone, p_independent boolean) OWNER TO postgres;
 
 --
+-- Name: import_account_retention(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_account_retention(p_user uuid) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  RETURN CASE
+    WHEN EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p_user AND u.last_sign_in_at IS NOT NULL) THEN 'signed_in'
+    WHEN EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.admin_users a WHERE a.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.claimed_by_user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.refund_requests r WHERE r.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.subscription_checkout_fields f WHERE f.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.stripe_customers c WHERE c.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.issued_licenses l WHERE l.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.coupon_redemptions r WHERE r.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.affiliate_memberships m WHERE m.user_id = p_user)
+      THEN 'has_data_outside_import'
+  END;
+END $$;
+
+
+ALTER FUNCTION public.import_account_retention(p_user uuid) OWNER TO postgres;
+
+--
 -- Name: import_amount(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9102,11 +9134,13 @@ CREATE FUNCTION public.import_batch_access(p_batch uuid) RETURNS TABLE(id uuid, 
   FROM public.import_items i JOIN public.user_product_access a ON a.id = i.target_id
   WHERE i.batch_id = p_batch AND i.kind = 'access' AND i.outcome = 'created'
   UNION ALL
-  SELECT a.id, a.user_id, a.product_id, a.version, a.grant_source, (term.value->>'grantVersion')::integer
-  FROM public.payment_transactions t
-  CROSS JOIN LATERAL jsonb_each(t.access_terms) AS term
-  JOIN public.user_product_access a ON a.user_id::text = split_part(term.key, ':', 1) AND a.product_id::text = split_part(term.key, ':', 2)
-  WHERE t.import_batch_id = p_batch
+  SELECT a.id, a.user_id, a.product_id, a.version, a.grant_source,
+    (t.access_terms->(a.user_id::text || ':' || a.product_id::text)->>'grantVersion')::integer
+  FROM public.import_items i
+  CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(i.target_state->'access', '[]'::jsonb)) AS grant_id
+  JOIN public.user_product_access a ON a.id = grant_id::uuid
+  JOIN public.payment_transactions t ON t.id = i.target_id
+  WHERE i.batch_id = p_batch AND i.kind = 'order' AND i.outcome = 'created'
 $$;
 
 
@@ -9123,18 +9157,7 @@ CREATE FUNCTION public.import_batch_accounts(p_batch uuid) RETURNS jsonb
   SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', u.id, 'email', u.email,
       'action', CASE WHEN c.reason IS NULL THEN 'delete' ELSE 'retain' END, 'reason', c.reason)) ORDER BY u.id), '[]'::jsonb)
   FROM auth.users u
-  CROSS JOIN LATERAL (SELECT CASE
-    WHEN u.last_sign_in_at IS NOT NULL THEN 'signed_in'
-    WHEN EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.admin_users a WHERE a.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.claimed_by_user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.refund_requests r WHERE r.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.issued_licenses l WHERE l.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.coupon_redemptions r WHERE r.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.affiliate_memberships m WHERE m.user_id = u.id)
-      THEN 'has_data_outside_import' END AS reason) c
+  CROSS JOIN LATERAL (SELECT public.import_account_retention(u.id) AS reason) c
   WHERE u.raw_app_meta_data->'sellf_import'->>'batch' = p_batch::text
 $$;
 
@@ -9285,8 +9308,10 @@ BEGIN
         res := '{"outcome":"invalid","error_code":"invalid_value"}';
       END;
       IF item_kind = 'order' AND res->>'outcome' = 'created' THEN
-        SELECT jsonb_build_object('status', t.status, 'refunded_amount', t.refunded_amount) INTO state
-        FROM public.payment_transactions t WHERE t.id = (res->>'target_id')::uuid;
+        SELECT jsonb_build_object('status', t.status, 'refunded_amount', t.refunded_amount, 'access',
+            coalesce((SELECT jsonb_agg(a.id ORDER BY a.id) FROM jsonb_each(t.access_terms) AS term
+              JOIN public.user_product_access a ON a.user_id::text = split_part(term.key, ':', 1) AND a.product_id::text = split_part(term.key, ':', 2)), '[]'::jsonb))
+        INTO state FROM public.payment_transactions t WHERE t.id = (res->>'target_id')::uuid;
       END IF;
     END IF;
   END IF;
@@ -9751,7 +9776,7 @@ BEGIN
   ), found AS (
     SELECT 1 AS rank, 'order_changed' AS kind, o.id, o.order_number, o.source_ref, NULL::text AS email
     FROM orders o JOIN public.import_items i ON i.batch_id = p_batch AND i.kind = 'order' AND i.outcome = 'created' AND i.target_id = o.id
-    WHERE i.target_state IS DISTINCT FROM jsonb_build_object('status', o.status, 'refunded_amount', o.refunded_amount)
+    WHERE (i.target_state - 'access') IS DISTINCT FROM jsonb_build_object('status', o.status, 'refunded_amount', o.refunded_amount)
     UNION ALL
     SELECT 2, 'order_refunded', o.id, o.order_number, o.source_ref, NULL FROM orders o
     WHERE EXISTS (SELECT 1 FROM public.transfer_refunds r WHERE r.transaction_id = o.id)
@@ -26097,6 +26122,8 @@ function | public.handle_user_email_confirmation() | service_role | EXECUTE | po
 function | public.hold_transfer_for_invoice(p_id uuid, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.hold_transfer_for_invoice(p_id uuid, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.import_access_row(p_user uuid, p_product uuid, p_granted timestamp with time zone, p_expires timestamp with time zone, p_independent boolean) | postgres | EXECUTE | postgres | -
+function | public.import_account_retention(p_user uuid) | postgres | EXECUTE | postgres | -
+function | public.import_account_retention(p_user uuid) | service_role | EXECUTE | postgres | -
 function | public.import_amount(p_value jsonb) | postgres | EXECUTE | postgres | -
 function | public.import_batch_access(p_batch uuid) | postgres | EXECUTE | postgres | -
 function | public.import_batch_accounts(p_batch uuid) | postgres | EXECUTE | postgres | -

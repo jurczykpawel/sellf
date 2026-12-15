@@ -7,7 +7,7 @@
 
 # Deleting a User
 
-**Reverting a history import** (`POST /api/v1/imports/:id/revert`) is the only code path that deletes users: after `revert_import_batch` commits, `deleteImportAccounts` (`src/lib/imports/api.ts`) calls `auth.admin.deleteUser` for the accounts the batch created (`app_metadata.sellf_import.batch`) that never signed in and hold nothing outside the batch (`import_batch_accounts`: no order, access, admin row, claimed guest purchase, refund request, subscription, license, coupon redemption or partner membership). Others are kept and listed; a failed deletion is listed and retried by repeating the revert.
+**Reverting a history import** (`POST /api/v1/imports/:id/revert`) is the only code path that deletes users: after `revert_import_batch` commits, `deleteImportAccounts` (`src/lib/imports/api.ts`) calls `auth.admin.deleteUser` for the accounts the batch created (`app_metadata.sellf_import.batch`) that never signed in and hold nothing outside the batch (`import_account_retention`: no order, access, admin row, claimed guest purchase, refund request, subscription or its checkout answers, Stripe customer, license, coupon redemption or partner membership), checked again right before each deletion. Others are kept and listed; a failed deletion is listed and retried by repeating the revert.
 
 There is no in-app "delete my account" flow. An operator deletes a user from Supabase Auth directly — the dashboard's "Delete user" button, or `auth.admin.deleteUser(id)` from a service-role client — for example to fulfil a GDPR erasure request.
 

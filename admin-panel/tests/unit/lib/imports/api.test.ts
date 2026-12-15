@@ -91,21 +91,22 @@ describe('accounts', () => {
 });
 
 describe('deleteImportAccounts', () => {
-  it('deletes listed accounts, keeps the retained ones and any that signed in since, and reports failures instead of throwing', async () => {
-    const signedIn = new Set(['u-3']);
+  it('deletes listed accounts, keeps the retained ones and any that signed in or got data since, and reports failures instead of throwing', async () => {
+    const since: Record<string, string> = { 'u-3': 'signed_in', 'u-5': 'has_data_outside_import' };
+    const rpc = vi.fn(async (name: string, args: { p_user: string }) => (args.p_user === 'u-6'
+      ? { data: null, error: { message: 'unavailable' } } : { data: name === 'import_account_retention' ? since[args.p_user] ?? null : null, error: null }));
     const deleteUser = vi.fn(async (id: string) => (id === 'u-4' ? { error: { message: 'Database error deleting user' } } : { error: null }));
-    const admin = { auth: { admin: {
-      getUserById: async (id: string) => ({ data: { user: { id, last_sign_in_at: signedIn.has(id) ? '2026-12-15T10:00:00Z' : null } }, error: null }),
-      deleteUser,
-    } } } as unknown as SupabaseClient;
+    const admin = { rpc, auth: { admin: { deleteUser } } } as unknown as SupabaseClient;
     const outcome = await deleteImportAccounts(admin, [
       { id: 'u-1', email: 'a@example.com', action: 'delete' }, { id: 'u-2', email: 'b@example.com', action: 'retain', reason: 'has_data_outside_import' },
       { id: 'u-3', email: 'c@example.com', action: 'delete' }, { id: 'u-4', email: 'd@example.com', action: 'delete' },
+      { id: 'u-5', email: 'e@example.com', action: 'delete' }, { id: 'u-6', email: 'f@example.com', action: 'delete' },
     ]);
     expect(outcome).toEqual({
       deleted: [{ id: 'u-1', email: 'a@example.com' }],
-      retained: [{ id: 'u-2', email: 'b@example.com', reason: 'has_data_outside_import' }, { id: 'u-3', email: 'c@example.com', reason: 'signed_in' }],
-      failed: [{ id: 'u-4', email: 'd@example.com', error: 'Database error deleting user' }],
+      retained: [{ id: 'u-2', email: 'b@example.com', reason: 'has_data_outside_import' }, { id: 'u-3', email: 'c@example.com', reason: 'signed_in' },
+        { id: 'u-5', email: 'e@example.com', reason: 'has_data_outside_import' }],
+      failed: [{ id: 'u-4', email: 'd@example.com', error: 'Database error deleting user' }, { id: 'u-6', email: 'f@example.com', error: 'unavailable' }],
     });
     expect(deleteUser.mock.calls.map(([id]) => id).sort()).toEqual(['u-1', 'u-4']);
   });

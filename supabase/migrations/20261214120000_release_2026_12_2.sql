@@ -1591,8 +1591,8 @@ GRANT EXECUTE ON FUNCTION public.import_history_items(uuid, jsonb, boolean, json
 -- or revert (everything the batch wrote removed in one transaction, refused while anything was built on it).
 
 -- The item trail keeps refused items even without a usable kind or ref (stored as NULL; only invalid items).
--- target_state is the state of a created order as imported (status, refunded_amount): reverting refuses an order
--- that changed since.
+-- target_state is the state of a created order as imported (status, refunded_amount, and the ids of the access rows
+-- it created): reverting refuses an order that changed since and removes exactly those access rows.
 ALTER TABLE public.import_items
   ALTER COLUMN kind DROP NOT NULL,
   ALTER COLUMN source_ref DROP NOT NULL,
@@ -1611,7 +1611,7 @@ ALTER TABLE public.business_events
 
 -- As in W417, and: an item without a usable kind or ref is recorded in the trail too (kind/ref NULL); an item the API
 -- refused that was imported before answers with that earlier result (unchanged), like any repeat; a created order
--- records its imported state (target_state).
+-- records its imported state and the access rows it created (target_state).
 CREATE OR REPLACE FUNCTION public.import_history_item(p_batch public.import_batches, p_item jsonb, p_rejected text DEFAULT NULL) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
@@ -1664,8 +1664,10 @@ BEGIN
         res := '{"outcome":"invalid","error_code":"invalid_value"}';
       END;
       IF item_kind = 'order' AND res->>'outcome' = 'created' THEN
-        SELECT jsonb_build_object('status', t.status, 'refunded_amount', t.refunded_amount) INTO state
-        FROM public.payment_transactions t WHERE t.id = (res->>'target_id')::uuid;
+        SELECT jsonb_build_object('status', t.status, 'refunded_amount', t.refunded_amount, 'access',
+            coalesce((SELECT jsonb_agg(a.id ORDER BY a.id) FROM jsonb_each(t.access_terms) AS term
+              JOIN public.user_product_access a ON a.user_id::text = split_part(term.key, ':', 1) AND a.product_id::text = split_part(term.key, ':', 2)), '[]'::jsonb))
+        INTO state FROM public.payment_transactions t WHERE t.id = (res->>'target_id')::uuid;
       END IF;
     END IF;
   END IF;
@@ -1716,8 +1718,9 @@ BEGIN
     'placed_from', placed.placed_from, 'placed_to', placed.placed_to);
 END $$;
 
--- The access rows a batch created: access items, and the access stored with its orders (access_terms), each with the
--- version it had when imported.
+-- The access rows a batch created, by row id: access items, and the access its orders created (target_state.access),
+-- each with the version it had when imported (the order's access_terms). A row another batch or a purchase wrote
+-- later for the same buyer and product is never one of them.
 CREATE FUNCTION public.import_batch_access(p_batch uuid)
     RETURNS TABLE(id uuid, user_id uuid, product_id uuid, version integer, grant_source text, imported_version integer)
     LANGUAGE sql STABLE
@@ -1727,11 +1730,13 @@ CREATE FUNCTION public.import_batch_access(p_batch uuid)
   FROM public.import_items i JOIN public.user_product_access a ON a.id = i.target_id
   WHERE i.batch_id = p_batch AND i.kind = 'access' AND i.outcome = 'created'
   UNION ALL
-  SELECT a.id, a.user_id, a.product_id, a.version, a.grant_source, (term.value->>'grantVersion')::integer
-  FROM public.payment_transactions t
-  CROSS JOIN LATERAL jsonb_each(t.access_terms) AS term
-  JOIN public.user_product_access a ON a.user_id::text = split_part(term.key, ':', 1) AND a.product_id::text = split_part(term.key, ':', 2)
-  WHERE t.import_batch_id = p_batch
+  SELECT a.id, a.user_id, a.product_id, a.version, a.grant_source,
+    (t.access_terms->(a.user_id::text || ':' || a.product_id::text)->>'grantVersion')::integer
+  FROM public.import_items i
+  CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(i.target_state->'access', '[]'::jsonb)) AS grant_id
+  JOIN public.user_product_access a ON a.id = grant_id::uuid
+  JOIN public.payment_transactions t ON t.id = i.target_id
+  WHERE i.batch_id = p_batch AND i.kind = 'order' AND i.outcome = 'created'
 $$;
 
 -- What was built on a batch since it was imported; reverting refuses while the list is not empty. Each blocker names
@@ -1753,7 +1758,7 @@ BEGIN
   ), found AS (
     SELECT 1 AS rank, 'order_changed' AS kind, o.id, o.order_number, o.source_ref, NULL::text AS email
     FROM orders o JOIN public.import_items i ON i.batch_id = p_batch AND i.kind = 'order' AND i.outcome = 'created' AND i.target_id = o.id
-    WHERE i.target_state IS DISTINCT FROM jsonb_build_object('status', o.status, 'refunded_amount', o.refunded_amount)
+    WHERE (i.target_state - 'access') IS DISTINCT FROM jsonb_build_object('status', o.status, 'refunded_amount', o.refunded_amount)
     UNION ALL
     SELECT 2, 'order_refunded', o.id, o.order_number, o.source_ref, NULL FROM orders o
     WHERE EXISTS (SELECT 1 FROM public.transfer_refunds r WHERE r.transaction_id = o.id)
@@ -1785,9 +1790,37 @@ BEGIN
   RETURN result;
 END $$;
 
--- The accounts a batch created (app_metadata.sellf_import.batch, also for items the API refused): deleted when they
--- hold nothing else, kept when they signed in or hold anything from outside the batch (e.g. a guest purchase in Sellf
--- that the new account claimed). The application deletes them (auth.admin.deleteUser).
+-- Why an account must be kept rather than deleted with a reverted import: it signed in, or it holds anything a
+-- deletion would remove or orphan (orders, access, admin rights, a claimed guest purchase such as one claimed when
+-- the import created it, refund requests, subscriptions and their checkout answers, a Stripe customer, licenses,
+-- coupon redemptions, a partner membership). NULL = nothing, it can go. Checked again right before deleting.
+CREATE FUNCTION public.import_account_retention(p_user uuid) RETURNS text
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  RETURN CASE
+    WHEN EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p_user AND u.last_sign_in_at IS NOT NULL) THEN 'signed_in'
+    WHEN EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.admin_users a WHERE a.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.claimed_by_user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.refund_requests r WHERE r.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.subscription_checkout_fields f WHERE f.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.stripe_customers c WHERE c.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.issued_licenses l WHERE l.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.coupon_redemptions r WHERE r.user_id = p_user)
+      OR EXISTS (SELECT 1 FROM public.affiliate_memberships m WHERE m.user_id = p_user)
+      THEN 'has_data_outside_import'
+  END;
+END $$;
+
+-- The accounts a batch created (app_metadata.sellf_import.batch, also for items the API refused), each to delete or
+-- keep (import_account_retention). The application deletes them (auth.admin.deleteUser).
 CREATE FUNCTION public.import_batch_accounts(p_batch uuid) RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO ''
@@ -1795,18 +1828,7 @@ CREATE FUNCTION public.import_batch_accounts(p_batch uuid) RETURNS jsonb
   SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', u.id, 'email', u.email,
       'action', CASE WHEN c.reason IS NULL THEN 'delete' ELSE 'retain' END, 'reason', c.reason)) ORDER BY u.id), '[]'::jsonb)
   FROM auth.users u
-  CROSS JOIN LATERAL (SELECT CASE
-    WHEN u.last_sign_in_at IS NOT NULL THEN 'signed_in'
-    WHEN EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.admin_users a WHERE a.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.claimed_by_user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.refund_requests r WHERE r.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.subscriptions s WHERE s.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.issued_licenses l WHERE l.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.coupon_redemptions r WHERE r.user_id = u.id)
-      OR EXISTS (SELECT 1 FROM public.affiliate_memberships m WHERE m.user_id = u.id)
-      THEN 'has_data_outside_import' END AS reason) c
+  CROSS JOIN LATERAL (SELECT public.import_account_retention(u.id) AS reason) c
   WHERE u.raw_app_meta_data->'sellf_import'->>'batch' = p_batch::text
 $$;
 
@@ -1908,6 +1930,8 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION public.import_batch_access(uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE EXECUTE ON FUNCTION public.import_batch_accounts(uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.import_account_retention(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.import_account_retention(uuid) TO service_role;
 REVOKE EXECUTE ON FUNCTION public.import_revert_blockers(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.import_revert_blockers(uuid) TO service_role;
 REVOKE EXECUTE ON FUNCTION public.complete_import_batch(uuid, uuid) FROM PUBLIC, anon, authenticated;

@@ -146,6 +146,14 @@ describe('import report', () => {
       { kind: 'customer', ref: 'c-1', outcome: 'unchanged', code: null },
     ]);
   });
+
+  it('answers a refused repeat of an imported item unchanged even when its content changed (the API reshapes refused items)', () => {
+    const changed = { ...items[1], total: 29900, lines: [{ product: 'w421-course', unit_price: 29900 }] };
+    const out = run(`${importAll(ids.batch, items.slice(0, 2))}
+      SELECT 'I:'||public.import_history_items('${ids.batch}', $items$${JSON.stringify([changed])}$items$::jsonb, false, '["invalid_order_details"]'::jsonb)::text;`);
+    const [, answer] = tagged(out, 'I');
+    expect(answer.results).toEqual([expect.objectContaining({ ref: 'o-1', outcome: 'unchanged', target_id: expect.any(String) })]);
+  });
 });
 
 describe('revert_import_batch', () => {
@@ -195,6 +203,32 @@ describe('revert_import_batch', () => {
       expect.objectContaining({ id: ids.idle, action: 'retain', reason: 'has_data_outside_import' }),
       expect.objectContaining({ id: ids.anna, action: 'delete' }),
     ]));
+  });
+
+  it('keeps an account the batch created that has a Stripe customer or subscription checkout answers (both go with a deleted account)', () => {
+    const out = run(`${importAll()}
+      INSERT INTO public.stripe_customers(user_id,stripe_customer_id) VALUES('${ids.idle}','cus_w421');
+      INSERT INTO auth.users(id,email,email_confirmed_at,raw_app_meta_data)
+        VALUES('e4210000-0000-4000-a000-000000000009','w421-sub@example.com',now(),'${marker('c-8')}');
+      INSERT INTO public.subscription_checkout_fields(user_id,reference,stripe_object_id,product_id,custom_field_values)
+        VALUES('e4210000-0000-4000-a000-000000000009','w421-ref','sub_w421','${ids.course}','{}');
+      ${revert()}`);
+    const [answer] = tagged(out, 'R');
+    const reasons = Object.fromEntries((answer.accounts as { id: string; action: string; reason?: string }[]).map(a => [a.id, `${a.action}:${a.reason ?? ''}`]));
+    expect(reasons).toEqual({ [ids.anna]: 'delete:', [ids.idle]: 'retain:has_data_outside_import', 'e4210000-0000-4000-a000-000000000009': 'retain:has_data_outside_import' });
+  });
+
+  it('removes only its own access: an access of the same buyer and product imported later by another batch stays', () => {
+    const out = run(`${importAll()}
+      DELETE FROM public.user_product_access WHERE user_id='${ids.anna}' AND product_id='${ids.course}';
+      ${importAll(ids.other, [{ kind: 'access', ref: 'a-later', email: annaEmail, product: 'w421-course', granted_at: '2026-06-01T00:00:00Z' }])}
+      CREATE TEMP TABLE later AS SELECT a.id FROM public.user_product_access a WHERE a.user_id='${ids.anna}' AND a.product_id='${ids.course}';
+      ${blockers()}
+      ${revert()}
+      ${assert(`(SELECT count(*) FROM public.user_product_access WHERE id IN (SELECT id FROM later))=1`, 'The other batch access stays')}`);
+    expect(tagged(out, 'B')).toEqual([[]]);
+    const [answer] = tagged(out, 'R');
+    expect(answer).toMatchObject({ reverted: true, removed: { orders: 2, access: 1 } });
   });
 
   const blockedBy = (setup: string): Blocker[] => {

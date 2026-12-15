@@ -6891,6 +6891,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      import_account_retention: { Args: { p_user: string }; Returns: string }
       import_amount: { Args: { p_value: Json }; Returns: number }
       import_batch_access: {
         Args: { p_batch: string }

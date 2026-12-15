@@ -276,7 +276,8 @@ export interface ImportAccountsOutcome {
 
 /**
  * Deletes the accounts a reverted batch created (`auth.admin.deleteUser`, users.md). The database listed them a moment
- * ago; an account that signed in since is kept. A failure is reported, not thrown: repeating the revert retries it.
+ * ago; each is checked again right before (`import_account_retention`), so one that signed in or got anything (e.g. a
+ * purchase) since is kept. A failure is reported, not thrown: repeating the revert retries it.
  */
 export async function deleteImportAccounts(admin: SupabaseClient, accounts: readonly ImportBatchAccount[]): Promise<ImportAccountsOutcome> {
   const outcome: ImportAccountsOutcome = { deleted: [], retained: [], failed: [] };
@@ -287,9 +288,9 @@ export async function deleteImportAccounts(admin: SupabaseClient, accounts: read
   });
   const worker = async () => {
     for (let account = queue.shift(); account; account = queue.shift()) {
-      const current = await admin.auth.admin.getUserById(account.id);
-      if (current.error) { outcome.failed.push({ id: account.id, email: account.email, error: current.error.message }); continue; }
-      if (current.data.user?.last_sign_in_at) { outcome.retained.push({ id: account.id, email: account.email, reason: 'signed_in' }); continue; }
+      const retention = await admin.rpc('import_account_retention', { p_user: account.id });
+      if (retention.error) { outcome.failed.push({ id: account.id, email: account.email, error: retention.error.message }); continue; }
+      if (retention.data) { outcome.retained.push({ id: account.id, email: account.email, reason: retention.data as NonNullable<ImportBatchAccount['reason']> }); continue; }
       const { error } = await admin.auth.admin.deleteUser(account.id);
       if (error) outcome.failed.push({ id: account.id, email: account.email, error: error.message });
       else outcome.deleted.push({ id: account.id, email: account.email });
