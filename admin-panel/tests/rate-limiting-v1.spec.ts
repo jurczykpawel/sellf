@@ -1,6 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { setAuthSession } from './helpers/admin-auth';
+import { expectRefundLimitCountsOnlyRefundsMade, waitForFreshWindow } from './helpers/refund-rate-limit';
 
 /**
  * Rate Limiting Tests for V1 API
@@ -33,16 +34,6 @@ if (process.env.RATE_LIMIT_TEST_MODE !== 'true') {
 }
 
 const supabaseAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY!);
-
-// Rate limits count requests in fixed windows aligned to the hour (see check_rate_limit).
-// A burst that straddles a window boundary is split across two windows and never reaches
-// the limit, so start each burst early in a window.
-async function waitForFreshWindow(windowMinutes: number, marginSeconds = 25): Promise<void> {
-  const windowMs = windowMinutes * 60_000;
-  const now = Date.now();
-  const remaining = windowMs - (now % windowMs);
-  if (remaining < marginSeconds * 1000) await new Promise(resolve => setTimeout(resolve, remaining + 1000));
-}
 
 // Helper to login as admin via browser context
 async function loginAsAdmin(page: Page, email: string, password: string) {
@@ -307,60 +298,17 @@ test.describe('V1 API Rate Limiting', () => {
       expect(successCount).toBeLessThanOrEqual(5);
     });
 
-    test('refund should be rate limited (10/hour)', async ({ page }) => {
+    test('refund: 10 refunds made per hour, then 429 with Retry-After', async ({ page }) => {
       await loginAsAdmin(page, adminEmail, adminPassword);
-      await waitForFreshWindow(60);
-
-      // Create multiple test payments for refund testing
-      const paymentIds: string[] = [];
-
-      for (let i = 0; i < 15; i++) {
-        const { data: payment, error } = await supabaseAdmin
-          .from('payment_transactions')
-          .insert({
-            product_id: testProductId,
-            session_id: `cs_test_refund_v1_${Date.now()}_${i}`,
-            amount: 100,
-            currency: 'USD',
-            status: 'completed',
-            customer_email: `refund-test-${i}@example.com`,
-            stripe_payment_intent_id: `pi_test_refund_v1_${Date.now()}_${i}`,
-          })
-          .select('id')
-          .single();
-
-        if (!error && payment) {
-          paymentIds.push(payment.id);
-        }
-      }
-
-      let successCount = 0;
-      let rateLimited = false;
-
-      // Refund endpoint has 10/hour limit
-      for (const paymentId of paymentIds) {
-        const response = await page.request.post(`/api/v1/payments/${paymentId}/refund`, {
-          data: {
-            reason: 'requested_by_customer',
-          },
-        });
-
-        if (response.status() === 429) {
-          rateLimited = true;
-          break;
-        }
-
-        // Count non-rate-limited requests (even if they fail at Stripe level)
-        successCount++;
-      }
-
-      // Cleanup test payments
-      for (const id of paymentIds) {
-        await supabaseAdmin.from('payment_transactions').delete().eq('id', id);
-      }
-
-      expect(rateLimited).toBe(true);
-      expect(successCount).toBeLessThanOrEqual(10);
+      const limited = await expectRefundLimitCountsOnlyRefundsMade(
+        supabaseAdmin,
+        ({ transactionId, amount, key, confirmed = true }) => page.request.post(`/api/v1/payments/${transactionId}/refund`, {
+          headers: { 'Idempotency-Key': key },
+          data: { amount, reason: 'requested_by_customer', bank_transfer_sent: confirmed },
+        }),
+        body => (body.data as { idempotent_replay?: boolean } | undefined)?.idempotent_replay === true,
+      );
+      expect((await limited.json()).error.code).toBe('RATE_LIMITED');
     });
   });
 
