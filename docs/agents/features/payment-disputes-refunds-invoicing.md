@@ -7,8 +7,8 @@ dispute event first writes the order and dispute status and then recomputes each
 (`recompute_product_access`, see temporal-access.md): an order with an open or lost dispute does not
 stand, a won one stands again, so any order of disputes, refunds, purchases and outcomes ends where counting
 the standing purchases from zero does (three 30-day orders, A and B disputed, C refunded, both won: 60;
-A won and B lost: 30). A grant with no source left is paused at the dispute's `suspended_at` (the buyer
-screen recognises it by that end); `accessRevoked` is true while a saved grant is paused. Saved
+A won and B lost: 30). A grant with no source left is paused at the latest `suspended_at` of its open disputes, never before
+the grant start (`access-paused-by-dispute.ts` recognises the buyer's paused access by that same end); `accessRevoked` is true while a saved grant is paused. Saved
 pre-dispute ends only cap grants from before 12.2 and subscription-owned access. Disputes are locked before
 access rows (as in `revoke_order_product_access`).
 A win restores access only from what still stands; full refunds, manual deletion, an administrator's

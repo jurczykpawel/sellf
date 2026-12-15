@@ -61,3 +61,22 @@ it('treats a later access that ended on its own date as ended while the old disp
   expect((await db.from('payment_disputes').select('closed').eq('stripe_dispute_id', dispute).single()).data?.closed).toBe(false);
   expect(await isAccessPausedByDispute(db, row)).toBe(false);
 });
+
+it('recognizes access paused after a purchase made during the dispute was refunded @J34', async () => {
+  await applyDispute('needs_response', false);
+  const later = randomUUID();
+  expect((await db.from('payment_transactions').insert({ id: later, product_id: product, user_id: user, customer_email: `paused-${tx}@example.com`,
+    session_id: `pi_paused_${later.replace(/-/g, '')}`, amount: 4900, currency: 'PLN', status: 'completed' })).error).toBeNull();
+  try {
+    expect((await db.rpc('grant_product_and_bundle_components', { user_id_param: user, product_id_param: product, transaction_id_param: later })).error).toBeNull();
+    const bought = await access();
+    expect(await isAccessPausedByDispute(db, bought)).toBe(false);
+    expect((await db.from('payment_transactions').update({ status: 'refunded', refunded_amount: 4900 }).eq('id', later)).error).toBeNull();
+    expect((await db.rpc('revoke_order_product_access', { p_transaction_id: later, p_user_id: user, p_product_id: product })).error).toBeNull();
+    const paused = await access();
+    expect(new Date(paused.access_expires_at!).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(await isAccessPausedByDispute(db, paused)).toBe(true);
+  } finally {
+    await db.from('payment_transactions').delete().eq('id', later);
+  }
+});
