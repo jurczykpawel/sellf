@@ -18,7 +18,7 @@ import {
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
 import { parseSearchParam } from '@/lib/api/filters';
 import { escapeIlikePattern, validateUUID } from '@/lib/validations/product';
-import { paymentDateSchema, paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
+import { applyPaymentDateRange, paymentDateSchema, paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
 import { firstRelated } from '@/lib/supabase/relations';
 import { PURCHASE_ATTRIBUTION_COLUMNS, toPurchaseAttributionView } from '@/lib/attribution/report';
 import type { PaymentTransactionLineItem } from '@/types/payment';
@@ -147,8 +147,7 @@ export async function GET(request: NextRequest) {
 
 
     // Filter by date range
-    if (dateFrom) query = query.gte('created_at', new Date(dateFrom).toISOString());
-    if (dateTo) query = query.lte('created_at', new Date(dateTo).toISOString());
+    query = applyPaymentDateRange(query, dateFrom, dateTo);
 
     // Sorting
     const isDescending = sort.startsWith('-');

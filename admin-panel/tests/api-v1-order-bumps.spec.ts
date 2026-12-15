@@ -813,8 +813,8 @@ test.describe('Order Bumps API v1 - IDOR Tests', () => {
       await loginAsAdmin(page, `regular-user-${randomStr}@example.com`, password);
 
       const response = await page.request.get('/api/v1/order-bumps');
-      // Should be 401 or 403 for non-admin
-      expect([401, 403]).toContain(response.status());
+      // Signed in without admin rights: identified, not allowed
+      expect(response.status()).toBe(403);
     } finally {
       await supabaseAdmin.auth.admin.deleteUser(regularUser!.id);
     }

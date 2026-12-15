@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { getAdminBearerToken } from './helpers/admin-auth';
+import { expectRefundLimitCountsOnlyRefundsMade } from './helpers/refund-rate-limit';
 
 /**
  * Rate Limiting Tests
@@ -568,86 +569,28 @@ test.describe('Rate Limiting', () => {
   test.describe('Admin Endpoint Rate Limiting', () => {
     let adminToken: string;
     let cleanupAdminToken: (() => Promise<void>) | null = null;
-    let testProduct: any;
 
     test.beforeAll(async () => {
       // Get admin token for API requests
       const admin = await getAdminBearerToken();
       adminToken = admin.token;
       cleanupAdminToken = admin.cleanup;
-
-      // Get a product for test data
-      const { data: products } = await supabaseAdmin
-        .from('products')
-        .select('id, price, currency')
-        .eq('is_active', true)
-        .not('price', 'is', null)
-        .gt('price', 0)
-        .limit(1);
-
-      if (products && products.length > 0) {
-        testProduct = products[0];
-      } else {
-        console.warn('No active products found for admin rate limit tests - tests will be skipped');
-      }
     });
 
     test.afterAll(async () => {
       if (cleanupAdminToken) await cleanupAdminToken();
     });
 
-    test('admin refund endpoint should be rate limited (10/hour)', async ({ request }) => {
-      if (!testProduct) {
-        test.skip();
-        return;
-      }
-
-      // Create test transaction
-      const { data: transaction } = await supabaseAdmin
-        .from('payment_transactions')
-        .insert({
-          session_id: `cs_test_rate_refund_${Date.now()}_${Math.random().toString(36).substring(7)}`,
-          product_id: testProduct.id,
-          customer_email: 'rate-test-refund@example.com',
-          amount: testProduct.price * 100,
-          currency: testProduct.currency || 'usd',
-          status: 'completed',
-          stripe_payment_intent_id: `pi_test_${Date.now()}_${Math.random().toString(36).substring(7)}`,
-        })
-        .select()
-        .single();
-
-      if (!transaction) {
-        test.skip();
-        return;
-      }
-
-      console.log(`\n🔍 Testing /api/admin/payments/refund rate limit (10/hour)`);
-
-      // Send 12 requests (limit is 10)
-      const requests = Array(12).fill(null).map(() =>
-        request.post('/api/admin/payments/refund', {
-          headers: {
-            'Authorization': `Bearer ${adminToken}`,
-            'Content-Type': 'application/json',
-          },
-          data: {
-            transactionId: transaction.id,
-            paymentIntentId: transaction.stripe_payment_intent_id,
-            reason: 'requested_by_customer',
-          },
-        })
+    test('admin refund endpoint: 10 refunds made per hour, then 429 with Retry-After', async ({ request }) => {
+      const limited = await expectRefundLimitCountsOnlyRefundsMade(
+        supabaseAdmin,
+        ({ transactionId, amount, key, confirmed = true }) => request.post('/api/admin/payments/refund', {
+          headers: { Authorization: `Bearer ${adminToken}`, 'Idempotency-Key': key },
+          data: { transactionId, amount, reason: 'requested_by_customer', bankTransferSent: confirmed },
+        }),
+        body => body.replayed === true,
       );
-
-      const results = await Promise.all(requests);
-      const rateLimitedCount = results.filter(r => r.status() === 429).length;
-
-      console.log(`   Requests: 12, Rate limited: ${rateLimitedCount}`);
-
-      // Cleanup
-      await supabaseAdmin.from('payment_transactions').delete().eq('id', transaction.id);
-
-      expect(rateLimitedCount).toBeGreaterThanOrEqual(2);
+      expect((await limited.json()).code).toBe('rate_limited');
     });
 
     test('admin stats endpoint should be rate limited (30/5min)', async ({ request }) => {

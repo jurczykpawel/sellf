@@ -1701,6 +1701,33 @@
   "0a8bb32cbab810516018802b6c1e8d59a45d6303": [
     "none — the retry queue already refused these orders; it now skips them in the query"
   ],
+  "0118eebcebaf9d0168e4e8813d7e5f696cb97f94": [
+    "api.md"
+  ],
+  "568381a25f639a035edf887dca2ed8d885113345": [
+    "api.md"
+  ],
+  "90a0adf92b356be7cc8599b3b5e96267a21db79f": [
+    "webhooks.md"
+  ],
+  "e2295b2c79910e97a90016f4d0089efd737a3329": [
+    "api.md"
+  ],
+  "ae19ab8336e23f747f1e90d404023e408b7659f9": [
+    "api.md"
+  ],
+  "5058df58645bb26cb7f696280da6e7b03850fe89": [
+    "api.md"
+  ],
+  "9dcc45f61ccdfcb745bd8059ac5fa0518bf04e06": [
+    "api.md"
+  ],
+  "d061ffaa8fa47996a02f9e7c8a478c57e6490379": [
+    "api.md"
+  ],
+  "c2c8fff80292a7e9d67b3a6efd564746430801cf": [
+    "license-integration.md"
+  ],
   "87c17ff27d32e6c7db70d3b36c6b0531f72fa108": [
     "none — import API database side (batch, report, refusals, zero-decimal lines); documented in P6 import-history.md"
   ],

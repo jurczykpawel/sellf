@@ -19,6 +19,7 @@ import { createAdminClient, createPlatformClient } from '@/lib/supabase/admin';
 import { recordAuditEntry } from '@/lib/audit/audit-entry';
 import { PREDEFINED_CUSTOM_FIELDS, validateCustomFieldDefinitions, validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import { licenseDurationError } from '@/lib/validations/product';
+import { licenseCrlUrl } from '@/lib/license-keys/crl-url';
 
 export const licenseRequestSchema = z.object({
   productId: z.string().uuid(),
@@ -70,12 +71,14 @@ export async function issueRequestedLicense(
   let locale: 'pl' | 'en';
   let result;
   const action = ctx.source === 'api' ? 'API_LICENSE_ISSUED' : 'MANUAL_LICENSE_ISSUED';
+  // issueLicense is idempotent on the order: a reused license carries this same order claim.
+  const orderId = ctx.accessGrantId ? ctx.accessOrderId ?? `access_${ctx.accessGrantId}` : `${ctx.source}_${randomUUID()}`;
   try {
     locale = await resolveBuyerLocale(admin, input.email, input.locale);
     // The license, its license.issued event and the audit entry commit together: when audit_log
     // refuses the entry (e.g. the actor is no auth user), no license exists and no event is queued.
     result = await issueLicense(admin, {
-      productId: input.productId, email: input.email, userId: ctx.userId ?? null, orderId: ctx.accessGrantId ? ctx.accessOrderId ?? `access_${ctx.accessGrantId}` : `${ctx.source}_${randomUUID()}`,
+      productId: input.productId, email: input.email, userId: ctx.userId ?? null, orderId,
       accessGrantId: ctx.accessGrantId, accessExpiresAt: ctx.accessExpiresAt,
       customFieldValues: values.values, source: ctx.source, locale,
     }, { audit: { performedBy: ctx.actorUserId, values: { action } } });
@@ -121,7 +124,7 @@ export async function issueRequestedLicense(
     license: {
       id: result.id, token: result.token, kid: result.kid, sellerId: result.sellerId, claims,
       jwksUrl: `${ctx.origin}/api/licenses/jwks?seller=${result.sellerId}`,
-      crlUrl: `${ctx.origin}/api/licenses/revoked?seller=${result.sellerId}`,
+      crlUrl: licenseCrlUrl(ctx.origin, result.sellerId, orderId),
       emailSent,
       emailPending,
       emailRetryAt: pendingMail?.retryAt ?? null,

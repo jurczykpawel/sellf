@@ -826,22 +826,37 @@ describe('Products API v1', () => {
       expect(count).toBe(0);
     });
 
-    it('PATCH returns 207 with warnings when tag link insert fails', async () => {
+    it('PATCH with an unknown tag id answers 400 with details.tags and keeps the saved tags', async () => {
       const slug = uniqueSlug();
       const r = await post<ApiResponse<{ id: string }>>('/api/v1/products', {
-        name: 'PartFail', slug, description: 'd', price: 1,
+        name: 'UnknownTag', slug, description: 'd', price: 1, tags: [tagId],
       });
       const pid = r.data.data!.id;
       createdProductIds.push(pid);
 
-      const ghostTag = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-      const resp = await patch<ApiResponse<{ id: string; _warnings?: string[] }>>(
+      const ghostTag = crypto.randomUUID();
+      const resp = await patch<{ error: { code: string; details: Record<string, string[]> } }>(
         `/api/v1/products/${pid}`,
-        { tags: [ghostTag] },
+        { name: 'UnknownTagRenamed', tags: [tagId, ghostTag] },
       );
-      expect(resp.status).toBe(207);
-      expect(Array.isArray(resp.data.data?._warnings)).toBe(true);
-      expect(resp.data.data!._warnings!.length).toBeGreaterThan(0);
+      expect(resp.status).toBe(400);
+      expect(resp.data.error.code).toBe('VALIDATION_ERROR');
+      expect(resp.data.error.details.tags).toEqual([`Unknown tag: ${ghostTag}`]);
+      const after = await get<ApiResponse<{ name: string; tags: Array<{ id: string }> }>>(`/api/v1/products/${pid}`);
+      expect(after.data.data!.name).toBe('UnknownTag');
+      expect(after.data.data!.tags.map((t) => t.id)).toEqual([tagId]);
+    });
+
+    it('POST with an unknown category id answers 400 with details.categories and creates nothing', async () => {
+      const slug = uniqueSlug();
+      const ghostCategory = crypto.randomUUID();
+      const resp = await post<{ error: { code: string; details: Record<string, string[]> } }>('/api/v1/products', {
+        name: 'UnknownCategory', slug, description: 'd', price: 1, categories: [ghostCategory],
+      });
+      expect(resp.status).toBe(400);
+      expect(resp.data.error.details.categories).toEqual([`Unknown category: ${ghostCategory}`]);
+      const { count } = await supabaseAdmin().from('products').select('id', { count: 'exact', head: true }).eq('slug', slug);
+      expect(count).toBe(0);
     });
 
     it('POST with non-UUID tag does not orphan a product row', async () => {

@@ -84,15 +84,16 @@ export async function handleChargeDispute(
       ? { data: product, error: null }
       : await db.from('products').select('id, name, slug').eq('id', productId).single();
     if (accessProductError) return { processed: false, message: 'Restored product unavailable' };
+    const occurredAt = new Date().toISOString();
     await WebhookService.trigger('access.updated', {
       customer: payload.customer, product: accessProduct, reason: 'dispute_won',
-      actor: { type: 'system', id: null }, occurredAt: new Date().toISOString(),
+      actor: { type: 'system', id: null }, occurredAt,
       sourceOrder: { id: payment.id, orderId: payment.id, orderNumber: transaction.order_number },
       sourceOrders: [{ id: payment.id, orderId: payment.id, orderNumber: transaction.order_number }],
       accessGrantedAt: access.grantedAt, accessExpiresAt: access.expiresAt,
       grantSource: 'purchase', accessEndsAt: access.expiresAt,
       access: { id: access.guestPurchaseId, grantedAt: access.grantedAt, expiresAt: access.expiresAt,
-        statusBefore: 'revoked', statusAfter: 'active', expiredAt: null, revokedAt: null },
+        updatedAt: occurredAt, statusBefore: 'revoked', statusAfter: 'active', expiredAt: null, revokedAt: null },
     }, db, productId, `dispute:${dispute.id}:guest:${access.guestPurchaseId}:${productId}`);
   }
   await WebhookService.trigger(outcomeClosed ? 'dispute.closed' : 'dispute.created', {

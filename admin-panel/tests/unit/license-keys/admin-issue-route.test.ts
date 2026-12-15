@@ -119,7 +119,7 @@ describe('POST /api/admin/licenses', () => {
     expect(response.status).toBe(201);
     const body = await response.json();
     expect(body.license.jwksUrl).toBe(`https://sellf.example.com/api/licenses/jwks?seller=${SELLER}`);
-    expect(body.license.crlUrl).toBe(`https://sellf.example.com/api/licenses/revoked?seller=${SELLER}`);
+    expect(body.license.crlUrl).toMatch(new RegExp(`^https://sellf\\.example\\.com/api/licenses/revoked\\?seller=${SELLER}&prefix=[0-9a-f]{4}$`));
   });
 
   it('does not return or log a token when issuance cannot proceed', async () => {

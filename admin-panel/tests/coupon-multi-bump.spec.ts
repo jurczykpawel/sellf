@@ -251,7 +251,7 @@ test.describe('Coupon × Multi-Bump', () => {
     console.log('[coupon-multi-bump] Cleaning up...');
     const couponIds = [pctExclude, pctInclude, fixedExclude, fixedInclude, bigFixed, productSpecific, bumpSpecific, mixedScopeSpecific]
       .filter(Boolean).map(c => c.id);
-    await deleteCoupons(supabaseAdmin, couponIds);
+    await deleteCoupons(couponIds);
     const obIds = [orderBump1, orderBump2, orderBump3].filter(Boolean).map(o => o.id);
     if (obIds.length > 0) {
       await supabaseAdmin.from('order_bumps').delete().in('id', obIds);
@@ -550,7 +550,7 @@ test.describe('Coupon × Multi-Bump', () => {
     await expect(orderSummary.getByText('-$10.00', { exact: true })).toBeVisible({ timeout: 10000 });
     await expect(orderSummary.getByText('$110.00', { exact: true })).toBeVisible();
 
-    await deleteCoupons(supabaseAdmin, [otoResult.coupon_id]);
+    await deleteCoupons([otoResult.coupon_id]);
     await supabaseAdmin.from('oto_offers').delete().eq('id', otoOffer!.id);
     await supabaseAdmin.from('payment_transactions').delete().eq('id', transaction!.id);
     await supabaseAdmin.from('products').delete().eq('id', sourceProduct!.id);

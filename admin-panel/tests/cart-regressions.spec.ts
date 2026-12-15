@@ -77,7 +77,7 @@ test.afterAll(async ({ browser }) => {
     await db.from('invoices').delete().in('transaction_id', (await db.from('payment_transactions').select('id').in('product_id', ids)).data?.map(p => p.id) ?? []);
     await db.from('guest_purchases').delete().in('product_id', ids);
     await db.from('payment_transactions').delete().in('product_id', ids);
-    await deleteCoupons(db, [coupon?.id]);
+    await deleteCoupons([coupon?.id]);
     await db.from('products').delete().in('id', ids);
   }
   if (sellerId) await db.from('seller_embed_settings').delete().eq('seller_id', sellerId);

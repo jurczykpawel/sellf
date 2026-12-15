@@ -158,7 +158,9 @@ curl https://your-domain.com/api/v1/products \
 
 ### Session (admin panel)
 
-The admin panel uses HTTP-only session cookies (Supabase Auth). Session auth grants full access to all endpoints.
+The admin panel uses HTTP-only session cookies (Supabase Auth). Session auth grants full access to all endpoints to
+admins. A signed-in user without admin rights who sends no API key gets `403 FORBIDDEN` (before 2026.12.2: `401
+UNAUTHORIZED`); `401` is reserved for callers who are not signed in or whose key is missing or invalid.
 
 ### Error responses
 
@@ -166,7 +168,7 @@ The admin panel uses HTTP-only session cookies (Supabase Auth). Session auth gra
 |-------------|------------|---------|
 | 401 | `UNAUTHORIZED` | No authentication provided |
 | 401 | `INVALID_TOKEN` | Key is invalid, expired, or revoked |
-| 403 | `FORBIDDEN` | Key lacks required scope |
+| 403 | `FORBIDDEN` | Key lacks required scope, or a signed-in session without admin rights |
 | 429 | `RATE_LIMITED` | Too many requests |
 
 ---
@@ -305,6 +307,12 @@ When exceeded, the API returns:
 
 HTTP status: **429 Too Many Requests**
 
+**Refund limit.** On top of the key limit, each admin (an API key counts as its owner) can make at most **10 refunds
+per hour** through `POST /payments/{id}/refund`. Only refunds that are made count: a replay
+(`idempotent_replay: true`), a refused request (`400`) or a conflict (`409`) does not use the limit (before 2026.12.2
+every request counted). Over the limit the request refunds nothing and answers `429 RATE_LIMITED` with a `Retry-After`
+header (seconds until the limit admits a refund again).
+
 ---
 
 ## Response Format
@@ -352,7 +360,7 @@ HTTP status: **429 Too Many Requests**
 |------|-------------|-------------|
 | `UNAUTHORIZED` | 401 | No authentication provided |
 | `INVALID_TOKEN` | 401 | Invalid, expired, or revoked key |
-| `FORBIDDEN` | 403 | Missing required scope |
+| `FORBIDDEN` | 403 | Missing required scope, or signed in without admin rights |
 | `VALIDATION_ERROR` | 400 | Input validation failed |
 | `INVALID_INPUT` | 400 | Malformed request body |
 | `NOT_FOUND` | 404 | Resource not found |
@@ -426,7 +434,7 @@ First remove the component from those bundles explicitly.
 A component of an **archived bundle** can be archived: the bundle keeps its composition for its buyers, so Delete moves the component to the archive even when it has no sales. Deleting it permanently stays refused (**409**) until you restore the component, then that bundle, and remove the component from it. Restoring a bundle whose components are archived returns **409** `CONFLICT` with `error.details.code: ["bundle_components_archived"]` and the component names in the message and in `error.details.components`; the panel names them too. A refused operation leaves the product and bundle contents unchanged.
 Archived products cannot be added to a bundle (including through `bundleItemIds`); restore the component first. Invalid replacements leave the previous composition unchanged. A `POST` whose `bundleItemIds` are refused (unknown or repeated id, another bundle, a subscription, an archived product) returns **400** `VALIDATION_ERROR` and creates nothing, so the corrected request can reuse the same slug. If a containing bundle is archived, restore that bundle before editing its contents. Changing `bundleItemIds` of an archived bundle returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]` and saves nothing (activating an archived product: `["product_archived"]`); sending its saved list unchanged is accepted.
 
-Changing `is_bundle` of an archived product returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]`; restore the product first. Refused `categories`, `tags` or `bundleItemIds` values are reported under their own field in `error.details` (for example `error.details.bundleItemIds`). A slug that is already taken returns **409** `ALREADY_EXISTS` with `error.details.slug: ["taken"]`; removing event sessions that already have reservations returns **409** with `error.details.code: ["sessions_reserved"]`. `GET /products/{id}` includes `sale_quantity_sold`, the number of units sold at the sale price; it is read-only in the API. In the product editor, **Reset counter** sets it back to 0 after a confirmation, so the sale limit starts again; the reset is recorded in the audit log. `GET /products/{id}/oto` answers **500** `INTERNAL_ERROR` when the offer cannot be read, never `has_oto: false`, so a client does not mistake a failed read for "no offer". `GET /payments` answers **400** `INVALID_INPUT` with `error.details.date_from` or `error.details.date_to` set to `["invalid"]` when that filter is not an ISO 8601 date (`2026-12-01`) or date-time with `Z` or an offset (`2026-12-01T10:00:00Z`), instead of ignoring or guessing it. `POST /payments/export` accepts the same formats and answers **400** `INVALID_INPUT` to any other value, with the same `error.details.date_from` or `error.details.date_to` (any other refused filter is named in `error.details` the same way).
+Changing `is_bundle` of an archived product returns **409** `CONFLICT` with `error.details.code: ["bundle_archived"]`; restore the product first. Refused `categories`, `tags` or `bundleItemIds` values are reported under their own field in `error.details` (for example `error.details.bundleItemIds`). A category or tag id that does not exist returns **400** `VALIDATION_ERROR` with `error.details.categories` or `error.details.tags` listing it (`"Unknown tag: <id>"`) and saves nothing; before 2026.12.2 `PATCH` answered **207** with a general `_warnings` entry and `POST` created the product without that link. A slug that is already taken returns **409** `ALREADY_EXISTS` with `error.details.slug: ["taken"]`; removing event sessions that already have reservations returns **409** with `error.details.code: ["sessions_reserved"]`. `GET /products/{id}` includes `sale_quantity_sold`, the number of units sold at the sale price; it is read-only in the API. In the product editor, **Reset counter** sets it back to 0 after a confirmation, so the sale limit starts again; the reset is recorded in the audit log. `GET /products/{id}/oto` answers **500** `INTERNAL_ERROR` when the offer cannot be read, never `has_oto: false`, so a client does not mistake a failed read for "no offer". `GET /payments` answers **400** `INVALID_INPUT` with `error.details.date_from` or `error.details.date_to` set to `["invalid"]` when that filter is not an ISO 8601 date (`2026-12-01`) or date-time with `Z` or an offset (`2026-12-01T10:00:00Z`), instead of ignoring or guessing it. `POST /payments/export` accepts the same formats and answers **400** `INVALID_INPUT` to any other value, with the same `error.details.date_from` or `error.details.date_to` (any other refused filter is named in `error.details` the same way). In both, a date without a time is a whole UTC day: `date_from=2026-12-01` starts at 00:00 UTC and `date_to=2026-12-01` includes the whole of that day (before 2026.12.2 it ended at 00:00 and left the day out); a date-time is used as given, inclusive.
 
 An existing active bundle containing an already archived component can still be purchased and grants access to that component. Its checkout shows every component, including archived ones; archiving a standalone offer does not remove bundle entitlements.
 
@@ -468,6 +476,10 @@ PUT /api/v1/products/{id}/cocreator
 
 - `rule` is either `{ "percentage_bps": 1..10000 }` (percent of the line's net amount) or
   `{ "fixed_minor": "1500", "currency": "PLN" }` (minor units, capped at the line's net amount).
+- Optional `display_name` (1–120 characters) names the person. Without it a new co-creator is named after the part of
+  the e-mail before `@`. Sending a different `display_name` for a person who already has a name renames them
+  (since 2026.12.2; earlier it was ignored); the old and new name are written to the audit log in the same transaction.
+  Without `display_name` the saved name stays.
 - The person needs an account: they sign in once with that e-mail. Unknown e-mail: **404**. Subscriptions and missing
   partner program settings (hold days, payout thresholds): **400**. Stale `expected_revision`: **409** (omit it to overwrite).
 - Only purchases whose checkout started after the change earn the new share; earlier purchases keep what they had.
@@ -525,6 +537,11 @@ Amounts are added up per order currency, because a coupon without a currency is 
 `summary.total_discount_by_currency`, `daily_usage[].amount_by_currency` and `usage_by_product[].amount_by_currency`
 list `{ currency, amount }`, and each of `recent_redemptions` carries its `currency`. `total_discount_amount` and
 `amount` hold the same sum only when all orders share one currency; with several currencies they are `null`.
+
+A refund (full or partial, in Stripe or by bank transfer) and a lost dispute do **not** give a coupon use back:
+`current_usage_count` and the order's redemption stay, so `usage_limit_global` and `usage_limit_per_user` count the
+refunded order as a use. Only cancelling or releasing an unpaid order (for example a bank transfer that never
+arrived) frees its use. To let a buyer use the coupon again, raise the limit with `PATCH /coupons/{id}`.
 
 ### Payments
 
@@ -624,6 +641,9 @@ A body you send must be a JSON object, e.g. `{"amount": 1000}`. Any other body (
 array, a string, `null`, or JSON with a syntax error such as a trailing comma) returns `400 INVALID_INPUT` and
 refunds nothing; before 2026.12.1 such a body refunded the whole payment. `refund.currency` in the response is the
 ISO 4217 code in upper case (`PLN`) for Stripe and bank transfer refunds alike, as in webhooks.
+A payment that is already refunded in full answers `400 INVALID_INPUT` with `details.reason = ["already_refunded"]`
+and refunds nothing, also when it was refunded directly in Stripe (for example in the Stripe Dashboard) before Sellf
+recorded it; before 2026.12.2 that case answered as a failed refund. Sellf records the Stripe refund when its `charge.refunded` webhook arrives.
 
 **Repeated refund requests.** `POST /payments/{id}/refund` accepts an `Idempotency-Key` header (1–255 printable ASCII
 characters). A key belongs to the API key that sends it: another API key with the same header makes its own refund.
@@ -632,11 +652,17 @@ the first one with `idempotent_replay: true` instead of refunding again; the sam
 returns `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Without the header, the same request (same
 `amount`, same API key) repeated within 10 minutes is treated the same way; a deliberate second refund of the
 same amount within that window needs its own key. A refund that failed or was canceled in Stripe does not count.
+Two such requests sent at the same moment also make one refund: the one that finishes second returns the same refund
+with `idempotent_replay: true` (before 2026.12.2 it answered `409 CONFLICT`). Only if the first request is still
+running in Stripe when the second gives up waiting does the second answer `409 CONFLICT` with
+`details.reason = ["request_in_progress"]`; nothing is refunded by it, so repeat it with the same key to read the result.
 For an order paid by bank transfer, send the money back from your bank, then call the endpoint with
 `bank_transfer_sent: true` (without `amount`: the whole remaining amount; a repeat with the same key returns that
 refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,
 license and webhook effects as a Stripe refund. Without that flag the request returns `400` with
 `details.reason = ["bank_transfer_not_confirmed"]`.
+
+A refund does not give the order's coupon use back (`current_usage_count` stays; see [Coupons](#coupons)).
 
 ### Licenses (Pro)
 

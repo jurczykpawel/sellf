@@ -31,7 +31,8 @@ Rules: the share is ADDED to a partner commission on the same line (also for the
 percent of the line net or a fixed amount (capped at the net); subscriptions never; the rule in force at the
 checkout session time decides, so assignments never apply to earlier purchases; refunds and disputes reverse it
 through the same correction loop. The person needs an account (assignment by e-mail via
-`affiliate_cocreator_set`); a person who never applied gets a membership with `is_partner=false` (no partner
+`affiliate_cocreator_set`; a non-empty `display_name` that differs from the saved one renames the membership,
+`version+1`, membership event and `affiliate_audit` old/new in the same call); a person who never applied gets a membership with `is_partner=false` (no partner
 terms, cannot own coupons; applying later upgrades the same row to `is_partner=true, status='pending'` for the seller to
 approve; co-creator shares keep accruing while pending, payouts wait for approval). Payouts include co-creator entries only after
 the person accepts the separate creator terms (`affiliate_creator_terms`, newest row current;

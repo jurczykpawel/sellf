@@ -76,7 +76,7 @@ test.describe('Coupon Race Condition Security', () => {
 
   test.afterAll(async () => {
     // Cleanup test data
-    await deleteCoupons(supabaseAdmin, [couponId]);
+    await deleteCoupons([couponId]);
     // The race winner creates a real payment_transaction on the owned product.
     if (productId) await deleteOwnedProduct(supabaseAdmin, productId);
   });
@@ -174,7 +174,7 @@ test.describe('Coupon Race Condition Security', () => {
     const { count } = await supabaseAdmin.from('coupon_reservations').select('*', { count: 'exact', head: true }).eq('coupon_id', perUserCoupon.id);
     expect(count).toBe(0);
 
-    await deleteCoupons(supabaseAdmin, [perUserCoupon.id]);
+    await deleteCoupons([perUserCoupon.id]);
   });
 
   test('SECURITY: Per-user limit blocks payment after first redemption', async ({ request }) => {
@@ -243,7 +243,7 @@ test.describe('Coupon Race Condition Security', () => {
     console.log(`✅ CORRECT: Per-user limit blocks after first redemption`);
 
     // Cleanup
-    await deleteCoupons(supabaseAdmin, [limitCoupon.id]);
+    await deleteCoupons([limitCoupon.id]);
   });
 
   test('SECURITY: Reservation expires after timeout', async ({ request }) => {

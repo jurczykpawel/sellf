@@ -83,7 +83,8 @@ beforeEach(() => {
     query.maybeSingle = vi.fn(async () => ({ data: null, error: null }));
     query.single = vi.fn(async () => ({ data: rows(), error: null }));
     query.then = (resolve: (value: unknown) => unknown) => Promise.resolve(
-      table === 'product_tags' ? { data: null, error: tagError } : { data: table === 'products' ? [rows()] : [], count: 1, error: null },
+      table === 'product_tags' ? { data: null, error: tagError }
+        : { data: table === 'products' ? [rows()] : table === 'tags' ? [{ id: tagId }] : [], count: 1, error: null },
     ).then(resolve);
     return query;
   });

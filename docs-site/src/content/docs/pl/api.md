@@ -5,6 +5,10 @@ description: "Jednostki kwot i zgodność danych wejściowych API Sellf v1."
 
 API administracyjne Sellf jest dostępne pod adresem `https://twoja-domena.pl/api/v1`. Wysyłaj klucz API w nagłówku `Authorization: Bearer sf_live_...` lub `X-API-Key`. [Pełna lista endpointów, uprawnień i przykładów (EN)](/api/).
 
+Bez klucza (`401 UNAUTHORIZED`) albo z nieważnym kluczem (`401 INVALID_TOKEN`) API odmawia jako nieuwierzytelnionemu.
+Zalogowany w sklepie użytkownik bez uprawnień administratora, który nie wysyła klucza, dostaje `403 FORBIDDEN`
+(przed 2026.12.2: `401 UNAUTHORIZED`), tak samo jak klucz bez wymaganego uprawnienia.
+
 ## Opis API dla agentów
 
 Każda instancja publikuje maszynowy opis tego API:
@@ -114,7 +118,7 @@ Najpierw jawnie usuń składnik z tych pakietów.
 Składnik **pakietu z archiwum** można przenieść do archiwum: pakiet zachowuje skład dla swoich kupujących, więc Usuń przenosi składnik do archiwum, nawet jeśli nie ma sprzedaży. Trwałe usunięcie pozostaje zablokowane (**409**), dopóki nie przywrócisz składnika, potem pakietu, i nie usuniesz z niego składnika. Przywrócenie pakietu, którego składniki są w archiwum, zwraca **409** `CONFLICT` z `error.details.code: ["bundle_components_archived"]` oraz nazwami składników w komunikacie i w `error.details.components`; panel również je wymienia. Odmowa pozostawia produkt i skład pakietów bez zmian.
 Produktu z archiwum nie można dodać do pakietu (także przez `bundleItemIds`); najpierw przywróć składnik. Odrzucona zmiana pozostawia dotychczasowy skład bez zmian. `POST` z odrzuconym `bundleItemIds` (nieznany lub powtórzony identyfikator, inny pakiet, subskrypcja, produkt z archiwum) zwraca **400** `VALIDATION_ERROR` i niczego nie tworzy, więc poprawione żądanie może użyć tego samego sluga. Jeśli powiązany pakiet jest w archiwum, najpierw przywróć pakiet, aby zmienić jego skład. Zmiana `bundleItemIds` pakietu z archiwum zwraca **409** `CONFLICT` z `error.details.code: ["bundle_archived"]` i niczego nie zapisuje (włączenie produktu z archiwum: `["product_archived"]`); wysłanie zapisanej listy bez zmian jest przyjmowane.
 
-Zmiana `is_bundle` produktu z archiwum zwraca **409** `CONFLICT` z `error.details.code: ["bundle_archived"]`; najpierw przywróć produkt. Odrzucone wartości `categories`, `tags` lub `bundleItemIds` są zgłaszane pod własnym polem w `error.details` (np. `error.details.bundleItemIds`). Zajęty slug zwraca **409** `ALREADY_EXISTS` z `error.details.slug: ["taken"]`; usunięcie terminów wydarzenia, które mają już rezerwacje, zwraca **409** z `error.details.code: ["sessions_reserved"]`. `GET /products/{id}` zawiera `sale_quantity_sold`, czyli liczbę sztuk sprzedanych w cenie promocyjnej; w API pole jest tylko do odczytu. W edytorze produktu **Wyzeruj licznik** po potwierdzeniu ustawia je na 0, więc limit promocji liczy się od nowa; wyzerowanie trafia do dziennika audytu. `GET /products/{id}/oto` odpowiada **500** `INTERNAL_ERROR`, gdy oferty nie da się odczytać, a nigdy `has_oto: false`, więc klient nie pomyli nieudanego odczytu z brakiem oferty. `GET /payments` odpowiada **400** `INVALID_INPUT` z `error.details.date_from` lub `error.details.date_to` równym `["invalid"]`, gdy ten filtr nie jest datą ISO 8601 (`2026-12-01`) ani datą z godziną ze strefą `Z` lub przesunięciem (`2026-12-01T10:00:00Z`), zamiast go pomijać lub zgadywać. `POST /payments/export` przyjmuje te same formaty, a na inną wartość odpowiada **400** `INVALID_INPUT` z tym samym `error.details.date_from` albo `error.details.date_to` (każdy inny odrzucony filtr jest wskazany w `error.details` tak samo).
+Zmiana `is_bundle` produktu z archiwum zwraca **409** `CONFLICT` z `error.details.code: ["bundle_archived"]`; najpierw przywróć produkt. Odrzucone wartości `categories`, `tags` lub `bundleItemIds` są zgłaszane pod własnym polem w `error.details` (np. `error.details.bundleItemIds`). Nieistniejący identyfikator kategorii lub tagu zwraca **400** `VALIDATION_ERROR` z `error.details.categories` albo `error.details.tags`, które go wymienia (`"Unknown tag: <id>"`), i niczego nie zapisuje; przed 2026.12.2 `PATCH` odpowiadał **207** z ogólnym ostrzeżeniem w `_warnings`, a `POST` tworzył produkt bez tego powiązania. Zajęty slug zwraca **409** `ALREADY_EXISTS` z `error.details.slug: ["taken"]`; usunięcie terminów wydarzenia, które mają już rezerwacje, zwraca **409** z `error.details.code: ["sessions_reserved"]`. `GET /products/{id}` zawiera `sale_quantity_sold`, czyli liczbę sztuk sprzedanych w cenie promocyjnej; w API pole jest tylko do odczytu. W edytorze produktu **Wyzeruj licznik** po potwierdzeniu ustawia je na 0, więc limit promocji liczy się od nowa; wyzerowanie trafia do dziennika audytu. `GET /products/{id}/oto` odpowiada **500** `INTERNAL_ERROR`, gdy oferty nie da się odczytać, a nigdy `has_oto: false`, więc klient nie pomyli nieudanego odczytu z brakiem oferty. `GET /payments` odpowiada **400** `INVALID_INPUT` z `error.details.date_from` lub `error.details.date_to` równym `["invalid"]`, gdy ten filtr nie jest datą ISO 8601 (`2026-12-01`) ani datą z godziną ze strefą `Z` lub przesunięciem (`2026-12-01T10:00:00Z`), zamiast go pomijać lub zgadywać. `POST /payments/export` przyjmuje te same formaty, a na inną wartość odpowiada **400** `INVALID_INPUT` z tym samym `error.details.date_from` albo `error.details.date_to` (każdy inny odrzucony filtr jest wskazany w `error.details` tak samo). W obu przypadkach data bez godziny to cała doba UTC: `date_from=2026-12-01` zaczyna się o 00:00 UTC, a `date_to=2026-12-01` obejmuje cały ten dzień (przed 2026.12.2 kończyła się o 00:00 i pomijała ten dzień); data z godziną jest użyta dokładnie, włącznie.
 
 Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić — kupujący otrzymuje dostęp także do tego składnika. Strona zakupu pokazuje wszystkie składniki, również archiwalne. Archiwizacja samodzielnej oferty nie odbiera uprawnień wynikających z pakietu.
 
@@ -161,6 +165,9 @@ PUT /api/v1/products/{id}/cocreator
 
 - `rule` to `{ "percentage_bps": 1..10000 }` (procent kwoty netto pozycji) albo
   `{ "fixed_minor": "1500", "currency": "PLN" }` (jednostki najmniejsze, najwyżej kwota netto pozycji).
+- Opcjonalne `display_name` (1–120 znaków) to nazwa osoby. Bez niego nowy współtwórca dostaje nazwę z części adresu
+  przed `@`. Inne `display_name` dla osoby, która ma już nazwę, zmienia ją (od 2026.12.2; wcześniej było pomijane);
+  stara i nowa nazwa trafiają do dziennika audytu w tej samej transakcji. Bez `display_name` zapisana nazwa zostaje.
 - Osoba musi mieć konto: raz loguje się tym adresem. Nieznany e-mail: **404**. Subskrypcja albo brak ustawień
   programu partnerskiego (okres wstrzymania, progi wypłat): **400**. Nieaktualne `expected_revision`: **409**
   (pominięcie nadpisuje).
@@ -197,6 +204,9 @@ musi być obiektem JSON, np. `{"amount": 1000}`. Każde inne ciało (sama liczba
 albo JSON z błędem składni, np. przecinkiem na końcu) kończy się odpowiedzią `400 INVALID_INPUT` i niczego nie
 zwraca; przed 2026.12.1 takie ciało zwracało całą płatność. `refund.currency` w odpowiedzi to kod ISO 4217 wielkimi
 literami (`PLN`) dla zwrotu w Stripe i przelewem, tak jak w webhookach.
+Płatność już zwrócona w całości kończy się odpowiedzią `400 INVALID_INPUT` z `details.reason = ["already_refunded"]`
+i niczego nie zwraca, także gdy zwrot zrobiono bezpośrednio w Stripe (np. w panelu Stripe), zanim Sellf go zapisał;
+przed 2026.12.2 ten przypadek wyglądał jak nieudany zwrot. Sellf zapisuje zwrot ze Stripe, gdy dotrze webhook `charge.refunded`.
 
 Ciało każdego żądania API to obiekt JSON. Endpointy, które czytają ciało, na inne ciało (sama liczba, tablica,
 tekst, `null`) odpowiadają `400`, tak jak na niepoprawny JSON, i niczego nie zmieniają.
@@ -208,7 +218,16 @@ wykonany przy pierwszym żądaniu, z `idempotent_replay: true`, i pieniądze nie
 kwotą `amount` kończy się odpowiedzią `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Bez nagłówka tak
 samo traktowane jest to samo żądanie (ta sama `amount`, ten sam klucz API) powtórzone w ciągu 10 minut; jeśli w tym
 czasie celowo zwracasz drugi raz tę samą kwotę, wyślij je z własnym kluczem. Zwrot, który w Stripe się nie udał albo
-został anulowany, nie jest wtedy brany pod uwagę.
+został anulowany, nie jest wtedy brany pod uwagę. Dwa takie żądania wysłane w tej samej chwili też dają jeden zwrot:
+to, które skończy się później, dostaje ten sam zwrot z `idempotent_replay: true` (przed 2026.12.2 odpowiedź `409 CONFLICT`).
+Tylko gdy pierwsze żądanie wciąż trwa w Stripe, a drugie przestanie na nie czekać, drugie dostaje `409 CONFLICT`
+z `details.reason = ["request_in_progress"]`; ono niczego nie zwraca, więc powtórz je z tym samym kluczem, żeby odczytać wynik.
+
+**Zwrot a użycie kuponu.** Zwrot (pełny lub częściowy, w Stripe albo przelewem) ani przegrany spór **nie** oddają
+użycia kuponu: `current_usage_count` i realizacja kuponu w zamówieniu zostają, więc `usage_limit_global`
+i `usage_limit_per_user` liczą zwrócone zamówienie jako użycie. Użycie zwalnia tylko anulowanie albo zwolnienie
+nieopłaconego zamówienia (np. przelewu, który nie dotarł). Żeby kupujący mógł znów użyć kuponu, podnieś limit
+przez `PATCH /coupons/{id}`.
 
 **Zamówienie opłacone przelewem.** Odeślij pieniądze ze swojego banku i wywołaj endpoint z `bank_transfer_sent: true`
 (bez `amount` Sellf zapisze całą pozostałą kwotę; powtórzenie z tym samym kluczem zwraca ten sam zwrot). Sellf zapisze
@@ -231,6 +250,12 @@ Jeśli między odczytem a zatwierdzeniem ktoś zapisał zwrot albo podjął decy
 już rozpatrzona; panel podaje jej status). Zatwierdzenie prośby, która nie jest już otwarta, również podaje
 `request_not_open`. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do `pending` (zdarzenie
 `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
+
+**Limit zwrotów.** Poza limitem klucza każdy administrator (klucz API liczy się jako jego właściciel) może wykonać
+najwyżej **10 zwrotów na godzinę** przez `POST /payments/{id}/refund`. Liczą się tylko wykonane zwroty: powtórzenie
+(`idempotent_replay: true`), odrzucone żądanie (`400`) ani konflikt (`409`) nie zużywają limitu (przed 2026.12.2 liczyło się
+każde żądanie). Po przekroczeniu żądanie niczego nie zwraca i dostaje `429 RATE_LIMITED` z nagłówkiem `Retry-After`
+(liczba sekund do chwili, gdy limit znów dopuści zwrot).
 
 ## Przelewy tradycyjne
 

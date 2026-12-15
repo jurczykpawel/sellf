@@ -1,3 +1,4 @@
+import { licenseCrlUrl } from '@/lib/license-keys/crl-url';
 import type { BuyerWebhookCustomer } from '@/lib/webhooks/customer-locale';
 /**
  * Safe metadata for committed license status notifications.
@@ -75,7 +76,7 @@ export function buildLicenseRevokeWebhookData(
     },
     revocationReason: row.revocation_reason ?? null,
     product: { id: row.product_id, name: row.products?.name ?? null, slug: row.products?.slug ?? null },
-    crlUrl: `${origin}/api/licenses/revoked?seller=${row.original_seller_id}`,
+    crlUrl: licenseCrlUrl(origin, row.original_seller_id, row.order_id),
   };
 }
 

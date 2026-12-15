@@ -1,4 +1,5 @@
 import { parseLicenseClaims } from '@/lib/license-keys/format';
+import { licenseCrlUrl } from '@/lib/license-keys/crl-url';
 
 /** Public API shape of an issued license (API v1). The token is included only when explicitly requested. */
 export const LICENSE_API_FIELDS = 'id, product_id, email, order_id, kid, issued_at, expires_at, revoked_at, revoked_by_dispute_id, issuance_source, license_domain, original_seller_id, product_name, license_key, products(name, slug, license_tier)';
@@ -47,7 +48,7 @@ export function toLicenseApiView(row: LicenseApiRow, origin: string, includeToke
     revokedByDisputeId: row.revoked_by_dispute_id,
     status: licenseStatus(row),
     jwksUrl: `${origin}/api/licenses/jwks?seller=${row.original_seller_id}`,
-    crlUrl: `${origin}/api/licenses/revoked?seller=${row.original_seller_id}`,
+    crlUrl: licenseCrlUrl(origin, row.original_seller_id, row.order_id),
     ...(includeToken && row.license_key !== undefined && { token: row.license_key }),
   };
 }

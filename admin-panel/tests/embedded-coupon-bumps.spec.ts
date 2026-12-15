@@ -32,7 +32,7 @@ test.describe('Embedded checkout coupon + order bumps', () => {
   });
 
   test.afterEach(async () => {
-    await deleteCoupons(supabaseAdmin, couponIds.splice(0, couponIds.length));
+    await deleteCoupons(couponIds.splice(0, couponIds.length));
     if (orderBumpIds.length > 0) {
       await supabaseAdmin.from('order_bumps').delete().in('id', orderBumpIds.splice(0, orderBumpIds.length));
     }

@@ -67,7 +67,7 @@ test('buyer from an e-mail campaign pays by card; the API reports email / listmo
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       if (session.status === 'open') await stripe.checkout.sessions.expire(sessionId).catch(() => undefined);
     }
-    await deleteCoupons(db, [coupon.data?.id]);
+    await deleteCoupons([coupon.data?.id]);
     await db.from('api_keys').delete().eq('id', key.data.id);
     await db.from('payment_transactions').delete().eq('product_id', product.data!.id);
     await db.from('products').delete().eq('id', product.data!.id);
