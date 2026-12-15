@@ -8,9 +8,21 @@ import { decryptWebhookSecret } from '@/lib/webhooks/signing-secret';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { signWebhookPayload } from './signature';
 import type { AttemptResult } from './types';
+import { APP_VERSION } from '@/lib/version';
 
 const DEFAULT_TIMEOUT_MS = 5000;
 const MAX_RESPONSE_BODY_CHARS = 5000;
+const WEBHOOK_USER_AGENT = `Sellf-Webhooks/${APP_VERSION}`;
+
+/** undici reports a refused redirect as a bare "fetch failed"; name it so the seller can fix the URL. */
+function describeTransportError(error: Error): string {
+  const cause = (error as Error & { cause?: unknown }).cause;
+  const causeMessage = cause instanceof Error ? cause.message : '';
+  if (/redirect/i.test(`${error.message} ${causeMessage}`)) {
+    return 'The endpoint answered with a redirect (HTTP 3xx). Redirects are not followed; use the final URL.';
+  }
+  return error.message;
+}
 
 interface EndpointSlice {
   id: string;
@@ -104,6 +116,8 @@ export class WebhookDispatcher {
         for (const key of Object.keys(headers)) {
           if (key.toLowerCase() === 'x-sellf-delivery-id') delete headers[key];
         }
+        // The library's default would name the HTTP client; a seller's own User-Agent header wins.
+        if (!Object.keys(headers).some((key) => key.toLowerCase() === 'user-agent')) headers['User-Agent'] = WEBHOOK_USER_AGENT;
         if (options.deliveryId) headers['X-Sellf-Delivery-Id'] = options.deliveryId;
         if (options.attemptCount > 1) {
           headers['X-Sellf-Retry-Attempt'] = String(options.attemptCount);
@@ -149,7 +163,7 @@ export class WebhookDispatcher {
         ok: false,
         httpStatus: 0,
         responseBody: null,
-        errorMessage: hasBuyerPayload(event, payload) ? 'Delivery unavailable' : error.message,
+        errorMessage: hasBuyerPayload(event, payload) ? 'Delivery unavailable' : describeTransportError(error),
         durationMs: Date.now() - startTime,
       };
     }
