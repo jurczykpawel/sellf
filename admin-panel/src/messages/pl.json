@@ -1472,6 +1472,8 @@
     "welcomeGuest": "Witaj gościu! Ciesz się zakupem.",
     "accessExpired": "Dostęp wygasł",
     "accessExpiredMessage": "Twój dostęp do tej zawartości wygasł. Możesz ją zakupić ponownie, aby odzyskać dostęp.",
+    "accessPausedByDispute": "Dostęp wstrzymany do wyjaśnienia płatności",
+    "accessPausedByDisputeMessage": "Bank lub wystawca karty zakwestionował płatność za ten produkt. Do rozstrzygnięcia sporu dostęp jest wstrzymany. Jeśli płatność zostanie uznana, dostęp wróci sam.",
     "canPurchaseAgain": "Dobra wiadomość! Ten produkt jest nadal dostępny do zakupu.",
     "purchaseAgain": "Kup ponownie",
     "magicLinkError": "Błąd magicznego linku",

@@ -14,9 +14,11 @@ import type { SecureProductResponse } from './ProductAccessView';
 interface ProductExpiredStateProps {
   product: Product;
   existingLicense?: SecureProductResponse['license'];
+  /** An open payment dispute paused the access: it returns after a won dispute, so nothing is offered for sale. */
+  pausedByDispute?: boolean;
 }
 
-export default function ProductExpiredState({ product, existingLicense }: ProductExpiredStateProps) {
+export default function ProductExpiredState({ product, existingLicense, pausedByDispute = false }: ProductExpiredStateProps) {
   const t = useTranslations('productView');
   const locale = useLocale();
   const trialDays = getTrialDays(product);
@@ -42,21 +44,33 @@ export default function ProductExpiredState({ product, existingLicense }: Produc
           {trialDays ? <TrialTerms days={trialDays} amount={product.recurring_price ?? 0} currency={product.currency} intervalLabel={formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)} showToday previewDate={false} /> : priceLabel}
         </div>
 
-        <div className="text-4xl mb-4">⏰</div>
-        <h2 className="text-2xl font-semibold text-sf-heading mb-2">{t('accessExpired')}</h2>
-        <p className="text-sf-muted mb-6">{t('accessExpiredMessage')}</p>
-        <div className="bg-sf-danger-soft border border-sf-danger/30 rounded-lg p-4 text-sf-danger mb-6">
-          <p className="text-sm">{t('canPurchaseAgain')}</p>
-        </div>
+        {pausedByDispute ? (
+          <>
+            <h2 className="text-2xl font-semibold text-sf-heading mb-2">{t('accessPausedByDispute')}</h2>
+            <div className="bg-sf-warning-soft border border-sf-warning/30 rounded-lg p-4 text-sf-warning mb-6">
+              <p className="text-sm">{t('accessPausedByDisputeMessage')}</p>
+            </div>
+            {existingLicense && <div className="mb-6"><BuyerLicenseKey license={existingLicense} /></div>}
+          </>
+        ) : (
+          <>
+            <div className="text-4xl mb-4">⏰</div>
+            <h2 className="text-2xl font-semibold text-sf-heading mb-2">{t('accessExpired')}</h2>
+            <p className="text-sf-muted mb-6">{t('accessExpiredMessage')}</p>
+            <div className="bg-sf-success-soft border border-sf-success/30 rounded-lg p-4 text-sf-success mb-6">
+              <p className="text-sm">{t('canPurchaseAgain')}</p>
+            </div>
 
-        {existingLicense && <div className="mb-6"><BuyerLicenseKey license={existingLicense} /></div>}
+            {existingLicense && <div className="mb-6"><BuyerLicenseKey license={existingLicense} /></div>}
 
-        <Link
-          href={`/${locale}/checkout/${product.slug}`}
-          className="inline-block bg-sf-accent hover:bg-sf-accent/90 text-white font-semibold px-8 py-3 rounded-xl transition-colors"
-        >
-          {trialDays ? tCheckout('trial.start', { days: trialDays }) : <>{t('purchaseAgain')} — {priceLabel}</>}
-        </Link>
+            <Link
+              href={`/${locale}/checkout/${product.slug}`}
+              className="inline-block bg-sf-accent hover:bg-sf-accent/90 text-white font-semibold px-8 py-3 rounded-xl transition-colors"
+            >
+              {trialDays ? tCheckout('trial.start', { days: trialDays }) : <>{t('purchaseAgain')} — {priceLabel}</>}
+            </Link>
+          </>
+        )}
       </div>
     </div>
   );

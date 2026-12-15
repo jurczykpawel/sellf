@@ -1472,6 +1472,8 @@
     "welcomeGuest": "Welcome Guest! Enjoy your purchase.",
     "accessExpired": "Access Expired",
     "accessExpiredMessage": "Your access to this content has expired. You can purchase it again to regain access.",
+    "accessPausedByDispute": "Access paused until the payment is resolved",
+    "accessPausedByDisputeMessage": "Your bank or card issuer disputed the payment for this product. Access is paused until the dispute is settled and comes back on its own if the payment is upheld.",
     "canPurchaseAgain": "Good news! This product is still available for purchase.",
     "purchaseAgain": "Purchase Again",
     "magicLinkError": "Magic Link Error",
