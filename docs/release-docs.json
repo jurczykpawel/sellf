@@ -1748,5 +1748,49 @@
   ],
   "ff4e575872595f73820070eeee3131031816d798": [
     "none — import API; documented in P6"
+  ],
+  "f61138064e35c76b94a6104767522d573b55795b": [
+    "none — accessibility markup only (one main landmark); no documented behaviour changes"
+  ],
+  "4d36843f0f20ed54384dae864ca574dce11e654b": [
+    "none — buyer status badge label only; docs do not describe My purchases badges"
+  ],
+  "75b17fa13e18e85b139ce8552387601d854b4879": [
+    "none — confirmation toast only; the refund request flow is unchanged"
+  ],
+  "2421ed802ad2b06e78afcec6001594c7167b1f06": [
+    "none — confirmation toast only; the refund request decision is unchanged"
+  ],
+  "e3fdfc94d5886d72d53c8ea1104d8f0c0e782f62": [
+    "api.md"
+  ],
+  "f1ef21ebf0aeca10e97208e653888fa1c102ae2f": [
+    "none — short status note in the Payments list for a failed subscription refund already explained in the order details"
+  ],
+  "4c8e63ff4e0a705b46962a521600d48fe6e2bc87": [
+    "bank-transfers.md",
+    "webhooks.md"
+  ],
+  "3ef8390685e9bbc5d41748e550ab4ea897ef7ea8": [
+    "bank-transfers.md"
+  ],
+  "28ff878e25f5e782d502f60ebea1aee81adaa49b": [
+    "bank-transfers.md"
+  ],
+  "b097656301178ee21fb8c910a8fe3b0c1b7a98ed": [
+    "api.md",
+    "email-setup.md"
+  ],
+  "b995b8270c90259807ba6a011704104eec9c0bd3": [
+    "none — label of the order's license link in Payments; docs do not describe that link"
+  ],
+  "6b5a8aad52d6a31646ecc740f25726ee9dacdda2": [
+    "custom-checkout.md"
+  ],
+  "4f430eedf8c019782a1fc15dc1a21b6cd0ef9214": [
+    "none — length limit of the panel refund note added in the same release; matches the stored column"
+  ],
+  "ce35ee5cc20e97ae3d1c83c1a6ea8158819bf797": [
+    "bank-transfers.md"
   ]
 }
