@@ -1929,3 +1929,27 @@ BEGIN
   RETURN removed > 0;
 END $$;
 
+
+-- A refunded or cancelled group order ends its participants' add-on access only where no other
+-- source (e.g. the participant's own order) still gives it, through the same count a refund uses.
+CREATE OR REPLACE FUNCTION public.release_participant_recordings() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE claim record; product uuid;
+BEGIN
+  IF NEW.payment_provider='bank_transfer' AND coalesce((NEW.metadata->>'access_on_placement')::boolean,false) THEN RETURN NEW; END IF;
+  IF NEW.status IN ('refunded','cancelled') AND NEW.status IS DISTINCT FROM OLD.status THEN
+    FOR claim IN SELECT product_id,claimed_by_user_id FROM public.guest_purchases
+      WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id ORDER BY id FOR UPDATE LOOP
+      IF claim.claimed_by_user_id IS NOT NULL THEN
+        FOR product IN SELECT claim.product_id UNION SELECT component_product_id FROM public.bundle_items
+          WHERE bundle_product_id=claim.product_id ORDER BY 1 LOOP
+          PERFORM public.revoke_order_product_access(NEW.id, claim.claimed_by_user_id, product);
+        END LOOP;
+      END IF;
+    END LOOP;
+    DELETE FROM public.guest_purchases WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id;
+  END IF;
+  RETURN NEW;
+END $$;

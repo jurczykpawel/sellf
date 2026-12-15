@@ -13290,16 +13290,17 @@ CREATE FUNCTION public.release_participant_recordings() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE claim record;
+DECLARE claim record; product uuid;
 BEGIN
   IF NEW.payment_provider='bank_transfer' AND coalesce((NEW.metadata->>'access_on_placement')::boolean,false) THEN RETURN NEW; END IF;
   IF NEW.status IN ('refunded','cancelled') AND NEW.status IS DISTINCT FROM OLD.status THEN
     FOR claim IN SELECT product_id,claimed_by_user_id FROM public.guest_purchases
-      WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id FOR UPDATE LOOP
+      WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id ORDER BY id FOR UPDATE LOOP
       IF claim.claimed_by_user_id IS NOT NULL THEN
-        DELETE FROM public.user_product_access WHERE user_id=claim.claimed_by_user_id AND product_id IN (
-          SELECT claim.product_id UNION SELECT component_product_id FROM public.bundle_items WHERE bundle_product_id=claim.product_id
-        );
+        FOR product IN SELECT claim.product_id UNION SELECT component_product_id FROM public.bundle_items
+          WHERE bundle_product_id=claim.product_id ORDER BY 1 LOOP
+          PERFORM public.revoke_order_product_access(NEW.id, claim.claimed_by_user_id, product);
+        END LOOP;
       END IF;
     END LOOP;
     DELETE FROM public.guest_purchases WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id;
