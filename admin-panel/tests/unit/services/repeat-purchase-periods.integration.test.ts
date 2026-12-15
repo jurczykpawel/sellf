@@ -25,7 +25,7 @@ function run(body: string) {
       INSERT INTO auth.users(id,email,email_confirmed_at) VALUES('${buyer}','periods@example.com',now());
       INSERT INTO public.products(id,name,slug,price,currency,auto_grant_duration_days,allow_repeat_purchase)
         VALUES('${product}','Timed course','period-course',40,'PLN',30,true),('${parent}','Other course','period-parent',40,'PLN',NULL,true);
-      ${body} ROLLBACK;`, encoding: 'utf8', stdio: ['pipe','pipe','pipe'],
+      ${body} ROLLBACK;`, encoding: 'utf8', stdio: ['pipe','pipe','pipe'], maxBuffer: 256 * 1024 * 1024,
   });
 }
 it('removes access when the earlier purchase period has expired @J34', () => {
@@ -228,9 +228,18 @@ it('a won dispute of the permanent purchase among three makes the access permane
   expect(() => run(`${permanentB}${disputeOf(b, disputeIds[b], 'needs_response')}${expiresIn(60)}
     ${disputeOf(b, disputeIds[b], 'won')}${expiresIn(null)}`)).not.toThrow();
 });
-it.each(['anon', 'authenticated', 'service_role'])('%s cannot call the order chain helper directly @J34', role => {
-  expect(() => run(`SET LOCAL ROLE ${role}; SELECT public.access_order_chain_end('${buyer}','${product}','{}',NULL);`))
-    .toThrow(/permission denied for function access_order_chain_end/);
+it.each(['anon', 'authenticated', 'service_role'])('%s cannot call the access end helpers directly @J34', role => {
+  for (const call of [`public.access_entitled_end('${buyer}','${product}',NULL)`, `public.standing_access_orders('${buyer}','${product}',NULL)`]) {
+    expect(() => run(`SET LOCAL ROLE ${role}; SELECT * FROM ${call};`)).toThrow(/permission denied for function (access_entitled_end|standing_access_orders)/);
+  }
+});
+it.each(['anon', 'authenticated'])('%s cannot recompute an access @J34', role => {
+  expect(() => run(`SET LOCAL ROLE ${role}; SELECT * FROM public.recompute_product_access('${buyer}','${product}');`))
+    .toThrow(/permission denied for function recompute_product_access/);
+});
+it('recomputing an access requires the service role claim (42501) @J34', () => {
+  expect(() => run(`SET LOCAL request.jwt.claims='{"role":"authenticated"}'; SET LOCAL ROLE service_role; SELECT * FROM public.recompute_product_access('${buyer}','${product}');`))
+    .toThrow(/Service role required/);
 });
 
 // W425b: every order of disputes, a refund and their outcomes ends where counting the standing purchases from zero does.
@@ -289,4 +298,68 @@ it('a manual deadline set after the purchases is not extended by a refund during
     UPDATE public.user_product_access SET access_expires_at=now()+interval '100 days' WHERE user_id='${buyer}' AND product_id='${product}';
     SELECT set_config('sellf.grant_source','',true);${disputeOf(a, disputeIds[a], 'needs_response')}${expiresIn(100)}
     ${refund(b)}${expiresIn(100)}`)).not.toThrow();
+});
+
+// W425c: the access end is computed from the state the events leave, whatever their order. Each case lists
+// the events; a dispute's outcome follows its opening. Expected: counting the standing purchases from zero.
+type Outcome = 'won' | 'lost';
+const ord = (k: string) => `e2970000-0000-4000-a000-0000000002${'ABCD'.indexOf(k)}0`;
+const buyAs = (k: string, override = 'NULL') => `${order(ord(k))}${grant(ord(k), product, override)}`;
+const refundOf = (k: string) => refund(ord(k));
+const disputeEvent = (k: string, status: Outcome | 'needs_response') => disputeOf(ord(k), `dp_state_${k}`, status);
+function eventOrders(events: string[]): string[][] {
+  if (events.length === 0) return [[]];
+  return events.flatMap(next => next.startsWith('x') && events.includes(`d${next[1]}`)
+    ? [] : eventOrders(events.filter(e => e !== next)).map(rest => [next, ...rest]));
+}
+function everyOrder(setup: string, events: string[], outcome: Record<string, Outcome>, expected: string) {
+  const sql = (e: string) => e[0] === 'd' ? disputeEvent(e[1], 'needs_response') : e[0] === 'x' ? disputeEvent(e[1], outcome[e[1]]) : refundOf(e[1]);
+  return `${setup} SAVEPOINT state; ${eventOrders(events).map(events => `${events.map(sql).join('')}
+    DO $test$ BEGIN IF NOT (${expected}) THEN RAISE EXCEPTION 'Order % ends elsewhere', '${events.join(' ')}'; END IF; END $test$;
+    ROLLBACK TO SAVEPOINT state;`).join('\n')}`;
+}
+const outcomesOf = (keys: string) => [...keys].reduce<Record<string, Outcome>[]>((all, k) =>
+  all.flatMap(o => (['won', 'lost'] as const).map(r => ({ ...o, [k]: r }))), [{}]);
+const wonCount = (o: Record<string, Outcome>) => Object.values(o).filter(r => r === 'won').length;
+it('S5/S6: purchases made during a dispute and a refund of one of them follow the disputed period @J34', () => {
+  for (const [outcome, days] of [['won', 90], ['lost', 60]] as const) {
+    expect(() => run(`${buyAs('A')}${disputeEvent('A', 'needs_response')}${buyAs('B')}${buyAs('C')}${buyAs('D')}${refundOf('B')}
+      ${expiresIn(60)}${disputeEvent('A', outcome)}${expiresIn(days)}`)).not.toThrow();
+  }
+});
+it('S7: a permanent purchase made during a dispute keeps the access permanent after a refund @J34', () => {
+  for (const outcome of ['won', 'lost'] as const) {
+    expect(() => run(`${buyAs('A')}${disputeEvent('A', 'needs_response')}${buyAs('B', '0')}${buyAs('C')}${refundOf('C')}
+      ${disputeEvent('A', outcome)}${expiresIn(null)}`)).not.toThrow();
+  }
+});
+it.each(outcomesOf('ABC'))('P3f: three disputed of four purchases %o, in every order of events, keep the standing periods @J34', outcome => {
+  expect(eventOrders(['dA', 'xA', 'dB', 'xB', 'dC', 'xC'])).toHaveLength(90);
+  expect(() => run(everyOrder(`${buyAs('A')}${buyAs('B')}${buyAs('C')}${buyAs('D')}`, ['dA', 'xA', 'dB', 'xB', 'dC', 'xC'], outcome,
+    endsIn(30 * (1 + wonCount(outcome)))))).not.toThrow();
+});
+it.each(outcomesOf('AB'))('P2: a disputed permanent A and a disputed B with C standing %o @J34', outcome => {
+  expect(() => run(everyOrder(`${buyAs('A', '0')}${buyAs('B')}${buyAs('C')}`, ['dA', 'xA', 'dB', 'xB'], outcome,
+    endsIn(outcome.A === 'won' ? null : 30 * (1 + (outcome.B === 'won' ? 1 : 0)))))).not.toThrow();
+});
+// Rows from before 12.2 carry no markers and the 12.0 backfill saved the whole known deadline on every old
+// order: the old orders count once (60 days), never summed; a new purchase follows them.
+const legacyOrder = (k: string) => `INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,amount,currency,status,created_at,paid_at,metadata,access_terms)
+  VALUES('${ord(k)}','${product}','${buyer}','periods@example.com','cs_legacy_${k}',4000,'PLN','completed',now(),now(),'{}',
+  jsonb_build_object('${buyer}:${product}',jsonb_build_object('grantedAt',now(),'expiresAt',now()+interval '60 days','grantVersion',1,'grantExpiresAt',now()+interval '60 days')));`;
+const legacyAccess = `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at,access_duration_days)
+  VALUES('${buyer}','${product}',now(),now()+interval '60 days',30);${legacyOrder('A')}${legacyOrder('B')}`;
+it.each(outcomesOf('AB'))('legacy: two old orders at 60 days and a new 30-day purchase C refunded, disputes %o @J34', outcome => {
+  const standing = Object.values(outcome).includes('won');
+  expect(() => run(everyOrder(`${legacyAccess}${buyAs('C')}`, ['dA', 'xA', 'dB', 'xB', 'rC'], outcome, endsIn(standing ? 60 : 0)))).not.toThrow();
+});
+it('legacy: two old orders keep 60 days, not 120, while a new purchase is disputed and won @J34', () => {
+  expect(() => run(`${legacyAccess}${buyAs('C')}${expiresIn(90)}${disputeEvent('C', 'needs_response')}${expiresIn(60)}
+    ${disputeEvent('C', 'won')}${expiresIn(90)}`)).not.toThrow();
+});
+it('legacy: a deadline shortened before 12.2 is not extended by a refund of an old order @J34', () => {
+  // Written as the system writes it: before 12.2 such a change left no marker.
+  expect(() => run(`${legacyAccess} SET LOCAL sellf.access_recompute = 'on';
+    UPDATE public.user_product_access SET access_expires_at=now()+interval '20 days' WHERE user_id='${buyer}' AND product_id='${product}';
+    SET LOCAL sellf.access_recompute = ''; ${refundOf('A')}${expiresIn(20)}${disputeEvent('B', 'needs_response')}${disputeEvent('B', 'won')}${expiresIn(20)}`)).not.toThrow();
 });

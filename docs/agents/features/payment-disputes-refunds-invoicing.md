@@ -1,26 +1,18 @@
 # Payment disputes
 
 `payment_disputes` stores service-only entitlement snapshots and the persisted
-consumer outcome. `apply_payment_dispute` locks the payment, suspends account grants
-without deleting their IDs, and removes unclaimed guest purchases until resolution.
-A grant another source still covers (`access_sources_besides_order`, the same count a refund
-uses: another paid order, subscription, bundle or independent grant) keeps that source's term and
-is recorded as retained (`retainedVersion`), so refunding that source during the dispute suspends
-it and a win restores the disputed period; `accessRevoked` is true only when something was suspended.
-Every change a dispute makes to a grant (suspension, retention, win) re-records the grant's state in the
-other open disputes that still hold it (`disputes_holding_access`, `record_disputed_access_state`), so
-disputes of two orders of one product resolve in any order. Each saved grant keeps its pre-dispute term
-(`undisputedExpiresAt`); the term a win restores is that less the periods (`order_access_period`) of the orders
-other open disputes still hold, never less than its own order's term (`disputed_access_restore_expiry`), so two
-won disputes give back both stacked periods. A dispute with other orders standing retains their stacked sum
-(`access_sources_besides_order`, three 30-day orders: 60 days, a win: 90). A refund during disputes re-records each
-open dispute's pre-dispute term as the chain of the still standing orders and the orders of all open disputes of
-the grant (`access_order_chain_end`), and derives its restore from it by the same `disputed_access_restore_expiry`
-(orders A, B, C of 30 days, A and B disputed, C refunded, both won: 60 in any order of events). A grant without an
-end before the disputes restores none unless another open dispute holds an order without an end. Disputes
-are locked before access rows (as in `revoke_order_product_access`).
-A win restores original access dates only while the grant still exists unchanged;
-full refunds, manual deletion and ended subscription rights take precedence.
+consumer outcome. `apply_payment_dispute` locks the payment, saves each account grant as it was before
+the dispute (`account_access`, IDs kept) and removes unclaimed guest purchases until resolution. Every
+dispute event first writes the order and dispute status and then recomputes each saved grant
+(`recompute_product_access`, see temporal-access.md): an order with an open or lost dispute does not
+stand, a won one stands again, so any order of disputes, refunds, purchases and outcomes ends where counting
+the standing purchases from zero does (three 30-day orders, A and B disputed, C refunded, both won: 60;
+A won and B lost: 30). A grant with no source left is paused at the dispute's `suspended_at` (the buyer
+screen recognises it by that end); `accessRevoked` is true while a saved grant is paused. Saved
+pre-dispute ends only cap grants from before 12.2 and subscription-owned access. Disputes are locked before
+access rows (as in `revoke_order_product_access`).
+A win restores access only from what still stands; full refunds, manual deletion, an administrator's
+later deadline and ended subscription rights take precedence.
 Restored guest purchases carry their original product terms into the normal claim
 function; the access trigger applies those dates before capturing its business event.
 Licenses whose revocation is still owned by that dispute return after a win; manual/refund decisions take precedence and the signed token and expiry remain unchanged. The signed delivery queue deduplicates each

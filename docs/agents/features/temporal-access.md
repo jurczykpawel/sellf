@@ -12,19 +12,30 @@ All enforced at database level in RLS policies and access check functions.
 
 `payment_transactions.access_terms` records each buyer/product grant's own start and end,
 independently of the combined `user_product_access` deadline. `record_order_access_term`
-captures successful grants, including add-on overrides and bundle components. Refunds use
-`revoke_order_product_access` to retain the remaining sources; standing orders keep the stacked sum
-of their periods (`access_order_chain_end`: each period follows the previous one, from its own start
-after a lapse; the access's `independent_access` with a known start is one more period of the chain), never
-less than the latest single source. The result never exceeds the current deadline, or during open disputes
-the pre-dispute term, so an absolute manual deadline that already covers the orders is not counted twice. `access_sources_besides_order` computes this
-for refunds and disputes alike, so repeating a refund cannot subtract a period twice; active subscriptions
-keep their subscription-managed open access. Order and dispute snapshots also retain the grant
-version and dates needed to reconcile a later dispute outcome after a refund while preserving
-subsequent manual changes. `user_product_access.independent_access` retains the deadline of
+captures successful grants, including add-on overrides and bundle components; since 12.2 a new term is
+marked `own` (the order's own period). After every refund, cancellation and dispute event the access end
+is recomputed from scratch from the current state (`recompute_product_access`, the only writer, which calls
+`access_entitled_end`), never from earlier saved terms:
+- standing orders (`standing_access_orders`: paid or placed with access, not fully refunded, no dispute
+  other than a won one) with `own` terms follow one another as stacked purchases do (from their own start
+  after a lapse); a refund therefore removes exactly that order's period, also for purchases made during
+  a dispute;
+- `independent_access` records kind and position: `add` (a grant that adds a period: free/bundle claim,
+  administrator grant) is one more period of the chain; `set` (a deadline set by hand through the panel,
+  API, `mutate_access` even with the same end, or a direct UPDATE) with the access `version` it was set at
+  is the base: orders with `grantVersion` up to it are part of it, later ones follow it. The trigger
+  `retain_independent_access` writes the marker on every such change; order grants (raise the version or
+  name their order), subscription-owned rows and the recomputation itself (`sellf.access_recompute`) leave it;
+- terms and independent grants from before 12.2 (no marker; the 12.0 backfill saved the whole known
+  deadline on every order) count once, the latest of them, capped at the deadline the access has or had
+  before its open disputes; they are the base later orders follow, never summed;
+- an active subscription keeps the end of the access it owns (or the end before a dispute that paused
+  it); a cancelled one its paid period, unless one of its payments was refunded or is disputed; a bundle
+  access no order gave keeps its component's period (capped like the old sources).
+With no source the access ends at the start of an open dispute that holds it (paused) or is removed by a
+refund unless an administrator's deadline stands. `user_product_access.independent_access` retains the deadline of
 manual and order-independent grants. New free extensions retain only their added duration, anchored at the free grant date, without inheriting a paid period. No-op placement transfers record no term and are not remaining access sources. On payment, settle_transfer_product_access grants missing buyer/product terms through the existing grant primitives; transfer_payment context preserves terms already granted on placement. Legacy manual/free rows, and unknown rows without a current subscription/transfer owner, conservatively retain the entire existing deadline as independent access. Legacy placement transfers whose original effect is no longer identifiable retain conservative backfilled terms. Unpaid legacy transfers contribute terms only when the access row belongs to that transfer or its last grant is at or after placement; older unlinked access is not a placement grant. The access trigger captures manual changes through
-`mutate_access` for panel/API operations, including unlimited access. Refund reconciliation uses
-those independent periods alongside remaining order periods; repeating a refund cannot shorten
+`mutate_access` for panel/API operations, including unlimited access. Repeating a refund cannot shorten
 a later manual grant. Cancelling placement-access transfers and refunding subscription invoices
 use the same reconciliation instead of deleting a shared access row. Retained subscription access
 is detached from the refunded subscription. Dispute rows are locked before access rows.

@@ -5576,26 +5576,12 @@ export type Database = {
         Args: { p_id: string }
         Returns: Json
       }
-      access_order_chain_end: {
-        Args: {
-          p_independent: Json
-          p_orders: string[]
-          p_product_id: string
-          p_user_id: string
-        }
-        Returns: string
-      }
-      access_sources_besides_order: {
-        Args: {
-          p_product_id: string
-          p_transaction_id: string
-          p_user_id: string
-        }
+      access_entitled_end: {
+        Args: { p_dispute_id: string; p_product_id: string; p_user_id: string }
         Returns: {
-          expires: string
-          orders: string[]
-          permanent: boolean
-          remaining: number
+          ends: string
+          live: boolean
+          manual_set: boolean
         }[]
       }
       admin_bank_transfer_order: {
@@ -6473,21 +6459,6 @@ export type Database = {
           guest_purchase_id: string
           product_id: string
         }[]
-      }
-      disputed_access_restore_expiry: {
-        Args: {
-          p_access_id: string
-          p_dispute_id: string
-          p_product_id: string
-          p_standing: string
-          p_undisputed: string
-          p_user_id: string
-        }
-        Returns: string
-      }
-      disputes_holding_access: {
-        Args: { p_access_id: string; p_except: string }
-        Returns: string[]
       }
       enqueue_webhook_delivery: {
         Args: {
@@ -7619,14 +7590,6 @@ export type Database = {
         }
         Returns: string
       }
-      order_access_period: {
-        Args: {
-          p_product_id: string
-          p_transaction_id: string
-          p_user_id: string
-        }
-        Returns: string
-      }
       order_awaits_participants: {
         Args: { p_order_details: Json; p_profile: Json; p_status: string }
         Returns: boolean
@@ -7726,6 +7689,21 @@ export type Database = {
         Args: { p_email: string; p_product_slug: string }
         Returns: boolean
       }
+      recompute_product_access: {
+        Args: {
+          p_dispute_id?: string
+          p_product_id: string
+          p_release_order?: string
+          p_user_id: string
+        }
+        Returns: {
+          access_id: string
+          expires_after: string
+          expires_before: string
+          live: boolean
+          manual_set: boolean
+        }[]
+      }
       reconcile_refunded_subscription_access: {
         Args: { p_transaction_id: string }
         Returns: undefined
@@ -7737,10 +7715,6 @@ export type Database = {
           p_payload: Json
           p_product: string
         }
-        Returns: undefined
-      }
-      record_disputed_access_state: {
-        Args: { p_access_id: string; p_disputes: string[]; p_standing: string }
         Returns: undefined
       }
       record_free_attribution: {
@@ -8130,6 +8104,10 @@ export type Database = {
       snapshot_purchase_attribution_row: {
         Args: { n: Database["public"]["Tables"]["payment_transactions"]["Row"] }
         Returns: undefined
+      }
+      standing_access_orders: {
+        Args: { p_product_id: string; p_transfer: string; p_user_id: string }
+        Returns: string[]
       }
       store_checkout_attribution: {
         Args: { p_payload: Json; p_ref: string }
