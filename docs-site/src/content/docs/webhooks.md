@@ -488,7 +488,7 @@ An endpoint can send only some sections of `data` and add extra top-level fields
 | `X-Sellf-Retry` | `"true"` on legacy admin Resend (the old `/retry` endpoint) |
 | `User-Agent` | `Sellf-Webhooks/<version>` (since 2026.12.2; a `User-Agent` custom header replaces it) |
 
-Redirects are not followed: an endpoint that answers `3xx` fails the delivery with the message that it answered with a redirect; save the final URL.
+Redirects are not followed: an endpoint that answers `3xx` fails the delivery with the message that it answered with a redirect; save the final URL. Other transport failures (DNS, refused or closed connection, TLS certificate, timeout) are named the same way, also for events that carry buyer data.
 
 The event time stays in the payload body (`timestamp`).
 

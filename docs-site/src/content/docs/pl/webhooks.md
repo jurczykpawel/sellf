@@ -94,7 +94,7 @@ Nagłówki `X-Sellf-Event` i `X-Sellf-Signature` nadal obowiązują. Podpis ma p
 `id`. Przy ponowieniu podpis jest obliczany ponownie. Pole `timestamp` w zapisanym
 payloadzie pozostaje stałe.
 
-Dostarczenie wysyła nagłówek `User-Agent: Sellf-Webhooks/<wersja>` (od 2026.12.2; własny nagłówek `User-Agent` go zastępuje). Przekierowania nie są śledzone: endpoint odpowiadający `3xx` kończy dostarczenie komunikatem, że odpowiedział przekierowaniem; zapisz docelowy adres URL.
+Dostarczenie wysyła nagłówek `User-Agent: Sellf-Webhooks/<wersja>` (od 2026.12.2; własny nagłówek `User-Agent` go zastępuje). Przekierowania nie są śledzone: endpoint odpowiadający `3xx` kończy dostarczenie komunikatem, że odpowiedział przekierowaniem; zapisz docelowy adres URL. Inne błędy transportu (DNS, odmowa lub zamknięcie połączenia, certyfikat TLS, przekroczenie czasu) są nazywane tak samo, także dla zdarzeń z danymi kupującego.
 
 ## Zakupy i subskrypcje
 
