@@ -528,6 +528,11 @@ Amounts are added up per order currency, because a coupon without a currency is 
 list `{ currency, amount }`, and each of `recent_redemptions` carries its `currency`. `total_discount_amount` and
 `amount` hold the same sum only when all orders share one currency; with several currencies they are `null`.
 
+A refund (full or partial, in Stripe or by bank transfer) and a lost dispute do **not** give a coupon use back:
+`current_usage_count` and the order's redemption stay, so `usage_limit_global` and `usage_limit_per_user` count the
+refunded order as a use. Only cancelling or releasing an unpaid order (for example a bank transfer that never
+arrived) frees its use. To let a buyer use the coupon again, raise the limit with `PATCH /coupons/{id}`.
+
 ### Payments
 
 | Method | Path | Scope | Description |
@@ -639,6 +644,8 @@ For an order paid by bank transfer, send the money back from your bank, then cal
 refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,
 license and webhook effects as a Stripe refund. Without that flag the request returns `400` with
 `details.reason = ["bank_transfer_not_confirmed"]`.
+
+A refund does not give the order's coupon use back (`current_usage_count` stays; see [Coupons](#coupons)).
 
 ### Licenses (Pro)
 

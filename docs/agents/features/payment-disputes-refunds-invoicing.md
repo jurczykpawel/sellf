@@ -28,6 +28,8 @@ observations and retain notification progress. Outgoing `refund.issued` is uniqu
 per refund ID; later transitions use `refund.updated` with `previousStatus` and
 `statusVersion`. Webhook queue delivery keys deduplicate endpoint/refund/version.
 Partial refunds persist `partially_refunded`; remaining refunds stay available.
+Refunds and lost disputes never touch coupons: `current_usage_count` and `coupon_redemptions` stay (only
+`cancel_unpaid_order` / `release_unpaid_transfer` give a use back); documented in docs-site `api.md` Coupons/Refunds.
 
 # Invoicing
 

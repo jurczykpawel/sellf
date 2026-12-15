@@ -217,6 +217,12 @@ samo traktowane jest to samo żądanie (ta sama `amount`, ten sam klucz API) pow
 czasie celowo zwracasz drugi raz tę samą kwotę, wyślij je z własnym kluczem. Zwrot, który w Stripe się nie udał albo
 został anulowany, nie jest wtedy brany pod uwagę.
 
+**Zwrot a użycie kuponu.** Zwrot (pełny lub częściowy, w Stripe albo przelewem) ani przegrany spór **nie** oddają
+użycia kuponu: `current_usage_count` i realizacja kuponu w zamówieniu zostają, więc `usage_limit_global`
+i `usage_limit_per_user` liczą zwrócone zamówienie jako użycie. Użycie zwalnia tylko anulowanie albo zwolnienie
+nieopłaconego zamówienia (np. przelewu, który nie dotarł). Żeby kupujący mógł znów użyć kuponu, podnieś limit
+przez `PATCH /coupons/{id}`.
+
 **Zamówienie opłacone przelewem.** Odeślij pieniądze ze swojego banku i wywołaj endpoint z `bank_transfer_sent: true`
 (bez `amount` Sellf zapisze całą pozostałą kwotę; powtórzenie z tym samym kluczem zwraca ten sam zwrot). Sellf zapisze
 zwrot (`refund.method: "bank_transfer"`) z tymi samymi skutkami dla dostępu, licencji i webhooków co zwrot w Stripe.
