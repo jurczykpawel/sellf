@@ -65,3 +65,15 @@ it.each([
   expect((await response.json()).error).toMatchObject({ code: 'RATE_LIMITED', details: { reason: ['rate_limited'] } });
   expect((await db.from('refund_requests').select('status').eq('id', request).single()).data?.status).toBe('pending');
 });
+
+it('a request decided meanwhile (expected_status differs) answers 409 request_not_open before any refund slot is taken', async () => {
+  h.method = 'session';
+  await placeRequest('bank_transfer');
+  const response = await PATCH(new NextRequest(`http://localhost/api/v1/refund-requests/${request}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'approve', bank_transfer_sent: true, expected_status: 'approved' }),
+  }), { params: Promise.resolve({ id: request }) });
+  expect(response.status).toBe(409);
+  expect((await response.json()).error.details.reason).toEqual(['request_not_open']);
+  expect(h.inputs).toHaveLength(0);
+});
