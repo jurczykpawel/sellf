@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   denied: new Set<string>(),
   flaky: new Set<string>(),
   rateLimited: false,
+  revoked: false,
   row: null as Record<string, unknown> | null,
   updates: [] as { values: Record<string, unknown>; id: unknown }[],
 }))
@@ -28,6 +29,9 @@ vi.mock('stripe', async () => {
         const resourcePath = path.slice(0, path.lastIndexOf('.'))
         if (state.denied.has(resourcePath)) {
           throw new RealStripe.errors.StripePermissionError({ type: 'invalid_request_error', message: 'denied' })
+        }
+        if (state.revoked) {
+          throw new RealStripe.errors.StripeAuthenticationError({ type: 'invalid_request_error', message: 'Expired API Key provided: rk_live_***yyyy' })
         }
         if (state.flaky.has(resourcePath)) {
           throw new RealStripe.errors.StripeRateLimitError({ type: 'invalid_request_error', message: 'slow down' })
@@ -80,7 +84,15 @@ vi.mock('@/lib/rate-limiting', async () => ({
 }))
 
 import { recheckStripeKeyPermissions, verifyStripeKeyPermissions } from '@/lib/actions/stripe-config'
-import { SELLER_STRIPE_KEY_PERMISSIONS, STRIPE_KEY_PERMISSIONS_VERSION } from '@/lib/stripe/key-permissions'
+import {
+  SELLER_STRIPE_KEY_PERMISSIONS,
+  STRIPE_KEY_PERMISSIONS_VERSION,
+  WRITE_PERMISSIONS_TO_CONFIRM,
+  needsStripeKeyRecheck,
+} from '@/lib/stripe/key-permissions'
+
+/** The seller's confirmation of every Write permission the current registry requires. */
+const ALL_WRITES = WRITE_PERMISSIONS_TO_CONFIRM.filter(p => p.level === 'required').map(p => p.id)
 
 const CONFIG_ID = '11111111-1111-4111-8111-111111111111'
 const savedRow = (over: Record<string, unknown> = {}) => ({
@@ -100,7 +112,7 @@ describe('verifyStripeKeyPermissions', () => {
   })
 
   it('checks every seller-visible permission using read calls only', async () => {
-    const result = await verifyStripeKeyPermissions('rk_test_' + 'x'.repeat(40))
+    const result = await verifyStripeKeyPermissions('rk_test_' + 'x'.repeat(40), ALL_WRITES)
     expect(result.data?.allGranted).toBe(true)
     expect(result.data?.permissions.map(p => p.id).sort()).toEqual(SELLER_STRIPE_KEY_PERMISSIONS.map(p => p.id).sort())
     expect(state.calls.length).toBe(SELLER_STRIPE_KEY_PERMISSIONS.length)
@@ -118,7 +130,7 @@ describe('verifyStripeKeyPermissions', () => {
 
   it('reports a missing recommended permission without failing validation', async () => {
     state.denied.add('webhookEndpoints')
-    const result = await verifyStripeKeyPermissions('rk_test_' + 'x'.repeat(40))
+    const result = await verifyStripeKeyPermissions('rk_test_' + 'x'.repeat(40), ALL_WRITES)
     expect(result.data?.allGranted).toBe(true)
     const webhook = result.data?.permissions.find(p => p.id === 'webhook_endpoints')
     expect(webhook).toMatchObject({ verified: false, required: false })
@@ -132,6 +144,19 @@ describe('verifyStripeKeyPermissions', () => {
     expect(result.data?.missingPermissions).toEqual([])
     expect(result.data?.uncheckedPermissions).toMatchObject([{ id: 'disputes', checkFailed: true, verified: false }])
   })
+
+  it('does not grant a restricted key whose Write permissions the seller has not confirmed', async () => {
+    const partly = ALL_WRITES.filter(id => id !== 'payment_intents')
+    const result = await verifyStripeKeyPermissions('rk_test_' + 'x'.repeat(40), [...partly, 'unknown_id'])
+    expect(result.data?.allGranted).toBe(false)
+    expect(result.data?.missingPermissions).toEqual([])
+    expect(result.data?.unconfirmedWrites).toEqual(['payment_intents'])
+  })
+
+  it('needs no Write confirmation for a secret key, which has every permission', async () => {
+    const result = await verifyStripeKeyPermissions('sk_test_' + 'x'.repeat(40))
+    expect(result.data).toMatchObject({ allGranted: true, unconfirmedWrites: [] })
+  })
 })
 
 describe('recheckStripeKeyPermissions', () => {
@@ -142,10 +167,11 @@ describe('recheckStripeKeyPermissions', () => {
     state.rateLimited = false
     state.row = savedRow()
     state.updates = []
+    state.revoked = false
   })
 
   it('marks a saved key verified against the current registry when every probe passes', async () => {
-    const result = await recheckStripeKeyPermissions(CONFIG_ID)
+    const result = await recheckStripeKeyPermissions(CONFIG_ID, ALL_WRITES)
     expect(result).toMatchObject({ success: true, data: { allGranted: true } })
     expect(state.updates).toHaveLength(1)
     expect(state.updates[0].id).toBe(CONFIG_ID)
@@ -166,6 +192,26 @@ describe('recheckStripeKeyPermissions', () => {
       permissions_verified: false,
       permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
     })
+  })
+
+  it('keeps the warning when Read passes but the seller has not confirmed Write (PaymentIntents left on Read)', async () => {
+    const before = { key_prefix: 'rk_live_', permissions_verified: true, permissions_registry_version: null }
+    expect(needsStripeKeyRecheck(before)).toBe(true)
+    const result = await recheckStripeKeyPermissions(CONFIG_ID, [])
+    expect(result.data).toMatchObject({ allGranted: false, missingPermissions: [], uncheckedPermissions: [] })
+    expect(result.data?.unconfirmedWrites.sort()).toEqual([...ALL_WRITES].sort())
+    const after = { ...before, ...state.updates[0].values } as typeof before
+    expect(after.permissions_verified).toBe(false)
+    expect(needsStripeKeyRecheck(after)).toBe(true)
+  })
+
+  it('reports a revoked or expired key once, as rejected, and records it as not verified', async () => {
+    state.revoked = true
+    const result = await recheckStripeKeyPermissions(CONFIG_ID, ALL_WRITES)
+    expect(result.data).toMatchObject({ allGranted: false, keyRejected: true, missingPermissions: [], uncheckedPermissions: [] })
+    expect(JSON.stringify(result)).not.toContain('yyyy')
+    expect(state.updates).toHaveLength(1)
+    expect(state.updates[0].values).toMatchObject({ permissions_verified: false })
   })
 
   it('changes nothing when Stripe could not answer a probe', async () => {
