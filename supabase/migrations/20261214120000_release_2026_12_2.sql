@@ -2329,3 +2329,61 @@ CREATE OR REPLACE FUNCTION public.dispute_suspended_guest_access(p_dispute_id te
 $$;
 REVOKE EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service_role;
+
+-- ===== W426: import P6 =====
+-- An imported order is found by the number it had in the previous shop (source_ref), typed with or without a
+-- leading #, exactly and case-insensitively. Like the Sellf order number it is matched also where identifiers are
+-- not searched (the orders list). Otherwise as in 2026.12.0.
+CREATE OR REPLACE FUNCTION public.search_payment_transactions(p_search text, p_include_identifiers boolean DEFAULT true)
+  RETURNS SETOF public.payment_transactions
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  IF p_search IS NULL OR length(p_search) > 200 THEN
+    RAISE EXCEPTION 'Search must contain at most 200 characters' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY SELECT t.* FROM public.payment_transactions t
+  WHERE strpos(lower(t.customer_email), lower(p_search)) > 0
+    OR (p_include_identifiers AND (strpos(lower(t.session_id), lower(p_search)) > 0
+      OR strpos(lower(t.stripe_payment_intent_id), lower(p_search)) > 0
+      OR (trim(p_search) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND t.id = trim(p_search)::uuid)))
+    OR (trim(p_search) ~ '^#?[0-9]{1,15}$' AND t.order_number::text = ltrim(trim(p_search), '#0'))
+    OR lower(t.source_ref) = lower(regexp_replace(trim(p_search), '^#', ''))
+    OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id
+      AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0));
+END;
+$_$;
+REVOKE ALL ON FUNCTION public.search_payment_transactions(text, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.search_payment_transactions(text, boolean) TO service_role;
+
+-- The invoice of an order paid outside Sellf (an import brings the one the previous shop issued) is not Sellf's:
+-- Sellf does not issue it (invoicing/service.ts) and does not mark it corrected either. Otherwise as in 2026.12.0.
+CREATE OR REPLACE FUNCTION public.record_invoice_correction(p_transaction uuid, p_actor uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx public.payment_transactions%ROWTYPE; existing public.invoices%ROWTYPE;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id=p_actor) THEN
+    RETURN false;
+  END IF;
+  SELECT * INTO tx FROM public.payment_transactions WHERE id=p_transaction FOR UPDATE;
+  IF NOT FOUND OR tx.status NOT IN ('cancelled','refunded') THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM public.payment_providers k WHERE k.id=tx.payment_provider AND k.kind='external') THEN RETURN false; END IF;
+  SELECT * INTO existing FROM public.invoices WHERE transaction_id=p_transaction FOR UPDATE;
+  IF FOUND THEN
+    IF existing.status='corrected' THEN RETURN true; END IF;
+    IF existing.status<>'issued' THEN RETURN false; END IF;
+    UPDATE public.invoices SET status='corrected',updated_at=now() WHERE id=existing.id;
+  ELSE
+    IF tx.invoice_hold_at IS NULL THEN RETURN false; END IF;
+    INSERT INTO public.invoices(transaction_id,provider,status,external_key,provider_domain)
+      VALUES(p_transaction,'manual','corrected','manual:'||p_transaction::text,'');
+  END IF;
+  INSERT INTO public.audit_log(table_name,operation,performed_by,new_values)
+    VALUES('invoices','UPDATE',p_actor,jsonb_build_object('transaction_id',p_transaction,'action','corrected'));
+  RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION public.record_invoice_correction(uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.record_invoice_correction(uuid,uuid) TO service_role;

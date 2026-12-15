@@ -20,7 +20,7 @@ async function sessionCookie(email: string, password: string): Promise<string> {
   return `sb-127-auth-token=base64-${Buffer.from(JSON.stringify(data.session)).toString('base64url')}`;
 }
 
-interface OrderRow { id: string; type: string; status: string; orderNumber: number | null; email: string | null }
+interface OrderRow { id: string; type: string; status: string; orderNumber: number | null; email: string | null; source?: unknown }
 
 describe('GET /api/admin/orders', () => {
   const r = randomBytes(4).toString('hex');
@@ -28,6 +28,8 @@ describe('GET /api/admin/orders', () => {
   const created = { products: [] as string[], users: [] as string[], tx: [] as string[], leads: [] as string[], batches: [] as string[] };
   let adminCookie = '';
   let paidOrderNumber = 0;
+  /** The imported order's number in the previous shop: digits, like a WooCommerce order number. */
+  const importRef = String(4_000_000_000 + Math.floor(Math.random() * 1_000_000_000));
 
   const list = async (query: string, cookie = adminCookie) => {
     const response = await fetch(`${API_URL}/api/admin/orders?${query}`, { headers: { Cookie: cookie } });
@@ -81,7 +83,7 @@ describe('GET /api/admin/orders', () => {
     const { data: imported, error: importError } = await supabase.from('payment_transactions').insert({
       customer_email: `${tag}-imported@example.com`, amount: 4900, currency: 'PLN', status: 'completed', product_id: paidId,
       payment_provider: 'import', pricing_snapshot_version: 1, paid_at: '2026-03-12T10:16:40Z', fulfillment_pending: false,
-      source_system: 'orderstest', source_ref: tag, import_batch_id: batchId,
+      source_system: 'orderstest', source_ref: importRef, source_gateway: 'przelewy24', import_batch_id: batchId,
     }).select('id').single();
     if (importError) throw importError;
     created.tx.push(imported.id);
@@ -157,6 +159,22 @@ describe('GET /api/admin/orders', () => {
     expect(paid.body.orders!.map(o => [o.email, o.type])).toEqual([[`${tag}-buyer@example.com`, 'paid']]);
     const imports = await list(`type=import&search=${encodeURIComponent(tag)}`);
     expect(imports.body.orders!.map(o => [o.email, o.type])).toEqual([[`${tag}-imported@example.com`, 'import']]);
+  });
+
+  it('finds an imported order by its number from the previous shop, typed with or without #, and names its origin', async () => {
+    for (const phrase of [importRef, `#${importRef}`]) {
+      for (const type of ['all', 'import']) {
+        const { status, body } = await list(`type=${type}&search=${encodeURIComponent(phrase)}`);
+        expect(status).toBe(200);
+        expect(body.orders!.map(o => [o.email, o.type, o.source])).toEqual([
+          [`${tag}-imported@example.com`, 'import', { system: 'orderstest', gateway: 'przelewy24', ref: importRef }],
+        ]);
+      }
+    }
+    const paid = await list(`type=paid&search=${encodeURIComponent(`#${importRef}`)}`);
+    expect(paid.body.orders).toEqual([]);
+    const { body } = await list(`search=${encodeURIComponent(tag)}`);
+    expect(body.orders!.filter(o => o.type !== 'import').map(o => o.source ?? null)).toEqual(Array(6).fill(null));
   });
 
   it('filters by status on the server @J190', async () => {

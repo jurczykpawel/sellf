@@ -56,6 +56,10 @@ export interface PaymentTransaction {
   invoice?: InvoiceInfo | null;
   /** Payment number at the payment operator (e.g. Tpay), when known. */
   provider_payment_ref?: string | null;
+  /** Imported order: the previous shop, its payment gateway and the order's number there. @see lib/imports/origin.ts */
+  source_system?: string | null;
+  source_ref?: string | null;
+  source_gateway?: string | null;
   id: string;
   session_id: string;
   user_id: string | null;

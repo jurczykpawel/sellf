@@ -13206,6 +13206,7 @@ BEGIN
   END IF;
   SELECT * INTO tx FROM public.payment_transactions WHERE id=p_transaction FOR UPDATE;
   IF NOT FOUND OR tx.status NOT IN ('cancelled','refunded') THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM public.payment_providers k WHERE k.id=tx.payment_provider AND k.kind='external') THEN RETURN false; END IF;
   SELECT * INTO existing FROM public.invoices WHERE transaction_id=p_transaction FOR UPDATE;
   IF FOUND THEN
     IF existing.status='corrected' THEN RETURN true; END IF;
@@ -14620,6 +14621,7 @@ BEGIN
       OR strpos(lower(t.stripe_payment_intent_id), lower(p_search)) > 0
       OR (trim(p_search) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND t.id = trim(p_search)::uuid)))
     OR (trim(p_search) ~ '^#?[0-9]{1,15}$' AND t.order_number::text = ltrim(trim(p_search), '#0'))
+    OR lower(t.source_ref) = lower(regexp_replace(trim(p_search), '^#', ''))
     OR EXISTS (SELECT 1 FROM public.products p WHERE p.id = t.product_id
       AND (strpos(lower(p.name), lower(p_search)) > 0 OR strpos(lower(p.slug), lower(p_search)) > 0));
 END;

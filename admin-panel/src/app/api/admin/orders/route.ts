@@ -2,7 +2,7 @@
  * GET /api/admin/orders — unified orders list for the Payments page "Orders" tab:
  * paid orders, bank transfers, free claims, manual grants, subscriptions and lead sign-ups.
  * Query: type (all|paid|transfer|import|free|manual|subscription|lead|other), status, search
- * (email / order no.), limit (1–100, default 50), cursor (from the previous page's nextCursor).
+ * (email / order no. / an imported order's number in the previous shop, with or without #), limit (1–100, default 50), cursor (from the previous page's nextCursor).
  * Admin only; reads with the service role after the admin check.
  * @see src/lib/orders/merge.ts
  * @see src/components/admin/OrdersTable.tsx
@@ -67,11 +67,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const loadTransactions = async () => {
       if (!wantsTransactions) return [];
       let query = (searchText ? db.rpc('search_payment_transactions', { p_search: searchText, p_include_identifiers: false }) : db.from('payment_transactions'))
-        .select('id,order_number,customer_email,user_id,product_id,product_name,amount,currency,status,payment_provider,created_at')
+        .select('id,order_number,customer_email,user_id,product_id,product_name,amount,currency,status,payment_provider,created_at,source_system,source_ref,source_gateway')
         .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(fetchSize);
       if (transactionProviders) query = query.in('payment_provider', transactionProviders);
       if (isPaymentStatus) query = query.eq('status', status);
-      if (orderNumber !== null) query = query.eq('order_number', orderNumber);
+      // Digits are also the number an imported order had in the previous shop (source_ref, e.g. Woo #4512).
+      if (orderNumber !== null) query = query.or(`order_number.eq.${orderNumber},source_ref.eq.${search.replace(/^#/, '')}`);
       const { data, error } = await olderThan(query, 'created_at', cursor);
       if (error) throw error;
       return data ?? [];

@@ -8,6 +8,8 @@
  * @see supabase/migrations/20261110235906_release_2026_11_0_fulfillment_orders.sql
  */
 import { PAYMENT_PROVIDERS, providerKind } from '@/lib/payments/providers';
+import { importOrigin } from '@/lib/imports/origin';
+import type { ImportOrigin } from '@/lib/imports/origin';
 import type { PaymentProviderKind } from '@/lib/payments/providers';
 
 export type OrderType = 'paid' | 'transfer' | 'import' | 'free' | 'manual' | 'subscription' | 'lead' | 'other';
@@ -36,6 +38,7 @@ export interface OrderTransactionRow {
   id: string; order_number: number | null; customer_email: string | null; user_id: string | null;
   product_id: string | null; product_name: string | null; amount: number; currency: string; status: string;
   payment_provider: string | null; created_at: string;
+  source_system?: string | null; source_ref?: string | null; source_gateway?: string | null;
 }
 export interface OrderAccessRow {
   id: string; user_id: string; product_id: string; access_granted_at: string;
@@ -51,6 +54,8 @@ export interface OrderRow {
   orderNumber: number | null; email: string | null;
   productId: string | null; productName: string | null; productSlug: string | null;
   amount: number | null; currency: string | null; transactionId: string | null;
+  /** Imported order only: the previous shop, its gateway and the order's number there. */
+  source: ImportOrigin | null;
 }
 
 export interface MergeOrdersInput {
@@ -89,17 +94,18 @@ export function mergeOrders({ transactions, accesses, leads, products, emails, n
       id: `tx:${t.id}`, type: paymentOrderType(t.payment_provider), status: t.status,
       createdAt: t.created_at, orderNumber: t.order_number, email: t.customer_email ?? (t.user_id ? emails.get(t.user_id) ?? null : null),
       ...base(t.product_id, t.product_name), amount: t.amount, currency: t.currency, transactionId: t.id,
+      source: importOrigin(t),
     })),
     ...accesses.map((a): OrderRow => ({
       id: `access:${a.id}`, type: TYPE_BY_SOURCE[a.grant_source] ?? 'other',
       status: a.access_expires_at && new Date(a.access_expires_at) <= now ? 'expired' : 'active',
       createdAt: a.access_granted_at, orderNumber: null, email: emails.get(a.user_id) ?? null,
-      ...base(a.product_id), amount: null, currency: null, transactionId: null,
+      ...base(a.product_id), amount: null, currency: null, transactionId: null, source: null,
     })),
     ...leads.map((l): OrderRow => ({
       id: `lead:${l.id}`, type: 'lead', status: l.confirmed_at ? 'confirmed' : 'pending',
       createdAt: l.created_at, orderNumber: null, email: l.email,
-      ...base(l.product_id), amount: null, currency: null, transactionId: null,
+      ...base(l.product_id), amount: null, currency: null, transactionId: null, source: null,
     })),
   ];
   return rows.sort(compareOrders);
