@@ -13970,10 +13970,9 @@ BEGIN
 
   PERFORM set_config('sellf.import_batch', p_batch::text, true);
   DELETE FROM public.user_product_access a WHERE a.id = ANY (access);
-  -- Invoices block deleting their order (RESTRICT); attribution would go with it, removed here explicitly.
+  -- Invoices block deleting their order (RESTRICT); attribution and the other order rows go with it (CASCADE).
   DELETE FROM public.invoices v WHERE v.transaction_id = ANY (orders);
   GET DIAGNOSTICS invoices_removed = ROW_COUNT;
-  DELETE FROM public.purchase_attribution a WHERE a.transaction_id = ANY (orders);
   DELETE FROM public.payment_line_items l WHERE l.transaction_id = ANY (orders);
   DELETE FROM public.payment_transactions t WHERE t.id = ANY (orders);
   DELETE FROM public.import_items i WHERE i.batch_id = p_batch;
