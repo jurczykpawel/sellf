@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { NextIntlClientProvider } from 'next-intl';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MyPurchasesPage from '@/app/[locale]/my-purchases/page';
 import { formatPrice } from '@/lib/constants';
@@ -14,7 +14,9 @@ import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import type { PurchaseLineItem } from '@/lib/purchases/line-items';
 
-const fixture = vi.hoisted(() => ({ status: 'completed', refundable: false, coupon: '10%' }));
+const fixture = vi.hoisted(() => ({ status: 'completed', refundable: false, coupon: '10%', refundedAmount: 0, eligible: false }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toasts }));
 const rows: PurchaseLineItem[] = [
   { id: 'main', transaction_id: 'tx', product_id: 'main', item_type: 'main_product', product_name: 'Main line', quantity: 1,
     total_price: 100, discounted_total: 90, net_amount: 9000, tax_amount: 2070, tax_behavior: 'exclusive', vat_rate: 23, currency: 'PLN' },
@@ -24,16 +26,17 @@ const rows: PurchaseLineItem[] = [
 const date = '2026-10-18T12:00:00Z';
 const refundDate = '2026-10-21T12:00:00Z';
 
-vi.mock('@/components/DashboardLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
+// The shared layout owns the page's single <main> landmark.
+vi.mock('@/components/DashboardLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => React.createElement('main', null, children) }));
 vi.mock('@/components/MySubscriptions', () => ({ default: () => null }));
 vi.mock('@/contexts/AuthContext', () => {
   const user = { id: 'buyer', email: 'buyer@example.com' };
   return { useAuth: () => ({ user, loading: false }) };
 });
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({
-  rpc: async () => ({ data: [{ transaction_id: 'tx', product_name: 'Order', purchase_date: date, amount: 12970, currency: 'PLN',
-    status: fixture.status, is_refundable: fixture.refundable, refund_eligible: false, refund_request_status: null,
-    refunded_amount: fixture.status === 'refunded' ? 12970 : 0 }] }),
+  rpc: async (name: string) => name === 'create_refund_request' ? { data: { success: true } } : ({ data: [{ transaction_id: 'tx', product_name: 'Order', purchase_date: date, amount: 12970, currency: 'PLN',
+    status: fixture.status, is_refundable: fixture.refundable, refund_eligible: fixture.eligible, refund_request_status: null,
+    refunded_amount: fixture.status === 'refunded' ? 12970 : fixture.refundedAmount }] }),
   from: (table: string) => ({ select: (columns: string) => ({ in: async () => {
     const records = table === 'payment_line_items' ? rows : table === 'products'
       ? rows.map(row => ({ id: row.product_id, is_refundable: fixture.refundable, refund_period_days: null }))
@@ -43,7 +46,8 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({
 }) }));
 
 beforeEach(() => {
-  fixture.status = 'completed'; fixture.refundable = false; fixture.coupon = '10%';
+  fixture.status = 'completed'; fixture.refundable = false; fixture.coupon = '10%'; fixture.refundedAmount = 0; fixture.eligible = false;
+  toasts.success.mockClear(); toasts.error.mockClear();
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-24T12:00:00Z'));
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -139,5 +143,10 @@ describe('buyer purchase history', () => {
     expect(screen.queryByText(messages.refundPeriodExpired)).toBeNull();
     expect(screen.queryByText(messages.bundleManualRefundContact)).toBeNull();
     expect(screen.queryByText(messages.requestRefund)).toBeNull();
+  });
+  it.each(['pl', 'en'] as const)('leaves the single <main> landmark to the shared layout in %s', async locale => {
+    showPage(locale);
+    await screen.findByText('Main line');
+    expect(document.querySelectorAll('main')).toHaveLength(1);
   });
 });

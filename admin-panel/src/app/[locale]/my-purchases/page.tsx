@@ -406,7 +406,7 @@ export default function MyPurchasesPage() {
           </p>
         </header>
 
-        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
           {error && (
             <div className="mb-6 p-4 bg-sf-danger-soft border border-sf-danger/30 rounded-lg text-sf-danger">
               {error}
@@ -538,7 +538,7 @@ export default function MyPurchasesPage() {
               ))}
             </div>
           )}
-        </main>
+        </div>
 
         {/* Refund Request Modal */}
         {refundModalOpen && selectedPurchase && (
