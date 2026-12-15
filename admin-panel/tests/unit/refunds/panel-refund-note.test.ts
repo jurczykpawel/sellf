@@ -24,8 +24,8 @@ it('stores the reason code when the note is empty', async () => {
   expect(issueRefund).toHaveBeenCalledWith(expect.objectContaining({ reason: 'duplicate', note: null }));
 });
 
-it('refuses a note longer than 2000 characters', async () => {
-  const result = await processRefund({ transactionId: 'tx', amount: 100, reason: 'duplicate', note: 'x'.repeat(2001) });
+it('refuses a note longer than the refund reason column holds (1000 characters)', async () => {
+  const result = await processRefund({ transactionId: 'tx', amount: 100, reason: 'duplicate', note: 'x'.repeat(1001) });
   expect(issueRefund).not.toHaveBeenCalled();
   expect(result.success).toBe(false);
 });
