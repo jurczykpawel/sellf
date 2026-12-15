@@ -51,3 +51,13 @@ it('treats access that simply expired as ended', async () => {
   expect((await db.from('user_product_access').update({ access_granted_at: '2025-12-01T00:00:00Z', access_expires_at: '2026-01-01T00:00:00Z' }).eq('user_id', user)).error).toBeNull();
   expect(await isAccessPausedByDispute(db, await access())).toBe(false);
 });
+
+it('treats a later access that ended on its own date as ended while the old dispute is still open', async () => {
+  await applyDispute('needs_response', false);
+  // The buyer bought again after the suspension; that newer access then ran out on a different date.
+  expect((await db.from('user_product_access').update({ access_granted_at: '2025-12-01T00:00:00Z', access_expires_at: '2026-01-01T00:00:00Z' })
+    .eq('user_id', user)).error).toBeNull();
+  const row = await access();
+  expect((await db.from('payment_disputes').select('closed').eq('stripe_dispute_id', dispute).single()).data?.closed).toBe(false);
+  expect(await isAccessPausedByDispute(db, row)).toBe(false);
+});
