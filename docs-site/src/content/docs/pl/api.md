@@ -248,7 +248,8 @@ Jeśli zamówienie zmieniło się w międzyczasie (zwrot, spór), zatwierdzenie 
 Jeśli między odczytem a zatwierdzeniem ktoś zapisał zwrot albo podjął decyzję, odpowiedź to `409` z
 `amount_exceeds_refundable` (do zwrotu zostało mniej; panel pokazuje nową kwotę) albo `request_not_open` (prośba jest
 już rozpatrzona; panel podaje jej status). Zatwierdzenie prośby, która nie jest już otwarta, również podaje
-`request_not_open`. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do `pending` (zdarzenie
+`request_not_open`. Gdy zwrot w Stripe tego samego zatwierdzenia jeszcze trwa, odpowiedź to `409` z `request_in_progress`,
+a prośba zostaje `approved` (od 2026.12.2; wcześniej `500` i powrót prośby do `pending`). Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do `pending` (zdarzenie
 `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
 
 **Limit zwrotów.** Poza limitem klucza każdy administrator (klucz API liczy się jako jego właściciel) może wykonać
