@@ -35,6 +35,7 @@ import {
 } from '@/lib/validations/product';
 import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { ARCHIVED_BUNDLE_DETAILS, ARCHIVED_BUNDLE_MESSAGE, BundleArchivedError, bundleComponentError, upsertBundleItems } from '@/lib/services/bundle-items';
+import { assertProductTermsExist } from '@/lib/services/product-term-links';
 import { accessActor } from '@/lib/services/business-events';
 import { hasProductBeenSold } from '@/lib/validations/product-type-guard';
 
@@ -153,6 +154,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         _errors: validation.errors,
       });
     }
+    await assertProductTermsExist(supabase, { categories, tags });
 
     // Zero-decimal currencies (JPY, KRW, VND...) need whole prices. Check the MERGED row, so a
     // price-only PATCH is validated against the stored currency and a currency-only PATCH against
