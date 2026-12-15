@@ -15,7 +15,9 @@ independently of the combined `user_product_access` deadline. `record_order_acce
 captures successful grants, including add-on overrides and bundle components. Refunds use
 `revoke_order_product_access` to retain the remaining sources; standing orders keep the stacked sum
 of their periods (`access_order_chain_end`: each period follows the previous one, from its own start
-after a lapse), never less than the latest single source. `access_sources_besides_order` computes this
+after a lapse; the access's `independent_access` with a known start is one more period of the chain), never
+less than the latest single source. The result never exceeds the current deadline, or during open disputes
+the pre-dispute term, so an absolute manual deadline that already covers the orders is not counted twice. `access_sources_besides_order` computes this
 for refunds and disputes alike, so repeating a refund cannot subtract a period twice; active subscriptions
 keep their subscription-managed open access. Order and dispute snapshots also retain the grant
 version and dates needed to reconcile a later dispute outcome after a refund while preserving

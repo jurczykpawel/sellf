@@ -229,7 +229,7 @@ it('a won dispute of the permanent purchase among three makes the access permane
     ${disputeOf(b, disputeIds[b], 'won')}${expiresIn(null)}`)).not.toThrow();
 });
 it.each(['anon', 'authenticated', 'service_role'])('%s cannot call the order chain helper directly @J34', role => {
-  expect(() => run(`SET LOCAL ROLE ${role}; SELECT public.access_order_chain_end('${buyer}','${product}','{}');`))
+  expect(() => run(`SET LOCAL ROLE ${role}; SELECT public.access_order_chain_end('${buyer}','${product}','{}',NULL);`))
     .toThrow(/permission denied for function access_order_chain_end/);
 });
 
@@ -267,4 +267,26 @@ it.each(outcomes)('a permanent B among them: A %s, B %s, C refunded in any order
 it('refunding a disputed purchase leaves the other won dispute both standing periods @J34', () => {
   expect(() => run(`${three}${disputeOf(a, disputeIds[a], 'needs_response')}${disputeOf(b, disputeIds[b], 'needs_response')}
     ${refund(a)}${expiresIn(30)}${disputeOf(b, disputeIds[b], 'won')}${expiresIn(60)}`)).not.toThrow();
+});
+
+// W425b: an administrator grant before the purchases is a period of the chain like an order.
+const manualThenThree = `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at,access_duration_days,grant_source)
+  VALUES('${buyer}','${product}',now(),now()+interval '30 days',30,'manual');${three}`;
+it.each([a, b, c])('a manual 30-day grant and three purchases keep 90 days after refunding %s @J34', id => {
+  expect(() => run(`${manualThenThree}${expiresIn(120)}${refund(id)}${expiresIn(90)}${refund(id)}${expiresIn(90)}`)).not.toThrow();
+});
+it('a manual grant, a dispute and a refund of the purchases restore the manual period with the won one @J34', () => {
+  expect(() => run(`${manualThenThree}${disputeOf(a, disputeIds[a], 'needs_response')}${expiresIn(90)}${refund(b)}${expiresIn(60)}
+    ${disputeOf(a, disputeIds[a], 'won')}${expiresIn(90)}`)).not.toThrow();
+});
+it('a manual deadline set after the purchases is not extended by a refund @J34', () => {
+  expect(() => run(`${three} SELECT set_config('sellf.grant_source','manual',true);
+    UPDATE public.user_product_access SET access_expires_at=now()+interval '100 days' WHERE user_id='${buyer}' AND product_id='${product}';
+    SELECT set_config('sellf.grant_source','',true);${refund(a)}${expiresIn(100)}`)).not.toThrow();
+});
+it('a manual deadline set after the purchases is not extended by a refund during a dispute @J34', () => {
+  expect(() => run(`${three} SELECT set_config('sellf.grant_source','manual',true);
+    UPDATE public.user_product_access SET access_expires_at=now()+interval '100 days' WHERE user_id='${buyer}' AND product_id='${product}';
+    SELECT set_config('sellf.grant_source','',true);${disputeOf(a, disputeIds[a], 'needs_response')}${expiresIn(100)}
+    ${refund(b)}${expiresIn(100)}`)).not.toThrow();
 });

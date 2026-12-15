@@ -5577,7 +5577,12 @@ export type Database = {
         Returns: Json
       }
       access_order_chain_end: {
-        Args: { p_orders: string[]; p_product_id: string; p_user_id: string }
+        Args: {
+          p_independent: Json
+          p_orders: string[]
+          p_product_id: string
+          p_user_id: string
+        }
         Returns: string
       }
       access_sources_besides_order: {

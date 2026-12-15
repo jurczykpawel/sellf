@@ -2334,26 +2334,34 @@ GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service
 
 -- The end of the access the given orders give together: each order's period follows the previous one
 -- (from its own start when the access had lapsed before it), as stacked repeat purchases extend it.
--- 'infinity' when one of them gives the product without an end, NULL for no orders.
-CREATE FUNCTION public.access_order_chain_end(p_user_id uuid, p_product_id uuid, p_orders uuid[]) RETURNS timestamptz
+-- p_independent: the access's manual or order-independent grant (user_product_access.independent_access),
+-- a period of the chain like an order when its start is known. 'infinity' when one of them gives the
+-- product without an end, NULL for none.
+CREATE FUNCTION public.access_order_chain_end(p_user_id uuid, p_product_id uuid, p_orders uuid[], p_independent jsonb) RETURNS timestamptz
     LANGUAGE plpgsql STABLE
     SET search_path TO ''
     AS $$
 DECLARE term record; chain_end timestamptz;
 BEGIN
-  FOR term IN SELECT public.order_access_expiry(o.id, p_user_id, p_product_id) AS ends,
-      public.order_access_period(o.id, p_user_id, p_product_id) AS period
-    FROM unnest(coalesce(p_orders, '{}')) AS o(id)
-    ORDER BY public.order_access_expiry(o.id, p_user_id, p_product_id) - public.order_access_period(o.id, p_user_id, p_product_id) NULLS FIRST, o.id
+  FOR term IN SELECT ends, period FROM (
+      SELECT public.order_access_expiry(o.id, p_user_id, p_product_id) AS ends,
+        public.order_access_period(o.id, p_user_id, p_product_id) AS period, o.id::text AS id
+      FROM unnest(coalesce(p_orders, '{}')) AS o(id)
+      UNION ALL
+      SELECT (p_independent->>'expiresAt')::timestamptz,
+        (p_independent->>'expiresAt')::timestamptz - (p_independent->>'grantedAt')::timestamptz, ''
+      WHERE p_independent->>'grantedAt' IS NOT NULL AND (p_independent->>'expiresAt' IS NULL
+        OR (p_independent->>'expiresAt')::timestamptz > (p_independent->>'grantedAt')::timestamptz)) terms
+    ORDER BY ends - period NULLS FIRST, id
   LOOP
     IF term.ends IS NULL OR term.period IS NULL THEN RETURN 'infinity'; END IF;
     chain_end := greatest(chain_end, term.ends - term.period) + term.period;
   END LOOP;
   RETURN chain_end;
 END $$;
-REVOKE EXECUTE ON FUNCTION public.access_order_chain_end(uuid, uuid, uuid[]) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.access_order_chain_end(uuid, uuid, uuid[], jsonb) FROM PUBLIC, anon, authenticated, service_role;
 
--- Standing orders keep the sum of their periods, not only the latest single one. orders: the standing
+-- Standing orders and the independent grant keep the sum of their periods, not only the latest single one. orders: the standing
 -- orders counted, so that a dispute record can add its own order back to them.
 DROP FUNCTION public.access_sources_besides_order(uuid, uuid, uuid);
 CREATE FUNCTION public.access_sources_besides_order(p_transaction_id uuid, p_user_id uuid, p_product_id uuid)
@@ -2386,14 +2394,14 @@ BEGIN
         OR p_product_id IN (SELECT public.order_granted_components(o.id))
         OR o.access_terms ? (p_user_id::text || ':' || p_product_id::text)
         OR current_access.transfer_transaction_id = o.id);
-  chain_end := nullif(public.access_order_chain_end(p_user_id, p_product_id, standing), 'infinity');
+  chain_end := public.access_order_chain_end(p_user_id, p_product_id, standing, current_access.independent_access);
   RETURN QUERY WITH sources AS (
     SELECT (current_access.independent_access->>'expiresAt')::timestamptz AS ends_at
     WHERE current_access.independent_access IS NOT NULL
     UNION ALL
     SELECT public.order_access_expiry(o.id, p_user_id, p_product_id) FROM unnest(standing) AS o(id)
     UNION ALL
-    SELECT chain_end WHERE cardinality(standing) > 0
+    SELECT nullif(chain_end, 'infinity') WHERE chain_end IS NOT NULL
     UNION ALL
     SELECT CASE WHEN s.status = 'canceled' THEN s.paid_access_expires_at ELSE NULL END
     FROM public.subscriptions s WHERE s.user_id = p_user_id AND s.product_id = p_product_id
@@ -2461,7 +2469,7 @@ CREATE OR REPLACE FUNCTION public.revoke_order_product_access(p_transaction_id u
     SET search_path TO ''
     AS $$
 DECLARE t public.payment_transactions; current_access public.user_product_access;
-  remaining integer; permanent boolean; expires timestamptz; standing uuid[]; disputed uuid[]; undisputed timestamptz;
+  remaining integer; permanent boolean; expires timestamptz; standing uuid[]; disputed uuid[]; undisputed timestamptz; ceiling timestamptz;
   removed integer; suspended boolean; pending_disputes text[]; next_version integer;
   saved_context text := current_setting('sellf.event_context',true);
 BEGIN
@@ -2492,7 +2500,16 @@ BEGIN
   FROM public.access_sources_besides_order(t.id, p_user_id, p_product_id) s;
   IF remaining > 0 THEN
     expires := CASE WHEN permanent THEN NULL ELSE expires END;
-    IF NOT suspended THEN expires := least(current_access.access_expires_at, expires); END IF;
+    IF NOT suspended THEN expires := least(current_access.access_expires_at, expires);
+    ELSE
+      -- Never beyond the term before these disputes (an absolute manual deadline already covers the orders).
+      SELECT CASE WHEN bool_or(x.ends IS NULL) THEN NULL ELSE max(x.ends) END INTO ceiling
+      FROM (SELECT (CASE WHEN item ? 'undisputedExpiresAt' THEN item->>'undisputedExpiresAt'
+          ELSE item->>'access_expires_at' END)::timestamptz AS ends
+        FROM public.payment_disputes d, jsonb_array_elements(d.account_access) item
+        WHERE d.stripe_dispute_id = ANY(pending_disputes) AND item->>'id' = current_access.id::text) x;
+      expires := least(expires, ceiling);
+    END IF;
   ELSIF suspended THEN
     SELECT max(greatest(current_access.access_granted_at, d.suspended_at)) INTO expires
     FROM public.payment_disputes d JOIN public.payment_transactions o ON o.id = d.transaction_id
@@ -2514,7 +2531,7 @@ BEGIN
       WHERE NOT d.closed AND d.status <> 'won'
         AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item WHERE item->>'id' = current_access.id::text);
       undisputed := nullif(public.access_order_chain_end(p_user_id, p_product_id,
-        ARRAY(SELECT DISTINCT o FROM unnest(coalesce(standing, '{}') || disputed) o)), 'infinity');
+        ARRAY(SELECT DISTINCT o FROM unnest(coalesce(standing, '{}') || disputed) o), current_access.independent_access), 'infinity');
       UPDATE public.payment_disputes d SET account_access = (
         SELECT jsonb_agg(CASE WHEN x.item->>'id' = current_access.id::text THEN
           x.item || jsonb_build_object('undisputedExpiresAt', l.since, 'access_expires_at', public.disputed_access_restore_expiry(
