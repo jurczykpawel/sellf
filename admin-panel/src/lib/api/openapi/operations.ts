@@ -318,7 +318,10 @@ const PAYMENTS: ApiOperation[] = [
   { operationId: 'refund_payment', method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',
     description: 'A repeat with the same Idempotency-Key returns the first refund (idempotent_replay: true) instead of a second one; '
       + 'without the header, the same request (amount, key owner) repeated within 10 minutes does. A bank transfer payment is refunded '
-      + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer).',
+      + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer); '
+      + 'without it the answer is 400 with details.reason bank_transfer_not_confirmed. A payment that is already refunded returns 400 with details.reason already_refunded. '
+      + 'The same Idempotency-Key with a different amount returns 409 with details.reason idempotency_key_reused; while the first request with that key is still running in Stripe, '
+      + 'a repeat returns 409 with details.reason request_in_progress (repeat it with the same key to read the result). Over the hourly limit the answer is 429 with Retry-After.',
     headers: z.object({ 'Idempotency-Key': z.string().min(1).max(255).optional()
       .describe('Any unique value per intended refund (1-255 printable ASCII); reuse it when retrying the same request') }),
     bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank)' },
