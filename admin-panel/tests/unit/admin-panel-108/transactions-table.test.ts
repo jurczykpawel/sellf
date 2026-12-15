@@ -124,7 +124,13 @@ it('shows a refund that Stripe failed on the order row and in its details @J34',
 it('describes a failed refund of a subscription order: paid, subscription cancelled, access removed', async () => {
   const failed = { ...tx, subscription_id: 'sub-row-1', refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
   await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failed], initialDetailsId: tx.id })); });
-  expect(screen.getAllByText('refundFailedSubscription:{"id":"re_failed"}').length).toBe(2);
+  // Owner decision (W393a-4): "Completed" next to a buyer without access carries a short note at the status,
+  // in the row and in the details; the details also explain the failed refund.
+  for (const note of screen.getAllByText('subscriptionEndedNote')) {
+    expect((note.closest('td') ?? note.parentElement)?.textContent).toContain('statuses.completed');
+  }
+  expect(screen.getAllByText('subscriptionEndedNote')).toHaveLength(2);
+  expect(screen.getAllByText('refundFailedSubscription:{"id":"re_failed"}')).toHaveLength(1);
 });
 
 it('names a refund that is no longer possible in the panel language and shows the order as it is now', async () => {

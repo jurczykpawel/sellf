@@ -3452,6 +3452,7 @@
         "total": "Razem",
         "refundFailed": "Zwrot {id} nie powiódł się w Stripe: pieniądze wróciły na Twoje saldo Stripe. Jeśli nadal jesteś winien kupującemu zwrot, wypłać go poza Stripe.",
         "refundFailedSubscription": "Zwrot {id} nie powiódł się w Stripe: zamówienie zostaje opłacone, ale przy zleceniu zwrotu subskrypcję anulowano, a dostęp odebrano.",
+        "subscriptionEndedNote": "subskrypcja anulowana, dostęp odebrany",
         "refundedTotal": "Zwrócono",
         "remaining": "Pozostało",
         "close": "Zamknij",

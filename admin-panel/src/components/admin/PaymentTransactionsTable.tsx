@@ -55,6 +55,11 @@ function failedRefundKey(transaction: PaymentTransaction): 'refundFailed' | 'ref
   return transaction.subscription_id ? 'refundFailedSubscription' : 'refundFailed';
 }
 
+/** A paid order whose buyer no longer has access: its subscription was cancelled when the (failed) refund was issued. */
+function subscriptionEnded(transaction: PaymentTransaction): boolean {
+  return !!failedRefund(transaction) && !!transaction.subscription_id;
+}
+
 function orderLabel(transaction: PaymentTransaction): string {
   return transaction.order_number ? `#${transaction.order_number}` : `${transaction.id.slice(0, 8)}...`;
 }
@@ -280,7 +285,9 @@ export default function PaymentTransactionsTable({
                         ? t('statuses.partialRefunded', { defaultValue: 'Partially refunded' })
                         : t(`statuses.${transaction.status}`)}
                     </span>
-                    {failedRefund(transaction) && (
+                    {subscriptionEnded(transaction) ? (
+                      <div className="mt-1 max-w-48 whitespace-normal text-xs text-sf-danger">{t('subscriptionEndedNote')}</div>
+                    ) : failedRefund(transaction) && (
                       <div className="mt-1 max-w-48 whitespace-normal text-xs text-sf-danger">
                         {t(failedRefundKey(transaction), { id: failedRefund(transaction)!.id })}
                       </div>
@@ -376,6 +383,7 @@ export default function PaymentTransactionsTable({
                 </div>
                 <div className="text-xs text-sf-muted">
                   {t(`statuses.${detailsTransaction.status}`)}
+                  {subscriptionEnded(detailsTransaction) && <> · <span className="text-sf-danger">{t('subscriptionEndedNote')}</span></>}
                 </div>
               </div>
               <div><div className="text-xs font-medium uppercase tracking-wider text-sf-muted">{t('purchaseDate')}</div><div className="text-sm text-sf-heading">{formatAdminDate(detailsTransaction.created_at, locale)}</div></div>

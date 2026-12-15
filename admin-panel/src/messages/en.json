@@ -3452,6 +3452,7 @@
         "total": "Total",
         "refundFailed": "Refund {id} failed in Stripe: the money is back in your Stripe balance. If you still owe the buyer a refund, pay it outside Stripe.",
         "refundFailedSubscription": "Refund {id} failed in Stripe: the order stays paid, but its subscription was cancelled and access was removed when the refund was issued.",
+        "subscriptionEndedNote": "subscription cancelled, access removed",
         "refundedTotal": "Refunded",
         "remaining": "Remaining",
         "close": "Close",
