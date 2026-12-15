@@ -226,6 +226,32 @@ describe('licenses bound to access grants', () => {
         await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
       }
     });
+    it('mails each of two successive later ends of the same grant once, keyed by the order and its end (W425b)', async () => {
+      const { id } = await grantWithLicense(new Date(Date.now() + 7 * DAY).toISOString());
+      const mail = vi.spyOn(licenseMail, 'sendLicenseMail');
+      const keyOf = async () => (await db.from('issued_licenses').select('license_key').eq('access_grant_id', id).single()).data!.license_key;
+      try {
+        const keys: string[] = [];
+        for (const days of [20, 40]) {
+          expect((await endAt(id, new Date(Date.now() + days * DAY))).error).toBeNull();
+          keys.push(await keyOf());
+        }
+        expect(mail).toHaveBeenCalledTimes(2);
+        expect(await mail.mock.results[1].value).toMatch(/^(sent|pending)$/);
+        const mailKeys = keys.map(key => licenseMail.licenseMailKey(email, `access_${id}@${parseLicenseClaims(key)!.exp}`));
+        expect(new Set(mailKeys).size).toBe(2);
+        expect((await db.from('license_mail_receipts').select('mail_key').in('mail_key', mailKeys)).data).toHaveLength(2);
+        // The second key reaches the buyer: delivered, or parked for the retry worker after the per-minute auth limit.
+        const parked = await db.from('auth_mail_retries').select('data').eq('license_mail_key', mailKeys[1]).maybeSingle();
+        const delivered = (await searchMessages(email)).length > 1;
+        expect(delivered || (parked.data?.data as Record<string, unknown> | undefined)?.license_key === keys[1]).toBe(true);
+        expect((await endAt(id, new Date(parseLicenseClaims(keys[1])!.exp! * 1000))).error).toBeNull();
+        expect(mail).toHaveBeenCalledTimes(2);
+      } finally {
+        mail.mockRestore();
+        await mutateAccess(db, 'revoke', buyer, actor(), { revoke_license: true }, id);
+      }
+    });
     it('leaves the re-signed key to the webhook channel when buyer emails are off (W425)', async () => {
       const { id } = await grantWithLicense(new Date(Date.now() + 7 * DAY).toISOString());
       const policy = vi.spyOn(buyerEmailPolicy, 'readBuyerEmailPolicy').mockResolvedValue(false);
