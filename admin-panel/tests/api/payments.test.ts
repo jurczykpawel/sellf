@@ -555,6 +555,29 @@ describe('Payments API v1', () => {
       expect(data.data!).toHaveProperty('updated_at');
     });
 
+    it('names where an imported order came from, and nothing for an order placed in Sellf', async () => {
+      const suffix = Math.random().toString(36).substring(2, 10);
+      const batchId = crypto.randomUUID();
+      const { error: batchError } = await supabase.from('import_batches').insert({ id: batchId, source_system: `paytest${suffix}`, created_by: process.env.TEST_AUTH_USER_ID! });
+      if (batchError) throw batchError;
+      const { data: imported, error: importError } = await supabase.from('payment_transactions').insert({
+        customer_email: `imported-${suffix}@example.com`, amount: 19900, currency: 'PLN', status: 'completed', product_id: testProductId,
+        payment_provider: 'import', pricing_snapshot_version: 1, paid_at: '2026-03-12T10:16:40Z', fulfillment_pending: false,
+        source_system: `paytest${suffix}`, source_ref: '4512', source_gateway: 'przelewy24', import_batch_id: batchId,
+      }).select('id').single();
+      try {
+        if (importError) throw importError;
+        const fromImport = await get<ApiResponse<Record<string, unknown>>>(`/api/v1/payments/${imported.id}`);
+        expect(fromImport.status).toBe(200);
+        expect(fromImport.data.data).toMatchObject({ payment_provider: 'import', source_system: `paytest${suffix}`, source_ref: '4512', source_gateway: 'przelewy24' });
+        const fromSellf = await get<ApiResponse<Record<string, unknown>>>(`/api/v1/payments/${testTransactionId}`);
+        expect(fromSellf.data.data).toMatchObject({ source_system: null, source_ref: null, source_gateway: null });
+      } finally {
+        if (imported) await supabase.from('payment_transactions').delete().eq('id', imported.id);
+        await supabase.from('import_batches').delete().eq('id', batchId);
+      }
+    });
+
     it('should return 404 for non-existent payment', async () => {
       const { status, data } = await get<ApiResponse<Payment>>(
         '/api/v1/payments/11111111-1111-4111-a111-111111111111'
