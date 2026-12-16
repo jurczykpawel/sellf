@@ -4,14 +4,15 @@ import { execFileSync } from 'node:child_process';
 import { beforeAll, afterAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
-import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
-import won from '../../fixtures/stripe/charge_dispute_closed_won.json';
-import lost from '../../fixtures/stripe/charge_dispute_closed_lost.json';
-import wonCharge from '../../fixtures/stripe/dispute_charge_won.json';
-import refundedCharge from '../../fixtures/stripe/charge_full_current.json';
-import lostCharge from '../../fixtures/stripe/dispute_charge_lost.json';
+import rawCreated from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
+import rawWon from '../../fixtures/stripe/charge_dispute_closed_won.json';
+import rawLost from '../../fixtures/stripe/charge_dispute_closed_lost.json';
+import rawWonCharge from '../../fixtures/stripe/dispute_charge_won.json';
+import rawRefundedCharge from '../../fixtures/stripe/charge_full_current.json';
+import rawLostCharge from '../../fixtures/stripe/dispute_charge_lost.json';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { deferPendingBusinessEvents } from '../../helpers/db-cleanup';
+import { createStripeIdScope } from '../../helpers/stripe-fixture-ids';
 import type Stripe from 'stripe';
 
 const h=vi.hoisted(()=>({pro:true,seller:'',requests:[] as Array<{body:string;headers:Record<string,string>}>}));
@@ -34,6 +35,8 @@ import { GET as keys } from '@/app/api/licenses/jwks/route';
 import { GET as crl } from '@/app/api/licenses/revoked/route';
 import { DELETE as manualRevoke } from '@/app/api/admin/licenses/[id]/route';
 
+// Recorded ids are re-issued per test so no other file's or earlier run's rows share this order.
+let created=rawCreated,won=rawWon,lost=rawLost,wonCharge=rawWonCharge,refundedCharge=rawRefundedCharge,lostCharge=rawLostCharge;
 const db=createAdminClient();
 let product:string,buyer:string,transaction:string,license:string,endpoint:string,token:string,order:string;
 let pair:ReturnType<typeof generateSellerKeypair>;
@@ -75,7 +78,7 @@ async function state(){
  const verified=verifySellfLicense(token,{keys:publicKeys});
  return {usable:verified.valid&&verified.claims.product==='license-restoration-'+product&&verified.claims.email===email&&verified.claims.domain==='buyer.example.test'&&!hashes.includes(hash),verified,revoked:hashes.includes(hash),response};
 }
-async function apply(event:typeof created|typeof won|typeof lost){
+async function apply(event:typeof rawCreated|typeof rawWon|typeof rawLost){
  const stripe={charges:{retrieve:async(id:string)=>id===wonCharge.id?wonCharge:lostCharge}} as unknown as Stripe;
  const result=await handleChargeDispute(event.data.object as unknown as Stripe.Dispute,db,stripe,event.type==='charge.dispute.closed');
  expect(result.processed).toBe(true);
@@ -98,6 +101,8 @@ async function drain():Promise<void>{
 function received(kind:string){return h.requests.map(x=>JSON.parse(x.body)).filter(x=>x.event===kind);}
 beforeEach(async()=>{
  restoreBusinessEvents=deferPendingBusinessEvents();
+ const scope=createStripeIdScope();
+ created=scope.ids(rawCreated);won=scope.ids(rawWon);lost=scope.ids(rawLost);wonCharge=scope.ids(rawWonCharge);refundedCharge=scope.ids(rawRefundedCharge);lostCharge=scope.ids(rawLostCharge);
  h.pro=true;h.requests=[];additionalProducts=[];product=randomUUID();transaction=randomUUID();license=randomUUID();endpoint=randomUUID();order=String(wonCharge.payment_intent);pair=generateSellerKeypair();
  const owner=await db.auth.admin.createUser({email:'license-owner-'+product+'@example.com',email_confirm:true});expect(owner.error).toBeNull();h.seller=owner.data.user!.id;
  const customer=await db.auth.admin.createUser({email:'license-buyer-'+product+'@example.com',email_confirm:true});expect(customer.error).toBeNull();buyer=customer.data.user!.id;email=customer.data.user!.email!;
@@ -114,7 +119,7 @@ afterEach(async()=>{
  vi.restoreAllMocks();
  await db.from('webhook_endpoints').delete().eq('id',endpoint);
  await db.from('payment_transactions').delete().eq('id',transaction);
- // Licenses outlive their product; remove this run's ones so the fixed order id starts clean.
+ // Licenses outlive their product; remove this test's own ones.
  await db.from('issued_licenses').delete().eq('order_id',order);
  await db.from('products').delete().in('id',[product,...additionalProducts]);
  await db.from('seller_license_keys').delete().eq('original_seller_id',h.seller);
