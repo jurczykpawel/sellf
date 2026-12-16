@@ -110,6 +110,25 @@ wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się ni
 tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja
 zmieni tę listę, ostrzeżenie wróci dla kluczy sprawdzonych według poprzedniej.
 
+## Zmiana klucza Stripe
+
+Zapisanie nowego klucza w kreatorze (Ustawienia → Płatności → Skonfiguruj Stripe) wymienia klucz
+danego trybu (testowego albo produkcyjnego) w jednym kroku: nie ma chwili bez aktywnego klucza, a
+zmiana trafia do dziennika audytu.
+
+- **To samo konto Stripe** (nowy albo zrotowany klucz konta, którego już używasz): webhook
+  zarejestrowany z Ustawień zostaje. Jego sekret podpisu jest zachowany, więc webhooki dalej
+  przechodzą weryfikację, a opłacone zamówienia dalej odblokowują dostęp. Ostatni krok kreatora
+  pokazuje „Webhook zachowany”.
+- **Inne konto Stripe**: webhook starego konta nie działa na nowym, więc klucz startuje bez niego,
+  a kreator pokazuje „Skonfiguruj webhook na nowym koncie Stripe”. Kliknij **Utwórz webhook** w
+  Ustawienia → Konfiguracja Stripe (wymaga uprawnienia Webhook Endpoints) albo dodaj endpoint w
+  panelu Stripe i ustaw `STRIPE_WEBHOOK_SECRET`. Do tego czasu opłacone zamówienia nie odblokują
+  dostępu.
+
+Każdy tryb ma własny sekret webhooka: Sellf weryfikuje webhooki sekretem trybu, w którym działa,
+więc zapisanie klucza drugiego trybu ich nie zmienia.
+
 ## Adres wewnętrzny endpointu MCP
 
 `/api/mcp` przekazuje każde wywołanie narzędzia do tego samego serwera pod `/api/v1`,

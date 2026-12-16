@@ -109,6 +109,24 @@ try again" and nothing changes. Secret keys (`sk_…`) have every permission and
 warning. Whenever a later version changes this list, the warning returns for keys checked
 against the old one.
 
+## Changing the Stripe key
+
+Saving a new key in the wizard (Settings → Payments → Configure Stripe) replaces the key of that
+mode (test or live) in one step: there is no moment without an active key, and the change is
+recorded in the audit log.
+
+- **Same Stripe account** (a new or rotated key of the account you already use): the webhook
+  registered from Settings stays. Its signing secret is kept, so webhooks keep passing
+  verification and paid orders keep unlocking access. The wizard's last step says "Webhook kept".
+- **Another Stripe account**: the old account's webhook does not apply to the new one, so the key
+  starts without it and the wizard says "Set up the webhook on the new Stripe account". Click
+  **Create Webhook** in Settings → Stripe Configuration (needs the Webhook Endpoints permission),
+  or add the endpoint in the Stripe Dashboard and set `STRIPE_WEBHOOK_SECRET`. Until then paid
+  orders do not unlock access.
+
+Each mode keeps its own webhook secret: Sellf verifies webhooks with the secret of the mode it
+runs in, so saving a key for the other mode does not affect them.
+
 ## Internal address for the MCP endpoint
 
 `/api/mcp` forwards each tool call to the same server at `/api/v1`, by default
