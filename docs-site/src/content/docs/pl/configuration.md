@@ -63,6 +63,9 @@ Użyj klucza ograniczonego (`rk_live_…`, `rk_test_…`) z dokładnie tymi upra
 Kreator (Ustawienia → Płatności → Skonfiguruj Stripe) pokazuje tę samą listę. W Stripe
 Write obejmuje Read. Bez wymaganego uprawnienia nie działa funkcja z ostatniej
 kolumny; bez zalecanego Sellf działa, a ten krok robisz ręcznie.
+Nazwy poniżej to etykiety wierszy w panelu Stripe. Część nagłówków kategorii nosi tę samą
+nazwę co wiersz w środku (np. Checkout Sessions, Webhook Endpoints); kliknięcie nagłówka
+kategorii ustawia wszystkie jej uprawnienia, więc ustaw pojedynczy wiersz.
 
 <!-- stripe-key-permissions:start (generated from admin-panel/src/lib/stripe/key-permissions.ts) -->
 | Zasób w panelu Stripe | Dostęp | Uprawnienie API | Poziom | Do czego |
@@ -70,16 +73,16 @@ kolumny; bez zalecanego Sellf działa, a ten krok robisz ręcznie.
 | Charges | Write (zapis) | `charge_write` | Wymagane | Płatności i zwroty (Stripe sprawdza zwroty uprawnieniem Charges) |
 | Customers | Write (zapis) | `customer_write` | Wymagane | Dane kupujących, ich adres i unijny NIP do podatku |
 | Checkout Sessions | Write (zapis) | `checkout_session_write` | Wymagane | Płatność, zmiana koszyka i zamykanie porzuconych płatności |
-| PaymentIntents | Write (zapis) | `payment_intent_write` | Wymagane | Stan płatności i dane kupującego zapisane przy płatności |
+| Payment Intents | Write (zapis) | `payment_intent_write` | Wymagane | Stan płatności i dane kupującego zapisane przy płatności |
 | Subscriptions | Write (zapis) | `subscription_write` | Wymagane | Subskrypcje: start, anulowanie, wznowienie i anulowanie po zwrocie |
 | Invoices | Read (odczyt) | `invoice_read` | Wymagane | Odnowienia subskrypcji i płatności czekające na potwierdzenie |
-| Disputes | Read (odczyt) | `dispute_read` | Wymagane | Spory o płatność (chargebacki) |
+| Payment Disputes | Read (odczyt) | `dispute_read` | Wymagane | Spory o płatność (chargebacki) |
 | Products | Write (zapis) | `product_write` | Wymagane | Produkty Stripe dla subskrypcji |
 | Prices | Write (zapis) | `price_write` | Wymagane | Ceny subskrypcji i ich zmiany |
 | Tax Rates | Write (zapis) | `tax_rate_write` | Wymagane | Stawki VAT przy płatności |
 | Payment Method Configurations | Read (odczyt) | `payment_method_configurations_read` | Wymagane | Wybór metod płatności w Ustawieniach → Płatności |
-| Webhook Endpoints | Write (zapis) | `webhook_write` | Zalecane | Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam) |
-| Tax Settings | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach (tylko podgląd) |
+| Webhook Endpoints, Event Destinations | Write (zapis) | `webhook_write` | Zalecane | Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam) |
+| Tax Settings, Registrations | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach (tylko podgląd) |
 <!-- stripe-key-permissions:end -->
 
 Dostęp Read Sellf sprawdza automatycznie: raz odczytuje każdy zasób (lista z jednym
@@ -96,8 +99,8 @@ korzystają z uprawnienia Charges
 **Po aktualizacji do 2026.12.2:** jeśli używasz ograniczonego klucza, Ustawienia → Płatności
 pokazują „Sprawdź uprawnienia klucza Stripe”, dopóki klucz nie zostanie sprawdzony według tej
 listy. Starsze wersje prosiły o mniej uprawnień, więc klucz utworzony wtedy zwykle nie ma
-Subscriptions, Invoices, Disputes, Products, Prices, Tax Rates i Payment Method
-Configurations, a PaymentIntents może mieć Read zamiast Write. Zaznacz uprawnienia Write,
+Subscriptions, Invoices, Payment Disputes, Products, Prices, Tax Rates i Payment Method
+Configurations, a Payment Intents może mieć Read zamiast Write. Zaznacz uprawnienia Write,
 które klucz ma, i kliknij **Sprawdź uprawnienia ponownie**: Sellf wykona to samo sprawdzenie
 co kreator (Read sprawdzony, Write tak, jak zaznaczysz) i nazwie brakujące uprawnienia.
 Dodaj je do klucza w panelu Stripe i sprawdź ponownie. Ostrzeżenie znika dopiero wtedy, gdy

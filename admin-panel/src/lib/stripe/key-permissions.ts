@@ -74,7 +74,7 @@ export const STRIPE_KEY_PERMISSIONS: readonly StripeKeyPermission[] = [
   },
   {
     id: 'payment_intents',
-    dashboardName: 'PaymentIntents',
+    dashboardName: 'Payment Intents',
     stripePermission: 'payment_intent',
     access: 'write',
     level: 'required',
@@ -104,7 +104,7 @@ export const STRIPE_KEY_PERMISSIONS: readonly StripeKeyPermission[] = [
   },
   {
     id: 'disputes',
-    dashboardName: 'Disputes',
+    dashboardName: 'Payment Disputes',
     stripePermission: 'dispute',
     access: 'read',
     level: 'required',
@@ -154,7 +154,7 @@ export const STRIPE_KEY_PERMISSIONS: readonly StripeKeyPermission[] = [
   },
   {
     id: 'webhook_endpoints',
-    dashboardName: 'Webhook Endpoints',
+    dashboardName: 'Webhook Endpoints, Event Destinations',
     stripePermission: 'webhook',
     access: 'write',
     level: 'recommended',
@@ -164,7 +164,7 @@ export const STRIPE_KEY_PERMISSIONS: readonly StripeKeyPermission[] = [
   },
   {
     id: 'tax_settings',
-    dashboardName: 'Tax Settings',
+    dashboardName: 'Tax Settings, Registrations',
     stripePermission: 'tax_settings',
     access: 'read',
     level: 'recommended',

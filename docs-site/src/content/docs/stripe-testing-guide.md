@@ -319,7 +319,7 @@ Expected output:
    - Connection succeeds ✅
    - Permission verification fails ❌
    - Lists every other required permission by name with its API permission,
-     e.g. ❌ Charges — Write (`charge_write`), ❌ Disputes — Read (`dispute_read`)
+     e.g. ❌ Charges — Write (`charge_write`), ❌ Payment Disputes — Read (`dispute_read`)
    - Customers is not listed: validation only reads, so Read passes; Write is
      confirmed by the seller in the checklist shown after a successful validation
 

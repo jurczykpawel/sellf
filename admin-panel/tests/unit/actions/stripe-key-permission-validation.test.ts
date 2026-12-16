@@ -124,7 +124,7 @@ describe('verifyStripeKeyPermissions', () => {
     const result = await verifyStripeKeyPermissions('rk_test_' + 'x'.repeat(40))
     expect(result.data?.allGranted).toBe(false)
     expect(result.data?.missingPermissions).toHaveLength(1)
-    expect(result.data?.missingPermissions[0]).toMatchObject({ id: 'disputes', resource: 'Disputes' })
+    expect(result.data?.missingPermissions[0]).toMatchObject({ id: 'disputes', resource: 'Payment Disputes' })
     expect(result.data?.missingPermissions[0].errorMessage).toContain('dispute_read')
   })
 
@@ -187,7 +187,7 @@ describe('recheckStripeKeyPermissions', () => {
     state.denied.add('disputes')
     const result = await recheckStripeKeyPermissions(CONFIG_ID)
     expect(result.data?.allGranted).toBe(false)
-    expect(result.data?.missingPermissions.map(p => p.resource).sort()).toEqual(['Disputes', 'Subscriptions'])
+    expect(result.data?.missingPermissions.map(p => p.resource).sort()).toEqual(['Payment Disputes', 'Subscriptions'])
     expect(state.updates[0].values).toMatchObject({
       permissions_verified: false,
       permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,

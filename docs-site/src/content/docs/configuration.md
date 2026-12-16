@@ -63,6 +63,9 @@ Use a restricted key (`rk_live_…`, `rk_test_…`) with exactly these permissio
 setup wizard (Settings → Payments → Configure Stripe) shows the same list. Write
 includes Read in Stripe. Without a required permission, the feature in the last
 column fails; without a recommended one, Sellf works and you do that step by hand.
+The names below are the row labels in the Stripe Dashboard. Some category headers carry the
+same name as a row inside them (for example Checkout Sessions, Webhook Endpoints); clicking a
+category header sets every permission in that category, so set the individual row instead.
 
 <!-- stripe-key-permissions:start (generated from admin-panel/src/lib/stripe/key-permissions.ts) -->
 | Stripe Dashboard resource | Access | API permission | Level | Used for |
@@ -70,16 +73,16 @@ column fails; without a recommended one, Sellf works and you do that step by han
 | Charges | Write | `charge_write` | Required | Payments and refunds (Stripe checks refunds against the Charges permission) |
 | Customers | Write | `customer_write` | Required | Buyer records, buyer address and EU VAT ID for taxes |
 | Checkout Sessions | Write | `checkout_session_write` | Required | Checkout, cart changes and closing abandoned payments |
-| PaymentIntents | Write | `payment_intent_write` | Required | Payment status and buyer details saved on the payment |
+| Payment Intents | Write | `payment_intent_write` | Required | Payment status and buyer details saved on the payment |
 | Subscriptions | Write | `subscription_write` | Required | Subscriptions: start, cancel, resume, and cancel after a refund |
 | Invoices | Read | `invoice_read` | Required | Subscription renewals and payments waiting for confirmation |
-| Disputes | Read | `dispute_read` | Required | Payment disputes (chargebacks) |
+| Payment Disputes | Read | `dispute_read` | Required | Payment disputes (chargebacks) |
 | Products | Write | `product_write` | Required | Stripe products for subscriptions |
 | Prices | Write | `price_write` | Required | Subscription prices and price changes |
 | Tax Rates | Write | `tax_rate_write` | Required | VAT rates at checkout |
 | Payment Method Configurations | Read | `payment_method_configurations_read` | Required | Choosing payment methods in Settings → Payments |
-| Webhook Endpoints | Write | `webhook_write` | Recommended | Automatic webhook setup (without it, add the webhook in Stripe yourself) |
-| Tax Settings | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings (display only) |
+| Webhook Endpoints, Event Destinations | Write | `webhook_write` | Recommended | Automatic webhook setup (without it, add the webhook in Stripe yourself) |
+| Tax Settings, Registrations | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings (display only) |
 <!-- stripe-key-permissions:end -->
 
 Sellf checks Read access automatically: it reads each resource once (a one-item list,
@@ -95,8 +98,8 @@ Refunds use the Charges permission
 **After upgrading to 2026.12.2:** if you use a restricted key, Settings → Payments shows
 "Check your Stripe key permissions" until the key is checked against this list. Earlier
 versions asked for fewer permissions, so a key created then usually lacks Subscriptions,
-Invoices, Disputes, Products, Prices, Tax Rates and Payment Method Configurations, and
-PaymentIntents may be Read instead of Write. Tick the Write permissions the key has and
+Invoices, Payment Disputes, Products, Prices, Tax Rates and Payment Method Configurations, and
+Payment Intents may be Read instead of Write. Tick the Write permissions the key has and
 click **Check permissions again**: Sellf runs the same check as the wizard (Read checked,
 Write as you ticked it) and names what is missing. Add it to the key in the Stripe Dashboard
 and check again. The warning disappears only when Read passes and every required Write
