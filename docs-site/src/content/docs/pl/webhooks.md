@@ -94,6 +94,8 @@ Nagłówki `X-Sellf-Event` i `X-Sellf-Signature` nadal obowiązują. Podpis ma p
 `id`. Przy ponowieniu podpis jest obliczany ponownie. Pole `timestamp` w zapisanym
 payloadzie pozostaje stałe.
 
+Dostarczenie wysyła nagłówek `User-Agent: Sellf-Webhooks/<wersja>` (od 2026.12.2; własny nagłówek `User-Agent` go zastępuje). Przekierowania nie są śledzone: endpoint odpowiadający `3xx` kończy dostarczenie komunikatem, że odpowiedział przekierowaniem; zapisz docelowy adres URL. Inne błędy transportu (DNS, odmowa lub zamknięcie połączenia, certyfikat TLS, przekroczenie czasu) są nazywane tak samo, także dla zdarzeń z danymi kupującego.
+
 ## Zakupy i subskrypcje
 
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC
@@ -168,12 +170,15 @@ Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
 Potwierdzenie pełnego zwrotu wymaga statusu `succeeded`, `isFullRefund: true`
 i `totalRefunded >= payment.amount` przy dodatniej kwocie płatności.
 Kwoty są w najmniejszych jednostkach waluty. `refund.issued` powstaje dokładnie raz
-na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`
-albo `"bank_transfer"`: zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
+na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`,
+`"bank_transfer"` albo `"external"` (zamówienie opłacone poza Sellf, np. z [importu historii](/pl/import-history/):
+sprzedawca oddał pieniądze poza Sellf i zapisał zwrot w Sellf; poza tym jak zwrot przelewem): zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
 i potwierdza to w Sellf) ma `stripeRefundId: null`, identyfikator Sellf `transferRefundId`,
 `status: "succeeded"`, `statusVersion: 1` i nie dostaje później `refund.updated`. Przy obu metodach `reason`
 to powód wybrany z listy (`duplicate`, `fraudulent`, `requested_by_customer`; zatwierdzona prośba kupującego
-wysyła `requested_by_customer`), a własna notatka sprzedawcy zostaje przy zamówieniu i prośbie. Każda późniejsza
+wysyła `requested_by_customer`), a własna notatka sprzedawcy zostaje przy zamówieniu i prośbie. Przy zwrocie
+w Stripe z powodem `fraudulent` Stripe dopisuje też kartę i e-mail kupującego do listy blokad Radar, dlatego panel
+ostrzega przed wyborem tego powodu. Każda późniejsza
 zmiana statusu wysyła osobne `refund.updated`: `stripeRefundId`, `previousStatus`,
 `status`, `statusVersion`, pełne `amount`, `currency`, `totalRefunded`, `isFullRefund`
 oraz `payment.statusAfter`. Zmiana statusu nie oznacza kolejnej korekty faktury;
@@ -209,6 +214,12 @@ anulowanie używa `ended_at` lub `canceled_at`, a zaplanowane podaje null. Aktua
 zakończonej subskrypcji lub zaplanowanego anulowania przekazują ten sam termin
 w `currentPeriodEnd`. Zwrot kończy dostęp od razu; `endedAt` nadal opisuje moment zakończenia
 subskrypcji w Stripe, niezależnie od terminu dostępu.
+
+Pełny zwrot płatności subskrypcji kończy subskrypcję w Sellf także wtedy, gdy Stripe już jej nie ma
+(np. została usunięta razem z zegarem testowym), więc Stripe nigdy nie zgłosi jej końca. Od
+2026.12.2 Sellf wysyła wtedy sam `subscription.canceled`, jeden raz, z `subscription.reason:
+"not_in_stripe"`; `canceledAt`, `endedAt` i `endsAt` to chwila zakończenia w Sellf. Każde inne
+`subscription.canceled` pochodzi od Stripe i nie ma pola `reason`.
 
 `subscription.updated.previousAttributes` zawiera wyłącznie **poprzednie wartości znormalizowanych
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
@@ -268,6 +279,8 @@ przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbior
 `userId` (null dla gościa), `grantedAt` i `expiresAt` (null dla dostępu bezterminowego).
 Dla gościa dochodzi `guestPurchaseId`. Odbiorca powinien zastosować tę listę:
 ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dostęp do dodatku wróci.
+Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `purchase.completed`; zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
+
 Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co zalogowany kupujący, z
 `customer.userId: null` i `access.id` = `guestPurchaseId`: zawieszenie (`reason: "stripe_dispute"`,
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, od 2026.12.2), raz na spór,
@@ -320,8 +333,8 @@ podpisany w tokenie (płatność `pi_…`, sesja checkoutu, faktura odnowienia `
 offline albo `api_…`); `license.orderId` i `license.orderNumber` wskazują zamówienie Sellf (null przy
 ręcznym lub API wydaniu bez zamówienia). Pola te mają wszystkie zdarzenia `license.*`.
 `revocationReason` (na górze danych i w `license.revocationReason`) mówi, dlaczego licencja przestała
-działać: `refund` (pełny zwrot), `dispute`, `manual` (panel albo `DELETE /api/v1/licenses/{id}`) ,
-`subscription_cancelled` lub `expired` (subskrypcja zakończona bez zapłaty); dla aktywnej licencji ma wartość null. Wygaśnięcie to osobne `license.expired`. Przywrócenie dodaje
+działać: `refund` (pełny zwrot), `dispute`, `manual` (panel albo `DELETE /api/v1/licenses/{id}`),
+`order_cancelled` (zamówienie anulowano; od 2026.12.2, wcześniej było `manual`), `subscription_cancelled` lub `expired` (subskrypcja zakończona bez zapłaty); dla aktywnej licencji ma wartość null. Wygaśnięcie to osobne `license.expired`. Przywrócenie dodaje
 `license.restoredAt`, a powiązany spór — `dispute.stripeDisputeId`. Token nie jest
 wysyłany. Po usunięciu odwołania można używać tego samego tokenu; wygasły pozostaje wygasły.
 
@@ -661,7 +674,7 @@ Gdy sprzedawca zakończy partię (`POST /api/v1/imports/{id}/complete`), Sellf w
 `import.completed` do endpointów zapisanych na to zdarzenie. Ponowne zakończenie nic nie wysyła.
 Późniejsze cofnięcie partii nie wysyła zdarzenia i nie odwołuje tego. Jeden wyjątek od cichego importu:
 konto, które import zakłada dla e-maila z wcześniejszym zakupem gościa w Sellf, przejmuje ten zakup jak
-przy każdej rejestracji, więc za ten wcześniejszy zakup wychodzi `access.granted`.
+przy każdej rejestracji, więc za ten wcześniejszy zakup wychodzi `access.granted`. Cała procedura: [Import historii sprzedaży](/pl/import-history/).
 
 | Pole | Znaczenie |
 |---|---|

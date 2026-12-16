@@ -43,6 +43,11 @@ export function validateProfile(data: ProfileInput): ValidationResult {
     addError('last_name', 'Last name is too long');
   }
 
+  // The company name is copied onto invoices: one line, no control characters (tab, line break), as at checkout.
+  if (data.company_name && (data.company_name.length > 200 || /[\u0000-\u001f\u007f]/.test(data.company_name))) {
+    addError('company_name', 'Company name is invalid');
+  }
+
   // Tax ID (NIP) validation - if provided, should be numeric/alphanumeric depending on country
   // For Poland (NIP), we could add a regex, but keeping it generic for now
   if (data.tax_id) {

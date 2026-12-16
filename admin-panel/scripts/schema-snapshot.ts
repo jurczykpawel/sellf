@@ -36,8 +36,9 @@ const EXCLUDED_SERVICES = [
   'postgres-meta', 'studio', 'edge-runtime', 'logflare', 'vector', 'supavisor',
 ].join(',');
 
-/** Schemas owned by Sellf migrations: pg_dump writes their schema (privileges come from the extras). */
-const DUMP_SCHEMAS = ['public', 'postgrest'];
+/** Schemas owned by Sellf migrations: pg_dump writes their schema (privileges come from the extras); private holds
+ * helpers the API must not serve (the access CHECK validators). */
+const DUMP_SCHEMAS = ['public', 'postgrest', 'private'];
 
 /** Platform schemas whose tables Sellf relies on (auth.users triggers, storage policies, cron jobs). */
 const PLATFORM_SCHEMAS = ['auth', 'storage', 'cron'];

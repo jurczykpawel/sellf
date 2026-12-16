@@ -2,13 +2,14 @@
 import { readOrderDetails } from '@/lib/checkout-modules/order-details';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { getDateInTimezone, isValidTimezone } from '@/lib/timezone';
+import { providerKind } from '@/lib/payments/providers';
 import { describeTaxId } from '@/lib/validation/tax-id';
 import type { InvoiceInput, InvoiceParty } from '@/lib/invoicing/provider';
 
 export interface InvoiceTransaction {
   order_number: number; status: string; customer_email: string | null; currency: string;
   created_at: string; updated_at: string; payment_due_at?: string | null; paid_at?: string | null;
-  order_details: unknown; metadata: unknown;
+  order_details: unknown; metadata: unknown; payment_provider?: string | null;
 }
 export interface InvoiceLine {
   product_name: string | null; quantity: number; discounted_total: number | null; total_price: number;
@@ -44,7 +45,7 @@ export function buildInvoiceInput(tx: InvoiceTransaction, rows: InvoiceLine[], s
   if (buyerTaxId) buyer.taxIdType = buyerTaxId.type;
   return {
     externalKey, currency: tx.currency.toUpperCase(), issuedAt: invoiceDate(tx.created_at, shop),
-    ...(tx.status === 'completed' || tx.status === 'partially_refunded' ? { paidAt: invoiceDate(tx.paid_at || tx.updated_at, shop) } : { dueAt: tx.payment_due_at ? invoiceDate(tx.payment_due_at, shop) : undefined }),
+    ...(tx.status === 'completed' || tx.status === 'partially_refunded' ? { paidAt: invoiceDate(tx.paid_at || tx.updated_at, shop), paymentMethod: providerKind(tx.payment_provider) === 'offline' ? 'transfer' as const : 'card' as const } : { dueAt: tx.payment_due_at ? invoiceDate(tx.payment_due_at, shop) : undefined }),
     seller: { name: shop.company_legal_name || shop.shop_name, nip: shop.nip || undefined, street: [shop.company_street, shop.company_building_no, shop.company_flat_no].filter(Boolean).join(' '), city: shop.company_city || undefined, postalCode: shop.company_postal || undefined, country: shop.country || undefined },
     buyer, ...(d.recipient?.differs && { recipient: { name: d.recipient.company_name || '', nip: d.recipient.nip, taxIdType: describeTaxId(d.recipient.nip, d.recipient.country)?.type, street: d.recipient.address, city: d.recipient.city, postalCode: d.recipient.postal_code, country: d.recipient.country, company: true } }), exemption,
     reverseCharge: rows.some(l => l.taxability_reason === 'reverse_charge'),

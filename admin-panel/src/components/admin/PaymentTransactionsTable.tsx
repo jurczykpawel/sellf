@@ -8,9 +8,11 @@ import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
 import { isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import { providerKind } from '@/lib/payments/providers';
+import { formatImportOrigin, importOrigin } from '@/lib/imports/origin';
 import { processRefund } from '@/lib/actions/payment';
 import { getTransactionRefundProgress } from '@/lib/refunds/transaction-refund-progress';
 import { parseRefundAmountInput } from '@/lib/refunds/refund-amount';
+import { REFUND_NOTE_MAX_LENGTH } from '@/lib/refunds/flow';
 import { formatAdminDate } from '@/lib/timezone';
 import { formatCustomFieldsForDisplay } from '@/lib/format-custom-fields';
 import { getPaymentDiscount } from '@/lib/payments/discount';
@@ -55,6 +57,11 @@ function failedRefundKey(transaction: PaymentTransaction): 'refundFailed' | 'ref
   return transaction.subscription_id ? 'refundFailedSubscription' : 'refundFailed';
 }
 
+/** A paid order whose buyer no longer has access: its subscription was cancelled when the (failed) refund was issued. */
+function subscriptionEnded(transaction: PaymentTransaction): boolean {
+  return !!failedRefund(transaction) && !!transaction.subscription_id;
+}
+
 function orderLabel(transaction: PaymentTransaction): string {
   return transaction.order_number ? `#${transaction.order_number}` : `${transaction.id.slice(0, 8)}...`;
 }
@@ -77,7 +84,9 @@ export default function PaymentTransactionsTable({
   const [refundAmountInput, setRefundAmountInput] = useState('');
   /** One key per opened dialog: a repeated submit returns the refund it already made. */
   const [refundKey, setRefundKey] = useState('');
-  const [transferSent, setTransferSent] = useState(false);
+  /** The amount the seller confirmed sending back; any other amount needs a new confirmation. */
+  const [transferConfirmedAmount, setTransferConfirmedAmount] = useState<number | null>(null);
+  const [refundNote, setRefundNote] = useState('');
   const [detailsTransactionId, setDetailsTransactionIdState] = useState<string | null>(initialDetailsId);
   const setDetailsTransactionId = (id: string | null) => {
     setDetailsTransactionIdState(id);
@@ -85,14 +94,15 @@ export default function PaymentTransactionsTable({
   };
   const openRefundModal = (transactionId: string) => {
     setRefundKey(crypto.randomUUID());
-    setTransferSent(false);
+    setTransferConfirmedAmount(null);
     setShowRefundModal(transactionId);
   };
   const closeRefundModal = () => {
     setShowRefundModal(null);
     setRefundReason('');
     setRefundAmountInput('');
-    setTransferSent(false);
+    setRefundNote('');
+    setTransferConfirmedAmount(null);
   };
   const refundTransaction = showRefundModal ? transactions.find(transaction => transaction.id === showRefundModal) ?? null : null;
   const refundRemaining = refundTransaction ? Math.max(refundTransaction.amount - (refundTransaction.refunded_amount || 0), 0) : 0;
@@ -100,6 +110,7 @@ export default function PaymentTransactionsTable({
   const refundMethodChosen = refundTransaction ? refundMethod(refundTransaction) : null;
   const refundByTransfer = refundMethodChosen !== null && isRecordedRefund(refundMethodChosen);
   const refundCopy = refundMethodChosen === 'external' ? 'external' : 'transfer';
+  const transferSent = refundAmount?.ok === true && transferConfirmedAmount === refundAmount.amountMinor;
   const detailsTransaction = transactions.find(transaction => transaction.id === detailsTransactionId) ?? null;
   const { sections: detailSections, reload: reloadDetailSections } = usePaymentDetailSections(detailsTransaction?.id ?? null);
 
@@ -113,6 +124,7 @@ export default function PaymentTransactionsTable({
         transactionId,
         amount,
         reason: refundReason || undefined,
+        note: refundNote.trim() || undefined,
         idempotencyKey: refundKey,
         bankTransferSent: refundByTransfer ? transferSent : undefined,
       });
@@ -122,7 +134,9 @@ export default function PaymentTransactionsTable({
         closeRefundModal();
         onRefreshData?.();
       } else if (result.errorCode) {
-        toast.error(tRefund(`errors.${result.errorCode}`));
+        toast.error(result.errorCode === 'rate_limited'
+          ? tRefund('errors.rate_limited', { minutes: result.retryAfterMinutes ?? 60 })
+          : tRefund(`errors.${result.errorCode}`));
         // The order changed meanwhile: show it as it is now (an open dialog reads the new remaining amount).
         if (ORDER_CHANGED_REFUSALS.has(result.errorCode)) {
           if (result.errorCode !== 'exceeds_remaining') closeRefundModal();
@@ -221,9 +235,15 @@ export default function PaymentTransactionsTable({
                     <div className="text-sm font-medium text-sf-heading" title={transaction.id}>
                       {orderLabel(transaction)}
                     </div>
-                    <div className="text-sm text-sf-muted">
-                      {transaction.stripe_payment_intent_id?.slice(0, 20)}...
-                    </div>
+                    {importOrigin(transaction) ? (
+                      <div className="text-sm text-sf-muted" data-testid="import-origin">
+                        {formatImportOrigin(importOrigin(transaction)!, t('importWord'))}
+                      </div>
+                    ) : (
+                      <div className="text-sm text-sf-muted">
+                        {transaction.stripe_payment_intent_id?.slice(0, 20)}...
+                      </div>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-sf-heading">
@@ -280,7 +300,9 @@ export default function PaymentTransactionsTable({
                         ? t('statuses.partialRefunded', { defaultValue: 'Partially refunded' })
                         : t(`statuses.${transaction.status}`)}
                     </span>
-                    {failedRefund(transaction) && (
+                    {subscriptionEnded(transaction) ? (
+                      <div className="mt-1 max-w-48 whitespace-normal text-xs text-sf-danger">{t('subscriptionEndedNote')}</div>
+                    ) : failedRefund(transaction) && (
                       <div className="mt-1 max-w-48 whitespace-normal text-xs text-sf-danger">
                         {t(failedRefundKey(transaction), { id: failedRefund(transaction)!.id })}
                       </div>
@@ -343,6 +365,11 @@ export default function PaymentTransactionsTable({
                   {detailsTransaction.order_number && <span className="font-semibold text-sf-heading mr-2">#{detailsTransaction.order_number}</span>}
                   <span className="break-all">{detailsTransaction.id}</span>
                 </p>
+                {importOrigin(detailsTransaction) && (
+                  <p className="text-sm font-medium text-sf-heading" data-testid="import-origin-details">
+                    {formatImportOrigin(importOrigin(detailsTransaction)!, t('importWord'))}
+                  </p>
+                )}
               </div>
               <button
                 onClick={() => setDetailsTransactionId(null)}
@@ -376,6 +403,7 @@ export default function PaymentTransactionsTable({
                 </div>
                 <div className="text-xs text-sf-muted">
                   {t(`statuses.${detailsTransaction.status}`)}
+                  {subscriptionEnded(detailsTransaction) && <> · <span className="text-sf-danger">{t('subscriptionEndedNote')}</span></>}
                 </div>
               </div>
               <div><div className="text-xs font-medium uppercase tracking-wider text-sf-muted">{t('purchaseDate')}</div><div className="text-sm text-sf-heading">{formatAdminDate(detailsTransaction.created_at, locale)}</div></div>
@@ -528,6 +556,24 @@ export default function PaymentTransactionsTable({
                   <option value="duplicate">{tRefund('reasons.duplicate')}</option>
                   <option value="fraudulent">{tRefund('reasons.fraudulent')}</option>
                 </select>
+                {refundReason === 'fraudulent' && !refundByTransfer && (
+                  <p role="alert" className="mt-2 text-xs text-sf-warning">{tRefund('fraudWarning')}</p>
+                )}
+              </div>
+              <div>
+                <label htmlFor="sf-refund-note" className="block text-sm font-medium text-sf-body mb-2">
+                  {tRefund('noteLabel')}
+                </label>
+                <textarea
+                  id="sf-refund-note"
+                  value={refundNote}
+                  onChange={(e) => setRefundNote(e.target.value)}
+                  maxLength={REFUND_NOTE_MAX_LENGTH}
+                  rows={2}
+                  aria-describedby="sf-refund-note-hint"
+                  className="w-full px-3 py-2 border-2 border-sf-border-medium focus:outline-none focus:ring-2 focus:ring-sf-accent bg-sf-raised text-sf-heading"
+                />
+                <p id="sf-refund-note-hint" className="mt-1 text-xs text-sf-muted">{tRefund('noteHint')}</p>
               </div>
               {refundTransaction && (
                 <div>
@@ -540,7 +586,7 @@ export default function PaymentTransactionsTable({
                     inputMode="decimal"
                     autoComplete="off"
                     value={refundAmountInput}
-                    onChange={(e) => setRefundAmountInput(e.target.value)}
+                    onChange={(e) => { setRefundAmountInput(e.target.value); setTransferConfirmedAmount(null); }}
                     placeholder={String(fromMinorUnits(refundRemaining, refundTransaction.currency))}
                     aria-describedby={`sf-refund-amount-hint${refundAmount?.ok === false ? ' sf-refund-amount-error' : ''}`}
                     aria-invalid={refundAmount?.ok === false}
@@ -561,7 +607,7 @@ export default function PaymentTransactionsTable({
                   <input
                     type="checkbox"
                     checked={transferSent}
-                    onChange={(e) => setTransferSent(e.target.checked)}
+                    onChange={(e) => setTransferConfirmedAmount(e.target.checked && refundAmount?.ok ? refundAmount.amountMinor : null)}
                     className="mt-1"
                   />
                   <span>{tRefund(`${refundCopy}Confirm`, { amount: formatCurrency(refundAmount?.ok ? refundAmount.amountMinor : refundRemaining, refundTransaction.currency) })}</span>
@@ -577,7 +623,9 @@ export default function PaymentTransactionsTable({
                     ? tRefund('processing')
                     : refundByTransfer
                     ? tRefund('transferRecord')
-                    : refundAmount?.ok && refundAmount.partial && refundTransaction
+                    : !refundAmount?.ok
+                    ? tRefund('refundSentence')
+                    : refundAmount.partial && refundTransaction
                     ? tRefund('partialRefundSentence', { amount: formatCurrency(refundAmount.amountMinor, refundTransaction.currency) })
                     : tRefund('fullRefundSentence')}
                 </button>

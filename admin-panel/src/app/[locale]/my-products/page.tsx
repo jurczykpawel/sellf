@@ -425,7 +425,7 @@ export default function MyProductsPage() {
           </p>
         </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         {/* My Products Section */}
         {userProducts.length > 0 && (
           <section className="mb-16">
@@ -483,7 +483,7 @@ export default function MyProductsPage() {
             </p>
           </div>
         )}
-      </main>
+      </div>
     </div>
     </DashboardLayout>
   );

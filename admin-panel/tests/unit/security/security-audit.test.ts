@@ -43,6 +43,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(),
       single: vi.fn().mockResolvedValue({ data: null, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
     return { from: vi.fn(() => query) };
   }),
@@ -119,6 +120,17 @@ describe('Security Audit', () => {
 
       expect(check?.status).toBe('warn');
       expect(check?.fix).toBeTruthy();
+    });
+
+    it('stripe-mode reads the mode of a restricted live key with the running-mode rule (W432b)', async () => {
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 404, headers: new Headers({}), json: () => Promise.resolve({}) });
+      process.env.STRIPE_SECRET_KEY = 'rk_live_w432b_restricted_live_key_xxxx';
+      (process.env as Record<string, string>).NODE_ENV = 'development';
+
+      const result = await runSecurityAudit();
+      const check = result.checks.find(c => c.id === 'stripe-mode');
+
+      expect(check?.status).toBe('warn');
     });
 
     it('detects MCP endpoint accessible', async () => {

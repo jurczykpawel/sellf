@@ -224,6 +224,7 @@ file in the same commit.
 | payment disputes, refund notifications, invoicing | [features/payment-disputes-refunds-invoicing.md](docs/agents/features/payment-disputes-refunds-invoicing.md) |
 | event seat inventory | [features/event-seats.md](docs/agents/features/event-seats.md) |
 | traditional bank transfers | [features/bank-transfers.md](docs/agents/features/bank-transfers.md) |
+| history import (`src/lib/imports/`, `/api/v1/imports`, imported orders in the panel) | [features/import-history.md](docs/agents/features/import-history.md) |
 | PlayerStack lead forms (`src/lib/leads/`) | [features/playerstack-lead-forms.md](docs/agents/features/playerstack-lead-forms.md) |
 | updater, `scripts/upgrade.sh`, upgrade APIs (`src/lib/system/`) | [updater.md](docs/agents/updater.md) |
 | releases, documentation release gate, CalVer, CI build, signing, Docker images, deploying, server instances | [release.md](docs/agents/release.md) |

@@ -4,12 +4,13 @@ import { execFileSync } from 'node:child_process';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
 import { NextRequest } from 'next/server';
-import created from '../fixtures/stripe/charge_dispute_created_needs_response.json';
-import won from '../fixtures/stripe/charge_dispute_closed_won.json';
-import charge from '../fixtures/stripe/dispute_charge_won.json';
-import payment from '../fixtures/stripe/dispute_payment_intent_won.json';
-import refundedCharge from '../fixtures/stripe/charge_full_current.json';
+import rawCreated from '../fixtures/stripe/charge_dispute_created_needs_response.json';
+import rawWon from '../fixtures/stripe/charge_dispute_closed_won.json';
+import rawCharge from '../fixtures/stripe/dispute_charge_won.json';
+import rawPayment from '../fixtures/stripe/dispute_payment_intent_won.json';
+import rawRefundedCharge from '../fixtures/stripe/charge_full_current.json';
 import { getTestDatabaseContainer } from '../helpers/database-container';
+import { createStripeIdScope } from '../helpers/stripe-fixture-ids';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const mock = vi.hoisted(() => ({ stripe: {} as Record<string, unknown>, signature: '', deliveries: [] as Array<{ body: string; headers: Record<string,string> }> }));
@@ -24,15 +25,19 @@ vi.mock('undici', async original => ({ ...await original<typeof import('undici')
 import { POST } from '@/app/api/webhooks/stripe/route';
 import { verifyPaymentSession } from '@/lib/payment/verify-payment';
 
-const product=payment.metadata.product_id;
+// Recorded ids are re-issued per test so no other file's or earlier run's rows share this payment.
+let created=rawCreated,won=rawWon,charge=rawCharge,payment=rawPayment,refundedCharge=rawRefundedCharge;
+const product=rawPayment.metadata.product_id;
 const buyer='e1172000-0000-4000-a000-000000000002';
 const tx='e1172000-0000-4000-a000-000000000003';
 const endpoint='e1172000-0000-4000-a000-000000000004';
+const grant='e1172000-0000-4000-a000-000000000005';
 function sql(value: string): void { execFileSync('docker',['exec','-i',getTestDatabaseContainer(),'psql','-U','postgres','-v','ON_ERROR_STOP=1'],{input:value,stdio:['pipe','pipe','pipe']}); }
 function storePayment(status = 'completed'): void {
- sql(`INSERT INTO public.payment_transactions(id,user_id,product_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status)
- VALUES('${tx}','${buyer}','${product}','dispute-route@example.com','${charge.payment_intent}','${charge.payment_intent}',${charge.amount},'PLN','${status}');
- INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at) VALUES('${buyer}','${product}',now()-interval '1 day',now()+interval '30 days');`);
+ sql(`INSERT INTO public.payment_transactions(id,user_id,product_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status,access_terms)
+ VALUES('${tx}','${buyer}','${product}','dispute-route@example.com','${charge.payment_intent}','${charge.payment_intent}',${charge.amount},'PLN','${status}',
+ jsonb_build_object('${buyer}:${product}',public.access_order_term(now()-interval '1 day',now()+interval '30 days',1,now()+interval '30 days','${grant}')));
+ INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,access_expires_at) VALUES('${grant}','${buyer}','${product}',now()-interval '1 day',now()+interval '30 days');`);
 }
 async function deliver(record: typeof created | typeof won, object: unknown = record.data.object, envelopeCreated = Math.floor(Date.now()/1000)): Promise<Response> {
  // The recorded business object is unchanged; the local delivery has a fresh envelope time/signature.
@@ -41,6 +46,8 @@ async function deliver(record: typeof created | typeof won, object: unknown = re
  return POST(new NextRequest('http://localhost/api/webhooks/stripe',{method:'POST',body}));
 }
 beforeEach(()=>{
+ const scope=createStripeIdScope();
+ created=scope.ids(rawCreated);won=scope.ids(rawWon);charge=scope.ids(rawCharge);payment=scope.ids(rawPayment);refundedCharge=scope.ids(rawRefundedCharge);
  mock.deliveries=[];
  mock.stripe={ charges:{ retrieve:vi.fn().mockResolvedValue(charge) },disputes:{ retrieve:vi.fn().mockResolvedValue(created.data.object) },
    paymentIntents:{ retrieve:vi.fn().mockResolvedValue(payment) },checkout:{sessions:{list:vi.fn().mockResolvedValue({data:[]})}} };

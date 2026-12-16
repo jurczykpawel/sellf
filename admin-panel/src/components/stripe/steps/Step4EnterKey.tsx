@@ -14,32 +14,37 @@ import {
 import { useStripeConfig } from '../context/StripeConfigContext'
 import { useTranslations } from 'next-intl'
 import { validateStripeKey, saveStripeConfig } from '@/lib/actions/stripe-config'
+import { StripeKeyPermissionReview, toggleConfirmedWrite } from '@/components/stripe/StripeKeyPermissionReview'
 
 export function Step4EnterKey() {
   const t = useTranslations('stripe.wizard.step4')
-  const { state, setApiKey, setValidationStatus, setValidationResult, nextStep, previousStep } =
+  const tp = useTranslations('stripe.keyPermissions')
+  const { state, setApiKey, setValidationStatus, setValidationResult, setWebhookAfterSave, nextStep, previousStep } =
     useStripeConfig()
 
   const [showKey, setShowKey] = useState(false)
   const [localKey, setLocalKey] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const [confirmedWrites, setConfirmedWrites] = useState<ReadonlySet<string>>(new Set())
+
+  // A validation result and the Write confirmations belong to one key: a different key starts over.
+  const changeKey = (key: string) => {
+    if (key === localKey) return
+    setLocalKey(key)
+    setApiKey(key)
+    setConfirmedWrites(new Set())
+    setValidationStatus('idle')
+    setValidationResult(null)
+  }
 
   // Auto-trim on paste
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     e.preventDefault()
-    const pastedText = e.clipboardData.getData('text').trim()
-    setLocalKey(pastedText)
-    setApiKey(pastedText)
+    changeKey(e.clipboardData.getData('text').trim())
   }
 
   // Auto-trim on blur
-  const handleBlur = () => {
-    const trimmed = localKey.trim()
-    if (trimmed !== localKey) {
-      setLocalKey(trimmed)
-      setApiKey(trimmed)
-    }
-  }
+  const handleBlur = () => changeKey(localKey.trim())
 
   // Validate on input change (debounced format validation only)
   useEffect(() => {
@@ -87,7 +92,7 @@ export function Step4EnterKey() {
     setValidationStatus('validating')
 
     try {
-      const result = await validateStripeKey(localKey, state.mode)
+      const result = await validateStripeKey(localKey, state.mode, [...confirmedWrites])
 
       if (!result.success) {
         setValidationStatus('error')
@@ -125,6 +130,7 @@ export function Step4EnterKey() {
       const result = await saveStripeConfig({
         mode: state.mode,
         apiKey: localKey,
+        confirmedWrites: [...confirmedWrites],
       })
 
       if (!result.success) {
@@ -133,7 +139,9 @@ export function Step4EnterKey() {
           isValid: false,
           formatValidation: {
             isValid: false,
-            errors: [result.error || 'Failed to save configuration'],
+            errors: [result.errorCode === 'CONCURRENT_SAVE'
+              ? t('concurrentSave')
+              : result.error || 'Failed to save configuration'],
           },
         })
         setIsSaving(false)
@@ -141,6 +149,7 @@ export function Step4EnterKey() {
       }
 
       // Success - move to next step
+      setWebhookAfterSave(result.data!.webhook)
       nextStep()
     } catch {
       setValidationStatus('error')
@@ -163,11 +172,20 @@ export function Step4EnterKey() {
       localKey.startsWith('sk_test_') ||
       localKey.startsWith('sk_live_'))
 
-  const canValidate = isValidFormat && state.validationStatus === 'idle'
-  const canSave = state.validationStatus === 'success' && state.validationResult?.isValid
+  // 'error' too: after fixing the key in Stripe, or when Stripe did not answer, the same key is checked again.
+  const canValidate = isValidFormat && (state.validationStatus === 'idle' || state.validationStatus === 'error')
 
   // Detect key type for contextual messaging
   const keyType = localKey.startsWith('sk_') ? 'secret' : localKey.startsWith('rk_') ? 'restricted' : null
+  // The server decides with the ticked Write permissions (secret keys need none), so a
+  // validation result holds only for the ticks it was made with: a change means validate again.
+  const canSave = state.validationStatus === 'success' && state.validationResult?.isValid
+  const toggleWrite = (id: string) => {
+    setConfirmedWrites(prev => toggleConfirmedWrite(prev, id))
+    if (state.validationStatus === 'success') setValidationStatus('idle')
+  }
+  const missingRecommended =
+    state.validationResult?.permissionVerification?.permissions.filter(p => !p.required && !p.verified && !p.checkFailed) ?? []
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -218,10 +236,7 @@ export function Step4EnterKey() {
         <div className="relative">
           <textarea
             value={localKey}
-            onChange={(e) => {
-              setLocalKey(e.target.value)
-              setApiKey(e.target.value)
-            }}
+            onChange={(e) => changeKey(e.target.value)}
             onPaste={handlePaste}
             onBlur={handleBlur}
             placeholder={t('input.placeholder', {
@@ -293,45 +308,17 @@ export function Step4EnterKey() {
         </div>
       )}
 
-      {/* Permission Verification Result */}
-      {state.validationResult?.permissionVerification &&
-        !state.validationResult.permissionVerification.allGranted && (
-          <div className="mb-6 bg-sf-warning-soft border border-sf-warning/20 p-4">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-sf-warning mt-0.5 flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm font-medium text-sf-heading mb-3">
-                  {t('errors.permissions.title', {
-                    defaultValue: 'Missing Required Permissions',
-                  })}
-                </p>
-                <div className="space-y-2">
-                  {state.validationResult.permissionVerification.missingPermissions.map(
-                    (perm, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center gap-2 text-sm text-sf-body"
-                      >
-                        <XCircle className="w-4 h-4 text-red-600" />
-                        <span>
-                          {perm.resource} - {perm.operation}
-                        </span>
-                        {perm.errorMessage && (
-                          <span className="text-xs text-sf-muted">({perm.errorMessage})</span>
-                        )}
-                      </div>
-                    )
-                  )}
-                </div>
-                <p className="mt-3 text-sm text-sf-body">
-                  {t('errors.permissions.help', {
-                    defaultValue: 'Go back to Stripe and update your key permissions.',
-                  })}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
+      {/* Permission check: refused key, missing Read, unanswered probes, Write confirmations */}
+      {isValidFormat && (
+        <div className="mb-6">
+          <StripeKeyPermissionReview
+            restricted={keyType === 'restricted'}
+            result={state.validationResult?.permissionVerification}
+            confirmedWrites={confirmedWrites}
+            onToggleWrite={toggleWrite}
+          />
+        </div>
+      )}
 
       {/* Success State */}
       {state.validationStatus === 'success' && state.validationResult?.isValid && (
@@ -364,6 +351,19 @@ export function Step4EnterKey() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {state.validationStatus === 'success' && state.validationResult?.isValid && missingRecommended.length > 0 && (
+        <div className="mb-6 bg-sf-warning-soft border border-sf-warning/20 p-4 text-sm text-sf-body">
+          <p className="mb-2">{t('recommendedMissing')}</p>
+          <ul className="list-disc pl-5">
+            {missingRecommended.map(perm => (
+              <li key={perm.id}>
+                {perm.resource} — {tp(`features.${perm.id}`)}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

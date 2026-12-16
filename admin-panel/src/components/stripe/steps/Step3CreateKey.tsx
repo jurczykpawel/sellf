@@ -4,9 +4,11 @@ import { ExternalLink, ArrowRight, ArrowLeft, Copy, CheckCircle2, AlertCircle } 
 import { useStripeConfig } from '../context/StripeConfigContext'
 import { useTranslations } from 'next-intl'
 import { useState } from 'react'
+import { SELLER_STRIPE_KEY_PERMISSIONS } from '@/lib/stripe/key-permissions'
 
 export function Step3CreateKey() {
   const t = useTranslations('stripe.wizard.step3')
+  const tp = useTranslations('stripe.keyPermissions')
   const { state, nextStep, previousStep } = useStripeConfig()
   const [copiedStep, setCopiedStep] = useState<number | null>(null)
 
@@ -20,17 +22,6 @@ export function Step3CreateKey() {
     setCopiedStep(step)
     setTimeout(() => setCopiedStep(null), 2000)
   }
-
-  // Required permissions for Sellf
-  const requiredPermissions: { resource: string; access: string; required: boolean; recommended?: boolean }[] = [
-    { resource: 'Charges', access: 'Write', required: true },
-    { resource: 'Customers', access: 'Write', required: true },
-    { resource: 'Checkout Sessions', access: 'Write', required: true },
-    { resource: 'Payment Intents', access: 'Read', required: true },
-    { resource: 'Webhook Endpoints', access: 'Read', required: false, recommended: true },
-    { resource: 'Products', access: 'Read', required: false, recommended: false },
-    { resource: 'Prices', access: 'Read', required: false, recommended: false },
-  ]
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -186,40 +177,41 @@ export function Step3CreateKey() {
               </div>
 
               <div className="space-y-2">
-                {requiredPermissions.map((perm, index) => (
+                {SELLER_STRIPE_KEY_PERMISSIONS.map(perm => (
                   <div
-                    key={index}
-                    className="flex items-center justify-between p-3 bg-sf-raised"
+                    key={perm.id}
+                    data-testid={`stripe-permission-${perm.id}`}
+                    className="flex items-center justify-between gap-4 p-3 bg-sf-raised"
                   >
                     <div className="flex items-center gap-3">
-                      {perm.required && <span className="text-red-600">⚠️</span>}
-                      {!perm.required && perm.recommended && <span className="text-sf-accent">★</span>}
+                      {perm.level === 'required' ? (
+                        <span className="text-red-600">⚠️</span>
+                      ) : (
+                        <span className="text-sf-accent">★</span>
+                      )}
                       <div>
                         <span className="text-sm font-medium text-sf-heading">
-                          {perm.resource}
+                          {perm.dashboardName}
                         </span>
-                        {perm.recommended && (
-                          <p className="text-xs text-sf-muted mt-0.5">
-                            {t('step4.webhookRecommendedNote', { defaultValue: 'Enables automatic webhook configuration' })}
-                          </p>
-                        )}
+                        <p className="text-xs text-sf-muted mt-0.5">
+                          {tp(`features.${perm.id}`)}
+                        </p>
+                        <p className="text-xs text-sf-muted font-mono">
+                          {tp('apiPermission', { name: `${perm.stripePermission}_${perm.access}` })}
+                        </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 flex-shrink-0">
                       <span className="text-sm text-sf-body">
-                        {perm.access}
+                        {tp(`access.${perm.access}`)}
                       </span>
-                      {perm.required ? (
+                      {perm.level === 'required' ? (
                         <span className="px-2 py-0.5 text-xs font-medium bg-sf-danger-soft text-sf-danger">
-                          Required
-                        </span>
-                      ) : perm.recommended ? (
-                        <span className="px-2 py-0.5 text-xs font-medium bg-sf-accent-soft text-sf-accent border border-sf-border-accent">
-                          Recommended
+                          {tp('level.required')}
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 text-xs font-medium bg-sf-raised text-sf-body">
-                          Optional
+                        <span className="px-2 py-0.5 text-xs font-medium bg-sf-accent-soft text-sf-accent border border-sf-border-accent">
+                          {tp('level.recommended')}
                         </span>
                       )}
                     </div>

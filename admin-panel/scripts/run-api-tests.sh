@@ -24,6 +24,10 @@ trap cleanup EXIT INT TERM
 bash scripts/kill-dev-server.sh "$PORT" >/dev/null 2>&1 || true
 : > "$LOG"
 
+# The server's own origin: session writes accept only SITE_URL as Origin, and .env.local names :3000.
+SITE_URL=http://localhost:$PORT
+export SITE_URL
+
 # Real ALTCHA verification (magic-link + captcha replay tests need it), regardless of .env.local.
 # Reserved test domains (example.com webhook addresses) resolve locally; see tests/helpers/test-dns.cjs.
 NODE_OPTIONS="${NODE_OPTIONS:-} --require=./tests/helpers/test-dns.cjs" \

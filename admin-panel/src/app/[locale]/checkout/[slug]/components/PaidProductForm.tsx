@@ -16,6 +16,7 @@ import CheckoutProfileFields, { CheckoutQuantityField, useCheckoutProfileValues 
 import { formatPrice, STRIPE_MAX_AMOUNT } from '@/lib/constants';
 import { parseCustomAmountInput, getPayablePricePresets } from '@/lib/payment/custom-amount';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
+import { forgetCheckoutEmail, readRememberedCheckoutEmail, rememberCheckoutEmail } from '@/lib/checkout/remembered-email';
 import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { signOutAndRedirectToCheckout } from '@/lib/actions/checkout';
 import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
@@ -141,7 +142,15 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const [checkoutVisit, setCheckoutVisit] = useState(0);
   // Payment method controls become active after hydration.
   const interactive = useSyncExternalStore(noopSubscribe, () => true, () => false);
-  const handleConfirmationChange = useCallback((pending: boolean) => { confirmationPending.current = pending; }, []);
+  // The typed address, for handleConfirmationChange (declared before the e-mail state below).
+  const typedEmail = useRef<string | undefined>(undefined);
+  // Payment confirmation starts: whatever page the buyer returns to (status, one-time offer, thank-you), the tab
+  // keeps no copy of the address. A refused or failed confirmation puts it back.
+  const handleConfirmationChange = useCallback((pending: boolean) => {
+    confirmationPending.current = pending;
+    if (pending) forgetCheckoutEmail(product.slug);
+    else rememberCheckoutEmail(product.slug, typedEmail.current);
+  }, [product.slug]);
 
   // Funnel test mode: admin-only visual preview (no Stripe, no backend calls)
   const isFunnelTest = searchParams.get('funnel_test') === '1' && isAdmin;
@@ -223,6 +232,18 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   }
 
   const [formEmail, setFormEmail] = useState<string | undefined>(undefined);
+  // A refresh keeps what a guest typed: restore it once on mount, remember each valid address.
+  useEffect(() => {
+    if (user?.email || urlEmail) return;
+    const remembered = readRememberedCheckoutEmail(product.slug);
+    if (remembered) { setFormEmail(remembered); setEmail(remembered); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restore only once, when the page opens
+  }, []);
+  useEffect(() => {
+    // Only what the guest typed or restored; an address that arrived in the URL is not copied.
+    typedEmail.current = formEmail;
+    if (!user?.email) rememberCheckoutEmail(product.slug, formEmail);
+  }, [user?.email, product.slug, formEmail]);
   const invoice = useInvoiceData(email, { initialFullName: urlName });
   const profile = parsedProfile.success ? parsedProfile.data : null;
   const profileForm = useCheckoutProfileValues(profile, invoice, user?.email ?? formEmail ?? email ?? '', quantity);
