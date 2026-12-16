@@ -81,7 +81,7 @@ for (const locale of ['en', 'pl'] as const) test(`${locale} saved coupon exposes
     await setConsentPreferences(page, {});
     await setAuthSession(page, 'demo@sellf.app', 'demo123'); await page.goto(`/${locale}/dashboard/coupons`);
     const copy = locale === 'en' ? en : pl;
-    await page.getByRole('row').filter({ hasText: code }).getByRole('button', { name: copy.admin.coupons.edit, exact: true }).click();
+    await page.getByRole('row').filter({ hasText: code }).getByRole('button', { name: copy.admin.coupons.editNamed.replace('{code}', code), exact: true }).click();
     await expect(page.getByRole('heading', { name: copy.affiliates.products.owner, exact: true })).toBeVisible();
     const partner = page.getByRole('combobox', { name: copy.affiliates.products.partner, exact: true });
     await expect(partner).toBeEnabled();
