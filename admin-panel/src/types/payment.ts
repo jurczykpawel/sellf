@@ -156,6 +156,8 @@ export interface RefundResponse {
   message: string;
   /** Why the refund was refused; the panel shows it in its language. */
   errorCode?: IssueRefundError;
+  /** rate_limited: whole minutes until the next refund is allowed. */
+  retryAfterMinutes?: number;
 }
 
 export interface GuestPurchase {

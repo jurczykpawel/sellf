@@ -213,6 +213,12 @@ zakończonej subskrypcji lub zaplanowanego anulowania przekazują ten sam termin
 w `currentPeriodEnd`. Zwrot kończy dostęp od razu; `endedAt` nadal opisuje moment zakończenia
 subskrypcji w Stripe, niezależnie od terminu dostępu.
 
+Pełny zwrot płatności subskrypcji kończy subskrypcję w Sellf także wtedy, gdy Stripe już jej nie ma
+(np. została usunięta razem z zegarem testowym), więc Stripe nigdy nie zgłosi jej końca. Od
+2026.12.2 Sellf wysyła wtedy sam `subscription.canceled`, jeden raz, z `subscription.reason:
+"not_in_stripe"`; `canceledAt`, `endedAt` i `endsAt` to chwila zakończenia w Sellf. Każde inne
+`subscription.canceled` pochodzi od Stripe i nie ma pola `reason`.
+
 `subscription.updated.previousAttributes` zawiera wyłącznie **poprzednie wartości znormalizowanych
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase, daty

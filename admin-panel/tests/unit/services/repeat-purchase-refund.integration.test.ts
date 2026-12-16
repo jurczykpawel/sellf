@@ -67,6 +67,8 @@ it.each(['repeat', 'bank', 'bundle', 'subscription', 'bump'] as const)('keeps th
     }
     other = await paid(otherProduct, source === 'bank' ? 'bank_transfer' : 'stripe');
     if (source === 'bump') await checked(await db.from('payment_line_items').insert({ transaction_id: other.id, product_id: p, item_type: 'order_bump', quantity: 1, unit_price: 40, total_price: 40, currency: 'PLN' }));
+    // The bump is granted as part of its order (so the order records its term for it), as a purchase does.
+    if (source === 'bump') await checked(await db.rpc('grant_product_and_bundle_components', { user_id_param: buyer.id, product_id_param: p, transaction_id_param: other.id }));
   }
   async function refund(t: { id: string; session_id: string | null }, productId: string) {
     await checked(await db.from('payment_transactions').update({ status: 'refunded', refunded_amount: 4000 }).eq('id', t.id));
