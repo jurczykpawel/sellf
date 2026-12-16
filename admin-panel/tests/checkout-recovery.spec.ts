@@ -5,6 +5,7 @@ import Stripe from 'stripe';
 import { supabaseAdmin as db, setAuthSession } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
 import { signTransferToken } from '@/lib/orders/transfer-token';
+import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 import { verifyGateToken } from '@/lib/loginwall/token';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
@@ -59,7 +60,7 @@ for (const locale of ['en', 'pl'] as const) for (const width of [390, 1280]) {
       expect(declarations).toHaveLength(1);
       const { data: current } = await db.from('payment_transactions').select('release_at').eq('id', orderId).single();
       expect(Date.parse(current!.release_at!)).toBeGreaterThan(Date.parse(releaseAt));
-      const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Warsaw' }).format(new Date(current!.release_at!));
+      const date = formatTransferDeadline(current!.release_at, locale);
       await expect(page.getByRole('main')).toContainText(date);
       await expect(page.locator('main > p.font-semibold')).toContainText(date);
       await expect(page.locator('main dd').last()).toHaveText(date);
