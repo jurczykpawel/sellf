@@ -54,8 +54,8 @@ vi.mock('@/lib/supabase/server', () => ({
   })),
 }))
 vi.mock('@/lib/auth-server', () => ({ requireAdminApi: vi.fn(async () => undefined) }))
-vi.mock('@/lib/actions/admin-auth', () => {
-  const dataClient = {
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({
     from: () => ({
       select: () => ({
         eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.row, error: null }) }) }),
@@ -67,13 +67,11 @@ vi.mock('@/lib/actions/admin-auth', () => {
         },
       }),
     }),
-  }
-  const ctx = { user: { id: 'admin-1' }, supabase: {}, role: 'platform_admin', dataClient }
-  return {
-    withAdminAuth: async (fn: (c: typeof ctx) => unknown) => fn(ctx),
-    withAdminClient: async (fn: (c: typeof ctx) => unknown) => fn(ctx),
-  }
-})
+  }),
+}))
+vi.mock('@/lib/actions/admin-auth', () => ({
+  withAdminAuth: async (fn: (c: { user: { id: string } }) => unknown) => fn({ user: { id: 'admin-1' } }),
+}))
 vi.mock('@/lib/services/secret-encryption', () => ({
   encryptSecret: vi.fn(),
   decryptSecret: vi.fn(async () => 'rk_live_' + 'y'.repeat(40)),

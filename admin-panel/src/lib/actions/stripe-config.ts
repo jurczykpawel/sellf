@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireAdminApi } from '@/lib/auth-server'
-import { withAdminAuth, withAdminClient } from '@/lib/actions/admin-auth'
+import { withAdminAuth } from '@/lib/actions/admin-auth'
 import { decryptSecret, encryptSecret } from '@/lib/services/secret-encryption'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting'
 import Stripe from 'stripe'
@@ -445,7 +445,8 @@ export async function recheckStripeKeyPermissions(
   configId: string,
   confirmedWrites: readonly string[] = []
 ): Promise<VerifyPermissionsResponse> {
-  return withAdminClient(async ({ user, dataClient }) => {
+  return withAdminAuth(async ({ user }) => {
+    const dataClient = createAdminClient();
     const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
     if (!configIdSchema.safeParse(configId).success || !confirmed.success) {
       return { success: false, error: 'Invalid configuration id', errorCode: 'INVALID_INPUT' }
