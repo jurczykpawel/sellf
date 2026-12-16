@@ -54,8 +54,7 @@ vi.mock('@/lib/supabase/server', () => ({
   })),
 }))
 vi.mock('@/lib/auth-server', () => ({ requireAdminApi: vi.fn(async () => undefined) }))
-vi.mock('@/lib/actions/admin-auth', () => {
-  const dataClient = {
+const { dataClient } = vi.hoisted(() => ({ dataClient: {
     from: () => ({
       select: () => ({
         eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: state.row, error: null }) }) }),
@@ -67,7 +66,10 @@ vi.mock('@/lib/actions/admin-auth', () => {
         },
       }),
     }),
-  }
+  } }))
+// recheckStripeKeyPermissions takes the service-role client from createAdminClient after withAdminAuth
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => dataClient }))
+vi.mock('@/lib/actions/admin-auth', () => {
   const ctx = { user: { id: 'admin-1' }, supabase: {}, role: 'platform_admin', dataClient }
   return {
     withAdminAuth: async (fn: (c: typeof ctx) => unknown) => fn(ctx),
