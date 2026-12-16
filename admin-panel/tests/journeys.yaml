@@ -4575,7 +4575,7 @@
       "end_state": {
         "buyer": "Not exercised: no buyer-facing state asserted.",
         "seller": "License ledger records the permanent revocation reason; dispute ownership reports dispute.",
-        "integrator": "license.revoked carries revocationReason (refund/dispute/manual/subscription_cancelled)."
+        "integrator": "license.revoked carries revocationReason (refund/dispute/manual/order_cancelled/subscription_cancelled/expired)."
       },
       "status": "automated",
       "layers": [

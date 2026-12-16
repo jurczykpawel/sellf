@@ -35,7 +35,7 @@ vi.mock('@stripe/react-stripe-js/checkout', () => ({
   },
 }));
 import PaidProductForm from '@/app/[locale]/checkout/[slug]/components/PaidProductForm';
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; });
+afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); vi.clearAllMocks(); mocks.coupon = null; mocks.verifying = false; });
 it.each(['en', 'pl'] as const)('%s: starts online payment exactly once without a separate continue step', async locale => {
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ clientSecret: 'cs_test_secret', checkoutSessionId: 'cs_test' }) });
   vi.stubGlobal('fetch', mocks.fetch);

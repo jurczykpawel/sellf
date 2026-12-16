@@ -19,7 +19,7 @@ export function mapInvoice(input: InvoiceInput): Record<string, unknown> {
     issue_date: input.issuedAt, sell_date: input.issuedAt,
     ...partyFields('seller_', input.seller), ...partyFields('buyer_', input.buyer),
     ...(input.recipient && { recipients: [partyFields('', input.recipient)] }),
-    status: input.paidAt ? 'paid' : 'issued', payment_type: input.paidAt ? 'card' : 'transfer',
+    status: input.paidAt ? 'paid' : 'issued', payment_type: input.paidAt ? input.paymentMethod ?? 'card' : 'transfer',
     ...(input.paidAt ? { paid_date: input.paidAt } : { payment_to: input.dueAt, payment_to_kind: 'other_date' }),
     ...(input.lines.some(l => l.tax === 'zw') && { exempt_tax_kind: article ? EXEMPTION_CHOICES[article] : input.exemption, description: input.exemption }),
     ...(input.reverseCharge && { reverse_charge: true }),

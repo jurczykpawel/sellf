@@ -25,7 +25,7 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
-import { validateGrantAccess, sanitizeGrantAccessData } from '@/lib/validations/access';
+import { accessTerm, validateGrantAccess, sanitizeGrantAccessData } from '@/lib/validations/access';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -199,15 +199,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       created_at: new Date().toISOString(),
     };
 
-    // Handle duration/expiration
-    if (sanitizedData.access_duration_days) {
-      const durationDays = sanitizedData.access_duration_days as number;
-      accessData.access_duration_days = durationDays;
-      const expirationDate = new Date();
-      expirationDate.setDate(expirationDate.getDate() + durationDays);
-      accessData.access_expires_at = expirationDate.toISOString();
-    } else if (sanitizedData.access_expires_at) {
-      accessData.access_expires_at = sanitizedData.access_expires_at as string;
+    // Handle duration/expiration: the same term rules as changing an access end.
+    const requested = sanitizedData.access_duration_days
+      ? { durationDays: sanitizedData.access_duration_days as number }
+      : sanitizedData.access_expires_at ? { end: sanitizedData.access_expires_at as string } : null;
+    if (requested) {
+      const term = accessTerm({ ...requested, grantedAt: existingAccess?.access_granted_at });
+      if (!term.ok) return apiError(request, 'VALIDATION_ERROR', term.error);
+      accessData.access_expires_at = term.expires;
+      if (term.duration !== null) accessData.access_duration_days = term.duration;
     }
 
     // Grant access. A repeated grant only retries a pending license, except after its license was revoked

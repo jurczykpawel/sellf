@@ -167,6 +167,11 @@ export default function RefundRequestsPage() {
       const data = await response.json();
 
       if (!response.ok) {
+        if (data.error?.details?.reason?.includes('rate_limited')) {
+          const seconds = Number(response.headers.get('Retry-After'));
+          toast.error(t('refundRateLimited', { minutes: Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds / 60) : 60 }));
+          return;
+        }
         // The order changed since the list was read (e.g. refunded elsewhere): show its current state.
         if (data.error?.details?.reason?.includes('payment_not_refundable')) {
           const fresh = (await loadRequests())?.find((request) => request.id === selectedRequest.id);
@@ -189,6 +194,12 @@ export default function RefundRequestsPage() {
             setChangeNotice(t('requestAlreadyDecided', { status: t(fresh.status) }));
             return;
           }
+        }
+        // The Stripe refund of this approval is still running (the request stays approved): not a failure.
+        if (data.error?.details?.reason?.includes('request_in_progress')) {
+          await loadRequests();
+          setChangeNotice(t('refundInProgress'));
+          return;
         }
         // Another refund changed what is left since the list was read: show the current amounts.
         if (data.error?.details?.reason?.includes('amount_exceeds_refundable')) {

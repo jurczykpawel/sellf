@@ -179,7 +179,7 @@ describe('WebhookDispatcher', () => {
     (undiciFetch as any).mockRejectedValue(new Error('ECONNREFUSED'));
     const result = await WebhookDispatcher.dispatch(endpoint, 'test.event', payload, { attemptCount: 1 });
     expect(result.httpStatus).toBe(0);
-    expect(result.errorMessage).toBe('ECONNREFUSED');
+    expect(result.errorMessage).toBe('The endpoint refused the connection.');
   });
 
   it('forwards extra headers but does not allow overwriting X-Sellf-Signature', async () => {

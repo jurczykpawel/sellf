@@ -31,11 +31,13 @@ const product=rawPayment.metadata.product_id;
 const buyer='e1172000-0000-4000-a000-000000000002';
 const tx='e1172000-0000-4000-a000-000000000003';
 const endpoint='e1172000-0000-4000-a000-000000000004';
+const grant='e1172000-0000-4000-a000-000000000005';
 function sql(value: string): void { execFileSync('docker',['exec','-i',getTestDatabaseContainer(),'psql','-U','postgres','-v','ON_ERROR_STOP=1'],{input:value,stdio:['pipe','pipe','pipe']}); }
 function storePayment(status = 'completed'): void {
- sql(`INSERT INTO public.payment_transactions(id,user_id,product_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status)
- VALUES('${tx}','${buyer}','${product}','dispute-route@example.com','${charge.payment_intent}','${charge.payment_intent}',${charge.amount},'PLN','${status}');
- INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at) VALUES('${buyer}','${product}',now()-interval '1 day',now()+interval '30 days');`);
+ sql(`INSERT INTO public.payment_transactions(id,user_id,product_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status,access_terms)
+ VALUES('${tx}','${buyer}','${product}','dispute-route@example.com','${charge.payment_intent}','${charge.payment_intent}',${charge.amount},'PLN','${status}',
+ jsonb_build_object('${buyer}:${product}',public.access_order_term(now()-interval '1 day',now()+interval '30 days',1,now()+interval '30 days','${grant}')));
+ INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,access_expires_at) VALUES('${grant}','${buyer}','${product}',now()-interval '1 day',now()+interval '30 days');`);
 }
 async function deliver(record: typeof created | typeof won, object: unknown = record.data.object, envelopeCreated = Math.floor(Date.now()/1000)): Promise<Response> {
  // The recorded business object is unchanged; the local delivery has a fresh envelope time/signature.

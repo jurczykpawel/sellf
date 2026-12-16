@@ -11,6 +11,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { formatAdminDate } from '@/lib/timezone';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { ORDER_TYPES } from '@/lib/orders/merge';
+import { formatImportOrigin } from '@/lib/imports/origin';
 import type { OrderRow } from '@/lib/orders/merge';
 
 const ORDER_STATUSES = ['completed', 'awaiting_payment', 'pending', 'refunded', 'partially_refunded', 'disputed', 'cancelled', 'abandoned', 'active', 'expired', 'confirmed'];
@@ -132,7 +133,7 @@ export default function OrdersTable({ searchTerm, onOpenTransaction }: OrdersTab
                     </td>
                     <td className="px-4 py-3 break-all text-sf-heading">{order.email ?? t('unknownCustomer')}</td>
                     <td className="px-4 py-3 text-sf-body">{order.productName ?? '—'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap text-sf-body">{t(`types.${order.type}`)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap text-sf-body">{order.source ? formatImportOrigin(order.source, t('importWord')) : t(`types.${order.type}`)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-sf-body">{t(`statuses.${order.status}`)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-sf-heading">{formatAmount(order)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-sf-muted">{formatAdminDate(order.createdAt, locale)}</td>

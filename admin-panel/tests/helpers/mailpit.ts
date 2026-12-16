@@ -96,3 +96,6 @@ export async function waitForEmail(
 export async function deleteAllMessages(): Promise<void> {
   await fetch(`${MAILPIT_URL}/api/v1/messages`, { method: 'DELETE' });
 }
+
+/** Text a reader sees in a mail's HTML: tags and styles removed, entities the auth mailer escapes (&nbsp;, &#43;) decoded. */
+export const visibleMailText = (html: string): string => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#43;/g, '+').replace(/\s+/g, ' ');

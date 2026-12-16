@@ -9,10 +9,10 @@ import { createClient } from '@supabase/supabase-js';
 import { expect, it } from 'vitest';
 import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
 import { formatTransferDeadline } from '@/lib/orders/transfer-format';
-import { waitForEmail } from '../../helpers/mailpit';
+import { visibleMailText, waitForEmail } from '../../helpers/mailpit';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-const visible = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+const visible = visibleMailText;
 const token = (claims: Record<string, unknown>) => `${Buffer.from(JSON.stringify({ v: 1, kid: 'k1', tier: null, iat: 1_800_000_000, ...claims })).toString('base64url')}.signature`;
 
 async function withProduct(run: (product: { id: string; name: string }, email: string) => Promise<void>) {

@@ -88,3 +88,18 @@ it('a rejection from a dialog whose request was approved meanwhile shows the new
   expect(server.bodies[0]).toMatchObject({ action: 'reject', expected_status: 'pending' });
   expect(toasts.success).not.toHaveBeenCalled();
 });
+
+it.each(['pl', 'en'] as const)('a refund still being processed is named, not reported as a failure in %s (W429-19)', async locale => {
+  server.patch = () => {
+    server.list = [{ ...pending, status: 'approved' }];
+    return new Response(JSON.stringify({ error: { code: 'CONFLICT', message: 'The same refund is still in progress.', details: { reason: ['request_in_progress'] } } }), { status: 409 });
+  };
+  const t = show(locale);
+  fireEvent.click(await screen.findByRole('button', { name: t.approve }));
+  const confirm = screen.getByRole('button', { name: t.confirmApprove });
+  fireEvent.click(confirm);
+  expect(await screen.findByText(t.refundInProgress)).toBeTruthy();
+  expect((confirm as HTMLButtonElement).disabled).toBe(true);
+  expect(toasts.error).not.toHaveBeenCalled();
+  expect(toasts.success).not.toHaveBeenCalled();
+});

@@ -18,3 +18,8 @@ it('shows the saved correction and no further correction action', async () => {
  await act(async () => { render(createElement(InvoiceSection, { transactionId: 'tx', status: 'cancelled', invoiceHoldAt: '2026-11-01', invoice: { status: 'corrected', number: null, view_url: null, error: null, attempts: 1 } })); });
  expect(screen.getByText('corrected')).toBeTruthy(); expect(screen.queryByRole('button', { name: 'correct' })).toBeNull();
 });
+it.each(['completed','refunded'])('shows the invoice an imported (%s) order brought, flagged as not Sellf\'s, with no issue or correction action', async status => {
+ await act(async () => { render(createElement(InvoiceSection, { transactionId: 'tx', status, issuable: false, invoice: { status: 'issued', number: 'FV 7/2026', view_url: null, error: null, attempts: 0 } })); });
+ expect(screen.getByText('FV 7/2026')).toBeTruthy(); expect(screen.getByText('notIssuable')).toBeTruthy();
+ expect(screen.queryAllByRole('button')).toEqual([]);
+});

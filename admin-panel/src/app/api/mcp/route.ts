@@ -83,6 +83,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     try { apiRequest = buildApiRequest(op, args); } catch (error) { return toolError(error instanceof Error ? error.message : 'Invalid arguments'); }
     const headers = new Headers(forwarded);
     if (apiRequest.body !== undefined) headers.set('content-type', 'application/json');
+    for (const [name, value] of Object.entries(apiRequest.headers ?? {})) headers.set(name, value);
     try {
       const response = await fetch(`${internalOrigin()}${apiRequest.path}`, {
         method: op.method, headers, body: apiRequest.body, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(CALL_TIMEOUT_MS),

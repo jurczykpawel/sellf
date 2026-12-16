@@ -1,9 +1,9 @@
 /**
- * Shared check of the hourly refund limit (10 refunds made per admin per hour) for the admin
- * route and /api/v1. Only a refund that is made takes a slot: a replay, a 400 and a 409 do not,
- * and the request after the 10th refund gets 429 with Retry-After.
+ * Shared check of the hourly refund limits for the admin route (an admin's session: the panel
+ * limit, 50) and /api/v1 (API key: 10). Only a refund that is made takes a slot: a replay, a 400
+ * and a 409 do not, and the request after the last allowed refund gets 429 with Retry-After.
  *
- * Refunds are recorded refunds of a bank-transfer order (no Stripe call), so ten real refunds
+ * Refunds are recorded refunds of a bank-transfer order (no Stripe call), so these real refunds
  * are cheap and need no Stripe test objects; issueRefund takes the slot on that path exactly as
  * before a Stripe refund.
  *
@@ -16,6 +16,7 @@ import type { APIResponse } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const REFUND_LIMIT = 10;
+export const PANEL_REFUND_LIMIT = 50;
 const ORDER_AMOUNT = 100_000;
 const STEP = 100;
 
@@ -39,6 +40,7 @@ export async function expectRefundLimitCountsOnlyRefundsMade(
   db: SupabaseClient,
   refund: (call: RefundCall) => Promise<APIResponse>,
   isReplay: (body: Record<string, unknown>) => boolean,
+  limit = REFUND_LIMIT,
 ): Promise<APIResponse> {
   const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const { data: order, error } = await db.from('payment_transactions').insert({
@@ -64,9 +66,9 @@ export async function expectRefundLimitCountsOnlyRefundsMade(
       expect((await send(STEP * 2, 1)).status()).toBe(409); // same key, other amount
     }
 
-    for (let n = 2; n <= REFUND_LIMIT; n++) expect((await send(STEP, n)).status(), `refund ${n}`).toBe(200);
+    for (let n = 2; n <= limit; n++) expect((await send(STEP, n)).status(), `refund ${n}`).toBe(200);
 
-    const limited = await send(STEP, REFUND_LIMIT + 1);
+    const limited = await send(STEP, limit + 1);
     expect(limited.status()).toBe(429);
     const retryAfter = Number(limited.headers()['retry-after']);
     expect(Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 3600, `Retry-After ${retryAfter}`).toBe(true);
@@ -77,7 +79,7 @@ export async function expectRefundLimitCountsOnlyRefundsMade(
     expect(isReplay(await replay.json())).toBe(true);
 
     const { count } = await db.from('transfer_refunds').select('id', { count: 'exact', head: true }).eq('transaction_id', transactionId);
-    expect(count).toBe(REFUND_LIMIT);
+    expect(count).toBe(limit);
     return limited;
   } finally {
     await db.from('payment_transactions').delete().eq('id', transactionId);

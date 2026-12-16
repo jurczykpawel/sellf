@@ -6,6 +6,7 @@ import type {
   WizardStep,
   StripeMode,
   ValidationResult,
+  WebhookAfterKeyChange,
 } from '@/types/stripe-config'
 
 interface StripeConfigContextType {
@@ -17,6 +18,7 @@ interface StripeConfigContextType {
   setApiKey: (key: string) => void
   setValidationStatus: (status: WizardState['validationStatus']) => void
   setValidationResult: (result: ValidationResult | null) => void
+  setWebhookAfterSave: (webhook: WebhookAfterKeyChange) => void
   resetWizard: () => void
   saveDraft: () => void
   loadDraft: () => boolean
@@ -40,6 +42,7 @@ const initialState: WizardState = {
   apiKey: '',
   validationStatus: 'idle',
   validationResult: null,
+  webhookAfterSave: null,
   isDirty: false,
 }
 
@@ -142,6 +145,10 @@ export function StripeConfigProvider({ children }: { children: React.ReactNode }
     setState((prev) => ({ ...prev, validationResult: result }))
   }, [])
 
+  const setWebhookAfterSave = useCallback((webhook: WebhookAfterKeyChange) => {
+    setState((prev) => ({ ...prev, webhookAfterSave: webhook }))
+  }, [])
+
   const resetWizard = useCallback(() => {
     setState(initialState)
     clearDraft()
@@ -156,6 +163,7 @@ export function StripeConfigProvider({ children }: { children: React.ReactNode }
     setApiKey,
     setValidationStatus,
     setValidationResult,
+    setWebhookAfterSave,
     resetWizard,
     saveDraft,
     loadDraft,

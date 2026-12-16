@@ -97,7 +97,7 @@
     "issued": "Wystawiona",
     "failed": "Błąd",
     "corrected": "Korekta odnotowana",
-    "notIssuable": "To zamówienie opłacono poza Sellf, więc Sellf nie wystawia do niego faktury.",
+    "notIssuable": "To zamówienie opłacono poza Sellf: Sellf nie może wystawić ani zmienić jego faktury.",
     "issue": "Wystaw fakturę",
     "retry": "Wystaw ponownie",
     "correct": "Oznacz jako skorygowaną",
@@ -924,6 +924,7 @@
     "fieldErrors": {
       "first_name": "Imię może mieć najwyżej 100 znaków.",
       "last_name": "Nazwisko może mieć najwyżej 100 znaków.",
+      "company_name": "Nazwa firmy może mieć najwyżej 200 znaków i nie może zawierać tabulatorów ani podziałów wiersza.",
       "tax_id": "NIP jest za krótki. Wpisz co najmniej 5 cyfr lub liter.",
       "zip_code": "Kod pocztowy może mieć najwyżej 20 znaków."
     },
@@ -3309,7 +3310,7 @@
         "partiallyRefunded": "Częściowo zwrócona",
         "disputed": "Sporna",
         "abandoned": "Porzucona",
-        "searchPlaceholder": "Szukaj po nr zamówienia (np. 1300), emailu, produkcie...",
+        "searchPlaceholder": "Szukaj po nr zamówienia (np. 1300 albo #4512 ze starego sklepu), emailu, produkcie...",
         "last7Days": "Ostatnie 7 dni",
         "last30Days": "Ostatnie 30 dni",
         "last90Days": "Ostatnie 90 dni",
@@ -3329,6 +3330,7 @@
       "tabsLabel": "Widoki płatności",
       "orders": {
         "title": "Zamówienia",
+        "importWord": "Import",
         "typeFilter": "Typ",
         "statusFilter": "Status",
         "allTypes": "Wszystkie typy",
@@ -3450,6 +3452,7 @@
         "stripePaymentIntent": "Stripe Payment Intent",
         "stripeSession": "Sesja Stripe",
         "providerPaymentRef": "Numer płatności u operatora",
+        "importWord": "Import",
         "items": "Produkty w transakcji",
         "customFields": "Pola formularza klienta",
         "mainProduct": "Produkt główny",
@@ -3537,7 +3540,7 @@
           "transfer_not_confirmed": "Potwierdź, że pieniądze zostały odesłane przelewem.",
           "idempotency_conflict": "Ten zwrot został już wysłany z inną kwotą.",
           "request_in_progress": "Ten sam zwrot jest jeszcze przetwarzany. Poczekaj chwilę i sprawdź zamówienie.",
-          "rate_limited": "Osiągnięto limit zwrotów na godzinę. Spróbuj później.",
+          "rate_limited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
           "request_not_open": "Prośba o zwrot została już rozpatrzona.",
           "payment_system_unavailable": "System płatności jest niedostępny. Spróbuj ponownie za chwilę.",
           "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę."
@@ -3907,6 +3910,11 @@
           "description": "Twoje klucze Stripe są bezpiecznie zaszyfrowane przy użyciu AES-256-GCM i przechowywane w bazie danych.",
           "alternative": "💡 Alternatywa: Deweloperzy mogą również skonfigurować Stripe poprzez STRIPE_SECRET_KEY w pliku .env."
         },
+        "unreadable": {
+          "title": "Zapisanego klucza Stripe nie da się odszyfrować",
+          "descriptionEnv": "Klucza zapisanego w Ustawieniach nie da się już odszyfrować (zmienił się APP_ENCRYPTION_KEY albo wiersz jest uszkodzony), więc Sellf używa zamiast niego STRIPE_SECRET_KEY ze środowiska. Wpisz klucz ponownie w kreatorze poniżej. Kod w logu serwera: STRIPE_DB_KEY_UNREADABLE.",
+          "descriptionNone": "Klucza zapisanego w Ustawieniach nie da się już odszyfrować (zmienił się APP_ENCRYPTION_KEY albo wiersz jest uszkodzony), a STRIPE_SECRET_KEY nie jest ustawiony, więc płatności nie działają. Wpisz klucz ponownie w kreatorze poniżej. Kod w logu serwera: STRIPE_DB_KEY_UNREADABLE."
+        },
         "notConfigured": {
           "title": "Stripe nie skonfigurowany",
           "description": "Nie znaleziono klucza API Stripe. Skonfiguruj przez plik .env lub użyj kreatora poniżej."
@@ -3918,6 +3926,14 @@
         "live": "Tryb produkcyjny"
       },
       "verified": "Zweryfikowany",
+      "permissionCheck": {
+        "title": "Sprawdź uprawnienia klucza Stripe",
+        "description": "Ten ograniczony klucz nie był sprawdzony pod kątem uprawnień, których potrzebuje ta wersja Sellf, albo przy ostatnim sprawdzeniu czegoś brakowało. Dopóki ich nie ma, zmiana koszyka, subskrypcje czy spory mogą nie zadziałać przy pierwszym zakupie, który ich użyje.",
+        "button": "Sprawdź uprawnienia ponownie",
+        "checking": "Sprawdzanie…",
+        "granted": "Klucz ma wszystkie wymagane uprawnienia.",
+        "failed": "Nie udało się uruchomić sprawdzenia. Spróbuj ponownie za chwilę."
+      },
       "account": "Konto",
       "created": "Utworzono",
       "rotationReminder": "Rotacja do",
@@ -4443,6 +4459,47 @@
     }
   },
   "stripe": {
+    "keyPermissions": {
+      "access": {
+        "read": "Read (odczyt)",
+        "write": "Write (zapis)"
+      },
+      "level": {
+        "required": "Wymagane",
+        "recommended": "Zalecane"
+      },
+      "apiPermission": "Uprawnienie API: {name}",
+      "keyRejected": "Stripe odrzucił ten klucz: jest nieważny, unieważniony albo wygasł. Utwórz nowy klucz w panelu Stripe i wpisz go w kreatorze konfiguracji.",
+      "missing": {
+        "title": "Brakuje wymaganych uprawnień",
+        "help": "Dodaj je do ograniczonego klucza w panelu Stripe (Developers → API keys → edytuj klucz) i sprawdź ponownie."
+      },
+      "writeConfirm": {
+        "title": "Potwierdź dostęp Write",
+        "description": "Dostęp Read Sellf sprawdza sam. Dostęp Write da się potwierdzić tylko tworząc obiekty na Twoim koncie Stripe, więc zaznacz każde uprawnienie ustawione na Write:",
+        "pending": "Zaznacz każde wymagane uprawnienie Write; do tego czasu klucz nie jest zweryfikowany."
+      },
+      "writeUnconfirmed": "Dostęp Read potwierdzony. Zaznacz, że te uprawnienia mają poziom Write, i sprawdź ponownie: {names}",
+      "checkFailed": {
+        "title": "Nie udało się sprawdzić — spróbuj ponownie",
+        "description": "Stripe nie odpowiedział dla tych uprawnień (limit zapytań albo sieć), więc nie wiadomo jeszcze, czy klucz je ma. Sprawdź ponownie za chwilę."
+      },
+      "features": {
+        "charges": "Płatności i zwroty (Stripe sprawdza zwroty uprawnieniem Charges)",
+        "customers": "Dane kupujących, ich adres i unijny NIP do podatku",
+        "checkout_sessions": "Płatność, zmiana koszyka i zamykanie porzuconych płatności",
+        "payment_intents": "Stan płatności i dane kupującego zapisane przy płatności",
+        "subscriptions": "Subskrypcje: start, anulowanie, wznowienie i anulowanie po zwrocie",
+        "invoices": "Odnowienia subskrypcji i płatności czekające na potwierdzenie",
+        "disputes": "Spory o płatność (chargebacki)",
+        "products": "Produkty Stripe dla subskrypcji",
+        "prices": "Ceny subskrypcji i ich zmiany",
+        "tax_rates": "Stawki VAT przy płatności",
+        "payment_method_configurations": "Wybór metod płatności w Ustawieniach → Płatności",
+        "webhook_endpoints": "Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam)",
+        "tax_settings": "Status Stripe Tax w Ustawieniach (tylko podgląd)"
+      }
+    },
     "wizard": {
       "title": "Konfiguracja Stripe",
       "subtitle": "Skonfiguruj swój klucz API Stripe z ograniczonymi uprawnieniami",
@@ -4539,8 +4596,7 @@
           "title": "Ustaw wymagane uprawnienia",
           "description": "Skonfiguruj poniższe uprawnienia aby Sellf działał prawidłowo:",
           "important": "Ważne",
-          "importantText": "Wymagane uprawnienia są oznaczone ⚠️. Bez nich Sellf nie będzie działał prawidłowo.",
-          "webhookRecommendedNote": "Umożliwia automatyczną konfigurację webhooków"
+          "importantText": "Wymagane uprawnienia są oznaczone ⚠️. Bez nich część funkcji sprzedaży przestaje działać. Ustaw każde na pokazany poziom (Write obejmuje Read)."
         },
         "step5": {
           "title": "Utwórz i skopiuj klucz",
@@ -4553,6 +4609,7 @@
         "live": "Live"
       },
       "step4": {
+        "concurrentSave": "W tej samej chwili zakończył się inny zapis klucza Stripe dla tego trybu. Ten zapis niczego nie zmienił: sprawdź w Ustawieniach, który klucz jest aktywny, i w razie potrzeby zapisz ponownie.",
         "title": "Wpisz swój klucz API",
         "subtitle": "Wpisz klucz API Stripe (Restricted lub Secret Key)",
         "keyTypeInfo": {
@@ -4571,10 +4628,6 @@
           },
           "connection": {
             "title": "Błąd połączenia"
-          },
-          "permissions": {
-            "title": "Brakujące uprawnienia",
-            "help": "Wróć do Stripe i zaktualizuj uprawnienia klucza."
           }
         },
         "success": {
@@ -4583,6 +4636,7 @@
           "descriptionSecret": "Twój Secret Key został zweryfikowany z pełnym dostępem do API. Wszystkie funkcje płatności są teraz dostępne.",
           "descriptionRestricted": "Twój Restricted Key został zweryfikowany ze wszystkimi wymaganymi uprawnieniami."
         },
+        "recommendedMissing": "Brak zalecanych uprawnień (Sellf działa bez nich):",
         "validateButton": {
           "validate": "Waliduj klucz API",
           "validating": "Walidacja..."
@@ -4621,6 +4675,16 @@
           "title": "🎉 Jesteś na żywo!",
           "description": "Twoja integracja ze Stripe jest teraz skonfigurowana dla produkcji. Możesz akceptować prawdziwe płatności od klientów.",
           "reminder": "Upewnij się, że prawidłowo skonfigurowałeś endpointy webhook i przetestowałeś wszystkie przepływy płatności."
+        },
+        "webhook": {
+          "kept": {
+            "title": "Webhook zachowany",
+            "description": "Nowy klucz należy do tego samego konta Stripe, więc webhook działa dalej. Płatności nadal odblokowują dostęp."
+          },
+          "setupRequired": {
+            "title": "Skonfiguruj webhook na nowym koncie Stripe",
+            "description": "Ten klucz należy do innego konta Stripe niż poprzedni. Dopóki nie skonfigurujesz tam webhooka, opłacone zamówienia nie odblokują dostępu. Użyj „Utwórz webhook” w Ustawienia → Konfiguracja Stripe albo dodaj endpoint ręcznie w panelu Stripe."
+          }
         },
         "doneButton": "Gotowe",
         "stripeButton": "Otwórz panel Stripe",
@@ -4786,10 +4850,12 @@
     "approvedToast": "Prośba zatwierdzona: zwrócono {amount}.",
     "rejectedToast": "Prośba o zwrot odrzucona.",
     "processError": "Nie udało się przetworzyć prośby o zwrot",
+    "refundRateLimited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
     "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę.",
     "refundableChanged": "Od wczytania listy zapisano inny zwrot tego zamówienia: do zwrotu zostało {amount}. Sprawdź kwotę i potwierdź ponownie.",
     "paymentStatusChanged": "Od wczytania listy zamówienie się zmieniło i nie da się go już zwrócić (status: {status}). Zamknij okno i odśwież listę.",
-    "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno."
+    "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno.",
+    "refundInProgress": "Zwrot dla tej prośby jest jeszcze przetwarzany. Poczekaj chwilę, odśwież listę i sprawdź zamówienie; nie zatwierdzaj go ponownie."
   },
   "demo": {
     "authBlocked": "Tryb demo: rejestracja, linki logowania, reset hasła oraz zmiana hasła i adresu e-mail są wyłączone. Użyj loginu i hasła demo.",

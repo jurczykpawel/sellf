@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle2, Sparkles, ExternalLink, RotateCcw } from 'lucide-react'
+import { CheckCircle2, Sparkles, ExternalLink, RotateCcw, Webhook } from 'lucide-react'
 import { useStripeConfig } from '../context/StripeConfigContext'
 import { useTranslations } from 'next-intl'
 
@@ -80,6 +80,30 @@ export function Step5Success({ onComplete }: Step5SuccessProps) {
             </div>
           </div>
         </div>
+
+        {/* Webhook after a key change: kept on the same Stripe account, to set up on another one */}
+        {state.webhookAfterSave === 'kept' && (
+          <div className="bg-sf-success-soft p-5 border border-sf-success/20" data-testid="wizard-webhook-kept">
+            <div className="flex items-start gap-3">
+              <Webhook className="w-5 h-5 text-sf-success mt-0.5 flex-shrink-0" />
+              <div className="text-left">
+                <p className="text-sm font-medium text-sf-heading mb-1">{t('webhook.kept.title')}</p>
+                <p className="text-sm text-sf-body">{t('webhook.kept.description')}</p>
+              </div>
+            </div>
+          </div>
+        )}
+        {state.webhookAfterSave === 'setup_required' && (
+          <div role="alert" className="bg-sf-warning-soft p-5 border-2 border-sf-warning/40" data-testid="wizard-webhook-setup-required">
+            <div className="flex items-start gap-3">
+              <Webhook className="w-5 h-5 text-sf-warning mt-0.5 flex-shrink-0" />
+              <div className="text-left">
+                <p className="text-sm font-medium text-sf-heading mb-1">{t('webhook.setupRequired.title')}</p>
+                <p className="text-sm text-sf-body">{t('webhook.setupRequired.description')}</p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Rotation Reminder Card */}
         <div className="bg-sf-raised p-5 border border-sf-border">

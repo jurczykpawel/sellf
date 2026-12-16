@@ -36,7 +36,7 @@ It is OpenAPI 3.1, public (no key needed), contains no data or secrets, and is c
 - request bodies and responses for products, product offers and storefront templates are full JSON Schemas generated from the same validators the server uses; other groups document parameters, and bodies where a validator exists;
 - `x-mcp: { exclude: true }` marks operations an agent should not call (key management, CSV export, the description itself).
 
-The built-in MCP endpoint `/api/mcp` is generated from this description: one tool per operation the key may call, or `?mode=compact` for search + call. See [Connect your AI agent](/connect-ai-agent/).
+The built-in MCP endpoint `/api/mcp` is generated from this description: one tool per operation the key may call, or `?mode=compact` for search + call. An operation that reads a header, such as `Idempotency-Key` on `refund_payment`, takes it as an argument of the same name (since 2026.12.2). See [Connect your AI agent](/connect-ai-agent/).
 
 The description is generated from one registry in the code. A CI test fails when a route has no entry there, or when the documented scope or query parameters differ from what the route checks, so the file stays in step with the release you run. The API section of `/llms.txt` (on your instance and on docs.sellf.app) is generated from the same registry: agent instructions, group descriptions and one line per operation (method, path, `operationId`, scope, summary).
 
@@ -308,10 +308,13 @@ When exceeded, the API returns:
 HTTP status: **429 Too Many Requests**
 
 **Refund limit.** On top of the key limit, each admin (an API key counts as its owner) can make at most **10 refunds
-per hour** through `POST /payments/{id}/refund`. Only refunds that are made count: a replay
+per hour** through `POST /payments/{id}/refund` and by approving refund requests with `PATCH /refund-requests/{id}`
+(from 2026.12.2). Refunds an admin makes in the Sellf panel (refund button, approving a refund request, and the panel's own
+`POST /api/admin/payments/refund` with the admin's session) have their own limit of **50 per hour**; over it the panel says how many minutes to wait. Only refunds that are made count: a replay
 (`idempotent_replay: true`), a refused request (`400`) or a conflict (`409`) does not use the limit (before 2026.12.2
 every request counted). Over the limit the request refunds nothing and answers `429 RATE_LIMITED` with a `Retry-After`
-header (seconds until the limit admits a refund again).
+header (seconds until the limit admits a refund again). An approval refused by the limit leaves the request `pending`
+(`details.reason: ["rate_limited"]`).
 
 ---
 
@@ -503,7 +506,7 @@ PUT /api/v1/products/{id}/cocreator
 
 ### License on access grants
 
-`POST /users/{id}/access` accepts `issue_license` (default `true`) and optional `license: { domain, customFieldValues, locale }`. For products configured to issue licenses, it uses the product tier and duration; a grant with an end date (`access_duration_days` or `access_expires_at`) caps the license at that date, so the key never outlives the access. Sellf emails the key and returns `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` means the grant and the key are saved and the email is queued; Sellf sends it automatically at `email_retry_at`. `email_pending_reason` is `address_limit` when the address already received its daily maximum of sign-in emails from the shop (the email waits until that limit resets), or `delivery_retry` when the mail service refused it for now. Set `issue_license: false` for access alone. A bundle issues only its own license, without component licenses. Repeating the grant for a product the user already has only retries a pending license, with one exception: when the grant's license was revoked by hand, the repeated grant sets the requested access end and issues a new license (a new `license.order`, so the revoked key stays on the revocation list). Changing the end of such a grant with `PATCH /users/{id}/access/{accessId}` keeps its license ending with the access: a later end re-signs the license and emits `license.updated` with the new `licenseKey`; an earlier end revokes the old license (its key goes on the revocation list) and issues a new one with the shorter expiry (`license.revoked` + `license.issued` with the new `licenseKey`), and the buyer receives the new key by email. When the license has to be signed and the seller has no active signing key, the request answers `409` with `error.code: "LICENSE_SIGNING_KEY_MISSING"` and the access stays unchanged. When two changes of the same access end arrive at the same moment, both are answered within a few seconds: one is saved, and the other is applied to the saved state or answered with `409` and `error.code: "CONFLICT"` (read the access again and repeat). A repeated grant after a license revoked by hand (`POST /users/{id}/access`) changes the access end the same way and can answer the same two `409` codes, `LICENSE_SIGNING_KEY_MISSING` and `CONFLICT`, with nothing changed. When its new license cannot be issued (for example, no active signing key), it answers `409` `LICENSE_ISSUANCE_FAILED` with the saved `access`; repeat the grant once the cause is fixed.
+`POST /users/{id}/access` accepts `issue_license` (default `true`) and optional `license: { domain, customFieldValues, locale }`. For products configured to issue licenses, it uses the product tier and duration; a grant with an end date (`access_duration_days` or `access_expires_at`) caps the license at that date, so the key never outlives the access. Sellf emails the key and returns `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` means the grant and the key are saved and the email is queued; Sellf sends it automatically at `email_retry_at`. `email_pending_reason` is `address_limit` when the address already received its daily maximum of sign-in emails from the shop (the email waits until that limit resets), or `delivery_retry` when the mail service refused it for now. Set `issue_license: false` for access alone. A bundle issues only its own license, without component licenses. Repeating the grant for a product the user already has only retries a pending license, with one exception: when the grant's license was revoked by hand, the repeated grant sets the requested access end and issues a new license (a new `license.order`, so the revoked key stays on the revocation list). `PATCH /users/{id}/access/{accessId}` takes a number of days to add (1–3650), `access_expires_at` or `access_duration_days`; an end date more than ten years ahead answers `400` (the same limit as granting access), and after adding days or setting `access_expires_at` the returned `duration_days` is the whole days from the last grant or renewal to the new end, or `null` when that exceeds 3650 days (since 2026.12.2; before, it kept the earlier value). Granting access with an end date records `duration_days` the same way. Changing the end of such a grant with `PATCH /users/{id}/access/{accessId}` keeps its license ending with the access: a later end re-signs the license and emits `license.updated` with the new `licenseKey`; an earlier end revokes the old license (its key goes on the revocation list) and issues a new one with the shorter expiry (`license.revoked` + `license.issued` with the new `licenseKey`), and the buyer receives the new key by email. When the license has to be signed and the seller has no active signing key, the request answers `409` with `error.code: "LICENSE_SIGNING_KEY_MISSING"` and the access stays unchanged. When two changes of the same access end arrive at the same moment, both are answered within a few seconds: one is saved, and the other is applied to the saved state or answered with `409` and `error.code: "CONFLICT"` (read the access again and repeat). A repeated grant after a license revoked by hand (`POST /users/{id}/access`) changes the access end the same way and can answer the same two `409` codes, `LICENSE_SIGNING_KEY_MISSING` and `CONFLICT`, with nothing changed. When its new license cannot be issued (for example, no active signing key), it answers `409` `LICENSE_ISSUANCE_FAILED` with the saved `access`; repeat the grant once the cause is fixed.
 
 Issuing or revoking a key additionally requires `licenses:write`. Without that scope only access changes, and `license_warning` explains the skipped license operation. Issuance failure, or an email that could not be sent nor queued, returns `LICENSE_ISSUANCE_FAILED` with the saved access; repeating POST continues the same grant and key.
 
@@ -559,7 +562,26 @@ arrived) frees its use. To let a buyer use the coupon again, raise the limit wit
 | POST | `/payments/{id}/invoice-issued` | `payments:write` | Mark an invoice issued outside Sellf (the order no longer expires) |
 | GET | `/payments/{id}/late-transfer-preview` | `payments:read` | Facts before accepting a transfer that arrived after cancellation: price then and today, seats in the session and price tier, `oversold`, coupon state ([Bank transfers](/bank-transfers/)) |
 
-`GET /payments` and `GET /payments/{id}` also return `subscription_id` (the id of the Sellf subscription the order belongs to, otherwise `null`), `cancel_note` (the reason the administrator gave when cancelling a bank transfer order, otherwise `null`) and `provider_payment_ref` (the payment's number at its payment operator, for example the Tpay transaction id of an order brought over from a previous shop, otherwise `null`; also shown in the order details in the panel).
+`GET /payments` and `GET /payments/{id}` also return `subscription_id` (the id of the Sellf subscription the order belongs to, otherwise `null`), `cancel_note` (the reason the administrator gave when cancelling a bank transfer order, otherwise `null`) and `provider_payment_ref` (the payment's number at its payment operator, for example the Tpay transaction id of an order brought over from a previous shop, otherwise `null`; also shown in the order details in the panel). An order brought over by a [history import](/import-history/) also
+has `source_system`, `source_ref` and `source_gateway` (the previous shop, the order's number there and the gateway
+that took the payment, e.g. `woocommerce`, `4512`, `przelewy24`); they are `null` for orders placed in Sellf.
+The `search` parameter of `GET /payments` also finds an imported order by its number in the previous shop, typed with
+or without `#` (an exact match, any letter case).
+
+### History import
+
+Moves orders, customers and access from another shop into Sellf; the whole procedure is in
+[Importing sales history](/import-history/). All amounts are minor units.
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| POST | `/imports` | `imports:write` | Open a batch (`source_system`, optional `label`) |
+| POST | `/imports/{id}/items` | `imports:write` | Import up to 100 `customer`, `order` or `access` items; `?dry_run=true` checks everything and keeps nothing |
+| GET | `/imports` | `imports:read` | List batches, newest first |
+| GET | `/imports/{id}` | `imports:read` | Batch report: outcomes per kind, totals per currency, date range, `revert_blockers`; for a reverted batch the report it had when reverted, with `removed` |
+| GET | `/imports/{id}/items` | `imports:read` | Item results (`?outcome=`, `?kind=`) |
+| POST | `/imports/{id}/complete` | `imports:write` | Close the batch and send one `import.completed` webhook |
+| POST | `/imports/{id}/revert` | `imports:write` | Remove everything the batch created, or `409` with `details.blockers` |
 
 ### Order Bumps
 
@@ -625,7 +647,7 @@ from your bank). The approved amount follows one rule for Stripe and bank transf
 units; it may exceed the request), otherwise the `requested_amount`, at most what is still refundable; a request for
 the whole order refunds the rest. An `amount` above what is still refundable returns `400` with
 `details.reason = ["amount_exceeds_refundable"]`; read the request again and decide on the current amount.
-Each item of `GET /refund-requests` carries what the decision needs: `refund_method` (`stripe` or `bank_transfer`),
+Each item of `GET /refund-requests` carries what the decision needs: `refund_method` (`stripe`, `bank_transfer`, or `external` for an order paid outside Sellf, e.g. imported),
 `refundable_amount` (minor units still refundable on the order), `approval_amount` (what an approval without
 `amount` refunds), `failed_refund_id` (set when the order's last refund failed or was canceled in Stripe) and `payment_status`
 (the order's current status). Approving a request whose order changed in the meantime (refunded, disputed) returns `409`
@@ -668,6 +690,9 @@ For an order paid by bank transfer, send the money back from your bank, then cal
 refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,
 license and webhook effects as a Stripe refund. Without that flag the request returns `400` with
 `details.reason = ["bank_transfer_not_confirmed"]`.
+An order paid outside Sellf (a [history import](/import-history/)) is refunded the same way: return the money
+outside Sellf, then call the endpoint with `bank_transfer_sent: true`; Sellf records the refund
+(`refund.method: "external"`) and never sends money through Stripe.
 
 A refund does not give the order's coupon use back (`current_usage_count` stays; see [Coupons](#coupons)).
 
