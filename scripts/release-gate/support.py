@@ -269,6 +269,33 @@ def write_env(path, values):
         file.writelines(f'{key}={value}\n' for key, value in values.items())
 
 
+# Fixed gate ports outside the Supabase config: the matrix fixture (55330) and its app container (55331).
+EXTRA_GATE_PORTS = (55330, 55331)
+RESERVED_PORTS_FILE = Path('/proc/sys/net/ipv4/ip_local_reserved_ports')
+
+
+def reserve_ports(ports, sysctl=None):
+    """Linux hands 32768-60999 to outgoing connections, so a runner connection can take a gate stack port
+    before `supabase start` binds it (GHA 49795860833: `address already in use` on 55324). Reserve the range
+    in the kernel, keeping what is already reserved. Call before every stack start; repeating it is harmless."""
+    low, high = min(ports), max(ports)
+    if not RESERVED_PORTS_FILE.exists():
+        return record('reserve-ports', 0, ports=f'{low}-{high}', error='not Linux, nothing to reserve')
+    current = RESERVED_PORTS_FILE.read_text().strip()
+    value = ','.join(part for part in (current, f'{low}-{high}') if part)
+    command = sysctl or ['sudo', '-n', 'sysctl', '-w', 'net.ipv4.ip_local_reserved_ports=' + value]
+    code = subprocess.run(command, capture_output=True, text=True).returncode
+    return record('reserve-ports', code, ports=f'{low}-{high}')
+
+
+def reserve_stack_ports():
+    from prepare import stack_ports
+
+    config = (ROOT / 'supabase' / 'config.toml').read_text()
+    if reserve_ports([*stack_ports(config), *EXTRA_GATE_PORTS]):
+        raise RuntimeError('reserve-ports')
+
+
 def assert_no_stacks():
     names = subprocess.check_output(['docker', 'ps', '--format', '{{.Names}}'], text=True, env=env).splitlines()
     assert not any(name.startswith('supabase_db_') for name in names), 'Unexpected local Supabase stack'

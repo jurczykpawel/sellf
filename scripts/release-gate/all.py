@@ -32,6 +32,7 @@ from support import (
     record,
     redact,
     require,
+    reserve_stack_ports,
     resolve_gate_head,
     run,
     validate_release_version,
@@ -130,6 +131,7 @@ def candidate_stack():
     assert_no_stacks()
     prepare_stack(STACK)
     record('prepare-source-stack', 0)
+    reserve_stack_ports()
     if run('start', [CLI, 'start', '--workdir', str(STACK)], retried=True):
         # Runner-side start failures happen (GHA 45608564708, chromium-2of6): publish the CLI's last line, retry once.
         lines = [line for line in (OUT / 'start.log').read_text(errors='replace').splitlines() if line.strip()]
@@ -140,7 +142,10 @@ def candidate_stack():
         if names:
             run('start-leftovers', ['docker', 'rm', '-f', '-v', *names])
         time.sleep(30)
-        require('start-retry', [CLI, 'start', '--workdir', str(STACK)])
+        if run('start-retry', [CLI, 'start', '--workdir', str(STACK)]):
+            lines = [line for line in (OUT / 'start-retry.log').read_text(errors='replace').splitlines() if line.strip()]
+            record('start-retry-error', 0, steps=[public_message(line) for line in lines[-4:]])
+            raise RuntimeError('start-retry')
     configure()
 
 

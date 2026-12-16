@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 import os
 import re
 
-from diagnostics import public_test_file, read_test_report, record_failures, test_identifier
+from diagnostics import public_message, public_test_file, read_test_report, record_failures, test_identifier
 from support import ADMIN, OUT, RUNTIME, env, record, require, run
 
 # `next dev` unless the workflow asks for a production build (`next start`, input `server`): the E2E suite assumes
@@ -255,12 +255,26 @@ def run_browser(suite, inventory):
         command = [*suite.args(), *options]
     expected = shard_expectation(suite, inventory, extra)
     run(suite.name, command, ADMIN, extra)
+    if suite.driver == 'stripe':
+        record_stripe_step(suite.name)
     report = read_test_report(path)
     if report is None:
         record(suite.name + '-count', 1, expected=expected, reportMissing=True)
         record_failures(suite.name, ())
     else:
         verify_result(suite.name, expected, report)
+
+
+def record_stripe_step(name):
+    """The runner ends with `[stripe-live] failed at <step>: <reason> | last <log> log lines: ...`; publish that line."""
+    try:
+        lines = (OUT / (name + '.log')).read_text(errors='replace').splitlines()
+    except OSError:
+        return
+    failed = [line for line in lines if '[stripe-live] failed at ' in line]
+    if failed:
+        step = failed[-1].split('failed at ', 1)[1].split(':', 1)[0]
+        record(name + '-step', 0, failedAt=public_message(step)[:80], steps=[public_message(failed[-1])])
 
 
 def shard_expectation(suite, inventory, extra):

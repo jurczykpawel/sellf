@@ -12,7 +12,7 @@ import subprocess
 import tarfile
 import urllib.request
 
-from support import CLI, OUT, ROOT, STACK, assert_no_stacks, env, record, require, resolve_gate_head, stack_status
+from support import CLI, OUT, ROOT, STACK, assert_no_stacks, env, record, require, reserve_stack_ports, resolve_gate_head, stack_status
 from prepare import prepare_stack
 
 BASELINE = 'v2026.11.0'
@@ -96,6 +96,7 @@ def main():
     started = False
     try:
         started = True
+        reserve_stack_ports()
         require('historical-start', [CLI, 'start', '--workdir', str(STACK)])
         require(
             'historical-ready',

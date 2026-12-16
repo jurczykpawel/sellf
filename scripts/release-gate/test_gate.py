@@ -164,6 +164,33 @@ class GateContractTests(unittest.TestCase):
             )
             self.assertEqual(validation.returncode, 0, validation.stderr)
 
+    def test_reserve_ports_merges_with_existing_and_records(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            reserved = work / 'reserved'
+            reserved.write_text('1000-1010\n')
+            with patch.object(support, 'RESERVED_PORTS_FILE', reserved), patch.object(support, 'RECEIPT', work / 'r.jsonl'):
+                with redirect_stdout(io.StringIO()) as console:
+                    code = support.reserve_ports([55321, 55320, 55331], sysctl=['python3', '-c', 'pass'])
+            self.assertEqual(code, 0)
+            self.assertIn('RESULT {"name":"reserve-ports","exit":0,"ports":"55320-55331"}', console.getvalue())
+
+    def test_stack_ports_come_from_config(self):
+        from prepare import stack_ports
+
+        self.assertEqual(stack_ports('port = 54321\nport = 54322\nshadow_port = 54320'), [55320, 55321, 55322])
+
+    def test_stripe_step_is_published_from_runner_log(self):
+        import browser
+
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            (work / 'stripe-live.log').write_text('x\n[stripe-live] failed at public receiver: Timed out waiting | last tunnel log lines: a\n')
+            with patch.object(browser, 'OUT', work), patch.object(support, 'RECEIPT', work / 'r.jsonl'):
+                with redirect_stdout(io.StringIO()) as console:
+                    browser.record_stripe_step('stripe-live')
+            self.assertIn('"failedAt":"public receiver"', console.getvalue())
+
     def test_busy_port_is_left_to_its_owner(self):
         with patch('support.subprocess.run', return_value=subprocess.CompletedProcess([], 0, stdout='12345\n')):
             with self.assertRaisesRegex(AssertionError, 'occupied'):

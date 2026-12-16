@@ -5,6 +5,14 @@ from support import ROOT
 import tomllib
 
 
+PORT_SHIFT = 1000  # source config ports 5432x become 5532x, away from the dev stack
+
+
+def stack_ports(config_text):
+    """Host ports of the gate stack, derived from the (unshifted) source config so no number is written twice."""
+    return sorted({int(m[0]) + PORT_SHIFT for m in re.finditer(r'5432[0-9]', config_text)})
+
+
 def prepare_stack(target):
     assert not target.exists(), 'Use a fresh stack directory'
     shutil.copytree(
@@ -12,7 +20,7 @@ def prepare_stack(target):
     )
     p = target / 'supabase/config.toml'
     s = re.sub(r'^project_id = .*$', 'project_id = "sellf-rcgate"', p.read_text(), flags=re.M)
-    s = re.sub(r'5432[0-9]', lambda m: str(int(m[0]) + 1000), s)
+    s = re.sub(r'5432[0-9]', lambda m: str(int(m[0]) + PORT_SHIFT), s)
     s = s.replace(
         '[auth]\n',
         '[auth]\njwt_secret = "env(RC_GATE_SUPABASE_JWT_SECRET)"\n'

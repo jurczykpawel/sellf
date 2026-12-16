@@ -70,7 +70,7 @@ def safe_message(value):
 
 TABLE_COUNTS = items(lambda value: fields(value, {'table': short_text, 'count': count_text}))
 RECEIPT_FIELDS = {
-    **dict.fromkeys(('name', 'lane', 'head', 'version', 'error', 'baseline', 'migration', 'manifest'), short_text),
+    **dict.fromkeys(('name', 'lane', 'head', 'version', 'error', 'baseline', 'migration', 'manifest', 'ports', 'failedAt'), short_text),
     **dict.fromkeys(
         (
             'exit',
