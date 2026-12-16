@@ -8,6 +8,8 @@ export interface InvoiceParty {
 }
 export interface InvoiceInput {
   externalKey: string; currency: string; issuedAt: string; paidAt?: string; dueAt?: string;
+  /** How a paid order was settled; `card` is any gateway, `transfer` a bank transfer. */
+  paymentMethod?: 'card' | 'transfer';
   seller: InvoiceParty; buyer: InvoiceParty; recipient?: InvoiceParty; exemption?: string; reverseCharge?: boolean;
   lines: { name: string; quantity: number; total: number; tax: number | 'zw' | 'np'; net: boolean }[];
 }

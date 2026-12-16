@@ -113,7 +113,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       idempotencyKey,
       bankTransferSent: bank_transfer_sent === true,
       // Prevents abuse; counts refunds made, not replays or refusals.
-      limitNewRefunds: true,
+      limitNewRefunds: RATE_LIMITS.ADMIN_REFUND,
     });
 
     if (!result.ok) return refundErrorResponse(request, result);

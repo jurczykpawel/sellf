@@ -237,12 +237,16 @@ zwrot (`refund.method: "bank_transfer"`) z tymi samymi skutkami dla dostępu, li
 Bez tej flagi odpowiedź to `400` z `details.reason = ["bank_transfer_not_confirmed"]`. Zatwierdzenie prośby o zwrot
 (`PATCH /refund-requests/{id}`) dla takiego zamówienia też wymaga `bank_transfer_sent: true`.
 
+**Zamówienie opłacone poza Sellf** (z [importu historii](/pl/import-history/)) zwracasz tak samo: oddaj pieniądze
+poza Sellf i wywołaj endpoint z `bank_transfer_sent: true`. Sellf zapisze zwrot (`refund.method: "external"`) i nigdy
+nie wyśle pieniędzy przez Stripe.
+
 **Zatwierdzanie próśb o zwrot.** Kwotę zatwierdzenia wyznacza ta sama reguła dla Stripe i przelewu: podana `amount`
 (w najmniejszych jednostkach; może być wyższa niż w prośbie), a bez niej kwota z prośby (`requested_amount`), najwyżej
 tyle, ile zostało do zwrotu; prośba o całe zamówienie zwraca całą pozostałą kwotę. Kwota `amount` wyższa niż to, co
 zostało do zwrotu, kończy się odpowiedzią `400` z `details.reason = ["amount_exceeds_refundable"]`; odczytaj prośbę
 ponownie i zdecyduj o aktualnej kwocie. Każda pozycja `GET /refund-requests` zawiera dane potrzebne do decyzji:
-`refund_method` (`stripe` albo `bank_transfer`), `refundable_amount` (ile w najmniejszych jednostkach zostało do
+`refund_method` (`stripe`, `bank_transfer` albo `external` dla zamówienia opłaconego poza Sellf, np. z importu), `refundable_amount` (ile w najmniejszych jednostkach zostało do
 zwrotu), `approval_amount` (ile zwróci zatwierdzenie bez `amount`), `failed_refund_id` (ustawione, gdy ostatni zwrot
 zamówienia nie powiódł się w Stripe albo został tam anulowany) i `payment_status` (bieżący status zamówienia).
 Jeśli zamówienie zmieniło się w międzyczasie (zwrot, spór), zatwierdzenie kończy się odpowiedzią `409` z
@@ -258,10 +262,13 @@ którą ktoś inny odrzucił. Gdy zwrot w Stripe zatwierdzonej prośby później
 `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
 
 **Limit zwrotów.** Poza limitem klucza każdy administrator (klucz API liczy się jako jego właściciel) może wykonać
-najwyżej **10 zwrotów na godzinę** przez `POST /payments/{id}/refund`. Liczą się tylko wykonane zwroty: powtórzenie
+najwyżej **10 zwrotów na godzinę** przez `POST /payments/{id}/refund` i przez zatwierdzanie próśb o zwrot
+`PATCH /refund-requests/{id}` (od 2026.12.2). Zwroty, które administrator robi w panelu Sellf (przycisk zwrotu, zatwierdzenie
+prośby o zwrot oraz panelowe `POST /api/admin/payments/refund` z sesją administratora), mają osobny limit **50 na godzinę**; po jego przekroczeniu panel podaje, za ile minut spróbować ponownie. Liczą się tylko wykonane zwroty: powtórzenie
 (`idempotent_replay: true`), odrzucone żądanie (`400`) ani konflikt (`409`) nie zużywają limitu (przed 2026.12.2 liczyło się
 każde żądanie). Po przekroczeniu żądanie niczego nie zwraca i dostaje `429 RATE_LIMITED` z nagłówkiem `Retry-After`
-(liczba sekund do chwili, gdy limit znów dopuści zwrot).
+(liczba sekund do chwili, gdy limit znów dopuści zwrot). Zatwierdzenie odrzucone przez limit zostawia prośbę w stanie
+`pending` (`details.reason: ["rate_limited"]`).
 
 ## Przelewy tradycyjne
 
@@ -313,3 +320,23 @@ Nazwa klucza jest wymagana i może mieć najwyżej 100 znaków. Etykiety formula
 Otwarty formularz klucza zachowuje wpisaną nazwę podczas odświeżania panelu. Otwarcie innego klucza usuwa błąd poprzedniego pola.
 
 Zakresy importu historii: `imports:read` (lista partii importu, raport partii i wyniki pozycji) i `imports:write` (import klientów, zamówień i dostępów z innego sklepu; zakłada konta bez wysyłania maili). Klucze utworzone przed 2026.12.2 zachowują swoje zakresy, więc dawny klucz z pełnym dostępem nie ma uprawnień importu: utwórz nowy klucz z tymi zakresami. Import zakłada konta i dopisuje przychód, dlatego nigdy nie trafia do klucza przypadkiem.
+
+## Import historii
+
+Przenosi zamówienia, klientów i dostępy z innego sklepu do Sellf; cała procedura jest w
+[Import historii sprzedaży](/pl/import-history/). Wszystkie kwoty podajesz w najmniejszych jednostkach.
+
+| Metoda | Ścieżka | Zakres | Opis |
+|--------|---------|--------|------|
+| POST | `/imports` | `imports:write` | Otwiera partię (`source_system`, opcjonalnie `label`) |
+| POST | `/imports/{id}/items` | `imports:write` | Importuje do 100 pozycji `customer`, `order` albo `access`; `?dry_run=true` wszystko sprawdza i niczego nie zapisuje |
+| GET | `/imports` | `imports:read` | Lista partii, od najnowszej |
+| GET | `/imports/{id}` | `imports:read` | Raport partii: wyniki według rodzaju, sumy według waluty, zakres dat, `revert_blockers`; dla cofniętej partii raport z chwili cofnięcia oraz `removed` |
+| GET | `/imports/{id}/items` | `imports:read` | Wyniki pozycji (`?outcome=`, `?kind=`) |
+| POST | `/imports/{id}/complete` | `imports:write` | Zamyka partię i wysyła jeden webhook `import.completed` |
+| POST | `/imports/{id}/revert` | `imports:write` | Usuwa wszystko, co partia utworzyła, albo odpowiada `409` z `details.blockers` |
+
+Zamówienie z importu ma w `GET /payments` i `GET /payments/{id}` pola `source_system`, `source_ref` i `source_gateway`
+(poprzedni sklep, numer zamówienia w nim i bramka, która przyjęła płatność, np. `woocommerce`, `4512`, `przelewy24`);
+dla zamówień złożonych w Sellf mają wartość `null`. Parametr `search` w `GET /payments` znajduje takie zamówienie także
+po numerze z poprzedniego sklepu, wpisanym z `#` albo bez (dokładne dopasowanie, wielkość liter bez znaczenia).

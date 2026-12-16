@@ -43,7 +43,9 @@ status trigger covers admin actions, API and Stripe webhooks), chargeback, and *
 without changing signed claims. All licenses of the order, including bumps and bundle components,
 are revoked together; partial refunds keep them active. The issuance trigger serializes with the
 transaction and records delayed fulfillment as already revoked. Free grants retain their
-`free_<user>_<product>` reference and have no payment transaction. On **subscription end**
+`free_<user>_<product>` reference and have no payment transaction. A manual grant whose end changes
+re-signs (later end, same order) or replaces (earlier end, next order) its license; `updateGrantAccess` mails the
+new key after the commit, a re-signed one once per new end (`sendLicenseMail({ renewed })` keys it `order@exp`). On **subscription end**
 (`customer.subscription.deleted` revokes the licenses of the subscription's invoices; a cancellation
 at period end keeps them valid until then; a subscription ending `unpaid`/`incomplete_expired` revokes them as `expired`) and **manually** via `DELETE /api/admin/licenses/:id`.
 All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` / `manual` / `order_cancelled` /

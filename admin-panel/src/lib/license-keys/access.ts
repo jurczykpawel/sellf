@@ -105,23 +105,24 @@ async function renewGrantLicense(admin: AdminClient, accessId: string, accessExp
 }
 
 /**
- * Mail the buyer the saved key that replaced their grant license, with the policy, retry queue and
- * once-per-order key of every license mail. Never fails the access change it follows.
+ * Mail the buyer the saved key that replaced (new order) or re-signed (same order, new end) their grant
+ * license, with the policy and retry queue of every license mail: once per order, a re-signed key once per
+ * end. Never fails the access change it follows.
  */
-async function mailReplacedGrantLicense(admin: AdminClient, accessId: string, orderId: string): Promise<void> {
-  const { data, error } = await admin.from('issued_licenses').select('email,user_id,license_key,customer_locale,products(slug,name)')
-    .eq('access_grant_id', accessId).eq('order_id', orderId).maybeSingle();
+async function mailChangedGrantLicense(admin: AdminClient, accessId: string, change: { licenseId: string; orderId?: string }): Promise<void> {
+  const query = admin.from('issued_licenses').select('email,user_id,license_key,customer_locale,products(slug,name)').eq('access_grant_id', accessId);
+  const { data, error } = await (change.orderId ? query.eq('order_id', change.orderId) : query.eq('id', change.licenseId)).maybeSingle();
   if (error || !data?.products || !data.email) { console.error('[access-license] Replacement key mail skipped: license unavailable'); return; }
   const locale = data.customer_locale === 'pl' || data.customer_locale === 'en' ? data.customer_locale : undefined;
   const delivery = await sendLicenseMail(admin, { userId: data.user_id, email: data.email, token: data.license_key, productSlug: data.products.slug,
-    productName: (data.products.name ?? '').slice(0, 500), ...(locale ? { locale } : {}) });
+    productName: (data.products.name ?? '').slice(0, 500), ...(locale ? { locale } : {}), renewed: !change.orderId });
   if (delivery === 'failed') console.error('[access-license] Replacement key mail failed');
 }
 
 /**
  * Change the end of a manual grant. The license the grant carries ends with the access, saved in the same
  * transaction (mutate_access): re-signed on a later end (license.updated), replaced on an earlier one
- * (license.revoked + license.issued, and the new key mailed to the buyer after the commit). Without an
+ * (license.revoked + license.issued); the new key is mailed to the buyer after the commit in both cases. Without an
  * active signing key nothing changes (LICENSE_SIGNING_KEY_MISSING).
  */
 export async function updateGrantAccess(
@@ -135,12 +136,12 @@ export async function updateGrantAccess(
     const { data, error } = input.audit
       ? await mutateAccessAudited(admin, 'update', input.userId, input.actor.id, input.audit, values, input.accessId).single()
       : await mutateAccess(admin, 'update', input.userId, input.actor, values, input.accessId).single();
-    return { data, error, replacedOrder: error ? undefined : renewal?.order_id };
+    return { data, error, changed: error || !renewal ? undefined : { licenseId: renewal.id, orderId: renewal.order_id } };
   };
   const first = await change();
   // The license changed between reading and saving (another change of the same grant): sign again once
   // on the saved state.
-  const { replacedOrder, ...result } = first.error?.code === ACCESS_LICENSE_CHANGED ? await change() : first;
-  if (replacedOrder) await mailReplacedGrantLicense(admin, input.accessId, replacedOrder).catch(() => console.error('[access-license] Replacement key mail failed'));
+  const { changed, ...result } = first.error?.code === ACCESS_LICENSE_CHANGED ? await change() : first;
+  if (changed) await mailChangedGrantLicense(admin, input.accessId, changed).catch(() => console.error('[access-license] Replacement key mail failed'));
   return result;
 }

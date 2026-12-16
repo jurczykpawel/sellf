@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { getAdminBearerToken } from './helpers/admin-auth';
-import { expectRefundLimitCountsOnlyRefundsMade } from './helpers/refund-rate-limit';
+import { expectRefundLimitCountsOnlyRefundsMade, PANEL_REFUND_LIMIT } from './helpers/refund-rate-limit';
 
 /**
  * Rate Limiting Tests
@@ -581,7 +581,7 @@ test.describe('Rate Limiting', () => {
       if (cleanupAdminToken) await cleanupAdminToken();
     });
 
-    test('admin refund endpoint: 10 refunds made per hour, then 429 with Retry-After', async ({ request }) => {
+    test('admin refund endpoint (admin session = panel limit): 50 refunds made per hour, then 429 with Retry-After', async ({ request }) => {
       const limited = await expectRefundLimitCountsOnlyRefundsMade(
         supabaseAdmin,
         ({ transactionId, amount, key, confirmed = true }) => request.post('/api/admin/payments/refund', {
@@ -589,8 +589,9 @@ test.describe('Rate Limiting', () => {
           data: { transactionId, amount, reason: 'requested_by_customer', bankTransferSent: confirmed },
         }),
         body => body.replayed === true,
+        PANEL_REFUND_LIMIT,
       );
-      expect((await limited.json()).code).toBe('rate_limited');
+      expect(await limited.json()).toMatchObject({ code: 'rate_limited', error: 'Rate limit exceeded. Maximum 50 refunds per hour.' });
     });
 
     test('admin stats endpoint should be rate limited (30/5min)', async ({ request }) => {

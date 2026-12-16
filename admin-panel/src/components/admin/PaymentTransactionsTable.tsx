@@ -8,6 +8,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { toast } from 'sonner';
 import { isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import { providerKind } from '@/lib/payments/providers';
+import { formatImportOrigin, importOrigin } from '@/lib/imports/origin';
 import { processRefund } from '@/lib/actions/payment';
 import { getTransactionRefundProgress } from '@/lib/refunds/transaction-refund-progress';
 import { parseRefundAmountInput } from '@/lib/refunds/refund-amount';
@@ -133,7 +134,9 @@ export default function PaymentTransactionsTable({
         closeRefundModal();
         onRefreshData?.();
       } else if (result.errorCode) {
-        toast.error(tRefund(`errors.${result.errorCode}`));
+        toast.error(result.errorCode === 'rate_limited'
+          ? tRefund('errors.rate_limited', { minutes: result.retryAfterMinutes ?? 60 })
+          : tRefund(`errors.${result.errorCode}`));
         // The order changed meanwhile: show it as it is now (an open dialog reads the new remaining amount).
         if (ORDER_CHANGED_REFUSALS.has(result.errorCode)) {
           if (result.errorCode !== 'exceeds_remaining') closeRefundModal();
@@ -232,9 +235,15 @@ export default function PaymentTransactionsTable({
                     <div className="text-sm font-medium text-sf-heading" title={transaction.id}>
                       {orderLabel(transaction)}
                     </div>
-                    <div className="text-sm text-sf-muted">
-                      {transaction.stripe_payment_intent_id?.slice(0, 20)}...
-                    </div>
+                    {importOrigin(transaction) ? (
+                      <div className="text-sm text-sf-muted" data-testid="import-origin">
+                        {formatImportOrigin(importOrigin(transaction)!, t('importWord'))}
+                      </div>
+                    ) : (
+                      <div className="text-sm text-sf-muted">
+                        {transaction.stripe_payment_intent_id?.slice(0, 20)}...
+                      </div>
+                    )}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-sf-heading">
@@ -356,6 +365,11 @@ export default function PaymentTransactionsTable({
                   {detailsTransaction.order_number && <span className="font-semibold text-sf-heading mr-2">#{detailsTransaction.order_number}</span>}
                   <span className="break-all">{detailsTransaction.id}</span>
                 </p>
+                {importOrigin(detailsTransaction) && (
+                  <p className="text-sm font-medium text-sf-heading" data-testid="import-origin-details">
+                    {formatImportOrigin(importOrigin(detailsTransaction)!, t('importWord'))}
+                  </p>
+                )}
               </div>
               <button
                 onClick={() => setDetailsTransactionId(null)}

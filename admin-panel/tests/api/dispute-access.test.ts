@@ -14,10 +14,17 @@ async function apply(event: typeof created | typeof won, closed=false): Promise<
  const result=await db.rpc('apply_payment_dispute',{p_transaction_id:tx,p_dispute_id:d.id,p_status:d.status,p_closed:closed,p_reason:d.reason,p_amount:d.amount,p_currency:d.currency,p_created:new Date(d.created*1000).toISOString()});
  expect(result.error).toBeNull();
 }
+/** The order's term as the database builds it (the only shape its CHECK accepts), on the access row below. */
+async function orderTerm(granted: string): Promise<Record<string, unknown>> {
+ const term=await db.rpc('access_order_term',{p_granted:granted,p_expires:expires,p_grant_version:1,p_grant_expires:expires,p_access_id:access});
+ expect(term.error).toBeNull();
+ return term.data as Record<string, unknown>;
+}
 beforeEach(async()=>{
  const account=await db.auth.admin.createUser({email:`dispute-api-${product}@example.com`,email_confirm:true});expect(account.error).toBeNull();user=account.data.user!.id;
  expect((await db.from('products').insert({id:product,name:'Dispute API contract',slug:'dispute-api-'+product,price:11,currency:'PLN'})).error).toBeNull();
- expect((await db.from('payment_transactions').insert({id:tx,user_id:user,product_id:product,customer_email:account.data.user!.email!,session_id:'pi_api_'+product.replaceAll('-',''),amount:1100,currency:'PLN',status:'partially_refunded',refunded_amount:100})).error).toBeNull();
+ expect((await db.from('payment_transactions').insert({id:tx,user_id:user,product_id:product,customer_email:account.data.user!.email!,session_id:'pi_api_'+product.replaceAll('-',''),amount:1100,currency:'PLN',status:'partially_refunded',refunded_amount:100,
+  access_terms:{[`${user}:${product}`]:await orderTerm(new Date().toISOString())}})).error).toBeNull();
  expect((await db.from('user_product_access').insert({id:access,user_id:user,product_id:product,access_expires_at:expires})).error).toBeNull();
 });
 afterEach(async()=>{
