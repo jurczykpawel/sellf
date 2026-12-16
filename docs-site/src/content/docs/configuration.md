@@ -127,6 +127,23 @@ recorded in the audit log.
 Each mode keeps its own webhook secret: Sellf verifies webhooks with the secret of the mode it
 runs in, so saving a key for the other mode does not affect them.
 
+Sellf runs in the mode of `STRIPE_SECRET_KEY` (`sk_test_`/`rk_test_` = test, `sk_live_`/`rk_live_` =
+live); without that variable, a production build runs live and a development build runs test. A saved
+key always belongs to the mode of its own prefix. Updating from 2026.12.1 moves a webhook registered
+for an env key to that key's mode, so a test key on a production build keeps verifying webhooks.
+
+- **"Set up the webhook" for the same account**: a webhook registered before Sellf stored the account
+  ID is recognised only when the new key can read it in Stripe. A key without the Webhook Endpoints
+  permission cannot, so the wizard asks for setup even on the same account. Click **Create Webhook**
+  once; nothing else breaks.
+- **A saved key that cannot be decrypted** (`APP_ENCRYPTION_KEY` changed or the row is damaged):
+  Settings → Payments shows "The saved Stripe key cannot be decrypted" and the server log shows
+  `STRIPE_DB_KEY_UNREADABLE`. Sellf then uses `STRIPE_SECRET_KEY` if it is set. Enter the key again in
+  the wizard. A webhook secret that cannot be decrypted is not kept: the wizard asks you to set up the
+  webhook.
+- **Two saves at the same moment** (two tabs or two admins): one wins, the other says so and changes
+  nothing. Check which key is active and save again if needed.
+
 ## Internal address for the MCP endpoint
 
 `/api/mcp` forwards each tool call to the same server at `/api/v1`, by default

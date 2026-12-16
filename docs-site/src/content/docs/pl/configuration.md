@@ -129,6 +129,24 @@ zmiana trafia do dziennika audytu.
 Każdy tryb ma własny sekret webhooka: Sellf weryfikuje webhooki sekretem trybu, w którym działa,
 więc zapisanie klucza drugiego trybu ich nie zmienia.
 
+Sellf działa w trybie klucza `STRIPE_SECRET_KEY` (`sk_test_`/`rk_test_` = testowy, `sk_live_`/`rk_live_`
+= produkcyjny); bez tej zmiennej build produkcyjny działa w trybie produkcyjnym, a deweloperski w
+testowym. Zapisany klucz zawsze należy do trybu swojego prefiksu. Aktualizacja z 2026.12.1 przypisuje
+webhook zarejestrowany dla klucza ze środowiska do trybu tego klucza, więc klucz testowy na buildzie
+produkcyjnym dalej weryfikuje webhooki.
+
+- **„Skonfiguruj webhook” przy tym samym koncie**: webhook zarejestrowany, zanim Sellf zapisywał ID
+  konta, rozpoznajemy tylko wtedy, gdy nowy klucz może go odczytać w Stripe. Klucz bez uprawnienia
+  Webhook Endpoints tego nie może, więc kreator prosi o konfigurację nawet na tym samym koncie. Kliknij
+  raz **Utwórz webhook**; nic więcej się nie psuje.
+- **Zapisany klucz, którego nie da się odszyfrować** (zmieniony `APP_ENCRYPTION_KEY` albo uszkodzony
+  wiersz): Ustawienia → Płatności pokazują „Zapisanego klucza Stripe nie da się odszyfrować”, a log
+  serwera kod `STRIPE_DB_KEY_UNREADABLE`. Sellf używa wtedy `STRIPE_SECRET_KEY`, jeśli jest ustawiony.
+  Wpisz klucz ponownie w kreatorze. Sekret webhooka, którego nie da się odszyfrować, nie jest
+  zachowywany: kreator prosi o konfigurację webhooka.
+- **Dwa zapisy w tej samej chwili** (dwie karty albo dwóch adminów): jeden wygrywa, drugi to zgłasza i
+  niczego nie zmienia. Sprawdź, który klucz jest aktywny, i w razie potrzeby zapisz ponownie.
+
 ## Adres wewnętrzny endpointu MCP
 
 `/api/mcp` przekazuje każde wywołanie narzędzia do tego samego serwera pod `/api/v1`,
