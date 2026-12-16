@@ -129,7 +129,7 @@ for (const locale of ['pl', 'en'] as const) {
       const searched = page.waitForResponse(r => r.url().includes('/api/v1/coupons') && r.url().includes(`search=${code}`));
       await page.getByPlaceholder(t.searchPlaceholder).fill(code);
       await searched;
-      const editCoupon = row.getByRole('button', { name: t.edit, exact: true });
+      const editCoupon = row.getByRole('button', { name: t.editNamed.replace('{code}', code), exact: true });
       await editCoupon.click();
       // REG rc.7 E2-B2: the edit window is a labelled modal dialog that takes focus and gives it back.
       const dialog = page.getByRole('dialog', { name: t.edit });

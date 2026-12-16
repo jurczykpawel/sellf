@@ -82,7 +82,7 @@ for (const locale of ['en', 'pl'] as const) for (const width of [1440, 390]) {
       await expect(page.getByRole('heading', { name: copy.affiliates.portal.selectedPartner })).toBeVisible();
       await page.screenshot({ path: `/tmp/fixaff-selected-earnings-${suffix}.png`, fullPage: true });
       await page.goto(`${prefix}/dashboard/coupons`);
-      await page.getByRole('row').filter({ hasText: couponCode }).getByRole('button', { name: copy.admin.coupons.edit, exact: true }).click();
+      await page.getByRole('row').filter({ hasText: couponCode }).getByRole('button', { name: copy.admin.coupons.editNamed.replace('{code}', couponCode), exact: true }).click();
       const owner = page.getByRole('heading', { name: copy.affiliates.products.owner, exact: true });
       await expect(owner).toBeInViewport();
       const picker = page.getByRole('combobox', { name: copy.affiliates.products.partner, exact: true });

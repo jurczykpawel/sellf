@@ -101,7 +101,7 @@ describe('GET /api/admin/orders', () => {
     const { error: importAccessError } = await supabase.from('user_product_access').insert([
       { user_id: importedUserId, product_id: paidId, grant_source: 'import', access_granted_at: importGranted(0), independent_access: null },
       { user_id: importAccessUserId, product_id: paidId, grant_source: 'import', access_granted_at: importGranted(1),
-        independent_access: { grantedAt: importGranted(1), expiresAt: null } },
+        independent_access: { kind: 'add', version: 0, grantedAt: importGranted(1), expiresAt: null } },
     ]);
     if (importAccessError) throw importAccessError;
     const { error: accessError } = await supabase.from('user_product_access').insert([
