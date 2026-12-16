@@ -2432,9 +2432,10 @@ END $function$
 -- simplest migration over keeping old repeat purchases exact):
 -- * every order term not yet marked becomes the order's own period, with its saved dates;
 -- * an independent grant without a kind (12.0 backfill, 12.1 grants and deadlines set by hand) becomes an
---   administrator's deadline ('set') at the access version it has now, from its start (the access start when
---   the old record has none) to its saved end: a refund or dispute of an order bought before it leaves it as it
---   is, and a later purchase adds its period after it (the owner's decision, W425f).
+--   administrator's deadline ('set') from its start (the access start when the old record has none) to its saved
+--   end, at the access version it was made at: the orders bought before it are part of it (their refund or
+--   dispute leaves it as it is) and every order bought after it, also on 12.0/12.1, adds its period after it
+--   (the owner's decision, W425f/W425g). See the statement below for where that version comes from.
 -- Dates are not changed and access rows keep their end; no access event is captured for the marking. The CHECKs
 -- after each statement refuse every other shape from then on.
 UPDATE public.payment_transactions t SET access_terms = (
@@ -2442,11 +2443,41 @@ UPDATE public.payment_transactions t SET access_terms = (
     (k.value->>'expiresAt')::timestamptz, (k.value->>'grantVersion')::integer, (k.value->>'grantExpiresAt')::timestamptz) END)
   FROM jsonb_each(t.access_terms) k)
 WHERE EXISTS (SELECT 1 FROM jsonb_each(t.access_terms) k WHERE NOT k.value ? 'own');
--- Every order term is the order's own period with its start.
+-- Whether a saved access record has dates the access rule can read: a start that is a timestamp and an end (and
+-- the grant's end) that is empty or a timestamp, each read as the rule reads it (::timestamptz). Immutable for the
+-- CHECKs: every writer saves ISO 8601 dates with an offset, which read the same under any DateStyle or TimeZone.
+CREATE FUNCTION public.access_record_dates_valid(p jsonb) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF jsonb_typeof(p->'grantedAt') IS DISTINCT FROM 'string' OR jsonb_typeof(p->'expiresAt') NOT IN ('string', 'null')
+    OR jsonb_typeof(p->'grantExpiresAt') NOT IN ('string', 'null') THEN
+    RETURN false;
+  END IF;
+  PERFORM (p->>'grantedAt')::timestamptz, (p->>'expiresAt')::timestamptz, (p->>'grantExpiresAt')::timestamptz;
+  RETURN true;
+EXCEPTION WHEN data_exception THEN
+  RETURN false;
+END $$;
+CREATE FUNCTION public.access_terms_dates_valid(p_terms jsonb) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT jsonb_typeof(p_terms) IS DISTINCT FROM 'object'
+    OR coalesce(bool_and(public.access_record_dates_valid(k.value)), true) FROM jsonb_each(CASE WHEN jsonb_typeof(p_terms) = 'object' THEN p_terms ELSE '{}' END) k;
+$$;
+-- The CHECKs run as the role that writes the row (authenticated may update orders), and the functions read nothing.
+REVOKE ALL ON FUNCTION public.access_record_dates_valid(jsonb) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.access_terms_dates_valid(jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.access_record_dates_valid(jsonb) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.access_terms_dates_valid(jsonb) TO authenticated, service_role;
+-- Every order term is the order's own period with its start, with dates the rule can read.
 ALTER TABLE public.payment_transactions ADD CONSTRAINT payment_transactions_access_terms_shape CHECK (
   NOT jsonb_path_exists(access_terms, 'strict $.* ? (@.type() != "object")')
   AND NOT jsonb_path_exists(access_terms,
-    '$.* ? (!(exists(@.own ? (@ == true)) && @.own.type() == "boolean" && @.grantedAt.type() == "string"))'));
+    '$.* ? (!(exists(@.own ? (@ == true)) && @.own.type() == "boolean" && @.grantedAt.type() == "string"))')
+  AND public.access_terms_dates_valid(access_terms));
 
 -- Every change of the access end or duration that the recomputation below did not make records what it is:
 -- 'add' for a grant that adds a period (free/bundle claim, administrator grant), 'set' for a deadline set by
@@ -2501,15 +2532,33 @@ BEGIN
 END $function$;
 
 -- Independent grants of older data (see the data migration above), after the trigger that retains them knows the marking.
+-- The version a grant was made at is the access version just before the write that gave the access its present
+-- grant: every write of an access row is in audit_log (old and new row, kept 365 days, longer than 12.0 exists),
+-- and orders bump the version, so the orders bought before that write have a grantVersion up to it and the later
+-- ones above it. Several such writes in one transaction: the lowest version. With no such record the time of the
+-- grant is not known, so it is version 0 and every order adds its period (in the buyer's favour).
 SELECT set_config('sellf.access_recompute', 'on', true), set_config('sellf.import_batch', '1', true);
-UPDATE public.user_product_access SET independent_access = public.access_independent_grant('set',
-  coalesce((independent_access->>'grantedAt')::timestamptz, access_granted_at), (independent_access->>'expiresAt')::timestamptz, version)
-WHERE independent_access IS NOT NULL AND NOT independent_access ? 'kind';
+WITH made AS (
+  SELECT DISTINCT ON (l.new_values->>'id') (l.new_values->>'id')::uuid AS access_id,
+    coalesce(l.old_values->>'version', l.new_values->>'version')::integer AS made_version
+  FROM public.audit_log l JOIN public.user_product_access a ON a.id::text = l.new_values->>'id'
+  WHERE l.table_name = 'user_product_access' AND l.operation IN ('INSERT', 'UPDATE')
+    AND a.independent_access IS NOT NULL AND NOT a.independent_access ? 'kind'
+    AND l.new_values->'independent_access' = a.independent_access
+    AND l.old_values->'independent_access' IS DISTINCT FROM a.independent_access
+  ORDER BY l.new_values->>'id', l.performed_at DESC, 2
+)
+UPDATE public.user_product_access a SET independent_access = public.access_independent_grant('set',
+  coalesce((a.independent_access->>'grantedAt')::timestamptz, a.access_granted_at), (a.independent_access->>'expiresAt')::timestamptz,
+  coalesce((SELECT m.made_version FROM made m WHERE m.access_id = a.id), 0))
+WHERE a.independent_access IS NOT NULL AND NOT a.independent_access ? 'kind';
 SELECT set_config('sellf.access_recompute', '', true), set_config('sellf.import_batch', '', true);
--- Every independent grant is an added period or an administrator's deadline, with its start and version.
+-- Every independent grant is an added period or an administrator's deadline, with its start and version and
+-- dates the rule can read.
 ALTER TABLE public.user_product_access ADD CONSTRAINT user_product_access_independent_access_shape CHECK (independent_access IS NULL
   OR coalesce(jsonb_typeof(independent_access) = 'object' AND independent_access->>'kind' IN ('add', 'set')
-    AND jsonb_typeof(independent_access->'grantedAt') = 'string' AND jsonb_typeof(independent_access->'version') = 'number', false));
+    AND jsonb_typeof(independent_access->'grantedAt') = 'string' AND jsonb_typeof(independent_access->'version') = 'number'
+    AND public.access_record_dates_valid(independent_access), false));
 
 -- The orders of a buyer that still give a product: paid (or placed with access), not fully refunded, and
 -- without a dispute other than a won one.

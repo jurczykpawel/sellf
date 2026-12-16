@@ -1307,6 +1307,43 @@ END $$;
 ALTER FUNCTION public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone) OWNER TO postgres;
 
 --
+-- Name: access_record_dates_valid(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.access_record_dates_valid(p jsonb) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF jsonb_typeof(p->'grantedAt') IS DISTINCT FROM 'string' OR jsonb_typeof(p->'expiresAt') NOT IN ('string', 'null')
+    OR jsonb_typeof(p->'grantExpiresAt') NOT IN ('string', 'null') THEN
+    RETURN false;
+  END IF;
+  PERFORM (p->>'grantedAt')::timestamptz, (p->>'expiresAt')::timestamptz, (p->>'grantExpiresAt')::timestamptz;
+  RETURN true;
+EXCEPTION WHEN data_exception THEN
+  RETURN false;
+END $$;
+
+
+ALTER FUNCTION public.access_record_dates_valid(p jsonb) OWNER TO postgres;
+
+--
+-- Name: access_terms_dates_valid(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.access_terms_dates_valid(p_terms jsonb) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT jsonb_typeof(p_terms) IS DISTINCT FROM 'object'
+    OR coalesce(bool_and(public.access_record_dates_valid(k.value)), true) FROM jsonb_each(CASE WHEN jsonb_typeof(p_terms) = 'object' THEN p_terms ELSE '{}' END) k;
+$$;
+
+
+ALTER FUNCTION public.access_terms_dates_valid(p_terms jsonb) OWNER TO postgres;
+
+--
 -- Name: add_access_grant_source_to_event(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9095,7 +9132,7 @@ CREATE TABLE public.user_product_access (
     CONSTRAINT user_product_access_access_duration_days_check CHECK (((access_duration_days IS NULL) OR ((access_duration_days > 0) AND (access_duration_days <= 3650)))),
     CONSTRAINT user_product_access_custom_field_values_check CHECK ((jsonb_typeof(custom_field_values) = 'object'::text)),
     CONSTRAINT user_product_access_grant_source_chk CHECK ((grant_source = ANY (ARRAY['purchase'::text, 'bundle'::text, 'bank_transfer'::text, 'subscription'::text, 'free'::text, 'manual'::text, 'unknown'::text, 'import'::text]))),
-    CONSTRAINT user_product_access_independent_access_shape CHECK (((independent_access IS NULL) OR COALESCE(((jsonb_typeof(independent_access) = 'object'::text) AND ((independent_access ->> 'kind'::text) = ANY (ARRAY['add'::text, 'set'::text])) AND (jsonb_typeof((independent_access -> 'grantedAt'::text)) = 'string'::text) AND (jsonb_typeof((independent_access -> 'version'::text)) = 'number'::text)), false)))
+    CONSTRAINT user_product_access_independent_access_shape CHECK (((independent_access IS NULL) OR COALESCE(((jsonb_typeof(independent_access) = 'object'::text) AND ((independent_access ->> 'kind'::text) = ANY (ARRAY['add'::text, 'set'::text])) AND (jsonb_typeof((independent_access -> 'grantedAt'::text)) = 'string'::text) AND (jsonb_typeof((independent_access -> 'version'::text)) = 'number'::text) AND public.access_record_dates_valid(independent_access)), false)))
 );
 
 
@@ -10753,7 +10790,7 @@ CREATE TABLE public.payment_transactions (
     import_batch_id uuid,
     provider_payment_ref text,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
-    CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string"))'::jsonpath)))),
+    CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string"))'::jsonpath)) AND public.access_terms_dates_valid(access_terms))),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
     CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
     CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
@@ -25839,6 +25876,12 @@ function | public.access_independent_grant(p_kind text, p_granted timestamp with
 function | public.access_independent_grant(p_kind text, p_granted timestamp with time zone, p_expires timestamp with time zone, p_version integer) | service_role | EXECUTE | postgres | -
 function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.access_record_dates_valid(p jsonb) | authenticated | EXECUTE | postgres | -
+function | public.access_record_dates_valid(p jsonb) | postgres | EXECUTE | postgres | -
+function | public.access_record_dates_valid(p jsonb) | service_role | EXECUTE | postgres | -
+function | public.access_terms_dates_valid(p_terms jsonb) | authenticated | EXECUTE | postgres | -
+function | public.access_terms_dates_valid(p_terms jsonb) | postgres | EXECUTE | postgres | -
+function | public.access_terms_dates_valid(p_terms jsonb) | service_role | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | postgres | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | service_role | EXECUTE | postgres | -
 function | public.add_event_contract_fields() | postgres | EXECUTE | postgres | -

@@ -21,9 +21,13 @@ and `retain_independent_access`; the CHECKs `payment_transactions_access_terms_s
 `user_product_access_independent_access_shape` refuse any other shape (23514), so no write path can leave
 data the rule does not read. The 12.2 migration moves older data into the same shapes, so the rule has no
 branch for it: every unmarked order term becomes `own` as saved, and an `independent_access` without a kind
-(12.0 backfill, 12.1 grants and deadlines set by hand) becomes a `set` deadline at the row's current `version`
-(start = its `grantedAt`, else the access start; owner's decision W425f): a refund or dispute of an order bought
-before it leaves it, an order bought later follows it. No heuristics: two backfilled 12.0 orders that each saved
+(12.0 backfill, 12.1 grants and deadlines set by hand) becomes a `set` deadline at the access `version` it was
+made at (start = its `grantedAt`, else the access start; owner's decision W425f, W425g): the version before the
+latest `audit_log` write of that row that gave it its present `independent_access` (lowest on a tie), else 0 when
+the audit record is gone (every order then adds its period, in the buyer's favour). A refund or dispute of an
+order bought before it leaves it, every order bought later (also on 12.0/12.1) follows it. The CHECKs also refuse
+dates the rule cannot read (`access_record_dates_valid`/`access_terms_dates_valid`: the start a timestamp, the ends
+empty or a timestamp, each cast as the rule casts it; EXECUTE for authenticated and service_role, which write rows). No heuristics: two backfilled 12.0 orders that each saved
 the whole deadline now count it each (60 + 60), the owner's choice of the simplest migration; the upgrade changes
 no `access_expires_at`. After every refund, cancellation,
 dispute event and the restore of a refund Stripe failed (`restore_order_after_failed_refund`: the order keeps
