@@ -201,8 +201,9 @@ describe('import_history_items', () => {
       ${assert(`(SELECT grant_source='import' AND access_granted_at='2026-03-12T10:16:40Z' AND access_expires_at='2026-04-11T10:16:40Z'
         AND expiry_notified_at=access_expires_at AND independent_access IS NULL
         FROM public.user_product_access WHERE user_id='${ids.buyer}' AND product_id='${ids.course}')`, 'Past access with source dates, announced')}
-      ${assert(`(${importedTx('g-1')}).access_terms->'${ids.buyer}:${ids.course}'=jsonb_build_object('grantedAt','2026-03-12T10:16:40+00:00'::timestamptz,
-        'expiresAt','2026-04-11T10:16:40+00:00'::timestamptz,'grantVersion',1,'grantExpiresAt','2026-04-11T10:16:40+00:00'::timestamptz)`, 'Order term like a purchase')}
+      ${assert(`(${importedTx('g-1')}).access_terms->'${ids.buyer}:${ids.course}'=public.access_order_term('2026-03-12T10:16:40+00:00',
+        '2026-04-11T10:16:40+00:00',1,'2026-04-11T10:16:40+00:00',(SELECT id FROM public.user_product_access
+        WHERE user_id='${ids.buyer}' AND product_id='${ids.course}'))`, 'Order term like a purchase')}
       ${assert(`(SELECT access_granted_at < now()-interval '300 days' AND grant_source='manual' FROM public.user_product_access
         WHERE user_id='${ids.holder}' AND product_id='${ids.recording}')`, 'Existing access untouched')}
       ${assert(`NOT ((${importedTx('g-2')}).access_terms ? '${ids.holder}:${ids.recording}')`, 'No order term for access the order did not grant')}
@@ -219,7 +220,7 @@ describe('import_history_items', () => {
     ])}
       ${call([{ kind: 'access', ref: 'tutor-881', email: buyerEmail, product: 'w415-recording', granted_at: '2026-12-03T00:00:00Z', expires_at: '2027-01-02T00:00:00Z' }], { batch: ids.batch2 })}
       ${assert(`(SELECT grant_source='import' AND access_granted_at='2026-12-03T00:00:00Z' AND independent_access=jsonb_build_object('grantedAt',
-        '2026-12-03T00:00:00+00:00'::timestamptz,'expiresAt','2027-01-02T00:00:00+00:00'::timestamptz) AND expiry_notified_at IS NULL
+        '2026-12-03T00:00:00+00:00'::timestamptz,'expiresAt','2027-01-02T00:00:00+00:00'::timestamptz,'kind','add','version',1) AND expiry_notified_at IS NULL
         FROM public.user_product_access WHERE user_id='${ids.buyer}' AND product_id='${ids.recording}')`, 'Independent access with source dates')}
       ${assert(`(SELECT target_version=1 FROM public.import_items WHERE source_system='${source}' AND kind='access' AND source_ref='tutor-881' AND outcome='created')`, 'Version kept for revert')}
       ${assert(`${newEvents}=0`, 'No access event')}`);

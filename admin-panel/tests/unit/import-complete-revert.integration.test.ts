@@ -293,7 +293,8 @@ describe('revert_import_batch', () => {
   });
 
   it('runs only for the service role (42501)', () => {
-    for (const call of [complete(), revert(), blockers()]) {
+    const retention = `SELECT public.import_account_retention('${ids.anna}');`;
+    for (const call of [complete(), revert(), blockers(), retention]) {
       expect(() => run(`SET LOCAL ROLE authenticated; ${call}`)).toThrow(/permission denied/);
       for (const role of ['authenticated', 'anon']) {
         expect(() => run(`SET LOCAL request.jwt.claims='{"role":"${role}"}'; ${call}`)).toThrow(/Service role required/);

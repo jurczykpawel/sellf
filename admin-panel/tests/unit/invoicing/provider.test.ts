@@ -24,6 +24,11 @@ describe('Fakturownia documented mapping', () => {
     expect(result).toMatchObject({ status: 'issued', payment_to: '2026-11-06', payment_type: 'transfer', positions: [{ total_price_gross: 745 }, { total_price_net: 9, tax: 23 }] });
     expect(result).not.toHaveProperty('paid_date');
   });
+  it.each([
+    [undefined, 'card'], ['card', 'card'], ['transfer', 'transfer'],
+  ] as const)('sends payment_type for a paid invoice with paymentMethod %s', (paymentMethod, expected) => {
+    expect(mapInvoice({ ...input, paymentMethod })).toMatchObject({ status: 'paid', paid_date: '2026-10-23', payment_type: expected });
+  });
   it('sends the documented reverse charge flag and NP rate', () => {
     expect(mapInvoice({ ...input, reverseCharge: true, buyer: { name: 'DE buyer', country: 'DE' }, lines: [{ name: 'Service', quantity: 1, total: 100, tax: 'np', net: true }] })).toMatchObject({ reverse_charge: true, positions: [{ tax: 'np' }] });
   });

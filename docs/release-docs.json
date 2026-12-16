@@ -1773,6 +1773,19 @@
   "36018a22d83ad316ba8ea8eefd69db4e46f5c649": [
     "webhooks.md"
   ],
+  "730b80d760ea8aeb08c0b9377228ba2107ceda77": [
+    "custom-checkout.md"
+  ],
+  "14cb7b0521098a468434833e2fdb6757bac5956b": [
+    "api.md"
+  ],
+  "2e6fcdd9032f9d2cab224524275ea2f4b062ebc7": [
+    "webhooks.md"
+  ],
+  "97b310761de6b84e3ef990fcc25acb2ee9a31d1a": [
+    "buyer-emails.md",
+    "license-integration.md"
+  ],
   "f61138064e35c76b94a6104767522d573b55795b": [
     "none — accessibility markup only (one main landmark); no documented behaviour changes"
   ],
@@ -1840,5 +1853,92 @@
   ],
   "a6e9c5268cdf1b0431c9dd192f9143a069d8faa2": [
     "configuration.md"
+  ],
+  "909861e1fa18f6b3f3ab4d6e8b063048503daf16": [
+    "webhooks.md"
+  ],
+  "6232378f2da750a8d36ca3e743933294acd63907": [
+    "api.md"
+  ],
+  "89e3a0bfd89da8eb1d3389e95c340772ab8ca5db": [
+    "none — accessible names and focus order in the licenses table; no documented behaviour changes"
+  ],
+  "2f80f598a81a7a49da8644d70f48561776d6a1df": [
+    "none — the profile form refuses control characters in the company name; the field limits are not documented"
+  ],
+  "3103f9f4413022fca35a2ce3c7dbbc7932631c34": [
+    "bank-transfers.md"
+  ],
+  "f9148994be6f39f42721b84f5a773a4c895ac271": [
+    "webhooks.md"
+  ],
+  "f4112337716066d9c381723b7bd943c8a1c0c871": [
+    "api.md"
+  ],
+  "8d6dc259beac4fbed0cea961fe72b6aeb1807132": [
+    "api.md"
+  ],
+  "25ed2619e8d02b5d7bf0890e7f2408372fe81dbd": [
+    "none — wording of a panel notice for an answer api.md already documents (request_in_progress)"
+  ],
+  "82571ebed3350f0114cc61ffe6b82c6597e670c5": [
+    "none — keeps a guest's typed address in the tab's session storage across a refresh; no documented behaviour describes the field's reset"
+  ],
+  "420bdfa82492dfd3618315c04078596b7205d729": [
+    "none — drops the tab-storage copy of a guest's address after a purchase; no documented behaviour"
+  ],
+  "b460532bf41688fe5911c2701303dc1a2b3830f7": [
+    "webhooks.md"
+  ],
+  "b4e284b002bcf24035e607e21c705a0d19fb84a0": [
+    "api.md"
+  ],
+  "537dc06fd636d1f53ee5081ba84806d097e55fba": [
+    "buyer-emails.md"
+  ],
+  "0991f5bf2fc24bcc42b040a7a7de585aedfe4454": [
+    "none — invoicing docs do not describe the payment form printed on the invoice; only the provider field value changes for bank-transfer orders"
+  ],
+  "d1111efa76ca4e39f9878ae5321bc486de98bd55": [
+    "import-history.md",
+    "api.md"
+  ],
+  "5ad6bdce4a15e089860f074c68ceab3a125c5ef5": [
+    "import-history.md",
+    "api.md"
+  ],
+  "0672b8e6f896ddde5e3214a555ebaf02f933c36e": [
+    "import-history.md"
+  ],
+  "1a3e2afa508714845664e01f58d8bcd8381b1439": [
+    "custom-checkout.md"
+  ],
+  "11f0d730ccd89da7c6d9aaff0ad0a51e6864bb36": [
+    "custom-checkout.md"
+  ],
+  "01d2818190df6eca2bec32cc66fd6b38fdf387aa": [
+    "api.md"
+  ],
+  "78c31b38af3f30dfc16ab8aed8ed8b9f4b340335": [
+    "custom-checkout.md"
+  ],
+  "ae31d717b53256ec6a464bfd3b21ec4f892d4339": [
+    "custom-checkout.md"
+  ],
+  "d81845ddcb774e70565cad54d2e3fcda11c4711d": [
+    "none — the buyer page already tells a dispute-paused access apart; the fix keeps recognising it when a purchase made during the dispute was refunded, no documented behaviour changes"
+  ],
+  "e29aac768847f749cb27a7b156e0b28133f61b1c": [
+    "custom-checkout.md"
+  ],
+  "61e1cf308b4b8b724aa57c32dbb75675c3544b7c": [
+    "custom-checkout.md",
+    "configuration.md"
+  ],
+  "65b85ad763150ecd1bab56201da34eeac96d40ab": [
+    "custom-checkout.md"
+  ],
+  "7cecf63121a5fe66b7fc041519df64fdf1631365": [
+    "custom-checkout.md"
   ]
 }

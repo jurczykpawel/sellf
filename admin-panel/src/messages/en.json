@@ -97,7 +97,7 @@
     "issued": "Issued",
     "failed": "Failed",
     "corrected": "Correction recorded",
-    "notIssuable": "This order was paid outside Sellf, so Sellf does not issue its invoice.",
+    "notIssuable": "This order was paid outside Sellf: Sellf cannot issue or change its invoice.",
     "issue": "Issue invoice",
     "retry": "Retry invoice",
     "correct": "Mark as corrected",
@@ -924,6 +924,7 @@
     "fieldErrors": {
       "first_name": "First name can have at most 100 characters.",
       "last_name": "Last name can have at most 100 characters.",
+      "company_name": "Company name can have at most 200 characters and no tabs or line breaks.",
       "tax_id": "Tax ID is too short. Enter at least 5 letters or digits.",
       "zip_code": "Postal code can have at most 20 characters."
     },
@@ -3309,7 +3310,7 @@
         "partiallyRefunded": "Partially refunded",
         "disputed": "Disputed",
         "abandoned": "Abandoned",
-        "searchPlaceholder": "Search by order no. (e.g. 1300), email, product...",
+        "searchPlaceholder": "Search by order no. (e.g. 1300, or #4512 from a previous shop), email, product...",
         "last7Days": "Last 7 days",
         "last30Days": "Last 30 days",
         "last90Days": "Last 90 days",
@@ -3329,6 +3330,7 @@
       "tabsLabel": "Payment views",
       "orders": {
         "title": "Orders",
+        "importWord": "Import",
         "typeFilter": "Type",
         "statusFilter": "Status",
         "allTypes": "All types",
@@ -3450,6 +3452,7 @@
         "stripePaymentIntent": "Stripe Payment Intent",
         "stripeSession": "Stripe session",
         "providerPaymentRef": "Payment number at the operator",
+        "importWord": "Import",
         "items": "Transaction items",
         "customFields": "Customer form answers",
         "mainProduct": "Main product",
@@ -3537,7 +3540,7 @@
           "transfer_not_confirmed": "Confirm that you sent the money back by bank transfer.",
           "idempotency_conflict": "This refund was already submitted with a different amount.",
           "request_in_progress": "The same refund is still being processed. Wait a moment and check the order.",
-          "rate_limited": "You reached the limit of refunds per hour. Try again later.",
+          "rate_limited": "Too many refunds, try again in {minutes} min.",
           "request_not_open": "The refund request has already been decided.",
           "payment_system_unavailable": "The payment system is unavailable. Try again in a moment.",
           "provider_failed": "Stripe could not process the refund. Try again in a moment."
@@ -4847,10 +4850,12 @@
     "approvedToast": "Request approved: {amount} refunded.",
     "rejectedToast": "Refund request rejected.",
     "processError": "Failed to process refund request",
+    "refundRateLimited": "Too many refunds, try again in {minutes} min.",
     "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead.",
     "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again.",
     "paymentStatusChanged": "The order changed since the list was loaded and can no longer be refunded (status: {status}). Close this window and refresh the list.",
-    "requestAlreadyDecided": "This request was decided in the meantime (status: {status}). The list is up to date; close this window."
+    "requestAlreadyDecided": "This request was decided in the meantime (status: {status}). The list is up to date; close this window.",
+    "refundInProgress": "The refund for this request is still being processed. Wait a moment, then refresh the list and check the order; do not approve it again."
   },
   "demo": {
     "authBlocked": "Demo mode: sign-up, login links, password resets, and password or email changes are disabled. Use the demo login and password.",

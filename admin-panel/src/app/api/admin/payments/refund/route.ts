@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate body BEFORE consuming rate-limit budget so a bad payload
-    // can't burn the admin's 10/h refund quota.
+    // can't burn the admin's hourly refund quota.
     if (!transactionId) {
       return NextResponse.json(
         { error: 'Transaction ID is required' },
@@ -73,8 +73,9 @@ export async function POST(request: NextRequest) {
       actor: { type: 'user', id: user.id },
       idempotencyKey,
       bankTransferSent: bankTransferSent === true,
-      // Prevents abuse of compromised admin accounts; counts refunds made, not repeats or refusals.
-      limitNewRefunds: true,
+      // An admin's session is the panel: its limit (API v1 keys keep ADMIN_REFUND). Prevents abuse of
+      // compromised admin accounts; counts refunds made, not repeats or refusals.
+      limitNewRefunds: RATE_LIMITS.PANEL_REFUND,
     });
 
     if (!result.ok) {
@@ -87,7 +88,7 @@ export async function POST(request: NextRequest) {
         transfer_not_confirmed: ['Bank transfer payment: send the money back from your bank, then confirm with bankTransferSent', 400],
         idempotency_conflict: ['This Idempotency-Key was already used for a different refund', 409],
         request_in_progress: ['The same refund is still in progress; repeat the request in a moment', 409],
-        rate_limited: [`Rate limit exceeded. Maximum ${RATE_LIMITS.ADMIN_REFUND.maxRequests} refunds per hour.`, 429],
+        rate_limited: [`Rate limit exceeded. Maximum ${RATE_LIMITS.PANEL_REFUND.maxRequests} refunds per hour.`, 429],
         request_not_open: ['Refund request is not open', 409],
         payment_system_unavailable: ['Payment system unavailable', 503],
         provider_failed: ['Refund processing failed', 400],

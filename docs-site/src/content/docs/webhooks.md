@@ -240,6 +240,12 @@ never extends it. Without a confirmed paid period, immediate cancellation falls 
 use the same deadline in `currentPeriodEnd`. Refunded access ends immediately; `endedAt`
 still describes Stripe's termination independently of the access deadline.
 
+A full refund of a subscription payment ends the subscription in Sellf even when Stripe no longer
+has it (for example, it was deleted with its test clock), so Stripe never reports its end. From
+2026.12.2 Sellf then sends `subscription.canceled` itself, once, with `subscription.reason:
+"not_in_stripe"`; `canceledAt`, `endedAt` and `endsAt` are the moment Sellf ended it. Every other
+`subscription.canceled` comes from Stripe and has no `reason`.
+
 `subscription.updated.previousAttributes` holds only the **previous values of normalized
 fields that changed** — `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase,
@@ -272,7 +278,9 @@ Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `acces
 unavailable); `payment.id` keeps the Sellf transaction ID.
 
 Fired exactly once per refund (full or partial, from any path): per Stripe refund ID, or per recorded bank
-transfer refund. `refund.method` is `"stripe"` or `"bank_transfer"`; a bank transfer refund (an order paid by
+transfer refund. `refund.method` is `"stripe"`, `"bank_transfer"` or `"external"` (an order paid outside Sellf, e.g.
+brought over by a [history import](/import-history/), whose refund the seller made there and recorded in Sellf;
+otherwise like a bank transfer refund); a bank transfer refund (an order paid by
 transfer, sent back by the seller and confirmed in Sellf) has `stripeRefundId: null`, a Sellf `transferRefundId`,
 `status: "succeeded"`, `statusVersion: 1` and no later `refund.updated`. For both methods `reason` is the reason
 chosen from the list (`duplicate`, `fraudulent`, `requested_by_customer`; an approved buyer request sends
@@ -389,6 +397,8 @@ and `payment.statusAfter`, rather than inferring access from `won` alone.
 `productId`, `userId` (null for a guest), `grantedAt` and `expiresAt` (null for
 permanent access). Guest entries also carry `guestPurchaseId`. Apply this list:
 a manually removed main grant may stay absent while a purchased add-on returns.
+For a subscription bought by a guest who has not confirmed an account, the source of truth is `subscription.*` and `purchase.completed`; `access.*` events follow only after the account is confirmed (the guest purchase is claimed).
+
 A guest buyer (purchase not yet claimed) gets the same `access.updated` events as a signed-in one, with
 `customer.userId: null` and `access.id` = `guestPurchaseId`: the suspension (`reason: "stripe_dispute"`,
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, since 2026.12.2), once per
@@ -443,8 +453,8 @@ renewal invoice `in_…`, offline order id or `api_…`); `license.orderId` and 
 name the Sellf order behind it (null for manual/API issuance without an order). All `license.*`
 events carry these fields.
 `revocationReason` (top level and `license.revocationReason`) says why the license stopped
-working: `refund` (full refund), `dispute`, `manual` (panel or `DELETE /api/v1/licenses/{id}`)
-`subscription_cancelled` or `expired` (subscription ended unpaid); it is null while the license is active. Expiry is a separate event
+working: `refund` (full refund), `dispute`, `manual` (panel or `DELETE /api/v1/licenses/{id}`),
+`order_cancelled` (the order was cancelled; since 2026.12.2, before it said `manual`), `subscription_cancelled` or `expired` (subscription ended unpaid); it is null while the license is active. Expiry is a separate event
 (`license.expired`).
 Restoration adds `license.restoredAt`; an associated dispute appears as
 `dispute.stripeDisputeId`. The signed token is never included. The original token
@@ -486,6 +496,9 @@ An endpoint can send only some sections of `data` and add extra top-level fields
 | `X-Sellf-Signature` | `t=<unix_seconds>,v1=<sig>` — `v1` is `HMAC-SHA256(secret, "<t>.<raw_body>")` as lowercase hex. The send timestamp `t` is **inside** the signature (replay-resistant), and `v1=` is versioned so the algorithm can rotate. |
 | `X-Sellf-Retry-Attempt` | Present on attempts 2 through max; integer (`"2"`, `"3"`, …) |
 | `X-Sellf-Retry` | `"true"` on legacy admin Resend (the old `/retry` endpoint) |
+| `User-Agent` | `Sellf-Webhooks/<version>` (since 2026.12.2; a `User-Agent` custom header replaces it) |
+
+Redirects are not followed: an endpoint that answers `3xx` fails the delivery with the message that it answered with a redirect; save the final URL. Other transport failures (DNS, refused or closed connection, TLS certificate, timeout) are named the same way, also for events that carry buyer data.
 
 The event time stays in the payload body (`timestamp`).
 
@@ -902,7 +915,7 @@ completes the batch (`POST /api/v1/imports/{id}/complete`), Sellf sends **one** 
 it, to endpoints subscribed to that event. Completing again sends nothing. Reverting the batch later
 sends no event and does not withdraw this one. One exception to the quiet import: an account the
 import creates for an e-mail that earlier bought in Sellf as a guest claims that purchase, as at any
-sign-up, which sends `access.granted` for that earlier purchase.
+sign-up, which sends `access.granted` for that earlier purchase. The whole procedure: [Importing sales history](/import-history/).
 
 | Field | Meaning |
 |---|---|
