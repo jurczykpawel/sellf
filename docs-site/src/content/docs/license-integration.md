@@ -417,7 +417,7 @@ GET https://your-sellf.example/api/licenses/revoked?seller=<seller-id>&prefix=62
 
 If your full hash is in `order_hashes`, the license is revoked. Your application sends only this prefix, never the token or the full hash. The endpoint does not return the whole list in a single request. The `isRevoked` function above does exactly this.
 A request without `prefix` answers `400`. The `crlUrl` that Sellf returns with a license (API v1 and `license.*`
-webhooks) already ends with `&prefix=` of that license's order, so it can be called as given, like `jwksUrl`
+webhooks) already ends with `&prefix=` set to the hash prefix of that license's order (the first 4 hex characters of its SHA-256), so it can be called as given, like `jwksUrl`
 (before 2026.12.2 it had no `prefix` and answered `400`).
 
 **Getting notified.** Subscribe to `license.revoked` and `license.restored` webhooks (Pro). After verifying the webhook signature, call `handleLicenseWebhook(event, order)` with `data.license.order`. For `license.revoked` the order counts as revoked immediately, even if Sellf is unreachable afterwards. For `license.restored` the code downloads the bucket again at the next check and keeps the last known state until that succeeds. An answer to a request that was already running when the webhook arrived is ignored, so it cannot undo the webhook; only a refresh started after the webhook can lift a revocation. Keep the periodic checks as well: a webhook can arrive late or not at all. The webhook payload contains the order, email, tier, domain, the reason (`refund`, `dispute`, `manual`, `order_cancelled`, `subscription_cancelled`, `expired`) and `crlUrl`, but never the key itself. Details: [Webhooks](/webhooks/).

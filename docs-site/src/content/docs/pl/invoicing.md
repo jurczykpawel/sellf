@@ -25,7 +25,11 @@ Automatyczne wystawianie obejmuje zamówienia złożone od chwili włączenia.
 Dla produktów zwolnionych wpisz podstawę zwolnienia z VAT i włącz wybór podstawy
 stawki zw w Fakturowni. Szablon pozycji obsługuje `{product}`, `{date}`, `{session}`
 i `{tier}`. Ceny, ilości, podatki i rozdzielony kupon pochodzą z zapisanych pozycji
-zamówienia. Dodatki są osobnymi pozycjami. Osobny odbiorca zachowuje nazwę, adres i NIP.
+zamówienia. Dodatki są osobnymi pozycjami. Forma płatności na fakturze wynika z zamówienia: karta
+(każda płatność online przez Stripe, także BLIK i Przelewy24) albo przelew dla zamówienia na przelew tradycyjny, także
+gdy kupujący opłacił je potem online z linku do płatności.
+Faktura dla nieopłaconego zamówienia na przelew ma formę przelew i termin płatności; po oznaczeniu
+zamówienia jako opłaconego dostaje status opłaconej. Osobny odbiorca zachowuje nazwę, adres i NIP.
 W zwykłym koszyku kupujący poda odbiorcę tylko wtedy, gdy włączysz Ustawienia → Sklep →
 Odbiorca faktury (domyślnie wyłączone; nie dotyczy subskrypcji); firma kupująca bez NIP dostaje
 fakturę z nazwą i adresem, bez numeru podatkowego. Odbiorca to zawsze placówka z polskim NIP-em,

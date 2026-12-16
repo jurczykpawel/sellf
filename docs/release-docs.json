@@ -1672,7 +1672,7 @@
     "webhooks.md"
   ],
   "c9c0044df5c575b6b4eb112c8fd07fde34855ed8": [
-    "none — schema only; import behaviour documented in P6"
+    "import-history.md"
   ],
   "24a56f023f8d3a2b109ce20bc4d9041797653d4b": [
     "none — schema only, unreleased section of this release; import behaviour documented in P6"
@@ -1681,19 +1681,19 @@
     "webhooks.md"
   ],
   "014c444ff4576154dd6fd0782046347c3ba3719c": [
-    "none — import guards; import behaviour documented in P6"
+    "import-history.md"
   ],
   "2234407df3f8203b8911a67323290913a84fbc02": [
-    "none — import guards; import behaviour documented in P6"
+    "import-history.md"
   ],
   "50aaefe81a2e0ac85e8c09b9ecee58646fe932d0": [
-    "none — import guards; import behaviour documented in P6"
+    "import-history.md"
   ],
   "25c9d6d4708fc8c912e692b6555369f9facbbecc": [
-    "none — import guards; import behaviour documented in P6"
+    "import-history.md"
   ],
   "720099e801ab7c5204cf9f9abfb4d156d820f826": [
-    "none — import RPC; documented in P6"
+    "import-history.md"
   ],
   "d06d265a52db16102155c8dc32447f6a354a5cf8": [
     "api.md"
@@ -1729,25 +1729,27 @@
     "license-integration.md"
   ],
   "87c17ff27d32e6c7db70d3b36c6b0531f72fa108": [
-    "none — import API database side (batch, report, refusals, zero-decimal lines); documented in P6 import-history.md"
+    "import-history.md"
   ],
   "75f6b95940e53b71ef58a7d1b68ef5d67e24e31f": [
     "api.md"
   ],
   "05f04cc66e9e1b261531ccf69bc48ec7e9a6b1af": [
-    "none — import API; documented in P6 import-history.md"
+    "import-history.md",
+    "api.md"
   ],
   "896a6f4156d2126590b480501e33d05c4b829c61": [
-    "none — import API; documented in P6"
+    "import-history.md"
   ],
   "b6185146249470386381df6f44d0b11ab1955e90": [
-    "none — import API; documented in P6"
+    "import-history.md",
+    "api.md"
   ],
   "86a6c2d4b73a85dc1a90dbf5a4209ebf24cb4821": [
     "webhooks.md"
   ],
   "ff4e575872595f73820070eeee3131031816d798": [
-    "none — import API; documented in P6"
+    "import-history.md"
   ],
   "3d106807494afb59757ac88f5a356b1a18ef6aad": [
     "none — a second cancel of a subscription Stripe already ended after a refund is no longer reported as a failure; no documented behaviour changes"
@@ -1897,7 +1899,7 @@
     "buyer-emails.md"
   ],
   "0991f5bf2fc24bcc42b040a7a7de585aedfe4454": [
-    "none — invoicing docs do not describe the payment form printed on the invoice; only the provider field value changes for bank-transfer orders"
+    "invoicing.md"
   ],
   "d1111efa76ca4e39f9878ae5321bc486de98bd55": [
     "import-history.md",
