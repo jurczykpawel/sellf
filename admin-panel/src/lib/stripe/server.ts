@@ -121,7 +121,7 @@ export const verifyWebhookSignature = async (
   signature: string
 ): Promise<Stripe.Event> => {
   // Priority 1: DB-stored secret (set via Settings → Integrations or auto-registered webhook)
-  let webhookSecret = await getDecryptedWebhookSecretInternal() ?? undefined;
+  let webhookSecret = await getDecryptedWebhookSecretInternal(getStripeMode()) ?? undefined;
 
   // Priority 2: env var fallback
   if (!webhookSecret) {

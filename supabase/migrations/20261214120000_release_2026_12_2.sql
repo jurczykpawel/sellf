@@ -2337,3 +2337,50 @@ GRANT EXECUTE ON FUNCTION public.dispute_suspended_guest_access(text) TO service
 ALTER TABLE public.stripe_configurations ADD COLUMN permissions_registry_version text;
 COMMENT ON COLUMN public.stripe_configurations.permissions_registry_version IS
   'Stripe key permission registry version the key was last checked against; NULL = never checked against a versioned registry.';
+
+-- ===== W432: a new Stripe key keeps the webhook of the same Stripe account =====
+-- Replaces the active configuration of a mode in one transaction with its audit entry: the old row is
+-- deactivated and the new one inserted, so a mode is never left without an active key. Of the row's
+-- columns only the webhook (endpoint id + encrypted signing secret) is state of the Stripe ACCOUNT rather
+-- than of the key; it is carried over when the new key belongs to the same account (same account_id, or
+-- the new key sees the old endpoint: p_seen_endpoint_id, for rows saved without account_id). Everything
+-- else describes the key itself (encrypted key, prefix, last 4, permission check, account, expiry,
+-- rotation reminder) and comes from the new key. webhook: kept | setup_required | none.
+CREATE OR REPLACE FUNCTION public.replace_stripe_configuration(
+  p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text,
+  p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid,
+  p_account_id text DEFAULT NULL, p_seen_endpoint_id text DEFAULT NULL)
+  RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE old public.stripe_configurations; created public.stripe_configurations; keep boolean; outcome text;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'replace_stripe_configuration: service_role only' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO old FROM public.stripe_configurations WHERE mode = p_mode AND is_active FOR UPDATE;
+  keep := (old.account_id IS NOT NULL AND old.account_id = p_account_id)
+    OR (old.webhook_endpoint_id IS NOT NULL AND old.webhook_endpoint_id = p_seen_endpoint_id);
+  outcome := CASE WHEN old.webhook_endpoint_id IS NULL AND old.webhook_signing_secret_enc IS NULL THEN 'none'
+    WHEN keep THEN 'kept' ELSE 'setup_required' END;
+  UPDATE public.stripe_configurations SET is_active = false WHERE id = old.id;
+  INSERT INTO public.stripe_configurations(mode, encrypted_key, encryption_iv, encryption_tag, key_last_4, key_prefix,
+      permissions_verified, permissions_registry_version, last_validated_at, account_id, expires_at, is_active,
+      webhook_endpoint_id, webhook_signing_secret_enc, webhook_signing_iv, webhook_signing_tag)
+    VALUES (p_mode, p_encrypted_key, p_encryption_iv, p_encryption_tag, p_key_last_4, p_key_prefix,
+      p_permissions_verified, p_permissions_registry_version, now(), p_account_id, now() + interval '90 days', true,
+      CASE WHEN keep THEN old.webhook_endpoint_id END, CASE WHEN keep THEN old.webhook_signing_secret_enc END,
+      CASE WHEN keep THEN old.webhook_signing_iv END, CASE WHEN keep THEN old.webhook_signing_tag END)
+    RETURNING * INTO created;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, old_values, new_values)
+    VALUES ('stripe_configurations', 'INSERT', p_performed_by,
+      CASE WHEN old.id IS NOT NULL THEN jsonb_build_object('id', old.id, 'account_id', old.account_id, 'key_last_4', old.key_last_4) END,
+      jsonb_build_object('action', 'stripe_key_replaced', 'id', created.id, 'mode', created.mode,
+        'account_id', created.account_id, 'key_last_4', created.key_last_4, 'webhook', outcome));
+  RETURN jsonb_build_object('id', created.id, 'mode', created.mode, 'webhook', outcome);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.replace_stripe_configuration(text, text, text, text, text, text, boolean, text, uuid, text, text)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.replace_stripe_configuration(text, text, text, text, text, text, boolean, text, uuid, text, text)
+  TO service_role;

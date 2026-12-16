@@ -45,25 +45,21 @@ export async function getDecryptedStripeKeyInternal(mode: StripeMode): Promise<s
   }
 }
 
-export async function getDecryptedWebhookSecretInternal(): Promise<string | null> {
+/**
+ * Webhook signing secret of the running mode's active configuration. Each mode has its own row (and
+ * its own Stripe account), so the secret is never taken from the other mode's row.
+ */
+export async function getDecryptedWebhookSecretInternal(mode: StripeMode): Promise<string | null> {
   try {
-    const adminClient = createAdminClient()
-    const { data } = await adminClient
-      .from('stripe_configurations')
-      .select('webhook_signing_secret_enc, webhook_signing_iv, webhook_signing_tag')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single()
-
-    if (!data?.webhook_signing_secret_enc || !data.webhook_signing_iv || !data.webhook_signing_tag) {
+    const config = await readActiveStripeConfig(mode)
+    if (!config?.webhook_signing_secret_enc || !config.webhook_signing_iv || !config.webhook_signing_tag) {
       return null
     }
 
     return await decryptSecret({
-      encrypted_key: data.webhook_signing_secret_enc,
-      encryption_iv: data.webhook_signing_iv,
-      encryption_tag: data.webhook_signing_tag,
+      encrypted_key: config.webhook_signing_secret_enc,
+      encryption_iv: config.webhook_signing_iv,
+      encryption_tag: config.webhook_signing_tag,
     })
   } catch (error) {
     console.error('[getDecryptedWebhookSecretInternal] Error:', error)
@@ -84,24 +80,14 @@ export interface StripeWebhookSecretStatus {
  * fail) and "DB has it but APP_ENCRYPTION_KEY no longer decrypts it"
  * (worst case: payments silently fail after a key rotation).
  */
-export async function getStripeWebhookSecretStatus(): Promise<StripeWebhookSecretStatus> {
+export async function getStripeWebhookSecretStatus(mode: StripeMode): Promise<StripeWebhookSecretStatus> {
   const envConfigured = Boolean(process.env.STRIPE_WEBHOOK_SECRET)
   // Bound the DB lookup — security-audit calls this on every run and we never
   // want a slow / unreachable Supabase to hang the audit. Treat a hang the
   // same as "DB unreachable from this check" → fall back to env-only signal.
-  const dbTimeout = new Promise<{ data: null }>((resolve) =>
-    setTimeout(() => resolve({ data: null }), 2500),
-  )
+  const dbTimeout = new Promise<void>((resolve) => setTimeout(resolve, 2500))
   try {
-    const adminClient = createAdminClient()
-    const query = adminClient
-      .from('stripe_configurations')
-      .select('webhook_signing_secret_enc, webhook_signing_iv, webhook_signing_tag')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single()
-    const { data } = await Promise.race([query, dbTimeout])
+    const data = await Promise.race([readActiveStripeConfig(mode), dbTimeout.then(() => null)])
 
     const dbPresent = Boolean(
       data?.webhook_signing_secret_enc && data?.webhook_signing_iv && data?.webhook_signing_tag,

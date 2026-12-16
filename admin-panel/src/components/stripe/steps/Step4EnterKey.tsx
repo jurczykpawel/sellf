@@ -19,7 +19,7 @@ import { StripeKeyPermissionReview, toggleConfirmedWrite } from '@/components/st
 export function Step4EnterKey() {
   const t = useTranslations('stripe.wizard.step4')
   const tp = useTranslations('stripe.keyPermissions')
-  const { state, setApiKey, setValidationStatus, setValidationResult, nextStep, previousStep } =
+  const { state, setApiKey, setValidationStatus, setValidationResult, setWebhookAfterSave, nextStep, previousStep } =
     useStripeConfig()
 
   const [showKey, setShowKey] = useState(false)
@@ -147,6 +147,7 @@ export function Step4EnterKey() {
       }
 
       // Success - move to next step
+      setWebhookAfterSave(result.data!.webhook)
       nextStep()
     } catch {
       setValidationStatus('error')

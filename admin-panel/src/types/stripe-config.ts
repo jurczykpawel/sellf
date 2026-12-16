@@ -154,6 +154,8 @@ export interface WizardState {
   apiKey: string;
   validationStatus: 'idle' | 'validating' | 'success' | 'error';
   validationResult: ValidationResult | null;
+  /** Set when the key is saved: the wizard's last step says when the webhook must be set up again. */
+  webhookAfterSave: WebhookAfterKeyChange | null;
   isDirty: boolean;
 }
 
@@ -194,10 +196,19 @@ export type GetActiveConfigResponse = ActionResponse<StripeConfiguration | null>
 /**
  * Response for saving configuration
  */
-export type SaveConfigResponse = ActionResponse<{
+/**
+ * What happened to the mode's webhook when a new key replaced the old one: kept (same Stripe account),
+ * setup_required (another account: register a webhook there), none (there was no webhook to keep).
+ */
+export type WebhookAfterKeyChange = 'kept' | 'setup_required' | 'none';
+
+export interface SaveConfigResult {
   id: string;
   mode: StripeMode;
-}>;
+  webhook: WebhookAfterKeyChange;
+}
+
+export type SaveConfigResponse = ActionResponse<SaveConfigResult>;
 
 /**
  * Response for deleting configuration

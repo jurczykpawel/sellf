@@ -7815,6 +7815,22 @@ export type Database = {
         }
         Returns: string
       }
+      replace_stripe_configuration: {
+        Args: {
+          p_account_id?: string
+          p_encrypted_key: string
+          p_encryption_iv: string
+          p_encryption_tag: string
+          p_key_last_4: string
+          p_key_prefix: string
+          p_mode: string
+          p_performed_by: string
+          p_permissions_registry_version: string
+          p_permissions_verified: boolean
+          p_seen_endpoint_id?: string
+        }
+        Returns: Json
+      }
       reset_sale_quantity_sold: {
         Args: { p_performed_by: string; p_product_id: string }
         Returns: number

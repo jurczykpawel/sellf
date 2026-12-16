@@ -4667,6 +4667,16 @@
           "description": "Your Stripe integration is now configured for production. You can accept real payments from customers.",
           "reminder": "Make sure you have properly configured your webhook endpoints and tested all payment flows."
         },
+        "webhook": {
+          "kept": {
+            "title": "Webhook kept",
+            "description": "The new key belongs to the same Stripe account, so the webhook keeps working. Payments still unlock access."
+          },
+          "setupRequired": {
+            "title": "Set up the webhook on the new Stripe account",
+            "description": "This key belongs to a different Stripe account than the previous one. Until you set up a webhook there, paid orders will not unlock access. Use \"Create Webhook\" in Settings → Stripe Configuration, or add the endpoint by hand in the Stripe Dashboard."
+          }
+        },
         "doneButton": "Done",
         "stripeButton": "Open Stripe Dashboard",
         "finePrint": "You can always update or rotate your API keys from the Settings page."

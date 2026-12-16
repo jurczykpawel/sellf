@@ -765,7 +765,8 @@ async function checkCronSecret(t: AuditMessageFactory): Promise<RawSecurityCheck
 
 async function checkStripeWebhookSecret(t: AuditMessageFactory): Promise<RawSecurityCheckResult> {
   const { getStripeWebhookSecretStatus } = await import('@/lib/stripe/internal-config');
-  const status = await getStripeWebhookSecretStatus();
+  const { getStripeMode } = await import('@/lib/stripe/server');
+  const status = await getStripeWebhookSecretStatus(getStripeMode());
 
   if (status.envConfigured) {
     return {

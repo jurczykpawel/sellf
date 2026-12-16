@@ -4667,6 +4667,16 @@
           "description": "Twoja integracja ze Stripe jest teraz skonfigurowana dla produkcji. Możesz akceptować prawdziwe płatności od klientów.",
           "reminder": "Upewnij się, że prawidłowo skonfigurowałeś endpointy webhook i przetestowałeś wszystkie przepływy płatności."
         },
+        "webhook": {
+          "kept": {
+            "title": "Webhook zachowany",
+            "description": "Nowy klucz należy do tego samego konta Stripe, więc webhook działa dalej. Płatności nadal odblokowują dostęp."
+          },
+          "setupRequired": {
+            "title": "Skonfiguruj webhook na nowym koncie Stripe",
+            "description": "Ten klucz należy do innego konta Stripe niż poprzedni. Dopóki nie skonfigurujesz tam webhooka, opłacone zamówienia nie odblokują dostępu. Użyj „Utwórz webhook” w Ustawienia → Konfiguracja Stripe albo dodaj endpoint ręcznie w panelu Stripe."
+          }
+        },
         "doneButton": "Gotowe",
         "stripeButton": "Otwórz panel Stripe",
         "finePrint": "Możesz zawsze zaktualizować lub zrotować swoje klucze API ze strony Ustawień."

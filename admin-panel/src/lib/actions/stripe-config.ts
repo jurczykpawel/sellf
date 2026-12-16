@@ -3,13 +3,13 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { requireAdminApi } from '@/lib/auth-server'
-import { withAdminAuth, withAdminClient } from '@/lib/actions/admin-auth'
+import { withAdminAuth } from '@/lib/actions/admin-auth'
 import { decryptSecret, encryptSecret } from '@/lib/services/secret-encryption'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting'
 import Stripe from 'stripe'
 import { z } from 'zod'
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard'
-import { invalidateStripeCache } from '@/lib/stripe/server'
+import { getStripeMode, invalidateStripeCache } from '@/lib/stripe/server'
 import { ENV_CONFIG_SENTINEL, getDecryptedStripeKeyInternal } from '@/lib/stripe/internal-config'
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url'
 import type {
@@ -21,6 +21,7 @@ import type {
   PermissionVerificationResult,
   ActionResponse,
   SaveConfigResponse,
+  SaveConfigResult,
   DeleteConfigResponse,
   ValidateKeyResponse,
   TestConnectionResponse,
@@ -356,14 +357,35 @@ export async function validateStripeKey(
 }
 
 /**
- * Saves a new Stripe configuration to the database (encrypted)
+ * The webhook endpoint of the mode's active configuration, when the new key can see it in its own
+ * Stripe account (proof of the same account for rows saved without account_id). Null otherwise.
+ */
+async function endpointSeenByKey(mode: StripeMode, apiKey: string): Promise<string | null> {
+  const { data } = await createAdminClient()
+    .from('stripe_configurations')
+    .select('webhook_endpoint_id, account_id')
+    .eq('mode', mode)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (!data?.webhook_endpoint_id || data.account_id) return null
+  try {
+    const stripe = new Stripe(apiKey, { apiVersion: STRIPE_API_VERSION })
+    return (await stripe.webhookEndpoints.retrieve(data.webhook_endpoint_id)).id
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Saves a new Stripe key as the mode's active configuration (encrypted). One RPC replaces the old
+ * row with its audit entry and keeps the webhook when the key belongs to the same Stripe account;
+ * `webhook: 'setup_required'` tells the wizard the new account needs its own webhook.
  */
 export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<SaveConfigResponse> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   // Platform admin only — sellers use Stripe Connect, not raw API keys
-  return withAdminAuth(async () => {
-    const dataClient = createAdminClient();
-    // Validate the key first
+  return withAdminAuth(async ({ user }) => {
+    const dataClient = createAdminClient()
     const validation = await validateStripeKey(input.apiKey, input.mode, input.confirmedWrites ?? [])
     if (!validation.success || !validation.data?.isValid) {
       return {
@@ -373,40 +395,21 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
       }
     }
 
-    const formatResult = validation.data.formatValidation
-
-    // Encrypt the API key
-    const encrypted = await encryptSecret(input.apiKey.trim())
-
-    // Extract last 4 characters
-    const keyLast4 = input.apiKey.trim().slice(-4)
-
-    // Deactivate any existing active configurations for this mode
-    await dataClient
-      .from('stripe_configurations')
-      .update({ is_active: false })
-      .eq('mode', input.mode)
-      .eq('is_active', true)
-
-    // Insert new configuration
-    const { data, error } = await dataClient
-      .from('stripe_configurations')
-      .insert({
-        mode: input.mode,
-        encrypted_key: encrypted.encryptedKey,
-        encryption_iv: encrypted.iv,
-        encryption_tag: encrypted.tag,
-        key_last_4: keyLast4,
-        key_prefix: formatResult.detectedPrefix!,
-        permissions_verified: validation.data.permissionVerification?.allGranted === true,
-        permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
-        last_validated_at: new Date().toISOString(),
-        account_id: validation.data.connectionTest?.accountId || null,
-        expires_at: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), // 90 days
-        is_active: true,
-      })
-      .select('id, mode')
-      .single()
+    const apiKey = input.apiKey.trim()
+    const encrypted = await encryptSecret(apiKey)
+    const { data, error } = await dataClient.rpc('replace_stripe_configuration', {
+      p_mode: input.mode,
+      p_encrypted_key: encrypted.encryptedKey,
+      p_encryption_iv: encrypted.iv,
+      p_encryption_tag: encrypted.tag,
+      p_key_last_4: apiKey.slice(-4),
+      p_key_prefix: validation.data.formatValidation.detectedPrefix!,
+      p_permissions_verified: validation.data.permissionVerification?.allGranted === true,
+      p_permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
+      p_account_id: validation.data.connectionTest?.accountId || undefined,
+      p_seen_endpoint_id: (await endpointSeenByKey(input.mode, apiKey)) ?? undefined,
+      p_performed_by: user.id,
+    })
 
     if (error) {
       console.error('Failed to save Stripe configuration:', error)
@@ -422,13 +425,7 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
 
     revalidatePath('/dashboard/settings')
 
-    return {
-      success: true,
-      data: {
-        id: data.id,
-        mode: data.mode as StripeMode,
-      },
-    }
+    return { success: true, data: data as unknown as SaveConfigResult }
   })
 }
 
@@ -445,7 +442,8 @@ export async function recheckStripeKeyPermissions(
   configId: string,
   confirmedWrites: readonly string[] = []
 ): Promise<VerifyPermissionsResponse> {
-  return withAdminClient(async ({ user, dataClient }) => {
+  return withAdminAuth(async ({ user }) => {
+    const dataClient = createAdminClient()
     const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
     if (!configIdSchema.safeParse(configId).success || !confirmed.success) {
       return { success: false, error: 'Invalid configuration id', errorCode: 'INVALID_INPUT' }
@@ -597,7 +595,7 @@ export async function listStripeConfigs(): Promise<ActionResponse<StripeConfigur
 }
 
 /**
- * Returns the webhook registration info for the active Stripe configuration.
+ * Returns the webhook registration info for the running mode's active Stripe configuration.
  * Used by StripeSettings to show registration status without triggering any mutations.
  */
 export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationInfo> {
@@ -608,10 +606,9 @@ export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationI
     const { data } = await supabase
       .from('stripe_configurations')
       .select('webhook_endpoint_id')
+      .eq('mode', getStripeMode())
       .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single()
+      .maybeSingle()
 
     return {
       status: getWebhookRegistrationStatus(data),
@@ -644,7 +641,8 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
     }
 
     const webhookUrl = `${siteUrl}/api/webhooks/stripe`
-    const mode: StripeMode = process.env.NODE_ENV === 'production' ? 'live' : 'test'
+    // The mode verifyWebhookSignature reads the secret for (lib/stripe/server.ts)
+    const mode = getStripeMode()
     const apiKey = await getDecryptedStripeKeyInternal(mode) || process.env.STRIPE_SECRET_KEY
     if (!apiKey) {
       return { success: false, error: 'Stripe is not configured', errorCode: 'CONFIGURATION_ERROR' }
@@ -675,16 +673,18 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
       update.webhook_signing_tag = encrypted.tag
     }
 
-    // Try to UPDATE existing active row (DB-config installs)
+    // UPDATE this mode's active row (DB-config installs); the other mode's row has its own account
     const { count: activeCount } = await supabase
       .from('stripe_configurations')
       .select('*', { count: 'exact', head: true })
+      .eq('mode', mode)
       .eq('is_active', true)
 
     if (activeCount && activeCount > 0) {
       const { error: dbError } = await supabase
         .from('stripe_configurations')
         .update(update)
+        .eq('mode', mode)
         .eq('is_active', true)
       if (dbError) {
         console.error('[createStripeWebhookEndpoint] DB update failed:', dbError)

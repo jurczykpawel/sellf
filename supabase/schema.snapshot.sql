@@ -13730,6 +13730,44 @@ COMMENT ON FUNCTION public.replace_seller_license_key(p_seller_id uuid, p_kid te
 
 
 --
+-- Name: replace_stripe_configuration(text, text, text, text, text, text, boolean, text, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_account_id text DEFAULT NULL::text, p_seen_endpoint_id text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE old public.stripe_configurations; created public.stripe_configurations; keep boolean; outcome text;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'replace_stripe_configuration: service_role only' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO old FROM public.stripe_configurations WHERE mode = p_mode AND is_active FOR UPDATE;
+  keep := (old.account_id IS NOT NULL AND old.account_id = p_account_id)
+    OR (old.webhook_endpoint_id IS NOT NULL AND old.webhook_endpoint_id = p_seen_endpoint_id);
+  outcome := CASE WHEN old.webhook_endpoint_id IS NULL AND old.webhook_signing_secret_enc IS NULL THEN 'none'
+    WHEN keep THEN 'kept' ELSE 'setup_required' END;
+  UPDATE public.stripe_configurations SET is_active = false WHERE id = old.id;
+  INSERT INTO public.stripe_configurations(mode, encrypted_key, encryption_iv, encryption_tag, key_last_4, key_prefix,
+      permissions_verified, permissions_registry_version, last_validated_at, account_id, expires_at, is_active,
+      webhook_endpoint_id, webhook_signing_secret_enc, webhook_signing_iv, webhook_signing_tag)
+    VALUES (p_mode, p_encrypted_key, p_encryption_iv, p_encryption_tag, p_key_last_4, p_key_prefix,
+      p_permissions_verified, p_permissions_registry_version, now(), p_account_id, now() + interval '90 days', true,
+      CASE WHEN keep THEN old.webhook_endpoint_id END, CASE WHEN keep THEN old.webhook_signing_secret_enc END,
+      CASE WHEN keep THEN old.webhook_signing_iv END, CASE WHEN keep THEN old.webhook_signing_tag END)
+    RETURNING * INTO created;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, old_values, new_values)
+    VALUES ('stripe_configurations', 'INSERT', p_performed_by,
+      CASE WHEN old.id IS NOT NULL THEN jsonb_build_object('id', old.id, 'account_id', old.account_id, 'key_last_4', old.key_last_4) END,
+      jsonb_build_object('action', 'stripe_key_replaced', 'id', created.id, 'mode', created.mode,
+        'account_id', created.account_id, 'key_last_4', created.key_last_4, 'webhook', outcome));
+  RETURN jsonb_build_object('id', created.id, 'mode', created.mode, 'webhook', outcome);
+END $$;
+
+
+ALTER FUNCTION public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_account_id text, p_seen_endpoint_id text) OWNER TO postgres;
+
+--
 -- Name: reset_license_expiry_notice(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -26441,6 +26479,8 @@ function | public.replace_bundle_items(p_bundle_id uuid, p_component_ids uuid[])
 function | public.replace_bundle_items(p_bundle_id uuid, p_component_ids uuid[]) | service_role | EXECUTE | postgres | -
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | postgres | EXECUTE | postgres | -
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
+function | public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_account_id text, p_seen_endpoint_id text) | postgres | EXECUTE | postgres | -
+function | public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_account_id text, p_seen_endpoint_id text) | service_role | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | postgres | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | service_role | EXECUTE | postgres | -
 function | public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) | postgres | EXECUTE | postgres | -
