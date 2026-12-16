@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import { expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { olderAccessData, triggersOf121 } from '../../helpers/older-access-data';
 
 function sql(body: string): string {
   return execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-XAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], {
@@ -14,7 +15,8 @@ function sql(body: string): string {
 }
 const migration = readFileSync(new URL('../../../../supabase/migrations/20261118000000_release_2026_12_0.sql', import.meta.url), 'utf8');
 
-// Replay upgrade data changes on private copies; shared fixtures are never backfilled.
+// Replay upgrade data changes on private copies (through the 12.0 trigger and the audit trigger, as 12.0 ran them);
+// shared fixtures are never backfilled.
 function backfill(user: string) {
   const schema = `upgrade_${randomUUID().replaceAll('-', '')}`;
   const tables = ['user_product_access', 'payment_transactions', 'guest_purchases', 'payment_line_items', 'order_bundle_components', 'bundle_items'];
@@ -22,7 +24,9 @@ function backfill(user: string) {
   sql(`BEGIN; CREATE SCHEMA ${schema}; ${tables.map(table => `CREATE TABLE ${schema}.${table} (LIKE public.${table}); INSERT INTO ${schema}.${table} SELECT * FROM public.${table};`).join('')}
     ALTER TABLE ${schema}.user_product_access DROP COLUMN independent_access;
     ALTER TABLE ${schema}.user_product_access ADD COLUMN independent_access jsonb;
+    ${triggersOf121(`${schema}.user_product_access`)}
     ${block.replaceAll('public.', `${schema}.`)}
+    ${olderAccessData.replace(new RegExp(`public\\.(${tables.join('|')})\\b`, 'g'), `${schema}.$1`)}
     UPDATE public.user_product_access a SET independent_access=b.independent_access FROM ${schema}.user_product_access b WHERE a.id=b.id AND a.user_id='${user}';
     UPDATE public.payment_transactions t SET access_terms=b.access_terms FROM ${schema}.payment_transactions b WHERE t.id=b.id
       AND (t.user_id='${user}' OR EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.transaction_id=t.id AND g.claimed_by_user_id='${user}'));
@@ -178,7 +182,7 @@ it.each(['purchase','transfer','guest-transfer'])('respects transfer ownership a
   try {
     const old = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',paid_at=now()-interval '100 days',access_terms='{}' WHERE id='${old}';
-      UPDATE public.user_product_access SET access_granted_at=now()-interval '100 days',access_expires_at=now()-interval '70 days' WHERE user_id='${f.user}' AND product_id='${f.product}';`);
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '100 days',access_expires_at=now()-interval '70 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;`);
     const later = f.buy(f.product,source === 'purchase' ? 'stripe' : 'bank_transfer',source === 'purchase' ? 'completed' : 'awaiting_payment');
     sql(`UPDATE public.payment_transactions SET access_terms='{}' WHERE id='${later}';`);
     if (source === 'guest-transfer') sql(`UPDATE public.payment_transactions SET user_id=NULL WHERE id='${later}';
@@ -227,11 +231,11 @@ it.each([365,null])('preserves legacy access originally lasting %s days after a 
     sql(`UPDATE public.products SET auto_grant_duration_days=${duration ?? 'NULL'} WHERE id='${f.product}';`);
     const a = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',paid_at=now()-interval '100 days',access_terms='{}' WHERE id='${a}';
-      UPDATE public.user_product_access SET access_granted_at=now()-interval '100 days',access_expires_at=${duration ? "now()+interval '265 days'" : 'NULL'} WHERE user_id='${f.user}' AND product_id='${f.product}';
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '100 days',access_expires_at=${duration ? "now()+interval '265 days'" : 'NULL'} WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;
       UPDATE public.products SET auto_grant_duration_days=30 WHERE id='${f.product}';`);
     const b = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '50 days',paid_at=now()-interval '50 days',access_terms='{}' WHERE id='${b}';
-      UPDATE public.user_product_access SET access_granted_at=now()-interval '50 days' WHERE user_id='${f.user}' AND product_id='${f.product}';`);
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '50 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;`);
     const known = f.access();
     backfill(f.user);
     f.refund(b);
@@ -273,8 +277,8 @@ it.each(['terms', 'payment'])('records only effective placement grants before la
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const paid = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '105 days',paid_at=now()-interval '105 days',
-      access_terms=jsonb_build_object('${f.user}:${f.product}',jsonb_build_object('grantedAt',now()-interval '105 days','expiresAt',now()+interval '260 days')) WHERE id='${paid}';
-      UPDATE public.user_product_access SET access_granted_at=now()-interval '105 days',access_expires_at=now()+interval '260 days' WHERE user_id='${f.user}' AND product_id='${f.product}';`);
+      access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '105 days',now()+interval '260 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '260 days',(access_terms->'${f.user}:${f.product}'->>'accessId')::uuid)) WHERE id='${paid}';
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '105 days',access_expires_at=now()+interval '260 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;`);
     const transfer = f.buy(f.product,'bank_transfer','awaiting_payment');
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '5 days' WHERE id='${transfer}';`);
     if (check === 'terms') expect(sql(`SELECT access_terms::text FROM public.payment_transactions WHERE id='${transfer}';`)).toBe('{}');
@@ -293,8 +297,8 @@ it.each(['bump', 'bundle-component', 'twice'])('retains only days added by an or
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const paid = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',paid_at=now()-interval '100 days',
-      access_terms=jsonb_build_object('${f.user}:${f.product}',jsonb_build_object('grantedAt',now()-interval '100 days','expiresAt',now()+interval '265 days')) WHERE id='${paid}';
-      UPDATE public.user_product_access SET access_granted_at=now()-interval '100 days',access_expires_at=now()+interval '265 days' WHERE user_id='${f.user}' AND product_id='${f.product}';
+      access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '100 days',now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'accessId')::uuid)) WHERE id='${paid}';
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '100 days',access_expires_at=now()+interval '265 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;
       UPDATE public.products SET auto_grant_duration_days=30 WHERE id='${f.product}';`);
     const count = path === 'twice' ? 2 : 1;
     for (let i=0;i<count;i++) sql(path === 'bundle-component'
@@ -413,8 +417,8 @@ it('preserves the paid period after reopening a cancelled transfer and refunding
   try {
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const transfer = f.buy(f.product,'bank_transfer','awaiting_payment');
-    sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',access_terms=jsonb_build_object('${f.user}:${f.product}',jsonb_build_object('grantedAt',now()-interval '100 days','expiresAt',now()+interval '265 days')) WHERE id='${transfer}';
-      UPDATE public.user_product_access SET access_expires_at=now()+interval '265 days' WHERE user_id='${f.user}' AND product_id='${f.product}';
+    sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '100 days',now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'accessId')::uuid)) WHERE id='${transfer}';
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_expires_at=now()+interval '265 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;
       SELECT public.cancel_unpaid_order('${transfer}','Fixture cancellation');`);
     const result = JSON.parse(sql(`SELECT public.admin_bank_transfer_order('${transfer}','mark-paid',4000,now(),'Late payment accepted',(SELECT user_id FROM public.admin_users LIMIT 1),true,false);`));
     expect(result.success).toBe(true);
@@ -441,7 +445,7 @@ it.each(['payment', 'cancel', 'refund', 'refund-independent', 'refund-expired'])
     expect(order).toBeTruthy();
     expect(f.access()).not.toBeNull();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '5 days' WHERE id='${order}';
-      UPDATE public.user_product_access SET access_expires_at=now()+interval '25 days' WHERE user_id='${f.user}' AND product_id='${f.product}';`);
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_expires_at=now()+interval '25 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;`);
     const original = f.access().access_expires_at;
     if (action === 'refund-independent') manual(f, new Date(Date.now()+50*86400000).toISOString(),'update',f.bundle);
     expect(sql(`SELECT access_terms ? '${f.user}:${f.product}' FROM public.payment_transactions WHERE id='${order}';`)).toBe('t');
@@ -466,10 +470,10 @@ it.each([false,true])('retains the original free component deadline after a late
   let manualDeadline: string | undefined;
   try {
     sql(`UPDATE public.products SET auto_grant_duration_days=60 WHERE id='${f.bundle}'; SELECT public.grant_product_and_bundle_components('${f.user}','${f.bundle}');
-      UPDATE public.user_product_access SET access_granted_at=now()-make_interval(days=>${age}),
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-make_interval(days=>${age}),
         access_expires_at=now()+CASE WHEN product_id='${f.product}' THEN make_interval(days=>30-${age}) ELSE make_interval(days=>60-${age}) END,
         independent_access=jsonb_set(jsonb_set(independent_access,'{expiresAt}',to_jsonb(now()+CASE WHEN product_id='${f.product}' THEN make_interval(days=>30-${age}) ELSE make_interval(days=>60-${age}) END)), '{grantedAt}',to_jsonb(now()-make_interval(days=>${age})),false)
-      WHERE user_id='${f.user}';`);
+      WHERE user_id='${f.user}'; RESET sellf.access_recompute;`);
     const original=f.access().access_expires_at;
     paid=paidBundleAddon(f);
     if (shorten) {
@@ -489,7 +493,7 @@ it('preserves the known legacy add-on component period after a later add-on refu
     sql(`UPDATE public.products SET auto_grant_duration_days=90 WHERE id='${f.product}'; UPDATE public.products SET auto_grant_duration_days=120 WHERE id='${f.bundle}';`);
     old=paidBundleAddon(f);
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '10 days',paid_at=now()-interval '10 days',access_terms='{}' WHERE id='${old.order}';
-      UPDATE public.user_product_access SET access_granted_at=now()-interval '10 days', access_expires_at=now()+CASE WHEN product_id='${f.product}' THEN interval '80 days' WHEN product_id='${f.bundle}' THEN interval '110 days' ELSE interval '20 days' END WHERE user_id='${f.user}';`);
+      SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '10 days', access_expires_at=now()+CASE WHEN product_id='${f.product}' THEN interval '80 days' WHEN product_id='${f.bundle}' THEN interval '110 days' ELSE interval '20 days' END WHERE user_id='${f.user}'; RESET sellf.access_recompute;`);
     const original=f.access().access_expires_at;
     backfill(f.user);
     sql(`UPDATE public.products SET auto_grant_duration_days=7 WHERE id='${f.product}'; UPDATE public.products SET auto_grant_duration_days=30 WHERE id='${f.bundle}';`);

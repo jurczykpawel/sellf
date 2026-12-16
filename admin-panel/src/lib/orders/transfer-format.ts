@@ -21,7 +21,7 @@ export function isReservationOverdue(tx: { status: string; release_at?: string |
   return tx.status === 'awaiting_payment' && !!tx.release_at && Date.parse(tx.release_at) <= now.getTime();
 }
 
-/** Deadline as the buyer reads it, identical on the page and in mail (Warsaw time, with the hour). */
+/** Deadline as the buyer reads it, identical on the page and in mail (Warsaw time, with the hour and the zone). */
 export function formatTransferDeadline(iso: string | null | undefined, locale: string): string {
-  return iso ? new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Warsaw' }).format(new Date(iso)) : '';
+  return iso ? new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: 'Europe/Warsaw' }).format(new Date(iso)) : '';
 }

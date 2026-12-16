@@ -24,7 +24,7 @@ To OpenAPI 3.1: publiczny (bez klucza), bez danych i sekretów, buforowany przez
 - treść żądań i odpowiedzi dla produktów, ofert produktów i szablonów sklepu to pełne schematy JSON generowane z tych samych walidatorów, których używa serwer; pozostałe grupy opisują parametry, a treść żądania tam, gdzie istnieje walidator;
 - `x-mcp: { exclude: true }` oznacza operacje, których agent nie powinien wywoływać (zarządzanie kluczami, eksport CSV, sam opis).
 
-Wbudowany endpoint MCP `/api/mcp` powstaje z tego opisu: jedno narzędzie na każdą operację dozwoloną dla klucza albo `?mode=compact` z wyszukiwaniem i wywołaniem. Zobacz [Podłącz swojego agenta AI](/pl/connect-ai-agent/).
+Wbudowany endpoint MCP `/api/mcp` powstaje z tego opisu: jedno narzędzie na każdą operację dozwoloną dla klucza albo `?mode=compact` z wyszukiwaniem i wywołaniem. Operacja, która czyta nagłówek, np. `Idempotency-Key` w `refund_payment`, przyjmuje go jako argument o tej samej nazwie (od 2026.12.2). Zobacz [Podłącz swojego agenta AI](/pl/connect-ai-agent/).
 
 Opis powstaje z jednego rejestru w kodzie. Test w CI nie przepuści trasy bez wpisu w rejestrze ani różnicy między opisanym uprawnieniem lub parametrami zapytania a tym, co trasa faktycznie sprawdza, więc plik zgadza się z wersją, którą masz zainstalowaną. Część o API w `/llms.txt` (na Twojej instancji i na docs.sellf.app) powstaje z tego samego rejestru: instrukcja dla agenta, opisy grup i po jednej linii na operację (metoda, ścieżka, `operationId`, uprawnienie, krótki opis).
 
@@ -237,12 +237,16 @@ zwrot (`refund.method: "bank_transfer"`) z tymi samymi skutkami dla dostępu, li
 Bez tej flagi odpowiedź to `400` z `details.reason = ["bank_transfer_not_confirmed"]`. Zatwierdzenie prośby o zwrot
 (`PATCH /refund-requests/{id}`) dla takiego zamówienia też wymaga `bank_transfer_sent: true`.
 
+**Zamówienie opłacone poza Sellf** (z [importu historii](/pl/import-history/)) zwracasz tak samo: oddaj pieniądze
+poza Sellf i wywołaj endpoint z `bank_transfer_sent: true`. Sellf zapisze zwrot (`refund.method: "external"`) i nigdy
+nie wyśle pieniędzy przez Stripe.
+
 **Zatwierdzanie próśb o zwrot.** Kwotę zatwierdzenia wyznacza ta sama reguła dla Stripe i przelewu: podana `amount`
 (w najmniejszych jednostkach; może być wyższa niż w prośbie), a bez niej kwota z prośby (`requested_amount`), najwyżej
 tyle, ile zostało do zwrotu; prośba o całe zamówienie zwraca całą pozostałą kwotę. Kwota `amount` wyższa niż to, co
 zostało do zwrotu, kończy się odpowiedzią `400` z `details.reason = ["amount_exceeds_refundable"]`; odczytaj prośbę
 ponownie i zdecyduj o aktualnej kwocie. Każda pozycja `GET /refund-requests` zawiera dane potrzebne do decyzji:
-`refund_method` (`stripe` albo `bank_transfer`), `refundable_amount` (ile w najmniejszych jednostkach zostało do
+`refund_method` (`stripe`, `bank_transfer` albo `external` dla zamówienia opłaconego poza Sellf, np. z importu), `refundable_amount` (ile w najmniejszych jednostkach zostało do
 zwrotu), `approval_amount` (ile zwróci zatwierdzenie bez `amount`), `failed_refund_id` (ustawione, gdy ostatni zwrot
 zamówienia nie powiódł się w Stripe albo został tam anulowany) i `payment_status` (bieżący status zamówienia).
 Jeśli zamówienie zmieniło się w międzyczasie (zwrot, spór), zatwierdzenie kończy się odpowiedzią `409` z
@@ -258,10 +262,13 @@ którą ktoś inny odrzucił. Gdy zwrot w Stripe zatwierdzonej prośby później
 `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
 
 **Limit zwrotów.** Poza limitem klucza każdy administrator (klucz API liczy się jako jego właściciel) może wykonać
-najwyżej **10 zwrotów na godzinę** przez `POST /payments/{id}/refund`. Liczą się tylko wykonane zwroty: powtórzenie
+najwyżej **10 zwrotów na godzinę** przez `POST /payments/{id}/refund` i przez zatwierdzanie próśb o zwrot
+`PATCH /refund-requests/{id}` (od 2026.12.2). Zwroty, które administrator robi w panelu Sellf (przycisk zwrotu, zatwierdzenie
+prośby o zwrot oraz panelowe `POST /api/admin/payments/refund` z sesją administratora), mają osobny limit **50 na godzinę**; po jego przekroczeniu panel podaje, za ile minut spróbować ponownie. Liczą się tylko wykonane zwroty: powtórzenie
 (`idempotent_replay: true`), odrzucone żądanie (`400`) ani konflikt (`409`) nie zużywają limitu (przed 2026.12.2 liczyło się
 każde żądanie). Po przekroczeniu żądanie niczego nie zwraca i dostaje `429 RATE_LIMITED` z nagłówkiem `Retry-After`
-(liczba sekund do chwili, gdy limit znów dopuści zwrot).
+(liczba sekund do chwili, gdy limit znów dopuści zwrot). Zatwierdzenie odrzucone przez limit zostawia prośbę w stanie
+`pending` (`details.reason: ["rate_limited"]`).
 
 ## Przelewy tradycyjne
 
@@ -296,7 +303,7 @@ Licencje samego Sellfa wydaje w ten sam sposób instancja TSA, osobny generator 
 
 ## Licencja przy nadaniu dostępu
 
-`POST /users/{id}/access` przyjmuje `issue_license` (domyślnie `true`) oraz opcjonalne `license: { domain, customFieldValues, locale }`. Produkt z włączonym wystawianiem licencji używa własnego poziomu i czasu ważności; przy dostępie z datą końca (`access_duration_days` lub `access_expires_at`) licencja wygasa najpóźniej razem z dostępem. Klucz trafia mailem do klienta; odpowiedź zawiera `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` oznacza, że dostęp i klucz są zapisane, a mail czeka w kolejce; Sellf wyśle go sam o `email_retry_at`. `email_pending_reason` to `address_limit`, gdy adres dostał już dzienny limit maili logowania od sklepu (mail czeka, aż limit się odnowi), albo `delivery_retry`, gdy poczta chwilowo odmówiła wysyłki. `false` nadaje sam dostęp. Pakiet wydaje własną licencję, bez kaskady na składniki. Ponowne nadanie produktu, który użytkownik już ma, tylko ponawia oczekującą licencję, z jednym wyjątkiem: gdy licencję z tego nadania cofnięto ręcznie, ponowne nadanie ustawia podany koniec dostępu i wydaje nową licencję (nowe `license.order`, więc cofnięty klucz zostaje na liście cofniętych). Zmiana końca takiego nadania przez `PATCH /users/{id}/access/{accessId}` utrzymuje licencję kończącą się razem z dostępem: późniejszy koniec podpisuje licencję na nowo i emituje `license.updated` z nowym `licenseKey`; wcześniejszy koniec odwołuje starą licencję (jej klucz trafia na listę cofniętych) i wydaje nową z krótszym terminem (`license.revoked` oraz `license.issued` z nowym `licenseKey`), a kupujący dostaje nowy klucz mailem. Gdy licencję trzeba podpisać, a sprzedawca nie ma aktywnego klucza podpisu, odpowiedź to `409` z `error.code: "LICENSE_SIGNING_KEY_MISSING"`, a dostęp się nie zmienia. Gdy dwie zmiany końca tego samego dostępu przyjdą w tej samej chwili, odpowiedź na obie przychodzi w kilka sekund: jedna zostaje zapisana, a druga jest nakładana na zapisany stan albo dostaje `409` z `error.code: "CONFLICT"` (odczytaj dostęp ponownie i powtórz zmianę). Ponowne przyznanie dostępu po ręcznym cofnięciu licencji (`POST /users/{id}/access`) zmienia koniec dostępu tak samo i może odpowiedzieć tymi samymi dwoma kodami `409`, `LICENSE_SIGNING_KEY_MISSING` i `CONFLICT`, bez żadnej zmiany. Gdy nowej licencji nie da się wystawić (np. brak aktywnego klucza podpisu), odpowiedź to `409` `LICENSE_ISSUANCE_FAILED` z zapisanym `access`; po usunięciu przyczyny powtórz przyznanie.
+`POST /users/{id}/access` przyjmuje `issue_license` (domyślnie `true`) oraz opcjonalne `license: { domain, customFieldValues, locale }`. Produkt z włączonym wystawianiem licencji używa własnego poziomu i czasu ważności; przy dostępie z datą końca (`access_duration_days` lub `access_expires_at`) licencja wygasa najpóźniej razem z dostępem. Klucz trafia mailem do klienta; odpowiedź zawiera `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` oznacza, że dostęp i klucz są zapisane, a mail czeka w kolejce; Sellf wyśle go sam o `email_retry_at`. `email_pending_reason` to `address_limit`, gdy adres dostał już dzienny limit maili logowania od sklepu (mail czeka, aż limit się odnowi), albo `delivery_retry`, gdy poczta chwilowo odmówiła wysyłki. `false` nadaje sam dostęp. Pakiet wydaje własną licencję, bez kaskady na składniki. Ponowne nadanie produktu, który użytkownik już ma, tylko ponawia oczekującą licencję, z jednym wyjątkiem: gdy licencję z tego nadania cofnięto ręcznie, ponowne nadanie ustawia podany koniec dostępu i wydaje nową licencję (nowe `license.order`, więc cofnięty klucz zostaje na liście cofniętych). `PATCH /users/{id}/access/{accessId}` przyjmuje liczbę dni do dodania (1–3650), `access_expires_at` albo `access_duration_days`; koniec dostępu dalej niż za dziesięć lat kończy się odpowiedzią `400` (ten sam limit co przy nadawaniu dostępu), a po dodaniu dni lub ustawieniu `access_expires_at` zwracane `duration_days` to pełne dni od ostatniego nadania lub odnowienia do nowego końca albo `null`, gdy to więcej niż 3650 dni (od 2026.12.2; wcześniej zostawała dawna wartość). Nadanie dostępu z datą końca zapisuje `duration_days` tak samo. Zmiana końca takiego nadania przez `PATCH /users/{id}/access/{accessId}` utrzymuje licencję kończącą się razem z dostępem: późniejszy koniec podpisuje licencję na nowo i emituje `license.updated` z nowym `licenseKey`; wcześniejszy koniec odwołuje starą licencję (jej klucz trafia na listę cofniętych) i wydaje nową z krótszym terminem (`license.revoked` oraz `license.issued` z nowym `licenseKey`), a kupujący dostaje nowy klucz mailem. Gdy licencję trzeba podpisać, a sprzedawca nie ma aktywnego klucza podpisu, odpowiedź to `409` z `error.code: "LICENSE_SIGNING_KEY_MISSING"`, a dostęp się nie zmienia. Gdy dwie zmiany końca tego samego dostępu przyjdą w tej samej chwili, odpowiedź na obie przychodzi w kilka sekund: jedna zostaje zapisana, a druga jest nakładana na zapisany stan albo dostaje `409` z `error.code: "CONFLICT"` (odczytaj dostęp ponownie i powtórz zmianę). Ponowne przyznanie dostępu po ręcznym cofnięciu licencji (`POST /users/{id}/access`) zmienia koniec dostępu tak samo i może odpowiedzieć tymi samymi dwoma kodami `409`, `LICENSE_SIGNING_KEY_MISSING` i `CONFLICT`, bez żadnej zmiany. Gdy nowej licencji nie da się wystawić (np. brak aktywnego klucza podpisu), odpowiedź to `409` `LICENSE_ISSUANCE_FAILED` z zapisanym `access`; po usunięciu przyczyny powtórz przyznanie.
 
 Wydanie i cofnięcie klucza wymaga dodatkowo `licenses:write`. Bez tego zakresu zmienia się sam dostęp, a `license_warning` wyjaśnia pominięcie licencji. Błąd wystawienia albo mail, którego nie udało się ani wysłać, ani odłożyć do ponowienia, zwraca `LICENSE_ISSUANCE_FAILED` wraz z zapisanym dostępem. Ponowienie POST kontynuuje to samo nadanie i klucz.
 
@@ -313,3 +320,23 @@ Nazwa klucza jest wymagana i może mieć najwyżej 100 znaków. Etykiety formula
 Otwarty formularz klucza zachowuje wpisaną nazwę podczas odświeżania panelu. Otwarcie innego klucza usuwa błąd poprzedniego pola.
 
 Zakresy importu historii: `imports:read` (lista partii importu, raport partii i wyniki pozycji) i `imports:write` (import klientów, zamówień i dostępów z innego sklepu; zakłada konta bez wysyłania maili). Klucze utworzone przed 2026.12.2 zachowują swoje zakresy, więc dawny klucz z pełnym dostępem nie ma uprawnień importu: utwórz nowy klucz z tymi zakresami. Import zakłada konta i dopisuje przychód, dlatego nigdy nie trafia do klucza przypadkiem.
+
+## Import historii
+
+Przenosi zamówienia, klientów i dostępy z innego sklepu do Sellf; cała procedura jest w
+[Import historii sprzedaży](/pl/import-history/). Wszystkie kwoty podajesz w najmniejszych jednostkach.
+
+| Metoda | Ścieżka | Zakres | Opis |
+|--------|---------|--------|------|
+| POST | `/imports` | `imports:write` | Otwiera partię (`source_system`, opcjonalnie `label`) |
+| POST | `/imports/{id}/items` | `imports:write` | Importuje do 100 pozycji `customer`, `order` albo `access`; `?dry_run=true` wszystko sprawdza i niczego nie zapisuje |
+| GET | `/imports` | `imports:read` | Lista partii, od najnowszej |
+| GET | `/imports/{id}` | `imports:read` | Raport partii: wyniki według rodzaju, sumy według waluty, zakres dat, `revert_blockers`; dla cofniętej partii raport z chwili cofnięcia oraz `removed` |
+| GET | `/imports/{id}/items` | `imports:read` | Wyniki pozycji (`?outcome=`, `?kind=`) |
+| POST | `/imports/{id}/complete` | `imports:write` | Zamyka partię i wysyła jeden webhook `import.completed` |
+| POST | `/imports/{id}/revert` | `imports:write` | Usuwa wszystko, co partia utworzyła, albo odpowiada `409` z `details.blockers` |
+
+Zamówienie z importu ma w `GET /payments` i `GET /payments/{id}` pola `source_system`, `source_ref` i `source_gateway`
+(poprzedni sklep, numer zamówienia w nim i bramka, która przyjęła płatność, np. `woocommerce`, `4512`, `przelewy24`);
+dla zamówień złożonych w Sellf mają wartość `null`. Parametr `search` w `GET /payments` znajduje takie zamówienie także
+po numerze z poprzedniego sklepu, wpisanym z `#` albo bez (dokładne dopasowanie, wielkość liter bez znaczenia).

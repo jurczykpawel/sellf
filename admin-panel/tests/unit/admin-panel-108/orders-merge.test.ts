@@ -56,6 +56,10 @@ describe('mergeOrders for an order paid outside Sellf', () => {
     });
     expect(rows.map(r => [r.id, r.type])).toEqual([['tx:t9', 'import']]);
   });
+  it('lists access the previous shop granted without an order as an import', () => {
+    const rows = mergeOrders({ transactions: [], accesses: [access('a9', 'p-paid', 'import', '2026-03-10T10:00:00Z')], leads: [], products, emails: new Map() });
+    expect(rows.map(r => [r.id, r.type, r.orderNumber, r.transactionId])).toEqual([['access:a9', 'import', null, null]]);
+  });
 });
 
 describe('pageOrders @J190', () => {

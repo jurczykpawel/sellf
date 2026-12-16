@@ -26,7 +26,7 @@ export interface RevokedLicenseRow {
   sellf_order_id?: string | null;
   order_number?: number | null;
   customer_locale?: string | null;
-  /** refund | dispute | manual | subscription_cancelled | expired (see LicenseRevocationReason); null while active. */
+  /** One of LICENSE_REVOCATION_REASONS (license-keys/revoke.ts); null while active. */
   revocation_reason?: string | null;
 }
 
@@ -47,7 +47,7 @@ export interface LicenseRevokeWebhookData {
     orderNumber: number | null;
     revocationReason: string | null;
   };
-  /** Why the license stopped working (refund, dispute, manual, subscription_cancelled, expired); null while active. */
+  /** Why the license stopped working: one of LICENSE_REVOCATION_REASONS (license-keys/revoke.ts); null while active. */
   revocationReason: string | null;
   product: { id: string; name: string | null; slug: string | null };
   /** Seller-scoped revocation list the consumer hashes its `order` claim against. */

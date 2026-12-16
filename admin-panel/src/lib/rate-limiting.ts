@@ -221,6 +221,12 @@ export const RATE_LIMITS = {
     windowMinutes: 60,
     actionType: 'admin_refund',
   },
+  // Refunds an admin makes in the panel (owner decision 15.12.2026); API v1 keeps ADMIN_REFUND.
+  PANEL_REFUND: {
+    maxRequests: 50,
+    windowMinutes: 60,
+    actionType: 'panel_refund',
+  },
   ADMIN_DELETE: {
     maxRequests: 20,
     windowMinutes: 60,

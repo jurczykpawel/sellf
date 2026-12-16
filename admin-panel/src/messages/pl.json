@@ -97,7 +97,7 @@
     "issued": "Wystawiona",
     "failed": "Błąd",
     "corrected": "Korekta odnotowana",
-    "notIssuable": "To zamówienie opłacono poza Sellf, więc Sellf nie wystawia do niego faktury.",
+    "notIssuable": "To zamówienie opłacono poza Sellf: Sellf nie może wystawić ani zmienić jego faktury.",
     "issue": "Wystaw fakturę",
     "retry": "Wystaw ponownie",
     "correct": "Oznacz jako skorygowaną",
@@ -924,6 +924,7 @@
     "fieldErrors": {
       "first_name": "Imię może mieć najwyżej 100 znaków.",
       "last_name": "Nazwisko może mieć najwyżej 100 znaków.",
+      "company_name": "Nazwa firmy może mieć najwyżej 200 znaków i nie może zawierać tabulatorów ani podziałów wiersza.",
       "tax_id": "NIP jest za krótki. Wpisz co najmniej 5 cyfr lub liter.",
       "zip_code": "Kod pocztowy może mieć najwyżej 20 znaków."
     },
@@ -3309,7 +3310,7 @@
         "partiallyRefunded": "Częściowo zwrócona",
         "disputed": "Sporna",
         "abandoned": "Porzucona",
-        "searchPlaceholder": "Szukaj po nr zamówienia (np. 1300), emailu, produkcie...",
+        "searchPlaceholder": "Szukaj po nr zamówienia (np. 1300 albo #4512 ze starego sklepu), emailu, produkcie...",
         "last7Days": "Ostatnie 7 dni",
         "last30Days": "Ostatnie 30 dni",
         "last90Days": "Ostatnie 90 dni",
@@ -3329,6 +3330,7 @@
       "tabsLabel": "Widoki płatności",
       "orders": {
         "title": "Zamówienia",
+        "importWord": "Import",
         "typeFilter": "Typ",
         "statusFilter": "Status",
         "allTypes": "Wszystkie typy",
@@ -3450,6 +3452,7 @@
         "stripePaymentIntent": "Stripe Payment Intent",
         "stripeSession": "Sesja Stripe",
         "providerPaymentRef": "Numer płatności u operatora",
+        "importWord": "Import",
         "items": "Produkty w transakcji",
         "customFields": "Pola formularza klienta",
         "mainProduct": "Produkt główny",
@@ -3537,7 +3540,7 @@
           "transfer_not_confirmed": "Potwierdź, że pieniądze zostały odesłane przelewem.",
           "idempotency_conflict": "Ten zwrot został już wysłany z inną kwotą.",
           "request_in_progress": "Ten sam zwrot jest jeszcze przetwarzany. Poczekaj chwilę i sprawdź zamówienie.",
-          "rate_limited": "Osiągnięto limit zwrotów na godzinę. Spróbuj później.",
+          "rate_limited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
           "request_not_open": "Prośba o zwrot została już rozpatrzona.",
           "payment_system_unavailable": "System płatności jest niedostępny. Spróbuj ponownie za chwilę.",
           "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę."
@@ -4831,10 +4834,12 @@
     "approvedToast": "Prośba zatwierdzona: zwrócono {amount}.",
     "rejectedToast": "Prośba o zwrot odrzucona.",
     "processError": "Nie udało się przetworzyć prośby o zwrot",
+    "refundRateLimited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
     "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę.",
     "refundableChanged": "Od wczytania listy zapisano inny zwrot tego zamówienia: do zwrotu zostało {amount}. Sprawdź kwotę i potwierdź ponownie.",
     "paymentStatusChanged": "Od wczytania listy zamówienie się zmieniło i nie da się go już zwrócić (status: {status}). Zamknij okno i odśwież listę.",
-    "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno."
+    "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno.",
+    "refundInProgress": "Zwrot dla tej prośby jest jeszcze przetwarzany. Poczekaj chwilę, odśwież listę i sprawdź zamówienie; nie zatwierdzaj go ponownie."
   },
   "demo": {
     "authBlocked": "Tryb demo: rejestracja, linki logowania, reset hasła oraz zmiana hasła i adresu e-mail są wyłączone. Użyj loginu i hasła demo.",

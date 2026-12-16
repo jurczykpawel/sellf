@@ -25,7 +25,7 @@ import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
 import { remainingRefundableAmount } from '@/lib/refunds/flow';
-import { RATE_LIMITS, takeRateLimitSlot } from '@/lib/rate-limiting';
+import { takeRateLimitSlot } from '@/lib/rate-limiting';
 import { getPaymentRefundStatus, isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventActor } from '@/lib/services/business-events';
@@ -64,8 +64,8 @@ export interface IssueRefundInput {
   idempotencyKey?: string | null;
   /** Recorded refunds (bank transfer, paid outside Sellf): the seller confirms the money was sent back. */
   bankTransferSent?: boolean;
-  /** Count each new refund against the admin's hourly refund limit (replays and refusals are not counted). */
-  limitNewRefunds?: boolean;
+  /** The hourly limit each new refund of this admin counts against (replays and refusals are not counted). */
+  limitNewRefunds?: RefundRateLimit;
 }
 
 export const ISSUE_REFUND_ERRORS = [
@@ -90,6 +90,9 @@ export type IssueRefundResult =
     }
   | { ok: false; error: IssueRefundError; status?: string; remaining?: number; retryAfterSeconds?: number };
 
+/** RATE_LIMITS.ADMIN_REFUND (API) or RATE_LIMITS.PANEL_REFUND (panel), @see src/lib/rate-limiting.ts. */
+export interface RefundRateLimit { actionType: string; maxRequests: number; windowMinutes: number }
+
 interface RequestTag { tag: string; windowSeconds: number | null }
 
 /** record_transfer_refund answer. */
@@ -105,7 +108,7 @@ function hash(value: string): string {
 /** Takes a slot of the hourly refund limit just before a new refund is made; null = go ahead. */
 async function refusedByLimit(input: IssueRefundInput): Promise<IssueRefundResult | null> {
   if (!input.limitNewRefunds) return null;
-  const { actionType, maxRequests, windowMinutes } = RATE_LIMITS.ADMIN_REFUND;
+  const { actionType, maxRequests, windowMinutes } = input.limitNewRefunds;
   const slot = await takeRateLimitSlot(actionType, maxRequests, windowMinutes, input.adminId);
   return slot.allowed ? null : { ok: false, error: 'rate_limited', retryAfterSeconds: slot.retryAfterSeconds };
 }

@@ -159,6 +159,14 @@ describe('reverting an import batch', () => {
     expect((await db.from('import_items').select('id').eq('batch_id', batch)).data).toEqual([]);
     expect(await completedEvents(batch)).toHaveLength(1);
 
+    // The report of a reverted batch is the one it had when reverted (its rows are gone), with what the revert removed.
+    const after = await call(`/imports/${batch}`);
+    expect(after.status).toBe(200);
+    const { counts, unidentified, totals, placed_from, placed_to } = before.json.data;
+    expect(totals).toEqual([{ currency: 'PLN', orders: 1, amount: 19900, refunded: 0 }]);
+    expect(after.json.data).toMatchObject({ status: 'reverted', counts, unidentified, totals, placed_from, placed_to,
+      removed: { orders: 1, access: 2, invoices: 1, items: 3 }, revert_blockers: [] });
+
     const closed = await post(`/imports/${batch}/complete`);
     expect(closed.status).toBe(409);
     expect(closed.json.error.details).toEqual({ reason: ['batch_reverted'] });

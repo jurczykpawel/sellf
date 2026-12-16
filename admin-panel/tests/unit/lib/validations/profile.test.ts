@@ -50,6 +50,16 @@ describe('Profile Validation', () => {
       expect(result.isValid).toBe(true);
     });
 
+    it('rejects a company name with a tab or other control character, or over 200 characters (W429-15)', () => {
+      for (const company_name of ['ACME\tSp. z o.o.', 'ACME\nSp. z o.o.', 'ACME\u0000', 'a'.repeat(201)]) {
+        const result = validateProfile({ company_name });
+        expect(result.isValid, JSON.stringify(company_name)).toBe(false);
+        expect(result.errors.company_name?.length).toBeGreaterThan(0);
+      }
+      expect(validateProfile({ company_name: 'ACME Sp. z o.o.' }).isValid).toBe(true);
+      expect(validateProfile({ company_name: 'a'.repeat(200) }).isValid).toBe(true);
+    });
+
     it('should reject short tax_id', () => {
       const result = validateProfile({ tax_id: '1234' });
       expect(result.isValid).toBe(false);

@@ -318,7 +318,10 @@ const PAYMENTS: ApiOperation[] = [
   { operationId: 'refund_payment', method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',
     description: 'A repeat with the same Idempotency-Key returns the first refund (idempotent_replay: true) instead of a second one; '
       + 'without the header, the same request (amount, key owner) repeated within 10 minutes does. A bank transfer payment is refunded '
-      + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer).',
+      + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer); '
+      + 'without it the answer is 400 with details.reason bank_transfer_not_confirmed. A payment that is already refunded returns 400 with details.reason already_refunded. '
+      + 'The same Idempotency-Key with a different amount returns 409 with details.reason idempotency_key_reused; while the first request with that key is still running in Stripe, '
+      + 'a repeat returns 409 with details.reason request_in_progress (repeat it with the same key to read the result). Over the hourly limit the answer is 429 with Retry-After.',
     headers: z.object({ 'Idempotency-Key': z.string().min(1).max(255).optional()
       .describe('Any unique value per intended refund (1-255 printable ASCII); reuse it when retrying the same request') }),
     bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank)' },
@@ -346,7 +349,9 @@ const REFUNDS: ApiOperation[] = [
       + 'An amount above what is still refundable returns 400 with details.reason amount_exceeds_refundable (read the request again for the current refundable_amount). '
       + 'When another refund or decision lands meanwhile the answer is 409 with amount_exceeds_refundable (less is left) or request_not_open (already decided); '
       + 'a request that is no longer open names request_not_open. While the Stripe refund of the same approval is still in progress the answer is '
-      + '409 with request_in_progress and the request stays approved. '
+      + '409 with request_in_progress and the request stays approved. An approval that would make an 11th refund within an hour '
+      + '(per admin, as POST /payments/{id}/refund; 50 per hour in the panel) returns 429 RATE_LIMITED with Retry-After and details.reason rate_limited, '
+      + 'and the request stays pending. '
       + 'Send expected_status (the status you last read) to be refused with 409 request_not_open when another admin decided the request meanwhile.',
     bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back), expected_status? pending|approved|rejected|cancelled (refuse when the request changed)' },
 ];
