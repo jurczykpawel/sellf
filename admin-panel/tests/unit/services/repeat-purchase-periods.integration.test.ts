@@ -460,6 +460,13 @@ it.each([
 ])('legacy: A, then a 12.1 grant without an order added 30 days, then %s @J34', (_name, events, days) => {
   expect(() => run(`${at121}${buy121('A')}${added121}${expiresIn(60)}${upgrade(buyer)}${kindIs('add')}${expiresIn(60)}${events}${expiresIn(days)}`)).not.toThrow();
 });
+// W425r7 A25: one 12.0 write joined a deadline set by hand with a period added later, and an order lay between them.
+// After the upgrade the added period counts from the deadline's start, so it also covers that order: the buyer keeps
+// 90 days instead of 60 after C's refund. The owner accepted this on 16.12 (in the buyer's favour, docs: custom-checkout).
+it('legacy: after a 12.1 deadline, an order and an added period, the upgrade counts the added period from the deadline\'s start (accepted, in the buyer\'s favour; owner decision 16.12) @J34', () => {
+  expect(() => run(`${at121}${buy121('A')}${set121(30)}${buy121('C')}${added121}${expiresIn(90)}${upgrade(buyer)}${expiresIn(90)}
+    ${refundOf('C')}${expiresIn(90)}`)).not.toThrow();
+});
 // W425r6 A7: revoking an access ends the part of the orders in it; an access given anew starts without them.
 it('a revoked access given anew does not count the orders of the revoked one (natively on 12.2) @J34', () => {
   expect(() => run(`${grantFor(30)}${buyAs('A')}${expiresIn(60)}${revoke121}${assertion(`NOT EXISTS(${access})`)}
