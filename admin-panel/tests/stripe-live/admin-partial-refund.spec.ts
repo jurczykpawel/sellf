@@ -39,7 +39,8 @@ test(`partial then remaining refund reaches Stripe for ${paymentProvider} orders
     const amount = page.getByLabel(/Kwota zwrotu/);
     await amount.fill('70,01');
     await expect(page.getByRole('alert').filter({ hasText: 'przekracza' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Pełny zwrot' })).toBeDisabled();
+    // One submit button whose label follows the amount: an invalid amount shows the bare "Zwróć" (refund.refundSentence).
+    await expect(page.getByRole('button', { name: 'Zwróć', exact: true })).toBeDisabled();
     await amount.fill('25,50');
     await page.getByRole('button', { name: /^Zwróć 25,50/ }).click();
     await expect.poll(async () => (await refundRow()).data).toEqual({ status: 'partially_refunded', refunded_amount: 2550 });
