@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vitest';
 import { useSupabaseBuyerEmails } from '../../helpers/buyer-email-setting';
-import { waitForEmail, searchMessages } from '../../helpers/mailpit';
+import { visibleMailText, waitForEmail, searchMessages } from '../../helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import * as buyerEmailPolicy from '@/lib/auth/magic-link/buyer-email-policy';
@@ -217,7 +217,7 @@ describe('licenses bound to access grants', () => {
         const message = await waitForEmail(email);
         expect(message.HTML).toContain(key);
         expect(message.HTML).not.toContain(token);
-        expect(message.HTML).toContain(formatTransferDeadline(new Date(Math.floor(ends.getTime() / 1000) * 1000).toISOString(), 'en'));
+        expect(visibleMailText(message.HTML)).toContain(formatTransferDeadline(new Date(Math.floor(ends.getTime() / 1000) * 1000).toISOString(), 'en'));
         expect((await endAt(id, ends)).error).toBeNull();
         expect(mail).toHaveBeenCalledTimes(1);
         expect((await searchMessages(email)).filter(m => m.Subject.includes('Licencja dostępu'))).toHaveLength(1);
