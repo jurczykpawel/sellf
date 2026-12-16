@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import { expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
-import { auditOlderGrants, olderAccessData } from '../../helpers/older-access-data';
+import { olderAccessData, triggersOf121 } from '../../helpers/older-access-data';
 
 function sql(body: string): string {
   return execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-XAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], {
@@ -15,7 +15,8 @@ function sql(body: string): string {
 }
 const migration = readFileSync(new URL('../../../../supabase/migrations/20261118000000_release_2026_12_0.sql', import.meta.url), 'utf8');
 
-// Replay upgrade data changes on private copies; shared fixtures are never backfilled.
+// Replay upgrade data changes on private copies (through the 12.0 trigger and the audit trigger, as 12.0 ran them);
+// shared fixtures are never backfilled.
 function backfill(user: string) {
   const schema = `upgrade_${randomUUID().replaceAll('-', '')}`;
   const tables = ['user_product_access', 'payment_transactions', 'guest_purchases', 'payment_line_items', 'order_bundle_components', 'bundle_items'];
@@ -23,8 +24,8 @@ function backfill(user: string) {
   sql(`BEGIN; CREATE SCHEMA ${schema}; ${tables.map(table => `CREATE TABLE ${schema}.${table} (LIKE public.${table}); INSERT INTO ${schema}.${table} SELECT * FROM public.${table};`).join('')}
     ALTER TABLE ${schema}.user_product_access DROP COLUMN independent_access;
     ALTER TABLE ${schema}.user_product_access ADD COLUMN independent_access jsonb;
+    ${triggersOf121(`${schema}.user_product_access`)}
     ${block.replaceAll('public.', `${schema}.`)}
-    ${auditOlderGrants(schema)}
     ${olderAccessData.replace(new RegExp(`public\\.(${tables.join('|')})\\b`, 'g'), `${schema}.$1`)}
     UPDATE public.user_product_access a SET independent_access=b.independent_access FROM ${schema}.user_product_access b WHERE a.id=b.id AND a.user_id='${user}';
     UPDATE public.payment_transactions t SET access_terms=b.access_terms FROM ${schema}.payment_transactions b WHERE t.id=b.id
@@ -276,7 +277,7 @@ it.each(['terms', 'payment'])('records only effective placement grants before la
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const paid = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '105 days',paid_at=now()-interval '105 days',
-      access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '105 days',now()+interval '260 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '260 days')) WHERE id='${paid}';
+      access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '105 days',now()+interval '260 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '260 days',(access_terms->'${f.user}:${f.product}'->>'accessId')::uuid)) WHERE id='${paid}';
       SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '105 days',access_expires_at=now()+interval '260 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;`);
     const transfer = f.buy(f.product,'bank_transfer','awaiting_payment');
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '5 days' WHERE id='${transfer}';`);
@@ -296,7 +297,7 @@ it.each(['bump', 'bundle-component', 'twice'])('retains only days added by an or
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const paid = f.buy();
     sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',paid_at=now()-interval '100 days',
-      access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '100 days',now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '265 days')) WHERE id='${paid}';
+      access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '100 days',now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'accessId')::uuid)) WHERE id='${paid}';
       SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_granted_at=now()-interval '100 days',access_expires_at=now()+interval '265 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;
       UPDATE public.products SET auto_grant_duration_days=30 WHERE id='${f.product}';`);
     const count = path === 'twice' ? 2 : 1;
@@ -416,7 +417,7 @@ it('preserves the paid period after reopening a cancelled transfer and refunding
   try {
     sql(`UPDATE public.products SET auto_grant_duration_days=365 WHERE id='${f.product}';`);
     const transfer = f.buy(f.product,'bank_transfer','awaiting_payment');
-    sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '100 days',now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '265 days')) WHERE id='${transfer}';
+    sql(`UPDATE public.payment_transactions SET created_at=now()-interval '100 days',access_terms=jsonb_build_object('${f.user}:${f.product}',public.access_order_term(now()-interval '100 days',now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'grantVersion')::integer,now()+interval '265 days',(access_terms->'${f.user}:${f.product}'->>'accessId')::uuid)) WHERE id='${transfer}';
       SET sellf.access_recompute = 'on'; UPDATE public.user_product_access SET access_expires_at=now()+interval '265 days' WHERE user_id='${f.user}' AND product_id='${f.product}'; RESET sellf.access_recompute;
       SELECT public.cancel_unpaid_order('${transfer}','Fixture cancellation');`);
     const result = JSON.parse(sql(`SELECT public.admin_bank_transfer_order('${transfer}','mark-paid',4000,now(),'Late payment accepted',(SELECT user_id FROM public.admin_users LIMIT 1),true,false);`));

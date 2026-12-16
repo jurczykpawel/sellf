@@ -45,7 +45,7 @@ const fixture = `
       pricing_snapshot_version,paid_at,created_at,fulfillment_pending,source_system,source_ref,source_gateway,import_batch_id,access_terms)
     VALUES('${ids.tx}','${ids.product}','${ids.buyer}','w414-buyer@example.com',19900,'PLN','completed','import',1,
       now()-interval '3 days',now()-interval '3 days',false,'w414test','w414-order-1','Tpay','${ids.batch}',
-      jsonb_build_object('${ids.buyer}:${ids.product}', public.access_order_term(now()-interval '3 days',NULL,1,NULL)));
+      jsonb_build_object('${ids.buyer}:${ids.product}', public.access_order_term(now()-interval '3 days',NULL,1,NULL,'${ids.orderAccess}')));
   INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,currency,product_name)
     VALUES('${ids.tx}','${ids.product}','main_product',1,199,199,'PLN','Imported course');
   INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,grant_source)
