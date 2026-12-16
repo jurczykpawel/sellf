@@ -9,8 +9,8 @@ import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting'
 import Stripe from 'stripe'
 import { z } from 'zod'
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard'
-import { getStripeMode, invalidateStripeCache } from '@/lib/stripe/server'
-import { ENV_CONFIG_SENTINEL, getDecryptedStripeKeyInternal } from '@/lib/stripe/internal-config'
+import { getStripeMode, invalidateStripeCache, stripeKeyMode } from '@/lib/stripe/server'
+import { ENV_CONFIG_SENTINEL, getDecryptedStripeKeyInternal, getStripeConfigReadability } from '@/lib/stripe/internal-config'
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url'
 import type {
   StripeConfiguration,
@@ -22,6 +22,7 @@ import type {
   ActionResponse,
   SaveConfigResponse,
   SaveConfigResult,
+  StripeKeySourceInfo,
   DeleteConfigResponse,
   ValidateKeyResponse,
   TestConnectionResponse,
@@ -63,23 +64,10 @@ export async function validateStripeKeyFormat(apiKey: string): Promise<KeyFormat
     errors.push('API key is too short (minimum 30 characters)')
   }
 
-  // Detect prefix and mode
-  let detectedPrefix: StripeKeyPrefix | undefined
-  let detectedMode: StripeMode | undefined
-
-  if (trimmedKey.startsWith('rk_test_')) {
-    detectedPrefix = 'rk_test_'
-    detectedMode = 'test'
-  } else if (trimmedKey.startsWith('rk_live_')) {
-    detectedPrefix = 'rk_live_'
-    detectedMode = 'live'
-  } else if (trimmedKey.startsWith('sk_test_')) {
-    detectedPrefix = 'sk_test_'
-    detectedMode = 'test'
-  } else if (trimmedKey.startsWith('sk_live_')) {
-    detectedPrefix = 'sk_live_'
-    detectedMode = 'live'
-  } else {
+  // Detect prefix and mode (the same rule as the running mode: getStripeMode)
+  const detectedMode: StripeMode | undefined = stripeKeyMode(trimmedKey) ?? undefined
+  const detectedPrefix = detectedMode ? (trimmedKey.slice(0, 8) as StripeKeyPrefix) : undefined
+  if (!detectedMode) {
     errors.push('Invalid key prefix. Must start with rk_test_, rk_live_, sk_test_, or sk_live_')
   }
 
@@ -357,22 +345,24 @@ export async function validateStripeKey(
 }
 
 /**
- * The webhook endpoint of the mode's active configuration, when the new key can see it in its own
- * Stripe account (proof of the same account for rows saved without account_id). Null otherwise.
+ * What the mode's active configuration proves about its webhook for a new key: the endpoint the new key
+ * can see in its own Stripe account (same account for rows saved without account_id), and whether the
+ * stored signing secret still decrypts (a secret nobody can decrypt is not carried over).
  */
-async function endpointSeenByKey(mode: StripeMode, apiKey: string): Promise<string | null> {
+async function webhookCarryEvidence(mode: StripeMode, apiKey: string): Promise<{ seenEndpointId: string | null; secretReadable: boolean }> {
+  const { webhookSecretReadable } = await getStripeConfigReadability(mode)
   const { data } = await createAdminClient()
     .from('stripe_configurations')
     .select('webhook_endpoint_id, account_id')
     .eq('mode', mode)
     .eq('is_active', true)
     .maybeSingle()
-  if (!data?.webhook_endpoint_id || data.account_id) return null
+  if (!data?.webhook_endpoint_id || data.account_id) return { seenEndpointId: null, secretReadable: webhookSecretReadable }
   try {
     const stripe = new Stripe(apiKey, { apiVersion: STRIPE_API_VERSION })
-    return (await stripe.webhookEndpoints.retrieve(data.webhook_endpoint_id)).id
+    return { seenEndpointId: (await stripe.webhookEndpoints.retrieve(data.webhook_endpoint_id)).id, secretReadable: webhookSecretReadable }
   } catch {
-    return null
+    return { seenEndpointId: null, secretReadable: webhookSecretReadable }
   }
 }
 
@@ -397,6 +387,7 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
 
     const apiKey = input.apiKey.trim()
     const encrypted = await encryptSecret(apiKey)
+    const evidence = await webhookCarryEvidence(input.mode, apiKey)
     const { data, error } = await dataClient.rpc('replace_stripe_configuration', {
       p_mode: input.mode,
       p_encrypted_key: encrypted.encryptedKey,
@@ -407,7 +398,8 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
       p_permissions_verified: validation.data.permissionVerification?.allGranted === true,
       p_permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
       p_account_id: validation.data.connectionTest?.accountId || undefined,
-      p_seen_endpoint_id: (await endpointSeenByKey(input.mode, apiKey)) ?? undefined,
+      p_seen_endpoint_id: evidence.seenEndpointId ?? undefined,
+      p_webhook_secret_readable: evidence.secretReadable,
       p_performed_by: user.id,
     })
 
@@ -417,6 +409,14 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
         success: false,
         error: 'Failed to save configuration to database',
         errorCode: 'DATABASE_ERROR',
+      }
+    }
+
+    if ((data as { error?: string } | null)?.error === 'concurrent_save') {
+      return {
+        success: false,
+        error: 'Another save of this Stripe key finished at the same time. Check the key and save again.',
+        errorCode: 'CONCURRENT_SAVE',
       }
     }
 
@@ -526,8 +526,7 @@ export async function getStripeAccountInfo(): Promise<{ accountId: string | null
   try {
     const supabase = await createClient()
     try { await requireAdminApi(supabase) } catch { return null }
-    const mode: StripeMode = process.env.NODE_ENV === 'production' ? 'live' : 'test'
-    const apiKey = await getDecryptedStripeKeyInternal(mode) || process.env.STRIPE_SECRET_KEY
+    const apiKey = await getDecryptedStripeKeyInternal(getStripeMode()) || process.env.STRIPE_SECRET_KEY
     if (!apiKey) return null
 
     const stripe = new Stripe(apiKey, { apiVersion: STRIPE_API_VERSION })
@@ -548,25 +547,16 @@ export async function getStripeAccountInfo(): Promise<{ accountId: string | null
  * Must live here (in a 'use server' file) so process.env is accessible
  * when called from client components.
  */
-export async function getStripeKeySource(): Promise<{ activeSource: 'db' | 'env' | 'none'; dbConfigured: boolean; envConfigured: boolean }> {
+export async function getStripeKeySource(): Promise<StripeKeySourceInfo> {
   const supabase = await createClient()
-  try { await requireAdminApi(supabase) } catch { return { activeSource: 'none', dbConfigured: false, envConfigured: false } }
+  try { await requireAdminApi(supabase) } catch { return { activeSource: 'none', dbConfigured: false, envConfigured: false, dbUnreadable: false } }
   const envConfigured = !!process.env.STRIPE_SECRET_KEY
-  const mode: StripeMode = process.env.NODE_ENV === 'production' ? 'live' : 'test'
-
-  let dbConfigured = false
-  try {
-    const dbKey = await getDecryptedStripeKeyInternal(mode)
-    dbConfigured = !!dbKey
-  } catch {
-    // DB not available — ignore
-  }
-
-  let activeSource: 'db' | 'env' | 'none' = 'none'
-  if (dbConfigured) activeSource = 'db'
-  else if (envConfigured) activeSource = 'env'
-
-  return { activeSource, dbConfigured, envConfigured }
+  const readability = await getStripeConfigReadability(getStripeMode())
+  const dbConfigured = readability.configured && readability.keyReadable
+  const activeSource: StripeKeySourceInfo['activeSource'] = dbConfigured ? 'db' : envConfigured ? 'env' : 'none'
+  // A stored key that cannot be decrypted is replaced by the env key (or by nothing) without it:
+  // Settings shows it instead of keeping it in the server log only.
+  return { activeSource, dbConfigured, envConfigured, dbUnreadable: readability.configured && !readability.keyReadable }
 }
 
 /**

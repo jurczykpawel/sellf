@@ -2339,17 +2339,37 @@ COMMENT ON COLUMN public.stripe_configurations.permissions_registry_version IS
   'Stripe key permission registry version the key was last checked against; NULL = never checked against a versioned registry.';
 
 -- ===== W432: a new Stripe key keeps the webhook of the same Stripe account =====
+-- A row's mode is the mode of its key (key_prefix rk_/sk_ + test_/live_), the rule getStripeMode() applies
+-- to STRIPE_SECRET_KEY, so a row written by one code path is found by every other. 12.1 wrote the
+-- webhook sentinel of an env-key install with the mode of NODE_ENV (an sk_test_ key on a production build
+-- got mode=live), which 12.2 would not find. The fix gives every row its key's mode; a stale sentinel
+-- whose key mode already has an active configuration is deactivated (that configuration's key is the one
+-- in use). The CHECK keeps the rule for every later write.
+-- W432b mode follows the key (begin)
+UPDATE public.stripe_configurations c SET is_active = false
+  WHERE c.is_active AND c.mode <> split_part(c.key_prefix, '_', 2)
+    AND EXISTS (SELECT 1 FROM public.stripe_configurations o
+      WHERE o.is_active AND o.id <> c.id AND o.mode = split_part(c.key_prefix, '_', 2));
+UPDATE public.stripe_configurations SET mode = split_part(key_prefix, '_', 2)
+  WHERE mode <> split_part(key_prefix, '_', 2);
+ALTER TABLE public.stripe_configurations ADD CONSTRAINT stripe_configurations_mode_matches_key
+  CHECK (mode = split_part(key_prefix, '_', 2));
+-- W432b mode follows the key (end)
+
 -- Replaces the active configuration of a mode in one transaction with its audit entry: the old row is
 -- deactivated and the new one inserted, so a mode is never left without an active key. Of the row's
 -- columns only the webhook (endpoint id + encrypted signing secret) is state of the Stripe ACCOUNT rather
 -- than of the key; it is carried over when the new key belongs to the same account (same account_id, or
--- the new key sees the old endpoint: p_seen_endpoint_id, for rows saved without account_id). Everything
--- else describes the key itself (encrypted key, prefix, last 4, permission check, account, expiry,
--- rotation reminder) and comes from the new key. webhook: kept | setup_required | none.
+-- the new key sees the old endpoint: p_seen_endpoint_id, for rows saved without account_id) and the app
+-- can still decrypt the old signing secret (p_webhook_secret_readable; a secret nobody can decrypt would
+-- report "kept" while every webhook fails). Everything else describes the key itself (encrypted key,
+-- prefix, last 4, permission check, account, expiry, rotation reminder) and comes from the new key.
+-- Returns webhook: kept | setup_required | none, or error: concurrent_save when another save of the same
+-- mode committed first (the caller asks the admin to retry; nothing was changed by this call).
 CREATE OR REPLACE FUNCTION public.replace_stripe_configuration(
   p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text,
   p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid,
-  p_account_id text DEFAULT NULL, p_seen_endpoint_id text DEFAULT NULL)
+  p_webhook_secret_readable boolean, p_account_id text DEFAULT NULL, p_seen_endpoint_id text DEFAULT NULL)
   RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -2360,19 +2380,25 @@ BEGIN
     RAISE EXCEPTION 'replace_stripe_configuration: service_role only' USING ERRCODE = '42501';
   END IF;
   SELECT * INTO old FROM public.stripe_configurations WHERE mode = p_mode AND is_active FOR UPDATE;
-  keep := (old.account_id IS NOT NULL AND old.account_id = p_account_id)
-    OR (old.webhook_endpoint_id IS NOT NULL AND old.webhook_endpoint_id = p_seen_endpoint_id);
+  keep := COALESCE(p_webhook_secret_readable, false) AND (
+    (old.account_id IS NOT NULL AND old.account_id = p_account_id)
+    OR (old.webhook_endpoint_id IS NOT NULL AND old.webhook_endpoint_id = p_seen_endpoint_id));
   outcome := CASE WHEN old.webhook_endpoint_id IS NULL AND old.webhook_signing_secret_enc IS NULL THEN 'none'
     WHEN keep THEN 'kept' ELSE 'setup_required' END;
-  UPDATE public.stripe_configurations SET is_active = false WHERE id = old.id;
-  INSERT INTO public.stripe_configurations(mode, encrypted_key, encryption_iv, encryption_tag, key_last_4, key_prefix,
-      permissions_verified, permissions_registry_version, last_validated_at, account_id, expires_at, is_active,
-      webhook_endpoint_id, webhook_signing_secret_enc, webhook_signing_iv, webhook_signing_tag)
-    VALUES (p_mode, p_encrypted_key, p_encryption_iv, p_encryption_tag, p_key_last_4, p_key_prefix,
-      p_permissions_verified, p_permissions_registry_version, now(), p_account_id, now() + interval '90 days', true,
-      CASE WHEN keep THEN old.webhook_endpoint_id END, CASE WHEN keep THEN old.webhook_signing_secret_enc END,
-      CASE WHEN keep THEN old.webhook_signing_iv END, CASE WHEN keep THEN old.webhook_signing_tag END)
-    RETURNING * INTO created;
+  BEGIN
+    UPDATE public.stripe_configurations SET is_active = false WHERE id = old.id;
+    INSERT INTO public.stripe_configurations(mode, encrypted_key, encryption_iv, encryption_tag, key_last_4, key_prefix,
+        permissions_verified, permissions_registry_version, last_validated_at, account_id, expires_at, is_active,
+        webhook_endpoint_id, webhook_signing_secret_enc, webhook_signing_iv, webhook_signing_tag)
+      VALUES (p_mode, p_encrypted_key, p_encryption_iv, p_encryption_tag, p_key_last_4, p_key_prefix,
+        p_permissions_verified, p_permissions_registry_version, now(), p_account_id, now() + interval '90 days', true,
+        CASE WHEN keep THEN old.webhook_endpoint_id END, CASE WHEN keep THEN old.webhook_signing_secret_enc END,
+        CASE WHEN keep THEN old.webhook_signing_iv END, CASE WHEN keep THEN old.webhook_signing_tag END)
+      RETURNING * INTO created;
+  EXCEPTION WHEN unique_violation THEN
+    -- Another save of this mode committed while this one waited (its row is now the active one).
+    RETURN jsonb_build_object('error', 'concurrent_save');
+  END;
   INSERT INTO public.audit_log(table_name, operation, performed_by, old_values, new_values)
     VALUES ('stripe_configurations', 'INSERT', p_performed_by,
       CASE WHEN old.id IS NOT NULL THEN jsonb_build_object('id', old.id, 'account_id', old.account_id, 'key_last_4', old.key_last_4) END,
@@ -2380,7 +2406,7 @@ BEGIN
         'account_id', created.account_id, 'key_last_4', created.key_last_4, 'webhook', outcome));
   RETURN jsonb_build_object('id', created.id, 'mode', created.mode, 'webhook', outcome);
 END $$;
-REVOKE EXECUTE ON FUNCTION public.replace_stripe_configuration(text, text, text, text, text, text, boolean, text, uuid, text, text)
+REVOKE EXECUTE ON FUNCTION public.replace_stripe_configuration(text, text, text, text, text, text, boolean, text, uuid, boolean, text, text)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.replace_stripe_configuration(text, text, text, text, text, text, boolean, text, uuid, text, text)
+GRANT EXECUTE ON FUNCTION public.replace_stripe_configuration(text, text, text, text, text, text, boolean, text, uuid, boolean, text, text)
   TO service_role;

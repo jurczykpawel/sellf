@@ -3907,6 +3907,11 @@
           "description": "Twoje klucze Stripe są bezpiecznie zaszyfrowane przy użyciu AES-256-GCM i przechowywane w bazie danych.",
           "alternative": "💡 Alternatywa: Deweloperzy mogą również skonfigurować Stripe poprzez STRIPE_SECRET_KEY w pliku .env."
         },
+        "unreadable": {
+          "title": "Zapisanego klucza Stripe nie da się odszyfrować",
+          "descriptionEnv": "Klucza zapisanego w Ustawieniach nie da się już odszyfrować (zmienił się APP_ENCRYPTION_KEY albo wiersz jest uszkodzony), więc Sellf używa zamiast niego STRIPE_SECRET_KEY ze środowiska. Wpisz klucz ponownie w kreatorze poniżej. Kod w logu serwera: STRIPE_DB_KEY_UNREADABLE.",
+          "descriptionNone": "Klucza zapisanego w Ustawieniach nie da się już odszyfrować (zmienił się APP_ENCRYPTION_KEY albo wiersz jest uszkodzony), a STRIPE_SECRET_KEY nie jest ustawiony, więc płatności nie działają. Wpisz klucz ponownie w kreatorze poniżej. Kod w logu serwera: STRIPE_DB_KEY_UNREADABLE."
+        },
         "notConfigured": {
           "title": "Stripe nie skonfigurowany",
           "description": "Nie znaleziono klucza API Stripe. Skonfiguruj przez plik .env lub użyj kreatora poniżej."
@@ -4601,6 +4606,7 @@
         "live": "Live"
       },
       "step4": {
+        "concurrentSave": "W tej samej chwili zakończył się inny zapis klucza Stripe dla tego trybu. Ten zapis niczego nie zmienił: sprawdź w Ustawieniach, który klucz jest aktywny, i w razie potrzeby zapisz ponownie.",
         "title": "Wpisz swój klucz API",
         "subtitle": "Wpisz klucz API Stripe (Restricted lub Secret Key)",
         "keyTypeInfo": {

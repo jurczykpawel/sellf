@@ -7,7 +7,7 @@ import { StripeKeyPermissionReview, toggleConfirmedWrite } from '@/components/st
 import { listStripeConfigs, getStripeAccountInfo, getStripeKeySource, getWebhookRegistrationInfo, createStripeWebhookEndpoint, recheckStripeKeyPermissions } from '@/lib/actions/stripe-config'
 import { STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS } from '@/lib/constants'
 import { needsStripeKeyRecheck } from '@/lib/stripe/key-permissions'
-import type { PermissionVerificationResult, StripeConfiguration, WebhookRegistrationInfo } from '@/types/stripe-config'
+import type { PermissionVerificationResult, StripeConfiguration, StripeKeySourceInfo, WebhookRegistrationInfo } from '@/types/stripe-config'
 import { useLocale, useTranslations } from 'next-intl'
 import SourceBadge from '@/components/ui/SourceBadge'
 import { useAuth } from '@/contexts/AuthContext'
@@ -27,7 +27,7 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  const { role } = useAuth()
  const [isWizardOpen, setIsWizardOpen] = useState(false)
  const [configs, setConfigs] = useState<StripeConfiguration[]>([])
- const [keySource, setKeySource] = useState<{ activeSource: 'db' | 'env' | 'none'; dbConfigured: boolean; envConfigured: boolean }>({ activeSource: 'none', dbConfigured: false, envConfigured: false })
+ const [keySource, setKeySource] = useState<StripeKeySourceInfo>({ activeSource: 'none', dbConfigured: false, envConfigured: false, dbUnreadable: false })
  const [loading, setLoading] = useState(true)
  const [copied, setCopied] = useState(false)
  const [webhookInfo, setWebhookInfo] = useState<WebhookRegistrationInfo | null>(null)
@@ -138,6 +138,23 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  </div>
  <Shield className="w-8 h-8 text-sf-accent" />
  </div>
+
+ {/* A stored key that cannot be decrypted: Stripe silently uses the env key (or nothing) instead */}
+ {keySource.dbUnreadable && (
+ <div role="alert" data-testid="stripe-key-unreadable" className="mb-6 bg-sf-danger-soft border border-sf-danger/20 p-4">
+ <div className="flex items-start gap-3">
+ <AlertCircle className="w-5 h-5 text-sf-danger mt-0.5 flex-shrink-0" />
+ <div className="flex-1">
+ <p className="text-sm font-medium text-sf-heading mb-1">
+ {t('currentMethod.unreadable.title')}
+ </p>
+ <p className="text-sm text-sf-body">
+ {t(keySource.envConfigured ? 'currentMethod.unreadable.descriptionEnv' : 'currentMethod.unreadable.descriptionNone')}
+ </p>
+ </div>
+ </div>
+ </div>
+ )}
 
  {/* Configuration Method Info Banner */}
  {keySource.activeSource === 'none' && (

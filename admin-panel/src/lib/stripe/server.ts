@@ -14,16 +14,22 @@ let stripeInitTimestamp = 0;
 const STRIPE_CACHE_TTL_MS = 60 * 60 * 1000;
 
 /**
- * Determines the Stripe mode based on environment
+ * Mode of a Stripe key by its prefix (rk_/sk_ + test_/live_): the one rule for every mode decision.
+ * A stripe_configurations row has the mode of its key (database CHECK stripe_configurations_mode_matches_key).
+ */
+export function stripeKeyMode(key: string): StripeMode | null {
+  const match = /^(?:sk|rk)_(test|live)_/.exec(key);
+  return match ? (match[1] as StripeMode) : null;
+}
+
+/**
+ * The running Stripe mode: every read and write of a stripe_configurations row uses this mode.
+ * STRIPE_SECRET_KEY decides it by its prefix (NODE_ENV=production doesn't mean live Stripe: test
+ * servers run production builds with test keys). Without an env key the build decides.
  */
 export function getStripeMode(): StripeMode {
-  // Detect mode from the key itself — NODE_ENV=production doesn't mean live Stripe
-  // (test servers run production builds with test keys)
   const envKey = process.env.STRIPE_SECRET_KEY;
-  if (envKey) {
-    return /^(?:sk|rk)_live_/.test(envKey) ? 'live' : 'test';
-  }
-  // No env key — fall back to NODE_ENV (DB config will determine actual mode)
+  if (envKey) return stripeKeyMode(envKey) ?? 'test';
   return process.env.NODE_ENV === 'production' ? 'live' : 'test';
 }
 
@@ -79,12 +85,10 @@ export const getStripeServer = async (): Promise<Stripe> => {
     // Priority 2: .env configuration (alternative method)
     const envKey = process.env.STRIPE_SECRET_KEY;
     if (envKey) {
-      const actualMode = /^(?:sk|rk)_test_/.test(envKey) ? 'test' : 'live';
-      if (actualMode !== mode) {
-        console.error(`[Stripe] Mode mismatch: expected ${mode} but STRIPE_SECRET_KEY is ${actualMode}`);
-        throw new Error(`Stripe key mode mismatch: expected ${mode}, got ${actualMode}`);
+      if (!stripeKeyMode(envKey)) {
+        throw new Error('STRIPE_SECRET_KEY must start with sk_test_, sk_live_, rk_test_ or rk_live_');
       }
-      console.log(`[Stripe] Using .env configuration (${actualMode} mode)`);
+      console.log(`[Stripe] Using .env configuration (${mode} mode)`);
       stripe = new Stripe(envKey, {
         apiVersion: STRIPE_API_VERSION,
         typescript: true,
@@ -136,59 +140,4 @@ export const verifyWebhookSignature = async (
 
   const stripeInstance = await getStripeServer();
   return stripeInstance.webhooks.constructEvent(body, signature, webhookSecret);
-};
-
-/**
- * Checks which Stripe configuration method is currently active
- * Used to show informational banner in Settings about alternative config method
- *
- * @returns Promise<boolean> - true if using .env config, false if using database config
- */
-export const isUsingEnvConfig = async (): Promise<boolean> => {
-  const mode = getStripeMode();
-
-  try {
-    const dbKey = await getDecryptedStripeKeyInternal(mode);
-    return !dbKey; // If no DB key, we're using env fallback
-  } catch (error) {
-    // The settings banner can mislead operators if we silently swallow this —
-    // log it so the env-fallback path is visible in production diagnostics.
-    console.error(
-      '[isUsingEnvConfig] DB key fetch failed, assuming env fallback:',
-      error instanceof Error ? error.message : error,
-    );
-    return true;
-  }
-};
-
-export type StripeKeySource = {
-  activeSource: 'db' | 'env' | 'none'
-  dbConfigured: boolean
-  envConfigured: boolean
-}
-
-/**
- * Richer detection of Stripe key source: DB, ENV, or none.
- * Exposes whether both are configured so UI can show "overrides" info.
- */
-export const getStripeKeySource = async (): Promise<StripeKeySource> => {
-  const mode = getStripeMode();
-  const envConfigured = !!process.env.STRIPE_SECRET_KEY;
-
-  let dbConfigured = false;
-  try {
-    const dbKey = await getDecryptedStripeKeyInternal(mode);
-    dbConfigured = !!dbKey;
-  } catch {
-    // DB not available — ignore
-  }
-
-  let activeSource: StripeKeySource['activeSource'] = 'none';
-  if (dbConfigured) {
-    activeSource = 'db';
-  } else if (envConfigured) {
-    activeSource = 'env';
-  }
-
-  return { activeSource, dbConfigured, envConfigured };
 };

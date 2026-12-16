@@ -210,6 +210,15 @@ export interface SaveConfigResult {
 
 export type SaveConfigResponse = ActionResponse<SaveConfigResult>;
 
+/** Where the running mode's Stripe key comes from (Settings → Payments). */
+export interface StripeKeySourceInfo {
+  activeSource: 'db' | 'env' | 'none';
+  dbConfigured: boolean;
+  envConfigured: boolean;
+  /** The mode's stored key exists but cannot be decrypted (e.g. APP_ENCRYPTION_KEY changed). */
+  dbUnreadable: boolean;
+}
+
 /**
  * Response for deleting configuration
  */

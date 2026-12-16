@@ -139,7 +139,9 @@ export function Step4EnterKey() {
           isValid: false,
           formatValidation: {
             isValid: false,
-            errors: [result.error || 'Failed to save configuration'],
+            errors: [result.errorCode === 'CONCURRENT_SAVE'
+              ? t('concurrentSave')
+              : result.error || 'Failed to save configuration'],
           },
         })
         setIsSaving(false)

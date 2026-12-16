@@ -7828,6 +7828,7 @@ export type Database = {
           p_permissions_registry_version: string
           p_permissions_verified: boolean
           p_seen_endpoint_id?: string
+          p_webhook_secret_readable: boolean
         }
         Returns: Json
       }

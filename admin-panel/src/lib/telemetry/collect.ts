@@ -11,7 +11,7 @@
  *
  * Flag SOURCES (verified against the live schema, not assumed):
  *   tax_mode / default_currency / omnibus_enabled  -> public.shop_config (singleton)
- *   stripe_mode                                     -> public.stripe_configurations (active row)
+ *   stripe_mode                                     -> getStripeMode() when its active row or STRIPE_SECRET_KEY exists
  *   embed_enabled / subscriptions_enabled           -> public.products counts
  *   license_keys_enabled                            -> public.seller_license_keys (active)
  *   gtm / meta_pixel / umami / facebook_capi /
@@ -29,6 +29,7 @@ import os from 'node:os';
 import { getCaptchaProvider } from '@/lib/captcha/config';
 import { resolveCurrentTier } from '@/lib/license/resolve';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getStripeMode } from '@/lib/stripe/server';
 import { APP_VERSION } from '@/lib/version';
 
 import { cpuBucket, majorVersion, memBucket } from './coarsen';
@@ -73,11 +74,13 @@ async function collectFlags(): Promise<Record<string, unknown>> {
     .eq('id', 1)
     .maybeSingle();
 
+  // The running mode, when a key is configured for it (stored row or STRIPE_SECRET_KEY)
+  const stripeMode = getStripeMode();
   const { data: stripe } = await supabase
     .from('stripe_configurations')
     .select('mode')
+    .eq('mode', stripeMode)
     .eq('is_active', true)
-    .limit(1)
     .maybeSingle();
 
   const { count: embed } = await supabase
@@ -103,7 +106,7 @@ async function collectFlags(): Promise<Record<string, unknown>> {
     );
 
   return {
-    stripe_mode: stripe?.mode ?? 'off',
+    stripe_mode: stripe || process.env.STRIPE_SECRET_KEY ? stripeMode : 'off',
     tax_mode: shop?.tax_mode ?? 'none',
     default_currency: shop?.default_currency ?? null,
     omnibus_enabled: Boolean(shop?.omnibus_enabled),

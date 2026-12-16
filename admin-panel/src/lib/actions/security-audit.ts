@@ -668,9 +668,10 @@ async function checkAllowedEmbedOrigins(t: AuditMessageFactory): Promise<RawSecu
 async function checkStripeMode(t: AuditMessageFactory): Promise<RawSecurityCheckResult> {
   const envKey = process.env.STRIPE_SECRET_KEY;
   const inProduction = process.env.NODE_ENV === 'production';
+  const { getStripeMode } = await import('@/lib/stripe/server');
+  const mode = getStripeMode();
 
   if (envKey) {
-    const mode = envKey.startsWith('sk_live_') ? 'live' : 'test';
     const source = t('environmentSource');
     // Production with test keys = sandbox / staging — note but don't alarm.
     // Non-production with live keys = highly unusual, surface as a warning.
@@ -691,7 +692,7 @@ async function checkStripeMode(t: AuditMessageFactory): Promise<RawSecurityCheck
     };
   }
 
-  // No env key — the DB config decides mode. Try to resolve which one is active.
+  // No env key — the build decides the mode; report whether that mode has an active configuration.
   try {
     const adminClient = (await import('@/lib/supabase/admin')).createAdminClient();
     const dbTimeout = new Promise<{ data: null }>((resolve) =>
@@ -701,10 +702,9 @@ async function checkStripeMode(t: AuditMessageFactory): Promise<RawSecurityCheck
       adminClient
         .from('stripe_configurations')
         .select('mode')
+        .eq('mode', mode)
         .eq('is_active', true)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .single(),
+        .maybeSingle(),
       dbTimeout,
     ]);
     const dbMode = (data as { mode?: string } | null)?.mode;

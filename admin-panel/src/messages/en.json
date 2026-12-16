@@ -3907,6 +3907,11 @@
           "description": "Your Stripe keys are securely encrypted with AES-256-GCM and stored in the database.",
           "alternative": "💡 Alternative: Developers can also configure Stripe via STRIPE_SECRET_KEY in .env file."
         },
+        "unreadable": {
+          "title": "The saved Stripe key cannot be decrypted",
+          "descriptionEnv": "The key saved in Settings no longer decrypts (APP_ENCRYPTION_KEY changed or the row is damaged), so Sellf uses STRIPE_SECRET_KEY from the environment instead. Enter the key again in the wizard below. Server log code: STRIPE_DB_KEY_UNREADABLE.",
+          "descriptionNone": "The key saved in Settings no longer decrypts (APP_ENCRYPTION_KEY changed or the row is damaged) and there is no STRIPE_SECRET_KEY, so payments do not work. Enter the key again in the wizard below. Server log code: STRIPE_DB_KEY_UNREADABLE."
+        },
         "notConfigured": {
           "title": "Stripe not configured",
           "description": "No Stripe API key found. Configure via .env file or use the wizard below."
@@ -4601,6 +4606,7 @@
         "live": "Live"
       },
       "step4": {
+        "concurrentSave": "Another save of a Stripe key for this mode finished at the same moment. Nothing was changed by this one: check which key is active in Settings and save again if needed.",
         "title": "Enter Your API Key",
         "subtitle": "Enter your Stripe API Key (Restricted or Secret Key)",
         "keyTypeInfo": {
