@@ -168,8 +168,9 @@ Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
 Potwierdzenie pełnego zwrotu wymaga statusu `succeeded`, `isFullRefund: true`
 i `totalRefunded >= payment.amount` przy dodatniej kwocie płatności.
 Kwoty są w najmniejszych jednostkach waluty. `refund.issued` powstaje dokładnie raz
-na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`
-albo `"bank_transfer"`: zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
+na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`,
+`"bank_transfer"` albo `"external"` (zamówienie opłacone poza Sellf, np. z [importu historii](/pl/import-history/):
+sprzedawca oddał pieniądze poza Sellf i zapisał zwrot w Sellf; poza tym jak zwrot przelewem): zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
 i potwierdza to w Sellf) ma `stripeRefundId: null`, identyfikator Sellf `transferRefundId`,
 `status: "succeeded"`, `statusVersion: 1` i nie dostaje później `refund.updated`. Przy obu metodach `reason`
 to powód wybrany z listy (`duplicate`, `fraudulent`, `requested_by_customer`; zatwierdzona prośba kupującego
@@ -211,6 +212,12 @@ anulowanie używa `ended_at` lub `canceled_at`, a zaplanowane podaje null. Aktua
 zakończonej subskrypcji lub zaplanowanego anulowania przekazują ten sam termin
 w `currentPeriodEnd`. Zwrot kończy dostęp od razu; `endedAt` nadal opisuje moment zakończenia
 subskrypcji w Stripe, niezależnie od terminu dostępu.
+
+Pełny zwrot płatności subskrypcji kończy subskrypcję w Sellf także wtedy, gdy Stripe już jej nie ma
+(np. została usunięta razem z zegarem testowym), więc Stripe nigdy nie zgłosi jej końca. Od
+2026.12.2 Sellf wysyła wtedy sam `subscription.canceled`, jeden raz, z `subscription.reason:
+"not_in_stripe"`; `canceledAt`, `endedAt` i `endsAt` to chwila zakończenia w Sellf. Każde inne
+`subscription.canceled` pochodzi od Stripe i nie ma pola `reason`.
 
 `subscription.updated.previousAttributes` zawiera wyłącznie **poprzednie wartości znormalizowanych
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
@@ -663,7 +670,7 @@ Gdy sprzedawca zakończy partię (`POST /api/v1/imports/{id}/complete`), Sellf w
 `import.completed` do endpointów zapisanych na to zdarzenie. Ponowne zakończenie nic nie wysyła.
 Późniejsze cofnięcie partii nie wysyła zdarzenia i nie odwołuje tego. Jeden wyjątek od cichego importu:
 konto, które import zakłada dla e-maila z wcześniejszym zakupem gościa w Sellf, przejmuje ten zakup jak
-przy każdej rejestracji, więc za ten wcześniejszy zakup wychodzi `access.granted`.
+przy każdej rejestracji, więc za ten wcześniejszy zakup wychodzi `access.granted`. Cała procedura: [Import historii sprzedaży](/pl/import-history/).
 
 | Pole | Znaczenie |
 |---|---|

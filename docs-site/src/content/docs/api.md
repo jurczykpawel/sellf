@@ -308,10 +308,13 @@ When exceeded, the API returns:
 HTTP status: **429 Too Many Requests**
 
 **Refund limit.** On top of the key limit, each admin (an API key counts as its owner) can make at most **10 refunds
-per hour** through `POST /payments/{id}/refund`. Only refunds that are made count: a replay
+per hour** through `POST /payments/{id}/refund` and by approving refund requests with `PATCH /refund-requests/{id}`
+(from 2026.12.2). Refunds an admin makes in the Sellf panel (refund button, approving a refund request, and the panel's own
+`POST /api/admin/payments/refund` with the admin's session) have their own limit of **50 per hour**; over it the panel says how many minutes to wait. Only refunds that are made count: a replay
 (`idempotent_replay: true`), a refused request (`400`) or a conflict (`409`) does not use the limit (before 2026.12.2
 every request counted). Over the limit the request refunds nothing and answers `429 RATE_LIMITED` with a `Retry-After`
-header (seconds until the limit admits a refund again).
+header (seconds until the limit admits a refund again). An approval refused by the limit leaves the request `pending`
+(`details.reason: ["rate_limited"]`).
 
 ---
 
@@ -559,7 +562,26 @@ arrived) frees its use. To let a buyer use the coupon again, raise the limit wit
 | POST | `/payments/{id}/invoice-issued` | `payments:write` | Mark an invoice issued outside Sellf (the order no longer expires) |
 | GET | `/payments/{id}/late-transfer-preview` | `payments:read` | Facts before accepting a transfer that arrived after cancellation: price then and today, seats in the session and price tier, `oversold`, coupon state ([Bank transfers](/bank-transfers/)) |
 
-`GET /payments` and `GET /payments/{id}` also return `subscription_id` (the id of the Sellf subscription the order belongs to, otherwise `null`), `cancel_note` (the reason the administrator gave when cancelling a bank transfer order, otherwise `null`) and `provider_payment_ref` (the payment's number at its payment operator, for example the Tpay transaction id of an order brought over from a previous shop, otherwise `null`; also shown in the order details in the panel).
+`GET /payments` and `GET /payments/{id}` also return `subscription_id` (the id of the Sellf subscription the order belongs to, otherwise `null`), `cancel_note` (the reason the administrator gave when cancelling a bank transfer order, otherwise `null`) and `provider_payment_ref` (the payment's number at its payment operator, for example the Tpay transaction id of an order brought over from a previous shop, otherwise `null`; also shown in the order details in the panel). An order brought over by a [history import](/import-history/) also
+has `source_system`, `source_ref` and `source_gateway` (the previous shop, the order's number there and the gateway
+that took the payment, e.g. `woocommerce`, `4512`, `przelewy24`); they are `null` for orders placed in Sellf.
+The `search` parameter of `GET /payments` also finds an imported order by its number in the previous shop, typed with
+or without `#` (an exact match, any letter case).
+
+### History import
+
+Moves orders, customers and access from another shop into Sellf; the whole procedure is in
+[Importing sales history](/import-history/). All amounts are minor units.
+
+| Method | Path | Scope | Description |
+|--------|------|-------|-------------|
+| POST | `/imports` | `imports:write` | Open a batch (`source_system`, optional `label`) |
+| POST | `/imports/{id}/items` | `imports:write` | Import up to 100 `customer`, `order` or `access` items; `?dry_run=true` checks everything and keeps nothing |
+| GET | `/imports` | `imports:read` | List batches, newest first |
+| GET | `/imports/{id}` | `imports:read` | Batch report: outcomes per kind, totals per currency, date range, `revert_blockers`; for a reverted batch the report it had when reverted, with `removed` |
+| GET | `/imports/{id}/items` | `imports:read` | Item results (`?outcome=`, `?kind=`) |
+| POST | `/imports/{id}/complete` | `imports:write` | Close the batch and send one `import.completed` webhook |
+| POST | `/imports/{id}/revert` | `imports:write` | Remove everything the batch created, or `409` with `details.blockers` |
 
 ### Order Bumps
 
@@ -625,7 +647,7 @@ from your bank). The approved amount follows one rule for Stripe and bank transf
 units; it may exceed the request), otherwise the `requested_amount`, at most what is still refundable; a request for
 the whole order refunds the rest. An `amount` above what is still refundable returns `400` with
 `details.reason = ["amount_exceeds_refundable"]`; read the request again and decide on the current amount.
-Each item of `GET /refund-requests` carries what the decision needs: `refund_method` (`stripe` or `bank_transfer`),
+Each item of `GET /refund-requests` carries what the decision needs: `refund_method` (`stripe`, `bank_transfer`, or `external` for an order paid outside Sellf, e.g. imported),
 `refundable_amount` (minor units still refundable on the order), `approval_amount` (what an approval without
 `amount` refunds), `failed_refund_id` (set when the order's last refund failed or was canceled in Stripe) and `payment_status`
 (the order's current status). Approving a request whose order changed in the meantime (refunded, disputed) returns `409`
@@ -668,6 +690,9 @@ For an order paid by bank transfer, send the money back from your bank, then cal
 refund): Sellf records the refund (`refund.method: "bank_transfer"`), with the same access,
 license and webhook effects as a Stripe refund. Without that flag the request returns `400` with
 `details.reason = ["bank_transfer_not_confirmed"]`.
+An order paid outside Sellf (a [history import](/import-history/)) is refunded the same way: return the money
+outside Sellf, then call the endpoint with `bank_transfer_sent: true`; Sellf records the refund
+(`refund.method: "external"`) and never sends money through Stripe.
 
 A refund does not give the order's coupon use back (`current_usage_count` stays; see [Coupons](#coupons)).
 
