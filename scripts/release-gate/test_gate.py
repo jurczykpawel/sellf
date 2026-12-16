@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -406,6 +407,26 @@ class GateContractTests(unittest.TestCase):
         self.assertFalse(checks & stripe)
         self.assertTrue(all(name.startswith('stripe-') for name in stripe))
         self.assertEqual(checks | stripe, set(gate.AUXILIARY) | set(browser.LANES))
+
+    def test_specs_that_reach_the_stripe_sandbox_run_in_stripe_lanes(self):
+        # Lanes outside stripe-* run with FAKE_STRIPE, so a spec that opens a real checkout (or calls the sandbox)
+        # gets HTTP 500 there (GHA 49822176747: the W429 remembered-email specs). Specs that stub
+        # /api/create-payment-intent stay in the plain lanes.
+        reaches = re.compile(
+            r"\b(?:startNativeCheckout|clickNativeCheckoutPay|waitForNativeCheckoutReady|testStripe)\("
+            r"|helpers/stripe-(?:test-events|link)'|elements-inner-payment"
+        )
+        stubbed = re.compile(r"route\(\s*['\"]\*\*/api/create-payment-intent")
+        tests = support.ROOT / 'admin-panel/tests'
+        unlisted = [
+            str(path.relative_to(tests))
+            for path in sorted(tests.rglob('*.spec.ts'))
+            if path.relative_to(tests).parts[0] != 'stripe-live'
+            and reaches.search(text := path.read_text())
+            and not stubbed.search(text)
+            and not re.search(browser.STRIPE_FILTER, path.as_posix())
+        ]
+        self.assertEqual(unlisted, [], 'Add these specs to STRIPE_SPECS in browser.py')
 
     def test_only_spec_selects_one_diagnostic_lane_without_stripe(self):
         with patch.dict('os.environ', {'RC_GATE_ONLY_SPEC': 'tests/a.spec.ts:43'}):
