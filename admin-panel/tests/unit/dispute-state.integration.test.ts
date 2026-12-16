@@ -23,7 +23,7 @@ function run(body: string, guest = false, status = 'completed'): void {
     INSERT INTO auth.users(id,email) VALUES('${buyer}','dispute-contract@example.com');
     INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status,refunded_amount,access_terms)
       VALUES('${tx}','${product}',${guest ? 'NULL' : `'${buyer}'`},'dispute-contract@example.com','pi_recorded6','pi_recorded6',1100,'PLN','${status}',${status === 'partially_refunded' ? 100 : 0},
-      ${guest ? "'{}'" : `jsonb_build_object('${buyer}:${product}',jsonb_build_object('own',true,'grantedAt',now()-interval '1 day','expiresAt',${expires},'grantVersion',1,'grantExpiresAt',${expires}))`});
+      ${guest ? "'{}'" : `jsonb_build_object('${buyer}:${product}',public.access_order_term(now()-interval '1 day',${expires},1,${expires},'${grant}'))`});
     ${guest ? `INSERT INTO public.guest_purchases(product_id,customer_email,session_id,transaction_amount,transaction_id,metadata,created_at)
       VALUES('${product}','dispute-contract@example.com','pi_recorded6',1100,'${tx}','{"original":"kept"}',now()-interval '1 day');` : `INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,access_expires_at,access_duration_days)
       VALUES('${grant}','${buyer}','${product}',now()-interval '1 day',${expires},30);`}
@@ -63,14 +63,14 @@ describe('dispute buyer and receiver contract', () => {
       ${assert(`(SELECT count(*)=2 FROM public.business_events WHERE product_id='${product}' AND event_type='access.updated')`, 'Repeated dispute must not duplicate access changes')}`)).not.toThrow();
   });
   it('lists only the restored add-on when the main grant was manually removed', () => {
-    const addon='e1170000-0000-4000-a000-000000000006';
+    const addon='e1170000-0000-4000-a000-000000000006'; const addonGrant='e1170000-0000-4000-a000-000000000007';
     expect(() => run(`INSERT INTO public.products(id,name,slug,price,currency) VALUES('${addon}','Dispute add-on','dispute-addon',5,'PLN');
       INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,unit_price,total_price,currency)
         VALUES('${tx}','${addon}','order_bump',5,5,'PLN');
-      INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at)
-        VALUES('${buyer}','${addon}',now()-interval '1 day',now()+interval '10 days');
-      UPDATE public.payment_transactions SET access_terms=access_terms||jsonb_build_object('${buyer}:${addon}',jsonb_build_object('own',true,
-        'grantedAt',now()-interval '1 day','expiresAt',now()+interval '10 days','grantVersion',1,'grantExpiresAt',now()+interval '10 days')) WHERE id='${tx}';
+      INSERT INTO public.user_product_access(id,user_id,product_id,access_granted_at,access_expires_at)
+        VALUES('${addonGrant}','${buyer}','${addon}',now()-interval '1 day',now()+interval '10 days');
+      UPDATE public.payment_transactions SET access_terms=access_terms||jsonb_build_object('${buyer}:${addon}',public.access_order_term(
+        now()-interval '1 day',now()+interval '10 days',1,now()+interval '10 days','${addonGrant}')) WHERE id='${tx}';
       ${apply(created)}
       SELECT public.mutate_access('revoke','${buyer}',NULL,'${grant}','{}','{"type":"user","id":"${buyer}"}');
       ${apply(won,true)}

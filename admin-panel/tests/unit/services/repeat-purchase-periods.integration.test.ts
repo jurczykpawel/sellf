@@ -521,11 +521,11 @@ it.each([
     VALUES('${buyer}','${product}',now(),jsonb_build_object('grantedAt',now(),'expiresAt',NULL,'kind','keep','version',1));`],
   // W425g: the dates are checked too, not only their JSON type.
   ['an order term whose start is not a date', `${order(a)} UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
-    jsonb_build_object('own',true,'grantedAt','not-a-date','expiresAt',NULL,'grantVersion',1,'grantExpiresAt',NULL)) WHERE id='${a}';`],
+    public.access_order_term(now(),NULL,1,NULL,gen_random_uuid())||jsonb_build_object('grantedAt','not-a-date')) WHERE id='${a}';`],
   ['an order term whose end is a number', `${order(a)} UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
-    jsonb_build_object('own',true,'grantedAt',now(),'expiresAt',5,'grantVersion',1,'grantExpiresAt',NULL)) WHERE id='${a}';`],
+    public.access_order_term(now(),NULL,1,NULL,gen_random_uuid())||jsonb_build_object('expiresAt',5)) WHERE id='${a}';`],
   ['an order term whose grant end is not a date', `${order(a)} UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
-    jsonb_build_object('own',true,'grantedAt',now(),'expiresAt',NULL,'grantVersion',1,'grantExpiresAt','garbage')) WHERE id='${a}';`],
+    public.access_order_term(now(),NULL,1,NULL,gen_random_uuid())||jsonb_build_object('grantExpiresAt','garbage')) WHERE id='${a}';`],
   ['an independent grant whose end is not a date', `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,independent_access)
     VALUES('${buyer}','${product}',now(),jsonb_build_object('grantedAt',now(),'expiresAt','garbage','kind','set','version',1));`],
   ['an independent grant whose start is not a date', `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,independent_access)
