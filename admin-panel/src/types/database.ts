@@ -5595,6 +5595,7 @@ export type Database = {
       }
       access_order_term: {
         Args: {
+          p_access_id: string
           p_expires: string
           p_grant_expires: string
           p_grant_version: number
@@ -5602,8 +5603,6 @@ export type Database = {
         }
         Returns: Json
       }
-      access_record_dates_valid: { Args: { p: Json }; Returns: boolean }
-      access_terms_dates_valid: { Args: { p_terms: Json }; Returns: boolean }
       admin_bank_transfer_order: {
         Args: {
           p_accept_cancelled?: boolean

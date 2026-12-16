@@ -30,6 +30,15 @@ CREATE SCHEMA postgrest;
 ALTER SCHEMA postgrest OWNER TO postgres;
 
 --
+-- Name: private; Type: SCHEMA; Schema: -; Owner: postgres
+--
+
+CREATE SCHEMA private;
+
+
+ALTER SCHEMA private OWNER TO postgres;
+
+--
 -- Name: public; Type: SCHEMA; Schema: -; Owner: pg_database_owner
 --
 
@@ -74,6 +83,58 @@ $$;
 
 
 ALTER FUNCTION postgrest.pre_config() OWNER TO postgres;
+
+--
+-- Name: access_date_valid(jsonb, boolean); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.access_date_valid(p jsonb, p_required boolean) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  IF jsonb_typeof(p) IS NULL OR jsonb_typeof(p) = 'null' THEN RETURN NOT p_required; END IF;
+  IF jsonb_typeof(p) <> 'string'
+    OR p #>> '{}' !~ '^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)$' THEN
+    RETURN false;
+  END IF;
+  RETURN isfinite((p #>> '{}')::timestamptz);
+EXCEPTION WHEN data_exception THEN
+  RETURN false;
+END $_$;
+
+
+ALTER FUNCTION private.access_date_valid(p jsonb, p_required boolean) OWNER TO postgres;
+
+--
+-- Name: access_record_dates_valid(jsonb); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.access_record_dates_valid(p jsonb) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT private.access_date_valid(p->'grantedAt', true) AND private.access_date_valid(p->'expiresAt', false)
+    AND private.access_date_valid(p->'grantExpiresAt', false);
+$$;
+
+
+ALTER FUNCTION private.access_record_dates_valid(p jsonb) OWNER TO postgres;
+
+--
+-- Name: access_terms_dates_valid(jsonb); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.access_terms_dates_valid(p_terms jsonb) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT jsonb_typeof(p_terms) IS DISTINCT FROM 'object'
+    OR coalesce(bool_and(private.access_record_dates_valid(k.value)), true) FROM jsonb_each(CASE WHEN jsonb_typeof(p_terms) = 'object' THEN p_terms ELSE '{}' END) k;
+$$;
+
+
+ALTER FUNCTION private.access_terms_dates_valid(p_terms jsonb) OWNER TO postgres;
 
 --
 -- Name: _apply_cart_version(uuid, integer); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1209,6 +1270,7 @@ BEGIN
     FROM public.payment_transactions o
     WHERE o.id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
       AND coalesce((o.access_terms->term_key->>'own')::boolean, false)
+      AND o.access_terms->term_key->>'accessId' = a.id::text
       AND (NOT is_set OR coalesce((o.access_terms->term_key->>'grantVersion')::integer, 0) > set_version)
     UNION ALL
     SELECT (indep->>'grantedAt')::timestamptz, (indep->>'expiresAt')::timestamptz, ''
@@ -1290,58 +1352,22 @@ END $$;
 ALTER FUNCTION public.access_independent_grant(p_kind text, p_granted timestamp with time zone, p_expires timestamp with time zone, p_version integer) OWNER TO postgres;
 
 --
--- Name: access_order_term(timestamp with time zone, timestamp with time zone, integer, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: access_order_term(timestamp with time zone, timestamp with time zone, integer, timestamp with time zone, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone) RETURNS jsonb
+CREATE FUNCTION public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) RETURNS jsonb
     LANGUAGE plpgsql STABLE
     SET search_path TO ''
     AS $$
 BEGIN
   IF p_granted IS NULL THEN RAISE EXCEPTION 'An order access term needs its start' USING ERRCODE = '22004'; END IF;
+  IF p_access_id IS NULL THEN RAISE EXCEPTION 'An order access term needs its access' USING ERRCODE = '22004'; END IF;
   RETURN jsonb_build_object('grantedAt', p_granted, 'expiresAt', p_expires, 'own', true,
-    'grantVersion', p_grant_version, 'grantExpiresAt', p_grant_expires);
+    'grantVersion', p_grant_version, 'grantExpiresAt', p_grant_expires, 'accessId', p_access_id);
 END $$;
 
 
-ALTER FUNCTION public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone) OWNER TO postgres;
-
---
--- Name: access_record_dates_valid(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.access_record_dates_valid(p jsonb) RETURNS boolean
-    LANGUAGE plpgsql IMMUTABLE
-    SET search_path TO ''
-    AS $$
-BEGIN
-  IF jsonb_typeof(p->'grantedAt') IS DISTINCT FROM 'string' OR jsonb_typeof(p->'expiresAt') NOT IN ('string', 'null')
-    OR jsonb_typeof(p->'grantExpiresAt') NOT IN ('string', 'null') THEN
-    RETURN false;
-  END IF;
-  PERFORM (p->>'grantedAt')::timestamptz, (p->>'expiresAt')::timestamptz, (p->>'grantExpiresAt')::timestamptz;
-  RETURN true;
-EXCEPTION WHEN data_exception THEN
-  RETURN false;
-END $$;
-
-
-ALTER FUNCTION public.access_record_dates_valid(p jsonb) OWNER TO postgres;
-
---
--- Name: access_terms_dates_valid(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.access_terms_dates_valid(p_terms jsonb) RETURNS boolean
-    LANGUAGE sql IMMUTABLE
-    SET search_path TO ''
-    AS $$
-  SELECT jsonb_typeof(p_terms) IS DISTINCT FROM 'object'
-    OR coalesce(bool_and(public.access_record_dates_valid(k.value)), true) FROM jsonb_each(CASE WHEN jsonb_typeof(p_terms) = 'object' THEN p_terms ELSE '{}' END) k;
-$$;
-
-
-ALTER FUNCTION public.access_terms_dates_valid(p_terms jsonb) OWNER TO postgres;
+ALTER FUNCTION public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) OWNER TO postgres;
 
 --
 -- Name: add_access_grant_source_to_event(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9132,7 +9158,7 @@ CREATE TABLE public.user_product_access (
     CONSTRAINT user_product_access_access_duration_days_check CHECK (((access_duration_days IS NULL) OR ((access_duration_days > 0) AND (access_duration_days <= 3650)))),
     CONSTRAINT user_product_access_custom_field_values_check CHECK ((jsonb_typeof(custom_field_values) = 'object'::text)),
     CONSTRAINT user_product_access_grant_source_chk CHECK ((grant_source = ANY (ARRAY['purchase'::text, 'bundle'::text, 'bank_transfer'::text, 'subscription'::text, 'free'::text, 'manual'::text, 'unknown'::text, 'import'::text]))),
-    CONSTRAINT user_product_access_independent_access_shape CHECK (((independent_access IS NULL) OR COALESCE(((jsonb_typeof(independent_access) = 'object'::text) AND ((independent_access ->> 'kind'::text) = ANY (ARRAY['add'::text, 'set'::text])) AND (jsonb_typeof((independent_access -> 'grantedAt'::text)) = 'string'::text) AND (jsonb_typeof((independent_access -> 'version'::text)) = 'number'::text) AND public.access_record_dates_valid(independent_access)), false)))
+    CONSTRAINT user_product_access_independent_access_shape CHECK (((independent_access IS NULL) OR COALESCE(((jsonb_typeof(independent_access) = 'object'::text) AND ((independent_access ->> 'kind'::text) = ANY (ARRAY['add'::text, 'set'::text])) AND (jsonb_typeof((independent_access -> 'grantedAt'::text)) = 'string'::text) AND (jsonb_typeof((independent_access -> 'version'::text)) = 'number'::text) AND private.access_record_dates_valid(independent_access)), false)))
 );
 
 
@@ -9582,7 +9608,7 @@ BEGIN
       access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'conflict', 'error_code', 'access_exists'));
     ELSE
       terms := terms || jsonb_build_object(p_user::text || ':' || grant_row.product_id::text, public.access_order_term(
-        grant_row.access_granted_at, grant_row.access_expires_at, grant_row.version, grant_row.access_expires_at));
+        grant_row.access_granted_at, grant_row.access_expires_at, grant_row.version, grant_row.access_expires_at, grant_row.id));
       access_results := access_results || jsonb_build_array(jsonb_build_object('product', entry->>'ref', 'outcome', 'created'));
     END IF;
   END LOOP;
@@ -10790,7 +10816,7 @@ CREATE TABLE public.payment_transactions (
     import_batch_id uuid,
     provider_payment_ref text,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
-    CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string"))'::jsonpath)) AND public.access_terms_dates_valid(access_terms))),
+    CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
     CONSTRAINT payment_transactions_cancel_note_check CHECK (((cancel_note IS NULL) OR (length(cancel_note) <= 1000))),
     CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
@@ -13279,16 +13305,18 @@ BEGIN
       WHERE p.id = p_product_id AND p.id IN (SELECT public.order_granted_components(txid))
   ) periods;
   SELECT t.access_terms->term_key INTO saved FROM public.payment_transactions t WHERE t.id = txid FOR UPDATE;
-  -- Restoring an order after a failed refund gives back its saved term as it was (also its grantVersion).
-  IF saved IS NOT NULL AND current_setting('sellf.restoring_order', true) = txid::text THEN RETURN; END IF;
   SELECT * INTO access_row FROM public.user_product_access x WHERE x.user_id = p_user_id AND x.product_id = p_product_id;
+  -- Restoring an order after a failed refund gives back its saved term as it was (also its grantVersion), on the
+  -- access it was granted onto; an access given anew (the refund removed the old one) takes it as a new grant.
+  IF saved IS NOT NULL AND current_setting('sellf.restoring_order', true) = txid::text
+    AND saved->>'accessId' = access_row.id::text THEN RETURN; END IF;
   UPDATE public.payment_transactions SET access_terms = access_terms || jsonb_build_object(term_key, CASE
     WHEN saved IS NOT NULL THEN public.access_order_term((saved->>'grantedAt')::timestamptz, (saved->>'expiresAt')::timestamptz,
-      access_row.version, access_row.access_expires_at)
+      access_row.version, access_row.access_expires_at, access_row.id)
     WHEN restored IS NOT NULL THEN public.access_order_term((restored->>'grantedAt')::timestamptz, (restored->>'expiresAt')::timestamptz,
-      access_row.version, access_row.access_expires_at)
+      access_row.version, access_row.access_expires_at, access_row.id)
     ELSE public.access_order_term(now(), CASE WHEN p_duration IS NULL THEN NULL ELSE now() + make_interval(days => p_duration) END,
-      access_row.version, access_row.access_expires_at) END) WHERE id = txid;
+      access_row.version, access_row.access_expires_at, access_row.id) END) WHERE id = txid;
 END $$;
 
 
@@ -25844,6 +25872,15 @@ default privileges | for supabase_auth_admin in auth on tables | postgres | TRUN
 default privileges | for supabase_auth_admin in auth on tables | postgres | UPDATE | supabase_auth_admin | -
 function | postgrest.pre_config() | authenticator | EXECUTE | postgres | -
 function | postgrest.pre_config() | postgres | EXECUTE | postgres | -
+function | private.access_date_valid(p jsonb, p_required boolean) | authenticated | EXECUTE | postgres | -
+function | private.access_date_valid(p jsonb, p_required boolean) | postgres | EXECUTE | postgres | -
+function | private.access_date_valid(p jsonb, p_required boolean) | service_role | EXECUTE | postgres | -
+function | private.access_record_dates_valid(p jsonb) | authenticated | EXECUTE | postgres | -
+function | private.access_record_dates_valid(p jsonb) | postgres | EXECUTE | postgres | -
+function | private.access_record_dates_valid(p jsonb) | service_role | EXECUTE | postgres | -
+function | private.access_terms_dates_valid(p_terms jsonb) | authenticated | EXECUTE | postgres | -
+function | private.access_terms_dates_valid(p_terms jsonb) | postgres | EXECUTE | postgres | -
+function | private.access_terms_dates_valid(p_terms jsonb) | service_role | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | service_role | EXECUTE | postgres | -
@@ -25874,14 +25911,8 @@ function | public._supersede_order_payment_attempts(p_id uuid) | service_role | 
 function | public.access_entitled_end(p_user_id uuid, p_product_id uuid, p_dispute_id text) | postgres | EXECUTE | postgres | -
 function | public.access_independent_grant(p_kind text, p_granted timestamp with time zone, p_expires timestamp with time zone, p_version integer) | postgres | EXECUTE | postgres | -
 function | public.access_independent_grant(p_kind text, p_granted timestamp with time zone, p_expires timestamp with time zone, p_version integer) | service_role | EXECUTE | postgres | -
-function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone) | postgres | EXECUTE | postgres | -
-function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone) | service_role | EXECUTE | postgres | -
-function | public.access_record_dates_valid(p jsonb) | authenticated | EXECUTE | postgres | -
-function | public.access_record_dates_valid(p jsonb) | postgres | EXECUTE | postgres | -
-function | public.access_record_dates_valid(p jsonb) | service_role | EXECUTE | postgres | -
-function | public.access_terms_dates_valid(p_terms jsonb) | authenticated | EXECUTE | postgres | -
-function | public.access_terms_dates_valid(p_terms jsonb) | postgres | EXECUTE | postgres | -
-function | public.access_terms_dates_valid(p_terms jsonb) | service_role | EXECUTE | postgres | -
+function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) | postgres | EXECUTE | postgres | -
+function | public.access_order_term(p_granted timestamp with time zone, p_expires timestamp with time zone, p_grant_version integer, p_grant_expires timestamp with time zone, p_access_id uuid) | service_role | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | postgres | EXECUTE | postgres | -
 function | public.add_access_grant_source_to_event() | service_role | EXECUTE | postgres | -
 function | public.add_event_contract_fields() | postgres | EXECUTE | postgres | -
@@ -26631,6 +26662,10 @@ schema | cron | supabase_admin | USAGE | supabase_admin | -
 schema | postgrest | authenticator | USAGE | postgres | -
 schema | postgrest | postgres | CREATE | postgres | -
 schema | postgrest | postgres | USAGE | postgres | -
+schema | private | authenticated | USAGE | postgres | -
+schema | private | postgres | CREATE | postgres | -
+schema | private | postgres | USAGE | postgres | -
+schema | private | service_role | USAGE | postgres | -
 schema | public | anon | USAGE | pg_database_owner | -
 schema | public | authenticated | USAGE | pg_database_owner | -
 schema | public | pg_database_owner | CREATE | pg_database_owner | -

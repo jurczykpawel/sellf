@@ -14,20 +14,30 @@ All enforced at database level in RLS policies and access check functions.
 independently of the combined `user_product_access` deadline. `record_order_access_term`
 captures successful grants, including add-on overrides and bundle components; a new term is marked `own`
 (the order's own period). Both shapes the rule reads are built only by `access_order_term` (order term:
-`grantedAt`, `expiresAt`, `own`, `grantVersion`, `grantExpiresAt`) and `access_independent_grant` (`kind`
+`grantedAt`, `expiresAt`, `own`, `grantVersion`, `grantExpiresAt`, `accessId` = the access row it was granted onto) and `access_independent_grant` (`kind`
 `add`/`set`, `grantedAt`, `expiresAt`, `version`), used by `record_order_access_term`, the history import
 (`import_history_order`, `import_access_row`: imported order = `own` term, imported standalone access = `add`)
 and `retain_independent_access`; the CHECKs `payment_transactions_access_terms_shape` and
 `user_product_access_independent_access_shape` refuse any other shape (23514), so no write path can leave
 data the rule does not read. The 12.2 migration moves older data into the same shapes, so the rule has no
 branch for it: every unmarked order term becomes `own` as saved, and an `independent_access` without a kind
-(12.0 backfill, 12.1 grants and deadlines set by hand) becomes a `set` deadline at the access `version` it was
-made at (start = its `grantedAt`, else the access start; owner's decision W425f, W425g): the version before the
-latest `audit_log` write of that row that gave it its present `independent_access` (lowest on a tie), else 0 when
-the audit record is gone (every order then adds its period, in the buyer's favour). A refund or dispute of an
-order bought before it leaves it, every order bought later (also on 12.0/12.1) follows it. The CHECKs also refuse
-dates the rule cannot read (`access_record_dates_valid`/`access_terms_dates_valid`: the start a timestamp, the ends
-empty or a timestamp, each cast as the rule casts it; EXECUTE for authenticated and service_role, which write rows). No heuristics: two backfilled 12.0 orders that each saved
+(12.0 backfill, 12.1 grants and deadlines set by hand) gets its version and kind from one `audit_log` write: the
+latest write of that row that gave it its present `independent_access` (lowest version on a tie); version = the
+row's version before that write (start = its `grantedAt`, else the access start). When the grant's end was the
+whole access end that write left (a deadline set by hand, the 12.0 backfill, a new access) it becomes a `set`
+deadline (owner's decision W425f, W425g): a refund or dispute of an order bought before it leaves it, every order
+bought later (also on 12.0/12.1) follows it. When it was shorter (the 12.0/12.1 trigger kept only the period a
+grant without an order added to a live access: a free or bundle claim, a 100% coupon with a bump) it becomes `add`
+and covers no order (W425h). With no audit record (365-day retention, or `cleanup_audit_logs` run by hand) it is
+`set` at version 0, so every order adds its period after it, in the buyer's favour (owner's decision, W425r6
+ŚREDNIE-2: a deadline shortened before older orders is then extended by them after a refund). Each unmarked order
+term gets the `accessId` of the access row whose audited state (version and end) it saved, else the buyer's
+current access, else none (the nil uuid: the access was revoked). The CHECKs also refuse dates the rule cannot
+read (`private.access_date_valid` through `private.access_record_dates_valid`/`private.access_terms_dates_valid`:
+an ISO 8601 date and time with its offset, finite, so not `infinity`, `now`, `today`, `epoch` or a date without an
+offset) and an order term without `accessId`. The validators live in the `private` schema, which the API does not
+serve; USAGE and EXECUTE for authenticated and service_role, which write rows (an administrator's order UPDATE
+runs the CHECK as authenticated), none for anon. No heuristics: two backfilled 12.0 orders that each saved
 the whole deadline now count it each (60 + 60), the owner's choice of the simplest migration; the upgrade changes
 no `access_expires_at`. After every refund, cancellation,
 dispute event and the restore of a refund Stripe failed (`restore_order_after_failed_refund`: the order keeps
@@ -35,7 +45,9 @@ its saved term and `grantVersion`, `sellf.restoring_order`) the access end is re
 current state (`recompute_product_access`, the only writer of a recomputed end; grants and manual changes
 write their own end and are recorded as terms or markers), never from earlier saved terms:
 - standing orders (`standing_access_orders`: paid or placed with access, not fully refunded, no dispute
-  other than a won one) with `own` terms follow one another as stacked purchases do (from their own start
+  other than a won one) with `own` terms on this access row (`accessId`; revoking an access ends the part of
+  every order in it, so an access given anew starts without them, natively and after the migration alike; a
+  failed refund that restores an order onto an access given anew records its term on that access) follow one another as stacked purchases do (from their own start
   after a lapse); a refund therefore removes exactly that order's period, also for purchases made during
   a dispute;
 - `independent_access` records kind and position: `add` (a grant that adds a period: free/bundle claim,
