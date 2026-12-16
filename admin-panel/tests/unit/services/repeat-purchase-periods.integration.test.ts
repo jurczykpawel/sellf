@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import won from '../../fixtures/stripe/charge_dispute_closed_won.json';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
-import { accessEntitledEndSource, olderData } from '../../helpers/older-access-data';
+import { accessEntitledEndSource, olderData, olderWrite, upgrade } from '../../helpers/older-access-data';
 const buyer = 'e2970000-0000-4000-a000-000000000001';
 const product = 'e2970000-0000-4000-a000-000000000002';
 const a = 'e2970000-0000-4000-a000-000000000003';
@@ -369,20 +369,71 @@ it('legacy: two old orders count 60 days each (120), and a new purchase disputed
   expect(() => run(`${legacyAccess}${buyAs('C')}${expiresIn(90)}${disputeEvent('C', 'needs_response')}${expiresIn(120)}
     ${disputeEvent('C', 'won')}${expiresIn(150)}`)).not.toThrow();
 });
+it('the database takes the dates the constructors write, with and without an end @J34', () => {
+  expect(() => run(`SET LOCAL sellf.access_recompute = 'on'; ${order(a)}
+    UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',public.access_order_term(now(),NULL,1,NULL),
+      '${buyer}:${parent}',public.access_order_term(now(),now()+interval '30 days',2,now()+interval '60 days')) WHERE id='${a}';
+    INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,independent_access)
+      VALUES('${buyer}','${product}',now(),public.access_independent_grant('set',now(),NULL,1)),
+        ('${buyer}','${parent}',now(),public.access_independent_grant('add',now(),now()+interval '30 days',1));`)).not.toThrow();
+});
+// W425d: a refund that Stripe fails gives the order back through the recomputation, with its saved term.
+const failedRefund = (k: string) => `UPDATE public.payment_transactions SET status='refunded',refunded_amount=4000,refund_id='re_${k}',refund_status='succeeded' WHERE id='${ord(k)}';
+  SELECT public.observe_payment_refund('${ord(k)}','re_${k}',4000,'PLN','succeeded'); SELECT public.revoke_order_product_access('${ord(k)}','${buyer}','${product}');
+  SELECT public.observe_payment_refund('${ord(k)}','re_${k}',4000,'PLN','failed');
+  UPDATE public.payment_transactions SET status='completed',refunded_amount=0,refund_status='failed' WHERE id='${ord(k)}';
+  SELECT public.restore_order_after_failed_refund('${ord(k)}');`;
 // An independent grant saved by 12.0/12.1 (an end and a start, no kind) is an administrator's deadline after the
-// upgrade (owner's decision, W425f): orders granted before it are part of it, later ones add their period.
+// upgrade (owner's decision, W425f/W425g): orders granted before it are part of it, every order granted after it
+// adds its period, also one bought on 12.1 before the upgrade. The migration reads which orders came before it
+// from the audit record of the write that made it (olderWrite records it as 12.0/12.1 did).
 const olderGrantTemp = (end: string) => `UPDATE pg_temp.user_product_access
   SET independent_access=jsonb_build_object('expiresAt',${end},'grantedAt',access_granted_at) WHERE product_id='${product}';`;
-it('legacy: a deadline shortened before 12.2 is not extended by a refund of an old order @J34', () => {
-  // Two 12.1 purchases (60 days), then the administrator shortened the access to 10 days.
-  expect(() => run(`${buyAs('A')}${buyAs('B')}
-    SELECT set_config('sellf.access_recompute','on',true);
-    UPDATE public.user_product_access SET access_expires_at=now()+interval '10 days' WHERE user_id='${buyer}' AND product_id='${product}';
-    SELECT set_config('sellf.access_recompute','',true);
-    ${olderData(buyer, asBefore122Temp + olderGrantTemp("now()+interval '10 days'"))}
-    ${assertion(`EXISTS(${access} AND independent_access->>'kind'='set' AND (independent_access->>'version')::int=version)`)}
-    ${refundOf('A')}${expiresIn(10)}${disputeEvent('B', 'needs_response')}${expiresIn(10)}${disputeEvent('B', 'lost')}${expiresIn(10)}
-    ${buyAs('C')}${expiresIn(40)}${refundOf('C')}${expiresIn(10)}`)).not.toThrow();
+const shortenTo = (days: number) => `SELECT set_config('sellf.access_recompute','on',true);
+  UPDATE public.user_product_access SET access_expires_at=now()+make_interval(days=>${days}) WHERE user_id='${buyer}' AND product_id='${product}';
+  SELECT set_config('sellf.access_recompute','',true);`;
+const grantVersionOf = (k: string) => `(SELECT (access_terms->'${buyer}:${product}'->>'grantVersion')::int FROM public.payment_transactions WHERE id='${ord(k)}')`;
+const setBetween = (before: string, after: string) => assertion(`EXISTS(${access} AND independent_access->>'kind'='set'
+  AND (independent_access->>'version')::int >= ${grantVersionOf(before)} AND (independent_access->>'version')::int < ${grantVersionOf(after)})`);
+it('legacy: a deadline shortened before 12.2 is not extended by a refund of an old order, a 12.1 order after it adds its period @J34', () => {
+  // Two 12.1 purchases (60 days), the administrator shortened the access to 10 days, then C was bought on 12.1 (40).
+  expect(() => run(`${buyAs('A')}${buyAs('B')}${shortenTo(10)}
+    ${olderWrite(buyer, asBefore122Temp + olderGrantTemp("now()+interval '10 days'"))}${buyAs('C')}${expiresIn(40)}${upgrade(buyer)}
+    ${setBetween('B', 'C')}${expiresIn(40)}
+    ${refundOf('A')}${expiresIn(40)}${disputeEvent('B', 'needs_response')}${expiresIn(40)}${disputeEvent('B', 'lost')}${expiresIn(40)}
+    ${refundOf('C')}${expiresIn(10)}${buyAs('D')}${expiresIn(40)}${refundOf('D')}${expiresIn(10)}`)).not.toThrow();
+});
+// 12.1: A bought, the access shortened to 10 days, C bought (40). V12, V13, V15 of W425r5.
+it.each([
+  ['a refund of A, bought before the deadline (V13)', `${refundOf('A')}`, 40],
+  ['a new purchase D and its refund (V12)', `${buyAs('D')}${expiresIn(70)}${refundOf('D')}`, 40],
+  ['a lost dispute of A (V15)', `${disputeEvent('A', 'needs_response')}${disputeEvent('A', 'lost')}`, 40],
+  ['a refund of C, bought after the deadline (V11)', `${refundOf('C')}`, 10],
+])('legacy: after a 12.1 deadline and a 12.1 purchase after it, %s @J34', (_name, events, days) => {
+  expect(() => run(`${buyAs('A')}${shortenTo(10)}${olderWrite(buyer, asBefore122Temp + olderGrantTemp("now()+interval '10 days'"))}
+    ${buyAs('C')}${upgrade(buyer)}${setBetween('A', 'C')}${expiresIn(40)}${events}${expiresIn(days)}`)).not.toThrow();
+});
+// 12.1: an administrator granted 30 days, then A was bought (60). V9, V14, V16 of W425r5 (V16 = 12.1 behaviour).
+const grantThenA = `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at,grant_source)
+  VALUES('${buyer}','${product}',now(),now()+interval '30 days','manual');
+  ${olderWrite(buyer, olderGrantTemp("now()+interval '30 days'"))}${buyAs('A')}${upgrade(buyer)}`;
+it.each([
+  ['a purchase B and its refund (V9)', `${buyAs('B')}${expiresIn(90)}${refundOf('B')}`, 60],
+  ['a won dispute of A (V16)', `${disputeEvent('A', 'needs_response')}${expiresIn(30)}${disputeEvent('A', 'won')}`, 60],
+  ['a lost dispute of A', `${disputeEvent('A', 'needs_response')}${disputeEvent('A', 'lost')}`, 30],
+  ['a purchase B and a lost dispute of B (V10)', `${buyAs('B')}${disputeEvent('B', 'needs_response')}${disputeEvent('B', 'lost')}`, 60],
+  ['a purchase B and its failed refund (V14)', `${buyAs('B')}${failedRefund('B')}`, 90],
+  ['a refund of A', `${refundOf('A')}`, 30],
+])('legacy: a 12.1 grant and a 12.1 purchase after it, then %s @J34', (_name, events, days) => {
+  expect(() => run(`${grantThenA}${assertion(`EXISTS(${access} AND independent_access->>'kind'='set'
+    AND (independent_access->>'version')::int < ${grantVersionOf('A')})`)}${expiresIn(60)}${events}${expiresIn(days)}`)).not.toThrow();
+});
+it('legacy: a 12.1 deadline the audit log no longer holds lets every order add its period (in the buyer\'s favour) @J34', () => {
+  // A, then the deadline of 10 days; its audit record is gone (retention), so the time it was made is not known.
+  expect(() => run(`${buyAs('A')}${shortenTo(10)}${olderWrite(buyer, asBefore122Temp + olderGrantTemp("now()+interval '10 days'"))}
+    DELETE FROM public.audit_log WHERE table_name='user_product_access' AND new_values->>'user_id'='${buyer}';
+    ${upgrade(buyer)}${assertion(`EXISTS(${access} AND independent_access->>'kind'='set' AND (independent_access->>'version')::int=0)`)}
+    ${expiresIn(10)}${buyAs('B')}${refundOf('B')}${expiresIn(40)}`)).not.toThrow();
 });
 it('legacy: an independent grant without an end of 12.0/12.1 stays without an end through a later purchase and its refund @J34', () => {
   expect(() => run(`INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,access_expires_at)
@@ -428,16 +479,21 @@ it.each([
     VALUES('${buyer}','${product}',now(),jsonb_build_object('grantedAt',now(),'expiresAt',NULL));`],
   ['an independent grant of another kind', `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,independent_access)
     VALUES('${buyer}','${product}',now(),jsonb_build_object('grantedAt',now(),'expiresAt',NULL,'kind','keep','version',1));`],
+  // W425g: the dates are checked too, not only their JSON type.
+  ['an order term whose start is not a date', `${order(a)} UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
+    jsonb_build_object('own',true,'grantedAt','not-a-date','expiresAt',NULL,'grantVersion',1,'grantExpiresAt',NULL)) WHERE id='${a}';`],
+  ['an order term whose end is a number', `${order(a)} UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
+    jsonb_build_object('own',true,'grantedAt',now(),'expiresAt',5,'grantVersion',1,'grantExpiresAt',NULL)) WHERE id='${a}';`],
+  ['an order term whose grant end is not a date', `${order(a)} UPDATE public.payment_transactions SET access_terms=jsonb_build_object('${buyer}:${product}',
+    jsonb_build_object('own',true,'grantedAt',now(),'expiresAt',NULL,'grantVersion',1,'grantExpiresAt','garbage')) WHERE id='${a}';`],
+  ['an independent grant whose end is not a date', `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,independent_access)
+    VALUES('${buyer}','${product}',now(),jsonb_build_object('grantedAt',now(),'expiresAt','garbage','kind','set','version',1));`],
+  ['an independent grant whose start is not a date', `INSERT INTO public.user_product_access(user_id,product_id,access_granted_at,independent_access)
+    VALUES('${buyer}','${product}',now(),jsonb_build_object('grantedAt','2026-13-45T00:00:00+00:00','expiresAt',NULL,'kind','add','version',1));`],
 ])('the database refuses %s (23514) @J34', (_name, write) => {
   expect(() => run(`SET LOCAL sellf.access_recompute = 'on'; ${write}`)).toThrow(/violates check constraint "(payment_transactions_access_terms_shape|user_product_access_independent_access_shape)"/);
 });
 
-// W425d: a refund that Stripe fails gives the order back through the recomputation, with its saved term.
-const failedRefund = (k: string) => `UPDATE public.payment_transactions SET status='refunded',refunded_amount=4000,refund_id='re_${k}',refund_status='succeeded' WHERE id='${ord(k)}';
-  SELECT public.observe_payment_refund('${ord(k)}','re_${k}',4000,'PLN','succeeded'); SELECT public.revoke_order_product_access('${ord(k)}','${buyer}','${product}');
-  SELECT public.observe_payment_refund('${ord(k)}','re_${k}',4000,'PLN','failed');
-  UPDATE public.payment_transactions SET status='completed',refunded_amount=0,refund_status='failed' WHERE id='${ord(k)}';
-  SELECT public.restore_order_after_failed_refund('${ord(k)}');`;
 const manualSet = (days: number) => `SELECT set_config('sellf.grant_source','manual',true);
   UPDATE public.user_product_access SET access_expires_at=now()+make_interval(days=>${days}) WHERE user_id='${buyer}' AND product_id='${product}';
   SELECT set_config('sellf.grant_source','',true);`;
