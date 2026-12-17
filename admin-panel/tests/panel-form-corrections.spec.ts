@@ -48,7 +48,7 @@ test('booked amount errors stay by the field and a paid bank transfer is refunde
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   const response = await page.request.post('/api/admin/payments/refund', { data: { transactionId: transferId } });
   expect(response.status()).toBe(400);
-  expect((await response.json()).error).toContain('Bank transfer');
+  expect((await response.json()).code).toBe('transfer_not_confirmed');
   const state = await db.from('payment_transactions').select('status,refunded_amount').eq('id', transferId).single();
   expect(state.data).toMatchObject({ status: 'completed', refunded_amount: 0 });
 });
