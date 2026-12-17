@@ -3,6 +3,9 @@ export async function register() {
     const { assertProductionStartupConfig } = await import('@/lib/security/startup-assertions');
     assertProductionStartupConfig();
 
+    const { allowSlowConnects } = await import('@/lib/network/connect-attempts');
+    allowSlowConnects();
+
     // Best-effort background starts: a load-time or runtime throw in either must
     // never break register()/boot, so each is wrapped independently.
     try {
