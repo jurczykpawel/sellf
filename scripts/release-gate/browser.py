@@ -38,6 +38,7 @@ stripe-checkout-console-warnings stripe-deleted-product-reconciliation stripe-we
 stripe-webhook subscription-checkout-ui tip-jar-template tracking-events v1-refund webhook-amount-validation webhook-dispatch
 checkout-theme-settings coupons funnel-mechanics funnel-test-preview funnel-test-redirect mobile-pwyw-cookies
 variants-e2e checkout-template-dispatch quantity-stepper checkout-remembered-email checkout-remembered-email-after-purchase
+checkout-guest-email-typing
 '''.split()
 STRIPE_FILTER = r'(?:^|/)(?:' + '|'.join(STRIPE_SPECS) + r')\.spec\.ts$'
 FAKE_STRIPE = {
