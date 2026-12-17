@@ -30,11 +30,16 @@ import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations
 
 interface CustomPaymentFormProps {
   product: Product;
+  /** The signed-in buyer's address; a guest has none. */
+  accountEmail?: string;
+  /** The address in the form: from the link, remembered or typed by the guest. */
   email?: string;
   invoice: ReturnType<typeof useInvoiceData>;
   profileForm: ReturnType<typeof useCheckoutProfileValues>;
   profileHandled?: boolean;
   onEmailChange(value: string): void;
+  /** The guest left the field: a session opened with another address must be opened again with this one. */
+  onEmailCommit?(value: string): void;
   bumpProducts?: OrderBumpWithProduct[];
   selectedBumpIds?: Set<string>;
   onChangeAccount?: () => void;
@@ -71,8 +76,8 @@ interface CustomPaymentFormProps {
 
 export default function CustomPaymentForm({
   product,
-  email,
-  invoice, profileForm, profileHandled, onEmailChange,
+  accountEmail, email,
+  invoice, profileForm, profileHandled, onEmailChange, onEmailCommit,
   bumpProducts = [],
   selectedBumpIds = new Set(),
   onChangeAccount,
@@ -123,7 +128,7 @@ export default function CustomPaymentForm({
     if (isGuest) setLinkEmail(email ?? '');
   }
   const [emailConfirmed, setEmailConfirmed] = useState(false);
-  const emailMismatch = !!(email && linkEmail && linkEmail.toLowerCase() !== email.toLowerCase());
+  const emailMismatch = !!(accountEmail && linkEmail && linkEmail.toLowerCase() !== accountEmail.toLowerCase());
 
   const showTos = shouldShowTosCheckbox(collectTermsOfService, isGuest);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -315,7 +320,7 @@ export default function CustomPaymentForm({
             return;
           }
           console.error('[CustomPaymentForm] Failed to update payment metadata');
-          setErrorMessage(t(errorBody?.code === 'quantity_snapshot_mismatch' ? 'cartChanged' : 'detailsNotSaved'));
+          setErrorMessage(t(errorBody?.code === 'quantity_snapshot_mismatch' ? 'cartChanged' : updateResponse.status === 429 ? 'tooManyAttempts' : 'detailsNotSaved'));
           setIsProcessing(false);
           return;
         }
@@ -414,7 +419,7 @@ export default function CustomPaymentForm({
 
       {/* Email */}
       <div data-test-email={linkEmail || email || ''}>
-        {email && onChangeAccount && (
+        {accountEmail && onChangeAccount && (
           <div className="flex justify-end mb-1">
             <button
               type="button"
@@ -425,7 +430,7 @@ export default function CustomPaymentForm({
             </button>
           </div>
         )}
-        {profile && email ? <div id="buyer.email" tabIndex={-1} className="text-sm text-sf-body">Email: <span className="font-medium">{email}</span></div> : <>
+        {profile && accountEmail ? <div id="buyer.email" tabIndex={-1} className="text-sm text-sf-body">Email: <span className="font-medium">{accountEmail}</span></div> : <>
         <label htmlFor="checkoutEmail" className="block text-sm font-medium text-sf-body mb-2">
           Email
         </label>
@@ -436,6 +441,7 @@ export default function CustomPaymentForm({
           aria-describedby={emailError ? 'checkout-email-error' : moduleErrors.some(error => error.field === 'buyer.email') ? 'buyer.email-error' : undefined}
           value={linkEmail}
           onChange={(e) => { setEmailError(''); setLinkEmail(e.target.value); onEmailChange(e.target.value); }}
+          onBlur={(e) => onEmailCommit?.(e.target.value)}
           placeholder="you@example.com"
           required
           className={`w-full px-3 py-2.5 bg-sf-input border ${emailError || moduleErrors.some(error => error.field === 'buyer.email') ? 'border-sf-danger' : 'border-sf-border'} rounded-lg text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent`}
@@ -455,9 +461,9 @@ export default function CustomPaymentForm({
             </svg>
             <p className="text-xs text-sf-warning">
               {t('emailMismatchWarning', {
-                accountEmail: email,
+                accountEmail,
                 purchaseEmail: linkEmail,
-                defaultValue: `You are purchasing with ${linkEmail}, but you are logged in as ${email}. The product will be linked to your account.`,
+                defaultValue: `You are purchasing with ${linkEmail}, but you are logged in as ${accountEmail}. The product will be linked to your account.`,
               })}
             </p>
           </div>
@@ -562,7 +568,7 @@ export default function CustomPaymentForm({
               className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50 focus:border-sf-accent/50 transition-colors"
             />
             <span className="ml-3 text-sm text-sf-body">
-              {t('confirmEmailLabel', { accountEmail: email, purchaseEmail: linkEmail, defaultValue: `I confirm the product will be linked to my account (${email}). Receipt will be sent to ${linkEmail}.` })}
+              {t('confirmEmailLabel', { accountEmail, purchaseEmail: linkEmail, defaultValue: `I confirm the product will be linked to my account (${accountEmail}). Receipt will be sent to ${linkEmail}.` })}
             </span>
           </label>
         </div>
