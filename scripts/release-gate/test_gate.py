@@ -108,6 +108,24 @@ class GateContractTests(unittest.TestCase):
                 gate.stripe_environment()
         request.assert_not_called()
 
+    def test_fixed_tunnels_are_masked_and_reach_only_the_lanes_that_use_cloudflared(self):
+        secret = 'c2VjcmV0LXZhbHVl'
+        value = json.dumps({'gate-1.sellf.app': {'AccountTag': 'a', 'TunnelID': 'b', 'TunnelSecret': secret}}, separators=(',', ':'))
+        self.assertNotIn('RELEASE_GATE_TUNNELS', support.env)  # the shared child environment never carries it
+        with patch.dict(gate.os.environ, {'RELEASE_GATE_TUNNELS': value}), patch.dict(support.env, {}), patch.object(gate, 'mask') as mask:
+            gate.tunnel_environment()
+            self.assertEqual(support.env['RELEASE_GATE_TUNNELS'], value)
+            self.assertEqual({call.args[0] for call in mask.call_args_list}, {value, secret})
+        for lane, wanted in [('stripe-live', True), ('chromium-a', True), ('repeat', True), ('unit', False), ('api', False), ('stripe-runtime', False), ('sections', False)]:
+            self.assertEqual(gate.uses_tunnels(lane), wanted, lane)
+        with patch.dict(gate.os.environ, {'RELEASE_GATE_TUNNELS': ''}), patch.dict(support.env, {}):
+            gate.tunnel_environment()  # no secret: free tunnels
+            self.assertNotIn('RELEASE_GATE_TUNNELS', support.env)
+        with patch.dict(gate.os.environ, {'RELEASE_GATE_TUNNELS': '{"x": ' + secret}), patch.dict(support.env, {}):
+            with self.assertRaises(AssertionError) as raised:
+                gate.tunnel_environment()
+            self.assertNotIn(secret, str(raised.exception))
+
     def test_real_candidate_batch_builder(self):
         module = load_historical_upgrade()
         with tempfile.TemporaryDirectory() as temporary:

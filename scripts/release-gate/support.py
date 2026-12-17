@@ -74,6 +74,7 @@ for name in (
     'STRIPE_SANDBOX_SECRET_KEY',
     'STRIPE_SANDBOX_PUBLISHABLE_KEY',
     'STRIPE_SANDBOX_ACCOUNT_ID',
+    'RELEASE_GATE_TUNNELS',  # added back by all.tunnel_environment() for the lanes that use it
     'GITHUB_ENV',
     'GITHUB_OUTPUT',
     'GITHUB_PATH',

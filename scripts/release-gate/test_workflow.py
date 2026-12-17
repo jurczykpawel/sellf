@@ -14,18 +14,22 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertRegex(workflow, r"\npermissions:\n  contents: read\n")
         self.assertEqual(workflow.count("permissions:"), 1)
         jobs = dict(re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", workflow.split("\njobs:\n")[1]))
-        self.assertEqual([name for name, job in jobs.items() if "secrets." in job], ["stripe"])
+        self.assertEqual([name for name, job in jobs.items() if "secrets." in job], ["checks", "stripe"])
         self.assertEqual(
             set(re.findall(r"secrets\.(\w+)", workflow)),
             {
                 "STRIPE_SANDBOX_SECRET_KEY",
                 "STRIPE_SANDBOX_PUBLISHABLE_KEY",
                 "STRIPE_SANDBOX_ACCOUNT_ID",
+                "RELEASE_GATE_TUNNELS",
             },
         )
         self.assertNotIn("vars.STRIPE_SANDBOX_", workflow)
-        self.assertEqual([name for name, job in jobs.items() if "environment:" in job], ["stripe"])
+        self.assertEqual([name for name, job in jobs.items() if "environment:" in job], ["checks", "stripe"])
         self.assertIn("environment: release-gate", jobs["stripe"])
+        self.assertIn("environment: release-gate", jobs["checks"])
+        # The fixed-tunnel secret reaches only the two steps that run lanes; the lane code hands it to the groups that need it.
+        self.assertEqual(workflow.count("RELEASE_GATE_TUNNELS: ${{ secrets.RELEASE_GATE_TUNNELS }}"), 2)
         self.assertRegex(jobs["stripe"], r"\n    strategy:\n(?:      [^\n]+\n)*      max-parallel: 1\n")
         self.assertEqual(workflow.count("oven-sh/setup-bun@"), workflow.count("no-cache: true"))
         for action in re.findall(r"(?m)^\s*(?:- )?uses: (.+)$", workflow):

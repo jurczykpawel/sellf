@@ -95,6 +95,27 @@ def prepare_sections():
         env['RC_GATE_SNAPSHOT_UPDATE'] = 'all'
 
 
+def uses_tunnels(lane):
+    return lane in ('stripe-live', 'repeat') or lane.startswith('chromium')  # the lanes that install cloudflared
+
+
+def tunnel_environment():
+    """Hand the fixed Cloudflare tunnels to the lanes that need them; without the secret they use free tunnels."""
+    value = os.environ.get('RELEASE_GATE_TUNNELS', '')
+    if not value:
+        return
+    mask(value)
+    try:
+        tunnels = json.loads(value)
+    except ValueError:
+        tunnels = None
+    assert isinstance(tunnels, dict) and tunnels, 'RELEASE_GATE_TUNNELS must be a JSON object keyed by host'
+    for entry in tunnels.values():
+        if isinstance(entry, dict) and entry.get('TunnelSecret'):
+            mask(entry['TunnelSecret'])
+    env['RELEASE_GATE_TUNNELS'] = value
+
+
 def stripe_environment():
     key = os.environ.get('STRIPE_SANDBOX_SECRET_KEY', '')
     public = os.environ.get('STRIPE_SANDBOX_PUBLISHABLE_KEY', '')
@@ -206,6 +227,8 @@ def execute(lane):
         second.deployment_matrix()
         second.source_checks()
     else:
+        if uses_tunnels(lane):
+            tunnel_environment()
         if lane.startswith('stripe-'):
             install('stripe', 'cloudflared') if lane == 'stripe-live' else install('stripe')
             stripe_environment()
