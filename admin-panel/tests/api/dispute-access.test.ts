@@ -1,15 +1,16 @@
 /** Buyer access and payment API contracts after recorded dispute outcomes. */
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import created from '../fixtures/stripe/charge_dispute_created_needs_response.json';
-import won from '../fixtures/stripe/charge_dispute_closed_won.json';
+import rawCreated from '../fixtures/stripe/charge_dispute_created_needs_response.json';
+import rawWon from '../fixtures/stripe/charge_dispute_closed_won.json';
+import { openingStatus, SELLER_OUTCOMES, withDisputeStatus } from '../helpers/dispute-outcomes';
 import { del, get, supabaseAdmin } from './setup';
 
 const db=supabaseAdmin();
 const product=randomUUID(),tx=randomUUID(),access=randomUUID();
 let user='';
 const expires=new Date(Date.now()+30*86400000).toISOString();
-async function apply(event: typeof created | typeof won, closed=false): Promise<void> {
+async function apply(event: typeof rawCreated | typeof rawWon, closed=false): Promise<void> {
  const d=event.data.object;
  const result=await db.rpc('apply_payment_dispute',{p_transaction_id:tx,p_dispute_id:d.id,p_status:d.status,p_closed:closed,p_reason:d.reason,p_amount:d.amount,p_currency:d.currency,p_created:new Date(d.created*1000).toISOString()});
  expect(result.error).toBeNull();
@@ -30,7 +31,8 @@ beforeEach(async()=>{
 afterEach(async()=>{
  await db.from('payment_transactions').delete().eq('id',tx);await db.from('products').delete().eq('id',product);if(user)await db.auth.admin.deleteUser(user);
 });
-describe('dispute public API decisions',()=>{
+describe.each(SELLER_OUTCOMES)('dispute public API decisions, ended by %s',outcome=>{
+ const created=withDisputeStatus(rawCreated,openingStatus(outcome)),won=withDisputeStatus(rawWon,outcome);
  it('returns the restored partial payment and its original access expiration',async()=>{
   await apply(created);await apply(won,true);await apply(won,true);
   const payment=await get<{data:{status:string}}>('/api/v1/payments/'+tx);expect(payment.status).toBe(200);expect(payment.data.data.status).toBe('partially_refunded');

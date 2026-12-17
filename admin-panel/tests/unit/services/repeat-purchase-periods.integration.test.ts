@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import created from '../../fixtures/stripe/charge_dispute_created_needs_response.json';
 import won from '../../fixtures/stripe/charge_dispute_closed_won.json';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { openingStatus } from '../../helpers/dispute-outcomes';
 import { accessEntitledEndSource, as121, olderData, olderStart, upgrade } from '../../helpers/older-access-data';
 const buyer = 'e2970000-0000-4000-a000-000000000001';
 const product = 'e2970000-0000-4000-a000-000000000002';
@@ -178,8 +179,8 @@ it('respects a manual duration edit after a refund during a dispute @J34', () =>
     ${apply(won,true)}${assertion(`EXISTS(${access} AND access_expires_at=now()+interval '10 days' AND access_duration_days=5)`)}`)).not.toThrow();
 });
 
-const disputeOf = (order: string, id: string, status: 'needs_response' | 'won' | 'lost') =>
-  `SELECT public.apply_payment_dispute('${order}','${id}','${status}',${status !== 'needs_response'},'fraudulent',4000,'pln',now());`;
+const disputeOf = (order: string, id: string, status: 'needs_response' | 'warning_needs_response' | 'won' | 'lost' | 'warning_closed') =>
+  `SELECT public.apply_payment_dispute('${order}','${id}','${status}',${!status.endsWith('needs_response')},'fraudulent',4000,'pln',now());`;
 it.each([[a, b], [b, a]])('two won disputes of two thirty-day purchases give back both periods (won %s first) @J34', (first, second) => {
   const ids: Record<string, string> = { [a]: 'dp_periods_a', [b]: 'dp_periods_b' };
   expect(() => run(`${order(a)}${grant(a)}${order(b)}${grant(b)}
@@ -258,10 +259,12 @@ function stackEventOrders(events: StackEvent[] = ['disputeA', 'disputeB', 'refun
   return events.flatMap(next => (next === 'resolveA' && events.includes('disputeA')) || (next === 'resolveB' && events.includes('disputeB'))
     ? [] : stackEventOrders(events.filter(e => e !== next)).map(rest => [next, ...rest]));
 }
-const outcomes = [['won', 'won'], ['won', 'lost'], ['lost', 'won'], ['lost', 'lost']] as const;
-function stackPermutations(setup: string, outcomeA: 'won' | 'lost', outcomeB: 'won' | 'lost', expected: string) {
+const outcomes = [['won', 'won'], ['won', 'lost'], ['lost', 'won'], ['lost', 'lost'],
+  ['warning_closed', 'won'], ['won', 'warning_closed'], ['warning_closed', 'lost'], ['warning_closed', 'warning_closed']] as const;
+type Outcome = (typeof outcomes)[number][number];
+function stackPermutations(setup: string, outcomeA: Outcome, outcomeB: Outcome, expected: string) {
   const sql: Record<StackEvent, string> = {
-    disputeA: disputeOf(a, disputeIds[a], 'needs_response'), disputeB: disputeOf(b, disputeIds[b], 'needs_response'),
+    disputeA: disputeOf(a, disputeIds[a], openingStatus(outcomeA)), disputeB: disputeOf(b, disputeIds[b], openingStatus(outcomeB)),
     refundC: refund(c), resolveA: disputeOf(a, disputeIds[a], outcomeA), resolveB: disputeOf(b, disputeIds[b], outcomeB),
   };
   return `${setup} SAVEPOINT stack; ${stackEventOrders().map(events => `${events.map(e => sql[e]).join('')}
@@ -275,11 +278,11 @@ it('covers all thirty orders of two disputes and a refund @J34', () => {
   expect(stackEventOrders()).toHaveLength(30);
 });
 it.each(outcomes)('disputes of A (%s) and B (%s) with C refunded in any order keep the standing periods @J34', (outcomeA, outcomeB) => {
-  const days = 30 * [outcomeA, outcomeB].filter(o => o === 'won').length;
+  const days = 30 * [outcomeA, outcomeB].filter(o => o !== 'lost').length;
   expect(() => run(stackPermutations(three, outcomeA, outcomeB, endsIn(days)))).not.toThrow();
 });
 it.each(outcomes)('a permanent B among them: A %s, B %s, C refunded in any order @J34', (outcomeA, outcomeB) => {
-  const days = outcomeB === 'won' ? null : outcomeA === 'won' ? 30 : 0;
+  const days = outcomeB !== 'lost' ? null : outcomeA !== 'lost' ? 30 : 0;
   expect(() => run(stackPermutations(permanentB, outcomeA, outcomeB, endsIn(days)))).not.toThrow();
 });
 it('refunding a disputed purchase leaves the other won dispute both standing periods @J34', () => {

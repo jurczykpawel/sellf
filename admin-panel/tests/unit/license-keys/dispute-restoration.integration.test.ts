@@ -12,6 +12,7 @@ import rawRefundedCharge from '../../fixtures/stripe/charge_full_current.json';
 import rawLostCharge from '../../fixtures/stripe/dispute_charge_lost.json';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { deferPendingBusinessEvents } from '../../helpers/db-cleanup';
+import { openingStatus, SELLER_OUTCOMES, withDisputeStatus } from '../../helpers/dispute-outcomes';
 import { createStripeIdScope } from '../../helpers/stripe-fixture-ids';
 import type Stripe from 'stripe';
 
@@ -36,6 +37,7 @@ import { GET as crl } from '@/app/api/licenses/revoked/route';
 import { DELETE as manualRevoke } from '@/app/api/admin/licenses/[id]/route';
 
 // Recorded ids are re-issued per test so no other file's or earlier run's rows share this order.
+let outcome: string = 'won';
 let created=rawCreated,won=rawWon,lost=rawLost,wonCharge=rawWonCharge,refundedCharge=rawRefundedCharge,lostCharge=rawLostCharge;
 const db=createAdminClient();
 let product:string,buyer:string,transaction:string,license:string,endpoint:string,token:string,order:string;
@@ -102,7 +104,7 @@ function received(kind:string){return h.requests.map(x=>JSON.parse(x.body)).filt
 beforeEach(async()=>{
  restoreBusinessEvents=deferPendingBusinessEvents();
  const scope=createStripeIdScope();
- created=scope.ids(rawCreated);won=scope.ids(rawWon);lost=scope.ids(rawLost);wonCharge=scope.ids(rawWonCharge);refundedCharge=scope.ids(rawRefundedCharge);lostCharge=scope.ids(rawLostCharge);
+ created=withDisputeStatus(scope.ids(rawCreated),openingStatus(outcome));won=withDisputeStatus(scope.ids(rawWon),outcome);lost=scope.ids(rawLost);wonCharge=scope.ids(rawWonCharge);refundedCharge=scope.ids(rawRefundedCharge);lostCharge=scope.ids(rawLostCharge);
  h.pro=true;h.requests=[];additionalProducts=[];product=randomUUID();transaction=randomUUID();license=randomUUID();endpoint=randomUUID();order=String(wonCharge.payment_intent);pair=generateSellerKeypair();
  const owner=await db.auth.admin.createUser({email:'license-owner-'+product+'@example.com',email_confirm:true});expect(owner.error).toBeNull();h.seller=owner.data.user!.id;
  const customer=await db.auth.admin.createUser({email:'license-buyer-'+product+'@example.com',email_confirm:true});expect(customer.error).toBeNull();buyer=customer.data.user!.id;email=customer.data.user!.email!;
@@ -127,7 +129,8 @@ afterEach(async()=>{
  sql(`DELETE FROM public.business_events WHERE product_id='${product}';`);
  }finally{restoreBusinessEvents();}
 });
-describe('license restoration consumer contract',()=>{
+describe.each(SELLER_OUTCOMES)('license restoration consumer contract, ended by %s',sellerOutcome=>{
+ beforeAll(()=>{ outcome=sellerOutcome; });
  it.each(['intent','quick-pay'])('records delayed main and bump licenses as revoked during a %s dispute',async kind=>{
   await db.from('issued_licenses').delete().eq('id',license);
   license=randomUUID();

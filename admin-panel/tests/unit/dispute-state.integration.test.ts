@@ -1,10 +1,11 @@
 /** Recorded dispute outcomes must preserve the buyer's entitlement and receiver decision. */
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import created from '../fixtures/stripe/charge_dispute_created_needs_response.json';
-import won from '../fixtures/stripe/charge_dispute_closed_won.json';
+import rawCreated from '../fixtures/stripe/charge_dispute_created_needs_response.json';
+import rawWon from '../fixtures/stripe/charge_dispute_closed_won.json';
 import lost from '../fixtures/stripe/charge_dispute_closed_lost.json';
 import { getTestDatabaseContainer } from '../helpers/database-container';
+import { openingStatus, SELLER_OUTCOMES, withDisputeStatus } from '../helpers/dispute-outcomes';
 
 const product = 'e1170000-0000-4000-a000-000000000001';
 const buyer = 'e1170000-0000-4000-a000-000000000002';
@@ -12,7 +13,7 @@ const tx = 'e1170000-0000-4000-a000-000000000003';
 const grant = 'e1170000-0000-4000-a000-000000000004';
 const subscription = 'e1170000-0000-4000-a000-000000000005';
 const expires = "now()+interval '30 days'";
-function apply(event: typeof created | typeof won | typeof lost, closed = false): string {
+function apply(event: typeof rawCreated | typeof rawWon | typeof lost, closed = false): string {
   const d = event.data.object;
   return `SELECT public.apply_payment_dispute('${tx}','${d.id}','${d.status}',${closed},'${d.reason}',${d.amount},'${d.currency}',to_timestamp(${d.created}));`;
 }
@@ -33,7 +34,9 @@ function run(body: string, guest = false, status = 'completed'): void {
 }
 const assert = (condition: string, message: string) => `DO $test$ BEGIN IF (${condition}) IS DISTINCT FROM true THEN RAISE EXCEPTION '${message}'; END IF; END $test$;`;
 
-describe('dispute buyer and receiver contract', () => {
+describe.each(SELLER_OUTCOMES)('dispute buyer and receiver contract, ended by %s', outcome => {
+  const created = withDisputeStatus(rawCreated, openingStatus(outcome));
+  const won = withDisputeStatus(rawWon, outcome);
   it.each(['completed','partially_refunded'])('restores %s and the original account expiry after won', status => {
     expect(() => run(`${apply(created)}
       ${assert(`NOT EXISTS(SELECT 1 FROM public.user_product_access WHERE id='${grant}' AND (access_expires_at IS NULL OR access_expires_at>clock_timestamp()))`, 'Disputed access must be inactive')}
