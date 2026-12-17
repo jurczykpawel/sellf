@@ -13,7 +13,8 @@ import { supabaseAdmin as db, createTestUser } from '../helpers/admin-auth';
 import { deleteAuthUserByEmail, deleteCoupons } from '../helpers/db-cleanup';
 import { extractMagicLink, getMessage, searchMessages } from '../helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
-import { declineLinkSignup } from '../helpers/stripe-link';
+import { declineLinkSignup, describeStripeForm } from '../helpers/stripe-link';
+import { clickStripePay } from '../helpers/checkout-intent';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -82,8 +83,9 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
       if (await name.isVisible()) await name.fill('Embed Buyer');
       const postal = checkout.locator('input[name="billingPostalCode"]');
       if (await postal.isVisible()) await postal.fill('10001');
-      await checkout.getByTestId('hosted-payment-submit-button').click();
-      await page.waitForURL(/payment-status.*session_id=/, { timeout: 120000 });
+      await clickStripePay(checkout.getByTestId('hosted-payment-submit-button'));
+      try { await page.waitForURL(/payment-status.*session_id=/, { timeout: 120000 }); }
+      catch (error) { throw new Error(`Embedded checkout never reached payment-status; visible fields (! = invalid): ${await describeStripeForm(checkout)}`, { cause: error }); }
       await expect.poll(async () => {
         const result = await db.from('payment_transactions').select('status').eq('session_id', sessionId);
         expect(result.error).toBeNull(); return result.data?.map(row => row.status);

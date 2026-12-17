@@ -61,14 +61,22 @@ export async function clickNativeCheckoutPay(page: Page): Promise<void> {
   await waitForNativeCheckoutReady(page);
   const pay = page.locator('[data-checkout-session-id] button[type="submit"]');
   await expect(pay).toBeEnabled({ timeout: 30000 });
-  // Centre it: aligning the bottom edge to the viewport ("if needed") snaps the scroll offset to whole pixels,
-  // so a button at a fractional position stays clipped by a fraction of a pixel (GHA Linux fonts: ratio 0.9927).
-  // Centre, let Stripe finish growing (it can push Pay partly below the fold), then centre the settled button again.
+  await clickStripePay(pay);
+}
+
+/**
+ * Click Stripe's Pay button once it has stopped moving. Centre it (aligning the bottom edge to the viewport snaps the
+ * scroll to whole pixels and can leave a fractional clip), let Stripe finish growing, centre the settled button again.
+ * Positions are read in the top page's layout, so a button inside the Stripe iframe is measured like any other.
+ */
+export async function clickStripePay(pay: Locator): Promise<void> {
+  await expect(pay).toBeVisible({ timeout: 30000 });
   for (let pass = 0; pass < 2; pass++) {
     await pay.evaluate(element => element.scrollIntoView({ block: 'center' }));
     await waitForSettledPosition(pay);
   }
-  await expect(pay).toBeInViewport({ ratio: 1 });
+  const box = (await pay.boundingBox())!, view = pay.page().viewportSize()!;
+  expect(box.y >= 0 && box.y + box.height <= view.height && box.x >= 0 && box.x + box.width <= view.width, `Pay button ${JSON.stringify(box)} outside viewport ${JSON.stringify(view)}`).toBe(true);
   await pay.click();
 }
 
