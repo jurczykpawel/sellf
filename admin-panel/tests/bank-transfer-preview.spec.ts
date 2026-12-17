@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin } from './helpers/admin-auth';
+import { signTransferToken } from '@/lib/orders/transfer-token';
 
 test('long permitted transfer reference wraps inside settings @J95', async ({ page }) => {
   await loginAsAdmin(page, 'demo@sellf.app', 'demo123');
@@ -20,7 +21,6 @@ test('long permitted transfer reference wraps inside settings @J95', async ({ pa
 
 test('long transfer reference stays inside the signed receipt on screen and print @J95', async ({ page }, testInfo) => {
   const { supabaseAdmin: db } = await import('./helpers/admin-auth');
-  const { signTransferToken } = await import('@/lib/orders/transfer-token');
   const title = 'T'.repeat(200);
   const { data: order, error } = await db.from('payment_transactions').insert({ customer_email: 'receipt@example.com', amount: 4700, currency: 'PLN', status: 'awaiting_payment', payment_provider: 'bank_transfer', pricing_snapshot_version: 1, transfer_details: { title, holder: 'Shop', account: 'PL61109010140000071219812874' } }).select('id').single();
   expect(error).toBeNull();
