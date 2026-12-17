@@ -345,10 +345,18 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
     }
     if (hasProfile) {
       const emailInput = page.locator('input#checkoutEmail');
-      if (await emailInput.count()) await emailInput.fill(s.email);
-      await expect(page.locator('#checkoutEmail')).toHaveCount(0);
-      await expect(page.locator('[data-test-email]')).toHaveAttribute('data-test-email', s.email, { timeout: 90000 });
-      await expect(page.locator('[data-test-email]').getByText(s.email, { exact: true })).toBeVisible();
+      const emailBox = page.locator('[data-test-email]');
+      await expect(emailBox).toBeVisible({ timeout: 90000 });
+      if (options.loggedIn) {
+        await expect(emailInput).toHaveCount(0);
+        await expect(emailBox.getByText(s.email, { exact: true })).toBeVisible();
+      } else {
+        // A guest keeps an editable field, typed key by key as a person does.
+        await emailInput.fill('');
+        await emailInput.pressSequentially(s.email);
+        await expect(emailInput).toHaveValue(s.email);
+      }
+      await expect(emailBox).toHaveAttribute('data-test-email', s.email, { timeout: 90000 });
     } else {
       await expect(page.locator('#checkoutEmail')).toBeVisible({ timeout: 90000 });
       await page.locator('#checkoutEmail').fill(s.email);

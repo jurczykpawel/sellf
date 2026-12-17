@@ -314,25 +314,25 @@ it('a manual deadline set after the purchases is not extended by a refund during
 
 // W425c: the access end is computed from the state the events leave, whatever their order. Each case lists
 // the events; a dispute's outcome follows its opening. Expected: counting the standing purchases from zero.
-type Outcome = 'won' | 'lost';
+type SettledOutcome = 'won' | 'lost';
 const ord = (k: string) => `e2970000-0000-4000-a000-0000000002${'ABCDE'.indexOf(k)}0`;
 const buyAs = (k: string, override = 'NULL') => `${order(ord(k))}${grant(ord(k), product, override)}`;
 const refundOf = (k: string) => refund(ord(k));
-const disputeEvent = (k: string, status: Outcome | 'needs_response') => disputeOf(ord(k), `dp_state_${k}`, status);
+const disputeEvent = (k: string, status: SettledOutcome | 'needs_response') => disputeOf(ord(k), `dp_state_${k}`, status);
 function eventOrders(events: string[]): string[][] {
   if (events.length === 0) return [[]];
   return events.flatMap(next => next.startsWith('x') && events.includes(`d${next[1]}`)
     ? [] : eventOrders(events.filter(e => e !== next)).map(rest => [next, ...rest]));
 }
-function everyOrder(setup: string, events: string[], outcome: Record<string, Outcome>, expected: string) {
+function everyOrder(setup: string, events: string[], outcome: Record<string, SettledOutcome>, expected: string) {
   const sql = (e: string) => e[0] === 'd' ? disputeEvent(e[1], 'needs_response') : e[0] === 'x' ? disputeEvent(e[1], outcome[e[1]]) : refundOf(e[1]);
   return `${setup} SAVEPOINT state; ${eventOrders(events).map(events => `${events.map(sql).join('')}
     DO $test$ BEGIN IF NOT (${expected}) THEN RAISE EXCEPTION 'Order % ends elsewhere', '${events.join(' ')}'; END IF; END $test$;
     ROLLBACK TO SAVEPOINT state;`).join('\n')}`;
 }
-const outcomesOf = (keys: string) => [...keys].reduce<Record<string, Outcome>[]>((all, k) =>
+const outcomesOf = (keys: string) => [...keys].reduce<Record<string, SettledOutcome>[]>((all, k) =>
   all.flatMap(o => (['won', 'lost'] as const).map(r => ({ ...o, [k]: r }))), [{}]);
-const wonCount = (o: Record<string, Outcome>) => Object.values(o).filter(r => r === 'won').length;
+const wonCount = (o: Record<string, SettledOutcome>) => Object.values(o).filter(r => r === 'won').length;
 it('S5/S6: purchases made during a dispute and a refund of one of them follow the disputed period @J34', () => {
   for (const [outcome, days] of [['won', 90], ['lost', 60]] as const) {
     expect(() => run(`${buyAs('A')}${disputeEvent('A', 'needs_response')}${buyAs('B')}${buyAs('C')}${buyAs('D')}${refundOf('B')}
