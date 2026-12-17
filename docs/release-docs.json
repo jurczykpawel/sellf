@@ -1948,5 +1948,8 @@
   ],
   "12a15fcd245259c0d4440d27258364967877cdd4": [
     "none — dev/test tooling only, no shipped behaviour"
+  ],
+  "a1a91892c498c22b54ba5e148683dde60b635130": [
+    "none — editor-only confirmation message after the sale counter reset; the documented reset behaviour and API are unchanged"
   ]
 }
