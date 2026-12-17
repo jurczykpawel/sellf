@@ -335,7 +335,7 @@ test('order delivery retry retains metadata in the logs panel @J71', async ({ pa
   const payload = { event: 'order.placed', data: { order: { payUrl: `https://shop.example/pay?token=${marker}` } } };
   let endpointId: string | undefined;
   try {
-    tunnel = await webhookTunnel(receiver.url);
+    tunnel = await webhookTunnel(receiver.url, 'gate-1.sellf.app');
     const endpoint = await supabaseAdmin.from('webhook_endpoints').insert({
       url: tunnel.url, events: ['order.placed'], is_active: true, secret: 'whsec_fixture',
       description: marker, product_filter_mode: 'all',
