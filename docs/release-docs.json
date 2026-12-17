@@ -1948,5 +1948,18 @@
   ],
   "12a15fcd245259c0d4440d27258364967877cdd4": [
     "none — dev/test tooling only, no shipped behaviour"
+  ],
+  "34e6b6dfa007fd18ed5a97456b594bbf08e34ab7": [
+    "custom-checkout.md"
+  ],
+  "55e459ac72ab695d4eb94b102f78f887dafcc413": [
+    "import-history.md"
+  ],
+  "97c23d9dea444e0124068b8142d08d5cbae0f12c": [
+    "api.md",
+    "import-history.md"
+  ],
+  "b4cd8a92574307eb6e0dcc8bc49d47046e2a26c7": [
+    "api.md"
   ]
 }
