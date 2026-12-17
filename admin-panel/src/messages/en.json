@@ -494,6 +494,7 @@
     "sessionExpired": "Your payment session has expired.",
     "restartCheckout": "Start a new checkout",
     "detailsNotSaved": "Could not save your details. Please try again.",
+    "tooManyAttempts": "Too many attempts. Try again in a minute.",
     "additionalProduct": "Additional Product",
     "gusDataFetched": "Data fetched from GUS database",
     "addressLabel": "Address",

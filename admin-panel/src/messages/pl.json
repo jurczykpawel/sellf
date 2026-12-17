@@ -494,6 +494,7 @@
     "sessionExpired": "Sesja płatności wygasła.",
     "restartCheckout": "Rozpocznij nowy koszyk",
     "detailsNotSaved": "Nie udało się zapisać danych. Spróbuj ponownie.",
+    "tooManyAttempts": "Za dużo prób, spróbuj ponownie za minutę.",
     "additionalProduct": "Dodatkowy produkt",
     "gusDataFetched": "Dane pobrane z bazy GUS",
     "addressLabel": "Adres",
