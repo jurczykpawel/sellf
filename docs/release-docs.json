@@ -1964,5 +1964,8 @@
   ],
   "a1a91892c498c22b54ba5e148683dde60b635130": [
     "none — editor-only confirmation message after the sale counter reset; the documented reset behaviour and API are unchanged"
+  ],
+  "3cf678de98f99d6a47b668109b73ee859c7594a6": [
+    "none — upgrade robustness of an unreleased migration; refund behaviour and the documented API are unchanged"
   ]
 }

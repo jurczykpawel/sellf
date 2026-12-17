@@ -154,16 +154,16 @@ GRANT EXECUTE ON FUNCTION public.payment_provider_kind(text) TO service_role;
 
 -- W442: each recorded refund keeps what it left on the order, so a repeat answers what the first answer said
 -- even after later refunds. Existing rows take it from their refund.issued event; a row without one (none is
--- expected) from the refunds before it.
+-- expected) from the refunds before it, never less than itself (an order total edited by hand must not stop the upgrade).
 ALTER TABLE public.transfer_refunds ADD COLUMN status_after text, ADD COLUMN total_refunded_after numeric;
 UPDATE public.transfer_refunds r
   SET status_after = e.payload->'refund'->>'statusAfter', total_refunded_after = (e.payload->'refund'->>'totalRefunded')::numeric
   FROM public.business_events e WHERE e.deduplication_key = 'refund.issued:transfer:' || r.id::text;
 UPDATE public.transfer_refunds r
   SET total_refunded_after = x.total, status_after = CASE WHEN x.total >= x.order_amount THEN 'refunded' ELSE 'partially_refunded' END
-  FROM (SELECT q.id, t.amount AS order_amount, coalesce(t.refunded_amount, 0)
+  FROM (SELECT q.id, t.amount AS order_amount, greatest(q.amount, coalesce(t.refunded_amount, 0)
           - sum(q.amount) OVER (PARTITION BY q.transaction_id)
-          + sum(q.amount) OVER (PARTITION BY q.transaction_id ORDER BY q.created_at, q.id) AS total
+          + sum(q.amount) OVER (PARTITION BY q.transaction_id ORDER BY q.created_at, q.id)) AS total
         FROM public.transfer_refunds q JOIN public.payment_transactions t ON t.id = q.transaction_id) x
   WHERE x.id = r.id AND (r.status_after IS NULL OR r.total_refunded_after IS NULL);
 ALTER TABLE public.transfer_refunds
