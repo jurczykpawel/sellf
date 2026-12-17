@@ -19,7 +19,7 @@ const server = createServer(async (request, response) => {
     if (url.pathname === '/api/create-payment-intent') {
       attempts.push(body);
       response.end(JSON.stringify(body.expireOnly ? { success: true } : { clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' }));
-    } else response.end(JSON.stringify(url.pathname === '/api/validate-email' ? { success: true, data: { isValid: true } } : { success: true }));
+    } else response.end(JSON.stringify({ success: true }));
     return;
   }
   response.setHeader('Content-Type', 'text/html');

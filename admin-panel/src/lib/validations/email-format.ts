@@ -23,3 +23,9 @@ export function isValidEmailFormat(email: string, maxLength = MAX_EMAIL_LENGTH):
   }
   return EMAIL_REGEX.test(email);
 }
+
+/** Why an address fails the format check, or null when it passes. */
+export function emailFormatProblem(email: string): 'EMAIL_TOO_LONG' | 'INVALID_EMAIL_FORMAT' | null {
+  if (typeof email === 'string' && email.length > MAX_EMAIL_LENGTH) return 'EMAIL_TOO_LONG';
+  return isValidEmailFormat(email) ? null : 'INVALID_EMAIL_FORMAT';
+}

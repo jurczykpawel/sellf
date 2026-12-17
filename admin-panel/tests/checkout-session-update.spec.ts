@@ -145,8 +145,8 @@ test('entered coupon, quantity, add-on and coupon removal keep one Stripe sessio
   await declineLinkSignup(card);
   let resumeValidation!: () => void;
   const validationPaused = new Promise<void>(resolve => { resumeValidation = resolve; });
-  await page.route('**/api/validate-email', async route => { await validationPaused; await route.continue(); });
-  const validationStarted = page.waitForRequest('**/api/validate-email');
+  await page.route('**/api/update-payment-metadata', async route => { await validationPaused; await route.continue(); });
+  const validationStarted = page.waitForRequest('**/api/update-payment-metadata');
   try {
     await page.locator('button[type="submit"]').click();
     await validationStarted;

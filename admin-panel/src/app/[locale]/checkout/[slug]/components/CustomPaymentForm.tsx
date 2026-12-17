@@ -15,7 +15,6 @@ import InvoiceSection from '@/components/checkout/InvoiceSection';
 import { useInvoiceSection } from '@/hooks/useInvoiceSection';
 import PaymentFormSkeleton from '@/components/checkout/PaymentFormSkeleton';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
-import { getCheckoutRequestError } from '@/lib/checkout/request-error';
 import { getTrialDays } from '@/lib/checkout/trial-display';
 import TrialTerms from '@/components/checkout/TrialTerms';
 import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
@@ -69,19 +68,6 @@ interface CustomPaymentFormProps {
   onSessionExpired?: () => void;
   onRegisterServerUpdate?: (runner: ((update: () => Promise<unknown>) => Promise<void>) | null) => void;
 }
-
-type EmailValidationResponse = {
-  success: boolean;
-  data?: {
-    isValid: boolean;
-    isDisposable: boolean;
-    error?: string;
-  };
-  error?: {
-    message: string;
-    detail?: string;
-  };
-};
 
 export default function CustomPaymentForm({
   product,
@@ -163,7 +149,6 @@ export default function CustomPaymentForm({
   const [sessionExpired, setSessionExpired] = useState(false);
   const currentCart = useRef({ cartSignature, quantityInvalid });
   const submitting = useRef(false);
-  const validatedEmail = useRef<string | null>(null);
   useLayoutEffect(() => { currentCart.current = { cartSignature, quantityInvalid }; }, [cartSignature, quantityInvalid]);
   useEffect(() => {
     if (sessionDeadline === undefined || isProcessing) return;
@@ -270,34 +255,6 @@ export default function CustomPaymentForm({
     setEmailError('');
 
     try {
-      // An address passes the check once per checkout: retrying a declined card does not ask again.
-      if (validatedEmail.current !== finalEmail) {
-        const validationResponse = await fetch('/api/validate-email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: finalEmail }),
-        });
-        const validation = (await validationResponse
-          .json()
-          .catch(() => null)) as EmailValidationResponse | null;
-        if (!validationResponse.ok || !validation?.success || !validation.data?.isValid) {
-          const code = validation?.error?.detail;
-          if (code === 'EMAIL_TOO_LONG' || code === 'INVALID_EMAIL_FORMAT') {
-            setEmailError(t(code === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
-            document.getElementById('checkoutEmail')?.focus();
-            setIsProcessing(false);
-            return;
-          }
-          setErrorMessage(
-            getCheckoutRequestError(validationResponse.status, validation?.data?.error || validation?.error?.message,
-              'Invalid or disposable email address not allowed', t('emailValidationRateLimit'))
-          );
-          setIsProcessing(false);
-          return;
-        }
-        validatedEmail.current = finalEmail;
-      }
-
       if (clientSecret) {
         const updateResponse = await fetch('/api/update-payment-metadata', {
           method: 'POST',
@@ -331,6 +288,18 @@ export default function CustomPaymentForm({
           if (errorBody?.error === 'Invalid custom field values' && errorBody.details) {
             onCustomFieldErrorsChange?.(errorBody.details);
             refuse(t('customFieldsInvalid'));
+            setIsProcessing(false);
+            return;
+          }
+          // The server that saves the order details decides whether the address is accepted.
+          if (errorBody?.code === 'invalid_email') {
+            const detail = errorBody.detail;
+            if (detail === 'EMAIL_TOO_LONG' || detail === 'INVALID_EMAIL_FORMAT') {
+              setEmailError(t(detail === 'EMAIL_TOO_LONG' ? 'emailTooLong' : 'emailInvalidFormat'));
+              document.getElementById('checkoutEmail')?.focus();
+            } else {
+              setErrorMessage(errorBody.error || t('detailsNotSaved'));
+            }
             setIsProcessing(false);
             return;
           }

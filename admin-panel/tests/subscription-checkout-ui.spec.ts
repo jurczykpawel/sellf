@@ -293,24 +293,12 @@ test.describe('guest checkout variants', () => {
   });
 
   test('subscription guest validates email inside the Stripe form before confirming', async ({ page }) => {
-    await page.route('**/api/validate-email', async (route) => {
+    // The server that saves the order details refuses the address (the disposable-domain list is not fetched in tests).
+    await page.route('**/api/update-payment-metadata', async (route) => {
       await route.fulfill({
-        status: 200,
+        status: 400,
         contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: {
-            isValid: false,
-            isDisposable: true,
-            domain: 'mailinator.com',
-            error: 'Invalid or disposable email address not allowed',
-          },
-          meta: {
-            timestamp: new Date().toISOString(),
-            processingTime: 1,
-            domainsLoaded: 1,
-          },
-        }),
+        body: JSON.stringify({ success: false, error: 'Disposable email addresses are not allowed', code: 'invalid_email', detail: 'DISPOSABLE_EMAIL' }),
       });
     });
 
@@ -324,7 +312,7 @@ test.describe('guest checkout variants', () => {
     if ((await termsCb.count()) > 0) await termsCb.check();
     await page.getByRole('button', { name: /Zapłać|Pay|Subskrybuj|Subscribe/i }).click();
 
-    await expect(page.getByText(/Invalid or disposable email address not allowed/i)).toBeVisible();
+    await expect(page.getByText('Disposable email addresses are not allowed')).toBeVisible();
   });
 
   test('yearly subscription guest shows yearly recurring price @J134', async ({ page }) => {
