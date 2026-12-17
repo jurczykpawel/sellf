@@ -35,7 +35,7 @@ export const importBatchCreateSchema = z.strictObject({
 const customerItem = z.strictObject({
   kind: z.literal('customer'), ref, email,
   name: z.string().max(200).optional().describe('Full name, stored on a newly created account'),
-  locale: z.enum(['en', 'pl']).optional().describe('Language of a newly created account'),
+  locale: z.enum(['en', 'pl']).optional().describe('Language for mails and webhooks; set on an account that has none'),
 });
 
 const orderLine = z.strictObject({

@@ -391,7 +391,7 @@ const IMPORTS: ApiOperation[] = [
     body: importBatchCreateSchema, response: importBatchSchema },
   { operationId: 'add_import_items', method: 'POST', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Import up to 100 customers, orders or access entries',
     description: 'Each item answers on its own: created, unchanged (same content already imported, also from another batch), conflict (content_differs, order_exists, access_exists; never overwritten) or invalid (error_code, errors). '
-      + 'All amounts are minor units. A missing account for an item e-mail is created confirmed and without any mail; a customer item gives it a name and language. If that e-mail bought in Sellf as a guest before, the new account claims that purchase as at any sign-up, which sends access.granted for it. '
+      + 'All amounts are minor units. A missing account for an item e-mail is created confirmed and without any mail; a customer item gives it a name and language (an existing account without a language gets it too; a language the account has stays). Customers of a request are recorded first, so its orders keep the buyer language (orders store it like a checkout, for webhooks). If that e-mail bought in Sellf as a guest before, the new account claims that purchase as at any sign-up, which sends access.granted for it. '
       + 'Order modules and custom_field_values are checked with the main product checkout profile; the product must collect them. Line session is optional (omit past dates that do not exist in the product). '
       + 'dry_run=true checks everything and keeps nothing: no account is created, a new customer answers created with target_id null and account would_create, and orders or access of that e-mail answer customer_missing until a real run creates the account (send customers for real first, then dry-run the rest). A dry run still uses order numbers. '
       + 'One request is one transaction: a technical error (500) stores nothing from it and is safe to repeat.',
@@ -411,7 +411,7 @@ const IMPORTS: ApiOperation[] = [
       + 'Repeating it on a reverted batch only retries deleting its accounts. Correcting an import = revert, then import again.',
     response: importRevertResponseSchema, errors: { 404: 'Batch not found', 409: 'details.reason batch_has_blockers, details.blockers [{ kind, id, order_number?, source_ref?, email? }]' } },
   { operationId: 'list_import_items', method: 'GET', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_READ, envelope: 'list', summary: 'List the recorded results of the items of a batch',
-    description: 'In the order they were recorded; filter e.g. outcome=conflict to see what needs attention.', query: importItemsListQuerySchema, response: importItemRowSchema },
+    description: 'In the order they were recorded (customers of a request first); filter e.g. outcome=conflict to see what needs attention.', query: importItemsListQuerySchema, response: importItemRowSchema },
 ];
 
 const WEBHOOKS: ApiOperation[] = [

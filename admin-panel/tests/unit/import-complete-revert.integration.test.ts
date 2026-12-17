@@ -140,10 +140,11 @@ describe('import report', () => {
       .toEqual([['invalid', 'invalid_item'], ['unchanged', null], ['unchanged', null]]);
     expect(answer.results[1].target_id).toEqual(expect.any(String));
     const [trail] = tagged(out, 'T');
+    // The trail is in processing order: a batch records its customers first (their language reaches its orders).
     expect(trail.slice(2)).toEqual([
+      { kind: 'customer', ref: 'c-1', outcome: 'unchanged', code: null },
       { kind: null, ref: 'x', outcome: 'invalid', code: 'invalid_item' },
       { kind: 'order', ref: 'o-1', outcome: 'unchanged', code: null },
-      { kind: 'customer', ref: 'c-1', outcome: 'unchanged', code: null },
     ]);
   });
 

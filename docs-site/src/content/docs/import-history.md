@@ -49,6 +49,7 @@ The answer gives the Sellf order number, e.g. `{ "kind": "order", "ref": "4512",
 - The invoice the previous shop issued in Fakturownia (number and link) and the payment number at the operator (`provider_payment_ref`).
 - The purchase source (`attribution`), when you send it.
 - An account for each e-mail that has none.
+- The buyer's language from the customer `locale`: it is set on an account that has no language yet (a language the account already has stays) and saved with the buyer's imported orders, so later e-mails and webhooks (for example `refund.issued`) use it. Without a known language an order uses the shop's default language.
 
 ## What an import does not do
 

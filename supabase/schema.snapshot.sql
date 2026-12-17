@@ -9358,13 +9358,18 @@ ALTER FUNCTION public.import_history_access(p_item jsonb, p_user uuid) OWNER TO 
 --
 
 CREATE FUNCTION public.import_history_customer(p_batch public.import_batches, p_item jsonb, p_user uuid) RETURNS jsonb
-    LANGUAGE sql STABLE
+    LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-  SELECT jsonb_build_object('outcome', CASE WHEN u.raw_app_meta_data->'sellf_import'->>'source' = p_batch.source_system
+BEGIN
+  IF p_item->>'locale' IN ('pl', 'en') THEN
+    UPDATE auth.users u SET raw_user_meta_data = coalesce(u.raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('locale', p_item->>'locale')
+    WHERE u.id = p_user AND (u.raw_user_meta_data->>'locale') IS DISTINCT FROM 'pl' AND (u.raw_user_meta_data->>'locale') IS DISTINCT FROM 'en';
+  END IF;
+  RETURN (SELECT jsonb_build_object('outcome', CASE WHEN u.raw_app_meta_data->'sellf_import'->>'source' = p_batch.source_system
       AND u.raw_app_meta_data->'sellf_import'->>'ref' = p_item->>'ref' THEN 'created' ELSE 'unchanged' END, 'target_id', u.id)
-  FROM auth.users u WHERE u.id = p_user
-$$;
+    FROM auth.users u WHERE u.id = p_user);
+END $$;
 
 
 ALTER FUNCTION public.import_history_customer(p_batch public.import_batches, p_item jsonb, p_user uuid) OWNER TO postgres;
@@ -9454,6 +9459,7 @@ DECLARE
   item jsonb;
   pos bigint;
   results jsonb := '[]';
+  by_pos jsonb := '{}';
   counts jsonb;
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
@@ -9471,9 +9477,12 @@ BEGIN
   IF batch.status <> 'open' THEN RAISE EXCEPTION 'batch_not_open' USING ERRCODE = '55000'; END IF;
   PERFORM set_config('sellf.import_batch', p_batch::text, true);
   BEGIN
-    FOR item, pos IN SELECT value, ordinality FROM jsonb_array_elements(p_items) WITH ORDINALITY LOOP
-      results := results || jsonb_build_array(public.import_history_item(batch, item, p_rejections->>(pos::integer - 1)));
+    -- Customers first, so an order in the same batch is stored with the customer's language; results keep the input order.
+    FOR item, pos IN SELECT value, ordinality FROM jsonb_array_elements(p_items) WITH ORDINALITY
+        ORDER BY (value->>'kind') IS DISTINCT FROM 'customer', ordinality LOOP
+      by_pos := by_pos || jsonb_build_object(pos::text, public.import_history_item(batch, item, p_rejections->>(pos::integer - 1)));
     END LOOP;
+    results := (SELECT jsonb_agg(by_pos->(n::text) ORDER BY n) FROM generate_series(1, jsonb_array_length(p_items)) n);
     IF p_dry_run THEN RAISE EXCEPTION 'dry run' USING ERRCODE = 'SFDRY'; END IF;
   EXCEPTION WHEN SQLSTATE 'SFDRY' THEN
     -- Nothing created in a dry run exists, so it has no id or number.
@@ -9615,11 +9624,14 @@ BEGIN
 
   INSERT INTO public.payment_transactions(product_id, user_id, customer_email, amount, currency, status, payment_provider,
     pricing_snapshot_version, paid_at, created_at, fulfillment_pending, refunded_amount, refunded_at,
-    source_system, source_ref, source_gateway, provider_payment_ref, import_batch_id, order_details, custom_field_values, access_terms)
+    source_system, source_ref, source_gateway, provider_payment_ref, import_batch_id, order_details, custom_field_values, access_terms, metadata)
   VALUES (main.id, p_user, btrim(p_item->>'email'), total, upper(p_item->>'currency'), status, 'import',
     1, paid, placed, false, refunded, CASE WHEN refunded > 0 THEN coalesce(public.import_time(p_item->'refunded_at'), paid) END,
     p_batch.source_system, p_item->>'ref', nullif(btrim(p_item->>'gateway'), ''), nullif(btrim(p_item->>'provider_payment_ref'), ''),
-    p_batch.id, details, answers, terms)
+    p_batch.id, details, answers, terms,
+    -- The buyer's language, as a checkout saves it, so webhooks of this order speak it (else the shop default).
+    coalesce((SELECT jsonb_build_object('locale', u.raw_user_meta_data->>'locale') FROM auth.users u
+      WHERE u.id = p_user AND u.raw_user_meta_data->>'locale' IN ('pl', 'en')), '{}'::jsonb))
   RETURNING * INTO tx;
 
   INSERT INTO public.payment_line_items(transaction_id, product_id, item_type, quantity, unit_price, total_price, discounted_total,
