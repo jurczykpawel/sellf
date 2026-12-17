@@ -11,7 +11,7 @@ import { acceptAllCookies } from './helpers/consent';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { restoreBaselineTaxMode } from './helpers/tax-mode';
 import { MAILPIT_URL } from './helpers/mailpit';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 let product: { id: string; slug: string }, sessionId: string, endpointId: string, orderId: string, unpaidId: string;
 let bankConfig: unknown, invoiceConfig: unknown, shop: { id: string; tax_mode: string | null };
 const email = `transfer-${randomUUID()}@example.com`, cancelledEmail = `cancel-${randomUUID()}@example.com`;
@@ -20,6 +20,11 @@ let savedTerms: boolean | null | undefined;
 const settingsAdmin = { email: 'demo@sellf.app', password: 'demo123' };
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.SUPABASE_URL ?? '')) throw new Error('Requires a local disposable Supabase stack');
 test.describe.configure({ mode: 'serial' });
+/** Click and wait for the payment action's own API response, armed first; a failure names the status and body (W448). */
+async function clickPaymentAction(page: Page, button: Locator, action: 'cancel' | 'mark-paid') {
+  const [response] = await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && new RegExp(`/api/v1/payments/[^/]+/${action}$`).test(new URL(r.url()).pathname)), button.click()]);
+  if (response.status() !== 200) throw new Error(`${action} answered ${response.status()}: ${(await response.text()).slice(0, 300)}`);
+}
 async function checked<T>({ data, error }: { data: T; error: unknown }): Promise<NonNullable<T>> { if (error) throw error; return data!; }
 test.beforeAll(async () => {
   savedTerms = await readCheckoutTerms();
@@ -175,7 +180,7 @@ test('(c) admin rejects amount mismatch and marks paid; invoice updates once usi
   await section.getByLabel('Zaksięgowana kwota').fill('122'); await section.getByLabel('Data wpływu').fill(receiptDay);
   await section.getByRole('button', { name: 'Oznacz jako opłacone' }).click(); await expect(section.getByRole('alert')).toContainText('pełnej kwocie');
   await expect(section.getByLabel('Zaksięgowana kwota')).toHaveAttribute('aria-invalid', 'true');
-  await section.getByLabel('Zaksięgowana kwota').fill('123'); await section.getByRole('button', { name: 'Oznacz jako opłacone' }).click();
+  await section.getByLabel('Zaksięgowana kwota').fill('123'); await clickPaymentAction(page, section.getByRole('button', { name: 'Oznacz jako opłacone' }), 'mark-paid');
   await expect.poll(async () => (await db.from('payment_transactions').select('status').eq('id', orderId).single()).data?.status).toBe('completed');
   expect((await request.get('/api/cron?job=invoices-retry', { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } })).ok()).toBe(true);
   await expect.poll(async () => (await db.from('invoices').select('payment_synced').eq('transaction_id', orderId).single()).data?.payment_synced).toBe(true);
@@ -196,7 +201,7 @@ test('(d) cancel requires a reason, returns event seat and access, and offers ma
   test.setTimeout(120000); const order = await place(page, cancelledEmail); unpaidId = order.orderId;
   const section = await adminDetails(page, cancelledEmail); await expect(section.getByRole('button', { name: 'Anuluj zamówienie' })).toBeDisabled();
   await section.getByLabel('Powód anulowania').fill('Rezygnacja klienta');
-  await section.getByRole('button', { name: 'Anuluj zamówienie' }).click();
+  await clickPaymentAction(page, section.getByRole('button', { name: 'Anuluj zamówienie' }), 'cancel');
   await expect.poll(async () => (await db.from('payment_transactions').select('status').eq('id', unpaidId).single()).data?.status).toBe('cancelled');
   expect((await db.from('guest_purchases').select('id').eq('transaction_id', unpaidId)).data).toHaveLength(0);
   expect((await db.from('seat_reservations').select('status').eq('transaction_id', unpaidId).single()).data?.status).toBe('released');
