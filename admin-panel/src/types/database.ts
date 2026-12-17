@@ -6479,6 +6479,7 @@ export type Database = {
         Args: { p_id: string; p_note: string; p_now: string }
         Returns: Json
       }
+      dispute_kept_by_seller: { Args: { p_status: string }; Returns: boolean }
       dispute_suspended_guest_access: {
         Args: { p_dispute_id: string }
         Returns: {

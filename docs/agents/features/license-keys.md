@@ -68,7 +68,7 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   `license-revoked-webhook` feature through `EVENT_FEATURE_REQUIREMENTS`.
 - **Dispute restoration** — `payment_disputes.revoked_license_ids` records the licenses changed
   by the dispute. `issued_licenses.revoked_by_dispute_id` identifies the current revocation
-  owner. `apply_payment_dispute` clears only its own revocations after won, atomically with
+  owner. `apply_payment_dispute` clears only its own revocations after won or a closed inquiry, atomically with
   access; manual and refund decisions clear ownership even when already revoked. The manual
   revoke RPC records the seller's intent and audit in the same transaction. Older untracked
   revocations remain revoked. The CRL is uncached; consumers refresh their bucket on a status

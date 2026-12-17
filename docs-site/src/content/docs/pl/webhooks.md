@@ -7,7 +7,7 @@ Sellf wysyła zdarzenia do skonfigurowanych endpointów HTTPS. Każda dostawa je
 zapisywana przed wysłaniem żądania HTTP. Nieudane próby trafiają do kolejki ponowień.
 
 
-Pełny zwrot płatności za subskrypcję kończy ją od razu. Inne aktywne subskrypcje, osobne zakupy jednorazowe oraz niezależne darmowe nadania i nadania administratora tego samego produktu zachowują swój dostęp. Nowy płatny okres zakończonej subskrypcji wymaga nowego zakupu. Wygrany spór przywraca pierwotne uprawnienie, także gdy gość potwierdził adres email w trakcie sporu.
+Pełny zwrot płatności za subskrypcję kończy ją od razu. Inne aktywne subskrypcje, osobne zakupy jednorazowe oraz niezależne darmowe nadania i nadania administratora tego samego produktu zachowują swój dostęp. Nowy płatny okres zakończonej subskrypcji wymaga nowego zakupu. Wygrany spór albo zapytanie banku zamknięte bez chargebacku przywraca pierwotne uprawnienie, także gdy gość potwierdził adres email w trakcie sporu.
 
 ## Sekret podpisujący
 
@@ -264,7 +264,11 @@ Otwarcie i przegrany spór zawieszają dostęp dany przez tę płatność. `acce
 rzeczywiście zawieszone uprawnienie; wartość `false` oznacza, że kupujący zachowuje każdy produkt
 zamówienia z innego źródła (na przykład z drugiego opłaconego zamówienia tego samego produktu; zwrócone,
 anulowane lub sporne zamówienie z tego samego adresu e-mail się nie liczy), a także wtedy, gdy zamówienie
-już przed sporem nie dawało dostępu (było w całości zwrócone albo anulowane). Po `won` płatność wraca do wcześniejszego
+już przed sporem nie dawało dostępu (było w całości zwrócone albo anulowane). Zapytanie banku
+(`warning_needs_response`, `warning_under_review`) zawiesza dostęp tak jak spór; gdy kończy się bez chargebacku, `dispute.closed`
+ma `status: "warning_closed"`, pieniądze zostają u Ciebie i dotyczy go wszystko, co niżej opisano dla `won`
+(od 2026.12.2; wcześniejsze wersje zostawiały dostęp zawieszony). Zapytanie, które przeszło w chargeback, zostawia dostęp
+zawieszony do rozstrzygnięcia chargebacku. Po `won` albo `warning_closed` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,
 ręczne usunięcie grantu, upływ terminu lub zakończenie subskrypcji blokują odtworzenie.
@@ -274,7 +278,7 @@ Wygrana usuwa również odwołanie licencji zapisanych jako cofnięte przez ten 
 `licenseRestored` i `restoredLicenses` opisują faktycznie zmienione licencje, z tym samym
 tokenem i terminem. Ręczne cofnięcie lub zwrot blokują przywrócenie. Licencje cofnięte
 przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbiorca powinien używać flagi
-`accessRestored` oraz `payment.statusAfter`, a nie samego wyniku `won`.
+`accessRestored` oraz `payment.statusAfter`, a nie samego wyniku `won` lub `warning_closed`.
 `dispute.restoredAccess` wymienia faktycznie przywrócone uprawnienia: `productId`,
 `userId` (null dla gościa), `grantedAt` i `expiresAt` (null dla dostępu bezterminowego).
 Dla gościa dochodzi `guestPurchaseId`. Odbiorca powinien zastosować tę listę:
@@ -285,7 +289,7 @@ Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co
 `customer.userId: null` i `access.id` = `guestPurchaseId`: zawieszenie (`reason: "stripe_dispute"`,
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, od 2026.12.2), raz na spór,
 produkt i zakup, tylko dla zakupu w terminie, którego nie podtrzymuje inny nieodebrany zakup, oraz powrót po
-wygranej (`reason: "dispute_won"`, `statusAfter: "active"`). Oba wskazują zamówienie w `sourceOrder`.
+wygranej lub zamknięciu zapytania (w obu przypadkach `reason: "dispute_won"`, `statusAfter: "active"`). Oba wskazują zamówienie w `sourceOrder`.
 
 ## `license.issued` / `license.expired` / `license.updated` — Pro
 
@@ -306,7 +310,7 @@ Zobacz [Maile do kupujących](/pl/buyer-emails/) dla zasad wysyłki.
 Licencja wydana dla zamówienia z otwartym albo przegranym sporem zapisuje się jako
 odwołana przez ten spór: dostajesz `license.issued`, a po nim `license.revoked`
 z `dispute.stripeDisputeId`; `purchase.completed.licenses[]` jej nie zawiera. Wygrany
-spór ją przywraca (`license.restored`).
+spór albo zamknięte zapytanie ją przywraca (`license.restored`).
 
 `license.updated` informuje o zmianie terminu wygaśnięcia, również przy anulowaniu bez
 zwrotu. Pole `license.expiresAt` podaje termin z rejestru, a `licenseKey` klucz ważny w tej chwili.

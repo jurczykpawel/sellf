@@ -1967,5 +1967,13 @@
   ],
   "3cf678de98f99d6a47b668109b73ee859c7594a6": [
     "none — upgrade robustness of an unreleased migration; refund behaviour and the documented API are unchanged"
+  ],
+  "979a5f0633598d9207c09324b7b7498e70fbb2ff": [
+    "none — bug fix: the e-mail field of a checkout with an order profile stays editable for a guest; no documented behaviour or API changes"
+  ],
+  "0b44becc218b3a12c660d09dd86081f265cf05e0": [
+    "webhooks.md",
+    "custom-checkout.md",
+    "license-integration.md"
   ]
 }

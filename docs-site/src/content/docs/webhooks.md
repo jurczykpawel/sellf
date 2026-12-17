@@ -6,7 +6,7 @@ description: "Sellf delivers events to customer-configured HTTPS endpoints with 
 Sellf delivers events to customer-configured HTTPS endpoints with HMAC-signed payloads, automatic retry, a per-tenant dead-letter queue, and an admin Replay UI. The model deliberately mirrors what Stripe, Paddle, and Lemonsqueezy do.
 
 
-A full subscription refund ends that subscription immediately. Other active subscriptions, separate one-time purchases and independent free or administrator grants for the same product keep their access. Starting a new paid period for the ended subscription requires a new purchase. A won dispute restores the original entitlement, including a guest purchase confirmed while the dispute was open.
+A full subscription refund ends that subscription immediately. Other active subscriptions, separate one-time purchases and independent free or administrator grants for the same product keep their access. Starting a new paid period for the ended subscription requires a new purchase. A won dispute, or a bank inquiry closed without a chargeback, restores the original entitlement, including a guest purchase confirmed while the dispute was open.
 
 ## Signing secret
 
@@ -382,7 +382,10 @@ Created and lost disputes suspend the access this payment gave. `accessRevoked: 
 an entitlement was actually suspended; it is `false` when the buyer keeps every product of the
 order through another source (for example a second paid order of the same product; a refunded,
 cancelled or disputed order of the same e-mail does not count), and when the order no longer gave access
-before the dispute (fully refunded or cancelled). After `won`, the payment returns to its
+before the dispute (fully refunded or cancelled). A bank inquiry (`warning_needs_response`, `warning_under_review`)
+suspends the access like a dispute; when it ends without a chargeback, `dispute.closed` carries `status: "warning_closed"`,
+the money stays with you and everything below that applies to `won` applies to it too (since 2026.12.2; earlier versions kept the access suspended).
+An inquiry that becomes a chargeback keeps the access suspended until the chargeback is decided. After `won` or `warning_closed`, the payment returns to its
 previous state (`completed` or `partially_refunded`) and access retains its original
 expiry. `accessRestored: true` means an entitlement actually returned; a full refund,
 a manually deleted grant, an elapsed term or an ended subscription prevents restoration.
@@ -392,7 +395,7 @@ A win also removes revocation from licenses recorded as revoked by that dispute.
 `licenseRestored` and `restoredLicenses` report the actual changed licenses, retaining
 their original expiry and token. A manual revocation or refund prevents restoration.
 Licenses already revoked before this tracking was introduced are not restored automatically. Receivers should use `accessRestored`
-and `payment.statusAfter`, rather than inferring access from `won` alone.
+and `payment.statusAfter`, rather than inferring access from `won` or `warning_closed` alone.
 `dispute.restoredAccess` lists each entitlement that actually returned, with
 `productId`, `userId` (null for a guest), `grantedAt` and `expiresAt` (null for
 permanent access). Guest entries also carry `guestPurchaseId`. Apply this list:
@@ -403,7 +406,7 @@ A guest buyer (purchase not yet claimed) gets the same `access.updated` events a
 `customer.userId: null` and `access.id` = `guestPurchaseId`: the suspension (`reason: "stripe_dispute"`,
 `revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, since 2026.12.2), once per
 dispute, product and purchase, only for a purchase still within its term and not kept by another unclaimed purchase,
-and the return after a win (`reason: "dispute_won"`, `statusAfter: "active"`). Both name the order in `sourceOrder`.
+and the return after a win or a closed inquiry (`reason: "dispute_won"` for both, `statusAfter: "active"`). Both name the order in `sourceOrder`.
 
 ### `license.issued` / `license.expired` / `license.updated` — Pro
 
@@ -423,8 +426,8 @@ See [Buyer emails](/buyer-emails/) for the channel policy.
 
 A license issued for an order with an open or lost dispute is recorded as revoked by
 that dispute: you receive `license.issued` followed by `license.revoked` with
-`dispute.stripeDisputeId`, and `purchase.completed.licenses[]` omits it. A win restores
-it (`license.restored`).
+`dispute.stripeDisputeId`, and `purchase.completed.licenses[]` omits it. A win or a closed inquiry
+restores it (`license.restored`).
 
 `license.updated` reports a changed license expiry deadline, including cancellation without
 a refund. Its `license.expiresAt` is the ledger deadline, and `licenseKey` carries the key that is

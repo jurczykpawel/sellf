@@ -414,6 +414,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const isFreeAccess = !product.event_mode && (isPwywFree || isFullDiscountCoupon);
   const eventEmailReady = !product.event_mode || isValidEmailFormat(email?.trim() ?? '');
   const commitEventEmail = () => { const value = (formEmail ?? email ?? '').trim(); if (isValidEmailFormat(value)) setEmail(value); };
+  // A guest who corrects the address the session was opened with (link or remembered) gets a session for the new one.
+  const commitGuestEmail = (value: string) => { const next = value.trim(); if (!user?.email && email && next !== email && isValidEmailFormat(next)) setEmail(next); };
   const purchaseStarted = transferResolved && activeMethod === 'online' && !isFreeAccess
     && eventReady && eventEmailReady && !hasAccess && !authLoading && !isFunnelTest && !coupon.isVerifyingCoupon;
   const stripePromise = config.stripePublishableKey && (purchaseStarted || !!clientSecret) && !isFreeAccess
@@ -861,12 +863,14 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 cartUpdating={!cartReady && !quantityInvalid}
                 onRegisterServerUpdate={registerServerUpdate}
                 product={product}
+                accountEmail={user?.email}
                 email={user?.email ?? formEmail ?? email}
                 invoice={invoice}
                 profileForm={profileForm}
                 profileHandled={!!profile}
                 onProcessingChange={setPaymentProcessing}
                 onEmailChange={setFormEmail}
+                onEmailCommit={commitGuestEmail}
                 bumpProducts={availableBumps}
                 selectedBumpIds={selectedBumpIds}
                 onChangeAccount={handleSignOutAndCheckout}

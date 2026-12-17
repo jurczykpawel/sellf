@@ -1,4 +1,4 @@
-import { test, startNativeCheckout } from '../helpers/checkout-intent';
+import { test, startNativeCheckout, clickStripePay } from '../helpers/checkout-intent';
 import { getTestDatabaseContainer } from '@/../tests/helpers/database-container';
 /** Native and embedded coupon accounting on a disposable stack. */
 import { execFileSync } from 'node:child_process';
@@ -223,7 +223,7 @@ for (const withCoupon of [true, false]) test(`external embed paid ${withCoupon ?
     await frame.locator('input[name="cardExpiry"]').fill('1234'); await frame.locator('input[name="cardCvc"]').fill('123');
     await declineLinkSignup(frame);
     const name = frame.locator('input[name="billingName"]'); if (await name.isVisible()) await name.fill('Embed Buyer');
-    await frame.getByTestId('hosted-payment-submit-button').click();
+    await clickStripePay(frame.getByTestId('hosted-payment-submit-button'));
     try {
       await expect.poll(async () => (await rows('payment_transactions', 'product_id', product.id)).filter(p => p.status === 'completed' && !p.fulfillment_pending).length, { timeout: 90000 }).toBe(1);
     } catch (error) { throw new Error(`Embedded checkout never completed; visible fields (! = invalid): ${await describeStripeForm(frame)}`, { cause: error }); }

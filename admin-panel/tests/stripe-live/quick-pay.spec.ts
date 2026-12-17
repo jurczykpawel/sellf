@@ -10,6 +10,7 @@ import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import { extractMagicLink, searchMessages, getMessage } from '../helpers/mailpit';
 import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting-playwright';
 import type { Page } from '@playwright/test';
+import { clickStripePay } from '../helpers/checkout-intent';
 import { declineLinkSignup, describeStripeForm } from '../helpers/stripe-link';
 useSupabaseBuyerEmails();
 
@@ -43,7 +44,7 @@ async function payOnHostedCheckout(page: Page) {
     await page.locator('input[name="cardCvc"]').fill('123');
     const name = page.locator('input[name="billingName"]'); if (await name.isVisible()) await name.fill('Quick Pay Buyer');
     await declineLinkSignup(page);
-    await page.getByTestId('hosted-payment-submit-button').click();
+    await clickStripePay(page.getByTestId('hosted-payment-submit-button'));
   } else {
     const number = form.locator('input[name="number"]');
     if (!await number.isVisible()) await form.getByText('Card', { exact: true }).first().click();
