@@ -19,6 +19,7 @@ import { acceptAllCookies } from '../helpers/consent';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { extractMagicLink, waitForEmail, searchMessages } from '../helpers/mailpit';
 import { declineLinkSignup } from '../helpers/stripe-link';
+import { describeUnacknowledged, unacknowledged, type LogRow } from '../helpers/webhook-ack-report';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 const artifacts = process.env.STRIPE_LIVE_ARTIFACTS!;
@@ -195,10 +196,13 @@ async function timing(s: Scenario, sessionId: string, pageAt: number): Promise<s
   };
   if (s.subscription) await collectEventIds();
   else await expect.poll(collectEventIds, { timeout: 60000, message: 'Both Stripe completion events available' }).toBe(2);
-  await expect.poll(() => {
-    const listener = readFileSync(`${artifacts}/stripe.jsonl`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
-    return eventIds.every(event => listener.some(row => row.line.includes('[200] POST') && row.line.includes(event.id)));
-  }, { timeout: 60000, message: 'Both Stripe completion events acknowledged' }).toBe(true);
+  const readRows = (name: string): LogRow[] => readFileSync(`${artifacts}/${name}.jsonl`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+  try {
+    await expect.poll(() => unacknowledged(eventIds, readRows('stripe')).length, { timeout: 60000, message: 'Both Stripe completion events acknowledged' }).toBe(0);
+  } catch (error) {
+    // Say which event, what the listener recorded for it and the server line that explains it (W454).
+    throw new Error(`${describeUnacknowledged(unacknowledged(eventIds, readRows('stripe')), readRows('stripe'), readRows('server'))}\n${error instanceof Error ? error.message : error}`);
+  }
   const log = readFileSync(`${artifacts}/server.jsonl`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
   const arrivals = eventIds.map(event => {
     const row = log.find(row => row.line.includes(`Received: ${event.type} (${event.id})`));
