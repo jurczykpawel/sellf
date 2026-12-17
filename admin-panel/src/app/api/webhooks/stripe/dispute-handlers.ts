@@ -100,9 +100,8 @@ export async function handleChargeDispute(
         expiredAt: null, revokedAt: suspended ? occurredAt : null },
     };
   };
-  const guestChanges = details.status === 'won'
-    ? restoredGuestAccess(details.restoredAccess)
-    : details.accessRevoked === true ? await suspendedGuestAccess(db, dispute.id) : [];
+  const guestChanges = details.accessRevoked === true
+    ? await suspendedGuestAccess(db, dispute.id) : restoredGuestAccess(details.restoredAccess);
   if (!guestChanges) return { processed: false, message: 'Suspended guest access unavailable' };
   for (const change of guestChanges) {
     const accessProduct = await productFor(change.productId);
@@ -134,7 +133,7 @@ interface GuestAccessChange {
   expiresAt: unknown;
 }
 
-/** Guest entitlements a won dispute gave back (the RPC lists them in restoredAccess). */
+/** Guest entitlements a dispute that ended in the seller's favour gave back (the RPC lists them in restoredAccess). */
 function restoredGuestAccess(restoredAccess: unknown): GuestAccessChange[] {
   return (Array.isArray(restoredAccess) ? restoredAccess as Array<Record<string, unknown>> : [])
     .filter(access => access.guestPurchaseId && !access.userId)

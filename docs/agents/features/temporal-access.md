@@ -45,7 +45,7 @@ its saved term and `grantVersion`, `sellf.restoring_order`) the access end is re
 current state (`recompute_product_access`, the only writer of a recomputed end; grants and manual changes
 write their own end and are recorded as terms or markers), never from earlier saved terms:
 - standing orders (`standing_access_orders`: paid or placed with access, not fully refunded, no dispute
-  other than a won one) with `own` terms on this access row (`accessId`; revoking an access ends the part of
+  other than one `dispute_kept_by_seller` accepts: won or a closed inquiry) with `own` terms on this access row (`accessId`; revoking an access ends the part of
   every order in it, so an access given anew starts without them, natively and after the migration alike; a
   failed refund that restores an order onto an access given anew records its term on that access) follow one another as stacked purchases do (from their own start
   after a lapse); a refund therefore removes exactly that order's period, also for purchases made during

@@ -11,6 +11,11 @@ A won and B lost: 30). A grant with no source left is paused at the latest `susp
 the grant start (`access-paused-by-dispute.ts` recognises the buyer's paused access by that same end); `accessRevoked` is true while a saved grant is paused. Saved
 pre-dispute ends only cap subscription-owned access and a bundle access no order backs. Disputes are locked before
 access rows (as in `revoke_order_product_access`).
+`public.dispute_kept_by_seller(status)` is the only place that decides whether a dispute ended with the money at the
+seller: `won`, or `warning_closed` (a bank inquiry Stripe closed without a chargeback; per Stripe it cannot escalate
+afterwards). Every SQL rule calls it (pinned by `dispute-inquiry.integration.test.ts`), so below and in
+temporal-access.md "won" means both. TypeScript reads the recorded payload (`accessRevoked`, `restoredAccess`), not the status;
+`reason` stays `dispute_won` for both and `dispute.status` tells them apart.
 A win restores access only from what still stands; full refunds, manual deletion, an administrator's
 later deadline and ended subscription rights take precedence.
 Restored guest purchases carry their original product terms into the normal claim

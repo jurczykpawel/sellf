@@ -1,7 +1,7 @@
 /** Receiver decisions through the Stripe HTTP route, real local SQL and signed delivery queue. */
 import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
 import { NextRequest } from 'next/server';
 import rawCreated from '../fixtures/stripe/charge_dispute_created_needs_response.json';
@@ -10,6 +10,7 @@ import rawCharge from '../fixtures/stripe/dispute_charge_won.json';
 import rawPayment from '../fixtures/stripe/dispute_payment_intent_won.json';
 import rawRefundedCharge from '../fixtures/stripe/charge_full_current.json';
 import { getTestDatabaseContainer } from '../helpers/database-container';
+import { openingStatus, SELLER_OUTCOMES, withDisputeStatus } from '../helpers/dispute-outcomes';
 import { createStripeIdScope } from '../helpers/stripe-fixture-ids';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -26,6 +27,7 @@ import { POST } from '@/app/api/webhooks/stripe/route';
 import { verifyPaymentSession } from '@/lib/payment/verify-payment';
 
 // Recorded ids are re-issued per test so no other file's or earlier run's rows share this payment.
+let outcome: string = 'won';
 let created=rawCreated,won=rawWon,charge=rawCharge,payment=rawPayment,refundedCharge=rawRefundedCharge;
 const product=rawPayment.metadata.product_id;
 const buyer='e1172000-0000-4000-a000-000000000002';
@@ -47,7 +49,7 @@ async function deliver(record: typeof created | typeof won, object: unknown = re
 }
 beforeEach(()=>{
  const scope=createStripeIdScope();
- created=scope.ids(rawCreated);won=scope.ids(rawWon);charge=scope.ids(rawCharge);payment=scope.ids(rawPayment);refundedCharge=scope.ids(rawRefundedCharge);
+ created=withDisputeStatus(scope.ids(rawCreated),openingStatus(outcome));won=withDisputeStatus(scope.ids(rawWon),outcome);charge=scope.ids(rawCharge);payment=scope.ids(rawPayment);refundedCharge=scope.ids(rawRefundedCharge);
  mock.deliveries=[];
  mock.stripe={ charges:{ retrieve:vi.fn().mockResolvedValue(charge) },disputes:{ retrieve:vi.fn().mockResolvedValue(created.data.object) },
    paymentIntents:{ retrieve:vi.fn().mockResolvedValue(payment) },checkout:{sessions:{list:vi.fn().mockResolvedValue({data:[]})}} };
@@ -56,7 +58,8 @@ beforeEach(()=>{
  INSERT INTO public.webhook_endpoints(id,url,secret,events,is_active) VALUES('${endpoint}','https://receiver.example/contract','fixture-receiver-secret',ARRAY['dispute.created','dispute.closed'],true);`);
 });
 afterEach(()=>sql(`DELETE FROM public.webhook_endpoints WHERE id='${endpoint}'; DELETE FROM public.payment_transactions WHERE product_id='${product}'; DELETE FROM public.products WHERE id='${product}'; DELETE FROM auth.users WHERE id='${buyer}';`));
-describe('dispute HTTP consumer contract',()=>{
+describe.each(SELLER_OUTCOMES)('dispute HTTP consumer contract, ended by %s',sellerOutcome=>{
+ beforeAll(()=>{ outcome=sellerOutcome; });
  it('does not report an expired suspended grant as restored on the cached payment path',async()=>{
   storePayment();
   sql(`UPDATE public.user_product_access SET access_granted_at=now()-interval '2 days',access_expires_at=now()-interval '1 day' WHERE user_id='${buyer}';`);
@@ -77,7 +80,7 @@ describe('dispute HTTP consumer contract',()=>{
   }
   const closing=mock.deliveries.map(x=>JSON.parse(x.body)).find(x=>x.event==='dispute.closed');
   expect(closing.data).toMatchObject({customer:{userId:buyer},product:{id:product,name:'Dispute receiver',slug:'dispute-receiver'},payment:{id:tx,paymentIntentId:charge.payment_intent,statusAfter:'completed'},
-   dispute:{stripeDisputeId:won.data.object.id,status:'won',amount:won.data.object.amount,currency:'PLN',accessRevoked:false,accessRestored:true,licenseRestored:false}});
+   dispute:{stripeDisputeId:won.data.object.id,status:outcome,amount:won.data.object.amount,currency:'PLN',accessRevoked:false,accessRestored:true,licenseRestored:false}});
   sql(`DO $test$ BEGIN IF NOT EXISTS(SELECT 1 FROM public.user_product_access WHERE user_id='${buyer}' AND access_expires_at>now()) THEN RAISE EXCEPTION 'Buyer has no access'; END IF; END $test$;`);
  });
  it('notifies the receiver once when a guest entitlement returns after won',async()=>{
@@ -185,7 +188,7 @@ describe('dispute HTTP consumer contract',()=>{
   storePayment();const d=structuredClone(created.data.object) as Partial<typeof created.data.object>;delete d.charge;
   mock.stripe.disputes={retrieve:vi.fn().mockResolvedValue(won.data.object)};
   expect((await deliver(created,d)).status).toBe(200);
-  expect(mock.deliveries.map(x=>JSON.parse(x.body))).toMatchObject([{event:'dispute.closed',data:{dispute:{status:'won',accessRestored:false}}}]);
+  expect(mock.deliveries.map(x=>JSON.parse(x.body))).toMatchObject([{event:'dispute.closed',data:{dispute:{status:outcome,accessRestored:false}}}]);
  });
  it('retrieves optional charge information instead of losing the outcome',async()=>{
   storePayment();const d=structuredClone(created.data.object) as Partial<typeof created.data.object>;delete d.charge;

@@ -2719,7 +2719,7 @@
         "order_participants_updated": "The buyer added the participant list after payment (products with \"add later\"). Includes the order, quantity and the full list; sent once per order.",
         "purchase_completed": "A one-time purchase was completed (Stripe payment succeeded, or confirmed on the buyer's return). Includes buyer, product, order and custom fields.",
         "dispute_created": "A payment was disputed; reports the purchase and access revocation.",
-        "dispute_closed": "A dispute ended; reports won/lost and whether access changed.",
+        "dispute_closed": "A dispute or bank inquiry ended; reports the outcome (won, lost, inquiry closed) and whether access changed.",
         "refund_updated": "The processor status of an existing refund changed.",
         "refund_issued": "A refund was issued for a purchase (full or partial).",
         "subscription_created": "A subscription became active (first payment or trial start) — access is granted.",
