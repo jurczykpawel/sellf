@@ -25,6 +25,7 @@ import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
 import { remainingRefundableAmount } from '@/lib/refunds/flow';
+import { unconfirmedRefundError } from '@/lib/refunds/confirmation';
 import { takeRateLimitSlot } from '@/lib/rate-limiting';
 import { getPaymentRefundStatus, isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -70,6 +71,7 @@ export interface IssueRefundInput {
 
 export const ISSUE_REFUND_ERRORS = [
   'invalid_amount', 'not_found', 'not_refundable', 'no_payment_intent', 'exceeds_remaining', 'transfer_not_confirmed',
+  'external_refund_not_confirmed',
   'idempotency_conflict', 'request_in_progress', 'request_not_open', 'payment_system_unavailable', 'provider_failed', 'rate_limited',
 ] as const;
 export type IssueRefundError = typeof ISSUE_REFUND_ERRORS[number];
@@ -139,7 +141,7 @@ export async function issueRefund(input: IssueRefundInput): Promise<IssueRefundR
 // ===== RECORDED (bank transfer, paid outside Sellf) =====
 
 async function recordRefund(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag, method: RefundMethod): Promise<IssueRefundResult> {
-  if (!input.bankTransferSent) return { ok: false, error: 'transfer_not_confirmed' };
+  if (!input.bankTransferSent && method !== 'stripe') return { ok: false, error: unconfirmedRefundError(method) };
   // record_transfer_refund decides; only a request it would record as a new refund counts against the limit.
   const remaining = remainingRefundableAmount(transaction);
   const refused = !isRefundablePaymentStatus(transaction.status) || remaining <= 0 || (input.amount ?? remaining) > remaining;

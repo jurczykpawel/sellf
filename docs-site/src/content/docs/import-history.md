@@ -74,7 +74,7 @@ The answer gives the Sellf order number, e.g. `{ "kind": "order", "ref": "4512",
 
 - Both lists name the origin as **Import · woocommerce · przelewy24 · #4512** (the gateway is left out when you did not send it): in **Payments → Transactions** under the order number, in **Orders** in the **Type** column.
 - Type `4512` or `#4512` in the search box to find the order by its number in the previous shop. In **Orders**, the **Imported** type lists imported orders and the access you imported without an order; such access has no order number and its type is just **Imported**. The access that came with an imported order is shown only as that order.
-- **Refund:** money for an imported order is returned outside Sellf; Sellf only records it and never sends it through Stripe. In the panel confirm that you returned it; over the API send `bank_transfer_sent: true` to `POST /api/v1/payments/{id}/refund`. The [`refund.issued`](/webhooks/) webhook has `refund.method: "external"`. A recorded refund ends the access that came with the order, as for any order.
+- **Refund:** money for an imported order is returned outside Sellf; Sellf only records it and never sends it through Stripe. In the panel confirm that you returned it; over the API send `bank_transfer_sent: true` to `POST /api/v1/payments/{id}/refund` (without it the answer is `400` with `details.reason = ["external_refund_not_confirmed"]`). The [`refund.issued`](/webhooks/) webhook has `refund.method: "external"`. A recorded refund ends the access that came with the order, as for any order.
 
 ## Reverting a batch
 

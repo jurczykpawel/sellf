@@ -692,7 +692,9 @@ license and webhook effects as a Stripe refund. Without that flag the request re
 `details.reason = ["bank_transfer_not_confirmed"]`.
 An order paid outside Sellf (a [history import](/import-history/)) is refunded the same way: return the money
 outside Sellf, then call the endpoint with `bank_transfer_sent: true`; Sellf records the refund
-(`refund.method: "external"`) and never sends money through Stripe.
+(`refund.method: "external"`) and never sends money through Stripe. Without that flag the request returns `400` with
+`details.reason = ["external_refund_not_confirmed"]`; approving a refund request for such an order
+(`PATCH /refund-requests/{id}`) answers the same.
 
 A refund does not give the order's coupon use back (`current_usage_count` stays; see [Coupons](#coupons)).
 

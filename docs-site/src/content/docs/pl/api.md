@@ -239,7 +239,8 @@ Bez tej flagi odpowiedź to `400` z `details.reason = ["bank_transfer_not_confir
 
 **Zamówienie opłacone poza Sellf** (z [importu historii](/pl/import-history/)) zwracasz tak samo: oddaj pieniądze
 poza Sellf i wywołaj endpoint z `bank_transfer_sent: true`. Sellf zapisze zwrot (`refund.method: "external"`) i nigdy
-nie wyśle pieniędzy przez Stripe.
+nie wyśle pieniędzy przez Stripe. Bez tej flagi odpowiedź to `400` z `details.reason = ["external_refund_not_confirmed"]`;
+tak samo odpowiada zatwierdzenie prośby o zwrot (`PATCH /refund-requests/{id}`) dla takiego zamówienia.
 
 **Zatwierdzanie próśb o zwrot.** Kwotę zatwierdzenia wyznacza ta sama reguła dla Stripe i przelewu: podana `amount`
 (w najmniejszych jednostkach; może być wyższa niż w prośbie), a bez niej kwota z prośby (`requested_amount`), najwyżej

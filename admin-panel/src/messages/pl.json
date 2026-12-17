@@ -3537,6 +3537,7 @@
           "no_payment_intent": "To zamówienie nie ma płatności Stripe do zwrotu.",
           "exceeds_remaining": "W międzyczasie zapisano inny zwrot, więc do zwrotu zostało mniej. Sprawdź kwotę i potwierdź ponownie.",
           "transfer_not_confirmed": "Potwierdź, że pieniądze zostały odesłane przelewem.",
+          "external_refund_not_confirmed": "Potwierdź, że pieniądze zostały zwrócone kupującemu poza Sellf.",
           "idempotency_conflict": "Ten zwrot został już wysłany z inną kwotą.",
           "request_in_progress": "Ten sam zwrot jest jeszcze przetwarzany. Poczekaj chwilę i sprawdź zamówienie.",
           "rate_limited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",

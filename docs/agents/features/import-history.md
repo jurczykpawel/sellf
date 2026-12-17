@@ -51,7 +51,8 @@ User docs: `docs-site/src/content/docs/import-history.md` (EN) and `pl/import-hi
   so it then appears as standalone imported access.
 - Invoice: `InvoiceSection issuable={kind !== 'external'}` shows the imported invoice (number/link) with `invoicing.notIssuable`
   and no issue/correct buttons; `issueInvoiceForTransaction` and `record_invoice_correction` refuse external orders.
-- Refund: `refundMethod()` → `external` → recorded refund (`record_transfer_refund`, `bank_transfer_sent: true` over API),
+- Refund: `refundMethod()` → `external` → recorded refund (`record_transfer_refund`, `bank_transfer_sent: true` over API;
+  without it `external_refund_not_confirmed`, text per method from `lib/refunds/confirmation.ts`),
   `refund.method: "external"` in webhooks, never Stripe. Dashboard revenue counts imports by source date (RFC decision).
 
 ## Invariants

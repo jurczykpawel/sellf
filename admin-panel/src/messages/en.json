@@ -3537,6 +3537,7 @@
           "no_payment_intent": "This order has no Stripe payment to refund.",
           "exceeds_remaining": "Another refund was recorded meanwhile, so less is left to refund. Check the amount and confirm again.",
           "transfer_not_confirmed": "Confirm that you sent the money back by bank transfer.",
+          "external_refund_not_confirmed": "Confirm that you returned the money to the buyer outside Sellf.",
           "idempotency_conflict": "This refund was already submitted with a different amount.",
           "request_in_progress": "The same refund is still being processed. Wait a moment and check the order.",
           "rate_limited": "Too many refunds, try again in {minutes} min.",

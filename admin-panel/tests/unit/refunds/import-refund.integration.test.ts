@@ -65,8 +65,8 @@ describe('refund of an imported order', () => {
     expect(payload.refund).toMatchObject({ method: 'external', stripeRefundId: null, amount: 19900, isFullRefund: true });
   });
 
-  it('asks for the confirmation before recording anything', async () => {
-    expect(await refund(false)).toEqual({ ok: false, error: 'transfer_not_confirmed' });
+  it('asks for the confirmation of a refund made outside Sellf before recording anything', async () => {
+    expect(await refund(false)).toEqual({ ok: false, error: 'external_refund_not_confirmed' });
     expect(stripeCalls).toEqual([]);
     expect((await db.from('transfer_refunds').select('id').eq('transaction_id', tx)).data).toEqual([]);
   });
