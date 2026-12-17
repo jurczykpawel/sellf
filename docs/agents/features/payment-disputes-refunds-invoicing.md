@@ -42,7 +42,9 @@ approval of `/api/v1/refund-requests/{id}`) `RATE_LIMITS.ADMIN_REFUND` (10/h per
 Two simultaneous requests with one Stripe idempotency key: the second sees Stripe's `Idempotent-Replayed` answer and the
 order already holding that `refund_id` → replay; Stripe `idempotency_key_in_use` → `request_in_progress` (409). Every replay of a full refund (tag found in Stripe, or
 `Idempotent-Replayed`) re-runs the idempotent `revokeTransactionAccess` and subscription cancel, so a repeat repairs an
-interrupted first request; `refund.issued` is not sent again. The approval route answers `request_in_progress` with 409
+interrupted first request; `refund.issued` is not sent again. A replay answers what its own refund left (W442), not the
+order as read: Stripe from the refund list (that refund and older ones, without failed/canceled; `findRepeatedRefund`),
+a recorded refund from `transfer_refunds.status_after` / `total_refunded_after` saved when it was recorded. The approval route answers `request_in_progress` with 409
 and leaves the request `approved`.
 A full refund ends the local subscription row (`end_refunded_subscription`); when Stripe answers 404 for it
 (`not_in_stripe`), `scheduleSubscriptionCancelAfterFullRefund` sends `subscription.canceled` with `subscription.reason:

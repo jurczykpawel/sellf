@@ -70,4 +70,15 @@ describe('refund of an imported order', () => {
     expect(stripeCalls).toEqual([]);
     expect((await db.from('transfer_refunds').select('id').eq('transaction_id', tx)).data).toEqual([]);
   });
+
+  it('a repeat answers what its own refund left, also after a later refund', async () => {
+    const partial = (idempotencyKey: string, amount: number) => issueRefund({ db, transactionId: tx, source: 'api', adminId: admin,
+      actor: { type: 'user', id: admin }, bankTransferSent: true, idempotencyKey, amount });
+    expect(await partial('first', 5000)).toMatchObject({ ok: true, replayed: false, paymentStatus: 'partially_refunded', totalRefunded: 5000 });
+    expect(await partial('second', 14900)).toMatchObject({ ok: true, replayed: false, paymentStatus: 'refunded', totalRefunded: 19900 });
+
+    expect(await partial('first', 5000)).toMatchObject({ ok: true, replayed: true, paymentStatus: 'partially_refunded', totalRefunded: 5000 });
+    expect(await partial('second', 14900)).toMatchObject({ ok: true, replayed: true, paymentStatus: 'refunded', totalRefunded: 19900 });
+  });
 });
+

@@ -252,7 +252,7 @@ describe('revert_import_batch', () => {
   });
 
   it('refuses when a refund was recorded for an imported order', () => {
-    expect(blockedBy(`INSERT INTO public.transfer_refunds(transaction_id,amount,currency,request_tag) VALUES(${tx('o-2')},900,'EUR','w421-refund');`))
+    expect(blockedBy(`INSERT INTO public.transfer_refunds(transaction_id,amount,currency,request_tag,status_after,total_refunded_after) VALUES(${tx('o-2')},900,'EUR','w421-refund','partially_refunded',900);`))
       .toEqual([{ kind: 'order_refunded', id: expect.any(String) }]);
   });
 

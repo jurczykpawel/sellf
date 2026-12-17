@@ -152,6 +152,25 @@ $$;
 REVOKE ALL ON FUNCTION public.payment_provider_kind(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.payment_provider_kind(text) TO service_role;
 
+-- W442: each recorded refund keeps what it left on the order, so a repeat answers what the first answer said
+-- even after later refunds. Existing rows take it from their refund.issued event; a row without one (none is
+-- expected) from the refunds before it.
+ALTER TABLE public.transfer_refunds ADD COLUMN status_after text, ADD COLUMN total_refunded_after numeric;
+UPDATE public.transfer_refunds r
+  SET status_after = e.payload->'refund'->>'statusAfter', total_refunded_after = (e.payload->'refund'->>'totalRefunded')::numeric
+  FROM public.business_events e WHERE e.deduplication_key = 'refund.issued:transfer:' || r.id::text;
+UPDATE public.transfer_refunds r
+  SET total_refunded_after = x.total, status_after = CASE WHEN x.total >= x.order_amount THEN 'refunded' ELSE 'partially_refunded' END
+  FROM (SELECT q.id, t.amount AS order_amount, coalesce(t.refunded_amount, 0)
+          - sum(q.amount) OVER (PARTITION BY q.transaction_id)
+          + sum(q.amount) OVER (PARTITION BY q.transaction_id ORDER BY q.created_at, q.id) AS total
+        FROM public.transfer_refunds q JOIN public.payment_transactions t ON t.id = q.transaction_id) x
+  WHERE x.id = r.id AND (r.status_after IS NULL OR r.total_refunded_after IS NULL);
+ALTER TABLE public.transfer_refunds
+  ALTER COLUMN status_after SET NOT NULL, ALTER COLUMN total_refunded_after SET NOT NULL,
+  ADD CONSTRAINT transfer_refunds_status_after_check CHECK (status_after IN ('partially_refunded', 'refunded')),
+  ADD CONSTRAINT transfer_refunds_total_refunded_after_check CHECK (total_refunded_after >= amount);
+
 -- A refund recorded without moving money: an unpaid-online bank transfer, or an order paid outside Sellf.
 CREATE OR REPLACE FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer DEFAULT NULL::integer, p_window_seconds integer DEFAULT NULL::integer, p_note text DEFAULT NULL::text, p_refund_request_id uuid DEFAULT NULL::uuid, p_reason text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -188,7 +207,7 @@ BEGIN
     -- Without an amount the request is "everything still refundable": a repeat matches any amount.
     IF p_amount IS NOT NULL AND prior.amount <> p_amount THEN RETURN jsonb_build_object('success', false, 'error', 'request_tag_reused'); END IF;
     RETURN jsonb_build_object('success', true, 'replayed', true, 'refundId', prior.id, 'amount', prior.amount,
-      'currency', prior.currency, 'status', t.status, 'totalRefunded', coalesce(t.refunded_amount, 0), 'refundedAt', prior.created_at);
+      'currency', prior.currency, 'status', prior.status_after, 'totalRefunded', prior.total_refunded_after, 'refundedAt', prior.created_at);
   END IF;
   IF t.status NOT IN ('completed', 'partially_refunded') THEN
     RETURN jsonb_build_object('success', false, 'error', 'not_refundable', 'status', t.status);
@@ -208,8 +227,10 @@ BEGIN
 
   total := refundable_before + v_amount;
   next_status := CASE WHEN total >= t.amount THEN 'refunded' ELSE 'partially_refunded' END;
-  INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason)
-    VALUES (t.id, v_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note) RETURNING * INTO refund;
+  INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason,
+      status_after, total_refunded_after)
+    VALUES (t.id, v_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note, next_status, total)
+    RETURNING * INTO refund;
   UPDATE public.payment_transactions SET status = next_status, refunded_amount = total, refunded_at = v_at,
     refunded_by = p_admin_id, refund_reason = note, updated_at = now() WHERE id = t.id;
   IF p_refund_request_id IS NOT NULL THEN

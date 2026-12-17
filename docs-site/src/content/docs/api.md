@@ -680,7 +680,8 @@ returns `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Without 
 `amount`, same API key) repeated within 10 minutes is treated the same way; a deliberate second refund of the
 same amount within that window needs its own key. A refund that failed or was canceled in Stripe does not count.
 Two such requests sent at the same moment also make one refund: the one that finishes second returns the same refund
-with `idempotent_replay: true` (before 2026.12.2 it answered `409 CONFLICT`). Only if the first request is still
+with `idempotent_replay: true` (before 2026.12.2 it answered `409 CONFLICT`). A repeated answer gives the
+`payment_status` and `total_refunded` that refund left, as the first answer did, also when the order changed since. Only if the first request is still
 running in Stripe when the second gives up waiting does the second answer `409 CONFLICT` with
 `details.reason = ["request_in_progress"]`; nothing is refunded by it, so repeat it with the same key to read the result.
 A repeat of a full refund also finishes what an interrupted first request may have left undone: it ends the order's

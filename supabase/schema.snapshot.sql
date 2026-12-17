@@ -13470,7 +13470,7 @@ BEGIN
     -- Without an amount the request is "everything still refundable": a repeat matches any amount.
     IF p_amount IS NOT NULL AND prior.amount <> p_amount THEN RETURN jsonb_build_object('success', false, 'error', 'request_tag_reused'); END IF;
     RETURN jsonb_build_object('success', true, 'replayed', true, 'refundId', prior.id, 'amount', prior.amount,
-      'currency', prior.currency, 'status', t.status, 'totalRefunded', coalesce(t.refunded_amount, 0), 'refundedAt', prior.created_at);
+      'currency', prior.currency, 'status', prior.status_after, 'totalRefunded', prior.total_refunded_after, 'refundedAt', prior.created_at);
   END IF;
   IF t.status NOT IN ('completed', 'partially_refunded') THEN
     RETURN jsonb_build_object('success', false, 'error', 'not_refundable', 'status', t.status);
@@ -13490,8 +13490,10 @@ BEGIN
 
   total := refundable_before + v_amount;
   next_status := CASE WHEN total >= t.amount THEN 'refunded' ELSE 'partially_refunded' END;
-  INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason)
-    VALUES (t.id, v_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note) RETURNING * INTO refund;
+  INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason,
+      status_after, total_refunded_after)
+    VALUES (t.id, v_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note, next_status, total)
+    RETURNING * INTO refund;
   UPDATE public.payment_transactions SET status = next_status, refunded_amount = total, refunded_at = v_at,
     refunded_by = p_admin_id, refund_reason = note, updated_at = now() WHERE id = t.id;
   IF p_refund_request_id IS NOT NULL THEN
@@ -18650,10 +18652,14 @@ CREATE TABLE public.transfer_refunds (
     refund_request_id uuid,
     reason text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    status_after text NOT NULL,
+    total_refunded_after numeric NOT NULL,
     CONSTRAINT transfer_refunds_amount_check CHECK ((amount > 0)),
     CONSTRAINT transfer_refunds_currency_check CHECK ((currency ~ '^[A-Z]{3}$'::text)),
     CONSTRAINT transfer_refunds_reason_check CHECK (((reason IS NULL) OR (length(reason) <= 1000))),
-    CONSTRAINT transfer_refunds_request_tag_check CHECK (((length(request_tag) >= 1) AND (length(request_tag) <= 128)))
+    CONSTRAINT transfer_refunds_request_tag_check CHECK (((length(request_tag) >= 1) AND (length(request_tag) <= 128))),
+    CONSTRAINT transfer_refunds_status_after_check CHECK ((status_after = ANY (ARRAY['partially_refunded'::text, 'refunded'::text]))),
+    CONSTRAINT transfer_refunds_total_refunded_after_check CHECK ((total_refunded_after >= (amount)::numeric))
 );
 
 

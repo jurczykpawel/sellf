@@ -188,7 +188,7 @@ describe('reverting an import batch', () => {
     const anna = email('blocked', id);
     const imported = await importItems(batch, [order('4512', anna, course)]);
     const orderId = imported.results[0].target_id as string;
-    expect((await db.from('transfer_refunds').insert({ transaction_id: orderId, amount: 900, currency: 'PLN', request_tag: `w421-${id}` })).error).toBeNull();
+    expect((await db.from('transfer_refunds').insert({ transaction_id: orderId, amount: 900, currency: 'PLN', request_tag: `w421-${id}`, status_after: 'partially_refunded', total_refunded_after: 900 })).error).toBeNull();
 
     const report = await call(`/imports/${batch}`);
     expect(report.json.data.revert_blockers).toEqual([{ kind: 'order_refunded', id: orderId, order_number: imported.results[0].order_number, source_ref: '4512' }]);
