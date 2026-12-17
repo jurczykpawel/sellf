@@ -33,7 +33,7 @@ describe('Checkout URL pre-fill — full name', () => {
   });
 
   it('PaidProductForm seeds shared invoice state with the URL name', () => {
-    expect(paidProductFormSource).toMatch(/useInvoiceData\(email, \{ initialFullName: urlName \}\)/);
+    expect(paidProductFormSource).toMatch(/useInvoiceData\(user\?\.email, \{ initialFullName: urlName \}\)/);
     expect(paidProductFormSource).toContain('invoice={invoice}');
   });
 

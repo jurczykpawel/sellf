@@ -244,7 +244,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     typedEmail.current = formEmail;
     if (!user?.email) rememberCheckoutEmail(product.slug, formEmail);
   }, [user?.email, product.slug, formEmail]);
-  const invoice = useInvoiceData(email, { initialFullName: urlName });
+  const invoice = useInvoiceData(user?.email, { initialFullName: urlName });
   const profile = parsedProfile.success ? parsedProfile.data : null;
   const profileForm = useCheckoutProfileValues(profile, invoice, user?.email ?? formEmail ?? email ?? '', quantity);
   const bt = useTranslations('bankTransfer');
@@ -833,29 +833,32 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           {!isFunnelTest && !error && !hasAccess && !isFreeAccess && activeMethod === 'online' && purchaseStarted && !quantityInvalid && !customAmountError && !clientSecret && <PaymentFormSkeleton />}
 
           {!isFunnelTest && !error && !hasAccess && !isFreeAccess && stripePromise && clientSecret && (
-            <div hidden={activeMethod !== 'online'} data-checkout-session-id={cartReady ? checkoutSessionId : undefined}><CheckoutElementsProvider
-              key={`${product.id}-${checkoutSessionId || clientSecret}-${resolvedTheme}`}
-              stripe={stripePromise}
-              options={{
-                clientSecret,
-                elementsOptions: {
-                  appearance: {
-                    theme: resolvedTheme === 'dark' ? 'night' : 'stripe',
-                    variables: {
-                      colorPrimary: '#3b82f6',
-                      ...(resolvedTheme === 'dark' ? {
-                        colorBackground: '#1e293b',
-                        colorText: '#ffffff',
-                      } : {}),
-                      colorDanger: '#ef4444',
-                      fontFamily: 'system-ui, sans-serif',
-                      borderRadius: '8px',
-                    },
-                  },
-                },
-              } satisfies StripeCheckoutElementsSdkOptions}
-            >
+            <div hidden={activeMethod !== 'online'} data-checkout-session-id={cartReady ? checkoutSessionId : undefined}>
               <CustomPaymentForm
+                renderInSession={stripeFields => (
+                  <CheckoutElementsProvider
+                    key={`${product.id}-${checkoutSessionId || clientSecret}-${resolvedTheme}`}
+                    stripe={stripePromise}
+                    options={{
+                      clientSecret,
+                      elementsOptions: {
+                        appearance: {
+                          theme: resolvedTheme === 'dark' ? 'night' : 'stripe',
+                          variables: {
+                            colorPrimary: '#3b82f6',
+                            ...(resolvedTheme === 'dark' ? {
+                              colorBackground: '#1e293b',
+                              colorText: '#ffffff',
+                            } : {}),
+                            colorDanger: '#ef4444',
+                            fontFamily: 'system-ui, sans-serif',
+                            borderRadius: '8px',
+                          },
+                        },
+                      },
+                    } satisfies StripeCheckoutElementsSdkOptions}
+                  >{stripeFields}</CheckoutElementsProvider>
+                )}
                 termsAccepted={termsAccepted}
                 onTermsAcceptedChange={setTermsAccepted}
                 cartSignature={checkoutSessionSignature}
@@ -904,7 +907,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 }}
                 onCouponUnavailable={coupon.invalidateCoupon}
               />
-            </CheckoutElementsProvider></div>
+            </div>
           )}
           {!isFunnelTest && !error && !hasAccess && !isFreeAccess && afterCheckoutSlot}
         </div>

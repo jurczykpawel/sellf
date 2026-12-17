@@ -1975,5 +1975,8 @@
     "webhooks.md",
     "custom-checkout.md",
     "license-integration.md"
+  ],
+  "2c2f046ef89bca3d94b454c9746bbb09d2645dc2": [
+    "none — bug fix: what a buyer types on the checkout survives a replaced Stripe session; no documented behaviour or API changes"
   ]
 }
