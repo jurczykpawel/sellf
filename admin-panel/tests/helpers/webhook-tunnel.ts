@@ -1,6 +1,6 @@
 /**
  * Temporary public transport for an owned HTTP receiver; closes with the test. With a host that
- * RELEASE_GATE_TUNNELS lists, the gate's fixed tunnel is used (see cloudflared-tunnel.ts); otherwise a free quick tunnel.
+ * RELEASE_GATE_TUNNELS lists, the gate's fixed tunnel is used (see scripts/cloudflared-tunnel.ts); otherwise a free quick tunnel.
  * A Cloudflare quick tunnel is a free third-party service: when cloudflared exits before it
  * announces a URL, or the host stays unpublished (one did for 10 minutes), a fresh tunnel is
  * started, up to TUNNEL_ATTEMPTS times.
@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import { resolve4, resolveNs, Resolver } from 'node:dns/promises';
 import type { ChildProcess } from 'node:child_process';
 import { test } from '@playwright/test';
-import { QUICK_TUNNEL_URL, tunnelPlan } from './cloudflared-tunnel';
+import { QUICK_TUNNEL_URL, tunnelPlan } from '../../scripts/cloudflared-tunnel';
 
 const TUNNEL_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 5000;
