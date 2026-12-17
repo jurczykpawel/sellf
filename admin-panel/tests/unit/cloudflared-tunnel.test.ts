@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { QUICK_TUNNEL_URL, tunnelPlan } from '../helpers/cloudflared-tunnel';
+import { QUICK_TUNNEL_URL, tunnelPlan } from '../../scripts/cloudflared-tunnel';
 
 const SECRET = 'c2VjcmV0LXZhbHVlLXRoYXQtbXVzdC1ub3QtbGVhaw==';
 const entry = { AccountTag: 'acc123', TunnelID: '0b1c2d3e-0000-4000-8000-000000000001', TunnelSecret: SECRET };

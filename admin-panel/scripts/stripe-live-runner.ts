@@ -11,7 +11,7 @@ import { fetch as httpFetch } from 'undici';
 import config from '../playwright.config';
 import type { ChildProcess } from 'node:child_process';
 import { waitForLiveServer } from './stripe-live-server';
-import { QUICK_TUNNEL_URL, tunnelPlan } from '../tests/helpers/cloudflared-tunnel';
+import { QUICK_TUNNEL_URL, tunnelPlan } from './cloudflared-tunnel';
 
 const appPort = Number(process.env.PW_PORT || 3777);
 const fxPort = Number(process.env.FX_STUB_PORT || 3779);

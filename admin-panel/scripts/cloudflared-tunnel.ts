@@ -1,8 +1,9 @@
 /**
  * The one place that decides how cloudflared reaches a local receiver, for tests/helpers/webhook-tunnel.ts
- * and scripts/stripe-live-runner.ts. The release gate puts one fixed tunnel per receiver in
- * RELEASE_GATE_TUNNELS ({"gate-1.sellf.app": {AccountTag, TunnelID, TunnelSecret}, ...}); without the
- * variable (local work, contributors) a free quick tunnel is used.
+ * and scripts/stripe-live-runner.ts. It lives in scripts/ because the Docker build typechecks scripts
+ * without tests/. The release gate puts one fixed tunnel per receiver in RELEASE_GATE_TUNNELS
+ * ({"gate-1.sellf.app": {AccountTag, TunnelID, TunnelSecret}, ...}); without the variable (local work,
+ * contributors) a free quick tunnel is used.
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
