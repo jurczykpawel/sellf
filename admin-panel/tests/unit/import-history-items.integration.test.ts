@@ -292,4 +292,37 @@ describe('import_history_items', () => {
       ${assert(`(SELECT array_agg(unit_price::text||'/'||total_price::text ORDER BY item_type) FROM public.payment_line_items
         WHERE transaction_id=(${importedTx('jpy-1')}).id)=ARRAY['1000.00/1000.00','500.00/500.00']`, 'JPY lines equal the minor amount')}`)).not.toThrow();
   });
+
+  describe('buyer language (mails and webhooks read it from the account and the order)', () => {
+    const customer = (email: string, locale: string) => ({ kind: 'customer', ref: `lang-${email}`, email, locale });
+    const accountLocale = (email: string) => `(SELECT raw_user_meta_data->>'locale' FROM auth.users WHERE email='${email}')`;
+    const orderLocale = (ref: string) => `(${importedTx(ref)}).metadata->>'locale'`;
+
+    it('saves the language of a new account with its imported order', () => {
+      expect(() => run(`UPDATE auth.users SET raw_user_meta_data='{"locale":"pl"}' WHERE id='${ids.buyer}';
+        ${call([customer(buyerEmail, 'pl'), order('lang-1')])}
+        ${assert(`${orderLocale('lang-1')}='pl'`, 'The order keeps the buyer language')}
+        ${assert(`public.buyer_mail_locale('${buyerEmail}')='pl'`, 'Mails go out in the buyer language')}`)).not.toThrow();
+    });
+
+    it('sets the language of an existing account without one, also for an order listed before the customer', () => {
+      expect(() => run(`${call([order('lang-2', { email: holderEmail }), customer(holderEmail, 'pl')])}
+        ${assert(`${accountLocale(holderEmail)}='pl'`, 'The account gets the imported language')}
+        ${assert(`${orderLocale('lang-2')}='pl'`, 'The order in the same batch keeps it')}`)).not.toThrow();
+    });
+
+    it('keeps a language the account already has', () => {
+      expect(() => run(`UPDATE auth.users SET raw_user_meta_data='{"locale":"en"}' WHERE id='${ids.holder}';
+        ${call([customer(holderEmail, 'pl'), order('lang-3', { email: holderEmail })])}
+        ${assert(`${accountLocale(holderEmail)}='en'`, 'The account language stays')}
+        ${assert(`${orderLocale('lang-3')}='en'`, 'The order follows the account')}`)).not.toThrow();
+    });
+
+    it('changes nothing in a dry run and leaves an order without a known language to the shop default', () => {
+      expect(() => run(`${call([customer(holderEmail, 'pl')], { dryRun: true })}
+        ${assert(`${accountLocale(holderEmail)} IS NULL`, 'A dry run sets no language')}
+        ${call([order('lang-4', { email: holderEmail })])}
+        ${assert(`(${importedTx('lang-4')}).metadata='{}'::jsonb`, 'No language saved without one')}`)).not.toThrow();
+    });
+  });
 });

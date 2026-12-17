@@ -5825,7 +5825,7 @@
       },
       "status": "automated",
       "end_state": {
-        "buyer": "Can keep retrying with another card in the same checkout; the address is checked once and is checked again only after it changes.",
+        "buyer": "Can keep retrying with another card in the same checkout; the address is checked by the server that saves the order details, so the limit of the public address check never stops the payment.",
         "seller": "Does not lose a sale to the hourly limit on address checks.",
         "integrator": "The per-address limit on the address check endpoint keeps protecting other callers."
       },

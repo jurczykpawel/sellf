@@ -152,6 +152,25 @@ $$;
 REVOKE ALL ON FUNCTION public.payment_provider_kind(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.payment_provider_kind(text) TO service_role;
 
+-- W442: each recorded refund keeps what it left on the order, so a repeat answers what the first answer said
+-- even after later refunds. Existing rows take it from their refund.issued event; a row without one (none is
+-- expected) from the refunds before it.
+ALTER TABLE public.transfer_refunds ADD COLUMN status_after text, ADD COLUMN total_refunded_after numeric;
+UPDATE public.transfer_refunds r
+  SET status_after = e.payload->'refund'->>'statusAfter', total_refunded_after = (e.payload->'refund'->>'totalRefunded')::numeric
+  FROM public.business_events e WHERE e.deduplication_key = 'refund.issued:transfer:' || r.id::text;
+UPDATE public.transfer_refunds r
+  SET total_refunded_after = x.total, status_after = CASE WHEN x.total >= x.order_amount THEN 'refunded' ELSE 'partially_refunded' END
+  FROM (SELECT q.id, t.amount AS order_amount, coalesce(t.refunded_amount, 0)
+          - sum(q.amount) OVER (PARTITION BY q.transaction_id)
+          + sum(q.amount) OVER (PARTITION BY q.transaction_id ORDER BY q.created_at, q.id) AS total
+        FROM public.transfer_refunds q JOIN public.payment_transactions t ON t.id = q.transaction_id) x
+  WHERE x.id = r.id AND (r.status_after IS NULL OR r.total_refunded_after IS NULL);
+ALTER TABLE public.transfer_refunds
+  ALTER COLUMN status_after SET NOT NULL, ALTER COLUMN total_refunded_after SET NOT NULL,
+  ADD CONSTRAINT transfer_refunds_status_after_check CHECK (status_after IN ('partially_refunded', 'refunded')),
+  ADD CONSTRAINT transfer_refunds_total_refunded_after_check CHECK (total_refunded_after >= amount);
+
 -- A refund recorded without moving money: an unpaid-online bank transfer, or an order paid outside Sellf.
 CREATE OR REPLACE FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer DEFAULT NULL::integer, p_window_seconds integer DEFAULT NULL::integer, p_note text DEFAULT NULL::text, p_refund_request_id uuid DEFAULT NULL::uuid, p_reason text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -188,7 +207,7 @@ BEGIN
     -- Without an amount the request is "everything still refundable": a repeat matches any amount.
     IF p_amount IS NOT NULL AND prior.amount <> p_amount THEN RETURN jsonb_build_object('success', false, 'error', 'request_tag_reused'); END IF;
     RETURN jsonb_build_object('success', true, 'replayed', true, 'refundId', prior.id, 'amount', prior.amount,
-      'currency', prior.currency, 'status', t.status, 'totalRefunded', coalesce(t.refunded_amount, 0), 'refundedAt', prior.created_at);
+      'currency', prior.currency, 'status', prior.status_after, 'totalRefunded', prior.total_refunded_after, 'refundedAt', prior.created_at);
   END IF;
   IF t.status NOT IN ('completed', 'partially_refunded') THEN
     RETURN jsonb_build_object('success', false, 'error', 'not_refundable', 'status', t.status);
@@ -208,8 +227,10 @@ BEGIN
 
   total := refundable_before + v_amount;
   next_status := CASE WHEN total >= t.amount THEN 'refunded' ELSE 'partially_refunded' END;
-  INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason)
-    VALUES (t.id, v_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note) RETURNING * INTO refund;
+  INSERT INTO public.transfer_refunds(transaction_id, amount, currency, request_tag, refunded_by, refund_request_id, reason,
+      status_after, total_refunded_after)
+    VALUES (t.id, v_amount, upper(t.currency), p_request_tag, p_admin_id, p_refund_request_id, note, next_status, total)
+    RETURNING * INTO refund;
   UPDATE public.payment_transactions SET status = next_status, refunded_amount = total, refunded_at = v_at,
     refunded_by = p_admin_id, refund_reason = note, updated_at = now() WHERE id = t.id;
   IF p_refund_request_id IS NOT NULL THEN
@@ -875,14 +896,21 @@ END $_$;
 
 -- A customer account exists before its items arrive (the API creates missing ones without mail). It counts as
 -- created by the import when the import created it (app_metadata.sellf_import names this source and ref).
+-- The customer's language goes where mails (buyer_mail_locale) and the account read it: an account without a language
+-- gets the imported one; a language the account already has stays.
 CREATE FUNCTION public.import_history_customer(p_batch public.import_batches, p_item jsonb, p_user uuid) RETURNS jsonb
-    LANGUAGE sql STABLE
+    LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-  SELECT jsonb_build_object('outcome', CASE WHEN u.raw_app_meta_data->'sellf_import'->>'source' = p_batch.source_system
+BEGIN
+  IF p_item->>'locale' IN ('pl', 'en') THEN
+    UPDATE auth.users u SET raw_user_meta_data = coalesce(u.raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('locale', p_item->>'locale')
+    WHERE u.id = p_user AND (u.raw_user_meta_data->>'locale') IS DISTINCT FROM 'pl' AND (u.raw_user_meta_data->>'locale') IS DISTINCT FROM 'en';
+  END IF;
+  RETURN (SELECT jsonb_build_object('outcome', CASE WHEN u.raw_app_meta_data->'sellf_import'->>'source' = p_batch.source_system
       AND u.raw_app_meta_data->'sellf_import'->>'ref' = p_item->>'ref' THEN 'created' ELSE 'unchanged' END, 'target_id', u.id)
-  FROM auth.users u WHERE u.id = p_user
-$$;
+    FROM auth.users u WHERE u.id = p_user);
+END $$;
 
 -- Access the previous shop granted without an order: kept as an added period (independent_access 'add'), which
 -- a refund or dispute of another order never takes away.
@@ -1435,11 +1463,14 @@ BEGIN
 
   INSERT INTO public.payment_transactions(product_id, user_id, customer_email, amount, currency, status, payment_provider,
     pricing_snapshot_version, paid_at, created_at, fulfillment_pending, refunded_amount, refunded_at,
-    source_system, source_ref, source_gateway, provider_payment_ref, import_batch_id, order_details, custom_field_values, access_terms)
+    source_system, source_ref, source_gateway, provider_payment_ref, import_batch_id, order_details, custom_field_values, access_terms, metadata)
   VALUES (main.id, p_user, btrim(p_item->>'email'), total, upper(p_item->>'currency'), status, 'import',
     1, paid, placed, false, refunded, CASE WHEN refunded > 0 THEN coalesce(public.import_time(p_item->'refunded_at'), paid) END,
     p_batch.source_system, p_item->>'ref', nullif(btrim(p_item->>'gateway'), ''), nullif(btrim(p_item->>'provider_payment_ref'), ''),
-    p_batch.id, details, answers, terms)
+    p_batch.id, details, answers, terms,
+    -- The buyer's language, as a checkout saves it, so webhooks of this order speak it (else the shop default).
+    coalesce((SELECT jsonb_build_object('locale', u.raw_user_meta_data->>'locale') FROM auth.users u
+      WHERE u.id = p_user AND u.raw_user_meta_data->>'locale' IN ('pl', 'en')), '{}'::jsonb))
   RETURNING * INTO tx;
 
   INSERT INTO public.payment_line_items(transaction_id, product_id, item_type, quantity, unit_price, total_price, discounted_total,
@@ -1541,6 +1572,7 @@ DECLARE
   item jsonb;
   pos bigint;
   results jsonb := '[]';
+  by_pos jsonb := '{}';
   counts jsonb;
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
@@ -1558,9 +1590,12 @@ BEGIN
   IF batch.status <> 'open' THEN RAISE EXCEPTION 'batch_not_open' USING ERRCODE = '55000'; END IF;
   PERFORM set_config('sellf.import_batch', p_batch::text, true);
   BEGIN
-    FOR item, pos IN SELECT value, ordinality FROM jsonb_array_elements(p_items) WITH ORDINALITY LOOP
-      results := results || jsonb_build_array(public.import_history_item(batch, item, p_rejections->>(pos::integer - 1)));
+    -- Customers first, so an order in the same batch is stored with the customer's language; results keep the input order.
+    FOR item, pos IN SELECT value, ordinality FROM jsonb_array_elements(p_items) WITH ORDINALITY
+        ORDER BY (value->>'kind') IS DISTINCT FROM 'customer', ordinality LOOP
+      by_pos := by_pos || jsonb_build_object(pos::text, public.import_history_item(batch, item, p_rejections->>(pos::integer - 1)));
     END LOOP;
+    results := (SELECT jsonb_agg(by_pos->(n::text) ORDER BY n) FROM generate_series(1, jsonb_array_length(p_items)) n);
     IF p_dry_run THEN RAISE EXCEPTION 'dry run' USING ERRCODE = 'SFDRY'; END IF;
   EXCEPTION WHEN SQLSTATE 'SFDRY' THEN
     -- Nothing created in a dry run exists, so it has no id or number.

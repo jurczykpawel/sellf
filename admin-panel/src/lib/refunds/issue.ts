@@ -25,6 +25,7 @@ import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { emitRefundIssuedWebhook, refundInitiatorMetadata } from '@/lib/services/refund-webhook-payload';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
 import { remainingRefundableAmount } from '@/lib/refunds/flow';
+import { unconfirmedRefundError } from '@/lib/refunds/confirmation';
 import { takeRateLimitSlot } from '@/lib/rate-limiting';
 import { getPaymentRefundStatus, isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -70,6 +71,7 @@ export interface IssueRefundInput {
 
 export const ISSUE_REFUND_ERRORS = [
   'invalid_amount', 'not_found', 'not_refundable', 'no_payment_intent', 'exceeds_remaining', 'transfer_not_confirmed',
+  'external_refund_not_confirmed',
   'idempotency_conflict', 'request_in_progress', 'request_not_open', 'payment_system_unavailable', 'provider_failed', 'rate_limited',
 ] as const;
 export type IssueRefundError = typeof ISSUE_REFUND_ERRORS[number];
@@ -139,7 +141,7 @@ export async function issueRefund(input: IssueRefundInput): Promise<IssueRefundR
 // ===== RECORDED (bank transfer, paid outside Sellf) =====
 
 async function recordRefund(input: IssueRefundInput, transaction: PaymentRow, tag: RequestTag, method: RefundMethod): Promise<IssueRefundResult> {
-  if (!input.bankTransferSent) return { ok: false, error: 'transfer_not_confirmed' };
+  if (!input.bankTransferSent && method !== 'stripe') return { ok: false, error: unconfirmedRefundError(method) };
   // record_transfer_refund decides; only a request it would record as a new refund counts against the limit.
   const remaining = remainingRefundableAmount(transaction);
   const refused = !isRefundablePaymentStatus(transaction.status) || remaining <= 0 || (input.amount ?? remaining) > remaining;
@@ -175,12 +177,22 @@ async function recordRefund(input: IssueRefundInput, transaction: PaymentRow, ta
 
 // ===== STRIPE =====
 
-/** The refund an earlier request with this tag made, if it counts as the same request. */
-async function findRepeatedRefund(stripe: Stripe, paymentIntentId: string, tag: RequestTag): Promise<Stripe.Refund | null> {
+const returnsMoney = (refund: Stripe.Refund) => refund.status !== 'failed' && refund.status !== 'canceled';
+
+/**
+ * The refund an earlier request with this tag made, if it counts as the same request, with the amount
+ * refunded once it was made (it and the refunds before it), so a repeat answers what that refund left
+ * whatever the order showed when this request read it.
+ */
+async function findRepeatedRefund(stripe: Stripe, paymentIntentId: string, tag: RequestTag): Promise<{ refund: Stripe.Refund; totalRefunded: number } | null> {
   const refunds = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 });
   const since = tag.windowSeconds === null ? null : Math.floor(Date.now() / 1000) - tag.windowSeconds;
-  return refunds.data.find(refund => refund.metadata?.[REQUEST_TAG_METADATA] === tag.tag
-    && (since === null || (refund.created >= since && refund.status !== 'failed' && refund.status !== 'canceled'))) ?? null;
+  const index = refunds.data.findIndex(refund => refund.metadata?.[REQUEST_TAG_METADATA] === tag.tag
+    && (since === null || (refund.created >= since && returnsMoney(refund))));
+  if (index < 0) return null;
+  // Newest first: this refund and the ones after it in the list were made by the time it was.
+  const totalRefunded = refunds.data.slice(index).filter(returnsMoney).reduce((sum, refund) => sum + refund.amount, 0);
+  return { refund: refunds.data[index], totalRefunded };
 }
 
 function refundSummary(refund: Stripe.Refund, fallbackAmount: number) {
@@ -206,7 +218,7 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
   }
 
   try {
-    let repeated: Stripe.Refund | null = null;
+    let repeated: Awaited<ReturnType<typeof findRepeatedRefund>> = null;
     try {
       repeated = await findRepeatedRefund(stripe, transaction.stripe_payment_intent_id, tag);
     } catch (error) {
@@ -214,11 +226,13 @@ async function refundThroughStripe(input: IssueRefundInput, transaction: Payment
       if (!refusal) throw error;
     }
     if (repeated) {
-      if (input.amount != null && repeated.amount !== input.amount) return { ok: false, error: 'idempotency_conflict' };
+      const { refund, totalRefunded } = repeated;
+      if (input.amount != null && refund.amount !== input.amount) return { ok: false, error: 'idempotency_conflict' };
+      const paymentStatus = getPaymentRefundStatus(totalRefunded, transaction.amount);
       return {
-        ok: true, method: 'stripe', replayed: true, refund: refundSummary(repeated, repeated.amount),
-        paymentStatus: transaction.status, totalRefunded: alreadyRefunded, recorded: true,
-        ...await finishFullRefund(input, stripe, transaction, transaction.status === 'refunded'),
+        ok: true, method: 'stripe', replayed: true, refund: refundSummary(refund, refund.amount),
+        paymentStatus, totalRefunded, recorded: true,
+        ...await finishFullRefund(input, stripe, transaction, paymentStatus === 'refunded'),
       };
     }
     if (refusal) return refusal;

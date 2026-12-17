@@ -14,6 +14,7 @@ import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { applyBuyerTaxIdentityToCustomer } from '@/lib/stripe/buyer-tax-identity';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
+import { buyerEmailProblem } from '@/lib/checkout/buyer-email';
 import { shouldForwardTaxIdentityToStripe } from '@/lib/checkout/invoice-form-logic';
 import {
   validateCustomFieldDefinitions,
@@ -163,6 +164,15 @@ export async function POST(request: NextRequest) {
     const checkoutConfig = await getCheckoutConfig();
     if (shouldShowTosCheckbox(checkoutConfig.collect_terms_of_service, !sessionUser) && termsAccepted !== true) {
       return NextResponse.json({ success: false, error: 'Terms acceptance required' }, { status: 400 });
+    }
+    // The order is placed for this address, so it is checked here, on every save, with no
+    // per-address limit: a public endpoint cannot keep a buyer from paying.
+    const emailProblem = await buyerEmailProblem(sessionUser?.email ?? email);
+    if (emailProblem) {
+      return NextResponse.json(
+        { success: false, error: emailProblem.message, code: 'invalid_email', detail: emailProblem.detail },
+        { status: 400 },
+      );
     }
     const stripe = await getStripeServer();
     const localeMetadata: Record<string, string> = locale === 'pl' || locale === 'en' ? { locale } : {};

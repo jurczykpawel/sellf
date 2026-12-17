@@ -220,6 +220,8 @@ samo traktowane jest to samo żądanie (ta sama `amount`, ten sam klucz API) pow
 czasie celowo zwracasz drugi raz tę samą kwotę, wyślij je z własnym kluczem. Zwrot, który w Stripe się nie udał albo
 został anulowany, nie jest wtedy brany pod uwagę. Dwa takie żądania wysłane w tej samej chwili też dają jeden zwrot:
 to, które skończy się później, dostaje ten sam zwrot z `idempotent_replay: true` (przed 2026.12.2 odpowiedź `409 CONFLICT`).
+Powtórzona odpowiedź podaje `payment_status` i `total_refunded` po tym zwrocie, tak jak pierwsza, także gdy zamówienie
+od tego czasu się zmieniło.
 Tylko gdy pierwsze żądanie wciąż trwa w Stripe, a drugie przestanie na nie czekać, drugie dostaje `409 CONFLICT`
 z `details.reason = ["request_in_progress"]`; ono niczego nie zwraca, więc powtórz je z tym samym kluczem, żeby odczytać wynik.
 Powtórzenie pełnego zwrotu kończy też to, czego przerwane pierwsze żądanie mogło nie zrobić: ponownie odbiera dostęp
@@ -239,7 +241,8 @@ Bez tej flagi odpowiedź to `400` z `details.reason = ["bank_transfer_not_confir
 
 **Zamówienie opłacone poza Sellf** (z [importu historii](/pl/import-history/)) zwracasz tak samo: oddaj pieniądze
 poza Sellf i wywołaj endpoint z `bank_transfer_sent: true`. Sellf zapisze zwrot (`refund.method: "external"`) i nigdy
-nie wyśle pieniędzy przez Stripe.
+nie wyśle pieniędzy przez Stripe. Bez tej flagi odpowiedź to `400` z `details.reason = ["external_refund_not_confirmed"]`;
+tak samo odpowiada zatwierdzenie prośby o zwrot (`PATCH /refund-requests/{id}`) dla takiego zamówienia.
 
 **Zatwierdzanie próśb o zwrot.** Kwotę zatwierdzenia wyznacza ta sama reguła dla Stripe i przelewu: podana `amount`
 (w najmniejszych jednostkach; może być wyższa niż w prośbie), a bez niej kwota z prośby (`requested_amount`), najwyżej

@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdminApiWithRequest } from '@/lib/auth-server';
 import { RATE_LIMITS } from '@/lib/rate-limiting';
 import { issueRefund, isValidIdempotencyKey, STRIPE_REFUND_REASONS } from '@/lib/refunds/issue';
+import { unconfirmedRefundAnswer } from '@/lib/refunds/confirmation';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import type { IssueRefundError, StripeRefundReason } from '@/lib/refunds/issue';
 
@@ -85,7 +86,8 @@ export async function POST(request: NextRequest) {
         not_refundable: ['Only completed or partially refunded transactions can be refunded', 400],
         no_payment_intent: ['Transaction has no Stripe payment intent', 400],
         exceeds_remaining: [`Refund amount exceeds refundable amount (${result.remaining ?? 0})`, 400],
-        transfer_not_confirmed: ['Bank transfer payment: send the money back from your bank, then confirm with bankTransferSent', 400],
+        transfer_not_confirmed: [unconfirmedRefundAnswer('transfer_not_confirmed', 'confirm with bankTransferSent').message, 400],
+        external_refund_not_confirmed: [unconfirmedRefundAnswer('external_refund_not_confirmed', 'confirm with bankTransferSent').message, 400],
         idempotency_conflict: ['This Idempotency-Key was already used for a different refund', 409],
         request_in_progress: ['The same refund is still in progress; repeat the request in a moment', 409],
         rate_limited: [`Rate limit exceeded. Maximum ${RATE_LIMITS.PANEL_REFUND.maxRequests} refunds per hour.`, 429],

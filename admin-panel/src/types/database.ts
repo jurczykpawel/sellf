@@ -4914,6 +4914,8 @@ export type Database = {
           refund_request_id: string | null
           refunded_by: string | null
           request_tag: string
+          status_after: string
+          total_refunded_after: number
           transaction_id: string
         }
         Insert: {
@@ -4925,6 +4927,8 @@ export type Database = {
           refund_request_id?: string | null
           refunded_by?: string | null
           request_tag: string
+          status_after: string
+          total_refunded_after: number
           transaction_id: string
         }
         Update: {
@@ -4936,6 +4940,8 @@ export type Database = {
           refund_request_id?: string | null
           refunded_by?: string | null
           request_tag?: string
+          status_after?: string
+          total_refunded_after?: number
           transaction_id?: string
         }
         Relationships: [

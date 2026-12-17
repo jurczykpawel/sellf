@@ -319,12 +319,14 @@ const PAYMENTS: ApiOperation[] = [
     description: 'A repeat with the same Idempotency-Key returns the first refund (idempotent_replay: true) instead of a second one; '
       + 'without the header, the same request (amount, key owner) repeated within 10 minutes does. A bank transfer payment is refunded '
       + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer); '
-      + 'without it the answer is 400 with details.reason bank_transfer_not_confirmed. A payment that is already refunded returns 400 with details.reason already_refunded. '
+      + 'without it the answer is 400 with details.reason bank_transfer_not_confirmed. A payment made outside Sellf (imported history, refund.method external) '
+      + 'is refunded by the seller the way the buyer paid: send bank_transfer_sent: true after that refund and Sellf records it; without it the answer is 400 with '
+      + 'details.reason external_refund_not_confirmed. A payment that is already refunded returns 400 with details.reason already_refunded. '
       + 'The same Idempotency-Key with a different amount returns 409 with details.reason idempotency_key_reused; while the first request with that key is still running in Stripe, '
       + 'a repeat returns 409 with details.reason request_in_progress (repeat it with the same key to read the result). Over the hourly limit the answer is 429 with Retry-After.',
     headers: z.object({ 'Idempotency-Key': z.string().min(1).max(255).optional()
       .describe('Any unique value per intended refund (1-255 printable ASCII); reuse it when retrying the same request') }),
-    bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank)' },
+    bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank, or a payment made outside Sellf was refunded there)' },
   { operationId: 'mark_payment_paid', method: 'POST', path: '/payments/{id}/mark-paid', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Record a received bank transfer',
     description: 'Over the seat limit the answer is 409 oversold_confirmation_required: check late-transfer-preview, then resend with acceptOversold: true. '
       + 'Other refusals are 400 with details.code: amount_mismatch (amount is not the full order amount in minor units), '
@@ -345,7 +347,9 @@ const REFUNDS: ApiOperation[] = [
     description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending. '
       + 'Approval refunds amount when given (it may exceed the request); without it, the requested_amount, at most what is still refundable '
       + '(a request for the whole order refunds the rest). The same rule applies to Stripe and bank transfer payments. '
-      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer. '
+      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer; without it the answer is 400 with '
+      + 'details.reason bank_transfer_not_confirmed. A payment made outside Sellf (imported history) is refunded by the seller the way the buyer paid: '
+      + 'approve with bank_transfer_sent: true after that refund; without it the answer is 400 with details.reason external_refund_not_confirmed. '
       + 'An amount above what is still refundable returns 400 with details.reason amount_exceeds_refundable (read the request again for the current refundable_amount). '
       + 'When another refund or decision lands meanwhile the answer is 409 with amount_exceeds_refundable (less is left) or request_not_open (already decided); '
       + 'a request that is no longer open names request_not_open. While the Stripe refund of the same approval is still in progress the answer is '
@@ -353,7 +357,7 @@ const REFUNDS: ApiOperation[] = [
       + '(per admin, as POST /payments/{id}/refund; 50 per hour in the panel) returns 429 RATE_LIMITED with Retry-After and details.reason rate_limited, '
       + 'and the request stays pending. '
       + 'Send expected_status (the status you last read) to be refused with 409 request_not_open when another admin decided the request meanwhile.',
-    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back), expected_status? pending|approved|rejected|cancelled (refuse when the request changed)' },
+    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back, or a payment made outside Sellf was refunded there), expected_status? pending|approved|rejected|cancelled (refuse when the request changed)' },
 ];
 
 const USERS: ApiOperation[] = [
@@ -391,7 +395,7 @@ const IMPORTS: ApiOperation[] = [
     body: importBatchCreateSchema, response: importBatchSchema },
   { operationId: 'add_import_items', method: 'POST', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Import up to 100 customers, orders or access entries',
     description: 'Each item answers on its own: created, unchanged (same content already imported, also from another batch), conflict (content_differs, order_exists, access_exists; never overwritten) or invalid (error_code, errors). '
-      + 'All amounts are minor units. A missing account for an item e-mail is created confirmed and without any mail; a customer item gives it a name and language. If that e-mail bought in Sellf as a guest before, the new account claims that purchase as at any sign-up, which sends access.granted for it. '
+      + 'All amounts are minor units. A missing account for an item e-mail is created confirmed and without any mail; a customer item gives it a name and language (an existing account without a language gets it too; a language the account has stays). Customers of a request are recorded first, so its orders keep the buyer language (orders store it like a checkout, for webhooks). If that e-mail bought in Sellf as a guest before, the new account claims that purchase as at any sign-up, which sends access.granted for it. '
       + 'Order modules and custom_field_values are checked with the main product checkout profile; the product must collect them. Line session is optional (omit past dates that do not exist in the product). '
       + 'dry_run=true checks everything and keeps nothing: no account is created, a new customer answers created with target_id null and account would_create, and orders or access of that e-mail answer customer_missing until a real run creates the account (send customers for real first, then dry-run the rest). A dry run still uses order numbers. '
       + 'One request is one transaction: a technical error (500) stores nothing from it and is safe to repeat.',
@@ -411,7 +415,7 @@ const IMPORTS: ApiOperation[] = [
       + 'Repeating it on a reverted batch only retries deleting its accounts. Correcting an import = revert, then import again.',
     response: importRevertResponseSchema, errors: { 404: 'Batch not found', 409: 'details.reason batch_has_blockers, details.blockers [{ kind, id, order_number?, source_ref?, email? }]' } },
   { operationId: 'list_import_items', method: 'GET', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_READ, envelope: 'list', summary: 'List the recorded results of the items of a batch',
-    description: 'In the order they were recorded; filter e.g. outcome=conflict to see what needs attention.', query: importItemsListQuerySchema, response: importItemRowSchema },
+    description: 'In the order they were recorded (customers of a request first); filter e.g. outcome=conflict to see what needs attention.', query: importItemsListQuerySchema, response: importItemRowSchema },
 ];
 
 const WEBHOOKS: ApiOperation[] = [

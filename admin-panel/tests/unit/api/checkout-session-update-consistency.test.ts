@@ -95,6 +95,7 @@ vi.mock('@/lib/stripe/checkout-config', () => ({
 vi.mock('@/lib/stripe/tax-rate-manager', () => ({ getOrCreateStripeTaxRate: async () => undefined, resolveLocalSubscriptionTaxRateId: async () => undefined }));
 vi.mock('@/lib/services/fulfill-paid-order', () => ({ fulfillStripeOrder: async () => undefined }));
 vi.mock('@/lib/payment/buyer-details', () => ({ backfillBuyerDetails: async () => undefined }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { isDisposableEmail: async () => false } }));
 vi.mock('@/lib/services/product-validation', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/services/product-validation')>();
   return { ...actual, ProductValidationService: {

@@ -21,6 +21,7 @@ import { validateUUID } from '@/lib/validations/product';
 import { RATE_LIMITS } from '@/lib/rate-limiting';
 import { accessActor } from '@/lib/services/business-events';
 import { issueRefund, isValidIdempotencyKey, STRIPE_REFUND_REASONS } from '@/lib/refunds/issue';
+import { unconfirmedRefundAnswer } from '@/lib/refunds/confirmation';
 import type { IssueRefundResult, StripeRefundReason } from '@/lib/refunds/issue';
 
 interface RouteParams {
@@ -184,9 +185,10 @@ function refundErrorResponse(request: NextRequest, result: Extract<IssueRefundRe
     case 'exceeds_remaining':
       return apiError(request, 'INVALID_INPUT', `Refund amount exceeds refundable amount (${result.remaining ?? 0})`);
     case 'transfer_not_confirmed':
-      return apiError(request, 'INVALID_INPUT',
-        'This payment was made by bank transfer: send the money back from your bank, then repeat the request with bank_transfer_sent: true to record the refund.',
-        { reason: ['bank_transfer_not_confirmed'] });
+    case 'external_refund_not_confirmed': {
+      const { reason, message } = unconfirmedRefundAnswer(result.error, 'repeat the request with bank_transfer_sent: true');
+      return apiError(request, 'INVALID_INPUT', message, { reason: [reason] });
+    }
     case 'idempotency_conflict':
       return apiError(request, 'CONFLICT', 'This Idempotency-Key was already used for a different refund.', { reason: ['idempotency_key_reused'] });
     case 'request_in_progress':

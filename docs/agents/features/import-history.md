@@ -24,6 +24,10 @@ User docs: `docs-site/src/content/docs/import-history.md` (EN) and `pl/import-hi
    creates missing accounts with `auth.admin.createUser` (confirmed, no mail, `app_metadata.sellf_import`), then calls
    `import_history_items(batch, items, dry_run)` — one transaction per request, retried on deadlock. Dry run raises an
    exception sentinel (`SFDRY`) inside a block: same answers, nothing kept, no accounts, **order numbers consumed** (sequence never rolls back).
+   Customer items run first (results keep input order; `import_items` rows are in processing order). Buyer language (B2):
+   `import_history_customer` sets `raw_user_meta_data.locale` from item `locale` when the account has no pl/en one
+   (read by `buyer_mail_locale`); `import_history_order` saves the account language in `payment_transactions.metadata.locale`
+   (read by `savedOrderLocale` for webhooks). `profiles.preferred_language` is unused by mails and webhooks.
 2. Idempotency key `(source_system, kind, ref)`: same content hash → `unchanged`, other content → `conflict:content_differs`; never overwritten.
 3. `sellf.import_batch` (transaction-local) silences `access.granted/revoked`; orders are inserted settled so no order events.
    Exception kept by owner decision 15.12: a new account claiming an earlier guest purchase sends `access.granted` (`on_auth_user_created`).
@@ -47,7 +51,8 @@ User docs: `docs-site/src/content/docs/import-history.md` (EN) and `pl/import-hi
   so it then appears as standalone imported access.
 - Invoice: `InvoiceSection issuable={kind !== 'external'}` shows the imported invoice (number/link) with `invoicing.notIssuable`
   and no issue/correct buttons; `issueInvoiceForTransaction` and `record_invoice_correction` refuse external orders.
-- Refund: `refundMethod()` → `external` → recorded refund (`record_transfer_refund`, `bank_transfer_sent: true` over API),
+- Refund: `refundMethod()` → `external` → recorded refund (`record_transfer_refund`, `bank_transfer_sent: true` over API;
+  without it `external_refund_not_confirmed`, text per method from `lib/refunds/confirmation.ts`),
   `refund.method: "external"` in webhooks, never Stripe. Dashboard revenue counts imports by source date (RFC decision).
 
 ## Invariants

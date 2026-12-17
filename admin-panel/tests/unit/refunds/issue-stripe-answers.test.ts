@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   stripe: { refunds: { list: vi.fn(), create: vi.fn() } },
@@ -89,4 +89,38 @@ it('reports a payment Stripe already refunded in full as already refunded, not a
   }));
 
   expect(await request()).toEqual({ ok: false, error: 'not_refundable', status: 'refunded' });
+});
+
+describe('a repeat found among the Stripe refunds answers what that refund left, not the order read before it', () => {
+  const tag = createHash('sha256').update('key:api_key:key-1:order-1001-refund').digest('hex').slice(0, 40);
+  const now = Math.floor(Date.now() / 1000);
+  const refund = (id: string, amount: number, extra: object = {}) => ({ id, amount, currency: 'pln', status: 'succeeded', reason: null, created: now, metadata: {}, ...extra });
+
+  it('a request that read the order before the first refund was recorded answers that refund', async () => {
+    // Stripe already has the refund; the order this request read still shows nothing refunded (W442 B3).
+    mocks.stripe.refunds.list.mockResolvedValue({ data: [refund('re_1', 1000, { metadata: { sellf_request: tag } })] });
+
+    const result = await request();
+
+    expect(result).toMatchObject({ ok: true, replayed: true, paymentStatus: 'refunded', totalRefunded: 1000, refund: { id: 're_1' } });
+    expect(mocks.stripe.refunds.create).not.toHaveBeenCalled();
+    expect(mocks.revoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the refunds up to this one, without later ones and without failed ones', async () => {
+    const saved = { ...mocks.order };
+    Object.assign(mocks.order, { status: 'refunded', refunded_amount: 1000, refund_id: 're_3' });
+    try {
+      // Newest first: a later refund, this one, a failed one, an earlier one.
+      mocks.stripe.refunds.list.mockResolvedValue({ data: [
+        refund('re_3', 600), refund('re_2', 300, { metadata: { sellf_request: tag } }), refund('re_f', 500, { status: 'failed' }), refund('re_1', 100),
+      ] });
+
+      const result = await request();
+
+      expect(result).toMatchObject({ ok: true, replayed: true, paymentStatus: 'partially_refunded', totalRefunded: 400, refund: { id: 're_2', amount: 300 } });
+      // Not a full refund by this request: nothing to finish.
+      expect(mocks.revoke).not.toHaveBeenCalled();
+    } finally { Object.assign(mocks.order, saved); }
+  });
 });

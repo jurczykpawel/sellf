@@ -17,7 +17,8 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
-import { isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { unconfirmedRefundAnswer, unconfirmedRefundError } from '@/lib/refunds/confirmation';
 import { REFUND_REQUEST_STATUSES, approvalRefundAmount, buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
 import { issueRefund } from '@/lib/refunds/issue';
 import { RATE_LIMITS } from '@/lib/rate-limiting';
@@ -288,12 +289,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         { reason: ['amount_exceeds_refundable'] });
     }
 
-    // A bank transfer is sent back by the seller; Sellf records it once confirmed (W389).
+    // A bank transfer, or a payment made outside Sellf, is refunded by the seller; Sellf records it once confirmed (W389).
     const method = refundMethod(transaction);
-    if (isRecordedRefund(method) && bank_transfer_sent !== true) {
-      return apiError(request, 'INVALID_INPUT',
-        'This payment was made by bank transfer: send the money back from your bank, then approve with bank_transfer_sent: true.',
-        { reason: ['bank_transfer_not_confirmed'] });
+    if (method !== 'stripe' && bank_transfer_sent !== true) {
+      const { reason, message } = unconfirmedRefundAnswer(unconfirmedRefundError(method), 'approve with bank_transfer_sent: true');
+      return apiError(request, 'INVALID_INPUT', message, { reason: [reason] });
     }
 
     // Stripe: the request is approved first and reopened when no refund was made. A bank transfer

@@ -140,10 +140,11 @@ describe('import report', () => {
       .toEqual([['invalid', 'invalid_item'], ['unchanged', null], ['unchanged', null]]);
     expect(answer.results[1].target_id).toEqual(expect.any(String));
     const [trail] = tagged(out, 'T');
+    // The trail is in processing order: a batch records its customers first (their language reaches its orders).
     expect(trail.slice(2)).toEqual([
+      { kind: 'customer', ref: 'c-1', outcome: 'unchanged', code: null },
       { kind: null, ref: 'x', outcome: 'invalid', code: 'invalid_item' },
       { kind: 'order', ref: 'o-1', outcome: 'unchanged', code: null },
-      { kind: 'customer', ref: 'c-1', outcome: 'unchanged', code: null },
     ]);
   });
 
@@ -251,7 +252,7 @@ describe('revert_import_batch', () => {
   });
 
   it('refuses when a refund was recorded for an imported order', () => {
-    expect(blockedBy(`INSERT INTO public.transfer_refunds(transaction_id,amount,currency,request_tag) VALUES(${tx('o-2')},900,'EUR','w421-refund');`))
+    expect(blockedBy(`INSERT INTO public.transfer_refunds(transaction_id,amount,currency,request_tag,status_after,total_refunded_after) VALUES(${tx('o-2')},900,'EUR','w421-refund','partially_refunded',900);`))
       .toEqual([{ kind: 'order_refunded', id: expect.any(String) }]);
   });
 

@@ -79,9 +79,7 @@ it.each([false, true])('closes an unpaid session on departure (cached: %s)', asy
 });
 
 it('preserves confirmation redirects and restores departure cleanup after a failed confirmation', async () => {
-  mocks.fetch.mockImplementation(async url => ({ ok: true, json: async () => url === '/api/validate-email'
-    ? { success: true, data: { isValid: true } }
-    : { clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' } }));
+  mocks.fetch.mockImplementation(async () => ({ ok: true, json: async () => ({ clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' }) }));
   let finishConfirmation!: (result: unknown) => void;
   mocks.confirm.mockImplementation(() => new Promise(resolve => { finishConfirmation = resolve; }));
   vi.stubGlobal('fetch', mocks.fetch);
@@ -103,9 +101,7 @@ it('preserves confirmation redirects and restores departure cleanup after a fail
 });
 
 it('automatically reloads payment after returning to a cached page from confirmation', async () => {
-  mocks.fetch.mockImplementation(async url => ({ ok: true, json: async () => url === '/api/validate-email'
-    ? { success: true, data: { isValid: true } }
-    : { clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' } }));
+  mocks.fetch.mockImplementation(async () => ({ ok: true, json: async () => ({ clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' }) }));
   mocks.confirm.mockImplementation(() => new Promise(() => {}));
   vi.stubGlobal('fetch', mocks.fetch);
   render(React.createElement(NextIntlClientProvider, { locale: 'en', messages: en }, React.createElement(PaidProductForm, {
@@ -229,9 +225,7 @@ it('waits for a linked coupon before creating the first online session', async (
 });
 
 it('locks shared profile fields while confirming payment and unlocks after a decline', async () => {
-  mocks.fetch.mockImplementation(async url => ({ ok: true, json: async () => url === '/api/validate-email'
-    ? { success: true, data: { isValid: true } }
-    : { clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' } }));
+  mocks.fetch.mockImplementation(async () => ({ ok: true, json: async () => ({ clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' }) }));
   let finish!: (value: unknown) => void;
   mocks.confirm.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   vi.stubGlobal('fetch', mocks.fetch);
