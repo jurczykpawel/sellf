@@ -192,7 +192,7 @@ it.each(['en', 'pl'] as const)('shows a custom field the server refused beside i
   expect(stripe.confirm).not.toHaveBeenCalled();
 });
 
-it('pays although the public address check already refused the buyer address five times @N1', async () => {
+it('pays although the public address check already refused the buyer address five times @N1 @J792', async () => {
   const fetch = vi.fn(async (url: string) => url === '/api/validate-email'
     ? Response.json({ success: false, error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Rate limit exceeded.' } }, { status: 429 })
     : Response.json({ success: true }));
