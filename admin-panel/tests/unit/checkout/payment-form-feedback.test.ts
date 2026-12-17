@@ -233,3 +233,32 @@ it.each(['en', 'pl'] as const)('drops the "check the marked fields" summary in %
   view.rerender(withErrors([]));
   expect(screen.queryByText(summary)).toBeNull();
 });
+
+it('keeps the buyer fields and clears session messages when a new session replaces the Stripe fields', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: false, code: 'checkout_session_expired' }, { status: 409 })));
+  const onEmailChange = vi.fn();
+  const mounts = vi.fn();
+  const Session = ({ children }: { children?: React.ReactNode }) => { React.useEffect(() => { mounts(); }, []); return children; };
+  const session = (id: string) => tree('en', { clientSecret: id, onEmailChange, renderInSession: (fields: React.ReactNode) => React.createElement(Session, { key: id }, fields) });
+  const view = render(session('cs_test_1'));
+  const email = view.container.querySelector<HTMLInputElement>('#checkoutEmail')!;
+  fireEvent.change(email, { target: { value: 'half' } });
+  email.focus();
+  view.rerender(session('cs_test_2'));
+  expect(mounts).toHaveBeenCalledTimes(2);
+  expect(view.container.querySelector('#checkoutEmail')).toBe(email);
+  expect(document.activeElement).toBe(email);
+  expect(email.value).toBe('half');
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  fireEvent.submit(view.container.querySelector('form')!);
+  await screen.findByText('Your payment session has expired.');
+  view.rerender(session('cs_test_3'));
+  expect(screen.queryByText('Your payment session has expired.')).toBeNull();
+  expect(view.container.querySelector<HTMLInputElement>('#checkoutEmail')!.value).toBe('half');
+});
+
+it('gives a signed-in buyer the account address when they sign in on an open checkout', () => {
+  const view = form('en', { email: 'guest@example.com', isGuest: true });
+  view.rerender(tree('en', { email: 'account@example.com', accountEmail: 'account@example.com', isGuest: false }));
+  expect(view.container.querySelector<HTMLInputElement>('#checkoutEmail')!.value).toBe('account@example.com');
+});

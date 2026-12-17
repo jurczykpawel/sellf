@@ -31,8 +31,9 @@ export interface UseInvoiceDataOptions {
   initialFullName?: string;
 }
 
+/** @param accountEmail the signed-in buyer's address; a guest has no saved profile, so nothing is loaded. */
 export function useInvoiceData(
-  email: string | undefined,
+  accountEmail: string | undefined,
   options: UseInvoiceDataOptions = {},
 ): UseInvoiceDataReturn {
 
@@ -53,7 +54,7 @@ export function useInvoiceData(
     let ignore = false;
 
     async function loadProfileData() {
-      if (!email) {
+      if (!accountEmail) {
         setIsLoadingProfile(false);
         return;
       }
@@ -86,7 +87,7 @@ export function useInvoiceData(
 
     loadProfileData();
     return () => { controller.abort(); ignore = true; };
-  }, [email]);
+  }, [accountEmail]);
 
   return { isLoadingProfile, fullName, setFullName, nip, companyName, address, city, postalCode, country, setCountry };
 }

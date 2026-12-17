@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
 import { BUYER_FULL_NAME_MAX_LENGTH } from '@/lib/payment/buyer-details';
@@ -18,6 +18,7 @@ import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFields
 import { getTrialDays } from '@/lib/checkout/trial-display';
 import TrialTerms from '@/components/checkout/TrialTerms';
 import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
+import type { ReactNode } from 'react';
 import type { useInvoiceData } from '@/hooks/useInvoiceData';
 import type { useCheckoutProfileValues } from '@/components/checkout/CheckoutProfileFields';
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
@@ -28,7 +29,38 @@ import type { PricingResult } from '@/hooks/usePricing';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 
+type ServerUpdateRunner = (update: () => Promise<unknown>) => Promise<void>;
+type StripeState = ReturnType<typeof useCheckoutElements>;
+type StripeCheckout = Extract<StripeState, { type: 'success' }>['checkout'];
+
+interface StripeFieldsProps {
+  options: StripePaymentElementOptions;
+  onStateChange(type: StripeState['type'], checkout: StripeCheckout | null, elementReady: boolean): void;
+  onRegisterServerUpdate?: (runner: ServerUpdateRunner | null) => void;
+}
+
+/** The only part tied to one Stripe session: it mounts again with every new session and reports its state to the form. */
+function StripeFields({ options, onStateChange, onRegisterServerUpdate }: StripeFieldsProps) {
+  const t = useTranslations('checkout');
+  const state = useCheckoutElements();
+  const checkout = state.type === 'success' ? state.checkout : null;
+  const [elementReady, setElementReady] = useState(false);
+  useLayoutEffect(() => { onStateChange(state.type, checkout, elementReady); }, [state.type, checkout, elementReady, onStateChange]);
+  useLayoutEffect(() => () => onStateChange('loading', null, false), [onStateChange]);
+  useEffect(() => {
+    if (!checkout || !onRegisterServerUpdate) return;
+    onRegisterServerUpdate(async update => {
+      const result = await checkout.runServerUpdate(update);
+      if (result.type === 'error') throw new Error(t('createSessionError'));
+    });
+    return () => onRegisterServerUpdate(null);
+  }, [checkout, onRegisterServerUpdate, t]);
+  return <PaymentElement options={options} onReady={() => setElementReady(true)} />;
+}
+
 interface CustomPaymentFormProps {
+  /** Puts the Stripe fields inside the provider of the current session; everything else here outlives a session. */
+  renderInSession?: (stripeFields: ReactNode) => ReactNode;
   product: Product;
   /** The signed-in buyer's address; a guest has none. */
   accountEmail?: string;
@@ -71,10 +103,11 @@ interface CustomPaymentFormProps {
   /** The applied discount code was used up before payment; the parent drops it and re-prices. */
   onCouponUnavailable?: () => void;
   onSessionExpired?: () => void;
-  onRegisterServerUpdate?: (runner: ((update: () => Promise<unknown>) => Promise<void>) | null) => void;
+  onRegisterServerUpdate?: (runner: ServerUpdateRunner | null) => void;
 }
 
 export default function CustomPaymentForm({
+  renderInSession = stripeFields => stripeFields,
   product,
   accountEmail, email,
   invoice, profileForm, profileHandled, onEmailChange, onEmailCommit,
@@ -103,17 +136,15 @@ export default function CustomPaymentForm({
 }: CustomPaymentFormProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
-  const checkoutResult = useCheckoutElements();
   const { track } = useTracking();
-  const checkout = checkoutResult.type === 'success' ? checkoutResult.checkout : null;
-  useEffect(() => {
-    if (!checkout || !onRegisterServerUpdate) return;
-    onRegisterServerUpdate(async update => {
-      const result = await checkout.runServerUpdate(update);
-      if (result.type === 'error') throw new Error(t('createSessionError'));
-    });
-    return () => onRegisterServerUpdate(null);
-  }, [checkout, onRegisterServerUpdate, t]);
+  const stripeCheckout = useRef<StripeCheckout | null>(null);
+  const [stripeState, setStripeState] = useState<StripeState['type']>('loading');
+  const [paymentElementReady, setPaymentElementReady] = useState(false);
+  const handleStripeState = useCallback<StripeFieldsProps['onStateChange']>((type, checkout, elementReady) => {
+    stripeCheckout.current = checkout;
+    setStripeState(type);
+    setPaymentElementReady(elementReady);
+  }, []);
 
   const isSubscription = product.product_type === 'subscription';
   const trialDays = getTrialDays(product);
@@ -125,7 +156,7 @@ export default function CustomPaymentForm({
   const [previousEmail, setPreviousEmail] = useState(email);
   if (email !== previousEmail) {
     setPreviousEmail(email);
-    if (isGuest) setLinkEmail(email ?? '');
+    setLinkEmail(email ?? '');
   }
   const [emailConfirmed, setEmailConfirmed] = useState(false);
   const emailMismatch = !!(accountEmail && linkEmail && linkEmail.toLowerCase() !== accountEmail.toLowerCase());
@@ -134,9 +165,8 @@ export default function CustomPaymentForm({
   const [isProcessing, setIsProcessing] = useState(false);
   useEffect(() => { onProcessingChange?.(isProcessing); }, [isProcessing, onProcessingChange]);
   useEffect(() => () => onProcessingChange?.(false), [onProcessingChange]);
-  const [paymentElementReady, setPaymentElementReady] = useState(false);
   const paymentInputPending = !paymentElementReady || quantityInvalid;
-  const paymentLoading = paymentInputPending && checkoutResult.type !== 'error';
+  const paymentLoading = paymentInputPending && stripeState !== 'error';
   const [errorMessage, setErrorMessage] = useState('');
   const [emailError, setEmailError] = useState('');
   // A refused "Pay" moves focus to the first field to fix, else to the error message (REG-rc4-C U2).
@@ -152,6 +182,14 @@ export default function CustomPaymentForm({
     setRefusals(count => count + 1);
   };
   const [sessionExpired, setSessionExpired] = useState(false);
+  // Expiry and messages belong to one session; what the buyer typed or ticked stays.
+  const [messagesFor, setMessagesFor] = useState(clientSecret);
+  if (clientSecret !== messagesFor) {
+    setMessagesFor(clientSecret);
+    setSessionExpired(false);
+    setErrorMessage('');
+    setEmailError('');
+  }
   const currentCart = useRef({ cartSignature, quantityInvalid });
   const submitting = useRef(false);
   useLayoutEffect(() => { currentCart.current = { cartSignature, quantityInvalid }; }, [cartSignature, quantityInvalid]);
@@ -211,8 +249,8 @@ export default function CustomPaymentForm({
     e.preventDefault();
     if (submitting.current || sessionExpired || quantityInvalid || !profileForm.validate()) return;
 
-    if (checkoutResult.type !== 'success' || !paymentElementReady) return;
-    const checkout = checkoutResult.checkout;
+    const checkout = stripeCheckout.current;
+    if (!checkout || !paymentElementReady) return;
 
     const finalEmail = linkEmail || email;
     if (!finalEmail) {
@@ -406,215 +444,216 @@ export default function CustomPaymentForm({
     }
   };
 
-  if (sessionExpired) {
-    return <div role="alert" className="space-y-3">
-      <p>{t('sessionExpired')}</p>
-      <button type="button" className="rounded-full bg-sf-accent-bg px-6 py-3 text-white" onClick={onSessionExpired}>{t('restartCheckout')}</button>
-    </div>;
-  }
-
   return (
     <form ref={formRef} onSubmit={handleSubmit} className="space-y-6">
-      <DemoCheckoutNotice />
-
-      {/* Email */}
-      <div data-test-email={linkEmail || email || ''}>
-        {accountEmail && onChangeAccount && (
-          <div className="flex justify-end mb-1">
-            <button
-              type="button"
-              onClick={onChangeAccount}
-              className="text-sf-accent hover:text-sf-accent-hover text-xs underline transition-colors"
-            >
-              {t('changeAccount')}
-            </button>
-          </div>
-        )}
-        {profile && accountEmail ? <div id="buyer.email" tabIndex={-1} className="text-sm text-sf-body">Email: <span className="font-medium">{accountEmail}</span></div> : <>
-        <label htmlFor="checkoutEmail" className="block text-sm font-medium text-sf-body mb-2">
-          Email
-        </label>
-        <input
-          type="email"
-          id="checkoutEmail"
-          aria-invalid={!!emailError || moduleErrors.some(error => error.field === 'buyer.email')}
-          aria-describedby={emailError ? 'checkout-email-error' : moduleErrors.some(error => error.field === 'buyer.email') ? 'buyer.email-error' : undefined}
-          value={linkEmail}
-          onChange={(e) => { setEmailError(''); setLinkEmail(e.target.value); onEmailChange(e.target.value); }}
-          onBlur={(e) => onEmailCommit?.(e.target.value)}
-          placeholder="you@example.com"
-          required
-          className={`w-full px-3 py-2.5 bg-sf-input border ${emailError || moduleErrors.some(error => error.field === 'buyer.email') ? 'border-sf-danger' : 'border-sf-border'} rounded-lg text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent`}
-        />
-        </>}
-      </div>
-
-      {emailError && <p id="checkout-email-error" role="alert" className="text-sm text-sf-danger">{emailError}</p>}
-      {moduleErrors.filter(error => error.field === 'buyer.email').map(error => <p id="buyer.email-error" key={error.field} role="alert" className="text-sm text-sf-danger">{t('profile.errors.invalid')}</p>)}
-
-      {/* Email mismatch warning */}
-      {emailMismatch && (
-        <div className="p-3 bg-sf-warning-soft border border-sf-warning/20 rounded-lg">
-          <div className="flex items-start gap-2">
-            <svg className="w-4 h-4 text-sf-warning flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-            </svg>
-            <p className="text-xs text-sf-warning">
-              {t('emailMismatchWarning', {
-                accountEmail,
-                purchaseEmail: linkEmail,
-                defaultValue: `You are purchasing with ${linkEmail}, but you are logged in as ${accountEmail}. The product will be linked to your account.`,
-              })}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Full Name */}
-      {!profile && <div>
-        <label htmlFor="fullName" className="block text-sm font-medium text-sf-body mb-2">
-          {t('fullName', { defaultValue: 'Imię i nazwisko' })}
-        </label>
-        <input
-          type="text"
-          id="fullName"
-          aria-invalid={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH || (!invoice.fullName.trim() && errorMessage === t('nameRequired'))}
-          aria-describedby={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH ? 'fullName-error' : !invoice.fullName.trim() && errorMessage === t('nameRequired') ? 'checkout-payment-error' : undefined}
-          value={invoice.fullName}
-          onChange={(e) => invoice.setFullName(e.target.value)}
-          placeholder={t('fullNamePlaceholder')}
-          required
-          disabled={invoice.isLoadingProfile}
-          className="w-full px-3 py-2.5 bg-sf-input border border-sf-border rounded-lg text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent disabled:opacity-60 disabled:cursor-not-allowed"
-        />
-        {invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH && <p id="fullName-error" role="alert" className="mt-1 text-sm text-sf-danger">{t('profile.errors.tooLong', { max: BUYER_FULL_NAME_MAX_LENGTH })}</p>}
+      {sessionExpired && <div role="alert" className="space-y-3">
+        <p>{t('sessionExpired')}</p>
+        <button type="button" className="rounded-full bg-sf-accent-bg px-6 py-3 text-white" onClick={onSessionExpired}>{t('restartCheckout')}</button>
       </div>}
-      {profile && !profileHandled && <CheckoutProfileFields profile={profile} state={profileForm} errors={moduleErrors} disabled={isProcessing} />}
+      {!sessionExpired && <>
+        <DemoCheckoutNotice />
 
-      {/* Terms & Conditions — guests only, and only when collect_terms_of_service is ON */}
-      {showTos && (
-        <div className="py-1">
-          <label className="flex items-start cursor-pointer group">
-            <input
-              type="checkbox"
-              checked={termsAccepted}
-              onChange={(e) => { setTermsAccepted(e.target.checked); if (errorMessage === t('termsRequired')) setErrorMessage(''); }}
-              onInvalid={() => setErrorMessage(t('termsRequired'))}
-              aria-invalid={!termsAccepted && errorMessage === t('termsRequired')}
-              aria-describedby={!termsAccepted && errorMessage === t('termsRequired') ? 'checkout-payment-error' : undefined}
-              className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50 focus:border-sf-accent/50 transition-colors"
-              required
-            />
-            <span className="ml-3 text-sm text-sf-body">
-              {t('iAgree', { defaultValue: 'I agree to the' })}{' '}
-              <a href="/terms" target="_blank" className="text-sf-accent hover:text-sf-accent-hover underline transition-colors">
-                {t('termsOfService', { defaultValue: 'Terms of Service' })}
-              </a>
-              {' '}{t('and', { defaultValue: 'and' })}{' '}
-              <a href="/privacy" target="_blank" className="text-sf-accent hover:text-sf-accent-hover underline transition-colors">
-                {t('privacyPolicy', { defaultValue: 'Privacy Policy' })}
-              </a>
-              <span className="text-sf-danger ml-1">*</span>
-            </span>
+        {/* Email */}
+        <div data-test-email={linkEmail || email || ''}>
+          {accountEmail && onChangeAccount && (
+            <div className="flex justify-end mb-1">
+              <button
+                type="button"
+                onClick={onChangeAccount}
+                className="text-sf-accent hover:text-sf-accent-hover text-xs underline transition-colors"
+              >
+                {t('changeAccount')}
+              </button>
+            </div>
+          )}
+          {profile && accountEmail ? <div id="buyer.email" tabIndex={-1} className="text-sm text-sf-body">Email: <span className="font-medium">{accountEmail}</span></div> : <>
+          <label htmlFor="checkoutEmail" className="block text-sm font-medium text-sf-body mb-2">
+            Email
           </label>
+          <input
+            type="email"
+            id="checkoutEmail"
+            aria-invalid={!!emailError || moduleErrors.some(error => error.field === 'buyer.email')}
+            aria-describedby={emailError ? 'checkout-email-error' : moduleErrors.some(error => error.field === 'buyer.email') ? 'buyer.email-error' : undefined}
+            value={linkEmail}
+            onChange={(e) => { setEmailError(''); setLinkEmail(e.target.value); onEmailChange(e.target.value); }}
+            onBlur={(e) => onEmailCommit?.(e.target.value)}
+            placeholder="you@example.com"
+            required
+            className={`w-full px-3 py-2.5 bg-sf-input border ${emailError || moduleErrors.some(error => error.field === 'buyer.email') ? 'border-sf-danger' : 'border-sf-border'} rounded-lg text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent`}
+          />
+          </>}
         </div>
-      )}
 
-      {/* Payment Element */}
-      <div className="relative min-h-48" aria-busy={paymentLoading}>
+        {emailError && <p id="checkout-email-error" role="alert" className="text-sm text-sf-danger">{emailError}</p>}
+        {moduleErrors.filter(error => error.field === 'buyer.email').map(error => <p id="buyer.email-error" key={error.field} role="alert" className="text-sm text-sf-danger">{t('profile.errors.invalid')}</p>)}
+
+        {/* Email mismatch warning */}
+        {emailMismatch && (
+          <div className="p-3 bg-sf-warning-soft border border-sf-warning/20 rounded-lg">
+            <div className="flex items-start gap-2">
+              <svg className="w-4 h-4 text-sf-warning flex-shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+              </svg>
+              <p className="text-xs text-sf-warning">
+                {t('emailMismatchWarning', {
+                  accountEmail,
+                  purchaseEmail: linkEmail,
+                  defaultValue: `You are purchasing with ${linkEmail}, but you are logged in as ${accountEmail}. The product will be linked to your account.`,
+                })}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Full Name */}
+        {!profile && <div>
+          <label htmlFor="fullName" className="block text-sm font-medium text-sf-body mb-2">
+            {t('fullName', { defaultValue: 'Imię i nazwisko' })}
+          </label>
+          <input
+            type="text"
+            id="fullName"
+            aria-invalid={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH || (!invoice.fullName.trim() && errorMessage === t('nameRequired'))}
+            aria-describedby={invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH ? 'fullName-error' : !invoice.fullName.trim() && errorMessage === t('nameRequired') ? 'checkout-payment-error' : undefined}
+            value={invoice.fullName}
+            onChange={(e) => invoice.setFullName(e.target.value)}
+            placeholder={t('fullNamePlaceholder')}
+            required
+            disabled={invoice.isLoadingProfile}
+            className="w-full px-3 py-2.5 bg-sf-input border border-sf-border rounded-lg text-sf-heading placeholder-sf-muted focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent disabled:opacity-60 disabled:cursor-not-allowed"
+          />
+          {invoice.fullName.trim().length > BUYER_FULL_NAME_MAX_LENGTH && <p id="fullName-error" role="alert" className="mt-1 text-sm text-sf-danger">{t('profile.errors.tooLong', { max: BUYER_FULL_NAME_MAX_LENGTH })}</p>}
+        </div>}
+        {profile && !profileHandled && <CheckoutProfileFields profile={profile} state={profileForm} errors={moduleErrors} disabled={isProcessing} />}
+
+        {/* Terms & Conditions — guests only, and only when collect_terms_of_service is ON */}
+        {showTos && (
+          <div className="py-1">
+            <label className="flex items-start cursor-pointer group">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => { setTermsAccepted(e.target.checked); if (errorMessage === t('termsRequired')) setErrorMessage(''); }}
+                onInvalid={() => setErrorMessage(t('termsRequired'))}
+                aria-invalid={!termsAccepted && errorMessage === t('termsRequired')}
+                aria-describedby={!termsAccepted && errorMessage === t('termsRequired') ? 'checkout-payment-error' : undefined}
+                className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50 focus:border-sf-accent/50 transition-colors"
+                required
+              />
+              <span className="ml-3 text-sm text-sf-body">
+                {t('iAgree', { defaultValue: 'I agree to the' })}{' '}
+                <a href="/terms" target="_blank" className="text-sf-accent hover:text-sf-accent-hover underline transition-colors">
+                  {t('termsOfService', { defaultValue: 'Terms of Service' })}
+                </a>
+                {' '}{t('and', { defaultValue: 'and' })}{' '}
+                <a href="/privacy" target="_blank" className="text-sf-accent hover:text-sf-accent-hover underline transition-colors">
+                  {t('privacyPolicy', { defaultValue: 'Privacy Policy' })}
+                </a>
+                <span className="text-sf-danger ml-1">*</span>
+              </span>
+            </label>
+          </div>
+        )}
+      </>}
+
+      {/* Payment Element: stays mounted after expiry, so a cart change can still open a new session */}
+      <div hidden={sessionExpired} className="relative min-h-48" aria-busy={paymentLoading}>
         {paymentLoading && <div className="absolute inset-0 z-10 bg-sf-raised"><PaymentFormSkeleton /></div>}
-        <div inert={paymentInputPending}><PaymentElement options={paymentElementOptions} onReady={() => setPaymentElementReady(true)} /></div>
+        <div inert={paymentInputPending}>{renderInSession(<StripeFields options={paymentElementOptions} onStateChange={handleStripeState} onRegisterServerUpdate={onRegisterServerUpdate} />)}</div>
       </div>
 
-      {/* Error Message */}
-      {(shownError || checkoutResult.type === 'error') && (
-        <div id="checkout-payment-error" role="alert" tabIndex={-1} className="p-4 bg-sf-danger-soft border border-sf-danger/20 rounded-lg">
-          <p className="text-sf-danger text-sm">{checkoutResult.type === 'error' ? t('paymentLoadError') : shownError}</p>
-        </div>
-      )}
-
-      {/* Invoice section (NIP / EU VAT / manual company data, optional recipient). Without a company
-          invoice the buyer's country is asked only in Stripe Tax mode (it drives the jurisdiction). */}
-      {!profile && (
-        <InvoiceSection
-          section={invoiceSection}
-          disabled={isProcessing}
-          personCountry={taxMode === 'stripe_tax' ? { value: invoice.country || 'PL', onChange: invoice.setCountry } : null}
-        />
-      )}
-
-      {/* Product-defined custom checkout fields (e.g. message, domain). */}
-      {customFieldDefs.length > 0 && onCustomFieldValuesChange && (
-        <CustomCheckoutFieldsForm
-          fields={customFieldDefs}
-          values={customFieldValues}
-          onChange={next => {
-            onCustomFieldValuesChange(next);
-            if (customFieldErrors && Object.keys(customFieldErrors).length > 0) onCustomFieldErrorsChange?.({});
-          }}
-          errors={customFieldErrors}
-          disabled={isProcessing}
-        />
-      )}
-
-      {/* Confirm Email — when logged-in user uses different email */}
-      {emailMismatch && (
-        <div className="py-1">
-          <label className="flex items-start cursor-pointer group">
-            <input
-              type="checkbox"
-              checked={emailConfirmed}
-              onChange={(e) => setEmailConfirmed(e.target.checked)}
-              className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50 focus:border-sf-accent/50 transition-colors"
-            />
-            <span className="ml-3 text-sm text-sf-body">
-              {t('confirmEmailLabel', { accountEmail, purchaseEmail: linkEmail, defaultValue: `I confirm the product will be linked to my account (${accountEmail}). Receipt will be sent to ${linkEmail}.` })}
-            </span>
-          </label>
-        </div>
-      )}
-
-      {/* Submit Button */}
-      {trialDays && <TrialTerms days={trialDays} amount={totalPayable} currency={product.currency} intervalLabel={intervalLabel} />}
-      <button
-        type="submit"
-        disabled={quantityInvalid || checkoutResult.type !== 'success' || !paymentElementReady || isProcessing || !!customAmountError || (emailMismatch && !emailConfirmed)}
-        // Session readiness can precede the Element's interactive DOM. Keep
-        // initialization distinct from processing and validation restrictions.
-        {...(checkoutResult.type !== 'success' || !paymentElementReady || cartUpdating ? { 'data-checkout-pending': true } : {})}
-        className={`w-full px-6 py-4 text-white font-bold rounded-full shadow-[var(--sf-shadow-accent)] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] ${
-          customAmountError
-            ? 'bg-sf-muted/30 cursor-not-allowed'
-            : 'bg-sf-accent-bg hover:bg-sf-accent-hover'
-        }`}
-      >
-        {isProcessing ? (
-          <span className="flex items-center justify-center">
-            <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-            </svg>
-            {t('processing', { defaultValue: 'Processing...' })}
-          </span>
-        ) : customAmountError ? (
-          t('fixAmountFirst', { defaultValue: 'Fix the amount above to continue' })
-        ) : trialDays ? t('trial.start', { days: trialDays }) : isSubscription && intervalLabel ? (
-          t('subscribeButton', {
-            amount: `${formatPrice(totalPayable, product.currency, locale)} / ${intervalLabel}`,
-            defaultValue: `Subskrybuj ${formatPrice(totalPayable, product.currency, locale)} / ${intervalLabel}`,
-          })
-        ) : (
-          t('payButton', {
-            amount: formatPrice(totalPayable, product.currency, locale),
-            defaultValue: `Zapłać ${formatPrice(totalPayable, product.currency, locale)}`,
-          })
+      {!sessionExpired && <>
+        {/* Error Message */}
+        {(shownError || stripeState === 'error') && (
+          <div id="checkout-payment-error" role="alert" tabIndex={-1} className="p-4 bg-sf-danger-soft border border-sf-danger/20 rounded-lg">
+            <p className="text-sf-danger text-sm">{stripeState === 'error' ? t('paymentLoadError') : shownError}</p>
+          </div>
         )}
-      </button>
 
-      {cartUpdating && <p role="status" className="text-sm text-sf-muted">{t('updatingCart')}</p>}
-      {checkoutResult.type === 'loading' && !paymentInputPending && <p role="status" className="text-sm text-sf-muted">{t('loadingPaymentMethods')}</p>}
+        {/* Invoice section (NIP / EU VAT / manual company data, optional recipient). Without a company
+            invoice the buyer's country is asked only in Stripe Tax mode (it drives the jurisdiction). */}
+        {!profile && (
+          <InvoiceSection
+            section={invoiceSection}
+            disabled={isProcessing}
+            personCountry={taxMode === 'stripe_tax' ? { value: invoice.country || 'PL', onChange: invoice.setCountry } : null}
+          />
+        )}
 
-      <p className="text-xs text-sf-muted text-center">{t('securePayment')}</p>
+        {/* Product-defined custom checkout fields (e.g. message, domain). */}
+        {customFieldDefs.length > 0 && onCustomFieldValuesChange && (
+          <CustomCheckoutFieldsForm
+            fields={customFieldDefs}
+            values={customFieldValues}
+            onChange={next => {
+              onCustomFieldValuesChange(next);
+              if (customFieldErrors && Object.keys(customFieldErrors).length > 0) onCustomFieldErrorsChange?.({});
+            }}
+            errors={customFieldErrors}
+            disabled={isProcessing}
+          />
+        )}
+
+        {/* Confirm Email — when logged-in user uses different email */}
+        {emailMismatch && (
+          <div className="py-1">
+            <label className="flex items-start cursor-pointer group">
+              <input
+                type="checkbox"
+                checked={emailConfirmed}
+                onChange={(e) => setEmailConfirmed(e.target.checked)}
+                className="mt-0.5 w-4 h-4 text-sf-accent bg-sf-input border border-sf-border rounded focus:ring-2 focus:ring-sf-accent/50 focus:border-sf-accent/50 transition-colors"
+              />
+              <span className="ml-3 text-sm text-sf-body">
+                {t('confirmEmailLabel', { accountEmail, purchaseEmail: linkEmail, defaultValue: `I confirm the product will be linked to my account (${accountEmail}). Receipt will be sent to ${linkEmail}.` })}
+              </span>
+            </label>
+          </div>
+        )}
+
+        {/* Submit Button */}
+        {trialDays && <TrialTerms days={trialDays} amount={totalPayable} currency={product.currency} intervalLabel={intervalLabel} />}
+        <button
+          type="submit"
+          disabled={quantityInvalid || stripeState !== 'success' || !paymentElementReady || isProcessing || !!customAmountError || (emailMismatch && !emailConfirmed)}
+          // Session readiness can precede the Element's interactive DOM. Keep
+          // initialization distinct from processing and validation restrictions.
+          {...(stripeState !== 'success' || !paymentElementReady || cartUpdating ? { 'data-checkout-pending': true } : {})}
+          className={`w-full px-6 py-4 text-white font-bold rounded-full shadow-[var(--sf-shadow-accent)] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] ${
+            customAmountError
+              ? 'bg-sf-muted/30 cursor-not-allowed'
+              : 'bg-sf-accent-bg hover:bg-sf-accent-hover'
+          }`}
+        >
+          {isProcessing ? (
+            <span className="flex items-center justify-center">
+              <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+              </svg>
+              {t('processing', { defaultValue: 'Processing...' })}
+            </span>
+          ) : customAmountError ? (
+            t('fixAmountFirst', { defaultValue: 'Fix the amount above to continue' })
+          ) : trialDays ? t('trial.start', { days: trialDays }) : isSubscription && intervalLabel ? (
+            t('subscribeButton', {
+              amount: `${formatPrice(totalPayable, product.currency, locale)} / ${intervalLabel}`,
+              defaultValue: `Subskrybuj ${formatPrice(totalPayable, product.currency, locale)} / ${intervalLabel}`,
+            })
+          ) : (
+            t('payButton', {
+              amount: formatPrice(totalPayable, product.currency, locale),
+              defaultValue: `Zapłać ${formatPrice(totalPayable, product.currency, locale)}`,
+            })
+          )}
+        </button>
+
+        {cartUpdating && <p role="status" className="text-sm text-sf-muted">{t('updatingCart')}</p>}
+        {stripeState === 'loading' && !paymentInputPending && <p role="status" className="text-sm text-sf-muted">{t('loadingPaymentMethods')}</p>}
+
+        <p className="text-xs text-sf-muted text-center">{t('securePayment')}</p>
+      </>}
     </form>
   );
 }
