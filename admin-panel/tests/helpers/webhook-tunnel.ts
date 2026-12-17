@@ -1,8 +1,8 @@
 /**
  * Temporary public transport for an owned HTTP receiver; closes with the test.
  * A Cloudflare quick tunnel is a free third-party service: when cloudflared exits before it
- * announces a URL (the quick-tunnel request was refused), a fresh process is started, up to
- * TUNNEL_ATTEMPTS times. The last error carries the tail of the cloudflared log.
+ * announces a URL, or the host stays unpublished (one did for 10 minutes), a fresh tunnel is
+ * started, up to TUNNEL_ATTEMPTS times.
  *
  * Cloudflare publishes the DNS record of a new tunnel late (48-275 s measured on 2026-12-17). Asking
  * the system resolver before that caches "no such host" for another minute, so the helper asks
@@ -19,7 +19,8 @@ import { expect, test } from '@playwright/test';
 
 const TUNNEL_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 5000;
-const REACHABLE_TIMEOUT_MS = 600_000;
+const START_TIMEOUT_MS = 45_000;
+const REACHABLE_TIMEOUT_MS = 300_000;
 
 interface Tunnel { url: string; close: () => Promise<void> }
 
@@ -39,7 +40,7 @@ async function startTunnel(origin: string): Promise<Tunnel> {
   let log = '';
   try {
     const url = await new Promise<string>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(Error('Public receiver transport did not start')), 45000);
+      const timeout = setTimeout(() => reject(Error('Public receiver transport did not start')), START_TIMEOUT_MS);
       const consume = (chunk: Buffer) => {
         if (process.env.WEBHOOK_TUNNEL_LOG) appendFileSync(process.env.WEBHOOK_TUNNEL_LOG, chunk);
         log = (log + chunk.toString()).slice(-16000);
@@ -74,23 +75,18 @@ async function waitUntilReachable(url: string): Promise<void> {
 }
 
 export async function webhookTunnel(origin: string): Promise<Tunnel> {
-  test.info().setTimeout(test.info().timeout + REACHABLE_TIMEOUT_MS);
+  test.info().setTimeout(test.info().timeout + TUNNEL_ATTEMPTS * (START_TIMEOUT_MS + REACHABLE_TIMEOUT_MS + RETRY_DELAY_MS));
   let lastError: unknown;
   for (let attempt = 1; attempt <= TUNNEL_ATTEMPTS; attempt++) {
-    let tunnel: Tunnel;
+    let tunnel: Tunnel | undefined;
     try {
       tunnel = await startTunnel(origin);
-    } catch (error) {
-      lastError = error;
-      if (attempt < TUNNEL_ATTEMPTS) await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * attempt));
-      continue;
-    }
-    try {
       await waitUntilReachable(tunnel.url);
       return tunnel;
     } catch (error) {
-      await tunnel.close();
-      throw error;
+      lastError = error;
+      await tunnel?.close();
+      if (attempt < TUNNEL_ATTEMPTS) await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS));
     }
   }
   throw lastError;

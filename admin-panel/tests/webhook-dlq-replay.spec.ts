@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { storeBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import { supabaseAdmin, createTestAdmin, loginAsAdmin } from './helpers/admin-auth';
 import { webhookReceiver } from './helpers/webhook-receiver';
 import { webhookTunnel } from './helpers/webhook-tunnel';
@@ -326,7 +327,6 @@ test.describe('Webhook DLQ batch — pending_retry → Force retry batch path', 
 });
 
 test('order delivery retry retains metadata in the logs panel @J71', async ({ page }) => {
-  const { storeBuyerPayload } = await import('@/lib/webhooks/buyer-payload-storage');
   const admin = await createTestAdmin('order-delivery-retry');
   test.setTimeout(180_000);
   const receiver = await webhookReceiver('whsec_fixture');
