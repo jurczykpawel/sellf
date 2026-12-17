@@ -3,10 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { register } from '@/instrumentation';
 import { generateSellerKeypair } from '@/lib/license-keys/keys';
 import { signLicense } from '@/lib/license-keys/format';
+import { allowSlowConnects } from '@/lib/network/connect-attempts';
 import { getPublicLicenseTier, refreshPublicLicenseSnapshot, startPublicLicenseRefresh, stopPublicLicenseRefresh } from '@/lib/license/public-snapshot';
 const mocks = vi.hoisted(() => ({ client: vi.fn(), read: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.client }));
 vi.mock('@/lib/security/startup-assertions', () => ({ assertProductionStartupConfig: vi.fn() }));
+vi.mock('@/lib/network/connect-attempts', () => ({ allowSlowConnects: vi.fn() }));
 vi.mock('@/lib/supabase/keep-alive', () => ({ startKeepAlive: vi.fn() }));
 vi.mock('@/lib/integrations/capi-token', () => ({ upgradeStoredLegacyCapiToken: vi.fn().mockResolvedValue(false) }));
 vi.mock('@/lib/telemetry/scheduler', () => ({ startTelemetry: vi.fn().mockReturnValue(false) }));
@@ -46,6 +48,7 @@ it('resolves the reachable database tier before startup completes and the first 
 
   expect(getPublicLicenseTier()).toBe('pro');
   expect(mocks.read).toHaveBeenCalledTimes(1);
+  expect(allowSlowConnects).toHaveBeenCalledTimes(1);
 });
 it('accepts traffic after two seconds when the initial database read remains pending', async () => {
   vi.stubEnv('NEXT_RUNTIME', 'nodejs');
