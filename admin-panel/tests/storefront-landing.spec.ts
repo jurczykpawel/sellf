@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { createTestAdmin, setAuthSession } from './helpers/admin-auth';
 import { ProductStateGuard } from './helpers/product-state';
+import { waitForHydration } from './helpers/hydration';
 import type { BrowserContext, Page } from '@playwright/test';
 import type { ProductCreateInput } from '@/lib/api/dto/product';
 
@@ -34,6 +35,7 @@ async function open(page: Page) {
   await acceptAllCookies(page);
   await page.goto('/');
   await expect(page.getByTestId('storefront')).toBeVisible();
+  await waitForHydration(page.locator('#catalogue h2')); // the "More …" buttons act only once the catalogue is hydrated
 }
 function group(page: Page, name: string) { return page.locator('#catalogue h3').filter({ hasText: new RegExp(`^${name}$`) }).locator('..'); }
 
