@@ -13,9 +13,15 @@ import { initialFormData } from '@/components/ProductFormModal/types';
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
 const t = (key: string) => key;
 
+// Like useProductForm: a successful reset stores zero in the form, so the section's own "> 0" state changes.
 function Harness({ onReset }: { onReset: () => Promise<boolean> }) {
-  const [formData, setFormData] = useState({ ...initialFormData, price: 100, sale_price: 50, sale_quantity_limit: 10, sale_quantity_sold: 7 });
-  return createElement(SalePriceSection, { formData, setFormData, t, salePriceDisplayValue: '50', setSalePriceDisplayValue: () => {}, omnibusEnabled: false, onResetSaleCounter: onReset });
+  const [formData, setFormData] = useState({ ...initialFormData, price: 100, sale_price: 50, sale_quantity_limit: 3, sale_quantity_sold: 3 });
+  const reset = async () => {
+    const ok = await onReset();
+    if (ok) setFormData(prev => ({ ...prev, sale_quantity_sold: 0 }));
+    return ok;
+  };
+  return createElement(SalePriceSection, { formData, setFormData, t, salePriceDisplayValue: '50', setSalePriceDisplayValue: () => {}, omnibusEnabled: false, onResetSaleCounter: reset });
 }
 
 beforeEach(() => { vi.stubGlobal('React', React); });
@@ -45,6 +51,18 @@ it('confirms a successful reset next to the counter', async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'resetSaleCounter' })); });
   expect(screen.getByRole('status').textContent).toBe('resetSaleCounterDone');
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps the section, shows 0 / 3, disables the reset and moves focus to the confirmation', async () => {
+  vi.stubGlobal('confirm', vi.fn(() => true));
+  render(createElement(Harness, { onReset: vi.fn().mockResolvedValue(true) }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'resetSaleCounter' })); });
+  const status = screen.getByRole('status');
+  expect(status.textContent).toBe('resetSaleCounterDone');
+  expect(document.activeElement).toBe(status);
+  expect(screen.getByText('0')).toBeTruthy();
+  expect(screen.getByText(/\/\s*3/)).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'resetSaleCounter' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 it('has the reset confirmation in Polish and English', async () => {
