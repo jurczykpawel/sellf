@@ -1978,5 +1978,8 @@
   ],
   "2c2f046ef89bca3d94b454c9746bbb09d2645dc2": [
     "none — bug fix: what a buyer types on the checkout survives a replaced Stripe session; no documented behaviour or API changes"
+  ],
+  "f1da606d939123080e5e4393fc748cb3e4bc0d54": [
+    "none — bug fix: outgoing connections tolerate a briefly busy server; no documented behaviour, setting or API changes"
   ]
 }

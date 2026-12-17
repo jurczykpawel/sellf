@@ -17,6 +17,9 @@ also recover missing access and delivery. Endpoint customization cannot replace
 or remove the envelope `id`. The retry worker leases rows through the existing
 queue; interrupted attempts remain due after the lease expires.
 
+One connection attempt per address gets 1 s instead of Node's 250 ms (`allowSlowConnects()` in instrumentation,
+process-wide): with the default, a process busy for 250 ms failed deliveries to IPv4 + IPv6 hosts with `ETIMEDOUT`.
+
 Rotating an outbound secret uses `POST /api/v1/webhooks/:id/rotate-secret`
 (admin session or `webhooks:write` API key). `rotate_webhook_secret()` replaces it
 and records a secret-free audit entry atomically. There is no grace period.
