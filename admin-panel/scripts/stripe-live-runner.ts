@@ -11,6 +11,7 @@ import { fetch as httpFetch } from 'undici';
 import config from '../playwright.config';
 import type { ChildProcess } from 'node:child_process';
 import { waitForLiveServer } from './stripe-live-server';
+import { QUICK_TUNNEL_URL, tunnelPlan } from '../tests/helpers/cloudflared-tunnel';
 
 const appPort = Number(process.env.PW_PORT || 3777);
 const fxPort = Number(process.env.FX_STUB_PORT || 3779);
@@ -18,6 +19,7 @@ const receiverPort = Number(process.env.STRIPE_LIVE_RECEIVER_PORT || 3778);
 const appUrl = `http://localhost:${appPort}`;
 
 const children: ChildProcess[] = [];
+const disposers: Array<() => void> = []; // removes the tunnel credentials
 const dir = resolve('test-runs', `stripe-live-${new Date().toISOString().replaceAll(':', '-')}`);
 let receiver: ReturnType<typeof createServer> | undefined;
 let cleaning = false;
@@ -67,6 +69,7 @@ async function cleanup(): Promise<void> {
   for (const child of children) {
     if (child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* Already exited. */ } }
   }
+  disposers.forEach(dispose => dispose());
   receiver?.closeAllConnections();
   receiver?.close();
   spawnSync('bash', ['scripts/kill-dev-server.sh', String(appPort), String(fxPort)], { stdio: 'ignore' });
@@ -103,9 +106,9 @@ try {
     throw new Error(`Stripe CLI could not obtain a signing secret (exit ${secret.status ?? secret.signal})${detail ? `: ${detail}` : ''}`);
   }
   process.env.STRIPE_WEBHOOK_SECRET = match[0];
-  const receiverToken = randomUUID();
+  const receiverToken = randomUUID(), instanceId = randomUUID();
   receiver = createServer(async (request, response) => {
-    if (request.method === 'GET' && request.url === '/health') { response.end('ok'); return; }
+    if (request.method === 'GET' && request.url === '/health') { response.end(instanceId); return; }
     if (request.method !== 'POST' || !request.url?.startsWith(`/${receiverToken}/`)) { response.writeHead(404).end(); return; }
     try {
       let rawBody = '';
@@ -120,30 +123,36 @@ try {
   step = { name: 'receiver', log: '' };
   await new Promise<void>((resolve, reject) => { receiver!.once('error', reject); receiver!.listen(receiverPort, '127.0.0.1', resolve); });
   // A quick tunnel is a free third-party service that sometimes refuses a request: cloudflared then
-  // exits without a URL. Start a fresh process, up to three times (same policy as tests/helpers/webhook-tunnel.ts).
+  // exits without a URL. Start a fresh process, up to three times. The gate's fixed tunnel (gate-3 in
+  // RELEASE_GATE_TUNNELS) has its address in advance and is started once.
   step = { name: 'receiver tunnel', log: 'tunnel' };
-  const quickTunnel = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
-  for (let attempt = 1; !quickTunnel.test(logText('tunnel')); attempt++) {
-    const cloudflared = start('cloudflared', ['tunnel', '--url', `http://127.0.0.1:${receiverPort}`, '--no-autoupdate', '--no-prechecks', '--protocol', 'http2'], 'tunnel');
+  const origin = `http://127.0.0.1:${receiverPort}`;
+  let tunnel = '', cloudflared: ChildProcess | undefined;
+  for (let attempt = 1; !tunnel; attempt++) {
+    const plan = tunnelPlan('gate-3.sellf.app', origin);
+    disposers.push(plan.dispose);
+    cloudflared = start('cloudflared', plan.args, 'tunnel');
     try {
       await until(() => {
-        if (quickTunnel.test(logText('tunnel'))) return true;
-        if (exited(cloudflared)) throw new Error(`cloudflared exited (${cloudflared.exitCode ?? cloudflared.signalCode}) before announcing a URL (attempt ${attempt}/3)`);
-        return false;
+        if (exited(cloudflared!)) throw new Error(`cloudflared exited (${cloudflared!.exitCode ?? cloudflared!.signalCode}) before ${plan.url ? 'it ran' : 'announcing a URL'} (attempt ${attempt}/3)`);
+        tunnel = plan.url ?? logText('tunnel').match(QUICK_TUNNEL_URL)?.[0] ?? '';
+        return Boolean(tunnel);
       }, `receiver tunnel (attempt ${attempt}/3)`, 45000);
     } catch (error) {
       if (cloudflared.pid) { try { process.kill(-cloudflared.pid, 'SIGKILL'); } catch { /* Already exited. */ } }
-      if (attempt === 3) throw error;
+      plan.dispose();
+      if (attempt === 3 || plan.url) throw error;
       await new Promise(resolve => setTimeout(resolve, 5000 * attempt));
     }
   }
-  const tunnel = logText('tunnel').match(quickTunnel)![0];
   process.env.STRIPE_LIVE_RECEIVER_URL = `${tunnel}/${receiverToken}`;
-  // Check the public URL in the same Node runtime as Next and Playwright.
+  // Check the public URL in the same Node runtime as Next and Playwright. Only this run's receiver answers
+  // with its instance id; a fixed host can still answer 530 or through a previous run's link.
   step = { name: 'public receiver', log: 'tunnel' };
   await until(() => new Promise<boolean>(resolve => {
+    if (exited(cloudflared!)) throw new Error(`cloudflared exited (${cloudflared!.exitCode ?? cloudflared!.signalCode}) before the receiver was reachable`);
     const probe = spawn('node', ['-e',
-    `fetch(${JSON.stringify(tunnel + '/health')}, { signal: AbortSignal.timeout(3000) }).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))`,
+    `fetch(${JSON.stringify(tunnel + '/health')}, { signal: AbortSignal.timeout(3000) }).then(r => r.text()).then(t => process.exit(t === ${JSON.stringify(instanceId)} ? 0 : 1)).catch(() => process.exit(1))`,
   ], { timeout: 4000, stdio: 'ignore' });
     probe.once('exit', code => resolve(code === 0));
     probe.once('error', () => resolve(false));

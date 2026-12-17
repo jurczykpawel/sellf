@@ -22,7 +22,7 @@ test('product CRUD delivers signed snapshots and retains selected-product routin
     // Isolate the owned stack's historical test outbox before registering the receiver.
     expect((await supabaseAdmin.from('business_events').update({ dispatched_at: new Date().toISOString() })
       .is('dispatched_at', null)).error).toBeNull();
-    tunnel = await webhookTunnel(receiver.url);
+    tunnel = await webhookTunnel(receiver.url, 'gate-2.sellf.app');
     const key = `sf_test_${randomBytes(32).toString('hex')}`;
     const auth = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     const signedIn = await auth.auth.signInWithPassword({ email: admin.email, password: admin.password });
