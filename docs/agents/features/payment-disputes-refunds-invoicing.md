@@ -12,8 +12,8 @@ the grant start (`access-paused-by-dispute.ts` recognises the buyer's paused acc
 pre-dispute ends only cap subscription-owned access and a bundle access no order backs. Disputes are locked before
 access rows (as in `revoke_order_product_access`).
 `public.dispute_kept_by_seller(status)` is the only place that decides whether a dispute ended with the money at the
-seller: `won`, or `warning_closed` (a bank inquiry Stripe closed without a chargeback; per Stripe it cannot escalate
-afterwards). Every SQL rule calls it (pinned by `dispute-inquiry.integration.test.ts`), so below and in
+seller: `won`, or `warning_closed` (a bank inquiry Stripe closed without a chargeback). Sellf treats both as
+final: a later event of the same dispute is ignored, a new dispute of the order suspends access again. Every SQL rule calls it (pinned by `dispute-inquiry.integration.test.ts`), so below and in
 temporal-access.md "won" means both. TypeScript reads the recorded payload (`accessRevoked`, `restoredAccess`), not the status;
 `reason` stays `dispute_won` for both and `dispute.status` tells them apart.
 A win restores access only from what still stands; full refunds, manual deletion, an administrator's
