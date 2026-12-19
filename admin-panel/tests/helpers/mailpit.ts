@@ -113,10 +113,15 @@ export async function openMagicLink(page: import('@playwright/test').Page, link:
   await Promise.all([page.waitForURL(url => !url.pathname.endsWith('/auth/callback')), button.click()]);
 }
 
+/** next-intl moving a request to the callback under another language prefix; a browser follows it. */
+const isCallbackHop = (status: number, location: string | null | undefined, from: URL): location is string =>
+  status >= 300 && status < 400 && !!location && new URL(location, from).pathname.endsWith('/auth/callback');
+
 /**
  * Follows a mail link without a browser: GET (through next-intl's own redirects to /auth/callback);
- * when the answer is the sign-in page, POST its form from the link's origin. Returns the redirect
- * that ends the sign-in (session cookies in `set-cookie`).
+ * when the answer is the sign-in page, POST its form from the link's origin, repeating the POST
+ * after a 307/308 as a browser does. Returns the redirect that ends the sign-in (session cookies
+ * in `set-cookie`).
  */
 export async function followMagicLink(link: string, init: { cookie?: string } = {}): Promise<Response> {
   const headers = init.cookie ? { cookie: init.cookie } : undefined;
@@ -124,7 +129,7 @@ export async function followMagicLink(link: string, init: { cookie?: string } = 
   for (let hop = 0; hop < 3; hop++) {
     const response = await fetch(url, { redirect: 'manual', headers });
     const location = response.headers.get('location');
-    if (response.status >= 300 && response.status < 400 && location && new URL(location, url).pathname.endsWith('/auth/callback')) {
+    if (isCallbackHop(response.status, location, url)) {
       url = new URL(location, url);
       continue;
     }
@@ -134,12 +139,17 @@ export async function followMagicLink(link: string, init: { cookie?: string } = 
     for (const match of html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)) {
       fields.set(match[1], match[2].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'"));
     }
-    const action = html.match(/<form method="post" action="([^"]+)"/)![1];
-    return fetch(new URL(action, url.origin), {
-      method: 'POST', redirect: 'manual',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: url.origin, ...headers },
-      body: fields.toString(),
-    });
+    let action = new URL(html.match(/<form method="post" action="([^"]+)"/)![1], url.origin);
+    for (; ; hop++) {
+      const posted = await fetch(action, {
+        method: 'POST', redirect: 'manual',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: url.origin, ...headers },
+        body: fields.toString(),
+      });
+      const next = posted.headers.get('location');
+      if (hop >= 3 || (posted.status !== 307 && posted.status !== 308) || !isCallbackHop(posted.status, next, action)) return posted;
+      action = new URL(next, action);
+    }
   }
   throw new Error('Too many redirects before the sign-in page');
 }
@@ -148,13 +158,24 @@ export async function followMagicLink(link: string, init: { cookie?: string } = 
 export async function followMagicLinkWith(
   request: import('@playwright/test').APIRequestContext, link: string, maxRedirects = 0,
 ): Promise<import('@playwright/test').APIResponse> {
-  const first = await request.get(link, { maxRedirects: 0 });
+  let url = new URL(link);
+  let first = await request.get(url.href, { maxRedirects: 0 });
+  for (let hop = 0; hop < 2 && isCallbackHop(first.status(), first.headers().location, url); hop++) {
+    url = new URL(first.headers().location, url);
+    first = await request.get(url.href, { maxRedirects: 0 });
+  }
   const html = first.status() === 200 && (first.headers()['content-type'] ?? '').includes('text/html') ? await first.text() : null;
   if (html === null) return first;
   const form: Record<string, string> = {};
   for (const match of html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)) {
     form[match[1]] = match[2].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'");
   }
-  const origin = new URL(link).origin;
-  return request.post(new URL(html.match(/<form method="post" action="([^"]+)"/)![1], origin).href, { form, headers: { origin }, maxRedirects });
+  const origin = url.origin;
+  let action = new URL(html.match(/<form method="post" action="([^"]+)"/)![1], origin);
+  for (let hop = 0; ; hop++) {
+    const posted = await request.post(action.href, { form, headers: { origin }, maxRedirects });
+    const next = posted.headers().location;
+    if (hop >= 2 || (posted.status() !== 307 && posted.status() !== 308) || !isCallbackHop(posted.status(), next, action)) return posted;
+    action = new URL(next, action);
+  }
 }

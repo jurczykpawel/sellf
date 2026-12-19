@@ -63,12 +63,18 @@ describe('Magic-link gateway', () => {
     const message = await waitForEmail(email);
     const href = extractHref(message.HTML || '');
     expect(href).toContain('token_hash=');
-    const callback = await fetch(href!, { redirect: 'manual' });
-    expect(callback.status).toBe(307);
+    // This test holds no device cookie: the link shows the sign-in button and leaves the token
+    // unused, so pressing the button afterwards still signs in.
+    const page = await fetch(href!, { redirect: 'manual' });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<form method="post"');
+    expect(page.headers.get('set-cookie') ?? '').not.toContain('-auth-token');
+    const callback = await followMagicLink(href!);
+    expect(callback.status).toBe(303);
     const destination = new URL(callback.headers.get('location')!);
     expect(destination.pathname).toBe('/auth/product-access');
     expect(destination.searchParams.get('product')).toBe('premium-course');
-    expect(callback.headers.get('set-cookie')).toBeTruthy();
+    expect(callback.headers.get('set-cookie')).toContain('-auth-token');
     const user = await supabaseAdmin().rpc('find_user_id_by_email', { p_email: email });
     expect(user.data).toBeTruthy();
     const access = await supabaseAdmin().from('user_product_access').select('id').eq('user_id', user.data as string);

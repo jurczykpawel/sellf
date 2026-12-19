@@ -144,13 +144,14 @@ test.describe('Link bound to the requesting browser', () => {
   // cookie: it must leave the one-time token unused (W461b). Each test uses its own user.
   const SIGN_IN_BUTTON = 'form[method="post"][action$="/auth/callback"] button[type="submit"]';
 
-  async function requestLinkInBrowser(page: Page, email: string): Promise<string> {
+  async function requestLinkInBrowser(page: Page, email: string, locale: 'en' | 'pl' = 'pl'): Promise<string> {
     await acceptAllCookies(page);
-    await page.goto('/pl/login');
+    await page.goto(locale === 'pl' ? '/pl/login' : '/login');
     await page.locator('#email').fill(email);
     await page.locator('label[for="terms-checkbox"] > div').click();
     const sent = page.waitForResponse(r => r.url().includes('/api/auth/magic-link') && r.request().method() === 'POST');
-    await page.getByRole('button', { name: 'Wyślij link na maila', exact: true }).click();
+    const button = locale === 'pl' ? 'Wyślij link na maila' : 'Email me a sign-in link';
+    await page.getByRole('button', { name: button, exact: true }).click();
     expect((await sent).status()).toBe(200);
     const mail = await waitForEmail(email);
     const link = extractMagicLink(mail.HTML || mail.Text || '');
@@ -195,4 +196,25 @@ test.describe('Link bound to the requesting browser', () => {
       await user.cleanup();
     }
   });
+
+  // The link's language wins over the other browser's NEXT_LOCALE, as on a GET sign-in (W461d).
+  for (const { locale, cookie } of [{ locale: 'en', cookie: 'pl' }, { locale: 'pl', cookie: 'en' }] as const) {
+    test(`the button of a ${locale} link signs in and stays ${locale} with cookie ${cookie}`, async ({ page, browser, baseURL }) => {
+      const user = await createTestUser(`bound-link-lang-${locale}`);
+      const other = await browser.newContext();
+      try {
+        const link = await requestLinkInBrowser(page, user.email, locale);
+        await other.addCookies([{ name: 'NEXT_LOCALE', value: cookie, url: new URL(link).origin }]);
+        const otherPage = await other.newPage();
+        await otherPage.goto(link);
+        await otherPage.locator(SIGN_IN_BUTTON).click();
+        await expect(otherPage).toHaveURL(`${baseURL}${locale === 'en' ? '' : '/pl'}/my-products`, { timeout: 15000 });
+        await expect(otherPage.locator('html')).toHaveAttribute('lang', locale);
+        await expect(otherPage.getByText(user.email).first()).toBeVisible({ timeout: 10000 });
+      } finally {
+        await other.close();
+        await user.cleanup();
+      }
+    });
+  }
 });
