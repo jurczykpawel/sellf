@@ -7,7 +7,7 @@ import Stripe from 'stripe';
 import { createTestAdmin, loginAsAdmin, setAuthSession, supabaseAdmin as db } from '../helpers/admin-auth';
 import { signTransferToken } from '@/lib/orders/transfer-token';
 import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
-import { extractMagicLink, searchMessages, getMessage } from '../helpers/mailpit';
+import { extractMagicLink, searchMessages, getMessage, openMagicLink } from '../helpers/mailpit';
 import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting-playwright';
 import type { Page } from '@playwright/test';
 import { clickStripePay } from '../helpers/checkout-intent';
@@ -174,7 +174,7 @@ test('guest opens the original payment email after a full quick-pay refund @J185
     const tx = await checked(await db.from('payment_transactions').select('stripe_payment_intent_id').eq('id', id).single());
     expect((await stripe.refunds.list({ payment_intent: tx.stripe_payment_intent_id! })).data).toEqual(expect.arrayContaining([expect.objectContaining({ amount: 17000, status: 'succeeded' })]));
     expect(await checked(await db.from('guest_purchases').select('id').eq('transaction_id', id))).toHaveLength(0);
-    await page.goto(link!);
+    await openMagicLink(page, link!);
     await expect(page).toHaveURL(/\/p\//, { timeout: 90000 });
     buyerId = (await checked(await db.rpc('find_user_id_by_email', { p_email: email }))) as string;
     expect(buyerId).toBeTruthy();

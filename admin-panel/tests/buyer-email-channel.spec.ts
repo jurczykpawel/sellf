@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin, supabaseAdmin as db } from './helpers/admin-auth';
 import { holdBuyerEmailSettingExclusively } from './helpers/buyer-email-setting-playwright';
-import { MAILPIT_URL, extractMagicLink } from './helpers/mailpit';
+import { MAILPIT_URL, extractMagicLink, openMagicLink } from './helpers/mailpit';
 
 // Both tests flip supabase_buyer_emails; the lease keeps specs that need it on out meanwhile and restores it after.
 holdBuyerEmailSettingExclusively();
@@ -62,7 +62,7 @@ for (const enabled of [false, true]) {
     const link = extractMagicLink(mail.HTML); expect(link).toBeTruthy();
     const buyerPage = await browser.newPage();
     try {
-      await buyerPage.goto(link!);
+      await openMagicLink(buyerPage, link!);
       await expect.poll(async () => (await db.from('user_product_access').select('user_id').eq('product_id',product.id)).data?.length ?? 0).toBeGreaterThan(0);
       await expect(buyerPage).not.toHaveURL(/\/login(?:\?|$)/);
       const user = (await db.auth.admin.listUsers({ perPage:1000 })).data.users.find(u=>u.email===email);

@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { waitForEmail, extractMagicLink } from './helpers/mailpit';
+import { waitForEmail, extractMagicLink, openMagicLink } from './helpers/mailpit';
 import { acceptAllCookies } from './helpers/consent';
 import { setAuthSession } from './helpers/admin-auth';
 
@@ -144,7 +144,7 @@ test.describe('Storefront & Checkout Flows', () => {
     const magicLink = extractMagicLink(message.Text || message.HTML || '');
     expect(magicLink).toBeTruthy();
     
-    await page.goto(magicLink!);
+    await openMagicLink(page, magicLink!);
     
     // 6. Open the confirmed purchase and verify its content.
     await expect(page).toHaveURL(new RegExp(`/p/${freeProductSlug}/payment-status`), { timeout: 30000 });

@@ -8,6 +8,7 @@ import { buildSupabaseCookieOptions } from './lib/supabase/cookie-options'
 import { buildContentSecurityPolicyWithNonce } from './lib/security/headers'
 import { DEMO_MODE_API_ERROR } from './lib/demo-guard'
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect';
+import { ensureDeviceCookie, setDeviceCookie } from '@/lib/auth/magic-link/device-binding';
 import { getRuntimeSupabaseUrl, getRuntimeSupabaseAnonKey } from '@/lib/config/runtime-env';
 import { classifyMaintenancePath } from '@/lib/maintenance/surfaces';
 import { getMaintenanceState } from '@/lib/maintenance/state';
@@ -341,6 +342,14 @@ export async function proxy(request: NextRequest) {
     return applyHeaders(NextResponse.next({ request: { headers: requestHeaders } }));
   }
 
+  // Page requests give the browser its device cookie (see device-binding.ts) before any sign-in link
+  // is requested; Set-Cookie is sent only while the cookie is missing, so cached pages are unaffected.
+  const newDeviceCookie = request.method === 'GET' || request.method === 'HEAD' ? ensureDeviceCookie(request, requestHeaders) : null
+  const respond = (r: NextResponse) => {
+    if (newDeviceCookie) setDeviceCookie(r, newDeviceCookie)
+    return applyHeaders(r)
+  }
+
   // Extract locale from pathname early to determine route type
   const localeMatch = pathname.match(/^\/([a-z]{2})(?:\/|$)/)
   const locale = localeMatch ? localeMatch[1] : ''
@@ -383,12 +392,12 @@ export async function proxy(request: NextRequest) {
 
   // If intl middleware redirects, return that response with security headers
   if (intlResponse.status === 302 || intlResponse.status === 301) {
-    return applyHeaders(intlResponse as NextResponse)
+    return respond(intlResponse as NextResponse)
   }
 
   // Public routes (checkout, about, landing, etc.) - skip Supabase overhead
   if (!needsAuth) {
-    return applyHeaders(intlResponse as NextResponse)
+    return respond(intlResponse as NextResponse)
   }
 
   // Auth-required routes: create response with cookie support
@@ -430,17 +439,17 @@ export async function proxy(request: NextRequest) {
   // Auth logic
   if (user && !userError && isLoginRoute) {
     const redirectPath = getLoginReturnPath(request.nextUrl.searchParams.get('redirect_to')) ?? (locale ? `/${locale}/dashboard` : '/dashboard')
-    return applyHeaders(NextResponse.redirect(new URL(redirectPath, request.url)))
+    return respond(NextResponse.redirect(new URL(redirectPath, request.url)))
   }
 
   if ((!user || userError) && isProtectedRoute) {
     const redirectPath = locale ? `/${locale}/login` : '/login'
     const target = new URL(redirectPath, request.url)
     if (actualPath === '/affiliates/apply' || /^\/(?:dashboard|admin)(?:\/|$)/.test(actualPath)) target.searchParams.set('redirect_to', pathname)
-    return applyHeaders(NextResponse.redirect(target))
+    return respond(NextResponse.redirect(target))
   }
 
-  return applyHeaders(response);
+  return respond(response);
 }
 
 export const config = {

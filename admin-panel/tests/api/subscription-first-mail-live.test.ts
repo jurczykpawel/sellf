@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
 import { solveChallenge } from 'altcha-lib/v1';
 import { API_URL, supabaseAdmin } from './setup';
-import { extractMagicLink, searchMessages, waitForEmail } from '../helpers/mailpit';
+import { extractMagicLink, followMagicLink, searchMessages, waitForEmail } from '../helpers/mailpit';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 
 describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first email', () => {
@@ -89,7 +89,7 @@ describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first ema
       if (kind === 'event') { expect(mail.HTML).toContain('2099'); expect(mail.HTML).toContain('https://example.com/first-mail-room'); }
       if (kind === 'transfer') { expect(mail.HTML).toContain('Dane do przelewu'); expect(mail.HTML).toContain('PL61 1090 1014 0000 0712 1981 2874'); }
       const link = extractMagicLink(mail.HTML!); expect(link).toBeTruthy();
-      const callback = await fetch(link!, { redirect: 'manual' }); expect(callback.status).toBe(307);
+      const callback = await followMagicLink(link!); expect(callback.status).toBe(303);
       const cookie = callback.headers.getSetCookie().map(value => value.split(';')[0]).join('; '); expect(cookie).toContain('auth-token');
       const destination = await fetch(callback.headers.get('location')!, { redirect: 'manual', headers: { cookie } }); expect(destination.status).toBe(307); expect(destination.headers.get('location')).toContain(`/p/${slug}`);
       const uid = (await db.rpc('find_user_id_by_email', { p_email: email })).data as string; expect(uid).toBeTruthy();
@@ -160,7 +160,7 @@ describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first ema
       await runCron();
       expect(await searchMessages(email)).toHaveLength(1);
       const link = extractMagicLink(mail.HTML!); expect(link).toBeTruthy();
-      const callback = await fetch(link!, { redirect: 'manual' }); expect(callback.status).toBe(307);
+      const callback = await followMagicLink(link!); expect(callback.status).toBe(303);
       const cookie = callback.headers.getSetCookie().map(value => value.split(';')[0]).join('; '); expect(cookie).toContain('auth-token');
       const destination = await fetch(callback.headers.get('location')!, { redirect: 'manual', headers: { cookie } });
       expect(destination.status).toBe(307); expect(destination.headers.get('location')).toContain(`/p/${slug}`);
@@ -236,7 +236,7 @@ describe.runIf(process.env.STRIPE_LIVE_API === '1')('real subscription first ema
       const mail = await waitForEmail(email); expect(await searchMessages(email)).toHaveLength(1);
       expect(mail.HTML).toContain('Subscription first receipt'); expect(mail.HTML).toContain(kind === 'trial' ? '0,00\u00a0zł' : '17,00\u00a0zł');
       const link = extractMagicLink(mail.HTML!); expect(link).toBeTruthy();
-      const callback = await fetch(link!, { redirect: 'manual' }); expect(callback.status).toBe(307);
+      const callback = await followMagicLink(link!); expect(callback.status).toBe(303);
       const callbackCookie = callback.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
       expect(callbackCookie).toContain('auth-token');
       const destination = await fetch(callback.headers.get('location')!, { redirect: 'manual', headers: { cookie: callbackCookie } });

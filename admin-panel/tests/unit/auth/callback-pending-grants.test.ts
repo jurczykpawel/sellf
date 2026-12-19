@@ -29,6 +29,7 @@ vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => {
 });
 
 import { GET } from '@/app/[locale]/auth/callback/route';
+import { boundCallbackRequest } from '../../helpers/device-link';
 import { buildFreeProductMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 
 const USER = {
@@ -38,7 +39,7 @@ const USER = {
 };
 
 function callback(query: string): Promise<Response> {
-  return GET(new NextRequest(`https://shop.example.com/auth/callback?${query}`));
+  return GET(boundCallbackRequest(`https://shop.example.com/auth/callback?${query}`));
 }
 
 describe('auth callback pending free grants', () => {

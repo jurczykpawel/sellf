@@ -10,6 +10,7 @@ import { expect, it, vi } from 'vitest';
 import { searchMessages } from '../helpers/mailpit';
 
 const state = vi.hoisted(() => ({ email: '', productId: '', sessionId: '', created: 0, oto: false, props: [] as Record<string, unknown>[] }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock('@/lib/supabase/server', async () => {

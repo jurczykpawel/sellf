@@ -24,6 +24,7 @@ vi.mock('@supabase/ssr', () => ({
 }));
 
 import { GET } from '@/app/[locale]/auth/callback/route';
+import { boundCallbackRequest } from '../../helpers/device-link';
 import { proxy } from '@/proxy';
 import { buildLoginMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 
@@ -32,7 +33,7 @@ const PL_RETURN = '/pl/auth/product-access?product=widget';
 const LOGINWALL_RETURN = '/loginwall/protect?id=00000000-0000-4000-8000-000000000001&redirect=https%3A%2F%2Fseller.example%2Fpage';
 
 function callback(query: string): Promise<Response> {
-  return GET(new NextRequest(`${ORIGIN}/auth/callback?${query}`));
+  return GET(boundCallbackRequest(`${ORIGIN}/auth/callback?${query}`));
 }
 
 function location(response: Response): URL {

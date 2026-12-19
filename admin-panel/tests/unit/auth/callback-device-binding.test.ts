@@ -1,0 +1,205 @@
+/**
+ * W461b: an email link's one-time token is used only by the browser that asked for it (its device
+ * cookie matches the link's `b`) or by a person who presses the sign-in button (POST). A mail scanner
+ * that opens the link — with JavaScript, without the cookie — must leave the token unused.
+ *
+ * @see src/app/[locale]/auth/callback/route.ts
+ * @see src/lib/auth/magic-link/device-binding.ts
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { NextRequest } from 'next/server';
+
+const verifyOtp = vi.hoisted(() => vi.fn());
+const exchangeCodeForSession = vi.hoisted(() => vi.fn());
+const rpc = vi.hoisted(() => vi.fn());
+const signOut = vi.hoisted(() => vi.fn());
+const checkRateLimit = vi.hoisted(() => vi.fn(async () => true));
+const claimPendingFreeGrants = vi.hoisted(() => vi.fn(async () => 0));
+
+vi.mock('@supabase/ssr', () => ({
+  createServerClient: (_url: string, _key: string, opts: { cookies: { setAll: (c: { name: string; value: string }[]) => void } }) => ({
+    auth: {
+      verifyOtp: async (...args: unknown[]) => {
+        const result = await verifyOtp(...args);
+        if (result.data?.session) opts.cookies.setAll([{ name: 'sb-test-auth-token', value: 'session' }]);
+        return result;
+      },
+      exchangeCodeForSession, signOut,
+    },
+    rpc,
+  }),
+}));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }) } }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit }));
+vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/services/pending-free-grants')>(), claimPendingFreeGrants,
+}));
+
+import { GET, POST } from '@/app/[locale]/auth/callback/route';
+import { DEVICE_COOKIE, deviceBindingFor } from '@/lib/auth/magic-link/device-binding';
+
+const ORIGIN = 'https://shop.example.com';
+const DEVICE = 'A'.repeat(43);
+const OTHER_DEVICE = 'B'.repeat(43);
+const TOKEN = 'pkce_0123456789abcdef0123456789abcdef0123456789abcdef01234567';
+const USER = { id: 'user-1', email: 'buyer@example.com', app_metadata: {} };
+const RETURN = '/pl/auth/product-access?product=course';
+
+function emailLink(binding: string | null): string {
+  const b = binding === null ? '' : `&b=${binding}`;
+  return `${ORIGIN}/auth/callback?redirect_to=${encodeURIComponent(RETURN)}${b}&token_hash=${TOKEN}&type=magiclink`;
+}
+
+function open(url: string, cookie?: string): Promise<Response> {
+  return GET(new NextRequest(url, cookie ? { headers: { cookie: `${DEVICE_COOKIE}=${cookie}` } } : undefined));
+}
+
+function press(fields: Record<string, string>, headers: Record<string, string> = { origin: ORIGIN }): Promise<Response> {
+  return POST(new NextRequest(`${ORIGIN}/auth/callback`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+    body: new URLSearchParams(fields).toString(),
+  }));
+}
+
+/** The hidden fields of the sign-in form, as a browser would send them on a click. */
+function formFields(html: string): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const match of html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)) {
+    fields[match[1]] = match[2].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'");
+  }
+  return fields;
+}
+
+describe('email link bound to the requesting browser', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  beforeEach(() => {
+    vi.stubEnv('DEMO_MODE', 'false');
+    vi.stubEnv('SITE_URL', ORIGIN);
+    vi.stubEnv('SUPABASE_URL', 'http://127.0.0.1:54321');
+    vi.stubEnv('SUPABASE_ANON_KEY', 'anon');
+    verifyOtp.mockReset();
+    verifyOtp.mockResolvedValue({ data: { session: { user: USER } }, error: null });
+    rpc.mockReset();
+    rpc.mockResolvedValue({ data: false });
+    checkRateLimit.mockReset();
+    checkRateLimit.mockResolvedValue(true);
+  });
+
+  it('(a) a scanner without the cookie leaves the token; the requesting browser then signs in without a click', async () => {
+    const link = emailLink(deviceBindingFor(DEVICE)!);
+
+    const scanned = await open(link);
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(scanned.status).toBe(200);
+    const page = await scanned.text();
+    expect(page).toContain('method="post"');
+    expect(page).not.toMatch(/<script|http-equiv="refresh"|onload=/i);
+    expect(scanned.headers.get('cache-control')).toContain('no-store');
+    expect(scanned.headers.get('referrer-policy')).toBe('no-referrer');
+
+    const human = await open(link, DEVICE);
+    expect(verifyOtp).toHaveBeenCalledTimes(1);
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: TOKEN, type: 'magiclink' });
+    expect(human.status).toBe(307);
+    expect(human.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+    expect(human.headers.get('set-cookie')).toContain('sb-test-auth-token=session');
+  });
+
+  it('(b) another device presses the button and is signed in at the destination', async () => {
+    const page = await (await open(emailLink(deviceBindingFor(DEVICE)!), OTHER_DEVICE)).text();
+    expect(verifyOtp).not.toHaveBeenCalled();
+    const fields = formFields(page);
+    expect(fields.token_hash).toBe(TOKEN);
+
+    const response = await press(fields);
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: TOKEN, type: 'magiclink' });
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+    expect(response.headers.get('set-cookie')).toContain('sb-test-auth-token=session');
+  });
+
+  it.each([
+    ['no binding in the link', null, DEVICE],
+    ['a binding of another browser', deviceBindingFor(OTHER_DEVICE)!, DEVICE],
+    ['no device cookie', deviceBindingFor(DEVICE)!, undefined],
+    ['a malformed device cookie', deviceBindingFor('short')!, 'short'],
+    ['a malformed binding', 'not-a-binding', DEVICE],
+  ])('(c) %s never signs in on GET', async (_label, binding, cookie) => {
+    const response = await open(emailLink(binding as string | null), cookie);
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(formFields(await response.text()).token_hash).toBe(TOKEN);
+  });
+
+  it.each([
+    ['a foreign Origin', { origin: 'https://evil.test' }],
+    ['a null Origin', { origin: 'null' }],
+    ['no Origin from another site', { 'sec-fetch-site': 'cross-site' }],
+    ['no Origin and no fetch metadata', {}],
+  ])('(d) a POST with %s is refused', async (_label, headers) => {
+    const response = await press({ token_hash: TOKEN, type: 'magiclink' }, headers as Record<string, string>);
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.status).toBe(403);
+  });
+
+  it('accepts a same-origin POST without an Origin header when fetch metadata says so', async () => {
+    const response = await press({ token_hash: TOKEN, type: 'magiclink' }, { 'sec-fetch-site': 'same-origin' });
+    expect(verifyOtp).toHaveBeenCalled();
+    expect(response.status).toBe(303);
+  });
+
+  it('limits button presses per client before using the token', async () => {
+    checkRateLimit.mockResolvedValueOnce(false);
+    const response = await press({ token_hash: TOKEN, type: 'magiclink' });
+    expect(checkRateLimit).toHaveBeenCalledWith('auth_callback_confirm', expect.any(Number), expect.any(Number));
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.status).toBe(429);
+  });
+
+  it('validates the POSTed destination like the link destination', async () => {
+    const response = await press({ token_hash: TOKEN, type: 'magiclink', redirect_to: '//evil.test/x' });
+    expect(response.headers.get('location')).toBe(`${ORIGIN}/my-products`);
+  });
+
+  it('sends a used or expired token back to the login page in the link language', async () => {
+    verifyOtp.mockResolvedValueOnce({ data: { session: null }, error: { code: 'otp_expired' } });
+    const response = await press({ token_hash: TOKEN, type: 'magiclink', redirect_to: RETURN });
+    expect(response.status).toBe(303);
+    const target = new URL(response.headers.get('location')!);
+    expect(target.pathname).toBe('/pl/login');
+    expect(target.searchParams.get('error')).toBe('magic_link_expired');
+  });
+
+  it('renders the button page in the link language with escaped fields', async () => {
+    const polish = await (await open(emailLink(null))).text();
+    expect(polish).toContain('lang="pl"');
+    expect(polish).toContain('Kliknij, aby się zalogować');
+    const english = await (await open(`${ORIGIN}/auth/callback?flow=login&locale=en&token_hash=${TOKEN}&type=magiclink`)).text();
+    expect(english).toContain('lang="en"');
+    expect(english).toContain('Click to sign in');
+    const hostile = await (await open(`${ORIGIN}/auth/callback?flow=login&token_hash=%22%3E%3Cscript%3Ex&type=magiclink`)).text();
+    expect(hostile).not.toContain('<script');
+  });
+
+  it('logs whether the link was bound, never the token', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    await open(emailLink(deviceBindingFor(DEVICE)!), DEVICE);
+    await open(emailLink(deviceBindingFor(DEVICE)!));
+    const lines = info.mock.calls.map(call => call.join(' '));
+    expect(lines.some(line => line.includes('device=bound'))).toBe(true);
+    expect(lines.some(line => line.includes('device=unbound'))).toBe(true);
+    expect(lines.join('\n')).not.toContain(TOKEN);
+    info.mockRestore();
+  });
+
+  it('keeps OAuth codes and provider errors on GET', async () => {
+    exchangeCodeForSession.mockResolvedValue({ data: { session: { user: USER } }, error: null });
+    const oauth = await open(`${ORIGIN}/auth/callback?code=local-code`);
+    expect(exchangeCodeForSession).toHaveBeenCalledWith('local-code');
+    expect(oauth.status).toBe(307);
+    const failed = await open(`${ORIGIN}/auth/callback?error=access_denied&error_code=otp_expired`);
+    expect(new URL(failed.headers.get('location')!).searchParams.get('error')).toBe('magic_link_expired');
+  });
+});

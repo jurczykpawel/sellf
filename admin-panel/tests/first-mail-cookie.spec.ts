@@ -4,7 +4,7 @@ useSupabaseBuyerEmails();
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
-import { extractMagicLink, waitForEmail, searchMessages } from './helpers/mailpit';
+import { extractMagicLink, waitForEmail, searchMessages, openMagicLink } from './helpers/mailpit';
 import recordedPurchase from './fixtures/stripe/initial-subscription-purchase.json';
 import recordedSubscription from './fixtures/stripe/subscription-first-mail.json';
 
@@ -60,7 +60,7 @@ for (const locale of ['pl', 'en']) test(`first queued subscription email confirm
     expect(mail.HTML).toContain(locale === 'pl' ? 'Produkt: Queued subscription' : 'Product: Queued subscription');
     expect(mail.HTML).toContain(locale === 'pl' ? '17,00\u00a0zł' : 'PLN\u00a017.00');
     expect(await searchMessages(email)).toHaveLength(1);
-    await acceptAllCookies(page); await page.goto(extractMagicLink(mail.HTML!)!);
+    await acceptAllCookies(page); await openMagicLink(page, extractMagicLink(mail.HTML!)!);
     await expect(page).toHaveURL(new RegExp(`/p/${product.data!.slug}(?:[/?]|$)`));
     await expect(page.getByRole('heading', { level: 1, name: 'Queued subscription', exact: true })).toBeVisible();
     expect((await db.auth.admin.getUserById(uid)).data.user!.email_confirmed_at).toBeTruthy();

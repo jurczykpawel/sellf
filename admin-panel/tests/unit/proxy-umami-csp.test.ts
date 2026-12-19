@@ -12,11 +12,11 @@
  *     placeholder (`https://placeholder.supabase.co`) → read SUPABASE_URL first.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
 // next-intl ESM is heavy and irrelevant here; stub the matcher.
 vi.mock('next-intl/middleware', () => ({
-  default: () => () => new Response(null, { status: 200 }),
+  default: () => () => NextResponse.next(),
 }));
 
 function makeRequest(path: string): NextRequest {

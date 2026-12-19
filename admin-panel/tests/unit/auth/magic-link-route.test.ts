@@ -5,6 +5,7 @@ const requestMagicLink = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/magic-link/request', () => ({ requestMagicLink }));
 
 import { POST } from '@/app/api/auth/magic-link/route';
+import { deviceBindingFor } from '@/lib/auth/magic-link/device-binding';
 
 function jsonRequest(body: unknown, contentType = 'application/json') {
   return new Request('http://localhost/api/auth/magic-link', {
@@ -24,6 +25,20 @@ describe('POST /api/auth/magic-link', () => {
     const res = await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'free_product', productSlug: 'course' }));
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ ok: false, code: 'maintenance' });
+  });
+
+  it('hands the binding of the requesting browser\'s device cookie to the link request', async () => {
+    requestMagicLink.mockResolvedValue({ ok: true });
+    const device = 'A'.repeat(43);
+    const request = new Request('http://localhost/api/auth/magic-link', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie: `theme=dark; sf_ml_dev=${device}` },
+      body: JSON.stringify({ email: 'a@b.com', captchaToken: 't', flow: 'login' }),
+    });
+    await POST(request);
+    expect(requestMagicLink).toHaveBeenCalledWith(expect.objectContaining({ deviceBinding: deviceBindingFor(device) }));
+    await POST(jsonRequest({ email: 'a@b.com', captchaToken: 't', flow: 'login' }));
+    expect(requestMagicLink).toHaveBeenLastCalledWith(expect.objectContaining({ deviceBinding: undefined }));
   });
 
   it('accepts a partner application return path', async () => {
