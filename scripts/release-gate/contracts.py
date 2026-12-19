@@ -34,8 +34,11 @@ added = sorted(
     for p in (ROOT / 'supabase/migrations').iterdir()
     if p.is_file() and str(p.relative_to(ROOT)) not in released
 )
-# One release file per cycle (AGENTS.md "Release migration policy"); lint:migrations --release caps it at 8.
-assert len(added) == 1 and re.fullmatch(r'supabase/migrations/[0-9]{14}_release_[0-9]{4}_[0-9]{1,2}_[0-9]+\.sql', added[0]), added
+# At most one release file per cycle (AGENTS.md "Release migration policy"); lint:migrations --release caps it at 8.
+# A patch without schema changes adds none: the updater applies zero pending migrations (upgrade.sh skips the call).
+assert len(added) <= 1 and all(
+    re.fullmatch(r'supabase/migrations/[0-9]{14}_release_[0-9]{4}_[0-9]{1,2}_[0-9]+\.sql', name) for name in added
+), added
 updater = (ROOT / 'admin-panel/scripts/upgrade.sh').read_text()
 assert re.search(r'^MIN_UPDATER_VERSION=2$', updater, re.M), '11.1 requires updater 2'
 # No per-file size cap: updater 2 streams SQL and JSON from files.
