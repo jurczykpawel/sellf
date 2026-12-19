@@ -66,3 +66,11 @@ Buyers check a refund request’s status in **My purchases**. Sellf does not sen
 ## Sign-in link limits and language
 
 When the daily inbox allowance is exhausted, sign-in forms show that cause and a retry time in the current language, and the confirmation page's resend button names that time instead of counting seconds. The gateway returns HTTP 429 with `code: address_rate_limited` and `Retry-After` in seconds. The database daily window resets at 00:00 UTC; for Upstash, the suggested retry is conservatively 24 hours later. Existing IP (5 sign-in link requests per 15 minutes) and Auth-provider limits remain unchanged; past the IP limit the confirmation page's login link for a paid order is queued and delivered automatically, while other requests are refused. Ordinary sign-in links preserve the requested Polish or English language and the role-based destination. Email-confirmed forms open the destination in the language saved with the submission, including on another device or with different language cookies. Explicit product-access destinations retain their own language.
+
+## Why do I sometimes see a button
+
+Some mail programs open every link in a message before the person does, to check it for viruses (Microsoft Outlook and Hotmail do this). A sign-in link works only once, so that automatic check used it up and the buyer saw "link expired".
+
+Sellf now ties the link to the browser that asked for it. When a buyer requests a link on the login page or on the payment confirmation page, that browser gets a small cookie, and the link carries a fingerprint of it. Opening the link in the same browser signs the buyer in at once, with no extra click. Opening it anywhere else (the phone's mail app, another computer, a scanner) shows a page with one **Sign in** button. The scanner does not press it, so the link stays valid; the buyer presses it and is signed in. The button also appears for emails sent without the buyer's browser: bank transfer, license and participant emails, and links re-sent from the queue.
+
+Nothing to configure. Sellf records only how many links were opened with and without the match (`device=bound` / `device=unbound` in the server log), never the link itself.
