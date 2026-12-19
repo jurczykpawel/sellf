@@ -8448,6 +8448,86 @@ $$;
 ALTER FUNCTION public.grant_bundle_component_access_impl(user_id_param uuid, product_id_param uuid, max_retries integer) OWNER TO postgres;
 
 --
+-- Name: grant_bundle_components(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid DEFAULT NULL::uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  order_scoped boolean;
+  line_recorded boolean;
+  comp_rec record;
+  comp_result jsonb;
+  granted integer := 0;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.products WHERE id = p_bundle_id AND is_bundle) THEN RETURN 0; END IF;
+  order_scoped := p_transaction_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.payment_transactions WHERE id = p_transaction_id AND product_id = p_bundle_id);
+  -- A bundle on another line of the order (an order bump) grants what the order recorded when it
+  -- completed (snapshot_order_bundle_components); components added to the bundle later are not part of it.
+  IF p_transaction_id IS NOT NULL THEN
+    PERFORM public.snapshot_order_bundle_components(p_transaction_id);
+  END IF;
+  line_recorded := NOT order_scoped AND p_transaction_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = p_transaction_id AND bundle_components_recorded_at IS NOT NULL);
+  FOR comp_rec IN
+    SELECT DISTINCT c.component_product_id FROM (
+      SELECT g AS component_product_id FROM public.order_granted_components(p_transaction_id) g WHERE order_scoped
+      UNION ALL
+      SELECT o.component_product_id FROM public.order_bundle_components o
+        WHERE line_recorded AND o.transaction_id = p_transaction_id AND o.bundle_product_id = p_bundle_id
+      UNION ALL
+      SELECT b.component_product_id FROM public.bundle_items b WHERE NOT order_scoped AND NOT line_recorded AND b.bundle_product_id = p_bundle_id
+    ) c
+    ORDER BY c.component_product_id
+  LOOP
+    -- One order grants a component once, also when two of its bundles contain it: the term this order
+    -- recorded for the current access stands (the same term a restore after a failed refund gives back).
+    CONTINUE WHEN p_transaction_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.payment_transactions t JOIN public.user_product_access a
+        ON a.user_id = p_user_id AND a.product_id = comp_rec.component_product_id
+      WHERE t.id = p_transaction_id
+        AND (t.access_terms->(p_user_id::text || ':' || comp_rec.component_product_id::text)->>'grantVersion')::integer = a.version);
+    BEGIN
+      -- Grants the component regardless of is_active (an inactive component is a SUCCESS).
+      comp_result := public.grant_bundle_component_access(p_user_id, comp_rec.component_product_id);
+      IF COALESCE((comp_result->>'success')::boolean, false) THEN
+        granted := granted + 1;
+      ELSE
+        BEGIN
+          PERFORM public.log_admin_action(
+            'bundle_component_grant_failure', 'bundle_items', p_bundle_id::text,
+            jsonb_build_object('severity', 'ERROR', 'user_id', p_user_id,
+              'component_product_id', comp_rec.component_product_id,
+              'error', comp_result->>'error',
+              'function_name', 'grant_bundle_components')
+          );
+        EXCEPTION WHEN OTHERS THEN NULL;
+        END;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      -- One bad component must not block the rest of the bundle; logging can never escape this loop.
+      BEGIN
+        PERFORM public.log_admin_action(
+          'bundle_component_grant_failure', 'bundle_items', p_bundle_id::text,
+          jsonb_build_object('severity', 'ERROR', 'user_id', p_user_id,
+            'component_product_id', comp_rec.component_product_id,
+            'error_code', SQLSTATE, 'error_message', SQLERRM,
+            'function_name', 'grant_bundle_components')
+        );
+      EXCEPTION WHEN OTHERS THEN NULL;
+      END;
+    END;
+  END LOOP;
+  RETURN granted;
+END $$;
+
+
+ALTER FUNCTION public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid) OWNER TO postgres;
+
+--
 -- Name: grant_free_product_access(text, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8498,7 +8578,6 @@ DECLARE
     coupon_result JSONB; v_coupon_id UUID;
     v_discount_type TEXT; v_discount_value NUMERIC; v_user_email TEXT;
     eligible BOOLEAN := FALSE;
-    v_component_id UUID;
 BEGIN
     IF product_slug_param IS NULL OR length(product_slug_param) = 0 OR length(product_slug_param) > 100 THEN
         RETURN FALSE;
@@ -8516,7 +8595,7 @@ BEGIN
     END IF;
     SELECT email INTO v_user_email FROM auth.users WHERE id = current_user_id;
     SELECT id, price, currency, allow_custom_price, custom_price_min, auto_grant_duration_days, is_active,
-           product_type, available_from, available_until, is_bundle
+           product_type, available_from, available_until
       INTO product_record
       FROM public.products
       WHERE slug = clean_slug;
@@ -8599,15 +8678,7 @@ BEGIN
         access_expires_at = EXCLUDED.access_expires_at,
         access_duration_days = EXCLUDED.access_duration_days,
         access_granted_at = NOW();
-    IF product_record.is_bundle THEN
-        FOR v_component_id IN
-            SELECT bi.component_product_id FROM public.bundle_items bi
-            WHERE bi.bundle_product_id = product_record.id
-            ORDER BY bi.display_order
-        LOOP
-            PERFORM public.grant_bundle_component_access(current_user_id, v_component_id);
-        END LOOP;
-    END IF;
+    PERFORM public.grant_bundle_components(current_user_id, product_record.id);
     IF coupon_code_param IS NOT NULL AND v_coupon_id IS NOT NULL THEN
         INSERT INTO public.coupon_redemptions (
             coupon_id, customer_email, user_id, discount_amount, transaction_id
@@ -8984,81 +9055,13 @@ CREATE FUNCTION public.grant_product_and_bundle_components(user_id_param uuid, p
     AS $$
 DECLARE
   previous_paid_order text := current_setting('sellf.paid_order', true);
-  is_bundle_var boolean;
-  order_scoped boolean;
-  line_recorded boolean;
-  comp_rec record;
-  comp_result jsonb;
-  granted integer := 0;
+  granted integer;
 BEGIN
   PERFORM set_config('sellf.paid_order', coalesce(transaction_id_param::text, ''), true);
   PERFORM public.grant_product_access_service_role(
     user_id_param, product_id_param, override_duration_days_param => override_duration_days_param
   );
-  granted := granted + 1;
-
-  SELECT is_bundle INTO is_bundle_var FROM public.products WHERE id = product_id_param;
-  IF is_bundle_var IS TRUE THEN
-    order_scoped := transaction_id_param IS NOT NULL AND EXISTS (
-      SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND product_id = product_id_param);
-    -- A bundle on another line of the order (an order bump) grants what the order recorded when it
-    -- completed (snapshot_order_bundle_components); components added to the bundle later are not part of it.
-    IF transaction_id_param IS NOT NULL THEN
-      PERFORM public.snapshot_order_bundle_components(transaction_id_param);
-    END IF;
-    line_recorded := NOT order_scoped AND transaction_id_param IS NOT NULL
-      AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND bundle_components_recorded_at IS NOT NULL);
-    FOR comp_rec IN
-      SELECT DISTINCT c.component_product_id FROM (
-        SELECT g AS component_product_id FROM public.order_granted_components(transaction_id_param) g WHERE order_scoped
-        UNION ALL
-        SELECT o.component_product_id FROM public.order_bundle_components o
-          WHERE line_recorded AND o.transaction_id = transaction_id_param AND o.bundle_product_id = product_id_param
-        UNION ALL
-        SELECT b.component_product_id FROM public.bundle_items b WHERE NOT order_scoped AND NOT line_recorded AND b.bundle_product_id = product_id_param
-      ) c
-      ORDER BY c.component_product_id
-    LOOP
-      -- One order grants a component once, also when two of its bundles contain it: the term this order
-      -- recorded for the current access stands (the same term a restore after a failed refund gives back).
-      CONTINUE WHEN transaction_id_param IS NOT NULL AND EXISTS (
-        SELECT 1 FROM public.payment_transactions t JOIN public.user_product_access a
-          ON a.user_id = user_id_param AND a.product_id = comp_rec.component_product_id
-        WHERE t.id = transaction_id_param
-          AND (t.access_terms->(user_id_param::text || ':' || comp_rec.component_product_id::text)->>'grantVersion')::integer = a.version);
-      BEGIN
-        -- Grants the component regardless of is_active (an inactive component is a SUCCESS).
-        comp_result := public.grant_bundle_component_access(user_id_param, comp_rec.component_product_id);
-        IF COALESCE((comp_result->>'success')::boolean, false) THEN
-          granted := granted + 1;
-        ELSE
-          BEGIN
-            PERFORM public.log_admin_action(
-              'bundle_component_grant_failure', 'bundle_items', product_id_param::text,
-              jsonb_build_object('severity', 'ERROR', 'user_id', user_id_param,
-                'component_product_id', comp_rec.component_product_id,
-                'error', comp_result->>'error',
-                'function_name', 'grant_product_and_bundle_components')
-            );
-          EXCEPTION WHEN OTHERS THEN NULL;
-          END;
-        END IF;
-      EXCEPTION WHEN OTHERS THEN
-        -- One bad component must not block the rest of the bundle; logging can never escape this loop.
-        BEGIN
-          PERFORM public.log_admin_action(
-            'bundle_component_grant_failure', 'bundle_items', product_id_param::text,
-            jsonb_build_object('severity', 'ERROR', 'user_id', user_id_param,
-              'component_product_id', comp_rec.component_product_id,
-              'error_code', SQLSTATE, 'error_message', SQLERRM,
-              'function_name', 'grant_product_and_bundle_components')
-          );
-        EXCEPTION WHEN OTHERS THEN NULL;
-        END;
-      END;
-    END LOOP;
-  END IF;
-
+  granted := 1 + public.grant_bundle_components(user_id_param, product_id_param, transaction_id_param);
   PERFORM set_config('sellf.paid_order', coalesce(previous_paid_order, ''), true);
   RETURN jsonb_build_object('success', true, 'granted', granted);
 END $$;
@@ -11773,6 +11776,7 @@ BEGIN
     IF p_action = 'grant' AND coalesce((p_values->>'issue_license')::boolean, false) THEN
       UPDATE public.user_product_access SET license_requested = true WHERE id = a.id RETURNING * INTO a;
     END IF;
+    IF p_action = 'grant' THEN PERFORM public.grant_bundle_components(p_user_id, a.product_id); END IF;
     IF renewal IS NOT NULL THEN
       SELECT * INTO old FROM public.issued_licenses l
         WHERE l.id = (renewal->>'id')::uuid AND l.access_grant_id = a.id AND l.revoked_at IS NULL
@@ -26349,6 +26353,8 @@ function | public.grant_bundle_component_access(user_id_param uuid, product_id_p
 function | public.grant_bundle_component_access(user_id_param uuid, product_id_param uuid, max_retries integer) | service_role | EXECUTE | postgres | -
 function | public.grant_bundle_component_access_impl(user_id_param uuid, product_id_param uuid, max_retries integer) | postgres | EXECUTE | postgres | -
 function | public.grant_bundle_component_access_impl(user_id_param uuid, product_id_param uuid, max_retries integer) | service_role | EXECUTE | postgres | -
+function | public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid) | postgres | EXECUTE | postgres | -
+function | public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid) | service_role | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | authenticated | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | postgres | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | service_role | EXECUTE | postgres | -

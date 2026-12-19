@@ -6834,6 +6834,14 @@ export type Database = {
         }
         Returns: Json
       }
+      grant_bundle_components: {
+        Args: {
+          p_bundle_id: string
+          p_transaction_id?: string
+          p_user_id: string
+        }
+        Returns: number
+      }
       grant_free_product_access: {
         Args: {
           access_duration_days_param?: number

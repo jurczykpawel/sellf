@@ -105,3 +105,18 @@ The redirect carries only an opaque request UUID; authenticated lookup is bound 
 The signer and lead event read that saved snapshot. Other-login pending grants consult the same store even without an auth metadata marker.
 The older marker RPC remains supported for existing links; consumed contexts expire separately from the durable access snapshot.
 Manual license domains follow the product's `_sellf_license_domain` definition; products without that field issue unbound tokens.
+
+## Bundle components: one grant path
+
+`grant_bundle_components(user, bundle, transaction)` is the only code that gives a bundle's components. Callers:
+`grant_product_and_bundle_components` (purchase, bank transfer, guest claim, transfer settlement; with an order it grants
+the order's recorded composition, see `order_granted_components` / `order_bundle_components`),
+`grant_free_product_access_impl` (free claim) and `mutate_access` action `grant` (panel **Grant access** through
+`mutate_access_audited`, `POST /api/v1/users/{id}/access`, `/api/users` bulk grant). Each component goes through
+`grant_bundle_component_access`: its own `auto_grant_duration_days` (the bundle's requested term does not apply), an
+active component is extended by that period, a permanent one stays permanent, `grant_source = 'bundle'`, and the
+access triggers write its `audit_log` row and `access.granted` event in the same transaction. A failed component is
+logged (`bundle_component_grant_failure`) and does not block the others. `mutate_access` `revoke` and `update` of a
+bundle leave its components unchanged (a refund or dispute of a bundle order reconciles the order's components through
+`revoke_order_bundle_components`). History import does not expand bundles: the import lists component access itself.
+Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/api/bundle-access-grant.test.ts`.
