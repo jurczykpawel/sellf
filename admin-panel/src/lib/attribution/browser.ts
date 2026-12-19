@@ -9,20 +9,13 @@
 
 import { ATTRIBUTION_STORAGE_KEY, collectAttribution } from '@/lib/attribution/collect';
 import { CONSENT_COOKIE_NAME } from '@/lib/constants';
+import { categoriesFromCookieConsentValue, consentFromCategories, readCookie } from '@/lib/consent/categories';
+import { currentConsentLevel } from '@/lib/consent/browser';
 import type { AttributionConsent, AttributionPayload } from '@/lib/attribution/collect';
 
+/** Sellf banner cookie → stored level (kept for callers that pass a Cookie header). */
 export function consentFromCookie(cookieHeader: string): AttributionConsent {
-  const entry = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith(`${CONSENT_COOKIE_NAME}=`));
-  if (!entry) return 'none';
-  try {
-    const parsed = JSON.parse(decodeURIComponent(entry.slice(CONSENT_COOKIE_NAME.length + 1))) as { categories?: unknown };
-    const categories = Array.isArray(parsed.categories) ? parsed.categories : [];
-    if (categories.includes('marketing')) return 'marketing';
-    if (categories.includes('analytics')) return 'analytics';
-  } catch {
-    // Malformed cookie: treat as no consent.
-  }
-  return 'none';
+  return consentFromCategories(categoriesFromCookieConsentValue(readCookie(cookieHeader, CONSENT_COOKIE_NAME)));
 }
 
 export function readBrowserAttribution(): AttributionPayload | undefined {
@@ -34,7 +27,7 @@ export function readBrowserAttribution(): AttributionPayload | undefined {
       href: window.location.href,
       referrer: document.referrer,
       now: Date.now(),
-      consent: consentFromCookie(document.cookie),
+      consent: currentConsentLevel(),
       stored,
     });
     try {

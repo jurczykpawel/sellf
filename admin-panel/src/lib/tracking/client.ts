@@ -9,7 +9,7 @@ import type {
   TrackingConfig,
   FBCAPIRequestPayload,
 } from './types';
-import { CONSENT_COOKIE_NAME } from '@/lib/constants';
+import { currentConsentCategories } from '@/lib/consent/browser';
 
 // Event name mapping: GA4 -> Facebook
 const GA4_TO_FB: Partial<Record<GA4EventName, FBEventName>> = {
@@ -20,60 +20,14 @@ const GA4_TO_FB: Partial<Record<GA4EventName, FBEventName>> = {
   generate_lead: 'Lead',
 };
 
-/**
- * Consent helpers — read the cookieconsent (orestbida/cookieconsent v3) cookie
- * named `CONSENT_COOKIE_NAME`.
- *
- * Cookie shape (cookieconsent native):
- *   {
- *     "categories": ["necessary","analytics","marketing"],
- *     "services":   { "necessary": [], "analytics": ["gtm","umami"], "marketing": ["pixel"] },
- *     "consentId":  "...",
- *     "consentTimestamp": "...",
- *     ...
- *   }
- *
- * No consent cookie => no consent given.
- *
- * We parse the cookie directly so SSR / non-loaded paths stay equivalent and
- * tests can write the cookie without booting the library. Categories on
- * their own are not enough — cookieconsent v3 only includes a service in
- * `services[cat]` when explicitly accepted.
- */
-interface CookieConsentCookie {
-  categories?: string[];
-  services?: Record<string, string[]>;
-}
-
-function readConsentCookie(): CookieConsentCookie | null {
-  if (typeof document === 'undefined') return null;
-  try {
-    const prefix = `${CONSENT_COOKIE_NAME}=`;
-    const entry = document.cookie
-      .split(';')
-      .map((c) => c.trim())
-      .find((c) => c.startsWith(prefix));
-    if (!entry) return null;
-    const decoded = decodeURIComponent(entry.slice(prefix.length));
-    return JSON.parse(decoded);
-  } catch {
-    return null;
-  }
-}
-
-function hasAcceptedService(category: string, service: string): boolean {
-  const data = readConsentCookie();
-  return Array.isArray(data?.services?.[category]) && data.services[category].includes(service);
-}
-
-/** Check if user has consent for Facebook tracking (pixel category=marketing). */
+/** Marketing consent (Meta Pixel): the marketing category of the Sellf banner or of the seller's consent system. */
 export function hasFacebookConsent(): boolean {
-  return hasAcceptedService('marketing', 'pixel');
+  return currentConsentCategories().marketing;
 }
 
-/** Check if user has consent for Google Tag Manager (gtm category=analytics). */
+/** Analytics consent (Google Tag Manager): the analytics category, in both consent modes. */
 export function hasGTMConsent(): boolean {
-  return hasAcceptedService('analytics', 'gtm');
+  return currentConsentCategories().analytics;
 }
 
 /**
