@@ -1981,5 +1981,8 @@
   ],
   "f1da606d939123080e5e4393fc748cb3e4bc0d54": [
     "none — bug fix: outgoing connections tolerate a briefly busy server; no documented behaviour, setting or API changes"
+  ],
+  "6fc3a1c518ae9099279de0d59d5e7b44f0802d56": [
+    "buyer-emails.md"
   ]
 }
