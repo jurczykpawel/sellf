@@ -66,3 +66,11 @@ Kupujący sprawdza status prośby o zwrot w **Moich zakupach**. Sellf nie wysył
 ## Limity i język linków do logowania
 
 Po wykorzystaniu dobowego limitu skrzynki formularz logowania podaje przyczynę i termin ponownej próby w bieżącym języku, a przycisk ponownej wysyłki na stronie potwierdzenia podaje tę godzinę zamiast odliczać sekundy. Bramka zwraca HTTP 429 z `code: address_rate_limited` oraz `Retry-After` w sekundach. Dobowe okno bazy odnawia się o 00:00 UTC; dla Upstash proponowany termin to ostrożnie 24 godziny później. Limity IP (5 próśb o link logowania na 15 minut) i dostawcy Auth pozostają bez zmian; po przekroczeniu limitu IP link logowania ze strony potwierdzenia opłaconego zamówienia trafia do kolejki i przychodzi automatycznie, a inne prośby są odrzucane. Zwykły link logowania zachowuje wybrany język polski lub angielski oraz stronę docelową wynikającą z roli. Potwierdzenie formularza otwiera stronę w języku zapisanym ze zgłoszeniem, także na innym urządzeniu lub przy innych ciasteczkach językowych. Jawne cele product-access zachowują własny język.
+
+## Dlaczego czasem widzę przycisk
+
+Niektóre programy pocztowe otwierają każdy link z wiadomości, zanim zrobi to człowiek, żeby sprawdzić go pod kątem wirusów (tak robią m.in. Outlook i Hotmail). Link do logowania działa tylko raz, więc takie automatyczne sprawdzenie zużywało go, a kupujący widział „link wygasł”.
+
+Sellf wiąże teraz link z przeglądarką, która o niego poprosiła. Przeglądarka dostaje małe ciasteczko na każdej stronie Sellf, a link zamówiony z tej przeglądarki zawiera jego odcisk: na stronie logowania, w formularzu darmowego produktu albo na stronie potwierdzenia płatności. Otwarcie linku w tej samej przeglądarce loguje od razu, bez dodatkowego kliknięcia. Otwarcie go gdzie indziej (aplikacja pocztowa w telefonie, inny komputer, skaner) pokazuje stronę z jednym przyciskiem **Zaloguj się**. Skaner go nie naciska, więc link zostaje ważny, a kupujący naciska przycisk i jest zalogowany. Przycisk pojawia się też przy mailach niezwiązanych z przeglądarką kupującego: z osadzonego formularza na Twojej stronie, z formularzy leadów, przelew, licencja, uczestnicy i linki wysłane ponownie z kolejki.
+
+Niczego nie trzeba ustawiać. Sellf zapisuje tylko, ile linków otwarto z dopasowaniem i bez (`device=bound` / `device=unbound` w logu serwera), nigdy samego linku.

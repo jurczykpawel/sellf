@@ -8,7 +8,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { createChallenge, solveChallenge } from 'altcha-lib/v1';
 import { API_URL, supabaseAdmin } from './setup';
-import { MAILPIT_URL, waitForEmail } from '../helpers/mailpit';
+import { MAILPIT_URL, followMagicLink, waitForEmail } from '../helpers/mailpit';
 import { deleteAuthUsers } from '../helpers/db-cleanup';
 
 // A successful /api/auth/magic-link request materializes the auth user immediately
@@ -63,12 +63,18 @@ describe('Magic-link gateway', () => {
     const message = await waitForEmail(email);
     const href = extractHref(message.HTML || '');
     expect(href).toContain('token_hash=');
-    const callback = await fetch(href!, { redirect: 'manual' });
-    expect(callback.status).toBe(307);
+    // This test holds no device cookie: the link shows the sign-in button and leaves the token
+    // unused, so pressing the button afterwards still signs in.
+    const page = await fetch(href!, { redirect: 'manual' });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<form method="post"');
+    expect(page.headers.get('set-cookie') ?? '').not.toContain('-auth-token');
+    const callback = await followMagicLink(href!);
+    expect(callback.status).toBe(303);
     const destination = new URL(callback.headers.get('location')!);
     expect(destination.pathname).toBe('/auth/product-access');
     expect(destination.searchParams.get('product')).toBe('premium-course');
-    expect(callback.headers.get('set-cookie')).toBeTruthy();
+    expect(callback.headers.get('set-cookie')).toContain('-auth-token');
     const user = await supabaseAdmin().rpc('find_user_id_by_email', { p_email: email });
     expect(user.data).toBeTruthy();
     const access = await supabaseAdmin().from('user_product_access').select('id').eq('user_id', user.data as string);
@@ -97,15 +103,11 @@ describe('Magic-link gateway', () => {
     expect(href).not.toContain('redirect_to=');
 
     expect(new URL(href!).origin).toBe(new URL(API_URL).origin);
-    const options = { redirect: 'manual' as const, ...(cookie ? { headers: { Cookie: `NEXT_LOCALE=${cookie}` } } : {}) };
-    let callbackResponse = await fetch(href!, options);
-    let destination = new URL(callbackResponse.headers.get('location')!, href!);
-    for (let hop = 0; hop < 3 && destination.pathname.endsWith('/auth/callback'); hop++) {
-      expect(destination.origin).toBe(new URL(API_URL).origin);
-      callbackResponse = await fetch(destination, options);
-      destination = new URL(callbackResponse.headers.get('location')!, destination);
-    }
-    expect(callbackResponse.status).toBe(307);
+    // Another device than the one that asked for the link: the sign-in page's button signs in (POST, 303).
+    const callbackResponse = await followMagicLink(href!, { cookie: cookie ? `NEXT_LOCALE=${cookie}` : undefined });
+    const destination = new URL(callbackResponse.headers.get('location')!, href!);
+    expect(destination.origin).toBe(new URL(API_URL).origin);
+    expect(callbackResponse.status).toBe(303);
     expect(destination.pathname).toBe(`/${locale}/my-products`);
     expect(callbackResponse.headers.get('set-cookie')).toBeTruthy();
   });

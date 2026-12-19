@@ -9,7 +9,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import { acceptAllCookies } from './helpers/consent';
 import { supabaseAdmin, setAuthSession } from './helpers/admin-auth';
-import { extractMagicLink, waitForEmail } from './helpers/mailpit';
+import { extractMagicLink, waitForEmail, openMagicLink } from './helpers/mailpit';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -69,7 +69,7 @@ for (const flow of ['login', 'post_checkout', 'password', 'subscription'] as con
       const paymentBefore = await supabaseAdmin.from('payment_transactions').select('user_id').eq('session_id', sessionId).single();
       expect(paymentBefore.data?.user_id).toBeNull();
       await acceptAllCookies(page);
-      await page.goto(link!);
+      await openMagicLink(page, link!);
       await expect(page).toHaveURL(flow === 'post_checkout' || flow === 'subscription' ? /\/(p|checkout)\// : /\/(my-products|dashboard)/, { timeout: 30000 });
       const after = await supabaseAdmin.auth.admin.getUserById(userId!);
       expect(after.data.user?.email_confirmed_at).toBeTruthy();

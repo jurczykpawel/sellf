@@ -18,6 +18,7 @@ import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 import { allowMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import { deliverMagicLink } from './deliver';
+import { withDeviceBinding } from './device-binding';
 import { resolvePaymentRefBuyer } from './payment-ref';
 import { ADDRESS_LIMIT_CODE, markPostCheckoutMailSent, PURCHASE_PENDING_CODE, queueAuthMailRetry } from './retry';
 import type { AuthMailRetryKind } from './retry';
@@ -38,6 +39,8 @@ export interface MagicLinkRequestInput {
   customFieldValues?: Record<string, string>;
   /** post_checkout: the buyer clicked "Resend login link" (not the page's automatic send). */
   resend?: boolean;
+  /** Hash of the requesting browser's device cookie; the link then signs that browser in without a click. */
+  deviceBinding?: string;
 }
 
 export interface SendTrustedMagicLinkInput {
@@ -51,6 +54,8 @@ export interface SendTrustedMagicLinkInput {
   retry?: AuthMailRetryKind;
   /** An explicit resend: a refused link is parked even after an earlier delivery (limits unchanged). */
   resend?: boolean;
+  /** Hash of the requesting browser's device cookie, added to the delivered link only (never to the retry queue). */
+  deviceBinding?: string;
 }
 
 /**
@@ -121,7 +126,7 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
   }
   const result = await deliverMagicLink({
     email: normalizedEmail,
-    redirectTo,
+    redirectTo: withDeviceBinding(redirectTo, input.deviceBinding),
     shouldCreateUser: true,
     transactionalOnly: input.transactionalOnly,
     data,
@@ -161,6 +166,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
       email,
       redirectTo: buildLoginMagicLinkRedirect(origin, input.redirectTo, input.locale),
       data: { locale: input.locale === 'pl' ? 'pl' : 'en' },
+      deviceBinding: input.deviceBinding,
     });
   }
 
@@ -178,6 +184,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
         successUrl: input.successUrl,
       }),
       data: { product_slug: input.productSlug, locale: input.locale === 'pl' ? 'pl' : 'en' },
+      deviceBinding: input.deviceBinding,
     });
 
   }
@@ -202,5 +209,6 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
     data,
     email,
     redirectTo,
+    deviceBinding: input.deviceBinding,
   });
 }

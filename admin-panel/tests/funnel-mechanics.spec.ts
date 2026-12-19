@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { waitForEmail, extractMagicLink, deleteAllMessages } from './helpers/mailpit';
+import { waitForEmail, extractMagicLink, deleteAllMessages, openMagicLink } from './helpers/mailpit';
 import { acceptAllCookies } from './helpers/consent';
 import { deleteChecked, deleteCouponsByCode, deleteOtoOffersFor, deleteAuthUsers } from './helpers/db-cleanup';
 
@@ -110,7 +110,7 @@ test.describe('Funnel Mechanics (Redirects & OTO)', () => {
     // 5. Verify Redirect
     let failedAuthReads = 0;
     await page.route('**/auth/v1/user', route => { failedAuthReads++; return route.fulfill({ status: 503, body: 'Temporarily unavailable' }); });
-    await page.goto(magicLink!);
+    await openMagicLink(page, magicLink!);
     
     // Should pass through payment-status and land on OTO Checkout
     await expect(page).toHaveURL(new RegExp(`/checkout/${otoSlug}`), { timeout: 30000 });
@@ -176,7 +176,7 @@ test.describe('Funnel Mechanics (Redirects & OTO)', () => {
     expect(magicLink).toContain('success_url');
 
     // 5. Verify Redirect
-    await page.goto(magicLink!);
+    await openMagicLink(page, magicLink!);
 
     // Should land on Custom OTO
     await expect(page).toHaveURL(new RegExp(`/checkout/${otoSlug}`), { timeout: 30000 });

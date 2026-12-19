@@ -7,7 +7,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { classifyMaintenancePath } from '@/lib/maintenance/surfaces';
 import { invalidateMaintenanceCache } from '@/lib/maintenance/state';
@@ -15,7 +15,7 @@ import { proxy } from '@/proxy';
 
 vi.mock('@supabase/ssr', () => ({ createServerClient: () => ({ auth: { getUser: async () => ({ data: { user: null }, error: null }) } }) }));
 vi.mock('next-intl/middleware', () => ({
-  default: () => () => new Response(null, { status: 200, headers: { 'x-test-intl': '1' } }),
+  default: () => () => NextResponse.next({ headers: { 'x-test-intl': '1' } }),
 }));
 
 const request = (pathname: string, init: { method?: string; headers?: Record<string, string> } = {}) =>

@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
 import type { Page } from '@playwright/test';
-import { extractMagicLink } from './helpers/mailpit';
+import { extractMagicLink, openMagicLink } from './helpers/mailpit';
 import { acceptAllCookies } from './helpers/consent';
 
 const trial = process.env.PREMIUM_TRIAL === 'c' ? 'c' : process.env.PREMIUM_TRIAL === 'b' ? 'b' : 'a';
@@ -46,7 +46,7 @@ async function magicLink(email: string) {
   }, { timeout: 60000, intervals: [3000] }).toBe(true); return link!;
 }
 async function verifyAccess(page: Page, email: string, product: { id: string; slug: string }) {
-  await page.goto(await magicLink(email));
+  await openMagicLink(page, await magicLink(email));
   await expect(page).toHaveURL(new RegExp(`/p/${product.slug}(?:[/?]|$)`));
   const user = await db.rpc('find_user_id_by_email', { p_email: email }); expect(user.error).toBeNull();
   await expect.poll(async () => (await db.from('user_product_access').select('id').eq('user_id', user.data!).eq('product_id', product.id)).data?.length, { timeout: 15000 }).toBe(1);

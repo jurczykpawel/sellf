@@ -17,7 +17,7 @@ import type { Frame, Page } from '@playwright/test';
 import { supabaseAdmin, createTestUser, createTestAdmin, setAuthSession } from '../helpers/admin-auth';
 import { acceptAllCookies } from '../helpers/consent';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
-import { extractMagicLink, waitForEmail, searchMessages } from '../helpers/mailpit';
+import { extractMagicLink, waitForEmail, searchMessages, openMagicLink } from '../helpers/mailpit';
 import { declineLinkSignup } from '../helpers/stripe-link';
 import { describeUnacknowledged, unacknowledged, type LogRow } from '../helpers/webhook-ack-report';
 
@@ -539,7 +539,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         }
         const magicLink = extractMagicLink(message.HTML || message.Text || '');
         expect(magicLink, 'Delivered post-checkout magic link').toBeTruthy();
-        await page.goto(magicLink!);
+        await openMagicLink(page, magicLink!);
         await expect(page).toHaveURL(new RegExp(`/p/${slug}(?:[/?]|$)`), { timeout: 90000 });
         await page.goto('/en/my-products');
         await expect(page).toHaveURL(/\/my-products(?:[/?]|$)/);

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect';
+import { deviceBindingFromRequest } from '@/lib/auth/magic-link/device-binding';
 import { requestMagicLink } from '@/lib/auth/magic-link/request';
 import { MAGIC_LINK_FLOWS, PAYMENT_REF_PATTERN } from '@/lib/auth/magic-link/types';
 import type { MagicLinkErrorCode, MagicLinkFlow } from '@/lib/auth/magic-link/types';
@@ -148,6 +149,7 @@ export async function POST(request: Request) {
     successUrl: parsed.successUrl,
     customFieldValues: parsed.customFieldValues,
     ...(parsed.resend ? { resend: true } : {}),
+    deviceBinding: deviceBindingFromRequest(request.headers),
   });
 
   if (result.ok) {

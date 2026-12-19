@@ -6,7 +6,7 @@ import { supabaseAdmin as db, createTestAdmin } from './helpers/admin-auth';
 import { insertTestApiKey } from './helpers/api-key';
 import { webhookReceiver } from './helpers/webhook-receiver';
 import { webhookTunnel } from './helpers/webhook-tunnel';
-import { waitForEmail, extractMagicLink } from './helpers/mailpit';
+import { waitForEmail, extractMagicLink, followMagicLinkWith } from './helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { verifySellfLicense } from '@/lib/license-keys/sdk';
 import card from './fixtures/business-events/card-purchase.json';
@@ -76,7 +76,7 @@ test('a new buyer follows the delivered signup link and receives a claim event f
   expect((await request.post('/api/auth/magic-link', { data: { flow: 'login', email, locale: 'en', captchaToken: 'local-fixture' } })).status()).toBe(200);
   const mail = await waitForEmail(email); const link = extractMagicLink(mail.HTML!)!;
   let completed = false;
-  try { completed = (await request.get(link, { timeout: 30000 })).ok(); } catch { throw Error('Delivered signup link did not complete'); }
+  try { completed = (await followMagicLinkWith(request, link, 20)).ok(); } catch { throw Error('Delivered signup link did not complete'); }
   expect(completed).toBe(true);
   const buyer = await db.rpc('find_user_id_by_email', { p_email: email }); expect(buyer.error).toBeNull(); expect(buyer.data).toBeTruthy(); users.push(buyer.data!);
   await drain(request);
@@ -107,7 +107,7 @@ test('a free signup preserves the entered domain in the grant, event and license
   expect(response.status()).toBe(200);
   const mail = await waitForEmail(email); expect(mail.HTML?.includes('http-buyer.example.org')).toBe(false);
   const link = extractMagicLink(mail.HTML!)!;
-  try { expect((await request.get(link, { timeout: 30000 })).ok()).toBe(true); } catch { throw Error('Free signup link did not complete'); }
+  try { expect((await followMagicLinkWith(request, link, 20)).ok()).toBe(true); } catch { throw Error('Free signup link did not complete'); }
   const buyer = await db.rpc('find_user_id_by_email', { p_email: email }); expect(buyer.error).toBeNull(); users.push(buyer.data!);
   const access = await db.from('user_product_access').select('custom_field_values').eq('user_id', buyer.data!).eq('product_id', p.id).single(); expect(access.error).toBeNull();
   expect(access.data!.custom_field_values).toEqual({ _sellf_license_domain: 'http-buyer.example.org' });

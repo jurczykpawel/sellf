@@ -4,7 +4,7 @@ import Stripe from 'stripe';
 import { test, expect } from '@playwright/test';
 import { createTestUser, setAuthSession, supabaseAdmin as db } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
-import { extractMagicLink, waitForEmail } from './helpers/mailpit';
+import { extractMagicLink, waitForEmail, openMagicLink } from './helpers/mailpit';
 import { useSupabaseBuyerEmails } from './helpers/buyer-email-setting-playwright';
 import { signTransferToken } from '@/lib/orders/transfer-token';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
@@ -50,7 +50,7 @@ test('a fresh login link removes the old error and really signs in @J185', async
     await expect(page.getByText('Sukces! Sprawdź swój email', { exact: false })).toBeVisible();
     await expect(page.getByText('Ten link został już użyty lub wygasł', { exact: false })).toHaveCount(0);
     const mail = await waitForEmail(user.email);
-    await page.goto(extractMagicLink(mail.HTML || mail.Text || '')!);
+    await openMagicLink(page, extractMagicLink(mail.HTML || mail.Text || '')!);
     await expect(page).toHaveURL(/\/my-products/);
   } finally { await user.cleanup(); }
 });
@@ -125,7 +125,7 @@ for (const mode of ['inactive', 'archived'] as const) {
       const mail = await waitForEmail(email, { timeout: 30000 });
       expect(mail.HTML).toContain(p.name);
       expect(mail.To.map(to => to.Address.toLowerCase())).toContain(email);
-      await page.goto(extractMagicLink(mail.HTML || mail.Text || '')!);
+      await openMagicLink(page, extractMagicLink(mail.HTML || mail.Text || '')!);
       await expect.poll(async () => {
         const guests = await checked(await db.from('guest_purchases').select('claimed_by_user_id').eq('session_id', session));
         userId = guests?.[0]?.claimed_by_user_id ?? undefined; return userId;

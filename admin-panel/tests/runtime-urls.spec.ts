@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { solveChallenge } from 'altcha-lib/v1';
 import Stripe from 'stripe';
 import type { APIRequestContext } from '@playwright/test';
-import { extractMagicLink, waitForEmail } from './helpers/mailpit';
+import { extractMagicLink, waitForEmail, openMagicLink } from './helpers/mailpit';
 const origin = 'http://localhost:3777';
 const admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const marker = `runtime-url-${Date.now()}`;
@@ -46,7 +46,7 @@ for (const flow of ['login', 'free_product'] as const) {
     const url = new URL(link!);
     expect(url.origin).toBe(origin); expect(url.pathname).toBe('/auth/callback');
     expect(url.searchParams.get('token_hash')).toBeTruthy();
-    await page.goto(link!);
+    await openMagicLink(page, link!);
     await expect(page).toHaveURL(flow === 'login' ? /\/my-products/ : new RegExp(`/p/${productSlug}`));
     expect((await page.context().cookies()).some(cookie => cookie.name.includes('auth-token'))).toBeTruthy();
     if (productSlug) {
