@@ -25,7 +25,11 @@ Automatic invoicing applies to orders placed from the moment it is enabled.
 Set the VAT exemption basis when selling exempt products, and enable the exemption
 basis option in Fakturownia. The line template supports `{product}`, `{date}`,
 `{session}` and `{tier}`. Prices, quantities, tax and allocated discounts come from
-saved order lines; bumps remain separate lines. A separate recipient retains its
+saved order lines; bumps remain separate lines. The form of payment on the invoice follows the order: a card
+(every online payment through Stripe, BLIK and Przelewy24 included) or a transfer for a traditional bank-transfer order, also
+one the buyer then paid online from its pay link.
+An invoice for an unpaid transfer order is issued as a transfer with its due date; marking the order paid
+later sets it paid. A separate recipient retains its
 name, address and tax number. In the standard checkout buyers can add a recipient only
 when Settings → Shop → Invoice recipient is on (off by default; not for subscriptions); a company
 bought without a NIP gets an invoice with its name and address and no tax number. A recipient is

@@ -47,6 +47,21 @@ describe('mergeOrders @J190', () => {
   });
 });
 
+describe('mergeOrders for an order paid outside Sellf', () => {
+  it('lists an imported order as an import, never as a sale paid in Sellf', () => {
+    const rows = mergeOrders({
+      transactions: [{ id: 't9', order_number: 1400, customer_email: 'imported@x.pl', user_id: null, product_id: 'p-paid', amount: 19900, currency: 'pln',
+        status: 'completed', payment_provider: 'import', created_at: '2026-03-12T10:15:00Z' }],
+      accesses: [], leads: [], products, emails: new Map(),
+    });
+    expect(rows.map(r => [r.id, r.type])).toEqual([['tx:t9', 'import']]);
+  });
+  it('lists access the previous shop granted without an order as an import', () => {
+    const rows = mergeOrders({ transactions: [], accesses: [access('a9', 'p-paid', 'import', '2026-03-10T10:00:00Z')], leads: [], products, emails: new Map() });
+    expect(rows.map(r => [r.id, r.type, r.orderNumber, r.transactionId])).toEqual([['access:a9', 'import', null, null]]);
+  });
+});
+
 describe('pageOrders @J190', () => {
   const at = (i: number) => new Date(Date.UTC(2026, 10, 1, 0, 0, 0) - i * 60_000).toISOString();
   const all = Array.from({ length: 5 }, (_, i) => ({ id: `tx:${i}`, createdAt: at(i) }));

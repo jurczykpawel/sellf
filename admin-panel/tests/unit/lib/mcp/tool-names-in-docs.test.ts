@@ -44,7 +44,9 @@ const VERBS = new Set([...tools, ...OLD_SERVER_TOOLS].map((name) => name.split('
 const SQL_NAMES = new Set(readFileSync(path.join(REPO, 'supabase/schema.snapshot.sql'), 'utf8').match(/\b[a-z][a-z0-9_]+\b/g));
 /** Backticked identifiers outside the schema that start with a verb but are not tools. */
 const NOT_TOOLS = new Set(['compare_at_price', /* refund.issued `source` values */ 'refund_request', 'duplicate_payment',
-  /* GET /refund-requests item field */ 'refund_method']);
+  /* GET /refund-requests item field */ 'refund_method', /* GA4 / Meta tracking event names */ 'add_payment_info', 'add_to_cart',
+  /* GET /imports/{id} response field */ 'revert_blockers',
+  /* PATCH /users/{id}/access body field */ 'extend_days']);
 
 function files(rel: string, ext = /\.(md|mdx|txt)$/): string[] {
   const full = path.join(REPO, rel);

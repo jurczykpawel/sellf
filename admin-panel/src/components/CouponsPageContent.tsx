@@ -569,11 +569,11 @@ const CouponsPageContent: React.FC = () => {
                             {t('usedCouponLocked')}
                           </span>
                         ) : isOto ? (
-                          <button onClick={() => setCouponToDelete(coupon)} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
+                          <button onClick={() => setCouponToDelete(coupon)} aria-label={t('deleteNamed', { code: coupon.code })} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
                         ) : (
                           <>
-                            <button type="button" onClick={() => { void openEdit(coupon.id); }} className="text-sf-accent hover:opacity-80">{t('edit')}</button>
-                            <button onClick={() => setCouponToDelete(coupon)} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
+                            <button type="button" onClick={() => { void openEdit(coupon.id); }} aria-label={t('editNamed', { code: coupon.code })} className="text-sf-accent hover:opacity-80">{t('edit')}</button>
+                            <button onClick={() => setCouponToDelete(coupon)} aria-label={t('deleteNamed', { code: coupon.code })} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
                           </>
                         )}
                       </td>

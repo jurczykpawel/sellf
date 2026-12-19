@@ -26,8 +26,8 @@ export const refundRequestListItemSchema = z.strictObject({
   updated_at: z.string(),
   product_name: z.string().optional(),
   purchase_date: z.string().optional(),
-  refund_method: z.enum(['stripe', 'bank_transfer']).nullable()
-    .describe('How an approval returns the money: a Stripe refund, or a bank transfer the seller sends and confirms (bank_transfer_sent: true)'),
+  refund_method: z.enum(['stripe', 'bank_transfer', 'external']).nullable()
+    .describe('How an approval returns the money: a Stripe refund, a bank transfer the seller sends and confirms (bank_transfer_sent: true), or a refund the seller made outside Sellf for an order paid there (confirmed the same way)'),
   refundable_amount: minor.nullable().describe('Minor units still refundable on the order'),
   approval_amount: minor.nullable()
     .describe('Minor units an approval without amount refunds: the requested amount, at most the refundable rest'),

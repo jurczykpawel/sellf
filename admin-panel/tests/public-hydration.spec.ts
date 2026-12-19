@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Page } from '@playwright/test';
 import { acceptAllCookies } from './helpers/consent';
 import { deleteCoupons } from './helpers/db-cleanup';
+import { waitForHydration } from './helpers/hydration';
 
 const slug = `public-hydration-${Date.now()}`;
 const email = 'contact@example.com';
@@ -35,7 +36,7 @@ test.beforeAll(async () => {
   expect(coupon.error).toBeNull(); couponId = coupon.data!.id;
 });
 test.afterAll(async () => {
-  await deleteCoupons(admin, [couponId]);
+  await deleteCoupons([couponId]);
   if (profileProductId) {
     await admin.from('payment_transactions').delete().eq('product_id', profileProductId);
     const removed = await admin.from('products').delete().eq('id', profileProductId); expect(removed.error).toBeNull();
@@ -143,10 +144,7 @@ for (const locale of ['pl', 'en'] as const) {
       const response = await page.goto(path, { waitUntil: 'load' });
       expect(response?.status(), path).toBe(200);
       await expect(page.locator('h1').first()).toBeVisible();
-      await page.waitForFunction(() => {
-        const h1 = document.querySelector('h1');
-        return !!h1 && Object.keys(h1).some(key => key.startsWith('__reactFiber$'));
-      });
+      await waitForHydration(page.locator('h1'));
       expect(errors, path).toEqual([]);
       expect(response?.headers()['cache-control'], path).toMatch(/\bno-transform\b/);
       if (path.endsWith(slug)) {

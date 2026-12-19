@@ -5,6 +5,10 @@ description: "Jednostki kwot i zgodność danych wejściowych API Sellf v1."
 
 API administracyjne Sellf jest dostępne pod adresem `https://twoja-domena.pl/api/v1`. Wysyłaj klucz API w nagłówku `Authorization: Bearer sf_live_...` lub `X-API-Key`. [Pełna lista endpointów, uprawnień i przykładów (EN)](/api/).
 
+Bez klucza (`401 UNAUTHORIZED`) albo z nieważnym kluczem (`401 INVALID_TOKEN`) API odmawia jako nieuwierzytelnionemu.
+Zalogowany w sklepie użytkownik bez uprawnień administratora, który nie wysyła klucza, dostaje `403 FORBIDDEN`
+(przed 2026.12.2: `401 UNAUTHORIZED`), tak samo jak klucz bez wymaganego uprawnienia.
+
 ## Opis API dla agentów
 
 Każda instancja publikuje maszynowy opis tego API:
@@ -20,7 +24,7 @@ To OpenAPI 3.1: publiczny (bez klucza), bez danych i sekretów, buforowany przez
 - treść żądań i odpowiedzi dla produktów, ofert produktów i szablonów sklepu to pełne schematy JSON generowane z tych samych walidatorów, których używa serwer; pozostałe grupy opisują parametry, a treść żądania tam, gdzie istnieje walidator;
 - `x-mcp: { exclude: true }` oznacza operacje, których agent nie powinien wywoływać (zarządzanie kluczami, eksport CSV, sam opis).
 
-Wbudowany endpoint MCP `/api/mcp` powstaje z tego opisu: jedno narzędzie na każdą operację dozwoloną dla klucza albo `?mode=compact` z wyszukiwaniem i wywołaniem. Zobacz [Podłącz swojego agenta AI](/pl/connect-ai-agent/).
+Wbudowany endpoint MCP `/api/mcp` powstaje z tego opisu: jedno narzędzie na każdą operację dozwoloną dla klucza albo `?mode=compact` z wyszukiwaniem i wywołaniem. Operacja, która czyta nagłówek, np. `Idempotency-Key` w `refund_payment`, przyjmuje go jako argument o tej samej nazwie (od 2026.12.2). Zobacz [Podłącz swojego agenta AI](/pl/connect-ai-agent/).
 
 Opis powstaje z jednego rejestru w kodzie. Test w CI nie przepuści trasy bez wpisu w rejestrze ani różnicy między opisanym uprawnieniem lub parametrami zapytania a tym, co trasa faktycznie sprawdza, więc plik zgadza się z wersją, którą masz zainstalowaną. Część o API w `/llms.txt` (na Twojej instancji i na docs.sellf.app) powstaje z tego samego rejestru: instrukcja dla agenta, opisy grup i po jednej linii na operację (metoda, ścieżka, `operationId`, uprawnienie, krótki opis).
 
@@ -114,7 +118,7 @@ Najpierw jawnie usuń składnik z tych pakietów.
 Składnik **pakietu z archiwum** można przenieść do archiwum: pakiet zachowuje skład dla swoich kupujących, więc Usuń przenosi składnik do archiwum, nawet jeśli nie ma sprzedaży. Trwałe usunięcie pozostaje zablokowane (**409**), dopóki nie przywrócisz składnika, potem pakietu, i nie usuniesz z niego składnika. Przywrócenie pakietu, którego składniki są w archiwum, zwraca **409** `CONFLICT` z `error.details.code: ["bundle_components_archived"]` oraz nazwami składników w komunikacie i w `error.details.components`; panel również je wymienia. Odmowa pozostawia produkt i skład pakietów bez zmian.
 Produktu z archiwum nie można dodać do pakietu (także przez `bundleItemIds`); najpierw przywróć składnik. Odrzucona zmiana pozostawia dotychczasowy skład bez zmian. `POST` z odrzuconym `bundleItemIds` (nieznany lub powtórzony identyfikator, inny pakiet, subskrypcja, produkt z archiwum) zwraca **400** `VALIDATION_ERROR` i niczego nie tworzy, więc poprawione żądanie może użyć tego samego sluga. Jeśli powiązany pakiet jest w archiwum, najpierw przywróć pakiet, aby zmienić jego skład. Zmiana `bundleItemIds` pakietu z archiwum zwraca **409** `CONFLICT` z `error.details.code: ["bundle_archived"]` i niczego nie zapisuje (włączenie produktu z archiwum: `["product_archived"]`); wysłanie zapisanej listy bez zmian jest przyjmowane.
 
-Zmiana `is_bundle` produktu z archiwum zwraca **409** `CONFLICT` z `error.details.code: ["bundle_archived"]`; najpierw przywróć produkt. Odrzucone wartości `categories`, `tags` lub `bundleItemIds` są zgłaszane pod własnym polem w `error.details` (np. `error.details.bundleItemIds`). Zajęty slug zwraca **409** `ALREADY_EXISTS` z `error.details.slug: ["taken"]`; usunięcie terminów wydarzenia, które mają już rezerwacje, zwraca **409** z `error.details.code: ["sessions_reserved"]`. `GET /products/{id}` zawiera `sale_quantity_sold`, czyli liczbę sztuk sprzedanych w cenie promocyjnej; w API pole jest tylko do odczytu. W edytorze produktu **Wyzeruj licznik** po potwierdzeniu ustawia je na 0, więc limit promocji liczy się od nowa; wyzerowanie trafia do dziennika audytu. `GET /products/{id}/oto` odpowiada **500** `INTERNAL_ERROR`, gdy oferty nie da się odczytać, a nigdy `has_oto: false`, więc klient nie pomyli nieudanego odczytu z brakiem oferty. `GET /payments` odpowiada **400** `INVALID_INPUT` z `error.details.date_from` lub `error.details.date_to` równym `["invalid"]`, gdy ten filtr nie jest datą ISO 8601 (`2026-12-01`) ani datą z godziną ze strefą `Z` lub przesunięciem (`2026-12-01T10:00:00Z`), zamiast go pomijać lub zgadywać. `POST /payments/export` przyjmuje te same formaty, a na inną wartość odpowiada **400** `INVALID_INPUT` z tym samym `error.details.date_from` albo `error.details.date_to` (każdy inny odrzucony filtr jest wskazany w `error.details` tak samo).
+Zmiana `is_bundle` produktu z archiwum zwraca **409** `CONFLICT` z `error.details.code: ["bundle_archived"]`; najpierw przywróć produkt. Odrzucone wartości `categories`, `tags` lub `bundleItemIds` są zgłaszane pod własnym polem w `error.details` (np. `error.details.bundleItemIds`). Nieistniejący identyfikator kategorii lub tagu zwraca **400** `VALIDATION_ERROR` z `error.details.categories` albo `error.details.tags`, które go wymienia (`"Unknown tag: <id>"`), i niczego nie zapisuje; przed 2026.12.2 `PATCH` odpowiadał **207** z ogólnym ostrzeżeniem w `_warnings`, a `POST` tworzył produkt bez tego powiązania. Zajęty slug zwraca **409** `ALREADY_EXISTS` z `error.details.slug: ["taken"]`; usunięcie terminów wydarzenia, które mają już rezerwacje, zwraca **409** z `error.details.code: ["sessions_reserved"]`. `GET /products/{id}` zawiera `sale_quantity_sold`, czyli liczbę sztuk sprzedanych w cenie promocyjnej; w API pole jest tylko do odczytu. W edytorze produktu **Wyzeruj licznik** po potwierdzeniu ustawia je na 0, więc limit promocji liczy się od nowa; edytor potwierdza wyzerowanie przy liczniku, a wpis trafia do dziennika audytu. `GET /products/{id}/oto` odpowiada **500** `INTERNAL_ERROR`, gdy oferty nie da się odczytać, a nigdy `has_oto: false`, więc klient nie pomyli nieudanego odczytu z brakiem oferty. `GET /payments` odpowiada **400** `INVALID_INPUT` z `error.details.date_from` lub `error.details.date_to` równym `["invalid"]`, gdy ten filtr nie jest datą ISO 8601 (`2026-12-01`) ani datą z godziną ze strefą `Z` lub przesunięciem (`2026-12-01T10:00:00Z`), zamiast go pomijać lub zgadywać. `POST /payments/export` przyjmuje te same formaty, a na inną wartość odpowiada **400** `INVALID_INPUT` z tym samym `error.details.date_from` albo `error.details.date_to` (każdy inny odrzucony filtr jest wskazany w `error.details` tak samo). W obu przypadkach data bez godziny to cała doba UTC: `date_from=2026-12-01` zaczyna się o 00:00 UTC, a `date_to=2026-12-01` obejmuje cały ten dzień (przed 2026.12.2 kończyła się o 00:00 i pomijała ten dzień); data z godziną jest użyta dokładnie, włącznie.
 
 Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić — kupujący otrzymuje dostęp także do tego składnika. Strona zakupu pokazuje wszystkie składniki, również archiwalne. Archiwizacja samodzielnej oferty nie odbiera uprawnień wynikających z pakietu.
 
@@ -161,6 +165,9 @@ PUT /api/v1/products/{id}/cocreator
 
 - `rule` to `{ "percentage_bps": 1..10000 }` (procent kwoty netto pozycji) albo
   `{ "fixed_minor": "1500", "currency": "PLN" }` (jednostki najmniejsze, najwyżej kwota netto pozycji).
+- Opcjonalne `display_name` (1–120 znaków) to nazwa osoby. Bez niego nowy współtwórca dostaje nazwę z części adresu
+  przed `@`. Inne `display_name` dla osoby, która ma już nazwę, zmienia ją (od 2026.12.2; wcześniej było pomijane);
+  stara i nowa nazwa trafiają do dziennika audytu w tej samej transakcji. Bez `display_name` zapisana nazwa zostaje.
 - Osoba musi mieć konto: raz loguje się tym adresem. Nieznany e-mail: **404**. Subskrypcja albo brak ustawień
   programu partnerskiego (okres wstrzymania, progi wypłat): **400**. Nieaktualne `expected_revision`: **409**
   (pominięcie nadpisuje).
@@ -197,6 +204,9 @@ musi być obiektem JSON, np. `{"amount": 1000}`. Każde inne ciało (sama liczba
 albo JSON z błędem składni, np. przecinkiem na końcu) kończy się odpowiedzią `400 INVALID_INPUT` i niczego nie
 zwraca; przed 2026.12.1 takie ciało zwracało całą płatność. `refund.currency` w odpowiedzi to kod ISO 4217 wielkimi
 literami (`PLN`) dla zwrotu w Stripe i przelewem, tak jak w webhookach.
+Płatność już zwrócona w całości kończy się odpowiedzią `400 INVALID_INPUT` z `details.reason = ["already_refunded"]`
+i niczego nie zwraca, także gdy zwrot zrobiono bezpośrednio w Stripe (np. w panelu Stripe), zanim Sellf go zapisał;
+przed 2026.12.2 ten przypadek wyglądał jak nieudany zwrot. Sellf zapisuje zwrot ze Stripe, gdy dotrze webhook `charge.refunded`.
 
 Ciało każdego żądania API to obiekt JSON. Endpointy, które czytają ciało, na inne ciało (sama liczba, tablica,
 tekst, `null`) odpowiadają `400`, tak jak na niepoprawny JSON, i niczego nie zmieniają.
@@ -208,7 +218,20 @@ wykonany przy pierwszym żądaniu, z `idempotent_replay: true`, i pieniądze nie
 kwotą `amount` kończy się odpowiedzią `409 CONFLICT` (`details.reason = ["idempotency_key_reused"]`). Bez nagłówka tak
 samo traktowane jest to samo żądanie (ta sama `amount`, ten sam klucz API) powtórzone w ciągu 10 minut; jeśli w tym
 czasie celowo zwracasz drugi raz tę samą kwotę, wyślij je z własnym kluczem. Zwrot, który w Stripe się nie udał albo
-został anulowany, nie jest wtedy brany pod uwagę.
+został anulowany, nie jest wtedy brany pod uwagę. Dwa takie żądania wysłane w tej samej chwili też dają jeden zwrot:
+to, które skończy się później, dostaje ten sam zwrot z `idempotent_replay: true` (przed 2026.12.2 odpowiedź `409 CONFLICT`).
+Powtórzona odpowiedź podaje `payment_status` i `total_refunded` po tym zwrocie, tak jak pierwsza, także gdy zamówienie
+od tego czasu się zmieniło.
+Tylko gdy pierwsze żądanie wciąż trwa w Stripe, a drugie przestanie na nie czekać, drugie dostaje `409 CONFLICT`
+z `details.reason = ["request_in_progress"]`; ono niczego nie zwraca, więc powtórz je z tym samym kluczem, żeby odczytać wynik.
+Powtórzenie pełnego zwrotu kończy też to, czego przerwane pierwsze żądanie mogło nie zrobić: ponownie odbiera dostęp
+z zamówienia i kończy jego subskrypcję (gdy to już zrobione, nic się nie zmienia; dostęp nadany ręcznie po zwrocie zostaje).
+
+**Zwrot a użycie kuponu.** Zwrot (pełny lub częściowy, w Stripe albo przelewem) ani przegrany spór **nie** oddają
+użycia kuponu: `current_usage_count` i realizacja kuponu w zamówieniu zostają, więc `usage_limit_global`
+i `usage_limit_per_user` liczą zwrócone zamówienie jako użycie. Użycie zwalnia tylko anulowanie albo zwolnienie
+nieopłaconego zamówienia (np. przelewu, który nie dotarł). Żeby kupujący mógł znów użyć kuponu, podnieś limit
+przez `PATCH /coupons/{id}`.
 
 **Zamówienie opłacone przelewem.** Odeślij pieniądze ze swojego banku i wywołaj endpoint z `bank_transfer_sent: true`
 (bez `amount` Sellf zapisze całą pozostałą kwotę; powtórzenie z tym samym kluczem zwraca ten sam zwrot). Sellf zapisze
@@ -216,27 +239,45 @@ zwrot (`refund.method: "bank_transfer"`) z tymi samymi skutkami dla dostępu, li
 Bez tej flagi odpowiedź to `400` z `details.reason = ["bank_transfer_not_confirmed"]`. Zatwierdzenie prośby o zwrot
 (`PATCH /refund-requests/{id}`) dla takiego zamówienia też wymaga `bank_transfer_sent: true`.
 
+**Zamówienie opłacone poza Sellf** (z [importu historii](/pl/import-history/)) zwracasz tak samo: oddaj pieniądze
+poza Sellf i wywołaj endpoint z `bank_transfer_sent: true`. Sellf zapisze zwrot (`refund.method: "external"`) i nigdy
+nie wyśle pieniędzy przez Stripe. Bez tej flagi odpowiedź to `400` z `details.reason = ["external_refund_not_confirmed"]`;
+tak samo odpowiada zatwierdzenie prośby o zwrot (`PATCH /refund-requests/{id}`) dla takiego zamówienia.
+
 **Zatwierdzanie próśb o zwrot.** Kwotę zatwierdzenia wyznacza ta sama reguła dla Stripe i przelewu: podana `amount`
 (w najmniejszych jednostkach; może być wyższa niż w prośbie), a bez niej kwota z prośby (`requested_amount`), najwyżej
 tyle, ile zostało do zwrotu; prośba o całe zamówienie zwraca całą pozostałą kwotę. Kwota `amount` wyższa niż to, co
 zostało do zwrotu, kończy się odpowiedzią `400` z `details.reason = ["amount_exceeds_refundable"]`; odczytaj prośbę
 ponownie i zdecyduj o aktualnej kwocie. Każda pozycja `GET /refund-requests` zawiera dane potrzebne do decyzji:
-`refund_method` (`stripe` albo `bank_transfer`), `refundable_amount` (ile w najmniejszych jednostkach zostało do
+`refund_method` (`stripe`, `bank_transfer` albo `external` dla zamówienia opłaconego poza Sellf, np. z importu), `refundable_amount` (ile w najmniejszych jednostkach zostało do
 zwrotu), `approval_amount` (ile zwróci zatwierdzenie bez `amount`), `failed_refund_id` (ustawione, gdy ostatni zwrot
 zamówienia nie powiódł się w Stripe albo został tam anulowany) i `payment_status` (bieżący status zamówienia).
 Jeśli zamówienie zmieniło się w międzyczasie (zwrot, spór), zatwierdzenie kończy się odpowiedzią `409` z
 `details.reason = ["payment_not_refundable"]`; panel wtedy odczytuje listę ponownie i podaje bieżący status zamówienia.
 Jeśli między odczytem a zatwierdzeniem ktoś zapisał zwrot albo podjął decyzję, odpowiedź to `409` z
 `amount_exceeds_refundable` (do zwrotu zostało mniej; panel pokazuje nową kwotę) albo `request_not_open` (prośba jest
-już rozpatrzona; panel podaje jej status). Zatwierdzenie prośby, która nie jest już otwarta, również podaje
-`request_not_open`. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do `pending` (zdarzenie
+już rozpatrzona; panel podaje jej status). Decyzja, na którą bieżący status już nie pozwala (zatwierdzenie prośby `approved` albo `cancelled`, odrzucenie
+prośby innej niż `pending`), zwraca `400` z `request_not_open`; `expected_status` inny niż bieżący status zwraca `409` z `request_not_open`. Gdy zwrot w Stripe tego samego zatwierdzenia jeszcze trwa, odpowiedź to `409` z `request_in_progress`,
+a prośba zostaje `approved` (od 2026.12.2; wcześniej `500` i powrót prośby do `pending`). Pole `expected_status` z ostatnio odczytanym
+statusem (np. `"pending"`) sprawia, że gdy inny admin rozpatrzył prośbę w międzyczasie, odpowiedź to `409` z
+`request_not_open` i nic się nie zmienia. Panel zawsze je wysyła, więc okno otwarte za długo nie zatwierdzi prośby,
+którą ktoś inny odrzucił. Gdy zwrot w Stripe zatwierdzonej prośby później się nie uda, prośba wraca do `pending` (zdarzenie
 `refund.requested` ze `statusBefore: "approved"`) i czeka na ponowną decyzję.
+
+**Limit zwrotów.** Poza limitem klucza każdy administrator (klucz API liczy się jako jego właściciel) może wykonać
+najwyżej **10 zwrotów na godzinę** przez `POST /payments/{id}/refund` i przez zatwierdzanie próśb o zwrot
+`PATCH /refund-requests/{id}` (od 2026.12.2). Zwroty, które administrator robi w panelu Sellf (przycisk zwrotu, zatwierdzenie
+prośby o zwrot oraz panelowe `POST /api/admin/payments/refund` z sesją administratora), mają osobny limit **50 na godzinę**; po jego przekroczeniu panel podaje, za ile minut spróbować ponownie. Liczą się tylko wykonane zwroty: powtórzenie
+(`idempotent_replay: true`), odrzucone żądanie (`400`) ani konflikt (`409`) nie zużywają limitu (przed 2026.12.2 liczyło się
+każde żądanie). Po przekroczeniu żądanie niczego nie zwraca i dostaje `429 RATE_LIMITED` z nagłówkiem `Retry-After`
+(liczba sekund do chwili, gdy limit znów dopuści zwrot). Zatwierdzenie odrzucone przez limit zostawia prośbę w stanie
+`pending` (`details.reason: ["rate_limited"]`).
 
 ## Przelewy tradycyjne
 
 Z uprawnieniem `payments:write`: `POST /payments/{id}/mark-paid` (zaksięgowanie przelewu: `amount`, `paidAt`), `POST /payments/{id}/cancel` (`reason`) i `POST /payments/{id}/invoice-issued`. Przelew, który doszedł po anulowaniu, przyjmujesz przez `mark-paid` z `acceptCancelled: true` i `reason`. Najpierw sprawdź `GET /payments/{id}/late-transfer-preview` (`payments:read`): gdy `seats.oversold` jest prawdą, przyjęcie przekroczy limit miejsc w terminie albo w progu cenowym i wymaga `acceptOversold: true`. Bez tego odpowiedź to **409** `CONFLICT` z `error.details.code: ["oversold_confirmation_required"]` (inne odmowy, np. zła kwota, zostają 400 `VALIDATION_ERROR`). Szczegóły: [Przelewy tradycyjne](/pl/bank-transfers/).
 
-`GET /payments` i `GET /payments/{id}` zwracają też `subscription_id` (identyfikator subskrypcji w Sellf, do której należy zamówienie, w innym wypadku `null`) i `cancel_note` (powód podany przez administratora przy anulowaniu zamówienia na przelew, w innym wypadku `null`).
+`GET /payments` i `GET /payments/{id}` zwracają też `subscription_id` (identyfikator subskrypcji w Sellf, do której należy zamówienie, w innym wypadku `null`), `cancel_note` (powód podany przez administratora przy anulowaniu zamówienia na przelew, w innym wypadku `null`) i `provider_payment_ref` (numer płatności u operatora płatności, np. identyfikator transakcji Tpay zamówienia przeniesionego z poprzedniego sklepu, w innym wypadku `null`; widoczny też w szczegółach zamówienia w panelu).
 
 ## Licencje (Pro)
 
@@ -265,7 +306,7 @@ Licencje samego Sellfa wydaje w ten sam sposób instancja TSA, osobny generator 
 
 ## Licencja przy nadaniu dostępu
 
-`POST /users/{id}/access` przyjmuje `issue_license` (domyślnie `true`) oraz opcjonalne `license: { domain, customFieldValues, locale }`. Produkt z włączonym wystawianiem licencji używa własnego poziomu i czasu ważności; przy dostępie z datą końca (`access_duration_days` lub `access_expires_at`) licencja wygasa najpóźniej razem z dostępem. Klucz trafia mailem do klienta; odpowiedź zawiera `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` oznacza, że dostęp i klucz są zapisane, a mail czeka w kolejce; Sellf wyśle go sam o `email_retry_at`. `email_pending_reason` to `address_limit`, gdy adres dostał już dzienny limit maili logowania od sklepu (mail czeka, aż limit się odnowi), albo `delivery_retry`, gdy poczta chwilowo odmówiła wysyłki. `false` nadaje sam dostęp. Pakiet wydaje własną licencję, bez kaskady na składniki. Ponowne nadanie produktu, który użytkownik już ma, tylko ponawia oczekującą licencję, z jednym wyjątkiem: gdy licencję z tego nadania cofnięto ręcznie, ponowne nadanie ustawia podany koniec dostępu i wydaje nową licencję (nowe `license.order`, więc cofnięty klucz zostaje na liście cofniętych). Zmiana końca takiego nadania przez `PATCH /users/{id}/access/{accessId}` utrzymuje licencję kończącą się razem z dostępem: późniejszy koniec podpisuje licencję na nowo i emituje `license.updated` z nowym `licenseKey`; wcześniejszy koniec odwołuje starą licencję (jej klucz trafia na listę cofniętych) i wydaje nową z krótszym terminem (`license.revoked` oraz `license.issued` z nowym `licenseKey`), a kupujący dostaje nowy klucz mailem. Gdy licencję trzeba podpisać, a sprzedawca nie ma aktywnego klucza podpisu, odpowiedź to `409` z `error.code: "LICENSE_SIGNING_KEY_MISSING"`, a dostęp się nie zmienia. Gdy dwie zmiany końca tego samego dostępu przyjdą w tej samej chwili, odpowiedź na obie przychodzi w kilka sekund: jedna zostaje zapisana, a druga jest nakładana na zapisany stan albo dostaje `409` z `error.code: "CONFLICT"` (odczytaj dostęp ponownie i powtórz zmianę). Ponowne przyznanie dostępu po ręcznym cofnięciu licencji (`POST /users/{id}/access`) zmienia koniec dostępu tak samo i może odpowiedzieć tymi samymi dwoma kodami `409`, `LICENSE_SIGNING_KEY_MISSING` i `CONFLICT`, bez żadnej zmiany. Gdy nowej licencji nie da się wystawić (np. brak aktywnego klucza podpisu), odpowiedź to `409` `LICENSE_ISSUANCE_FAILED` z zapisanym `access`; po usunięciu przyczyny powtórz przyznanie.
+`POST /users/{id}/access` przyjmuje `issue_license` (domyślnie `true`) oraz opcjonalne `license: { domain, customFieldValues, locale }`. Produkt z włączonym wystawianiem licencji używa własnego poziomu i czasu ważności; przy dostępie z datą końca (`access_duration_days` lub `access_expires_at`) licencja wygasa najpóźniej razem z dostępem. Klucz trafia mailem do klienta; odpowiedź zawiera `license: { id, status, email_sent, email_pending, email_retry_at, email_pending_reason }`. `email_pending: true` oznacza, że dostęp i klucz są zapisane, a mail czeka w kolejce; Sellf wyśle go sam o `email_retry_at`. `email_pending_reason` to `address_limit`, gdy adres dostał już dzienny limit maili logowania od sklepu (mail czeka, aż limit się odnowi), albo `delivery_retry`, gdy poczta chwilowo odmówiła wysyłki. `false` nadaje sam dostęp. Pakiet wydaje własną licencję, bez kaskady na składniki. Ponowne nadanie produktu, który użytkownik już ma, tylko ponawia oczekującą licencję, z jednym wyjątkiem: gdy licencję z tego nadania cofnięto ręcznie, ponowne nadanie ustawia podany koniec dostępu i wydaje nową licencję (nowe `license.order`, więc cofnięty klucz zostaje na liście cofniętych). `PATCH /users/{id}/access/{accessId}` przyjmuje `extend_days` (dni dodawane do obecnego końca, a gdy dostęp już się skończył, do chwili obecnej; 1–3650), `access_expires_at` albo `access_duration_days` (okres liczony od teraz, 1–3650); koniec dostępu dalej niż za dziesięć lat kończy się odpowiedzią `400` (ten sam limit co przy nadawaniu dostępu), a po dodaniu dni lub ustawieniu `access_expires_at` zwracane `duration_days` to pełne dni od ostatniego nadania lub odnowienia do nowego końca albo `null`, gdy to więcej niż 3650 dni (od 2026.12.2; wcześniej zostawała dawna wartość). Nadanie dostępu z datą końca zapisuje `duration_days` tak samo. Zmiana końca takiego nadania przez `PATCH /users/{id}/access/{accessId}` utrzymuje licencję kończącą się razem z dostępem: późniejszy koniec podpisuje licencję na nowo i emituje `license.updated` z nowym `licenseKey`; wcześniejszy koniec odwołuje starą licencję (jej klucz trafia na listę cofniętych) i wydaje nową z krótszym terminem (`license.revoked` oraz `license.issued` z nowym `licenseKey`), a kupujący dostaje nowy klucz mailem. Gdy licencję trzeba podpisać, a sprzedawca nie ma aktywnego klucza podpisu, odpowiedź to `409` z `error.code: "LICENSE_SIGNING_KEY_MISSING"`, a dostęp się nie zmienia. Gdy dwie zmiany końca tego samego dostępu przyjdą w tej samej chwili, odpowiedź na obie przychodzi w kilka sekund: jedna zostaje zapisana, a druga jest nakładana na zapisany stan albo dostaje `409` z `error.code: "CONFLICT"` (odczytaj dostęp ponownie i powtórz zmianę). Ponowne przyznanie dostępu po ręcznym cofnięciu licencji (`POST /users/{id}/access`) zmienia koniec dostępu tak samo i może odpowiedzieć tymi samymi dwoma kodami `409`, `LICENSE_SIGNING_KEY_MISSING` i `CONFLICT`, bez żadnej zmiany. Gdy nowej licencji nie da się wystawić (np. brak aktywnego klucza podpisu), odpowiedź to `409` `LICENSE_ISSUANCE_FAILED` z zapisanym `access`; po usunięciu przyczyny powtórz przyznanie.
 
 Wydanie i cofnięcie klucza wymaga dodatkowo `licenses:write`. Bez tego zakresu zmienia się sam dostęp, a `license_warning` wyjaśnia pominięcie licencji. Błąd wystawienia albo mail, którego nie udało się ani wysłać, ani odłożyć do ponowienia, zwraca `LICENSE_ISSUANCE_FAILED` wraz z zapisanym dostępem. Ponowienie POST kontynuuje to samo nadanie i klucz.
 
@@ -280,3 +321,25 @@ W formularzach kategorii i tagów błędny slug oraz za długa nazwa lub opis wy
 Nazwa klucza jest wymagana i może mieć najwyżej 100 znaków. Etykiety formularza są powiązane z polami, a błąd nazwy pojawia się przy polu w języku panelu. Edycja zmienia nazwę. Aby zmienić uprawnienia lub limit zapytań, utwórz nowy klucz.
 
 Otwarty formularz klucza zachowuje wpisaną nazwę podczas odświeżania panelu. Otwarcie innego klucza usuwa błąd poprzedniego pola.
+
+Zakresy importu historii: `imports:read` (lista partii importu, raport partii i wyniki pozycji) i `imports:write` (import klientów, zamówień i dostępów z innego sklepu; zakłada konta bez wysyłania maili). Klucze utworzone przed 2026.12.2 zachowują swoje zakresy, więc dawny klucz z pełnym dostępem nie ma uprawnień importu: utwórz nowy klucz z tymi zakresami. Import zakłada konta i dopisuje przychód, dlatego nigdy nie trafia do klucza przypadkiem.
+
+## Import historii
+
+Przenosi zamówienia, klientów i dostępy z innego sklepu do Sellf; cała procedura jest w
+[Import historii sprzedaży](/pl/import-history/). Wszystkie kwoty podajesz w najmniejszych jednostkach.
+
+| Metoda | Ścieżka | Zakres | Opis |
+|--------|---------|--------|------|
+| POST | `/imports` | `imports:write` | Otwiera partię (`source_system`, opcjonalnie `label`) |
+| POST | `/imports/{id}/items` | `imports:write` | Importuje do 100 pozycji `customer`, `order` albo `access`; `?dry_run=true` wszystko sprawdza i niczego nie zapisuje |
+| GET | `/imports` | `imports:read` | Lista partii, od najnowszej |
+| GET | `/imports/{id}` | `imports:read` | Raport partii: wyniki według rodzaju, sumy według waluty, zakres dat, `revert_blockers`; dla cofniętej partii raport z chwili cofnięcia oraz `removed` |
+| GET | `/imports/{id}/items` | `imports:read` | Wyniki pozycji (`?outcome=`, `?kind=`) |
+| POST | `/imports/{id}/complete` | `imports:write` | Zamyka partię i wysyła jeden webhook `import.completed` |
+| POST | `/imports/{id}/revert` | `imports:write` | Usuwa wszystko, co partia utworzyła, albo odpowiada `409` z `details.blockers` |
+
+Zamówienie z importu ma w `GET /payments` i `GET /payments/{id}` pola `source_system`, `source_ref` i `source_gateway`
+(poprzedni sklep, numer zamówienia w nim i bramka, która przyjęła płatność, np. `woocommerce`, `4512`, `przelewy24`);
+dla zamówień złożonych w Sellf mają wartość `null`. Parametr `search` w `GET /payments` znajduje takie zamówienie także
+po numerze z poprzedniego sklepu, wpisanym z `#` albo bez (dokładne dopasowanie, wielkość liter bez znaczenia).

@@ -97,6 +97,7 @@
     "issued": "Issued",
     "failed": "Failed",
     "corrected": "Correction recorded",
+    "notIssuable": "This order was paid outside Sellf: Sellf cannot issue or change its invoice.",
     "issue": "Issue invoice",
     "retry": "Retry invoice",
     "correct": "Mark as corrected",
@@ -451,7 +452,6 @@
     "couponDiscount": "Discount",
     "total": "Total",
     "requestRateLimit": "Too many requests. Please wait and try again later.",
-    "emailValidationRateLimit": "Too many email checks. Please wait and try again later.",
     "emailRequired": "Email is required",
     "fullName": "Full Name",
     "saleEndsAt": "Sale ends {date}",
@@ -494,6 +494,7 @@
     "sessionExpired": "Your payment session has expired.",
     "restartCheckout": "Start a new checkout",
     "detailsNotSaved": "Could not save your details. Please try again.",
+    "tooManyAttempts": "Too many attempts. Try again in a minute.",
     "additionalProduct": "Additional Product",
     "gusDataFetched": "Data fetched from GUS database",
     "addressLabel": "Address",
@@ -923,6 +924,7 @@
     "fieldErrors": {
       "first_name": "First name can have at most 100 characters.",
       "last_name": "Last name can have at most 100 characters.",
+      "company_name": "Company name can have at most 200 characters and no tabs or line breaks.",
       "tax_id": "Tax ID is too short. Enter at least 5 letters or digits.",
       "zip_code": "Postal code can have at most 20 characters."
     },
@@ -1042,6 +1044,7 @@
     "copied": "Copied",
     "guide": "Step-by-step guide",
     "confirm": "I have updated the templates",
+    "confirmed": "Saved. This notice will not show again for these templates.",
     "confirmFailed": "Could not save. Please try again."
   },
   "dashboard": {
@@ -1470,6 +1473,8 @@
     "welcomeGuest": "Welcome Guest! Enjoy your purchase.",
     "accessExpired": "Access Expired",
     "accessExpiredMessage": "Your access to this content has expired. You can purchase it again to regain access.",
+    "accessPausedByDispute": "Access paused until the payment is resolved",
+    "accessPausedByDisputeMessage": "Your bank or card issuer disputed the payment for this product. Access is paused until the dispute is settled and comes back on its own if the dispute is decided in the seller's favour.",
     "canPurchaseAgain": "Good news! This product is still available for purchase.",
     "purchaseAgain": "Purchase Again",
     "magicLinkError": "Magic Link Error",
@@ -2161,6 +2166,7 @@
         "resetSaleCounter": "Reset counter",
         "resetSaleCounterConfirm": "Reset the number of units sold at the sale price to 0? The sale limit starts again from now.",
         "resetSaleCounterError": "Could not reset the counter. Try again.",
+        "resetSaleCounterDone": "Counter reset. The sale limit counts from zero again.",
         "saleQuantitySoldDescription": "Number of units sold at the promotional price.",
         "saleQuantityLimitReached": "Sale quantity limit reached. Customers will see the regular price.",
         "duplicateLabel": "Duplicate {name}",
@@ -2678,6 +2684,7 @@
         "product_unpublished": "Product Unpublished",
         "product_price_changed": "Product Price Changed",
         "product_sold_out": "Product Sold Out",
+        "import_completed": "History Import Completed",
         "payment_completed": "Payment Completed",
         "payment_refunded": "Payment Refunded",
         "payment_failed": "Payment Failed",
@@ -2712,7 +2719,7 @@
         "order_participants_updated": "The buyer added the participant list after payment (products with \"add later\"). Includes the order, quantity and the full list; sent once per order.",
         "purchase_completed": "A one-time purchase was completed (Stripe payment succeeded, or confirmed on the buyer's return). Includes buyer, product, order and custom fields.",
         "dispute_created": "A payment was disputed; reports the purchase and access revocation.",
-        "dispute_closed": "A dispute ended; reports won/lost and whether access changed.",
+        "dispute_closed": "A dispute or bank inquiry ended; reports the outcome (won, lost, inquiry closed) and whether access changed.",
         "refund_updated": "The processor status of an existing refund changed.",
         "refund_issued": "A refund was issued for a purchase (full or partial).",
         "subscription_created": "A subscription became active (first payment or trial start) — access is granted.",
@@ -2752,7 +2759,8 @@
         "product_published": "A product became available for sale (activated or created active).",
         "product_unpublished": "A product was withdrawn from sale (deactivated or deleted).",
         "product_price_changed": "A product's price, sale price or currency changed. Includes before/after prices in minor units.",
-        "product_sold_out": "An event session reached its seat capacity. Includes session, capacity and the reservation that filled it."
+        "product_sold_out": "An event session reached its seat capacity. Includes session, capacity and the reservation that filled it.",
+        "import_completed": "A history import batch was completed (once per batch). Includes the source system, item counts per kind, imported order totals per currency in minor units and the source date range. Imported orders and access send no other webhook."
       },
       "abandonedEvents": {
         "title": "Events abandoned before delivery",
@@ -2985,6 +2993,8 @@
         "systemWrite": "System (Write)",
         "licensesRead": "Licenses (Read)",
         "licensesWrite": "Licenses (Write)",
+        "importsRead": "Imports (Read)",
+        "importsWrite": "Imports (Write)",
         "templatesRead": "Templates (Read)",
         "templatesWrite": "Templates (Write)",
         "templatesActivate": "Templates (Activate)"
@@ -3010,6 +3020,8 @@
         "systemWrite": "Trigger system operations (upgrade) and change checkout settings",
         "licensesRead": "View issued licenses",
         "licensesWrite": "Issue and revoke licenses",
+        "importsRead": "View history import batches and their items",
+        "importsWrite": "Import customers, orders and access from another shop (creates accounts without email)",
         "templatesRead": "View template configuration",
         "templatesWrite": "Edit template drafts",
         "templatesActivate": "Publish and restore templates"
@@ -3033,6 +3045,8 @@
       "create": "Create Coupon",
       "edit": "Edit Coupon",
       "delete": "Delete Coupon",
+      "editNamed": "Edit coupon {code}",
+      "deleteNamed": "Delete coupon {code}",
       "code": "Code",
       "name": "Name",
       "discount": "Discount",
@@ -3296,7 +3310,7 @@
         "partiallyRefunded": "Partially refunded",
         "disputed": "Disputed",
         "abandoned": "Abandoned",
-        "searchPlaceholder": "Search by order no. (e.g. 1300), email, product...",
+        "searchPlaceholder": "Search by order no. (e.g. 1300, or #4512 from a previous shop), email, product...",
         "last7Days": "Last 7 days",
         "last30Days": "Last 30 days",
         "last90Days": "Last 90 days",
@@ -3316,6 +3330,7 @@
       "tabsLabel": "Payment views",
       "orders": {
         "title": "Orders",
+        "importWord": "Import",
         "typeFilter": "Type",
         "statusFilter": "Status",
         "allTypes": "All types",
@@ -3323,6 +3338,7 @@
         "types": {
           "paid": "Paid",
           "transfer": "Bank transfer",
+          "import": "Imported",
           "free": "Free",
           "manual": "Granted manually",
           "lead": "Lead",
@@ -3410,6 +3426,8 @@
       },
       "transactions": {
         "licenseIssued": "License issued",
+        "licenseRevoked": "License revoked",
+        "licenseRevokedDispute": "License suspended during the payment dispute",
         "licenseError": "Could not check the license.",
         "purchaseDate": "Purchase date and time",
         "titleSentence": "Payment transactions",
@@ -3433,6 +3451,8 @@
         "unknownProduct": "Unknown product",
         "stripePaymentIntent": "Stripe Payment Intent",
         "stripeSession": "Stripe session",
+        "providerPaymentRef": "Payment number at the operator",
+        "importWord": "Import",
         "items": "Transaction items",
         "customFields": "Customer form answers",
         "mainProduct": "Main product",
@@ -3443,6 +3463,7 @@
         "total": "Total",
         "refundFailed": "Refund {id} failed in Stripe: the money is back in your Stripe balance. If you still owe the buyer a refund, pay it outside Stripe.",
         "refundFailedSubscription": "Refund {id} failed in Stripe: the order stays paid, but its subscription was cancelled and access was removed when the refund was issued.",
+        "subscriptionEndedNote": "subscription cancelled, access removed",
         "refundedTotal": "Refunded",
         "remaining": "Remaining",
         "close": "Close",
@@ -3487,9 +3508,15 @@
         "amountExceedsRemaining": "Amount exceeds what is left to refund ({amount}).",
         "amountInvalidWhole": "Enter an amount greater than zero in whole currency units (no decimals).",
         "amountInvalid": "Enter an amount greater than zero, with at most two decimals.",
+        "refundSentence": "Refund",
+        "fraudWarning": "Stripe adds this card and the buyer's e-mail to your Radar block list: they will not be able to pay you with them again. Choose “Fraudulent” only for real fraud.",
+        "noteLabel": "Note (optional)",
+        "noteHint": "Saved with the order instead of the reason code (shown in the API and the export).",
         "partialRefundSentence": "Refund {amount}",
         "transferInstruction": "This order was paid by bank transfer. Send {amount} back to the buyer from your bank account first; Sellf then records the refund, removes access on a full refund and notifies your integrations.",
         "transferConfirm": "I have sent {amount} back to the buyer by bank transfer",
+        "externalInstruction": "This order was paid outside Sellf (imported history). Return {amount} to the buyer the way they paid; Sellf only records the refund, removes access on a full refund and notifies your integrations.",
+        "externalConfirm": "I have returned {amount} to the buyer outside Sellf",
         "transferRecord": "Record the refund",
         "title": "Process Refund",
         "reason": "Refund Reason",
@@ -3511,7 +3538,10 @@
           "no_payment_intent": "This order has no Stripe payment to refund.",
           "exceeds_remaining": "Another refund was recorded meanwhile, so less is left to refund. Check the amount and confirm again.",
           "transfer_not_confirmed": "Confirm that you sent the money back by bank transfer.",
+          "external_refund_not_confirmed": "Confirm that you returned the money to the buyer outside Sellf.",
           "idempotency_conflict": "This refund was already submitted with a different amount.",
+          "request_in_progress": "The same refund is still being processed. Wait a moment and check the order.",
+          "rate_limited": "Too many refunds, try again in {minutes} min.",
           "request_not_open": "The refund request has already been decided.",
           "payment_system_unavailable": "The payment system is unavailable. Try again in a moment.",
           "provider_failed": "Stripe could not process the refund. Try again in a moment."
@@ -3881,6 +3911,11 @@
           "description": "Your Stripe keys are securely encrypted with AES-256-GCM and stored in the database.",
           "alternative": "💡 Alternative: Developers can also configure Stripe via STRIPE_SECRET_KEY in .env file."
         },
+        "unreadable": {
+          "title": "The saved Stripe key cannot be decrypted",
+          "descriptionEnv": "The key saved in Settings no longer decrypts (APP_ENCRYPTION_KEY changed or the row is damaged), so Sellf uses STRIPE_SECRET_KEY from the environment instead. Enter the key again in the wizard below. Server log code: STRIPE_DB_KEY_UNREADABLE.",
+          "descriptionNone": "The key saved in Settings no longer decrypts (APP_ENCRYPTION_KEY changed or the row is damaged) and there is no STRIPE_SECRET_KEY, so payments do not work. Enter the key again in the wizard below. Server log code: STRIPE_DB_KEY_UNREADABLE."
+        },
         "notConfigured": {
           "title": "Stripe not configured",
           "description": "No Stripe API key found. Configure via .env file or use the wizard below."
@@ -3892,6 +3927,14 @@
         "live": "Live Mode"
       },
       "verified": "Verified",
+      "permissionCheck": {
+        "title": "Check your Stripe key permissions",
+        "description": "This restricted key was not checked against the permissions this version of Sellf needs, or its last check found missing ones. Until it has them, features such as cart changes, subscriptions or disputes can fail at the first purchase that uses them.",
+        "button": "Check permissions again",
+        "checking": "Checking…",
+        "granted": "All required permissions are granted.",
+        "failed": "The check could not be run. Try again in a moment."
+      },
       "account": "Account",
       "created": "Created",
       "rotationReminder": "Rotate by",
@@ -4417,6 +4460,47 @@
     }
   },
   "stripe": {
+    "keyPermissions": {
+      "access": {
+        "read": "Read",
+        "write": "Write"
+      },
+      "level": {
+        "required": "Required",
+        "recommended": "Recommended"
+      },
+      "apiPermission": "API permission: {name}",
+      "keyRejected": "Stripe rejected this key: it is invalid, revoked or expired. Create a new key in the Stripe Dashboard and enter it with the setup wizard.",
+      "missing": {
+        "title": "Missing required permissions",
+        "help": "Add them to the restricted key in the Stripe Dashboard (Developers → API keys → edit the key), then check again."
+      },
+      "writeConfirm": {
+        "title": "Confirm Write access",
+        "description": "Sellf checks Read access itself. Write access can only be proven by creating objects in your Stripe account, so tick each permission you set to Write:",
+        "pending": "Tick every required Write permission; until then the key is not verified."
+      },
+      "writeUnconfirmed": "Read access confirmed. Tick that these are set to Write, then check again: {names}",
+      "checkFailed": {
+        "title": "Could not check — try again",
+        "description": "Stripe did not answer for these permissions (rate limit or network), so they are neither confirmed nor missing. Check again in a moment."
+      },
+      "features": {
+        "charges": "Payments and refunds (Stripe checks refunds against the Charges permission)",
+        "customers": "Buyer records, buyer address and EU VAT ID for taxes",
+        "checkout_sessions": "Checkout, cart changes and closing abandoned payments",
+        "payment_intents": "Payment status and buyer details saved on the payment",
+        "subscriptions": "Subscriptions: start, cancel, resume, and cancel after a refund",
+        "invoices": "Subscription renewals and payments waiting for confirmation",
+        "disputes": "Payment disputes (chargebacks)",
+        "products": "Stripe products for subscriptions",
+        "prices": "Subscription prices and price changes",
+        "tax_rates": "VAT rates at checkout",
+        "payment_method_configurations": "Choosing payment methods in Settings → Payments",
+        "webhook_endpoints": "Automatic webhook setup (without it, add the webhook in Stripe yourself)",
+        "tax_settings": "Stripe Tax status in Settings (display only)"
+      }
+    },
     "wizard": {
       "title": "Stripe Configuration",
       "subtitle": "Configure your Stripe Restricted API Key",
@@ -4513,8 +4597,7 @@
           "title": "Set Required Permissions",
           "description": "Configure the following permissions for Sellf to work properly:",
           "important": "Important",
-          "importantText": "Required permissions are marked with ⚠️. Without these, Sellf will not function properly.",
-          "webhookRecommendedNote": "Enables automatic webhook configuration"
+          "importantText": "Required permissions are marked with ⚠️. Without them some sales features stop working. Set each one to the access level shown (Write includes Read)."
         },
         "step5": {
           "title": "Create & Copy the Key",
@@ -4527,6 +4610,7 @@
         "live": "Live"
       },
       "step4": {
+        "concurrentSave": "Another save of a Stripe key for this mode finished at the same moment. Nothing was changed by this one: check which key is active in Settings and save again if needed.",
         "title": "Enter Your API Key",
         "subtitle": "Enter your Stripe API Key (Restricted or Secret Key)",
         "keyTypeInfo": {
@@ -4545,10 +4629,6 @@
           },
           "connection": {
             "title": "Connection Failed"
-          },
-          "permissions": {
-            "title": "Missing Required Permissions",
-            "help": "Go back to Stripe and update your key permissions."
           }
         },
         "success": {
@@ -4557,6 +4637,7 @@
           "descriptionSecret": "Your Secret Key has been verified with full API access. All payment functionality is now available.",
           "descriptionRestricted": "Your Restricted Key has been verified with all required permissions."
         },
+        "recommendedMissing": "Recommended permissions not granted (Sellf works without them):",
         "validateButton": {
           "validate": "Validate API Key",
           "validating": "Validating..."
@@ -4595,6 +4676,16 @@
           "title": "🎉 You're Live!",
           "description": "Your Stripe integration is now configured for production. You can accept real payments from customers.",
           "reminder": "Make sure you have properly configured your webhook endpoints and tested all payment flows."
+        },
+        "webhook": {
+          "kept": {
+            "title": "Webhook kept",
+            "description": "The new key belongs to the same Stripe account, so the webhook keeps working. Payments still unlock access."
+          },
+          "setupRequired": {
+            "title": "Set up the webhook on the new Stripe account",
+            "description": "This key belongs to a different Stripe account than the previous one. Until you set up a webhook there, paid orders will not unlock access. Use \"Create Webhook\" in Settings → Stripe Configuration, or add the endpoint by hand in the Stripe Dashboard."
+          }
         },
         "doneButton": "Done",
         "stripeButton": "Open Stripe Dashboard",
@@ -4644,6 +4735,7 @@
     "mixedRefundPolicyNotice": "This purchase contains products with different refund policies. Refund requests are currently reviewed for the whole purchase.",
     "bundleManualRefundContact": "This bundled purchase has mixed refund policies. Contact the seller to review a partial refund.",
     "statusRefunded": "Refunded",
+    "statusPartiallyRefunded": "Partially refunded",
     "statusPendingRefund": "Refund Pending",
     "statusRefundRejected": "Refund Rejected",
     "statusDisputed": "Payment disputed",
@@ -4674,6 +4766,7 @@
     "refundedAmount": "Refunded",
     "naLabel": "N/A",
     "invalidPrice": "Invalid Price",
+    "refundRequestSent": "Refund request sent. The seller will review it.",
     "refundSubmitError": "Failed to submit refund request",
     "subscriptions": {
       "title": "Subscriptions",
@@ -4755,11 +4848,15 @@
     "confirmReject": "Reject Request",
     "naLabel": "N/A",
     "invalidPrice": "Invalid Price",
+    "approvedToast": "Request approved: {amount} refunded.",
+    "rejectedToast": "Refund request rejected.",
     "processError": "Failed to process refund request",
+    "refundRateLimited": "Too many refunds, try again in {minutes} min.",
     "paymentNotRefundableError": "This payment cannot be refunded: the order is unpaid, cancelled, already refunded or disputed. Reject the request instead.",
     "refundableChanged": "Another refund was recorded for this order since the list was loaded: {amount} is left to refund. Check the amount and confirm again.",
-    "paymentStatusChanged": "The order changed since the list was loaded and can no longer be refunded (status: {status}). Reject the request or close this window.",
-    "requestAlreadyDecided": "This request was decided in the meantime (status: {status}). The list is up to date; close this window."
+    "paymentStatusChanged": "The order changed since the list was loaded and can no longer be refunded (status: {status}). Close this window and refresh the list.",
+    "requestAlreadyDecided": "This request was decided in the meantime (status: {status}). The list is up to date; close this window.",
+    "refundInProgress": "The refund for this request is still being processed. Wait a moment, then refresh the list and check the order; do not approve it again."
   },
   "demo": {
     "authBlocked": "Demo mode: sign-up, login links, password resets, and password or email changes are disabled. Use the demo login and password.",
@@ -6636,6 +6733,7 @@
       "transfer_account": "Account number",
       "transfer_bank": "Bank",
       "transfer_title": "Transfer title",
+      "transfer_title_hint": "Copy it exactly as shown: the payment is matched to the order by this title.",
       "amount": "Amount",
       "dueAt": "Payment deadline",
       "print": "Print / save PDF",
@@ -6681,6 +6779,7 @@
       "paidAt": "Date received (UTC)",
       "markPaid": "Mark as paid",
       "reason": "Cancellation reason",
+      "reasonMailHint": "The buyer sees this text in the order cancellation e-mail.",
       "cancel": "Cancel order",
       "amountMismatch": "The booked amount must equal the full order amount.",
       "paidAtRequired": "Enter the date the transfer reached your account.",

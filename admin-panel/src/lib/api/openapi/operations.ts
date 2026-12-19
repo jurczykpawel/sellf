@@ -24,6 +24,10 @@ import { maintenanceChangeSchema, maintenanceStatusSchema } from '@/lib/maintena
 import { licenseRequestSchema } from '@/lib/license-keys/request';
 import { transferOperationSchema } from '@/lib/orders/bank-transfer-admin';
 import { exportFiltersSchema, paymentDateSchema } from '@/lib/payments/search';
+import {
+  importBatchCreateSchema, importBatchReportSchema, importBatchSchema, importCompleteResponseSchema, importItemRowSchema, importItemsListQuerySchema,
+  importItemsQuerySchema, importItemsRequestSchema, importItemsResponseSchema, importRevertResponseSchema,
+} from '@/lib/imports/api';
 import { refundRequestListItemSchema } from '@/lib/refunds/api-transform';
 import { PRODUCT_SORT_COLUMNS } from '@/lib/validations/product';
 import { validationResultSchema } from '@/lib/storefront-templates/json';
@@ -52,6 +56,8 @@ export const API_TAGS = {
   Refunds: 'Refund requests submitted by buyers: review, approve or reject.',
   Users: 'Buyers and their product access (grant, extend, revoke; optional license on grant/revoke).',
   Licenses: 'Signed license keys for licensed products: issue, read, revoke (Pro).',
+  Imports: 'History import from another shop: open a batch, send customers, orders and access (100 per request, dry_run first), read the report, complete it (one import.completed webhook) or revert it. '
+    + 'Imported orders and access send no mail, webhook, invoice or commission. One exception: a new account for an e-mail that bought in Sellf as a guest before claims that purchase, as at any sign-up, and that sends access.granted for it.',
   Webhooks: 'Outgoing signed webhooks: endpoints, delivery logs, retries, abandoned business events.',
   Analytics: 'Read-only sales metrics and purchase attribution.',
   Settings: 'Shop-level settings: checkout options and tracking/consent integrations.',
@@ -312,10 +318,15 @@ const PAYMENTS: ApiOperation[] = [
   { operationId: 'refund_payment', method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',
     description: 'A repeat with the same Idempotency-Key returns the first refund (idempotent_replay: true) instead of a second one; '
       + 'without the header, the same request (amount, key owner) repeated within 10 minutes does. A bank transfer payment is refunded '
-      + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer).',
+      + 'by the seller from the bank: send bank_transfer_sent: true after the transfer and Sellf records it (refund.method bank_transfer); '
+      + 'without it the answer is 400 with details.reason bank_transfer_not_confirmed. A payment made outside Sellf (imported history, refund.method external) '
+      + 'is refunded by the seller the way the buyer paid: send bank_transfer_sent: true after that refund and Sellf records it; without it the answer is 400 with '
+      + 'details.reason external_refund_not_confirmed. A payment that is already refunded returns 400 with details.reason already_refunded. '
+      + 'The same Idempotency-Key with a different amount returns 409 with details.reason idempotency_key_reused; while the first request with that key is still running in Stripe, '
+      + 'a repeat returns 409 with details.reason request_in_progress (repeat it with the same key to read the result). Over the hourly limit the answer is 429 with Retry-After.',
     headers: z.object({ 'Idempotency-Key': z.string().min(1).max(255).optional()
       .describe('Any unique value per intended refund (1-255 printable ASCII); reuse it when retrying the same request') }),
-    bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank)' },
+    bodyHint: 'amount? (minor units; omit for a full refund), reason? duplicate|fraudulent|requested_by_customer, bank_transfer_sent? (true: a bank transfer payment was sent back from the bank, or a payment made outside Sellf was refunded there)' },
   { operationId: 'mark_payment_paid', method: 'POST', path: '/payments/{id}/mark-paid', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Record a received bank transfer',
     description: 'Over the seat limit the answer is 409 oversold_confirmation_required: check late-transfer-preview, then resend with acceptOversold: true. '
       + 'Other refusals are 400 with details.code: amount_mismatch (amount is not the full order amount in minor units), '
@@ -336,11 +347,17 @@ const REFUNDS: ApiOperation[] = [
     description: 'Approving a request whose payment is not refundable (unpaid, cancelled, refunded or disputed) returns 409 with details.reason payment_not_refundable and leaves it pending. '
       + 'Approval refunds amount when given (it may exceed the request); without it, the requested_amount, at most what is still refundable '
       + '(a request for the whole order refunds the rest). The same rule applies to Stripe and bank transfer payments. '
-      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer. '
+      + 'A bank transfer payment is refunded by the seller from the bank: approve with bank_transfer_sent: true after the transfer; without it the answer is 400 with '
+      + 'details.reason bank_transfer_not_confirmed. A payment made outside Sellf (imported history) is refunded by the seller the way the buyer paid: '
+      + 'approve with bank_transfer_sent: true after that refund; without it the answer is 400 with details.reason external_refund_not_confirmed. '
       + 'An amount above what is still refundable returns 400 with details.reason amount_exceeds_refundable (read the request again for the current refundable_amount). '
       + 'When another refund or decision lands meanwhile the answer is 409 with amount_exceeds_refundable (less is left) or request_not_open (already decided); '
-      + 'a request that is no longer open names request_not_open.',
-    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back)' },
+      + 'a request that is no longer open names request_not_open. While the Stripe refund of the same approval is still in progress the answer is '
+      + '409 with request_in_progress and the request stays approved. An approval that would make an 11th refund within an hour '
+      + '(per admin, as POST /payments/{id}/refund; 50 per hour in the panel) returns 429 RATE_LIMITED with Retry-After and details.reason rate_limited, '
+      + 'and the request stays pending. '
+      + 'Send expected_status (the status you last read) to be refused with 409 request_not_open when another admin decided the request meanwhile.',
+    bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back, or a payment made outside Sellf was refunded there), expected_status? pending|approved|rejected|cancelled (refuse when the request changed)' },
 ];
 
 const USERS: ApiOperation[] = [
@@ -370,6 +387,35 @@ const LICENSES: ApiOperation[] = [
   { operationId: 'issue_license', method: 'POST', path: '/licenses', tag: 'Licenses', scope: S.LICENSES_WRITE, status: [201], summary: 'Issue a license key', description: 'Emits license.issued; the buyer gets the key by mail unless sendEmail is false.', body: licenseRequestSchema },
   { operationId: 'get_license', method: 'GET', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_READ, summary: 'Get a license with its signed token' },
   { operationId: 'revoke_license', method: 'DELETE', path: '/licenses/{id}', tag: 'Licenses', scope: S.LICENSES_WRITE, summary: 'Revoke a license permanently', description: 'Emits license.revoked.' },
+];
+
+const IMPORTS: ApiOperation[] = [
+  { operationId: 'create_import', method: 'POST', path: '/imports', tag: 'Imports', scope: S.IMPORTS_WRITE, status: [201], summary: 'Open a history import batch',
+    description: 'source_system names the previous shop (e.g. woocommerce); items are idempotent per source_system, kind and ref across batches. Unknown fields are refused. Needs imports:write, which existing keys do not have: create a key with it.',
+    body: importBatchCreateSchema, response: importBatchSchema },
+  { operationId: 'add_import_items', method: 'POST', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Import up to 100 customers, orders or access entries',
+    description: 'Each item answers on its own: created, unchanged (same content already imported, also from another batch), conflict (content_differs, order_exists, access_exists; never overwritten) or invalid (error_code, errors). '
+      + 'All amounts are minor units. A missing account for an item e-mail is created confirmed and without any mail; a customer item gives it a name and language (an existing account without a language gets it too; a language the account has stays). Customers of a request are recorded first, so its orders keep the buyer language (orders store it like a checkout, for webhooks). If that e-mail bought in Sellf as a guest before, the new account claims that purchase as at any sign-up, which sends access.granted for it. '
+      + 'Order modules and custom_field_values are checked with the main product checkout profile; the product must collect them. Line session is optional (omit past dates that do not exist in the product). '
+      + 'dry_run=true checks everything and keeps nothing: no account is created, a new customer answers created with target_id null and account would_create, and orders or access of that e-mail answer customer_missing until a real run creates the account (send customers for real first, then dry-run the rest). A dry run still uses order numbers. '
+      + 'One request is one transaction: a technical error (500) stores nothing from it and is safe to repeat.',
+    query: importItemsQuerySchema, body: importItemsRequestSchema, response: importItemsResponseSchema,
+    errors: { 404: 'Batch not found', 409: 'details.reason batch_not_open: the batch is completed or reverted', 413: 'Body larger than 1 MB' } },
+  { operationId: 'list_imports', method: 'GET', path: '/imports', tag: 'Imports', scope: S.IMPORTS_READ, envelope: 'list', summary: 'List history import batches (newest first)',
+    query: z.object(page), response: importBatchSchema },
+  { operationId: 'get_import', method: 'GET', path: '/imports/{id}', tag: 'Imports', scope: S.IMPORTS_READ, summary: 'Read a history import batch with its report',
+    description: 'Item outcomes per kind (each item once), imported orders per currency (minor units), the source date range of the orders, and revert_blockers: what revert_import would refuse because of.', response: importBatchReportSchema },
+  { operationId: 'complete_import', method: 'POST', path: '/imports/{id}/complete', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Complete a history import batch',
+    description: 'Closes the batch (no more items) with its summary and sends one import.completed webhook to endpoints subscribed to it. Repeating it answers 200 with the batch and sends nothing again.',
+    response: importCompleteResponseSchema, errors: { 404: 'Batch not found', 409: 'details.reason batch_reverted' } },
+  { operationId: 'revert_import', method: 'POST', path: '/imports/{id}/revert', tag: 'Imports', scope: S.IMPORTS_WRITE, summary: 'Revert a history import batch',
+    description: 'Removes everything the batch created (orders with their lines, invoices and attribution, access, item results) in one transaction, then deletes the accounts it created that hold nothing else; '
+      + 'an account that signed in or holds something from outside the batch (e.g. an earlier guest purchase it claimed) is kept and listed. Sends no webhook; an import.completed sent earlier is not withdrawn. '
+      + 'While something was built on the batch (a refund, refund request, invoice issued in Sellf, dispute, license, a changed order or access, an account of the batch that signed in) the answer is 409 with details.blockers (as revert_blockers of get_import) and nothing changes. '
+      + 'Repeating it on a reverted batch only retries deleting its accounts. Correcting an import = revert, then import again.',
+    response: importRevertResponseSchema, errors: { 404: 'Batch not found', 409: 'details.reason batch_has_blockers, details.blockers [{ kind, id, order_number?, source_ref?, email? }]' } },
+  { operationId: 'list_import_items', method: 'GET', path: '/imports/{id}/items', tag: 'Imports', scope: S.IMPORTS_READ, envelope: 'list', summary: 'List the recorded results of the items of a batch',
+    description: 'In the order they were recorded (customers of a request first); filter e.g. outcome=conflict to see what needs attention.', query: importItemsListQuerySchema, response: importItemRowSchema },
 ];
 
 const WEBHOOKS: ApiOperation[] = [
@@ -443,5 +489,5 @@ const META: ApiOperation[] = [
 
 export const API_OPERATIONS: readonly ApiOperation[] = [
   ...PRODUCTS, ...OFFERS, ...TEMPLATES, ...CATALOG, ...UPSELLS, ...COUPONS, ...PAYMENTS, ...REFUNDS,
-  ...USERS, ...LICENSES, ...WEBHOOKS, ...ANALYTICS, ...SETTINGS, ...SYSTEM, ...API_KEYS, ...META,
+  ...USERS, ...LICENSES, ...IMPORTS, ...WEBHOOKS, ...ANALYTICS, ...SETTINGS, ...SYSTEM, ...API_KEYS, ...META,
 ];

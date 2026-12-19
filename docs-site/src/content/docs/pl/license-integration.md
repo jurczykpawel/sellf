@@ -404,7 +404,7 @@ def sellf_verify_license(token: str, keys: list, product: str,
 Podpis klucza nigdy nie wygasa sam z siebie, dlatego Sellf publikuje listę cofniętych zamówień. Zamówienie trafia na nią po:
 
 - pełnym zwrocie pieniędzy albo anulowaniu zamówienia (częściowy zwrot nie cofa licencji); gdy Stripe później odrzuci albo anuluje ten zwrot, licencja wraca (`license.restored`),
-- chargebacku (sporze); wygrany spór może przywrócić licencję, jeśli nie została cofnięta z innego powodu, na przykład po pełnym zwrocie albo ręcznej decyzji sprzedawcy,
+- chargebacku (sporze) albo zapytaniu banku; wygrany spór lub zapytanie zamknięte bez chargebacku może przywrócić licencję, jeśli nie została cofnięta z innego powodu, na przykład po pełnym zwrocie albo ręcznej decyzji sprzedawcy,
 - ręcznym cofnięciu w zakładce **Licencje** albo przez `DELETE /api/v1/licenses/{id}`,
 - zakończeniu subskrypcji bez zapłaty albo po upływie opłaconego okresu po jej anulowaniu.
 
@@ -416,15 +416,18 @@ GET https://your-sellf.example/api/licenses/revoked?seller=<id-sprzedawcy>&prefi
 ```
 
 Jeśli Twój pełny skrót jest w `order_hashes`, licencja jest cofnięta. Aplikacja wysyła tylko ten początek skrótu, nigdy klucz ani pełny skrót. Adres nie oddaje całej listy w jednym zapytaniu. Robi to funkcja `isRevoked` z kodu powyżej.
+Zapytanie bez `prefix` kończy się odpowiedzią `400`. `crlUrl`, które Sellf podaje razem z licencją (API v1 i webhooki
+`license.*`), kończy się już `&prefix=` z początkiem skrótu zamówienia tej licencji (pierwsze 4 znaki szesnastkowe SHA-256), więc można go wywołać wprost, tak jak `jwksUrl`
+(przed 2026.12.2 nie miało `prefix` i dostawało `400`).
 
-**Powiadomienia.** Zasubskrybuj webhooki `license.revoked` i `license.restored` (Pro). Po sprawdzeniu podpisu webhooka wywołaj `handleLicenseWebhook(event, order)` z wartością `data.license.order`. Przy `license.revoked` zamówienie od razu liczy się jako cofnięte, nawet jeśli potem Sellf będzie niedostępny. Przy `license.restored` kod przy następnym sprawdzeniu pobierze listę ponownie i do czasu udanego pobrania zostawi ostatni znany stan. Odpowiedź na zapytanie, które trwało już w chwili nadejścia webhooka, jest pomijana, więc nie może cofnąć jego skutku; cofnięcie zdejmuje dopiero odświeżenie rozpoczęte po webhooku. Okresowego sprawdzania nie wyłączaj: webhook może przyjść z opóźnieniem albo wcale. Webhook zawiera zamówienie, email, poziom licencji, domenę, powód (`refund`, `dispute`, `manual`, `subscription_cancelled`, `expired`) i `crlUrl`, ale nigdy samego klucza. Szczegóły: [Webhooki](/pl/webhooks/).
+**Powiadomienia.** Zasubskrybuj webhooki `license.revoked` i `license.restored` (Pro). Po sprawdzeniu podpisu webhooka wywołaj `handleLicenseWebhook(event, order)` z wartością `data.license.order`. Przy `license.revoked` zamówienie od razu liczy się jako cofnięte, nawet jeśli potem Sellf będzie niedostępny. Przy `license.restored` kod przy następnym sprawdzeniu pobierze listę ponownie i do czasu udanego pobrania zostawi ostatni znany stan. Odpowiedź na zapytanie, które trwało już w chwili nadejścia webhooka, jest pomijana, więc nie może cofnąć jego skutku; cofnięcie zdejmuje dopiero odświeżenie rozpoczęte po webhooku. Okresowego sprawdzania nie wyłączaj: webhook może przyjść z opóźnieniem albo wcale. Webhook zawiera zamówienie, email, poziom licencji, domenę, powód (`refund`, `dispute`, `manual`, `order_cancelled`, `subscription_cancelled`, `expired`) i `crlUrl`, ale nigdy samego klucza. Szczegóły: [Webhooki](/pl/webhooks/).
 
 ## Wygaśnięcie
 
 - `exp` jest ustalane przy wystawieniu na podstawie pola **Ważność (dni)**. Jest częścią podpisanego klucza, więc aplikacja sprawdza je offline.
 - `exp: null` oznacza klucz bezterminowy.
 - Przy subskrypcjach klucz może być ważny dłużej niż subskrypcja: gdy subskrypcja się kończy, zamówienie trafia na listę cofniętych, nawet jeśli `exp` jest późniejsze. Sprawdzaj listę.
-- Zmiana daty ważności w Sellfie (`license.updated`) nie zmienia kluczy, które już wystawiono. Wyjątkiem jest licencja wydana z ręcznym nadaniem dostępu. Gdy koniec dostępu przesunie się na później, Sellf podpisuje nowy klucz z nowym terminem (to samo zamówienie), pokazuje go na koncie kupującego i wysyła jako `licenseKey` w `license.updated`; poprzedni klucz działa offline do swojego terminu. Gdy koniec dostępu przesunie się na wcześniej, Sellf odwołuje starą licencję (jej zamówienie trafia na listę cofniętych, więc stary klucz przestaje działać po odświeżeniu CRL) i wydaje nowy klucz z krótszym terminem pod kolejnym zamówieniem nadania; kupujący widzi go na koncie, `license.issued` przekazuje go jako `licenseKey`, a przy włączonych mailach do kupujących Sellf raz wysyła mu nowy klucz mailem (przy wyłączonych wyślij go z `license.issued`).
+- Zmiana daty ważności w Sellfie (`license.updated`) nie zmienia kluczy, które już wystawiono. Wyjątkiem jest licencja wydana z ręcznym nadaniem dostępu. Gdy koniec dostępu przesunie się na później, Sellf podpisuje nowy klucz z nowym terminem (to samo zamówienie), pokazuje go na koncie kupującego, wysyła jako `licenseKey` w `license.updated` i przy włączonych mailach do kupujących wysyła go kupującemu mailem raz na każdy nowy termin (od 2026.12.2); poprzedni klucz działa offline do swojego terminu. Gdy koniec dostępu przesunie się na wcześniej, Sellf odwołuje starą licencję (jej zamówienie trafia na listę cofniętych, więc stary klucz przestaje działać po odświeżeniu CRL) i wydaje nowy klucz z krótszym terminem pod kolejnym zamówieniem nadania; kupujący widzi go na koncie, `license.issued` przekazuje go jako `licenseKey`, a przy włączonych mailach do kupujących Sellf raz wysyła mu nowy klucz mailem (przy wyłączonych wyślij go z `license.issued`).
 
 ## Typowe problemy
 

@@ -12,3 +12,11 @@ it('offers issuance only for an enabled product with an email', async () => { ex
 it('links to an existing license for the product instead of issuing again', async () => { m.licenses = [{ id: 'license' }]; expect((await getPaymentLicenseDetails(id)).data?.licenseId).toBe('license'); });
 it('hides issuance for products without licenses', async () => { m.tx = { product: { issue_license_on_purchase: false } }; expect((await getPaymentLicenseDetails(id)).data).toBeNull(); expect(m.reads).not.toContain('issued_licenses'); });
 it('requires admin', async () => { m.allowed = false; expect((await getPaymentLicenseDetails(id)).success).toBe(false); expect(m.reads).toEqual([]); });
+it('says whether the latest license was revoked, and by a dispute', async () => {
+  m.licenses = [{ id: 'license', revoked_at: '2026-12-13T10:00:00Z', revoked_by_dispute_id: 'dp_1' }];
+  expect((await getPaymentLicenseDetails(id)).data).toMatchObject({ licenseId: 'license', revoked: 'dispute' });
+  m.licenses = [{ id: 'license', revoked_at: '2026-12-13T10:00:00Z', revoked_by_dispute_id: null }];
+  expect((await getPaymentLicenseDetails(id)).data).toMatchObject({ revoked: 'other' });
+  m.licenses = [{ id: 'license', revoked_at: null, revoked_by_dispute_id: null }];
+  expect((await getPaymentLicenseDetails(id)).data).toMatchObject({ revoked: null });
+});

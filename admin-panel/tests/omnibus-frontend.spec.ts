@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { setAuthSession } from './helpers/admin-auth';
 import { openFormSection } from './helpers/product-form';
+import { openSettingsTab } from './helpers/settings-tabs';
 
 const SALES_SECTION = /Sprzedaż i rozliczenia|Sales and settlement/;
 
@@ -424,12 +425,8 @@ test.describe('Omnibus Frontend - Admin Side', () => {
 
   test('should be able to toggle Omnibus globally in Settings', async ({ page }) => {
     await loginAsAdmin(page, adminEmail, adminPassword);
-    await page.goto('/dashboard/settings');
-    await page.waitForLoadState('domcontentloaded');
-    await page.getByRole('button', { name: /^Legal$|^Prawne$/i }).click();
-
     // Wait for OmnibusSettings component to load (heading appears after tab is selected)
-    await page.waitForSelector('h2:text-matches("Dyrektywa Omnibus|EU Omnibus Directive", "i")', { timeout: 10000 });
+    await openSettingsTab(page, /^Legal$|^Prawne$/i, page.locator('h2:text-matches("Dyrektywa Omnibus|EU Omnibus Directive", "i")'));
 
     // Target the specific Omnibus card by its unique heading
     const omnibusCard = page.locator('h2', { hasText: /Dyrektywa Omnibus|EU Omnibus Directive/i }).locator('xpath=ancestor::div[contains(@class, "border-sf-border-medium")]');
@@ -439,26 +436,17 @@ test.describe('Omnibus Frontend - Admin Side', () => {
     const initialState = await toggle.getAttribute('aria-checked');
     const wasEnabled = initialState === 'true';
 
+    const savedOmnibus = async () => (await supabaseAdmin.from('shop_config').select('omnibus_enabled').single()).data?.omnibus_enabled;
+
     // Toggle and wait for the server action to persist
     await toggle.click();
-    await page.waitForTimeout(3000);
+    await expect.poll(savedOmnibus).toBe(!wasEnabled);
 
     // Verify toggle didn't revert (server action succeeded)
     await expect(toggle).toHaveAttribute('aria-checked', wasEnabled ? 'false' : 'true');
 
-    // Verify in database
-    const { data: shopConfig1 } = await supabaseAdmin
-      .from('shop_config')
-      .select('omnibus_enabled')
-      .single();
-
-    expect(shopConfig1!.omnibus_enabled).toBe(!wasEnabled);
-
     // Reload page to get fresh session after revalidatePath
-    await page.reload();
-    await page.waitForLoadState('domcontentloaded');
-    await page.getByRole('button', { name: /^Legal$|^Prawne$/i }).click();
-    await page.waitForSelector('h2:text-matches("Dyrektywa Omnibus|EU Omnibus Directive", "i")', { timeout: 10000 });
+    await openSettingsTab(page, /^Legal$|^Prawne$/i, page.locator('h2:text-matches("Dyrektywa Omnibus|EU Omnibus Directive", "i")'));
 
     // Re-target toggle after reload
     const omnibusCard2 = page.locator('h2', { hasText: /Dyrektywa Omnibus|EU Omnibus Directive/i }).locator('xpath=ancestor::div[contains(@class, "border-sf-border-medium")]');
@@ -466,17 +454,8 @@ test.describe('Omnibus Frontend - Admin Side', () => {
 
     // Toggle back and wait for server action to persist
     await toggle2.click();
-    await page.waitForTimeout(3000);
-
+    await expect.poll(savedOmnibus).toBe(wasEnabled);
     await expect(toggle2).toHaveAttribute('aria-checked', wasEnabled ? 'true' : 'false');
-
-    // Verify restored
-    const { data: shopConfig2 } = await supabaseAdmin
-      .from('shop_config')
-      .select('omnibus_enabled')
-      .single();
-
-    expect(shopConfig2!.omnibus_enabled).toBe(wasEnabled);
   });
 
   test('should create price history entry when product price is updated', async ({ page }) => {

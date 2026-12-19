@@ -25,13 +25,13 @@ vi.mock('@/app/[locale]/checkout/[slug]/components/ProductShowcase', () => ({ de
 vi.mock('@stripe/react-stripe-js/checkout', () => ({ CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => {
   React.useEffect(() => { state.mounts++; }, []); return children;
 } }));
-vi.mock('@/app/[locale]/checkout/[slug]/components/CustomPaymentForm', () => ({ default: ({ quantityInvalid, onRegisterServerUpdate, onProcessingChange, sessionDeadline, onConfirmationChange, onSessionExpired }: { quantityInvalid: boolean; onConfirmationChange(value: boolean): void; onSessionExpired(): Promise<void>; sessionDeadline?: number; onProcessingChange(value: boolean): void; onRegisterServerUpdate(runner: (update: () => Promise<unknown>) => Promise<void>): void }) => {
+vi.mock('@/app/[locale]/checkout/[slug]/components/CustomPaymentForm', () => ({ default: ({ renderInSession, quantityInvalid, onRegisterServerUpdate, onProcessingChange, sessionDeadline, onConfirmationChange, onSessionExpired }: { renderInSession(stripeFields: React.ReactNode): React.ReactNode; quantityInvalid: boolean; onConfirmationChange(value: boolean): void; onSessionExpired(): Promise<void>; sessionDeadline?: number; onProcessingChange(value: boolean): void; onRegisterServerUpdate(runner: (update: () => Promise<unknown>) => Promise<void>): void }) => {
   React.useEffect(() => { if (!state.ready) return; onRegisterServerUpdate(async update => { state.updates++; await update(); if (state.delayRefresh) await new Promise<void>(resolve => { state.finishRefresh = resolve; }); }); }, [onRegisterServerUpdate, state.ready]);
   state.process = onProcessingChange;
   state.deadline = sessionDeadline;
   state.confirm = onConfirmationChange;
   state.restart = onSessionExpired;
-  return React.createElement('input', { 'aria-label': 'Card', disabled: quantityInvalid });
+  return renderInSession(React.createElement('input', { 'aria-label': 'Card', disabled: quantityInvalid }));
 } }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); state.ready = true; state.verifying = false; state.coupon = null; state.mounts = 0; state.updates = 0; state.delayRefresh = false; state.finishRefresh = null; });
 

@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { get, post, patch, deleteTestApiKey, API_URL, supabase } from './setup';
+import { get, post, patch, createTestApiKey, deleteTestApiKey, API_URL, supabase } from './setup';
 
 interface CustomFieldDef {
   id: string;
@@ -555,6 +555,29 @@ describe('Payments API v1', () => {
       expect(data.data!).toHaveProperty('updated_at');
     });
 
+    it('names where an imported order came from, and nothing for an order placed in Sellf', async () => {
+      const suffix = Math.random().toString(36).substring(2, 10);
+      const batchId = crypto.randomUUID();
+      const { error: batchError } = await supabase.from('import_batches').insert({ id: batchId, source_system: `paytest${suffix}`, created_by: process.env.TEST_AUTH_USER_ID! });
+      if (batchError) throw batchError;
+      const { data: imported, error: importError } = await supabase.from('payment_transactions').insert({
+        customer_email: `imported-${suffix}@example.com`, amount: 19900, currency: 'PLN', status: 'completed', product_id: testProductId,
+        payment_provider: 'import', pricing_snapshot_version: 1, paid_at: '2026-03-12T10:16:40Z', fulfillment_pending: false,
+        source_system: `paytest${suffix}`, source_ref: '4512', source_gateway: 'przelewy24', import_batch_id: batchId,
+      }).select('id').single();
+      try {
+        if (importError) throw importError;
+        const fromImport = await get<ApiResponse<Record<string, unknown>>>(`/api/v1/payments/${imported.id}`);
+        expect(fromImport.status).toBe(200);
+        expect(fromImport.data.data).toMatchObject({ payment_provider: 'import', source_system: `paytest${suffix}`, source_ref: '4512', source_gateway: 'przelewy24' });
+        const fromSellf = await get<ApiResponse<Record<string, unknown>>>(`/api/v1/payments/${testTransactionId}`);
+        expect(fromSellf.data.data).toMatchObject({ source_system: null, source_ref: null, source_gateway: null });
+      } finally {
+        if (imported) await supabase.from('payment_transactions').delete().eq('id', imported.id);
+        await supabase.from('import_batches').delete().eq('id', batchId);
+      }
+    });
+
     it('should return 404 for non-existent payment', async () => {
       const { status, data } = await get<ApiResponse<Payment>>(
         '/api/v1/payments/11111111-1111-4111-a111-111111111111'
@@ -816,6 +839,39 @@ describe('Payments API v1', () => {
       expect(status).toBe(400);
       expect(data.error!.code).toBe('INVALID_INPUT');
       expect(data.error!.message.toLowerCase()).toContain('exceed');
+    });
+  });
+
+  describe('date_to given as a date', () => {
+    const email = `date-to-${crypto.randomUUID()}@example.com`;
+    let paymentId: string;
+    beforeAll(async () => {
+      const { data, error } = await supabase.from('payment_transactions').insert({
+        customer_email: email, amount: 1000, currency: 'PLN', status: 'completed', product_id: testProductId,
+        session_id: `cs_test_${crypto.randomUUID().replaceAll('-', '')}`, created_at: '2026-03-15T15:30:00Z',
+      }).select('id').single();
+      if (error) throw error;
+      paymentId = data.id;
+    });
+    afterAll(async () => { await supabase.from('payment_transactions').delete().eq('id', paymentId); });
+
+    it('list: includes the whole day named by date_to', async () => {
+      const day = await get<ApiResponse<Payment[]>>(`/api/v1/payments?email=${encodeURIComponent(email)}&date_from=2026-03-15&date_to=2026-03-15`);
+      expect(day.status).toBe(200);
+      expect(day.data.data!.map((payment) => payment.id)).toEqual([paymentId]);
+      const before = await get<ApiResponse<Payment[]>>(`/api/v1/payments?email=${encodeURIComponent(email)}&date_to=2026-03-14`);
+      expect(before.data.data).toEqual([]);
+      const instant = await get<ApiResponse<Payment[]>>(`/api/v1/payments?email=${encodeURIComponent(email)}&date_to=2026-03-15T15:00:00Z`);
+      expect(instant.data.data).toEqual([]);
+    });
+
+    it('CSV export: includes the whole day named by date_to', async () => {
+      const response = await fetch(`${API_URL}/api/v1/payments/export`, {
+        method: 'POST', headers: { 'X-API-Key': await createTestApiKey(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ search: email, date_from: '2026-03-15', date_to: '2026-03-15' }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(paymentId);
     });
   });
 

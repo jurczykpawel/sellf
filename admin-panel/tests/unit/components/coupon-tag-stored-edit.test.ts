@@ -44,7 +44,7 @@ it('coupons: the form starts from the stored coupon, not the list row', async ()
   mocks.get.mockResolvedValue(coupon('Stored'));
   const view = render(createElement(CouponsPageContent));
   await act(async () => {});
-  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'edit' })); });
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'editNamed' })); });
   expect(mocks.get).toHaveBeenCalledWith('coupons', 'c1');
   expect(view.getByRole('dialog').textContent).toBe('Stored');
 });
@@ -54,7 +54,7 @@ it('coupons: the edit form returns focus to the row button that opened it', asyn
   mocks.get.mockResolvedValue(coupon('Stored'));
   const view = render(createElement(CouponsPageContent));
   await act(async () => {});
-  const edit = view.getByRole('button', { name: 'edit' });
+  const edit = view.getByRole('button', { name: 'editNamed' });
   edit.focus();
   await act(async () => { fireEvent.click(edit); });
   expect(mocks.couponModal.mock.lastCall?.[0].returnFocusTo).toBe(edit);
@@ -65,7 +65,7 @@ it('coupons: a coupon that cannot be read opens no form and says so', async () =
   mocks.get.mockRejectedValue(new Error('offline'));
   const view = render(createElement(CouponsPageContent));
   await act(async () => {});
-  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'edit' })); });
+  await act(async () => { fireEvent.click(view.getByRole('button', { name: 'editNamed' })); });
   expect(view.queryByRole('dialog')).toBeNull();
   expect(mocks.toastError).toHaveBeenCalledWith('recordLoadError');
 });

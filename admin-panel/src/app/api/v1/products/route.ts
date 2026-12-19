@@ -38,6 +38,7 @@ import {
 } from '@/lib/validations/product';
 import { mapApiInputToProductRow, parseProductRelations, SLUG_TAKEN_DETAILS } from '@/lib/api/dto/product';
 import { bundleComponentError } from '@/lib/services/bundle-items';
+import { assertProductTermsExist } from '@/lib/services/product-term-links';
 import { accessActor } from '@/lib/services/business-events';
 
 export async function OPTIONS(request: NextRequest) {
@@ -255,6 +256,7 @@ export async function POST(request: NextRequest) {
         _errors: validation.errors,
       });
     }
+    await assertProductTermsExist(supabase, { categories, tags });
 
     // Server-side empty-bundle guard (mirrors the client PublishChecklist): a bundle
     // that is published (active) must have at least one component, otherwise it just

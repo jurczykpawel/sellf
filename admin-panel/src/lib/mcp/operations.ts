@@ -34,7 +34,7 @@ export interface McpOperation {
   summary: string;
   description: string;
   tags: string[];
-  params: Array<{ name: string; in: 'path' | 'query' }>;
+  params: Array<{ name: string; in: 'path' | 'query' | 'header' }>;
   hasBody: boolean;
   inputSchema: Json & { type: 'object' };
   annotations: { title: string; readOnlyHint: boolean; destructiveHint?: boolean };
@@ -84,7 +84,7 @@ export function mcpOperations(spec: OpenApiDocument): McpOperation[] {
       if (!op?.operationId || !scope || op['x-mcp']?.exclude || !acceptsApiKey(op)) continue;
       const json = op.requestBody?.content?.['application/json'];
       if (op.requestBody && !json) continue; // non-JSON bodies cannot be tool arguments
-      const params = (op.parameters ?? []).filter((p) => p.in === 'path' || p.in === 'query');
+      const params = (op.parameters ?? []).filter((p) => p.in === 'path' || p.in === 'query' || p.in === 'header');
       const properties: Json = {};
       const required: string[] = [];
       for (const p of params) {
@@ -105,7 +105,7 @@ export function mcpOperations(spec: OpenApiDocument): McpOperation[] {
         summary,
         description: [summary, op.description].filter(Boolean).join('\n\n'),
         tags: op.tags ?? [],
-        params: params.map((p) => ({ name: p.name, in: p.in as 'path' | 'query' })),
+        params: params.map((p) => ({ name: p.name, in: p.in as 'path' | 'query' | 'header' })),
         hasBody: !!json,
         inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false },
         annotations: { title: summary, readOnlyHint: method === 'get', ...(method === 'delete' ? { destructiveHint: true } : {}) },
@@ -132,18 +132,23 @@ export function searchOperations(ops: McpOperation[], query: string, limit = 20)
 }
 
 /** Map tool arguments onto the HTTP request the API documents. A missing path parameter is a caller error. */
-export function buildApiRequest(op: McpOperation, args: Json): { path: string; body?: string } {
+export function buildApiRequest(op: McpOperation, args: Json): { path: string; body?: string; headers?: Record<string, string> } {
   let path = op.path;
   const query = new URLSearchParams();
+  const headers: Record<string, string> = {};
   for (const p of op.params) {
     const value = args[p.name];
     if (p.in === 'path') {
       if (value === undefined || value === null || value === '') throw new Error(`Missing path parameter: ${p.name}`);
       path = path.replace(`{${p.name}}`, encodeURIComponent(String(value)));
+    } else if (p.in === 'header') {
+      if (value === undefined || value === null || value === '') continue;
+      if (!/^[\x20-\x7e]{1,255}$/.test(String(value))) throw new Error(`Invalid header value: ${p.name}`);
+      headers[p.name] = String(value);
     } else if (value !== undefined && value !== null) {
       for (const v of Array.isArray(value) ? value : [value]) query.append(p.name, typeof v === 'object' ? JSON.stringify(v) : String(v));
     }
   }
   const qs = query.toString();
-  return { path: qs ? `${path}?${qs}` : path, ...(op.hasBody && args.body !== undefined ? { body: JSON.stringify(args.body) } : {}) };
+  return { path: qs ? `${path}?${qs}` : path, ...(op.hasBody && args.body !== undefined ? { body: JSON.stringify(args.body) } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
 }

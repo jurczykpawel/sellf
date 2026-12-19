@@ -1,6 +1,8 @@
 import { orderCustomerLocale } from '@/lib/webhooks/customer-locale';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { WebhookService } from '@/lib/services/webhook-service';
+import { providerKind } from '@/lib/payments/providers';
+import type { RefundMethod } from '@/lib/refunds/payment-status';
 
 type AnySupabaseClient = SupabaseClient<any, any, any>;
 
@@ -43,8 +45,9 @@ export interface RefundIssuedPayload {
     stripeCustomerId: string | null;
   };
   refund: {
-    /** How the money went back: a Stripe refund, or a bank transfer the seller sent and confirmed. */
-    method: 'stripe' | 'bank_transfer';
+    /** How the money went back: a Stripe refund, a bank transfer the seller sent and confirmed, or a refund the
+     * seller made outside Sellf for an order paid there (history import). */
+    method: RefundMethod;
     stripeRefundId: string | null;
     /** Sellf identity of a bank transfer refund (stripeRefundId is then null). */
     transferRefundId?: string;
@@ -253,7 +256,7 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
   // refund callers unchanged.
   const { data: txTax } = await input.supabaseClient
     .from('payment_transactions')
-    .select('net_total, tax_total, order_number, product_name, subscription_id, stripe_invoice_id')
+    .select('net_total, tax_total, order_number, product_name, subscription_id, stripe_invoice_id, payment_provider')
     .eq('id', input.transaction.id)
     .maybeSingle();
   const product = await fetchProductSummary(input.supabaseClient, input.transaction.product_id,
@@ -312,7 +315,7 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
       },
     }),
     refund: {
-      method: input.transferRefundId ? 'bank_transfer' : 'stripe',
+      method: input.transferRefundId ? (providerKind(txTax?.payment_provider) === 'external' ? 'external' : 'bank_transfer') : 'stripe',
       stripeRefundId: input.stripeRefundId,
       ...(input.transferRefundId && { transferRefundId: input.transferRefundId }),
       amount: input.refundAmount,
@@ -340,7 +343,8 @@ export async function emitRefundIssuedWebhook(input: Parameters<typeof buildRefu
     p_status: input.refundStatus ?? null,
     p_initial_status: input.initialRefundStatus ?? input.refundStatus ?? null,
   });
-  if (error || !data?.[0]) throw new Error('Could not record refund state');
+  // The database answer (e.g. a refund bound to another order or amount) names why the delivery is retried.
+  if (error || !data?.[0]) throw new Error(`Could not record refund state: ${error?.message ?? 'no state returned'}`);
   let emitted = false;
   for (const state of data) {
     if (state.notified_version >= state.refund_version) continue;

@@ -1,7 +1,8 @@
 /**
  * Secret Encryption Service — AES-256-GCM authenticated encryption for any
- * sensitive value stored in the database (Stripe API keys, webhook signing
- * secrets, GUS API keys, Currency API keys, future integrations).
+ * sensitive value stored in the database (Stripe API keys and the Stripe webhook
+ * signing secret, outbound webhook signing secrets, GUS API keys, Currency API keys,
+ * future integrations).
  *
  * Uses APP_ENCRYPTION_KEY (falls back to STRIPE_ENCRYPTION_KEY for backwards
  * compatibility with existing installations).

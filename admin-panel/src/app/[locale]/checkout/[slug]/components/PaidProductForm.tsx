@@ -16,6 +16,7 @@ import CheckoutProfileFields, { CheckoutQuantityField, useCheckoutProfileValues 
 import { formatPrice, STRIPE_MAX_AMOUNT } from '@/lib/constants';
 import { parseCustomAmountInput, getPayablePricePresets } from '@/lib/payment/custom-amount';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
+import { forgetCheckoutEmail, readRememberedCheckoutEmail, rememberCheckoutEmail } from '@/lib/checkout/remembered-email';
 import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { signOutAndRedirectToCheckout } from '@/lib/actions/checkout';
 import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
@@ -141,7 +142,15 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const [checkoutVisit, setCheckoutVisit] = useState(0);
   // Payment method controls become active after hydration.
   const interactive = useSyncExternalStore(noopSubscribe, () => true, () => false);
-  const handleConfirmationChange = useCallback((pending: boolean) => { confirmationPending.current = pending; }, []);
+  // The typed address, for handleConfirmationChange (declared before the e-mail state below).
+  const typedEmail = useRef<string | undefined>(undefined);
+  // Payment confirmation starts: whatever page the buyer returns to (status, one-time offer, thank-you), the tab
+  // keeps no copy of the address. A refused or failed confirmation puts it back.
+  const handleConfirmationChange = useCallback((pending: boolean) => {
+    confirmationPending.current = pending;
+    if (pending) forgetCheckoutEmail(product.slug);
+    else rememberCheckoutEmail(product.slug, typedEmail.current);
+  }, [product.slug]);
 
   // Funnel test mode: admin-only visual preview (no Stripe, no backend calls)
   const isFunnelTest = searchParams.get('funnel_test') === '1' && isAdmin;
@@ -223,7 +232,19 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   }
 
   const [formEmail, setFormEmail] = useState<string | undefined>(undefined);
-  const invoice = useInvoiceData(email, { initialFullName: urlName });
+  // A refresh keeps what a guest typed: restore it once on mount, remember each valid address.
+  useEffect(() => {
+    if (user?.email || urlEmail) return;
+    const remembered = readRememberedCheckoutEmail(product.slug);
+    if (remembered) { setFormEmail(remembered); setEmail(remembered); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restore only once, when the page opens
+  }, []);
+  useEffect(() => {
+    // Only what the guest typed or restored; an address that arrived in the URL is not copied.
+    typedEmail.current = formEmail;
+    if (!user?.email) rememberCheckoutEmail(product.slug, formEmail);
+  }, [user?.email, product.slug, formEmail]);
+  const invoice = useInvoiceData(user?.email, { initialFullName: urlName });
   const profile = parsedProfile.success ? parsedProfile.data : null;
   const profileForm = useCheckoutProfileValues(profile, invoice, user?.email ?? formEmail ?? email ?? '', quantity);
   const bt = useTranslations('bankTransfer');
@@ -393,6 +414,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const isFreeAccess = !product.event_mode && (isPwywFree || isFullDiscountCoupon);
   const eventEmailReady = !product.event_mode || isValidEmailFormat(email?.trim() ?? '');
   const commitEventEmail = () => { const value = (formEmail ?? email ?? '').trim(); if (isValidEmailFormat(value)) setEmail(value); };
+  // A guest who corrects the address the session was opened with (link or remembered) gets a session for the new one.
+  const commitGuestEmail = (value: string) => { const next = value.trim(); if (!user?.email && email && next !== email && isValidEmailFormat(next)) setEmail(next); };
   const purchaseStarted = transferResolved && activeMethod === 'online' && !isFreeAccess
     && eventReady && eventEmailReady && !hasAccess && !authLoading && !isFunnelTest && !coupon.isVerifyingCoupon;
   const stripePromise = config.stripePublishableKey && (purchaseStarted || !!clientSecret) && !isFreeAccess
@@ -810,29 +833,32 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           {!isFunnelTest && !error && !hasAccess && !isFreeAccess && activeMethod === 'online' && purchaseStarted && !quantityInvalid && !customAmountError && !clientSecret && <PaymentFormSkeleton />}
 
           {!isFunnelTest && !error && !hasAccess && !isFreeAccess && stripePromise && clientSecret && (
-            <div hidden={activeMethod !== 'online'} data-checkout-session-id={cartReady ? checkoutSessionId : undefined}><CheckoutElementsProvider
-              key={`${product.id}-${checkoutSessionId || clientSecret}-${resolvedTheme}`}
-              stripe={stripePromise}
-              options={{
-                clientSecret,
-                elementsOptions: {
-                  appearance: {
-                    theme: resolvedTheme === 'dark' ? 'night' : 'stripe',
-                    variables: {
-                      colorPrimary: '#3b82f6',
-                      ...(resolvedTheme === 'dark' ? {
-                        colorBackground: '#1e293b',
-                        colorText: '#ffffff',
-                      } : {}),
-                      colorDanger: '#ef4444',
-                      fontFamily: 'system-ui, sans-serif',
-                      borderRadius: '8px',
-                    },
-                  },
-                },
-              } satisfies StripeCheckoutElementsSdkOptions}
-            >
+            <div hidden={activeMethod !== 'online'} data-checkout-session-id={cartReady ? checkoutSessionId : undefined}>
               <CustomPaymentForm
+                renderInSession={stripeFields => (
+                  <CheckoutElementsProvider
+                    key={`${product.id}-${checkoutSessionId || clientSecret}-${resolvedTheme}`}
+                    stripe={stripePromise}
+                    options={{
+                      clientSecret,
+                      elementsOptions: {
+                        appearance: {
+                          theme: resolvedTheme === 'dark' ? 'night' : 'stripe',
+                          variables: {
+                            colorPrimary: '#3b82f6',
+                            ...(resolvedTheme === 'dark' ? {
+                              colorBackground: '#1e293b',
+                              colorText: '#ffffff',
+                            } : {}),
+                            colorDanger: '#ef4444',
+                            fontFamily: 'system-ui, sans-serif',
+                            borderRadius: '8px',
+                          },
+                        },
+                      },
+                    } satisfies StripeCheckoutElementsSdkOptions}
+                  >{stripeFields}</CheckoutElementsProvider>
+                )}
                 termsAccepted={termsAccepted}
                 onTermsAcceptedChange={setTermsAccepted}
                 cartSignature={checkoutSessionSignature}
@@ -840,12 +866,14 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 cartUpdating={!cartReady && !quantityInvalid}
                 onRegisterServerUpdate={registerServerUpdate}
                 product={product}
+                accountEmail={user?.email}
                 email={user?.email ?? formEmail ?? email}
                 invoice={invoice}
                 profileForm={profileForm}
                 profileHandled={!!profile}
                 onProcessingChange={setPaymentProcessing}
                 onEmailChange={setFormEmail}
+                onEmailCommit={commitGuestEmail}
                 bumpProducts={availableBumps}
                 selectedBumpIds={selectedBumpIds}
                 onChangeAccount={handleSignOutAndCheckout}
@@ -879,7 +907,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 }}
                 onCouponUnavailable={coupon.invalidateCoupon}
               />
-            </CheckoutElementsProvider></div>
+            </div>
           )}
           {!isFunnelTest && !error && !hasAccess && !isFreeAccess && afterCheckoutSlot}
         </div>

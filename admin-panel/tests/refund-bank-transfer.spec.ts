@@ -49,7 +49,7 @@ test('seller records a refund sent by bank transfer from the payments list', asy
   const dialog = page.getByRole('dialog', { name: pl.admin.payments.refund.titleSentence });
   await expect(dialog.getByText(/opłacono przelewem/)).toBeVisible();
   await dialog.getByLabel(pl.admin.payments.refund.reason).selectOption('requested_by_customer');
-  await dialog.getByRole('textbox').fill('20');
+  await dialog.getByLabel(pl.admin.payments.refund.amountLabel.replace('{currency}', 'PLN')).fill('20');
   const record = dialog.getByRole('button', { name: pl.admin.payments.refund.transferRecord });
   await expect(record).toBeDisabled();
   await dialog.getByRole('checkbox').check();

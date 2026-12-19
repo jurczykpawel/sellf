@@ -464,8 +464,8 @@ VALUES ('COURSE20', 'Course Special 20%', 'percentage', 20, (SELECT jsonb_build_
 
 -- Insert sample webhook data
 -- 1. Sample Webhook Endpoint
--- SECURITY NOTE: Secret is auto-generated using PostgreSQL's gen_random_bytes
--- In production, each webhook endpoint gets a unique cryptographically secure secret
+-- The sample secret is inserted readable, like one saved by an earlier version;
+-- the application encrypts it in place (src/lib/webhooks/signing-secret.ts).
 INSERT INTO webhook_endpoints (id, url, events, description, is_active, secret)
 VALUES (
   '88888888-8888-4888-a888-888888888888',
@@ -1628,3 +1628,30 @@ ON CONFLICT (reference) DO NOTHING;
 -- Example of a held notice awaiting an administrator decision.
 UPDATE public.payment_transactions SET transfer_mail_delivery_unknown = true
 WHERE id = 'e4000000-0000-4000-a000-000000000020';
+
+-- ===== HISTORY IMPORT: an order moved from a previous WooCommerce shop (paid there through Tpay) =====
+-- A product without checkout modules: the import asks the buyer for no details.
+INSERT INTO public.import_batches(id,source_system,label,status,created_by,summary,created_at,completed_at)
+VALUES ('e4120000-0000-4000-a000-000000000001','woocommerce','Woo export 2026-03','completed','dddddddd-0000-4000-a000-000000000000',
+  '{"counts":{"customers":0,"orders":1,"accesses":0,"created":1,"unchanged":0,"conflict":0,"invalid":0},"totals":[{"currency":"PLN","amount":1900,"refunded":0}]}',
+  '2026-12-01T12:05:00Z','2026-12-01T12:06:00Z')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.payment_transactions(id,product_id,customer_email,amount,currency,status,payment_provider,pricing_snapshot_version,
+  paid_at,created_at,updated_at,fulfillment_pending,refund_policy_is_refundable,source_system,source_ref,source_gateway,provider_payment_ref,
+  import_batch_id,custom_field_values)
+VALUES ('e4120000-0000-4000-a000-000000000002','e3000000-0000-4000-a000-000000000003','imported.buyer@example.com',1900,'PLN','completed','import',1,
+  '2026-03-12T10:16:40Z','2026-03-12T10:15:00Z','2026-12-01T12:05:30Z',false,false,'woocommerce','4512','Tpay','TR-2026-ABC',
+  'e4120000-0000-4000-a000-000000000001','{}')
+ON CONFLICT (id) DO NOTHING;
+-- The invoice the previous shop issued in Fakturownia: issued and paid there, so Sellf never issues, retries or syncs it.
+INSERT INTO public.invoices(transaction_id,provider,status,external_key,provider_domain,provider_invoice_id,number,view_url,payment_synced,created_at,updated_at)
+VALUES ('e4120000-0000-4000-a000-000000000002','fakturownia','issued','import:woocommerce:4512','demo.fakturownia.pl','123456789',
+  'FV 4512/03/2026','https://demo.fakturownia.pl/invoice/4512',true,'2026-12-01T12:05:30Z','2026-12-01T12:05:30Z')
+ON CONFLICT DO NOTHING;
+INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,discounted_total,currency,product_name)
+SELECT 'e4120000-0000-4000-a000-000000000002','e3000000-0000-4000-a000-000000000003','main_product',1,19,19,19,'PLN','Nagranie warsztatu'
+WHERE NOT EXISTS (SELECT 1 FROM public.payment_line_items WHERE transaction_id='e4120000-0000-4000-a000-000000000002');
+INSERT INTO public.import_items(batch_id,source_system,kind,source_ref,outcome,target_id,content_hash,created_at)
+VALUES ('e4120000-0000-4000-a000-000000000001','woocommerce','order','4512','created','e4120000-0000-4000-a000-000000000002',
+  encode(extensions.digest('{"kind":"order","ref":"4512"}','sha256'),'hex'),'2026-12-01T12:05:30Z')
+ON CONFLICT DO NOTHING;

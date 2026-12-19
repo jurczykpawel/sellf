@@ -1,8 +1,9 @@
 /**
  * GET /api/admin/orders — unified orders list for the Payments page "Orders" tab:
- * paid orders, bank transfers, free claims, manual grants, subscriptions and lead sign-ups.
- * Query: type (all|paid|transfer|free|manual|subscription|lead|other), status, search
- * (email / order no.), limit (1–100, default 50), cursor (from the previous page's nextCursor).
+ * paid orders, bank transfers, imported orders and access imported without an order, free claims, manual grants,
+ * subscriptions and lead sign-ups.
+ * Query: type (all|paid|transfer|import|free|manual|subscription|lead|other), status, search
+ * (email / order no. / an imported order's number in the previous shop, with or without #), limit (1–100, default 50), cursor (from the previous page's nextCursor).
  * Admin only; reads with the service role after the admin check.
  * @see src/lib/orders/merge.ts
  * @see src/components/admin/OrdersTable.tsx
@@ -14,7 +15,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { parseOrderNumberQuery } from '@/lib/payments/search';
-import { ACCESS_SOURCES_BY_TYPE, ORDER_TYPES, PAYMENT_GRANT_SOURCES, decodeOrdersCursor, isAfterCursor, mergeOrders, pageOrders } from '@/lib/orders/merge';
+import { ACCESS_SOURCES_BY_TYPE, IMPORTED_ORDER_ACCESS_EXCLUSION, ORDER_TYPES, PAYMENT_GRANT_SOURCES, decodeOrdersCursor, isAfterCursor, mergeOrders, pageOrders, providersOfOrderType } from '@/lib/orders/merge';
 import type { OrderProductInfo, OrdersCursor } from '@/lib/orders/merge';
 
 const PAYMENT_STATUSES = ['completed', 'awaiting_payment', 'pending', 'refunded', 'partially_refunded', 'disputed', 'cancelled', 'abandoned'];
@@ -55,7 +56,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const orderNumber = parseOrderNumberQuery(search);
   const searchText = search && orderNumber === null ? search : null;
   const isPaymentStatus = PAYMENT_STATUSES.includes(status);
-  const wantsTransactions = (type === 'all' || type === 'paid' || type === 'transfer') && (status === 'all' || isPaymentStatus);
+  const transactionProviders = type === 'all' ? null : providersOfOrderType(type);
+  const wantsTransactions = (transactionProviders === null || transactionProviders.length > 0) && (status === 'all' || isPaymentStatus);
   const accessSources = type === 'all' ? Object.values(ACCESS_SOURCES_BY_TYPE).flat() : ACCESS_SOURCES_BY_TYPE[type] ?? [];
   const wantsAccesses = accessSources.length > 0 && orderNumber === null && ['all', 'active', 'expired'].includes(status);
   const wantsLeads = (type === 'all' || type === 'lead') && orderNumber === null && ['all', 'confirmed', 'pending'].includes(status);
@@ -66,12 +68,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const loadTransactions = async () => {
       if (!wantsTransactions) return [];
       let query = (searchText ? db.rpc('search_payment_transactions', { p_search: searchText, p_include_identifiers: false }) : db.from('payment_transactions'))
-        .select('id,order_number,customer_email,user_id,product_id,product_name,amount,currency,status,payment_provider,created_at')
+        .select('id,order_number,customer_email,user_id,product_id,product_name,amount,currency,status,payment_provider,created_at,source_system,source_ref,source_gateway')
         .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(fetchSize);
-      if (type === 'transfer') query = query.eq('payment_provider', 'bank_transfer');
-      if (type === 'paid') query = query.or('payment_provider.is.null,payment_provider.neq.bank_transfer');
+      if (transactionProviders) query = query.in('payment_provider', transactionProviders);
       if (isPaymentStatus) query = query.eq('status', status);
-      if (orderNumber !== null) query = query.eq('order_number', orderNumber);
+      // Digits are also the number an imported order had in the previous shop (source_ref, e.g. Woo #4512).
+      if (orderNumber !== null) query = query.or(`order_number.eq.${orderNumber},source_ref.eq.${search.replace(/^#/, '')}`);
       const { data, error } = await olderThan(query, 'created_at', cursor);
       if (error) throw error;
       return data ?? [];
@@ -82,6 +84,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         .select('id,user_id,product_id,access_granted_at,access_expires_at,grant_source')
         .in('grant_source', accessSources)
         .not('grant_source', 'in', `(${PAYMENT_GRANT_SOURCES.join(',')})`)
+        .or(IMPORTED_ORDER_ACCESS_EXCLUSION)
         .order('access_granted_at', { ascending: false }).order('id', { ascending: false }).limit(fetchSize);
       const nowIso = new Date().toISOString();
       if (status === 'active') query = query.or(`access_expires_at.is.null,access_expires_at.gt.${nowIso}`);

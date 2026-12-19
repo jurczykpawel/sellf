@@ -19,7 +19,7 @@ function client(results: Array<{ data?: unknown; error?: unknown }> = []) {
     if (table === 'shop_config') return { select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) };
     const q = Promise.resolve({ data: null, error: null, ...results.shift() });
     const methods: Record<string, ReturnType<typeof vi.fn>> = {};
-    for (const name of ['select', 'update', 'eq', 'single', 'is', 'lt', 'gte', 'limit', 'not', 'in', 'contains', 'or']) {
+    for (const name of ['select', 'update', 'eq', 'single', 'is', 'lt', 'lte', 'gte', 'limit', 'not', 'in', 'contains', 'or']) {
       methods[name] = vi.fn(() => q); Object.assign(q, { [name]: methods[name] });
     }
     queries.push(methods); return q;
@@ -93,6 +93,19 @@ describe('transfer recovery', () => {
   it('keeps a failed recovery available for a later invocation', async () => {
     const { db } = client([{ data: [] }, { data: [] }, { data: [row] }, { error: { message: 'unavailable' } }]);
     expect(await runTransferJob(db, 'fulfillment-resume')).toEqual({ processed: 0, errors: 1 });
+  });
+  it.each(['transfer-reservations', 'bank-transfer-overdue', 'fulfillment-resume'] as const)('%s picks only bank transfer orders, never an order paid outside Sellf', async job => {
+    const { db, from, queries } = client(Array.from({ length: 20 }, () => ({ data: [] })));
+    await runTransferJob(db, job);
+    const tables = from.mock.calls.map(([table]) => table).filter(table => table !== 'shop_config');
+    const candidates = queries.filter((query, index) => tables[index] === 'payment_transactions' && query.select.mock.calls.some(([columns]) => columns === 'id'));
+    expect(candidates.length).toBeGreaterThan(0);
+    for (const query of candidates) expect(query.eq).toHaveBeenCalledWith('payment_provider', 'bank_transfer');
+  });
+  it.each(['order.placed', 'order.cancelled', 'order.overdue', 'order.payment_reminder'] as const)('sends no %s for an order paid outside Sellf', async event => {
+    const { db } = client([{ data: { ...row, payment_provider: 'import', status: event === 'order.cancelled' ? 'cancelled' : 'awaiting_payment', release_at: '2099-01-01T00:00:00Z' } }]);
+    await dispatchTransferEvent(db, id, event);
+    expect(trigger).not.toHaveBeenCalled();
   });
   it('rejects amount mismatch before fulfillment', async () => {
     const { db, rpc } = client(); rpc.mockResolvedValueOnce({ data: { success: false }, error: null });

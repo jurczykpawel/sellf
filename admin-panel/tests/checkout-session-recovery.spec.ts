@@ -80,7 +80,7 @@ for (const locale of ['en', 'pl']) {
     await page.locator('#checkoutEmail').fill('r'.repeat(255) + '@example.com');
     await page.locator('#fullName').fill('Email Buyer');
     for (const checkbox of await page.locator('input[type=checkbox][required]').all()) if (await checkbox.isVisible() && !await checkbox.isChecked()) await checkbox.check();
-    const checked = page.waitForResponse(response => response.url().endsWith('/api/validate-email'));
+    const checked = page.waitForResponse(response => response.url().endsWith('/api/update-payment-metadata'));
     await clickNativeCheckoutPay(page);
     expect((await checked).status()).toBe(400);
     const error = page.locator('#checkout-email-error');

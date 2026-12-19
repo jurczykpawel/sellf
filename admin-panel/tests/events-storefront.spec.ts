@@ -110,7 +110,7 @@ test('(f) recording bump gives three registered participants recording access', 
     for (let i=0;i<3;i++) for (const [key,value] of Object.entries(people[i])) await page.locator(`[id="participants.${i}.${key}"]`).fill(value);
     await startNativeCheckout(page);
     await expect(page.locator('[data-test-email]')).toHaveAttribute('data-test-email', 'event-buyer@example.com');
-    await expect(page.locator('#checkoutEmail')).toHaveCount(0);
+    await expect(page.locator('#checkoutEmail')).toHaveValue('event-buyer@example.com');
     await waitForNativeCheckoutReady(page);
     let body!: { clientSecret: string; bindingToken: string; checkoutSessionId: string };
     await expect.poll(async () => {

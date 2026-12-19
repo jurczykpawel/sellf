@@ -6,6 +6,7 @@ import { createTestAdmin, createTestUser, setAuthSession, supabaseAdmin as db } 
 import en from '../src/messages/en.json';
 import pl from '../src/messages/pl.json';
 import { openFormSection } from './helpers/product-form';
+import { openSettingsTab } from './helpers/settings-tabs';
 
 test('aligns the registered user count and renders seller forms in both languages', async ({ page, browser, baseURL }) => {
   test.setTimeout(180000);
@@ -17,7 +18,7 @@ test('aligns the registered user count and renders seller forms in both language
   const product = await db.from('products').insert({ name: 'Reporting course settings', icon: '📘', slug: `seller-ui-${randomUUID()}`, price: 49, currency: 'PLN', is_active: true, is_listed: true, vat_rate: 23 }).select('id,name').single();
   expect(product.error).toBeNull();
   try {
-    await db.from('shop_config').update({ default_currency: 'PLN', country: 'US' }).eq('id', shop.data!.id);
+    expect((await db.from('shop_config').update({ default_currency: 'PLN', country: 'US' }).eq('id', shop.data!.id)).error).toBeNull();
     await setAuthSession(page, admin.email, admin.password);
     const users = await page.request.get('/api/v1/users?limit=100');
     expect(users.ok()).toBe(true);
@@ -34,9 +35,8 @@ test('aligns the registered user count and renders seller forms in both language
       await page.goto(`/${locale}/dashboard/users`);
       await expect(page.getByText(buyer.email, { exact: true }).first()).toBeVisible();
       await page.screenshot({ path: `/tmp/rcfix-core-shots/users-${locale}-${width}.png`, fullPage: true, animations: 'disabled' });
-      await page.goto(`/${locale}/dashboard/settings`);
-      await page.getByRole('button', { name: messages.settings.tabs.legal, exact: true }).click();
-      await expect(page.getByText(messages.settings.legal.notPolishShopNotice)).toBeVisible();
+      // The Legal tab loads its config with server actions queued behind the Shop tab's; wait like other settings specs.
+      await openSettingsTab(page, new RegExp(`^${messages.settings.tabs.legal}$`), page.getByText(messages.settings.legal.notPolishShopNotice), `/${locale}/dashboard/settings`);
       await page.screenshot({ path: `/tmp/rcfix-core-shots/legal-${locale}-${width}.png`, fullPage: true, animations: 'disabled' });
       await page.goto(`/${locale}/dashboard/coupons`);
       await page.getByRole('button', { name: messages.admin.coupons.create, exact: true }).click();
@@ -60,7 +60,7 @@ test('aligns the registered user count and renders seller forms in both language
       } finally { await context.close(); }
     }
   } finally {
-    await db.from('shop_config').update({ default_currency: shop.data!.default_currency, country: shop.data!.country }).eq('id', shop.data!.id);
+    expect((await db.from('shop_config').update({ default_currency: shop.data!.default_currency, country: shop.data!.country }).eq('id', shop.data!.id)).error).toBeNull();
     await db.from('products').delete().eq('id', product.data!.id);
     await buyer.cleanup();
     await admin.cleanup();

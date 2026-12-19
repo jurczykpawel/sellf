@@ -8,6 +8,7 @@
  */
 import { useId, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { confirmAuthEmailTemplatesUpdated } from '@/lib/actions/auth-email-templates';
 import { AUTH_EMAIL_TEMPLATES, AUTH_EMAIL_TEMPLATES_VERSION } from '@/lib/auth/auth-email-templates';
 
@@ -37,8 +38,10 @@ export default function AuthEmailTemplatesNotice() {
     setFailed(false);
     const result = await confirmAuthEmailTemplatesUpdated();
     setSaving(false);
-    if (result.success) setHidden(true);
-    else setFailed(true);
+    if (result.success) {
+      setHidden(true);
+      toast.success(t('confirmed'));
+    } else setFailed(true);
   };
 
   return (

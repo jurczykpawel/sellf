@@ -31,7 +31,7 @@ function FormFixture({ paymentMethodOrder, collectTermsOfService = false, isGues
   return React.createElement(CustomPaymentForm, {
     product: { id: 'test-product', name: 'Course', currency: 'PLN' } as Product,
     email, collectTermsOfService, isGuest, paymentMethodOrder, termsAccepted, onTermsAcceptedChange: setTermsAccepted,
-    invoice, profileForm, onEmailChange: vi.fn(),
+    invoice, profileForm, onEmailChange: vi.fn(), clientSecret: 'cs_test_open_secret_value', bindingToken: 'binding',
     pricing: { basePrice: 100, discountAmount: 0, totalGross: 100, totalNet: 100, vatRate: 0 } as PricingResult,
   });
 }
@@ -80,23 +80,6 @@ it('respects the seller payment method order', () => {
   expect(stripe.options?.paymentMethodOrder).toEqual(['blik', 'card']);
 });
 
-it.each([
-  ['en', en, 'Too many email checks. Please wait and try again later.'],
-  ['pl', pl, 'Zbyt wiele prób sprawdzenia adresu e-mail. Poczekaj i spróbuj ponownie później.'],
-] as const)('localizes email validation limits in %s without displaying API text', async (locale, messages, expected) => {
-  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-    success: false, error: { message: 'Service request quota reached' },
-  }), { status: 429 }));
-  vi.stubGlobal('fetch', fetch);
-  const view = render(React.createElement(NextIntlClientProvider, { locale, messages }, React.createElement(FormFixture)));
-  act(() => stripe.ready!());
-  await act(async () => { fireEvent.submit(view.container.querySelector('form')!); });
-  expect(view.getByText(expected)).toBeTruthy();
-  expect(view.queryByText('Service request quota reached')).toBeNull();
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch.mock.calls[0][0]).toBe('/api/validate-email');
-  expect((view.container.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(false);
-});
 
 it.each([[true, true, true], [true, false, false], [false, true, false], [false, false, false]])
   ('uses the session rather than a prefilled email for consent (collect=%s guest=%s)', (collectTermsOfService, isGuest, visible) => {

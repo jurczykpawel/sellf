@@ -152,3 +152,31 @@ it('reserves mail registration and completion for the service role',()=>{
  const output=execFileSync('docker',['exec',getTestDatabaseContainer(),'psql','-U','postgres','-Atc',sql],{encoding:'utf8'});
  expect(output.trim()).toBe('f|f|f|f|t|t');
 });
+
+it('an explicit resend of the sign-in link for a product with a license sends the link', async () => {
+ const email = `resend-license-${crypto.randomUUID()}@example.com`;
+ const seller = await db.auth.admin.createUser({ email: `seller-${email}`, email_confirm: true });
+ expect(seller.error).toBeNull();
+ const product = await db.from('products').insert({ name: 'Licensed kit', slug: `resend-license-${crypto.randomUUID()}`, price: 10, currency: 'PLN' }).select('id,slug').single();
+ expect(product.error).toBeNull();
+ const session = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`;
+ const tx = await db.from('payment_transactions').insert({ product_id: product.data!.id, customer_email: email, session_id: session, amount: 1000, currency: 'PLN', status: 'completed' }).select('id').single();
+ expect(tx.error).toBeNull();
+ try {
+  expect((await db.from('issued_licenses').insert({ seller_id: seller.data.user!.id, product_id: product.data!.id, email, order_id: session, kid: 'mail-test', license_key: 'resend.signature' })).error).toBeNull();
+  const context = await purchaseEventMail(email, product.data!.id, session, undefined, 'en');
+  expect(context.license_mail_managed).toBe('true');
+  const redirectTo = buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug: product.data!.slug, locale: 'en', sessionId: undefined, paymentIntentId: undefined });
+  // The purchase link itself is left to the license mail; a buyer asking for it again gets it.
+  expect(await sendTrustedMagicLink({ email, data: context, retry: 'post_checkout', redirectTo })).toEqual({ ok: true, skipped: true });
+  expect(await sendTrustedMagicLink({ email, data: context, retry: 'post_checkout', resend: true, redirectTo })).toEqual({ ok: true });
+  expect(extractMagicLink((await waitForEmail(email)).HTML!)).toBeTruthy();
+ } finally {
+  const buyer = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(u => u.email === email);
+  if (buyer) await db.auth.admin.deleteUser(buyer.id);
+  await db.from('auth_mail_retries').delete().eq('email', email);
+  await db.from('payment_transactions').delete().eq('id', tx.data!.id);
+  await db.from('products').delete().eq('id', product.data!.id);
+  await db.auth.admin.deleteUser(seller.data.user!.id);
+ }
+});

@@ -68,7 +68,52 @@ function validateSlug(slug: string): ValidationResult {
   return { isValid: errors.length === 0, errors };
 }
 
-function validateDate(date: string): ValidationResult {
+const MAX_TERM_DAYS = 3650;
+const DAY_MS = 86_400_000;
+
+export type AccessTermInput = { grantedAt?: string | null; now?: Date } & (
+  | { end: string }
+  | { durationDays: number }
+  | { extendDays: number; currentEnd?: string | null }
+);
+export type AccessTerm = { ok: true; expires: string; duration: number | null } | { ok: false; error: string };
+
+/**
+ * The one definition of an access term, for granting and changing access. `expires` is the end
+ * (at most ten years ahead); `duration` is the stored access_duration_days: the requested days when
+ * given, otherwise whole days from the grant to the end, or null when that exceeds the 3650-day
+ * column limit (an end set by hand can lie further from the grant than any duration can say).
+ */
+export function accessTerm(input: AccessTermInput): AccessTerm {
+  const now = input.now ?? new Date();
+  let end: Date;
+  let requested: number | null = null;
+  if ('durationDays' in input) {
+    const days = input.durationDays;
+    if (!Number.isInteger(days) || days < 1 || days > MAX_TERM_DAYS) return { ok: false, error: `Duration must be a whole number of days between 1 and ${MAX_TERM_DAYS}` };
+    end = new Date(now.getTime());
+    end.setDate(end.getDate() + days);
+    requested = days;
+  } else if ('extendDays' in input) {
+    const days = input.extendDays;
+    if (!Number.isInteger(days) || days < 1 || days > MAX_TERM_DAYS) return { ok: false, error: `Days to add must be a whole number between 1 and ${MAX_TERM_DAYS}` };
+    const current = input.currentEnd ? new Date(input.currentEnd) : now;
+    end = new Date(current > now ? current.getTime() : now.getTime());
+    end.setDate(end.getDate() + days);
+  } else {
+    end = new Date(input.end);
+  }
+  if (Number.isNaN(end.getTime())) return { ok: false, error: 'Invalid date format' };
+  const expires = end.toISOString();
+  const checked = validateDate(expires, now);
+  if (!checked.isValid) return { ok: false, error: checked.errors[0] };
+  if (requested !== null) return { ok: true, expires, duration: requested };
+  const from = Date.parse(input.grantedAt ?? '') || now.getTime();
+  const days = Math.max(1, Math.round((end.getTime() - from) / DAY_MS));
+  return { ok: true, expires, duration: days > MAX_TERM_DAYS ? null : days };
+}
+
+function validateDate(date: string, now: Date = new Date()): ValidationResult {
   const errors: string[] = [];
   
   if (!date || typeof date !== 'string') {
@@ -77,7 +122,6 @@ function validateDate(date: string): ValidationResult {
     errors.push('Invalid date format');
   } else {
     const parsedDate = new Date(date);
-    const now = new Date();
     const maxFutureDate = new Date(now.getFullYear() + 10, now.getMonth(), now.getDate());
     
     if (parsedDate <= now) {

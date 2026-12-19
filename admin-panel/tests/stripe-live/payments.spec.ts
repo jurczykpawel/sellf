@@ -19,6 +19,7 @@ import { acceptAllCookies } from '../helpers/consent';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { extractMagicLink, waitForEmail, searchMessages } from '../helpers/mailpit';
 import { declineLinkSignup } from '../helpers/stripe-link';
+import { describeUnacknowledged, unacknowledged, type LogRow } from '../helpers/webhook-ack-report';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 const artifacts = process.env.STRIPE_LIVE_ARTIFACTS!;
@@ -32,6 +33,8 @@ interface Scenario {
   domain: string;
   buyerId?: string;
   endpointId?: string;
+  /** Readable signing secret this test created; the stored column is encrypted by the app (W413). */
+  endpointSecret?: string;
   sessionIds: string[];
   subscription: boolean;
   coupon?: { id: string; code: string };
@@ -113,8 +116,9 @@ async function setup(s: Scenario, loggedIn: boolean): Promise<void> {
     s.productIds.push(bump.id);
     await insert('order_bumps', { main_product_id: main.id, bump_product_id: bump.id, bump_title: 'Live test bonus', bump_price: s.netCouponQuantity ? 19 : 2, is_active: true });
   }
+  s.endpointSecret = randomUUID();
   const endpoint = await insert('webhook_endpoints', {
-    url: `${process.env.STRIPE_LIVE_RECEIVER_URL}/${s.slug}`, secret: randomUUID(),
+    url: `${process.env.STRIPE_LIVE_RECEIVER_URL}/${s.slug}`, secret: s.endpointSecret,
     description: s.slug, product_filter_mode: 'selected', is_active: true,
     events: [s.subscription ? 'invoice.paid' : 'purchase.completed'],
   });
@@ -192,10 +196,13 @@ async function timing(s: Scenario, sessionId: string, pageAt: number): Promise<s
   };
   if (s.subscription) await collectEventIds();
   else await expect.poll(collectEventIds, { timeout: 60000, message: 'Both Stripe completion events available' }).toBe(2);
-  await expect.poll(() => {
-    const listener = readFileSync(`${artifacts}/stripe.jsonl`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
-    return eventIds.every(event => listener.some(row => row.line.includes('[200] POST') && row.line.includes(event.id)));
-  }, { timeout: 60000, message: 'Both Stripe completion events acknowledged' }).toBe(true);
+  const readRows = (name: string): LogRow[] => readFileSync(`${artifacts}/${name}.jsonl`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+  try {
+    await expect.poll(() => unacknowledged(eventIds, readRows('stripe')).length, { timeout: 60000, message: 'Both Stripe completion events acknowledged' }).toBe(0);
+  } catch (error) {
+    // Say which event, what the listener recorded for it and the server line that explains it (W454).
+    throw new Error(`${describeUnacknowledged(unacknowledged(eventIds, readRows('stripe')), readRows('stripe'), readRows('server'))}\n${error instanceof Error ? error.message : error}`);
+  }
   const log = readFileSync(`${artifacts}/server.jsonl`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
   const arrivals = eventIds.map(event => {
     const row = log.find(row => row.line.includes(`Received: ${event.type} (${event.id})`));
@@ -342,10 +349,18 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
     }
     if (hasProfile) {
       const emailInput = page.locator('input#checkoutEmail');
-      if (await emailInput.count()) await emailInput.fill(s.email);
-      await expect(page.locator('#checkoutEmail')).toHaveCount(0);
-      await expect(page.locator('[data-test-email]')).toHaveAttribute('data-test-email', s.email, { timeout: 90000 });
-      await expect(page.locator('[data-test-email]').getByText(s.email, { exact: true })).toBeVisible();
+      const emailBox = page.locator('[data-test-email]');
+      await expect(emailBox).toBeVisible({ timeout: 90000 });
+      if (options.loggedIn) {
+        await expect(emailInput).toHaveCount(0);
+        await expect(emailBox.getByText(s.email, { exact: true })).toBeVisible();
+      } else {
+        // A guest keeps an editable field, typed key by key as a person does.
+        await emailInput.fill('');
+        await emailInput.pressSequentially(s.email);
+        await expect(emailInput).toHaveValue(s.email);
+      }
+      await expect(emailBox).toHaveAttribute('data-test-email', s.email, { timeout: 90000 });
     } else {
       await expect(page.locator('#checkoutEmail')).toBeVisible({ timeout: 90000 });
       await page.locator('#checkoutEmail').fill(s.email);
@@ -579,8 +594,7 @@ async function run(page: Page, label: string, card: string, options: { loggedIn?
         },{timeout:90000}).toBe(2);
         const revoked=deliveries(s).filter(row=>row.body.event==='license.revoked');
         expect(revoked.map(row=>(row.body.data as {license:{id:string}}).license.id).sort()).toEqual(licenses.map(row=>row.id).sort());
-        const endpoint=(await rows('webhook_endpoints','id',s.endpointId!))[0];
-        for(const delivery of revoked)expect(verifyWebhookSignature(endpoint.secret,delivery.rawBody,delivery.headers['x-sellf-signature'])).toBe(true);
+        for(const delivery of revoked)expect(verifyWebhookSignature(s.endpointSecret!,delivery.rawBody,delivery.headers['x-sellf-signature'])).toBe(true);
         expect((await rows('issued_licenses','email',s.email)).map(row=>row.license_key).sort()).toEqual(licenses.map(row=>row.license_key).sort());
       } finally {await admin.cleanup();}
     }

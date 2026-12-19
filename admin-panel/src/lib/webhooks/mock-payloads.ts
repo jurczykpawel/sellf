@@ -114,6 +114,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     ...(status === 'granted' || status === 'updated' ? { grantSource: 'purchase', accessEndsAt: ACCESS_SAMPLE.accessExpiresAt } : {}),
     ...(status === 'revoked' ? { revocationReason: 'refund' } : status === 'expired' ? { revocationReason: 'expired' } : {}),
     access: { id: '00000000-0000-4000-8000-000000000004', grantedAt: ACCESS_SAMPLE.accessGrantedAt, expiresAt: ACCESS_SAMPLE.accessExpiresAt,
+      updatedAt: status === 'updated' ? '2099-01-01T00:00:00Z' : null,
       expiredAt: status === 'expired' ? ACCESS_SAMPLE.accessExpiresAt : null, revokedAt: status === 'revoked' ? '2099-01-04T00:00:00Z' : null,
       statusBefore: status === 'granted' ? 'none' : 'active', statusAfter: status === 'expired' || status === 'revoked' ? status : 'active' },
   }])),
@@ -300,7 +301,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: 'refund',
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id'
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2'
   },
   'license.restored': {
     customer: { email: 'customer@example.com', userId: null, locale: 'en' },
@@ -313,7 +314,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: null,
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },
   'license.issued': {
     licenseKey: 'example.signed-license',
@@ -326,7 +327,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: null,
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },
   'license.updated': {
     licenseKey: 'example.signed-license',
@@ -339,7 +340,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: null,
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },
   'license.expired': {
     customer: { email: 'customer@example.com', userId: null, locale: 'en' },
@@ -351,7 +352,7 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     },
     revocationReason: null,
     product: { id: 'prod_12345678', name: 'Premium Plugin', slug: 'premium-plugin' },
-    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id',
+    crlUrl: 'https://example.com/api/licenses/revoked?seller=seller-id&prefix=a1b2',
   },
   ...Object.fromEntries((['issued', 'failed', 'corrected'] as const).map(status => [`invoicing.${status}`, {
     amountUnit: 'minor', actor: SYSTEM_ACTOR, occurredAt: SAMPLE_TIME,
@@ -412,6 +413,16 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
     actor: SYSTEM_ACTOR, occurredAt: SAMPLE_TIME, product: SAMPLE_PRODUCT,
     session: { id: '00000000-0000-4000-8000-000000000091', label: 'Workshop', startsAt: '2099-06-15T10:00:00Z', capacity: 20, taken: 20, remaining: 0, salesOpen: true },
     reservation: { id: '00000000-0000-4000-8000-000000000092', status: 'held', quantity: 2 },
+  },
+  'import.completed': {
+    amountUnit: 'minor', actor: { type: 'user', id: '00000000-0000-4000-8000-000000000101' }, occurredAt: SAMPLE_TIME, product: null,
+    import: { id: '00000000-0000-4000-8000-000000000102', sourceSystem: 'woocommerce', label: 'Woo orders 2024–2026', status: 'completed',
+      createdAt: SAMPLE_TIME, completedAt: SAMPLE_TIME,
+      counts: { customer: { created: 120, unchanged: 3, conflict: 0, invalid: 0 }, order: { created: 310, unchanged: 0, conflict: 1, invalid: 2 },
+        access: { created: 40, unchanged: 0, conflict: 0, invalid: 0 } },
+      unidentified: 0,
+      totals: [{ currency: 'PLN', orders: 310, amount: 6169000, refunded: 39800 }],
+      placedFrom: '2024-01-05T08:00:00Z', placedTo: '2026-12-14T19:30:00Z' },
   },
   'test.event': {
     message: 'This is a test event from Sellf',

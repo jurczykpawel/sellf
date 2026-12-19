@@ -57,6 +57,93 @@ payments keep their original Stripe references. If you change `SELLF_INSTANCE_ID
 put the previous marker in `SELLF_INSTANCE_ALIASES`; otherwise customers created
 under the old marker are replaced at their next checkout.
 
+## Stripe restricted key permissions
+
+Use a restricted key (`rk_live_…`, `rk_test_…`) with exactly these permissions. The
+setup wizard (Settings → Payments → Configure Stripe) shows the same list. Write
+includes Read in Stripe. Without a required permission, the feature in the last
+column fails; without a recommended one, Sellf works and you do that step by hand.
+The names below are the row labels in the Stripe Dashboard. Some category headers carry the
+same name as a row inside them (for example Checkout Sessions, Webhook Endpoints); clicking a
+category header sets every permission in that category, so set the individual row instead.
+
+<!-- stripe-key-permissions:start (generated from admin-panel/src/lib/stripe/key-permissions.ts) -->
+| Stripe Dashboard resource | Access | API permission | Level | Used for |
+| --- | --- | --- | --- | --- |
+| Charges | Write | `charge_write` | Required | Payments and refunds (Stripe checks refunds against the Charges permission) |
+| Customers | Write | `customer_write` | Required | Buyer records, buyer address and EU VAT ID for taxes |
+| Checkout Sessions | Write | `checkout_session_write` | Required | Checkout, cart changes and closing abandoned payments |
+| Payment Intents | Write | `payment_intent_write` | Required | Payment status and buyer details saved on the payment |
+| Subscriptions | Write | `subscription_write` | Required | Subscriptions: start, cancel, resume, and cancel after a refund |
+| Invoices | Read | `invoice_read` | Required | Subscription renewals and payments waiting for confirmation |
+| Payment Disputes | Read | `dispute_read` | Required | Payment disputes (chargebacks) |
+| Products | Write | `product_write` | Required | Stripe products for subscriptions |
+| Prices | Write | `price_write` | Required | Subscription prices and price changes |
+| Tax Rates | Write | `tax_rate_write` | Required | VAT rates at checkout |
+| Payment Method Configurations | Read | `payment_method_configurations_read` | Required | Choosing payment methods in Settings → Payments |
+| Webhook Endpoints, Event Destinations | Write | `webhook_write` | Recommended | Automatic webhook setup (without it, add the webhook in Stripe yourself) |
+| Tax Settings, Registrations | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings (display only) |
+<!-- stripe-key-permissions:end -->
+
+Sellf checks Read access automatically: it reads each resource once (a one-item list,
+nothing is created) and names any permission the key lacks. Stripe can only prove Write
+access by creating objects, so you confirm Write yourself: tick each Write permission you
+set in the list under the key. Sellf treats a restricted key as verified only when every
+Read check passed and every required Write permission is ticked; otherwise it says "Read
+access confirmed. Tick that these are set to Write" and names them. If Stripe rejects the
+key itself (invalid, revoked or expired), the result says so once: create a new key.
+Refunds use the Charges permission
+([Stripe permissions reference](https://docs.stripe.com/keys/permissions-reference)).
+
+**After upgrading to 2026.12.2:** if you use a restricted key, Settings → Payments shows
+"Check your Stripe key permissions" until the key is checked against this list. Earlier
+versions asked for fewer permissions, so a key created then usually lacks Subscriptions,
+Invoices, Payment Disputes, Products, Prices, Tax Rates and Payment Method Configurations, and
+Payment Intents may be Read instead of Write. Tick the Write permissions the key has and
+click **Check permissions again**: Sellf runs the same check as the wizard (Read checked,
+Write as you ticked it) and names what is missing. Add it to the key in the Stripe Dashboard
+and check again. The warning disappears only when Read passes and every required Write
+permission is ticked. Sellf checks only when you click, never when you open the
+page. If Stripe does not answer (rate limit, network), the result says "Could not check —
+try again" and nothing changes. Secret keys (`sk_…`) have every permission and get no
+warning. Whenever a later version changes this list, the warning returns for keys checked
+against the old one.
+
+## Changing the Stripe key
+
+Saving a new key in the wizard (Settings → Payments → Configure Stripe) replaces the key of that
+mode (test or live) in one step: there is no moment without an active key, and the change is
+recorded in the audit log.
+
+- **Same Stripe account** (a new or rotated key of the account you already use): the webhook
+  registered from Settings stays. Its signing secret is kept, so webhooks keep passing
+  verification and paid orders keep unlocking access. The wizard's last step says "Webhook kept".
+- **Another Stripe account**: the old account's webhook does not apply to the new one, so the key
+  starts without it and the wizard says "Set up the webhook on the new Stripe account". Click
+  **Create Webhook** in Settings → Stripe Configuration (needs the Webhook Endpoints permission),
+  or add the endpoint in the Stripe Dashboard and set `STRIPE_WEBHOOK_SECRET`. Until then paid
+  orders do not unlock access.
+
+Each mode keeps its own webhook secret: Sellf verifies webhooks with the secret of the mode it
+runs in, so saving a key for the other mode does not affect them.
+
+Sellf runs in the mode of `STRIPE_SECRET_KEY` (`sk_test_`/`rk_test_` = test, `sk_live_`/`rk_live_` =
+live); without that variable, a production build runs live and a development build runs test. A saved
+key always belongs to the mode of its own prefix. Updating from 2026.12.1 moves a webhook registered
+for an env key to that key's mode, so a test key on a production build keeps verifying webhooks.
+
+- **"Set up the webhook" for the same account**: a webhook registered before Sellf stored the account
+  ID is recognised only when the new key can read it in Stripe. A key without the Webhook Endpoints
+  permission cannot, so the wizard asks for setup even on the same account. Click **Create Webhook**
+  once; nothing else breaks.
+- **A saved key that cannot be decrypted** (`APP_ENCRYPTION_KEY` changed or the row is damaged):
+  Settings → Payments shows "The saved Stripe key cannot be decrypted" and the server log shows
+  `STRIPE_DB_KEY_UNREADABLE`. Sellf then uses `STRIPE_SECRET_KEY` if it is set. Enter the key again in
+  the wizard. A webhook secret that cannot be decrypted is not kept: the wizard asks you to set up the
+  webhook.
+- **Two saves at the same moment** (two tabs or two admins): one wins, the other says so and changes
+  nothing. Check which key is active and save again if needed.
+
 ## Internal address for the MCP endpoint
 
 `/api/mcp` forwards each tool call to the same server at `/api/v1`, by default
@@ -199,4 +286,4 @@ An order keeps the product's refund setting (refundable or not, and the refund p
 
 ## Access after refunds
 
-Refunds remove only the refunded order's period. Administrator grants and manual extensions (including unlimited access) remain, also after repeated refund notifications. Independent purchases, free access and placement access from other unpaid transfers keep their own valid periods. Cancelling a placement-access transfer removes its period even after a later purchase; refunding a subscription invoice keeps separately purchased periods. See [access from several purchases](/custom-checkout/#access-from-several-purchases), including the conservative treatment of older orders during the 2026.12.0 upgrade.
+Refunds remove only the refunded order's period. Administrator grants and manual extensions (including unlimited access) remain, also after repeated refund notifications. Independent purchases, free access and placement access from other unpaid transfers keep their own valid periods. Cancelling a placement-access transfer removes its period even after a later purchase; refunding a subscription invoice keeps separately purchased periods. See [access from several purchases](/custom-checkout/#access-from-several-purchases), including how orders, grants and deadlines saved before 2026.12.2 are counted.

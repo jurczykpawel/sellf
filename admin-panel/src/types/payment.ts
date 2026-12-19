@@ -54,6 +54,12 @@ export interface PaymentTransaction {
   cancel_note?: string | null;
   reopened_at?: string | null;
   invoice?: InvoiceInfo | null;
+  /** Payment number at the payment operator (e.g. Tpay), when known. */
+  provider_payment_ref?: string | null;
+  /** Imported order: the previous shop, its payment gateway and the order's number there. @see lib/imports/origin.ts */
+  source_system?: string | null;
+  source_ref?: string | null;
+  source_gateway?: string | null;
   id: string;
   session_id: string;
   user_id: string | null;
@@ -135,6 +141,8 @@ export interface RefundRequest {
   transactionId: string;
   amount?: number; // Partial refund amount, if not provided - full refund
   reason?: string;
+  /** The seller's own words, stored as the order's refund reason instead of the reason code. */
+  note?: string;
   /** One per refund dialog: a repeated submit returns the first refund. */
   idempotencyKey?: string;
   /** Bank transfer orders: the seller sent the money back from the bank. */
@@ -148,6 +156,8 @@ export interface RefundResponse {
   message: string;
   /** Why the refund was refused; the panel shows it in its language. */
   errorCode?: IssueRefundError;
+  /** rate_limited: whole minutes until the next refund is allowed. */
+  retryAfterMinutes?: number;
 }
 
 export interface GuestPurchase {

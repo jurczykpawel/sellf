@@ -1,6 +1,6 @@
-import { lookup } from 'node:dns/promises';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { storeBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import { supabaseAdmin, createTestAdmin, loginAsAdmin } from './helpers/admin-auth';
 import { webhookReceiver } from './helpers/webhook-receiver';
 import { webhookTunnel } from './helpers/webhook-tunnel';
@@ -326,8 +326,7 @@ test.describe('Webhook DLQ batch — pending_retry → Force retry batch path', 
   });
 });
 
-test('order delivery retry retains metadata in the logs panel @J71', async ({ page, request }) => {
-  const { storeBuyerPayload } = await import('@/lib/webhooks/buyer-payload-storage');
+test('order delivery retry retains metadata in the logs panel @J71', async ({ page }) => {
   const admin = await createTestAdmin('order-delivery-retry');
   test.setTimeout(180_000);
   const receiver = await webhookReceiver('whsec_fixture');
@@ -336,13 +335,7 @@ test('order delivery retry retains metadata in the logs panel @J71', async ({ pa
   const payload = { event: 'order.placed', data: { order: { payUrl: `https://shop.example/pay?token=${marker}` } } };
   let endpointId: string | undefined;
   try {
-    tunnel = await webhookTunnel(receiver.url);
-    await expect.poll(async () => {
-      try {
-        await lookup(new URL(tunnel!.url).hostname, { all: true });
-        return (await request.get(tunnel!.url, { timeout: 5000 })).status();
-      } catch { return 0; }
-    }, { timeout: 90_000 }).toBe(401);
+    tunnel = await webhookTunnel(receiver.url, 'gate-1.sellf.app');
     const endpoint = await supabaseAdmin.from('webhook_endpoints').insert({
       url: tunnel.url, events: ['order.placed'], is_active: true, secret: 'whsec_fixture',
       description: marker, product_filter_mode: 'all',

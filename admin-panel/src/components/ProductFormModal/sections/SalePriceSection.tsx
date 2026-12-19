@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocale } from 'next-intl';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import { getCurrencySymbol } from '@/lib/constants';
@@ -19,14 +19,17 @@ export function SalePriceSection({
   onResetSaleCounter,
 }: SalePriceSectionProps) {
   const [resettingCounter, setResettingCounter] = useState(false);
-  const [counterResetFailed, setCounterResetFailed] = useState(false);
+  const [counterReset, setCounterReset] = useState<'done' | 'failed' | null>(null);
+  // The outcome stays visible after the reset itself (the count drops to 0), and focus moves to it.
+  const resultRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (counterReset) resultRef.current?.focus(); }, [counterReset]);
   // A reset starts the sale limit again, so the seller confirms it; the stored count changes at once.
   const resetSaleCounter = async () => {
     if (!onResetSaleCounter || !window.confirm(t('resetSaleCounterConfirm'))) return;
     setResettingCounter(true);
-    setCounterResetFailed(false);
+    setCounterReset(null);
     try {
-      setCounterResetFailed(!(await onResetSaleCounter()));
+      setCounterReset(await onResetSaleCounter() ? 'done' : 'failed');
     } finally {
       setResettingCounter(false);
     }
@@ -142,7 +145,7 @@ export function SalePriceSection({
           </div>
 
           {/* Units sold at the sale price (system counter, read-only) */}
-          {formData.sale_quantity_sold !== undefined && formData.sale_quantity_sold > 0 && (
+          {formData.sale_quantity_sold !== undefined && (formData.sale_quantity_sold > 0 || counterReset !== null) && (
             <div>
               <p className="block text-sm font-medium text-sf-body mb-2">
                 {t('saleQuantitySoldLabel', { defaultValue: 'Sold at Sale Price' })}
@@ -162,7 +165,7 @@ export function SalePriceSection({
                   <button
                     type="button"
                     onClick={() => { void resetSaleCounter(); }}
-                    disabled={resettingCounter}
+                    disabled={resettingCounter || formData.sale_quantity_sold === 0}
                     aria-busy={resettingCounter || undefined}
                     className="px-3 py-2.5 text-sm font-medium text-sf-danger bg-sf-danger-soft border border-sf-danger/20 transition-colors disabled:opacity-50"
                   >
@@ -170,7 +173,8 @@ export function SalePriceSection({
                   </button>
                 )}
               </div>
-              {counterResetFailed && <p role="alert" className="mt-1 text-sm text-sf-danger">{t('resetSaleCounterError')}</p>}
+              {counterReset === 'failed' && <p ref={resultRef} tabIndex={-1} role="alert" className="mt-1 text-sm text-sf-danger">{t('resetSaleCounterError')}</p>}
+              {counterReset === 'done' && <p ref={resultRef} tabIndex={-1} role="status" className="mt-1 text-sm text-sf-success">{t('resetSaleCounterDone')}</p>}
               <p className="mt-1 text-xs text-sf-muted">
                 {t('saleQuantitySoldDescription', { defaultValue: 'Number of units sold at the promotional price.' })}
               </p>

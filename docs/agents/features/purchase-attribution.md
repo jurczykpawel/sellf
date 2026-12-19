@@ -19,6 +19,9 @@ purchase (completed / awaiting_payment / …), classifies the channel with
 `classify_attribution_channel` (seller rules in `attribution_channel_rules`) and the row can then
 only lose its click id (retention) or FK references (deletions). Attribution never blocks a payment
 (fail-safe in TS and an EXCEPTION block in the trigger). Renewals copy the first checkout's source.
+Orders paid outside Sellf (provider kind `external`, history import) get no automatic attribution row; the
+history import writes the previous shop's source explicitly (same payload as `checkout_attribution`) through
+`insert_purchase_attribution(…, p_created_at => placed_at)`, so it counts in the month of the purchase.
 
 **Read paths (agents):** `GET /api/v1/analytics/attribution` (`analytics:read`, aggregates only,
 major units, net of refunds; `days|from,to`, `touch`, `group_by`, `product_id`) backed by the RPC

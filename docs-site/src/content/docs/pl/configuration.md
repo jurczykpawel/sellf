@@ -57,6 +57,96 @@ Stripe. Jeśli zmieniasz `SELLF_INSTANCE_ID`, wpisz poprzedni znacznik do
 `SELLF_INSTANCE_ALIASES`; inaczej klienci założeni pod starym znacznikiem zostaną
 zastąpieni nowymi przy ich najbliższej płatności.
 
+## Uprawnienia ograniczonego klucza Stripe
+
+Użyj klucza ograniczonego (`rk_live_…`, `rk_test_…`) z dokładnie tymi uprawnieniami.
+Kreator (Ustawienia → Płatności → Skonfiguruj Stripe) pokazuje tę samą listę. W Stripe
+Write obejmuje Read. Bez wymaganego uprawnienia nie działa funkcja z ostatniej
+kolumny; bez zalecanego Sellf działa, a ten krok robisz ręcznie.
+Nazwy poniżej to etykiety wierszy w panelu Stripe. Część nagłówków kategorii nosi tę samą
+nazwę co wiersz w środku (np. Checkout Sessions, Webhook Endpoints); kliknięcie nagłówka
+kategorii ustawia wszystkie jej uprawnienia, więc ustaw pojedynczy wiersz.
+
+<!-- stripe-key-permissions:start (generated from admin-panel/src/lib/stripe/key-permissions.ts) -->
+| Zasób w panelu Stripe | Dostęp | Uprawnienie API | Poziom | Do czego |
+| --- | --- | --- | --- | --- |
+| Charges | Write (zapis) | `charge_write` | Wymagane | Płatności i zwroty (Stripe sprawdza zwroty uprawnieniem Charges) |
+| Customers | Write (zapis) | `customer_write` | Wymagane | Dane kupujących, ich adres i unijny NIP do podatku |
+| Checkout Sessions | Write (zapis) | `checkout_session_write` | Wymagane | Płatność, zmiana koszyka i zamykanie porzuconych płatności |
+| Payment Intents | Write (zapis) | `payment_intent_write` | Wymagane | Stan płatności i dane kupującego zapisane przy płatności |
+| Subscriptions | Write (zapis) | `subscription_write` | Wymagane | Subskrypcje: start, anulowanie, wznowienie i anulowanie po zwrocie |
+| Invoices | Read (odczyt) | `invoice_read` | Wymagane | Odnowienia subskrypcji i płatności czekające na potwierdzenie |
+| Payment Disputes | Read (odczyt) | `dispute_read` | Wymagane | Spory o płatność (chargebacki) |
+| Products | Write (zapis) | `product_write` | Wymagane | Produkty Stripe dla subskrypcji |
+| Prices | Write (zapis) | `price_write` | Wymagane | Ceny subskrypcji i ich zmiany |
+| Tax Rates | Write (zapis) | `tax_rate_write` | Wymagane | Stawki VAT przy płatności |
+| Payment Method Configurations | Read (odczyt) | `payment_method_configurations_read` | Wymagane | Wybór metod płatności w Ustawieniach → Płatności |
+| Webhook Endpoints, Event Destinations | Write (zapis) | `webhook_write` | Zalecane | Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam) |
+| Tax Settings, Registrations | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach (tylko podgląd) |
+<!-- stripe-key-permissions:end -->
+
+Dostęp Read Sellf sprawdza automatycznie: raz odczytuje każdy zasób (lista z jednym
+elementem, nic nie tworzy) i nazywa każde brakujące uprawnienie. Dostęp Write Stripe
+potwierdza tylko przy tworzeniu obiektów, więc Write potwierdzasz sam: zaznacz na liście pod
+kluczem każde uprawnienie ustawione na Write. Sellf uznaje ograniczony klucz za
+zweryfikowany dopiero wtedy, gdy przeszły wszystkie sprawdzenia Read i zaznaczone są
+wszystkie wymagane uprawnienia Write; w przeciwnym razie pisze „Dostęp Read potwierdzony.
+Zaznacz, że te uprawnienia mają poziom Write” i je wymienia. Gdy Stripe odrzuci sam klucz
+(nieważny, unieważniony albo wygasły), wynik mówi to raz: utwórz nowy klucz. Zwroty
+korzystają z uprawnienia Charges
+([lista uprawnień Stripe](https://docs.stripe.com/keys/permissions-reference)).
+
+**Po aktualizacji do 2026.12.2:** jeśli używasz ograniczonego klucza, Ustawienia → Płatności
+pokazują „Sprawdź uprawnienia klucza Stripe”, dopóki klucz nie zostanie sprawdzony według tej
+listy. Starsze wersje prosiły o mniej uprawnień, więc klucz utworzony wtedy zwykle nie ma
+Subscriptions, Invoices, Payment Disputes, Products, Prices, Tax Rates i Payment Method
+Configurations, a Payment Intents może mieć Read zamiast Write. Zaznacz uprawnienia Write,
+które klucz ma, i kliknij **Sprawdź uprawnienia ponownie**: Sellf wykona to samo sprawdzenie
+co kreator (Read sprawdzony, Write tak, jak zaznaczysz) i nazwie brakujące uprawnienia.
+Dodaj je do klucza w panelu Stripe i sprawdź ponownie. Ostrzeżenie znika dopiero wtedy, gdy
+Read przejdzie i zaznaczone są wszystkie wymagane uprawnienia Write. Sellf sprawdza tylko po
+kliknięciu, nigdy przy samym otwarciu strony. Gdy Stripe nie odpowie (limit zapytań, sieć),
+wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się nie zmienia. Klucze
+tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja
+zmieni tę listę, ostrzeżenie wróci dla kluczy sprawdzonych według poprzedniej.
+
+## Zmiana klucza Stripe
+
+Zapisanie nowego klucza w kreatorze (Ustawienia → Płatności → Skonfiguruj Stripe) wymienia klucz
+danego trybu (testowego albo produkcyjnego) w jednym kroku: nie ma chwili bez aktywnego klucza, a
+zmiana trafia do dziennika audytu.
+
+- **To samo konto Stripe** (nowy albo zrotowany klucz konta, którego już używasz): webhook
+  zarejestrowany z Ustawień zostaje. Jego sekret podpisu jest zachowany, więc webhooki dalej
+  przechodzą weryfikację, a opłacone zamówienia dalej odblokowują dostęp. Ostatni krok kreatora
+  pokazuje „Webhook zachowany”.
+- **Inne konto Stripe**: webhook starego konta nie działa na nowym, więc klucz startuje bez niego,
+  a kreator pokazuje „Skonfiguruj webhook na nowym koncie Stripe”. Kliknij **Utwórz webhook** w
+  Ustawienia → Konfiguracja Stripe (wymaga uprawnienia Webhook Endpoints) albo dodaj endpoint w
+  panelu Stripe i ustaw `STRIPE_WEBHOOK_SECRET`. Do tego czasu opłacone zamówienia nie odblokują
+  dostępu.
+
+Każdy tryb ma własny sekret webhooka: Sellf weryfikuje webhooki sekretem trybu, w którym działa,
+więc zapisanie klucza drugiego trybu ich nie zmienia.
+
+Sellf działa w trybie klucza `STRIPE_SECRET_KEY` (`sk_test_`/`rk_test_` = testowy, `sk_live_`/`rk_live_`
+= produkcyjny); bez tej zmiennej build produkcyjny działa w trybie produkcyjnym, a deweloperski w
+testowym. Zapisany klucz zawsze należy do trybu swojego prefiksu. Aktualizacja z 2026.12.1 przypisuje
+webhook zarejestrowany dla klucza ze środowiska do trybu tego klucza, więc klucz testowy na buildzie
+produkcyjnym dalej weryfikuje webhooki.
+
+- **„Skonfiguruj webhook” przy tym samym koncie**: webhook zarejestrowany, zanim Sellf zapisywał ID
+  konta, rozpoznajemy tylko wtedy, gdy nowy klucz może go odczytać w Stripe. Klucz bez uprawnienia
+  Webhook Endpoints tego nie może, więc kreator prosi o konfigurację nawet na tym samym koncie. Kliknij
+  raz **Utwórz webhook**; nic więcej się nie psuje.
+- **Zapisany klucz, którego nie da się odszyfrować** (zmieniony `APP_ENCRYPTION_KEY` albo uszkodzony
+  wiersz): Ustawienia → Płatności pokazują „Zapisanego klucza Stripe nie da się odszyfrować”, a log
+  serwera kod `STRIPE_DB_KEY_UNREADABLE`. Sellf używa wtedy `STRIPE_SECRET_KEY`, jeśli jest ustawiony.
+  Wpisz klucz ponownie w kreatorze. Sekret webhooka, którego nie da się odszyfrować, nie jest
+  zachowywany: kreator prosi o konfigurację webhooka.
+- **Dwa zapisy w tej samej chwili** (dwie karty albo dwóch adminów): jeden wygrywa, drugi to zgłasza i
+  niczego nie zmienia. Sprawdź, który klucz jest aktywny, i w razie potrzeby zapisz ponownie.
+
 ## Adres wewnętrzny endpointu MCP
 
 `/api/mcp` przekazuje każde wywołanie narzędzia do tego samego serwera pod `/api/v1`,
@@ -223,4 +313,4 @@ Zamówienie zachowuje ustawienie zwrotu produktu (czy zwrot jest możliwy i w ja
 
 ## Dostęp po zwrotach
 
-Zwrot usuwa tylko okres zwróconego zamówienia. Nadania administratora i ręczne przedłużenia, także bezterminowe, zostają również po powtórzeniu powiadomienia o zwrocie. Niezależne zakupy, darmowy dostęp i wczesny dostęp z innych oczekujących przelewów zachowują własne ważne okresy. Anulowanie przelewu z dostępem od złożenia usuwa jego okres także po późniejszym zakupie; zwrot faktury subskrypcji zachowuje okresy kupione osobno. Zobacz [dostęp z kilku zakupów](/pl/custom-checkout/#dostęp-z-kilku-zakupów) oraz opis ostrożnego zachowania starych terminów podczas aktualizacji do 2026.12.0.
+Zwrot usuwa tylko okres zwróconego zamówienia. Nadania administratora i ręczne przedłużenia, także bezterminowe, zostają również po powtórzeniu powiadomienia o zwrocie. Niezależne zakupy, darmowy dostęp i wczesny dostęp z innych oczekujących przelewów zachowują własne ważne okresy. Anulowanie przelewu z dostępem od złożenia usuwa jego okres także po późniejszym zakupie; zwrot faktury subskrypcji zachowuje okresy kupione osobno. Zobacz [dostęp z kilku zakupów](/pl/custom-checkout/#dostęp-z-kilku-zakupów) oraz opis, jak liczą się zamówienia, nadania i terminy zapisane przed 2026.12.2.

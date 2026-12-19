@@ -404,7 +404,7 @@ def sellf_verify_license(token: str, keys: list, product: str,
 A key keeps a valid signature forever, so Sellf publishes a list of revoked orders. An order lands on it after:
 
 - a full refund or order cancellation (partial refunds keep the license); when Stripe later fails or cancels that refund, the license is restored (`license.restored`),
-- a chargeback (dispute); a won dispute can restore the license, unless it was revoked independently, for example after a full refund or a manual decision by the seller,
+- a chargeback (dispute) or a bank inquiry; a won dispute or an inquiry closed without a chargeback can restore the license, unless it was revoked independently, for example after a full refund or a manual decision by the seller,
 - manual revocation in **Licenses** or `DELETE /api/v1/licenses/{id}`,
 - a subscription that ended unpaid, or whose paid period ended after cancellation.
 
@@ -416,15 +416,18 @@ GET https://your-sellf.example/api/licenses/revoked?seller=<seller-id>&prefix=62
 ```
 
 If your full hash is in `order_hashes`, the license is revoked. Your application sends only this prefix, never the token or the full hash. The endpoint does not return the whole list in a single request. The `isRevoked` function above does exactly this.
+A request without `prefix` answers `400`. The `crlUrl` that Sellf returns with a license (API v1 and `license.*`
+webhooks) already ends with `&prefix=` set to the hash prefix of that license's order (the first 4 hex characters of its SHA-256), so it can be called as given, like `jwksUrl`
+(before 2026.12.2 it had no `prefix` and answered `400`).
 
-**Getting notified.** Subscribe to `license.revoked` and `license.restored` webhooks (Pro). After verifying the webhook signature, call `handleLicenseWebhook(event, order)` with `data.license.order`. For `license.revoked` the order counts as revoked immediately, even if Sellf is unreachable afterwards. For `license.restored` the code downloads the bucket again at the next check and keeps the last known state until that succeeds. An answer to a request that was already running when the webhook arrived is ignored, so it cannot undo the webhook; only a refresh started after the webhook can lift a revocation. Keep the periodic checks as well: a webhook can arrive late or not at all. The webhook payload contains the order, email, tier, domain, the reason (`refund`, `dispute`, `manual`, `subscription_cancelled`, `expired`) and `crlUrl`, but never the key itself. Details: [Webhooks](/webhooks/).
+**Getting notified.** Subscribe to `license.revoked` and `license.restored` webhooks (Pro). After verifying the webhook signature, call `handleLicenseWebhook(event, order)` with `data.license.order`. For `license.revoked` the order counts as revoked immediately, even if Sellf is unreachable afterwards. For `license.restored` the code downloads the bucket again at the next check and keeps the last known state until that succeeds. An answer to a request that was already running when the webhook arrived is ignored, so it cannot undo the webhook; only a refresh started after the webhook can lift a revocation. Keep the periodic checks as well: a webhook can arrive late or not at all. The webhook payload contains the order, email, tier, domain, the reason (`refund`, `dispute`, `manual`, `order_cancelled`, `subscription_cancelled`, `expired`) and `crlUrl`, but never the key itself. Details: [Webhooks](/webhooks/).
 
 ## Expiry
 
 - `exp` is set at issuance from **Validity (days)**. It is in the signed key, so your application can check it offline.
 - `exp: null` means the key never expires.
 - For subscriptions, the key may outlive the subscription: when a subscription ends, the order goes on the revocation list, even if `exp` is later. Check the list.
-- Changing the expiry in Sellf (`license.updated`) does not change keys already issued. A license issued with a manual access grant is the exception. When the access end moves later, Sellf signs a new key with the new expiry (same order), shows it in the buyer's account and sends it as `licenseKey` in `license.updated`; the previous key keeps verifying offline until its own expiry. When the access end moves earlier, Sellf revokes the old license (its order goes on the revocation list, so the old key stops working once the CRL is refreshed) and issues a new key with the shorter expiry under the next order of the grant; the buyer's account shows it, `license.issued` carries it as `licenseKey`, and Sellf emails it to the buyer once when buyer emails are on (with buyer emails off, send it from `license.issued`).
+- Changing the expiry in Sellf (`license.updated`) does not change keys already issued. A license issued with a manual access grant is the exception. When the access end moves later, Sellf signs a new key with the new expiry (same order), shows it in the buyer's account, sends it as `licenseKey` in `license.updated` and, when buyer emails are on, emails it to the buyer once per new end (from 2026.12.2); the previous key keeps verifying offline until its own expiry. When the access end moves earlier, Sellf revokes the old license (its order goes on the revocation list, so the old key stops working once the CRL is refreshed) and issues a new key with the shorter expiry under the next order of the grant; the buyer's account shows it, `license.issued` carries it as `licenseKey`, and Sellf emails it to the buyer once when buyer emails are on (with buyer emails off, send it from `license.issued`).
 
 ## Common problems
 

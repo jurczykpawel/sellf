@@ -7,7 +7,7 @@ Sellf wysyła zdarzenia do skonfigurowanych endpointów HTTPS. Każda dostawa je
 zapisywana przed wysłaniem żądania HTTP. Nieudane próby trafiają do kolejki ponowień.
 
 
-Pełny zwrot płatności za subskrypcję kończy ją od razu. Inne aktywne subskrypcje, osobne zakupy jednorazowe oraz niezależne darmowe nadania i nadania administratora tego samego produktu zachowują swój dostęp. Nowy płatny okres zakończonej subskrypcji wymaga nowego zakupu. Wygrany spór przywraca pierwotne uprawnienie, także gdy gość potwierdził adres email w trakcie sporu.
+Pełny zwrot płatności za subskrypcję kończy ją od razu. Inne aktywne subskrypcje, osobne zakupy jednorazowe oraz niezależne darmowe nadania i nadania administratora tego samego produktu zachowują swój dostęp. Nowy płatny okres zakończonej subskrypcji wymaga nowego zakupu. Wygrany spór albo zapytanie banku zamknięte bez chargebacku przywraca pierwotne uprawnienie, także gdy gość potwierdził adres email w trakcie sporu.
 
 ## Sekret podpisujący
 
@@ -23,6 +23,19 @@ webhooka w panelu oraz narzędzi MCP. Skrót pozwala sprawdzić, którego sekret
 odbiornik, bez ujawniania wartości, którą da się podpisać fałszywą dostawę. Dostawy,
 ponowienia i wysyłki testowe nadal są podpisywane pełnym sekretem. Jeśli nie
 zapisałeś sekretu, wykonaj rotację i zapisz nową pełną wartość.
+
+Sellf przechowuje każdy sekret podpisujący zaszyfrowany kluczem `APP_ENCRYPTION_KEY`
+instancji, więc kopia zapasowa ani kopia bazy nie zawiera wartości, którą da się
+podpisać dostawę. Sekrety zapisane przez wersje sprzed 2026.12.2 są szyfrowane przy
+pierwszym uruchomieniu po aktualizacji i zachowują wartość: odbiorniki nie wymagają
+zmian. Jawny sekret wpisany później bezpośrednio do bazy zostaje zaszyfrowany w ciągu
+ok. 30 sekund. Przechowuj `APP_ENCRYPTION_KEY` razem z kopiami bazy. Jeśli odtworzona baza
+działa z innym kluczem, dostawy kończą się błędem `Signing secret decryption failed`,
+dopóki nie wykonasz rotacji sekretu każdego endpointu.
+
+Jeśli cofniesz Sellf do 2026.12.1 na bazie zaktualizowanej już do 2026.12.2,
+istniejące endpointy nadal dostarczają webhooki, ale utworzenie nowego endpointu
+kończy się błędem do czasu ponownej aktualizacji do 2026.12.2.
 
 ## Rotacja sekretu podpisującego
 
@@ -80,6 +93,8 @@ Nagłówki `X-Sellf-Event` i `X-Sellf-Signature` nadal obowiązują. Podpis ma p
 `t=<sekundy_unix>,v1=<HMAC-SHA256>` i obejmuje `<t>.<oryginalna_treść>`, w tym pole
 `id`. Przy ponowieniu podpis jest obliczany ponownie. Pole `timestamp` w zapisanym
 payloadzie pozostaje stałe.
+
+Dostarczenie wysyła nagłówek `User-Agent: Sellf-Webhooks/<wersja>` (od 2026.12.2; własny nagłówek `User-Agent` go zastępuje). Przekierowania nie są śledzone: endpoint odpowiadający `3xx` kończy dostarczenie komunikatem, że odpowiedział przekierowaniem; zapisz docelowy adres URL. Inne błędy transportu (DNS, odmowa lub zamknięcie połączenia, certyfikat TLS, przekroczenie czasu) są nazywane tak samo, także dla zdarzeń z danymi kupującego.
 
 ## Zakupy i subskrypcje
 
@@ -155,12 +170,15 @@ Stripe: `pending`, `requires_action`, `succeeded`, `failed` albo `canceled`.
 Potwierdzenie pełnego zwrotu wymaga statusu `succeeded`, `isFullRefund: true`
 i `totalRefunded >= payment.amount` przy dodatniej kwocie płatności.
 Kwoty są w najmniejszych jednostkach waluty. `refund.issued` powstaje dokładnie raz
-na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`
-albo `"bank_transfer"`: zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
+na ID zwrotu, z pełną kwotą tego zwrotu i rzeczywistym statusem. `refund.method` to `"stripe"`,
+`"bank_transfer"` albo `"external"` (zamówienie opłacone poza Sellf, np. z [importu historii](/pl/import-history/):
+sprzedawca oddał pieniądze poza Sellf i zapisał zwrot w Sellf; poza tym jak zwrot przelewem): zwrot zamówienia opłaconego przelewem (sprzedawca odsyła pieniądze
 i potwierdza to w Sellf) ma `stripeRefundId: null`, identyfikator Sellf `transferRefundId`,
 `status: "succeeded"`, `statusVersion: 1` i nie dostaje później `refund.updated`. Przy obu metodach `reason`
 to powód wybrany z listy (`duplicate`, `fraudulent`, `requested_by_customer`; zatwierdzona prośba kupującego
-wysyła `requested_by_customer`), a własna notatka sprzedawcy zostaje przy zamówieniu i prośbie. Każda późniejsza
+wysyła `requested_by_customer`), a własna notatka sprzedawcy zostaje przy zamówieniu i prośbie. Przy zwrocie
+w Stripe z powodem `fraudulent` Stripe dopisuje też kartę i e-mail kupującego do listy blokad Radar, dlatego panel
+ostrzega przed wyborem tego powodu. Każda późniejsza
 zmiana statusu wysyła osobne `refund.updated`: `stripeRefundId`, `previousStatus`,
 `status`, `statusVersion`, pełne `amount`, `currency`, `totalRefunded`, `isFullRefund`
 oraz `payment.statusAfter`. Zmiana statusu nie oznacza kolejnej korekty faktury;
@@ -197,6 +215,12 @@ zakończonej subskrypcji lub zaplanowanego anulowania przekazują ten sam termin
 w `currentPeriodEnd`. Zwrot kończy dostęp od razu; `endedAt` nadal opisuje moment zakończenia
 subskrypcji w Stripe, niezależnie od terminu dostępu.
 
+Pełny zwrot płatności subskrypcji kończy subskrypcję w Sellf także wtedy, gdy Stripe już jej nie ma
+(np. została usunięta razem z zegarem testowym), więc Stripe nigdy nie zgłosi jej końca. Od
+2026.12.2 Sellf wysyła wtedy sam `subscription.canceled`, jeden raz, z `subscription.reason:
+"not_in_stripe"`; `canceledAt`, `endedAt` i `endsAt` to chwila zakończenia w Sellf. Każde inne
+`subscription.canceled` pochodzi od Stripe i nie ma pola `reason`.
+
 `subscription.updated.previousAttributes` zawiera wyłącznie **poprzednie wartości znormalizowanych
 pól, które się zmieniły**: `status`, `cancelAtPeriodEnd`, `cancelAt`, `canceledAt`, `endedAt`,
 `trialEnd`, `currentPeriodStart`, `currentPeriodEnd`, `quantity`, `stripePriceId` (camelCase, daty
@@ -230,7 +254,7 @@ niezależnie od licencji i `license.revoked`. Na istniejącym endpoincie Stripe 
 `data.dispute` zawiera `stripeDisputeId`, `stripeChargeId`, rzeczywisty `status`
 Stripe (m.in. `needs_response`, `won`, `lost`), `reason`, `amount` w najmniejszych
 jednostkach, `currency` i `createdAt` (ISO 8601 UTC). `data.payment` zawiera `id`
-transakcji Sellf, `sessionId`, `paymentIntentId`, `stripeInvoiceId`, `subscriptionId`,
+transakcji Sellf, `orderNumber` (od 2026.12.2), `sessionId`, `paymentIntentId`, `stripeInvoiceId`, `subscriptionId`,
 kwotę i walutę zakupu. `data.product.id` i `data.customer.userId` / `email` wiążą
 zdarzenie z produktem i klientem. Dla subskrypcji dochodzi `data.subscription.id`
 oraz `stripeSubscriptionId`, jeśli jest dostępny.
@@ -240,7 +264,11 @@ Otwarcie i przegrany spór zawieszają dostęp dany przez tę płatność. `acce
 rzeczywiście zawieszone uprawnienie; wartość `false` oznacza, że kupujący zachowuje każdy produkt
 zamówienia z innego źródła (na przykład z drugiego opłaconego zamówienia tego samego produktu; zwrócone,
 anulowane lub sporne zamówienie z tego samego adresu e-mail się nie liczy), a także wtedy, gdy zamówienie
-już przed sporem nie dawało dostępu (było w całości zwrócone albo anulowane). Po `won` płatność wraca do wcześniejszego
+już przed sporem nie dawało dostępu (było w całości zwrócone albo anulowane). Zapytanie banku
+(`warning_needs_response`, `warning_under_review`) zawiesza dostęp tak jak spór; gdy kończy się bez chargebacku, `dispute.closed`
+ma `status: "warning_closed"`, pieniądze zostają u Ciebie i dotyczy go wszystko, co niżej opisano dla `won`
+(od 2026.12.2; wcześniejsze wersje zostawiały dostęp zawieszony). Zapytanie, które przeszło w chargeback, zostawia dostęp
+zawieszony do rozstrzygnięcia chargebacku. Po `won` albo `warning_closed` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,
 ręczne usunięcie grantu, upływ terminu lub zakończenie subskrypcji blokują odtworzenie.
@@ -250,11 +278,18 @@ Wygrana usuwa również odwołanie licencji zapisanych jako cofnięte przez ten 
 `licenseRestored` i `restoredLicenses` opisują faktycznie zmienione licencje, z tym samym
 tokenem i terminem. Ręczne cofnięcie lub zwrot blokują przywrócenie. Licencje cofnięte
 przed wprowadzeniem zapisu pochodzenia nie są przywracane automatycznie. Odbiorca powinien używać flagi
-`accessRestored` oraz `payment.statusAfter`, a nie samego wyniku `won`.
+`accessRestored` oraz `payment.statusAfter`, a nie samego wyniku `won` lub `warning_closed`.
 `dispute.restoredAccess` wymienia faktycznie przywrócone uprawnienia: `productId`,
 `userId` (null dla gościa), `grantedAt` i `expiresAt` (null dla dostępu bezterminowego).
 Dla gościa dochodzi `guestPurchaseId`. Odbiorca powinien zastosować tę listę:
 ręcznie usunięty grant głównego produktu może pozostać nieobecny, gdy dostęp do dodatku wróci.
+Dla subskrypcji kupionej przez gościa, który nie potwierdził konta, źródłem są `subscription.*` i `purchase.completed`; zdarzenia `access.*` przychodzą dopiero po potwierdzeniu konta (przejęciu zakupu gościa).
+
+Gość (zakup jeszcze nieodebrany) dostaje te same zdarzenia `access.updated` co zalogowany kupujący, z
+`customer.userId: null` i `access.id` = `guestPurchaseId`: zawieszenie (`reason: "stripe_dispute"`,
+`revocationReason: "dispute"`, `statusBefore: "active"`, `statusAfter: "revoked"`, od 2026.12.2), raz na spór,
+produkt i zakup, tylko dla zakupu w terminie, którego nie podtrzymuje inny nieodebrany zakup, oraz powrót po
+wygranej lub zamknięciu zapytania (w obu przypadkach `reason: "dispute_won"`, `statusAfter: "active"`). Oba wskazują zamówienie w `sourceOrder`.
 
 ## `license.issued` / `license.expired` / `license.updated` — Pro
 
@@ -275,7 +310,7 @@ Zobacz [Maile do kupujących](/pl/buyer-emails/) dla zasad wysyłki.
 Licencja wydana dla zamówienia z otwartym albo przegranym sporem zapisuje się jako
 odwołana przez ten spór: dostajesz `license.issued`, a po nim `license.revoked`
 z `dispute.stripeDisputeId`; `purchase.completed.licenses[]` jej nie zawiera. Wygrany
-spór ją przywraca (`license.restored`).
+spór albo zamknięte zapytanie ją przywraca (`license.restored`).
 
 `license.updated` informuje o zmianie terminu wygaśnięcia, również przy anulowaniu bez
 zwrotu. Pole `license.expiresAt` podaje termin z rejestru, a `licenseKey` klucz ważny w tej chwili.
@@ -302,8 +337,8 @@ podpisany w tokenie (płatność `pi_…`, sesja checkoutu, faktura odnowienia `
 offline albo `api_…`); `license.orderId` i `license.orderNumber` wskazują zamówienie Sellf (null przy
 ręcznym lub API wydaniu bez zamówienia). Pola te mają wszystkie zdarzenia `license.*`.
 `revocationReason` (na górze danych i w `license.revocationReason`) mówi, dlaczego licencja przestała
-działać: `refund` (pełny zwrot), `dispute`, `manual` (panel albo `DELETE /api/v1/licenses/{id}`) ,
-`subscription_cancelled` lub `expired` (subskrypcja zakończona bez zapłaty); dla aktywnej licencji ma wartość null. Wygaśnięcie to osobne `license.expired`. Przywrócenie dodaje
+działać: `refund` (pełny zwrot), `dispute`, `manual` (panel albo `DELETE /api/v1/licenses/{id}`),
+`order_cancelled` (zamówienie anulowano; od 2026.12.2, wcześniej było `manual`), `subscription_cancelled` lub `expired` (subskrypcja zakończona bez zapłaty); dla aktywnej licencji ma wartość null. Wygaśnięcie to osobne `license.expired`. Przywrócenie dodaje
 `license.restoredAt`, a powiązany spór — `dispute.stripeDisputeId`. Token nie jest
 wysyłany. Po usunięciu odwołania można używać tego samego tokenu; wygasły pozostaje wygasły.
 
@@ -550,12 +585,19 @@ nadaniu (`purchase`, `bundle`, `bank_transfer`, `subscription`, `free`, `manual`
 starszych niż to pole). Używaj `grantSource` zamiast `reason`: `reason` zostaje bez zmian dla istniejących
 integracji, ale bywa wywnioskowane (np. `free_product` z ceny), więc płatny produkt odebrany z kuponem
 100% ma `grantSource: "free"`.
-Pola główne `accessGrantedAt/accessExpiresAt` zawierają te same zapisane daty.
+`grantedAt` to pierwsze nadanie tego rekordu dostępu: odnowienie, ponowny zakup i zmiana administratora go nie
+zmieniają (przed 2026.12.2 `access.updated` podawało czas ostatniego ponownego nadania). `access.updated` podaje też
+`access.updatedAt`, czyli czas zmiany (`null` w pozostałych zdarzeniach dostępu). Pola główne
+`accessGrantedAt/accessExpiresAt` zawierają te same daty.
 `access.granted` i `access.updated` podają też `accessEndsAt`: zapisany koniec dostępu, a dla
 subskrypcji koniec bieżącego opłaconego okresu (null przy dostępie bezterminowym). Subskrypcja wysyła
 `access.updated` (`reason: "subscription_renewed"`) **raz na odnowiony okres**; powtórzone zdarzenia
 Stripe dla tego samego okresu nie dają kolejnych aktualizacji. Gdy zwrot lub anulowanie przelewu zmienia zachowany dostęp, jedno `access.updated` zawiera końcowy termin i pozostałe powiązanie z subskrypcją lub przelewem; nie ma pośredniego zdarzenia samego odpięcia.
-`access.revoked` i `access.expired` podają `revocationReason`: `refund`, `dispute`, `manual`,
+Takie `access.updated` wskazuje w `sourceOrder` zamówienie, które je spowodowało (także gdy dostęp utrzymują inne
+zamówienia), i ma `reason: "payment_refunded"` z `revocationReason: "refund"` przy zwrocie albo `reason: "order_cancelled"`
+(lub własny powód anulowania, np. `payment_window_expired`) przy anulowaniu przelewu. `access.updated`, które skraca
+dostęp z powodu sporu, ma `reason: "stripe_dispute"` i `revocationReason: "dispute"`.
+`access.revoked` i `access.expired` (oraz opisane wyżej `access.updated` skracające dostęp po zwrocie lub sporze; przy anulowaniu przelewu go nie ma) podają `revocationReason`: `refund`, `dispute`, `manual`,
 `subscription_cancelled` albo `expired` (subskrypcja zakończona bez zapłaty lub naturalny koniec).
 `reason` zachowuje dotychczasowe znaczenie (skąd był dostęp: `purchase`, `subscription`…).
 `sourceOrders` zawiera powiązane opłacone zamówienia (zrealizowane, częściowo zwrócone, zwrócone albo
@@ -628,6 +670,51 @@ Prowizja partnera staje się wypłacalna, gdy minie `eligibleAt`; Sellf nie wysy
 na ten moment, punktem zatwierdzenia jest `payout.reserved`. Okna publikacji (`availableFrom/Until`)
 są w treści, ale sam upływ czasu nie generuje zdarzenia.
 
+## Import historii: `import.completed`
+
+Import historii (zamówienia, klienci i dostępy przeniesione przez API z innego sklepu) nie wysyła
+webhooków za to, co importuje: ani `purchase.completed`, ani `access.granted`, ani zdarzeń zamówienia.
+Gdy sprzedawca zakończy partię (`POST /api/v1/imports/{id}/complete`), Sellf wysyła za nią **jedno**
+`import.completed` do endpointów zapisanych na to zdarzenie. Ponowne zakończenie nic nie wysyła.
+Późniejsze cofnięcie partii nie wysyła zdarzenia i nie odwołuje tego. Jeden wyjątek od cichego importu:
+konto, które import zakłada dla e-maila z wcześniejszym zakupem gościa w Sellf, przejmuje ten zakup jak
+przy każdej rejestracji, więc za ten wcześniejszy zakup wychodzi `access.granted`. Cała procedura: [Import historii sprzedaży](/pl/import-history/).
+
+| Pole | Znaczenie |
+|---|---|
+| `import.id`, `sourceSystem`, `label` | Partia i sklep, z którego pochodzi. |
+| `import.counts.{customer,order,access}` | Wyniki pozycji (`created`, `unchanged`, `conflict`, `invalid`), każda pozycja raz. |
+| `import.unidentified` | Odrzucone pozycje bez rozpoznawalnego rodzaju. |
+| `import.totals[]` | Zaimportowane zamówienia w każdej walucie: `orders`, `amount` i `refunded` w jednostkach minor. |
+| `import.placedFrom`, `import.placedTo` | Zakres dat zamówień ze źródła (`null`, gdy partia nie ma zamówień). |
+| `actor` | Administrator, który zakończył partię (klucz API działa w imieniu swojego administratora). `product` to `null`. |
+
+```json
+{
+  "amountUnit": "minor",
+  "actor": { "type": "user", "id": "6f1c…" },
+  "occurredAt": "2026-12-17T09:41:12Z",
+  "product": null,
+  "import": {
+    "id": "3a7e…",
+    "sourceSystem": "woocommerce",
+    "label": "Woo orders 2024–2026",
+    "status": "completed",
+    "createdAt": "2026-12-17T09:02:44Z",
+    "completedAt": "2026-12-17T09:41:12Z",
+    "counts": {
+      "customer": { "created": 120, "unchanged": 3, "conflict": 0, "invalid": 0 },
+      "order": { "created": 310, "unchanged": 0, "conflict": 1, "invalid": 2 },
+      "access": { "created": 40, "unchanged": 0, "conflict": 0, "invalid": 0 }
+    },
+    "unidentified": 0,
+    "totals": [{ "currency": "PLN", "orders": 310, "amount": 6169000, "refunded": 39800 }],
+    "placedFrom": "2024-01-05T08:00:00Z",
+    "placedTo": "2026-12-14T19:30:00Z"
+  }
+}
+```
+
 ## Zgłoszenia PlayerStack
 
 [Formularze potwierdzane mailem i zgoda marketingowa](/pl/playerstack-leads/).
@@ -649,7 +736,7 @@ Link uczestników i klucz licencji przekazuj wyłącznie właściwemu kupującem
 
 ### Język kupującego i potwierdzone leady
 
-`data.customer.locale` jest zawsze obecne (`pl` lub `en`) w `purchase.completed`, `license.issued`, `order.placed`, `order.payment_reminder`, `order.cancelled`, `order.participants_needed`, `refund.issued`, `lead.captured`, `waitlist.signup`, `access.expired` oraz zdarzeniach subskrypcji zawierających kupującego. Język pochodzi z danego zamówienia, transakcji, subskrypcji lub leada, a nie z innego zakupu pod tym samym adresem email. Starsze dane bez zapisanego języka korzystają z języka sklepu: `shop_config.custom_settings.default_locale` (`pl` lub `en`, ustawiane przez API konfiguracji sklepu). Przy braku ustawienia obowiązuje domyślny język aplikacji. Żądanie zapisu na listę oczekujących przyjmuje opcjonalne `locale` o tych samych wartościach. Ponowienie dostawy zachowuje pierwotny język. Wybór pól w konfiguracji endpointu może celowo pomijać pola kupującego. Potwierdzenie leada produktu emituje jedno `lead.captured`: identyfikator leada, źródło, zgoda i daty potwierdzenia trafiają do tego samego zdarzenia co szczegóły produktu, daty dostępu, własne pola oraz wydana licencja. Ponowne potwierdzenie tego samego leada zachowuje klucz dostawy. Zapis na samą listę zachowuje pola leada i zgody bez dostępu do produktu.
+`data.customer.locale` jest zawsze obecne (`pl` lub `en`) w `purchase.completed`, `license.issued`, `order.placed`, `order.payment_reminder`, `order.cancelled`, `order.participants_needed`, `refund.issued`, `lead.captured`, `waitlist.signup`, `access.expired` oraz zdarzeniach subskrypcji zawierających kupującego. Język pochodzi z danego zamówienia, transakcji, subskrypcji lub leada, a nie z innego zakupu pod tym samym adresem email. Zdarzenie `access.*` nadania bez zamówienia (ręcznego lub przez API) używa języka, w którym wydano jego licencję, więc zgadza się ze zdarzeniami `license.*` tego nadania, a bez licencji języka ostatniego zamówienia lub konta kupującego (od 2026.12.2). Starsze dane bez zapisanego języka korzystają z języka sklepu: `shop_config.custom_settings.default_locale` (`pl` lub `en`, ustawiane przez API konfiguracji sklepu). Przy braku ustawienia obowiązuje domyślny język aplikacji. Żądanie zapisu na listę oczekujących przyjmuje opcjonalne `locale` o tych samych wartościach. Ponowienie dostawy zachowuje pierwotny język. Wybór pól w konfiguracji endpointu może celowo pomijać pola kupującego. Potwierdzenie leada produktu emituje jedno `lead.captured`: identyfikator leada, źródło, zgoda i daty potwierdzenia trafiają do tego samego zdarzenia co szczegóły produktu, daty dostępu, własne pola oraz wydana licencja. Ponowne potwierdzenie tego samego leada zachowuje klucz dostawy. Zapis na samą listę zachowuje pola leada i zgody bez dostępu do produktu.
 
 ## Utworzenie, zmiana i usunięcie produktu
 

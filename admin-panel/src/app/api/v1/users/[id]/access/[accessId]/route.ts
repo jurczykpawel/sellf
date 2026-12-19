@@ -21,6 +21,7 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
+import { accessTerm } from '@/lib/validations/access';
 
 interface RouteParams {
   params: Promise<{ id: string; accessId: string }>;
@@ -122,7 +123,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Check access exists
     const { data: existingAccess, error: checkError } = await adminClient
       .from('user_product_access')
-      .select('id, access_expires_at')
+      .select('id, access_expires_at, access_granted_at')
       .eq('id', accessId)
       .eq('user_id', userId)
       .single();
@@ -134,55 +135,29 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Parse request body
     const body = await parseJsonBody<Record<string, unknown>>(request);
 
-    // Build update data
-    const updateData: Record<string, string | number | null> = {};
-
+    // One definition of the term (ten-year limit, 3650-day column limit) for every way of changing the end.
+    const asInteger = (field: string, value: unknown): number | string =>
+      typeof value === 'number' && Number.isInteger(value) ? value : `${field} must be an integer`;
+    const grantedAt = existingAccess.access_granted_at;
+    let term: ReturnType<typeof accessTerm> | null = null;
     if (body.extend_days !== undefined) {
-      if (typeof body.extend_days !== 'number' || !Number.isInteger(body.extend_days)) {
-        return apiError(request, 'VALIDATION_ERROR', 'extend_days must be an integer');
-      }
-      const extendDays = body.extend_days as number;
-      if (extendDays < 1 || extendDays > 3650) {
-        return apiError(request, 'VALIDATION_ERROR', 'extend_days must be between 1 and 3650');
-      }
-
-      // Extend from current expiration or from now
-      const baseDate = existingAccess.access_expires_at
-        ? new Date(existingAccess.access_expires_at)
-        : new Date();
-
-      // If already expired, extend from now
-      if (baseDate < new Date()) {
-        baseDate.setTime(Date.now());
-      }
-
-      baseDate.setDate(baseDate.getDate() + extendDays);
-      updateData.access_expires_at = baseDate.toISOString();
+      const days = asInteger('extend_days', body.extend_days);
+      if (typeof days === 'string') return apiError(request, 'VALIDATION_ERROR', days);
+      term = accessTerm({ extendDays: days, currentEnd: existingAccess.access_expires_at, grantedAt });
     } else if (body.access_expires_at !== undefined) {
       if (typeof body.access_expires_at !== 'string') {
         return apiError(request, 'VALIDATION_ERROR', 'access_expires_at must be an ISO date string');
       }
-      const expiresAt = new Date(body.access_expires_at);
-      if (isNaN(expiresAt.getTime())) {
-        return apiError(request, 'VALIDATION_ERROR', 'Invalid access_expires_at format');
-      }
-      if (expiresAt <= new Date()) {
-        return apiError(request, 'VALIDATION_ERROR', 'access_expires_at must be in the future');
-      }
-      updateData.access_expires_at = expiresAt.toISOString();
+      term = accessTerm({ end: body.access_expires_at, grantedAt });
     } else if (body.access_duration_days !== undefined) {
-      if (typeof body.access_duration_days !== 'number' || !Number.isInteger(body.access_duration_days)) {
-        return apiError(request, 'VALIDATION_ERROR', 'access_duration_days must be an integer');
-      }
-      const durationDays = body.access_duration_days as number;
-      if (durationDays < 1 || durationDays > 3650) {
-        return apiError(request, 'VALIDATION_ERROR', 'access_duration_days must be between 1 and 3650');
-      }
-      updateData.access_duration_days = durationDays;
-      const expirationDate = new Date();
-      expirationDate.setDate(expirationDate.getDate() + durationDays);
-      updateData.access_expires_at = expirationDate.toISOString();
+      const days = asInteger('access_duration_days', body.access_duration_days);
+      if (typeof days === 'string') return apiError(request, 'VALIDATION_ERROR', days);
+      term = accessTerm({ durationDays: days });
     }
+    if (term && !term.ok) return apiError(request, 'VALIDATION_ERROR', term.error);
+    const updateData: Record<string, string | number | null> = term?.ok
+      ? { access_expires_at: term.expires, access_duration_days: term.duration }
+      : {};
 
     if (Object.keys(updateData).length === 0) {
       return apiError(request, 'VALIDATION_ERROR', 'No valid update fields provided');
@@ -191,7 +166,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     // Update access; the license the grant carries follows the new end in the same transaction.
     const { error: updateError } = await updateGrantAccess(adminClient, {
       userId, accessId, actor: accessActor(auth),
-      values: { access_expires_at: updateData.access_expires_at as string, ...('access_duration_days' in updateData ? { access_duration_days: updateData.access_duration_days as number } : {}) },
+      values: { access_expires_at: updateData.access_expires_at as string, ...('access_duration_days' in updateData ? { access_duration_days: updateData.access_duration_days as number | null } : {}) },
     });
 
     const conflict = grantAccessConflict(updateError);

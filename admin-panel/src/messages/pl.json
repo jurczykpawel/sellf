@@ -97,6 +97,7 @@
     "issued": "Wystawiona",
     "failed": "Błąd",
     "corrected": "Korekta odnotowana",
+    "notIssuable": "To zamówienie opłacono poza Sellf: Sellf nie może wystawić ani zmienić jego faktury.",
     "issue": "Wystaw fakturę",
     "retry": "Wystaw ponownie",
     "correct": "Oznacz jako skorygowaną",
@@ -451,7 +452,6 @@
     "couponDiscount": "Rabat",
     "total": "Razem",
     "requestRateLimit": "Zbyt wiele prób. Poczekaj i spróbuj ponownie później.",
-    "emailValidationRateLimit": "Zbyt wiele prób sprawdzenia adresu e-mail. Poczekaj i spróbuj ponownie później.",
     "emailRequired": "Email jest wymagany",
     "fullName": "Imię i nazwisko",
     "saleEndsAt": "Promocja kończy się {date}",
@@ -494,6 +494,7 @@
     "sessionExpired": "Sesja płatności wygasła.",
     "restartCheckout": "Rozpocznij nowy koszyk",
     "detailsNotSaved": "Nie udało się zapisać danych. Spróbuj ponownie.",
+    "tooManyAttempts": "Za dużo prób, spróbuj ponownie za minutę.",
     "additionalProduct": "Dodatkowy produkt",
     "gusDataFetched": "Dane pobrane z bazy GUS",
     "addressLabel": "Adres",
@@ -923,6 +924,7 @@
     "fieldErrors": {
       "first_name": "Imię może mieć najwyżej 100 znaków.",
       "last_name": "Nazwisko może mieć najwyżej 100 znaków.",
+      "company_name": "Nazwa firmy może mieć najwyżej 200 znaków i nie może zawierać tabulatorów ani podziałów wiersza.",
       "tax_id": "NIP jest za krótki. Wpisz co najmniej 5 cyfr lub liter.",
       "zip_code": "Kod pocztowy może mieć najwyżej 20 znaków."
     },
@@ -1042,6 +1044,7 @@
     "copied": "Skopiowano",
     "guide": "Instrukcja krok po kroku",
     "confirm": "Szablony są zaktualizowane",
+    "confirmed": "Zapisano. To powiadomienie nie pojawi się już dla tych szablonów.",
     "confirmFailed": "Nie udało się zapisać. Spróbuj ponownie."
   },
   "dashboard": {
@@ -1470,6 +1473,8 @@
     "welcomeGuest": "Witaj gościu! Ciesz się zakupem.",
     "accessExpired": "Dostęp wygasł",
     "accessExpiredMessage": "Twój dostęp do tej zawartości wygasł. Możesz ją zakupić ponownie, aby odzyskać dostęp.",
+    "accessPausedByDispute": "Dostęp wstrzymany do wyjaśnienia płatności",
+    "accessPausedByDisputeMessage": "Bank lub wystawca karty zakwestionował płatność za ten produkt. Do rozstrzygnięcia sporu dostęp jest wstrzymany. Jeśli spór zakończy się na korzyść sprzedawcy, dostęp wróci sam.",
     "canPurchaseAgain": "Dobra wiadomość! Ten produkt jest nadal dostępny do zakupu.",
     "purchaseAgain": "Kup ponownie",
     "magicLinkError": "Błąd magicznego linku",
@@ -2161,6 +2166,7 @@
         "resetSaleCounter": "Wyzeruj licznik",
         "resetSaleCounterConfirm": "Wyzerować liczbę sztuk sprzedanych w cenie promocyjnej? Limit promocji zacznie się liczyć od nowa.",
         "resetSaleCounterError": "Nie udało się wyzerować licznika. Spróbuj ponownie.",
+        "resetSaleCounterDone": "Licznik wyzerowany. Limit promocji liczy się od nowa.",
         "saleQuantitySoldDescription": "Liczba jednostek sprzedanych po cenie promocyjnej.",
         "saleQuantityLimitReached": "Osiągnięto limit ilości. Klienci zobaczą cenę regularną.",
         "duplicateLabel": "Duplikuj {name}",
@@ -2678,6 +2684,7 @@
         "product_unpublished": "Produkt wycofany",
         "product_price_changed": "Zmiana ceny produktu",
         "product_sold_out": "Produkt wyprzedany",
+        "import_completed": "Import historii zakończony",
         "payment_completed": "Płatność zakończona",
         "payment_refunded": "Płatność zwrócona",
         "payment_failed": "Płatność nieudana",
@@ -2712,7 +2719,7 @@
         "order_participants_updated": "Kupujący uzupełnił listę uczestników po zapłacie (produkty z opcją „uzupełnię później”). Zawiera zamówienie, ilość i pełną listę; wysyłane raz na zamówienie.",
         "purchase_completed": "Jednorazowy zakup zakończony (płatność Stripe powiodła się lub potwierdzona po powrocie kupującego). Zawiera kupującego, produkt, zamówienie i custom fields.",
         "dispute_created": "Otwarto spór płatniczy; zawiera zakup i informację o odebraniu dostępu.",
-        "dispute_closed": "Zakończono spór; zawiera wynik won/lost i informację o zmianie dostępu.",
+        "dispute_closed": "Zakończono spór lub zapytanie banku; zawiera wynik (wygrany, przegrany, zapytanie zamknięte) i informację o zmianie dostępu.",
         "refund_updated": "Zmienił się status istniejącego zwrotu u operatora płatności.",
         "refund_issued": "Wystawiono zwrot za zakup (pełny lub częściowy).",
         "subscription_created": "Subskrypcja stała się aktywna (pierwsza płatność lub start triala) — dostęp przyznany.",
@@ -2752,7 +2759,8 @@
         "product_published": "Produkt trafił do sprzedaży (aktywowany albo utworzony jako aktywny).",
         "product_unpublished": "Produkt wycofano ze sprzedaży (dezaktywowany albo usunięty).",
         "product_price_changed": "Zmieniła się cena, cena promocyjna albo waluta produktu. Zawiera ceny przed i po, w groszach.",
-        "product_sold_out": "Termin wydarzenia osiągnął limit miejsc. Zawiera termin, pojemność i rezerwację, która go wypełniła."
+        "product_sold_out": "Termin wydarzenia osiągnął limit miejsc. Zawiera termin, pojemność i rezerwację, która go wypełniła.",
+        "import_completed": "Partię importu historii zakończono (raz na partię). Zawiera system źródłowy, liczby pozycji według rodzaju, sumy zaimportowanych zamówień w walutach w jednostkach minor i zakres dat ze źródła. Zaimportowane zamówienia i dostępy nie wysyłają innych webhooków."
       },
       "abandonedEvents": {
         "title": "Zdarzenia porzucone przed wysyłką",
@@ -2985,6 +2993,8 @@
         "systemWrite": "System (operacje)",
         "licensesRead": "Licencje (odczyt)",
         "licensesWrite": "Licencje (zapis)",
+        "importsRead": "Importy (odczyt)",
+        "importsWrite": "Importy (zapis)",
         "templatesRead": "Szablony (odczyt)",
         "templatesWrite": "Szablony (zapis)",
         "templatesActivate": "Szablony (aktywacja)"
@@ -3010,6 +3020,8 @@
         "systemWrite": "Uruchamianie operacji systemowych (aktualizacja) i zmiana ustawień koszyka",
         "licensesRead": "Przeglądanie wydanych licencji",
         "licensesWrite": "Wystawianie i cofanie licencji",
+        "importsRead": "Przeglądanie partii importu historii i ich pozycji",
+        "importsWrite": "Import klientów, zamówień i dostępów z innego sklepu (zakłada konta bez wysyłania maili)",
         "templatesRead": "Wyświetlanie konfiguracji szablonów",
         "templatesWrite": "Edycja szkiców szablonów",
         "templatesActivate": "Publikowanie i przywracanie szablonów"
@@ -3033,6 +3045,8 @@
       "create": "Utwórz kupon",
       "edit": "Edytuj kupon",
       "delete": "Usuń kupon",
+      "editNamed": "Edytuj kupon {code}",
+      "deleteNamed": "Usuń kupon {code}",
       "code": "Kod",
       "name": "Nazwa",
       "discount": "Zniżka",
@@ -3296,7 +3310,7 @@
         "partiallyRefunded": "Częściowo zwrócona",
         "disputed": "Sporna",
         "abandoned": "Porzucona",
-        "searchPlaceholder": "Szukaj po nr zamówienia (np. 1300), emailu, produkcie...",
+        "searchPlaceholder": "Szukaj po nr zamówienia (np. 1300 albo #4512 ze starego sklepu), emailu, produkcie...",
         "last7Days": "Ostatnie 7 dni",
         "last30Days": "Ostatnie 30 dni",
         "last90Days": "Ostatnie 90 dni",
@@ -3316,6 +3330,7 @@
       "tabsLabel": "Widoki płatności",
       "orders": {
         "title": "Zamówienia",
+        "importWord": "Import",
         "typeFilter": "Typ",
         "statusFilter": "Status",
         "allTypes": "Wszystkie typy",
@@ -3323,6 +3338,7 @@
         "types": {
           "paid": "Płatne",
           "transfer": "Przelew",
+          "import": "Import",
           "free": "Darmowe",
           "manual": "Nadane ręcznie",
           "lead": "Lead",
@@ -3410,6 +3426,8 @@
       },
       "transactions": {
         "licenseIssued": "Licencja wystawiona",
+        "licenseRevoked": "Licencja cofnięta",
+        "licenseRevokedDispute": "Licencja wstrzymana na czas sporu o płatność",
         "licenseError": "Nie udało się sprawdzić licencji.",
         "purchaseDate": "Data i godzina zakupu",
         "titleSentence": "Transakcje płatnicze",
@@ -3433,6 +3451,8 @@
         "unknownProduct": "Nieznany produkt",
         "stripePaymentIntent": "Stripe Payment Intent",
         "stripeSession": "Sesja Stripe",
+        "providerPaymentRef": "Numer płatności u operatora",
+        "importWord": "Import",
         "items": "Produkty w transakcji",
         "customFields": "Pola formularza klienta",
         "mainProduct": "Produkt główny",
@@ -3443,6 +3463,7 @@
         "total": "Razem",
         "refundFailed": "Zwrot {id} nie powiódł się w Stripe: pieniądze wróciły na Twoje saldo Stripe. Jeśli nadal jesteś winien kupującemu zwrot, wypłać go poza Stripe.",
         "refundFailedSubscription": "Zwrot {id} nie powiódł się w Stripe: zamówienie zostaje opłacone, ale przy zleceniu zwrotu subskrypcję anulowano, a dostęp odebrano.",
+        "subscriptionEndedNote": "subskrypcja anulowana, dostęp odebrany",
         "refundedTotal": "Zwrócono",
         "remaining": "Pozostało",
         "close": "Zamknij",
@@ -3487,9 +3508,15 @@
         "amountExceedsRemaining": "Kwota przekracza pozostałą do zwrotu ({amount}).",
         "amountInvalidWhole": "Podaj kwotę większą od zera w całych jednostkach waluty (bez części ułamkowej).",
         "amountInvalid": "Podaj kwotę większą od zera, najwyżej z groszami.",
+        "refundSentence": "Zwróć",
+        "fraudWarning": "Stripe dopisze tę kartę i e-mail kupującego do listy blokad Radar: kupujący nie zapłaci Ci już nimi. Wybierz „Oszustwo” tylko przy prawdziwym oszustwie.",
+        "noteLabel": "Notatka (opcjonalnie)",
+        "noteHint": "Zapisuje się przy zamówieniu zamiast kodu powodu (widać ją w API i w eksporcie).",
         "partialRefundSentence": "Zwróć {amount}",
         "transferInstruction": "To zamówienie opłacono przelewem. Najpierw odeślij kupującemu {amount} przelewem ze swojego konta; potem Sellf zapisze zwrot, przy pełnym zwrocie odbierze dostęp i powiadomi Twoje integracje.",
         "transferConfirm": "Kwota {amount} została odesłana kupującemu przelewem",
+        "externalInstruction": "To zamówienie opłacono poza Sellf (zaimportowana historia). Zwróć kupującemu {amount} tak, jak zapłacił; Sellf tylko zapisze zwrot, przy pełnym zwrocie odbierze dostęp i powiadomi Twoje integracje.",
+        "externalConfirm": "Kwota {amount} została zwrócona kupującemu poza Sellf",
         "transferRecord": "Zapisz zwrot",
         "title": "Przetwórz zwrot",
         "reason": "Powód zwrotu",
@@ -3511,7 +3538,10 @@
           "no_payment_intent": "To zamówienie nie ma płatności Stripe do zwrotu.",
           "exceeds_remaining": "W międzyczasie zapisano inny zwrot, więc do zwrotu zostało mniej. Sprawdź kwotę i potwierdź ponownie.",
           "transfer_not_confirmed": "Potwierdź, że pieniądze zostały odesłane przelewem.",
+          "external_refund_not_confirmed": "Potwierdź, że pieniądze zostały zwrócone kupującemu poza Sellf.",
           "idempotency_conflict": "Ten zwrot został już wysłany z inną kwotą.",
+          "request_in_progress": "Ten sam zwrot jest jeszcze przetwarzany. Poczekaj chwilę i sprawdź zamówienie.",
+          "rate_limited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
           "request_not_open": "Prośba o zwrot została już rozpatrzona.",
           "payment_system_unavailable": "System płatności jest niedostępny. Spróbuj ponownie za chwilę.",
           "provider_failed": "Stripe nie przetworzył zwrotu. Spróbuj ponownie za chwilę."
@@ -3881,6 +3911,11 @@
           "description": "Twoje klucze Stripe są bezpiecznie zaszyfrowane przy użyciu AES-256-GCM i przechowywane w bazie danych.",
           "alternative": "💡 Alternatywa: Deweloperzy mogą również skonfigurować Stripe poprzez STRIPE_SECRET_KEY w pliku .env."
         },
+        "unreadable": {
+          "title": "Zapisanego klucza Stripe nie da się odszyfrować",
+          "descriptionEnv": "Klucza zapisanego w Ustawieniach nie da się już odszyfrować (zmienił się APP_ENCRYPTION_KEY albo wiersz jest uszkodzony), więc Sellf używa zamiast niego STRIPE_SECRET_KEY ze środowiska. Wpisz klucz ponownie w kreatorze poniżej. Kod w logu serwera: STRIPE_DB_KEY_UNREADABLE.",
+          "descriptionNone": "Klucza zapisanego w Ustawieniach nie da się już odszyfrować (zmienił się APP_ENCRYPTION_KEY albo wiersz jest uszkodzony), a STRIPE_SECRET_KEY nie jest ustawiony, więc płatności nie działają. Wpisz klucz ponownie w kreatorze poniżej. Kod w logu serwera: STRIPE_DB_KEY_UNREADABLE."
+        },
         "notConfigured": {
           "title": "Stripe nie skonfigurowany",
           "description": "Nie znaleziono klucza API Stripe. Skonfiguruj przez plik .env lub użyj kreatora poniżej."
@@ -3892,6 +3927,14 @@
         "live": "Tryb produkcyjny"
       },
       "verified": "Zweryfikowany",
+      "permissionCheck": {
+        "title": "Sprawdź uprawnienia klucza Stripe",
+        "description": "Ten ograniczony klucz nie był sprawdzony pod kątem uprawnień, których potrzebuje ta wersja Sellf, albo przy ostatnim sprawdzeniu czegoś brakowało. Dopóki ich nie ma, zmiana koszyka, subskrypcje czy spory mogą nie zadziałać przy pierwszym zakupie, który ich użyje.",
+        "button": "Sprawdź uprawnienia ponownie",
+        "checking": "Sprawdzanie…",
+        "granted": "Klucz ma wszystkie wymagane uprawnienia.",
+        "failed": "Nie udało się uruchomić sprawdzenia. Spróbuj ponownie za chwilę."
+      },
       "account": "Konto",
       "created": "Utworzono",
       "rotationReminder": "Rotacja do",
@@ -4417,6 +4460,47 @@
     }
   },
   "stripe": {
+    "keyPermissions": {
+      "access": {
+        "read": "Read (odczyt)",
+        "write": "Write (zapis)"
+      },
+      "level": {
+        "required": "Wymagane",
+        "recommended": "Zalecane"
+      },
+      "apiPermission": "Uprawnienie API: {name}",
+      "keyRejected": "Stripe odrzucił ten klucz: jest nieważny, unieważniony albo wygasł. Utwórz nowy klucz w panelu Stripe i wpisz go w kreatorze konfiguracji.",
+      "missing": {
+        "title": "Brakuje wymaganych uprawnień",
+        "help": "Dodaj je do ograniczonego klucza w panelu Stripe (Developers → API keys → edytuj klucz) i sprawdź ponownie."
+      },
+      "writeConfirm": {
+        "title": "Potwierdź dostęp Write",
+        "description": "Dostęp Read Sellf sprawdza sam. Dostęp Write da się potwierdzić tylko tworząc obiekty na Twoim koncie Stripe, więc zaznacz każde uprawnienie ustawione na Write:",
+        "pending": "Zaznacz każde wymagane uprawnienie Write; do tego czasu klucz nie jest zweryfikowany."
+      },
+      "writeUnconfirmed": "Dostęp Read potwierdzony. Zaznacz, że te uprawnienia mają poziom Write, i sprawdź ponownie: {names}",
+      "checkFailed": {
+        "title": "Nie udało się sprawdzić — spróbuj ponownie",
+        "description": "Stripe nie odpowiedział dla tych uprawnień (limit zapytań albo sieć), więc nie wiadomo jeszcze, czy klucz je ma. Sprawdź ponownie za chwilę."
+      },
+      "features": {
+        "charges": "Płatności i zwroty (Stripe sprawdza zwroty uprawnieniem Charges)",
+        "customers": "Dane kupujących, ich adres i unijny NIP do podatku",
+        "checkout_sessions": "Płatność, zmiana koszyka i zamykanie porzuconych płatności",
+        "payment_intents": "Stan płatności i dane kupującego zapisane przy płatności",
+        "subscriptions": "Subskrypcje: start, anulowanie, wznowienie i anulowanie po zwrocie",
+        "invoices": "Odnowienia subskrypcji i płatności czekające na potwierdzenie",
+        "disputes": "Spory o płatność (chargebacki)",
+        "products": "Produkty Stripe dla subskrypcji",
+        "prices": "Ceny subskrypcji i ich zmiany",
+        "tax_rates": "Stawki VAT przy płatności",
+        "payment_method_configurations": "Wybór metod płatności w Ustawieniach → Płatności",
+        "webhook_endpoints": "Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam)",
+        "tax_settings": "Status Stripe Tax w Ustawieniach (tylko podgląd)"
+      }
+    },
     "wizard": {
       "title": "Konfiguracja Stripe",
       "subtitle": "Skonfiguruj swój klucz API Stripe z ograniczonymi uprawnieniami",
@@ -4513,8 +4597,7 @@
           "title": "Ustaw wymagane uprawnienia",
           "description": "Skonfiguruj poniższe uprawnienia aby Sellf działał prawidłowo:",
           "important": "Ważne",
-          "importantText": "Wymagane uprawnienia są oznaczone ⚠️. Bez nich Sellf nie będzie działał prawidłowo.",
-          "webhookRecommendedNote": "Umożliwia automatyczną konfigurację webhooków"
+          "importantText": "Wymagane uprawnienia są oznaczone ⚠️. Bez nich część funkcji sprzedaży przestaje działać. Ustaw każde na pokazany poziom (Write obejmuje Read)."
         },
         "step5": {
           "title": "Utwórz i skopiuj klucz",
@@ -4527,6 +4610,7 @@
         "live": "Live"
       },
       "step4": {
+        "concurrentSave": "W tej samej chwili zakończył się inny zapis klucza Stripe dla tego trybu. Ten zapis niczego nie zmienił: sprawdź w Ustawieniach, który klucz jest aktywny, i w razie potrzeby zapisz ponownie.",
         "title": "Wpisz swój klucz API",
         "subtitle": "Wpisz klucz API Stripe (Restricted lub Secret Key)",
         "keyTypeInfo": {
@@ -4545,10 +4629,6 @@
           },
           "connection": {
             "title": "Błąd połączenia"
-          },
-          "permissions": {
-            "title": "Brakujące uprawnienia",
-            "help": "Wróć do Stripe i zaktualizuj uprawnienia klucza."
           }
         },
         "success": {
@@ -4557,6 +4637,7 @@
           "descriptionSecret": "Twój Secret Key został zweryfikowany z pełnym dostępem do API. Wszystkie funkcje płatności są teraz dostępne.",
           "descriptionRestricted": "Twój Restricted Key został zweryfikowany ze wszystkimi wymaganymi uprawnieniami."
         },
+        "recommendedMissing": "Brak zalecanych uprawnień (Sellf działa bez nich):",
         "validateButton": {
           "validate": "Waliduj klucz API",
           "validating": "Walidacja..."
@@ -4595,6 +4676,16 @@
           "title": "🎉 Jesteś na żywo!",
           "description": "Twoja integracja ze Stripe jest teraz skonfigurowana dla produkcji. Możesz akceptować prawdziwe płatności od klientów.",
           "reminder": "Upewnij się, że prawidłowo skonfigurowałeś endpointy webhook i przetestowałeś wszystkie przepływy płatności."
+        },
+        "webhook": {
+          "kept": {
+            "title": "Webhook zachowany",
+            "description": "Nowy klucz należy do tego samego konta Stripe, więc webhook działa dalej. Płatności nadal odblokowują dostęp."
+          },
+          "setupRequired": {
+            "title": "Skonfiguruj webhook na nowym koncie Stripe",
+            "description": "Ten klucz należy do innego konta Stripe niż poprzedni. Dopóki nie skonfigurujesz tam webhooka, opłacone zamówienia nie odblokują dostępu. Użyj „Utwórz webhook” w Ustawienia → Konfiguracja Stripe albo dodaj endpoint ręcznie w panelu Stripe."
+          }
         },
         "doneButton": "Gotowe",
         "stripeButton": "Otwórz panel Stripe",
@@ -4644,6 +4735,7 @@
     "mixedRefundPolicyNotice": "Ten zakup zawiera produkty z różnymi zasadami zwrotu. Prośby o zwrot są obecnie rozpatrywane dla całego zakupu.",
     "bundleManualRefundContact": "Ten zestaw ma mieszane zasady zwrotu. Skontaktuj się ze sprzedawcą, aby rozpatrzyć częściowy zwrot.",
     "statusRefunded": "Zwrócono",
+    "statusPartiallyRefunded": "Częściowo zwrócono",
     "statusPendingRefund": "Oczekuje na zwrot",
     "statusRefundRejected": "Zwrot odrzucony",
     "statusDisputed": "Płatność sporna",
@@ -4674,6 +4766,7 @@
     "refundedAmount": "Zwrócono",
     "naLabel": "N/D",
     "invalidPrice": "Nieprawidłowa cena",
+    "refundRequestSent": "Prośba o zwrot wysłana. Sprzedawca ją rozpatrzy.",
     "refundSubmitError": "Nie udało się wysłać prośby o zwrot",
     "subscriptions": {
       "title": "Subskrypcje",
@@ -4755,11 +4848,15 @@
     "confirmReject": "Odrzuć prośbę",
     "naLabel": "N/D",
     "invalidPrice": "Nieprawidłowa cena",
+    "approvedToast": "Prośba zatwierdzona: zwrócono {amount}.",
+    "rejectedToast": "Prośba o zwrot odrzucona.",
     "processError": "Nie udało się przetworzyć prośby o zwrot",
+    "refundRateLimited": "Zbyt wiele zwrotów, spróbuj ponownie za {minutes} min.",
     "paymentNotRefundableError": "Tej płatności nie da się zwrócić: zamówienie jest nieopłacone, anulowane, już zwrócone albo w sporze. Odrzuć prośbę.",
     "refundableChanged": "Od wczytania listy zapisano inny zwrot tego zamówienia: do zwrotu zostało {amount}. Sprawdź kwotę i potwierdź ponownie.",
-    "paymentStatusChanged": "Od wczytania listy zamówienie się zmieniło i nie da się go już zwrócić (status: {status}). Odrzuć prośbę albo zamknij okno.",
-    "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno."
+    "paymentStatusChanged": "Od wczytania listy zamówienie się zmieniło i nie da się go już zwrócić (status: {status}). Zamknij okno i odśwież listę.",
+    "requestAlreadyDecided": "Ten wniosek został w międzyczasie rozpatrzony (status: {status}). Lista jest aktualna; zamknij okno.",
+    "refundInProgress": "Zwrot dla tej prośby jest jeszcze przetwarzany. Poczekaj chwilę, odśwież listę i sprawdź zamówienie; nie zatwierdzaj go ponownie."
   },
   "demo": {
     "authBlocked": "Tryb demo: rejestracja, linki logowania, reset hasła oraz zmiana hasła i adresu e-mail są wyłączone. Użyj loginu i hasła demo.",
@@ -6636,6 +6733,7 @@
       "transfer_account": "Numer rachunku",
       "transfer_bank": "Bank",
       "transfer_title": "Tytuł przelewu",
+      "transfer_title_hint": "Przepisz go dokładnie: po tym tytule wpłata zostanie przypisana do zamówienia.",
       "amount": "Kwota",
       "dueAt": "Termin płatności",
       "print": "Drukuj / zapisz PDF",
@@ -6681,6 +6779,7 @@
       "paidAt": "Data wpływu (UTC)",
       "markPaid": "Oznacz jako opłacone",
       "reason": "Powód anulowania",
+      "reasonMailHint": "Kupujący zobaczy ten tekst w mailu o anulowaniu zamówienia.",
       "cancel": "Anuluj zamówienie",
       "amountMismatch": "Zaksięgowana kwota musi równać się pełnej kwocie zamówienia.",
       "paidAtRequired": "Podaj datę wpływu przelewu na konto.",

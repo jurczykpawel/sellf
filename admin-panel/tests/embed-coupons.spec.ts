@@ -163,7 +163,7 @@ test.afterAll(async ({ browser }) => {
     await stripe.checkout.sessions.expire(id).catch(() => undefined);
     await admin.from('payment_transactions').delete().eq('session_id', id).eq('status', 'pending');
   }
-  await deleteCoupons(admin, [couponId]);
+  await deleteCoupons([couponId]);
   await admin.from('embed_checkout_log').delete().eq('product_slug', slug);
   await admin.from('products').delete().eq('id', productId);
   await admin.from('seller_embed_settings').delete().eq('seller_id', sellerId);

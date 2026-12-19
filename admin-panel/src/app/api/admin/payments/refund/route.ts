@@ -6,8 +6,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { requireAdminApiWithRequest } from '@/lib/auth-server';
-import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
+import { RATE_LIMITS } from '@/lib/rate-limiting';
 import { issueRefund, isValidIdempotencyKey, STRIPE_REFUND_REASONS } from '@/lib/refunds/issue';
+import { unconfirmedRefundAnswer } from '@/lib/refunds/confirmation';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import type { IssueRefundError, StripeRefundReason } from '@/lib/refunds/issue';
 
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate body BEFORE consuming rate-limit budget so a bad payload
-    // can't burn the admin's 10/h refund quota.
+    // can't burn the admin's hourly refund quota.
     if (!transactionId) {
       return NextResponse.json(
         { error: 'Transaction ID is required' },
@@ -63,21 +64,6 @@ export async function POST(request: NextRequest) {
     // Use admin client for public data operations
     const supabase = createAdminClient();
 
-    // SECURITY: Rate limit refund operations (prevents abuse of compromised admin accounts)
-    const rateLimitOk = await checkRateLimit(
-      RATE_LIMITS.ADMIN_REFUND.actionType,
-      RATE_LIMITS.ADMIN_REFUND.maxRequests,
-      RATE_LIMITS.ADMIN_REFUND.windowMinutes,
-      user.id
-    );
-
-    if (!rateLimitOk) {
-      return NextResponse.json(
-        { error: 'Rate limit exceeded. Maximum 10 refunds per hour.' },
-        { status: 429 }
-      );
-    }
-
     const result = await issueRefund({
       db: supabase,
       transactionId,
@@ -88,6 +74,9 @@ export async function POST(request: NextRequest) {
       actor: { type: 'user', id: user.id },
       idempotencyKey,
       bankTransferSent: bankTransferSent === true,
+      // An admin's session is the panel: its limit (API v1 keys keep ADMIN_REFUND). Prevents abuse of
+      // compromised admin accounts; counts refunds made, not repeats or refusals.
+      limitNewRefunds: RATE_LIMITS.PANEL_REFUND,
     });
 
     if (!result.ok) {
@@ -97,14 +86,18 @@ export async function POST(request: NextRequest) {
         not_refundable: ['Only completed or partially refunded transactions can be refunded', 400],
         no_payment_intent: ['Transaction has no Stripe payment intent', 400],
         exceeds_remaining: [`Refund amount exceeds refundable amount (${result.remaining ?? 0})`, 400],
-        transfer_not_confirmed: ['Bank transfer payment: send the money back from your bank, then confirm with bankTransferSent', 400],
+        transfer_not_confirmed: [unconfirmedRefundAnswer('transfer_not_confirmed', 'confirm with bankTransferSent').message, 400],
+        external_refund_not_confirmed: [unconfirmedRefundAnswer('external_refund_not_confirmed', 'confirm with bankTransferSent').message, 400],
         idempotency_conflict: ['This Idempotency-Key was already used for a different refund', 409],
+        request_in_progress: ['The same refund is still in progress; repeat the request in a moment', 409],
+        rate_limited: [`Rate limit exceeded. Maximum ${RATE_LIMITS.PANEL_REFUND.maxRequests} refunds per hour.`, 429],
         request_not_open: ['Refund request is not open', 409],
         payment_system_unavailable: ['Payment system unavailable', 503],
         provider_failed: ['Refund processing failed', 400],
       };
       const [error, status] = messages[result.error];
-      return NextResponse.json({ error, code: result.error }, { status });
+      const headers = result.retryAfterSeconds ? { 'Retry-After': String(result.retryAfterSeconds) } : undefined;
+      return NextResponse.json({ error, code: result.error }, { status, headers });
     }
 
     console.log(`[admin-refund] Refund processed by ${user.id}: txn=${transactionId} refund=${result.refund.id} amount=${result.refund.amount}`);

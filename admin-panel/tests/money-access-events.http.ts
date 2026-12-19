@@ -1,5 +1,4 @@
 /** HTTP-only acceptance through real API authentication, SQL changes and signed delivery. */
-import { appendFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { createServerClient } from '@supabase/ssr';
 import { test, expect } from '@playwright/test';
@@ -34,13 +33,12 @@ async function product(price = 19, event = false) {
   expect(r.error).toBeNull(); products.push(r.data!.id);
   expect((await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpointId, product_id: r.data!.id })).error).toBeNull(); return r.data!;
 }
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async () => {
   test.setTimeout(120000);
   expect(['localhost', '127.0.0.1']).toContain(new URL(process.env.SUPABASE_URL!).hostname);
   await db.from('webhook_logs').delete().neq('status', 'success');
   await db.from('business_events').update({ dispatched_at: new Date().toISOString(), leased_until: null }).is('dispatched_at', null);
   const secret = crypto.randomUUID(); receiver = await webhookReceiver(secret); tunnel = await webhookTunnel(receiver.url);
-  await expect.poll(async () => { try { return (await request.get(tunnel!.url, { timeout: 5000 })).status(); } catch (error) { if (process.env.WEBHOOK_TUNNEL_LOG) appendFileSync(process.env.WEBHOOK_TUNNEL_LOG, `Probe: ${error instanceof Error ? error.message.split('\n')[0] : 'unavailable'}\n`); return 0; } }, { timeout: 60000 }).toBe(401);
   const owner = await db.from('admin_users').select('id').limit(1).single(); expect(owner.error).toBeNull();
   key = `sf_test_${randomBytes(32).toString('hex')}`;
   const saved = await insertTestApiKey(db, key, { name: 'HTTP money/access fixture', admin_user_id: owner.data!.id, scopes: ['users:read', 'users:write', 'payments:read', 'webhooks:read', 'webhooks:write'], is_active: true, rate_limit_per_minute: 1000 }); keyId = saved.data.id;

@@ -57,7 +57,8 @@ it('refunds a partial amount and blocks more than what remains @J192', async () 
   const amount = screen.getByLabelText(/amountLabel/);
   fireEvent.change(amount, { target: { value: '70,01' } });
   expect(screen.getByRole('alert').textContent).toMatch(/ExceedsRemaining/);
-  const submit = screen.getByRole('button', { name: /partialRefund|fullRefundSentence/ }) as HTMLButtonElement;
+  // Above the rest the button names no amount (neither "full" nor a partial sum) and stays disabled.
+  const submit = screen.getByRole('button', { name: 'refundSentence' }) as HTMLButtonElement;
   expect(submit.disabled).toBe(true);
   fireEvent.change(amount, { target: { value: '25' } });
   expect((screen.getByRole('button', { name: /partialRefund/ }) as HTMLButtonElement).disabled).toBe(false);
@@ -124,7 +125,13 @@ it('shows a refund that Stripe failed on the order row and in its details @J34',
 it('describes a failed refund of a subscription order: paid, subscription cancelled, access removed', async () => {
   const failed = { ...tx, subscription_id: 'sub-row-1', refund: { id: 're_failed', status: 'failed', amount: 0 } } as unknown as PaymentTransaction;
   await act(async () => { render(createElement(PaymentTransactionsTable, { transactions: [failed], initialDetailsId: tx.id })); });
-  expect(screen.getAllByText('refundFailedSubscription:{"id":"re_failed"}').length).toBe(2);
+  // Owner decision (W393a-4): "Completed" next to a buyer without access carries a short note at the status,
+  // in the row and in the details; the details also explain the failed refund.
+  for (const note of screen.getAllByText('subscriptionEndedNote')) {
+    expect((note.closest('td') ?? note.parentElement)?.textContent).toContain('statuses.completed');
+  }
+  expect(screen.getAllByText('subscriptionEndedNote')).toHaveLength(2);
+  expect(screen.getAllByText('refundFailedSubscription:{"id":"re_failed"}')).toHaveLength(1);
 });
 
 it('names a refund that is no longer possible in the panel language and shows the order as it is now', async () => {

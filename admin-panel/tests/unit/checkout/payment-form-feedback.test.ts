@@ -55,7 +55,7 @@ it('retires the pay button when the session deadline passes without a submit', a
 });
 
 it.each([['en', 'EMAIL_TOO_LONG'], ['pl', 'EMAIL_TOO_LONG'], ['en', 'INVALID_EMAIL_FORMAT'], ['pl', 'INVALID_EMAIL_FORMAT']] as const)('localizes %s email feedback for %s beside the field and clears it on edit', async (locale, detail) => {
-  const fetch = vi.fn(async () => Response.json({ success: false, error: { code: 'VALIDATION_ERROR', detail, message: 'Invalid email format' } }, { status: 400 }));
+  const fetch = vi.fn(async () => Response.json({ success: false, error: 'Invalid email format', code: 'invalid_email', detail }, { status: 400 }));
   vi.stubGlobal('fetch', fetch);
   const view = form(locale);
   await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
@@ -83,11 +83,11 @@ it.each([false, true])('keeps a fresh %s event checkout usable with client clock
 
 it.each([['en', 'signature'], ['en', 'invalid'], ['pl', 'signature'], ['pl', 'invalid']] as const)('explains the changed cart in %s when %s changes during validation', async (locale, change) => {
   let release!: (value: Response) => void;
-  vi.stubGlobal('fetch', vi.fn((url: string) => url === '/api/validate-email' ? new Promise<Response>(resolve => { release = resolve; }) : Promise.resolve(Response.json({ success: true }))));
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { release = resolve; })));
   const view = form(locale, { cartSignature: 'first' });
   fireEvent.submit(view.container.querySelector('form')!);
   view.rerender(tree(locale, { cartSignature: change === 'signature' ? 'second' : 'first', quantityInvalid: change === 'invalid' }));
-  await act(async () => { release(Response.json({ success: true, data: { isValid: true } })); });
+  await act(async () => { release(Response.json({ success: true })); });
   expect(stripe.updateBillingAddress).toHaveBeenCalled();
   expect(stripe.confirm).not.toHaveBeenCalled();
   expect(screen.getByRole('alert').textContent).toContain(locale === 'pl' ? 'Koszyk się zmienił. Sprawdź go przed ponowną próbą płatności.' : 'Your cart has changed. Review it before paying again.');
@@ -192,25 +192,28 @@ it.each(['en', 'pl'] as const)('shows a custom field the server refused beside i
   expect(stripe.confirm).not.toHaveBeenCalled();
 });
 
-it('checks the buyer address once per checkout, so repeated declined cards never reach the address check limit @J792', async () => {
+it('pays although the public address check already refused the buyer address five times @N1 @J792', async () => {
   const fetch = vi.fn(async (url: string) => url === '/api/validate-email'
-    ? Response.json({ success: true, data: { isValid: true } })
+    ? Response.json({ success: false, error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Rate limit exceeded.' } }, { status: 429 })
     : Response.json({ success: true }));
   vi.stubGlobal('fetch', fetch);
-  stripe.confirm.mockResolvedValue({ type: 'error', error: { message: 'Your card was declined.' } });
+  for (let attempt = 0; attempt < 5; attempt++) await fetch('/api/validate-email');
+  stripe.confirm.mockResolvedValueOnce({ type: 'success' });
   const view = form('en');
   await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
-  for (let attempt = 1; attempt <= 7; attempt++) {
-    fireEvent.submit(view.container.querySelector('form')!);
-    await waitFor(() => expect(stripe.confirm).toHaveBeenCalledTimes(attempt));
-    await screen.findByText('Your card was declined.');
-  }
-  expect(fetch.mock.calls.filter(([url]) => url === '/api/validate-email')).toHaveLength(1);
-  // A different address is checked again.
-  view.rerender(tree('en', { email: 'other@example.com' }));
   fireEvent.submit(view.container.querySelector('form')!);
-  await waitFor(() => expect(stripe.confirm).toHaveBeenCalledTimes(8));
-  expect(fetch.mock.calls.filter(([url]) => url === '/api/validate-email')).toHaveLength(2);
+  await waitFor(() => expect(stripe.confirm).toHaveBeenCalledOnce());
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/validate-email')).toHaveLength(5);
+  expect(fetch.mock.calls.filter(([url]) => url === '/api/update-payment-metadata')).toHaveLength(1);
+});
+
+it.each(['en', 'pl'] as const)('shows the server refusal of a disposable address in %s without paying', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: false, error: 'Disposable email addresses are not allowed', code: 'invalid_email', detail: 'DISPOSABLE_EMAIL' }, { status: 400 })));
+  const view = form(locale);
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  fireEvent.submit(view.container.querySelector('form')!);
+  await screen.findByText('Disposable email addresses are not allowed');
+  expect(stripe.confirm).not.toHaveBeenCalled();
 });
 
 it.each(['en', 'pl'] as const)('drops the "check the marked fields" summary in %s once no field is marked any more', async locale => {
@@ -229,4 +232,33 @@ it.each(['en', 'pl'] as const)('drops the "check the marked fields" summary in %
   // A pasted participant list fixed the marked fields.
   view.rerender(withErrors([]));
   expect(screen.queryByText(summary)).toBeNull();
+});
+
+it('keeps the buyer fields and clears session messages when a new session replaces the Stripe fields', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: false, code: 'checkout_session_expired' }, { status: 409 })));
+  const onEmailChange = vi.fn();
+  const mounts = vi.fn();
+  const Session = ({ children }: { children?: React.ReactNode }) => { React.useEffect(() => { mounts(); }, []); return children; };
+  const session = (id: string) => tree('en', { clientSecret: id, onEmailChange, renderInSession: (fields: React.ReactNode) => React.createElement(Session, { key: id }, fields) });
+  const view = render(session('cs_test_1'));
+  const email = view.container.querySelector<HTMLInputElement>('#checkoutEmail')!;
+  fireEvent.change(email, { target: { value: 'half' } });
+  email.focus();
+  view.rerender(session('cs_test_2'));
+  expect(mounts).toHaveBeenCalledTimes(2);
+  expect(view.container.querySelector('#checkoutEmail')).toBe(email);
+  expect(document.activeElement).toBe(email);
+  expect(email.value).toBe('half');
+  await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+  fireEvent.submit(view.container.querySelector('form')!);
+  await screen.findByText('Your payment session has expired.');
+  view.rerender(session('cs_test_3'));
+  expect(screen.queryByText('Your payment session has expired.')).toBeNull();
+  expect(view.container.querySelector<HTMLInputElement>('#checkoutEmail')!.value).toBe('half');
+});
+
+it('gives a signed-in buyer the account address when they sign in on an open checkout', () => {
+  const view = form('en', { email: 'guest@example.com', isGuest: true });
+  view.rerender(tree('en', { email: 'account@example.com', accountEmail: 'account@example.com', isGuest: false }));
+  expect(view.container.querySelector<HTMLInputElement>('#checkoutEmail')!.value).toBe('account@example.com');
 });

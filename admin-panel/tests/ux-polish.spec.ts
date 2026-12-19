@@ -41,7 +41,7 @@ test.afterAll(async () => {
   await supabaseAdmin.from('payment_line_items').delete().eq('transaction_id', transactionId);
   await supabaseAdmin.from('coupon_redemptions').delete().eq('transaction_id', transactionId);
   await supabaseAdmin.from('payment_transactions').delete().eq('id', transactionId);
-  await deleteCoupons(supabaseAdmin, [couponId]);
+  await deleteCoupons([couponId]);
   await supabaseAdmin.from('products').delete().in('id', [productId, upsellId, downsellId]);
   await admin?.cleanup();
 });

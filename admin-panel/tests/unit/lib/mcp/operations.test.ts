@@ -114,4 +114,15 @@ describe('mcpOperations (real API v1 document)', () => {
     expect(reads.every((op) => op.scope === 'products:read' && op.method === 'GET')).toBe(true);
     expect(reads.map((op) => op.name)).toContain('list_products');
   });
+
+  it('offers refund_payment its Idempotency-Key and sends it as a header, not in the path or body (W429-7)', () => {
+    const refund = ops.find((op) => op.name === 'refund_payment')!;
+    const properties = refund.inputSchema.properties as Record<string, unknown>;
+    expect(properties['Idempotency-Key']).toBeDefined();
+    expect(refund.inputSchema.required).not.toContain('Idempotency-Key');
+    const request = buildApiRequest(refund, { id: 'order-1', 'Idempotency-Key': 'retry-1', body: { amount: 100 } });
+    expect(request).toEqual({ path: '/api/v1/payments/order-1/refund', body: '{"amount":100}', headers: { 'Idempotency-Key': 'retry-1' } });
+    expect(buildApiRequest(refund, { id: 'order-1' })).toEqual({ path: '/api/v1/payments/order-1/refund' });
+    expect(() => buildApiRequest(refund, { id: 'order-1', 'Idempotency-Key': 'a\r\nX: y' })).toThrow('Invalid header value');
+  });
 });

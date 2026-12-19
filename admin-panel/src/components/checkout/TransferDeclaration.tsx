@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
+import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 
 interface Declaration { declaredAt: string; releaseAt: string | null; afterDeadline?: boolean }
 
@@ -14,7 +15,7 @@ export default function TransferDeclaration({ orderId, token, declaredAt, overdu
   const t = useTranslations('bankTransfer'), locale = useLocale();
   const [note, setNote] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [done, setDone] = useState<Declaration | null>(declaredAt ? { declaredAt, releaseAt: null, afterDeadline: overdue } : null);
-  const format = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Warsaw' }).format(new Date(iso));
+  const format = (iso: string) => formatTransferDeadline(iso, locale);
   async function declare() {
     setBusy(true); setError('');
     try {

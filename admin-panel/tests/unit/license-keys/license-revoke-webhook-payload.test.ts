@@ -38,7 +38,7 @@ describe('buildLicenseRevokeWebhookData', () => {
       },
       revocationReason: null,
       product: { id: 'prod-1', name: 'Premium Plugin', slug: 'premium-plugin' },
-      crlUrl: 'https://sellf.example/api/licenses/revoked?seller=seller-1',
+      crlUrl: 'https://sellf.example/api/licenses/revoked?seller=seller-1&prefix=9ee7',
     });
   });
 

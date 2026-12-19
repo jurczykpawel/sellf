@@ -261,7 +261,7 @@ test.describe('Webhook payload customization form', () => {
     const buyer=await createTestUser('log-reader');
     try {
       await setAuthSession(page,buyer.email,buyer.password);
-      expect((await page.request.get('/api/v1/webhooks/logs')).status()).toBe(401);
+      expect((await page.request.get('/api/v1/webhooks/logs')).status()).toBe(403);
       await setAuthSession(page,admin.email,admin.password);
       const response=await page.request.get(`/api/v1/webhooks/logs?endpoint_id=${endpoint.id}`);
       expect(response.status()).toBe(200);

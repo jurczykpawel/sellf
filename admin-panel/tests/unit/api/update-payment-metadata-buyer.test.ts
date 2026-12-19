@@ -33,6 +33,9 @@ vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
   checkRateLimitForIdentifier: vi.fn().mockResolvedValue(true),
 }));
+vi.mock('@/lib/services/disposable-email', () => ({
+  DisposableEmailService: { isDisposableEmail: vi.fn(async (email: string) => email.endsWith('@mailinator.com')) },
+}));
 vi.mock('@/lib/security/checkout-binding', () => ({ verifyCheckoutBinding: vi.fn(() => true) }));
 vi.mock('@/lib/stripe/server', () => ({
   getStripeServer: vi.fn(async () => ({
@@ -52,6 +55,7 @@ vi.mock('@/lib/checkout-modules/registry', async original => {
 import { validateModuleValues } from '@/lib/checkout-modules/registry';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { applyBuyerTaxIdentityToCustomer } from '@/lib/stripe/buyer-tax-identity';
+import { checkRateLimitForIdentifier } from '@/lib/rate-limiting';
 import { POST } from '@/app/api/update-payment-metadata/route';
 
 function makeRequest(objectId: string, extra: Record<string, unknown> = {}) {
@@ -348,6 +352,34 @@ describe('coupon reservation at submit', () => {
   });
 });
 
+describe('buyer address checked where the order details are saved', () => {
+  it.each([
+    ['throwaway@mailinator.com', 'DISPOSABLE_EMAIL', 'Disposable email addresses are not allowed'],
+    ['not-an-address', 'INVALID_EMAIL_FORMAT', 'Invalid email format'],
+    [`${'a'.repeat(250)}@example.com`, 'EMAIL_TOO_LONG', 'Invalid email format'],
+  ])('refuses %s with %s before touching the payment', async (email, detail, error) => {
+    const res = await POST(makeRequest(SESSION_ID, { email }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ success: false, error, code: 'invalid_email', detail });
+    expect(mocks.sessionsRetrieve).not.toHaveBeenCalled();
+    expect(mocks.adminRpc).not.toHaveBeenCalled();
+  });
+
+  it('checks the signed-in account address, not the one in the request', async () => {
+    mocks.user = { id: 'user-1', email: 'buyer@mailinator.com' };
+    mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', metadata: { product_id: PRODUCT_ID, user_id: 'user-1' }, customer: null });
+    const res = await POST(makeRequest(SESSION_ID, { email: 'buyer@example.com' }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).detail).toBe('DISPOSABLE_EMAIL');
+  });
+
+  it('accepts the address any number of times without a per-address limit @N1', async () => {
+    for (let attempt = 0; attempt < 7; attempt++) {
+      expect((await POST(makeRequest(SESSION_ID, { email: ' Buyer@example.com ' }))).status).toBe(200);
+    }
+    expect(vi.mocked(checkRateLimitForIdentifier).mock.calls.map(([name]) => name)).not.toContain('validate_email_per_address');
+  });
+});
 
 describe('profile tax identity routing', () => {
   it.each(['stripe_tax', 'local'] as const)('uses buyer rather than recipient in %s mode', async tax_mode => {

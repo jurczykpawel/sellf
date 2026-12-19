@@ -18,7 +18,7 @@ import {
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
 import { parseSearchParam } from '@/lib/api/filters';
 import { escapeIlikePattern, validateUUID } from '@/lib/validations/product';
-import { paymentDateSchema, paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
+import { applyPaymentDateRange, paymentDateSchema, paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
 import { firstRelated } from '@/lib/supabase/relations';
 import { PURCHASE_ATTRIBUTION_COLUMNS, toPurchaseAttributionView } from '@/lib/attribution/report';
 import type { PaymentTransactionLineItem } from '@/types/payment';
@@ -104,7 +104,7 @@ export async function GET(request: NextRequest) {
         payment_provider,payment_due_at,transfer_details,subscription_id,
         transfer_mail_sent_at,reminder_mail_sent_at,cancelled_mail_sent_at,transfer_paid_mail_sent_at,
         transfer_mail_delivery_unknown,reminder_mail_delivery_unknown,cancelled_mail_delivery_unknown,transfer_paid_mail_delivery_unknown,
-        reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,cancel_note,reopened_at,
+        reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,cancel_note,reopened_at,provider_payment_ref,source_system,source_ref,source_gateway,
         invoices(status,number,view_url,error,attempts),
         refund_id,
         refund_status,
@@ -147,8 +147,7 @@ export async function GET(request: NextRequest) {
 
 
     // Filter by date range
-    if (dateFrom) query = query.gte('created_at', new Date(dateFrom).toISOString());
-    if (dateTo) query = query.lte('created_at', new Date(dateTo).toISOString());
+    query = applyPaymentDateRange(query, dateFrom, dateTo);
 
     // Sorting
     const isDescending = sort.startsWith('-');
@@ -309,7 +308,8 @@ export async function GET(request: NextRequest) {
         currency: p.currency,
         status: p.status,
         payment_provider: p.payment_provider, payment_due_at: p.payment_due_at, transfer_details: p.transfer_details, subscription_id: p.subscription_id ?? null,
-        reminder_at: p.reminder_at, release_at: p.release_at, invoice_hold_at: p.invoice_hold_at, transfer_declared_at: p.transfer_declared_at, transfer_declared_note: p.transfer_declared_note, cancel_reason: p.cancel_reason, cancel_note: p.cancel_note ?? null, reopened_at: p.reopened_at,
+        reminder_at: p.reminder_at, release_at: p.release_at, invoice_hold_at: p.invoice_hold_at, transfer_declared_at: p.transfer_declared_at, transfer_declared_note: p.transfer_declared_note, cancel_reason: p.cancel_reason, cancel_note: p.cancel_note ?? null, reopened_at: p.reopened_at, provider_payment_ref: p.provider_payment_ref ?? null,
+        source_system: p.source_system ?? null, source_ref: p.source_ref ?? null, source_gateway: p.source_gateway ?? null,
         transfer_mail_sent_at: p.transfer_mail_sent_at,
         reminder_mail_sent_at: p.reminder_mail_sent_at,
         cancelled_mail_sent_at: p.cancelled_mail_sent_at,

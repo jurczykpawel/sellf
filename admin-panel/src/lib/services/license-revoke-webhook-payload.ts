@@ -1,3 +1,4 @@
+import { licenseCrlUrl } from '@/lib/license-keys/crl-url';
 import type { BuyerWebhookCustomer } from '@/lib/webhooks/customer-locale';
 /**
  * Safe metadata for committed license status notifications.
@@ -25,7 +26,7 @@ export interface RevokedLicenseRow {
   sellf_order_id?: string | null;
   order_number?: number | null;
   customer_locale?: string | null;
-  /** refund | dispute | manual | subscription_cancelled | expired (see LicenseRevocationReason); null while active. */
+  /** One of LICENSE_REVOCATION_REASONS (license-keys/revoke.ts); null while active. */
   revocation_reason?: string | null;
 }
 
@@ -46,7 +47,7 @@ export interface LicenseRevokeWebhookData {
     orderNumber: number | null;
     revocationReason: string | null;
   };
-  /** Why the license stopped working (refund, dispute, manual, subscription_cancelled, expired); null while active. */
+  /** Why the license stopped working: one of LICENSE_REVOCATION_REASONS (license-keys/revoke.ts); null while active. */
   revocationReason: string | null;
   product: { id: string; name: string | null; slug: string | null };
   /** Seller-scoped revocation list the consumer hashes its `order` claim against. */
@@ -75,7 +76,7 @@ export function buildLicenseRevokeWebhookData(
     },
     revocationReason: row.revocation_reason ?? null,
     product: { id: row.product_id, name: row.products?.name ?? null, slug: row.products?.slug ?? null },
-    crlUrl: `${origin}/api/licenses/revoked?seller=${row.original_seller_id}`,
+    crlUrl: licenseCrlUrl(origin, row.original_seller_id, row.order_id),
   };
 }
 

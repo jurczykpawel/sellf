@@ -17,6 +17,8 @@ import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 
 const confirm = vi.hoisted(() => vi.fn());
+const toastSuccess = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { success: toastSuccess } }));
 vi.mock('@/lib/actions/auth-email-templates', () => ({ confirmAuthEmailTemplatesUpdated: confirm }));
 
 import { AUTH_EMAIL_TEMPLATES, AUTH_EMAIL_TEMPLATES_VERSION, needsAuthEmailTemplatesNotice } from '@/lib/auth/auth-email-templates';
@@ -96,5 +98,14 @@ describe('dashboard notice', () => {
     fireEvent.click(screen.getByRole('button', { name: en.authEmailTemplates.confirm }));
     await waitFor(() => expect(screen.queryByRole('region', { name: en.authEmailTemplates.title })).toBeNull());
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['pl', 'en'] as const)('confirms the saved confirmation once the notice is gone (%s)', async locale => {
+    const messages = locale === 'pl' ? pl : en;
+    confirm.mockResolvedValueOnce({ success: true });
+    show(locale);
+    fireEvent.click(screen.getByRole('button', { name: messages.authEmailTemplates.confirm }));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith(messages.authEmailTemplates.confirmed));
+    expect(messages.authEmailTemplates.confirmed).toBeTruthy();
   });
 });

@@ -42,7 +42,10 @@ function run(body: string): void {
     UPDATE public.payment_transactions SET access_terms=jsonb_set(access_terms,'{${ids.buyer}:${ids.timed}}',
       access_terms->'${ids.buyer}:${ids.timed}'||jsonb_build_object('grantedAt',now()-interval '10 days','expiresAt',now()+interval '20 days'))
       WHERE id='${ids.tx}';
+    -- Historical state, not an administrator's change: written as the recomputation writes it.
+    SELECT set_config('sellf.access_recompute','on',true);
     UPDATE public.user_product_access SET access_expires_at=now()+interval '20 days' WHERE user_id='${ids.buyer}' AND product_id='${ids.timed}';
+    SELECT set_config('sellf.access_recompute','',true);
     INSERT INTO public.issued_licenses(id,seller_id,original_seller_id,product_id,email,order_id,kid,license_key)
       VALUES('${ids.license}','${ids.seller}','${ids.seller}','${ids.timed}','w376-buyer@example.com','pi_w376_user','kid-w376','e30.sig');
     ${body}

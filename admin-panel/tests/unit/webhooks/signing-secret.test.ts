@@ -1,6 +1,8 @@
 /** @see src/lib/webhooks/signing-secret.ts */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { encryptWebhookSecret, decryptWebhookSecret, maskedWebhookSecret } from '@/lib/webhooks/signing-secret';
+import {
+  encryptWebhookSecret, decryptWebhookSecret, maskedWebhookSecret, generateWebhookSecret, encryptStoredWebhookSecrets,
+} from '@/lib/webhooks/signing-secret';
 
 afterEach(() => vi.unstubAllEnvs());
 describe('webhook signing secret storage', () => {
@@ -29,5 +31,38 @@ describe('maskedWebhookSecret', () => {
   it('returns an empty string when the stored secret cannot be read', async () => {
     expect(await maskedWebhookSecret('enc:v1:invalid')).toBe('');
     expect(await maskedWebhookSecret(null)).toBe('');
+  });
+});
+
+describe('generateWebhookSecret', () => {
+  it('creates a distinct whsec_ secret with 256 random bits each time', () => {
+    const first = generateWebhookSecret();
+    expect(first).toMatch(/^whsec_[0-9a-f]{64}$/);
+    expect(generateWebhookSecret()).not.toBe(first);
+  });
+});
+
+describe('encryptStoredWebhookSecrets', () => {
+  it('replaces only the exact readable value it read, so a secret saved meanwhile is kept', async () => {
+    vi.stubEnv('APP_ENCRYPTION_KEY', Buffer.alloc(32, 5).toString('base64'));
+    const updates: Array<{ values: Record<string, string>; filters: Array<[string, string]> }> = [];
+    const client = {
+      from: () => ({
+        select: () => ({ not: async () => ({ data: [{ id: 'e1', secret: 'whsec_old' }], error: null }) }),
+        update: (values: Record<string, string>) => {
+          const entry = { values, filters: [] as Array<[string, string]> };
+          updates.push(entry);
+          const chain = {
+            eq: (column: string, value: string) => { entry.filters.push([column, value]); return chain; },
+            select: async () => ({ data: [], error: null }),
+          };
+          return chain;
+        },
+      }),
+    };
+    expect(await encryptStoredWebhookSecrets(client as never)).toBe(0);
+    expect(updates).toHaveLength(1);
+    expect(updates[0].filters).toEqual([['id', 'e1'], ['secret', 'whsec_old']]);
+    expect(await decryptWebhookSecret(updates[0].values.secret)).toBe('whsec_old');
   });
 });

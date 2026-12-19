@@ -43,14 +43,18 @@ status trigger covers admin actions, API and Stripe webhooks), chargeback, and *
 without changing signed claims. All licenses of the order, including bumps and bundle components,
 are revoked together; partial refunds keep them active. The issuance trigger serializes with the
 transaction and records delayed fulfillment as already revoked. Free grants retain their
-`free_<user>_<product>` reference and have no payment transaction. On **subscription end**
+`free_<user>_<product>` reference and have no payment transaction. A manual grant whose end changes
+re-signs (later end, same order) or replaces (earlier end, next order) its license; `updateGrantAccess` mails the
+new key after the commit, a re-signed one once per new end (`sendLicenseMail({ renewed })` keys it `order@exp`). On **subscription end**
 (`customer.subscription.deleted` revokes the licenses of the subscription's invoices; a cancellation
 at period end keeps them valid until then; a subscription ending `unpaid`/`incomplete_expired` revokes them as `expired`) and **manually** via `DELETE /api/admin/licenses/:id`.
-All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` / `manual` /
-`subscription_cancelled` / `expired`; dispute ownership reports `dispute`), sent as `revocationReason` on
+All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` / `manual` / `order_cancelled` /
+`subscription_cancelled` / `expired`; dispute ownership reports `dispute`; the list is `LICENSE_REVOCATION_REASONS` in `license-keys/revoke.ts`), sent as `revocationReason` on
 `license.revoked`; `license.*` also carry the Sellf `orderId`/`orderNumber`. Two surfaces then turn the token off:
 
-- **CRL (k-anonymity range query)** — `GET /api/licenses/revoked?seller=<id>&prefix=<hex>`.
+- **CRL (k-anonymity range query)** — `GET /api/licenses/revoked?seller=<id>&prefix=<hex>`. Every `crlUrl` Sellf hands out
+  (API v1 license views, `POST /licenses`, `license.*` webhooks) comes from `licenseCrlUrl()` (`src/lib/license-keys/crl-url.ts`)
+  and carries the 4-hex `prefix` of SHA-256 of that license's `order`, so it is callable as given.
   The consumer computes `SHA-256(order)`, sends a short hex **prefix** (4 chars) of that hash,
   and gets back only the revoked hashes in that bucket (via the `seller_revoked_orders(uuid,text)`
   SECURITY DEFINER RPC — **service-role only**, with an internal hex guard so a `%`/`_` can't
@@ -64,7 +68,7 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   `license-revoked-webhook` feature through `EVENT_FEATURE_REQUIREMENTS`.
 - **Dispute restoration** — `payment_disputes.revoked_license_ids` records the licenses changed
   by the dispute. `issued_licenses.revoked_by_dispute_id` identifies the current revocation
-  owner. `apply_payment_dispute` clears only its own revocations after won, atomically with
+  owner. `apply_payment_dispute` clears only its own revocations after won or a closed inquiry, atomically with
   access; manual and refund decisions clear ownership even when already revoked. The manual
   revoke RPC records the seller's intent and audit in the same transaction. Older untracked
   revocations remain revoked. The CRL is uncached; consumers refresh their bucket on a status

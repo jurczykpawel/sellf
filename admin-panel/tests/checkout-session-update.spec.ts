@@ -56,7 +56,7 @@ test.afterAll(async () => {
     await supabaseAdmin.from('guest_purchases').delete().in('transaction_id', ids);
     await supabaseAdmin.from('payment_transactions').delete().in('id', ids);
   }
-  await deleteCoupons(supabaseAdmin, [couponId]);
+  await deleteCoupons([couponId]);
   await supabaseAdmin.from('order_bumps').delete().eq('main_product_id', productIds[0]);
   await supabaseAdmin.from('products').delete().in('id', productIds);
   // The guest's sign-in mail may wait in the retry queue (local auth mail limit).
@@ -145,8 +145,8 @@ test('entered coupon, quantity, add-on and coupon removal keep one Stripe sessio
   await declineLinkSignup(card);
   let resumeValidation!: () => void;
   const validationPaused = new Promise<void>(resolve => { resumeValidation = resolve; });
-  await page.route('**/api/validate-email', async route => { await validationPaused; await route.continue(); });
-  const validationStarted = page.waitForRequest('**/api/validate-email');
+  await page.route('**/api/update-payment-metadata', async route => { await validationPaused; await route.continue(); });
+  const validationStarted = page.waitForRequest('**/api/update-payment-metadata');
   try {
     await page.locator('button[type="submit"]').click();
     await validationStarted;

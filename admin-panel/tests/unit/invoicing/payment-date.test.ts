@@ -17,7 +17,7 @@ it('marks the existing invoice paid on the seller calendar day', async () => {
     const result = table === 'shop_config' ? { data: { custom_settings: { timezone: 'America/Los_Angeles' } }, error: null }
       : ++invoiceReads === 2 ? rows : { data: [], error: null };
     const query: Record<string, unknown> = {};
-    for (const method of ['select', 'eq', 'or', 'order', 'limit', 'update', 'maybeSingle']) query[method] = () => query;
+    for (const method of ['select', 'eq', 'in', 'or', 'order', 'limit', 'update', 'maybeSingle']) query[method] = () => query;
     query.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve);
     return query;
   });

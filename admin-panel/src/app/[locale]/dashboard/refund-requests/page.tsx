@@ -9,6 +9,7 @@ import BaseModal from '@/components/ui/BaseModal';
 import type { RefundRequest } from '@/types';
 import { getAdminRefundActions } from '@/lib/refunds/flow';
 import { parseRefundAmountInput } from '@/lib/refunds/refund-amount';
+import { isRecordedRefund } from '@/lib/refunds/payment-status';
 
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 const formatPriceLocalized = (locale: string, price: number | null, currency: string | null = 'USD', naLabel = 'N/A', invalidLabel = 'Invalid Price') => {
@@ -130,7 +131,7 @@ export default function RefundRequestsPage() {
   };
 
   // Bank transfer orders: the seller sends the money back and confirms the transfer here (W389).
-  const approveByTransfer = actionType === 'approve' && selectedRequest?.refund_method === 'bank_transfer';
+  const approveByTransfer = actionType === 'approve' && !!selectedRequest?.refund_method && isRecordedRefund(selectedRequest.refund_method);
   const refundable = selectedRequest?.refundable_amount ?? 0;
   // What the approval returns unless the seller enters another amount: what the buyer asked for.
   const approvalAmount = selectedRequest?.approval_amount ?? refundable;
@@ -143,7 +144,7 @@ export default function RefundRequestsPage() {
   const formatMinor = (amount: number) => formatPriceLocalized(locale, amount, selectedRequest?.currency ?? null, t('naLabel'), t('invalidPrice'));
 
   const processRequest = async () => {
-    if (!selectedRequest) return;
+    if (!selectedRequest || changeNotice !== null) return;
     if (actionType === 'approve' && (!approveAmount?.ok || (approveByTransfer && !transferSent))) return;
 
     try {
@@ -158,12 +159,19 @@ export default function RefundRequestsPage() {
           // The amount shown in the dialog is the amount refunded.
           ...(approveAmount?.ok && approveAmount.amountMinor > 0 && { amount: approveAmount.amountMinor }),
           ...(approveByTransfer && { bank_transfer_sent: true }),
+          // The status this dialog shows: the server refuses when someone else decided the request meanwhile.
+          expected_status: selectedRequest.status,
         }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
+        if (data.error?.details?.reason?.includes('rate_limited')) {
+          const seconds = Number(response.headers.get('Retry-After'));
+          toast.error(t('refundRateLimited', { minutes: Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds / 60) : 60 }));
+          return;
+        }
         // The order changed since the list was read (e.g. refunded elsewhere): show its current state.
         if (data.error?.details?.reason?.includes('payment_not_refundable')) {
           const fresh = (await loadRequests())?.find((request) => request.id === selectedRequest.id);
@@ -187,6 +195,12 @@ export default function RefundRequestsPage() {
             return;
           }
         }
+        // The Stripe refund of this approval is still running (the request stays approved): not a failure.
+        if (data.error?.details?.reason?.includes('request_in_progress')) {
+          await loadRequests();
+          setChangeNotice(t('refundInProgress'));
+          return;
+        }
         // Another refund changed what is left since the list was read: show the current amounts.
         if (data.error?.details?.reason?.includes('amount_exceeds_refundable')) {
           const fresh = (await loadRequests())?.find((request) => request.id === selectedRequest.id);
@@ -204,6 +218,12 @@ export default function RefundRequestsPage() {
 
       setActionModalOpen(false);
       setSelectedRequest(null);
+      if (actionType === 'approve') {
+        const refunded = typeof data.data?.refunded_amount === 'number' ? data.data.refunded_amount : shownAmount;
+        toast.success(t('approvedToast', { amount: formatMinor(refunded) }));
+      } else {
+        toast.success(t('rejectedToast'));
+      }
       await fetchRequests();
     } catch (err) {
       console.error('[handleAction] Error:', err);
@@ -425,11 +445,12 @@ export default function RefundRequestsPage() {
               </div>
             )}
 
+            {changeNotice !== null && (
+              <p role="alert" className="mb-4 text-sm text-sf-danger">{changeNotice}</p>
+            )}
+
             {actionType === 'approve' && (
               <div className="mb-4 space-y-3">
-                {changeNotice !== null && (
-                  <p role="alert" className="text-sm text-sf-danger">{changeNotice}</p>
-                )}
                 {refundableChanged !== null && (
                   <p role="alert" className="text-sm text-sf-danger">{t('refundableChanged', { amount: formatMinor(refundableChanged) })}</p>
                 )}
@@ -472,7 +493,7 @@ export default function RefundRequestsPage() {
               </button>
               <button
                 onClick={processRequest}
-                disabled={processingId !== null || (actionType === 'approve' && (!approveAmount?.ok || (approveByTransfer && !transferSent)))}
+                disabled={processingId !== null || changeNotice !== null || (actionType === 'approve' && (!approveAmount?.ok || (approveByTransfer && !transferSent)))}
                 className={`flex-1 px-4 py-2 text-white rounded-lg transition-colors disabled:opacity-50 ${
                   actionType === 'approve'
                     ? 'bg-green-600 hover:bg-green-700'

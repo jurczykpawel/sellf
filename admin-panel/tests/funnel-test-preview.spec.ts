@@ -174,7 +174,7 @@ test.describe('Admin Funnel Test Preview', () => {
     if (orderBumpId) {
       await supabaseAdmin.from('order_bumps').delete().eq('id', orderBumpId);
     }
-    await deleteCoupons(supabaseAdmin, [couponId]);
+    await deleteCoupons([couponId]);
     const slugs = [simpleProductSlug, bumpMainSlug, bumpAddonSlug, couponProductSlug, pwywProductSlug];
     for (const slug of slugs) {
       if (slug) {
