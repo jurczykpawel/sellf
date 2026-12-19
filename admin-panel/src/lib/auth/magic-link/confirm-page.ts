@@ -43,11 +43,12 @@ ${hidden}
 </main>
 </body>
 </html>`;
+  // No referrer policy of its own (next.config.ts sets the site's): under `no-referrer` the form
+  // POST would carry `Origin: null` and the same-origin check in the callback would refuse it.
   return new Response(html, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow',
     },
   });

@@ -11,6 +11,7 @@ import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/serv
 import { checkRateLimit } from '@/lib/rate-limiting'
 import { DEVICE_BINDING_PARAM, DEVICE_COOKIE, linkMatchesDevice } from '@/lib/auth/magic-link/device-binding'
 import { renderConfirmPage } from '@/lib/auth/magic-link/confirm-page'
+import { readBodyWithByteLimit, ApiPayloadTooLargeError } from '@/lib/api/body-limit'
 
 /**
  * Auth callback handler for Supabase magic links
@@ -256,11 +257,17 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
   }
 
-  const contentLength = Number(request.headers.get('content-length') ?? 0)
-  if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded') || contentLength > MAX_FORM_BYTES) {
+  if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
     return NextResponse.json({ error: 'Bad request' }, { status: 400 })
   }
-  const form = new URLSearchParams(await request.text())
+  let body: string
+  try {
+    body = await readBodyWithByteLimit(request, MAX_FORM_BYTES)
+  } catch (error) {
+    if (error instanceof ApiPayloadTooLargeError) return NextResponse.json({ error: 'Request body too large' }, { status: 413 })
+    throw error
+  }
+  const form = new URLSearchParams(body)
   const tokenHash = form.get('token_hash')
   if (!tokenHash || !TOKEN_HASH_PATTERN.test(tokenHash)) {
     return NextResponse.json({ error: 'Bad request' }, { status: 400 })

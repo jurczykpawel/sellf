@@ -97,7 +97,6 @@ describe('email link bound to the requesting browser', () => {
     expect(page).toContain('method="post"');
     expect(page).not.toMatch(/<script|http-equiv="refresh"|onload=/i);
     expect(scanned.headers.get('cache-control')).toContain('no-store');
-    expect(scanned.headers.get('referrer-policy')).toBe('no-referrer');
 
     const human = await open(link, DEVICE);
     expect(verifyOtp).toHaveBeenCalledTimes(1);
@@ -148,6 +147,40 @@ describe('email link bound to the requesting browser', () => {
     const response = await press({ token_hash: TOKEN, type: 'magiclink' }, { 'sec-fetch-site': 'same-origin' });
     expect(verifyOtp).toHaveBeenCalled();
     expect(response.status).toBe(303);
+  });
+
+  /** A chunked POST: no Content-Length, the body arrives in pieces. */
+  function pressStreamed(body: string): { response: Promise<Response>; pulled: () => number } {
+    const chunk = 1024;
+    let offset = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (offset >= body.length) return controller.close();
+        controller.enqueue(new TextEncoder().encode(body.slice(offset, offset + chunk)));
+        offset += chunk;
+      },
+    });
+    const request = new NextRequest(`${ORIGIN}/auth/callback`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN },
+      body: stream,
+      duplex: 'half',
+    });
+    expect(request.headers.get('content-length')).toBeNull();
+    return { response: POST(request), pulled: () => offset };
+  }
+
+  it('stops reading a body over 8 KiB that declares no length', async () => {
+    const { response, pulled } = pressStreamed(`token_hash=${TOKEN}&type=magiclink&pad=${'x'.repeat(100_000)}`);
+    expect((await response).status).toBe(413);
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(pulled()).toBeLessThan(16_384);
+  });
+
+  it('signs in from a streamed form within the limit', async () => {
+    const { response } = pressStreamed(`token_hash=${TOKEN}&type=magiclink&pad=${'x'.repeat(4000)}`);
+    expect((await response).status).toBe(303);
+    expect(verifyOtp).toHaveBeenCalledTimes(1);
   });
 
   it('limits button presses per client before using the token', async () => {
