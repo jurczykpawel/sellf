@@ -1,6 +1,6 @@
 {
   "name": "admin-panel",
-  "version": "2026.12.3",
+  "version": "2026.12.3-rc.1",
   "private": true,
   "license": "Elastic-2.0",
   "scripts": {
