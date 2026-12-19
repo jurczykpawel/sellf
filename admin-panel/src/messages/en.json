@@ -971,6 +971,11 @@
     "backToLogin": "Back to Login",
     "title": "Sellf Admin",
     "oauthFailed": "Social login failed or was cancelled. Please try again or use a magic link.",
+    "emailLinkConfirm": {
+      "title": "Click to sign in",
+      "button": "Sign in",
+      "description": "This step protects your link from programs that scan email."
+    },
     "magicLinkAddressRateLimit": "The daily link email limit for this address has been reached. Try again after {time}.",
     "magicLinkRateLimit": "Too many link requests. Wait 15 minutes and try again. If the limit remains, try again the next day.",
     "magicLinkExpiredTitle": "Link expired or already used",

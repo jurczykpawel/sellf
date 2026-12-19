@@ -971,6 +971,11 @@
     "backToLogin": "Powrót do logowania",
     "title": "Sellf Admin",
     "oauthFailed": "Logowanie przez serwis zewnętrzny nie powiodło się lub zostało anulowane. Spróbuj ponownie lub użyj magic linka.",
+    "emailLinkConfirm": {
+      "title": "Kliknij, aby się zalogować",
+      "button": "Zaloguj się",
+      "description": "Ten krok chroni Twój link przed programami, które sprawdzają pocztę."
+    },
     "magicLinkAddressRateLimit": "Dobowy limit wysyłania linków na ten adres został wykorzystany. Spróbuj ponownie po {time}.",
     "magicLinkRateLimit": "Zbyt wiele prób wysłania linku. Poczekaj 15 minut i spróbuj ponownie. Jeśli limit nadal obowiązuje, spróbuj następnego dnia.",
     "magicLinkExpiredTitle": "Link wygasł lub został już użyty",

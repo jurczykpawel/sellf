@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
 import { solveChallenge } from 'altcha-lib/v1';
-import { extractMagicLink, waitForEmail } from '../helpers/mailpit';
+import { extractMagicLink, waitForEmail, openMagicLink } from '../helpers/mailpit';
 import { assertLocalLeadsStack, leadsAppUrl, leadsOrigin } from './stack';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -76,7 +76,7 @@ for (const { required, locale } of [{ required: false, locale: 'en' }, { require
     expect(before).toEqual([]);
     const mail = await waitForEmail(email, { timeout: 20_000 });
     const link = extractMagicLink(mail.HTML || mail.Text || ''); expect(link).toBeTruthy();
-    await page.goto(link!);
+    await openMagicLink(page, link!);
     await page.waitForURL(`**/p/${p.slug}`);
     const confirmed = await db.from('lead_submissions').select('*').eq('id', pending.data!.id).single();
     expect(confirmed.data!.confirmed_at).toBeTruthy();
@@ -121,7 +121,7 @@ test('list-only confirmation uses one nonce winner and emits consent without a p
   const lead = await db.from('lead_submissions').select('*').eq('email', email).single();
   expect(lead.error).toBeNull(); expect(lead.data!.product_id).toBeNull(); expect(lead.data!.confirmed_at).toBeNull();
   const mail = await waitForEmail(email, { timeout: 20_000 });
-  await page.goto(extractMagicLink(mail.HTML || mail.Text || '')!);
+  await openMagicLink(page, extractMagicLink(mail.HTML || mail.Text || '')!);
   await page.waitForURL('**/my-products');
   const hooks = await (await request.get(`${origin}/hooks`)).json();
   const hook = hooks.find((h: { body: string }) => JSON.parse(h.body).data.leadId === lead.data!.id);

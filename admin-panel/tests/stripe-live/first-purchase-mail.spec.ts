@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 import { test, startNativeCheckout } from '../helpers/checkout-intent';
 import { supabaseAdmin as db, setAuthSession } from '../helpers/admin-auth';
 import { acceptAllCookies } from '../helpers/consent';
-import { extractMagicLink, searchMessages, waitForEmail } from '../helpers/mailpit';
+import { extractMagicLink, searchMessages, waitForEmail, openMagicLink } from '../helpers/mailpit';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { declineLinkSignup } from '../helpers/stripe-link';
 
@@ -218,7 +218,7 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
       await expect.poll(async () => Date.parse((await rows('subscriptions', 'product_id', product.id))[0]?.paid_access_expires_at ?? ''), { timeout: 60000 }).toBe(paidEnd * 1000);
     }
     const link = extractMagicLink(mail.HTML || mail.Text || ''); expect(link).toBeTruthy();
-    await page.goto(link!);
+    await openMagicLink(page, link!);
     await expect(page).toHaveURL(new RegExp(`/p/${slug}(?:[/?]|$)`), { timeout: 90000 });
     const userId = (await db.rpc('find_user_id_by_email', { p_email: email })).data as string;
     expect(userId).toBeTruthy(); buyerId = userId;

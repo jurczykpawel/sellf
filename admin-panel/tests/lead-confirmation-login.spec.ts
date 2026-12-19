@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { solveChallenge } from 'altcha-lib/v1';
 import { acceptAllCookies } from './helpers/consent';
 import { supabaseAdmin } from './helpers/admin-auth';
-import { extractMagicLink, waitForEmail } from './helpers/mailpit';
+import { extractMagicLink, waitForEmail, openMagicLink } from './helpers/mailpit';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -59,7 +59,7 @@ for (const { locale, loginPath, title, other } of CASES) {
     expect(link).toBeTruthy();
 
     await acceptAllCookies(page);
-    await page.goto(link!);
+    await openMagicLink(page, link!);
     // next-intl serves English without a prefix (/en/p/… → /p/…).
     await page.waitForURL(new RegExp(`:\\d+${locale === 'pl' ? '/pl' : ''}/p/lead-login-${id}$`));
 
@@ -67,7 +67,7 @@ for (const { locale, loginPath, title, other } of CASES) {
     try {
       const second = await fresh.newPage();
       await acceptAllCookies(second);
-      await second.goto(link!);
+      await openMagicLink(second, link!);
       await expect(second).toHaveURL(loginPath);
       expect(new URL(second.url()).searchParams.get('error')).toBe('magic_link_expired');
       await expect(second.getByRole('alert').filter({ hasText: title })).toBeVisible();

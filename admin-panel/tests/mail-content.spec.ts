@@ -1,7 +1,7 @@
 /** Delivered auth link reuse and payment-status resend. */
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from './helpers/admin-auth';
-import { extractMagicLink, waitForEmail } from './helpers/mailpit';
+import { extractMagicLink, waitForEmail, openMagicLink } from './helpers/mailpit';
 import { acceptAllCookies } from './helpers/consent';
 
 for (const locale of ['pl', 'en']) {
@@ -15,11 +15,11 @@ for (const locale of ['pl', 'en']) {
       expect(link).toBeTruthy();
       await acceptAllCookies(page);
       await page.goto(`/${locale}/login`);
-      await page.goto(link);
+      await openMagicLink(page, link);
       await expect(page).toHaveURL(/my-products|dashboard/);
       await page.context().clearCookies();
       await page.goto(`/${locale}/login`);
-      await page.goto(link);
+      await openMagicLink(page, link);
       await expect(page).toHaveURL(/error=magic_link_expired/);
       await expect(page.getByText(locale === 'pl' ? /Ten link został już użyty lub wygasł/ : /This link has already been used or has expired/)).toBeVisible();
       await expect(page.getByText(/Browser session interrupted|Sesja przeglądarki przerwana/)).toHaveCount(0);

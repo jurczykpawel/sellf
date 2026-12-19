@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { createTestAdmin, createTestUser, setAuthSession, supabaseAdmin } from './helpers/admin-auth';
+import { extractMagicLink, openMagicLink, waitForEmail } from './helpers/mailpit';
+import type { Page } from '@playwright/test';
 
 // Enforce single worker
 test.describe.configure({ mode: 'serial' });
@@ -91,7 +93,7 @@ test.describe('Magic Link Flow', () => {
 
       // Navigate directly to the callback route using token_hash flow.
       // This exercises the verifyOtp branch in src/app/[locale]/auth/callback/route.ts.
-      await page.goto(`/en/auth/callback?token_hash=${tokenHash}&type=magiclink`);
+      await openMagicLink(page, `/en/auth/callback?token_hash=${tokenHash}&type=magiclink`);
 
       // The callback should establish a session and redirect to /my-products
       // (regular non-admin users land there after authentication; locale prefix may or may not be added)
@@ -105,7 +107,7 @@ test.describe('Magic Link Flow', () => {
     await acceptAllCookies(page);
 
     // Navigate with a bogus token_hash — verifyOtp will return an error
-    await page.goto('/en/auth/callback?token_hash=invalid-token-hash-that-does-not-exist&type=magiclink');
+    await openMagicLink(page, '/en/auth/callback?token_hash=invalid-token-hash-that-does-not-exist&type=magiclink');
 
     // Callback explains that the token has expired or was already used.
     await expect(page).toHaveURL(/\/login\?error=magic_link_expired$/, { timeout: 10000 });
@@ -135,4 +137,62 @@ test.describe('Login address limit notice', () => {
       expect(message).not.toMatch(/\d{1,2}:\d{2}:\d{2}/);
     });
   }
+});
+
+test.describe('Link bound to the requesting browser', () => {
+  // A mail scanner opens the link before the buyer, with JavaScript but without the buyer's device
+  // cookie: it must leave the one-time token unused (W461b). Each test uses its own user.
+  const SIGN_IN_BUTTON = 'form[method="post"][action$="/auth/callback"] button[type="submit"]';
+
+  async function requestLinkInBrowser(page: Page, email: string): Promise<string> {
+    await acceptAllCookies(page);
+    await page.goto('/pl/login');
+    await page.locator('#email').fill(email);
+    await page.locator('label[for="terms-checkbox"] > div').click();
+    const sent = page.waitForResponse(r => r.url().includes('/api/auth/magic-link') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Wyślij link na maila', exact: true }).click();
+    expect((await sent).status()).toBe(200);
+    const mail = await waitForEmail(email);
+    const link = extractMagicLink(mail.HTML || mail.Text || '');
+    expect(link).toContain('&b=');
+    return link!;
+  }
+
+  test('a scanner leaves the token, then the requesting browser signs in without a click', async ({ page, browser }) => {
+    const user = await createTestUser('bound-link-scanner');
+    const scanner = await browser.newContext();
+    try {
+      const link = await requestLinkInBrowser(page, user.email);
+
+      const scannerPage = await scanner.newPage();
+      await scannerPage.goto(link);
+      await expect(scannerPage.locator(SIGN_IN_BUTTON)).toBeVisible();
+      await expect(scannerPage.getByText('Kliknij, aby się zalogować')).toBeVisible();
+
+      await page.goto(link);
+      await expect(page).toHaveURL(/\/my-products(?:\/|$)/, { timeout: 15000 });
+    } finally {
+      await scanner.close();
+      await user.cleanup();
+    }
+  });
+
+  test('another device presses the button and is signed in', async ({ page, browser }) => {
+    const user = await createTestUser('bound-link-other-device');
+    const other = await browser.newContext();
+    try {
+      const link = await requestLinkInBrowser(page, user.email);
+      const otherPage = await other.newPage();
+      await otherPage.goto(link);
+      const pressed = otherPage.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/auth/callback'));
+      await otherPage.locator(SIGN_IN_BUTTON).click();
+      // The callback accepts the form only from its own origin, so the page's referrer policy must
+      // keep it: under `no-referrer` the browser sends `Origin: null` and every press gets a 403.
+      expect((await (await pressed).allHeaders()).origin).toBe(new URL(link).origin);
+      await expect(otherPage).toHaveURL(/\/my-products(?:\/|$)/, { timeout: 15000 });
+    } finally {
+      await other.close();
+      await user.cleanup();
+    }
+  });
 });

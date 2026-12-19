@@ -1,13 +1,13 @@
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config, proxy } from '@/proxy';
 
 const { getUser, intl } = vi.hoisted(() => ({
   getUser: vi.fn(async () => ({ data: { user: null }, error: null })),
-  intl: vi.fn(() => new Response(null, { headers: { 'x-test-intl': '1' } })),
+  intl: vi.fn(() => NextResponse.next({ headers: { 'x-test-intl': '1' } })),
 }));
 vi.mock('@supabase/ssr', () => ({ createServerClient: () => ({ auth: { getUser } }) }));
 vi.mock('next-intl/middleware', () => ({ default: () => intl }));

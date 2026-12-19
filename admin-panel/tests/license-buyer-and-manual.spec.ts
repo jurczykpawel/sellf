@@ -4,7 +4,7 @@ useSupabaseBuyerEmails();
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, createTestUser, setAuthSession, supabaseAdmin as db } from './helpers/admin-auth';
-import { waitForEmail } from './helpers/mailpit';
+import { waitForEmail, openMagicLink } from './helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 
 test.describe.configure({ mode: 'serial' });
@@ -91,6 +91,6 @@ test('seller issues a license manually and the buyer receives the key by mail @J
   const link = message.HTML.match(/href="([^"]*token_hash[^"]*)"/)![1].replace(/&amp;/g, '&');
   expect(link).not.toContain(slug);
   await page.context().clearCookies();
-  await page.goto(link);
+  await openMagicLink(page, link);
   await expect(page).toHaveURL(url => /^\/(?:(?:en|pl)\/)?my-products$/.test(url.pathname), { timeout: 30000 });
 });

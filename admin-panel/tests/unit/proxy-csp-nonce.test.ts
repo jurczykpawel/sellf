@@ -9,14 +9,14 @@
  *   - HSTS still rides along on the same response
  */
 import { describe, it, expect, vi } from 'vitest';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { proxy } from '@/proxy';
 
 vi.mock('@supabase/ssr', () => ({ createServerClient: () => ({ auth: { getUser: async () => ({ data: { user: null }, error: null }) } }) }));
 
 // next-intl ESM is heavy and not relevant to this test; stub the matcher.
 vi.mock('next-intl/middleware', () => ({
-  default: () => () => new Response(null, { status: 200, headers: { 'x-test-intl': '1' } }),
+  default: () => () => NextResponse.next({ headers: { 'x-test-intl': '1' } }),
 }));
 
 function makeRequest(path: string): NextRequest {

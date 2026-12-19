@@ -239,6 +239,31 @@ describe('requestMagicLink', () => {
     expect(deliverMagicLink).not.toHaveBeenCalled();
   });
 
+  describe('device binding', () => {
+    const binding = 'x'.repeat(43);
+    const postCheckoutRedirect = 'https://shop.example.com/auth/callback?redirect_to=' + encodeURIComponent('/auth/product-access?product=widget');
+
+    it.each(['login', 'free_product', 'post_checkout'] as const)('adds b to the delivered %s link', async flow => {
+      await requestMagicLink({ ...BASE_INPUT, flow, productSlug: 'widget', deviceBinding: binding });
+      expect(deliverMagicLink.mock.calls[0][0].redirectTo).toMatch(new RegExp(`&b=${binding}$`));
+    });
+
+    it('keeps the binding out of the sent-mail mark and the retry queue, which match mails by address', async () => {
+      await requestMagicLink({ ...BASE_INPUT, flow: 'post_checkout', productSlug: 'widget', deviceBinding: binding });
+      expect(deliverMagicLink.mock.calls[0][0].redirectTo).toBe(`${postCheckoutRedirect}&b=${binding}`);
+      expect(markPostCheckoutMailSent).toHaveBeenCalledWith('buyer@example.com', postCheckoutRedirect);
+
+      deliverMagicLink.mockResolvedValueOnce({ ok: false, code: 'rate_limited' });
+      await sendTrustedMagicLink({ email: 'buyer@example.com', redirectTo: postCheckoutRedirect, retry: 'post_checkout', deviceBinding: binding });
+      expect(policyRetry).toHaveBeenLastCalledWith(expect.objectContaining({ redirectTo: postCheckoutRedirect }));
+    });
+
+    it.each(['x&evil=1', 'short', ''])('ignores the malformed binding %j', async bad => {
+      await sendTrustedMagicLink({ email: 'buyer@example.com', redirectTo: postCheckoutRedirect, deviceBinding: bad });
+      expect(deliverMagicLink.mock.calls[0][0].redirectTo).toBe(postCheckoutRedirect);
+    });
+  });
+
   it('rejects free_product without a productSlug', async () => {
     const result = await requestMagicLink({ ...BASE_INPUT, flow: 'free_product' });
 

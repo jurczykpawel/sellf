@@ -11,7 +11,7 @@ import Stripe from 'stripe';
 import type { AddressInfo } from 'node:net';
 import { supabaseAdmin as db, createTestUser } from '../helpers/admin-auth';
 import { deleteAuthUserByEmail, deleteCoupons } from '../helpers/db-cleanup';
-import { extractMagicLink, getMessage, searchMessages } from '../helpers/mailpit';
+import { extractMagicLink, getMessage, searchMessages, openMagicLink } from '../helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { declineLinkSignup, describeStripeForm } from '../helpers/stripe-link';
 import { clickStripePay } from '../helpers/checkout-intent';
@@ -113,7 +113,7 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
         expect(mail.HTML).toContain(licenses.data![0].license_key);
         const link = extractMagicLink(mail.HTML || mail.Text || '');
         expect(link, 'Confirmation link in the license email').toBeTruthy();
-        await page.goto(link!);
+        await openMagicLink(page, link!);
         await expect(page).toHaveURL(new RegExp(`/pl/p/${slug}(?:[/?]|$)`), { timeout: 90000 });
         const buyer = await db.rpc('find_user_id_by_email', { p_email: email });
         expect(buyer.error).toBeNull();
