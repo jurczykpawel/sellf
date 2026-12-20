@@ -3973,6 +3973,7 @@
         "configure": "Otwórz Stripe Webhooks",
         "registered": "Zarejestrowany",
         "notRegistered": "Nie zarejestrowany",
+        "unknown": "Stan webhooka nieznany: Stripe nie odpowiedział na sprawdzenie",
         "localDevNotice": "Automatyczna rejestracja webhooków nie działa na localhost. Użyj",
         "localStep1": "Uruchom w terminalu. Skopiuj klucz podpisujący (webhook signing secret), który się pojawi:",
         "localStep2": "Wklej skopiowany klucz do pliku .env.local i zrestartuj serwer:",
