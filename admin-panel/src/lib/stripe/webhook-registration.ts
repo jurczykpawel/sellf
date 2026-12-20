@@ -11,7 +11,8 @@
 import { STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS } from '@/lib/constants';
 import type Stripe from 'stripe';
 
-export type WebhookRegistrationStatus = 'registered' | 'not_registered';
+/** 'unknown': Stripe did not answer, so the panel claims neither. */
+export type WebhookRegistrationStatus = 'registered' | 'not_registered' | 'unknown';
 
 /**
  * Find the webhook endpoint that matches our app URL from a Stripe list.

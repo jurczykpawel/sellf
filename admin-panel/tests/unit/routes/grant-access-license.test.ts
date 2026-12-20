@@ -39,6 +39,14 @@ describe('free grant route', () => {
     expect((await POST(request(), context)).status).toBe(200);
     expect(mocks.grant.mock.calls[0][2]).not.toHaveProperty('customFieldValues');
   });
+  it('Lead carries the consent the buyer declared at signup (W465)', async () => {
+    expect((await POST(request({ attribution: { v: 1, consent: 'marketing', mode: 'url' } }), context)).status).toBe(200);
+    expect(mocks.track.mock.calls[0][0]).toMatchObject({ eventName: 'Lead', hasConsent: true });
+    mocks.track.mockClear();
+    expect((await POST(request(), context)).status).toBe(200);
+    expect(mocks.track.mock.calls[0][0]).toMatchObject({ hasConsent: false });
+  });
+
   it('does not track repeat grants', async () => {
     mocks.grant.mockResolvedValue({ accessGranted: true, alreadyHadAccess: true, otoInfo: null });
     expect((await POST(request(), context)).status).toBe(200);

@@ -9,6 +9,7 @@ import { NextRequest } from 'next/server';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
 import { accessLicenseSchema, canManageAccessLicense, grantAccessConflict, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { accessActor, mutateAccess } from '@/lib/services/business-events';
+import { failedBundleComponents } from '@/lib/services/bundle-access';
 import {
   handleCorsPreFlight,
   jsonResponse,
@@ -152,7 +153,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // Check if product exists and is active
     const { data: product, error: productError } = await adminClient
       .from('products')
-      .select('id, name, is_active, issue_license_on_purchase')
+      .select('id, name, is_active, is_bundle, issue_license_on_purchase')
       .eq('id', productId)
       .single();
 
@@ -232,6 +233,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to grant access');
     }
 
+    const failedComponents = existingAccess || !product.is_bundle ? [] : await failedBundleComponents(adminClient, productId, newAccess.id);
+
     let license = null;
     if (issueLicense) {
       const issued = await issueAccessLicense(adminClient, {
@@ -253,6 +256,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         granted_at: newAccess.created_at,
         expires_at: newAccess.access_expires_at,
         duration_days: newAccess.access_duration_days,
+        failed_components: failedComponents,
       }),
       request,
       201

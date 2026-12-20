@@ -110,6 +110,16 @@ wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się ni
 tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja
 zmieni tę listę, ostrzeżenie wróci dla kluczy sprawdzonych według poprzedniej.
 
+## Klucz Stripe ze środowiska
+
+Przy `STRIPE_SECRET_KEY` Ustawienia → Płatności pokazują ten sam stan, co przy kluczu zapisanym:
+
+- **Webhook**: zarejestrowany z Ustawień albo znaleziony w Stripe po adresie sklepu, gdy dodałeś go
+  samodzielnie (endpoint jest włączony, a `STRIPE_WEBHOOK_SECRET` ustawiony). „Stan webhooka
+  nieznany” oznacza, że Stripe nie odpowiedział na sprawdzenie.
+- **Klucz ograniczony (`rk_`)**: ostrzeżenie o uprawnieniach widać, dopóki nie klikniesz
+  **Sprawdź uprawnienia ponownie** dla obecnego klucza.
+
 ## Zmiana klucza Stripe
 
 Zapisanie nowego klucza w kreatorze (Ustawienia → Płatności → Skonfiguruj Stripe) wymienia klucz
@@ -170,6 +180,24 @@ Aplikacja i skrypt aktualizacji używają tego samego pliku: aktualizacja urucho
 dostaje ścieżkę, której używa działająca aplikacja, i przekazuje ją uruchamianej wersji. Zmieniona
 wartość zaczyna działać po ponownym uruchomieniu aplikacji ze świeżym środowiskiem (np. aktualizacja
 albo restart przez Stackpilot); aktualizacja z panelu zachowuje ścieżkę, z którą działała aplikacja.
+
+## Materiały produktu
+
+To, co kupujący dostaje na stronie produktu po zakupie, ustawiasz w formularzu produktu w sekcji
+**Co dostaje klient → Elementy treści**. Materiały widzi tylko ktoś z dostępem do produktu.
+
+| Rodzaj | Co widzi kupujący | Pola |
+|--------|-------------------|------|
+| Wideo osadzone | Odtwarzacz | Adres filmu z obsługiwanej platformy |
+| Link do pobrania | Przycisk **Pobierz** | Adres HTTPS u zaufanego dostawcy plików |
+| Link zewnętrzny | Przycisk otwierający stronę w nowej karcie, np. spotkanie, grupę społeczności albo wspólne notatki | Dowolny adres HTTPS do 2048 znaków; etykieta przycisku do 60 znaków (domyślnie **Otwórz link**) |
+| Tekst (Markdown) | Sformatowany tekst: nagłówki, listy, tabele, linki. Surowy HTML się nie wyświetla | Markdown do 20 000 znaków |
+
+Formularz pokazuje podgląd tekstu tak, jak zobaczy go kupujący. Przez API i MCP te same materiały
+zapisujesz w `content_config.content_items` z `type` `external_link`
+(`config.url`, `config.button_label`) albo `markdown_text` (`config.markdown`).
+Po zmianie typu zapis usuwa ustawienia innych typów. Na klucz w `config` należący do innego typu
+API odpowiada błędem 400; klucze, których nie używa żaden typ, zapisuje bez zmian.
 
 ## Wyświetlanie cen
 

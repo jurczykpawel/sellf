@@ -28,17 +28,17 @@ describe('browser attribution', () => {
     expect(consentFromCookie(`sellf_consent_v3=${m}`)).toBe('marketing');
   });
 
-  it('without consent sends the landing URL and leaves no trace in the browser', () => {
+  it('without consent sends the landing URL and leaves no trace in the browser', async () => {
     window.history.replaceState(null, '', '/checkout/course?utm_source=listmonk&utm_medium=email&utm_campaign=mail-05');
-    expect(readBrowserAttribution()).toMatchObject({ consent: 'none', mode: 'url', last: { source: 'listmonk', campaign: 'mail-05' } });
+    expect(await readBrowserAttribution()).toMatchObject({ consent: 'none', mode: 'url', last: { source: 'listmonk', campaign: 'mail-05' } });
     expect(storage.size).toBe(0);
   });
 
-  it('with consent remembers the first touch across visits', () => {
+  it('with consent remembers the first touch across visits', async () => {
     document.cookie = `sellf_consent_v3=${encodeURIComponent(JSON.stringify({ categories: ['necessary', 'analytics'] }))}; path=/`;
     window.history.replaceState(null, '', '/?utm_source=facebook&utm_medium=paid_social');
-    readBrowserAttribution();
+    await readBrowserAttribution();
     window.history.replaceState(null, '', '/checkout/course?utm_source=listmonk&utm_medium=email');
-    expect(readBrowserAttribution()).toMatchObject({ mode: 'stored', first: { source: 'facebook' }, last: { source: 'listmonk' } });
+    expect(await readBrowserAttribution()).toMatchObject({ mode: 'stored', first: { source: 'facebook' }, last: { source: 'listmonk' } });
   });
 });

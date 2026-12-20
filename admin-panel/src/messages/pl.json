@@ -709,9 +709,102 @@
     "cookieConsent": {
       "requireConsent": "Wymagaj Zgody (Zalecane)"
     },
+    "consentMode": {
+      "title": "Kto pyta kupującego o zgodę na ciasteczka",
+      "help": "Wybierz jeden baner. Dwa banery pytałyby kupującego dwa razy.",
+      "sellf": {
+        "title": "Baner Sellf",
+        "description": "Sklep pokazuje własny baner. Dobre, gdy na swojej stronie nie masz banera."
+      },
+      "external": {
+        "title": "Baner z Twojej strony",
+        "description": "Masz baner Cookiebot albo inny na swojej stronie? Wklej jego kod, a sklep użyje tej samej zgody."
+      },
+      "proRequired": "Dostępne w Sellf Pro.",
+      "seePro": "Zobacz Sellf Pro",
+      "shownTwice": "Teraz kupujący, który zgodził się na ciasteczka na Twojej stronie, w sklepie zobaczy baner jeszcze raz. W planie Pro sklep odczyta tę samą zgodę.",
+      "proLapsed": "Licencja Pro nie jest aktywna. Baner z Twojej strony działa dalej, ale nie można zmienić jego ustawień. Możesz wrócić do banera Sellf.",
+      "systemLabel": "Twój system zgód",
+      "system": {
+        "auto": "Wykryj sam",
+        "custom": "Własne ciasteczko",
+        "other": "Inny (IAB TCF albo Google Consent Mode)"
+      },
+      "detectedMark": "wykryto",
+      "mapping": {
+        "klaro": {
+          "cookie": "Nazwa ciasteczka (domyślnie klaro)",
+          "analytics": "Usługi statystyczne",
+          "marketing": "Usługi marketingowe"
+        },
+        "custom": {
+          "cookie": "Nazwa ciasteczka",
+          "analytics": "Tekst oznaczający zgodę na statystykę",
+          "marketing": "Tekst oznaczający zgodę na marketing"
+        },
+        "onetrust": {
+          "analytics": "Grupy statystyczne (domyślnie C0002)",
+          "marketing": "Grupy marketingowe (domyślnie C0004)"
+        },
+        "didomi": {
+          "analytics": "Identyfikatory dostawców statystycznych",
+          "marketing": "Identyfikatory dostawców marketingowych"
+        },
+        "vanilla": {
+          "cookie": "Nazwa ciasteczka (domyślnie cc_cookie)"
+        }
+      },
+      "codeLabel": "Wklej kod banera",
+      "codeHelp": "Skopiuj kod ze swojego systemu zgód, ten sam, który masz na stronie. Sklep wczyta go tylko na stronach sklepu i zakupu (sklep, produkty, koszyk, płatność, strony prawne), nigdy w panelu, przy logowaniu ani na koncie kupującego. Przyjmujemy tylko znaczniki '<script>'.",
+      "trackstackLabel": "Wklej konfigurację TrackStack",
+      "trackstackHelp": "Wklej blok visitor-prefs-config (JSON) ze swojej strony. Plik visitor-prefs.js dostarcza Sellf.",
+      "errors": {
+        "element": "Przyjmujemy tylko znaczniki '<script>'. Usuń inne znaczniki ({value}).",
+        "malformed": "Znacznik '<script>' jest uszkodzony.",
+        "unclosed": "Brakuje zamknięcia '</script>'.",
+        "both": "Skrypt ma jednocześnie adres (src) i kod w treści.",
+        "too_many": "Można wkleić najwyżej 5 skryptów.",
+        "attribute": "Atrybut „{value}” nie jest dozwolony.",
+        "https": "Adresy skryptów muszą zaczynać się od https://.",
+        "too_big": "Kod w treści skryptów może mieć razem najwyżej 8 KB.",
+        "script_end": "Kod w treści skryptu nie może zawierać '</script>'.",
+        "trackstack_json": "To nie jest poprawny blok JSON z konfiguracją TrackStack.",
+        "trackstack_invalid": "TrackStack odrzuci tę konfigurację: {value}",
+        "trackstack_domain": "Domena ciasteczka „{value}” nie obejmuje adresu tego sklepu, więc decyzja z banera nie byłaby tu odczytana.",
+        "origins_limit": "Razem najwyżej 10 adresów: dodatkowe adresy, serwery sGTM i serwer Umami."
+      },
+      "cookiebotAutoBlocking": "Kod ma data-blockingmode=\"auto\": Cookiebot blokuje wtedy skrypty przed zgodą i może zablokować formularz płatności. Zalecamy tryb ręczny (usuń ten atrybut).",
+      "allowedOrigins": "Dodatkowe dozwolone adresy:",
+      "removeOrigin": "Usuń adres {origin}",
+      "yes": "tak",
+      "no": "nie",
+      "check": {
+        "button": "Sprawdź na żywo",
+        "running": "Sprawdzam…",
+        "help": "Otwiera sklep w ukrytym oknie tej przeglądarki i czyta zgodę. Sellf nie wczytuje przy tym GTM ani Pixela.",
+        "saveFirst": "Najpierw zapisz konfigurację.",
+        "found": "Wykryto {system}. Sklep użyje tej samej zgody co Twoja strona.",
+        "decision": "W tej przeglądarce widzę Twoją decyzję: statystyka {analytics}, marketing {marketing}. Kupujący, który już zdecydował na stronie, nie zobaczy banera drugi raz.",
+        "missing": "Nie wykryto zgody w tej przeglądarce.",
+        "noDecision": "Baner {system} się wczytał, ale nie widzę Twojej decyzji. Wejdź na swoją stronę, wybierz coś w banerze i kliknij „Sprawdź na żywo”. Jeśli dalej nic, dodaj adres sklepu {host} w ustawieniach domen {system}.",
+        "noSystem": "Nie widzę żadnego systemu zgód. Sprawdź wklejony kod i wybrany system.",
+        "meanwhile": "Do tego czasu sklep traktuje kupujących jak osoby bez zgody: nie wczytuje GTM ani Pixela i zapisuje zakup jako „bez zgody”.",
+        "blocked": "Przeglądarka zablokowała adres, którego może potrzebować baner:",
+        "allow": "Dodaj do dozwolonych",
+        "canSave": "Możesz zapisać. Kupujący zobaczy swój baner w sklepie i tam zdecyduje. Dodane adresy zaczynają działać po zapisie (najpóźniej po 5 minutach)."
+      },
+      "changes": {
+        "title": "Co zmieni się w sklepie",
+        "banner": "baner Sellf znika; pyta tylko baner z Twojej strony,",
+        "preferences": "link „Preferencje ciasteczek” w stopce otworzy Twój baner (jeśli system to udostępnia),",
+        "tags": "GTM i Meta Pixel sklep wczyta dopiero wtedy, gdy Twój baner pokaże zgodę; bez zgody nic nie wczyta.",
+        "tagsTrackstack": "GTM i Meta Pixel ładuje TrackStack, a nie sklep.",
+        "stays": "Zostaje w Sellf: zakup potwierdzony przez płatność (Meta CAPI) wysyłany według zgody zapisanej przy zamówieniu i tryb wysyłania konwersji poniżej."
+      }
+    },
     "consent": {
       "modeTitle": "Tryb wysyłania konwersji",
-      "modeHelp": "Co robić z konwersjami (Purchase, Lead) gdy użytkownik odrzucił zgodę na cookies. Wybór dotyczy zarówno CAPI jak i GTM Server-Side.",
+      "modeHelp": "Co robić z zakupem potwierdzonym z serwera (i zapisem na darmowy produkt), gdy kupujący nie zgodził się na marketing. Dotyczy CAPI i serwerowego GTM, tak samo dla obu banerów.",
       "modeStrict": "Ścisły — nic bez zgody",
       "modeStrictDesc": "Konwersje server-side nie są wysyłane gdy zgoda została odrzucona. Pełna zgodność z RODO/ePrivacy. Tracisz część danych w UE — ale brak ryzyka.",
       "modeLimited": "Ograniczony — tryb LDU",
@@ -971,13 +1064,22 @@
     "backToLogin": "Powrót do logowania",
     "title": "Sellf Admin",
     "oauthFailed": "Logowanie przez serwis zewnętrzny nie powiodło się lub zostało anulowane. Spróbuj ponownie lub użyj magic linka.",
+    "loginPageTitle": "Logowanie – {shopName}",
     "emailLinkConfirm": {
+      "pending": "Loguję…",
+      "hint": "Może to potrwać kilka sekund.",
       "title": "Kliknij, aby się zalogować",
       "button": "Zaloguj się",
-      "description": "Ten krok chroni Twój link przed programami, które sprawdzają pocztę."
+      "description": "Ten krok chroni Twój link przed programami, które sprawdzają pocztę.",
+      "signedInAs": "Ta przeglądarka jest zalogowana na konto {email}. Logowanie tutaj przełączy ją na konto, do którego należy ten link.",
+      "signedInAsSwitch": "Ta przeglądarka jest zalogowana na konto {email}. Ten link loguje na konto {linkEmail}."
     },
     "magicLinkAddressRateLimit": "Dobowy limit wysyłania linków na ten adres został wykorzystany. Spróbuj ponownie po {time}.",
     "magicLinkRateLimit": "Zbyt wiele prób wysłania linku. Poczekaj 15 minut i spróbuj ponownie. Jeśli limit nadal obowiązuje, spróbuj następnego dnia.",
+    "magicLinkInvalidTitle": "Link jest nieprawidłowy",
+    "magicLinkInvalid": "Ten link jest niepełny albo uszkodzony. Wpisz adres email poniżej, a wyślemy nowy link.",
+    "magicLinkBusyTitle": "Za dużo prób logowania",
+    "magicLinkBusy": "Z tej sieci było ostatnio zbyt dużo prób logowania albo chwilowo nie możemy ich sprawdzić. Link z maila jest nadal ważny: poczekaj kilka minut i kliknij go jeszcze raz.",
     "magicLinkExpiredTitle": "Link wygasł lub został już użyty",
     "magicLinkExpired": "Ten link został już użyty lub wygasł. Zaloguj się, aby uzyskać dostęp.",
     "sessionLostTitle": "Sesja przeglądarki przerwana",
@@ -1579,10 +1681,10 @@
     "invalidSession": "Nieprawidłowy identyfikator sesji płatności.",
     "verificationFailed": "Nie udało się zweryfikować płatności. Spróbuj ponownie.",
     "freeAccessMaintenance": "Sklep ma przerwę techniczną, więc teraz nie możemy dać darmowego dostępu. Wróć wkrótce.",
-    "paidLinkSendError": "Zakup jest opłacony; nie udało się wysłać linku logowania. Spróbuj ponownie.",
+    "paidLinkSendError": "Zakup jest opłacony. Nie udało się wysłać linku logowania; spróbuj ponownie.",
     "paidLinkQueued": "Zakup jest opłacony. Nie udało się teraz wysłać linku logowania, więc wyślemy go automatycznie w ciągu kilku minut; możesz zamknąć tę stronę.",
     "paidLinkQueuedAfterLimit": "Zakup jest opłacony. Ten adres wyczerpał dzisiejszy limit maili logowania, więc link logowania wyślemy automatycznie po {time}; możesz zamknąć tę stronę.",
-    "paidLinkRateLimitError": "Zakup jest opłacony; nie udało się wysłać linku logowania z powodu limitu wysyłki. Poczekaj przed kolejną próbą.",
+    "paidLinkRateLimitError": "Zakup jest opłacony. Nie udało się wysłać linku logowania z powodu limitu wysyłki; poczekaj chwilę przed kolejną próbą.",
     "resendLoginLink": "Wyślij link ponownie",
     "resendLinkCountdown": "Wyślij ponownie za {seconds} s",
     "resendLinkAt": "Wyślij ponownie po {time}",
@@ -1836,6 +1938,7 @@
       "notFoundError": "Nie znaleziono produktu (mógł zostać usunięty).",
       "bundleArchivedError": "Ten pakiet jest w archiwum. Przywróć go, zanim zmienisz jego skład.",
       "productArchivedError": "Ten produkt jest w archiwum. Przywróć go, zanim go aktywujesz.",
+      "contentKeysError": "Materiał ma ustawienia niepasujące do jego typu. Wybierz typ ponownie i zapisz.",
       "sessionsReservedError": "Nie można usunąć terminu ani puli miejsc, na które są już rezerwacje.",
       "deleteSuccess": "Produkt \"{name}\" został pomyślnie usunięty",
       "statusActivated": "Produkt aktywowany pomyślnie",
@@ -2091,6 +2194,17 @@
         "redirectUrl": "URL przekierowania",
         "redirectPlaceholder": "https://example.com/your-content",
         "redirectDescription": "URL do przekierowania użytkowników po uzyskaniu dostępu.",
+        "contentType": "Rodzaj materiału",
+        "externalLink": "Link zewnętrzny",
+        "markdownText": "Tekst (Markdown)",
+        "buttonLabel": "Etykieta przycisku",
+        "buttonLabelPlaceholder": "Etykieta przycisku (domyślnie: Otwórz link)",
+        "markdownContent": "Tekst w Markdown",
+        "markdownPlaceholder": "Pisz w Markdown: nagłówki, listy, linki…",
+        "validLinkUrl": "Poprawny link",
+        "httpsUrlRequired": "Podaj pełny adres zaczynający się od https://",
+        "linkUrlTooLong": "Adres może mieć najwyżej {max} znaków",
+        "markdownRequired": "Wpisz tekst",
         "videoEmbed": "Wideo osadzone",
         "downloadLink": "Link do pobrania",
         "title": "Tytuł",
@@ -2446,6 +2560,7 @@
           "durationPlaceholder": "Puste = bezterminowo",
           "durationHint": "Jak długo licencja jest ważna. Puste oznacza brak wygaśnięcia.",
           "durationInvalid": "Podaj liczbę całych dni od 1 do {max} albo zostaw puste (bezterminowo).",
+          "permanentWithLimitedAccess": "Dostęp do tego produktu jest ograniczony w czasie, ale licencja nie ma terminu: wystawiona licencja pozostanie ważna (bezterminowo) po końcu dostępu. Ustaw ważność licencji, żeby się zgadzała.",
           "proRequired": "Wystawianie licencji wymaga licencji Pro.",
           "proRequiredHint": "Przejdź na Pro, żeby wystawiać podpisane tokeny licencji kupującym."
         },
@@ -2557,6 +2672,7 @@
         "duration": "Czas trwania",
         "days": "dni",
         "selectProduct": "Proszę wybierz produkt",
+        "bundleComponentsFailed": "Pakiet został nadany, ale te produkty z niego nie: {products}. Nadaj je ręcznie, każdy osobno.",
         "grantAccessError": "Nie udało się przyznać dostępu",
         "removeAccessError": "Nie udało się usunąć dostępu",
         "errorFetch": "Nie udało się pobrać dostępu użytkownika",
@@ -2991,6 +3107,7 @@
         "paymentsRefund": "Płatności (zwrot)",
         "webhooksRead": "Webhooki (odczyt)",
         "webhooksWrite": "Webhooki (zapis)",
+        "integrationsRead": "Integracje (odczyt)",
         "integrationsWrite": "Integracje (zapis)",
         "refundRequestsRead": "Wnioski o zwrot (odczyt)",
         "refundRequestsWrite": "Wnioski o zwrot (obsługa)",
@@ -3018,6 +3135,7 @@
         "paymentsRefund": "Realizacja zwrotów dla transakcji płatniczych",
         "webhooksRead": "Przeglądanie konfiguracji webhooków",
         "webhooksWrite": "Zarządzanie webhookami",
+        "integrationsRead": "Podgląd konfiguracji integracji (bez sekretów)",
         "integrationsWrite": "Zarządzanie konfiguracją integracji",
         "refundRequestsRead": "Przeglądanie wniosków o zwrot",
         "refundRequestsWrite": "Obsługa wniosków o zwrot",
@@ -3954,6 +4072,7 @@
         "configure": "Otwórz Stripe Webhooks",
         "registered": "Zarejestrowany",
         "notRegistered": "Nie zarejestrowany",
+        "unknown": "Stan webhooka nieznany: Stripe nie odpowiedział na sprawdzenie",
         "localDevNotice": "Automatyczna rejestracja webhooków nie działa na localhost. Użyj",
         "localStep1": "Uruchom w terminalu. Skopiuj klucz podpisujący (webhook signing secret), który się pojawi:",
         "localStep2": "Wklej skopiowany klucz do pliku .env.local i zrestartuj serwer:",
@@ -4286,6 +4405,7 @@
       "copy": "Kopiuj token",
       "revoke": "Cofnij licencję",
       "confirmRevoke": "Cofnąć tę licencję? Klienci offline odrzucą ją po odświeżeniu CRL.",
+      "confirmRevokeOrder": "Cofnąć tę licencję? Klucz licencji niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie wyłączy też {count, plural, one {# inną licencję} few {# inne licencje} many {# innych licencji} other {# innej licencji}} tego zamówienia. Klienci offline odrzucą je po odświeżeniu CRL.",
       "keepRevoked": "Pozostaw licencję cofniętą",
       "confirmKeepRevoked": "Pozostawić tę licencję cofniętą również po wygraniu sporu?",
       "disputeRevokedStatus": "Cofnięta z powodu sporu",
@@ -5697,6 +5817,7 @@
     "useIframeInstead": "Użyj embed_url iframe zamiast tego dla bezpiecznego osadzania treści",
     "invalidUrl": "Nieprawidłowy URL",
     "download": "Pobierz",
+    "openLink": "Otwórz link",
     "hostedVideoComingSoon": "Funkcja własnego hostingu wideo wkrótce",
     "hostedFileComingSoon": "Funkcja własnego hostingu plików wkrótce",
     "noContent": "Brak dostępnej zawartości",

@@ -54,8 +54,9 @@ async function openProducts(page: Page, search: string) {
 }
 
 async function rowAction(page: Page, name: string, action: RegExp) {
-  await page.locator('tr').filter({ hasText: name }).locator('button[aria-expanded]').click();
-  await page.locator('button').filter({ hasText: action }).first().click();
+  const row = page.locator('tr').filter({ hasText: name });
+  await row.locator('button[aria-expanded]').click();
+  await row.locator('button').filter({ hasText: action }).click();
 }
 
 test.beforeAll(async () => {
@@ -202,7 +203,7 @@ for (const state of ['unsold', 'sold', 'archived']) {
     if (state === 'archived') await page.locator('#status-filter').selectOption('archived');
     const row = page.locator('tr').filter({ has: page.getByText(name, { exact: true }) });
     await row.locator('button[aria-expanded]').click();
-    await page.locator('button').filter({ hasText: state === 'archived' ? /^Usuń trwale$/ : /^Usuń$/ }).first().click();
+    await row.locator('button').filter({ hasText: state === 'archived' ? /^Usuń trwale$/ : /^Usuń$/ }).click();
     const dialog = page.getByTestId('product-remove-dialog');
     await expect(dialog).toContainText(bundle!.name);
     await expect(dialog).toContainText('Usuń go najpierw ze składu tych pakietów');

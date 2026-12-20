@@ -140,7 +140,7 @@ export async function POST(request: Request) {
   });
   if (result.ok && parsed.value.attribution) {
     await storeFreeCheckoutAttribution(adminClient, product.slug, parsed.value.email,
-      parsed.value.attribution, attributionRequestContext(request.headers));
+      parsed.value.attribution, await attributionRequestContext(request.headers));
   }
 
   if (!result.ok) {

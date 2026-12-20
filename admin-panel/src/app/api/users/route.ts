@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { mutateAccess } from '@/lib/services/business-events';
+import { failedBundleComponents } from '@/lib/services/bundle-access';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminApi } from '@/lib/auth-server';
@@ -168,14 +169,15 @@ export async function POST(request: NextRequest) {
 
     if (action === 'grant') {
       // Grant access to a product
-      const { error } = await mutateAccess(adminClient, 'grant', userId, { type: 'user', id: actorId }, {}, undefined, productId);
+      const { data: granted, error } = await mutateAccess(adminClient, 'grant', userId, { type: 'user', id: actorId }, {}, undefined, productId).single();
 
       if (error) {
         console.error('Error granting access:', error);
         return NextResponse.json({ error: 'Failed to grant access' }, { status: 500 });
       }
 
-      return NextResponse.json({ success: true, message: 'Access granted' });
+      return NextResponse.json({ success: true, message: 'Access granted',
+        failed_components: await failedBundleComponents(adminClient, productId, granted.id) });
     } else if (action === 'revoke') {
       // Revoke access to a product
       const { error } = await mutateAccess(adminClient, 'revoke', userId, { type: 'user', id: actorId }, {}, undefined, productId);

@@ -52,7 +52,7 @@ it('offers retry with a countdown and disables sending until ready', () => {
     product: { id: 'p', name: 'Product', slug: 'product', description: '', icon: '', price: 10, currency: 'PLN' },
     customerEmail: 'buyer@example.com', magicLinkSent: true, termsAccepted: true,
     captchaToken: 'fresh', captchaError: null, captchaTimeout: false, showInteractiveWarning: false,
-    magicLinkError: 'Zakup jest opłacony; nie udało się wysłać linku logowania.', retryCountdown: 60, sending: false,
+    magicLinkError: 'Zakup jest opłacony. Nie udało się wysłać linku logowania; spróbuj ponownie.', retryCountdown: 60, sending: false,
     onTermsAccept: vi.fn(), onCaptchaSuccess: vi.fn(), onCaptchaError: vi.fn(), onCaptchaTimeout: vi.fn(),
     onBeforeInteractive: vi.fn(), onAfterInteractive: vi.fn(), sendMagicLink: send,
   };

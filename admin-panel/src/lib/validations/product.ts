@@ -11,6 +11,7 @@ import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { SUPPORTED_CURRENCY_CODES } from '@/lib/constants';
 import { currencyExponent, minimumChargeAmount } from '@/lib/currency/minor-units';
 import { getTrustedDownloadProviders } from '@/lib/trustedDownloadProviders';
+import { BUTTON_LABEL_MAX_LENGTH, FOREIGN_CONFIG_KEY_ERROR, MARKDOWN_MAX_LENGTH, foreignConfigKeys, isHttpsUrl } from '@/lib/content-items';
 import { CHECKOUT_TEMPLATE_SLUGS } from '@/lib/checkout-templates/types';
 import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
@@ -450,9 +451,9 @@ function validateContentConfig(contentConfig: unknown): ValidationResult {
       const itemType = item.type;
       const itemConfig = item.config as Record<string, unknown> | undefined;
 
-      // URLs must use the key matching their content type.
-      const wrongKey = itemType === 'download_link' ? 'embed_url' : itemType === 'video_embed' ? 'download_url' : null;
-      if (wrongKey && itemConfig?.[wrongKey]) errors.push(`Content item ${index + 1}: URL does not match content type`);
+      for (const key of foreignConfigKeys(itemType, itemConfig ?? {})) {
+        errors.push(`Content item ${index + 1}: "${key}" ${FOREIGN_CONFIG_KEY_ERROR}`);
+      }
 
       // Validate video embed URLs
       if (itemType === 'video_embed') {
@@ -515,6 +516,24 @@ function validateContentConfig(contentConfig: unknown): ValidationResult {
               errors.push(`Content item ${index + 1}: Invalid download URL format`);
             }
           }
+        }
+      }
+
+      else if (itemType === 'external_link') {
+        const url = itemConfig?.url;
+        const label = itemConfig?.button_label;
+        if (typeof url !== 'string' || !isHttpsUrl(url)) {
+          errors.push(`Content item ${index + 1}: Link URL is required and must use HTTPS`);
+        }
+        if (label != null && (typeof label !== 'string' || label.length > BUTTON_LABEL_MAX_LENGTH)) {
+          errors.push(`Content item ${index + 1}: Button label must be a string of ${BUTTON_LABEL_MAX_LENGTH} characters or less`);
+        }
+      }
+
+      else if (itemType === 'markdown_text') {
+        const markdown = itemConfig?.markdown;
+        if (typeof markdown !== 'string' || !markdown.trim() || markdown.length > MARKDOWN_MAX_LENGTH) {
+          errors.push(`Content item ${index + 1}: Text is required and must be ${MARKDOWN_MAX_LENGTH} characters or less`);
         }
       }
     });

@@ -3,12 +3,15 @@ import { getIntegrationsConfig } from '@/lib/actions/integrations'
 import IntegrationsForm from '@/components/IntegrationsForm'
 import type { IntegrationsFormInitialData } from '@/components/IntegrationsForm'
 import { verifyAdminAccess } from '@/lib/auth-server'
+import { hasFeature, resolveCurrentTier } from '@/lib/license/features'
+import { createPlatformClient } from '@/lib/supabase/admin'
 
 export default async function IntegrationsPage() {
   await verifyAdminAccess()
   const t = await getTranslations('integrations')
 
   const configResult = await getIntegrationsConfig()
+  const tier = await resolveCurrentTier({ dataClient: createPlatformClient() })
   const config = configResult.success ? configResult.data : null
   const formConfig = config ? Object.fromEntries(Object.entries(config).filter(([key]) =>
     key !== 'sellf_license_env_configured' && key !== 'sellf_license_env_status'
@@ -25,7 +28,7 @@ export default async function IntegrationsPage() {
         </p>
       </div>
 
-      <IntegrationsForm initialData={formConfig} />
+      <IntegrationsForm initialData={formConfig} hasExternalConsent={hasFeature(tier, 'external-consent-banner')} />
     </div>
   )
 }

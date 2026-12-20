@@ -4,6 +4,7 @@ import { isDemoMode } from '@/lib/demo-guard';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
 import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
+import { separateLicenseLink } from '@/lib/auth/magic-link/license-link';
 import { ADDRESS_LIMIT_CODE, deferForAddressLimit } from '@/lib/auth/magic-link/retry';
 import { buildLoginMagicLinkRedirect, buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
@@ -45,8 +46,7 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
   try {
     const account = input.locale || !input.userId ? null : (await db.auth.admin.getUserById(input.userId)).data;
     locale = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
-    const data: Record<string, string | Record<string, string>> = { ...input.mailData, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
-    delete data.license_mail_managed;
+    const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
     delete data.purchase_mail_pending;
     // A key re-signed under the same order with a new end is mailed once per end, not once per order.
     const claims = parseLicenseClaims(input.token);

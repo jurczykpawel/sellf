@@ -16,6 +16,9 @@ const rpc = vi.hoisted(() => vi.fn());
 const signOut = vi.hoisted(() => vi.fn());
 const checkRateLimit = vi.hoisted(() => vi.fn(async () => true));
 const claimPendingFreeGrants = vi.hoisted(() => vi.fn(async () => 0));
+const getUser = vi.hoisted(() => vi.fn());
+const emailLinkAccount = vi.hoisted(() => vi.fn());
+const getUserById = vi.hoisted(() => vi.fn());
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: (_url: string, _key: string, opts: { cookies: { setAll: (c: { name: string; value: string }[]) => void } }) => ({
@@ -25,19 +28,23 @@ vi.mock('@supabase/ssr', () => ({
         if (result.data?.session) opts.cookies.setAll([{ name: 'sb-test-auth-token', value: 'session' }]);
         return result;
       },
-      exchangeCodeForSession, signOut,
+      exchangeCodeForSession, signOut, getUser,
     },
     rpc,
   }),
 }));
 vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }) } }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit }));
+vi.mock('@/lib/auth/magic-link/link-account', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/auth/magic-link/link-account')>(), emailLinkAccount,
+}));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ auth: { admin: { getUserById } } }) }));
 vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/services/pending-free-grants')>(), claimPendingFreeGrants,
 }));
 
 import { GET, POST } from '@/app/[locale]/auth/callback/route';
-import { DEVICE_COOKIE, deviceBindingFor } from '@/lib/auth/magic-link/device-binding';
+import { DEVICE_COOKIE, deviceBindingFor, ensureDeviceCookie } from '@/lib/auth/magic-link/device-binding';
 
 const ORIGIN = 'https://shop.example.com';
 const DEVICE = 'A'.repeat(43);
@@ -55,8 +62,8 @@ function open(url: string, cookie?: string): Promise<Response> {
   return GET(new NextRequest(url, cookie ? { headers: { cookie: `${DEVICE_COOKIE}=${cookie}` } } : undefined));
 }
 
-function press(fields: Record<string, string>, headers: Record<string, string> = { origin: ORIGIN }): Promise<Response> {
-  return POST(new NextRequest(`${ORIGIN}/auth/callback`, {
+function press(fields: Record<string, string>, headers: Record<string, string> = { origin: ORIGIN }, path = '/auth/callback'): Promise<Response> {
+  return POST(new NextRequest(`${ORIGIN}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
     body: new URLSearchParams(fields).toString(),
@@ -85,7 +92,20 @@ describe('email link bound to the requesting browser', () => {
     rpc.mockResolvedValue({ data: false });
     checkRateLimit.mockReset();
     checkRateLimit.mockResolvedValue(true);
+    getUser.mockReset();
+    getUser.mockResolvedValue({ data: { user: null }, error: null });
+    claimPendingFreeGrants.mockClear();
+    emailLinkAccount.mockReset();
+    emailLinkAccount.mockResolvedValue({ status: 'owner', userId: USER.id });
+    getUserById.mockReset();
+    getUserById.mockResolvedValue({ data: { user: USER }, error: null });
   });
+
+  /** Where a refused or failed link sends the browser: the login page, its error code and the kept return path. */
+  function recovery(response: Response): { path: string; error: string | null; redirectTo: string | null } {
+    const target = new URL(response.headers.get('location')!);
+    return { path: target.pathname, error: target.searchParams.get('error'), redirectTo: target.searchParams.get('redirect_to') };
+  }
 
   it('(a) a scanner without the cookie leaves the token; the requesting browser then signs in without a click', async () => {
     const link = emailLink(deviceBindingFor(DEVICE)!);
@@ -137,10 +157,11 @@ describe('email link bound to the requesting browser', () => {
     ['a null Origin', { origin: 'null' }],
     ['no Origin from another site', { 'sec-fetch-site': 'cross-site' }],
     ['no Origin and no fetch metadata', {}],
-  ])('(d) a POST with %s is refused', async (_label, headers) => {
-    const response = await press({ token_hash: TOKEN, type: 'magiclink' }, headers as Record<string, string>);
+  ])('(d) a POST with %s is refused with the login page, not JSON', async (_label, headers) => {
+    const response = await press({ token_hash: TOKEN, type: 'magiclink' }, headers as Record<string, string>, '/pl/auth/callback');
     expect(verifyOtp).not.toHaveBeenCalled();
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(303);
+    expect(recovery(response)).toMatchObject({ path: '/pl/login', error: 'magic_link_invalid' });
   });
 
   it('accepts a same-origin POST without an Origin header when fetch metadata says so', async () => {
@@ -172,7 +193,8 @@ describe('email link bound to the requesting browser', () => {
 
   it('stops reading a body over 8 KiB that declares no length', async () => {
     const { response, pulled } = pressStreamed(`token_hash=${TOKEN}&type=magiclink&pad=${'x'.repeat(100_000)}`);
-    expect((await response).status).toBe(413);
+    expect((await response).status).toBe(303);
+    expect(recovery(await response)).toMatchObject({ path: '/login', error: 'magic_link_invalid' });
     expect(verifyOtp).not.toHaveBeenCalled();
     expect(pulled()).toBeLessThan(16_384);
   });
@@ -183,12 +205,120 @@ describe('email link bound to the requesting browser', () => {
     expect(verifyOtp).toHaveBeenCalledTimes(1);
   });
 
-  it('limits button presses per client before using the token', async () => {
+  it('limits button presses per client before using the token, and says so on the login page of the link', async () => {
+    // checkRateLimit is also false when the limiter itself is unavailable (fail-closed).
     checkRateLimit.mockResolvedValueOnce(false);
-    const response = await press({ token_hash: TOKEN, type: 'magiclink' });
+    const response = await press({ token_hash: TOKEN, type: 'magiclink', redirect_to: RETURN });
     expect(checkRateLimit).toHaveBeenCalledWith('auth_callback_confirm', expect.any(Number), expect.any(Number));
     expect(verifyOtp).not.toHaveBeenCalled();
-    expect(response.status).toBe(429);
+    expect(response.status).toBe(303);
+    expect(recovery(response)).toEqual({ path: '/pl/login', error: 'magic_link_busy', redirectTo: RETURN });
+  });
+
+  it.each([
+    ['a malformed token', { token_hash: 'x', type: 'magiclink' }, 'application/x-www-form-urlencoded'],
+    ['no token', { type: 'magiclink' }, 'application/x-www-form-urlencoded'],
+    ['another content type', { token_hash: TOKEN }, 'text/plain'],
+  ])('a POST with %s returns to the login page with a new-link form', async (_label, fields, contentType) => {
+    const response = await press(fields as Record<string, string>, { origin: ORIGIN, 'content-type': contentType }, '/pl/auth/callback');
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.status).toBe(303);
+    expect(recovery(response)).toMatchObject({ path: '/pl/login', error: 'magic_link_invalid' });
+  });
+
+  it('UX-11: a GET with a malformed token goes to the same error page instead of a button that cannot work', async () => {
+    const response = await open(`${ORIGIN}/auth/callback?redirect_to=${encodeURIComponent(RETURN)}&token_hash=short&type=magiclink`);
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.status).toBe(307);
+    expect(recovery(response)).toEqual({ path: '/pl/login', error: 'magic_link_invalid', redirectTo: RETURN });
+  });
+
+  it('UX-6: a signed-in buyer opening a server-sent link goes straight to the destination', async () => {
+    getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    const response = await open(emailLink(null));
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+    expect(claimPendingFreeGrants).toHaveBeenCalledWith(expect.objectContaining({ user: USER }));
+    expect(emailLinkAccount).toHaveBeenCalledWith(TOKEN);
+  });
+
+  it('UX-6: a signed-in browser opening a link that can no longer sign anyone in (used, or replaced by a newer one) goes on to the destination', async () => {
+    getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    emailLinkAccount.mockResolvedValue({ status: 'none' });
+    const response = await open(emailLink(null));
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+  });
+
+  it('W467v-3: a link of ANOTHER account opened in a signed-in browser shows the button and names both accounts; the press signs in the link account', async () => {
+    const admin = { id: 'admin-1', email: 'admin@shop.example.com', app_metadata: {} };
+    getUser.mockResolvedValue({ data: { user: admin }, error: null });
+    const response = await open(emailLink(null));
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(claimPendingFreeGrants).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('admin@shop.example.com');
+    expect(html).toContain('buyer@example.com');
+    expect(getUserById).toHaveBeenCalledWith(USER.id);
+    expect(html).toContain('<form method="post"');
+
+    const pressed = await press(formFields(html));
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: TOKEN, type: 'magiclink' });
+    expect(pressed.status).toBe(303);
+    expect(pressed.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+    expect(pressed.headers.get('set-cookie')).toContain('sb-test-auth-token=session');
+  });
+
+  it('W467v-3: when the link account cannot be read, a signed-in browser gets the button instead of a silent redirect', async () => {
+    getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    emailLinkAccount.mockResolvedValue({ status: 'unknown' });
+    const response = await open(emailLink(null));
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('buyer@example.com');
+  });
+
+  const ADMIN = { id: 'admin-1', email: 'admin@shop.example.com', app_metadata: {} };
+
+  it('W467d: escapes the address of the link account', async () => {
+    getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
+    getUserById.mockResolvedValue({ data: { user: { id: USER.id, email: '"<img src=x>@evil.test' } }, error: null });
+    const response = await open(emailLink(null));
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const html = await response.text();
+    expect(html).toContain('&quot;&lt;img src=x&gt;@evil.test');
+    expect(html).not.toContain('<img');
+  });
+
+  it.each([
+    ['returns an error', () => getUserById.mockResolvedValue({ data: { user: null }, error: { status: 500 } })],
+    ['throws', () => getUserById.mockRejectedValue(new Error('down'))],
+  ])('W467d: when reading the link account address %s, the page names only the current account', async (_label, fail) => {
+    getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
+    fail();
+    const response = await open(emailLink(null));
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('admin@shop.example.com');
+    expect(html).toContain('do którego należy ten link');
+    expect(html).not.toContain('buyer@example.com');
+  });
+
+  it('W467d: never reads the link account address without a session', async () => {
+    await open(emailLink(null));
+    expect(getUserById).not.toHaveBeenCalled();
+  });
+
+  it('logs no_cookie for a browser whose cookie the proxy created on this request', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const bare = new NextRequest(emailLink(deviceBindingFor(DEVICE)!));
+    const headers = new Headers(bare.headers);
+    ensureDeviceCookie(bare, headers);
+    await GET(new NextRequest(bare.url, { headers }));
+    expect(info.mock.calls.map(call => call.join(' ')).join('\n')).toContain('device=unbound reason=no_cookie');
+    info.mockRestore();
   });
 
   it('validates the POSTed destination like the link destination', async () => {
@@ -212,7 +342,8 @@ describe('email link bound to the requesting browser', () => {
     const english = await (await open(`${ORIGIN}/auth/callback?flow=login&locale=en&token_hash=${TOKEN}&type=magiclink`)).text();
     expect(english).toContain('lang="en"');
     expect(english).toContain('Click to sign in');
-    const hostile = await (await open(`${ORIGIN}/auth/callback?flow=login&token_hash=%22%3E%3Cscript%3Ex&type=magiclink`)).text();
+    const hostile = await (await open(`${ORIGIN}/auth/callback?flow=login&token_hash=${TOKEN}&type=%22%3E%3Cscript%3Ex&locale=%22%3E%3Cscript%3E`)).text();
+    expect(hostile).toContain('&quot;&gt;&lt;script&gt;');
     expect(hostile).not.toContain('<script');
   });
 

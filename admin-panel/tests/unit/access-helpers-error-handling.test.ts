@@ -24,6 +24,7 @@ function buildSupabaseStub(stubs: {
   updateAccess?: QueryStub;
   insertAccess?: QueryStub;
   deleteAccess?: QueryStub;
+  releaseBundle?: QueryStub;
 }) {
   const access = (op: 'select' | 'update' | 'insert' | 'delete') => {
     if (op === 'select') {
@@ -69,6 +70,10 @@ function buildSupabaseStub(stubs: {
   };
 
   return {
+    rpc: async (name: string) => {
+      if (name !== 'release_subscription_bundle_component') throw new Error(`unexpected rpc: ${name}`);
+      return stubs.releaseBundle ?? { data: false, error: null };
+    },
     from: (table: string) => {
       if (table === 'user_product_access') {
         return {
@@ -199,5 +204,23 @@ describe('revokeUserProductAccessForSubscription error surfacing', () => {
     const r = await revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1');
     expect(r.ok).toBe(false);
     expect(r.reason).toMatch(/delete/i);
+  });
+
+  it('leaves a component of a bundle granted by hand to the database and touches nothing else @W468a', async () => {
+    const supabase = buildSupabaseStub({
+      selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
+      releaseBundle: { data: true, error: null },
+      deleteAccess: { error: { message: 'must not delete' } },
+    });
+    await expect(revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1')).resolves.toEqual({ ok: true });
+  });
+
+  it('returns ok:false when the bundle release errors @W468a', async () => {
+    const supabase = buildSupabaseStub({
+      selectAccess: { data: { id: 'a-1', subscription_id: 'sub-1' }, error: null },
+      releaseBundle: { error: { message: 'connection lost' } },
+    });
+    const r = await revokeUserProductAccessForSubscription(supabase as never, 'u1', 'p1', 'sub-1');
+    expect(r).toEqual({ ok: false, reason: 'bundle release failed' });
   });
 });

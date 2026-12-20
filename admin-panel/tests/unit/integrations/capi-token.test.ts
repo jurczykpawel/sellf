@@ -200,8 +200,20 @@ const { adminClientRef } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/actions/admin-auth', () => ({
-  withAdminClient: async (fn: (ctx: { dataClient: unknown }) => Promise<unknown>) =>
-    fn({ dataClient: adminClientRef.current }),
+  withAdminClient: async (fn: (ctx: { user: { id: string }; dataClient: unknown }) => Promise<unknown>) =>
+    fn({ user: { id: 'admin-1' }, dataClient: adminClientRef.current }),
+}));
+
+const { saves } = vi.hoisted(() => ({ saves: [] as Array<{ payload: Record<string, unknown> }> }));
+
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/supabase/admin', () => ({
+  createPlatformClient: () => ({
+    rpc: async (_name: string, args: { p_values: Record<string, unknown> }) => {
+      saves.push({ payload: args.p_values });
+      return { data: { success: true, id: 1, updated_at: 't', changed_fields: [] }, error: null };
+    },
+  }),
 }));
 
 vi.mock('next/cache', () => ({
@@ -217,18 +229,16 @@ vi.mock('@/lib/license/env-status', () => ({
 describe('integrations admin actions', () => {
   beforeEach(() => {
     adminClientRef.current = null;
+    saves.length = 0;
   });
 
   it('saving a token stores ciphertext, never plaintext', async () => {
     const { updateIntegrationsConfig } = await import('@/lib/actions/integrations');
-    const { client, updates } = createRecordingClient();
-    adminClientRef.current = client;
-
     const result = await updateIntegrationsConfig({ facebook_capi_token: TOKEN, fb_capi_enabled: true });
 
     expect(result.success).toBe(true);
-    expect(updates).toHaveLength(1);
-    const { payload } = updates[0];
+    expect(saves).toHaveLength(1);
+    const { payload } = saves[0];
     expect(JSON.stringify(payload)).not.toContain(TOKEN);
     expect(payload.facebook_capi_token).toBeNull();
     expect(payload.facebook_capi_token_encrypted).toBeTruthy();
@@ -243,26 +253,20 @@ describe('integrations admin actions', () => {
 
   it('saving without a token keeps the stored one', async () => {
     const { updateIntegrationsConfig } = await import('@/lib/actions/integrations');
-    const { client, updates } = createRecordingClient();
-    adminClientRef.current = client;
-
     await updateIntegrationsConfig({ facebook_pixel_id: '1234567890', fb_capi_enabled: true });
     await updateIntegrationsConfig({ facebook_pixel_id: '1234567890', facebook_capi_token: '' });
 
-    expect(updates).toHaveLength(2);
-    for (const { payload } of updates) {
+    expect(saves).toHaveLength(2);
+    for (const { payload } of saves) {
       expect(Object.keys(payload).filter((key) => key.startsWith('facebook_capi_token'))).toEqual([]);
     }
   });
 
   it('an explicit null removes the stored token', async () => {
     const { updateIntegrationsConfig } = await import('@/lib/actions/integrations');
-    const { client, updates } = createRecordingClient();
-    adminClientRef.current = client;
-
     await updateIntegrationsConfig({ facebook_capi_token: null });
 
-    expect(updates[0].payload).toMatchObject({
+    expect(saves[0].payload).toMatchObject({
       facebook_capi_token: null,
       facebook_capi_token_encrypted: null,
       facebook_capi_token_iv: null,

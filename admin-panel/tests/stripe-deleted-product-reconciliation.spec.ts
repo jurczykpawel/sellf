@@ -18,9 +18,10 @@ import { paidCheckoutEvent, clearPaidCheckout, refundEvent, sendStripeEvent } fr
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { listPaymentsNeedingReconciliation, PAYMENT_RECONCILIATION_ACTION } from '@/lib/stripe/payment-reconciliation';
 import type Stripe from 'stripe';
+import { isStripeTestKey } from './helpers/stripe-key';
 
 test.describe.configure({ mode: 'serial' });
-test.skip(!process.env.STRIPE_WEBHOOK_SECRET || !process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_'), 'Stripe sandbox keys required');
+test.skip(!process.env.STRIPE_WEBHOOK_SECRET || !isStripeTestKey(process.env.STRIPE_SECRET_KEY), 'Stripe sandbox keys required');
 
 let sessionId = '';
 let paymentIntentId = '';

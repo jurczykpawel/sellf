@@ -18,6 +18,7 @@ import { useProducts, type ProductStatusFilter, type SavedProduct } from '@/hook
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
 import { duplicateProductDraft } from '@/lib/product-duplicate';
 import { ApiError, isExpectedApiError } from '@/lib/api/client';
+import { FOREIGN_CONFIG_KEY_ERROR } from '@/lib/content-items';
 import { useStoredRecord } from '@/hooks/useStoredRecord';
 import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 
@@ -32,8 +33,12 @@ const REFUSAL_MESSAGE_KEYS: Record<string, string> = {
   product_archived: 'productArchivedError',
   sessions_reserved: 'sessionsReservedError',
 };
-const refusalMessageKey = (err: unknown): string | undefined =>
-  err instanceof ApiError ? REFUSAL_MESSAGE_KEYS[err.details?.code?.[0] ?? ''] : undefined;
+const refusalMessageKey = (err: unknown): string | undefined => {
+  if (!(err instanceof ApiError)) return undefined;
+  // A material stored with another type's settings: the generic "check the fields" points at nothing visible.
+  if (err.details?._errors?.some(message => message.includes(FOREIGN_CONFIG_KEY_ERROR))) return 'contentKeysError';
+  return REFUSAL_MESSAGE_KEYS[err.details?.code?.[0] ?? ''];
+};
 // Query parameters that only drive the product editor; a closed editor leaves none behind.
 const EDITOR_PARAMS = ['open', 'section', 'tutorial'];
 
@@ -206,7 +211,8 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
         addButtonRef.current?.focus();
       }, 0);
     } catch (err) {
-      toast.error(isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('createError'));
+      const refusal = refusalMessageKey(err);
+      toast.error(refusal ? t(refusal) : isValidationError(err) ? t('validationFailed') : err instanceof Error && !isServerError(err) ? err.message : t('createError'));
       return Promise.reject(err);
     } finally {
       setSubmitting(false);

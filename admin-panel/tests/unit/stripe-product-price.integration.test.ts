@@ -12,11 +12,12 @@ import { describe, it, expect, afterAll, beforeAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
+import { isStripeTestKey } from '../helpers/stripe-key';
 
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const canRun = !!STRIPE_SECRET_KEY?.startsWith('sk_test_') && !!SUPABASE_URL && !!SERVICE_ROLE_KEY;
+const canRun = isStripeTestKey(STRIPE_SECRET_KEY) && !!SUPABASE_URL && !!SERVICE_ROLE_KEY;
 const stripe = canRun ? new Stripe(STRIPE_SECRET_KEY!) : null;
 const supabase = canRun
   ? createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { db: { schema: 'public' } })

@@ -408,6 +408,8 @@ A key keeps a valid signature forever, so Sellf publishes a list of revoked orde
 - manual revocation in **Licenses** or `DELETE /api/v1/licenses/{id}`,
 - a subscription that ended unpaid, or whose paid period ended after cancellation.
 
+**One license of an order with several licenses.** A key carries the order, not the single license, so revoking one license of such an order also disables the other licenses of that order. The panel warns you and shows how many other licenses are affected before you confirm.
+
 **Checking the list.** Compute SHA-256 of the key's `order` value (lowercase hex) and send the first 4 characters:
 
 ```text

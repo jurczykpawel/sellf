@@ -16,7 +16,7 @@ Sellers ship a small loader snippet (`/embed/v1/checkout.js`) on their own pages
 **Technical Stack:**
 - **Framework:** Next.js 16 (App Router, Turbopack), React 19
 - **Database:** Supabase (PostgreSQL + RLS)
-- **Payment:** Stripe SDK v20
+- **Payment:** Stripe SDK v23
 - **Runtime:** Bun (use `bun` not `npm`)
 - **Language:** TypeScript (strict mode)
 - **Styling:** Tailwind CSS v4
@@ -54,7 +54,6 @@ bun run dev                # http://localhost:3000
 | PostgreSQL       | `127.0.0.1:54322` (user: postgres, pass: postgres) |
 | Supabase Studio  | `http://127.0.0.1:54323`        |
 | Inbucket (email) | `http://127.0.0.1:54324`        |
-| Test Pages       | `http://localhost:3002` (auto-started by Playwright) |
 
 ## Build / Lint / Test Commands
 
@@ -209,6 +208,7 @@ file in the same commit.
 | order placement, checkout profiles, guest→registered user, participants added after payment, purchase flow, cart changes (W219), set-price coupons, free checkout field context | [features/order-placement-and-checkout.md](docs/agents/features/order-placement-and-checkout.md) |
 | first admin assignment, deleting a user | [features/users.md](docs/agents/features/users.md) |
 | outbound webhook delivery | [features/outbound-webhooks.md](docs/agents/features/outbound-webhooks.md) |
+| consent mode, "Banner from your site", consent adapters (`src/lib/consent/`) | [features/consent-providers.md](docs/agents/features/consent-providers.md) |
 | affiliates (`src/lib/affiliates/`) | [features/affiliates.md](docs/agents/features/affiliates.md) |
 | license tier registry, Pro features (`src/lib/license/resolve.ts`, `features.ts`) | [features/license-tiers.md](docs/agents/features/license-tiers.md) |
 | temporal (time-limited) access | [features/temporal-access.md](docs/agents/features/temporal-access.md) |

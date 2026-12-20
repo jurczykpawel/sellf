@@ -7,12 +7,14 @@ import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
 import { ConfigProvider } from "@/components/providers/config-provider";
 import { ThemeProvider, ThemeScript } from "@/components/providers/theme-provider";
 import { TrackingConfigProvider } from "@/components/providers/tracking-config-provider";
-import { getPublicIntegrationsConfig } from "@/lib/actions/integrations";
+import { getPublicIntegrationsConfig } from "@/lib/integrations/public-config";
 import { getShopConfig } from "@/lib/actions/shop-config";
 import { buildRuntimeConfig } from "@/lib/runtime-config";
 import { BuyerCookieFooter } from '@/components/CookiePreferences';
 import TrackingProvider from "@/components/TrackingProvider";
-import { CSP_NONCE_HEADER } from "@/proxy";
+import { CONSENT_CHECK_HEADER, CSP_NONCE_HEADER, PATHNAME_HEADER } from "@/proxy";
+import { ConsentHeadScripts } from "@/components/consent/ConsentHeadScripts";
+import { consentHeadScripts } from "@/lib/consent/external/page";
 import { Suspense } from "react";
 
 const geistSans = localFont({
@@ -88,6 +90,7 @@ export default async function RootLayout({
     headers(),
     getLocale(),
   ]);
+  const bannerScripts = consentHeadScripts(config, hdrs.get(PATHNAME_HEADER) ?? '/', { consentCheck: hdrs.get(CONSENT_CHECK_HEADER) === '1' });
   const adminTheme = shopConfig?.checkout_theme || undefined;
   const cspNonce = hdrs.get(CSP_NONCE_HEADER) ?? undefined;
   // Build runtime config on the server so ConfigProvider doesn't have to render
@@ -103,6 +106,7 @@ export default async function RootLayout({
   return (
     <html lang={locale} suppressHydrationWarning>
       <head>
+        <ConsentHeadScripts scripts={bannerScripts} nonce={cspNonce} />
         <ThemeScript adminTheme={adminTheme} nonce={cspNonce} />
       </head>
       <body

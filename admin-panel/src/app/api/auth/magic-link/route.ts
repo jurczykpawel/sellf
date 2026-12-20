@@ -156,7 +156,7 @@ export async function POST(request: Request) {
     // Guest free signup: the grant happens after the link is used; keep the source until then.
     if (parsed.attribution && parsed.productSlug && parsed.email) {
       await storeFreeCheckoutAttribution(createAdminClient(), parsed.productSlug, parsed.email,
-        parsed.attribution, attributionRequestContext(request.headers));
+        parsed.attribution, await attributionRequestContext(request.headers));
     }
     return NextResponse.json(result.deferred ? { ok: true, deferred: true } : { ok: true });
   }

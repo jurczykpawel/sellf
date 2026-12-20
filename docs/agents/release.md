@@ -251,6 +251,43 @@ Multi-instance: pass `--instance=<name>` so the script targets the right
 | Production (TSA) | `/opt/stacks/sellf-tsa/` | `sellf-tsa` | 3333 |
 | Demo | `/opt/stacks/sellf-demo/` | `sellf-demo` | 3334 |
 
+## Demo reset function (after every demo update)
+
+Cron on the demo server runs `scripts/demo-reset.sh`, which calls the RPC `demo_reset_data`. Neither
+`upgrade.sh` nor Stackpilot installs that function, so after every demo update load it from the released tag.
+The demo database is Supabase Cloud: the SQL goes through the Management API (`SUPABASE_ACCESS_TOKEN` = a token
+with database write access to the demo project), and `ssh mikrus` only supplies the project ref.
+
+```bash
+(   # subshell: any failed check stops here and nothing is sent
+  set -euo pipefail
+  : "${VERSION:?}" "${SUPABASE_ACCESS_TOKEN:?}" "${DEMO_PROJECT_REF:?the demo Supabase project ref (sellf-release skill)}"
+  REF=$(ssh mikrus "grep -E '^SUPABASE_URL=' /opt/stacks/sellf-demo/admin-panel/.env.local" \
+    | sed -nE 's#.*https://([a-z0-9]+)\.supabase\.co.*#\1#p')
+  [ -n "$REF" ] && [ "$REF" = "$DEMO_PROJECT_REF" ] \
+    || { echo "STOP: project ref '$REF' is not the demo '$DEMO_PROJECT_REF'" >&2; exit 1; }
+  SQL=$(git show "v$VERSION:scripts/demo-reset-function.sql")
+  [ -n "$SQL" ] || { echo "STOP: no SQL in tag v$VERSION" >&2; exit 1; }
+  printf '%s\n' "$SQL" | jq -Rs '{query: .}' \
+    | curl -sS --fail-with-body -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+        -H @<(printf 'Authorization: Bearer %s\n' "$SUPABASE_ACCESS_TOKEN") \
+        -H 'Content-Type: application/json' --data-binary @-
+)
+```
+
+The function itself raises `not a demo database` when the database has users but no demo admin.
+
+Then run one reset by hand, with the command of the cron line (`ssh mikrus "crontab -l | grep demo-reset"`,
+including its redirect), and check:
+
+```bash
+ssh mikrus "tail -3 /var/log/sellf-demo-reset.log"   # "Demo database reset completed successfully."
+curl -fsS https://demo.sellf.app/api/health
+```
+
+The release gate tests the function on the release schema, on every RC
+(`admin-panel/tests/unit/scripts/demo-reset-database.integration.test.ts`, in `bun run tt`, the gate's `unit` lane).
+
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
 
 ## Documentation release gate

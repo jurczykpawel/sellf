@@ -512,6 +512,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       key: checkoutSessionSignature,
       run: async previous => {
         const update = async () => {
+          const attribution = await readBrowserAttribution();
           // One wait covers the retries too: Stripe Elements bounds the whole server update.
           const signal = AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS);
           const send = () => fetch('/api/create-payment-intent', {
@@ -532,7 +533,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               customAmount: product.allow_custom_price ? customAmount : undefined,
               customFieldValues: customFieldDefs.length > 0 ? customFieldValues : undefined,
               repurchase: explicitRepurchase,
-              attribution: readBrowserAttribution(),
+              attribution,
             }),
           });
           let response = await send();

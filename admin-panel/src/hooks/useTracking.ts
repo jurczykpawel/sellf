@@ -4,6 +4,8 @@ import { useCallback, useMemo } from 'react';
 import { trackEvent } from '@/lib/tracking/client';
 import type { GA4EventName, TrackingEventData, TrackingConfigFromDB } from '@/lib/tracking/types';
 import { useTrackingConfig } from '@/components/providers/tracking-config-provider';
+import { setExternalConsentMode } from '@/lib/consent/browser';
+import { externalSettings } from '@/lib/consent/external/settings';
 
 /**
  * React hook for tracking ecommerce events
@@ -43,6 +45,10 @@ export function useTracking(configOverride?: TrackingConfigFromDB | null) {
     [config?.gtm_container_id, config?.facebook_pixel_id, config?.fb_capi_enabled]
   );
 
+  // "Banner from your site": page effects fire their first events before TrackingProvider starts the seller's
+  // consent system, so the mode is known from the config here, not from that start.
+  const externalConsent = useMemo(() => externalSettings(config) !== null, [config]);
+
   // Memoized track function
   const track = useCallback(
     async (eventName: GA4EventName, data: TrackingEventData, eventIdOverride?: string): Promise<void> => {
@@ -51,9 +57,10 @@ export function useTracking(configOverride?: TrackingConfigFromDB | null) {
         return;
       }
 
+      if (externalConsent) setExternalConsentMode(true);
       return trackEvent(eventName, data, trackingConfig, eventIdOverride);
     },
-    [trackingConfig]
+    [trackingConfig, externalConsent]
   );
 
   return { track };

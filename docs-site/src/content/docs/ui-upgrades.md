@@ -78,6 +78,10 @@ temporary directory. It then executes the downloaded release's `scripts/upgrade.
 (stage 2) with the same token, installation, progress/log paths and instance lock.
 The panel shows the same steps. Packages without stage 2 use the installed fallback.
 
+Files you add to `public/` in the installation directory (logo, verification files) are served by
+the running shop. An update replaces that folder with the one of the new release, so add them again
+afterwards (the previous folder is in `.backup/public` until the next update).
+
 Since 2026.12.0 the runner sends all pending migrations of a release in one RPC
 call, so PostgreSQL applies them in one transaction. If any file fails, none of
 them and none of their registry entries remain; the panel names the failing file

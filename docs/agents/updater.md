@@ -32,6 +32,9 @@ state) and the message says to check `supabase_migrations.schema_migrations`.
 Stackpilot exits 4 in that case. An empty registry is not proof of a rollback: a
 transaction that commits more than 15 s after the connection broke would be
 missed (no RPC can wait for the batch's lock on databases older than this release).
+The build archive ships real `public/` and `.next/static` directories inside
+`standalone/`; the runner replaces them with links to the installed ones, so files
+added to `$INSTALL_DIR/public` are served (the next upgrade replaces that folder).
 Before swapping files the runner requires `pm2 stop` to succeed and `pm2 jlist` to
 report the process stopped; otherwise it ends with `pm2_stop_failed` before any
 file or database change and starts the installed version again if the stop

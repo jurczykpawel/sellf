@@ -709,9 +709,102 @@
     "cookieConsent": {
       "requireConsent": "Require Consent (Recommended)"
     },
+    "consentMode": {
+      "title": "Who asks your buyers for cookie consent",
+      "help": "Pick one banner. Two banners would ask the buyer twice.",
+      "sellf": {
+        "title": "Sellf banner",
+        "description": "The shop shows its own banner. Good when your website has no banner."
+      },
+      "external": {
+        "title": "Banner from your site",
+        "description": "Do you run Cookiebot or another banner on your website? Paste its code and the shop uses the same consent."
+      },
+      "proRequired": "Available in Sellf Pro.",
+      "seePro": "See Sellf Pro",
+      "shownTwice": "Right now a buyer who accepted cookies on your website sees a banner again in the shop. With Pro the shop reads the same consent.",
+      "proLapsed": "Your Pro license is not active. The banner from your site keeps working, but its settings cannot be changed. You can go back to the Sellf banner.",
+      "systemLabel": "Your consent system",
+      "system": {
+        "auto": "Detect automatically",
+        "custom": "Own cookie",
+        "other": "Other (IAB TCF or Google Consent Mode)"
+      },
+      "detectedMark": "detected",
+      "mapping": {
+        "klaro": {
+          "cookie": "Cookie name (default klaro)",
+          "analytics": "Analytics services",
+          "marketing": "Marketing services"
+        },
+        "custom": {
+          "cookie": "Cookie name",
+          "analytics": "Text meaning analytics consent",
+          "marketing": "Text meaning marketing consent"
+        },
+        "onetrust": {
+          "analytics": "Analytics groups (default C0002)",
+          "marketing": "Marketing groups (default C0004)"
+        },
+        "didomi": {
+          "analytics": "Analytics vendor ids",
+          "marketing": "Marketing vendor ids"
+        },
+        "vanilla": {
+          "cookie": "Cookie name (default cc_cookie)"
+        }
+      },
+      "codeLabel": "Paste the banner code",
+      "codeHelp": "Copy the code from your consent system, the same one your website uses. The shop loads it only on shop and purchase pages (storefront, products, checkout, payment, legal pages), never in the admin panel, sign-in or the buyer's account. Only '<script>' tags are accepted.",
+      "trackstackLabel": "Paste the TrackStack configuration",
+      "trackstackHelp": "Paste the visitor-prefs-config block (JSON) from your website. Sellf serves visitor-prefs.js itself.",
+      "errors": {
+        "element": "Only '<script>' tags are accepted. Remove other tags ({value}).",
+        "malformed": "A '<script>' tag is malformed.",
+        "unclosed": "A closing '</script>' is missing.",
+        "both": "A script has both an address (src) and inline code.",
+        "too_many": "At most 5 scripts are allowed.",
+        "attribute": "The attribute “{value}” is not allowed.",
+        "https": "Script addresses must start with https://.",
+        "too_big": "Inline code is limited to 8 KB in total.",
+        "script_end": "Inline code must not contain '</script>'.",
+        "trackstack_json": "This is not a valid TrackStack JSON configuration.",
+        "trackstack_invalid": "TrackStack would refuse this configuration: {value}",
+        "trackstack_domain": "The cookie domain “{value}” does not cover this shop's address, so the banner's decision would not be readable here.",
+        "origins_limit": "At most 10 addresses in total: extra addresses, sGTM servers and the Umami server."
+      },
+      "cookiebotAutoBlocking": "The code has data-blockingmode=\"auto\": Cookiebot then blocks scripts before consent and may block the payment form. We recommend manual mode (remove this attribute).",
+      "allowedOrigins": "Additional allowed addresses:",
+      "removeOrigin": "Remove address {origin}",
+      "yes": "yes",
+      "no": "no",
+      "check": {
+        "button": "Check live",
+        "running": "Checking…",
+        "help": "Opens the shop in a hidden frame of this browser and reads the consent. Sellf loads no GTM or Pixel there.",
+        "saveFirst": "Save the configuration first.",
+        "found": "Detected {system}. The shop uses the same consent as your website.",
+        "decision": "I can see your decision in this browser: analytics {analytics}, marketing {marketing}. A buyer who already decided on your website is not asked again.",
+        "missing": "No consent detected in this browser.",
+        "noDecision": "The {system} banner loaded, but I cannot see your decision. Open your website, choose something in the banner and click “Check live”. If nothing changes, add the shop address {host} to the domain settings of {system}.",
+        "noSystem": "No consent system appeared. Check the pasted code and the selected system.",
+        "meanwhile": "Until then the shop treats buyers as not consenting: it loads no GTM or Pixel and records purchases as “no consent”.",
+        "blocked": "The browser blocked an address the banner may need:",
+        "allow": "Allow",
+        "canSave": "You can save. Buyers see your banner in the shop and decide there. Allowed addresses apply after saving (within 5 minutes)."
+      },
+      "changes": {
+        "title": "What changes in the shop",
+        "banner": "the Sellf banner disappears; only the banner from your site asks,",
+        "preferences": "the “Cookie preferences” link in the footer opens your banner (if the system allows it),",
+        "tags": "the shop loads GTM and Meta Pixel only once your banner reports consent; without it nothing loads.",
+        "tagsTrackstack": "TrackStack loads GTM and Meta Pixel, not the shop.",
+        "stays": "Stays in Sellf: a purchase confirmed by payment (Meta CAPI) is sent according to the consent saved with the order and the conversion sending mode below."
+      }
+    },
     "consent": {
       "modeTitle": "Conversion tracking mode",
-      "modeHelp": "What happens with conversion events (Purchase, Lead) when the visitor declines cookie consent. Applies to both CAPI and server-side GTM.",
+      "modeHelp": "What to do with a purchase confirmed on the server (and a free signup) when the buyer did not accept marketing. Applies to CAPI and server-side GTM, the same for both banners.",
       "modeStrict": "Strict — nothing without consent",
       "modeStrictDesc": "Server-side conversions are not sent when consent is declined. Full GDPR/ePrivacy compliance. You lose some EU conversion data — but zero legal exposure.",
       "modeLimited": "Limited — LDU mode",
@@ -971,13 +1064,22 @@
     "backToLogin": "Back to Login",
     "title": "Sellf Admin",
     "oauthFailed": "Social login failed or was cancelled. Please try again or use a magic link.",
+    "loginPageTitle": "Sign in – {shopName}",
     "emailLinkConfirm": {
+      "pending": "Signing in…",
+      "hint": "This can take a few seconds.",
       "title": "Click to sign in",
       "button": "Sign in",
-      "description": "This step protects your link from programs that scan email."
+      "description": "This step protects your link from programs that scan email.",
+      "signedInAs": "This browser is signed in as {email}. Signing in here switches it to the account this link belongs to.",
+      "signedInAsSwitch": "This browser is signed in as {email}. This link signs in as {linkEmail}."
     },
     "magicLinkAddressRateLimit": "The daily link email limit for this address has been reached. Try again after {time}.",
     "magicLinkRateLimit": "Too many link requests. Wait 15 minutes and try again. If the limit remains, try again the next day.",
+    "magicLinkInvalidTitle": "This link is invalid",
+    "magicLinkInvalid": "This link is incomplete or damaged. Enter your email below and we will send you a new one.",
+    "magicLinkBusyTitle": "Too many sign-in attempts",
+    "magicLinkBusy": "There were too many sign-in attempts from this network recently, or we cannot check them right now. The link in your email is still valid: wait a few minutes and click it again.",
     "magicLinkExpiredTitle": "Link expired or already used",
     "magicLinkExpired": "This link has already been used or has expired. Sign in to access your products.",
     "sessionLostTitle": "Browser session interrupted",
@@ -1579,10 +1681,10 @@
     "invalidSession": "Invalid payment session ID.",
     "verificationFailed": "Could not verify payment. Please try again.",
     "freeAccessMaintenance": "The shop is down for maintenance, so free access cannot be granted right now. Please come back soon.",
-    "paidLinkSendError": "Your purchase is paid; we could not send the login link. Please try again.",
+    "paidLinkSendError": "Your purchase is paid. We could not send the login link; please try again.",
     "paidLinkQueued": "Your purchase is paid. We could not send the login link right now, so it will be sent automatically within a few minutes; you can close this page.",
     "paidLinkQueuedAfterLimit": "Your purchase is paid. This address has reached today's limit of sign-in emails, so the login link will be sent automatically after {time}; you can close this page.",
-    "paidLinkRateLimitError": "Your purchase is paid; we could not send the login link due to a sending limit. Please wait before trying again.",
+    "paidLinkRateLimitError": "Your purchase is paid. We could not send the login link because of a sending limit; please wait a moment before trying again.",
     "resendLoginLink": "Resend login link",
     "resendLinkCountdown": "Resend in {seconds}s",
     "resendLinkAt": "Resend after {time}",
@@ -1836,6 +1938,7 @@
       "notFoundError": "Product not found (it may have been deleted).",
       "bundleArchivedError": "This bundle is in the archive. Restore it before changing its contents.",
       "productArchivedError": "This product is in the archive. Restore it before activating it.",
+      "contentKeysError": "A content item has settings that do not match its type. Choose its type again and save.",
       "sessionsReservedError": "A date or seat tier with reservations cannot be removed.",
       "deleteSuccess": "Product \"{name}\" was successfully deleted",
       "statusActivated": "Product activated successfully",
@@ -2091,6 +2194,17 @@
         "redirectUrl": "Redirect URL",
         "redirectPlaceholder": "https://example.com/your-content",
         "redirectDescription": "URL to redirect users after gaining access.",
+        "contentType": "Content type",
+        "externalLink": "External link",
+        "markdownText": "Text (Markdown)",
+        "buttonLabel": "Button label",
+        "buttonLabelPlaceholder": "Button label (default: Open link)",
+        "markdownContent": "Text in Markdown",
+        "markdownPlaceholder": "Write in Markdown: headings, lists, links…",
+        "validLinkUrl": "Valid link",
+        "httpsUrlRequired": "Enter a full address starting with https://",
+        "linkUrlTooLong": "The address can be at most {max} characters",
+        "markdownRequired": "Enter the text",
         "videoEmbed": "Video Embed",
         "downloadLink": "Download Link",
         "title": "Title",
@@ -2446,6 +2560,7 @@
           "durationPlaceholder": "Leave empty for perpetual",
           "durationHint": "How long the license stays valid. Empty means it never expires.",
           "durationInvalid": "Enter whole days from 1 to {max}, or leave empty for no expiry.",
+          "permanentWithLimitedAccess": "Access to this product is time-limited, but the license has no expiry: the issued license stays valid (permanent) after access ends. Set a license validity to match.",
           "proRequired": "License key issuance requires a Pro license.",
           "proRequiredHint": "Upgrade to Pro to issue signed license tokens to buyers on purchase."
         },
@@ -2557,6 +2672,7 @@
         "duration": "Duration",
         "days": "days",
         "selectProduct": "Please select a product",
+        "bundleComponentsFailed": "The bundle was granted, but these products in it were not: {products}. Grant each of them by hand.",
         "grantAccessError": "Failed to grant access",
         "removeAccessError": "Failed to remove access",
         "errorFetch": "Failed to fetch user access",
@@ -2991,6 +3107,7 @@
         "paymentsRefund": "Payments (Refund)",
         "webhooksRead": "Webhooks (Read)",
         "webhooksWrite": "Webhooks (Write)",
+        "integrationsRead": "Integrations (Read)",
         "integrationsWrite": "Integrations (Write)",
         "refundRequestsRead": "Refund Requests (Read)",
         "refundRequestsWrite": "Refund Requests (Write)",
@@ -3018,6 +3135,7 @@
         "paymentsRefund": "Issue refunds on payment transactions",
         "webhooksRead": "View webhook configurations",
         "webhooksWrite": "Manage webhooks",
+        "integrationsRead": "View integrations configuration (no secrets)",
         "integrationsWrite": "Manage integrations configuration",
         "refundRequestsRead": "View refund requests",
         "refundRequestsWrite": "Process refund requests",
@@ -3954,6 +4072,7 @@
         "configure": "Open Stripe Webhooks",
         "registered": "Registered",
         "notRegistered": "Not registered",
+        "unknown": "Webhook status unknown: Stripe did not answer the check",
         "localDevNotice": "Webhook auto-registration is unavailable on localhost. Use",
         "localStep1": "Run in terminal. It will print your webhook signing secret:",
         "localStep2": "Paste the signing secret into .env.local and restart:",
@@ -4286,6 +4405,7 @@
       "copy": "Copy token",
       "revoke": "Revoke license",
       "confirmRevoke": "Revoke this license? Offline clients will reject it after refreshing the CRL.",
+      "confirmRevokeOrder": "Revoke this license? A license key carries the order, not the single license, so this also disables the other {count, plural, one {# license} other {# licenses}} of this order. Offline clients will reject them after refreshing the CRL.",
       "keepRevoked": "Keep license revoked",
       "confirmKeepRevoked": "Keep this license revoked even if the dispute is won?",
       "disputeRevokedStatus": "Revoked during dispute",
@@ -5697,6 +5817,7 @@
     "useIframeInstead": "Use iframe embed_url instead for secure content embedding",
     "invalidUrl": "Invalid URL",
     "download": "Download",
+    "openLink": "Open link",
     "hostedVideoComingSoon": "Self-hosted video feature coming soon",
     "hostedFileComingSoon": "Self-hosted file feature coming soon",
     "noContent": "No Content Available",

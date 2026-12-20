@@ -193,6 +193,14 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  <p className="text-xs text-sf-muted">
  {t('currentMethod.env.alternative')}
  </p>
+ {keySource.envKey?.restricted && (
+ <StripeKeyPermissionCheck
+ needsCheck={keySource.envKey.needsCheck}
+ check={permissionChecks.env}
+ onCheck={confirmedWrites => handleRecheckPermissions('env', confirmedWrites)}
+ t={t}
+ />
+ )}
  </div>
  </div>
  </div>
@@ -424,7 +432,7 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
                ) : (
                  <>
                    <AlertCircle className="w-4 h-4 text-sf-warning flex-shrink-0" />
-                   <span className="text-xs text-sf-body">{t('webhook.notRegistered')}</span>
+                   <span className="text-xs text-sf-body">{t(webhookInfo?.status === 'unknown' ? 'webhook.unknown' : 'webhook.notRegistered')}</span>
                  </>
                )}
              </div>

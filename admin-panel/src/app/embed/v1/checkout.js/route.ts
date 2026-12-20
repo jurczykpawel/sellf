@@ -1,10 +1,18 @@
 import { NextResponse } from 'next/server';
 
 import { buildAttributionRuntime } from '@/lib/attribution/browser-script';
+import { externalSettings } from '@/lib/consent/external/settings';
+import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
 import { getStripePublishableKey } from '@/lib/stripe/publishable-key';
 
 export async function GET() {
   const publishableKey = getStripePublishableKey();
+  // "Banner from your site": the seller's own banner is on the page already, so the loader gets only the
+  // adapter settings (never the banner code) and reads its answer with the same adapters as the storefront.
+  const external = externalSettings(await getPublicIntegrationsConfig().catch(() => null));
+  const externalLiteral = external
+    ? JSON.stringify({ adapter: external.adapter, trackstack: external.trackstack, mapping: external.mapping }).replace(/</g, '\\u003c')
+    : null;
 
   // SDK reads data-* attributes:
   //   data-product-slug   (required)
@@ -28,14 +36,37 @@ export async function GET() {
 
   var sellfOrigin = new URL(script.src).origin;
   var publishableKey = ${JSON.stringify(publishableKey)};
-${buildAttributionRuntime()}
+${externalLiteral ? `  var sellfExternalConsent = ${externalLiteral};
+  var sellfConsentReady = false;
+  var sellfConsentLoad = new Promise(function (resolve) {
+    var adapters = document.createElement('script');
+    adapters.src = sellfOrigin + '/embed/v1/consent-adapters.js';
+    adapters.async = true;
+    adapters.onload = function () {
+      try { window.SellfConsent.start(Object.assign({ snippet: [] }, sellfExternalConsent)); sellfConsentReady = true; } catch (e) {}
+      resolve();
+    };
+    adapters.onerror = function () { resolve(); };
+    document.head.appendChild(adapters);
+  });
+` : ''}${buildAttributionRuntime()}
   sellfAttribution();
   sellfDecorateLinks(sellfOrigin);
 
   function postJson(path, productSlug, payload) {
-    if (payload && !payload.attribution && (path === '/api/embed/checkout-session' || path === '/api/embed/free-access')) {
-      payload.attribution = sellfAttribution();
-    }
+    var attributed = payload && !payload.attribution && (path === '/api/embed/checkout-session' || path === '/api/embed/free-access');
+${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it started); no adapters script = no waiting, consent none.
+    var ready = !attributed ? Promise.resolve() : sellfConsentLoad.then(function () {
+      return sellfConsentReady ? window.SellfConsent.settle(3000) : null;
+    }).catch(function () {});
+` : `    var ready = Promise.resolve();
+`}    return ready.then(function () {
+      if (attributed) payload.attribution = sellfAttribution();
+      return sendJson(path, productSlug, payload);
+    });
+  }
+
+  function sendJson(path, productSlug, payload) {
     var url = sellfOrigin + path + '?productSlug=' + encodeURIComponent(productSlug);
     return fetch(url, {
       method: 'POST',

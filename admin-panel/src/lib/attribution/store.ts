@@ -12,6 +12,8 @@
 
 import { createHmac } from 'node:crypto';
 import { normalizeAttribution } from '@/lib/attribution/normalize';
+import { trustedRequestConsent } from '@/lib/consent/server';
+import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AttributionRequestContext } from '@/lib/attribution/normalize';
 import type { Database, Json } from '@/types/database';
@@ -21,8 +23,10 @@ type Db = Pick<SupabaseClient<Database>, 'rpc'>;
 /** Metadata key linking an order (Stripe metadata / payment_transactions.metadata) to its pending attribution. */
 export const ATTRIBUTION_REF_KEY = 'sf_attr_ref';
 
-export function attributionRequestContext(headers: Headers): AttributionRequestContext {
+export async function attributionRequestContext(headers: Headers): Promise<AttributionRequestContext> {
+  const config = await getPublicIntegrationsConfig().catch(() => null);
   return {
+    trustedConsent: trustedRequestConsent(config as Parameters<typeof trustedRequestConsent>[0], headers.get('cookie')),
     userAgent: headers.get('user-agent'),
     country: headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country'),
   };

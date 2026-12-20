@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { acceptAllCookies } from './helpers/consent';
+import { findProductRow } from './helpers/product-row';
 import { createTestAdmin, createTestUser, setAuthSession, supabaseAdmin as db } from './helpers/admin-auth';
 function signal() { let resolve!: () => void; const promise = new Promise<void>(yes => { resolve = yes; }); return { promise, resolve }; }
 async function reverseResponses(page: Page, path: string, old: string, next: string, fill: (value: string) => Promise<void>, check: () => Promise<void>) {
@@ -87,9 +88,9 @@ test('duplicating with a double click preserves type and price and identifies in
     await setAuthSession(page, admin.email, admin.password);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/pl/dashboard/products');
-    const row = page.getByRole('row').filter({ hasText: `Form ${id}` });
+    const row = await findProductRow(page, `Form ${id}`);
     await row.locator('button[aria-expanded]').click();
-    await page.getByRole('button', { name: /^(Duplikuj|Duplicate)$/ }).dblclick();
+    await row.locator('button').filter({ hasText: /^(Duplikuj|Duplicate)$/ }).dblclick();
     const dialog = page.getByRole('dialog');
     await expect(dialog.locator('[data-product-type="standard"]')).toHaveAttribute('aria-checked', 'true');
     await expect(dialog.locator('#price')).toHaveValue('10');

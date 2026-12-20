@@ -50,7 +50,7 @@ export async function sendMagicLinkRequest(req: MagicLinkClientRequest): Promise
   if (req.resend) body.resend = true;
   // Free signup: the purchase source travels with the magic link request (@see lib/attribution).
   if (req.flow === 'free_product') {
-    const attribution = readBrowserAttribution();
+    const attribution = await readBrowserAttribution();
     if (attribution) body.attribution = attribution;
   }
 
