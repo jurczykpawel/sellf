@@ -187,12 +187,14 @@ What a buyer gets on the product page after purchase is set in the product form 
 |------|---------------------|--------|
 | Video Embed | A player | Video URL from a supported platform |
 | Download Link | A **Download** button | HTTPS URL from a trusted storage provider |
-| External link | A button that opens the page in a new tab, for example a meeting, a community group or shared notes | Any HTTPS URL; button label up to 60 characters (default **Open link**) |
+| External link | A button that opens the page in a new tab, for example a meeting, a community group or shared notes | Any HTTPS URL up to 2,048 characters; button label up to 60 characters (default **Open link**) |
 | Text (Markdown) | Formatted text: headings, lists, tables, links. Raw HTML is not rendered | Markdown up to 20,000 characters |
 
 The product form previews the text as the buyer will see it. Through the API and MCP the same
 items are written to `content_config.content_items` with `type` `external_link`
 (`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).
+After a change of type, saving removes the other types' settings. The API answers 400 to a `config`
+key that belongs to another type; keys that no type uses are stored as sent.
 
 ## Price display
 

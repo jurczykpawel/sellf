@@ -190,12 +190,14 @@ To, co kupujący dostaje na stronie produktu po zakupie, ustawiasz w formularzu 
 |--------|-------------------|------|
 | Wideo osadzone | Odtwarzacz | Adres filmu z obsługiwanej platformy |
 | Link do pobrania | Przycisk **Pobierz** | Adres HTTPS u zaufanego dostawcy plików |
-| Link zewnętrzny | Przycisk otwierający stronę w nowej karcie, np. spotkanie, grupę społeczności albo wspólne notatki | Dowolny adres HTTPS; etykieta przycisku do 60 znaków (domyślnie **Otwórz link**) |
+| Link zewnętrzny | Przycisk otwierający stronę w nowej karcie, np. spotkanie, grupę społeczności albo wspólne notatki | Dowolny adres HTTPS do 2048 znaków; etykieta przycisku do 60 znaków (domyślnie **Otwórz link**) |
 | Tekst (Markdown) | Sformatowany tekst: nagłówki, listy, tabele, linki. Surowy HTML się nie wyświetla | Markdown do 20 000 znaków |
 
 Formularz pokazuje podgląd tekstu tak, jak zobaczy go kupujący. Przez API i MCP te same materiały
 zapisujesz w `content_config.content_items` z `type` `external_link`
 (`config.url`, `config.button_label`) albo `markdown_text` (`config.markdown`).
+Po zmianie typu zapis usuwa ustawienia innych typów. Na klucz w `config` należący do innego typu
+API odpowiada błędem 400; klucze, których nie używa żaden typ, zapisuje bez zmian.
 
 ## Wyświetlanie cen
 

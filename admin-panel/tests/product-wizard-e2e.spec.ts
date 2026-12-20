@@ -2,6 +2,7 @@ import { test, expect, Page } from '@playwright/test';
 import { createTestAdmin, loginAsAdmin, supabaseAdmin } from './helpers/admin-auth';
 import { restoreBaselineTaxMode, setTaxMode } from './helpers/tax-mode';
 import { formSectionButton, openFormSection } from './helpers/product-form';
+import { clickRowMenuItem, findProductRow } from './helpers/product-row';
 import pl from '../src/messages/pl.json';
 
 /**
@@ -717,13 +718,14 @@ test.describe('Edit mode uses wizard', () => {
 
   let editProductId: string;
   const editSlug = `edit-mode-test-${Date.now()}`;
+  const editProductName = `Edit Mode Test Product ${Date.now()}`;
 
   test.beforeAll(async () => {
     // Create a product to edit
     const { data, error } = await supabaseAdmin
       .from('products')
       .insert({
-        name: 'Edit Mode Test Product',
+        name: editProductName,
         slug: editSlug,
         price: 50,
         currency: 'PLN',
@@ -745,7 +747,7 @@ test.describe('Edit mode uses wizard', () => {
     await goToProducts(page);
 
     // Edit is a primary action button in each row (pencil icon, title="Edytuj").
-    const productRow = page.locator('tr, [data-product-id]').filter({ hasText: 'Edit Mode Test Product' });
+    const productRow = await findProductRow(page, editProductName);
     await expect(productRow).toBeVisible({ timeout: 15000 });
 
     const editButton = productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first();
@@ -763,7 +765,7 @@ test.describe('Edit mode uses wizard', () => {
 
     // Form should be pre-filled with existing data
     const nameValue = await page.inputValue('input#name');
-    expect(nameValue).toBe('Edit Mode Test Product');
+    expect(nameValue).toBe(editProductName);
 
     // Description is in the offer section — verify it's prefilled
     await openFormSection(page, SECTION_TITLES.offer.title);
@@ -781,7 +783,7 @@ test.describe('Edit mode uses wizard', () => {
   test('should navigate sections in edit mode', async ({ page }) => {
     await goToProducts(page);
 
-    const productRow = page.locator('tr, [data-product-id]').filter({ hasText: 'Edit Mode Test Product' });
+    const productRow = await findProductRow(page, editProductName);
     await expect(productRow).toBeVisible({ timeout: 15000 });
 
     const editButton = productRow.locator('button[title*="Edytuj"], button[title*="Edit"]').first();
@@ -813,13 +815,14 @@ test.describe('Edit mode uses wizard', () => {
 test.describe('Duplicate mode uses wizard', () => {
 
   let sourceProductId: string;
+  const duplicateSourceName = `Duplicate Source Product ${Date.now()}`;
   const sourceSlug = `dup-source-${Date.now()}`;
 
   test.beforeAll(async () => {
     const { data, error } = await supabaseAdmin
       .from('products')
       .insert({
-        name: 'Duplicate Source Product',
+        name: duplicateSourceName,
         slug: sourceSlug,
         price: 75,
         currency: 'PLN',
@@ -840,22 +843,7 @@ test.describe('Duplicate mode uses wizard', () => {
   test('should open wizard with pre-filled data when duplicating', async ({ page }) => {
     await goToProducts(page);
 
-    // Find the product row
-    const productRow = page.locator('tr, [data-product-id]').filter({ hasText: 'Duplicate Source Product' });
-
-    // Try to find duplicate button
-    const dupButton = productRow.locator('button[title*="Duplikuj"], button[title*="Duplicate"]').first();
-
-    if (await dupButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await dupButton.click();
-    } else {
-      // Try 3-dot menu
-      const menuButton = productRow.locator('button').last();
-      await menuButton.click();
-      await page.waitForTimeout(300);
-      const dupOption = page.locator('button, a, [role="menuitem"]').filter({ hasText: /Duplikuj|Duplicate/i }).first();
-      await dupOption.click();
-    }
+    await clickRowMenuItem(page, duplicateSourceName, /Duplikuj|Duplicate/i);
 
     // Should show wizard (create mode) because duplicate has empty ID
     await expect(page.getByText('Utwórz nowy produkt')).toBeVisible({ timeout: 5000 });
@@ -863,7 +851,7 @@ test.describe('Duplicate mode uses wizard', () => {
     // Name should be pre-filled with [COPY] prefix
     const nameValue = await page.inputValue('input#name');
     expect(nameValue).toContain('[COPY]');
-    expect(nameValue).toContain('Duplicate Source Product');
+    expect(nameValue).toContain(duplicateSourceName);
 
     // Close wizard
     await page.getByRole('button', { name: /Anuluj/i }).click();

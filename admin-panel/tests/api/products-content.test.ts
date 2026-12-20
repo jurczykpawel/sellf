@@ -768,3 +768,34 @@ describe('Products API v1 — external_link and markdown_text materials', () => 
     }
   });
 });
+
+describe('Content config keys of another type', () => {
+  it('answers 400 to a video carrying a 25 000 character text', async () => {
+    const slug = uniqueSlug();
+    const { status, data } = await post<ApiResponse<Product>>('/api/v1/products', {
+      name: 'Foreign key', slug, description: 'x', price: 10, content_delivery_type: 'content',
+      content_config: { content_items: [{ id: 'v', type: 'video_embed', order: 1, title: 'V', is_active: true,
+        config: { embed_url: 'https://youtu.be/dQw4w9WgXcQ', markdown: 'a'.repeat(25_000) } }] },
+    });
+    expect(status).toBe(400);
+    expect(JSON.stringify(data.error?.details)).toContain('is not allowed for this content type');
+  });
+});
+
+describe('Content config keys no type knows', () => {
+  it.each([
+    ['video_embed', { embed_url: 'https://youtu.be/dQw4w9WgXcQ', preload: false, useCustomPlayer: false, foo: 'bar' }],
+    ['hosted_video', { embed_url: 'https://example.com/v.mp4', controls: true }],
+  ])('keeps them on create and patch (%s)', async (type, config) => {
+    const content_config = { content_items: [{ id: 'k', type, order: 1, title: 'K', is_active: true, config }] };
+    const created = await post<ApiResponse<Product>>('/api/v1/products', {
+      name: 'Unknown keys', slug: uniqueSlug(), description: 'x', price: 10, content_delivery_type: 'content', content_config,
+    });
+    expect(created.status).toBe(201);
+    const { id } = created.data.data!;
+    const patched = await patch<ApiResponse<Product>>(`/api/v1/products/${id}`, { content_config });
+    expect(patched.status).toBe(200);
+    expect(patched.data.data!.content_config.content_items[0].config).toEqual(config);
+    await cleanup({ products: [id] });
+  });
+});

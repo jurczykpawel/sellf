@@ -2094,5 +2094,13 @@
   "8230dc8f7bc004c3543ce639d5ce4f3ac115c222": [
     "api.md",
     "pl/api.md"
+  ],
+  "190e01eb41b5853eb18dd873b284c16a03d94463": [
+    "configuration.md",
+    "pl/configuration.md"
+  ],
+  "987cc61a38e2bd7195cbddece03eb0131394af8f": [
+    "configuration.md",
+    "pl/configuration.md"
   ]
 }

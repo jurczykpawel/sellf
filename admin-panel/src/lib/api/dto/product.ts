@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BUTTON_LABEL_MAX_LENGTH, MARKDOWN_MAX_LENGTH } from '@/lib/content-items';
+import { BUTTON_LABEL_MAX_LENGTH, CONFIG_KEYS, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH } from '@/lib/content-items';
 import { leadSettingsSchema } from '@/lib/leads/config';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
 import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
@@ -59,8 +59,9 @@ const baseShape = {
   content_delivery_type: contentDelivery.optional(),
   content_config: z.record(z.string(), z.unknown()).optional().describe(
     'Delivered content: { redirect_url } or { content_items: [{ id, type, title, description, order, is_active, config }] }. ' +
-    'Types and their config: video_embed { embed_url }, download_link { download_url, file_name, file_size }, ' +
-    `external_link { url (https, required), button_label (max ${BUTTON_LABEL_MAX_LENGTH}) }, markdown_text { markdown (required, max ${MARKDOWN_MAX_LENGTH}) }.`,
+    `Config keys by type: ${Object.entries(CONFIG_KEYS).map(([type, keys]) => `${type} { ${keys.join(', ')} }`).join(', ')}. ` +
+    `external_link needs url (https, max ${MAX_CONTENT_URL_LENGTH} characters), button_label max ${BUTTON_LABEL_MAX_LENGTH}; ` +
+    `markdown_text needs markdown (max ${MARKDOWN_MAX_LENGTH}). A key of another type answers 400; other keys are stored as sent.`,
   ),
   available_from: isoDateOrEmpty,
   available_until: isoDateOrEmpty,

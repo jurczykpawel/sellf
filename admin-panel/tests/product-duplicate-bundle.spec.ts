@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { createTestAdmin, loginAsAdmin, supabaseAdmin } from './helpers/admin-auth';
+import { clickRowMenuItem } from './helpers/product-row';
 
 test.describe('Duplicate a bundle', () => {
   test.setTimeout(90_000);
@@ -60,10 +61,7 @@ test.describe('Duplicate a bundle', () => {
   test('the copy of a bundle is saved with the same components, category and tag', async ({ page }) => {
     await loginAsAdmin(page, admin.email, admin.password);
     await page.goto('/pl/dashboard/products', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    const row = page.locator('tr').filter({ hasText: names.bundle });
-    await expect(row).toBeVisible({ timeout: 15000 });
-    await row.locator('button[aria-expanded]').click();
-    await page.locator('button').filter({ hasText: /^Duplikuj$|^Duplicate$/i }).first().click();
+    await clickRowMenuItem(page, names.bundle, /^Duplikuj$|^Duplicate$/i);
 
     const dialog = page.getByRole('dialog');
     await expect(dialog.locator('input#name')).toHaveValue(`[COPY] ${names.bundle}`, { timeout: 10000 });
