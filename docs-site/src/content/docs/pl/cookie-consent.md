@@ -19,9 +19,14 @@ Po wygaśnięciu Pro działający „Baner z Twojej strony” pracuje dalej, ale
 ## Konfiguracja banera z Twojej strony
 
 1. Wybierz **Baner z Twojej strony** i swój system zgód (albo **Wykryj sam**).
-2. Wklej kod od swojego systemu zgód. Przyjmujemy tylko znaczniki `<script>`: adresy `https://`, najwyżej 5 skryptów i 8 KB kodu w treści, `async` jest wymuszane. Dla **TrackStack** wklej blok JSON `visitor-prefs-config`; plik `visitor-prefs.js` dostarcza Sellf.
+2. Wklej kod od swojego systemu zgód. Przyjmujemy tylko znaczniki `<script>`: adresy `https://`, najwyżej 5 skryptów i 8 KB kodu w treści, `async` jest wymuszane, a kod w treści nie może zawierać `</script>`. Dla **TrackStack** wklej blok JSON `visitor-prefs-config`; plik `visitor-prefs.js` dostarcza Sellf.
+   - Zapis sprawdza blok regułami samego TrackStacka i podaje pole, którego TrackStack by nie przyjął.
+   - `cookie.domain` musi być domeną sklepu albo domeną nadrzędną (sklep `sklep.example.com`: `example.com` albo `sklep.example.com`). Inaczej przeglądarka odrzuci ciasteczko, a baner wróci na każdej stronie.
+   - Serwer GTM (sGTM) Sellf bierze tylko z Twojego `sgtmOrigins`. Sellf nie ma serwera domyślnego: bez `sgtmOrigins` GA4 wysyła dane prosto do Google.
+   - Przy `umami.websiteId` podaj też `umami.src`.
+   - Twoje `sgtmOrigins`, serwer z `umami.src` i adresy dodane ręcznie liczą się razem do limitu 10 adresów.
 3. Uzupełnij nazwy wymagane przez system (tabela niżej) i **Zapisz**.
-4. **Sprawdź na żywo** otwiera stronę sklepu w ukrytej ramce Twojej przeglądarki i pokazuje wykryty system, Twoją decyzję widzianą przez sklep i zablokowane adresy. Najpierw zdecyduj w banerze na swojej stronie. **Dodaj do dozwolonych** dopisuje zablokowany adres; zapisz ponownie (działa najpóźniej po 5 minutach).
+4. **Sprawdź na żywo** otwiera stronę sklepu w ukrytej ramce Twojej przeglądarki i pokazuje wykryty system, Twoją decyzję widzianą przez sklep i zablokowane adresy. Najpierw zdecyduj w banerze na swojej stronie. Przy TrackStack ramka dostaje Twoją konfigurację bez narzędzi, więc nie ładuje się w niej GTM ani Pixel. **Dodaj do dozwolonych** dopisuje zablokowany adres; zapisz ponownie (działa najpóźniej po 5 minutach).
 
 | System | Jak czyta go sklep | Co wpisujesz | Link „Preferencje ciasteczek” go otwiera | Serwer czyta ciasteczko |
 |--------|--------------------|--------------|-----------|------------|
@@ -45,15 +50,15 @@ Gdy serwer może przeczytać ciasteczko zgody, wygrywa ono z tym, co przeglądar
 - Znika baner Sellf, jego ciasteczko, opcja „Wymagaj zgody” i dziennik zgód (`consent_logs`).
 - Sellf nie wysyła domyślnych ustawień Consent Mode; robi to Twój system zgód.
 - GTM ładuje się po zgodzie na statystykę, Meta Pixel po zgodzie na marketing. Przy TrackStack ładuje je TrackStack.
-- Wycofanie zgody unieważnia Pixel i przeładowuje stronę (nie na koszyku i stronie statusu płatności).
+- Wycofanie zgody unieważnia Pixel i przeładowuje stronę (nie w koszyku, na stronie statusu płatności ani na `/payment/success` i `/payment/error`).
 - Źródło wizyty zapisuje się w przeglądarce tylko według tej zgody.
-- Kod banera jest pierwszym skryptem w `<head>` na każdej stronie sklepu, także przy płatności, nigdy pod `/dashboard`.
+- Kod banera jest pierwszym skryptem w `<head>` tylko na stronach sklepu i zakupu: w sklepie (`/`, `/store`, `/about`), na stronach produktów (`/p/…`, `/product/…`), stronach sprzedażowych (`/offer/…`), przy wyborze wariantu (`/v/…`), w koszyku (`/checkout…`), na stronie statusu płatności (`/p/…/payment-status`), `/payment/success`, `/payment/error` i na stronach prawnych (`/privacy`, `/terms`, `/legal/…`). Panel admina (`/dashboard`, `/admin`), logowanie, konto kupującego (`/my-products`, `/my-purchases`, `/profile` i podobne) oraz powroty z logowania nie dostają kodu banera.
 - Koszyk osadzony na Twojej stronie czyta Twój baner i wysyła decyzję z zamówieniem.
 - Umami bez zmian. Konwersje z serwera zostają w Sellf.
 
 ## Content Security Policy
 
-Skrypty banera dostają nonce żądania, a `strict-dynamic` pozwala im doładować kolejne; `unsafe-inline` nie jest włączane. Adresy Twoich skryptów, znane hosty wybranego systemu i adresy dodane ręcznie trafiają do `connect-src`, `frame-src`, `style-src`, `font-src` i `img-src`. Na produkcji lista jest buforowana 5 minut. Hostów Cookiebota i OneTrust nie zweryfikowaliśmy z opublikowaną listą: użyj **Sprawdź na żywo**.
+Skrypty banera dostają nonce żądania, a `strict-dynamic` pozwala im doładować kolejne; `unsafe-inline` nie jest włączane. Na wymienionych wyżej stronach adresy Twoich skryptów, znane hosty wybranego systemu i adresy dodane ręcznie trafiają do `connect-src`, `frame-src`, `style-src`, `font-src` i `img-src`. Na produkcji lista jest buforowana 5 minut. Hostów Cookiebota i OneTrust nie zweryfikowaliśmy z opublikowaną listą: użyj **Sprawdź na żywo**.
 
 > **Automatyczne blokowanie Cookiebota** (`data-blockingmode="auto"`) blokuje skrypty przed zgodą i może zablokować formularz płatności Stripe. Użyj trybu ręcznego.
 

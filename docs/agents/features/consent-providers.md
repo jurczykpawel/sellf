@@ -5,6 +5,7 @@
 | Part | File |
 |---|---|
 | stored settings, Zod schema (`external_consent`: adapter, snippet, trackstack, mapping, origins) | `external/settings.ts`, `external/adapter-ids.ts` |
+| TrackStack site config check (mirror of `zt()`/`Pt()` in the vendor `visitor-prefs.js`, contract test) | `external/trackstack-config.ts` |
 | pasted code parser ⇄ formatter, error codes | `external/snippet.ts` |
 | browser adapters and one reading per page | `external/index.ts`, `external/adapters/` |
 | head scripts and CSP sources | `external/page.ts`, `components/consent/ConsentHeadScripts.tsx`, `proxy.ts` |
@@ -20,10 +21,15 @@
 - Whatever records consent waits for the system (`settleExternalConsent`, 3 s from adapter start): events (`trackEvent`), the entry visit and orders (`readBrowserAttribution`). Pass the tracking config where it can run before TrackingProvider's effect.
 - A readable consent cookie beats the browser's declaration.
 - Pasted HTML is stored as a script list only; `src` is https, attributes are allow-listed, `nonce` comes from the request.
-- Banner code never renders under `/dashboard`; payment pages are never reloaded on withdrawal.
+- Banner code and its CSP origins exist only on shop and purchase pages: one allow-list, `isConsentBannerPath()` in `external/page.ts`, serves `<head>` (layout) and CSP (`proxy.ts`). Admin panel, sign-in, buyer account and auth callbacks get nothing; a new public page must be added there on purpose.
+- Payment pages (`isPaymentPath`: checkout, payment status, `/payment/success|error`) are never reloaded on withdrawal.
+- Sellf has no default sGTM origin. The TrackStack block always carries `sgtmOrigins` (the seller's list or `[]`), because the vendor file defaults a missing key to TSA's own server. `umami.websiteId` needs `umami.src` for the same reason.
+- `<html data-sellf-consent>` = the decision Sellf acted on (`unknown`, `none`, `analytics`, `marketing`, `all`); E2E waits for it instead of sleeping.
+- Detection of the consent system stops after 10 s (stays `unknown`).
 - Saves go through `saveIntegrationsConfig` → RPC `update_integrations_config` (row + `audit_log`, secrets redacted). Pro is asked only when a save touches the external settings; a running mode needs no license; back to `sellf` is always allowed (the panel does not resend `external_consent` then).
-- The live-check frame carries `data-consent-check`: Sellf loads no GTM or Pixel in it. `frame-src` includes `'self'` for it.
-- Extra CSP sources are bare https origins (`origins`, max 10).
+- The live-check frame carries `data-consent-check` (Sellf loads no GTM or Pixel) and opens `/<locale>/privacy?consent-check=1`: the proxy turns the parameter into `x-sellf-consent-check` on banner paths, and the TrackStack block then has no tools, `gtmId` or Umami, so TrackStack loads nothing either. `frame-src` includes `'self'` for it.
+- Extra CSP sources are bare https origins; `origins` + TrackStack `sgtmOrigins` + `umami.src` ≤ 10.
+- Saving checks the TrackStack block with TrackStack's rules and `cookie.domain` against the shop host (`prepareExternalConsent`, panel: `settingsFromDraft`). Listed inline code must not contain `</script` (any case).
 - Messages with `<script>` need ICU quoting (`'<script>'`), or next-intl reads a rich-text tag.
 
 ## Tests
@@ -32,4 +38,4 @@
 
 ## Not covered
 
-TrackStack configuration is checked only for being a JSON object (no `validateConfig`, no check that `cookie.domain` covers the shop); the panel's live check is the way to see a wrong one.
+`integrations_config` keeps `UPDATE` for `authenticated` admins (RLS policy "Admins manage config"): the currency and GUS actions still write it with the user's client. A direct PostgREST write can therefore skip the Pro gate and `audit_log`; render re-validates the settings, so it grants nothing new. Planned for 2026.12.5 (`priv/BACKLOG-FUNKCJI.md`).

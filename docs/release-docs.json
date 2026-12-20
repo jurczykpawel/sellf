@@ -2052,5 +2052,9 @@
   ],
   "a1209d16c8066b4749548dafd278d44b933e6e7e": [
     "none — restores the preferences window focus trap that an unreleased 2026.12.4 commit (1b485ff2) removed; no released behaviour changes"
+  ],
+  "a639d8af26ce2712a32029fe2586f069127dee51": [
+    "cookie-consent.md",
+    "pl/cookie-consent.md"
   ]
 }

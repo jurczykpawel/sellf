@@ -55,9 +55,14 @@ If the Pro license lapses, a running "Banner from your site" keeps working; its 
 ### Setting up the banner from your site
 
 1. Select **Banner from your site** and your consent system (or **Detect automatically**).
-2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
+2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts, and inline code must not contain `</script>`. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
+   - Saving checks the block with TrackStack's own rules and names the field TrackStack would refuse.
+   - `cookie.domain` must be the shop's domain or a parent of it (shop `sklep.example.com`: `example.com` or `sklep.example.com`); otherwise the browser drops the cookie and the banner comes back on every page.
+   - Server-side GTM is used only from your `sgtmOrigins`. Sellf has no default server: without `sgtmOrigins` GA4 goes straight to Google.
+   - With `umami.websiteId`, give `umami.src` too.
+   - Your `sgtmOrigins`, the `umami.src` server and the allowed addresses count together toward the limit of 10 addresses.
 3. Fill in the names your system needs (table below) and **Save**.
-4. **Check live** opens a shop page in a hidden frame of your browser and shows which system it found, your decision as the shop reads it, and addresses the browser blocked. Decide in your banner on your website first. **Allow** adds a blocked address; save again to apply it (within 5 minutes).
+4. **Check live** opens a shop page in a hidden frame of your browser and shows which system it found, your decision as the shop reads it, and addresses the browser blocked. Decide in your banner on your website first. With TrackStack the frame gets your configuration without tools, so no GTM or Pixel loads there. **Allow** adds a blocked address; save again to apply it (within 5 minutes).
 
 | System | How the shop reads it | What you enter | Footer "Cookie preferences" opens it | Server can read its cookie |
 |--------|----------------------|----------------|-----------|------------|
@@ -81,15 +86,15 @@ Where the server can read the consent cookie, the cookie wins over what the brow
 - The Sellf banner, its cookie, the "Require Consent" setting and consent logging (`consent_logs`) are switched off.
 - Sellf sends no Google Consent Mode defaults; your consent system does that.
 - GTM loads after analytics consent, Meta Pixel after marketing consent. With TrackStack, TrackStack loads them.
-- Withdrawing consent revokes the Pixel and reloads the page (never on the checkout or payment status page).
+- Withdrawing consent revokes the Pixel and reloads the page (never on the checkout, the payment status page, `/payment/success` or `/payment/error`).
 - The visit source is stored in the browser only according to that consent.
-- Your banner code is the first script in `<head>` on every shop page, including checkout and payment status, never under `/dashboard`.
+- Your banner code is the first script in `<head>` only on shop and purchase pages: the storefront (`/`, `/store`, `/about`), product pages (`/p/…`, `/product/…`), sales pages (`/offer/…`), variant choice (`/v/…`), checkout (`/checkout…`), payment status (`/p/…/payment-status`), `/payment/success`, `/payment/error` and the legal pages (`/privacy`, `/terms`, `/legal/…`). The admin panel (`/dashboard`, `/admin`), sign-in, the buyer's account (`/my-products`, `/my-purchases`, `/profile` and similar) and sign-in callbacks get no banner code.
 - The embedded checkout on your own page reads your banner there and sends the decision with the order.
 - Umami is unaffected. Server-side conversions stay in Sellf (see below).
 
 ### Content Security Policy
 
-Banner scripts run with the request's nonce, and `strict-dynamic` lets them load further scripts; `unsafe-inline` is not enabled. The origins of your scripts, the known hosts of the chosen system and the addresses you allowed are added to `connect-src`, `frame-src`, `style-src`, `font-src` and `img-src`. In production the list is cached for 5 minutes. The host lists for Cookiebot and OneTrust are not verified against a published list: use **Check live**.
+Banner scripts run with the request's nonce, and `strict-dynamic` lets them load further scripts; `unsafe-inline` is not enabled. On the pages listed above, the origins of your scripts, the known hosts of the chosen system and the addresses you allowed are added to `connect-src`, `frame-src`, `style-src`, `font-src` and `img-src`. In production the list is cached for 5 minutes. The host lists for Cookiebot and OneTrust are not verified against a published list: use **Check live**.
 
 > **Cookiebot automatic blocking** (`data-blockingmode="auto"`) blocks scripts until consent and may block the Stripe payment form. Use manual blocking mode.
 
