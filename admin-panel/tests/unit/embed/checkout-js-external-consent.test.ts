@@ -75,3 +75,11 @@ describe('embed loader, external consent mode', () => {
     expect(body(sessions(f)[0]).attribution.consent).toBe('none');
   });
 });
+
+describe('embed loader caching', () => {
+  // The consent mode is written into the script: a long max-age keeps the old mode in shops for that long.
+  it.each([external, { consent_provider: 'sellf' }])('lets browsers and CDNs keep the loader for 5 minutes', async (value) => {
+    config.value = value;
+    expect((await GET()).headers.get('Cache-Control')).toBe('public, max-age=300, stale-while-revalidate=60');
+  });
+});

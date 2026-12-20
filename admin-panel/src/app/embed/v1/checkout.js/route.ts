@@ -670,7 +670,8 @@ ${externalLiteral ? `    // Wait for the seller's banner (at most 3 s after it s
     status: 200,
     headers: {
       'Content-Type': 'application/javascript; charset=utf-8',
-      'Cache-Control': 'public, max-age=3600',
+      // The consent mode is written into the script, so a switch must reach shops within minutes.
+      'Cache-Control': 'public, max-age=300, stale-while-revalidate=60',
       'X-Content-Type-Options': 'nosniff',
     },
   });
