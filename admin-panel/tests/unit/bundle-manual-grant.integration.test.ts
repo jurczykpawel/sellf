@@ -199,6 +199,26 @@ describe('a component the buyer also has from a subscription or a claim of their
       ${revoke('bundle')} ${endsIn('timed', 30)} ${permanent('forever')}`);
   });
 
+  it('does not let a claim outside the window outlive the bundle @W468c', () => {
+    passes(`${grantBundle} UPDATE public.products SET available_until=now()-interval '1 day' WHERE id='{forever}';
+      ${claimFree('forever')} ${revoke('bundle')} ${gone('forever')}`);
+  });
+
+  it('does not let a claim of a component that is no longer one-time outlive the bundle @W468c', () => {
+    passes(`UPDATE public.products SET product_type='subscription', recurring_price=10, billing_interval='month', billing_interval_count=1
+        WHERE id='{forever}';
+      ${grantBundle} ${claimFree('forever')} ${revoke('bundle')} ${gone('forever')}`);
+  });
+
+  it('keeps a full-discount coupon unused while the bundle gives the component @W468c', () => {
+    const claimWithCoupon = `${asBuyer} SELECT public.grant_free_product_access('w464-forever-{key}',NULL,'W468C{key}'); ${asService}`;
+    const uses = (count: number) => assert(`(SELECT current_usage_count FROM public.coupons WHERE code=upper('W468C{key}')) = ${count}
+      AND (SELECT count(*) FROM public.coupon_redemptions WHERE user_id='{buyer}') = ${count}`, `The coupon must be used ${count} times`);
+    passes(`INSERT INTO public.coupons(code,discount_type,discount_value) VALUES(upper('W468C{key}'),'percentage',100);
+      ${grantBundle} ${claimWithCoupon} ${uses(0)} ${revoke('bundle')} ${gone('forever')}
+      ${claimWithCoupon} ${permanent('forever')} ${uses(1)}`);
+  });
+
   it('records a claim made during the bundle once @W468a', () => {
     passes(`${grantBundle} ${claimFree('forever')} ${claimFree('forever')} ${claimFree('forever')}
       ${assert(`${field('forever', 'version')} <= 3`, 'Repeated claims must not rewrite the access')}`);
@@ -227,10 +247,18 @@ describe('audit and limits of component changes', () => {
       ${assert(`${field('short', 'access_expires_at')} < now()`, 'A component whose own period ran out stays expired')}`);
   });
 
-  it('logs a component that keeps failing at most as often as the claim limit allows @W468a', () => {
+  it('logs a component that keeps failing at most once per claim and allowed retry @W468a', () => {
     const tries = Array.from({ length: 25 }, () => `${claimAgain}`).join('\n');
     passes(`${free} ${block} ${claimAgain} ${tries}
-      ${assert(`(SELECT count(*) FROM public.admin_actions x WHERE x.action='bundle_component_grant_failure' AND x.details->>'user_id'='{buyer}') <= 20`, 'Repeated claims must not log without limit')}`);
+      ${assert(`(SELECT count(*) FROM public.admin_actions x WHERE x.action='bundle_component_grant_failure' AND x.details->>'user_id'='{buyer}') <= 21`, 'Repeated claims must not log without limit')}`);
+  });
+
+  it('refuses a component retry over its own limit and leaves the claim limit alone @W468c', () => {
+    passes(`${free} ${block} ${claimAgain} ${Array.from({ length: 20 }, () => claimAgain).join('\n')}
+      SET LOCAL request.jwt.claims='{"role":"authenticated","sub":"{buyer}"}';
+      ${assert(`NOT public.grant_free_product_access('w464-bundle-{key}')`, 'A retry over the limit must not claim success')}
+      SET LOCAL request.jwt.claims='{"role":"service_role"}';
+      ${assert(`(SELECT sum(call_count) FROM public.rate_limits WHERE user_id='{buyer}' AND function_name='grant_free_product_access') = 1`, 'Retries must not spend the claim limit')}`);
   });
 });
 
