@@ -1,11 +1,13 @@
 name: Public text guard
 
-# Removes entries of outside authors that contain secrets, internal data or a vulnerability
-# description, after copying the original to the private moderation repository.
+# Removes entries of outside authors that contain a secret or describe a vulnerability, and marks
+# doubtful ones for review. The original is always copied to the private moderation repository first.
+# Rules catch secrets; Jev (TypeSafe) judges the meaning; public_text_guard_jev.py decides.
 # .github/scripts/public_text_guard.py is generated from the maintainer's canonical scanner
 # (`public-text-guard --sync`); do not edit it here.
 #
-# Secrets: PUBLIC_GUARD_TOKEN (fine-grained PAT), PUBLIC_GUARD_PRIVATE_PATTERNS (one regex per line).
+# Secrets: PUBLIC_GUARD_TOKEN (fine-grained PAT), PUBLIC_GUARD_PRIVATE_PATTERNS (one regex per line),
+# TYPESAFE_API_KEY.
 # Logs are public: the script never prints entry text or matched fragments.
 
 on:
@@ -44,3 +46,4 @@ jobs:
           PUBLIC_GUARD_TOKEN: ${{ secrets.PUBLIC_GUARD_TOKEN }}
           PUBLIC_GUARD_PRIVATE_PATTERNS: ${{ secrets.PUBLIC_GUARD_PRIVATE_PATTERNS }}
           GITHUB_TOKEN: ${{ github.token }}
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}

@@ -8,11 +8,13 @@ import sys
 import urllib.error
 import urllib.request
 
-from public_text_guard import report, scan
+import public_text_guard_jev as jev
+from public_text_guard import private_patterns, report, scan
 
 TRUSTED = {"jurczykpawel", "dependabot[bot]", "github-actions[bot]"}
 MODERATION_REPO = "jurczykpawel/sellf-moderation"
-LABEL = "public-text-guard"
+LABEL = "needs-review"
+TEXT_LIMIT = 70000  # above GitHub's own 65536 characters per body
 PLACEHOLDER = "_Removed automatically: it looked like it contained sensitive data or a vulnerability description._"
 
 
@@ -48,12 +50,12 @@ def entry_of(name, event):
             "parent_node_id": parent.get("node_id")}
 
 
-def save(call, token, repo, entry, hits):
+def save(call, token, repo, entry, verdict):
     if not call("GET", f"/repos/{MODERATION_REPO}", token).get("private"):
         raise RuntimeError("the moderation repository is not private")
     original = entry["body"].replace("~~~~~", "~ ~~~~")
     text = (f"Author: `{entry['author']}`\nLink: {entry['url']}\nTitle: `{entry['title']}`\n\n"
-            f"Hits:\n```\n{report(hits)}\n```\n\nOriginal:\n\n~~~~~\n{original}\n~~~~~\n")
+            f"Findings:\n```\n{verdict}\n```\n\nOriginal:\n\n~~~~~\n{original}\n~~~~~\n")
     created = call("POST", f"/repos/{MODERATION_REPO}/issues", token,
                    {"title": f"[{repo}] {entry['kind']} by {entry['author']}", "body": text[:65000]})
     if len(text) > 65000:
@@ -105,28 +107,57 @@ def notify(call, token, repo, entry):
         call("PATCH", f"/repos/{repo}/issues/{notice['number']}", token, {"state": "closed"})
 
 
-def moderate(name, event, env, call=api):
+def label(call, env, repo, entry):
+    if entry["kind"].startswith("discussion"):
+        return True  # discussions take no REST labels; the private copy is the record
+    try:
+        call("POST", f"/repos/{repo}/issues/{entry['number']}/labels",
+             env.get("GITHUB_TOKEN", ""), {"labels": [LABEL]})
+    except Exception as error:
+        print(f"::error::labelling failed ({describe(error)})")
+        return False
+    return True
+
+
+def judge(entry, hits, env, ask):
+    """Jev's answers, or None. A secret is removed by the rule alone and never sent on."""
+    key = env.get("TYPESAFE_API_KEY", "")
+    if not key or any(category == "secret" for category, _, _ in hits):
+        return None
+    try:
+        return ask(entry["title"], entry["body"], key, private_patterns())
+    except Exception as error:
+        print(f"::warning::Jev is unavailable ({describe(error)}); only the rules apply")
+        return None
+
+
+def moderate(name, event, env, call=api, ask=jev.ask):
     """Return the process exit code."""
     entry = entry_of(name, event)
     if entry["author"] in TRUSTED:
         return 0
-    hits = scan(entry["title"] + "\n" + entry["body"])
-    if not hits:
+    entry["title"] = entry["title"][:1000]
+    text = (entry["title"] + "\n" + entry["body"])[:TEXT_LIMIT]
+    hits = scan(text)
+    answers = judge({**entry, "body": entry["body"][:TEXT_LIMIT]}, hits, env, ask)
+    action = jev.decide(hits, answers)
+    if action == "keep":
         return 0
+    verdict = f"action: {action}\n" + (report(hits) if hits else "no rule hits")
+    verdict += "\n" + ("jev: " + ", ".join(f"{k}={v:.2f}" for k, v in answers.items()) if answers
+                       else "jev: not asked or unavailable")
     repo, token = env["GITHUB_REPOSITORY"], env.get("PUBLIC_GUARD_TOKEN", "")
     try:
         if not token:
             raise RuntimeError("PUBLIC_GUARD_TOKEN is not available")
-        save(call, token, repo, entry, hits)
+        save(call, token, repo, entry, verdict)
     except Exception as error:
         print(f"::error::{entry['kind']} flagged but the private copy failed ({describe(error)}); nothing removed")
-        if not entry["kind"].startswith("discussion"):
-            try:
-                call("POST", f"/repos/{repo}/issues/{entry['number']}/labels",
-                     env.get("GITHUB_TOKEN", ""), {"labels": [LABEL]})
-            except Exception as label_error:
-                print(f"::error::labelling failed ({describe(label_error)})")
+        label(call, env, repo, entry)
         return 1
+    if action == "review":
+        print(f"{entry['kind']} saved privately for review")
+        return 0 if label(call, env, repo, entry) else 1
     try:
         remove(call, token, repo, entry)
         notify(call, token, repo, entry)
