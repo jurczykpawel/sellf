@@ -17,6 +17,7 @@ const signOut = vi.hoisted(() => vi.fn());
 const checkRateLimit = vi.hoisted(() => vi.fn(async () => true));
 const claimPendingFreeGrants = vi.hoisted(() => vi.fn(async () => 0));
 const getUser = vi.hoisted(() => vi.fn());
+const emailLinkAccount = vi.hoisted(() => vi.fn());
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: (_url: string, _key: string, opts: { cookies: { setAll: (c: { name: string; value: string }[]) => void } }) => ({
@@ -33,6 +34,7 @@ vi.mock('@supabase/ssr', () => ({
 }));
 vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }) } }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit }));
+vi.mock('@/lib/auth/magic-link/link-account', () => ({ emailLinkAccount }));
 vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/services/pending-free-grants')>(), claimPendingFreeGrants,
 }));
@@ -89,6 +91,8 @@ describe('email link bound to the requesting browser', () => {
     getUser.mockReset();
     getUser.mockResolvedValue({ data: { user: null }, error: null });
     claimPendingFreeGrants.mockClear();
+    emailLinkAccount.mockReset();
+    emailLinkAccount.mockResolvedValue({ status: 'owner', userId: USER.id });
   });
 
   /** Where a refused or failed link sends the browser: the login page, its error code and the kept return path. */
@@ -230,6 +234,42 @@ describe('email link bound to the requesting browser', () => {
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
     expect(claimPendingFreeGrants).toHaveBeenCalledWith(expect.objectContaining({ user: USER }));
+    expect(emailLinkAccount).toHaveBeenCalledWith(TOKEN);
+  });
+
+  it('UX-6: a signed-in browser opening a link that can no longer sign anyone in (used or expired) goes on to the destination', async () => {
+    getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    emailLinkAccount.mockResolvedValue({ status: 'none' });
+    const response = await open(emailLink(null));
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+  });
+
+  it('W467v-3: a link of ANOTHER account opened in a signed-in browser shows the button and names the current account; the press signs in the link account', async () => {
+    const admin = { id: 'admin-1', email: 'admin@shop.example.com', app_metadata: {} };
+    getUser.mockResolvedValue({ data: { user: admin }, error: null });
+    const response = await open(emailLink(null));
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(claimPendingFreeGrants).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('admin@shop.example.com');
+    expect(html).toContain('<form method="post"');
+
+    const pressed = await press(formFields(html));
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: TOKEN, type: 'magiclink' });
+    expect(pressed.status).toBe(303);
+    expect(pressed.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
+    expect(pressed.headers.get('set-cookie')).toContain('sb-test-auth-token=session');
+  });
+
+  it('W467v-3: when the link account cannot be read, a signed-in browser gets the button instead of a silent redirect', async () => {
+    getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    emailLinkAccount.mockResolvedValue({ status: 'unknown' });
+    const response = await open(emailLink(null));
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('buyer@example.com');
   });
 
   it('logs no_cookie for a browser whose cookie the proxy created on this request', async () => {

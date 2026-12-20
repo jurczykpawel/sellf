@@ -6120,6 +6120,30 @@ $$;
 ALTER FUNCTION public.dispute_suspended_guest_access(p_dispute_id text) OWNER TO postgres;
 
 --
+-- Name: email_link_account(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.email_link_account(p_token_hash text) RETURNS uuid
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  IF p_token_hash IS NULL OR p_token_hash !~ '^[A-Za-z0-9_-]{10,200}$' THEN RETURN NULL; END IF;
+  RETURN (SELECT t.user_id FROM auth.one_time_tokens t WHERE t.token_hash = p_token_hash LIMIT 1);
+END;
+$_$;
+
+
+ALTER FUNCTION public.email_link_account(p_token_hash text) OWNER TO postgres;
+
+--
+-- Name: FUNCTION email_link_account(p_token_hash text); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.email_link_account(p_token_hash text) IS 'Account an unused email-link token belongs to (NULL when used, expired or unknown); service_role only. W467v-3.';
+
+
+--
 -- Name: enable_event_repeat_purchase(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -26486,6 +26510,8 @@ function | public.defer_subscription_access_until_confirmation() | service_role 
 function | public.dispute_kept_by_seller(p_status text) | postgres | EXECUTE | postgres | -
 function | public.dispute_suspended_guest_access(p_dispute_id text) | postgres | EXECUTE | postgres | -
 function | public.dispute_suspended_guest_access(p_dispute_id text) | service_role | EXECUTE | postgres | -
+function | public.email_link_account(p_token_hash text) | postgres | EXECUTE | postgres | -
+function | public.email_link_account(p_token_hash text) | service_role | EXECUTE | postgres | -
 function | public.enable_event_repeat_purchase() | postgres | EXECUTE | postgres | -
 function | public.enable_event_repeat_purchase() | service_role | EXECUTE | postgres | -
 function | public.end_refunded_subscription() | postgres | EXECUTE | postgres | -

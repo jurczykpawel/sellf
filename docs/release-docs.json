@@ -2046,5 +2046,11 @@
     "pl/cookie-consent.md",
     "purchase-attribution.md",
     "pl/purchase-attribution.md"
+  ],
+  "1fc53845e4d51691c979797aa75e9baa30dae023": [
+    "buyer-emails.md"
+  ],
+  "a1209d16c8066b4749548dafd278d44b933e6e7e": [
+    "none — restores the preferences window focus trap that an unreleased 2026.12.4 commit (1b485ff2) removed; no released behaviour changes"
   ]
 }
