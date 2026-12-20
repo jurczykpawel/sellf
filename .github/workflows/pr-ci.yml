@@ -31,6 +31,8 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
       - run: bun run lint
+      # The embed's consent adapters are a committed bundle: it must match its sources.
+      - run: bun run consent:bundle && git diff --exit-code public/embed
       # API v1 contract: every route has an OpenAPI registry entry with the scope and query it
       # really uses, and the generated document is valid OpenAPI 3.1. No database needed.
       - run: bun run test:api-contract
