@@ -2008,5 +2008,8 @@
   ],
   "958c97458a988aa6ee0e38baf15301a755e61ab7": [
     "none — Migration safety line for databases that ran an unreleased build of the 2026.12.4 file; no seller workflow changes."
+  ],
+  "5c9c7127f6d993df3af1604412b73e727c687105": [
+    "configuration.md"
   ]
 }
