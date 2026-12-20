@@ -110,12 +110,22 @@ describe('device binding', () => {
       expect(ensureDeviceCookie(new NextRequest('https://shop.example.com/', { headers: { cookie: `${HOST_DEVICE_COOKIE}=${DEVICE}` } }), new Headers())).toBeNull();
     });
 
-    it('still opens a link sent before the update, bound to the old cookie, without a click', () => {
+    it('ignores the old cookie once the browser holds a __Host- one, so a planted old cookie cannot sign it in (W467v-1)', () => {
+      https();
+      const planted = deviceBindingFor(DEVICE)!;
+      const headers = new Headers({ cookie: `${DEVICE_COOKIE}=${DEVICE}; ${HOST_DEVICE_COOKIE}=${'B'.repeat(43)}` });
+      expect(deviceLinkMatch(planted, headers)).toBe('mismatch');
+      expect(deviceLinkMatch(deviceBindingFor('B'.repeat(43))!, headers)).toBe('bound');
+      expect(deviceBindingFromRequest(headers)).toBe(deviceBindingFor('B'.repeat(43)));
+    });
+
+    it('until 2026.12.5 still opens a link sent before the update when the browser gets its first __Host- cookie in this request', () => {
       https();
       const legacyLink = deviceBindingFor(DEVICE)!;
-      const headers = new Headers({ cookie: `${DEVICE_COOKIE}=${DEVICE}; ${HOST_DEVICE_COOKIE}=${'B'.repeat(43)}` });
+      const request = new NextRequest('https://shop.example.com/auth/callback', { headers: { cookie: `${DEVICE_COOKIE}=${DEVICE}` } });
+      const headers = new Headers(request.headers);
+      ensureDeviceCookie(request, headers);
       expect(deviceLinkMatch(legacyLink, headers)).toBe('bound');
-      expect(deviceLinkMatch(deviceBindingFor('B'.repeat(43))!, headers)).toBe('bound');
       expect(deviceLinkMatch(deviceBindingFor('C'.repeat(43))!, headers)).toBe('mismatch');
     });
   });
