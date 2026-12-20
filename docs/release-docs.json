@@ -2074,5 +2074,8 @@
   ],
   "ef70b42a3e1f9863d1903c54202c9f6843ec38f2": [
     "none — keeps the API v1 schema building after the unreleased W465e consent schema change; no seller workflow changes"
+  ],
+  "12ad1071fb120c7e4f9ef456bbae87fd7f1c2826": [
+    "none — fixes the hourly data reset of the public demo instance; sellers' instances do not run it"
   ]
 }
