@@ -4,7 +4,7 @@
  * Run: bun run test:api (requires dev server + supabase running)
  * @see src/app/api/v1/users/[id]/access/route.ts
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { execFileSync } from 'child_process';
@@ -16,18 +16,21 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABAS
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 const PASSWORD = 'TestPassword123!';
 
-describe('POST /api/v1/users/:id/access for a bundle', () => {
-  const key = randomUUID().slice(0, 8);
-  const email = `w464-bundle-grant-${key}@example.com`;
-  const slugs = { bundle: `w464-bundle-${key}`, timed: `w464-timed-${key}`, forever: `w464-forever-${key}` };
-  const productIds: string[] = [];
-  let userId = '';
-  let ids: Record<keyof typeof slugs, string>;
+const sql = (statement: string) => execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'],
+  { input: statement, stdio: ['pipe', 'pipe', 'pipe'] });
 
-  beforeAll(async () => {
+describe('POST /api/v1/users/:id/access for a bundle', () => {
+  const userIds: string[] = [];
+  const productIds: string[] = [];
+
+  /** Each test has its own buyer and its own bundle of a 30-day and a permanent component. */
+  async function bundleBuyer() {
+    const key = randomUUID().slice(0, 8);
+    const email = `w464-bundle-grant-${key}@example.com`;
+    const slugs = { bundle: `w464-bundle-${key}`, timed: `w464-timed-${key}`, forever: `w464-forever-${key}` };
     const created = await supabase.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true });
     if (created.error) throw created.error;
-    userId = created.data.user.id;
+    userIds.push(created.data.user.id);
     const { data, error } = await supabase.from('products').insert([
       { name: 'W464 Bundle', slug: slugs.bundle, price: 40, currency: 'PLN', is_active: true, is_bundle: true, auto_grant_duration_days: null },
       { name: 'W464 Timed', slug: slugs.timed, price: 10, currency: 'PLN', is_active: true, is_bundle: false, auto_grant_duration_days: 30 },
@@ -35,23 +38,28 @@ describe('POST /api/v1/users/:id/access for a bundle', () => {
     ]).select('id, slug');
     if (error) throw error;
     const bySlug = new Map(data.map(row => [row.slug, row.id]));
-    ids = { bundle: bySlug.get(slugs.bundle)!, timed: bySlug.get(slugs.timed)!, forever: bySlug.get(slugs.forever)! };
+    const ids = { bundle: bySlug.get(slugs.bundle)!, timed: bySlug.get(slugs.timed)!, forever: bySlug.get(slugs.forever)! };
     productIds.push(...Object.values(ids));
     const items = await supabase.from('bundle_items').insert([
       { bundle_product_id: ids.bundle, component_product_id: ids.timed, display_order: 0 },
       { bundle_product_id: ids.bundle, component_product_id: ids.forever, display_order: 1 },
     ]);
     if (items.error) throw items.error;
-  });
+    return { email, slugs, ids, userId: created.data.user.id };
+  }
+
+  const grantBundle = (userId: string, bundleId: string, body: Record<string, unknown> = {}) =>
+    post<{ data: { id: string; failed_components: { product_id: string; name: string }[] } }>(`/api/v1/users/${userId}/access`, { product_id: bundleId, ...body });
 
   afterAll(async () => {
-    if (userId) await deleteAuthUsers(supabase, [userId]);
+    if (userIds.length) await deleteAuthUsers(supabase, userIds);
     await deleteBundleItemsFor(supabase, productIds);
     if (productIds.length) await deleteChecked('products', supabase.from('products').delete().in('id', productIds));
   });
 
   it('lets the buyer open every component of the granted bundle @W464', async () => {
-    const { status, data: granted } = await post<{ data: { id: string; failed_components: unknown[] } }>(`/api/v1/users/${userId}/access`, { product_id: ids.bundle, access_duration_days: 7 });
+    const { email, slugs, ids, userId } = await bundleBuyer();
+    const { status, data: granted } = await grantBundle(userId, ids.bundle, { access_duration_days: 7 });
     expect(status).toBe(201);
     expect(granted.data.failed_components).toEqual([]);
 
@@ -78,26 +86,21 @@ describe('POST /api/v1/users/:id/access for a bundle', () => {
   });
 
   it('takes the components away when the bundle access is revoked @W464b', async () => {
-    const { data: row, error } = await supabase.from('user_product_access').select('id').eq('user_id', userId).eq('product_id', ids.bundle).single();
-    expect(error).toBeNull();
-    const revoked = await del(`/api/v1/users/${userId}/access/${row!.id}`);
+    const { ids, userId } = await bundleBuyer();
+    const { status, data: granted } = await grantBundle(userId, ids.bundle, { access_duration_days: 7 });
+    expect(status).toBe(201);
+    const revoked = await del(`/api/v1/users/${userId}/access/${granted.data.id}`);
     expect(revoked.status).toBe(204);
     const left = await supabase.from('user_product_access').select('product_id').eq('user_id', userId);
     expect(left.data).toEqual([]);
   });
 
   it('names the components that could not be granted @W464b', async () => {
-    const sql = (statement: string) => execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], { input: statement, stdio: ['pipe', 'pipe', 'pipe'] });
-    const name = `w464b_refuse_${key}`;
-    sql(`CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
-        IF NEW.product_id='${ids.forever}' THEN RAISE EXCEPTION 'blocked'; END IF; RETURN NEW; END $f$;
-      CREATE TRIGGER ${name} BEFORE INSERT ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION public.${name}();`);
-    try {
-      const { status, data } = await post<{ data: { failed_components: { product_id: string; name: string }[] } }>(`/api/v1/users/${userId}/access`, { product_id: ids.bundle });
-      expect(status).toBe(201);
-      expect(data.data.failed_components).toEqual([{ product_id: ids.forever, name: 'W464 Forever' }]);
-    } finally {
-      sql(`DROP TRIGGER ${name} ON public.user_product_access; DROP FUNCTION public.${name}();`);
-    }
+    const { ids, userId } = await bundleBuyer();
+    // The buyer's own access to "forever" cannot take another version, so linking it to the bundle fails.
+    sql(`INSERT INTO public.user_product_access(user_id, product_id, version) VALUES ('${userId}', '${ids.forever}', 2147483647);`);
+    const { status, data } = await grantBundle(userId, ids.bundle);
+    expect(status).toBe(201);
+    expect(data.data.failed_components).toEqual([{ product_id: ids.forever, name: 'W464 Forever' }]);
   });
 });

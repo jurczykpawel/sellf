@@ -118,7 +118,8 @@ permanent one stays permanent, `grant_source = 'bundle'`, and the access trigger
 `access.granted` event in the same transaction. A failed component is logged in `admin_actions`
 (`bundle_component_grant_failure`, written directly so a buyer's claim does not spend their log limit) and does not
 block the others. Claiming a free bundle again gives only the components the buyer is missing (`p_missing_only`, only
-for a bundle access with `grant_source = 'free'`). History import does not expand bundles.
+for a bundle access with `grant_source = 'free'`, only when one is missing, within the claim limit of 20 an hour, so a
+component that keeps failing cannot fill `admin_actions`). History import does not expand bundles.
 
 ### A bundle granted by hand
 
@@ -131,14 +132,20 @@ the bundle access as it is now, and `retain_independent_access` leaves this writ
 - `revoke` of the bundle access deletes the component unless something else gives it (order, subscription, transfer,
   another bundle, a grant or claim of its own, a hand-set deadline, an open dispute); otherwise only this grant's
   period is taken back;
-- `update` of the bundle end recomputes the components (`sync_manual_bundle_components`), also back to life;
+- `update` of the bundle end recomputes the components (`sync_manual_bundle_components`), also back to life: an
+  expired bundle extended brings back a component whose own period, counted from the grant, has not run out;
 - a deadline set by hand on a component afterwards wins over the link; a refund or dispute never removes the link;
 - the composition is the one at grant time; later changes of `bundle_items` do not apply;
-- a subscription-owned component is linked but not changed;
-- a free claim of a component the buyer already holds through the bundle records nothing, so a revoke removes it;
-- every component change writes an `audit_log` row naming the administrator (`performed_by`) or API key
-  (`new_values.actor`);
+- a subscription-owned component is linked but not changed while the subscription lasts; when it ends (also a
+  subscription started after the grant), the webhook handler calls `release_subscription_bundle_component`: the access
+  leaves the subscription and `recompute_product_access` gives it the later of the bundle term and the paid period,
+  instead of the handler writing the paid deadline or deleting the row;
+- a free claim of a component the buyer holds only through the bundle records it as the buyer's own `add` period
+  (from the claim, the product's period or permanent; the end never shrinks), so a revoke of the bundle leaves it;
+- every component change writes, beside the access trigger's row (the data, no actor), one `audit_log` entry naming
+  the administrator (`performed_by`) or API key (`new_values.actor`), the same pair as `mutate_access_audited`;
 - routes report components that could not be given as `failed_components` (`failedBundleComponents`), and the panel
   names them.
 
-Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/api/bundle-access-grant.test.ts`.
+Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/unit/bundle-manual-subscription-end.integration.test.ts`,
+`tests/api/bundle-access-grant.test.ts`.

@@ -360,6 +360,15 @@ const REFUNDS: ApiOperation[] = [
     bodyHint: 'action approve|reject (required), admin_response? (message to the buyer), amount? (minor units; default the requested amount, at most the refundable rest), bank_transfer_sent? (true: a bank transfer payment was sent back, or a payment made outside Sellf was refunded there), expected_status? pending|approved|rejected|cancelled (refuse when the request changed)' },
 ];
 
+const grantedAccess = z.object({
+  id: uuid, user_id: uuid, product_id: uuid, product_name: z.string(),
+  granted_at: z.string().nullable(), expires_at: z.string().nullable(), duration_days: z.number().int().nullable(),
+  license: z.object({ id: uuid, status: z.literal('issued'), email_sent: z.boolean() }).loose().nullable(),
+  license_warning: z.string().nullable().optional(),
+  failed_components: z.array(z.object({ product_id: uuid, name: z.string() }))
+    .describe('Components of a granted bundle the buyer did not get (each is logged for the administrator); empty when all were given or the product is not a bundle'),
+});
+
 const USERS: ApiOperation[] = [
   { operationId: 'list_users', method: 'GET', path: '/users', tag: 'Users', scope: S.USERS_READ, envelope: 'list', summary: 'List users',
     query: z.object({ ...page, search: z.string().optional(), sort_by: z.string().optional(), sort_order: sortOrder }) },
@@ -368,6 +377,7 @@ const USERS: ApiOperation[] = [
   { operationId: 'grant_user_access', method: 'POST', path: '/users/{id}/access', tag: 'Users', scope: S.USERS_WRITE, status: [201], summary: 'Grant a user access to a product',
     description: 'product_id (required), access_duration_days?, access_expires_at? plus the license options below. Issuing a license also needs licenses:write.',
     body: accessLicenseSchema.extend({ product_id: uuid, access_duration_days: z.number().int().positive().optional(), access_expires_at: z.string().optional().describe('ISO date') }),
+    response: grantedAccess,
     errors: { 409: 'ALREADY_EXISTS; LICENSE_ISSUANCE_FAILED (the access is saved, the license is not); or, for a repeated grant after its license was revoked, nothing changed: LICENSE_SIGNING_KEY_MISSING or CONFLICT as in PATCH' } },
   { operationId: 'revoke_user_access_by_product', method: 'DELETE', path: '/users/{id}/access', tag: 'Users', scope: S.USERS_WRITE, status: [200, 204], summary: 'Revoke the access of a user to a product',
     description: 'Revokes the license issued with this grant too, unless revoke_license=false (needs licenses:write; without it the license stays and a warning is returned).',
