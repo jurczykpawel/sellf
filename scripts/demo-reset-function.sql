@@ -5,9 +5,8 @@
 -- Creates a PostgreSQL function that resets the demo database to seed data.
 -- No Supabase CLI or psql needed — called via REST API with service_role key.
 --
--- SETUP (one-time):
---   1. Open Supabase Dashboard → SQL Editor
---   2. Paste this entire file and click "Run"
+-- SETUP: run this whole file on the demo database, again after every demo update
+--   (docs/agents/release.md → "Demo reset function").
 --
 -- USAGE (from cron via demo-reset.sh):
 --   curl -X POST "$SUPABASE_URL/rest/v1/rpc/demo_reset_data" \
@@ -24,6 +23,7 @@ SET search_path = public, auth, extensions
 AS $func$
 DECLARE
   r RECORD;
+  kept_tables CONSTANT name[] := ARRAY['payment_providers', 'attribution_channel_rules', 'telemetry_state'];
   demo_user_id UUID := 'dddddddd-0000-4000-a000-000000000000';
   user1_id     UUID := 'aaaaaaaa-1111-4111-a111-111111111111';
   user2_id     UUID := 'bbbbbbbb-2222-4222-a222-222222222222';
@@ -45,14 +45,12 @@ BEGIN
   -- =========================================================
   -- STEP 1: TRUNCATE ALL DATA
   -- =========================================================
+  -- kept_tables: the only public tables the reset does not empty (dictionaries filled by migrations).
+  -- None of them may reference auth.users, or TRUNCATE auth.users CASCADE below empties it anyway.
+  -- A table a migration fills must be listed here or restored in STEP 1b (demo-reset-database test).
 
-  FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public') LOOP
-    EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' CASCADE';
-  END LOOP;
-
-  -- Explicitly truncate all public tables (they are not in the public schema loop)
   FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public'
-            AND tablename != 'payment_method_config') LOOP
+            AND tablename <> ALL (kept_tables)) LOOP
     EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' CASCADE';
   END LOOP;
 
@@ -63,25 +61,23 @@ BEGIN
   TRUNCATE auth.users CASCADE;
 
   -- =========================================================
-  -- STEP 1b: RESTORE public singletons
+  -- STEP 1b: RESTORE settings to what the migrations create
   -- =========================================================
-  -- payment_method_config is a singleton in public (not in public schema loop).
-  -- TRUNCATE CASCADE from auth.users wipes it via last_modified_by FK (SET NULL cascade
-  -- clears the row indirectly if triggered). Restore it unconditionally.
-  INSERT INTO public.payment_method_config (id, config_mode)
-  VALUES (1, 'automatic')
-  ON CONFLICT (id) DO UPDATE SET
-    config_mode             = 'automatic',
-    stripe_pmc_id           = NULL,
-    stripe_pmc_name         = NULL,
-    custom_payment_methods  = '[]'::jsonb,
-    payment_method_order    = '[]'::jsonb,
-    enable_express_checkout = true,
-    enable_apple_pay        = true,
-    enable_google_pay       = true,
-    enable_link             = true,
-    currency_overrides      = '{}'::jsonb,
-    last_modified_by        = NULL;
+  -- Emptied above (directly or by the cascade from auth.users); column defaults are the fresh-install values.
+  INSERT INTO public.payment_method_config (id, config_mode) VALUES (1, 'automatic');
+  INSERT INTO public.integrations_config DEFAULT VALUES;
+  INSERT INTO public.invoicing_config DEFAULT VALUES;
+  INSERT INTO public.bank_transfer_config DEFAULT VALUES;
+  INSERT INTO public.maintenance_mode DEFAULT VALUES;
+  INSERT INTO public.attribution_settings DEFAULT VALUES;
+  INSERT INTO public.storefront_config (published)
+  VALUES ('{"format":1,"templateId":"default","settingsByTemplate":{},"overridesByTemplate":{},"content":{},"tokens":null}');
+  INSERT INTO public.storefront_config_history (revision, operation, published)
+  SELECT revision, 'legacy-import', published FROM public.storefront_config;
+
+  -- Kept dictionary, minus what a visitor changed (the panel can only add rules and switch default ones off).
+  DELETE FROM public.attribution_channel_rules WHERE NOT is_default;
+  UPDATE public.attribution_channel_rules SET is_active = true WHERE NOT is_active;
 
   -- =========================================================
   -- STEP 2: SEED — DEMO ADMIN USER
