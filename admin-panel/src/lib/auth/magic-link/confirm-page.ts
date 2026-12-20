@@ -9,15 +9,21 @@ const escapeHtml = (value: string): string =>
 
 /**
  * The page a link opens when it is not bound to the browser (a mail scanner, another device): one
- * button that POSTs the token. No script, refresh or auto-submit, so a scanner that runs JavaScript
- * still leaves the one-time token unused.
+ * button that POSTs the token. No refresh, onload or auto-submit, so a scanner that runs JavaScript
+ * still leaves the one-time token unused. The one optional script (only with the CSP nonce) listens
+ * to the form's `submit` event and nothing else: it greys the button, it never submits or navigates.
+ * Theme: the shop's default is the visitor's system theme, so the page follows prefers-color-scheme.
  */
-export function renderConfirmPage(locale: 'en' | 'pl', fields: Partial<Record<(typeof CONFIRM_FIELDS)[number], string>>): Response {
+export function renderConfirmPage(locale: 'en' | 'pl', fields: Partial<Record<(typeof CONFIRM_FIELDS)[number], string>>, nonce?: string): Response {
   const t = createTranslator({ locale, messages: (locale === 'pl' ? pl : en).auth.emailLinkConfirm });
   const hidden = CONFIRM_FIELDS.filter(name => fields[name] !== undefined)
     .map(name => `<input type="hidden" name="${name}" value="${escapeHtml(fields[name]!)}">`).join('\n');
   // next-intl serves English without a prefix, so a /en action would be redirected and lose the POST.
   const action = locale === 'pl' ? '/pl/auth/callback' : '/auth/callback';
+  // Only listens to `submit` (a click the visitor made): sets disabled + text. Never submits, navigates or times anything.
+  const script = nonce
+    ? `\n<script nonce="${escapeHtml(nonce)}">document.querySelector('form').addEventListener('submit',function(){var b=this.querySelector('button');b.textContent=${JSON.stringify(t('pending')).replace(/</g, '\\u003c')};b.setAttribute('disabled','');});</script>`
+    : '';
   const html = `<!DOCTYPE html>
 <html lang="${locale}">
 <head>
@@ -26,10 +32,16 @@ export function renderConfirmPage(locale: 'en' | 'pl', fields: Partial<Record<(t
 <meta name="robots" content="noindex, nofollow">
 <title>${escapeHtml(t('title'))}</title>
 <style>
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0}
+:root{color-scheme:light dark;--bg:#ffffff;--fg:#0f172a;--muted:#334155;--btn:#3730a3;--btntext:#ffffff;--focus:#3730a3}
+@media (prefers-color-scheme:dark){:root{--bg:#0f172a;--fg:#f1f5f9;--muted:#cbd5e1;--btn:#c7d2fe;--btntext:#1e1b4b;--focus:#c7d2fe}}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
 main{max-width:24rem;padding:2rem;text-align:center}
-p{color:#94a3b8;line-height:1.5}
-button{margin-top:1rem;padding:.8rem 2rem;border:0;border-radius:.5rem;background:#4f46e5;color:#fff;font-size:1rem;font-weight:600;cursor:pointer}
+p{color:var(--muted);line-height:1.5}
+button{margin-top:1rem;padding:.8rem 2rem;border:0;border-radius:.5rem;background:var(--btn);color:var(--btntext);font-size:1rem;font-weight:600;cursor:pointer}
+button:active{transform:translateY(1px)}
+button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+button:disabled{cursor:progress;opacity:.8}
+.hint{font-size:.875rem;margin:.75rem 0 0}
 </style>
 </head>
 <body>
@@ -39,8 +51,9 @@ button{margin-top:1rem;padding:.8rem 2rem;border:0;border-radius:.5rem;backgroun
 <form method="post" action="${action}">
 ${hidden}
 <button type="submit">${escapeHtml(t('button'))}</button>
+<p class="hint">${escapeHtml(t('hint'))}</p>
 </form>
-</main>
+</main>${script}
 </body>
 </html>`;
   // No referrer policy of its own (next.config.ts sets the site's): under `no-referrer` the form

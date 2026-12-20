@@ -1,6 +1,7 @@
 /** Buyer mails for a transfer order over the Auth mail channel. @see auth/magic-link/request.ts, supabase/templates/magic-link.html */
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
+import { licenseMailContext } from '@/lib/auth/magic-link/license-link';
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { formatPrice } from '@/lib/constants';
@@ -52,9 +53,7 @@ export async function sendOrderNotice(db: SupabaseClient<Database>, id: string, 
         pay_url: buildOrderPayLink(tx.id, locale, base).url, ...(transferDetails ? { transfer: transferDetails } : {}), ...(releaseText ? { release_text: releaseText } : {}), ...(notice === 'cancelled' && tx.cancel_note ? { cancel_reason_text: tx.cancel_note } : {}) };
     if (notice === 'paid') {
       const orderIds = [tx.id, tx.session_id, tx.stripe_payment_intent_id, tx.stripe_invoice_id].filter((value): value is string => Boolean(value));
-      const licenses = await db.from('issued_licenses').select('id').in('order_id', orderIds).eq('email', tx.customer_email).limit(1);
-      if (licenses.error) throw new Error('Order mail state unavailable');
-      if (licenses.data?.length) data.license_mail_managed = 'true';
+      Object.assign(data, await licenseMailContext(db, tx.customer_email, orderIds));
     }
     const claimedAt = new Date(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0)).toISOString();
     let query = db.from('payment_transactions').update({

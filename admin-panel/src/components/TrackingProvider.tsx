@@ -6,6 +6,7 @@ import Script from 'next/script'
 import { CONSENT_COOKIE_NAME } from '@/lib/constants'
 import { isAdminTrackingPath } from '@/lib/tracking/should-track'
 import { gtmLoaderBaseUrl } from '@/lib/tracking/gtm'
+import { releaseConsentTabTrap } from '@/lib/tracking/consent-focus'
 import { markCookieConsentReady } from '@/lib/tracking/consent-ready'
 
 /** Validate GTM container ID format (GTM-XXXXXXX) */
@@ -321,6 +322,7 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
         document.body.appendChild(ccRoot)
       }
 
+      releaseConsentTabTrap(ccRoot)
       await CookieConsent.run({
         // Append the consent UI into our isolated root, never directly to
         // <body>, so React's reconciler and the library never fight over the

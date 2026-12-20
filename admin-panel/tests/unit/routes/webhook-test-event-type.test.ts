@@ -89,3 +89,24 @@ describe('POST /api/v1/webhooks/:id/test — event_type validation', () => {
     expect(testEndpointMock).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /api/v1/webhooks/:id/test — body size', () => {
+  it('stops reading a chunked body over the cap that declares no length', async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled >= 4_000_000) return controller.close();
+        controller.enqueue(new TextEncoder().encode(' '.repeat(65_536)));
+        pulled += 65_536;
+      },
+    });
+    const request = new NextRequest(`http://localhost/api/v1/webhooks/${WEBHOOK_ID}/test`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: stream, duplex: 'half',
+    });
+    expect(request.headers.get('content-length')).toBeNull();
+    const res = await POST(request, { params: Promise.resolve({ id: WEBHOOK_ID }) });
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(2_000_000);
+    expect(testEndpointMock).not.toHaveBeenCalled();
+  });
+});
