@@ -9,7 +9,8 @@ import type {
   TrackingConfig,
   FBCAPIRequestPayload,
 } from './types';
-import { currentConsentCategories } from '@/lib/consent/browser';
+import { currentConsentCategories, isExternalConsentMode } from '@/lib/consent/browser';
+import { settleExternalConsent } from '@/lib/consent/external';
 
 // Event name mapping: GA4 -> Facebook
 const GA4_TO_FB: Partial<Record<GA4EventName, FBEventName>> = {
@@ -157,6 +158,10 @@ export async function trackEvent(
 
   // Get Facebook event name equivalent
   const fbEventName = GA4_TO_FB[eventName];
+
+  // The seller's consent system loads after the page and answers later than a first-party cookie would:
+  // wait (3 s from the start of reading at most) instead of treating "not answered yet" as a refusal.
+  if (isExternalConsentMode()) await settleExternalConsent();
 
   // Check consent status for each service
   const gtmConsent = hasGTMConsent();

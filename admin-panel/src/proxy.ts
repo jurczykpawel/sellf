@@ -123,8 +123,11 @@ function originOf(url?: string | null): string | null {
 }
 
 async function fetchAnalyticsCspOrigins(): Promise<CspOrigins> {
+  // Cached between requests in production only (as the public integrations config is), so tests
+  // and the dev server see a changed banner code in the CSP at once.
+  const cacheable = process.env.NODE_ENV === 'production'
   const now = Date.now()
-  if (now < _cspOriginsExpiresAt) return _cachedCspOrigins
+  if (cacheable && now < _cspOriginsExpiresAt) return _cachedCspOrigins
 
   try {
     // Resolve the analytics origins via the PUBLIC `get_public_integrations_config`
