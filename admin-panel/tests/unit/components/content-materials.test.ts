@@ -56,4 +56,18 @@ describe('markdown_text', () => {
     expect(container.querySelector('script, iframe, img, [onerror]')).toBeNull();
     for (const link of container.querySelectorAll('a')) expect(link.getAttribute('href') ?? '').not.toMatch(/javascript:/i);
   });
+
+  it.each([
+    '![x](javascript:alert(1))',
+    '![x](data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+)',
+    '[x](vbscript:msgbox(1))',
+    '[x](data:text/html,<script>alert(1)</script>)',
+    '[x](&#106;avascript:alert(1))',
+    '[l]\n\n[l]: javascript:alert(1)',
+  ])('leaves no script or data address in %j', (markdown) => {
+    const { container } = show(item('markdown_text', { markdown }));
+    for (const element of container.querySelectorAll('[href], [src]')) {
+      expect(element.getAttribute('href') ?? element.getAttribute('src')).not.toMatch(/^\s*(javascript|vbscript|data):/i);
+    }
+  });
 });

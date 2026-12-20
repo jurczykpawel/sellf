@@ -60,7 +60,8 @@ test('admin adds a link and a text, the buyer sees both', async ({ page, browser
   users.push(buyer, stranger);
   expect((await supabaseAdmin.from('user_product_access').insert({ product_id: productId, user_id: buyer.userId })).error).toBeNull();
 
-  const buyerPage = await (await browser.newContext()).newPage();
+  const buyerContext = await browser.newContext();
+  const buyerPage = await buyerContext.newPage();
   await acceptAllCookies(buyerPage);
   await setAuthSession(buyerPage, buyer.email, buyer.password);
   await buyerPage.goto(`/en/p/${slug}`);
@@ -70,9 +71,44 @@ test('admin adds a link and a text, the buyer sees both', async ({ page, browser
   await expect(buyerPage.getByRole('heading', { name: 'Agenda' })).toBeVisible();
   await expect(buyerPage.locator('strong', { hasText: 'Bring' })).toBeVisible();
 
-  const strangerPage = await (await browser.newContext()).newPage();
+  await buyerContext.close();
+
+  const strangerContext = await browser.newContext();
+  const strangerPage = await strangerContext.newPage();
   await setAuthSession(strangerPage, stranger.email, stranger.password);
   const denied = await strangerPage.request.get(`/api/public/products/${slug}/content`);
   expect(denied.status()).toBe(403);
   expect(await denied.text()).not.toContain(url);
+  await strangerContext.close();
+});
+
+test('the product page shows a signed-in visitor without access neither the text nor the link', async ({ page }) => {
+  const id = randomUUID().slice(0, 8);
+  const address = `https://teams.example.org/meet/${id}`;
+  const product = await supabaseAdmin.from('products').insert({ name: `Locked ${id}`, slug: `materials-locked-${id}`, price: 40,
+    currency: 'PLN', is_active: true, vat_rate: 23, content_delivery_type: 'content', content_config: { content_items: [
+      { id: 'l', type: 'external_link', title: 'Meeting', order: 1, is_active: true, config: { url: address } },
+      { id: 't', type: 'markdown_text', title: 'Notes', order: 2, is_active: true, config: { markdown: `secret-${id}` } },
+    ] } }).select('id').single();
+  expect(product.error).toBeNull();
+  const visitor = await createTestUser('materials-visitor');
+  users.push(visitor);
+  try {
+    await setAuthSession(page, visitor.email, visitor.password);
+    const response = await page.goto(`/en/p/materials-locked-${id}`);
+    expect(response!.status()).toBe(200);
+    await expect(page.getByText(`Locked ${id}`).first()).toBeVisible();
+    // The server HTML carries the whole page payload, so this covers what hydration would render too.
+    const html = await response!.text();
+    expect(html).not.toContain(address);
+    expect(html).not.toContain(`secret-${id}`);
+    // Control: the same page does carry both once the visitor has access.
+    expect((await supabaseAdmin.from('user_product_access').insert({ product_id: product.data!.id, user_id: visitor.userId })).error).toBeNull();
+    const granted = await (await page.goto(`/en/p/materials-locked-${id}`))!.text();
+    expect(granted).toContain(address);
+    expect(granted).toContain(`secret-${id}`);
+  } finally {
+    await supabaseAdmin.from('user_product_access').delete().eq('product_id', product.data!.id);
+    await supabaseAdmin.from('products').delete().eq('id', product.data!.id);
+  }
 });
