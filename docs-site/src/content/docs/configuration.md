@@ -193,8 +193,8 @@ What a buyer gets on the product page after purchase is set in the product form 
 The product form previews the text as the buyer will see it. Through the API and MCP the same
 items are written to `content_config.content_items` with `type` `external_link`
 (`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).
-A change of type keeps only the new type's settings; the API answers 400 to a `config` key that
-belongs to another type.
+After a change of type, saving removes the other types' settings. The API answers 400 to a `config`
+key that belongs to another type; keys that no type uses are stored as sent.
 
 ## Price display
 

@@ -196,8 +196,8 @@ To, co kupujący dostaje na stronie produktu po zakupie, ustawiasz w formularzu 
 Formularz pokazuje podgląd tekstu tak, jak zobaczy go kupujący. Przez API i MCP te same materiały
 zapisujesz w `content_config.content_items` z `type` `external_link`
 (`config.url`, `config.button_label`) albo `markdown_text` (`config.markdown`).
-Po zmianie typu zostają tylko ustawienia nowego typu; na klucz w `config` należący do innego typu
-API odpowiada błędem 400.
+Po zmianie typu zapis usuwa ustawienia innych typów. Na klucz w `config` należący do innego typu
+API odpowiada błędem 400; klucze, których nie używa żaden typ, zapisuje bez zmian.
 
 ## Wyświetlanie cen
 
