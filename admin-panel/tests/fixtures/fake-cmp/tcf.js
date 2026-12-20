@@ -12,6 +12,7 @@
   window.__tcfapi = api;
   setTimeout(function () { loaded = true; queue.splice(0).forEach(function (call) { api.apply(null, call); }); }, 50);
   function choose(on) {
+    decided = true; // a listener added later gets "tcloaded" with this choice, as the IAB spec requires
     purposes = on ? { 1: true, 3: true, 4: true, 8: true } : { 1: false, 3: false, 4: false, 8: false };
     Object.keys(listeners).forEach(function (id) { listeners[id](data("useractioncomplete", Number(id)), true); });
   }
