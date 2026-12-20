@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({ locale: 'pl' }));
 vi.mock('next-intl/server', () => ({ getTranslations: async () => createTranslator({ locale: state.locale, messages: state.locale === 'pl' ? pl : en, namespace: 'integrations' }) }));
 vi.mock('@/lib/auth-server', () => ({ verifyAdminAccess: vi.fn() }));
 vi.mock('@/lib/actions/integrations', () => ({ getIntegrationsConfig: async () => ({ success: true, data: null }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createPlatformClient: () => ({}) }));
+vi.mock('@/lib/license/features', () => ({ resolveCurrentTier: async () => 'free', hasFeature: () => false }));
 vi.mock('@/components/IntegrationsForm', () => ({ default: () => null }));
 it.each(['pl', 'en'])('renders the integrations heading in %s', async locale => {
   state.locale = locale;

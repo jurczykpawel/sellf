@@ -55,6 +55,7 @@ export function externalConsentCspSources(config: ConsentModeConfig | null | und
   const all = ['connect', 'frame', 'style', 'font', 'img'] as const;
 
   for (const script of settings.snippet) add(httpsOrigin(script.src), ...all);
+  for (const origin of settings.origins ?? []) add(origin, ...all);
   const adapter = resolveConfiguredAdapter(settings);
   for (const host of (adapter && ADAPTER_SCRIPT_HOSTS[adapter]) || []) add(`https://${host}`, ...all);
 

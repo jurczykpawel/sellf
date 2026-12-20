@@ -28,12 +28,17 @@ export const snippetScriptSchema = z.object({
   inline: z.string().max(8192).optional(),
 }).strict().refine(s => Boolean(s.src) !== Boolean(s.inline), 'a script has either src or inline code');
 
+/** A bare https origin: what the panel adds when the browser blocked an address the banner needs. */
+const origin = z.string().max(253).regex(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/, 'an https:// origin without a path');
+
 export const externalConsentSchema = z.object({
   adapter: z.enum(['auto', ...ADAPTER_IDS]),
   snippet: z.array(snippetScriptSchema).max(5),
   /** TrackStack site config (the JSON block of visitor-prefs); Sellf serves visitor-prefs.js itself. */
   trackstack: z.record(z.string(), z.unknown()).optional(),
   mapping: consentMappingSchema.optional(),
+  /** Extra CSP sources for the banner. */
+  origins: z.array(origin).max(10).optional(),
 }).strict();
 export type ExternalConsentSettings = z.infer<typeof externalConsentSchema>;
 

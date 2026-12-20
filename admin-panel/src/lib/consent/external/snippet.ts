@@ -14,7 +14,22 @@ const ALLOWED_ATTR = /^(?:id|type|async|defer|crossorigin|referrerpolicy|charset
 const DROPPED_ATTRS = new Set(['nonce', 'src']);
 const ATTR = /^\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/;
 
-type Parsed = { ok: true; scripts: SnippetScript[]; detected: AdapterId | null } | { ok: false; error: string };
+export type SnippetErrorCode = 'element' | 'malformed' | 'unclosed' | 'both' | 'too_many' | 'attribute' | 'https' | 'too_big';
+type Failure = { ok: false; code: SnippetErrorCode; value?: string; error: string };
+type Parsed = { ok: true; scripts: SnippetScript[]; detected: AdapterId | null } | Failure;
+
+/** `error` is the English text of the API; the panel translates `code` (and `value`: the tag or attribute). */
+const MESSAGES: Record<SnippetErrorCode, (value?: string) => string> = {
+  element: tag => tag ? `Only <script> elements are allowed (found <${tag}>)` : 'Only <script> elements are allowed',
+  malformed: () => 'A <script> tag is malformed',
+  unclosed: () => 'A <script> element is not closed',
+  both: () => 'A script has both an address (src) and inline code',
+  too_many: () => `At most ${MAX_SNIPPET_SCRIPTS} scripts are allowed`,
+  attribute: name => `Attribute "${name}" is not allowed on a banner script`,
+  https: () => 'Script addresses must use https://',
+  too_big: () => 'Inline code is limited to 8 KB in total',
+};
+const fail = (code: SnippetErrorCode, value?: string): Failure => ({ ok: false, code, ...(value ? { value } : {}), error: MESSAGES[code](value) });
 
 function httpsSource(src: string): string | null {
   try {
@@ -27,23 +42,23 @@ function httpsSource(src: string): string | null {
 
 /** Same rules for pasted and listed scripts: https only, async on external ones, a total inline budget. */
 function checkScripts(scripts: SnippetScript[]): Parsed {
-  if (scripts.length > MAX_SNIPPET_SCRIPTS) return { ok: false, error: `At most ${MAX_SNIPPET_SCRIPTS} scripts are allowed` };
+  if (scripts.length > MAX_SNIPPET_SCRIPTS) return fail('too_many');
   let inlineBytes = 0;
   const out: SnippetScript[] = [];
   for (const script of scripts) {
-    if (script.src && script.inline) return { ok: false, error: 'A script has both an address (src) and inline code' };
+    if (script.src && script.inline) return fail('both');
     const bad = Object.keys(script.attrs).find(name => !ALLOWED_ATTR.test(name));
-    if (bad) return { ok: false, error: `Attribute "${bad}" is not allowed on a banner script` };
+    if (bad) return fail('attribute', bad);
     if (script.src) {
       const src = httpsSource(script.src);
-      if (!src) return { ok: false, error: 'Script addresses must use https://' };
+      if (!src) return fail('https');
       out.push({ src, attrs: { ...script.attrs, async: '' } });
     } else if (script.inline) {
       inlineBytes += new TextEncoder().encode(script.inline).length;
       out.push({ attrs: script.attrs, inline: script.inline });
     }
   }
-  if (inlineBytes > MAX_INLINE_BYTES) return { ok: false, error: 'Inline code is limited to 8 KB in total' };
+  if (inlineBytes > MAX_INLINE_BYTES) return fail('too_big');
   return { ok: true, scripts: out, detected: detectAdapterFromSnippet(out) };
 }
 
@@ -57,7 +72,7 @@ export function parseConsentSnippet(html: string): Parsed {
     const open = /^<script\b/i.exec(rest);
     if (!open) {
       const tag = /^<\/?([a-z][a-z0-9-]*)/i.exec(rest);
-      return { ok: false, error: tag ? `Only <script> elements are allowed (found <${tag[1].toLowerCase()}>)` : 'Only <script> elements are allowed' };
+      return fail('element', tag?.[1].toLowerCase());
     }
     rest = rest.slice(open[0].length);
     const attrs: Record<string, string> = {};
@@ -70,17 +85,26 @@ export function parseConsentSnippet(html: string): Parsed {
       rest = rest.slice(m[0].length);
     }
     const close = /^\s*>/.exec(rest);
-    if (!close) return { ok: false, error: 'A <script> tag is malformed' };
+    if (!close) return fail('malformed');
     rest = rest.slice(close[0].length);
     const end = /<\/script\s*>/i.exec(rest);
-    if (!end) return { ok: false, error: 'A <script> element is not closed' };
+    if (!end) return fail('unclosed');
     const inline = rest.slice(0, end.index).trim();
     rest = rest.slice(end.index + end[0].length);
-    if (src !== undefined && inline) return { ok: false, error: 'A script has both an address (src) and inline code' };
+    if (src !== undefined && inline) return fail('both');
     if (src === undefined && !inline) continue;
     scripts.push(src !== undefined ? { src, attrs } : { attrs, inline });
   }
   return checkScripts(scripts);
+}
+
+/** Stored scripts as the HTML the seller can edit; `parseConsentSnippet` reads it back unchanged. */
+export function formatConsentSnippet(scripts: readonly SnippetScript[]): string {
+  const attr = (name: string, value: string) => value === '' ? name : value.includes('"') ? `${name}='${value}'` : `${name}="${value}"`;
+  return scripts.map(({ src, attrs, inline }) => {
+    const list = [...(src ? [attr('src', src)] : []), ...Object.entries(attrs).map(([name, value]) => attr(name, value))];
+    return `<script${list.map(item => ` ${item}`).join('')}>${inline ?? ''}</script>`;
+  }).join('\n');
 }
 
 type Prepared = { ok: true; value: ExternalConsentSettings; detected: AdapterId | null } | { ok: false; errors: string[] };

@@ -10,6 +10,7 @@ import { releaseConsentTabTrap } from '@/lib/tracking/consent-focus'
 import { markCookieConsentReady } from '@/lib/tracking/consent-ready'
 import { externalSettings } from '@/lib/consent/external/settings'
 import { startExternalTracking } from '@/lib/consent/external/runtime'
+import { CONSENT_CHECK_ATTRIBUTE } from '@/lib/consent/external/live-check'
 import { isPaymentPath } from '@/lib/consent/external/page'
 
 /** Validate GTM container ID format (GTM-XXXXXXX) */
@@ -218,6 +219,8 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
   // External mode: GTM and Pixel run at once, but only after the seller's consent system allows them.
   useEffect(() => {
     if (!externalKey || isAdminPath || typeof window === 'undefined' || window.location.pathname.includes('/dashboard')) return
+    // The panel's "Check live" opens the shop in its own frame to read the consent: that visit tracks nothing.
+    if (window.frameElement?.hasAttribute(CONSENT_CHECK_ATTRIBUTE)) return
     const settings = JSON.parse(externalKey) as NonNullable<typeof external>
     const gtmBootstrap = gtmBootstrapCode(gtm_container_id, gtmBaseUrl)
     const fbPixelBootstrap = pixelBootstrapCode(facebook_pixel_id)
