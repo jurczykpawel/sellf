@@ -443,7 +443,8 @@ class GateContractTests(unittest.TestCase):
             r"\b(?:startNativeCheckout|clickNativeCheckoutPay|waitForNativeCheckoutReady|testStripe)\("
             r"|helpers/stripe-(?:test-events|link)'|elements-inner-payment"
         )
-        stubbed = re.compile(r"route\(\s*['\"]\*\*/api/create-payment-intent")
+        # A conditional stub (`if (...) await page.route(...)`) still lets the other cases reach Stripe (W474).
+        stubbed = re.compile(r"^(?!.*\bif \().*route\(\s*['\"]\*\*/api/create-payment-intent", re.M)
         tests = support.ROOT / 'admin-panel/tests'
         unlisted = [
             str(path.relative_to(tests))
