@@ -31,6 +31,16 @@ function migrationFilledTables(): string[] {
 
 const filled = migrationFilledTables();
 
+/** Runs SQL as the superuser of the local database and returns the JSON of its last line. */
+function runSql<T>(sql: string): T {
+  const output = execFileSync(
+    'docker',
+    ['exec', '-i', '-e', 'PGPASSWORD=postgres', getTestDatabaseContainer(), 'psql', '-h', '127.0.0.1', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt'],
+    { input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] },
+  );
+  return JSON.parse(output.trim().split('\n').at(-1)!) as T;
+}
+
 /** What a visitor of the public demo can leave behind in the settings. */
 const visitorChanges = `
   UPDATE public.maintenance_mode SET enabled = true WHERE ctid IS NOT NULL;
@@ -79,12 +89,7 @@ describe('demo_reset_data() on the migrated schema', () => {
       SELECT public.demo_reset_data();
       ${state}
       ROLLBACK;`;
-    const output = execFileSync(
-      'docker',
-      ['exec', '-i', '-e', 'PGPASSWORD=postgres', getTestDatabaseContainer(), 'psql', '-h', '127.0.0.1', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt'],
-      { input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] },
-    );
-    after = JSON.parse(output.trim().split('\n').at(-1)!);
+    after = runSql(sql);
   });
 
   it('seeds the demo admin, products, the bundle, coupons and transactions, twice in a row', () => {
@@ -103,6 +108,41 @@ describe('demo_reset_data() on the migrated schema', () => {
     expect(after).toMatchObject({
       maintenance: false, gtm: null, bankHolder: '', exemption: '', retention: 30,
       storefrontDraft: null, customRules: 0, inactiveRules: 0,
+    });
+  });
+});
+
+describe('demo_reset_data() on a database that is not the demo', () => {
+  it('refuses and leaves every row where it was', () => {
+    // A shop with its own users and no demo admin: what a wrong project ref would point the SQL at.
+    const result = runSql<Record<string, unknown>>(`LOAD 'safeupdate';
+      SET ROLE postgres;
+      BEGIN;
+      SET LOCAL lock_timeout = '20s';
+      ${resetSql}
+      TRUNCATE auth.users CASCADE;
+      INSERT INTO auth.users (instance_id, id, aud, role, email)
+        VALUES ('00000000-0000-0000-0000-000000000000', '11111111-2222-4333-a444-555555555555',
+          'authenticated', 'authenticated', 'owner@w470-other-shop.test');
+      INSERT INTO public.products (name, slug, description, price, currency)
+        VALUES ('Other shop product', 'w470-other-shop', 'x', 10, 'USD');
+      DO $$ BEGIN
+        PERFORM public.demo_reset_data();
+      EXCEPTION WHEN raise_exception THEN
+        PERFORM set_config('w470.refusal', SQLERRM, true);
+      END $$;
+      SELECT json_build_object(
+        'refusal', current_setting('w470.refusal', true),
+        'users', (SELECT json_agg(email) FROM auth.users),
+        'kept', (SELECT count(*) FROM public.products WHERE slug = 'w470-other-shop'),
+        'config', (SELECT proconfig FROM pg_proc WHERE oid = 'public.demo_reset_data()'::regprocedure)
+      );
+      ROLLBACK;`);
+    expect(result).toEqual({
+      refusal: expect.stringContaining('not a demo database'),
+      users: ['owner@w470-other-shop.test'],
+      kept: 1,
+      config: ['search_path=""'],
     });
   });
 });

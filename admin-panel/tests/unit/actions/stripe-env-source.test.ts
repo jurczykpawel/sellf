@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   dbKey: null as string | null,
   endpoints: [] as { id: string; url: string; status: string }[],
   listFails: false,
+  clientOptions: undefined as Record<string, unknown> | undefined,
   rpc: vi.fn(async () => ({ data: {}, error: null })),
 }))
 
@@ -30,7 +31,8 @@ vi.mock('stripe', async () => {
     })
   class FakeStripe {
     static errors = actual.default.errors
-    constructor() {
+    constructor(_key: string, options?: Record<string, unknown>) {
+      state.clientOptions = options
       return new Proxy({}, { get: (_t, prop: string) => resource(prop) })
     }
   }
@@ -68,7 +70,7 @@ const envRow = (extra: Record<string, unknown> = {}) => ({
 })
 
 beforeEach(() => {
-  Object.assign(state, { row: null, dbKey: null, endpoints: [], listFails: false })
+  Object.assign(state, { row: null, dbKey: null, endpoints: [], listFails: false, clientOptions: undefined })
   state.rpc.mockClear()
   vi.stubEnv('STRIPE_SECRET_KEY', ENV_KEY)
   vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_x')
@@ -89,6 +91,10 @@ describe('webhook state with an env key', () => {
     state.endpoints = endpoints
     vi.stubEnv('STRIPE_WEBHOOK_SECRET', secret)
     expect(await getWebhookRegistrationInfo()).toEqual({ status: 'not_registered', endpointId: null })
+  })
+  it('gives up on a hanging Stripe after the 15 s the rest of the panel uses', async () => {
+    await getWebhookRegistrationInfo()
+    expect(state.clientOptions).toMatchObject({ timeout: 15_000 })
   })
   it('says unknown when Stripe cannot be asked', async () => {
     state.listFails = true

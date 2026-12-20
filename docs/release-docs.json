@@ -2087,5 +2087,8 @@
   "35cbab520f2136b566f637726325bc4d43b7c84c": [
     "buyer-emails.md",
     "pl/buyer-emails.md"
+  ],
+  "12132f4db6c94a05659e126898af7e8b1eabc726": [
+    "none — protects the hourly reset of the public demo and caps one background Stripe call; no seller workflow changes"
   ]
 }
