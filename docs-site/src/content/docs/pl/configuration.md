@@ -110,6 +110,16 @@ wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się ni
 tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja
 zmieni tę listę, ostrzeżenie wróci dla kluczy sprawdzonych według poprzedniej.
 
+## Klucz Stripe ze środowiska
+
+Przy `STRIPE_SECRET_KEY` Ustawienia → Płatności pokazują ten sam stan, co przy kluczu zapisanym:
+
+- **Webhook**: zarejestrowany z Ustawień albo znaleziony w Stripe po adresie sklepu, gdy dodałeś go
+  samodzielnie (endpoint jest włączony, a `STRIPE_WEBHOOK_SECRET` ustawiony). „Stan webhooka
+  nieznany” oznacza, że Stripe nie odpowiedział na sprawdzenie.
+- **Klucz ograniczony (`rk_`)**: ostrzeżenie o uprawnieniach widać, dopóki nie klikniesz
+  **Sprawdź uprawnienia ponownie** dla obecnego klucza.
+
 ## Zmiana klucza Stripe
 
 Zapisanie nowego klucza w kreatorze (Ustawienia → Płatności → Skonfiguruj Stripe) wymienia klucz

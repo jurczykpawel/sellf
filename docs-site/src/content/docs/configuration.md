@@ -109,6 +109,16 @@ try again" and nothing changes. Secret keys (`sk_…`) have every permission and
 warning. Whenever a later version changes this list, the warning returns for keys checked
 against the old one.
 
+## Stripe key from the environment
+
+With `STRIPE_SECRET_KEY`, Settings → Payments shows the same state as with a saved key:
+
+- **Webhook**: registered from Settings, or found in Stripe by the shop's address when you added it
+  yourself (the endpoint is enabled and `STRIPE_WEBHOOK_SECRET` is set). "Webhook status unknown"
+  means Stripe did not answer the check.
+- **Restricted key (`rk_`)**: the permission warning appears until you click **Check permissions again**
+  for the current key.
+
 ## Changing the Stripe key
 
 Saving a new key in the wizard (Settings → Payments → Configure Stripe) replaces the key of that
