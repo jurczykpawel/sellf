@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BUTTON_LABEL_MAX_LENGTH, MARKDOWN_MAX_LENGTH } from '@/lib/content-items';
 import { leadSettingsSchema } from '@/lib/leads/config';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
 import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
@@ -56,7 +57,11 @@ const baseShape = {
   marketing_fields: marketingFieldsSchema.optional(),
   layout_template: z.string().max(40).nullable().optional(),
   content_delivery_type: contentDelivery.optional(),
-  content_config: z.record(z.string(), z.unknown()).optional(),
+  content_config: z.record(z.string(), z.unknown()).optional().describe(
+    'Delivered content: { redirect_url } or { content_items: [{ id, type, title, description, order, is_active, config }] }. ' +
+    'Types and their config: video_embed { embed_url }, download_link { download_url, file_name, file_size }, ' +
+    `external_link { url (https, required), button_label (max ${BUTTON_LABEL_MAX_LENGTH}) }, markdown_text { markdown (required, max ${MARKDOWN_MAX_LENGTH}) }.`,
+  ),
   available_from: isoDateOrEmpty,
   available_until: isoDateOrEmpty,
   sale_price: z.number().nonnegative().nullable().optional(),

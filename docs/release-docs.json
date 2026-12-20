@@ -2014,5 +2014,8 @@
   ],
   "a1209d16c8066b4749548dafd278d44b933e6e7e": [
     "none — restores the preferences window focus trap that an unreleased 2026.12.4 commit (1b485ff2) removed; no released behaviour changes"
+  ],
+  "5c9c7127f6d993df3af1604412b73e727c687105": [
+    "configuration.md"
   ]
 }

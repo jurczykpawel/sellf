@@ -4,6 +4,7 @@ import React from 'react';
 import { AccessSection, BundleItemsSection, ContentDeliverySection, LicenseSection } from '../../sections';
 import { FormGroup } from '../FormSection';
 import type { ProductFormData, TranslationFunction, UrlValidation } from '../../types';
+import type { UrlContentType } from '@/lib/content-items';
 import type { Product } from '@/types';
 
 interface DeliveryPanelProps {
@@ -12,7 +13,7 @@ interface DeliveryPanelProps {
   t: TranslationFunction;
   urlValidation: Record<number, UrlValidation>;
   setUrlValidation: React.Dispatch<React.SetStateAction<Record<number, UrlValidation>>>;
-  validateContentItemUrl: (url: string, type: 'video_embed' | 'download_link') => UrlValidation;
+  validateContentItemUrl: (url: string, type: UrlContentType) => UrlValidation;
   /** Product list used by the bundle component picker (bundle mode only). */
   products: Product[];
   /** Id of the product being edited — excluded from the bundle picker. */

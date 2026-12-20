@@ -118,7 +118,7 @@ export interface ProductContentConfig {
 
 export interface ContentItem {
   id: string
-  type: 'video_embed' | 'download_link' | 'hosted_video' | 'hosted_file' // Extensible for future
+  type: 'video_embed' | 'download_link' | 'external_link' | 'markdown_text' | 'hosted_video' | 'hosted_file' // Extensible for future
   title: string
   description?: string
   config: ContentItemConfig
@@ -139,6 +139,11 @@ export interface ContentItemConfig {
   download_url?: string
   file_name?: string
   file_size?: string
+  // For external_link
+  url?: string
+  button_label?: string
+  // For markdown_text
+  markdown?: string
   // For future hosted content
   hosted_file_id?: string
   mime_type?: string

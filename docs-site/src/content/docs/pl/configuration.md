@@ -171,6 +171,22 @@ dostaje ścieżkę, której używa działająca aplikacja, i przekazuje ją uruc
 wartość zaczyna działać po ponownym uruchomieniu aplikacji ze świeżym środowiskiem (np. aktualizacja
 albo restart przez Stackpilot); aktualizacja z panelu zachowuje ścieżkę, z którą działała aplikacja.
 
+## Materiały produktu
+
+To, co kupujący dostaje na stronie produktu po zakupie, ustawiasz w formularzu produktu w sekcji
+**Co dostaje klient → Elementy treści**. Materiały widzi tylko ktoś z dostępem do produktu.
+
+| Rodzaj | Co widzi kupujący | Pola |
+|--------|-------------------|------|
+| Wideo osadzone | Odtwarzacz | Adres filmu z obsługiwanej platformy |
+| Link do pobrania | Przycisk **Pobierz** | Adres HTTPS u zaufanego dostawcy plików |
+| Link zewnętrzny | Przycisk otwierający stronę w nowej karcie, np. spotkanie, grupę społeczności albo wspólne notatki | Dowolny adres HTTPS; etykieta przycisku do 60 znaków (domyślnie **Otwórz link**) |
+| Tekst (Markdown) | Sformatowany tekst: nagłówki, listy, tabele, linki. Surowy HTML się nie wyświetla | Markdown do 20 000 znaków |
+
+Formularz pokazuje podgląd tekstu tak, jak zobaczy go kupujący. Przez API i MCP te same materiały
+zapisujesz w `content_config.content_items` z `type` `external_link`
+(`config.url`, `config.button_label`) albo `markdown_text` (`config.markdown`).
+
 ## Wyświetlanie cen
 
 Ceny w sklepie, checkout i panelu administracyjnym używają wybranego języka strony.

@@ -3,9 +3,7 @@
 import Image from 'next/image';
 import { useMemo } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeSanitize from 'rehype-sanitize';
+import MarkdownContent from '@/components/MarkdownContent';
 import OmnibusPrice from '@/components/OmnibusPrice';
 import PlayerstackEmbed from '@/components/player/PlayerstackEmbed';
 import TrialTerms from '@/components/checkout/TrialTerms';
@@ -201,72 +199,8 @@ export default function ProductShowcase({ product, taxMode, bundleComponents }: 
 
       {/* Long Description with Markdown Support */}
       {product.long_description && (
-        <div className="mb-8 prose dark:prose-invert prose-sm max-w-none">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            rehypePlugins={[rehypeSanitize]}
-            components={{
-              // Custom styling for Markdown elements
-              h1: ({ children }) => (
-                <h1 className="text-2xl font-bold text-sf-heading mb-4">{children}</h1>
-              ),
-              h2: ({ children }) => (
-                <h2 className="text-xl font-bold text-sf-heading mb-3 mt-6">{children}</h2>
-              ),
-              h3: ({ children }) => (
-                <h3 className="text-lg font-semibold text-sf-heading mb-2 mt-4">{children}</h3>
-              ),
-              p: ({ children }) => (
-                <p className="text-sf-body leading-relaxed mb-4">{children}</p>
-              ),
-              ul: ({ children }) => (
-                <ul className="list-disc list-inside text-sf-body space-y-2 mb-4">
-                  {children}
-                </ul>
-              ),
-              ol: ({ children }) => (
-                <ol className="list-decimal list-inside text-sf-body space-y-2 mb-4">
-                  {children}
-                </ol>
-              ),
-              li: ({ children }) => (
-                <li className="text-sf-body">{children}</li>
-              ),
-              a: ({ href, children }) => (
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sf-accent hover:opacity-80 underline transition-colors"
-                >
-                  {children}
-                </a>
-              ),
-              strong: ({ children }) => (
-                <strong className="font-bold text-sf-heading">{children}</strong>
-              ),
-              em: ({ children }) => (
-                <em className="italic text-sf-body">{children}</em>
-              ),
-              code: ({ children }) => (
-                <code className="px-1.5 py-0.5 bg-sf-raised rounded text-sm text-sf-accent font-mono">
-                  {children}
-                </code>
-              ),
-              pre: ({ children }) => (
-                <pre className="p-4 bg-sf-raised rounded-lg overflow-x-auto mb-4 border border-sf-border">
-                  {children}
-                </pre>
-              ),
-              blockquote: ({ children }) => (
-                <blockquote className="border-l-4 border-sf-border-accent pl-4 italic text-sf-body my-4">
-                  {children}
-                </blockquote>
-              ),
-            }}
-          >
-            {product.long_description}
-          </ReactMarkdown>
+        <div className="mb-8">
+          <MarkdownContent>{product.long_description}</MarkdownContent>
         </div>
       )}
 

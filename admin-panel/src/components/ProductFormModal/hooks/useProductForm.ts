@@ -19,6 +19,8 @@ import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { getVideoValidationMessage } from '@/lib/playerstack';
 import { isTrustedDownloadUrl } from '@/lib/trustedDownloadProviders';
 import { useConfig } from '@/components/providers/config-provider';
+import { CONTENT_URL_KEY, isHttpsUrl, isUrlContentType } from '@/lib/content-items';
+import type { UrlContentType } from '@/lib/content-items';
 import { createClient } from '@/lib/supabase/client';
 import { api, ApiError } from '@/lib/api/client';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
@@ -468,7 +470,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
   // Validate content item URL
   // Returns i18n message keys in `message` field — translated in ContentDeliverySection
-  const validateContentItemUrl = useCallback((url: string, type: 'video_embed' | 'download_link'): UrlValidation => {
+  const validateContentItemUrl = useCallback((url: string, type: UrlContentType): UrlValidation => {
     const platformLabels: Record<string, string> = {
       youtube: 'YouTube', vimeo: 'Vimeo', bunny: 'Bunny.net',
       wistia: 'Wistia', twitch: 'Twitch',
@@ -504,6 +506,10 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       } catch {
         return { isValid: false, message: 'invalidUrlFormat' };
       }
+    } else if (type === 'external_link') {
+      return isHttpsUrl(url)
+        ? { isValid: true, message: 'validLinkUrl' }
+        : { isValid: false, message: 'httpsUrlRequired' };
     }
 
     return { isValid: false, message: 'unknownType' };
@@ -513,8 +519,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   if (isOpen && product) {
     const items = (product.content_config as ProductContentConfig)?.content_items || [];
     items.forEach((item, index) => {
-      const url = item.type === 'video_embed' ? item.config?.embed_url : item.config?.download_url;
-      if (url) initialUrlValidation[index] = validateContentItemUrl(url, item.type as 'video_embed' | 'download_link');
+      if (!isUrlContentType(item.type)) return;
+      const url = item.config?.[CONTENT_URL_KEY[item.type]];
+      if (url) initialUrlValidation[index] = validateContentItemUrl(url, item.type);
     });
   }
   const urlValidation = { ...initialUrlValidation, ...urlValidationOverrides };
@@ -732,21 +739,18 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       const invalidItems: number[] = [];
 
       contentItems.forEach((item, index) => {
-        if (item.type === 'video_embed' || item.type === 'download_link') {
-          const url = item.type === 'video_embed'
-            ? item.config?.embed_url
-            : item.config?.download_url;
-
-          if (url) {
-            const validation = validateContentItemUrl(url, item.type);
-            if (!validation.isValid) {
-              invalidItems.push(index);
-              setUrlValidation(prev => ({
-                ...prev,
-                [index]: validation
-              }));
-            }
-          }
+        let validation: UrlValidation | null = null;
+        if (isUrlContentType(item.type)) {
+          const url = item.config?.[CONTENT_URL_KEY[item.type]];
+          // A link material is nothing without its URL; video and file items may be filled in later.
+          if (url || item.type === 'external_link') validation = validateContentItemUrl(url ?? '', item.type);
+        } else if (item.type === 'markdown_text' && !item.config?.markdown?.trim()) {
+          validation = { isValid: false, message: 'markdownRequired' };
+        }
+        if (validation && !validation.isValid) {
+          const invalid = validation;
+          invalidItems.push(index);
+          setUrlValidation(prev => ({ ...prev, [index]: invalid }));
         }
       });
 
