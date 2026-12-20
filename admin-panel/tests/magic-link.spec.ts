@@ -178,6 +178,16 @@ test.describe('Link bound to the requesting browser', () => {
     }
   });
 
+  test('a damaged link lands on a titled login page with a main landmark and a new-link form (UX-11)', async ({ page }) => {
+    await acceptAllCookies(page);
+    await page.goto('/pl/auth/callback?token_hash=short&type=magiclink&locale=pl');
+    await expect(page).toHaveURL(/\/pl\/login\?.*error=magic_link_invalid/);
+    await expect(page.getByText('Link jest nieprawidłowy')).toBeVisible();
+    await expect(page).toHaveTitle(/^Logowanie – /);
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect(page.locator('#email')).toBeVisible();
+  });
+
   test('another device presses the button and is signed in', async ({ page, browser }) => {
     const user = await createTestUser('bound-link-other-device');
     const other = await browser.newContext();
