@@ -2077,5 +2077,11 @@
   ],
   "12ad1071fb120c7e4f9ef456bbae87fd7f1c2826": [
     "none — fixes the hourly data reset of the public demo instance; sellers' instances do not run it"
+  ],
+  "2efa76f6ea2ccfab4685c5b3de6db47deda87d2c": [
+    "ui-upgrades.md"
+  ],
+  "0ae75b558aaed99fbedc0088650963000d3678d8": [
+    "configuration.md"
   ]
 }

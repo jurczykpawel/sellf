@@ -51,7 +51,7 @@ export interface StripeConfiguration {
   is_active: boolean;
 }
 
-export type WebhookRegistrationStatus = 'registered' | 'not_registered';
+export type WebhookRegistrationStatus = 'registered' | 'not_registered' | 'unknown';
 
 export interface WebhookRegistrationInfo {
   status: WebhookRegistrationStatus;
@@ -217,6 +217,8 @@ export interface StripeKeySourceInfo {
   envConfigured: boolean;
   /** The mode's stored key exists but cannot be decrypted (e.g. APP_ENCRYPTION_KEY changed). */
   dbUnreadable: boolean;
+  /** Set when STRIPE_SECRET_KEY is the active key. */
+  envKey?: { restricted: boolean; needsCheck: boolean };
 }
 
 /**

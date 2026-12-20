@@ -79,6 +79,10 @@ katalogu tymczasowego. Następnie uruchamia `scripts/upgrade.sh` z pobranego wyd
 Panel pokazuje dotychczasowe kroki. Paczki bez etapu 2 korzystają z lokalnego
 fallbacku.
 
+Pliki dodane do `public/` w katalogu instalacji (logo, pliki weryfikacyjne) serwuje działający
+sklep. Aktualizacja zastępuje ten folder folderem z nowego wydania, więc po niej dodaj je ponownie
+(poprzedni folder leży w `.backup/public` do następnej aktualizacji).
+
 Od 2026.12.0 wszystkie brakujące migracje wydania idą jednym wywołaniem RPC, więc
 PostgreSQL stosuje je w jednej transakcji. Jeśli którykolwiek plik się nie uda, nie
 zostaje żaden z nich ani żaden wpis w rejestrze migracji. Panel podaje nazwę pliku

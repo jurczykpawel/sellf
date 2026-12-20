@@ -71,15 +71,15 @@ usermod -aG sudo sellf
 su - sellf
 ```
 
-### Step 3: Install Node.js 20.x LTS
+### Step 3: Install Node.js 22.x LTS
 
 ```bash
 # Install Node.js
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
 # Verify installation
-node --version  # Should be v20.x
+node --version  # Should be v22.x
 npm --version
 ```
 

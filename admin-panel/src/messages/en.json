@@ -4069,6 +4069,7 @@
         "configure": "Open Stripe Webhooks",
         "registered": "Registered",
         "notRegistered": "Not registered",
+        "unknown": "Webhook status unknown: Stripe did not answer the check",
         "localDevNotice": "Webhook auto-registration is unavailable on localhost. Use",
         "localStep1": "Run in terminal. It will print your webhook signing secret:",
         "localStep2": "Paste the signing secret into .env.local and restart:",

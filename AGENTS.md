@@ -16,7 +16,7 @@ Sellers ship a small loader snippet (`/embed/v1/checkout.js`) on their own pages
 **Technical Stack:**
 - **Framework:** Next.js 16 (App Router, Turbopack), React 19
 - **Database:** Supabase (PostgreSQL + RLS)
-- **Payment:** Stripe SDK v20
+- **Payment:** Stripe SDK v23
 - **Runtime:** Bun (use `bun` not `npm`)
 - **Language:** TypeScript (strict mode)
 - **Styling:** Tailwind CSS v4
@@ -54,7 +54,6 @@ bun run dev                # http://localhost:3000
 | PostgreSQL       | `127.0.0.1:54322` (user: postgres, pass: postgres) |
 | Supabase Studio  | `http://127.0.0.1:54323`        |
 | Inbucket (email) | `http://127.0.0.1:54324`        |
-| Test Pages       | `http://localhost:3002` (auto-started by Playwright) |
 
 ## Build / Lint / Test Commands
 

@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
 import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
+import { isStripeTestKey } from '../helpers/stripe-key';
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -25,7 +26,7 @@ const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
-const hasStripeTestKey = !!STRIPE_SECRET_KEY && STRIPE_SECRET_KEY.startsWith('sk_test_');
+const hasStripeTestKey = isStripeTestKey(STRIPE_SECRET_KEY);
 const hasSupabase = !!SUPABASE_URL && !!SERVICE_ROLE_KEY;
 const canRun = hasStripeTestKey && hasSupabase;
 
