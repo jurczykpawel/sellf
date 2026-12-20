@@ -26,6 +26,7 @@ let consent: ExternalConsent = 'unknown';
 let activeId: AdapterId | null = null;
 let activeWindow: ConsentWindow | null = null;
 const listeners = new Set<(c: ExternalConsent) => void>();
+let startedAt: number | null = null;
 let stopCurrent: (() => void) | null = null;
 
 function contextFor(settings: ExternalConsentSettings): AdapterContext {
@@ -43,6 +44,7 @@ function set(next: ExternalConsent) {
 export function startExternalConsent(settings: ExternalConsentSettings, w: Window = window): () => void {
   stopCurrent?.();
   consent = 'unknown';
+  startedAt = Date.now();
   activeId = null;
   activeWindow = w as ConsentWindow;
   const page = w as ConsentWindow;
@@ -74,12 +76,15 @@ export function onExternalConsent(cb: (c: ExternalConsent) => void): () => void 
   return () => { listeners.delete(cb); };
 }
 
-/** Waits until the consent system answers, at most `timeoutMs`; then the last known state. */
+/** Waits until the consent system answers, at most until `timeoutMs` after the start of reading; then the last known state. */
 export function settleExternalConsent(timeoutMs = 3000): Promise<ExternalConsent> {
   if (consent !== 'unknown') return Promise.resolve(consent);
+  // The limit counts from the start of reading, so later orders do not wait again.
+  const remaining = startedAt === null ? timeoutMs : startedAt + timeoutMs - Date.now();
+  if (remaining <= 0) return Promise.resolve(consent);
   return new Promise(resolve => {
     const done = (c: ExternalConsent) => { clearTimeout(timer); off(); resolve(c); };
-    const timer = setTimeout(() => done(consent), timeoutMs);
+    const timer = setTimeout(() => done(consent), remaining);
     const off = onExternalConsent(c => { if (c !== 'unknown') done(c); });
   });
 }

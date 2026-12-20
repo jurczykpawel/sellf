@@ -1,4 +1,4 @@
-import { readBrowserAttribution } from '@/lib/attribution/browser';
+import { readBrowserAttributionSettled } from '@/lib/attribution/browser';
 import type { MagicLinkErrorCode, MagicLinkFlow, MagicLinkResult } from './types';
 
 export interface MagicLinkClientRequest {
@@ -50,7 +50,7 @@ export async function sendMagicLinkRequest(req: MagicLinkClientRequest): Promise
   if (req.resend) body.resend = true;
   // Free signup: the purchase source travels with the magic link request (@see lib/attribution).
   if (req.flow === 'free_product') {
-    const attribution = readBrowserAttribution();
+    const attribution = await readBrowserAttributionSettled();
     if (attribution) body.attribution = attribution;
   }
 

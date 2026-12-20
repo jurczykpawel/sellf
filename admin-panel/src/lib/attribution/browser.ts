@@ -10,7 +10,7 @@
 import { ATTRIBUTION_STORAGE_KEY, collectAttribution } from '@/lib/attribution/collect';
 import { CONSENT_COOKIE_NAME } from '@/lib/constants';
 import { categoriesFromCookieConsentValue, consentFromCategories, readCookie } from '@/lib/consent/categories';
-import { currentConsentLevel } from '@/lib/consent/browser';
+import { currentConsentLevel, settleConsentLevel } from '@/lib/consent/browser';
 import type { AttributionConsent, AttributionPayload } from '@/lib/attribution/collect';
 
 /** Sellf banner cookie → stored level (kept for callers that pass a Cookie header). */
@@ -18,7 +18,7 @@ export function consentFromCookie(cookieHeader: string): AttributionConsent {
   return consentFromCategories(categoriesFromCookieConsentValue(readCookie(cookieHeader, CONSENT_COOKIE_NAME)));
 }
 
-export function readBrowserAttribution(): AttributionPayload | undefined {
+function collectBrowserAttribution(consent: AttributionConsent): AttributionPayload | undefined {
   if (typeof window === 'undefined') return undefined;
   try {
     let stored: string | null = null;
@@ -27,7 +27,7 @@ export function readBrowserAttribution(): AttributionPayload | undefined {
       href: window.location.href,
       referrer: document.referrer,
       now: Date.now(),
-      consent: currentConsentLevel(),
+      consent,
       stored,
     });
     try {
@@ -40,4 +40,13 @@ export function readBrowserAttribution(): AttributionPayload | undefined {
   } catch {
     return undefined;
   }
+}
+
+export function readBrowserAttribution(): AttributionPayload | undefined {
+  return collectBrowserAttribution(currentConsentLevel());
+}
+
+/** Same as `readBrowserAttribution`, with consent settled first (the seller's consent system may still be answering). */
+export async function readBrowserAttributionSettled(): Promise<AttributionPayload | undefined> {
+  return collectBrowserAttribution(await settleConsentLevel());
 }

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { readBrowserAttribution } from '@/lib/attribution/browser';
+import { onExternalConsent } from '@/lib/consent/external';
 import { useAuth } from '@/contexts/AuthContext';
 import DashboardLayout from '@/components/DashboardLayout';
 import type { ReactNode } from 'react';
@@ -43,7 +44,9 @@ export default function SmartLandingClient({
     capture();
     window.addEventListener('cc:onConsent', capture);
     window.addEventListener('cc:onChange', capture);
+    const offExternal = onExternalConsent(capture);
     return () => {
+      offExternal();
       window.removeEventListener('cc:onConsent', capture);
       window.removeEventListener('cc:onChange', capture);
     };

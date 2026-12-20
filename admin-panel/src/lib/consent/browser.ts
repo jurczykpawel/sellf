@@ -4,7 +4,7 @@
  */
 import { CONSENT_COOKIE_NAME } from '@/lib/constants';
 import { categoriesFromCookieConsentValue, consentFromCategories, NO_CONSENT, readCookie, type ConsentCategories, type ConsentLevel } from '@/lib/consent/categories';
-import { readExternalConsent } from '@/lib/consent/external';
+import { readExternalConsent, settleExternalConsent } from '@/lib/consent/external';
 
 let external = false;
 
@@ -22,4 +22,10 @@ export function currentConsentCategories(): ConsentCategories {
 
 export function currentConsentLevel(): ConsentLevel {
   return consentFromCategories(currentConsentCategories());
+}
+
+/** Level at the moment of an order: the seller's consent system gets up to 3 s to answer (then `none`). */
+export async function settleConsentLevel(): Promise<ConsentLevel> {
+  if (external) return consentFromCategories(await settleExternalConsent());
+  return currentConsentLevel();
 }
