@@ -768,3 +768,16 @@ describe('Products API v1 — external_link and markdown_text materials', () => 
     }
   });
 });
+
+describe('Content config keys of another type', () => {
+  it('answers 400 to a video carrying a 25 000 character text', async () => {
+    const slug = uniqueSlug();
+    const { status, data } = await post<ApiResponse<Product>>('/api/v1/products', {
+      name: 'Foreign key', slug, description: 'x', price: 10, content_delivery_type: 'content',
+      content_config: { content_items: [{ id: 'v', type: 'video_embed', order: 1, title: 'V', is_active: true,
+        config: { embed_url: 'https://youtu.be/dQw4w9WgXcQ', markdown: 'a'.repeat(25_000) } }] },
+    });
+    expect(status).toBe(400);
+    expect(JSON.stringify(data.error?.details)).toContain('is not allowed for this content type');
+  });
+});

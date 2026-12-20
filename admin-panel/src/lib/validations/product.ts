@@ -11,7 +11,7 @@ import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { SUPPORTED_CURRENCY_CODES } from '@/lib/constants';
 import { currencyExponent, minimumChargeAmount } from '@/lib/currency/minor-units';
 import { getTrustedDownloadProviders } from '@/lib/trustedDownloadProviders';
-import { BUTTON_LABEL_MAX_LENGTH, CONTENT_URL_KEY, MARKDOWN_MAX_LENGTH, isHttpsUrl, isUrlContentType } from '@/lib/content-items';
+import { BUTTON_LABEL_MAX_LENGTH, FOREIGN_CONFIG_KEY_ERROR, MARKDOWN_MAX_LENGTH, foreignConfigKeys, isHttpsUrl } from '@/lib/content-items';
 import { CHECKOUT_TEMPLATE_SLUGS } from '@/lib/checkout-templates/types';
 import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
@@ -451,10 +451,9 @@ function validateContentConfig(contentConfig: unknown): ValidationResult {
       const itemType = item.type;
       const itemConfig = item.config as Record<string, unknown> | undefined;
 
-      // URLs must use the key matching their content type.
-      const ownKey = isUrlContentType(itemType) ? CONTENT_URL_KEY[itemType] : null;
-      const urlKeys = ownKey || itemType === 'markdown_text' ? Object.values(CONTENT_URL_KEY) : [CONTENT_URL_KEY.external_link];
-      if (urlKeys.some(key => key !== ownKey && itemConfig?.[key])) errors.push(`Content item ${index + 1}: URL does not match content type`);
+      for (const key of foreignConfigKeys(itemType, itemConfig ?? {})) {
+        errors.push(`Content item ${index + 1}: "${key}" ${FOREIGN_CONFIG_KEY_ERROR}`);
+      }
 
       // Validate video embed URLs
       if (itemType === 'video_embed') {
@@ -523,7 +522,7 @@ function validateContentConfig(contentConfig: unknown): ValidationResult {
       else if (itemType === 'external_link') {
         const url = itemConfig?.url;
         const label = itemConfig?.button_label;
-        if (typeof url !== 'string' || url.length > 2048 || !isHttpsUrl(url)) {
+        if (typeof url !== 'string' || !isHttpsUrl(url)) {
           errors.push(`Content item ${index + 1}: Link URL is required and must use HTTPS`);
         }
         if (label != null && (typeof label !== 'string' || label.length > BUTTON_LABEL_MAX_LENGTH)) {

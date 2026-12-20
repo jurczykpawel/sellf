@@ -19,7 +19,7 @@ import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { getVideoValidationMessage } from '@/lib/playerstack';
 import { isTrustedDownloadUrl } from '@/lib/trustedDownloadProviders';
 import { useConfig } from '@/components/providers/config-provider';
-import { CONTENT_URL_KEY, isHttpsUrl, isUrlContentType } from '@/lib/content-items';
+import { CONTENT_URL_KEY, MAX_CONTENT_URL_LENGTH, isHttpsUrl, isUrlContentType, pickConfig } from '@/lib/content-items';
 import type { UrlContentType } from '@/lib/content-items';
 import { createClient } from '@/lib/supabase/client';
 import { api, ApiError } from '@/lib/api/client';
@@ -48,6 +48,13 @@ interface UseProductFormProps {
   onSubmit: (formData: ProductFormData) => Promise<void>;
   /** Seed a brand-new product as a bundle (ignored when editing an existing product). */
   defaultIsBundle?: boolean;
+}
+
+/** Materials stored with another type's settings are cleaned on save; the server refuses them. */
+function withoutForeignConfigKeys(config: ProductFormData['content_config']): ProductFormData['content_config'] {
+  const items = (config as ProductContentConfig).content_items;
+  if (!items) return config;
+  return { ...config, content_items: items.map(item => ({ ...item, config: pickConfig(item.type, item.config ?? {}) })) };
 }
 
 export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: UseProductFormProps) {
@@ -508,6 +515,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
         return { isValid: false, message: 'invalidUrlFormat' };
       }
     } else if (type === 'external_link') {
+      if (url.length > MAX_CONTENT_URL_LENGTH) return { isValid: false, message: 'linkUrlTooLong' };
       return isHttpsUrl(url)
         ? { isValid: true, message: 'validLinkUrl' }
         : { isValid: false, message: 'httpsUrlRequired' };
@@ -768,6 +776,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     const submitData: ProductFormData = {
       ...formData,
       ...resolveSubmitVatFields(formData),
+      content_config: withoutForeignConfigKeys(formData.content_config),
       oto_enabled: oto.enabled,
       oto_product_id: oto.enabled && oto.productId ? oto.productId : null,
       oto_discount_type: oto.discountType,

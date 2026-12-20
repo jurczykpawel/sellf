@@ -4,7 +4,7 @@ import React from 'react';
 import MarkdownContent from '@/components/MarkdownContent';
 import { ModalSection } from '@/components/ui/Modal';
 import { VideoOptionsPanel, type VideoOptionKey } from '@/components/player/VideoOptionsPanel';
-import { BUTTON_LABEL_MAX_LENGTH, CONTENT_URL_KEY, MARKDOWN_MAX_LENGTH, isUrlContentType } from '@/lib/content-items';
+import { BUTTON_LABEL_MAX_LENGTH, CONTENT_URL_KEY, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH, isUrlContentType, pickConfig } from '@/lib/content-items';
 import type { UrlContentType } from '@/lib/content-items';
 import type { ContentItem, ProductContentConfig } from '@/types';
 import type { ContentDeliverySectionProps, UrlValidation, TranslationFunction } from '../types';
@@ -94,7 +94,7 @@ function ValidationMessage({ validation, t }: { validation: UrlValidation; t: Tr
       <span>
         {validation.isValid && validation.platform
           ? t('videoDetected', { platform: validation.platform })
-          : t(validation.message)}
+          : t(validation.message, { max: MAX_CONTENT_URL_LENGTH })}
       </span>
     </div>
   );
@@ -140,10 +140,7 @@ export function ContentDeliverySection({
   const handleItemTypeChange = (index: number, newType: ContentItem['type']) => {
     updateContentItems(items => items.map((item, i) => {
       if (i !== index) return item;
-      const urlKeys: string[] = Object.values(CONTENT_URL_KEY);
-      const config: ContentItem['config'] = Object.fromEntries(
-        Object.entries(item.config ?? {}).filter(([key]) => !urlKeys.includes(key)),
-      );
+      const config: ContentItem['config'] = pickConfig(newType, item.config ?? {});
       if (isUrlContentType(newType)) {
         config[CONTENT_URL_KEY[newType]] = isUrlContentType(item.type) ? item.config?.[CONTENT_URL_KEY[item.type]] ?? '' : '';
       }
@@ -313,6 +310,8 @@ export function ContentDeliverySection({
                           type="text"
                           id={`content_url_${index}`}
                           aria-invalid={urlValidation[index]?.isValid === false}
+                          // One over the limit: a longer paste is reported instead of silently cut to a valid-looking address.
+                          maxLength={urlType === 'external_link' ? MAX_CONTENT_URL_LENGTH + 1 : undefined}
                           placeholder={t('url')}
                           value={item.config?.[CONTENT_URL_KEY[urlType]] || ''}
                           onChange={(e) => handleItemConfigChange(index, CONTENT_URL_KEY[urlType], e.target.value)}
