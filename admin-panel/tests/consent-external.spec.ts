@@ -229,9 +229,12 @@ for (const id of ['cookiebot', 'tcf']) {
       await page.goto(STORE_PAGE);
       await press(page, 'accept');
       await expect.poll(() => seen.pixel.length).toBe(1);
+      await expect.poll(() => seen.fbq.some(call => call[0] === 'init')).toBe(true);
+      // The store page already recorded `init`: only calls made on the payment page prove Sellf is listening there.
+      const storePageCalls = seen.fbq.length;
       await page.goto(`/en/checkout/${product.slug}`);
       await expect(page.getByTestId('fake-cmp-withdraw')).toBeVisible({ timeout: 30000 });
-      await expect.poll(() => seen.fbq.some(call => call[0] === 'init')).toBe(true);
+      await expect.poll(() => seen.fbq.slice(storePageCalls).some(call => call[0] === 'init')).toBe(true);
       await page.evaluate(() => { (window as unknown as Record<string, unknown>).__alive = true; });
       await press(page, 'withdraw');
       await expect.poll(() => seen.fbq.some(call => call[0] === 'consent' && call[1] === 'revoke')).toBe(true);
