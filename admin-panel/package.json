@@ -2,6 +2,10 @@
   "name": "admin-panel",
   "version": "2026.12.3",
   "private": true,
+  "packageManager": "bun@1.3.14",
+  "engines": {
+    "bun": "1.3.14"
+  },
   "license": "Elastic-2.0",
   "scripts": {
     "dev": "next dev --turbopack",

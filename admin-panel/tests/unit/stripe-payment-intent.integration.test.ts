@@ -12,13 +12,14 @@
 
 import { describe, it, expect, afterAll } from 'vitest';
 import Stripe from 'stripe';
+import { isStripeTestKey } from '../helpers/stripe-key';
 
 // ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
 
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
-const hasStripeTestKey = !!STRIPE_SECRET_KEY && STRIPE_SECRET_KEY.startsWith('sk_test_');
+const hasStripeTestKey = isStripeTestKey(STRIPE_SECRET_KEY);
 
 // Collect PaymentIntent IDs for cleanup
 const createdIntents: string[] = [];

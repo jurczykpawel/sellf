@@ -34,13 +34,14 @@ import { WebhookDispatcher } from '@/lib/services/webhook-queue/dispatcher';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { deleteChecked, deleteAuthUsers } from '../helpers/db-cleanup';
 import { getTestDatabaseContainer } from '../helpers/database-container';
+import { isStripeTestKey } from '../helpers/stripe-key';
 
 afterEach(() => vi.restoreAllMocks());
 
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const hasStripe = !!STRIPE_SECRET_KEY && STRIPE_SECRET_KEY.startsWith('sk_test_');
+const hasStripe = isStripeTestKey(STRIPE_SECRET_KEY);
 const hasSupabase = !!SUPABASE_URL && !!SERVICE_ROLE_KEY;
 const canRun = hasStripe && hasSupabase;
 
