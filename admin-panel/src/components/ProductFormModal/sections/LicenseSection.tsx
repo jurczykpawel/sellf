@@ -5,6 +5,7 @@ import { useLocale } from 'next-intl';
 import { productFieldErrorMessage } from '@/components/ProductFormModal/field-error-message';
 import { Lock } from 'lucide-react';
 import { licenseDurationError, MAX_LICENSE_DURATION_DAYS } from '@/lib/validations/product';
+import { licenseOutlivesAccess } from '@/components/ProductFormModal/license-permanence';
 import type { AccessSectionProps } from '@/components/ProductFormModal/types';
 
 export function LicenseSection({ formData, setFormData, t, hasLicenseIssuance = true, fieldErrors = {}, setFieldErrors }: AccessSectionProps) {
@@ -97,6 +98,7 @@ export function LicenseSection({ formData, setFormData, t, hasLicenseIssuance = 
             {durationError
               ? <p id="license-duration-error" role="alert" className="mt-1 text-xs text-sf-danger">{t('license.durationInvalid', { max: MAX_LICENSE_DURATION_DAYS })}</p>
               : <p className="mt-1 text-xs text-sf-muted">{t('license.durationHint')}</p>}
+            {licenseOutlivesAccess(formData) && <p role="note" className="mt-1 text-xs text-sf-warning">{t('license.permanentWithLimitedAccess')}</p>}
           </div>
         </div>
       )}

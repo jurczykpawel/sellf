@@ -13,7 +13,7 @@ function fixture() {
   const key = randomUUID().slice(0, 8);
   return {
     key, buyer: randomUUID(), admin: randomUUID(), bundle: randomUUID(),
-    timed: randomUUID(), forever: randomUUID(), owned: randomUUID(), short: randomUUID(), second: randomUUID(), order: randomUUID(),
+    timed: randomUUID(), forever: randomUUID(), owned: randomUUID(), short: randomUUID(), second: randomUUID(), order: randomUUID(), sub: randomUUID(),
   };
 }
 
@@ -157,14 +157,94 @@ describe('revoking and changing a bundle granted by hand', () => {
   });
 });
 
+describe('a component the buyer also has from a subscription or a claim of their own', () => {
+  // The buyer subscribes to "forever" (no period of its own); the webhook handler ends the subscription.
+  const subscribe = (status = 'active') => `INSERT INTO public.subscriptions(id,user_id,product_id,stripe_customer_id,stripe_subscription_id,status,current_period_end)
+      VALUES('{sub}','{buyer}','{forever}','cus_w468_{key}','sub_w468_{key}','${status}',now()+interval '10 days');`;
+  const subscribed = `${subscribe()} INSERT INTO public.user_product_access(user_id,product_id,subscription_id,grant_source)
+      VALUES('{buyer}','{forever}','{sub}','subscription');`;
+  const endSubscription = (paidDays: number | null) => `UPDATE public.subscriptions SET status='canceled',
+      paid_access_expires_at=${paidDays === null ? 'NULL' : `now()+interval '${paidDays} days'`} WHERE id='{sub}';
+    SELECT public.release_subscription_bundle_component((SELECT a.id ${where('forever')}),'{sub}');`;
+  const asBuyer = `SET LOCAL request.jwt.claims='{"role":"authenticated","sub":"{buyer}"}';`;
+  const asService = `SET LOCAL request.jwt.claims='{"role":"service_role"}';`;
+  const claimFree = (product: string) => `UPDATE public.products SET price=0 WHERE id='{${product}}';
+    ${asBuyer} SELECT public.grant_free_product_access('w464-${product}-{key}'); ${asService}`;
+
+  it('keeps a subscribed component until the bundle term when the subscription ends first @W468a', () => {
+    passes(`${subscribed} ${grant('bundle', 60)} ${endSubscription(10)}
+      ${endsIn('forever', 60)} ${assert(`${field('forever', 'subscription_id')} IS NULL`, 'The ended subscription no longer owns the access')}
+      ${revoke('bundle')} ${endsIn('forever', 10)}`);
+  });
+
+  it('keeps it until the bundle term also when the subscription ends without a paid period @W468a', () => {
+    passes(`${subscribed} ${grant('bundle', 60)} ${endSubscription(null)} ${endsIn('forever', 60)} ${revoke('bundle')} ${gone('forever')}`);
+  });
+
+  it('keeps it until the bundle term when the subscription started after the bundle grant @W468a', () => {
+    passes(`${subscribe()} ${grant('bundle', 60)}
+      UPDATE public.user_product_access SET subscription_id='{sub}', access_expires_at=NULL, access_granted_at=now()
+        WHERE user_id='{buyer}' AND product_id='{forever}';
+      ${endSubscription(10)} ${endsIn('forever', 60)}`);
+  });
+
+  it('leaves a subscription access no bundle links to the handler @W468a', () => {
+    passes(`${subscribed}
+      ${assert(`NOT public.release_subscription_bundle_component((SELECT a.id ${where('forever')}),'{sub}')`, 'Nothing to release without a bundle link')}
+      ${assert(`${field('forever', 'subscription_id')} = '{sub}'`, 'The subscription still owns the access')}`);
+  });
+
+  it('keeps a free component the buyer claimed during the bundle after the bundle is revoked @W468a', () => {
+    passes(`${grantBundle} ${claimFree('timed')} ${claimFree('forever')} ${endsIn('timed', 30)}
+      ${revoke('bundle')} ${endsIn('timed', 30)} ${permanent('forever')}`);
+  });
+
+  it('records a claim made during the bundle once @W468a', () => {
+    passes(`${grantBundle} ${claimFree('forever')} ${claimFree('forever')} ${claimFree('forever')}
+      ${assert(`${field('forever', 'version')} <= 3`, 'Repeated claims must not rewrite the access')}`);
+  });
+});
+
+describe('audit and limits of component changes', () => {
+  // Each change has the access trigger's row (the data, no actor) and one entry naming who made it.
+  const namedEntries = (product: string, operation: string) => `(SELECT count(*) FROM public.audit_log l
+    WHERE l.performed_by='{admin}' AND l.operation='${operation}' AND coalesce(l.new_values, l.old_values)->>'product_id'='{${product}}')`;
+
+  it('names the administrator once per component change @W468a', () => {
+    passes(`${grantBundle} ${assert(`${namedEntries('timed', 'INSERT')} = 1`, 'One grant, one entry naming the administrator')}
+      ${setEnd('bundle', 2)} ${assert(`${namedEntries('timed', 'UPDATE')} = 1`, 'One change of the end, one entry')}
+      ${revoke('bundle')} ${assert(`${namedEntries('timed', 'DELETE')} = 1`, 'One revoke, one entry')}`);
+  });
+
+  it('brings a component back when an expired bundle is extended, within its own period from the grant @W468a', () => {
+    passes(`${grantBundle}
+      SELECT set_config('sellf.access_recompute','on',true);
+      UPDATE public.user_product_access SET access_granted_at=now()-interval '8 days', access_expires_at=now()-interval '1 day'
+        WHERE user_id='{buyer}' AND product_id IN ('{bundle}','{forever}','{timed}','{short}');
+      SELECT set_config('sellf.access_recompute','',true);
+      UPDATE public.bundle_manual_components SET granted_at=now()-interval '8 days';
+      ${setEnd('bundle', 20)} ${endsIn('forever', 20)} ${endsIn('timed', 20)}
+      ${assert(`${field('short', 'access_expires_at')} < now()`, 'A component whose own period ran out stays expired')}`);
+  });
+
+  it('logs a component that keeps failing at most as often as the claim limit allows @W468a', () => {
+    const tries = Array.from({ length: 25 }, () => `${claimAgain}`).join('\n');
+    passes(`${free} ${block} ${claimAgain} ${tries}
+      ${assert(`(SELECT count(*) FROM public.admin_actions x WHERE x.action='bundle_component_grant_failure' AND x.details->>'user_id'='{buyer}') <= 20`, 'Repeated claims must not log without limit')}`);
+  });
+});
+
+const block = `CREATE FUNCTION pg_temp.refuse() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+    IF NEW.product_id='{forever}' THEN RAISE EXCEPTION 'blocked'; END IF; RETURN NEW; END $f$;
+  CREATE TRIGGER aa_w464_refuse BEFORE INSERT ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse();`;
+const free = `UPDATE public.products SET price=0 WHERE id='{bundle}';`;
+const claimAgain = `SET LOCAL request.jwt.claims='{"role":"authenticated","sub":"{buyer}"}'; SELECT public.grant_free_product_access('w464-bundle-{key}');
+  SET LOCAL request.jwt.claims='{"role":"service_role"}';`;
+
 describe('a component that cannot be granted', () => {
-  const block = `CREATE FUNCTION pg_temp.refuse() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
-      IF NEW.product_id='{forever}' THEN RAISE EXCEPTION 'blocked'; END IF; RETURN NEW; END $f$;
-    CREATE TRIGGER aa_w464_refuse BEFORE INSERT ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse();`;
   const asBuyer = `SET LOCAL request.jwt.claims='{"role":"authenticated","sub":"{buyer}"}';`;
   const claim = `${asBuyer} SELECT public.grant_free_product_access('w464-bundle-{key}');
     SET LOCAL request.jwt.claims='{"role":"service_role"}';`;
-  const free = `UPDATE public.products SET price=0 WHERE id='{bundle}';`;
 
   it('is granted by claiming the free bundle again, without extending the others @W464b', () => {
     passes(`${free} ${block} ${claim}

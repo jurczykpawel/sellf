@@ -2017,5 +2017,17 @@
   ],
   "5c9c7127f6d993df3af1604412b73e727c687105": [
     "configuration.md"
+  ],
+  "22b8392af738a10de48fc8f10a5f1a59fb291105": [
+    "api.md"
+  ],
+  "f01582d791c52b0e599ef21ba7586f3b8c754df6": [
+    "none — Duplicate of a bundle now copies its components, OTO offer, categories and tags as the button promises; no docs page describes product duplication."
+  ],
+  "be9998ee1a0e8c7777bb821582c1cb28a4bf7744": [
+    "none — The existing Link checkout setting now also hides Link in the card form, as it is labelled; no docs page describes that setting."
+  ],
+  "41320376ea1eafc9b43a297890860d98f05e7807": [
+    "license-integration.md"
   ]
 }

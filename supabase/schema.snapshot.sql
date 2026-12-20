@@ -8633,6 +8633,7 @@ DECLARE
     coupon_result JSONB; v_coupon_id UUID;
     v_discount_type TEXT; v_discount_value NUMERIC; v_user_email TEXT;
     eligible BOOLEAN := FALSE;
+    held public.user_product_access;
 BEGIN
     IF product_slug_param IS NULL OR length(product_slug_param) = 0 OR length(product_slug_param) > 100 THEN
         RETURN FALSE;
@@ -8700,21 +8701,6 @@ BEGIN
     IF NOT eligible THEN
         RETURN FALSE;
     END IF;
-    PERFORM 1 FROM public.user_product_access upa
-    WHERE upa.user_id = current_user_id
-      AND upa.product_id = product_record.id
-      AND (upa.access_expires_at IS NULL OR upa.access_expires_at > NOW());
-    IF FOUND THEN
-        -- Claiming a free bundle again gives the components an earlier failure left out, and only those.
-        IF EXISTS (SELECT 1 FROM public.user_product_access upa WHERE upa.user_id = current_user_id
-                     AND upa.product_id = product_record.id AND upa.grant_source = 'free') THEN
-            PERFORM public.grant_bundle_components(current_user_id, product_record.id, p_missing_only => true);
-        END IF;
-        RETURN TRUE;
-    END IF;
-    IF NOT public.check_rate_limit('grant_free_product_access'::TEXT, 20, 3600) THEN
-        RETURN FALSE;
-    END IF;
     v_capped_duration := access_duration_days_param;
     IF v_capped_duration IS NOT NULL AND product_record.auto_grant_duration_days IS NOT NULL THEN
         v_capped_duration := LEAST(v_capped_duration, product_record.auto_grant_duration_days);
@@ -8725,6 +8711,40 @@ BEGIN
         v_access_expires_at := NOW() + INTERVAL '1 day' * product_record.auto_grant_duration_days;
     ELSE
         v_access_expires_at := NULL;
+    END IF;
+    SELECT * INTO held FROM public.user_product_access upa
+    WHERE upa.user_id = current_user_id
+      AND upa.product_id = product_record.id
+      AND (upa.access_expires_at IS NULL OR upa.access_expires_at > NOW())
+    FOR UPDATE;
+    IF FOUND THEN
+        IF held.independent_access IS NULL
+           AND EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = held.id) THEN
+            -- Held only through a bundle granted by hand: the claim is a source of its own, so revoking the
+            -- bundle leaves it, with the period this claim gives.
+            PERFORM set_config('sellf.manual_bundle', 'on', true);
+            UPDATE public.user_product_access SET
+                independent_access = public.access_independent_grant('add', NOW(), v_access_expires_at, held.version + 1),
+                access_expires_at = CASE WHEN held.access_expires_at IS NULL OR v_access_expires_at IS NULL THEN NULL
+                    ELSE greatest(held.access_expires_at, v_access_expires_at) END,
+                expiry_notified_at = CASE WHEN v_access_expires_at IS NULL OR v_access_expires_at > held.access_expires_at
+                    THEN NULL ELSE held.expiry_notified_at END,
+                version = held.version + 1
+              WHERE id = held.id;
+            PERFORM set_config('sellf.manual_bundle', '', true);
+        ELSIF held.grant_source = 'free'
+           AND EXISTS (SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id = product_record.id
+             AND NOT EXISTS (SELECT 1 FROM public.user_product_access c
+               WHERE c.user_id = current_user_id AND c.product_id = b.component_product_id))
+           AND public.check_rate_limit('grant_free_product_access'::TEXT, 20, 3600) THEN
+            -- Claiming a free bundle again gives the components an earlier failure left out, and only those,
+            -- within the claim limit: a component that keeps failing cannot fill admin_actions.
+            PERFORM public.grant_bundle_components(current_user_id, product_record.id, p_missing_only => true);
+        END IF;
+        RETURN TRUE;
+    END IF;
+    IF NOT public.check_rate_limit('grant_free_product_access'::TEXT, 20, 3600) THEN
+        RETURN FALSE;
     END IF;
     INSERT INTO public.user_product_access (user_id, product_id, access_expires_at, access_duration_days)
     VALUES (
@@ -13734,6 +13754,31 @@ END $$;
 
 
 ALTER FUNCTION public.release_participant_recordings() OWNER TO postgres;
+
+--
+-- Name: release_subscription_bundle_component(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE a public.user_product_access; previous text := current_setting('sellf.access_recompute', true);
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  SELECT * INTO a FROM public.user_product_access WHERE id = p_access_id AND subscription_id = p_subscription_id FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = a.id) THEN
+    RETURN false;
+  END IF;
+  PERFORM set_config('sellf.access_recompute', 'on', true);
+  UPDATE public.user_product_access SET subscription_id = NULL WHERE id = a.id;
+  PERFORM set_config('sellf.access_recompute', coalesce(previous, ''), true);
+  PERFORM public.recompute_product_access(a.user_id, a.product_id);
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) OWNER TO postgres;
 
 --
 -- Name: release_transfer_access(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -26810,6 +26855,8 @@ function | public.release_event_order() | postgres | EXECUTE | postgres | -
 function | public.release_event_order() | service_role | EXECUTE | postgres | -
 function | public.release_participant_recordings() | postgres | EXECUTE | postgres | -
 function | public.release_participant_recordings() | service_role | EXECUTE | postgres | -
+function | public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) | postgres | EXECUTE | postgres | -
+function | public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) | service_role | EXECUTE | postgres | -
 function | public.release_transfer_access() | postgres | EXECUTE | postgres | -
 function | public.release_transfer_access() | service_role | EXECUTE | postgres | -
 function | public.release_unpaid_transfer(p_id uuid, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -

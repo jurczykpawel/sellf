@@ -583,6 +583,17 @@ export async function revokeUserProductAccessForSubscription(
     return { ok: true };
   }
 
+  // A component of a bundle granted by hand ends with the bundle too: the database recomputes its end from
+  // every source instead of this handler writing the paid deadline or deleting the row.
+  const released = await supabase.rpc('release_subscription_bundle_component', {
+    p_access_id: accessRow.id, p_subscription_id: subscriptionRowId,
+  });
+  if (released.error) {
+    console.error('[revokeUserProductAccess] bundle release error:', released.error);
+    return { ok: false, reason: 'bundle release failed' };
+  }
+  if (released.data) return { ok: true };
+
   if (paidExpiresAt) {
     const { error } = await supabase.from('user_product_access').update({ access_expires_at: paidExpiresAt })
       .eq('id', accessRow.id).eq('subscription_id', subscriptionRowId)

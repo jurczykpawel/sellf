@@ -2464,6 +2464,7 @@
           "durationPlaceholder": "Leave empty for perpetual",
           "durationHint": "How long the license stays valid. Empty means it never expires.",
           "durationInvalid": "Enter whole days from 1 to {max}, or leave empty for no expiry.",
+          "permanentWithLimitedAccess": "Access to this product is time-limited, but the license has no expiry: the issued license stays valid (permanent) after access ends. Set a license validity to match.",
           "proRequired": "License key issuance requires a Pro license.",
           "proRequiredHint": "Upgrade to Pro to issue signed license tokens to buyers on purchase."
         },
@@ -4305,6 +4306,7 @@
       "copy": "Copy token",
       "revoke": "Revoke license",
       "confirmRevoke": "Revoke this license? Offline clients will reject it after refreshing the CRL.",
+      "confirmRevokeOrder": "Revoke this license? A license key carries the order, not the single license, so this also disables the other {count, plural, one {# license} other {# licenses}} of this order. Offline clients will reject them after refreshing the CRL.",
       "keepRevoked": "Keep license revoked",
       "confirmKeepRevoked": "Keep this license revoked even if the dispute is won?",
       "disputeRevokedStatus": "Revoked during dispute",

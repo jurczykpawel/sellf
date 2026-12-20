@@ -408,6 +408,8 @@ Podpis klucza nigdy nie wygasa sam z siebie, dlatego Sellf publikuje listę cofn
 - ręcznym cofnięciu w zakładce **Licencje** albo przez `DELETE /api/v1/licenses/{id}`,
 - zakończeniu subskrypcji bez zapłaty albo po upływie opłaconego okresu po jej anulowaniu.
 
+**Jedna licencja z zamówienia z kilkoma licencjami.** Klucz niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie jednej licencji takiego zamówienia wyłącza też pozostałe licencje tego zamówienia. Panel ostrzega o tym i przed potwierdzeniem pokazuje, ile innych licencji to dotknie.
+
 **Sprawdzanie listy.** Policz SHA-256 z wartości `order` w kluczu (małe litery, zapis szesnastkowy) i wyślij pierwsze 4 znaki:
 
 ```text

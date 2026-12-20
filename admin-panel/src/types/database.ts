@@ -7878,6 +7878,10 @@ export type Database = {
         }
         Returns: Json
       }
+      release_subscription_bundle_component: {
+        Args: { p_access_id: string; p_subscription_id: string }
+        Returns: boolean
+      }
       release_unpaid_transfer: {
         Args: { p_id: string; p_now: string }
         Returns: Json

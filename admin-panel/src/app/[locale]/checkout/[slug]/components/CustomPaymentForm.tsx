@@ -24,6 +24,7 @@ import type { useCheckoutProfileValues } from '@/components/checkout/CheckoutPro
 import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import type { Product } from '@/types';
 import type { OrderBumpWithProduct } from '@/types/order-bump';
+import { paymentElementWallets } from '@/lib/checkout/payment-element-wallets';
 import type { ExpressCheckoutConfig } from '@/types/payment-config';
 import type { PricingResult } from '@/hooks/usePricing';
 import type { TaxMode } from '@/lib/actions/shop-config';
@@ -224,10 +225,7 @@ export default function CustomPaymentForm({
     ...(paymentMethodOrder && paymentMethodOrder.length > 0
       ? { paymentMethodOrder: paymentMethodOrder.filter(m => m !== 'link') }
       : { paymentMethodOrder: ['card'] }),
-    wallets: {
-      applePay: expressCheckoutConfig?.applePay !== false ? 'auto' : 'never',
-      googlePay: expressCheckoutConfig?.googlePay !== false ? 'auto' : 'never',
-    },
+    wallets: paymentElementWallets(expressCheckoutConfig),
     fields: {
       billingDetails: {
         email: 'never',

@@ -2464,6 +2464,7 @@
           "durationPlaceholder": "Puste = bezterminowo",
           "durationHint": "Jak długo licencja jest ważna. Puste oznacza brak wygaśnięcia.",
           "durationInvalid": "Podaj liczbę całych dni od 1 do {max} albo zostaw puste (bezterminowo).",
+          "permanentWithLimitedAccess": "Dostęp do tego produktu jest ograniczony w czasie, ale licencja nie ma terminu: wystawiona licencja pozostanie ważna (bezterminowo) po końcu dostępu. Ustaw ważność licencji, żeby się zgadzała.",
           "proRequired": "Wystawianie licencji wymaga licencji Pro.",
           "proRequiredHint": "Przejdź na Pro, żeby wystawiać podpisane tokeny licencji kupującym."
         },
@@ -4305,6 +4306,7 @@
       "copy": "Kopiuj token",
       "revoke": "Cofnij licencję",
       "confirmRevoke": "Cofnąć tę licencję? Klienci offline odrzucą ją po odświeżeniu CRL.",
+      "confirmRevokeOrder": "Cofnąć tę licencję? Klucz licencji niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie wyłączy też {count, plural, one {# inną licencję} few {# inne licencje} many {# innych licencji} other {# innej licencji}} tego zamówienia. Klienci offline odrzucą je po odświeżeniu CRL.",
       "keepRevoked": "Pozostaw licencję cofniętą",
       "confirmKeepRevoked": "Pozostawić tę licencję cofniętą również po wygraniu sporu?",
       "disputeRevokedStatus": "Cofnięta z powodu sporu",
