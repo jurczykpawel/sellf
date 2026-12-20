@@ -8,12 +8,13 @@ import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
  * so it cannot use the one-time token (the callback shows a button instead). No `server-only`:
  * `src/proxy.ts` imports this module.
  */
-/** Plain cookie name: plain-HTTP and localhost shops, and the name read during the transition. */
+/** Plain cookie name: plain-HTTP and localhost shops; on HTTPS read only during the transition (until 2026.12.5). */
 export const DEVICE_COOKIE = 'sf_ml_dev';
 /**
  * Name on an HTTPS production shop. `__Host-` makes the browser refuse the cookie unless it is Secure,
- * Path=/ and host-only, so a sister subdomain cannot plant a value and sign a victim into its own
- * account (login CSRF, W461v finding 3).
+ * Path=/ and host-only, so a sister subdomain cannot plant a value under this name and sign a victim
+ * into its own account (login CSRF, W461v finding 3). It cannot overwrite the plain name either way,
+ * which is why the plain name is ignored once this one exists.
  */
 export const HOST_DEVICE_COOKIE = '__Host-sf_ml_dev';
 export const DEVICE_BINDING_PARAM = 'b';
@@ -56,18 +57,25 @@ function cookieValueFromHeader(header: string | null, name: string): string | un
 }
 
 /**
- * The device cookie values of a request, current name first. The plain name is still read on an HTTPS
- * shop so a link sent before the `__Host-` cookie existed opens without a click (transition, until 2027.1).
+ * The device cookie values this request may use to open a link. A browser that already held a cookie
+ * under the current name is judged by that cookie alone: the plain name can be planted from a sister
+ * subdomain, so it never counts next to a `__Host-` cookie (W467v-1). A cookie the proxy created in
+ * this very request counts as none. Transition until 2026.12.5: a browser that gets its first `__Host-`
+ * cookie in this request may still match the plain name, so a link sent before the update (valid for
+ * the OTP lifetime, 1 h by default) opens without a click.
  */
-function deviceCookies(headers: Headers): string[] {
+function heldDeviceCookies(headers: Headers): string[] {
   const header = headers.get('cookie');
-  const names = [...new Set([currentCookieName(), DEVICE_COOKIE])];
-  return names.flatMap(name => cookieValueFromHeader(header, name) ?? []);
+  const name = currentCookieName();
+  const current = headers.get(MINTED_HEADER) === '1' ? undefined : cookieValueFromHeader(header, name);
+  if (current) return [current];
+  const legacy = name === DEVICE_COOKIE ? undefined : cookieValueFromHeader(header, DEVICE_COOKIE);
+  return legacy ? [legacy] : [];
 }
 
 /** The binding of the browser behind a request (API route or Server Component headers), for routes that send a link. */
 export function deviceBindingFromRequest(headers: Headers): string | undefined {
-  return deviceBindingFor(deviceCookies(headers)[0]);
+  return deviceBindingFor(cookieValueFromHeader(headers.get('cookie'), currentCookieName()));
 }
 
 export type DeviceLinkMatch = 'bound' | 'no_binding' | 'no_cookie' | 'mismatch';
@@ -78,8 +86,7 @@ export type DeviceLinkMatch = 'bound' | 'no_binding' | 'no_cookie' | 'mismatch';
  */
 export function deviceLinkMatch(binding: string | null | undefined, headers: Headers): DeviceLinkMatch {
   if (!binding) return 'no_binding';
-  const values = deviceCookies(headers);
-  const held = headers.get(MINTED_HEADER) === '1' ? values.slice(1) : values;
+  const held = heldDeviceCookies(headers);
   if (!held.length) return 'no_cookie';
   return held.some(value => linkMatchesDevice(binding, value)) ? 'bound' : 'mismatch';
 }

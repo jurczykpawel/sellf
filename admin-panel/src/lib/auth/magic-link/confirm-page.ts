@@ -13,8 +13,10 @@ const escapeHtml = (value: string): string =>
  * still leaves the one-time token unused. The one optional script (only with the CSP nonce) listens
  * to the form's `submit` event and nothing else: it greys the button, it never submits or navigates.
  * Theme: the shop's default is the visitor's system theme, so the page follows prefers-color-scheme.
+ * `signedInAs`: the browser is signed in to another account (or one the link may not belong to); the
+ * page names it, so the press that switches to the link's account is not a surprise (W467v-3).
  */
-export function renderConfirmPage(locale: 'en' | 'pl', fields: Partial<Record<(typeof CONFIRM_FIELDS)[number], string>>, nonce?: string): Response {
+export function renderConfirmPage(locale: 'en' | 'pl', fields: Partial<Record<(typeof CONFIRM_FIELDS)[number], string>>, nonce?: string, signedInAs?: string): Response {
   const t = createTranslator({ locale, messages: (locale === 'pl' ? pl : en).auth.emailLinkConfirm });
   const hidden = CONFIRM_FIELDS.filter(name => fields[name] !== undefined)
     .map(name => `<input type="hidden" name="${name}" value="${escapeHtml(fields[name]!)}">`).join('\n');
@@ -42,12 +44,13 @@ button:active{transform:translateY(1px)}
 button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 button:disabled{cursor:progress;opacity:.8}
 .hint{font-size:.875rem;margin:.75rem 0 0}
+.account{font-size:.9375rem;color:var(--fg)}
 </style>
 </head>
 <body>
 <main>
 <h1>${escapeHtml(t('title'))}</h1>
-<p>${escapeHtml(t('description'))}</p>
+<p>${escapeHtml(t('description'))}</p>${signedInAs ? `\n<p class="account">${escapeHtml(t('signedInAs', { email: signedInAs }))}</p>` : ''}
 <form method="post" action="${action}">
 ${hidden}
 <button type="submit">${escapeHtml(t('button'))}</button>

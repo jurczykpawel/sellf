@@ -11,6 +11,7 @@ import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/serv
 import { checkRateLimit } from '@/lib/rate-limiting'
 import { DEVICE_BINDING_PARAM, deviceLinkMatch } from '@/lib/auth/magic-link/device-binding'
 import { renderConfirmPage } from '@/lib/auth/magic-link/confirm-page'
+import { emailLinkAccount } from '@/lib/auth/magic-link/link-account'
 import { readBodyWithByteLimit, ApiPayloadTooLargeError } from '@/lib/api/body-limit'
 
 /**
@@ -266,15 +267,22 @@ export async function GET(request: NextRequest) {
     // Only the browser that asked for the link may spend the token on a GET; everyone else gets a button.
     const match = deviceLinkMatch(requestUrl.searchParams.get(DEVICE_BINDING_PARAM), request.headers)
     if (match !== 'bound') {
-      // A buyer already signed in here (mail sent by the server, e.g. license or transfer) goes on to the
-      // destination; the token stays unused. A scanner has no session, so it still gets the button (UX-6).
+      // A buyer already signed in here as the link's own account (mail sent by the server, e.g. license or
+      // transfer) goes on to the destination, as does any session when the token can no longer sign anyone
+      // in; the token stays unused (UX-6). A session of ANOTHER account, or one whose link account cannot be
+      // read, gets the button with a note naming the current account: the press signs in the link's account
+      // (W467v-3). A scanner has no session, so it still gets the button.
       const cookieJar = NextResponse.next()
       const supabase = callbackClient(request, cookieJar)
       const { data: current } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }))
-      console.info(`[auth/callback] email link device=unbound reason=${match}${current.user ? ' session=existing' : ''}`)
-      if (current.user) return finishSignIn({ request, origin, supabase, cookieJar, user: current.user, redirectTo, locale, oauth: false, status: 307 })
+      const account = current.user ? await emailLinkAccount(tokenHash) : null
+      const sameAccount = account !== null && (account.status === 'none' || (account.status === 'owner' && account.userId === current.user?.id))
+      const session = !current.user ? '' : sameAccount ? ' session=existing' : ` session=other account=${account?.status}`
+      console.info(`[auth/callback] email link device=unbound reason=${match}${session}`)
+      if (current.user && sameAccount) return finishSignIn({ request, origin, supabase, cookieJar, user: current.user, redirectTo, locale, oauth: false, status: 307 })
       const fields = { token_hash: tokenHash, type: requestUrl.searchParams.get('type') ?? undefined, redirect_to: redirectTo ?? undefined, locale: locale ?? undefined }
-      return renderConfirmPage(linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en', fields, request.headers.get('x-csp-nonce') ?? undefined)
+      const pageLocale = linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en'
+      return renderConfirmPage(pageLocale, fields, request.headers.get('x-csp-nonce') ?? undefined, current.user?.email ?? undefined)
     }
     console.info('[auth/callback] email link device=bound')
   }

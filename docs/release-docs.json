@@ -2008,5 +2008,11 @@
   ],
   "958c97458a988aa6ee0e38baf15301a755e61ab7": [
     "none — Migration safety line for databases that ran an unreleased build of the 2026.12.4 file; no seller workflow changes."
+  ],
+  "1fc53845e4d51691c979797aa75e9baa30dae023": [
+    "buyer-emails.md"
+  ],
+  "a1209d16c8066b4749548dafd278d44b933e6e7e": [
+    "none — restores the preferences window focus trap that an unreleased 2026.12.4 commit (1b485ff2) removed; no released behaviour changes"
   ]
 }

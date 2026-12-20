@@ -6552,6 +6552,7 @@ export type Database = {
           product_id: string
         }[]
       }
+      email_link_account: { Args: { p_token_hash: string }; Returns: string }
       enqueue_webhook_delivery: {
         Args: {
           p_delivery_key: string
