@@ -21,6 +21,8 @@ ALLOWED_SKIPS = {
     ('offer-public.spec.ts', 'two production replicas bound lost invalidation and scheduled availability/sale'),
     ('payment-method-config-checkout.spec.ts', 'E2E-CHECKOUT-003: Stripe preset - Custom PMC'),
     ('variants-admin-ui.spec.ts', 'should toggle featured status'),
+    # Needs a server without E2E_MODE (which unlocks Pro); no gate lane starts one (W474).
+    ('consent-panel.spec.ts', 'without Pro the banner from your site is locked'),
 }
 # These candidate specs exercise the sandbox directly or through the Sellf checkout. The second and third lines: paid
 # checkout pages that only render their payment step with a working key (GHA 45596098511; variants-e2e in 45737339050
