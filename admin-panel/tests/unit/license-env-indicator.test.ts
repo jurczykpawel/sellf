@@ -54,7 +54,7 @@ describe('license env indicator', () => {
     expect(integrationsActionSource).toContain('pickEditableIntegrations');
     expect(integrationsActionSource).toContain('sanitizedValues');
     expect(integrationsPageSource).toContain('sellf_license_env_configured');
-    expect(integrationsPageSource).toContain('<IntegrationsForm initialData={formConfig} />');
+    expect(integrationsPageSource).toContain('<IntegrationsForm initialData={formConfig} ');
   });
 
   it('submits only changed integrations form fields', () => {
