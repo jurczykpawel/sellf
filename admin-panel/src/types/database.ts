@@ -1146,6 +1146,59 @@ export type Database = {
           },
         ]
       }
+      bundle_manual_components: {
+        Row: {
+          bundle_access_id: string
+          component_access_id: string
+          duration_days: number | null
+          grant_version: number
+          granted_at: string
+        }
+        Insert: {
+          bundle_access_id: string
+          component_access_id: string
+          duration_days?: number | null
+          grant_version: number
+          granted_at: string
+        }
+        Update: {
+          bundle_access_id?: string
+          component_access_id?: string
+          duration_days?: number | null
+          grant_version?: number
+          granted_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bundle_manual_components_bundle_access_id_fkey"
+            columns: ["bundle_access_id"]
+            isOneToOne: false
+            referencedRelation: "user_product_access"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bundle_manual_components_bundle_access_id_fkey"
+            columns: ["bundle_access_id"]
+            isOneToOne: false
+            referencedRelation: "user_product_access_detailed"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bundle_manual_components_component_access_id_fkey"
+            columns: ["component_access_id"]
+            isOneToOne: false
+            referencedRelation: "user_product_access"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bundle_manual_components_component_access_id_fkey"
+            columns: ["component_access_id"]
+            isOneToOne: false
+            referencedRelation: "user_product_access_detailed"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       business_events: {
         Row: {
           abandoned_at: string | null
@@ -6185,6 +6238,16 @@ export type Database = {
         Returns: string
       }
       attribution_time: { Args: { k: string; p: Json }; Returns: string }
+      audit_bundle_component: {
+        Args: {
+          p_action: string
+          p_actor: Json
+          p_operation: string
+          p_product_id: string
+          p_user_id: string
+        }
+        Returns: undefined
+      }
       bank_transfer_order: {
         Args: { p_lines: Json; p_order: Json }
         Returns: Json
@@ -6836,7 +6899,9 @@ export type Database = {
       }
       grant_bundle_components: {
         Args: {
+          p_bundle_access_id?: string
           p_bundle_id: string
+          p_missing_only?: boolean
           p_transaction_id?: string
           p_user_id: string
         }
@@ -6865,6 +6930,14 @@ export type Database = {
           product_slug_param: string
         }
         Returns: boolean
+      }
+      grant_manual_bundle_component: {
+        Args: {
+          p_bundle_access_id: string
+          p_product_id: string
+          p_user_id: string
+        }
+        Returns: Json
       }
       grant_product_access_service_role: {
         Args: {
@@ -8193,6 +8266,15 @@ export type Database = {
       submit_order_participants: {
         Args: { p_order_id: string; p_people: Json }
         Returns: Json
+      }
+      sync_manual_bundle_components: {
+        Args: {
+          p_access_ids: string[]
+          p_action: string
+          p_actor: Json
+          p_user_id: string
+        }
+        Returns: undefined
       }
       telemetry_claim_send: {
         Args: { p_lease_ms: number; p_window_ms: number }

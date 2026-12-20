@@ -7,7 +7,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
-import { post, supabase } from './setup';
+import { execFileSync } from 'child_process';
+import { getTestDatabaseContainer } from '../helpers/database-container';
+import { del, post, supabase } from './setup';
 import { deleteAuthUsers, deleteBundleItemsFor, deleteChecked } from '../helpers/db-cleanup';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
@@ -49,18 +51,20 @@ describe('POST /api/v1/users/:id/access for a bundle', () => {
   });
 
   it('lets the buyer open every component of the granted bundle @W464', async () => {
-    const { status } = await post(`/api/v1/users/${userId}/access`, { product_id: ids.bundle, access_duration_days: 7 });
+    const { status, data: granted } = await post<{ data: { id: string; failed_components: unknown[] } }>(`/api/v1/users/${userId}/access`, { product_id: ids.bundle, access_duration_days: 7 });
     expect(status).toBe(201);
+    expect(granted.data.failed_components).toEqual([]);
 
     const { data: rows, error } = await supabase.from('user_product_access')
       .select('product_id, access_expires_at, grant_source').eq('user_id', userId);
     expect(error).toBeNull();
     const byProduct = new Map((rows ?? []).map(row => [row.product_id, row]));
     expect([...byProduct.keys()].sort()).toEqual([ids.bundle, ids.timed, ids.forever].sort());
-    expect(byProduct.get(ids.forever)!.access_expires_at).toBeNull();
-    const timedDays = (Date.parse(byProduct.get(ids.timed)!.access_expires_at!) - Date.now()) / 86_400_000;
-    expect(timedDays).toBeGreaterThan(29.9);
-    expect(timedDays).toBeLessThan(30.1);
+    for (const id of [ids.timed, ids.forever]) {
+      const days = (Date.parse(byProduct.get(id)!.access_expires_at!) - Date.now()) / 86_400_000;
+      expect(days, 'component ends with the bundle').toBeGreaterThan(6.9);
+      expect(days).toBeLessThan(7.1);
+    }
     expect(byProduct.get(ids.timed)!.grant_source).toBe('bundle');
 
     const buyer = createClient(SUPABASE_URL, ANON_KEY, { auth: { persistSession: false } });
@@ -70,6 +74,30 @@ describe('POST /api/v1/users/:id/access for a bundle', () => {
       const { data: hasAccess, error: accessError } = await buyer.rpc('check_user_product_access', { product_slug_param: slug });
       expect(accessError).toBeNull();
       expect(hasAccess, slug).toBe(true);
+    }
+  });
+
+  it('takes the components away when the bundle access is revoked @W464b', async () => {
+    const { data: row, error } = await supabase.from('user_product_access').select('id').eq('user_id', userId).eq('product_id', ids.bundle).single();
+    expect(error).toBeNull();
+    const revoked = await del(`/api/v1/users/${userId}/access/${row!.id}`);
+    expect(revoked.status).toBe(204);
+    const left = await supabase.from('user_product_access').select('product_id').eq('user_id', userId);
+    expect(left.data).toEqual([]);
+  });
+
+  it('names the components that could not be granted @W464b', async () => {
+    const sql = (statement: string) => execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], { input: statement, stdio: ['pipe', 'pipe', 'pipe'] });
+    const name = `w464b_refuse_${key}`;
+    sql(`CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+        IF NEW.product_id='${ids.forever}' THEN RAISE EXCEPTION 'blocked'; END IF; RETURN NEW; END $f$;
+      CREATE TRIGGER ${name} BEFORE INSERT ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION public.${name}();`);
+    try {
+      const { status, data } = await post<{ data: { failed_components: { product_id: string; name: string }[] } }>(`/api/v1/users/${userId}/access`, { product_id: ids.bundle });
+      expect(status).toBe(201);
+      expect(data.data.failed_components).toEqual([{ product_id: ids.forever, name: 'W464 Forever' }]);
+    } finally {
+      sql(`DROP TRIGGER ${name} ON public.user_product_access; DROP FUNCTION public.${name}();`);
     }
   });
 });

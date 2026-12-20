@@ -2557,6 +2557,7 @@
         "duration": "Czas trwania",
         "days": "dni",
         "selectProduct": "Proszę wybierz produkt",
+        "bundleComponentsFailed": "Pakiet został nadany, ale te produkty z niego nie: {products}. Nadaj je ręcznie, każdy osobno.",
         "grantAccessError": "Nie udało się przyznać dostępu",
         "removeAccessError": "Nie udało się usunąć dostępu",
         "errorFetch": "Nie udało się pobrać dostępu użytkownika",

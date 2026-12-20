@@ -112,11 +112,33 @@ Manual license domains follow the product's `_sellf_license_domain` definition; 
 `grant_product_and_bundle_components` (purchase, bank transfer, guest claim, transfer settlement; with an order it grants
 the order's recorded composition, see `order_granted_components` / `order_bundle_components`),
 `grant_free_product_access_impl` (free claim) and `mutate_access` action `grant` (panel **Grant access** through
-`mutate_access_audited`, `POST /api/v1/users/{id}/access`, `/api/users` bulk grant). Each component goes through
-`grant_bundle_component_access`: its own `auto_grant_duration_days` (the bundle's requested term does not apply), an
-active component is extended by that period, a permanent one stays permanent, `grant_source = 'bundle'`, and the
-access triggers write its `audit_log` row and `access.granted` event in the same transaction. A failed component is
-logged (`bundle_component_grant_failure`) and does not block the others. `mutate_access` `revoke` and `update` of a
-bundle leave its components unchanged (a refund or dispute of a bundle order reconciles the order's components through
-`revoke_order_bundle_components`). History import does not expand bundles: the import lists component access itself.
+`mutate_access_audited`, `POST /api/v1/users/{id}/access`, `/api/users` single grant). On a purchase and a free claim each component goes through
+`grant_bundle_component_access`: its own `auto_grant_duration_days`, an active component is extended by that period, a
+permanent one stays permanent, `grant_source = 'bundle'`, and the access triggers write its `audit_log` row and
+`access.granted` event in the same transaction. A failed component is logged in `admin_actions`
+(`bundle_component_grant_failure`, written directly so a buyer's claim does not spend their log limit) and does not
+block the others. Claiming a free bundle again gives only the components the buyer is missing (`p_missing_only`, only
+for a bundle access with `grant_source = 'free'`). History import does not expand bundles.
+
+### A bundle granted by hand
+
+`mutate_access` `grant` passes the bundle access id, so each component goes through `grant_manual_bundle_component`:
+it ends at `LEAST(own period from the current end, bundle term)` and never earlier than it already did; with a bundle
+without a term it gets its own period as on purchase. `bundle_manual_components` (bundle access, component access,
+period, `grant_version`) records the source; `access_entitled_end` reads it as a link of the period chain, capped at
+the bundle access as it is now, and `retain_independent_access` leaves this write alone (`sellf.manual_bundle`). So:
+
+- `revoke` of the bundle access deletes the component unless something else gives it (order, subscription, transfer,
+  another bundle, a grant or claim of its own, a hand-set deadline, an open dispute); otherwise only this grant's
+  period is taken back;
+- `update` of the bundle end recomputes the components (`sync_manual_bundle_components`), also back to life;
+- a deadline set by hand on a component afterwards wins over the link; a refund or dispute never removes the link;
+- the composition is the one at grant time; later changes of `bundle_items` do not apply;
+- a subscription-owned component is linked but not changed;
+- a free claim of a component the buyer already holds through the bundle records nothing, so a revoke removes it;
+- every component change writes an `audit_log` row naming the administrator (`performed_by`) or API key
+  (`new_values.actor`);
+- routes report components that could not be given as `failed_components` (`failedBundleComponents`), and the panel
+  names them.
+
 Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/api/bundle-access-grant.test.ts`.

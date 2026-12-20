@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { licenseMailKey } from '@/lib/license-keys/license-mail';
 import { accessLicenseSchema, grantAccessConflict, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { mutateAccessAudited } from '@/lib/services/business-events';
+import { failedBundleComponents } from '@/lib/services/bundle-access';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireAdminApi } from '@/lib/auth-server';
@@ -143,7 +144,7 @@ export async function POST(
     // Check if product exists using adminClient
     const { data: product, error: productError } = await adminClient
       .from('products')
-      .select('id, name, is_active, issue_license_on_purchase')
+      .select('id, name, is_active, is_bundle, issue_license_on_purchase')
       .eq('id', productId)
       .single();
 
@@ -211,6 +212,8 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to grant access' }, { status: 500 });
     }
 
+    const failedComponents = existingAccess || !product.is_bundle ? [] : await failedBundleComponents(adminClient, productId, newAccess.id);
+
     let license = null;
     if (issueLicense) {
       const issued = await issueAccessLicense(adminClient, {
@@ -224,7 +227,8 @@ export async function POST(
     return NextResponse.json({
       message: 'Access granted successfully',
       license,
-      access: newAccess
+      access: newAccess,
+      failed_components: failedComponents
     }, { status: 201 });
   } catch (error) {
     if (error instanceof ApiPayloadTooLargeError) {
