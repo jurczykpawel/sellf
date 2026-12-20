@@ -87,8 +87,9 @@ Where the server can read the consent cookie, the cookie wins over what the brow
 - GTM loads after analytics consent, Meta Pixel after marketing consent. With TrackStack, TrackStack loads them.
 - Withdrawing consent revokes the Pixel and reloads the page (never on the checkout, the payment status page, `/payment/success` or `/payment/error`).
 - The visit source is stored in the browser only according to that consent.
-- Your banner code is the first script in `<head>` only on shop and purchase pages: the storefront (`/`, `/store`, `/about`), product pages (`/p/…`, `/product/…`), sales pages (`/offer/…`), variant choice (`/v/…`), checkout (`/checkout…`), payment status (`/p/…/payment-status`), `/payment/success`, `/payment/error` and the legal pages (`/privacy`, `/polityka-prywatnosci`, `/terms`, `/legal/…`). The admin panel (`/dashboard`, `/admin`), sign-in, the buyer's account (`/my-products`, `/my-purchases`, `/profile` and similar) and sign-in callbacks get no banner code.
+- Your banner code is in `<head>`, ahead of every tracking script Sellf loads (the scripts of the app itself may come before it), only on shop and purchase pages: the storefront (`/`, `/store`, `/about`), product pages (`/p/…`, `/product/…`), sales pages (`/offer/…`), variant choice (`/v/…`), checkout (`/checkout…`), payment status (`/p/…/payment-status`), `/payment/success`, `/payment/error` and the legal pages (`/privacy`, `/polityka-prywatnosci`, `/terms`, `/legal/…`). The admin panel (`/dashboard`, `/admin`), sign-in, the buyer's account (`/my-products`, `/my-purchases`, `/profile` and similar) and sign-in callbacks get no banner code.
 - The embedded checkout on your own page reads your banner there and sends the decision with the order.
+- After you switch the consent mode, the embed on your pages follows within about 6 minutes. With your own CDN, let it keep the `Cache-Control` of `/embed/v1/checkout.js` (Cloudflare: Browser Cache TTL "Respect Existing Headers"), otherwise the old script stays for as long as the CDN is set to.
 - Umami is unaffected. Server-side conversions stay in Sellf (see below).
 
 ### Content Security Policy

@@ -38,6 +38,17 @@ export default function MarkdownContent({ children, linkRel = 'noopener noreferr
           pre: ({ children }) => (
             <pre className="p-4 bg-sf-raised rounded-lg overflow-x-auto mb-4 border border-sf-border">{children}</pre>
           ),
+          // A wide table scrolls in its own box, not the whole page.
+          table: ({ children }) => (
+            <div className="overflow-x-auto mb-4">
+              <table className="min-w-full border-collapse text-sf-body">{children}</table>
+            </div>
+          ),
+          // `style` carries the column alignment from the markdown.
+          th: ({ children, style }) => (
+            <th style={style} className="border border-sf-border bg-sf-raised px-3 py-2 text-left font-semibold text-sf-heading">{children}</th>
+          ),
+          td: ({ children, style }) => <td style={style} className="border border-sf-border px-3 py-2 align-top">{children}</td>,
           blockquote: ({ children }) => (
             <blockquote className="border-l-4 border-sf-border-accent pl-4 italic text-sf-body my-4">{children}</blockquote>
           ),
