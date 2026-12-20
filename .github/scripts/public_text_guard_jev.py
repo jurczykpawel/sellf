@@ -12,7 +12,10 @@ MODEL = "jev-1.16.0"
 VULNERABILITY_REMOVE = 0.85
 VULNERABILITY_REVIEW = 0.30
 OWNER_DATA_REVIEW = 0.60
-CHUNK, OVERLAP = 24000, 500  # characters; stays under the 32k-token per-question context
+# UTF-8 bytes: a token is at least one byte, so a chunk plus title and question stays under the
+# 32k-token per-question context (docs.typesafe.ai/models) in any script.
+CHUNK, OVERLAP = 24000, 500
+BUDGET, TIMEOUT = 60, 15  # seconds: all chunks together, one request
 
 PROJECT = ("Sellf is an open-source, self-hosted platform for selling digital products "
            "(Next.js, Supabase, Stripe). Its public GitHub repository receives issues, "
@@ -39,23 +42,18 @@ OWNER_CRITERIA = {
              "not the maintainer's data; public product domains and documentation are not private",
 }
 
-
-def questions(private):
-    instructions = OWNER_QUESTION
-    if private:
-        instructions = {"question": OWNER_QUESTION, "maintainer_private_name_patterns": private}
-    return {"vulnerability": VULNERABILITY,
-            "owner_data": {"type": "noul", "instructions": instructions, "criteria": OWNER_CRITERIA}}
+QUESTIONS = {"vulnerability": VULNERABILITY,
+             "owner_data": {"type": "noul", "instructions": OWNER_QUESTION, "criteria": OWNER_CRITERIA}}
 
 
-def post(payload, key):
+def post(payload, key, timeout):
     request = urllib.request.Request(
         "https://api.typesafe.ai/v1/systemone", data=json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
                  "User-Agent": "public-text-guard"})
     for attempt in range(3):
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read())
         except urllib.error.HTTPError as error:
             if error.code not in (429, 529) or attempt == 2:
@@ -63,32 +61,42 @@ def post(payload, key):
             time.sleep(2 ** attempt)
 
 
-def ask(title, body, key, private=(), send=post):
-    """Highest probability of each judgment over the chunks of a long text."""
-    result = {}
-    for start in range(0, max(len(body) - OVERLAP, 1), CHUNK - OVERLAP):
-        answers = send({"model": MODEL, "questions": questions(list(private)), "state": {
+def ask(title, body, key, send=post):
+    """Highest probability of each judgment over the chunks of a long text.
+
+    Raises unless every chunk was judged within the budget. The maintainer's private
+    patterns are matched locally and never sent.
+    """
+    result, data, deadline = {}, body.encode("utf-8", "replace"), time.monotonic() + BUDGET
+    for start in range(0, max(len(data) - OVERLAP, 1), CHUNK - OVERLAP):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("Jev budget spent")
+        answers = send({"model": MODEL, "questions": QUESTIONS, "state": {
             "project": PROJECT,
-            "submission": {"title": title, "body": body[start:start + CHUNK]}}}, key)["answers"]
-        for name in ("vulnerability", "owner_data"):
+            "submission": {"title": title, "body": data[start:start + CHUNK].decode("utf-8", "ignore")}}},
+            key, min(TIMEOUT, left))["answers"]
+        for name in QUESTIONS:
             result[name] = max(result.get(name, 0.0), float(answers[name]["noul"]))
     return result
 
 
-def decide(hits, answers):
+def decide(hits, answers, failed=False):
     """Truth table: 'remove', 'review' (private copy and label) or 'keep'.
 
-    `hits` come from the deterministic scanner; `answers` is None when Jev is unavailable.
+    `hits` come from the deterministic scanner; `answers` is None when Jev was not asked
+    or, with `failed`, when it did not judge the whole text.
     """
-    if any(category == "secret" for category, _, _ in hits):
+    categories = {category for category, _, _ in hits}
+    if "secret" in categories:
         return "remove"
     private = any(rule.startswith("private-") for _, rule, _ in hits)
+    doubtful = private or "possible-secret" in categories
     if answers is None:
-        weak = any(category == "security" for category, _, _ in hits)
-        return "review" if weak or private else "keep"
+        return "review" if failed or doubtful or "security" in categories else "keep"
     if answers["vulnerability"] >= VULNERABILITY_REMOVE:
         return "remove"
     if (answers["vulnerability"] >= VULNERABILITY_REVIEW
-            or answers["owner_data"] >= OWNER_DATA_REVIEW or private):
+            or answers["owner_data"] >= OWNER_DATA_REVIEW or doubtful):
         return "review"
     return "keep"

@@ -15,14 +15,21 @@ from pathlib import Path
 
 SECRETS = {
     "stripe-key": r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|\bwhsec_[A-Za-z0-9]{24,}",
-    "jwt": r"\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}",
     "private-key": r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
     "aws-key": r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
     "github-token": r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{40,})",
     "slack-token": r"\bxox[abprs]-[A-Za-z0-9-]{10,}|hooks\.slack\.com/services/T\w+/B\w+/\w+",
-    "cloudflare-token": r"\bcf(?:ut|at|k)_[A-Za-z0-9]{32,}"
-    r"|(?i:(?:cloudflare|\bcf)[_ -]?(?:api[_ -]?)?(?:token|key))[\"' ]*[=:][\"' ]*[\w-]{37,}",
+    "cloudflare-token": r"\bcf(?:ut|at|k)_[A-Za-z0-9]{32,}",
 }
+# No recognisable prefix: often a date, a version or a public key, so never proof on their own.
+POSSIBLE_SECRETS = {
+    "jwt": r"\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}",
+    "cloudflare-assignment":
+        r"(?i:(?:cloudflare|\bcf)[_ -]?(?:api[_ -]?)?(?:token|key))[\"' ]*[=:][\"' ]*[\w-]{37,}",
+}
+# Signatures of the anon and service_role keys every local `supabase start` prints.
+SUPABASE_DEMO = ("CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0",
+                 "EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU")
 ASSIGNMENT = re.compile(
     r"(?i)(?:password|passwd|secret|token|api[_-]?key)[\"']?\s*[=:]\s*[\"']?([^\s\"'<>$`{}(),;]{8,})")
 PLACEHOLDER = re.compile(
@@ -82,14 +89,17 @@ def is_public_ip(value):
 def scan(text):
     """Return a list of (category, rule, fragment)."""
     hits = []
-    for category, rules in (("secret", SECRETS), ("internal", INTERNAL)):
+    for category, rules in (("secret", SECRETS), ("possible-secret", POSSIBLE_SECRETS),
+                            ("internal", INTERNAL)):
         for rule, pattern in rules.items():
-            hits += [(category, rule, m.group()) for m in re.finditer(pattern, text)]
+            hits += [(category, rule, m.group()) for m in re.finditer(pattern, text)
+                     if not m.group().endswith(SUPABASE_DEMO) and "xxxx" not in m.group().lower()]
     for m in ASSIGNMENT.finditer(text):
         value = m.group(1).rstrip(".:")
         if (re.search(r"\d", value) and re.search(r"[A-Za-z]", value)
-                and not PLACEHOLDER.search(value) and not value.startswith(("process.env", "sha256:"))):
-            hits.append(("secret", "credential-assignment", value))
+                and not PLACEHOLDER.search(value) and not value.startswith(("process.env", "sha256:"))
+                and not value.endswith(SUPABASE_DEMO)):
+            hits.append(("possible-secret", "credential-assignment", value))
     hits += [("internal", "public-ip", m.group()) for m in IPV4.finditer(text) if is_public_ip(m.group())]
     hits += [("internal", "email", m.group()) for m in EMAIL.finditer(text)
              if not ALLOWED_EMAIL.match(m.group())]
