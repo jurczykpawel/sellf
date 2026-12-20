@@ -177,6 +177,11 @@ exec ''' + shlex.quote(curl) + ''' "${args[@]}"''')
                  f'supabase/migrations/{migration_version}.sql': sql}
         if stage2:
             files['scripts/upgrade.sh'] = new_source
+        # The build archive ships public/ and .next/static twice: at the root and as real
+        # directories inside standalone.
+        for base in ['', '.next/standalone/admin-panel/']:
+            files[base + 'public/shipped.txt'] = 'shipped'
+            files[base + '.next/static/chunk.js'] = 'chunk'
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode='w:gz') as tar:
             # Existing validator requires the standalone directory entry.
@@ -233,6 +238,12 @@ exec ''' + shlex.quote(curl) + ''' "${args[@]}"''')
                 assert progress['step'] == ('failed' if fail_migration else 'done'), progress
                 assert (folder / 'started').read_text() == (('// ' if real_pm2 else '') + ('old-code' if fail_migration else 'new-code'))
                 assert any(request.startswith(('SQL:', 'POSTGRES_SQL:')) for request in requests), requests
+                if delegated and not fail_migration:
+                    standalone = install / '.next/standalone/admin-panel'
+                    (install / 'public/operator.txt').write_text('operator file')
+                    assert (standalone / 'public/operator.txt').is_file(), 'standalone does not serve $INSTALL_DIR/public'
+                    assert (standalone / 'public').is_symlink() and not (standalone / 'public/public').exists()
+                    assert (standalone / '.next/static').is_symlink() and not (standalone / '.next/static/static').exists()
                 if not installed_source and not real_pm2:
                     values = (folder / 'pm2-environment').read_text().splitlines()
                     assert values[:2] == ['$(echo changed)', 'a b = c'], values

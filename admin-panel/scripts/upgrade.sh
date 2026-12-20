@@ -1079,10 +1079,16 @@ if [ -d "$STANDALONE_DIR" ] && [ -f "$INSTALL_DIR/.env.local" ]; then
   cp "$INSTALL_DIR/.env.local" "$STANDALONE_DIR/.env.local"
 fi
 
-# Link static assets and public into standalone dir (Next.js standalone does not copy them)
+# Link static assets and public into standalone dir. The build archive ships real
+# directories there; "ln" into one would nest the link (public/public), so replace it.
+link_into_standalone() {
+  [ -d "$1" ] || return 0
+  [ -L "$2" ] || rm -rf "$2"
+  ln -sfn "$1" "$2" 2>/dev/null || cp -R "$1" "$2"
+}
 if [ -d "$STANDALONE_DIR" ]; then
-  [ -d "$INSTALL_DIR/.next/static" ] && ln -sfn "$INSTALL_DIR/.next/static" "$STANDALONE_DIR/.next/static" 2>/dev/null || true
-  [ -d "$INSTALL_DIR/public" ]       && ln -sfn "$INSTALL_DIR/public"       "$STANDALONE_DIR/public"       2>/dev/null || true
+  link_into_standalone "$INSTALL_DIR/.next/static" "$STANDALONE_DIR/.next/static"
+  link_into_standalone "$INSTALL_DIR/public" "$STANDALONE_DIR/public"
 fi
 
 log "Files swapped"
