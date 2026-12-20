@@ -24,21 +24,24 @@ const COMMON_KEYS = ['thumbnail_url', 'duration', 'access_level'];
 const VIDEO_KEYS = ['autoplay', 'loop', 'muted', 'controls', 'saved_position'];
 const HOSTED_KEYS = ['hosted_file_id', 'mime_type', 'file_name', 'file_size', ...COMMON_KEYS];
 
-/** Every `config` key an item of each content type may carry. */
-const CONFIG_KEYS: Record<string, string[]> = {
+/** Every `config` key known for each content type; keys listed nowhere are kept for older integrations. */
+export const CONFIG_KEYS: Record<string, string[]> = {
   video_embed: [CONTENT_URL_KEY.video_embed, ...VIDEO_KEYS, ...COMMON_KEYS],
   download_link: [CONTENT_URL_KEY.download_link, 'file_name', 'file_size', ...COMMON_KEYS],
   external_link: [CONTENT_URL_KEY.external_link, 'button_label', ...COMMON_KEYS],
   markdown_text: ['markdown', ...COMMON_KEYS],
-  hosted_video: [...HOSTED_KEYS, ...VIDEO_KEYS],
+  // `embed_url`: written by API clients for hosted videos.
+  hosted_video: [CONTENT_URL_KEY.video_embed, ...HOSTED_KEYS, ...VIDEO_KEYS],
   hosted_file: HOSTED_KEYS,
 };
 
-/** Keys of `config` that do not belong to the type. Empty values carry nothing and are not reported. */
+const KNOWN_KEYS = new Set(Object.values(CONFIG_KEYS).flat());
+
+/** Keys of `config` that belong to another type. Empty values carry nothing and are not reported. */
 export function foreignConfigKeys(type: unknown, config: object): string[] {
   if (typeof type !== 'string' || !Object.hasOwn(CONFIG_KEYS, type)) return [];
   return Object.entries(config)
-    .filter(([key, value]) => value != null && value !== '' && !CONFIG_KEYS[type].includes(key))
+    .filter(([key, value]) => value != null && value !== '' && KNOWN_KEYS.has(key) && !CONFIG_KEYS[type].includes(key))
     .map(([key]) => key);
 }
 

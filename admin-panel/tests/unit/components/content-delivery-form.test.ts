@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** Admin form of product materials: what stays in an item's config, and the link length message. */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NextIntlClientProvider, useTranslations } from 'next-intl';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,10 +14,11 @@ import type { ContentItem } from '@/types';
 afterEach(cleanup);
 
 let saved: ContentItem[] = [];
+const remember = (items: ContentItem[]) => { saved = items; };
 function Form({ item }: { item: ContentItem }) {
   const t = useTranslations('admin.products.form') as unknown as ContentDeliverySectionProps['t'];
   const [formData, setFormData] = useState({ content_delivery_type: 'content', content_config: { content_items: [item] } });
-  saved = formData.content_config.content_items;
+  useEffect(() => remember(formData.content_config.content_items), [formData]);
   return React.createElement(ContentDeliverySection, {
     formData, setFormData, t, urlValidation: {}, setUrlValidation: () => {},
     validateContentItemUrl: () => ({ isValid: true, message: '' }),
@@ -29,15 +30,23 @@ const choose = (view: ReturnType<typeof show>, type: ContentItem['type']) =>
   fireEvent.change(view.getByRole('combobox', { name: 'Content type' }), { target: { value: type } });
 
 describe('changing the content type', () => {
-  it('drops the text and the button label when text becomes a video', () => {
-    const view = show('markdown_text', { markdown: 'x'.repeat(100), button_label: 'Join' });
+  it('keeps the text through a round trip to video and back', () => {
+    const view = show('markdown_text', { markdown: '# Notes' });
     choose(view, 'video_embed');
-    expect(saved[0].config).toEqual({ embed_url: '' });
+    choose(view, 'markdown_text');
+    expect(saved[0].config.markdown).toBe('# Notes');
   });
 
-  it('carries the address over between URL types and drops the rest', () => {
+  it('keeps the video address through a round trip to text and back', () => {
+    const view = show('video_embed', { embed_url: 'https://youtu.be/dQw4w9WgXcQ' });
+    choose(view, 'markdown_text');
+    choose(view, 'video_embed');
+    expect(saved[0].config.embed_url).toBe('https://youtu.be/dQw4w9WgXcQ');
+  });
+
+  it('carries the address over between URL types', () => {
     const view = show('external_link', { url: 'https://example.com/a', button_label: 'Join' });
     choose(view, 'download_link');
-    expect(saved[0].config).toEqual({ download_url: 'https://example.com/a' });
+    expect(saved[0].config.download_url).toBe('https://example.com/a');
   });
 });

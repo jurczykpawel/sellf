@@ -86,10 +86,10 @@ it('accepts the next save once the previous one has finished', async () => {
 it("saves stored materials without settings left over from another content type", async () => {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
   const item = { id: '1', type: 'markdown_text', title: 'Notes', order: 1, is_active: true,
-    config: { markdown: 'Read me', autoplay: false, button_label: 'old' } };
+    config: { markdown: 'Read me', autoplay: false, button_label: 'old', foo: 'bar' } };
   const product = stored({ content_config: { content_items: [item] } } as Partial<Product>);
   const { result } = renderHook(() => useProductForm({ product, isOpen: true, onSubmit }));
   await act(async () => {});
   await act(async () => { await result.current.handleSubmit(submitEvent); });
-  expect(onSubmit.mock.calls[0][0].content_config.content_items[0].config).toEqual({ markdown: 'Read me' });
+  expect(onSubmit.mock.calls[0][0].content_config.content_items[0].config).toEqual({ markdown: 'Read me', foo: 'bar' });
 });

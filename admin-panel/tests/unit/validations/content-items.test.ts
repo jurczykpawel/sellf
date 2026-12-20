@@ -67,9 +67,17 @@ describe('config keys belong to the content type', () => {
     ['video_embed', { embed_url: 'https://youtu.be/dQw4w9WgXcQ', button_label: 'x' }],
     ['download_link', { download_url: 'https://drive.google.com/a', autoplay: false }],
     ['external_link', { url: 'https://example.com', file_name: 'a.pdf' }],
-    ['markdown_text', { markdown: 'x', anything: 'a'.repeat(25_000) }],
+    ['markdown_text', { markdown: 'x', autoplay: true }],
   ])('rejects a foreign key on %s', (type, config) => {
     expect(save(type, config).isValid).toBe(false);
+  });
+
+  it.each([
+    ['video_embed', { embed_url: 'https://youtu.be/dQw4w9WgXcQ', preload: false, useCustomPlayer: false }],
+    ['hosted_video', { embed_url: 'https://example.com/v.mp4', controls: true, preload: false }],
+    ['markdown_text', { markdown: 'x', foo: 'bar' }],
+  ])('lets keys no type knows through on %s', (type, config) => {
+    expect(save(type, config).errors).toEqual([]);
   });
 
   it('keeps every key of its own type and ignores empty leftovers', () => {

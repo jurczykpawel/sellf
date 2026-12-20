@@ -4,7 +4,7 @@ import React from 'react';
 import MarkdownContent from '@/components/MarkdownContent';
 import { ModalSection } from '@/components/ui/Modal';
 import { VideoOptionsPanel, type VideoOptionKey } from '@/components/player/VideoOptionsPanel';
-import { BUTTON_LABEL_MAX_LENGTH, CONTENT_URL_KEY, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH, isUrlContentType, pickConfig } from '@/lib/content-items';
+import { BUTTON_LABEL_MAX_LENGTH, CONTENT_URL_KEY, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH, isUrlContentType } from '@/lib/content-items';
 import type { UrlContentType } from '@/lib/content-items';
 import type { ContentItem, ProductContentConfig } from '@/types';
 import type { ContentDeliverySectionProps, UrlValidation, TranslationFunction } from '../types';
@@ -140,9 +140,11 @@ export function ContentDeliverySection({
   const handleItemTypeChange = (index: number, newType: ContentItem['type']) => {
     updateContentItems(items => items.map((item, i) => {
       if (i !== index) return item;
-      const config: ContentItem['config'] = pickConfig(newType, item.config ?? {});
+      // Settings of the previous type stay until save, so switching back loses nothing.
+      const config: ContentItem['config'] = { ...item.config };
       if (isUrlContentType(newType)) {
-        config[CONTENT_URL_KEY[newType]] = isUrlContentType(item.type) ? item.config?.[CONTENT_URL_KEY[item.type]] ?? '' : '';
+        const key = CONTENT_URL_KEY[newType];
+        config[key] = isUrlContentType(item.type) ? item.config?.[CONTENT_URL_KEY[item.type]] ?? '' : config[key] ?? '';
       }
       return { ...item, type: newType, config };
     }));
