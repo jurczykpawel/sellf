@@ -709,9 +709,102 @@
     "cookieConsent": {
       "requireConsent": "Wymagaj Zgody (Zalecane)"
     },
+    "consentMode": {
+      "title": "Kto pyta kupującego o zgodę na ciasteczka",
+      "help": "Wybierz jeden baner. Dwa banery pytałyby kupującego dwa razy.",
+      "sellf": {
+        "title": "Baner Sellf",
+        "description": "Sklep pokazuje własny baner. Dobre, gdy na swojej stronie nie masz banera."
+      },
+      "external": {
+        "title": "Baner z Twojej strony",
+        "description": "Masz baner Cookiebot albo inny na swojej stronie? Wklej jego kod, a sklep użyje tej samej zgody."
+      },
+      "proRequired": "Dostępne w Sellf Pro.",
+      "seePro": "Zobacz Sellf Pro",
+      "shownTwice": "Teraz kupujący, który zgodził się na ciasteczka na Twojej stronie, w sklepie zobaczy baner jeszcze raz. W planie Pro sklep odczyta tę samą zgodę.",
+      "proLapsed": "Licencja Pro nie jest aktywna. Baner z Twojej strony działa dalej, ale nie można zmienić jego ustawień. Możesz wrócić do banera Sellf.",
+      "systemLabel": "Twój system zgód",
+      "system": {
+        "auto": "Wykryj sam",
+        "custom": "Własne ciasteczko",
+        "other": "Inny (IAB TCF albo Google Consent Mode)"
+      },
+      "detectedMark": "wykryto",
+      "mapping": {
+        "klaro": {
+          "cookie": "Nazwa ciasteczka (domyślnie klaro)",
+          "analytics": "Usługi statystyczne",
+          "marketing": "Usługi marketingowe"
+        },
+        "custom": {
+          "cookie": "Nazwa ciasteczka",
+          "analytics": "Tekst oznaczający zgodę na statystykę",
+          "marketing": "Tekst oznaczający zgodę na marketing"
+        },
+        "onetrust": {
+          "analytics": "Grupy statystyczne (domyślnie C0002)",
+          "marketing": "Grupy marketingowe (domyślnie C0004)"
+        },
+        "didomi": {
+          "analytics": "Identyfikatory dostawców statystycznych",
+          "marketing": "Identyfikatory dostawców marketingowych"
+        },
+        "vanilla": {
+          "cookie": "Nazwa ciasteczka (domyślnie cc_cookie)"
+        }
+      },
+      "codeLabel": "Wklej kod banera",
+      "codeHelp": "Skopiuj kod ze swojego systemu zgód, ten sam, który masz na stronie. Sklep wczyta go tylko na stronach sklepu i zakupu (sklep, produkty, koszyk, płatność, strony prawne), nigdy w panelu, przy logowaniu ani na koncie kupującego. Przyjmujemy tylko znaczniki '<script>'.",
+      "trackstackLabel": "Wklej konfigurację TrackStack",
+      "trackstackHelp": "Wklej blok visitor-prefs-config (JSON) ze swojej strony. Plik visitor-prefs.js dostarcza Sellf.",
+      "errors": {
+        "element": "Przyjmujemy tylko znaczniki '<script>'. Usuń inne znaczniki ({value}).",
+        "malformed": "Znacznik '<script>' jest uszkodzony.",
+        "unclosed": "Brakuje zamknięcia '</script>'.",
+        "both": "Skrypt ma jednocześnie adres (src) i kod w treści.",
+        "too_many": "Można wkleić najwyżej 5 skryptów.",
+        "attribute": "Atrybut „{value}” nie jest dozwolony.",
+        "https": "Adresy skryptów muszą zaczynać się od https://.",
+        "too_big": "Kod w treści skryptów może mieć razem najwyżej 8 KB.",
+        "script_end": "Kod w treści skryptu nie może zawierać '</script>'.",
+        "trackstack_json": "To nie jest poprawny blok JSON z konfiguracją TrackStack.",
+        "trackstack_invalid": "TrackStack odrzuci tę konfigurację: {value}",
+        "trackstack_domain": "Domena ciasteczka „{value}” nie obejmuje adresu tego sklepu, więc decyzja z banera nie byłaby tu odczytana.",
+        "origins_limit": "Razem najwyżej 10 adresów: dodatkowe adresy, serwery sGTM i serwer Umami."
+      },
+      "cookiebotAutoBlocking": "Kod ma data-blockingmode=\"auto\": Cookiebot blokuje wtedy skrypty przed zgodą i może zablokować formularz płatności. Zalecamy tryb ręczny (usuń ten atrybut).",
+      "allowedOrigins": "Dodatkowe dozwolone adresy:",
+      "removeOrigin": "Usuń adres {origin}",
+      "yes": "tak",
+      "no": "nie",
+      "check": {
+        "button": "Sprawdź na żywo",
+        "running": "Sprawdzam…",
+        "help": "Otwiera sklep w ukrytym oknie tej przeglądarki i czyta zgodę. Sellf nie wczytuje przy tym GTM ani Pixela.",
+        "saveFirst": "Najpierw zapisz konfigurację.",
+        "found": "Wykryto {system}. Sklep użyje tej samej zgody co Twoja strona.",
+        "decision": "W tej przeglądarce widzę Twoją decyzję: statystyka {analytics}, marketing {marketing}. Kupujący, który już zdecydował na stronie, nie zobaczy banera drugi raz.",
+        "missing": "Nie wykryto zgody w tej przeglądarce.",
+        "noDecision": "Baner {system} się wczytał, ale nie widzę Twojej decyzji. Wejdź na swoją stronę, wybierz coś w banerze i kliknij „Sprawdź na żywo”. Jeśli dalej nic, dodaj adres sklepu {host} w ustawieniach domen {system}.",
+        "noSystem": "Nie widzę żadnego systemu zgód. Sprawdź wklejony kod i wybrany system.",
+        "meanwhile": "Do tego czasu sklep traktuje kupujących jak osoby bez zgody: nie wczytuje GTM ani Pixela i zapisuje zakup jako „bez zgody”.",
+        "blocked": "Przeglądarka zablokowała adres, którego może potrzebować baner:",
+        "allow": "Dodaj do dozwolonych",
+        "canSave": "Możesz zapisać. Kupujący zobaczy swój baner w sklepie i tam zdecyduje. Dodane adresy zaczynają działać po zapisie (najpóźniej po 5 minutach)."
+      },
+      "changes": {
+        "title": "Co zmieni się w sklepie",
+        "banner": "baner Sellf znika; pyta tylko baner z Twojej strony,",
+        "preferences": "link „Preferencje ciasteczek” w stopce otworzy Twój baner (jeśli system to udostępnia),",
+        "tags": "GTM i Meta Pixel sklep wczyta dopiero wtedy, gdy Twój baner pokaże zgodę; bez zgody nic nie wczyta.",
+        "tagsTrackstack": "GTM i Meta Pixel ładuje TrackStack, a nie sklep.",
+        "stays": "Zostaje w Sellf: zakup potwierdzony przez płatność (Meta CAPI) wysyłany według zgody zapisanej przy zamówieniu i tryb wysyłania konwersji poniżej."
+      }
+    },
     "consent": {
       "modeTitle": "Tryb wysyłania konwersji",
-      "modeHelp": "Co robić z konwersjami (Purchase, Lead) gdy użytkownik odrzucił zgodę na cookies. Wybór dotyczy zarówno CAPI jak i GTM Server-Side.",
+      "modeHelp": "Co robić z zakupem potwierdzonym z serwera (i zapisem na darmowy produkt), gdy kupujący nie zgodził się na marketing. Dotyczy CAPI i serwerowego GTM, tak samo dla obu banerów.",
       "modeStrict": "Ścisły — nic bez zgody",
       "modeStrictDesc": "Konwersje server-side nie są wysyłane gdy zgoda została odrzucona. Pełna zgodność z RODO/ePrivacy. Tracisz część danych w UE — ale brak ryzyka.",
       "modeLimited": "Ograniczony — tryb LDU",
@@ -3011,6 +3104,7 @@
         "paymentsRefund": "Płatności (zwrot)",
         "webhooksRead": "Webhooki (odczyt)",
         "webhooksWrite": "Webhooki (zapis)",
+        "integrationsRead": "Integracje (odczyt)",
         "integrationsWrite": "Integracje (zapis)",
         "refundRequestsRead": "Wnioski o zwrot (odczyt)",
         "refundRequestsWrite": "Wnioski o zwrot (obsługa)",
@@ -3038,6 +3132,7 @@
         "paymentsRefund": "Realizacja zwrotów dla transakcji płatniczych",
         "webhooksRead": "Przeglądanie konfiguracji webhooków",
         "webhooksWrite": "Zarządzanie webhookami",
+        "integrationsRead": "Podgląd konfiguracji integracji (bez sekretów)",
         "integrationsWrite": "Zarządzanie konfiguracją integracji",
         "refundRequestsRead": "Przeglądanie wniosków o zwrot",
         "refundRequestsWrite": "Obsługa wniosków o zwrot",

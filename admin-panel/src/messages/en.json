@@ -709,9 +709,102 @@
     "cookieConsent": {
       "requireConsent": "Require Consent (Recommended)"
     },
+    "consentMode": {
+      "title": "Who asks your buyers for cookie consent",
+      "help": "Pick one banner. Two banners would ask the buyer twice.",
+      "sellf": {
+        "title": "Sellf banner",
+        "description": "The shop shows its own banner. Good when your website has no banner."
+      },
+      "external": {
+        "title": "Banner from your site",
+        "description": "Do you run Cookiebot or another banner on your website? Paste its code and the shop uses the same consent."
+      },
+      "proRequired": "Available in Sellf Pro.",
+      "seePro": "See Sellf Pro",
+      "shownTwice": "Right now a buyer who accepted cookies on your website sees a banner again in the shop. With Pro the shop reads the same consent.",
+      "proLapsed": "Your Pro license is not active. The banner from your site keeps working, but its settings cannot be changed. You can go back to the Sellf banner.",
+      "systemLabel": "Your consent system",
+      "system": {
+        "auto": "Detect automatically",
+        "custom": "Own cookie",
+        "other": "Other (IAB TCF or Google Consent Mode)"
+      },
+      "detectedMark": "detected",
+      "mapping": {
+        "klaro": {
+          "cookie": "Cookie name (default klaro)",
+          "analytics": "Analytics services",
+          "marketing": "Marketing services"
+        },
+        "custom": {
+          "cookie": "Cookie name",
+          "analytics": "Text meaning analytics consent",
+          "marketing": "Text meaning marketing consent"
+        },
+        "onetrust": {
+          "analytics": "Analytics groups (default C0002)",
+          "marketing": "Marketing groups (default C0004)"
+        },
+        "didomi": {
+          "analytics": "Analytics vendor ids",
+          "marketing": "Marketing vendor ids"
+        },
+        "vanilla": {
+          "cookie": "Cookie name (default cc_cookie)"
+        }
+      },
+      "codeLabel": "Paste the banner code",
+      "codeHelp": "Copy the code from your consent system, the same one your website uses. The shop loads it only on shop and purchase pages (storefront, products, checkout, payment, legal pages), never in the admin panel, sign-in or the buyer's account. Only '<script>' tags are accepted.",
+      "trackstackLabel": "Paste the TrackStack configuration",
+      "trackstackHelp": "Paste the visitor-prefs-config block (JSON) from your website. Sellf serves visitor-prefs.js itself.",
+      "errors": {
+        "element": "Only '<script>' tags are accepted. Remove other tags ({value}).",
+        "malformed": "A '<script>' tag is malformed.",
+        "unclosed": "A closing '</script>' is missing.",
+        "both": "A script has both an address (src) and inline code.",
+        "too_many": "At most 5 scripts are allowed.",
+        "attribute": "The attribute “{value}” is not allowed.",
+        "https": "Script addresses must start with https://.",
+        "too_big": "Inline code is limited to 8 KB in total.",
+        "script_end": "Inline code must not contain '</script>'.",
+        "trackstack_json": "This is not a valid TrackStack JSON configuration.",
+        "trackstack_invalid": "TrackStack would refuse this configuration: {value}",
+        "trackstack_domain": "The cookie domain “{value}” does not cover this shop's address, so the banner's decision would not be readable here.",
+        "origins_limit": "At most 10 addresses in total: extra addresses, sGTM servers and the Umami server."
+      },
+      "cookiebotAutoBlocking": "The code has data-blockingmode=\"auto\": Cookiebot then blocks scripts before consent and may block the payment form. We recommend manual mode (remove this attribute).",
+      "allowedOrigins": "Additional allowed addresses:",
+      "removeOrigin": "Remove address {origin}",
+      "yes": "yes",
+      "no": "no",
+      "check": {
+        "button": "Check live",
+        "running": "Checking…",
+        "help": "Opens the shop in a hidden frame of this browser and reads the consent. Sellf loads no GTM or Pixel there.",
+        "saveFirst": "Save the configuration first.",
+        "found": "Detected {system}. The shop uses the same consent as your website.",
+        "decision": "I can see your decision in this browser: analytics {analytics}, marketing {marketing}. A buyer who already decided on your website is not asked again.",
+        "missing": "No consent detected in this browser.",
+        "noDecision": "The {system} banner loaded, but I cannot see your decision. Open your website, choose something in the banner and click “Check live”. If nothing changes, add the shop address {host} to the domain settings of {system}.",
+        "noSystem": "No consent system appeared. Check the pasted code and the selected system.",
+        "meanwhile": "Until then the shop treats buyers as not consenting: it loads no GTM or Pixel and records purchases as “no consent”.",
+        "blocked": "The browser blocked an address the banner may need:",
+        "allow": "Allow",
+        "canSave": "You can save. Buyers see your banner in the shop and decide there. Allowed addresses apply after saving (within 5 minutes)."
+      },
+      "changes": {
+        "title": "What changes in the shop",
+        "banner": "the Sellf banner disappears; only the banner from your site asks,",
+        "preferences": "the “Cookie preferences” link in the footer opens your banner (if the system allows it),",
+        "tags": "the shop loads GTM and Meta Pixel only once your banner reports consent; without it nothing loads.",
+        "tagsTrackstack": "TrackStack loads GTM and Meta Pixel, not the shop.",
+        "stays": "Stays in Sellf: a purchase confirmed by payment (Meta CAPI) is sent according to the consent saved with the order and the conversion sending mode below."
+      }
+    },
     "consent": {
       "modeTitle": "Conversion tracking mode",
-      "modeHelp": "What happens with conversion events (Purchase, Lead) when the visitor declines cookie consent. Applies to both CAPI and server-side GTM.",
+      "modeHelp": "What to do with a purchase confirmed on the server (and a free signup) when the buyer did not accept marketing. Applies to CAPI and server-side GTM, the same for both banners.",
       "modeStrict": "Strict — nothing without consent",
       "modeStrictDesc": "Server-side conversions are not sent when consent is declined. Full GDPR/ePrivacy compliance. You lose some EU conversion data — but zero legal exposure.",
       "modeLimited": "Limited — LDU mode",
@@ -3011,6 +3104,7 @@
         "paymentsRefund": "Payments (Refund)",
         "webhooksRead": "Webhooks (Read)",
         "webhooksWrite": "Webhooks (Write)",
+        "integrationsRead": "Integrations (Read)",
         "integrationsWrite": "Integrations (Write)",
         "refundRequestsRead": "Refund Requests (Read)",
         "refundRequestsWrite": "Refund Requests (Write)",
@@ -3038,6 +3132,7 @@
         "paymentsRefund": "Issue refunds on payment transactions",
         "webhooksRead": "View webhook configurations",
         "webhooksWrite": "Manage webhooks",
+        "integrationsRead": "View integrations configuration (no secrets)",
         "integrationsWrite": "Manage integrations configuration",
         "refundRequestsRead": "View refund requests",
         "refundRequestsWrite": "Process refund requests",

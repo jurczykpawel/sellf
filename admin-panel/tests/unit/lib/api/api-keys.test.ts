@@ -528,6 +528,7 @@ describe('API Keys', () => {
         'payments:refund',
         'webhooks:read',
         'webhooks:write',
+        'integrations:read',
         'integrations:write',
         'refund-requests:read',
         'refund-requests:write',

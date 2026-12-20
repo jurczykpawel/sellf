@@ -209,6 +209,7 @@ file in the same commit.
 | order placement, checkout profiles, guest→registered user, participants added after payment, purchase flow, cart changes (W219), set-price coupons, free checkout field context | [features/order-placement-and-checkout.md](docs/agents/features/order-placement-and-checkout.md) |
 | first admin assignment, deleting a user | [features/users.md](docs/agents/features/users.md) |
 | outbound webhook delivery | [features/outbound-webhooks.md](docs/agents/features/outbound-webhooks.md) |
+| consent mode, "Banner from your site", consent adapters (`src/lib/consent/`) | [features/consent-providers.md](docs/agents/features/consent-providers.md) |
 | affiliates (`src/lib/affiliates/`) | [features/affiliates.md](docs/agents/features/affiliates.md) |
 | license tier registry, Pro features (`src/lib/license/resolve.ts`, `features.ts`) | [features/license-tiers.md](docs/agents/features/license-tiers.md) |
 | temporal (time-limited) access | [features/temporal-access.md](docs/agents/features/temporal-access.md) |

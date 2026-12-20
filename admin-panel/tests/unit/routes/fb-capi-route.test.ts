@@ -45,9 +45,11 @@ const SITE_URL = 'https://shop.example.com';
 function makeRequest(options: {
   origin?: string | null;
   body?: Record<string, unknown>;
+  cookie?: string;
 }): NextRequest {
   const headers = new Headers({ 'content-type': 'application/json' });
   if (options.origin) headers.set('origin', options.origin);
+  if (options.cookie) headers.set('cookie', options.cookie);
   return new NextRequest('http://localhost/api/tracking/fb-capi', {
     method: 'POST',
     headers,
@@ -192,6 +194,19 @@ describe('POST /api/tracking/fb-capi', () => {
     }));
     const [, , options] = dispatchMock.mock.calls[0];
     expect(options.hasConsent).toBe(false);
+  });
+
+  it('Sellf banner: a marketing category grants consent even without the pixel service (W465)', async () => {
+    const cookie = `sellf_consent_v3=${encodeURIComponent(JSON.stringify({ categories: ['necessary', 'marketing'], services: { marketing: [] } }))}`;
+    await POST(makeRequest({ origin: SITE_URL, cookie, body: { event_name: 'ViewContent', event_id: 'evt-cat', has_consent: false } }));
+    expect(dispatchMock.mock.calls[0][2].hasConsent).toBe(true);
+  });
+
+  it('external consent system: its own cookie wins over the body and the Sellf cookie is ignored (W465)', async () => {
+    configMaybeSingle.mockResolvedValueOnce({ data: { facebook_pixel_id: 'px1', facebook_capi_token: 'tok1', fb_capi_enabled: true, conversion_tracking_mode: 'strict',
+      consent_provider: 'external', external_consent: { adapter: 'cookiebot', snippet: [] } }, error: null });
+    await POST(makeRequest({ origin: SITE_URL, cookie: 'CookieConsent=-1', body: { event_name: 'ViewContent', event_id: 'evt-ext', has_consent: false } }));
+    expect(dispatchMock.mock.calls[0][2].hasConsent).toBe(true);
   });
 
   it('passes the decrypted CAPI token to the dispatcher for an encrypted row', async () => {

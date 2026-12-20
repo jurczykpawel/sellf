@@ -626,6 +626,137 @@ BEGIN
   RETURN NEW;
 END $$;
 
+-- ===== W465b: consent mode ("Banner from your site") and one audited save of the integrations config =====
+-- consent_provider picks who asks the visitor for consent: the Sellf banner or the seller's own consent system,
+-- whose settings (adapter, parsed banner code, mapping) live in external_consent. Every save of the config, from the
+-- panel or the API, goes through update_integrations_config: one row update and its audit_log entry in one
+-- transaction, with secrets redacted. Switching to the external mode or changing its settings needs the
+-- external-consent feature (the app passes p_external_consent_allowed); a running external mode keeps working and
+-- going back to the Sellf banner is always allowed.
+
+ALTER TABLE public.integrations_config
+  ADD COLUMN consent_provider text DEFAULT 'sellf' NOT NULL,
+  ADD COLUMN external_consent jsonb,
+  ADD CONSTRAINT integrations_config_consent_provider_check CHECK (consent_provider = ANY (ARRAY['sellf'::text, 'external'::text])),
+  ADD CONSTRAINT integrations_config_external_consent_check CHECK (
+    (consent_provider = 'sellf' OR external_consent IS NOT NULL)
+    AND (external_consent IS NULL OR jsonb_typeof(external_consent) = 'object'));
+
+COMMENT ON COLUMN public.integrations_config.consent_provider IS 'Who asks for cookie consent: sellf (built-in banner) or external (the seller''s consent system, settings in external_consent)';
+COMMENT ON COLUMN public.integrations_config.external_consent IS 'External consent settings: adapter, parsed banner scripts, category mapping; validated by the app (externalConsentSchema)';
+
+DROP TABLE public.custom_scripts;
+
+CREATE OR REPLACE FUNCTION public.get_public_integrations_config() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  config_record RECORD;
+BEGIN
+  SELECT * INTO config_record FROM public.integrations_config WHERE id = 1;
+
+  RETURN jsonb_build_object(
+    'gtm_container_id', config_record.gtm_container_id,
+    'gtm_server_container_url', config_record.gtm_server_container_url,
+    'facebook_pixel_id', config_record.facebook_pixel_id,
+    'fb_capi_enabled', COALESCE(config_record.fb_capi_enabled, false),
+    'conversion_tracking_mode', COALESCE(config_record.conversion_tracking_mode, 'strict'),
+    'umami_website_id', config_record.umami_website_id,
+    'umami_script_url', config_record.umami_script_url,
+    'cookie_consent_enabled', config_record.cookie_consent_enabled,
+    'consent_logging_enabled', config_record.consent_logging_enabled,
+    'consent_provider', COALESCE(config_record.consent_provider, 'sellf'),
+    'external_consent', CASE WHEN config_record.consent_provider = 'external' THEN config_record.external_consent END
+  );
+END;
+$$;
+
+CREATE FUNCTION public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid DEFAULT NULL::uuid, p_external_consent_allowed boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  editable constant text[] := ARRAY['gtm_container_id','gtm_server_container_url','gtm_ss_enabled','google_ads_conversion_id',
+    'google_ads_conversion_label','facebook_pixel_id','facebook_capi_token','facebook_capi_token_encrypted','facebook_capi_token_iv',
+    'facebook_capi_token_tag','facebook_test_event_code','fb_capi_enabled','conversion_tracking_mode','umami_website_id',
+    'umami_script_url','cookie_consent_enabled','consent_logging_enabled','sellf_license','consent_provider','external_consent'];
+  secret constant text[] := ARRAY['facebook_capi_token','facebook_capi_token_encrypted','facebook_capi_token_iv','facebook_capi_token_tag','sellf_license'];
+  owner_id uuid;
+  key_record public.api_keys%ROWTYPE;
+  cur public.integrations_config%ROWTYPE;
+  nxt public.integrations_config%ROWTYPE;
+  changed text[];
+  saved_at timestamptz;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN'); END IF;
+  SELECT id INTO owner_id FROM public.admin_users WHERE user_id = p_actor;
+  IF owner_id IS NULL THEN RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN'); END IF;
+  IF p_api_key_id IS NOT NULL THEN
+    SELECT * INTO key_record FROM public.api_keys WHERE id = p_api_key_id;
+    IF NOT FOUND OR key_record.admin_user_id IS DISTINCT FROM owner_id OR key_record.revoked_at IS NOT NULL OR
+      (NOT key_record.is_active AND (key_record.rotation_grace_until IS NULL OR key_record.rotation_grace_until <= clock_timestamp())) OR
+      (key_record.expires_at IS NOT NULL AND key_record.expires_at <= clock_timestamp()) OR
+      NOT (key_record.scopes @> '["integrations:write"]'::jsonb OR key_record.scopes @> '["*"]'::jsonb) THEN
+      RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN');
+    END IF;
+  END IF;
+  IF jsonb_typeof(p_values) IS DISTINCT FROM 'object' OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_values) k WHERE k <> ALL (editable)) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END IF;
+
+  INSERT INTO public.integrations_config(id) VALUES (1) ON CONFLICT ON CONSTRAINT integrations_config_pkey DO NOTHING;
+  SELECT * INTO STRICT cur FROM public.integrations_config WHERE id = 1 FOR UPDATE;
+  BEGIN
+    nxt := jsonb_populate_record(cur, p_values);
+  EXCEPTION WHEN data_exception THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END;
+  IF nxt.consent_provider = 'external' AND NOT p_external_consent_allowed
+    AND (cur.consent_provider IS DISTINCT FROM 'external' OR cur.external_consent IS DISTINCT FROM nxt.external_consent) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'FEATURE_REQUIRED');
+  END IF;
+
+  BEGIN
+    UPDATE public.integrations_config SET
+      gtm_container_id = nxt.gtm_container_id, gtm_server_container_url = nxt.gtm_server_container_url,
+      gtm_ss_enabled = nxt.gtm_ss_enabled, google_ads_conversion_id = nxt.google_ads_conversion_id,
+      google_ads_conversion_label = nxt.google_ads_conversion_label, facebook_pixel_id = nxt.facebook_pixel_id,
+      facebook_capi_token = nxt.facebook_capi_token, facebook_capi_token_encrypted = nxt.facebook_capi_token_encrypted,
+      facebook_capi_token_iv = nxt.facebook_capi_token_iv, facebook_capi_token_tag = nxt.facebook_capi_token_tag,
+      facebook_test_event_code = nxt.facebook_test_event_code, fb_capi_enabled = nxt.fb_capi_enabled,
+      conversion_tracking_mode = nxt.conversion_tracking_mode, umami_website_id = nxt.umami_website_id,
+      umami_script_url = nxt.umami_script_url, cookie_consent_enabled = nxt.cookie_consent_enabled,
+      consent_logging_enabled = nxt.consent_logging_enabled, sellf_license = nxt.sellf_license,
+      consent_provider = nxt.consent_provider, external_consent = nxt.external_consent, updated_at = now()
+    WHERE id = 1
+    RETURNING updated_at INTO saved_at;
+  EXCEPTION WHEN check_violation OR not_null_violation THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END;
+
+  SELECT coalesce(array_agg(k ORDER BY k), ARRAY[]::text[]) INTO changed FROM jsonb_object_keys(p_values) k
+    WHERE to_jsonb(cur)->k IS DISTINCT FROM to_jsonb(nxt)->k;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, old_values, new_values)
+  VALUES ('integrations_config', 'UPDATE', p_actor, p_actor,
+    (SELECT coalesce(jsonb_object_agg(k, CASE WHEN k = ANY (secret) THEN to_jsonb('[redacted]'::text) ELSE to_jsonb(cur)->k END), '{}'::jsonb) FROM unnest(changed) k),
+    jsonb_build_object('action', 'integrations.settings', 'changed_fields', to_jsonb(changed),
+      'values', (SELECT coalesce(jsonb_object_agg(k, CASE WHEN k = ANY (secret) THEN to_jsonb('[redacted]'::text) ELSE to_jsonb(nxt)->k END), '{}'::jsonb) FROM unnest(changed) k),
+      'actor_method', CASE WHEN p_api_key_id IS NULL THEN 'session' ELSE 'api_key' END, 'api_key_id', p_api_key_id));
+  RETURN jsonb_build_object('success', true, 'id', 1, 'updated_at', saved_at, 'changed_fields', to_jsonb(changed));
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.update_integrations_config(jsonb, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.update_integrations_config(jsonb, uuid, uuid, boolean) TO service_role;
+
+-- API keys: the integrations config can be read with its own scope; existing keys keep their scope snapshot.
+ALTER TABLE public.api_keys ALTER COLUMN scopes SET DEFAULT jsonb_build_array('products:read', 'products:write', 'users:read',
+  'users:write', 'coupons:read', 'coupons:write', 'analytics:read', 'payments:read', 'payments:write', 'payments:refund',
+  'webhooks:read', 'webhooks:write', 'integrations:read', 'integrations:write', 'refund-requests:read', 'refund-requests:write', 'templates:read',
+  'templates:write', 'templates:activate', 'system:read', 'system:write', 'licenses:read', 'licenses:write', 'imports:read',
+  'imports:write');
+
 -- W467v-3: the callback asks whose account an unused email-link token belongs to, without spending it,
 -- so a browser signed in as ANOTHER account gets the sign-in button instead of a silent redirect.
 -- Holding the token already lets its holder sign in as that account, so the answer reveals nothing new.

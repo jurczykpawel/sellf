@@ -8,6 +8,10 @@ import { isAdminTrackingPath } from '@/lib/tracking/should-track'
 import { gtmLoaderBaseUrl } from '@/lib/tracking/gtm'
 import { releaseConsentTabTrap } from '@/lib/tracking/consent-focus'
 import { markCookieConsentReady } from '@/lib/tracking/consent-ready'
+import { externalSettings } from '@/lib/consent/external/settings'
+import { startExternalTracking } from '@/lib/consent/external/runtime'
+import { CONSENT_CHECK_ATTRIBUTE } from '@/lib/consent/external/live-check'
+import { isPaymentPath } from '@/lib/consent/external/page'
 
 /** Validate GTM container ID format (GTM-XXXXXXX) */
 function isValidGtmId(id: string): boolean {
@@ -46,6 +50,8 @@ interface PublicIntegrationsConfig {
   umami_script_url?: string | null
   cookie_consent_enabled?: boolean
   consent_logging_enabled?: boolean
+  consent_provider?: string | null
+  external_consent?: unknown
 }
 
 interface TrackingProviderProps {
@@ -108,6 +114,29 @@ function injectInlineScript(
   document.head.appendChild(el)
 }
 
+/** GTM loader code; `id` and `baseUrl` are validated by the caller. */
+function gtmBootstrapCode(id: string | null, baseUrl: string): string {
+  return `(function(w,d,s,l,i,u){w[l]=w[l]||[];w[l].push({'gtm.start':
+    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+    u+'/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+    })(window,document,'script','dataLayer',${JSON.stringify(id)},${JSON.stringify(baseUrl)});`
+}
+
+/** Meta Pixel loader code. */
+function pixelBootstrapCode(id: string | null): string {
+  return `!function(f,b,e,v,n,t,s)
+    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+    n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];
+    s.parentNode.insertBefore(t,s)}(window, document,'script',
+    'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', ${JSON.stringify(id)});
+    fbq('track', 'PageView');`
+}
+
 export default function TrackingProvider({ config, nonce }: TrackingProviderProps) {
   // Always call hooks at the top — the early return below must not skip them.
   const initialisedRef = useRef(false)
@@ -132,13 +161,18 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
   const gtmBaseUrl = gtmLoaderBaseUrl()
   const cookie_consent_enabled = !!config?.cookie_consent_enabled
   const consent_logging_enabled = !!config?.consent_logging_enabled
+  // "Banner from your site": the seller's consent system decides; Sellf only reads it.
+  const external = externalSettings(config)
+  const externalKey = external ? JSON.stringify(external) : null
+  const paymentPageRef = useRef(false)
+  paymentPageRef.current = isPaymentPath(pathname)
 
   // Inject GTM / Meta Pixel / Consent-Mode-defaults as PLAIN DOM nodes (not React
   // children) so vanilla-cookieconsent can replace/activate them without corrupting
   // React's fiber tree. Runs before the CookieConsent.run() effect below so the
   // library's manageScriptTags finds the blocked tags. See injectInlineScript.
   useEffect(() => {
-    if (!config || isAdminPath) return
+    if (!config || isAdminPath || externalKey) return
 
     // Consent Mode v2 defaults — must run BEFORE GTM; not consent-gated (denies
     // everything until the user grants), so it executes immediately on insertion.
@@ -153,21 +187,8 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
       'wait_for_update': 500
     });
   `
-    const gtmBootstrap = `(function(w,d,s,l,i,u){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    u+'/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer',${JSON.stringify(gtm_container_id)},${JSON.stringify(gtmBaseUrl)});`
-    const fbPixelBootstrap = `!function(f,b,e,v,n,t,s)
-    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-    n.queue=[];t=b.createElement(e);t.async=!0;
-    t.src=v;s=b.getElementsByTagName(e)[0];
-    s.parentNode.insertBefore(t,s)}(window, document,'script',
-    'https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init', ${JSON.stringify(facebook_pixel_id)});
-    fbq('track', 'PageView');`
+    const gtmBootstrap = gtmBootstrapCode(gtm_container_id, gtmBaseUrl)
+    const fbPixelBootstrap = pixelBootstrapCode(facebook_pixel_id)
 
     if (gtm_container_id && cookie_consent_enabled) {
       injectInlineScript('consent-mode-defaults', consentModeDefaults, { nonce })
@@ -193,10 +214,31 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
         document.getElementById(id)?.remove()
       }
     }
-  }, [config, isAdminPath, gtm_container_id, facebook_pixel_id, cookie_consent_enabled, gtmBaseUrl, nonce])
+  }, [config, isAdminPath, externalKey, gtm_container_id, facebook_pixel_id, cookie_consent_enabled, gtmBaseUrl, nonce])
+
+  // External mode: GTM and Pixel run at once, but only after the seller's consent system allows them.
+  useEffect(() => {
+    if (!externalKey || isAdminPath || typeof window === 'undefined' || window.location.pathname.includes('/dashboard')) return
+    // The panel's "Check live" opens the shop in its own frame to read the consent: that visit tracks nothing.
+    if (window.frameElement?.hasAttribute(CONSENT_CHECK_ATTRIBUTE)) return
+    const settings = JSON.parse(externalKey) as NonNullable<typeof external>
+    const gtmBootstrap = gtmBootstrapCode(gtm_container_id, gtmBaseUrl)
+    const fbPixelBootstrap = pixelBootstrapCode(facebook_pixel_id)
+    const stop = startExternalTracking({
+      settings,
+      isPaymentPage: () => paymentPageRef.current,
+      loadGtm: gtm_container_id ? () => injectInlineScript('gtm-script', gtmBootstrap, { nonce }) : undefined,
+      loadPixel: facebook_pixel_id ? () => injectInlineScript('fb-pixel', fbPixelBootstrap, { nonce }) : undefined,
+    })
+    markCookieConsentReady()
+    return () => {
+      stop()
+      for (const id of ['gtm-script', 'fb-pixel']) document.getElementById(id)?.remove()
+    }
+  }, [externalKey, isAdminPath, gtm_container_id, facebook_pixel_id, gtmBaseUrl, nonce])
 
   useEffect(() => {
-    if (!config || !cookie_consent_enabled || initialisedRef.current) return
+    if (!config || !cookie_consent_enabled || externalKey || initialisedRef.current) return
     // Admin dashboard does not need tracking — and vanilla-cookieconsent v3
     // attaches DOM nodes under <body> that collide with React reconciliation
     // when /dashboard pages re-render after a server action
@@ -429,7 +471,7 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
     return () => {
       cancelled = true
     }
-  }, [config, cookie_consent_enabled, consent_logging_enabled, gtm_container_id, facebook_pixel_id, umami_website_id])
+  }, [config, cookie_consent_enabled, externalKey, consent_logging_enabled, gtm_container_id, facebook_pixel_id, umami_website_id])
 
   // Umami runs with auto-tracking DISABLED (`data-auto-track="false"` below) so
   // its persistent SPA runtime can't silently count admin-panel navigations

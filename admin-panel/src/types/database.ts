@@ -1589,39 +1589,6 @@ export type Database = {
           },
         ]
       }
-      custom_scripts: {
-        Row: {
-          category: string
-          created_at: string
-          id: string
-          is_active: boolean | null
-          name: string
-          script_content: string
-          script_location: string
-          updated_at: string
-        }
-        Insert: {
-          category: string
-          created_at?: string
-          id?: string
-          is_active?: boolean | null
-          name: string
-          script_content: string
-          script_location: string
-          updated_at?: string
-        }
-        Update: {
-          category?: string
-          created_at?: string
-          id?: string
-          is_active?: boolean | null
-          name?: string
-          script_content?: string
-          script_location?: string
-          updated_at?: string
-        }
-        Relationships: []
-      }
       embed_checkout_log: {
         Row: {
           action: string
@@ -1870,6 +1837,7 @@ export type Database = {
       integrations_config: {
         Row: {
           consent_logging_enabled: boolean | null
+          consent_provider: string
           conversion_tracking_mode: string
           cookie_consent_enabled: boolean | null
           created_at: string
@@ -1878,6 +1846,7 @@ export type Database = {
           currency_api_key_iv: string | null
           currency_api_key_tag: string | null
           currency_api_provider: string | null
+          external_consent: Json | null
           facebook_capi_token: string | null
           facebook_capi_token_encrypted: string | null
           facebook_capi_token_iv: string | null
@@ -1902,6 +1871,7 @@ export type Database = {
         }
         Insert: {
           consent_logging_enabled?: boolean | null
+          consent_provider?: string
           conversion_tracking_mode?: string
           cookie_consent_enabled?: boolean | null
           created_at?: string
@@ -1910,6 +1880,7 @@ export type Database = {
           currency_api_key_iv?: string | null
           currency_api_key_tag?: string | null
           currency_api_provider?: string | null
+          external_consent?: Json | null
           facebook_capi_token?: string | null
           facebook_capi_token_encrypted?: string | null
           facebook_capi_token_iv?: string | null
@@ -1934,6 +1905,7 @@ export type Database = {
         }
         Update: {
           consent_logging_enabled?: boolean | null
+          consent_provider?: string
           conversion_tracking_mode?: string
           cookie_consent_enabled?: boolean | null
           created_at?: string
@@ -1942,6 +1914,7 @@ export type Database = {
           currency_api_key_iv?: string | null
           currency_api_key_tag?: string | null
           currency_api_provider?: string | null
+          external_consent?: Json | null
           facebook_capi_token?: string | null
           facebook_capi_token_encrypted?: string | null
           facebook_capi_token_iv?: string | null
@@ -8289,6 +8262,15 @@ export type Database = {
         }[]
       }
       telemetry_confirm_send: { Args: never; Returns: undefined }
+      update_integrations_config: {
+        Args: {
+          p_actor: string
+          p_api_key_id?: string
+          p_external_consent_allowed?: boolean
+          p_values: Json
+        }
+        Returns: Json
+      }
       update_video_progress: {
         Args: {
           completed_param?: boolean

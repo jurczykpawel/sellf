@@ -2029,5 +2029,50 @@
   ],
   "41320376ea1eafc9b43a297890860d98f05e7807": [
     "license-integration.md"
+  ],
+  "27fa01e702347517ae80966307f3059d82a0b4bf": [
+    "api.md"
+  ],
+  "3c3a371b2a81dd32ba0fc395c4c985b9e0d4e445": [
+    "api.md"
+  ],
+  "395a9cc0b692bced8fb40b71c8566da435ec621d": [
+    "cookie-consent.md",
+    "pl/cookie-consent.md"
+  ],
+  "3505055872230424766c86cafaa33036bfec7216": [
+    "purchase-attribution.md",
+    "pl/purchase-attribution.md"
+  ],
+  "e9cd9dd301435eb00b9b281b7cac9290d0222b04": [
+    "cookie-consent.md",
+    "pl/cookie-consent.md"
+  ],
+  "d7a9b315c2822d8753d3acdb9e20af79723be57a": [
+    "cookie-consent.md",
+    "pl/cookie-consent.md",
+    "purchase-attribution.md",
+    "pl/purchase-attribution.md"
+  ],
+  "52c10485485fab51d1a9d0d4cdb5b917bd6ff625": [
+    "cookie-consent.md",
+    "pl/cookie-consent.md"
+  ],
+  "5ee1436b97439f2896269bb0eef4c64f3a429564": [
+    "cookie-consent.md",
+    "pl/cookie-consent.md"
+  ],
+  "312c35d1c2f7544ad1b98556462368f0adff78d4": [
+    "cookie-consent.md",
+    "pl/cookie-consent.md",
+    "purchase-attribution.md",
+    "pl/purchase-attribution.md"
+  ],
+  "a639d8af26ce2712a32029fe2586f069127dee51": [
+    "cookie-consent.md",
+    "pl/cookie-consent.md"
+  ],
+  "ef70b42a3e1f9863d1903c54202c9f6843ec38f2": [
+    "none — keeps the API v1 schema building after the unreleased W465e consent schema change; no seller workflow changes"
   ]
 }

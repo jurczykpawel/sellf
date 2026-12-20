@@ -241,6 +241,7 @@ Each API key has a `scopes` array that controls what it can access.
 | `payments:write` | Update payment metadata |
 | `webhooks:read` | View webhook configurations |
 | `webhooks:write` | Manage webhooks (create, update, delete, test) |
+| `integrations:read` | Read tracking and consent integrations (no secrets) |
 | `integrations:write` | Manage tracking and consent integrations |
 | `refund-requests:read` | View refund requests |
 | `refund-requests:write` | Process refund requests |
@@ -614,11 +615,14 @@ Moves orders, customers and access from another shop into Sellf; the whole proce
 
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
+| GET | `/integrations` | `integrations:read` | Read tracking and consent integrations (no secrets) |
 | PATCH | `/integrations` | `integrations:write` | Update tracking and consent integrations |
 
-Supported fields: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabled`, `google_ads_conversion_id`, `google_ads_conversion_label`, `facebook_pixel_id`, `facebook_capi_token`, `facebook_test_event_code`, `fb_capi_enabled`, `send_conversions_without_consent`, `umami_website_id`, `umami_script_url`, `cookie_consent_enabled`, `consent_logging_enabled`.
+Supported fields: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabled`, `google_ads_conversion_id`, `google_ads_conversion_label`, `facebook_pixel_id`, `facebook_capi_token`, `facebook_test_event_code`, `fb_capi_enabled`, `conversion_tracking_mode`, `umami_website_id`, `umami_script_url`, `cookie_consent_enabled`, `consent_logging_enabled`, `consent_provider`, `external_consent`.
 
-`facebook_capi_token` is write-only: it is stored encrypted and never returned. Omit the field to keep the stored token; send `null` to remove it.
+`facebook_capi_token` is write-only: it is stored encrypted and never returned (`GET` answers `facebook_capi_token_set`). Omit the field to keep the stored token; send `null` to remove it.
+
+`consent_provider` is `sellf` (the built-in banner) or `external` (the banner from your site). `external_consent` holds its settings: `adapter` (`auto` or a system name), `snippet` (the banner code pasted as a string, saved as a list of scripts, or that list as read), and optional `mapping` and `trackstack`. Switching to `external` or changing its settings needs Pro (403); going back to `sellf` is always allowed, and a running external banner keeps working without Pro. The `PATCH` answer lists `changed_fields` and `detected_consent_adapter`.
 
 Supported outgoing event types include purchases, leads, waitlist signups, `refund.issued`, `refund.updated`, `dispute.created`, `dispute.closed`, `license.issued`, `license.revoked`, `license.restored`, `license.expired` (all Pro; `license.updated` reserved), subscription lifecycle events, and invoice payment events.
 

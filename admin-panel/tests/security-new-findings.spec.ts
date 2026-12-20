@@ -425,36 +425,6 @@ test.describe('Database Security Checks', () => {
     }
   });
 
-  test('SECURITY: custom_scripts.script_content should have length limit', async () => {
-    const longScript = '<script>' + 'a'.repeat(100_000) + '</script>';
-
-    const { data: inserted, error: insertError } = await supabaseAdmin
-      .from('custom_scripts')
-      .insert({
-        name: 'Length Test Script',
-        script_location: 'head',
-        script_content: longScript,
-        category: 'essential',
-        is_active: false,
-      })
-      .select('id')
-      .single();
-
-    // Clean up
-    if (inserted) {
-      await supabaseAdmin.from('custom_scripts').delete().eq('id', inserted.id);
-    }
-
-    if (insertError) {
-      // A constraint was added — correctly rejected
-      expect(insertError.message).toMatch(/check|length|constraint|violat/i);
-    } else {
-      // No length constraint — documenting the security gap
-      console.warn('WARNING: custom_scripts.script_content has no length constraint — 100k+ char INSERT succeeded');
-      expect(inserted).not.toBeNull();
-    }
-  });
-
   test('SECURITY: consent_logs should have rate limiting', async () => {
     // Test that the consent_logs table allows unrestricted anonymous inserts.
     // The "Public log consent" RLS policy uses WITH CHECK (true).

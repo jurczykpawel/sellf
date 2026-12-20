@@ -182,3 +182,15 @@ describe('Static base headers no longer carry CSP', () => {
     expect(keys).not.toContain('content-security-policy');
   });
 });
+
+describe('buildContentSecurityPolicyWithNonce: banner-from-your-site sources', () => {
+  it('appends extra style, font and img sources to their own directives only', () => {
+    const csp = buildContentSecurityPolicyWithNonce('N', { isDev: false, extraStyleSrc: ['https://s.example'], extraFontSrc: ['https://f.example'], extraImgSrc: ['https://i.example'] });
+    const dir = (name: string) => csp.split(';').map(d => d.trim()).find(d => d.startsWith(name)) ?? '';
+    expect(dir('style-src')).toMatch(/ https:\/\/s\.example$/);
+    expect(dir('font-src')).toMatch(/ https:\/\/f\.example$/);
+    expect(dir('img-src')).toMatch(/ https:\/\/i\.example$/);
+    expect(dir('script-src')).not.toMatch(/example|unsafe-inline/);
+    expect(dir('style-src')).not.toContain('f.example');
+  });
+});

@@ -18,6 +18,7 @@ import { ProductArchivedDTO, ProductCreateDTO, ProductDeletionImpactDTO, Product
 import { TAG_SORT_COLUMNS, TagCreateDTO, TagUpdateDTO } from '@/lib/api/dto/tag';
 import { cocreatorPutSchema, cocreatorResponseSchema } from '@/lib/affiliates/cocreator/model';
 import { attributionQuerySchema } from '@/lib/attribution/report';
+import { externalConsentFields, externalConsentSchema } from '@/lib/consent/external/settings';
 import { checkoutSettingsSchema } from '@/lib/checkout/invoice-recipient-setting';
 import { accessLicenseSchema } from '@/lib/license-keys/access';
 import { maintenanceChangeSchema, maintenanceStatusSchema } from '@/lib/maintenance/setting';
@@ -36,6 +37,7 @@ import { mutationSchema } from '@/lib/storefront-templates/mutations';
 import { offerOperationSchema } from '@/lib/storefront-templates/offer-lifecycle';
 import { offerConfigSchema } from '@/lib/storefront-templates/phase2-contracts';
 import { previewSchema } from '@/lib/storefront-templates/preview';
+import { CONVERSION_TRACKING_MODES } from '@/lib/tracking/consent-mode';
 import { configSchema, revisionSchema } from '@/lib/storefront-templates/schemas';
 import { templateCredentialInputSchema, templateLicenseStatusSchema } from '@/lib/storefront-templates/template-credentials';
 
@@ -461,11 +463,34 @@ const ANALYTICS: ApiOperation[] = [
     query: attributionQuerySchema, queryFromRoute: true },
 ];
 
+const externalConsentBody = externalConsentFields.extend({
+  snippet: z.union([z.string(), externalConsentFields.shape.snippet]).describe('Banner code as pasted (stored as a script list) or the script list as read'),
+});
+const integrationFields = {
+  gtm_container_id: z.string().nullable(), gtm_server_container_url: z.string().nullable(), gtm_ss_enabled: z.boolean(),
+  google_ads_conversion_id: z.string().nullable(), google_ads_conversion_label: z.string().nullable(),
+  facebook_pixel_id: z.string().nullable(), facebook_test_event_code: z.string().nullable(), fb_capi_enabled: z.boolean(),
+  conversion_tracking_mode: z.enum(CONVERSION_TRACKING_MODES), umami_website_id: z.string().nullable(), umami_script_url: z.string().nullable(),
+  cookie_consent_enabled: z.boolean(), consent_logging_enabled: z.boolean(), consent_provider: z.enum(['sellf', 'external']),
+};
+const integrationsBody = z.object({
+  ...integrationFields,
+  facebook_capi_token: z.string().nullable().describe('Write only; null removes the stored token'),
+  external_consent: externalConsentBody.nullable().describe('Settings of the banner from your site (consent_provider=external; changing them needs Pro)'),
+}).partial().strict();
+const integrationsResponse = z.object({
+  ...integrationFields,
+  gtm_ss_enabled: z.boolean().nullable(), fb_capi_enabled: z.boolean().nullable(), conversion_tracking_mode: z.string().nullable(),
+  cookie_consent_enabled: z.boolean().nullable(), consent_logging_enabled: z.boolean().nullable(), consent_provider: z.string().nullable(),
+  external_consent: externalConsentSchema.nullable(), facebook_capi_token_set: z.boolean(), updated_at: z.string().nullable(),
+});
+
 const SETTINGS: ApiOperation[] = [
   { operationId: 'get_checkout_settings', method: 'GET', path: '/settings/checkout', tag: 'Settings', scope: S.SYSTEM_READ, summary: 'Read checkout settings', response: checkoutSettingsSchema },
   { operationId: 'update_checkout_settings', method: 'PATCH', path: '/settings/checkout', tag: 'Settings', scope: S.SYSTEM_WRITE, summary: 'Change checkout settings', body: checkoutSettingsSchema, response: checkoutSettingsSchema },
-  { operationId: 'update_integrations', method: 'PATCH', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_WRITE, summary: 'Update tracking and consent integrations',
-    bodyHint: 'Integration fields to change (tracking IDs, consent settings); validated by validateIntegrations' },
+  { operationId: 'get_integrations', method: 'GET', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_READ, summary: 'Read tracking and consent integrations (no secrets)', response: integrationsResponse },
+  { operationId: 'update_integrations', method: 'PATCH', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_WRITE, summary: 'Update tracking and consent integrations', body: integrationsBody,
+    description: 'Only the sent fields change. Switching to consent_provider=external or changing external_consent needs Pro (403); going back to sellf never does.' },
 ];
 
 const SYSTEM: ApiOperation[] = [

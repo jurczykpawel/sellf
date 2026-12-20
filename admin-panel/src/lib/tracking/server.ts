@@ -57,6 +57,8 @@ export interface ServerTrackingData {
   userEmail?: string;
   clientIp?: string;
   userAgent?: string;
+  /** Marketing consent stored with the order (purchase_attribution.consent); absent = no consent. */
+  hasConsent?: boolean;
 }
 
 interface TrackingResult {
@@ -245,7 +247,7 @@ export async function trackServerSideConversion(
 
   const dispatch = await dispatchTrackingEvent(event, config ?? {}, {
     mode,
-    hasConsent: false,
+    hasConsent: data.hasConsent === true,
     source: 'server',
     customerEmailForAudit: data.userEmail,
   });
