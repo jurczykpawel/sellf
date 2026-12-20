@@ -6,6 +6,7 @@ import createMiddleware from 'next-intl/middleware'
 import { locales, defaultLocale } from './lib/locales'
 import { buildSupabaseCookieOptions } from './lib/supabase/cookie-options'
 import { buildContentSecurityPolicyWithNonce } from './lib/security/headers'
+import { externalConsentCspSources } from './lib/consent/external/page'
 import { DEMO_MODE_API_ERROR } from './lib/demo-guard'
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect';
 import { ensureDeviceCookie, setDeviceCookie } from '@/lib/auth/magic-link/device-binding';
@@ -21,6 +22,8 @@ import { buildMaintenanceResponse } from '@/lib/maintenance/response';
  * `'nonce-...'` source in the CSP.
  */
 export const CSP_NONCE_HEADER = 'x-csp-nonce'
+/** Request path for server components (set on every request, so a client value never survives). */
+export const PATHNAME_HEADER = 'x-sellf-pathname'
 
 function generateNonce(): string {
   // 16 random bytes → 22-char base64url string. Sufficient entropy for CSP
@@ -106,7 +109,8 @@ function hasBearerAuthorization(request: NextRequest): boolean {
 // Module-level cache for the analytics CSP origins (Umami + server-side GTM)
 // derived from the public integrations RPC. A single-process Node.js deployment
 // keeps this alive across requests; the TTL handles config changes.
-let _cachedCspOrigins: { connect: string[]; frame: string[] } = { connect: [], frame: [] }
+type CspOrigins = { connect: string[]; frame: string[]; style: string[]; font: string[]; img: string[] }
+let _cachedCspOrigins: CspOrigins = { connect: [], frame: [], style: [], font: [], img: [] }
 let _cspOriginsExpiresAt = 0
 
 function originOf(url?: string | null): string | null {
@@ -118,7 +122,7 @@ function originOf(url?: string | null): string | null {
   }
 }
 
-async function fetchAnalyticsCspOrigins(): Promise<{ connect: string[]; frame: string[] }> {
+async function fetchAnalyticsCspOrigins(): Promise<CspOrigins> {
   const now = Date.now()
   if (now < _cspOriginsExpiresAt) return _cachedCspOrigins
 
@@ -154,6 +158,8 @@ async function fetchAnalyticsCspOrigins(): Promise<{ connect: string[]; frame: s
         const data = await res.json() as {
           umami_script_url?: string | null
           gtm_server_container_url?: string | null
+          consent_provider?: string | null
+          external_consent?: unknown
         } | null
         const connect: string[] = []
         const frame: string[] = []
@@ -167,7 +173,16 @@ async function fetchAnalyticsCspOrigins(): Promise<{ connect: string[]; frame: s
           connect.push(sgtm)
           frame.push(sgtm)
         }
-        _cachedCspOrigins = { connect, frame }
+        // Banner from the seller's site: the origins its code and TrackStack tools need.
+        const external = externalConsentCspSources(data)
+        const merge = (a: string[], b: string[]) => [...new Set([...a, ...b])]
+        _cachedCspOrigins = {
+          connect: merge(connect, external.connect),
+          frame: merge(frame, external.frame),
+          style: external.style,
+          font: external.font,
+          img: external.img,
+        }
       }
     }
   } catch {
@@ -183,6 +198,7 @@ function addSecurityHeaders(
   nonce?: string,
   extraConnectSrc: string[] = [],
   extraFrameSrc: string[] = [],
+  extra: Partial<Pick<CspOrigins, 'style' | 'font' | 'img'>> = {},
 ): NextResponse {
   // Add HSTS header unless disabled (e.g., when behind reverse proxy with SSL termination)
   if (process.env.DISABLE_HSTS !== 'true') {
@@ -191,7 +207,7 @@ function addSecurityHeaders(
   if (nonce) {
     response.headers.set(
       'Content-Security-Policy',
-      buildContentSecurityPolicyWithNonce(nonce, { extraConnectSrc, extraFrameSrc }),
+      buildContentSecurityPolicyWithNonce(nonce, { extraConnectSrc, extraFrameSrc, extraStyleSrc: extra.style, extraFontSrc: extra.font, extraImgSrc: extra.img }),
     );
   }
   return response;
@@ -256,6 +272,7 @@ export async function proxy(request: NextRequest) {
   const nonce = generateNonce()
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set(CSP_NONCE_HEADER, nonce)
+  requestHeaders.set(PATHNAME_HEADER, pathname)
 
   // Resolve analytics CSP origins from DB (cached 5 min). Done once per request
   // so all addSecurityHeaders call sites below stay synchronous.
@@ -269,7 +286,7 @@ export async function proxy(request: NextRequest) {
       r.headers.set('Cache-Control', privateAffiliate ? 'private, no-store, max-age=0, no-transform' : 'private, no-store, no-transform')
       r.headers.set('X-Robots-Tag', 'noindex, nofollow')
     }
-    return addSecurityHeaders(r, isTemplatePreview ? undefined : nonce, cspOrigins.connect, cspOrigins.frame)
+    return addSecurityHeaders(r, isTemplatePreview ? undefined : nonce, cspOrigins.connect, cspOrigins.frame, cspOrigins)
   }
 
   // Demo mode: block mutating requests on API routes

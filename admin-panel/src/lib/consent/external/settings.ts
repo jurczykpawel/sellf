@@ -54,7 +54,7 @@ export function externalSettings(config: ConsentModeConfig | null | undefined): 
 /** Script hosts that identify a consent system (detection on save, CSP origins). Unverified ones are marked in the docs. */
 export const ADAPTER_SCRIPT_HOSTS: Partial<Record<AdapterId, readonly string[]>> = {
   cookiebot: ['consent.cookiebot.com', 'consentcdn.cookiebot.com', 'consent.cookiebot.eu', 'consentcdn.cookiebot.eu'],
-  cookieyes: ['cdn-cookieyes.com', 'log.cookieyes.com'],
+  cookieyes: ['cdn-cookieyes.com', 'cdn.cookieyes.com', 'log.cookieyes.com'],
   onetrust: ['cdn.cookielaw.org', 'geolocation.onetrust.com', 'cookie-cdn.cookiepro.com'],
   didomi: ['sdk.privacy-center.org', 'api.privacy-center.org'],
   klaro: ['cdn.kiprotect.com'],
