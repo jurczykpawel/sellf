@@ -1,0 +1,29 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Do not paste API keys, tokens, passwords, logs with buyer data
+        (emails, names, orders, IP addresses) or descriptions of security vulnerabilities.
+        Report vulnerabilities [privately](https://github.com/jurczykpawel/sellf/security/advisories/new).
+        Entries that look like they contain such data are removed automatically.
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    attributes:
+      label: Sellf version and deployment
+      placeholder: 2026.12.3, Docker
+  - type: textarea
+    attributes:
+      label: Logs
+      description: Redact keys, emails, IP addresses and local paths first.
+      render: text
