@@ -137,6 +137,15 @@ class GateContractTests(unittest.TestCase):
             self.assertIn('EXCEPTION WHEN OTHERS', output.read_text())
             self.assertGreater(output.stat().st_size, 120000)
 
+    def test_historical_counts_allow_dropping_only_empty_tables(self):
+        compare = load_historical_upgrade().compare_counts
+        self.assertEqual(
+            compare({'gone': '0', 'kept': '1', 'grown': '1'}, {'kept': '1', 'grown': '2', 'new': '3'}),
+            {'gone': {'before': '0'}, 'grown': {'before': '1', 'after': '2'}},
+        )
+        with self.assertRaises(AssertionError):
+            compare({'gone': '2'}, {})
+
     def test_historical_batch_builder_writes_both_streams_to_log(self):
         module = load_historical_upgrade()
         with tempfile.TemporaryDirectory() as temporary:
