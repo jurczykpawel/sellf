@@ -7833,7 +7833,9 @@ BEGIN
     'umami_website_id', config_record.umami_website_id,
     'umami_script_url', config_record.umami_script_url,
     'cookie_consent_enabled', config_record.cookie_consent_enabled,
-    'consent_logging_enabled', config_record.consent_logging_enabled
+    'consent_logging_enabled', config_record.consent_logging_enabled,
+    'consent_provider', COALESCE(config_record.consent_provider, 'sellf'),
+    'external_consent', CASE WHEN config_record.consent_provider = 'external' THEN config_record.external_consent END
   );
 END;
 $$;
@@ -15840,6 +15842,88 @@ END $$;
 ALTER FUNCTION public.transfer_access_source() OWNER TO postgres;
 
 --
+-- Name: update_integrations_config(jsonb, uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid DEFAULT NULL::uuid, p_external_consent_allowed boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  editable constant text[] := ARRAY['gtm_container_id','gtm_server_container_url','gtm_ss_enabled','google_ads_conversion_id',
+    'google_ads_conversion_label','facebook_pixel_id','facebook_capi_token','facebook_capi_token_encrypted','facebook_capi_token_iv',
+    'facebook_capi_token_tag','facebook_test_event_code','fb_capi_enabled','conversion_tracking_mode','umami_website_id',
+    'umami_script_url','cookie_consent_enabled','consent_logging_enabled','sellf_license','consent_provider','external_consent'];
+  secret constant text[] := ARRAY['facebook_capi_token','facebook_capi_token_encrypted','facebook_capi_token_iv','facebook_capi_token_tag','sellf_license'];
+  owner_id uuid;
+  key_record public.api_keys%ROWTYPE;
+  cur public.integrations_config%ROWTYPE;
+  nxt public.integrations_config%ROWTYPE;
+  changed text[];
+  saved_at timestamptz;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN'); END IF;
+  SELECT id INTO owner_id FROM public.admin_users WHERE user_id = p_actor;
+  IF owner_id IS NULL THEN RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN'); END IF;
+  IF p_api_key_id IS NOT NULL THEN
+    SELECT * INTO key_record FROM public.api_keys WHERE id = p_api_key_id;
+    IF NOT FOUND OR key_record.admin_user_id IS DISTINCT FROM owner_id OR key_record.revoked_at IS NOT NULL OR
+      (NOT key_record.is_active AND (key_record.rotation_grace_until IS NULL OR key_record.rotation_grace_until <= clock_timestamp())) OR
+      (key_record.expires_at IS NOT NULL AND key_record.expires_at <= clock_timestamp()) OR
+      NOT (key_record.scopes @> '["integrations:write"]'::jsonb OR key_record.scopes @> '["*"]'::jsonb) THEN
+      RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN');
+    END IF;
+  END IF;
+  IF jsonb_typeof(p_values) IS DISTINCT FROM 'object' OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_values) k WHERE k <> ALL (editable)) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END IF;
+
+  INSERT INTO public.integrations_config(id) VALUES (1) ON CONFLICT ON CONSTRAINT integrations_config_pkey DO NOTHING;
+  SELECT * INTO STRICT cur FROM public.integrations_config WHERE id = 1 FOR UPDATE;
+  BEGIN
+    nxt := jsonb_populate_record(cur, p_values);
+  EXCEPTION WHEN data_exception THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END;
+  IF nxt.consent_provider = 'external' AND NOT p_external_consent_allowed
+    AND (cur.consent_provider IS DISTINCT FROM 'external' OR cur.external_consent IS DISTINCT FROM nxt.external_consent) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'FEATURE_REQUIRED');
+  END IF;
+
+  BEGIN
+    UPDATE public.integrations_config SET
+      gtm_container_id = nxt.gtm_container_id, gtm_server_container_url = nxt.gtm_server_container_url,
+      gtm_ss_enabled = nxt.gtm_ss_enabled, google_ads_conversion_id = nxt.google_ads_conversion_id,
+      google_ads_conversion_label = nxt.google_ads_conversion_label, facebook_pixel_id = nxt.facebook_pixel_id,
+      facebook_capi_token = nxt.facebook_capi_token, facebook_capi_token_encrypted = nxt.facebook_capi_token_encrypted,
+      facebook_capi_token_iv = nxt.facebook_capi_token_iv, facebook_capi_token_tag = nxt.facebook_capi_token_tag,
+      facebook_test_event_code = nxt.facebook_test_event_code, fb_capi_enabled = nxt.fb_capi_enabled,
+      conversion_tracking_mode = nxt.conversion_tracking_mode, umami_website_id = nxt.umami_website_id,
+      umami_script_url = nxt.umami_script_url, cookie_consent_enabled = nxt.cookie_consent_enabled,
+      consent_logging_enabled = nxt.consent_logging_enabled, sellf_license = nxt.sellf_license,
+      consent_provider = nxt.consent_provider, external_consent = nxt.external_consent, updated_at = now()
+    WHERE id = 1
+    RETURNING updated_at INTO saved_at;
+  EXCEPTION WHEN check_violation OR not_null_violation THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END;
+
+  SELECT coalesce(array_agg(k ORDER BY k), ARRAY[]::text[]) INTO changed FROM jsonb_object_keys(p_values) k
+    WHERE to_jsonb(cur)->k IS DISTINCT FROM to_jsonb(nxt)->k;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, old_values, new_values)
+  VALUES ('integrations_config', 'UPDATE', p_actor, p_actor,
+    (SELECT coalesce(jsonb_object_agg(k, CASE WHEN k = ANY (secret) THEN to_jsonb('[redacted]'::text) ELSE to_jsonb(cur)->k END), '{}'::jsonb) FROM unnest(changed) k),
+    jsonb_build_object('action', 'integrations.settings', 'changed_fields', to_jsonb(changed),
+      'values', (SELECT coalesce(jsonb_object_agg(k, CASE WHEN k = ANY (secret) THEN to_jsonb('[redacted]'::text) ELSE to_jsonb(nxt)->k END), '{}'::jsonb) FROM unnest(changed) k),
+      'actor_method', CASE WHEN p_api_key_id IS NULL THEN 'session' ELSE 'api_key' END, 'api_key_id', p_api_key_id));
+  RETURN jsonb_build_object('success', true, 'id', 1, 'updated_at', saved_at, 'changed_fields', to_jsonb(changed));
+END;
+$$;
+
+
+ALTER FUNCTION public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid, p_external_consent_allowed boolean) OWNER TO postgres;
+
+--
 -- Name: update_payment_method_config_timestamp(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -16936,26 +17020,6 @@ COMMENT ON COLUMN public.coupons.coupon_role IS 'Funnel role: upsell or downsell
 
 
 --
--- Name: custom_scripts; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.custom_scripts (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    name text NOT NULL,
-    script_location text NOT NULL,
-    script_content text NOT NULL,
-    category text NOT NULL,
-    is_active boolean DEFAULT true,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT custom_scripts_category_check CHECK ((category = ANY (ARRAY['essential'::text, 'analytics'::text, 'marketing'::text]))),
-    CONSTRAINT custom_scripts_script_location_check CHECK ((script_location = ANY (ARRAY['head'::text, 'body'::text])))
-);
-
-
-ALTER TABLE public.custom_scripts OWNER TO postgres;
-
---
 -- Name: embed_checkout_log; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -17102,9 +17166,13 @@ CREATE TABLE public.integrations_config (
     facebook_capi_token_encrypted text,
     facebook_capi_token_iv text,
     facebook_capi_token_tag text,
+    consent_provider text DEFAULT 'sellf'::text NOT NULL,
+    external_consent jsonb,
     CONSTRAINT integrations_config_capi_token_encryption_complete CHECK ((((facebook_capi_token_encrypted IS NULL) AND (facebook_capi_token_iv IS NULL) AND (facebook_capi_token_tag IS NULL)) OR ((facebook_capi_token_encrypted IS NOT NULL) AND (facebook_capi_token_iv IS NOT NULL) AND (facebook_capi_token_tag IS NOT NULL)))),
+    CONSTRAINT integrations_config_consent_provider_check CHECK ((consent_provider = ANY (ARRAY['sellf'::text, 'external'::text]))),
     CONSTRAINT integrations_config_conversion_tracking_mode_check CHECK ((conversion_tracking_mode = ANY (ARRAY['strict'::text, 'limited'::text, 'permissive'::text]))),
     CONSTRAINT integrations_config_currency_api_provider_check CHECK ((currency_api_provider = ANY (ARRAY['exchangerate-api'::text, 'fixer'::text, 'ecb'::text]))),
+    CONSTRAINT integrations_config_external_consent_check CHECK ((((consent_provider = 'sellf'::text) OR (external_consent IS NOT NULL)) AND ((external_consent IS NULL) OR (jsonb_typeof(external_consent) = 'object'::text)))),
     CONSTRAINT integrations_config_id_check CHECK ((id = 1))
 );
 
@@ -17214,6 +17282,20 @@ COMMENT ON COLUMN public.integrations_config.facebook_capi_token_iv IS 'Initiali
 --
 
 COMMENT ON COLUMN public.integrations_config.facebook_capi_token_tag IS 'Authentication tag for Meta CAPI token decryption (base64 encoded)';
+
+
+--
+-- Name: COLUMN integrations_config.consent_provider; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.integrations_config.consent_provider IS 'Who asks for cookie consent: sellf (built-in banner) or external (the seller''s consent system, settings in external_consent)';
+
+
+--
+-- Name: COLUMN integrations_config.external_consent; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.integrations_config.external_consent IS 'External consent settings: adapter, parsed banner scripts, category mapping; validated by the app (externalConsentSchema)';
 
 
 --
@@ -19261,14 +19343,6 @@ ALTER TABLE ONLY public.coupon_reservations
 
 ALTER TABLE ONLY public.coupons
     ADD CONSTRAINT coupons_pkey PRIMARY KEY (id);
-
-
---
--- Name: custom_scripts custom_scripts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.custom_scripts
-    ADD CONSTRAINT custom_scripts_pkey PRIMARY KEY (id);
 
 
 --
@@ -22418,13 +22492,6 @@ CREATE TRIGGER trigger_update_coupons_updated_at BEFORE UPDATE ON public.coupons
 
 
 --
--- Name: custom_scripts trigger_update_custom_scripts_updated_at; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER trigger_update_custom_scripts_updated_at BEFORE UPDATE ON public.custom_scripts FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
-
-
---
 -- Name: integrations_config trigger_update_integrations_config_updated_at; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -23937,13 +24004,6 @@ CREATE POLICY "Admins manage config" ON public.integrations_config USING ((( SEL
 
 
 --
--- Name: custom_scripts Admins manage scripts; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admins manage scripts" ON public.custom_scripts USING ((( SELECT public.is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text))) WITH CHECK ((( SELECT public.is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)));
-
-
---
 -- Name: consent_logs Admins view logs; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -24871,12 +24931,6 @@ ALTER TABLE public.coupon_reservations ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.coupons ENABLE ROW LEVEL SECURITY;
-
---
--- Name: custom_scripts; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.custom_scripts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: embed_checkout_log; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -26710,6 +26764,8 @@ function | public.telemetry_confirm_send() | postgres | EXECUTE | postgres | -
 function | public.telemetry_confirm_send() | service_role | EXECUTE | postgres | -
 function | public.transfer_access_source() | postgres | EXECUTE | postgres | -
 function | public.transfer_access_source() | service_role | EXECUTE | postgres | -
+function | public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid, p_external_consent_allowed boolean) | postgres | EXECUTE | postgres | -
+function | public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid, p_external_consent_allowed boolean) | service_role | EXECUTE | postgres | -
 function | public.update_payment_method_config_timestamp() | postgres | EXECUTE | postgres | -
 function | public.update_payment_method_config_timestamp() | service_role | EXECUTE | postgres | -
 function | public.update_refund_request_timestamp() | postgres | EXECUTE | postgres | -
@@ -27735,24 +27791,6 @@ table | public.coupons | service_role | SELECT | postgres | -
 table | public.coupons | service_role | TRIGGER | postgres | -
 table | public.coupons | service_role | TRUNCATE | postgres | -
 table | public.coupons | service_role | UPDATE | postgres | -
-table | public.custom_scripts | authenticated | DELETE | postgres | -
-table | public.custom_scripts | authenticated | INSERT | postgres | -
-table | public.custom_scripts | authenticated | SELECT | postgres | -
-table | public.custom_scripts | authenticated | UPDATE | postgres | -
-table | public.custom_scripts | postgres | DELETE | postgres | -
-table | public.custom_scripts | postgres | INSERT | postgres | -
-table | public.custom_scripts | postgres | REFERENCES | postgres | -
-table | public.custom_scripts | postgres | SELECT | postgres | -
-table | public.custom_scripts | postgres | TRIGGER | postgres | -
-table | public.custom_scripts | postgres | TRUNCATE | postgres | -
-table | public.custom_scripts | postgres | UPDATE | postgres | -
-table | public.custom_scripts | service_role | DELETE | postgres | -
-table | public.custom_scripts | service_role | INSERT | postgres | -
-table | public.custom_scripts | service_role | REFERENCES | postgres | -
-table | public.custom_scripts | service_role | SELECT | postgres | -
-table | public.custom_scripts | service_role | TRIGGER | postgres | -
-table | public.custom_scripts | service_role | TRUNCATE | postgres | -
-table | public.custom_scripts | service_role | UPDATE | postgres | -
 table | public.embed_checkout_log | authenticated | DELETE | postgres | -
 table | public.embed_checkout_log | authenticated | INSERT | postgres | -
 table | public.embed_checkout_log | authenticated | SELECT | postgres | -
@@ -29021,7 +29059,6 @@ consent_logs | 0
 coupon_redemptions | 0
 coupon_reservations | 0
 coupons | 0
-custom_scripts | 0
 embed_checkout_log | 0
 free_grant_contexts | 0
 guest_purchases | 0

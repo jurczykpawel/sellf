@@ -291,24 +291,14 @@ Deduplication: each event gets a UUID `event_id` shared between Pixel and CAPI.
 | `facebook_capi_token` | TEXT | Legacy plaintext token from older versions; converted to the encrypted columns automatically at server start |
 | `facebook_test_event_code` | TEXT | Meta test event code |
 | `fb_capi_enabled` | BOOLEAN | Enable server-side conversions |
-| `send_conversions_without_consent` | BOOLEAN | Allow CAPI without consent |
+| `conversion_tracking_mode` | TEXT | `strict`, `limited` or `permissive`: what is sent to Meta without consent |
 | `umami_website_id` | TEXT | Umami Website UUID |
 | `umami_script_url` | TEXT | Umami script URL |
 | `cookie_consent_enabled` | BOOLEAN | Show cookieconsent banner |
 | `consent_logging_enabled` | BOOLEAN | Log consent to DB |
+| `consent_provider` | TEXT | `sellf` (built-in banner) or `external` (your own consent system) |
+| `external_consent` | JSONB | Settings of the external consent system (adapter, banner scripts, mapping); required in `external` mode |
 | `sellf_license` | TEXT | License key (unrelated) |
-
-### custom_scripts
-
-| Column | Type | Purpose |
-|--------|------|---------|
-| `id` | UUID | Primary key |
-| `name` | TEXT | Display name |
-| `script_location` | TEXT | `head` or `body` |
-| `script_content` | TEXT | Script code or URL |
-| `category` | TEXT | `essential`, `analytics`, or `marketing` |
-| `is_active` | BOOLEAN | Enable/disable |
-| `cookie_consent_enabled` | BOOLEAN | Whether cookieconsent manages this script |
 
 ### consent_logs
 
