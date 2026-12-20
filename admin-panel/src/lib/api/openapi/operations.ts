@@ -18,7 +18,7 @@ import { ProductArchivedDTO, ProductCreateDTO, ProductDeletionImpactDTO, Product
 import { TAG_SORT_COLUMNS, TagCreateDTO, TagUpdateDTO } from '@/lib/api/dto/tag';
 import { cocreatorPutSchema, cocreatorResponseSchema } from '@/lib/affiliates/cocreator/model';
 import { attributionQuerySchema } from '@/lib/attribution/report';
-import { externalConsentSchema } from '@/lib/consent/external/settings';
+import { externalConsentFields, externalConsentSchema } from '@/lib/consent/external/settings';
 import { checkoutSettingsSchema } from '@/lib/checkout/invoice-recipient-setting';
 import { accessLicenseSchema } from '@/lib/license-keys/access';
 import { maintenanceChangeSchema, maintenanceStatusSchema } from '@/lib/maintenance/setting';
@@ -453,8 +453,8 @@ const ANALYTICS: ApiOperation[] = [
     query: attributionQuerySchema, queryFromRoute: true },
 ];
 
-const externalConsentBody = externalConsentSchema.extend({
-  snippet: z.union([z.string(), externalConsentSchema.shape.snippet]).describe('Banner code as pasted (stored as a script list) or the script list as read'),
+const externalConsentBody = externalConsentFields.extend({
+  snippet: z.union([z.string(), externalConsentFields.shape.snippet]).describe('Banner code as pasted (stored as a script list) or the script list as read'),
 });
 const integrationFields = {
   gtm_container_id: z.string().nullable(), gtm_server_container_url: z.string().nullable(), gtm_ss_enabled: z.boolean(),

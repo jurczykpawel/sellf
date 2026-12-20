@@ -33,7 +33,7 @@ export const snippetScriptSchema = z.object({
 const origin = z.string().max(253).regex(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/, 'an https:// origin without a path');
 
 /** Settings as saved and as rendered: the TrackStack config is checked with the rules of visitor-prefs.js. */
-export const externalConsentSchema = z.object({
+export const externalConsentFields = z.object({
   adapter: z.enum(['auto', ...ADAPTER_IDS]),
   snippet: z.array(snippetScriptSchema).max(5),
   mapping: consentMappingSchema.optional(),
@@ -41,7 +41,10 @@ export const externalConsentSchema = z.object({
   origins: z.array(origin).max(10).optional(),
   /** TrackStack site config (the JSON block of visitor-prefs); Sellf serves visitor-prefs.js itself. */
   trackstack: trackstackConfigSchema.optional(),
-}).strict().superRefine((value, ctx) => {
+}).strict();
+
+/** The fields alone (OpenAPI extends them); the address limit below applies to every save and render. */
+export const externalConsentSchema = externalConsentFields.superRefine((value, ctx) => {
   const ts = value.trackstack;
   const total = (value.origins?.length ?? 0) + (ts?.sgtmOrigins?.length ?? 0) + (ts?.umami?.src ? 1 : 0);
   if (total > 10) ctx.addIssue({ code: 'custom', path: ['origins'], message: 'origins, sGTM servers and the Umami server together are limited to 10 addresses' });
