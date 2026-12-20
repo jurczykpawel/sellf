@@ -1996,5 +1996,23 @@
   ],
   "3c3a371b2a81dd32ba0fc395c4c985b9e0d4e445": [
     "api.md"
+  ],
+  "ac67bc2acb7a8f92fd259c20ec589d83c4195a20": [
+    "buyer-emails.md"
+  ],
+  "87f3b9e21d8c9237b882ed16d48d4778ec006bff": [
+    "none — bug fix: the webhook test route caps a chunked body like every other route; no documented behaviour, setting or API changes"
+  ],
+  "04989a22b53ab38048262a1b2659bed3229dbab0": [
+    "buyer-emails.md"
+  ],
+  "1b485ff267f94da83477c535106c565e7e8c4b5d": [
+    "buyer-emails.md"
+  ],
+  "b1046a4b955fba131401a4f55c561a7cabda7e8d": [
+    "api.md"
+  ],
+  "958c97458a988aa6ee0e38baf15301a755e61ab7": [
+    "none — Migration safety line for databases that ran an unreleased build of the 2026.12.4 file; no seller workflow changes."
   ]
 }

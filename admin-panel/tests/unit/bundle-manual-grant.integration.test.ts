@@ -13,7 +13,7 @@ function fixture() {
   const key = randomUUID().slice(0, 8);
   return {
     key, buyer: randomUUID(), admin: randomUUID(), bundle: randomUUID(),
-    timed: randomUUID(), forever: randomUUID(), owned: randomUUID(),
+    timed: randomUUID(), forever: randomUUID(), owned: randomUUID(), short: randomUUID(), second: randomUUID(), order: randomUUID(),
   };
 }
 
@@ -28,13 +28,16 @@ function run(body: string): string {
       ('${ids.bundle}','Bundle','w464-bundle-${ids.key}',40,'PLN',true,NULL),
       ('${ids.timed}','Timed','w464-timed-${ids.key}',10,'PLN',false,30),
       ('${ids.forever}','Forever','w464-forever-${ids.key}',10,'PLN',false,NULL),
-      ('${ids.owned}','Owned','w464-owned-${ids.key}',10,'PLN',false,30);
+      ('${ids.owned}','Owned','w464-owned-${ids.key}',10,'PLN',false,30),
+      ('${ids.short}','Short','w464-short-${ids.key}',10,'PLN',false,3),
+      ('${ids.second}','Second','w464-second-${ids.key}',40,'PLN',true,NULL);
     INSERT INTO public.bundle_items(bundle_product_id,component_product_id,display_order) VALUES
-      ('${ids.bundle}','${ids.timed}',0),('${ids.bundle}','${ids.forever}',1),('${ids.bundle}','${ids.owned}',2);
+      ('${ids.bundle}','${ids.timed}',0),('${ids.bundle}','${ids.forever}',1),('${ids.bundle}','${ids.owned}',2),
+      ('${ids.bundle}','${ids.short}',3),('${ids.second}','${ids.timed}',0);
     DO $f$ BEGIN PERFORM public.grant_product_access_service_role('${ids.buyer}','${ids.owned}'); END $f$;
     UPDATE public.user_product_access SET access_expires_at=now()+interval '10 days'
       WHERE user_id='${ids.buyer}' AND product_id='${ids.owned}';
-    ${body.replace(/\{(\w+)\}/g, (_, name: keyof typeof ids) => ids[name])}
+    ${body.replace(/\{(\w+)\}/g, (match, name: keyof typeof ids) => ids[name] ?? match)}
     ROLLBACK;`;
   return execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-Atq'], {
     input: sql, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
@@ -46,43 +49,129 @@ const assert = (condition: string, message: string) =>
 const where = (product: string) => `FROM public.user_product_access a WHERE a.user_id='{buyer}' AND a.product_id='{${product}}'`;
 const has = (product: string) => `EXISTS(SELECT 1 ${where(product)})`;
 const field = (product: string, column: string) => `(SELECT a.${column} ${where(product)})`;
-const grantBundle = `SELECT count(*) FROM public.mutate_access('grant','{buyer}','{bundle}',NULL,
-  jsonb_build_object('access_duration_days',7,'access_expires_at',now()+interval '7 days'),'{"type":"user","id":"{admin}"}'::jsonb);`;
+const actor = `'{"type":"user","id":"{admin}"}'::jsonb`;
+const grant = (bundle: string, days: number | null) => `SELECT count(*) FROM public.mutate_access('grant','{buyer}','{${bundle}}',NULL,
+  ${days === null ? `'{}'::jsonb` : `jsonb_build_object('access_duration_days',${days},'access_expires_at',now()+interval '${days} days')`},${actor});`;
+const grantBundle = grant('bundle', 7);
+const revoke = (product: string) => `SELECT count(*) FROM public.mutate_access('revoke','{buyer}','{${product}}',NULL,'{}'::jsonb,${actor});`;
+const setEnd = (product: string, days: number | null) => `SELECT count(*) FROM public.mutate_access('update','{buyer}',NULL,
+  (SELECT a.id ${where(product)}),jsonb_build_object('access_expires_at',${days === null ? 'NULL' : `now()+interval '${days} days'`}),${actor});`;
+const endsIn = (product: string, days: number) => assert(`${field(product, 'access_expires_at')} BETWEEN now()+interval '${days} days'-interval '1 minute' AND now()+interval '${days} days'+interval '1 minute'`, `${product} must end in ${days} days`);
+const permanent = (product: string) => assert(`${has(product)} AND ${field(product, 'access_expires_at')} IS NULL`, `${product} must be permanent`);
+const gone = (product: string) => assert(`NOT ${has(product)}`, `${product} must be gone`);
+// A paid order of one component and its full refund, as the webhook runs them.
+const buy = (product: string) => `INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,amount,currency,status)
+    VALUES('{order}','{${product}}','{buyer}','w464-buyer-{key}@example.com','cs_w464_{key}',1000,'PLN','completed');
+  SELECT public.grant_product_and_bundle_components('{buyer}','{${product}}',NULL,'{order}');`;
+const refund = (product: string) => `UPDATE public.payment_transactions SET status='refunded', refunded_amount=amount WHERE id='{order}';
+  SELECT public.revoke_order_product_access('{order}','{buyer}','{${product}}');`;
+const passes = (body: string) => expect(() => run(body)).not.toThrow();
 
 describe('administrator grant of a bundle', () => {
-  it('grants every component with the period a purchase gives it @W464', () => {
-    expect(() => run(`${grantBundle}
-      ${assert(`${has('timed')}`, 'Timed component must be granted')}
-      ${assert(`${field('timed', 'access_expires_at')} BETWEEN now()+interval '30 days'-interval '1 minute' AND now()+interval '30 days'+interval '1 minute'`, 'Timed component keeps its own 30 days, not the bundle term')}
-      ${assert(`${field('timed', 'grant_source')} = 'bundle'`, 'Component grant is a bundle grant')}
-      ${assert(`${has('forever')} AND ${field('forever', 'access_expires_at')} IS NULL`, 'Component without a period is permanent')}
-      ${assert(`${field('owned', 'access_expires_at')} BETWEEN now()+interval '40 days'-interval '1 minute' AND now()+interval '40 days'+interval '1 minute'`, 'An active component is extended by its period')}
-      ${assert(`${field('bundle', 'access_expires_at')} BETWEEN now()+interval '7 days'-interval '1 minute' AND now()+interval '7 days'+interval '1 minute'`, 'Bundle keeps the requested term')}`)).not.toThrow();
+  it('ends each component with the bundle, or earlier with its own period @W464b', () => {
+    passes(`${grantBundle}
+      ${endsIn('timed', 7)} ${endsIn('forever', 7)} ${endsIn('short', 3)} ${endsIn('bundle', 7)}
+      ${assert(`${field('timed', 'grant_source')} = 'bundle'`, 'Component grant is a bundle grant')}`);
+  });
+
+  it('gives each component its own period when the bundle has no term @W464b', () => {
+    passes(`${grant('bundle', null)}
+      ${endsIn('timed', 30)} ${permanent('forever')} ${endsIn('short', 3)} ${endsIn('owned', 40)} ${permanent('bundle')}`);
+  });
+
+  it('does not shorten or stretch a component the buyer already has beyond the bundle term @W464b', () => {
+    passes(`${grantBundle} ${endsIn('owned', 10)}`);
   });
 
   it('returns only the bundle access to the caller @W464', () => {
     expect(run(grantBundle).trim()).toBe('1');
   });
 
-  it('records an audit entry and an access.granted event for each component in the same transaction @W464', () => {
-    expect(() => run(`${grantBundle}
-      ${assert(`(SELECT count(*) FROM public.audit_log l WHERE l.table_name='user_product_access' AND l.operation='INSERT'
-        AND l.new_values->>'user_id'='{buyer}' AND l.new_values->>'product_id' IN ('{timed}','{forever}')) = 2`, 'Each new component needs an audit entry')}
+  it('records an audit entry and an access.granted event naming the administrator for each component @W464b', () => {
+    passes(`${grantBundle}
+      ${assert(`(SELECT count(*) FROM public.audit_log l WHERE l.table_name='user_product_access' AND l.performed_by='{admin}'
+        AND l.new_values->>'product_id' IN ('{timed}','{forever}') AND l.new_values->'actor'->>'id'='{admin}') = 2`, 'Each component needs an audit entry of the administrator')}
       ${assert(`(SELECT count(*) FROM public.business_events e WHERE e.event_type='access.granted'
-        AND e.product_id IN ('{timed}','{forever}') AND e.payload::text LIKE '%{buyer}%') = 2`, 'Each new component needs an access.granted event')}`)).not.toThrow();
+        AND e.product_id IN ('{timed}','{forever}') AND e.payload->'customer'->>'userId'='{buyer}' AND e.payload->'actor'->>'id'='{admin}') = 2`, 'Each component needs an access.granted event of the administrator')}`);
+  });
+
+  it('records an API key actor in the component audit entry @W464b', () => {
+    passes(`SELECT count(*) FROM public.mutate_access('grant','{buyer}','{bundle}',NULL,'{}'::jsonb,'{"type":"api_key","id":"{second}"}'::jsonb);
+      ${assert(`EXISTS(SELECT 1 FROM public.audit_log l WHERE l.performed_by IS NULL AND l.new_values->>'product_id'='{forever}'
+        AND l.new_values->'actor'->>'id'='{second}')`, 'The API key must be named')}`);
   });
 
   it('expands the bundle through the audited panel grant too @W464', () => {
-    expect(() => run(`SELECT count(*) FROM public.mutate_access_audited('grant','{buyer}','{bundle}',NULL,
-        '{}'::jsonb,'{"type":"user","id":"{admin}"}'::jsonb,'{"source":"panel"}'::jsonb);
-      ${assert(`${has('timed')} AND ${has('forever')}`, 'Panel grant must grant the components')}
-      ${assert(`${field('bundle', 'access_expires_at')} IS NULL`, 'Bundle without a term is permanent')}`)).not.toThrow();
+    passes(`SELECT count(*) FROM public.mutate_access_audited('grant','{buyer}','{bundle}',NULL,
+        '{}'::jsonb,${actor},'{"source":"panel"}'::jsonb);
+      ${assert(`${has('timed')} AND ${has('forever')}`, 'Panel grant must grant the components')}`);
+  });
+});
+
+describe('revoking and changing a bundle granted by hand', () => {
+  it('takes away the components the grant gave, keeps the ones the buyer had @W464b', () => {
+    passes(`${grantBundle} ${revoke('bundle')}
+      ${gone('bundle')} ${gone('timed')} ${gone('forever')} ${gone('short')} ${endsIn('owned', 10)}
+      ${assert(`(SELECT count(*) FROM public.business_events e WHERE e.event_type='access.revoked' AND e.product_id='{forever}' AND e.payload->'actor'->>'id'='{admin}') = 1`, 'Revocation event needs the administrator')}
+      ${assert(`EXISTS(SELECT 1 FROM public.audit_log l WHERE l.operation='DELETE' AND l.performed_by='{admin}' AND l.old_values->>'product_id'='{forever}')`, 'Revocation needs an audit entry')}`);
   });
 
-  it('leaves the components when the administrator revokes the bundle, as before @W464', () => {
-    expect(() => run(`${grantBundle}
-      SELECT count(*) FROM public.mutate_access('revoke','{buyer}','{bundle}',NULL,'{}'::jsonb,'{"type":"user","id":"{admin}"}'::jsonb);
-      ${assert(`NOT ${has('bundle')}`, 'Bundle must be revoked')}
-      ${assert(`${has('timed')} AND ${has('forever')}`, 'Components stay')}`)).not.toThrow();
+  it('takes the grant period back from a component the buyer already had @W464b', () => {
+    passes(`${grant('bundle', null)} ${revoke('bundle')} ${endsIn('owned', 10)}`);
+  });
+
+  it('keeps a component granted separately by hand before the bundle @W464b', () => {
+    passes(`SELECT count(*) FROM public.mutate_access('grant','{buyer}','{forever}',NULL,'{}'::jsonb,${actor});
+      ${grantBundle} ${revoke('bundle')} ${permanent('forever')}`);
+  });
+
+  it('keeps a component bought after the bundle grant, with its own period @W464b', () => {
+    passes(`${grantBundle} ${buy('timed')} ${endsIn('timed', 37)} ${revoke('bundle')} ${endsIn('timed', 30)}`);
+  });
+
+  it('keeps a component another bundle granted by hand still gives @W464b', () => {
+    passes(`${grantBundle} ${grant('second', 20)} ${endsIn('timed', 20)} ${revoke('bundle')} ${endsIn('timed', 20)} ${gone('forever')}
+      ${revoke('second')} ${gone('timed')}`);
+  });
+
+  it('leaves alone a component whose end the administrator set afterwards @W464b', () => {
+    passes(`${grantBundle} ${setEnd('forever', 50)} ${setEnd('bundle', 2)} ${endsIn('forever', 50)} ${endsIn('timed', 2)}
+      ${revoke('bundle')} ${endsIn('forever', 50)}`);
+  });
+
+  it('moves the components with the bundle end, within their own periods @W464b', () => {
+    passes(`${grantBundle}
+      ${setEnd('bundle', 60)} ${endsIn('timed', 30)} ${endsIn('forever', 60)} ${endsIn('short', 3)} ${endsIn('owned', 40)}
+      ${setEnd('bundle', 2)} ${endsIn('timed', 2)} ${endsIn('forever', 2)} ${endsIn('owned', 10)}
+      ${setEnd('bundle', null)} ${endsIn('timed', 30)} ${permanent('forever')}`);
+  });
+
+  it('follows the recorded grant, not the bundle composition of today @W464b', () => {
+    passes(`${grantBundle} DELETE FROM public.bundle_items WHERE bundle_product_id='{bundle}';
+      ${revoke('bundle')} ${gone('forever')}`);
+  });
+
+  it('is never shortened by a refund of an order @W464b', () => {
+    passes(`${grantBundle} ${buy('timed')} ${refund('timed')} ${endsIn('timed', 7)}`);
+    passes(`${buy('forever')} ${grantBundle} ${refund('forever')} ${endsIn('forever', 7)}`);
+  });
+});
+
+describe('a component that cannot be granted', () => {
+  const block = `CREATE FUNCTION pg_temp.refuse() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
+      IF NEW.product_id='{forever}' THEN RAISE EXCEPTION 'blocked'; END IF; RETURN NEW; END $f$;
+    CREATE TRIGGER aa_w464_refuse BEFORE INSERT ON public.user_product_access FOR EACH ROW EXECUTE FUNCTION pg_temp.refuse();`;
+  const asBuyer = `SET LOCAL request.jwt.claims='{"role":"authenticated","sub":"{buyer}"}';`;
+  const claim = `${asBuyer} SELECT public.grant_free_product_access('w464-bundle-{key}');
+    SET LOCAL request.jwt.claims='{"role":"service_role"}';`;
+  const free = `UPDATE public.products SET price=0 WHERE id='{bundle}';`;
+
+  it('is granted by claiming the free bundle again, without extending the others @W464b', () => {
+    passes(`${free} ${block} ${claim}
+      ${gone('forever')} ${endsIn('timed', 30)}
+      ${assert(`EXISTS(SELECT 1 FROM public.admin_actions x WHERE x.action='bundle_component_grant_failure' AND x.details->>'user_id'='{buyer}')`, 'The failure must be logged')}
+      ${assert(`NOT EXISTS(SELECT 1 FROM public.rate_limits r WHERE r.function_name='log_admin_action_user' AND r.user_id='{buyer}')`, 'The log must not use the buyer limit')}
+      DROP TRIGGER aa_w464_refuse ON public.user_product_access;
+      ${claim} ${permanent('forever')} ${endsIn('timed', 30)} ${endsIn('owned', 40)}`);
   });
 });

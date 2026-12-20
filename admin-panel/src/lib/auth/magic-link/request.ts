@@ -19,6 +19,7 @@ import { allowMailToAddress, addressMailRetryAfterSeconds } from './address-limi
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import { deliverMagicLink } from './deliver';
 import { withDeviceBinding } from './device-binding';
+import { separateLicenseLink } from './license-link';
 import { resolvePaymentRefBuyer } from './payment-ref';
 import { ADDRESS_LIMIT_CODE, markPostCheckoutMailSent, PURCHASE_PENDING_CODE, queueAuthMailRetry } from './retry';
 import type { AuthMailRetryKind } from './retry';
@@ -86,12 +87,9 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
     return !pending.ok && pending.queued ? { ok: true, deferred: true } : pending;
   }
   // The license mail carries the purchase link; a buyer asking for the link again gets a separate one (also when parked).
-  if (input.resend && input.data?.license_mail_managed) {
-    const data = { ...input.data };
-    delete data.license_mail_managed;
-    input = { ...input, data };
-  }
-  if (input.data?.license_mail_managed === 'true' && await readBuyerEmailPolicy() === true) return { ok: true, skipped: true };
+  const link = separateLicenseLink(input.data, input.resend);
+  if (link.leftToLicenseMail && await readBuyerEmailPolicy() === true) return { ok: true, skipped: true };
+  if (input.data) input = { ...input, data: link.data };
   if (input.transactionalOnly) {
     try {
       const enabled = await readBuyerEmailPolicy();

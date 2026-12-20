@@ -81,7 +81,7 @@ describe('auth callback error keeps the link language', () => {
   });
 
   it('returns a used PL product link to /pl/login with its return path', async () => {
-    const url = location(await callback(`redirect_to=${encodeURIComponent(PL_RETURN)}&type=magiclink&token_hash=used`));
+    const url = location(await callback(`redirect_to=${encodeURIComponent(PL_RETURN)}&type=magiclink&token_hash=pkce_used_0123456789`));
 
     expect(url.origin).toBe(ORIGIN);
     expect(url.pathname).toBe('/pl/login');
@@ -91,7 +91,7 @@ describe('auth callback error keeps the link language', () => {
 
   it.each(['pl', 'en'])('returns a used lead confirmation link to the lead language login (%s)', async locale => {
     const lead = `/${locale}/auth/lead?token=${'a'.repeat(64)}`;
-    const url = location(await callback(`redirect_to=${encodeURIComponent(lead)}&type=magiclink&token_hash=used`));
+    const url = location(await callback(`redirect_to=${encodeURIComponent(lead)}&type=magiclink&token_hash=pkce_used_0123456789`));
 
     expect(url.pathname).toBe(`/${locale}/login`);
     expect(url.searchParams.get('error')).toBe('magic_link_expired');
@@ -106,14 +106,14 @@ describe('auth callback error keeps the link language', () => {
   });
 
   it('returns a used PL plain-login link to /pl/login', async () => {
-    const url = location(await callback('flow=login&locale=pl&type=magiclink&token_hash=used'));
+    const url = location(await callback('flow=login&locale=pl&type=magiclink&token_hash=pkce_used_0123456789'));
 
     expect(url.pathname).toBe('/pl/login');
     expect(url.searchParams.get('error')).toBe('magic_link_expired');
   });
 
   it('pins English links to /en/login', async () => {
-    const product = location(await callback(`redirect_to=${encodeURIComponent('/en/auth/product-access?product=widget')}&type=magiclink&token_hash=used`));
+    const product = location(await callback(`redirect_to=${encodeURIComponent('/en/auth/product-access?product=widget')}&type=magiclink&token_hash=pkce_used_0123456789`));
     const plain = location(await callback('flow=login&locale=en&error=server_error'));
 
     expect(product.pathname).toBe('/en/login');
@@ -123,17 +123,17 @@ describe('auth callback error keeps the link language', () => {
 
   it('keeps the demo-mode notice in the link language', async () => {
     vi.stubEnv('DEMO_MODE', 'true');
-    const url = location(await callback('flow=login&locale=pl&type=magiclink&token_hash=used'));
+    const url = location(await callback('flow=login&locale=pl&type=magiclink&token_hash=pkce_used_0123456789'));
 
     expect(url.pathname).toBe('/pl/login');
     expect(url.searchParams.get('error')).toBe('demo_mode');
   });
 
   it.each([
-    'flow=login&locale=de&type=magiclink&token_hash=used',
-    'flow=login&locale=%2F%2Fevil.example&type=magiclink&token_hash=used',
-    `redirect_to=${encodeURIComponent('//evil.example/pl/auth/product-access?product=widget')}&type=magiclink&token_hash=used`,
-    `redirect_to=${encodeURIComponent('/de/auth/product-access?product=widget')}&locale=..&type=magiclink&token_hash=used`,
+    'flow=login&locale=de&type=magiclink&token_hash=pkce_used_0123456789',
+    'flow=login&locale=%2F%2Fevil.example&type=magiclink&token_hash=pkce_used_0123456789',
+    `redirect_to=${encodeURIComponent('//evil.example/pl/auth/product-access?product=widget')}&type=magiclink&token_hash=pkce_used_0123456789`,
+    `redirect_to=${encodeURIComponent('/de/auth/product-access?product=widget')}&locale=..&type=magiclink&token_hash=pkce_used_0123456789`,
   ])('ignores an unsupported or foreign language source (%s)', async query => {
     const url = location(await callback(query));
 
@@ -146,14 +146,14 @@ describe('auth callback error keeps the link language', () => {
       { acceptLanguage: 'pl' },
       { cookie: 'NEXT_LOCALE=pl' },
     ])('an English link stays English for a Polish browser (%o)', async browser => {
-      const start = location(await callback('flow=login&locale=en&type=magiclink&token_hash=used'));
+      const start = location(await callback('flow=login&locale=en&type=magiclink&token_hash=pkce_used_0123456789'));
 
       expect((await finalLoginScreen(start, browser)).locale).toBe('en');
     });
 
     it('keeps the error and return path across the /en/login -> /login hop', async () => {
       const returnPath = '/en/auth/product-access?product=widget';
-      const start = location(await callback(`redirect_to=${encodeURIComponent(returnPath)}&type=magiclink&token_hash=used`));
+      const start = location(await callback(`redirect_to=${encodeURIComponent(returnPath)}&type=magiclink&token_hash=pkce_used_0123456789`));
       expect(start.pathname).toBe('/en/login');
 
       const screen = await finalLoginScreen(start, { acceptLanguage: 'pl' });
@@ -167,7 +167,7 @@ describe('auth callback error keeps the link language', () => {
       { acceptLanguage: 'en' },
       { cookie: 'NEXT_LOCALE=en' },
     ])('a Polish link stays Polish for an English browser (%o)', async browser => {
-      const start = location(await callback(`redirect_to=${encodeURIComponent(PL_RETURN)}&type=magiclink&token_hash=used`));
+      const start = location(await callback(`redirect_to=${encodeURIComponent(PL_RETURN)}&type=magiclink&token_hash=pkce_used_0123456789`));
 
       expect((await finalLoginScreen(start, browser)).locale).toBe('pl');
     });
@@ -176,7 +176,7 @@ describe('auth callback error keeps the link language', () => {
       const link = new URL(buildLoginMagicLinkRedirect(ORIGIN, LOGINWALL_RETURN, 'pl'));
       expect(link.searchParams.get('redirect_to')).toBe(LOGINWALL_RETURN);
 
-      const start = location(await callback(`${link.search.slice(1)}&type=magiclink&token_hash=used`));
+      const start = location(await callback(`${link.search.slice(1)}&type=magiclink&token_hash=pkce_used_0123456789`));
 
       expect(start.searchParams.get('redirect_to')).toBe(LOGINWALL_RETURN);
       expect((await finalLoginScreen(start, { acceptLanguage: 'en' })).locale).toBe('pl');

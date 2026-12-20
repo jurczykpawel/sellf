@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  DEVICE_COOKIE, deviceBindingFor, deviceBindingFromRequest, ensureDeviceCookie, linkMatchesDevice, setDeviceCookie, withDeviceBinding,
+  DEVICE_COOKIE, HOST_DEVICE_COOKIE, deviceBindingFor, deviceBindingFromRequest, deviceLinkMatch, ensureDeviceCookie, linkMatchesDevice, setDeviceCookie, withDeviceBinding,
 } from '@/lib/auth/magic-link/device-binding';
 
 const DEVICE = 'A'.repeat(43);
@@ -58,7 +58,7 @@ describe('device binding', () => {
     expect(validHeaders.get('cookie')).toBe(`${DEVICE_COOKIE}=${DEVICE}`);
   });
 
-  it('sets an HttpOnly, SameSite=Lax cookie for 30 days, Secure in production', () => {
+  it('sets an HttpOnly, SameSite=Lax cookie for 30 days, Secure on an HTTPS production shop', () => {
     const dev = NextResponse.next();
     setDeviceCookie(dev, DEVICE);
     const line = dev.headers.get('set-cookie')!;
@@ -70,8 +70,72 @@ describe('device binding', () => {
     expect(line).not.toMatch(/Secure/i);
 
     vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SITE_URL', 'https://shop.example.com');
     const prod = NextResponse.next();
     setDeviceCookie(prod, DEVICE);
     expect(prod.headers.get('set-cookie')).toMatch(/Secure/i);
+  });
+
+  describe('__Host- cookie on HTTPS production (W461v finding 3)', () => {
+    const https = () => { vi.stubEnv('NODE_ENV', 'production'); vi.stubEnv('SITE_URL', 'https://shop.example.com'); };
+
+    it('sets __Host-sf_ml_dev, Secure, Path=/ and no Domain on an HTTPS production shop', () => {
+      https();
+      const response = NextResponse.next();
+      setDeviceCookie(response, DEVICE);
+      const line = response.headers.get('set-cookie')!;
+      expect(line.startsWith(`${HOST_DEVICE_COOKIE}=${DEVICE}`)).toBe(true);
+      expect(line).toMatch(/Secure/i);
+      expect(line).toContain('Path=/');
+      expect(line).not.toMatch(/Domain=/i);
+    });
+
+    it('keeps the plain name, without Secure, on a plain-HTTP or localhost production shop', () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('SITE_URL', 'http://localhost:3000');
+      const response = NextResponse.next();
+      setDeviceCookie(response, DEVICE);
+      const line = response.headers.get('set-cookie')!;
+      expect(line.startsWith(`${DEVICE_COOKIE}=${DEVICE}`)).toBe(true);
+      expect(line).not.toMatch(/Secure/i);
+    });
+
+    it('gives a browser that has only the old cookie a new __Host- one, and binds new links to it', () => {
+      https();
+      const request = new NextRequest('https://shop.example.com/pl/login', { headers: { cookie: `${DEVICE_COOKIE}=${DEVICE}` } });
+      const headers = new Headers(request.headers);
+      const value = ensureDeviceCookie(request, headers)!;
+      expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(deviceBindingFromRequest(headers)).toBe(deviceBindingFor(value));
+      expect(ensureDeviceCookie(new NextRequest('https://shop.example.com/', { headers: { cookie: `${HOST_DEVICE_COOKIE}=${DEVICE}` } }), new Headers())).toBeNull();
+    });
+
+    it('still opens a link sent before the update, bound to the old cookie, without a click', () => {
+      https();
+      const legacyLink = deviceBindingFor(DEVICE)!;
+      const headers = new Headers({ cookie: `${DEVICE_COOKIE}=${DEVICE}; ${HOST_DEVICE_COOKIE}=${'B'.repeat(43)}` });
+      expect(deviceLinkMatch(legacyLink, headers)).toBe('bound');
+      expect(deviceLinkMatch(deviceBindingFor('B'.repeat(43))!, headers)).toBe('bound');
+      expect(deviceLinkMatch(deviceBindingFor('C'.repeat(43))!, headers)).toBe('mismatch');
+    });
+  });
+
+  describe('callback diagnostics', () => {
+    it('reads a cookie the proxy only just created as no cookie, not as a mismatch', () => {
+      const request = new NextRequest('https://shop.example.com/auth/callback');
+      const headers = new Headers(request.headers);
+      ensureDeviceCookie(request, headers);
+      expect(deviceLinkMatch(deviceBindingFor(DEVICE)!, headers)).toBe('no_cookie');
+      expect(deviceLinkMatch(null, headers)).toBe('no_binding');
+      expect(deviceLinkMatch(deviceBindingFor(DEVICE)!, new Headers({ cookie: `${DEVICE_COOKIE}=${'B'.repeat(43)}` }))).toBe('mismatch');
+      expect(deviceLinkMatch(deviceBindingFor(DEVICE)!, new Headers({ cookie: `${DEVICE_COOKIE}=${DEVICE}` }))).toBe('bound');
+    });
+
+    it('ignores a client that claims the cookie was just created', () => {
+      const request = new NextRequest('https://shop.example.com/auth/callback', { headers: { cookie: `${DEVICE_COOKIE}=${DEVICE}`, 'x-sellf-device-minted': '1' } });
+      const headers = new Headers(request.headers);
+      expect(ensureDeviceCookie(request, headers)).toBeNull();
+      expect(deviceLinkMatch(deviceBindingFor(DEVICE)!, headers)).toBe('bound');
+    });
   });
 });
