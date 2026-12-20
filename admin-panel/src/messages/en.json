@@ -4405,7 +4405,7 @@
       "copy": "Copy token",
       "revoke": "Revoke license",
       "confirmRevoke": "Revoke this license? Offline clients will reject it after refreshing the CRL.",
-      "confirmRevokeOrder": "Revoke this license? A license key carries the order, not the single license, so this also disables the other {count, plural, one {# license} other {# licenses}} of this order. Offline clients will reject them after refreshing the CRL.",
+      "confirmRevokeOrder": "Revoke this license? A license key carries the order, not the single license, so this also disables the other {count, plural, one {license} other {# licenses}} of this order. Offline clients will reject them after refreshing the CRL.",
       "keepRevoked": "Keep license revoked",
       "confirmKeepRevoked": "Keep this license revoked even if the dispute is won?",
       "disputeRevokedStatus": "Revoked during dispute",

@@ -18,6 +18,7 @@
 
 - No decision = no consent. `unknown` never loads a tag and is stored as `none`; a later decision still applies.
 - One adapter per page; results are never mixed.
+- The embed loader (`/embed/v1/checkout.js`) has the consent mode written into it, so it is cached for 5 minutes only (`max-age=300, stale-while-revalidate=60`). No `s-maxage`: it would turn `stale-while-revalidate` off on the CDN.
 - Whatever records consent waits for the system (`settleExternalConsent`, 3 s from adapter start): events (`trackEvent`), the entry visit and orders (`readBrowserAttribution`). Pass the tracking config where it can run before TrackingProvider's effect.
 - A readable consent cookie beats the browser's declaration.
 - Pasted HTML is stored as a script list only; `src` is https, attributes are allow-listed, `nonce` comes from the request.
