@@ -118,8 +118,9 @@ permanent one stays permanent, `grant_source = 'bundle'`, and the access trigger
 `access.granted` event in the same transaction. A failed component is logged in `admin_actions`
 (`bundle_component_grant_failure`, written directly so a buyer's claim does not spend their log limit) and does not
 block the others. Claiming a free bundle again gives only the components the buyer is missing (`p_missing_only`, only
-for a bundle access with `grant_source = 'free'`, only when one is missing, within the claim limit of 20 an hour, so a
-component that keeps failing cannot fill `admin_actions`). History import does not expand bundles.
+for a bundle access with `grant_source = 'free'`, only when one is missing, within its own limit `bundle_component_retry` of 20 an hour, so a
+component that keeps failing cannot fill `admin_actions` and the retries do not spend the buyer's claim limit; over
+the limit the claim is refused). History import does not expand bundles.
 
 ### A bundle granted by hand
 
@@ -141,7 +142,9 @@ the bundle access as it is now, and `retain_independent_access` leaves this writ
   leaves the subscription and `recompute_product_access` gives it the later of the bundle term and the paid period,
   instead of the handler writing the paid deadline or deleting the row;
 - a free claim of a component the buyer holds only through the bundle records it as the buyer's own `add` period
-  (from the claim, the product's period or permanent; the end never shrinks), so a revoke of the bundle leaves it;
+  (from the claim, the product's period or permanent; the end never shrinks), so a revoke of the bundle leaves it.
+  Only a claim open to anyone now does (`is_free_grantable_now`, no coupon): otherwise it succeeds without a source
+  and the coupon stays unused;
 - every component change writes, beside the access trigger's row (the data, no actor), one `audit_log` entry naming
   the administrator (`performed_by`) or API key (`new_values.actor`), the same pair as `mutate_access_audited`;
 - routes report components that could not be given as `failed_components` (`failedBundleComponents`), and the panel
