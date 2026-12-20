@@ -207,6 +207,61 @@ test.describe('Link bound to the requesting browser', () => {
     }
   });
 
+  // Playwright cannot query a page whose navigation is pending, so the page reports its own button.
+  test('the pressed button is blocked and reads "Loguję…" before the server answers', async ({ page, browser }) => {
+    const user = await createTestUser('bound-link-pending');
+    const other = await browser.newContext();
+    try {
+      const link = await requestLinkInBrowser(page, user.email);
+      const otherPage = await other.newPage();
+      const states: { disabled: boolean; text: string | null }[] = [];
+      await otherPage.exposeFunction('reportButton', (state: (typeof states)[number]) => states.push(state));
+      await otherPage.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+          const button = document.querySelector<HTMLButtonElement>('form button[type="submit"]');
+          if (!button) return;
+          const report = () => (window as unknown as { reportButton: (s: unknown) => void })
+            .reportButton({ disabled: button.disabled, text: button.textContent });
+          new MutationObserver(report).observe(button, { attributes: true, childList: true });
+        });
+      });
+      let release = () => {};
+      const held = new Promise<void>(resolve => { release = resolve; });
+      await otherPage.route('**/auth/callback', async route => {
+        await held;
+        await route.continue();
+      });
+      await otherPage.goto(link);
+      await otherPage.locator(SIGN_IN_BUTTON).click({ noWaitAfter: true });
+      try {
+        await expect.poll(() => states.at(-1)).toEqual({ disabled: true, text: 'Loguję…' });
+      } finally {
+        release();
+      }
+      await expect(otherPage).toHaveURL(/\/my-products(?:\/|$)/, { timeout: 15000 });
+    } finally {
+      await other.close();
+      await user.cleanup();
+    }
+  });
+
+  test('without JavaScript the button still signs in', async ({ page, browser }) => {
+    const user = await createTestUser('bound-link-no-js');
+    const other = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const link = await requestLinkInBrowser(page, user.email);
+      const otherPage = await other.newPage();
+      await otherPage.goto(link);
+      const pressed = otherPage.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/auth/callback'));
+      await otherPage.locator(SIGN_IN_BUTTON).click();
+      expect((await pressed).status()).toBe(303);
+      await expect(otherPage).toHaveURL(/\/my-products(?:\/|$)/, { timeout: 15000 });
+    } finally {
+      await other.close();
+      await user.cleanup();
+    }
+  });
+
   // The link's language wins over the other browser's NEXT_LOCALE, as on a GET sign-in (W461d).
   for (const { locale, cookie } of [{ locale: 'en', cookie: 'pl' }, { locale: 'pl', cookie: 'en' }] as const) {
     test(`the button of a ${locale} link signs in and stays ${locale} with cookie ${cookie}`, async ({ page, browser, baseURL }) => {
