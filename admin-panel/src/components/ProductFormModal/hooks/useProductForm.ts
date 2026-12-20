@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/client';
 import { api, ApiError } from '@/lib/api/client';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
 import type { EmbeddedTaxonomy } from '@/lib/api/embed';
+import { storedSourceId } from '@/lib/product-duplicate';
 import {
   ProductFormData,
   OtoState,
@@ -241,8 +242,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   }, [isOpen, product, initializeForm]);
 
   const [formSession, setFormSession] = useState<{ isOpen: boolean; productId?: string } | null>(null);
-  if (!formSession || formSession.isOpen !== isOpen || formSession.productId !== product?.id) {
-    setFormSession({ isOpen, productId: product?.id });
+  if (!formSession || formSession.isOpen !== isOpen || formSession.productId !== storedSourceId(product)) {
+    setFormSession({ isOpen, productId: storedSourceId(product) });
     if (isOpen) {
       initializeOto(initialOtoState);
       setShopConfigLoaded(false);
@@ -250,7 +251,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       setLoadingTags(true);
       setLoadingProducts(true);
       setUrlValidation({});
-      setStoredDataState(product?.id ? 'loading' : 'ready');
+      setStoredDataState(storedSourceId(product) ? 'loading' : 'ready');
       setStoredReadAttempt(0);
       if (product) {
         // For existing products. ux_product_type is form-only state — derive it
@@ -286,9 +287,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           content_config: product.content_config || { content_items: [] },
           success_redirect_url: product.success_redirect_url || '',
           pass_params_to_redirect: product.pass_params_to_redirect || false,
-          // GET /api/v1/products/:id embeds the assigned categories and tags (a duplicate starts without them).
-          categories: product.id ? (product as Product & { categories?: EmbeddedTaxonomy[] }).categories?.map(c => c.id) ?? [] : [],
-          tags: product.id ? (product as Product & { tags?: EmbeddedTaxonomy[] }).tags?.map(tag => tag.id) ?? [] : [],
+          // GET /api/v1/products/:id embeds the assigned categories and tags; a duplicate carries the original's.
+          categories: (product as Product & { categories?: EmbeddedTaxonomy[] }).categories?.map(c => c.id) ?? [],
+          tags: (product as Product & { tags?: EmbeddedTaxonomy[] }).tags?.map(tag => tag.id) ?? [],
           omnibus_exempt: product.omnibus_exempt || false,
           sale_price: product.sale_price || null,
           sale_price_until: product.sale_price_until || null,
@@ -367,10 +368,10 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   }, []);
 
   useEffect(() => {
-    // A duplicate draft has no id yet: nothing stored to fetch.
-    if (!isOpen || !product?.id) return;
+    // A new product has nothing stored to fetch; a duplicate reads the original's relations.
+    const productId = storedSourceId(product);
+    if (!isOpen || !productId) return;
     let active = true;
-    const productId = product.id;
     if (storedReadAttempt === 0 || storedReads.current.productId !== productId) {
       storedReads.current = { productId, bundle: false, oto: false };
     }
@@ -378,7 +379,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
     const readBundleItems = async (): Promise<void> => {
       if (done.bundle) return;
-      if (!product.is_bundle) { done.bundle = true; return; }
+      if (!product?.is_bundle) { done.bundle = true; return; }
       const supabase = await createClient();
       const { data, error } = await supabase
         .from('bundle_items')
