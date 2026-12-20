@@ -41,7 +41,7 @@ Needs an API key with `imports:write` (existing keys do not have it) and `produc
 
 Admin API of a Sellf instance. Authenticate with `Authorization: Bearer <API key>` (Settings → API Keys). Each operation lists the scope it needs in `x-required-scope`. Amounts are in major currency units unless stated otherwise.
 
-Paths are relative to the Sellf instance origin (e.g. `https://shop.example.com/api/v1/products`). Full machine-readable description with request and response schemas: `/api/v1/openapi.json` (OpenAPI 3.1, public). MCP: `POST /api/mcp` with the same API key exposes one tool per operation, named by `operationId`, with the JSON request body under `body`; `/api/mcp?mode=compact` exposes `search_operations` + `call_operation` instead. 121 operations; each line: method and path — operationId · required scope — summary.
+Paths are relative to the Sellf instance origin (e.g. `https://shop.example.com/api/v1/products`). Full machine-readable description with request and response schemas: `/api/v1/openapi.json` (OpenAPI 3.1, public). MCP: `POST /api/mcp` with the same API key exposes one tool per operation, named by `operationId`, with the JSON request body under `body`; `/api/mcp?mode=compact` exposes `search_operations` + `call_operation` instead. 122 operations; each line: method and path — operationId · required scope — summary.
 
 ### Products
 
@@ -219,6 +219,7 @@ Shop-level settings: checkout options and tracking/consent integrations.
 
 - `GET /api/v1/settings/checkout` — `get_checkout_settings` · system:read — Read checkout settings
 - `PATCH /api/v1/settings/checkout` — `update_checkout_settings` · system:write — Change checkout settings
+- `GET /api/v1/integrations` — `get_integrations` · integrations:read — Read tracking and consent integrations (no secrets)
 - `PATCH /api/v1/integrations` — `update_integrations` · integrations:write — Update tracking and consent integrations
 
 ### System

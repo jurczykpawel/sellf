@@ -7,7 +7,7 @@ import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
 import { ConfigProvider } from "@/components/providers/config-provider";
 import { ThemeProvider, ThemeScript } from "@/components/providers/theme-provider";
 import { TrackingConfigProvider } from "@/components/providers/tracking-config-provider";
-import { getPublicIntegrationsConfig } from "@/lib/actions/integrations";
+import { getPublicIntegrationsConfig } from "@/lib/integrations/public-config";
 import { getShopConfig } from "@/lib/actions/shop-config";
 import { buildRuntimeConfig } from "@/lib/runtime-config";
 import { BuyerCookieFooter } from '@/components/CookiePreferences';

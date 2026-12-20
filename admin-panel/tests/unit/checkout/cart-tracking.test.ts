@@ -24,7 +24,7 @@ it('uses analytics consent for dataLayer and never emits an undefined Facebook e
   document.cookie = `${CONSENT_COOKIE_NAME}=; max-age=0; path=/`;
   await trackEvent('add_to_cart', data, config);
   expect(window.dataLayer).toEqual([]);
-  document.cookie = `${CONSENT_COOKIE_NAME}=${encodeURIComponent(JSON.stringify({ services: { analytics: ['gtm'], marketing: ['pixel'] } }))}; path=/`;
+  document.cookie = `${CONSENT_COOKIE_NAME}=${encodeURIComponent(JSON.stringify({ categories: ['analytics'], services: { analytics: ['gtm'] } }))}; path=/`;
   await trackEvent('add_to_cart', data, config);
   expect(window.dataLayer).toContainEqual(expect.objectContaining({ event: 'add_to_cart', ecommerce: expect.objectContaining(data) }));
   expect(window.fbq).not.toHaveBeenCalled();

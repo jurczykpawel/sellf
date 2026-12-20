@@ -7,6 +7,7 @@ import {
   CONVERSION_TRACKING_MODES,
   type ConversionTrackingMode,
 } from '@/lib/tracking/consent-mode';
+import { prepareExternalConsent } from '@/lib/consent/external/snippet';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -29,6 +30,8 @@ export interface IntegrationsInput {
   cookie_consent_enabled?: boolean;
   consent_logging_enabled?: boolean;
   sellf_license?: string | null;
+  consent_provider?: 'sellf' | 'external';
+  external_consent?: unknown;
 }
 
 /**
@@ -106,6 +109,15 @@ export function validateIntegrations(data: IntegrationsInput): ValidationResult 
 
   if (data.sellf_license && !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(data.sellf_license)) {
     addError('sellf_license', 'Invalid license token format');
+  }
+
+  if (data.consent_provider !== undefined && data.consent_provider !== 'sellf' && data.consent_provider !== 'external') {
+    addError('consent_provider', 'Invalid consent provider');
+  }
+
+  if (data.external_consent !== undefined && data.external_consent !== null) {
+    const prepared = prepareExternalConsent(data.external_consent);
+    if (!prepared.ok) prepared.errors.forEach(message => addError('external_consent', message));
   }
 
   return { isValid: Object.keys(errors).length === 0, errors };

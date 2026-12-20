@@ -214,7 +214,7 @@ export async function POST(request: NextRequest) {
     const { data: storedConfig, error: configError } = await supabase
       .from('integrations_config')
       .select(
-        `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url`
+        `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url, consent_provider, external_consent`
       )
       .maybeSingle<FbCapiConfigRow>();
 

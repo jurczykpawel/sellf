@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
     } = body;
     // One reference per checkout attempt links the order to its source (@see lib/attribution/store.ts).
     const attributionRef = crypto.randomUUID();
-    const attributionCtx = attributionRequestContext(request.headers);
+    const attributionCtx = await attributionRequestContext(request.headers);
     const explicitRepurchase = rawRepurchase === true;
     const checkoutLocale = locale === 'pl' ? 'pl' : 'en';
 

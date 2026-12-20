@@ -343,3 +343,13 @@ Zamówienie z importu ma w `GET /payments` i `GET /payments/{id}` pola `source_s
 (poprzedni sklep, numer zamówienia w nim i bramka, która przyjęła płatność, np. `woocommerce`, `4512`, `przelewy24`);
 dla zamówień złożonych w Sellf mają wartość `null`. Parametr `search` w `GET /payments` znajduje takie zamówienie także
 po numerze z poprzedniego sklepu, wpisanym z `#` albo bez (dokładne dopasowanie, wielkość liter bez znaczenia).
+
+## Integracje (śledzenie i zgody)
+
+`GET /api/v1/integrations` (zakres `integrations:read`) zwraca konfigurację bez sekretów. `PATCH /api/v1/integrations` (zakres `integrations:write`) zmienia tylko przesłane pola.
+
+Obsługiwane pola: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabled`, `google_ads_conversion_id`, `google_ads_conversion_label`, `facebook_pixel_id`, `facebook_capi_token`, `facebook_test_event_code`, `fb_capi_enabled`, `conversion_tracking_mode`, `umami_website_id`, `umami_script_url`, `cookie_consent_enabled`, `consent_logging_enabled`, `consent_provider`, `external_consent`.
+
+`facebook_capi_token` jest tylko do zapisu: trafia do bazy zaszyfrowany, a `GET` podaje `facebook_capi_token_set`. Pominięte pole zachowuje token, `null` go usuwa.
+
+`consent_provider` to `sellf` (wbudowany baner) albo `external` („Baner z Twojej strony”). `external_consent` to jego ustawienia: `adapter` (`auto` albo nazwa systemu), `snippet` (kod banera wklejony jako tekst, zapisywany jako lista skryptów, albo ta lista z odczytu) oraz opcjonalnie `mapping` i `trackstack`. Przejście na `external` i zmiana ustawień wymagają Pro (403); powrót na `sellf` jest zawsze dostępny, a działający baner zewnętrzny działa dalej bez Pro. Odpowiedź `PATCH` zawiera `changed_fields` i `detected_consent_adapter`.

@@ -411,3 +411,10 @@ $$;
 
 REVOKE ALL ON FUNCTION public.update_integrations_config(jsonb, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_integrations_config(jsonb, uuid, uuid, boolean) TO service_role;
+
+-- API keys: the integrations config can be read with its own scope; existing keys keep their scope snapshot.
+ALTER TABLE public.api_keys ALTER COLUMN scopes SET DEFAULT jsonb_build_array('products:read', 'products:write', 'users:read',
+  'users:write', 'coupons:read', 'coupons:write', 'analytics:read', 'payments:read', 'payments:write', 'payments:refund',
+  'webhooks:read', 'webhooks:write', 'integrations:read', 'integrations:write', 'refund-requests:read', 'refund-requests:write', 'templates:read',
+  'templates:write', 'templates:activate', 'system:read', 'system:write', 'licenses:read', 'licenses:write', 'imports:read',
+  'imports:write');

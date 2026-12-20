@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { trackServerSideConversion } from '@/lib/tracking';
 import { resolveRequestConsent } from '@/lib/consent/server';
+import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { attributionRequestContext, recordFreeAttribution } from '@/lib/attribution/store';
@@ -130,7 +131,7 @@ export async function POST(
 
     // Track only new grants; the shared grant service handles lead delivery.
     if (!accessResult.alreadyHadAccess) {
-      await recordFreeAttribution(adminClient, product.id, user.id, attribution, attributionRequestContext(request.headers));
+      await recordFreeAttribution(adminClient, product.id, user.id, attribution, await attributionRequestContext(request.headers));
       trackServerSideConversion({
         eventName: 'Lead',
         eventSourceUrl: request.headers.get('referer') || '',
@@ -139,7 +140,7 @@ export async function POST(
         items: [{ item_id: product.id, item_name: product.name, price: 0, quantity: 1 }],
         userEmail: user.email || undefined,
         // Same rule as an order: a readable consent cookie wins, else what the signup form declared.
-        hasConsent: resolveRequestConsent(null, request.headers.get('cookie'), (attribution as { consent?: unknown } | undefined)?.consent) === 'marketing',
+        hasConsent: resolveRequestConsent(await getPublicIntegrationsConfig().catch(() => null), request.headers.get('cookie'), (attribution as { consent?: unknown } | undefined)?.consent) === 'marketing',
       }).catch(err => console.error('[FB CAPI] Server-side Lead tracking error:', err));
     }
 

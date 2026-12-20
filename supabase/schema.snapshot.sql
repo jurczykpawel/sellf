@@ -16628,7 +16628,7 @@ CREATE TABLE public.api_keys (
     key_prefix text NOT NULL,
     key_hash text NOT NULL,
     admin_user_id uuid NOT NULL,
-    scopes jsonb DEFAULT jsonb_build_array('products:read', 'products:write', 'users:read', 'users:write', 'coupons:read', 'coupons:write', 'analytics:read', 'payments:read', 'payments:write', 'payments:refund', 'webhooks:read', 'webhooks:write', 'integrations:write', 'refund-requests:read', 'refund-requests:write', 'templates:read', 'templates:write', 'templates:activate', 'system:read', 'system:write', 'licenses:read', 'licenses:write', 'imports:read', 'imports:write') NOT NULL,
+    scopes jsonb DEFAULT jsonb_build_array('products:read', 'products:write', 'users:read', 'users:write', 'coupons:read', 'coupons:write', 'analytics:read', 'payments:read', 'payments:write', 'payments:refund', 'webhooks:read', 'webhooks:write', 'integrations:read', 'integrations:write', 'refund-requests:read', 'refund-requests:write', 'templates:read', 'templates:write', 'templates:activate', 'system:read', 'system:write', 'licenses:read', 'licenses:write', 'imports:read', 'imports:write') NOT NULL,
     rate_limit_per_minute integer DEFAULT 60,
     is_active boolean DEFAULT true NOT NULL,
     expires_at timestamp with time zone,
