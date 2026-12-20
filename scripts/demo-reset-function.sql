@@ -19,7 +19,7 @@ CREATE OR REPLACE FUNCTION public.demo_reset_data()
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, auth, extensions
+SET search_path = ''
 AS $func$
 DECLARE
   r RECORD;
@@ -42,6 +42,11 @@ DECLARE
   mentoring_id    UUID;  -- group-coaching
 BEGIN
 
+  -- Refuse anywhere but the demo: a wrong project ref must not wipe a shop.
+  IF EXISTS (SELECT 1 FROM auth.users) AND NOT EXISTS (SELECT 1 FROM auth.users WHERE id = demo_user_id) THEN
+    RAISE EXCEPTION 'demo_reset_data: not a demo database (it has users but no demo admin)';
+  END IF;
+
   -- =========================================================
   -- STEP 1: TRUNCATE ALL DATA
   -- =========================================================
@@ -49,7 +54,7 @@ BEGIN
   -- None of them may reference auth.users, or TRUNCATE auth.users CASCADE below empties it anyway.
   -- A table a migration fills must be listed here or restored in STEP 1b (demo-reset-database test).
 
-  FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+  FOR r IN (SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public'
             AND tablename <> ALL (kept_tables)) LOOP
     EXECUTE 'TRUNCATE TABLE public.' || quote_ident(r.tablename) || ' CASCADE';
   END LOOP;
@@ -108,7 +113,7 @@ BEGIN
     'email', NOW(), NOW(), NOW()
   );
 
-  INSERT INTO admin_users (user_id) VALUES (demo_user_id) ON CONFLICT DO NOTHING;
+  INSERT INTO public.admin_users (user_id) VALUES (demo_user_id) ON CONFLICT DO NOTHING;
 
   -- =========================================================
   -- STEP 3: SEED — SHOP CONFIG
@@ -145,7 +150,7 @@ BEGIN
   --   group-coaching         auto_grant_duration_days = 90, high-ticket OTO target
   --   vip-coaching           is_active = false (coming soon showcase)
 
-  INSERT INTO products (
+  INSERT INTO public.products (
     name, slug, description, long_description, icon, image_url, thumbnail_url,
     price, currency, vat_rate, price_includes_vat, allow_custom_price, custom_price_min, features,
     is_active, is_featured, auto_grant_duration_days,
@@ -556,7 +561,7 @@ The Creator Certification Program is our most structured offering: a 12-week cur
   );
 
   -- 12. UNLISTED — active, purchasable via direct link, hidden from shop
-  INSERT INTO products (
+  INSERT INTO public.products (
     name, slug, description, long_description, icon,
     price, currency, vat_rate, price_includes_vat, allow_custom_price, custom_price_min, features,
     is_active, is_listed, is_featured, auto_grant_duration_days
@@ -588,12 +593,12 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   );
 
   -- Resolve product IDs for use in subsequent steps
-  SELECT id INTO fundamentals_id FROM products WHERE slug = 'email-marketing-101';
-  SELECT id INTO toolkit_id       FROM products WHERE slug = 'social-media-toolkit';
-  SELECT id INTO blueprint_id     FROM products WHERE slug = 'sales-funnel-blueprint';
-  SELECT id INTO masterclass_id   FROM products WHERE slug = 'email-masterclass';
-  SELECT id INTO bundle_id        FROM products WHERE slug = 'content-creator-bundle';
-  SELECT id INTO mentoring_id     FROM products WHERE slug = 'group-coaching';
+  SELECT id INTO fundamentals_id FROM public.products WHERE slug = 'email-marketing-101';
+  SELECT id INTO toolkit_id       FROM public.products WHERE slug = 'social-media-toolkit';
+  SELECT id INTO blueprint_id     FROM public.products WHERE slug = 'sales-funnel-blueprint';
+  SELECT id INTO masterclass_id   FROM public.products WHERE slug = 'email-masterclass';
+  SELECT id INTO bundle_id        FROM public.products WHERE slug = 'content-creator-bundle';
+  SELECT id INTO mentoring_id     FROM public.products WHERE slug = 'group-coaching';
 
   -- =========================================================
   -- STEP 4b: SEED — CONTENT DELIVERY (content_config per product)
@@ -603,7 +608,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- Types: video_embed | download_link | hosted_video | hosted_file
 
   -- starter-guide: 1 free PDF download
-  UPDATE products SET
+  UPDATE public.products SET
     content_delivery_type = 'content',
     content_config = jsonb_build_object('content_items', jsonb_build_array(
       jsonb_build_object(
@@ -620,7 +625,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   WHERE slug = 'starter-guide';
 
   -- email-marketing-101: 2 video embeds + 2 downloads
-  UPDATE products SET
+  UPDATE public.products SET
     content_delivery_type = 'content',
     content_config = jsonb_build_object('content_items', jsonb_build_array(
       jsonb_build_object(
@@ -665,7 +670,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   WHERE slug = 'email-marketing-101';
 
   -- social-media-toolkit: 3 download links (Canva, Notion, PDF)
-  UPDATE products SET
+  UPDATE public.products SET
     content_delivery_type = 'content',
     content_config = jsonb_build_object('content_items', jsonb_build_array(
       jsonb_build_object(
@@ -702,7 +707,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   WHERE slug = 'social-media-toolkit';
 
   -- sales-funnel-blueprint: PDF + Whimsical map
-  UPDATE products SET
+  UPDATE public.products SET
     content_delivery_type = 'content',
     content_config = jsonb_build_object('content_items', jsonb_build_array(
       jsonb_build_object(
@@ -729,7 +734,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   WHERE slug = 'sales-funnel-blueprint';
 
   -- subscriber-bundle: intro video + combined download vault
-  UPDATE products SET
+  UPDATE public.products SET
     content_delivery_type = 'content',
     content_config = jsonb_build_object('content_items', jsonb_build_array(
       jsonb_build_object(
@@ -755,7 +760,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   WHERE slug = 'subscriber-bundle';
 
   -- enable_waitlist on inactive products
-  UPDATE products SET enable_waitlist = true
+  UPDATE public.products SET enable_waitlist = true
   WHERE slug IN ('vip-coaching', 'creator-certification');
 
   -- =========================================================
@@ -765,10 +770,10 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- linking component products. Buying it grants access to every component, no
   -- product/file duplication. Priced below the components' sum ($49 + $79 = $128)
   -- to showcase the savings anchor ("save $49 / 38%").
-  UPDATE products SET is_bundle = true, price = 79.00, is_featured = true
+  UPDATE public.products SET is_bundle = true, price = 79.00, is_featured = true
   WHERE slug = 'content-creator-bundle';
 
-  INSERT INTO bundle_items (bundle_product_id, component_product_id, display_order) VALUES
+  INSERT INTO public.bundle_items (bundle_product_id, component_product_id, display_order) VALUES
     (bundle_id, fundamentals_id, 0),  -- Email Marketing 101 ($49)
     (bundle_id, toolkit_id,      1);  -- Social Media Content Toolkit ($79)
 
@@ -777,7 +782,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- =========================================================
 
   -- Email Marketing 101 → 2 bumps (multi-bump showcase)
-  INSERT INTO order_bumps (main_product_id, bump_product_id, bump_price, bump_title, bump_description, is_active, display_order)
+  INSERT INTO public.order_bumps (main_product_id, bump_product_id, bump_price, bump_title, bump_description, is_active, display_order)
   VALUES (
     fundamentals_id, toolkit_id,
     25.00,
@@ -786,7 +791,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
     true, 1
   );
 
-  INSERT INTO order_bumps (main_product_id, bump_product_id, bump_price, bump_title, bump_description, is_active, display_order)
+  INSERT INTO public.order_bumps (main_product_id, bump_product_id, bump_price, bump_title, bump_description, is_active, display_order)
   VALUES (
     fundamentals_id, masterclass_id,
     69.00,
@@ -799,7 +804,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- v1 bumps don't explode to a bundle's components. Buy it directly instead.)
 
   -- Sales Funnel Blueprint → 2 bumps (multi-bump showcase)
-  INSERT INTO order_bumps (main_product_id, bump_product_id, bump_price, bump_title, bump_description, is_active, display_order)
+  INSERT INTO public.order_bumps (main_product_id, bump_product_id, bump_price, bump_title, bump_description, is_active, display_order)
   VALUES (
     blueprint_id, masterclass_id,
     49.00,
@@ -808,7 +813,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
     true, 1
   );
 
-  INSERT INTO order_bumps (main_product_id, bump_product_id, bump_price, bump_title, bump_description, is_active, display_order)
+  INSERT INTO public.order_bumps (main_product_id, bump_product_id, bump_price, bump_title, bump_description, is_active, display_order)
   VALUES (
     blueprint_id, toolkit_id,
     35.00,
@@ -821,25 +826,25 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- STEP 6: SEED — COUPONS
   -- =========================================================
 
-  INSERT INTO coupons (code, name, discount_type, discount_value, usage_limit_global, is_active)
+  INSERT INTO public.coupons (code, name, discount_type, discount_value, usage_limit_global, is_active)
   VALUES ('WELCOME10', 'Welcome 10% Off', 'percentage', 10, 1000, true);
 
-  INSERT INTO coupons (code, name, discount_type, discount_value, currency, is_active)
+  INSERT INTO public.coupons (code, name, discount_type, discount_value, currency, is_active)
   VALUES ('SAVE50', '$50 Fixed Savings', 'fixed', 50, 'USD', true);
 
-  INSERT INTO coupons (code, name, discount_type, discount_value, allowed_emails, is_active)
+  INSERT INTO public.coupons (code, name, discount_type, discount_value, allowed_emails, is_active)
   VALUES ('VIP90', 'VIP 90% Discount', 'percentage', 90,
     '["vip@example.com", "admin@example.com", "demo@sellf.app"]'::jsonb, true);
 
-  INSERT INTO coupons (code, name, discount_type, discount_value, allowed_product_ids, is_active)
+  INSERT INTO public.coupons (code, name, discount_type, discount_value, allowed_product_ids, is_active)
   VALUES ('FUNNEL30', 'Funnel Blueprint 30% Off', 'percentage', 30,
-    (SELECT jsonb_build_array(id) FROM products WHERE slug = 'sales-funnel-blueprint'), true);
+    (SELECT jsonb_build_array(id) FROM public.products WHERE slug = 'sales-funnel-blueprint'), true);
 
   -- =========================================================
   -- STEP 7: SEED — WEBHOOKS
   -- =========================================================
 
-  INSERT INTO webhook_endpoints (id, url, events, description, is_active, secret)
+  INSERT INTO public.webhook_endpoints (id, url, events, description, is_active, secret)
   VALUES (
     '88888888-8888-4888-a888-888888888888',
     'https://httpbin.org/post',
@@ -849,7 +854,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
     replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
   );
 
-  INSERT INTO webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, duration_ms, created_at)
+  INSERT INTO public.webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, duration_ms, created_at)
   VALUES (
     '88888888-8888-4888-a888-888888888888',
     'purchase.completed',
@@ -858,7 +863,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
     143, NOW() - INTERVAL '1 hour'
   );
 
-  INSERT INTO webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, error_message, duration_ms, created_at)
+  INSERT INTO public.webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, error_message, duration_ms, created_at)
   VALUES (
     '88888888-8888-4888-a888-888888888888',
     'purchase.completed',
@@ -867,7 +872,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
     'HTTP 500 from Zapier', 2489, NOW() - INTERVAL '30 minutes'
   );
 
-  INSERT INTO webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, error_message, duration_ms, created_at)
+  INSERT INTO public.webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, error_message, duration_ms, created_at)
   VALUES (
     '88888888-8888-4888-a888-888888888888',
     'lead.captured',
@@ -877,7 +882,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   );
 
   -- Access expiry webhook → renewal reminder automation
-  INSERT INTO webhook_endpoints (id, url, events, description, is_active, secret)
+  INSERT INTO public.webhook_endpoints (id, url, events, description, is_active, secret)
   VALUES (
     'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
     'https://httpbin.org/post',
@@ -887,7 +892,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
     replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
   );
 
-  INSERT INTO webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, duration_ms, created_at)
+  INSERT INTO public.webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, duration_ms, created_at)
   VALUES (
     'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
     'access.expired',
@@ -904,7 +909,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   );
 
   -- Waitlist webhook → httpbin (sends to email list on signup)
-  INSERT INTO webhook_endpoints (id, url, events, description, is_active, secret)
+  INSERT INTO public.webhook_endpoints (id, url, events, description, is_active, secret)
   VALUES (
     '99999999-9999-4999-a999-999999999999',
     'https://httpbin.org/post',
@@ -914,7 +919,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
     replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
   );
 
-  INSERT INTO webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, duration_ms, created_at)
+  INSERT INTO public.webhook_logs (endpoint_id, event_type, payload, status, http_status, response_body, duration_ms, created_at)
   VALUES (
     '99999999-9999-4999-a999-999999999999',
     'waitlist.signup',
@@ -941,7 +946,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- STEP 8: SEED — CATEGORIES & TAGS
   -- =========================================================
 
-  INSERT INTO categories (name, slug, description) VALUES
+  INSERT INTO public.categories (name, slug, description) VALUES
   ('Free Resources',  'free-resources',  'Free guides, templates, and starter kits'),
   ('Email Marketing', 'email-marketing', 'Courses and resources for email list growth and monetisation'),
   ('Social Media',    'social-media',    'Content templates and strategies for social platforms'),
@@ -949,7 +954,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   ('Bundles',         'bundles',         'Value-packed multi-product bundles at a discount'),
   ('Coaching',        'coaching',        'Live coaching programs, workshops, and mentoring');
 
-  INSERT INTO tags (name, slug) VALUES
+  INSERT INTO public.tags (name, slug) VALUES
   ('Bestseller', 'bestseller'),
   ('New',        'new'),
   ('Free',       'free'),
@@ -957,29 +962,29 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   ('PWYW',       'pwyw'),
   ('Premium',    'premium');
 
-  INSERT INTO product_categories (product_id, category_id) VALUES
-  ((SELECT id FROM products WHERE slug = 'starter-guide'),          (SELECT id FROM categories WHERE slug = 'free-resources')),
-  ((SELECT id FROM products WHERE slug = 'email-marketing-101'),    (SELECT id FROM categories WHERE slug = 'email-marketing')),
-  ((SELECT id FROM products WHERE slug = 'email-masterclass'),      (SELECT id FROM categories WHERE slug = 'email-marketing')),
-  ((SELECT id FROM products WHERE slug = 'social-media-toolkit'),   (SELECT id FROM categories WHERE slug = 'social-media')),
-  ((SELECT id FROM products WHERE slug = 'sales-funnel-blueprint'), (SELECT id FROM categories WHERE slug = 'sales-funnels')),
-  ((SELECT id FROM products WHERE slug = 'content-creator-bundle'), (SELECT id FROM categories WHERE slug = 'bundles')),
-  ((SELECT id FROM products WHERE slug = 'annual-academy-pass'),    (SELECT id FROM categories WHERE slug = 'bundles')),
-  ((SELECT id FROM products WHERE slug = 'live-launch-workshop'),   (SELECT id FROM categories WHERE slug = 'coaching')),
-  ((SELECT id FROM products WHERE slug = 'group-coaching'),         (SELECT id FROM categories WHERE slug = 'coaching')),
-  ((SELECT id FROM products WHERE slug = 'vip-coaching'),           (SELECT id FROM categories WHERE slug = 'coaching'));
+  INSERT INTO public.product_categories (product_id, category_id) VALUES
+  ((SELECT id FROM public.products WHERE slug = 'starter-guide'),          (SELECT id FROM public.categories WHERE slug = 'free-resources')),
+  ((SELECT id FROM public.products WHERE slug = 'email-marketing-101'),    (SELECT id FROM public.categories WHERE slug = 'email-marketing')),
+  ((SELECT id FROM public.products WHERE slug = 'email-masterclass'),      (SELECT id FROM public.categories WHERE slug = 'email-marketing')),
+  ((SELECT id FROM public.products WHERE slug = 'social-media-toolkit'),   (SELECT id FROM public.categories WHERE slug = 'social-media')),
+  ((SELECT id FROM public.products WHERE slug = 'sales-funnel-blueprint'), (SELECT id FROM public.categories WHERE slug = 'sales-funnels')),
+  ((SELECT id FROM public.products WHERE slug = 'content-creator-bundle'), (SELECT id FROM public.categories WHERE slug = 'bundles')),
+  ((SELECT id FROM public.products WHERE slug = 'annual-academy-pass'),    (SELECT id FROM public.categories WHERE slug = 'bundles')),
+  ((SELECT id FROM public.products WHERE slug = 'live-launch-workshop'),   (SELECT id FROM public.categories WHERE slug = 'coaching')),
+  ((SELECT id FROM public.products WHERE slug = 'group-coaching'),         (SELECT id FROM public.categories WHERE slug = 'coaching')),
+  ((SELECT id FROM public.products WHERE slug = 'vip-coaching'),           (SELECT id FROM public.categories WHERE slug = 'coaching'));
 
-  INSERT INTO product_tags (product_id, tag_id) VALUES
-  ((SELECT id FROM products WHERE slug = 'starter-guide'),          (SELECT id FROM tags WHERE slug = 'free')),
-  ((SELECT id FROM products WHERE slug = 'email-marketing-101'),    (SELECT id FROM tags WHERE slug = 'bestseller')),
-  ((SELECT id FROM products WHERE slug = 'email-masterclass'),      (SELECT id FROM tags WHERE slug = 'bestseller')),
-  ((SELECT id FROM products WHERE slug = 'social-media-toolkit'),   (SELECT id FROM tags WHERE slug = 'new')),
-  ((SELECT id FROM products WHERE slug = 'sales-funnel-blueprint'), (SELECT id FROM tags WHERE slug = 'pwyw')),
-  ((SELECT id FROM products WHERE slug = 'live-launch-workshop'),   (SELECT id FROM tags WHERE slug = 'live')),
-  ((SELECT id FROM products WHERE slug = 'live-launch-workshop'),   (SELECT id FROM tags WHERE slug = 'new')),
-  ((SELECT id FROM products WHERE slug = 'annual-academy-pass'),    (SELECT id FROM tags WHERE slug = 'new')),
-  ((SELECT id FROM products WHERE slug = 'group-coaching'),         (SELECT id FROM tags WHERE slug = 'premium')),
-  ((SELECT id FROM products WHERE slug = 'vip-coaching'),           (SELECT id FROM tags WHERE slug = 'premium'));
+  INSERT INTO public.product_tags (product_id, tag_id) VALUES
+  ((SELECT id FROM public.products WHERE slug = 'starter-guide'),          (SELECT id FROM public.tags WHERE slug = 'free')),
+  ((SELECT id FROM public.products WHERE slug = 'email-marketing-101'),    (SELECT id FROM public.tags WHERE slug = 'bestseller')),
+  ((SELECT id FROM public.products WHERE slug = 'email-masterclass'),      (SELECT id FROM public.tags WHERE slug = 'bestseller')),
+  ((SELECT id FROM public.products WHERE slug = 'social-media-toolkit'),   (SELECT id FROM public.tags WHERE slug = 'new')),
+  ((SELECT id FROM public.products WHERE slug = 'sales-funnel-blueprint'), (SELECT id FROM public.tags WHERE slug = 'pwyw')),
+  ((SELECT id FROM public.products WHERE slug = 'live-launch-workshop'),   (SELECT id FROM public.tags WHERE slug = 'live')),
+  ((SELECT id FROM public.products WHERE slug = 'live-launch-workshop'),   (SELECT id FROM public.tags WHERE slug = 'new')),
+  ((SELECT id FROM public.products WHERE slug = 'annual-academy-pass'),    (SELECT id FROM public.tags WHERE slug = 'new')),
+  ((SELECT id FROM public.products WHERE slug = 'group-coaching'),         (SELECT id FROM public.tags WHERE slug = 'premium')),
+  ((SELECT id FROM public.products WHERE slug = 'vip-coaching'),           (SELECT id FROM public.tags WHERE slug = 'premium'));
 
   -- =========================================================
   -- STEP 9: SEED — SAMPLE USERS & TRANSACTIONS
@@ -1082,7 +1087,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- Amounts in cents: 4900=€49, 7900=€79, 14900=€149, 17900=€179
   -- Week 1-2: slow start | Week 3-4: acceleration | today: strong close
   -- -------------------------------------------------------
-  INSERT INTO payment_transactions (session_id, user_id, product_id, customer_email, amount, currency, status, stripe_payment_intent_id, created_at) VALUES
+  INSERT INTO public.payment_transactions (session_id, user_id, product_id, customer_email, amount, currency, status, stripe_payment_intent_id, created_at) VALUES
   ('cs_e01', NULL,     fundamentals_id, 'b01@demo.test', 4900,  'EUR', 'completed', 'pi_e01', NOW() - INTERVAL '29 days'),
   ('cs_e02', NULL,     fundamentals_id, 'b02@demo.test', 4900,  'EUR', 'completed', 'pi_e02', NOW() - INTERVAL '28 days'),
   ('cs_e03', NULL,     toolkit_id,      'b03@demo.test', 7900,  'EUR', 'completed', 'pi_e03', NOW() - INTERVAL '26 days'),
@@ -1127,7 +1132,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- PAYMENT TRANSACTIONS — PLN (~PLN 28,000 over 30 days)
   -- Amounts in cents: 19900=199PLN, 34900=349PLN, 69900=699PLN, 79900=799PLN, 199900=1999PLN
   -- -------------------------------------------------------
-  INSERT INTO payment_transactions (session_id, user_id, product_id, customer_email, amount, currency, status, stripe_payment_intent_id, created_at) VALUES
+  INSERT INTO public.payment_transactions (session_id, user_id, product_id, customer_email, amount, currency, status, stripe_payment_intent_id, created_at) VALUES
   ('cs_p01', NULL,     fundamentals_id, 'k01@demo.test', 19900,  'PLN', 'completed', 'pi_p01', NOW() - INTERVAL '30 days'),
   ('cs_p02', NULL,     fundamentals_id, 'k02@demo.test', 19900,  'PLN', 'completed', 'pi_p02', NOW() - INTERVAL '29 days'),
   ('cs_p03', NULL,     toolkit_id,      'k03@demo.test', 34900,  'PLN', 'completed', 'pi_p03', NOW() - INTERVAL '27 days'),
@@ -1174,7 +1179,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   ('cs_p44', NULL,     mentoring_id,    'k39@demo.test', 199900, 'PLN', 'completed', 'pi_p44', NOW() - INTERVAL '20 minutes');
 
   -- Grant product access to registered users (matches their transactions)
-  INSERT INTO user_product_access (user_id, product_id, access_granted_at) VALUES
+  INSERT INTO public.user_product_access (user_id, product_id, access_granted_at) VALUES
   (user2_id, fundamentals_id, NOW() - INTERVAL '6 days'),
   (user2_id, toolkit_id,      NOW() - INTERVAL '4 days'),
   (user2_id, masterclass_id,  NOW() - INTERVAL '1 day'),
@@ -1192,15 +1197,15 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- =========================================================
 
   -- After buying Email Marketing 101 → 30% off Social Media Toolkit (15 min window)
-  INSERT INTO oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
+  INSERT INTO public.oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
   VALUES (fundamentals_id, toolkit_id, 'percentage', 30, 15, true, 1);
 
   -- After buying Social Media Toolkit → $20 off Sales Funnel Blueprint (20 min window)
-  INSERT INTO oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
+  INSERT INTO public.oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
   VALUES (toolkit_id, blueprint_id, 'fixed', 20, 20, true, 1);
 
   -- After buying Email Masterclass → 40% off Group Coaching (30 min window)
-  INSERT INTO oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
+  INSERT INTO public.oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
   VALUES (masterclass_id, mentoring_id, 'percentage', 40, 30, true, 1);
 
   -- =========================================================
@@ -1208,7 +1213,7 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
   -- =========================================================
   -- Slugs are intentionally stable — referenced by E2E test fixture helpers.
 
-  INSERT INTO products (
+  INSERT INTO public.products (
     name, slug, description, icon, price, currency, vat_rate, price_includes_vat,
     features, is_active, success_redirect_url, pass_params_to_redirect
   ) VALUES
@@ -1255,51 +1260,51 @@ We offer this bundle to subscribers as a thank-you for being part of our communi
     true, NULL, false
   );
 
-  INSERT INTO oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
+  INSERT INTO public.oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
   VALUES (
-    (SELECT id FROM products WHERE slug = 'test-oto-active'),
-    (SELECT id FROM products WHERE slug = 'test-oto-target'),
+    (SELECT id FROM public.products WHERE slug = 'test-oto-active'),
+    (SELECT id FROM public.products WHERE slug = 'test-oto-target'),
     'percentage', 20, 15, true, 1
   );
 
-  INSERT INTO oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
+  INSERT INTO public.oto_offers (source_product_id, oto_product_id, discount_type, discount_value, duration_minutes, is_active, display_order)
   VALUES (
-    (SELECT id FROM products WHERE slug = 'test-oto-owned'),
-    (SELECT id FROM products WHERE slug = 'test-oto-target'),
+    (SELECT id FROM public.products WHERE slug = 'test-oto-owned'),
+    (SELECT id FROM public.products WHERE slug = 'test-oto-target'),
     'percentage', 25, 20, true, 1
   );
 
   -- john.doe owns test-oto-target (OTO is skipped for test-oto-owned)
-  INSERT INTO user_product_access (user_id, product_id, access_granted_at)
-  VALUES (user1_id, (SELECT id FROM products WHERE slug = 'test-oto-target'), NOW() - INTERVAL '7 days');
+  INSERT INTO public.user_product_access (user_id, product_id, access_granted_at)
+  VALUES (user1_id, (SELECT id FROM public.products WHERE slug = 'test-oto-target'), NOW() - INTERVAL '7 days');
 
   -- =========================================================
   -- STEP 12: SEED — VARIANT GROUPS
   -- =========================================================
 
   -- Group 1: Email Marketing Track — tiered learning path (Foundation → Advanced → Expert)
-  INSERT INTO variant_groups (name, slug) VALUES ('Email Marketing Track', 'email-marketing-track');
+  INSERT INTO public.variant_groups (name, slug) VALUES ('Email Marketing Track', 'email-marketing-track');
 
-  INSERT INTO product_variant_groups (product_id, group_id, variant_name, display_order, is_featured) VALUES
-  (fundamentals_id, (SELECT id FROM variant_groups WHERE slug = 'email-marketing-track'), 'Foundation',      0, false),
-  (masterclass_id,  (SELECT id FROM variant_groups WHERE slug = 'email-marketing-track'), 'Advanced',        1, true),
-  (mentoring_id,    (SELECT id FROM variant_groups WHERE slug = 'email-marketing-track'), 'Expert Coaching', 2, false);
+  INSERT INTO public.product_variant_groups (product_id, group_id, variant_name, display_order, is_featured) VALUES
+  (fundamentals_id, (SELECT id FROM public.variant_groups WHERE slug = 'email-marketing-track'), 'Foundation',      0, false),
+  (masterclass_id,  (SELECT id FROM public.variant_groups WHERE slug = 'email-marketing-track'), 'Advanced',        1, true),
+  (mentoring_id,    (SELECT id FROM public.variant_groups WHERE slug = 'email-marketing-track'), 'Expert Coaching', 2, false);
 
   -- Group 2: Creator Suite — growing value at each tier
-  INSERT INTO variant_groups (name, slug) VALUES ('Creator Suite', 'creator-suite');
+  INSERT INTO public.variant_groups (name, slug) VALUES ('Creator Suite', 'creator-suite');
 
-  INSERT INTO product_variant_groups (product_id, group_id, variant_name, display_order, is_featured) VALUES
-  (toolkit_id,   (SELECT id FROM variant_groups WHERE slug = 'creator-suite'), 'Social Only', 0, false),
-  (bundle_id,    (SELECT id FROM variant_groups WHERE slug = 'creator-suite'), 'Full Bundle', 1, true),
-  ((SELECT id FROM products WHERE slug = 'annual-academy-pass'), (SELECT id FROM variant_groups WHERE slug = 'creator-suite'), 'All Access', 2, false);
+  INSERT INTO public.product_variant_groups (product_id, group_id, variant_name, display_order, is_featured) VALUES
+  (toolkit_id,   (SELECT id FROM public.variant_groups WHERE slug = 'creator-suite'), 'Social Only', 0, false),
+  (bundle_id,    (SELECT id FROM public.variant_groups WHERE slug = 'creator-suite'), 'Full Bundle', 1, true),
+  ((SELECT id FROM public.products WHERE slug = 'annual-academy-pass'), (SELECT id FROM public.variant_groups WHERE slug = 'creator-suite'), 'All Access', 2, false);
 
   -- Group 3: Coaching Options — workshop → group → VIP
-  INSERT INTO variant_groups (name, slug) VALUES ('Coaching Options', 'coaching-options');
+  INSERT INTO public.variant_groups (name, slug) VALUES ('Coaching Options', 'coaching-options');
 
-  INSERT INTO product_variant_groups (product_id, group_id, variant_name, display_order, is_featured) VALUES
-  ((SELECT id FROM products WHERE slug = 'live-launch-workshop'), (SELECT id FROM variant_groups WHERE slug = 'coaching-options'), 'Workshop',   0, false),
-  (mentoring_id,                                                  (SELECT id FROM variant_groups WHERE slug = 'coaching-options'), 'Group',      1, true),
-  ((SELECT id FROM products WHERE slug = 'vip-coaching'),         (SELECT id FROM variant_groups WHERE slug = 'coaching-options'), 'VIP 1-on-1', 2, false);
+  INSERT INTO public.product_variant_groups (product_id, group_id, variant_name, display_order, is_featured) VALUES
+  ((SELECT id FROM public.products WHERE slug = 'live-launch-workshop'), (SELECT id FROM public.variant_groups WHERE slug = 'coaching-options'), 'Workshop',   0, false),
+  (mentoring_id,                                                  (SELECT id FROM public.variant_groups WHERE slug = 'coaching-options'), 'Group',      1, true),
+  ((SELECT id FROM public.products WHERE slug = 'vip-coaching'),         (SELECT id FROM public.variant_groups WHERE slug = 'coaching-options'), 'VIP 1-on-1', 2, false);
 
 END;
 $func$;
