@@ -2090,5 +2090,9 @@
   ],
   "12132f4db6c94a05659e126898af7e8b1eabc726": [
     "none — protects the hourly reset of the public demo and caps one background Stripe call; no seller workflow changes"
+  ],
+  "8230dc8f7bc004c3543ce639d5ce4f3ac115c222": [
+    "api.md",
+    "pl/api.md"
   ]
 }

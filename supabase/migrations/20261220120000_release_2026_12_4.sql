@@ -360,9 +360,12 @@ BEGIN
     FOR UPDATE;
     IF FOUND THEN
         IF held.independent_access IS NULL
+           AND v_coupon_id IS NULL
+           AND public.is_free_grantable_now(product_record.product_type, product_record.available_from, product_record.available_until)
            AND EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = held.id) THEN
             -- Held only through a bundle granted by hand: the claim is a source of its own, so revoking the
-            -- bundle leaves it, with the period this claim gives.
+            -- bundle leaves it, with the period this claim gives. Only a claim open to anyone now: a coupon
+            -- stays unused and can be redeemed once the bundle no longer gives the product.
             PERFORM set_config('sellf.manual_bundle', 'on', true);
             UPDATE public.user_product_access SET
                 independent_access = public.access_independent_grant('add', NOW(), v_access_expires_at, held.version + 1),
@@ -376,10 +379,13 @@ BEGIN
         ELSIF held.grant_source = 'free'
            AND EXISTS (SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id = product_record.id
              AND NOT EXISTS (SELECT 1 FROM public.user_product_access c
-               WHERE c.user_id = current_user_id AND c.product_id = b.component_product_id))
-           AND public.check_rate_limit('grant_free_product_access'::TEXT, 20, 3600) THEN
+               WHERE c.user_id = current_user_id AND c.product_id = b.component_product_id)) THEN
             -- Claiming a free bundle again gives the components an earlier failure left out, and only those,
-            -- within the claim limit: a component that keeps failing cannot fill admin_actions.
+            -- within a limit of its own: a component that keeps failing cannot fill admin_actions, nor spend
+            -- the buyer's claims of other products.
+            IF NOT public.check_rate_limit('bundle_component_retry'::TEXT, 20, 3600) THEN
+                RETURN FALSE;
+            END IF;
             PERFORM public.grant_bundle_components(current_user_id, product_record.id, p_missing_only => true);
         END IF;
         RETURN TRUE;
