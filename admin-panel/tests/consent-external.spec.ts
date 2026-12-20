@@ -191,8 +191,8 @@ test('the admin panel, sign-in and the buyer\'s products never carry the banner 
     expect(await page.locator('script[src^="https://fake-cmp.test"]').count()).toBe(0);
     await setAuthSession(page, admin.email, admin.password);
     for (const path of ['/en/admin/payments', '/en/my-products', '/en/dashboard']) {
-      const response = await page.goto(path);
-      await page.waitForLoadState('networkidle');
+      // The panel polls its API, so the network never goes idle: the load event is the ready point here.
+      const response = await page.goto(path, { waitUntil: 'load' });
       expect(new URL(page.url()).pathname, path).toBe(path);
       expect(await page.locator('script[src^="https://fake-cmp.test"]').count(), path).toBe(0);
       expect(response?.headers()['content-security-policy'] ?? '', path).not.toContain('https://fake-cmp.test');
