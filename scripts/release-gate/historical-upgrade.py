@@ -80,6 +80,17 @@ def sql(source):
     return result.stdout.strip()
 
 
+def compare_counts(before, after):
+    """Changed row counts; a table missing from `after` was dropped, which is data loss unless it was empty."""
+    lost = [name for name in before if name not in after and before[name] != '0']
+    assert not lost, f'Migration dropped tables with rows: {lost}'
+    return {
+        name: {'before': count, **({'after': after[name]} if name in after else {})}
+        for name, count in before.items()
+        if after.get(name) != count
+    }
+
+
 def main():
     assert_no_stacks()
     assert not STACK.exists(), 'Historical upgrade needs a fresh owned stack directory'
@@ -106,9 +117,8 @@ def main():
         status = stack_status()
         assert sql(f"SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version IN ('{VERSIONS}')") == '0'
         assert sql("SELECT rolsuper FROM pg_roles WHERE rolname=current_user") == 'f'
-        tables = sql("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").splitlines()
-
         def counts():
+            tables = sql("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").splitlines()
             return {name: sql('SELECT count(*) FROM public."' + name.replace('"', '""') + '"') for name in tables}
 
         before = counts()
@@ -140,9 +150,7 @@ def main():
         assert repeated.get('success') is True and repeated.get('skipped') is True, repeated
         assert sql(f"SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version IN ('{VERSIONS}')") == str(len(PENDING))
         after = counts()
-        differences = {
-            name: {'before': before[name], 'after': after[name]} for name in tables if before[name] != after[name]
-        }
+        differences = compare_counts(before, after)
         # 11.1 may intentionally add dictionary/configuration rows; financial/access rows must survive.
         retained = [
             'products',
@@ -154,7 +162,7 @@ def main():
             'subscriptions',
             'coupons',
         ]
-        assert all(before[name] == after[name] for name in retained), differences
+        assert all(before[name] == after.get(name) for name in retained), differences
         record(
             'historical-11-0-to-11-1',
             0,
