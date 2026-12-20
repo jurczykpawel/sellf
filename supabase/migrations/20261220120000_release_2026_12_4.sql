@@ -137,6 +137,10 @@ END $$;
 REVOKE ALL ON FUNCTION public.sync_manual_bundle_components(uuid, uuid[], text, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.sync_manual_bundle_components(uuid, uuid[], text, jsonb) TO service_role;
 
+-- A database that ran an earlier build of this file has the 3-argument version;
+-- next to the 5-argument one every 3-argument call would be ambiguous.
+DROP FUNCTION IF EXISTS public.grant_bundle_components(uuid, uuid, uuid);
+
 CREATE OR REPLACE FUNCTION public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid DEFAULT NULL::uuid, p_bundle_access_id uuid DEFAULT NULL::uuid, p_missing_only boolean DEFAULT false) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -212,7 +216,7 @@ BEGIN
   RETURN granted;
 END $$;
 
-REVOKE ALL ON FUNCTION public.grant_bundle_components(uuid, uuid, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.grant_bundle_components(uuid, uuid, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.grant_bundle_components(uuid, uuid, uuid, uuid, boolean) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer DEFAULT NULL::integer, transaction_id_param uuid DEFAULT NULL::uuid) RETURNS jsonb
