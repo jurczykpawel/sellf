@@ -47,7 +47,7 @@ Zmiana klucza nie pomoże, jeśli ktoś ukradł Twój klucz prywatny: stary kluc
 Otwórz produkt, przejdź do sekcji **Klucz licencyjny** i włącz **Wystaw klucz licencyjny przy zakupie**. Pola opcjonalne:
 
 - **Poziom licencji**: dowolny tekst zapisywany w kluczu, np. `pro` albo `team`. To aplikacja decyduje, co odblokowuje każdy poziom.
-- **Ważność (dni)**: od 1 do 36500. Puste pole oznacza klucz bezterminowy.
+- **Ważność (dni)**: od 1 do 36500. Puste pole oznacza klucz bezterminowy. Gdy produkt daje dostęp czasowy, a to pole jest puste, formularz ostrzega, że licencja zostanie ważna po końcu dostępu.
 
 Zapisz sobie **slug** produktu. Jest w każdym kluczu, a aplikacja powinna przyjmować tylko klucze z własnym slugiem.
 

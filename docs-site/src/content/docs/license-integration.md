@@ -47,7 +47,7 @@ A changed key does not help if someone has stolen your private key: the old key 
 Open the product, go to the **License key** section and enable **Issue a license key on purchase**. Optional fields:
 
 - **License tier**: free text written into the key, for example `pro` or `team`. Your application decides what each tier unlocks.
-- **Validity (days)**: 1 to 36500. Leave empty for a key that never expires.
+- **Validity (days)**: 1 to 36500. Leave empty for a key that never expires. If the product gives time-limited access and this field is empty, the form warns that the license stays valid after access ends.
 
 Note the product **slug**. Every key contains it, and your application should accept only keys for its own slug.
 

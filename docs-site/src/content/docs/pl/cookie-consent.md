@@ -41,7 +41,7 @@ Po wygaśnięciu Pro działający „Baner z Twojej strony” pracuje dalej, ale
 | Google Consent Mode | `google_tag_data` / `dataLayer` | nic | nie | nie |
 | Własne ciasteczko | Twoje ciasteczko | nazwę i tekst oznaczający zgodę | nie | tak |
 
-Brak decyzji albo brak odpowiedzi systemu w ciągu 3 sekund to **brak zgody**. Późniejsza decyzja nadal zadziała.
+Brak decyzji albo brak odpowiedzi systemu w ciągu 3 sekund to **brak zgody**. Późniejsza decyzja nadal zadziała, o ile Twój system zgód pojawił się na stronie w ciągu 10 sekund; systemu, który załaduje się później, sklep na tej stronie nie zobaczy.
 
 Gdy serwer może przeczytać ciasteczko zgody, wygrywa ono z tym, co przeglądarka wysyła przy zamówieniu. W pozostałych systemach zapisujemy deklarację przeglądarki (kupujący może przekłamać tylko własną zgodę). Ciasteczko jest czytelne, gdy baner ustawia je na domenie obejmującej sklep.
 
@@ -52,7 +52,7 @@ Gdy serwer może przeczytać ciasteczko zgody, wygrywa ono z tym, co przeglądar
 - GTM ładuje się po zgodzie na statystykę, Meta Pixel po zgodzie na marketing. Przy TrackStack ładuje je TrackStack.
 - Wycofanie zgody unieważnia Pixel i przeładowuje stronę (nie w koszyku, na stronie statusu płatności ani na `/payment/success` i `/payment/error`).
 - Źródło wizyty zapisuje się w przeglądarce tylko według tej zgody.
-- Kod banera jest pierwszym skryptem w `<head>` tylko na stronach sklepu i zakupu: w sklepie (`/`, `/store`, `/about`), na stronach produktów (`/p/…`, `/product/…`), stronach sprzedażowych (`/offer/…`), przy wyborze wariantu (`/v/…`), w koszyku (`/checkout…`), na stronie statusu płatności (`/p/…/payment-status`), `/payment/success`, `/payment/error` i na stronach prawnych (`/privacy`, `/terms`, `/legal/…`). Panel admina (`/dashboard`, `/admin`), logowanie, konto kupującego (`/my-products`, `/my-purchases`, `/profile` i podobne) oraz powroty z logowania nie dostają kodu banera.
+- Kod banera jest pierwszym skryptem w `<head>` tylko na stronach sklepu i zakupu: w sklepie (`/`, `/store`, `/about`), na stronach produktów (`/p/…`, `/product/…`), stronach sprzedażowych (`/offer/…`), przy wyborze wariantu (`/v/…`), w koszyku (`/checkout…`), na stronie statusu płatności (`/p/…/payment-status`), `/payment/success`, `/payment/error` i na stronach prawnych (`/privacy`, `/polityka-prywatnosci`, `/terms`, `/legal/…`). Panel admina (`/dashboard`, `/admin`), logowanie, konto kupującego (`/my-products`, `/my-purchases`, `/profile` i podobne) oraz powroty z logowania nie dostają kodu banera.
 - Koszyk osadzony na Twojej stronie czyta Twój baner i wysyła decyzję z zamówieniem.
 - Umami bez zmian. Konwersje z serwera zostają w Sellf.
 
