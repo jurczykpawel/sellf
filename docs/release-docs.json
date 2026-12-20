@@ -2088,5 +2088,14 @@
   ],
   "987cc61a38e2bd7195cbddece03eb0131394af8f": [
     "configuration.md"
+  ],
+  "c06df400fd4e7dc551fc760007c6aab521f42326": [
+    "cookie-consent.md"
+  ],
+  "a2579d099a5abb6c6a5b4525ba1daa636646d51b": [
+    "configuration.md"
+  ],
+  "0e9674bfc7ff5cca76edbc67f693bb040becaf9b": [
+    "none — wording fix in an admin panel warning; no documented workflow changes."
   ]
 }
