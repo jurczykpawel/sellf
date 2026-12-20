@@ -760,6 +760,8 @@ ALTER TABLE public.api_keys ALTER COLUMN scopes SET DEFAULT jsonb_build_array('p
 -- W467v-3: the callback asks whose account an unused email-link token belongs to, without spending it,
 -- so a browser signed in as ANOTHER account gets the sign-in button instead of a silent redirect.
 -- Holding the token already lets its holder sign in as that account, so the answer reveals nothing new.
+-- NULL when the token was used or replaced by a newer one (or never issued). An expired token keeps its
+-- row, so it still answers with the account; only the sign-in itself refuses it.
 -- plpgsql resolves auth.one_time_tokens at call time: an auth server without that table makes the call
 -- fail (the callback then shows the button) instead of failing the migration.
 CREATE OR REPLACE FUNCTION public.email_link_account(p_token_hash text) RETURNS uuid
@@ -773,7 +775,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.email_link_account(text) IS
-  'Account an unused email-link token belongs to (NULL when used, expired or unknown); service_role only. W467v-3.';
+  'Account an unused email-link token belongs to (NULL when used, replaced by a newer one or unknown; an expired token still answers); service_role only. W467v-3.';
 
 REVOKE ALL ON FUNCTION public.email_link_account(text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.email_link_account(text) TO service_role;

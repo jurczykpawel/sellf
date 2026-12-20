@@ -245,6 +245,26 @@ test.describe('Link bound to the requesting browser', () => {
     }
   });
 
+  test('a browser signed in to another account is told both accounts, and the press switches (W467d)', async ({ page }) => {
+    const current = await createTestUser('bound-link-current');
+    const linked = await createTestUser('bound-link-linked');
+    try {
+      await acceptAllCookies(page);
+      await page.goto('/');
+      await setAuthSession(page, current.email, current.password);
+      const { data, error } = await supabaseAdmin.auth.admin.generateLink({ type: 'magiclink', email: linked.email });
+      if (error) throw error;
+      await page.goto(`/pl/auth/callback?token_hash=${data.properties.hashed_token}&type=magiclink`);
+      await expect(page.getByText(`Ta przeglądarka jest zalogowana na konto ${current.email}. Ten link loguje na konto ${linked.email}.`)).toBeVisible();
+      await page.locator(SIGN_IN_BUTTON).click();
+      await expect(page).toHaveURL(/\/my-products(?:\/|$)/, { timeout: 15000 });
+      await expect(page.getByText(linked.email).first()).toBeVisible({ timeout: 10000 });
+    } finally {
+      await current.cleanup();
+      await linked.cleanup();
+    }
+  });
+
   test('without JavaScript the button still signs in', async ({ page, browser }) => {
     const user = await createTestUser('bound-link-no-js');
     const other = await browser.newContext({ javaScriptEnabled: false });

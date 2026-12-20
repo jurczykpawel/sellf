@@ -14,9 +14,10 @@ const escapeHtml = (value: string): string =>
  * to the form's `submit` event and nothing else: it greys the button, it never submits or navigates.
  * Theme: the shop's default is the visitor's system theme, so the page follows prefers-color-scheme.
  * `signedInAs`: the browser is signed in to another account (or one the link may not belong to); the
- * page names it, so the press that switches to the link's account is not a surprise (W467v-3).
+ * page names it and `linkEmail` (the link's account, when readable), so the press that switches
+ * accounts is not a surprise and a stranger's link is recognisable (W467v-3, W467d).
  */
-export function renderConfirmPage(locale: 'en' | 'pl', fields: Partial<Record<(typeof CONFIRM_FIELDS)[number], string>>, nonce?: string, signedInAs?: string): Response {
+export function renderConfirmPage(locale: 'en' | 'pl', fields: Partial<Record<(typeof CONFIRM_FIELDS)[number], string>>, nonce?: string, signedInAs?: string, linkEmail?: string): Response {
   const t = createTranslator({ locale, messages: (locale === 'pl' ? pl : en).auth.emailLinkConfirm });
   const hidden = CONFIRM_FIELDS.filter(name => fields[name] !== undefined)
     .map(name => `<input type="hidden" name="${name}" value="${escapeHtml(fields[name]!)}">`).join('\n');
@@ -26,6 +27,7 @@ export function renderConfirmPage(locale: 'en' | 'pl', fields: Partial<Record<(t
   const script = nonce
     ? `\n<script nonce="${escapeHtml(nonce)}">document.querySelector('form').addEventListener('submit',function(){var b=this.querySelector('button');b.textContent=${JSON.stringify(t('pending')).replace(/</g, '\\u003c')};b.setAttribute('disabled','');});</script>`
     : '';
+  const note = !signedInAs ? '' : linkEmail ? t('signedInAsSwitch', { email: signedInAs, linkEmail }) : t('signedInAs', { email: signedInAs });
   const html = `<!DOCTYPE html>
 <html lang="${locale}">
 <head>
@@ -44,13 +46,13 @@ button:active{transform:translateY(1px)}
 button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 button:disabled{cursor:progress;opacity:.8}
 .hint{font-size:.875rem;margin:.75rem 0 0}
-.account{font-size:.9375rem;color:var(--fg)}
+.account{font-size:.9375rem;color:var(--fg);overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <main>
 <h1>${escapeHtml(t('title'))}</h1>
-<p>${escapeHtml(t('description'))}</p>${signedInAs ? `\n<p class="account">${escapeHtml(t('signedInAs', { email: signedInAs }))}</p>` : ''}
+<p>${escapeHtml(t('description'))}</p>${note ? `\n<p class="account">${escapeHtml(note)}</p>` : ''}
 <form method="post" action="${action}">
 ${hidden}
 <button type="submit">${escapeHtml(t('button'))}</button>

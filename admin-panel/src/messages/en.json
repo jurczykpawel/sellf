@@ -1071,7 +1071,8 @@
       "title": "Click to sign in",
       "button": "Sign in",
       "description": "This step protects your link from programs that scan email.",
-      "signedInAs": "This browser is signed in as {email}. Signing in here switches it to the account this link belongs to."
+      "signedInAs": "This browser is signed in as {email}. Signing in here switches it to the account this link belongs to.",
+      "signedInAsSwitch": "This browser is signed in as {email}. This link signs in as {linkEmail}."
     },
     "magicLinkAddressRateLimit": "The daily link email limit for this address has been reached. Try again after {time}.",
     "magicLinkRateLimit": "Too many link requests. Wait 15 minutes and try again. If the limit remains, try again the next day.",
