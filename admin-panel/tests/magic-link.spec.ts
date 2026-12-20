@@ -188,7 +188,7 @@ test.describe('Link bound to the requesting browser', () => {
       const pressed = otherPage.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/auth/callback'));
       await otherPage.locator(SIGN_IN_BUTTON).click();
       // The callback accepts the form only from its own origin, so the page's referrer policy must
-      // keep it: under `no-referrer` the browser sends `Origin: null` and every press gets a 403.
+      // keep it: under `no-referrer` the browser sends `Origin: null` and every press is refused.
       expect((await (await pressed).allHeaders()).origin).toBe(new URL(link).origin);
       await expect(otherPage).toHaveURL(/\/my-products(?:\/|$)/, { timeout: 15000 });
     } finally {

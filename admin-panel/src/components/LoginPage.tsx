@@ -32,6 +32,12 @@ export default function LoginPage({ shopName = 'Sellf' }: { shopName?: string })
   } else if (errorParam === 'magic_link_expired') {
     errorTitle = t('auth.magicLinkExpiredTitle')
     errorMessage = t('auth.magicLinkExpired')
+  } else if (errorParam === 'magic_link_invalid') {
+    errorTitle = t('auth.magicLinkInvalidTitle')
+    errorMessage = t('auth.magicLinkInvalid')
+  } else if (errorParam === 'magic_link_busy') {
+    errorTitle = t('auth.magicLinkBusyTitle')
+    errorMessage = t('auth.magicLinkBusy')
   } else if (errorParam === 'session_lost') {
     errorTitle = t('auth.sessionLostTitle')
     errorMessage = t('auth.sessionLost')
