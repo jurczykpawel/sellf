@@ -28,7 +28,7 @@ import DemoCheckoutNotice from '@/components/DemoCheckoutNotice';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { getCheckoutRequestError } from '@/lib/checkout/request-error';
 import ProductShowcase from './ProductShowcase';
-import { readBrowserAttributionSettled } from '@/lib/attribution/browser';
+import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { BundleComponentSummary } from './BundleContentsPreview';
 import FunnelTestBanner from './FunnelTestBanner';
 import AccessGrantedCard from './AccessGrantedCard';
@@ -134,7 +134,7 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
       try {
         setLoading(true);
 
-        const attribution = await readBrowserAttributionSettled();
+        const attribution = await readBrowserAttribution();
         const response = await fetch(`/api/public/products/${product.slug}/grant-access`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

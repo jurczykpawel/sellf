@@ -2,7 +2,7 @@
 /** Consent read at order time: Sellf cookie at once; the seller's consent system waits for its answer, at most 3 s. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settleConsentLevel, setExternalConsentMode } from '@/lib/consent/browser';
-import { readBrowserAttributionSettled } from '@/lib/attribution/browser';
+import { readBrowserAttribution } from '@/lib/attribution/browser';
 import { startExternalConsent } from '@/lib/consent/external';
 
 type W = Window & Record<string, unknown>;
@@ -40,7 +40,7 @@ describe('settleConsentLevel', () => {
     w.Cookiebot = { hasResponse: true, consent: { statistics: true, marketing: false } };
     setExternalConsentMode(true);
     stop = startExternalConsent({ adapter: 'cookiebot', snippet: [] }, w);
-    const payload = await readBrowserAttributionSettled();
+    const payload = await readBrowserAttribution();
     expect(payload).toBeDefined();
     expect(localStorage.length).toBeGreaterThan(0);
   });

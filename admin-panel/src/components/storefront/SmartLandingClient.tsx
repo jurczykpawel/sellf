@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { readBrowserAttribution } from '@/lib/attribution/browser';
 import { onExternalConsent } from '@/lib/consent/external';
+import { useTrackingConfig } from '@/components/providers/tracking-config-provider';
 import { useAuth } from '@/contexts/AuthContext';
 import DashboardLayout from '@/components/DashboardLayout';
 import type { ReactNode } from 'react';
@@ -37,10 +38,11 @@ export default function SmartLandingClient({
   showSellfBranding,
 }: SmartLandingClientProps) {
   const { user, isAdmin } = useAuth();
+  const trackingConfig = useTrackingConfig();
 
   // Also capture query-only navigations that keep this storefront mounted.
   useEffect(() => {
-    const capture = () => { readBrowserAttribution(); };
+    const capture = () => { void readBrowserAttribution(trackingConfig); };
     capture();
     window.addEventListener('cc:onConsent', capture);
     window.addEventListener('cc:onChange', capture);

@@ -9,7 +9,7 @@ import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
 import { useCaptcha } from '@/hooks/useCaptcha';
 import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
 import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-import { readBrowserAttributionSettled } from '@/lib/attribution/browser';
+import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { FieldError } from '@/lib/checkout-modules/registry';
 import type { Product } from '@/types';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
@@ -36,7 +36,7 @@ export default function BankTransferForm({ collectTermsOfService, termsAccepted:
     if (!modules.success || !answers.ok) { setError(ct('profile.fixFields')); return; }
     setBusy(true); setError('');
     try {
-      const attribution = await readBrowserAttributionSettled();
+      const attribution = await readBrowserAttribution();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, couponCode,
         customFieldValues: values, termsAccepted: accepted, captchaToken: captcha.token, locale, attribution,
