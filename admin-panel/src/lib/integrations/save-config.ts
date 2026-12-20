@@ -2,7 +2,7 @@ import 'server-only'
 
 import { revalidatePath, revalidateTag } from 'next/cache'
 import { prepareExternalConsent } from '@/lib/consent/external/snippet'
-import { detectAdapterFromSnippet, type AdapterId, type ExternalConsentSettings } from '@/lib/consent/external/settings'
+import type { AdapterId, ExternalConsentSettings } from '@/lib/consent/external/settings'
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard'
 import { capiTokenUpdateColumns } from '@/lib/integrations/capi-token'
 import { normalizeLicenseDomain } from '@/lib/license-keys/domain'
@@ -41,7 +41,7 @@ export async function saveIntegrationsConfig(
     const prepared = prepareExternalConsent(rest.external_consent)
     if (!prepared.ok) return invalid({ external_consent: prepared.errors })
     rest.external_consent = prepared.value satisfies ExternalConsentSettings
-    detected = detectAdapterFromSnippet(prepared.value.snippet)
+    detected = prepared.detected
   }
 
   let tokenColumns: Awaited<ReturnType<typeof capiTokenUpdateColumns>>
