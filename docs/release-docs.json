@@ -2083,5 +2083,8 @@
   ],
   "0ae75b558aaed99fbedc0088650963000d3678d8": [
     "configuration.md"
+  ],
+  "12132f4db6c94a05659e126898af7e8b1eabc726": [
+    "none — protects the hourly reset of the public demo and caps one background Stripe call; no seller workflow changes"
   ]
 }
