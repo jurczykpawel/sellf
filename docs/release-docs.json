@@ -2002,5 +2002,11 @@
   ],
   "1b485ff267f94da83477c535106c565e7e8c4b5d": [
     "buyer-emails.md"
+  ],
+  "b1046a4b955fba131401a4f55c561a7cabda7e8d": [
+    "api.md"
+  ],
+  "958c97458a988aa6ee0e38baf15301a755e61ab7": [
+    "none — Migration safety line for databases that ran an unreleased build of the 2026.12.4 file; no seller workflow changes."
   ]
 }

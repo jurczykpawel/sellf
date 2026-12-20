@@ -2564,6 +2564,7 @@
         "duration": "Duration",
         "days": "days",
         "selectProduct": "Please select a product",
+        "bundleComponentsFailed": "The bundle was granted, but these products in it were not: {products}. Grant each of them by hand.",
         "grantAccessError": "Failed to grant access",
         "removeAccessError": "Failed to remove access",
         "errorFetch": "Failed to fetch user access",

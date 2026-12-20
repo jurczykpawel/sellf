@@ -51,7 +51,9 @@ write their own end and are recorded as terms or markers), never from earlier sa
   after a lapse); a refund therefore removes exactly that order's period, also for purchases made during
   a dispute;
 - `independent_access` records kind and position: `add` (a grant that adds a period: free/bundle claim,
-  administrator grant) is one more period of the chain; `set` (a deadline set by hand through the panel,
+  administrator grant) is one more period of the chain; a component of a bundle granted by hand is instead linked by
+  `bundle_manual_components`: one more period of the chain that never reaches beyond the bundle access's present end
+  and disappears with it (see [order placement](order-placement-and-checkout.md#a-bundle-granted-by-hand)); `set` (a deadline set by hand through the panel,
   API, `mutate_access` even with the same end, or a direct UPDATE) with the access `version` it was set at
   is the base: orders with `grantVersion` up to it are part of it, later ones follow it. The trigger
   `retain_independent_access` writes the marker on every such change; order grants (raise the version or
