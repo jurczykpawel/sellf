@@ -96,8 +96,11 @@ async function watchPage(page: Page, c: Case, { stripe = 'abort' }: { stripe?: '
 }
 
 const press = (page: Page, action: 'accept' | 'reject' | 'withdraw') => page.getByTestId(`fake-cmp-${action}`).click();
-/** Adapters re-read at least once a second: this is the window in which a "nothing happens" result is believable. */
-const quietWindow = (page: Page) => page.waitForTimeout(2500);
+/** Waits until Sellf has acted on the decision (`<html data-sellf-consent>`) and the network is quiet: only then is "nothing loaded" believable. */
+async function settled(page: Page, decision: 'none' | 'all') {
+  await expect(page.locator('html')).toHaveAttribute('data-sellf-consent', decision, { timeout: 15000 });
+  await page.waitForLoadState('networkidle');
+}
 const inPage = <T,>(page: Page, name: string) => page.evaluate((n) => (window as unknown as Record<string, T>)[n], name);
 const sellfEvents = (page: Page) => inPage<unknown[]>(page, '__dataLayerEvents').then(list => list.filter(e => e && typeof e === 'object' && !Array.isArray(e) && 'event' in (e as object)));
 
@@ -126,14 +129,14 @@ for (const c of CASES) {
       expect([seen.gtm.length, seen.pixel.length]).toEqual([0, 0]);
 
       await press(page, 'reject');
-      await quietWindow(page);
+      await settled(page, 'none');
       expect([seen.gtm.length, seen.pixel.length]).toEqual([0, 0]);
       expect(await sellfEvents(page)).toEqual([]);
 
       await press(page, 'accept');
       if (c.trackstack) {
         // TrackStack loads GTM itself: Sellf must stay out of the way.
-        await quietWindow(page);
+        await settled(page, 'all');
         expect([seen.gtm.length, seen.pixel.length]).toEqual([0, 0]);
       } else {
         await expect.poll(() => seen.gtm.length).toBe(1);
@@ -167,7 +170,7 @@ for (const c of CASES) {
       expect(seen.fbq.some(call => call[0] === 'consent' && call[1] === 'revoke')).toBe(true);
       expect(await inPage(page, '__alive')).toBeUndefined();
       await expect(page.getByTestId('fake-cmp-accept')).toBeVisible({ timeout: 30000 });
-      await quietWindow(page);
+      await settled(page, 'none');
       expect([seen.gtm.length, seen.pixel.length]).toEqual([gtmBefore, pixelBefore]);
       expect(await sellfEvents(page)).toEqual([]);
       expect(seen.csp).toEqual([]);
@@ -175,18 +178,28 @@ for (const c of CASES) {
   });
 }
 
-test('the admin panel never carries the banner code', async ({ page }) => {
+test('the admin panel, sign-in and the buyer\'s products never carry the banner code', async ({ page }) => {
   const c = CASES.find(x => x.id === 'vanilla')!;
   await configure(c);
   const admin = await createTestAdmin('consent-external');
   try {
-    await watchPage(page, c);
-    await setAuthSession(page, admin.email, admin.password);
-    await page.goto('/en/dashboard');
-    await expect(page).toHaveURL(/\/dashboard/);
-    await expect(page.locator('#main-content')).toBeVisible();
+    const seen = await watchPage(page, c);
+    const cmpRequests: string[] = [];
+    page.on('request', r => { if (r.url().startsWith('https://fake-cmp.test/')) cmpRequests.push(r.url()); });
+    await page.goto('/en/login');
+    await page.waitForLoadState('networkidle');
     expect(await page.locator('script[src^="https://fake-cmp.test"]').count()).toBe(0);
-    await expect(page.getByTestId('fake-cmp-accept')).toHaveCount(0);
+    await setAuthSession(page, admin.email, admin.password);
+    for (const path of ['/en/admin/payments', '/en/my-products', '/en/dashboard']) {
+      const response = await page.goto(path);
+      await page.waitForLoadState('networkidle');
+      expect(new URL(page.url()).pathname, path).toBe(path);
+      expect(await page.locator('script[src^="https://fake-cmp.test"]').count(), path).toBe(0);
+      expect(response?.headers()['content-security-policy'] ?? '', path).not.toContain('https://fake-cmp.test');
+      await expect(page.getByTestId('fake-cmp-accept')).toHaveCount(0);
+    }
+    expect(cmpRequests).toEqual([]);
+    expect([seen.gtm.length, seen.pixel.length]).toEqual([0, 0]);
   } finally {
     await admin.cleanup();
   }
@@ -221,7 +234,7 @@ for (const id of ['cookiebot', 'tcf']) {
       await page.evaluate(() => { (window as unknown as Record<string, unknown>).__alive = true; });
       await press(page, 'withdraw');
       await expect.poll(() => seen.fbq.some(call => call[0] === 'consent' && call[1] === 'revoke')).toBe(true);
-      await quietWindow(page);
+      await settled(page, 'none');
       expect(await inPage(page, '__alive')).toBe(true);
       expect(seen.csp).toEqual([]);
     });
@@ -263,7 +276,7 @@ for (const id of ['cookiebot', 'tcf']) {
             await expect.poll(async () => (await sellfEvents(page)).find(e => (e as { event?: string }).event === 'purchase') !== undefined, { timeout: 30000 }).toBe(true);
             await expect.poll(() => seen.fbq.find(call => call[0] === 'track' && call[1] === 'Purchase')?.[3], { timeout: 30000 }).toEqual({ eventID: `purchase_${sessionId}` });
           } else {
-            await quietWindow(page);
+            await settled(page, 'none');
             expect((await sellfEvents(page)).filter(e => (e as { event?: string }).event === 'purchase')).toEqual([]);
             expect(seen.fbq.filter(call => call[0] === 'track' && call[1] === 'Purchase')).toEqual([]);
             expect([seen.gtm.length, seen.pixel.length]).toEqual([0, 0]);
@@ -300,7 +313,7 @@ test.describe('Cookiebot auto-blocking and the Stripe payment element', () => {
     await watchPage(page, c, { stripe: 'real' });
     await page.goto(`/en/checkout/${product.slug}`);
     await expect(page.locator('script[data-cookieconsent-blocked*="js.stripe.com"]')).toBeAttached({ timeout: 30000 });
-    await quietWindow(page);
+    await page.waitForLoadState('networkidle');
     await expect(stripeFrame(page)).toHaveCount(0);
   });
 });

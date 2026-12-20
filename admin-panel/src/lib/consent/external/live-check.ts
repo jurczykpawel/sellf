@@ -8,6 +8,7 @@
 import type { ExternalConsent } from '@/lib/consent/categories';
 import type { AdapterId } from './adapter-ids';
 import { activeExternalAdapter, settleExternalConsent, startExternalConsent } from './index';
+import { CONSENT_CHECK_PARAM } from './page';
 import type { ExternalConsentSettings } from './settings';
 
 export const CONSENT_CHECK_ATTRIBUTE = 'data-consent-check';
@@ -30,7 +31,7 @@ export async function checkConsentInShop(settings: ExternalConsentSettings, url:
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The shop page did not load')), 30000);
       frame.onload = () => { clearTimeout(timer); resolve(); };
-      frame.src = url;
+      frame.src = `${url}${url.includes('?') ? '&' : '?'}${CONSENT_CHECK_PARAM}=1`;
       document.body.appendChild(frame);
     });
     const page = frame.contentWindow as ObserverWindow;

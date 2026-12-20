@@ -153,6 +153,21 @@ describe('Klaro and custom cookie', () => {
 });
 
 describe('startExternalConsent', () => {
+  it('stops looking for the consent system after 10 s when it never appears', () => {
+    const detect = vi.spyOn(ADAPTERS.cookiebot, 'detect');
+    const stop = startExternalConsent({ adapter: 'cookiebot', snippet: [] }, window);
+    vi.advanceTimersByTime(10_000);
+    const calls = detect.mock.calls.length;
+    expect(calls).toBeGreaterThan(50);
+    vi.advanceTimersByTime(30_000);
+    expect(detect.mock.calls.length).toBeLessThanOrEqual(calls + 1);
+    w.Cookiebot = { hasResponse: true, consent: { statistics: true, marketing: true } };
+    vi.advanceTimersByTime(1_000);
+    expect(activeExternalAdapter()).toBeNull();
+    expect(readExternalConsent()).toBe('unknown');
+    detect.mockRestore();
+    stop();
+  });
   it('Sellf starts before the consent system: detection waits, then the decision arrives', async () => {
     const seen: unknown[] = [];
     const stop = startExternalConsent({ adapter: 'auto', snippet: [] }, window);

@@ -755,7 +755,7 @@
         }
       },
       "codeLabel": "Wklej kod banera",
-      "codeHelp": "Skopiuj kod ze swojego systemu zgód, ten sam, który masz na stronie. Sklep wczyta go na każdej swojej stronie, także przy płatności, ale nie w panelu. Przyjmujemy tylko znaczniki '<script>'.",
+      "codeHelp": "Skopiuj kod ze swojego systemu zgód, ten sam, który masz na stronie. Sklep wczyta go tylko na stronach sklepu i zakupu (sklep, produkty, koszyk, płatność, strony prawne), nigdy w panelu, przy logowaniu ani na koncie kupującego. Przyjmujemy tylko znaczniki '<script>'.",
       "trackstackLabel": "Wklej konfigurację TrackStack",
       "trackstackHelp": "Wklej blok visitor-prefs-config (JSON) ze swojej strony. Plik visitor-prefs.js dostarcza Sellf.",
       "errors": {
@@ -767,7 +767,11 @@
         "attribute": "Atrybut „{value}” nie jest dozwolony.",
         "https": "Adresy skryptów muszą zaczynać się od https://.",
         "too_big": "Kod w treści skryptów może mieć razem najwyżej 8 KB.",
-        "trackstack_json": "To nie jest poprawny blok JSON z konfiguracją TrackStack."
+        "script_end": "Kod w treści skryptu nie może zawierać '</script>'.",
+        "trackstack_json": "To nie jest poprawny blok JSON z konfiguracją TrackStack.",
+        "trackstack_invalid": "TrackStack odrzuci tę konfigurację: {value}",
+        "trackstack_domain": "Domena ciasteczka „{value}” nie obejmuje adresu tego sklepu, więc decyzja z banera nie byłaby tu odczytana.",
+        "origins_limit": "Razem najwyżej 10 adresów: dodatkowe adresy, serwery sGTM i serwer Umami."
       },
       "cookiebotAutoBlocking": "Kod ma data-blockingmode=\"auto\": Cookiebot blokuje wtedy skrypty przed zgodą i może zablokować formularz płatności. Zalecamy tryb ręczny (usuń ten atrybut).",
       "allowedOrigins": "Dodatkowe dozwolone adresy:",

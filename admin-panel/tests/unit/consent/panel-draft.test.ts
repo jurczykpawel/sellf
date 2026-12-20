@@ -49,6 +49,15 @@ describe('panel draft', () => {
     expect(draftFromSettings({ adapter: 'auto', snippet: [], trackstack: config }).adapter).toBe('trackstack');
   });
 
+  it('TrackStack: a config TrackStack refuses, a cookie domain outside the shop and too many addresses are reported', () => {
+    const ts = (config: unknown, origins: string[] = []) => settingsFromDraft({ ...draftFromSettings(null), adapter: 'trackstack', code: JSON.stringify(config), origins }, 'sklep.shop.org').error;
+    expect(ts({ tools: ['hotjar'] })).toMatchObject({ code: 'trackstack_invalid', value: expect.stringContaining('tools') });
+    expect(ts({ cookie: { domain: 'other.org' } })).toEqual({ code: 'trackstack_domain', value: 'other.org' });
+    expect(ts({ cookie: { domain: 'shop.org' } })).toBeNull();
+    const many = Array.from({ length: 8 }, (_, i) => `https://t${i}.shop.org`);
+    expect(ts({ sgtmOrigins: many }, many.slice(0, 3))).toEqual({ code: 'origins_limit' });
+  });
+
   it('reports the parser error of the typed code', () => {
     expect(settingsFromDraft({ ...draftFromSettings(null), code: '<style></style>' }).error).toEqual({ code: 'element', value: 'style' });
   });

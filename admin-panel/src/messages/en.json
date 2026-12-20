@@ -755,7 +755,7 @@
         }
       },
       "codeLabel": "Paste the banner code",
-      "codeHelp": "Copy the code from your consent system, the same one your website uses. The shop loads it on every shop page, including payment, but not in the admin panel. Only '<script>' tags are accepted.",
+      "codeHelp": "Copy the code from your consent system, the same one your website uses. The shop loads it only on shop and purchase pages (storefront, products, checkout, payment, legal pages), never in the admin panel, sign-in or the buyer's account. Only '<script>' tags are accepted.",
       "trackstackLabel": "Paste the TrackStack configuration",
       "trackstackHelp": "Paste the visitor-prefs-config block (JSON) from your website. Sellf serves visitor-prefs.js itself.",
       "errors": {
@@ -767,7 +767,11 @@
         "attribute": "The attribute “{value}” is not allowed.",
         "https": "Script addresses must start with https://.",
         "too_big": "Inline code is limited to 8 KB in total.",
-        "trackstack_json": "This is not a valid TrackStack JSON configuration."
+        "script_end": "Inline code must not contain '</script>'.",
+        "trackstack_json": "This is not a valid TrackStack JSON configuration.",
+        "trackstack_invalid": "TrackStack would refuse this configuration: {value}",
+        "trackstack_domain": "The cookie domain “{value}” does not cover this shop's address, so the banner's decision would not be readable here.",
+        "origins_limit": "At most 10 addresses in total: extra addresses, sGTM servers and the Umami server."
       },
       "cookiebotAutoBlocking": "The code has data-blockingmode=\"auto\": Cookiebot then blocks scripts before consent and may block the payment form. We recommend manual mode (remove this attribute).",
       "allowedOrigins": "Additional allowed addresses:",

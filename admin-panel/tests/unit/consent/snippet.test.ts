@@ -111,6 +111,15 @@ describe('prepareExternalConsent', () => {
     expect(big.ok).toBe(false);
   });
 
+  it('refuses listed inline code that would close its script element, in any letter case', () => {
+    for (const inline of ['a()</script><form action="https://evil.example">', 'x</SCRIPT >', 'y</ScRiPt']) {
+      const result = prepareExternalConsent({ adapter: 'custom', snippet: [{ attrs: {}, inline }] });
+      expect(result.ok, inline).toBe(false);
+      expect(!result.ok && result.errors.join(' ')).toContain('</script>');
+    }
+    expect(prepareExternalConsent({ adapter: 'custom', snippet: [{ attrs: {}, inline: 'var s = "<" + "/script>";' }] }).ok).toBe(true);
+  });
+
   it('refuses settings outside the schema and reports the pasted-code reason', () => {
     expect(prepareExternalConsent({ adapter: 'nope', snippet: [] }).ok).toBe(false);
     expect(prepareExternalConsent({ adapter: 'auto', snippet: [], extra: 1 }).ok).toBe(false);

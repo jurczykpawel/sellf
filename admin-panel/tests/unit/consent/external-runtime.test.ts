@@ -26,6 +26,20 @@ beforeEach(() => {
 afterEach(() => { stop?.(); stop = null; vi.useRealTimers(); vi.restoreAllMocks(); delete w.Cookiebot; delete w.fbq; });
 
 describe('startExternalTracking', () => {
+  it('marks the page with the decision Sellf acted on, so tests and support can wait for it', () => {
+    const marker = () => document.documentElement.dataset.sellfConsent;
+    cookiebot(false, false, false);
+    start();
+    expect(marker()).toBe('unknown');
+    cookiebot(false, false);
+    window.dispatchEvent(new Event('CookiebotOnDecline'));
+    expect(marker()).toBe('none');
+    cookiebot(true, false);
+    window.dispatchEvent(new Event('CookiebotOnAccept'));
+    expect(marker()).toBe('analytics');
+    stop?.(); stop = null;
+    expect(marker()).toBeUndefined();
+  });
   it('no decision loads nothing', () => {
     cookiebot(false, false, false);
     start();

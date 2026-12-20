@@ -101,6 +101,36 @@ test('refused code shows the reason and nothing is saved', async ({ page }) => {
   expect(await stored()).toEqual({ consent_provider: 'sellf', external_consent: null });
 });
 
+test('TrackStack: the live check loads no GTM in its frame, even for a visitor who accepted', async ({ page }) => {
+  test.skip(FREE, 'needs a Pro server');
+  // The real visitor-prefs.js: it loads the seller's GTM by itself once the visitor has agreed.
+  const gtm: string[] = [];
+  await page.route('https://www.googletagmanager.com/**', route => { gtm.push(route.request().url()); return route.fulfill({ contentType: 'application/javascript', body: '// gtm stand-in' }); });
+  const trackstack = { gtmId: 'GTM-PANEL01', tools: ['ga4'], sgtmOrigins: [], policyHref: '/privacy', cookie: { name: 'panel_consent' } };
+  const { error } = await supabaseAdmin.from('integrations_config')
+    .update({ consent_provider: 'external', cookie_consent_enabled: true, external_consent: { adapter: 'trackstack', snippet: [], trackstack } }).eq('id', 1);
+  if (error) throw error;
+
+  // Control: on a shop page TrackStack loads GTM after "accept all".
+  await page.goto('/en/store');
+  await page.locator('#cc-main [data-role="all"]').click({ timeout: 30000 });
+  await expect.poll(() => gtm.length).toBeGreaterThan(0);
+
+  await page.goto('/en/login');
+  await setAuthSession(page, admin.email, admin.password);
+  await page.goto('/en/dashboard/integrations');
+  const tab = page.getByRole('button', { name: 'Consents', exact: true });
+  await waitForHydration(tab);
+  await tab.click();
+  const before = gtm.length;
+  const frames: string[] = [];
+  page.on('framenavigated', f => { if (f !== page.mainFrame()) frames.push(f.url()); });
+  await page.getByRole('button', { name: 'Check live' }).click();
+  await expect(page.getByTestId('consent-check-ok')).toContainText('analytics yes', { timeout: 60000 });
+  expect(frames.some(url => url.includes('/privacy'))).toBe(true);
+  expect(gtm.length).toBe(before);
+});
+
 test('without Pro the banner from your site is locked', async ({ page }) => {
   test.skip(!FREE, 'the E2E server unlocks Pro; see the header of this file');
   await openConsents(page);

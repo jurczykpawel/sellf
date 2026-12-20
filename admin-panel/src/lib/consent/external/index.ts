@@ -22,6 +22,7 @@ import { custom } from './adapters/custom';
 
 export const ADAPTERS: Record<AdapterId, ConsentAdapter> = { trackstack, vanilla, cookiebot, cookieyes, onetrust, didomi, tcf, gcm, klaro, custom };
 const DETECT_INTERVAL_MS = 100;
+const DETECT_GIVE_UP_MS = 10_000;
 
 let consent: ExternalConsent = 'unknown';
 let activeId: AdapterId | null = null;
@@ -60,8 +61,10 @@ export function startExternalConsent(settings: ExternalConsentSettings, w: Windo
     unsubscribe = guard(() => ADAPTERS[id].subscribe(page, ctx, set), null);
     return true;
   };
-  // The consent system may load after Sellf: keep looking until it appears.
-  const timer = attempt() ? undefined : w.setInterval(() => { if (attempt()) w.clearInterval(timer); }, DETECT_INTERVAL_MS);
+  // The consent system may load after Sellf: keep looking until it appears, for 10 s at most.
+  const timer = attempt() ? undefined : w.setInterval(() => {
+    if (attempt() || Date.now() - (startedAt ?? 0) >= DETECT_GIVE_UP_MS) w.clearInterval(timer);
+  }, DETECT_INTERVAL_MS);
   const stop = () => { if (timer !== undefined) w.clearInterval(timer); unsubscribe?.(); if (stopCurrent === stop) stopCurrent = null; };
   stopCurrent = stop;
   return stop;

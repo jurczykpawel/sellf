@@ -11,7 +11,7 @@ vi.mock('next-intl/middleware', () => ({
 }));
 
 const CONFIG_RPC = 'get_public_integrations_config';
-const request = () => new NextRequest(new URL('http://localhost/checkout/test'));
+const request = (path = '/checkout/test') => new NextRequest(new URL(`http://localhost${path}`));
 const connectSrc = (res: Response) =>
   (res.headers.get('Content-Security-Policy') ?? '').split(';').find((d) => d.trim().startsWith('connect-src')) ?? '';
 
@@ -52,5 +52,18 @@ describe('proxy CSP origins cache', () => {
     switchTo('https://cmp-two.example');
     expect(connectSrc(await proxy(request()))).toContain('https://cmp-one.example');
     expect(configReads()).toBe(1);
+  });
+
+  it('adds the banner origins only on shop pages, never on the admin panel, sign-in or buyer account pages', async () => {
+    stubConfig('test');
+    const { proxy } = await import('@/proxy');
+    for (const path of ['/pl/checkout/test', '/en/p/kurs', '/payment/success', '/pl/privacy']) {
+      expect(connectSrc(await proxy(request(path))), path).toContain('https://cmp-one.example');
+    }
+    for (const path of ['/pl/admin/payments', '/en/dashboard', '/pl/login', '/en/my-products', '/pl/profile']) {
+      const csp = connectSrc(await proxy(request(path)));
+      expect(csp, path).toContain('connect-src');
+      expect(csp, path).not.toContain('https://cmp-one.example');
+    }
   });
 });

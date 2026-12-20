@@ -6,6 +6,8 @@
  *
  * @see docs/agents/features/consent-providers.md
  */
+import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
+import { cookieDomainCovers } from './trackstack-config';
 import { detectAdapterFromSnippet, externalConsentSchema, type AdapterId, type ExternalConsentSettings, type SnippetScript } from './settings';
 
 export const MAX_SNIPPET_SCRIPTS = 5;
@@ -14,7 +16,7 @@ const ALLOWED_ATTR = /^(?:id|type|async|defer|crossorigin|referrerpolicy|charset
 const DROPPED_ATTRS = new Set(['nonce', 'src']);
 const ATTR = /^\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/;
 
-export type SnippetErrorCode = 'element' | 'malformed' | 'unclosed' | 'both' | 'too_many' | 'attribute' | 'https' | 'too_big';
+export type SnippetErrorCode = 'element' | 'malformed' | 'unclosed' | 'both' | 'too_many' | 'attribute' | 'https' | 'too_big' | 'script_end';
 type Failure = { ok: false; code: SnippetErrorCode; value?: string; error: string };
 type Parsed = { ok: true; scripts: SnippetScript[]; detected: AdapterId | null } | Failure;
 
@@ -27,6 +29,7 @@ const MESSAGES: Record<SnippetErrorCode, (value?: string) => string> = {
   too_many: () => `At most ${MAX_SNIPPET_SCRIPTS} scripts are allowed`,
   attribute: name => `Attribute "${name}" is not allowed on a banner script`,
   https: () => 'Script addresses must use https://',
+  script_end: () => 'Inline code must not contain </script>',
   too_big: () => 'Inline code is limited to 8 KB in total',
 };
 const fail = (code: SnippetErrorCode, value?: string): Failure => ({ ok: false, code, ...(value ? { value } : {}), error: MESSAGES[code](value) });
@@ -54,6 +57,7 @@ function checkScripts(scripts: SnippetScript[]): Parsed {
       if (!src) return fail('https');
       out.push({ src, attrs: { ...script.attrs, async: '' } });
     } else if (script.inline) {
+      if (/<\/script/i.test(script.inline)) return fail('script_end');
       inlineBytes += new TextEncoder().encode(script.inline).length;
       out.push({ attrs: script.attrs, inline: script.inline });
     }
@@ -107,10 +111,14 @@ export function formatConsentSnippet(scripts: readonly SnippetScript[]): string 
   }).join('\n');
 }
 
+function hostOf(origin: string | null): string | null {
+  try { return origin ? new URL(origin).hostname : null; } catch { return null; }
+}
+
 type Prepared = { ok: true; value: ExternalConsentSettings; detected: AdapterId | null } | { ok: false; errors: string[] };
 
 /** Validates external consent settings from the panel or the API; `snippet` may be pasted code or a script list. */
-export function prepareExternalConsent(raw: unknown): Prepared {
+export function prepareExternalConsent(raw: unknown, shopHost: string | null = hostOf(getCanonicalOriginOrNull())): Prepared {
   let input = raw;
   if (raw && typeof raw === 'object' && typeof (raw as { snippet?: unknown }).snippet === 'string') {
     const pasted = parseConsentSnippet((raw as { snippet: string }).snippet);
@@ -119,6 +127,8 @@ export function prepareExternalConsent(raw: unknown): Prepared {
   }
   const parsed = externalConsentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, errors: parsed.error.issues.map(issue => `${issue.path.join('.') || 'external_consent'}: ${issue.message}`) };
+  const domain = (parsed.data.trackstack?.cookie as { domain?: string } | undefined)?.domain;
+  if (domain && shopHost && !cookieDomainCovers(domain, shopHost)) return { ok: false, errors: [`cookie.domain: ${domain} does not cover the shop host ${shopHost}`] };
   const checked = checkScripts(parsed.data.snippet);
   if (!checked.ok) return { ok: false, errors: [checked.error] };
   return { ok: true, value: { ...parsed.data, snippet: checked.scripts }, detected: checked.detected };

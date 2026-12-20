@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { ADAPTER_IDS } from './adapter-ids';
+import { trackstackConfigSchema } from './trackstack-config';
 
 export { ADAPTER_IDS, DETECTION_ORDER, ADAPTER_SCRIPT_HOSTS, detectAdapterFromSnippet, resolveConfiguredAdapter, type AdapterId } from './adapter-ids';
 
@@ -31,15 +32,20 @@ export const snippetScriptSchema = z.object({
 /** A bare https origin: what the panel adds when the browser blocked an address the banner needs. */
 const origin = z.string().max(253).regex(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/, 'an https:// origin without a path');
 
+/** Settings as saved and as rendered: the TrackStack config is checked with the rules of visitor-prefs.js. */
 export const externalConsentSchema = z.object({
   adapter: z.enum(['auto', ...ADAPTER_IDS]),
   snippet: z.array(snippetScriptSchema).max(5),
-  /** TrackStack site config (the JSON block of visitor-prefs); Sellf serves visitor-prefs.js itself. */
-  trackstack: z.record(z.string(), z.unknown()).optional(),
   mapping: consentMappingSchema.optional(),
   /** Extra CSP sources for the banner. */
   origins: z.array(origin).max(10).optional(),
-}).strict();
+  /** TrackStack site config (the JSON block of visitor-prefs); Sellf serves visitor-prefs.js itself. */
+  trackstack: trackstackConfigSchema.optional(),
+}).strict().superRefine((value, ctx) => {
+  const ts = value.trackstack;
+  const total = (value.origins?.length ?? 0) + (ts?.sgtmOrigins?.length ?? 0) + (ts?.umami?.src ? 1 : 0);
+  if (total > 10) ctx.addIssue({ code: 'custom', path: ['origins'], message: 'origins, sGTM servers and the Umami server together are limited to 10 addresses' });
+});
 export type ExternalConsentSettings = z.infer<typeof externalConsentSchema>;
 
 export type ConsentProvider = 'sellf' | 'external';

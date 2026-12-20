@@ -6,7 +6,7 @@ import createMiddleware from 'next-intl/middleware'
 import { locales, defaultLocale } from './lib/locales'
 import { buildSupabaseCookieOptions } from './lib/supabase/cookie-options'
 import { buildContentSecurityPolicyWithNonce } from './lib/security/headers'
-import { externalConsentCspSources } from './lib/consent/external/page'
+import { CONSENT_CHECK_PARAM, externalConsentCspSources, isConsentBannerPath } from './lib/consent/external/page'
 import { DEMO_MODE_API_ERROR } from './lib/demo-guard'
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect';
 import { ensureDeviceCookie, setDeviceCookie } from '@/lib/auth/magic-link/device-binding';
@@ -24,6 +24,8 @@ import { buildMaintenanceResponse } from '@/lib/maintenance/response';
 export const CSP_NONCE_HEADER = 'x-csp-nonce'
 /** Request path for server components (set on every request, so a client value never survives). */
 export const PATHNAME_HEADER = 'x-sellf-pathname'
+/** Set to '1' for the panel's live-check frame on a banner page (an incoming value never survives). */
+export const CONSENT_CHECK_HEADER = 'x-sellf-consent-check'
 
 function generateNonce(): string {
   // 16 random bytes → 22-char base64url string. Sufficient entropy for CSP
@@ -110,7 +112,10 @@ function hasBearerAuthorization(request: NextRequest): boolean {
 // derived from the public integrations RPC. A single-process Node.js deployment
 // keeps this alive across requests; the TTL handles config changes.
 type CspOrigins = { connect: string[]; frame: string[]; style: string[]; font: string[]; img: string[] }
-let _cachedCspOrigins: CspOrigins = { connect: [], frame: [], style: [], font: [], img: [] }
+const EMPTY_ORIGINS: CspOrigins = { connect: [], frame: [], style: [], font: [], img: [] }
+// Base origins (Umami, sGTM) apply everywhere; the banner ones only on pages that run the banner code.
+type CachedOrigins = { base: CspOrigins; banner: CspOrigins }
+let _cachedCspOrigins: CachedOrigins = { base: EMPTY_ORIGINS, banner: EMPTY_ORIGINS }
 let _cspOriginsExpiresAt = 0
 
 function originOf(url?: string | null): string | null {
@@ -122,7 +127,7 @@ function originOf(url?: string | null): string | null {
   }
 }
 
-async function fetchAnalyticsCspOrigins(): Promise<CspOrigins> {
+async function fetchAnalyticsCspOrigins(): Promise<CachedOrigins> {
   // Cached between requests in production only (as the public integrations config is), so tests
   // and the dev server see a changed banner code in the CSP at once.
   const cacheable = process.env.NODE_ENV === 'production'
@@ -178,14 +183,7 @@ async function fetchAnalyticsCspOrigins(): Promise<CspOrigins> {
         }
         // Banner from the seller's site: the origins its code and TrackStack tools need.
         const external = externalConsentCspSources(data)
-        const merge = (a: string[], b: string[]) => [...new Set([...a, ...b])]
-        _cachedCspOrigins = {
-          connect: merge(connect, external.connect),
-          frame: merge(frame, external.frame),
-          style: external.style,
-          font: external.font,
-          img: external.img,
-        }
+        _cachedCspOrigins = { base: { ...EMPTY_ORIGINS, connect, frame }, banner: external }
       }
     }
   } catch {
@@ -279,7 +277,20 @@ export async function proxy(request: NextRequest) {
 
   // Resolve analytics CSP origins from DB (cached 5 min). Done once per request
   // so all addSecurityHeaders call sites below stay synchronous.
-  const cspOrigins = await fetchAnalyticsCspOrigins()
+  const cachedOrigins = await fetchAnalyticsCspOrigins()
+  const bannerPage = isConsentBannerPath(pathname)
+  const merge = (a: string[], b: string[]) => [...new Set([...a, ...b])]
+  const cspOrigins: CspOrigins = bannerPage
+    ? {
+        connect: merge(cachedOrigins.base.connect, cachedOrigins.banner.connect),
+        frame: merge(cachedOrigins.base.frame, cachedOrigins.banner.frame),
+        style: cachedOrigins.banner.style,
+        font: cachedOrigins.banner.font,
+        img: cachedOrigins.banner.img,
+      }
+    : cachedOrigins.base
+  requestHeaders.delete(CONSENT_CHECK_HEADER)
+  if (bannerPage && request.nextUrl.searchParams.get(CONSENT_CHECK_PARAM) === '1') requestHeaders.set(CONSENT_CHECK_HEADER, '1')
   const affiliatePath = pathname.replace(/^\/(en|pl)(?=\/|$)/, '');
   const privateAffiliate = /^\/(dashboard\/affiliates|my-affiliate|affiliates\/apply)(\/|$)/.test(affiliatePath);
   const isTemplatePreview = /^\/(?:(?:en|pl)\/)?admin\/templates\/preview\/?$/.test(pathname)

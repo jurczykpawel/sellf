@@ -5,12 +5,25 @@
  *
  * @see docs/agents/features/consent-providers.md
  */
-import { isAdminTrackingPath } from '@/lib/tracking/should-track';
 import { ADAPTER_SCRIPT_HOSTS, externalSettings, resolveConfiguredAdapter, type ConsentModeConfig, type SnippetScript } from './settings';
 
 /** TrackStack's visitor-prefs.js, served by Sellf itself. */
 export const TRACKSTACK_SCRIPT_PATH = '/vendor/trackstack/visitor-prefs.js';
-const DEFAULT_SGTM_ORIGINS = ['https://t.techskills.academy'];
+
+/** Query parameter of the panel's live-check frame: Sellf loads no GTM or Pixel there. */
+export const CONSENT_CHECK_PARAM = 'consent-check';
+
+const BANNER_PATHS = [
+  /^$/, /^\/store$/, /^\/about$/, /^\/p\/[^/]+(\/payment-status)?$/, /^\/product\/[^/]+$/, /^\/offer\/[^/]+$/,
+  /^\/v\/[^/]+$/, /^\/checkout(\/[^/]+)?$/, /^\/privacy$/, /^\/terms$/, /^\/polityka-prywatnosci$/, /^\/legal\/[^/]+$/,
+];
+
+/** Allow-list of public shop pages that run the seller's consent code (never admin, sign-in or account pages). */
+export function isConsentBannerPath(pathname: string): boolean {
+  if (/^\/payment\/(success|error)\/?$/.test(pathname)) return true;
+  const path = pathname.replace(/^\/(en|pl)(?=\/|$)/, '').replace(/\/$/, '');
+  return BANNER_PATHS.some(re => re.test(path));
+}
 
 /** JSON that cannot close the surrounding `<script>` element. */
 function safeJson(value: unknown): string {
@@ -18,13 +31,19 @@ function safeJson(value: unknown): string {
 }
 
 /** Banner scripts for `<head>`: none for the Sellf banner, broken settings and the admin panel. */
-export function consentHeadScripts(config: ConsentModeConfig | null | undefined, pathname: string): SnippetScript[] {
+export function consentHeadScripts(config: ConsentModeConfig | null | undefined, pathname: string, options: { consentCheck?: boolean } = {}): SnippetScript[] {
   const settings = externalSettings(config);
-  if (!settings || isAdminTrackingPath(pathname)) return [];
+  if (!settings || !isConsentBannerPath(pathname)) return [];
   const scripts: SnippetScript[] = [];
   if (settings.trackstack) {
-    const site = { ...settings.trackstack };
+    // sgtmOrigins is always explicit: visitor-prefs.js would default a missing key to TrackStack's own server.
+    const site: Record<string, unknown> = { ...settings.trackstack, sgtmOrigins: settings.trackstack.sgtmOrigins ?? [] };
     delete site.gtmPath;
+    if (options.consentCheck) {
+      // The live-check frame only reads the cookie: no tool, GTM or Umami loads.
+      Object.assign(site, { tools: [], sgtmOrigins: [] });
+      for (const key of ['gtmId', 'gtmPath', 'umami']) delete site[key];
+    }
     scripts.push({ attrs: { type: 'application/json', id: 'visitor-prefs-config' }, inline: safeJson(site) });
     scripts.push({ src: TRACKSTACK_SCRIPT_PATH, attrs: {} });
   }
@@ -62,7 +81,7 @@ export function externalConsentCspSources(config: ConsentModeConfig | null | und
   const ts = settings.trackstack;
   if (ts) {
     const tools = Array.isArray(ts.tools) ? ts.tools.filter((t): t is string => typeof t === 'string') : [];
-    const sgtm = (Array.isArray(ts.sgtmOrigins) ? ts.sgtmOrigins : DEFAULT_SGTM_ORIGINS)
+    const sgtm = (Array.isArray(ts.sgtmOrigins) ? ts.sgtmOrigins : [])
       .map(httpsOrigin).filter((o): o is string => o !== null);
     if (tools.length) {
       add('https://www.googletagmanager.com', 'connect', 'img');
@@ -82,5 +101,5 @@ export function externalConsentCspSources(config: ConsentModeConfig | null | und
 /** Checkout and payment-status pages, with or without the locale prefix. */
 export function isPaymentPath(pathname: string): boolean {
   const path = pathname.replace(/^\/(en|pl)(?=\/|$)/, '');
-  return /^\/checkout(\/|$)/.test(path) || /\/payment-status\/?$/.test(path);
+  return /^\/checkout(\/|$)/.test(path) || /\/payment-status\/?$/.test(path) || /^\/payment\/(success|error)\/?$/.test(path);
 }
