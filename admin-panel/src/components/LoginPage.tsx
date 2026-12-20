@@ -87,7 +87,7 @@ export default function LoginPage({ shopName = 'Sellf' }: { shopName?: string })
   }
 
   return (
-    <div className="min-h-screen bg-sf-deep flex items-center justify-center p-4">
+    <main className="min-h-screen bg-sf-deep flex items-center justify-center p-4">
       <SiteMenu mode="floating" position="top-right" />
 
       <div className="absolute inset-0 bg-[url('/grid.svg')] bg-center [mask-image:linear-gradient(180deg,white,rgba(255,255,255,0))]"></div>
@@ -144,6 +144,6 @@ export default function LoginPage({ shopName = 'Sellf' }: { shopName?: string })
 
         <LoginForm redirectTo={returnPath} onMagicLinkSent={() => setDismissedError(searchParams.get('error'))} />
       </div>
-    </div>
+    </main>
   )
 }

@@ -274,7 +274,7 @@ export async function GET(request: NextRequest) {
       console.info(`[auth/callback] email link device=unbound reason=${match}${current.user ? ' session=existing' : ''}`)
       if (current.user) return finishSignIn({ request, origin, supabase, cookieJar, user: current.user, redirectTo, locale, oauth: false, status: 307 })
       const fields = { token_hash: tokenHash, type: requestUrl.searchParams.get('type') ?? undefined, redirect_to: redirectTo ?? undefined, locale: locale ?? undefined }
-      return renderConfirmPage(linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en', fields)
+      return renderConfirmPage(linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en', fields, request.headers.get('x-csp-nonce') ?? undefined)
     }
     console.info('[auth/callback] email link device=bound')
   }
