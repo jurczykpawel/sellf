@@ -11,7 +11,7 @@ import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/serv
 import { checkRateLimit } from '@/lib/rate-limiting'
 import { DEVICE_BINDING_PARAM, deviceLinkMatch } from '@/lib/auth/magic-link/device-binding'
 import { renderConfirmPage } from '@/lib/auth/magic-link/confirm-page'
-import { emailLinkAccount } from '@/lib/auth/magic-link/link-account'
+import { emailLinkAccount, linkAccountEmail } from '@/lib/auth/magic-link/link-account'
 import { readBodyWithByteLimit, ApiPayloadTooLargeError } from '@/lib/api/body-limit'
 
 /**
@@ -268,10 +268,10 @@ export async function GET(request: NextRequest) {
     const match = deviceLinkMatch(requestUrl.searchParams.get(DEVICE_BINDING_PARAM), request.headers)
     if (match !== 'bound') {
       // A buyer already signed in here as the link's own account (mail sent by the server, e.g. license or
-      // transfer) goes on to the destination, as does any session when the token can no longer sign anyone
-      // in; the token stays unused (UX-6). A session of ANOTHER account, or one whose link account cannot be
-      // read, gets the button with a note naming the current account: the press signs in the link's account
-      // (W467v-3). A scanner has no session, so it still gets the button.
+      // transfer) goes on to the destination, as does any session when the token was used or replaced; the
+      // token stays unused (UX-6). A session of ANOTHER account, or one whose link account cannot be read,
+      // gets the button with a note naming the current account and, when readable, the link's account: the
+      // press signs in the link's account (W467v-3). A scanner has no session, so it still gets the button.
       const cookieJar = NextResponse.next()
       const supabase = callbackClient(request, cookieJar)
       const { data: current } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }))
@@ -282,7 +282,9 @@ export async function GET(request: NextRequest) {
       if (current.user && sameAccount) return finishSignIn({ request, origin, supabase, cookieJar, user: current.user, redirectTo, locale, oauth: false, status: 307 })
       const fields = { token_hash: tokenHash, type: requestUrl.searchParams.get('type') ?? undefined, redirect_to: redirectTo ?? undefined, locale: locale ?? undefined }
       const pageLocale = linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en'
-      return renderConfirmPage(pageLocale, fields, request.headers.get('x-csp-nonce') ?? undefined, current.user?.email ?? undefined)
+      // Whoever holds the token can sign in to that account, so naming it discloses nothing new.
+      const linkEmail = current.user && account?.status === 'owner' ? await linkAccountEmail(account.userId) : undefined
+      return renderConfirmPage(pageLocale, fields, request.headers.get('x-csp-nonce') ?? undefined, current.user?.email ?? undefined, linkEmail)
     }
     console.info('[auth/callback] email link device=bound')
   }

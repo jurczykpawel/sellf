@@ -1071,7 +1071,8 @@
       "title": "Kliknij, aby się zalogować",
       "button": "Zaloguj się",
       "description": "Ten krok chroni Twój link przed programami, które sprawdzają pocztę.",
-      "signedInAs": "Ta przeglądarka jest zalogowana na konto {email}. Logowanie tutaj przełączy ją na konto, do którego należy ten link."
+      "signedInAs": "Ta przeglądarka jest zalogowana na konto {email}. Logowanie tutaj przełączy ją na konto, do którego należy ten link.",
+      "signedInAsSwitch": "Ta przeglądarka jest zalogowana na konto {email}. Ten link loguje na konto {linkEmail}."
     },
     "magicLinkAddressRateLimit": "Dobowy limit wysyłania linków na ten adres został wykorzystany. Spróbuj ponownie po {time}.",
     "magicLinkRateLimit": "Zbyt wiele prób wysłania linku. Poczekaj 15 minut i spróbuj ponownie. Jeśli limit nadal obowiązuje, spróbuj następnego dnia.",

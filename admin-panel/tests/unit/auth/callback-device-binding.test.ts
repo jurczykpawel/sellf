@@ -18,6 +18,7 @@ const checkRateLimit = vi.hoisted(() => vi.fn(async () => true));
 const claimPendingFreeGrants = vi.hoisted(() => vi.fn(async () => 0));
 const getUser = vi.hoisted(() => vi.fn());
 const emailLinkAccount = vi.hoisted(() => vi.fn());
+const getUserById = vi.hoisted(() => vi.fn());
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: (_url: string, _key: string, opts: { cookies: { setAll: (c: { name: string; value: string }[]) => void } }) => ({
@@ -34,7 +35,10 @@ vi.mock('@supabase/ssr', () => ({
 }));
 vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }) } }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit }));
-vi.mock('@/lib/auth/magic-link/link-account', () => ({ emailLinkAccount }));
+vi.mock('@/lib/auth/magic-link/link-account', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/auth/magic-link/link-account')>(), emailLinkAccount,
+}));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ auth: { admin: { getUserById } } }) }));
 vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/services/pending-free-grants')>(), claimPendingFreeGrants,
 }));
@@ -93,6 +97,8 @@ describe('email link bound to the requesting browser', () => {
     claimPendingFreeGrants.mockClear();
     emailLinkAccount.mockReset();
     emailLinkAccount.mockResolvedValue({ status: 'owner', userId: USER.id });
+    getUserById.mockReset();
+    getUserById.mockResolvedValue({ data: { user: USER }, error: null });
   });
 
   /** Where a refused or failed link sends the browser: the login page, its error code and the kept return path. */
@@ -237,7 +243,7 @@ describe('email link bound to the requesting browser', () => {
     expect(emailLinkAccount).toHaveBeenCalledWith(TOKEN);
   });
 
-  it('UX-6: a signed-in browser opening a link that can no longer sign anyone in (used or expired) goes on to the destination', async () => {
+  it('UX-6: a signed-in browser opening a link that can no longer sign anyone in (used, or replaced by a newer one) goes on to the destination', async () => {
     getUser.mockResolvedValue({ data: { user: USER }, error: null });
     emailLinkAccount.mockResolvedValue({ status: 'none' });
     const response = await open(emailLink(null));
@@ -245,7 +251,7 @@ describe('email link bound to the requesting browser', () => {
     expect(response.headers.get('location')).toBe(`${ORIGIN}${RETURN}`);
   });
 
-  it('W467v-3: a link of ANOTHER account opened in a signed-in browser shows the button and names the current account; the press signs in the link account', async () => {
+  it('W467v-3: a link of ANOTHER account opened in a signed-in browser shows the button and names both accounts; the press signs in the link account', async () => {
     const admin = { id: 'admin-1', email: 'admin@shop.example.com', app_metadata: {} };
     getUser.mockResolvedValue({ data: { user: admin }, error: null });
     const response = await open(emailLink(null));
@@ -254,6 +260,8 @@ describe('email link bound to the requesting browser', () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain('admin@shop.example.com');
+    expect(html).toContain('buyer@example.com');
+    expect(getUserById).toHaveBeenCalledWith(USER.id);
     expect(html).toContain('<form method="post"');
 
     const pressed = await press(formFields(html));
@@ -270,6 +278,37 @@ describe('email link bound to the requesting browser', () => {
     expect(verifyOtp).not.toHaveBeenCalled();
     expect(response.status).toBe(200);
     expect(await response.text()).toContain('buyer@example.com');
+  });
+
+  const ADMIN = { id: 'admin-1', email: 'admin@shop.example.com', app_metadata: {} };
+
+  it('W467d: escapes the address of the link account', async () => {
+    getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
+    getUserById.mockResolvedValue({ data: { user: { id: USER.id, email: '"<img src=x>@evil.test' } }, error: null });
+    const response = await open(emailLink(null));
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    const html = await response.text();
+    expect(html).toContain('&quot;&lt;img src=x&gt;@evil.test');
+    expect(html).not.toContain('<img');
+  });
+
+  it.each([
+    ['returns an error', () => getUserById.mockResolvedValue({ data: { user: null }, error: { status: 500 } })],
+    ['throws', () => getUserById.mockRejectedValue(new Error('down'))],
+  ])('W467d: when reading the link account address %s, the page names only the current account', async (_label, fail) => {
+    getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
+    fail();
+    const response = await open(emailLink(null));
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('admin@shop.example.com');
+    expect(html).toContain('do którego należy ten link');
+    expect(html).not.toContain('buyer@example.com');
+  });
+
+  it('W467d: never reads the link account address without a session', async () => {
+    await open(emailLink(null));
+    expect(getUserById).not.toHaveBeenCalled();
   });
 
   it('logs no_cookie for a browser whose cookie the proxy created on this request', async () => {

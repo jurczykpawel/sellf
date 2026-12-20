@@ -6140,7 +6140,7 @@ ALTER FUNCTION public.email_link_account(p_token_hash text) OWNER TO postgres;
 -- Name: FUNCTION email_link_account(p_token_hash text); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.email_link_account(p_token_hash text) IS 'Account an unused email-link token belongs to (NULL when used, expired or unknown); service_role only. W467v-3.';
+COMMENT ON FUNCTION public.email_link_account(p_token_hash text) IS 'Account an unused email-link token belongs to (NULL when used, replaced by a newer one or unknown; an expired token still answers); service_role only. W467v-3.';
 
 
 --
