@@ -30,7 +30,7 @@ is always in the `affiliate` channel.
 - **Analytics consent** — the collector keeps the first and the last touch and a session counter
   in `localStorage` of the page's own domain. Marketing consent additionally keeps the ad click id.
 
-On Sellf's own pages the consent comes from Sellf's cookie banner. On your own pages (embed
+On Sellf's own pages the consent comes from Sellf's cookie banner, or from your consent system in the [Banner from your site](/cookie-consent/#who-asks-for-consent) mode; there the visit is recorded once that system has answered (up to 3 s), and the embedded checkout reads your banner itself. On your own pages (embed
 checkout, content gate) declare it from your banner:
 
 ```html
