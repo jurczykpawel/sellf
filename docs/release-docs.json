@@ -2097,5 +2097,8 @@
   ],
   "0e9674bfc7ff5cca76edbc67f693bb040becaf9b": [
     "none — wording fix in an admin panel warning; no documented workflow changes."
+  ],
+  "112df3e7e9b9fe4fec345ec52c965b807d121fcb": [
+    "none — test-only change: the payment-page consent withdraw E2E waits for the Pixel on that page; no product behaviour changes"
   ]
 }
