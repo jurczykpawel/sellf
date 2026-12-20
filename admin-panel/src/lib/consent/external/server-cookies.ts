@@ -4,7 +4,8 @@
  * keep the browser's declaration: a buyer can only misstate their own consent.
  */
 import { categoriesFromCookieConsentValue, parseJsonCookie, readCookie, type ConsentCategories } from '@/lib/consent/categories';
-import { resolveConfiguredAdapter, type ExternalConsentSettings } from '@/lib/consent/external/settings';
+import { resolveConfiguredAdapter } from '@/lib/consent/external/adapter-ids';
+import type { ExternalConsentSettings } from '@/lib/consent/external/settings';
 
 function decode(raw: string): string {
   try { return decodeURIComponent(raw); } catch { return raw; }

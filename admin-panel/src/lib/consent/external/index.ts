@@ -6,7 +6,8 @@
  * @see docs/agents/features/consent-providers.md
  */
 import type { ExternalConsent } from '@/lib/consent/categories';
-import { DETECTION_ORDER, type AdapterId, type ExternalConsentSettings } from './settings';
+import { DETECTION_ORDER, type AdapterId } from './adapter-ids';
+import type { ExternalConsentSettings } from './settings';
 import { guard, type AdapterContext, type ConsentAdapter, type ConsentWindow } from './adapters/shared';
 import { trackstack } from './adapters/trackstack';
 import { vanilla } from './adapters/vanilla';

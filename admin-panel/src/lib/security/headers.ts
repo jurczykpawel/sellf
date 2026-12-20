@@ -24,6 +24,7 @@ interface HeaderEntry {
  */
 export const EMBEDDABLE_RESOURCE_PATHS = [
   '/embed/v1/checkout.js',
+  '/embed/v1/consent-adapters.js',
   '/api/runtime-config',
   '/api/loginwall/login.js',
   '/api/loginwall/gate.js',
