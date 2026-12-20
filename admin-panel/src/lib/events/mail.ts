@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { formatPrice } from '@/lib/constants';
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { eventMailData } from '@/lib/events/presentation';
+import { licenseMailContext } from '@/lib/auth/magic-link/license-link';
 import { subscriptionMailAmount, trialMailAmount } from '@/lib/checkout/trial-display';
 import { formatBillingIntervalLabel } from '@/lib/product-pricing-display';
 import type { Product } from '@/types';
@@ -33,9 +34,7 @@ async function readPurchaseEventMail(email: string, productId: string, sessionId
   }
   // Fulfillment already sent (or queued) the combined license and sign-in mail.
   const orderIds = [tx.id, tx.session_id, tx.stripe_payment_intent_id, tx.stripe_invoice_id].filter((id): id is string => Boolean(id));
-  const licenses = await db.from('issued_licenses').select('id').eq('email', email).in('order_id', orderIds).limit(1);
-  if (licenses.error) throw new Error('Purchase mail state unavailable');
-  if (licenses.data?.length) receipt.license_mail_managed = 'true';
+  Object.assign(receipt, await licenseMailContext(db, email, orderIds));
   // Confirmation can precede content access, including a new subscription buyer.
   const access = await db.rpc('event_mail_access', { p_email: email, p_product_id: productId, p_transaction_id: tx.id });
   if (access.error || access.data !== true) return receipt;
