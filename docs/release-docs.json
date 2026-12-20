@@ -2074,5 +2074,9 @@
   ],
   "ef70b42a3e1f9863d1903c54202c9f6843ec38f2": [
     "none — keeps the API v1 schema building after the unreleased W465e consent schema change; no seller workflow changes"
+  ],
+  "35cbab520f2136b566f637726325bc4d43b7c84c": [
+    "buyer-emails.md",
+    "pl/buyer-emails.md"
   ]
 }
