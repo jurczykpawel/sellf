@@ -25,9 +25,8 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
   - [2. Meta Pixel & Conversions API](#2-meta-pixel--conversions-api)
   - [3. Google Tag Manager](#3-google-tag-manager)
   - [4. Umami Analytics](#4-umami-analytics)
-  - [5. Custom Scripts](#5-custom-scripts)
-  - [6. Conversions Without Consent](#6-conversions-without-consent)
-  - [7. Consent Logging](#7-consent-logging)
+  - [5. Conversion tracking mode](#5-conversion-tracking-mode)
+  - [6. Consent Logging (Sellf banner only)](#6-consent-logging-sellf-banner-only)
 - [How It Works](#how-it-works)
   - [Consent Flow](#consent-flow)
   - [Script Injection](#script-injection)
@@ -77,7 +76,7 @@ If the Pro license lapses, a running "Banner from your site" keeps working; its 
 | Google Consent Mode | `google_tag_data` / `dataLayer` | nothing | no | no |
 | Own cookie | your cookie | cookie name, text that means consent | no | yes |
 
-No decision, or a system that does not answer within 3 seconds, counts as **no consent**. A later decision still takes effect.
+No decision, or a system that does not answer within 3 seconds, counts as **no consent**. A later decision still takes effect, as long as your consent system appeared on the page within 10 seconds; one that loads later is not seen on that page.
 
 Where the server can read the consent cookie, the cookie wins over what the browser sends with the order. For the other systems the browser's declaration is stored (a buyer can only misstate their own consent). A cookie is readable only when your banner sets it on a domain that covers the shop.
 
@@ -88,7 +87,7 @@ Where the server can read the consent cookie, the cookie wins over what the brow
 - GTM loads after analytics consent, Meta Pixel after marketing consent. With TrackStack, TrackStack loads them.
 - Withdrawing consent revokes the Pixel and reloads the page (never on the checkout, the payment status page, `/payment/success` or `/payment/error`).
 - The visit source is stored in the browser only according to that consent.
-- Your banner code is the first script in `<head>` only on shop and purchase pages: the storefront (`/`, `/store`, `/about`), product pages (`/p/…`, `/product/…`), sales pages (`/offer/…`), variant choice (`/v/…`), checkout (`/checkout…`), payment status (`/p/…/payment-status`), `/payment/success`, `/payment/error` and the legal pages (`/privacy`, `/terms`, `/legal/…`). The admin panel (`/dashboard`, `/admin`), sign-in, the buyer's account (`/my-products`, `/my-purchases`, `/profile` and similar) and sign-in callbacks get no banner code.
+- Your banner code is the first script in `<head>` only on shop and purchase pages: the storefront (`/`, `/store`, `/about`), product pages (`/p/…`, `/product/…`), sales pages (`/offer/…`), variant choice (`/v/…`), checkout (`/checkout…`), payment status (`/p/…/payment-status`), `/payment/success`, `/payment/error` and the legal pages (`/privacy`, `/polityka-prywatnosci`, `/terms`, `/legal/…`). The admin panel (`/dashboard`, `/admin`), sign-in, the buyer's account (`/my-products`, `/my-purchases`, `/profile` and similar) and sign-in callbacks get no banner code.
 - The embedded checkout on your own page reads your banner there and sends the decision with the order.
 - Umami is unaffected. Server-side conversions stay in Sellf (see below).
 
@@ -169,7 +168,7 @@ When consent is enabled, tracking scripts are injected with `type="text/plain"` 
 **What gets tracked (server-side via CAPI):**
 - `Purchase` and `Lead` events only
 - Bypasses adblockers
-- Can work without cookie consent (see [Conversions Without Consent](#6-conversions-without-consent))
+- Can work without cookie consent (see [Conversion tracking mode](#5-conversion-tracking-mode))
 - Deduplication with client-side Pixel via shared `event_id`
 
 ### 3. Google Tag Manager
