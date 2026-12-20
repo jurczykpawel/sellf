@@ -1,4 +1,5 @@
 import { DEFAULT_LEAD_CONSENT } from '@/lib/leads/config';
+import type { UrlContentType } from '@/lib/content-items';
 import type { Product, ContentItem } from '@/types';
 import type { Category } from '@/lib/actions/categories';
 import type { Tag } from '@/lib/actions/tags';
@@ -187,7 +188,7 @@ export interface SalePriceSectionProps extends SectionProps {
 export interface ContentDeliverySectionProps extends SectionProps {
   urlValidation: Record<number, UrlValidation>;
   setUrlValidation: React.Dispatch<React.SetStateAction<Record<number, UrlValidation>>>;
-  validateContentItemUrl: (url: string, type: 'video_embed' | 'download_link') => UrlValidation;
+  validateContentItemUrl: (url: string, type: UrlContentType) => UrlValidation;
 }
 
 export interface PostPurchaseSectionProps extends SectionProps {

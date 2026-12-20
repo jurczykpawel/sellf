@@ -1,9 +1,12 @@
 'use client';
 
 import React from 'react';
+import MarkdownContent from '@/components/MarkdownContent';
 import { ModalSection } from '@/components/ui/Modal';
 import { VideoOptionsPanel, type VideoOptionKey } from '@/components/player/VideoOptionsPanel';
-import type { ProductContentConfig } from '@/types';
+import { BUTTON_LABEL_MAX_LENGTH, CONTENT_URL_KEY, MARKDOWN_MAX_LENGTH, isUrlContentType } from '@/lib/content-items';
+import type { UrlContentType } from '@/lib/content-items';
+import type { ContentItem, ProductContentConfig } from '@/types';
 import type { ContentDeliverySectionProps, UrlValidation, TranslationFunction } from '../types';
 
 // ── Small helpers ──────────────────────────────────────────────────────────────
@@ -134,18 +137,19 @@ export function ContentDeliverySection({
     }));
   };
 
-  const handleItemTypeChange = (index: number, newType: 'video_embed' | 'download_link') => {
-    updateContentItems(items => items.map((item, i) =>
-      i === index ? { ...item, type: newType, config: {
-        ...Object.fromEntries(Object.entries(item.config ?? {}).filter(([key]) => key !== 'embed_url' && key !== 'download_url')),
-        [newType === 'video_embed' ? 'embed_url' : 'download_url']: item.config?.[item.type === 'video_embed' ? 'embed_url' : 'download_url'] ?? '',
-      } } : item
-    ));
-    setUrlValidation(prev => {
-      const next = { ...prev };
-      delete next[index];
-      return next;
-    });
+  const handleItemTypeChange = (index: number, newType: ContentItem['type']) => {
+    updateContentItems(items => items.map((item, i) => {
+      if (i !== index) return item;
+      const urlKeys: string[] = Object.values(CONTENT_URL_KEY);
+      const config: ContentItem['config'] = Object.fromEntries(
+        Object.entries(item.config ?? {}).filter(([key]) => !urlKeys.includes(key)),
+      );
+      if (isUrlContentType(newType)) {
+        config[CONTENT_URL_KEY[newType]] = isUrlContentType(item.type) ? item.config?.[CONTENT_URL_KEY[item.type]] ?? '' : '';
+      }
+      return { ...item, type: newType, config };
+    }));
+    clearValidation(index);
   };
 
   const handleItemFieldChange = (index: number, field: string, value: string) => {
@@ -154,22 +158,25 @@ export function ContentDeliverySection({
     ));
   };
 
-  const handleItemUrlChange = (index: number, url: string) => {
-    const configKey = contentItems[index].type === 'video_embed' ? 'embed_url' : 'download_url';
+  const handleItemConfigChange = (index: number, key: 'embed_url' | 'download_url' | 'url' | 'button_label' | 'markdown', value: string) => {
     updateContentItems(items => items.map((item, i) =>
-      i === index ? { ...item, config: { ...item.config, [configKey]: url } } : item
+      i === index ? { ...item, config: { ...item.config, [key]: value } } : item
     ));
   };
 
-  const handleItemUrlBlur = (index: number, url: string, type: 'video_embed' | 'download_link') => {
+  const clearValidation = (index: number) => {
+    setUrlValidation(prev => {
+      const next = { ...prev };
+      delete next[index];
+      return next;
+    });
+  };
+
+  const handleItemUrlBlur = (index: number, url: string, type: UrlContentType) => {
     if (url) {
       setUrlValidation(prev => ({ ...prev, [index]: validateContentItemUrl(url, type) }));
     } else {
-      setUrlValidation(prev => {
-        const next = { ...prev };
-        delete next[index];
-        return next;
-      });
+      clearValidation(index);
     }
   };
 
@@ -276,17 +283,22 @@ export function ContentDeliverySection({
             )}
 
             <div className="space-y-3">
-              {contentItems.map((item, index) => (
+              {contentItems.map((item, index) => {
+                const urlType = isUrlContentType(item.type) ? item.type : null;
+                return (
                 <div key={index} data-testid="content-item" className="p-3 bg-sf-raised border-2 border-sf-border-medium">
                   {/* Item header: type, title, URL, remove */}
                   <div className="flex items-center space-x-2 mb-2">
                     <select
                       value={item.type}
-                      onChange={(e) => handleItemTypeChange(index, e.target.value as 'video_embed' | 'download_link')}
+                      aria-label={t('contentType')}
+                      onChange={(e) => handleItemTypeChange(index, e.target.value as ContentItem['type'])}
                       className="px-2 py-1 border-2 border-sf-border-medium text-sm bg-sf-input text-sf-heading"
                     >
                       <option value="video_embed">{t('videoEmbed')}</option>
                       <option value="download_link">{t('downloadLink')}</option>
+                      <option value="external_link">{t('externalLink')}</option>
+                      <option value="markdown_text">{t('markdownText')}</option>
                     </select>
                     <input
                       type="text"
@@ -295,30 +307,32 @@ export function ContentDeliverySection({
                       onChange={(e) => handleItemFieldChange(index, 'title', e.target.value)}
                       className="flex-1 px-2 py-1 border-2 border-sf-border-medium text-sm bg-sf-input text-sf-heading"
                     />
-                    <div className="flex-1 relative">
-                      <input
-                        type="text"
-                        id={`content_url_${index}`}
-                        aria-invalid={urlValidation[index]?.isValid === false}
-                        placeholder={t('url')}
-                        value={(item.type === 'video_embed' ? item.config?.embed_url : item.config?.download_url) || ''}
-                        onChange={(e) => handleItemUrlChange(index, e.target.value)}
-                        onBlur={(e) => handleItemUrlBlur(index, e.target.value, item.type as 'video_embed' | 'download_link')}
-                        className={`w-full px-2 py-1 pr-8 border text-sm bg-sf-input text-sf-heading ${
-                          urlValidation[index]
-                            ? urlValidation[index].isValid ? 'border-green-500' : 'border-red-500'
-                            : 'border-sf-border'
-                        }`}
-                      />
-                      {urlValidation[index] && (
-                        <div className="absolute right-2 top-1/2 transform -translate-y-1/2">
-                          {urlValidation[index].isValid
-                            ? <CheckIcon className="w-4 h-4 text-green-500" />
-                            : <XIcon className="w-4 h-4 text-red-500" />
-                          }
-                        </div>
-                      )}
-                    </div>
+                    {urlType && (
+                      <div className="flex-1 relative">
+                        <input
+                          type="text"
+                          id={`content_url_${index}`}
+                          aria-invalid={urlValidation[index]?.isValid === false}
+                          placeholder={t('url')}
+                          value={item.config?.[CONTENT_URL_KEY[urlType]] || ''}
+                          onChange={(e) => handleItemConfigChange(index, CONTENT_URL_KEY[urlType], e.target.value)}
+                          onBlur={(e) => handleItemUrlBlur(index, e.target.value, urlType)}
+                          className={`w-full px-2 py-1 pr-8 border text-sm bg-sf-input text-sf-heading ${
+                            urlValidation[index]
+                              ? urlValidation[index].isValid ? 'border-green-500' : 'border-red-500'
+                              : 'border-sf-border'
+                          }`}
+                        />
+                        {urlValidation[index] && (
+                          <div className="absolute right-2 top-1/2 transform -translate-y-1/2">
+                            {urlValidation[index].isValid
+                              ? <CheckIcon className="w-4 h-4 text-green-500" />
+                              : <XIcon className="w-4 h-4 text-red-500" />
+                            }
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleRemoveItem(index)}
@@ -344,8 +358,46 @@ export function ContentDeliverySection({
                       testId={`content-video-options-${index}`}
                     />
                   )}
+
+                  {item.type === 'external_link' && (
+                    <input
+                      type="text"
+                      maxLength={BUTTON_LABEL_MAX_LENGTH}
+                      aria-label={t('buttonLabel')}
+                      placeholder={t('buttonLabelPlaceholder')}
+                      value={item.config?.button_label ?? ''}
+                      onChange={(e) => handleItemConfigChange(index, 'button_label', e.target.value)}
+                      className="mt-2 w-full px-2 py-1 border-2 border-sf-border-medium text-sm bg-sf-input text-sf-heading"
+                    />
+                  )}
+
+                  {item.type === 'markdown_text' && (
+                    <div className="space-y-2">
+                      <textarea
+                        id={`content_url_${index}`}
+                        rows={6}
+                        maxLength={MARKDOWN_MAX_LENGTH}
+                        aria-label={t('markdownContent')}
+                        aria-invalid={urlValidation[index]?.isValid === false}
+                        placeholder={t('markdownPlaceholder')}
+                        value={item.config?.markdown ?? ''}
+                        onChange={(e) => {
+                          handleItemConfigChange(index, 'markdown', e.target.value);
+                          clearValidation(index);
+                        }}
+                        className="w-full px-2 py-1 border-2 border-sf-border-medium text-sm font-mono bg-sf-input text-sf-heading"
+                      />
+                      {item.config?.markdown && (
+                        <div data-testid="markdown-preview" className="p-3 border border-sf-border bg-sf-input">
+                          <p className="text-xs text-sf-muted mb-2">{t('preview')}</p>
+                          <MarkdownContent linkRel="noopener noreferrer nofollow">{item.config.markdown}</MarkdownContent>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
 
               <button
                 type="button"

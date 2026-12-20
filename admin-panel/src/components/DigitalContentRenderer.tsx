@@ -4,7 +4,9 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import { ContentItem } from '@/types';
 import { parseVideoUrl } from '@/lib/videoUtils';
+import MarkdownContent from '@/components/MarkdownContent';
 import PlayerstackEmbed from '@/components/player/PlayerstackEmbed';
+import { isHttpsUrl } from '@/lib/content-items';
 import { getVideoValidationMessage, isPlayerstackPlatform } from '@/lib/playerstack';
 import { isTrustedDownloadUrl } from '@/lib/trustedDownloadProviders';
 import { useConfig } from '@/components/providers/config-provider';
@@ -173,6 +175,43 @@ export default function DigitalContentRenderer({ contentItems }: DigitalContentR
           </div>
         );
       }
+
+      // ── External link ──────────────────────────────────────────────────────
+      case 'external_link': {
+        const url = item.config.url;
+        return (
+          <div key={item.id} className="rounded-xl border border-sf-border bg-sf-float px-5 py-4 flex flex-wrap items-center gap-4">
+            <div className="flex-1 min-w-0 basis-40">
+              <h3 className="text-sf-heading font-semibold text-sm break-words">{item.title}</h3>
+              {item.description && (
+                <p className="text-sf-body text-xs mt-0.5 break-words">{item.description}</p>
+              )}
+            </div>
+            {url && isHttpsUrl(url) && (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="max-w-full break-words inline-flex items-center px-4 py-2 rounded-full bg-sf-accent-bg hover:bg-sf-accent-hover text-white text-sm font-semibold transition-colors active:scale-[0.97]"
+              >
+                {item.config.button_label?.trim() || t('openLink')}
+              </a>
+            )}
+          </div>
+        );
+      }
+
+      // ── Text ───────────────────────────────────────────────────────────────
+      case 'markdown_text':
+        return (
+          <div key={item.id} className="rounded-xl border border-sf-border bg-sf-float px-5 py-4">
+            <h3 className="text-sf-heading font-semibold text-sm">{item.title}</h3>
+            {item.description && (
+              <p className="text-sf-body text-xs mt-0.5 mb-3">{item.description}</p>
+            )}
+            <MarkdownContent linkRel="noopener noreferrer nofollow">{item.config.markdown ?? ''}</MarkdownContent>
+          </div>
+        );
 
       // ── Hosted video / file (future) ───────────────────────────────────────
       case 'hosted_video':

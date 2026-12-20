@@ -12,7 +12,8 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { post, patch, get, cleanup, deleteTestApiKey } from './setup';
+import { createClient } from '@supabase/supabase-js';
+import { post, patch, get, cleanup, deleteTestApiKey, API_URL } from './setup';
 
 interface Product {
   id: string;
@@ -703,5 +704,67 @@ describe('Products API v1 — Digital Content Config', () => {
       const errors = (data.error?.details as { _errors?: string[] })?._errors ?? [];
       expect(errors.length).toBeGreaterThanOrEqual(2);
     });
+  });
+});
+
+describe('Products API v1 — external_link and markdown_text materials', () => {
+  const createdProductIds: string[] = [];
+  const secretUrl = 'https://teams.example.org/meet/hidden-7f3a';
+  const secretText = 'hidden-notes-9c1e';
+  const slug = uniqueSlug();
+  const materials: ContentItem[] = [
+    { id: 'link', type: 'external_link', order: 1, title: 'Meeting', is_active: true, config: { url: secretUrl, button_label: 'Join' } },
+    { id: 'text', type: 'markdown_text', order: 2, title: 'Notes', is_active: true, config: { markdown: `## ${secretText}` } },
+  ];
+  let productId: string;
+
+  beforeAll(async () => {
+    const { status, data } = await post<ApiResponse<Product>>('/api/v1/products', {
+      name: `Materials ${slug}`, slug, description: 'Test', price: 10, currency: 'PLN',
+      content_delivery_type: 'content', content_config: { content_items: materials },
+    });
+    expect(status).toBe(201);
+    productId = data.data!.id;
+    createdProductIds.push(productId);
+  });
+
+  afterAll(async () => {
+    await cleanup({ products: createdProductIds });
+    await deleteTestApiKey();
+  });
+
+  it('stores both materials and returns an edit of them', async () => {
+    const created = await get<ApiResponse<Product>>(`/api/v1/products/${productId}`);
+    expect(created.data.data!.content_config.content_items).toMatchObject(materials);
+    const edited = materials.map((item) => item.id === 'link' ? { ...item, config: { url: secretUrl, button_label: 'Join now' } } : item);
+    const { status, data } = await patch<ApiResponse<Product>>(`/api/v1/products/${productId}`, { content_config: { content_items: edited } });
+    expect(status).toBe(200);
+    expect(data.data!.content_config.content_items[0].config.button_label).toBe('Join now');
+  });
+
+  it.each([
+    ['external_link', { url: 'http://example.org/x' }],
+    ['external_link', { url: 'javascript:alert(1)' }],
+    ['external_link', { url: 'https://example.org', button_label: 'a'.repeat(61) }],
+    ['markdown_text', { markdown: 'a'.repeat(20001) }],
+    ['markdown_text', { markdown: 'x', url: 'https://example.org' }],
+  ])('rejects %s %#', async (type, config) => {
+    const { status } = await patch<ApiResponse<Product>>(`/api/v1/products/${productId}`, {
+      content_config: { content_items: [{ id: 'bad', type, order: 1, title: 'Bad', is_active: true, config }] },
+    });
+    expect(status).toBe(400);
+  });
+
+  it('gives neither the URL nor the text to a visitor without access', async () => {
+    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+    const read = await anon.from('products').select('content_config').eq('id', productId);
+    expect(read.error).not.toBeNull();
+
+    const bodies = await Promise.all([`/api/public/products/${slug}/content`, `/checkout/${slug}`, `/p/${slug}`]
+      .map(async (path) => (await fetch(`${API_URL}${path}`)).text()));
+    for (const body of bodies) {
+      expect(body).not.toContain(secretUrl);
+      expect(body).not.toContain(secretText);
+    }
   });
 });

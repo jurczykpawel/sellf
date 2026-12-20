@@ -168,6 +168,22 @@ path the running app uses and passes it on to the version it starts. A changed v
 after the app restarts with a fresh environment (for example a Stackpilot update or restart); an
 update from the panel keeps the path the app was running with.
 
+## Product materials
+
+What a buyer gets on the product page after purchase is set in the product form under
+**What the buyer gets → Content Items**. Only people with access to the product receive it.
+
+| Type | What the buyer sees | Fields |
+|------|---------------------|--------|
+| Video Embed | A player | Video URL from a supported platform |
+| Download Link | A **Download** button | HTTPS URL from a trusted storage provider |
+| External link | A button that opens the page in a new tab, for example a meeting, a community group or shared notes | Any HTTPS URL; button label up to 60 characters (default **Open link**) |
+| Text (Markdown) | Formatted text: headings, lists, tables, links. Raw HTML is not rendered | Markdown up to 20,000 characters |
+
+The product form previews the text as the buyer will see it. Through the API and MCP the same
+items are written to `content_config.content_items` with `type` `external_link`
+(`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).
+
 ## Price display
 
 Prices follow the selected page language in the storefront, checkout and admin panel.
