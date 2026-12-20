@@ -2056,5 +2056,8 @@
   "a639d8af26ce2712a32029fe2586f069127dee51": [
     "cookie-consent.md",
     "pl/cookie-consent.md"
+  ],
+  "ef70b42a3e1f9863d1903c54202c9f6843ec38f2": [
+    "none — keeps the API v1 schema building after the unreleased W465e consent schema change; no seller workflow changes"
   ]
 }
