@@ -104,6 +104,8 @@ test('refused code shows the reason and nothing is saved', async ({ page }) => {
 test('TrackStack: the live check loads no GTM in its frame, even for a visitor who accepted', async ({ page }) => {
   test.skip(FREE, 'needs a Pro server');
   // The real visitor-prefs.js: it loads the seller's GTM by itself once the visitor has agreed.
+  // vanilla-cookieconsent inside it hides its window from automated browsers, so the visitor here is not one.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
   const gtm: string[] = [];
   await page.route('https://www.googletagmanager.com/**', route => { gtm.push(route.request().url()); return route.fulfill({ contentType: 'application/javascript', body: '// gtm stand-in' }); });
   const trackstack = { gtmId: 'GTM-PANEL01', tools: ['ga4'], sgtmOrigins: [], policyHref: '/privacy', cookie: { name: 'panel_consent' } };

@@ -193,7 +193,8 @@ test('the admin panel, sign-in and the buyer\'s products never carry the banner 
     for (const path of ['/en/admin/payments', '/en/my-products', '/en/dashboard']) {
       // The panel polls its API, so the network never goes idle: the load event is the ready point here.
       const response = await page.goto(path, { waitUntil: 'load' });
-      expect(new URL(page.url()).pathname, path).toBe(path);
+      // The default locale has no prefix: /en/… redirects to the bare path, and the panel page itself must be what opened.
+      expect(new URL(page.url()).pathname.replace(/^\/en(?=\/)/, ''), path).toBe(path.slice('/en'.length));
       expect(await page.locator('script[src^="https://fake-cmp.test"]').count(), path).toBe(0);
       expect(response?.headers()['content-security-policy'] ?? '', path).not.toContain('https://fake-cmp.test');
       await expect(page.getByTestId('fake-cmp-accept')).toHaveCount(0);
