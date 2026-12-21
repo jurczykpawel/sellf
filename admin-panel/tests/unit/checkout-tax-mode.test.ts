@@ -48,6 +48,11 @@ vi.mock('@/lib/stripe/config', () => ({
   },
 }))
 
+vi.mock('@/lib/stripe/instance-marker', () => ({
+  stripeInstanceMetadata: vi.fn(async () => ({})),
+  getStripeInstanceId: vi.fn(async () => 'instance-test'),
+}))
+
 vi.mock('@/lib/logger', () => ({
   sanitizeForLog: vi.fn((s: string) => s),
 }))
@@ -145,6 +150,14 @@ describe('CheckoutService.createStripeSession — tax mode', () => {
     vi.spyOn(service, 'validateTemporalAvailability').mockReturnValue()
     await service.createCheckoutSession({ productId: baseProduct.id }, 'http://localhost/return', undefined, { locale })
     expect(mockStripeCreate).toHaveBeenCalledWith(expect.objectContaining({ locale: locale ?? 'auto' }))
+  })
+
+  it('disables Stripe Adaptive Pricing on the one-time embedded session', async () => {
+    mockedGetCheckoutConfig.mockResolvedValue(baseCheckoutConfig)
+    await service.createStripeSession(buildOptions())
+    const sessionArg = mockStripeCreate.mock.calls[0][0]
+    expect(sessionArg.ui_mode).toBe('embedded_page')
+    expect(sessionArg.adaptive_pricing).toEqual({ enabled: false })
   })
 
   describe('local tax mode', () => {
