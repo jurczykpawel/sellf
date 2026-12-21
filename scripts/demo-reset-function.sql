@@ -23,7 +23,7 @@ SET search_path = ''
 AS $func$
 DECLARE
   r RECORD;
-  kept_tables CONSTANT name[] := ARRAY['payment_providers', 'attribution_channel_rules', 'telemetry_state'];
+  kept_tables CONSTANT name[] := ARRAY['payment_providers', 'attribution_channel_rules', 'telemetry_state', 'sales_currencies', 'sales_currency_countries'];
   demo_user_id UUID := 'dddddddd-0000-4000-a000-000000000000';
   user1_id     UUID := 'aaaaaaaa-1111-4111-a111-111111111111';
   user2_id     UUID := 'bbbbbbbb-2222-4222-a222-222222222222';
