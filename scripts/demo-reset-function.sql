@@ -80,6 +80,9 @@ BEGIN
   INSERT INTO public.storefront_config_history (revision, operation, published)
   SELECT revision, 'legacy-import', published FROM public.storefront_config;
 
+  -- Sales currencies and their countries were emptied above; the starting data comes from the migration's own function.
+  PERFORM public._seed_sales_currencies();
+
   -- Kept dictionary, minus what a visitor changed (the panel can only add rules and switch default ones off).
   DELETE FROM public.attribution_channel_rules WHERE NOT is_default;
   UPDATE public.attribution_channel_rules SET is_active = true WHERE NOT is_active;

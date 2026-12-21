@@ -2117,5 +2117,11 @@
   "21bd932a3123bb0d5a1d8a217b68437cf97c5aed": [
     "api.md",
     "bank-transfers.md"
+  ],
+  "b05fce9b9d91d57474c4d11399e214f818431447": [
+    "none — database model only; behaviour reaches buyers with the currency checkout packages"
+  ],
+  "620dbc8b0b5df005929fbfd0eef07f64d38a053e": [
+    "none — database guards of the unreleased currency model; no documented behaviour changes"
   ]
 }
