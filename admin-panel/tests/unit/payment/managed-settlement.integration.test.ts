@@ -1,0 +1,231 @@
+/** Stripe sandbox excerpts (MP0 t2a/t2e/t2i/t3a/t2j), with local session, buyer and product identifiers. */
+import { createClient } from '@supabase/supabase-js';
+import { afterEach, expect, it, vi } from 'vitest';
+import { POST } from '@/app/api/webhooks/stripe/route';
+import { verifyPaymentIntent, verifyPaymentSession } from '@/lib/payment/verify-payment';
+import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
+import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
+import { mutateInvoice } from '@/lib/actions/invoicing';
+import { resolvePaymentRefBuyer } from '@/lib/auth/magic-link/payment-ref';
+import { operateTransfer } from '@/lib/orders/bank-transfer-admin';
+import * as adminClients from '@/lib/supabase/admin';
+import { deleteAuthUserByEmail } from '../../helpers/db-cleanup';
+import { issueInvoiceForTransaction, issuedInvoice, retryInvoices } from '@/lib/invoicing/service';
+import { WebhookDispatcher } from '@/lib/services/webhook-queue/dispatcher';
+import { searchMessages, waitForEmail } from '../../helpers/mailpit';
+import samples from './managed-tax.json';
+
+const stub = vi.hoisted(() => ({
+  actor: '', list: vi.fn(), retrieve: vi.fn(), lines: vi.fn(), intent: vi.fn(),
+  provider: { markPaid: vi.fn(), findByExternalKey: vi.fn(async () => null), issue: vi.fn(async () => ({ success: true, id: 'test', number: '1' })) },
+}));
+vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: (run: (ctx: unknown) => unknown) => run({ dataClient: db, user: { id: stub.actor } }) }));
+vi.mock('next/headers', () => ({ headers: async () => ({ get: () => 'signature' }) }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn, unstable_noStore: vi.fn() }));
+vi.mock('@/lib/stripe/server', () => ({
+  verifyWebhookSignature: JSON.parse,
+  getStripeServer: async () => ({
+    checkout: { sessions: { retrieve: stub.retrieve, list: stub.list, listLineItems: stub.lines } },
+    paymentIntents: { retrieve: stub.intent }, disputes: { list: async () => ({ data: [] }) },
+  }),
+}));
+vi.mock('@/lib/invoicing/config', () => ({
+  readInvoiceConfig: async () => ({ provider: 'fakturownia', mode: 'auto', instance_id: 'test', domain: 'test', template: '{product}' }),
+  configuredProvider: async () => stub.provider,
+}));
+vi.mock('@/lib/license/resolve', () => ({ checkFeature: async (feature: string) => feature === 'license-key-issuance' }));
+vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true } }));
+vi.mock('@/lib/tracking', () => ({ generatePurchaseEventId: () => 'test', trackServerSideConversion: async () => {} }));
+
+const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+const post = (type: string, object: unknown) => POST(new Request('http://localhost/api/webhooks/stripe', {
+  method: 'POST', body: JSON.stringify({ id: crypto.randomUUID(), type, data: { object } }),
+}) as never);
+
+let settings: { id: string; managed_payments_enabled: boolean; supabase_buyer_emails: boolean } | undefined;
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  if (settings) {
+    const { id, ...saved } = settings;
+    settings = undefined;
+    await db.from('shop_config').update(saved).eq('id', id).throwOnError();
+  }
+});
+
+it.each([
+  ['webhook', 'account', 'managed'], ['verify', 'account', 'managed'],
+  ['webhook', 'guest', 'managed'], ['verify', 'guest', 'managed'],
+  ['intent', 'account', 'managed'], ['verify-intent', 'guest', 'managed'],
+  ['session-by-intent', 'guest', 'managed'], ['unmarked', 'guest', 'managed'],
+  ['tax-retry', 'guest', 'managed'], ['concurrent', 'account', 'managed'], ['webhook', 'account', 'direct'],
+] as const)('settles once with %s first for %s (%s)', async (first, buyer, mode) => {
+  const key = crypto.randomUUID().replaceAll('-', '');
+  const email = `buyer-${key}@example.com`;
+  const linkEmail = buyer === 'guest' || mode === 'direct' ? email : `link-${key}@example.com`;
+  const product = crypto.randomUUID(), endpoint = crypto.randomUUID();
+  const seller = (await db.auth.admin.createUser({ email: `seller-${key}@example.com`, email_confirm: true })).data.user!;
+  stub.actor = seller.id;
+  const user = buyer === 'account' ? (await db.auth.admin.createUser({ email, email_confirm: true })).data.user : null;
+  let transactionId: string | undefined;
+  const managed = mode === 'managed';
+  const marker = await getStripeInstanceId();
+  const pi = { id: 'pi_' + key, status: 'succeeded', metadata: first === 'unmarked' ? {} : { sellf_instance: marker }, receipt_email: null, amount: 50000, currency: 'pln' };
+  const sample = first === 'tax-retry' ? samples.t2e : samples.t2a;
+  const session = {
+    id: 'cs_test_' + key, mode: 'payment', status: 'complete', payment_status: 'paid',
+    metadata: { product_id: product, sellf_instance: marker, locale: 'pl' },
+    managed_payments: { enabled: managed }, customer_details: { email: linkEmail, address: { country: sample.country } },
+    amount_total: 50000, amount_subtotal: 50000, currency: 'pln', payment_intent: pi.id,
+    presentment_details: sample.presentment_details, total_details: { amount_tax: sample.amount_tax }, automatic_tax: { enabled: !managed },
+  };
+  stub.intent.mockResolvedValue(pi);
+  stub.retrieve.mockImplementation(async id => {
+    if (id !== session.id) throw new Error('Unknown session');
+    return session;
+  });
+  stub.list.mockResolvedValue({ data: [session] });
+  stub.lines.mockResolvedValue({ data: [{ ...sample.lines[0], price: { product: { metadata: { product_id: product } } } }] });
+  const dispatch = vi.spyOn(WebhookDispatcher, 'dispatch').mockResolvedValue({
+    ok: true, httpStatus: 200, responseBody: '', errorMessage: null, durationMs: 1,
+  });
+  try {
+    settings = (await db.from('shop_config').select('id,managed_payments_enabled,supabase_buyer_emails').single().throwOnError()).data;
+    await db.from('shop_config').update({ managed_payments_enabled: true, supabase_buyer_emails: true }).eq('id', settings.id).throwOnError();
+    await db.from('admin_users').upsert({ user_id: seller.id }, { onConflict: 'user_id', ignoreDuplicates: true }).throwOnError();
+    await storeSellerKey(db, { sellerId: seller.id, ...generateSellerKeypair(), custody: 'managed' });
+    await db.from('products').insert({ id: product, name: 'Course', slug: key, price: 500, currency: 'PLN', is_active: true,
+      sales_mode: mode, stripe_tax_code: 'txcd_20060258', seller_id: seller.id, issue_license_on_purchase: true, license_tier: 'pro' }).throwOnError();
+    const { data: placed } = await db.rpc('place_order', {
+      p_order: { product_id: product, sales_mode: mode, session_id: session.id, currency: 'PLN',
+        customer_email: user ? email : 'pending@sellf.app', user_id: user?.id },
+      p_lines: [{ product_id: product, item_type: 'main_product', quantity: 1, unit_price: 500, total_price: 500,
+        discounted_total: 500, currency: 'PLN', product_name: 'Course', tax_behavior: 'inclusive' }],
+    }).throwOnError();
+    const id = placed.transaction_id;
+    transactionId = id;
+    await db.from('products').update({ sales_mode: managed ? 'direct' : 'managed', vat_exempt: true }).eq('id', product).throwOnError();
+    await db.from('webhook_endpoints').insert({ id: endpoint, url: 'https://localhost/receive', secret: 'whsec_test',
+      events: ['purchase.completed'], product_filter_mode: 'selected' }).throwOnError();
+    await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpoint, product_id: product }).throwOnError();
+    const webhook = () => post('checkout.session.completed', session);
+    const intent = () => post('payment_intent.succeeded', pi);
+    const verify = () => verifyPaymentSession(session.id, user);
+    if (managed) {
+      if (user) {
+        const other = await verifyPaymentSession(session.id, { ...seller, email: linkEmail });
+        expect(other).toMatchObject({ access_granted: false, error_code: 'ACCOUNT_MISMATCH' });
+        expect(other.customer_email).toBeUndefined();
+      }
+      const errors = vi.spyOn(console, 'error');
+      expect((await post('invoice.paid', { billing_reason: 'manual', parent: null, issuer: { type: 'stripe' }, account_name: 'Link' })).status).toBe(200);
+      expect(errors).not.toHaveBeenCalled();
+      expect((await post('payment_intent.succeeded', { ...pi, metadata: { sellf_instance: 'other' } })).status).toBe(200);
+      expect(stub.list).not.toHaveBeenCalled();
+      if (first === 'intent') {
+        stub.list.mockResolvedValueOnce({ data: [{ ...session, status: 'open', payment_status: 'unpaid' }] });
+        expect((await intent()).status).toBe(500);
+        stub.list.mockResolvedValueOnce({ data: [] });
+        expect((await intent()).status).toBe(500);
+      }
+      expect((await db.from('payment_transactions').select('status').eq('id', id).single()).data?.status).toBe('pending');
+    }
+    if (first === 'session-by-intent') {
+      expect(await verifyPaymentSession(pi.id, user)).toMatchObject({ session_id: session.id, customer_email: email });
+      expect(stub.list).toHaveBeenCalledWith({ payment_intent: pi.id, limit: 1 });
+    } else if (first === 'tax-retry') {
+      stub.lines.mockRejectedValueOnce(new Error('Stripe temporarily unavailable'));
+      expect((await webhook()).status).toBe(500);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect((await webhook()).status).toBe(200);
+    } else if (first === 'verify-intent') expect((await verifyPaymentIntent(pi.id, user)).customer_email).toBe(email);
+    else if (first === 'intent' || first === 'unmarked') expect((await intent()).status).toBe(200);
+    else if (first === 'verify') expect((await verify()).customer_email).toBe(email);
+    else if (first === 'concurrent') await Promise.all([webhook(), verify()]);
+    else expect((await webhook()).status).toBe(200);
+    const read = () => db.from('payment_transactions').select('*').eq('id', id).single().throwOnError();
+    expect((await read()).data).toMatchObject({ status: 'completed', customer_email: email, user_id: user?.id ?? null });
+    for (let i = 0; i < 3; i++) {
+      expect((await verify()).customer_email).toBe(email);
+      expect((await webhook()).status).toBe(200);
+      if (managed) expect((await intent()).status).toBe(200);
+    }
+    expect((await read()).data).toMatchObject({ amount: 50000, currency: 'PLN', tax_total: sample.amount_tax, net_total: 50000 - sample.amount_tax,
+      presentment_amount: sample.presentment_details?.presentment_amount ?? null,
+      presentment_currency: sample.presentment_details ? 'GBP' : null,
+      tax_liability: managed ? 'stripe' : null, fulfillment_pending: false });
+    expect((await db.from('payment_line_items').select('tax_amount,vat_exempt').eq('transaction_id', id)).data)
+      .toEqual([{ tax_amount: sample.amount_tax, vat_exempt: false }]);
+    const access = user ? db.from('user_product_access').select('id').eq('user_id', user.id)
+      : db.from('guest_purchases').select('id').eq('customer_email', email);
+    expect((await access.eq('product_id', product)).data).toHaveLength(1);
+    const { data: licenses } = await db.from('issued_licenses').select('license_key,email').eq('order_id', pi.id).throwOnError();
+    expect(licenses).toEqual([{ email, license_key: expect.any(String) }]);
+    expect((await waitForEmail(email)).HTML).toContain(licenses[0].license_key);
+    expect(await searchMessages(email)).toHaveLength(1);
+    const sent = dispatch.mock.calls.filter(([target]) => target.id === endpoint);
+    expect(sent).toHaveLength(1);
+    expect(sent[0][2]).toMatchObject({ event: 'purchase.completed', data: { customer: { email }, order: {
+      amount: 50000, currency: 'PLN', sessionId: session.id, paymentIntentId: pi.id, netTotal: 50000 - sample.amount_tax, taxTotal: sample.amount_tax,
+    } } });
+    expect((await db.from('webhook_logs').select('id').eq('endpoint_id', endpoint)).data).toHaveLength(1);
+    if (first === 'verify-intent') expect(await resolvePaymentRefBuyer(pi.id, key)).toMatchObject({ email });
+    if (managed) {
+      expect(await mutateInvoice(id, 'issue')).toMatchObject({ success: false, errorCode: 'linkDocument' });
+      expect(await operateTransfer(db, seller.id, id, { action: 'invoice-issued' })).toMatchObject({ success: false, code: 'not_found' });
+      expect(await issueInvoiceForTransaction(id, { client: db, manual: true })).toMatchObject({ success: false, error: 'Link issues the document for this order' });
+      await issueInvoiceForTransaction(id, { client: db, retry: true });
+      expect(stub.provider.findByExternalKey).not.toHaveBeenCalled();
+    }
+    expect(stub.provider.issue).toHaveBeenCalledTimes(managed ? 0 : 1);
+  } finally {
+    await db.from('webhook_endpoints').delete().eq('id', endpoint).throwOnError();
+    if (transactionId) await db.from('invoices').delete().eq('transaction_id', transactionId).throwOnError();
+    for (const table of ['issued_licenses', 'guest_purchases', 'user_product_access','payment_line_items','payment_transactions']) {
+      await db.from(table).delete().eq('product_id', product).throwOnError();
+    }
+    await db.from('products').delete().eq('id', product).throwOnError();
+    await db.from('seller_license_keys').delete().eq('seller_id', seller.id).throwOnError();
+    await db.from('admin_users').delete().eq('user_id', seller.id).throwOnError();
+    await db.auth.admin.deleteUser(seller.id);
+    await deleteAuthUserByEmail(db, email);
+    if (email !== linkEmail) await deleteAuthUserByEmail(db, linkEmail);
+  }
+});
+
+// Restrict both cron scans to this fixture before the worker applies its limits.
+it.each(['managed','direct',null])('recovers only seller invoices for %s orders', async sales_mode => {
+  const product = crypto.randomUUID(), id = crypto.randomUUID();
+  const client = createClient<import('@/types/database').Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    global: { fetch: (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname.endsWith('/invoices')) url.searchParams.set('transaction_id', 'eq.' + id);
+      return fetch(url, init);
+    } },
+  });
+  vi.spyOn(adminClients, 'createAdminClient').mockReturnValue(client);
+  try {
+    await db.from('products').insert({ id: product, name: 'Invoice', slug: product, price: 500, currency: 'PLN' }).throwOnError();
+    await db.from('payment_transactions').insert({ id, product_id: product, session_id: 'cs_test_' + id.replaceAll('-',''),
+      customer_email: id + '@example.com', amount: 50000, currency: 'PLN', status: 'completed', sales_mode }).throwOnError();
+    await db.from('payment_line_items').insert({ transaction_id: id, product_id: product, product_name: 'Invoice',
+      item_type: 'main_product', quantity: 1, unit_price: 500, total_price: 500, currency: 'PLN' }).throwOnError();
+    await db.from('invoices').insert({ transaction_id: id, provider: 'fakturownia', provider_domain: 'test',
+      status: 'failed', external_key: id, updated_at: new Date(0).toISOString() }).throwOnError();
+    const count = sales_mode === 'managed' ? 0 : 1;
+    expect(await retryInvoices()).toEqual({ processed: count, errors: 0 });
+    expect(stub.provider.issue).toHaveBeenCalledTimes(count);
+    const viewUrl = 'https://localhost/document';
+    await db.from('invoices').update({ status: 'issued', number: '1', view_url: viewUrl }).eq('transaction_id', id).throwOnError();
+    expect(await issuedInvoice(id, db)).toEqual(count ? { number: '1', viewUrl } : null);
+    stub.provider.markPaid.mockResolvedValue({ success: true });
+    expect(await retryInvoices()).toEqual({ processed: count, errors: 0 });
+    expect(stub.provider.markPaid).toHaveBeenCalledTimes(count);
+    if (!count) expect(stub.provider.findByExternalKey).not.toHaveBeenCalled();
+  } finally {
+    await db.from('invoices').delete().eq('transaction_id', id).throwOnError();
+    await db.from('payment_line_items').delete().eq('transaction_id', id).throwOnError();
+    await db.from('payment_transactions').delete().eq('id', id).throwOnError();
+    await db.from('products').delete().eq('id', product).throwOnError();
+  }
+});

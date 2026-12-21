@@ -104,6 +104,13 @@ describe('Payment transaction snapshots', () => {
   const order = `INSERT INTO public.payment_transactions(product_id,session_id,customer_email,amount,currency,status)
     VALUES ('${main}','cs_test_${main.replaceAll('-', '')}','${main}@example.com',99,'USD','pending')`;
   const update = (fields: string) => `${order}; UPDATE public.payment_transactions SET ${fields} WHERE product_id='${main}'`;
+  it.each(['sales_mode','tax_liability','presentment_amount','presentment_currency'])('reserves %s for settlement', column => {
+    expect(() => run(`${order}; ${login(true)} UPDATE public.payment_transactions SET ${column}=DEFAULT WHERE product_id='${main}';`)).toThrow(/42501/);
+  });
+  it('keeps the existing order fields editable by admins', () => {
+    expect(run(`${order}; ${login(true)} UPDATE public.payment_transactions SET metadata='{"note":"checked"}'
+      WHERE product_id='${main}' RETURNING metadata->>'note';`)).toBe('checked');
+  });
   it('preserves product and order counts, amounts and modes when applying the release again', () => {
     const release = readFileSync(path.resolve(__dirname, '../../../../supabase/migrations/20261221110442_release_2026_12_6.sql'), 'utf8');
     const totals = `

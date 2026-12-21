@@ -1276,6 +1276,22 @@ ALTER TABLE public.payment_transactions
   ADD CONSTRAINT payment_transactions_presentment_pair CHECK ((presentment_amount IS NULL) = (presentment_currency IS NULL)),
   ADD CONSTRAINT payment_transactions_managed_fx CHECK (sales_mode IS DISTINCT FROM 'managed' OR fx_rate IS NULL);
 
+-- Keep the existing admin edits, reserving the order's payment mode and settlement for the server.
+DO $$
+DECLARE
+  editable_columns text;
+BEGIN
+  IF has_table_privilege('authenticated', 'public.payment_transactions', 'UPDATE') THEN
+    SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO editable_columns
+    FROM pg_catalog.pg_attribute
+    WHERE attrelid = 'public.payment_transactions'::regclass AND attnum > 0 AND NOT attisdropped
+      AND attname NOT IN ('sales_mode', 'tax_liability', 'presentment_amount', 'presentment_currency');
+    REVOKE UPDATE ON public.payment_transactions FROM authenticated;
+    EXECUTE format('GRANT UPDATE (%s) ON public.payment_transactions TO authenticated', editable_columns);
+  END IF;
+END $$;
+
+
 -- A mode change holds the product row. A bump write takes shared locks on both products in id order.
 CREATE OR REPLACE FUNCTION public.guard_product_sales_mode() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$

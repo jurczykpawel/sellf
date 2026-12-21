@@ -114,6 +114,29 @@ declines reuse and the route calls `expireBoundCheckoutSession`. An older paid s
 against its own saved lines. Store `presentment_amount` and `presentment_currency` together, with
 `tax_liability` independently nullable (`stripe`, `shop` or `review`).
 
+### Managed Payments settlement
+
+For a paid one-time session, `lib/payment/managed-order.ts` reads the order by session ID. The saved
+`sales_mode` survives product edits and disabling MP. A managed session needs its placed order.
+Use the saved product and coupon, and the saved user ID and email for an account purchase. A guest
+uses `customer_details.email` from the paid session. Keep the existing instance checks, completion
+RPC, license key per order and product, mail receipt and webhook delivery key.
+
+A managed PaymentIntent normally carries only `sellf_instance`. Resolve its session with
+`checkout.sessions.list({ payment_intent })` and check its marker and saved order. An own intent
+whose session is missing or still unpaid needs redelivery. A paid managed session uses the same
+completion path as `checkout.session.completed`. Verification accepts either Stripe reference.
+A one-time Link invoice has no subscription and its early `invoice.paid` is acknowledged.
+
+`fulfillPaidOrder` reads the order mode and `tax-snapshot.ts` records Stripe's totals, line taxes,
+rates and reasons even when automatic tax is absent. Amounts are minor units in the session currency.
+Store any `presentment_details` separately in minor units with an uppercase currency. A failed
+managed tax read or write keeps fulfillment pending for retry. Missing country or any missing tax
+reason gives `review`. With complete reasons, use [Stripe coverage](https://docs.stripe.com/payments/managed-payments/tax-compliance)
+for the destination, including zero-tax sales. JP, SG and RS stay in review because the session
+alone cannot establish every domestic or registration exception. Only the server writes the four
+order fields. See `tests/unit/payment/managed-settlement.integration.test.ts` and `managed-tax.test.ts`.
+
 # Product checkout profiles
 
 `products.checkout_profile` is nullable presentation and data collection configuration;
@@ -190,7 +213,7 @@ existing analytics-consent gate; its payload includes quantity and selected bump
    `pricing_snapshot_version`, lines, `coupon_id`, `embed_session_id`/`sf_attr_ref` in metadata, `pending@sellf.app`
    for a guest whose email Stripe collects, expiry = session expiry. Completion reports `pricing_source = 'snapshot'`;
    an unpaid session becomes `abandoned` (funnel, abandoned carts, `order.abandoned`), as on the product page.
-4. The embedded PaymentIntent carries only the installation marker. Its success event leaves the order pending
+4. In direct mode the embedded PaymentIntent carries only the installation marker. Its success event leaves the order pending
    for `checkout.session.completed` or `verify-payment`, which backfill buyer details from the session before
    fulfillment can issue an invoice. Elements keeps full PaymentIntent metadata. When that intent completes an
    order, it also backfills from the owning session when available.

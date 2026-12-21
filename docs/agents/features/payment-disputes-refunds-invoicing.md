@@ -72,6 +72,16 @@ recovered only from `invoicing_config.auto_since`, reset when auto is enabled or
 the provider account changes; manual mode clears it. Corrections remain manual at
 the provider, with an admin marker after full refund/cancellation.
 
+## Managed Payments documents
+
+Link issues the buyer document even when the shop retains tax responsibility. In
+`lib/invoicing/service.ts`, check the transaction's saved mode before contacting the provider.
+Automatic issuance and retries skip managed orders. A manual request returns `linkDocument`,
+translated by the panel. Cron excludes managed orders from retries and paid synchronization.
+`issuedInvoice` also excludes them when enriching queued events. The API's `invoice-issued`
+operation records an external document for a bank transfer only. NULL keeps direct behavior.
+Changing a product's mode after checkout has no effect on existing documents.
+
 # Orders paid outside Sellf (provider kind `external`, history import)
 
 The provider's class comes from the `payment_providers` registry (`payment_provider_kind()` in SQL,

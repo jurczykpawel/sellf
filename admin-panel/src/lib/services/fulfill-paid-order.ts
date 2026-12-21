@@ -52,7 +52,7 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   const provider: PaymentProvider = 'provider' in args ? args.provider
     : { kind: 'stripe', stripe: args.stripe, sessionId: args.sessionId, paymentIntentId: args.paymentIntentId };
   if (provider.kind === 'offline' && !args.transactionId) throw new Error('Order transaction required');
-  let query = args.supabase.from('payment_transactions').select('id, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, settled_via');
+  let query = args.supabase.from('payment_transactions').select('id, sales_mode, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, settled_via');
   query = args.transactionId ? query.eq('id', args.transactionId) : query.eq('session_id', provider.kind === 'stripe' ? provider.sessionId : null);
   const { data: tx, error } = await query.single();
   if (error || !tx) throw new Error('Order transaction unavailable');
@@ -89,7 +89,7 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
       locale: metadata.locale === 'pl' ? 'pl' : 'en', order: orderKey });
   }
   const taxSnapshot = provider.kind === 'offline' ? snapshotFromRows(items ?? []) : await captureAndPersistOrderTax({
-    stripe: provider.stripe, supabase: args.supabase, transactionId: tx.id,
+    managed: tx.sales_mode === 'managed', stripe: provider.stripe, supabase: args.supabase, transactionId: tx.id,
     sessionId: tx.session_id, paymentIntentId: provider.paymentIntentId ?? null,
   });
   const payload = await buildPurchaseWebhookPayload({
