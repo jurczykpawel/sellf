@@ -2133,7 +2133,7 @@ BEGIN
    AND created_at<=p_session_created_at AND (retired_at IS NULL OR retired_at>p_session_created_at) ORDER BY version DESC LIMIT 1;
  END IF;
  IF b.id IS NOT NULL THEN
-  PERFORM pg_advisory_xact_lock(hashtextextended(b.member_id::text||upper(pt.currency),0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(b.member_id::text||coalesce(pt.base_currency,upper(pt.currency)),0));
   SELECT v.program_id,true,v.enabled,v.version,v.hold_days,v.buffer_days,v.terms_version,v.terms,v.thresholds
    INTO prog FROM public.affiliate_program_versions v WHERE v.created_at<=p_session_created_at
    ORDER BY v.created_at DESC,v.version DESC LIMIT 1;
@@ -2172,7 +2172,7 @@ BEGIN
    CROSS JOIN LATERAL (SELECT r.enabled,r.currency FROM public.affiliate_rules r
     WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
    WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.enabled
-    AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
+    AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency))) AND (CASE WHEN pt.base_currency IS NOT NULL THEN l.base_net_amount ELSE l.net_amount END) IS NULL);
   IF NOT waiting AND NOT net_missing THEN
    -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
    FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
@@ -2182,15 +2182,15 @@ BEGIN
     IF li.product_type<>'one_time' THEN CONTINUE; END IF;
     SELECT * INTO rule FROM public.affiliate_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
      ORDER BY created_at DESC,revision DESC LIMIT 1;
-    IF rule.id IS NULL OR NOT rule.enabled OR (rule.currency IS NOT NULL AND rule.currency<>upper(li.currency)) THEN CONTINUE; END IF;
+    IF rule.id IS NULL OR NOT rule.enabled OR (rule.currency IS NOT NULL AND rule.currency<>coalesce(pt.base_currency,upper(li.currency))) THEN CONTINUE; END IF;
     IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment AND line_item_id=li.id AND livemode=p_livemode AND kind='referral') THEN CONTINUE; END IF;
-    base:=li.net_amount;
+    base:=CASE WHEN pt.base_currency IS NOT NULL THEN li.base_net_amount ELSE li.net_amount END;
     earned:=CASE WHEN self_match THEN 0 WHEN rule.percentage_bps IS NOT NULL THEN round(base::numeric*rule.percentage_bps/10000)::bigint ELSE least(base,rule.fixed_minor) END;
     mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
      red.redeemed_at+greatest(prog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+prog.buffer_days ELSE 0 END)*interval '1 day' END;
     INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,rule_id,binding_id,livemode,session_created_at,paid_at,
      currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
-    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,red.redeemed_at,upper(li.currency),base,earned,self_match,
+    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,red.redeemed_at,coalesce(pt.base_currency,upper(li.currency)),base,earned,self_match,
      li.is_refundable,li.refund_period_days,prog.hold_days,prog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
     PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
     IF earned>0 THEN
@@ -2213,7 +2213,7 @@ BEGIN
   CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
    WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
   WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.member_id IS NOT NULL
-   AND (r.currency IS NULL OR r.currency=upper(l.currency))
+   AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency)))
    AND NOT EXISTS(SELECT 1 FROM public.affiliate_commissions x WHERE x.payment_id=p_payment AND x.line_item_id=l.id AND x.livemode=p_livemode AND x.kind='cocreator'))
   INTO creator_due;
  IF creator_due AND NOT waiting AND NOT net_missing AND pt.status IN ('completed','refunded','disputed') AND NOT pt.fulfillment_pending THEN
@@ -2221,7 +2221,7 @@ BEGIN
    CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
     WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
    WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.member_id IS NOT NULL
-    AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
+    AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency))) AND (CASE WHEN pt.base_currency IS NOT NULL THEN l.base_net_amount ELSE l.net_amount END) IS NULL);
   IF NOT net_missing THEN
    SELECT v.program_id,true,v.enabled,v.version,v.hold_days,v.buffer_days,v.terms_version,v.terms,v.thresholds
     INTO cprog FROM public.affiliate_program_versions v WHERE v.created_at<=p_session_created_at
@@ -2241,23 +2241,23 @@ BEGIN
     crule:=NULL;
     SELECT * INTO crule FROM public.affiliate_cocreator_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
      ORDER BY created_at DESC,revision DESC LIMIT 1;
-    IF crule.id IS NULL OR crule.member_id IS NULL OR (crule.currency IS NOT NULL AND crule.currency<>upper(li.currency)) THEN CONTINUE; END IF;
+    IF crule.id IS NULL OR crule.member_id IS NULL OR (crule.currency IS NOT NULL AND crule.currency<>coalesce(pt.base_currency,upper(li.currency))) THEN CONTINUE; END IF;
     IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment AND line_item_id=li.id AND livemode=p_livemode AND kind='cocreator') THEN CONTINUE; END IF;
     member_status:=NULL;
     SELECT e.status INTO member_status FROM public.affiliate_membership_events e
      WHERE e.member_id=crule.member_id AND e.created_at<=p_session_created_at ORDER BY e.created_at DESC,e.version DESC LIMIT 1;
     -- 'pending' here only means a co-creator's own partner application awaits the seller: shares keep accruing.
     IF member_status IS NULL OR member_status NOT IN ('approved','pending') THEN CONTINUE; END IF;
-    PERFORM pg_advisory_xact_lock(hashtextextended(crule.member_id::text||upper(li.currency),0));
+    PERFORM pg_advisory_xact_lock(hashtextextended(crule.member_id::text||coalesce(pt.base_currency,upper(li.currency)),0));
     SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
      WHERE am.id=crule.member_id AND (u.id=pt.user_id OR lower(btrim(u.email))=lower(btrim(pt.customer_email)))) INTO self_match;
-    base:=li.net_amount;
+    base:=CASE WHEN pt.base_currency IS NOT NULL THEN li.base_net_amount ELSE li.net_amount END;
     earned:=CASE WHEN self_match THEN 0 WHEN crule.percentage_bps IS NOT NULL THEN round(base::numeric*crule.percentage_bps/10000)::bigint ELSE least(base,crule.fixed_minor) END;
     mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
      paid+greatest(cprog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+cprog.buffer_days ELSE 0 END)*interval '1 day' END;
     INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,kind,cocreator_rule_id,livemode,session_created_at,paid_at,
      currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
-    VALUES(p_payment,li.id,crule.member_id,'cocreator',crule.id,p_livemode,p_session_created_at,paid,upper(li.currency),base,earned,self_match,
+    VALUES(p_payment,li.id,crule.member_id,'cocreator',crule.id,p_livemode,p_session_created_at,paid,coalesce(pt.base_currency,upper(li.currency)),base,earned,self_match,
      li.is_refundable,li.refund_period_days,cprog.hold_days,cprog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
     PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
     IF earned>0 THEN
@@ -2399,13 +2399,13 @@ BEGIN
    IF NOT EXISTS(SELECT 1 FROM public.payment_line_items li JOIN public.affiliate_cocreator_rules r ON r.id=c.cocreator_rule_id
     JOIN public.payment_transactions pt ON pt.id=c.payment_id
     WHERE li.id=c.line_item_id AND li.transaction_id=c.payment_id AND li.product_id=r.product_id
-     AND upper(li.currency)=c.currency AND upper(pt.currency)=c.currency AND r.member_id=c.member_id) THEN
+     AND upper(li.currency)=upper(pt.currency) AND coalesce(pt.base_currency,upper(pt.currency))=c.currency AND r.member_id=c.member_id) THEN
     RAISE EXCEPTION 'Commission references differ' USING ERRCODE='23514'; END IF;
   ELSIF NOT EXISTS(SELECT 1 FROM public.payment_line_items li JOIN public.affiliate_rules r ON r.id=c.rule_id
    JOIN public.affiliate_coupon_bindings b ON b.id=c.binding_id
    JOIN public.payment_transactions pt ON pt.id=c.payment_id
    WHERE li.id=c.line_item_id AND li.transaction_id=c.payment_id AND li.product_id=r.product_id
-    AND upper(li.currency)=c.currency AND upper(pt.currency)=c.currency AND b.member_id=c.member_id) THEN
+    AND upper(li.currency)=upper(pt.currency) AND coalesce(pt.base_currency,upper(pt.currency))=c.currency AND b.member_id=c.member_id) THEN
    RAISE EXCEPTION 'Commission references differ' USING ERRCODE='23514'; END IF;
  ELSIF TG_TABLE_NAME='affiliate_ledger' THEN
   SELECT * INTO l FROM public.affiliate_ledger WHERE id=NEW.id;
@@ -12861,6 +12861,34 @@ $$;
 ALTER FUNCTION public.owns_product_access(p_product_id uuid, p_include_expired boolean) OWNER TO postgres;
 
 --
+-- Name: payment_line_base_net(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.payment_line_base_net() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE pt public.payment_transactions; derived integer;
+BEGIN
+ IF NEW.net_amount IS NOT NULL AND NEW.base_discounted_total IS NOT NULL THEN
+  SELECT * INTO pt FROM public.payment_transactions WHERE id=NEW.transaction_id;
+  IF pt.fx_rate IS NOT NULL THEN
+   derived:=round(NEW.net_amount/public.currency_minor_factor(NEW.currency)/pt.fx_rate
+    *public.currency_minor_factor(pt.base_currency));
+  END IF;
+ END IF;
+ IF NEW.base_net_amount IS NOT NULL AND NEW.base_net_amount IS DISTINCT FROM derived
+  AND (TG_OP='INSERT' OR NEW.base_net_amount IS DISTINCT FROM OLD.base_net_amount) THEN
+  RAISE EXCEPTION 'Base net amount is derived from the line net' USING ERRCODE='23514';
+ END IF;
+ NEW.base_net_amount:=derived;
+ RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.payment_line_base_net() OWNER TO postgres;
+
+--
 -- Name: payment_provider_kind(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -22893,6 +22921,13 @@ CREATE TRIGGER participant_recordings_release AFTER UPDATE OF status ON public.p
 
 
 --
+-- Name: payment_line_items payment_line_base_net; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER payment_line_base_net BEFORE INSERT OR UPDATE OF net_amount, base_discounted_total, base_net_amount ON public.payment_line_items FOR EACH ROW EXECUTE FUNCTION public.payment_line_base_net();
+
+
+--
 -- Name: payment_line_items payment_line_items_snapshot_refund_policy; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -27322,6 +27357,8 @@ function | public.owns_product_access(p_product_id uuid, p_include_expired boole
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | authenticated | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | postgres | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | service_role | EXECUTE | postgres | -
+function | public.payment_line_base_net() | postgres | EXECUTE | postgres | -
+function | public.payment_line_base_net() | service_role | EXECUTE | postgres | -
 function | public.payment_provider_kind(p_provider text) | postgres | EXECUTE | postgres | -
 function | public.payment_provider_kind(p_provider text) | service_role | EXECUTE | postgres | -
 function | public.pending_free_grant_products() | authenticated | EXECUTE | postgres | -

@@ -43,6 +43,15 @@ enabled program, while deductions from already-paid commissions always count. On
 settlement" (co-creator), Affiliate program (creator terms), Partner earnings `/my-affiliate` (acceptance). API: `/api/v1/products/{id}/cocreator`.
 `commission.*` webhooks carry `commission.kind`. Migration `20261118000000_release_2026_12_0.sql`.
 
+**Converted orders (12.6, C6).** On an order with exchange fields (`payment_transactions.base_currency`/`fx_rate`), the
+commission is counted from `payment_line_items.base_net_amount` in the base currency: the rule currency match, the
+commission and ledger currency and the member/currency lock all use `coalesce(pt.base_currency, upper(currency))`, for
+referral and co-creator alike, and `net_unavailable` checks the same base. `base_net_amount` is derived only by the
+trigger `payment_line_base_net` (`round(net / factor(currency) / fx_rate * factor(base_currency))`, NULL without
+conversion or net; a written value that differs from it is refused with 23514). The refund proportion stays a ratio of order-currency amounts.
+`affiliate_check_relations` accepts a commission in the base currency of the order. Orders without conversion behave
+exactly as before; commissions already saved keep their currency.
+
 Lock order: payment IDs ascending → member/currency advisory lock → commission/payout.
 Triggers enqueue under the payment lock without taking the member lock. Shared SQL
 preview/aggregate rules govern reservation and portal balances. The server resolves the
