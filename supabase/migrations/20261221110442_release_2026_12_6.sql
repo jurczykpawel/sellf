@@ -1402,7 +1402,7 @@ BEGIN
         OR fx->>'base_currency' IS DISTINCT FROM cur.fixed_rate_base THEN
         RAISE EXCEPTION 'Order fixed exchange rate does not match the shop settings' USING ERRCODE = '22023';
       END IF;
-    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '96 hours'
+    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '144 hours'
       OR (fx->>'fx_rate_at')::timestamptz > now() + interval '5 minutes' THEN
       RAISE EXCEPTION 'Order exchange rate is out of date' USING ERRCODE = '22023';
     END IF;

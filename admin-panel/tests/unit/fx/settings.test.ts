@@ -37,7 +37,9 @@ it('shows prices and unavailable rates and saves a currency change', async () =>
       children: createElement(ForeignSalesSettings),
     }),
   );
-  const eur = await screen.findByRole('checkbox', { name: 'EUR' });
+  const eur = await screen.findByRole('checkbox', { name: /EUR.*Euro/ });
+  expect(screen.getAllByRole('columnheader')).toHaveLength(4);
+  expect(screen.getByRole('cell', { name: /Germany/ })).toBeTruthy();
   expect(screen.getByText(/22.99/)).toBeTruthy();
   fireEvent.click(eur);
   expect(screen.getByText(/Rate unavailable/)).toBeTruthy();

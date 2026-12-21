@@ -39,6 +39,7 @@ class ExchangeRateApiProvider implements ExchangeRateProvider {
     // Next.js will automatically cache this for CACHE_DURATION
     const response = await fetch(url, {
       next: { revalidate: CACHE_DURATION },
+      signal: AbortSignal.timeout(3000),
       redirect: 'error',
     });
 
@@ -80,6 +81,7 @@ class FixerIoProvider implements ExchangeRateProvider {
     // Next.js will automatically cache this for CACHE_DURATION
     const response = await fetch(url, {
       next: { revalidate: CACHE_DURATION },
+      signal: AbortSignal.timeout(3000),
       redirect: 'error',
     });
 
@@ -133,6 +135,7 @@ class ECBProvider implements ExchangeRateProvider {
     // Next.js will automatically cache this for CACHE_DURATION
     const response = await fetch(url, {
       next: { revalidate: CACHE_DURATION },
+      signal: AbortSignal.timeout(3000),
       redirect: 'error',
     });
 

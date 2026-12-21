@@ -32,7 +32,7 @@ export async function rateFor(
   if (!fixed && rates?.base !== base) return null;
   if (
     !at ||
-    at <= now - 96 * 3600000 ||
+    at <= now - 144 * 3600000 ||
     at > now + 300000 ||
     typeof mid !== 'number' ||
     !Number.isFinite(mid) ||

@@ -24,7 +24,7 @@ export default function ForeignSalesSettings() {
       active = false;
     };
   }, []);
-  if (!data) return <p role="status">{t(data === null ? 'error' : 'loading')}</p>;
+  if (!data) return <p role="status">{t(data === null ? 'loadError' : 'loading')}</p>;
   return <SettingsForm initial={data} />;
 }
 
@@ -63,9 +63,9 @@ function SettingsForm({ initial }: { initial: Preview }) {
     try {
       const result = await saveForeignSales(input.data);
       if (result.success) setSaved({ ...form, fx_margin_bps: bps });
-      setMessage(t(result.success ? 'saved' : result.errorCode === 'invalidMargin' ? 'invalidMargin' : 'error'));
+      setMessage(t(result.success ? 'saved' : result.errorCode === 'invalidMargin' ? 'invalidMargin' : 'saveError'));
     } catch {
-      setMessage(t('error'));
+      setMessage(t('saveError'));
     } finally {
       setBusy(false);
     }
@@ -137,12 +137,12 @@ function SettingsForm({ initial }: { initial: Preview }) {
                 </label>
               </div>
               <h3 className="text-base font-semibold">{t('currencies')}</h3>
-              <div className="divide-y divide-sf-border border-y border-sf-border">
-                <div className="hidden md:grid grid-cols-[1fr_1.2fr_1.6fr_1fr] gap-3 py-3 text-sf-muted font-medium">
-                  <span>{t('currency')}</span>
-                  <span>{t('rate')}</span>
-                  <span>{t('countries')}</span>
-                  <span className="text-right">{money(sample, base)} →</span>
+              <div role="table" aria-label={t('currencies')} className="divide-y divide-sf-border border-y border-sf-border">
+                <div role="row" className="sr-only md:not-sr-only md:grid grid-cols-[1fr_1.2fr_1.6fr_1fr] gap-3 py-3 text-sf-muted font-medium">
+                  <span role="columnheader">{t('currency')}</span>
+                  <span role="columnheader">{t('rate')}</span>
+                  <span role="columnheader">{t('countries')}</span>
+                  <span role="columnheader" className="text-right">{money(sample, base)} →</span>
                 </div>
                 {visible.map((row) => {
                   const code = row.currency;
@@ -165,42 +165,49 @@ function SettingsForm({ initial }: { initial: Preview }) {
                   return (
                     <div
                       key={code}
+                      role="row"
                       className="grid md:grid-cols-[1fr_1.2fr_1.6fr_1fr] gap-2 md:gap-3 py-3 items-center"
                     >
-                      <label className="flex items-center gap-3 min-h-11 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          aria-label={code}
-                          checked={row.enabled}
-                          className="size-5 shrink-0"
-                          onChange={(e) =>
-                            setForm({
-                              ...form,
-                              currencies: form.currencies.map((c) =>
-                                c.currency === code ? { ...c, enabled: e.target.checked } : c,
-                              ),
-                            })
-                          }
-                        />
-                        <span>
-                          <strong>{code}</strong>
-                          <span className="block text-xs text-sf-muted">{names.of(code)}</span>
-                        </span>
-                      </label>
-                      {quote ? (
-                        <div>
-                          1 {base} = {quote.fx_rate_mid.toLocaleString(locale, { maximumFractionDigits: 8 })}{' '}
-                          {code}
-                          <div className="text-xs text-sf-muted">
-                            {quote.fx_source.toUpperCase()} ·{' '}
-                            {new Date(quote.fx_rate_at).toLocaleDateString(locale, { timeZone: 'UTC' })}
+                      <div role="rowheader">
+                        <label className="flex items-center gap-3 min-h-11 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={row.enabled}
+                            className="size-5 shrink-0"
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                currencies: form.currencies.map((c) =>
+                                  c.currency === code ? { ...c, enabled: e.target.checked } : c,
+                                ),
+                              })
+                            }
+                          />
+                          <span>
+                            <strong>{code}</strong>
+                            <span className="block text-xs text-sf-muted">{names.of(code)}</span>
+                          </span>
+                        </label>
+                      </div>
+                      <div role="cell">
+                        {quote ? (
+                          <div>
+                            1 {base} = {quote.fx_rate_mid.toLocaleString(locale, { maximumFractionDigits: 8 })}{' '}
+                            {code}
+                            <div className="text-xs text-sf-muted">
+                              {quote.fx_source.toUpperCase()} ·{' '}
+                              {new Date(quote.fx_rate_at).toLocaleDateString(locale, { timeZone: 'UTC' })}
+                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <span className="text-sf-muted">{t('unavailable')}</span>
-                      )}
-                      <div className="text-xs leading-5 text-sf-muted">{countries || '—'}</div>
-                      <div className="md:text-right font-semibold tabular-nums">
+                        ) : (
+                          <span className="text-sf-muted">{t('unavailable')}</span>
+                        )}
+                      </div>
+                      <div role="cell" className="text-xs leading-5 text-sf-muted">
+                        <span className="md:hidden" aria-hidden="true">{t('countries')} </span>
+                        {countries || '—'}
+                      </div>
+                      <div role="cell" className="md:text-right font-semibold tabular-nums">
                         <span className="md:hidden">{money(sample, base)} → </span>
                         {price === null ? '—' : money(price, code)}
                       </div>

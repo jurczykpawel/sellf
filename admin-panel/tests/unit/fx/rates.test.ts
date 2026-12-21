@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -48,8 +49,8 @@ it('uses cookie, country, then product and skips provider when off', async () =>
 
 it.each([
   [500, 0, 'USD'],
-  [200, 97, 'GBP'],
-  [200, 1, 'CAD'],
+  [200, 145, 'GBP'],
+  [200, 143, 'CAD'],
 ] as const)('handles HTTP %i with rates aged %i hours', async (status, hours, base) => {
   const stub = spawn(process.execPath, ['scripts/fx-rate-stub-server.mjs'], {
     env: {
@@ -77,5 +78,31 @@ it.each([
   } finally {
     stub.kill();
     await once(stub, 'exit');
+  }
+});
+
+it('shares a silent provider request, aborts within four seconds and remembers the failure', async () => {
+  let calls = 0;
+  const server = createServer(() => { calls++; });
+  server.setTimeout(4500);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Missing stub port');
+    vi.stubEnv('CURRENCY_ECB_BASE_URL', `http://127.0.0.1:${address.port}/v1`);
+    const load = () => rateFor('AUD', eur, 200);
+    const start = Date.now();
+    expect(await Promise.all([load(), load(), load()])).toEqual([null, null, null]);
+    expect(Date.now() - start).toBeLessThan(4000);
+    expect(await load()).toBeNull();
+    expect(calls).toBe(1);
+    expect(log).toHaveBeenCalledWith('[providerRates]', expect.any(String));
+  } finally {
+    log.mockRestore();
+    server.closeAllConnections();
+    server.close();
+    await once(server, 'close');
   }
 });

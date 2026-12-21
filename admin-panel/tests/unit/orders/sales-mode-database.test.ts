@@ -134,9 +134,9 @@ describe('place_order payment mode', () => {
   const email = main + '@example.com';
   const lines = [{ product_id: main, item_type: 'main_product', quantity: 1, unit_price: 99,
     total_price: 99, discounted_total: 99, currency: 'PLN', product_name: 'Main', tax_behavior: 'inclusive' }];
-  const place = (extra: object = {}) => `SELECT public.place_order('${JSON.stringify({
+  const place = (extra: object = {}, cart = lines) => `SELECT public.place_order('${JSON.stringify({
     product_id: main, customer_email: email, session_id: session, currency: 'PLN', ...extra,
-  })}', '${JSON.stringify(lines)}')->>'transaction_id';`;
+  })}', '${JSON.stringify(cart)}')->>'transaction_id';`;
   const managed = { sales_mode: 'managed' };
   const setup = `${enable} ${switchMode(main)}`;
   const read = `SELECT sales_mode,amount FROM public.payment_transactions WHERE session_id='${session}';`;
@@ -149,6 +149,15 @@ describe('place_order payment mode', () => {
        WHERE t.session_id='${session}';`).split('\n');
     expect(second).toEqual(first);
     expect([saved, count]).toEqual(['managed|9900', '1']);
+  });
+  it('refuses a second direct placement for the same session', () => {
+    expect(() => run(place() + place())).toThrow(/23505/);
+  });
+  it.each([
+    ['quantity at the same total', { quantity: 2, unit_price: 49.5 }],
+    ['amount', { discounted_total: 98 }],
+  ])('refuses a managed retry with another %s', (_, change) => {
+    expect(() => run(setup + place(managed) + place(managed, [{ ...lines[0], ...change }]))).toThrow(/23505/);
   });
   it('refuses managed with an exchange rate before pricing', () => {
     expect(() => run(setup + place({ ...managed, fx: { base_currency: 'PLN', base_amount: 9900, fx_rate: 0.25,

@@ -1,10 +1,12 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { withAdminAuth } from '@/lib/actions/admin-auth';
 import { providerRates } from '@/lib/fx/provider';
 import { rateFor } from '@/lib/fx/rates';
 import { settingsSchema } from '@/lib/fx/settings';
+import { publicCacheKey } from '@/lib/public-cache';
+import { cacheDel } from '@/lib/redis/cache';
 import type { SalesSettings, Quote, SalesCurrency } from '@/lib/fx/rates';
 
 export interface Preview extends SalesSettings {
@@ -26,6 +28,10 @@ export async function getForeignSales() {
     if (!shop.data || !rows.data || !locations.data) return { success: false };
     const base = shop.data.default_currency;
     const currencies = rows.data.filter((row) => row.currency !== base);
+    const priority = ['CZK', 'CHF', 'SEK'];
+    const rank = (row: SalesCurrency) => row.enabled ? -1 :
+      priority.includes(row.currency) ? priority.indexOf(row.currency) : priority.length;
+    currencies.sort((a, b) => rank(a) - rank(b));
     const market = providerRates(base);
     const rates: Preview['rates'] = {};
     for (const row of currencies)
@@ -64,6 +70,8 @@ export async function saveForeignSales(input: unknown) {
         p_settings: { ...global, currencies },
       });
       if (error) return { success: false };
+      await cacheDel(publicCacheKey(['shop-config']));
+      revalidateTag('shop-config', { expire: 0 });
       revalidatePath('/dashboard', 'layout');
       return { success: true };
     },

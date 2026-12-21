@@ -9,7 +9,7 @@
     "managed": "W Managed Payments walutę kupującego dobiera Stripe.",
     "price": "Cena dla kupującego",
     "margin": "Marża doliczana do kursu (%)",
-    "hint": "Ustaw marżę od 0 do 10%, aby pokryć koszty przewalutowania.",
+    "hint": "Domyślna marża 2% ma pokryć opłatę, którą Stripe zwykle pobiera za przewalutowanie.",
     "rounding": "Zachowaj końcówki cen",
     "roundHelp": "Ceny z końcówką ,99 i pełne kwoty zaokrąglamy w górę do takiej samej końcówki. Jeśli wzrost przekroczy 5%, podajemy dokładną cenę.",
     "currencies": "Waluty dla kupujących",
@@ -25,7 +25,8 @@
     "cancel": "Anuluj",
     "saved": "Zapisano ustawienia.",
     "loading": "Pobieranie kursów…",
-    "error": "Nie udało się przetworzyć ustawień. Spróbuj ponownie.",
+    "loadError": "Nie udało się wczytać ustawień. Spróbuj ponownie.",
+    "saveError": "Nie udało się zapisać ustawień. Spróbuj ponownie.",
     "invalidMargin": "Wpisz od 0 do 10% z najwyżej dwoma miejscami po przecinku."
   },
   "managedCheckout": {

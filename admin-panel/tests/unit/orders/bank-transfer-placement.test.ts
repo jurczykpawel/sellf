@@ -164,3 +164,11 @@ it('refuses a managed product before placing a transfer', async () => {
   expect(await response.json()).toMatchObject({ code: 'MANAGED_BANK_TRANSFER_UNAVAILABLE' });
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
+
+it('requires product currency on a traditional bank transfer', async () => {
+  const result = await POST(request({ ...body, currency: 'EUR' }));
+  expect(result.status).toBe(400);
+  expect(await result.json()).toMatchObject({ code: 'PRODUCT_CURRENCY_REQUIRED' });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect((await POST(request({ ...body, currency: 'PLN' }))).status).toBe(200);
+});

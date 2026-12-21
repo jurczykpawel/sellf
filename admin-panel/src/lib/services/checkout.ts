@@ -168,34 +168,34 @@ export class CheckoutService {
     if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
       throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
     }
-    // Service client: anonymous visitors (embed) must not share the database's single anonymous
-    // rate-limit bucket; callers throttle at the application layer.
-    if (couponCode) {
-      const verified = await verifyCheckoutCoupon(db, {
-        code: couponCode, productId: product.id, email: options.email || null, currency: product.currency,
-      });
-      if (!verified.ok) {
-        // Don't silently ignore an invalid coupon: the buyer expects a discount.
-        throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, verified.error, verified.status,
-          verified.rejected ? COUPON_REJECTED_CODE : undefined);
-      }
-      options.coupon = verified.coupon;
-    }
-
-    // Validate custom amount for Pay What You Want
-    if (options.customAmount !== undefined) {
-      const v = validateCustomAmount(options.customAmount, product);
-      if (!v.ok) {
-        throw new CheckoutError(
-          CheckoutErrorType.VALIDATION_ERROR,
-          v.error,
-          HTTP_STATUS.BAD_REQUEST
-        );
-      }
-    }
-
     try {
       this.stripe ??= await getStripeServer();
+      // Service client: anonymous visitors (embed) must not share the database's single anonymous
+      // rate-limit bucket; callers throttle at the application layer.
+      if (couponCode) {
+        const verified = await verifyCheckoutCoupon(db, {
+          code: couponCode, productId: product.id, email: options.email || null, currency: product.currency,
+        });
+        if (!verified.ok) {
+          // Don't silently ignore an invalid coupon: the buyer expects a discount.
+          throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, verified.error, verified.status,
+            verified.rejected ? COUPON_REJECTED_CODE : undefined);
+        }
+        options.coupon = verified.coupon;
+      }
+
+      // Validate custom amount for Pay What You Want
+      if (options.customAmount !== undefined) {
+        const v = validateCustomAmount(options.customAmount, product);
+        if (!v.ok) {
+          throw new CheckoutError(
+            CheckoutErrorType.VALIDATION_ERROR,
+            v.error,
+            HTTP_STATUS.BAD_REQUEST
+          );
+        }
+      }
+
       // Subscription products bypass bumps / coupons / PWYW (MVP scope).
       if (options.product.product_type === 'subscription') {
         return await this.createSubscriptionStripeSession(options, checkoutConfig);

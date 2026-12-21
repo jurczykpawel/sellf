@@ -2144,5 +2144,14 @@
   ],
   "4f0613ff5b7cac69590050a80eb7a15b0033b226": [
     "none — Managed Payments stays hidden until the settings screen package"
+  ],
+  "fdbb4f4ff94bb87ba91c03034c6a26a5118fc2ff": [
+    "none — foreign sales settings stay hidden until the product page package"
+  ],
+  "4a5092b9d4cdf5c4d5c04a1420ab656a9e710a3d": [
+    "none — managed session diagnostics and embedded coupon reservation order only"
+  ],
+  "610fb83bfc21ad3a820ee1f75dca6fce6a5494b9": [
+    "none — buyer currency stays hidden until the product page package"
   ]
 }

@@ -5,16 +5,18 @@
  * pricing snapshot (`placeOrder`) and hand out the client secret only once that order is saved.
  * Entry-only concerns stay in the routes: captcha, CORS and allowed domains (embed); W219 cart changes, the checkout
  * profile and buyer data (product page).
- * C3/C7 (buyer currency) add the exchange rate in `priceCheckoutOrder`; MP2 adds its session fields in
- * `buildCheckoutSessionParams`. @see docs/agents/features/order-placement-and-checkout.md
+ * @see docs/agents/features/order-placement-and-checkout.md
  */
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
-import { isBelowMinimumCharge } from '@/lib/currency/minor-units';
+import { baseAmount, convertMinimum, convertPrice } from '@/lib/fx/prices';
+import { validateCustomAmount } from '@/lib/payment/custom-amount';
+import type { CheckoutFX } from '@/lib/fx/checkout';
+import { fromMinorUnits, isBelowMinimumCharge, toMinorUnits } from '@/lib/currency/minor-units';
 import {
-  buildCheckoutLineSpecs, buildOrderSnapshotLines, buildStripeLineItems,
+  buildCheckoutLineSpecs, buildOrderSnapshotLines, buildStripeLineItems, computeLinePayableMinor,
   type CheckoutLineSpec, type OrderSnapshotLine,
 } from '@/lib/services/checkout-line-items';
 import { paymentModeError, salesMode } from '@/lib/orders/payment-mode';
@@ -44,6 +46,7 @@ export const PENDING_GUEST_EMAIL = 'pending@sellf.app';
 export interface CheckoutOrderProduct extends PaymentModeProduct {
   id: string; slug: string; name: string; description?: string | null; currency: string;
   vat_exempt?: boolean | null;
+  custom_price_min?: number | null;
 }
 export interface CheckoutOrderBump { product: CheckoutOrderProduct; price: number; orderBumpId: string; accessDuration: number | null }
 export interface CheckoutOrderCoupon {
@@ -53,6 +56,7 @@ export interface CheckoutOrderCoupon {
 
 export interface CheckoutOrderInput {
   uiMode: CheckoutUiMode;
+  fx?: CheckoutFX;
   product: CheckoutOrderProduct;
   /** Price of one unit before coupon: the event tier or the effective (sale) price, resolved by the entry. */
   unitPrice: number;
@@ -80,6 +84,8 @@ export type CheckoutOrderFailure = { ok: false; status: number; error: string; c
 
 export interface CheckoutOrderPricing {
   ok: true;
+  currency: string;
+  fx?: CheckoutFX['quote'] & { base_currency: string; base_amount: number };
   /** What is charged before exclusive VAT, in minor units; also the pending order amount. */
   totalMinor: number;
   specs: CheckoutLineSpec[];
@@ -91,24 +97,54 @@ export interface CheckoutOrderPricing {
   isPwyw: boolean;
 }
 
+export function validateCheckoutAmount(amount: unknown, product: CheckoutOrderProduct, fx?: CheckoutFX | null) {
+  if (!fx) return validateCustomAmount(amount, product);
+  const { currency: base, custom_price_min: min } = product;
+  const { currency, quote } = fx;
+  return validateCustomAmount(amount, {
+    allow_custom_price: product.allow_custom_price, currency,
+    custom_price_min: min == null ? null : fromMinorUnits(
+      convertMinimum(toMinorUnits(min, base), base, currency, quote.fx_rate), currency),
+  });
+}
+
 /** PURE: the cart priced once. The line split must charge exactly the total the buyer was shown. */
 export function priceCheckoutOrder(input: CheckoutOrderInput): CheckoutOrderPricing | CheckoutOrderFailure {
-  const { product, quantity, coupon } = input;
+  const { product, quantity, fx } = input;
+  const base = product.currency;
+  const currency = fx?.currency ?? base;
+  const price = (amount: number, rounding = true) => fx
+    ? fromMinorUnits(convertPrice(toMinorUnits(amount, base), base, currency, fx.quote.fx_rate, rounding && fx.rounding), currency)
+    : amount;
+  const bumps = input.bumps.map(bump => ({ ...bump, price: price(bump.price) }));
+  const coupon = fx && input.coupon && input.coupon.discount_type !== 'percentage'
+    ? { ...input.coupon, discount_value: price(input.coupon.discount_value, input.coupon.discount_type === 'set_price') }
+    : input.coupon;
+  if (fx && input.customAmount !== undefined) {
+    const valid = validateCheckoutAmount(input.customAmount, product, fx);
+    if (!valid.ok) return { ok: false, status: 400, code: 'INVALID_CUSTOM_AMOUNT', error: valid.error };
+  }
+  const unitPrice = price(input.unitPrice);
+  if (fx && ((input.customAmount === undefined && input.unitPrice > 0 && !unitPrice)
+    || bumps.some((b, i) => !b.price && input.bumps[i].price > 0)
+    || (coupon?.discount_type === 'set_price' && !coupon.discount_value && input.coupon?.discount_value))) {
+    return { ok: false, status: 422, code: 'AMOUNT_BELOW_MINIMUM', error: 'Product price is below the minimum charge' };
+  }
   const pricing = calculatePricing({
-    baseProductId: product.id, productPrice: input.unitPrice * quantity, productCurrency: product.currency,
+    baseProductId: product.id, productPrice: unitPrice * quantity, productCurrency: currency,
     quantity, customAmount: input.customAmount,
-    bumps: input.bumps.map(bump => ({ id: bump.product.id, price: bump.price, selected: true })),
+    bumps: bumps.map(bump => ({ id: bump.product.id, price: bump.price, selected: true })),
     coupon,
   });
-  const line = (p: CheckoutOrderProduct) => ({ id: p.id, name: p.name, description: p.description, currency: p.currency,
+  const line = (p: CheckoutOrderProduct) => ({ id: p.id, name: p.name, description: p.description, currency: fx ? currency : p.currency,
     managedTaxCode: salesMode(product) === 'managed' ? p.stripe_tax_code ?? undefined : undefined,
     vatRate: p.vat_rate, priceIncludesVat: p.price_includes_vat ?? undefined, vatExempt: p.vat_exempt ?? undefined });
   const { specs, minimumApplied } = buildCheckoutLineSpecs({
     main: line(product), mainPrice: pricing.basePrice / quantity, quantity,
-    bumps: input.bumps.map(bump => ({ product: line(bump.product), price: bump.price })),
+    bumps: bumps.map(bump => ({ product: line(bump.product), price: bump.price })),
     coupon, taxMode: input.checkoutConfig.tax_mode,
   });
-  const totalMinor = toStripeCents(pricing.totalGross, product.currency);
+  const totalMinor = toStripeCents(pricing.totalGross, currency);
   if (specs.reduce((sum, spec) => sum + spec.unitAmountMinor, 0) !== totalMinor) {
     console.error(`[checkout-order] Line total mismatch: product=${product.id} expected=${totalMinor}`);
     return { ok: false, status: 500, error: 'Failed to initialize checkout session' };
@@ -117,8 +153,18 @@ export function priceCheckoutOrder(input: CheckoutOrderInput): CheckoutOrderPric
     orderBumpIds: Object.fromEntries(input.bumps.map(bump => [bump.product.id, bump.orderBumpId])),
     accessOverrides: Object.fromEntries(input.bumps.map(bump => [bump.product.id, bump.accessDuration])),
   }).map(snapshot => input.event && snapshot.item_type === 'main_product' ? { ...snapshot, session_id: input.event.sessionId } : snapshot);
-  return { ok: true, totalMinor, specs, orderLines, isFree: pricing.isFreeWithCoupon, minimumApplied,
+  const result: CheckoutOrderPricing = { ok: true, currency, totalMinor, specs, orderLines, isFree: pricing.isFreeWithCoupon, minimumApplied,
     discountAmount: pricing.discountAmount, basePrice: pricing.basePrice, isPwyw: pricing.isPwyw };
+  if (fx) {
+    const toBase = (minor: number) => baseAmount(minor, base, currency, fx.quote.fx_rate);
+    // SQL stores the payable amount including local exclusive tax, but each discounted line before tax.
+    const charge = specs.reduce((sum, spec) => sum + computeLinePayableMinor(spec), 0);
+    result.fx = { ...fx.quote, base_currency: base, base_amount: toBase(charge) };
+    result.orderLines = orderLines.map((snapshot, i) => ({
+      ...snapshot, base_discounted_total: fromMinorUnits(toBase(specs[i].unitAmountMinor), base),
+    }));
+  }
+  return result;
 }
 
 /** Pricing and entry metadata used to complete the Checkout Session. */
@@ -231,7 +277,7 @@ export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pric
       : { metadata: instanceMetadata },
   };
   if (input.uiMode === 'elements') {
-    applyProductPagePaymentMethods(params, input.paymentConfig, input.product.currency);
+    applyProductPagePaymentMethods(params, input.paymentConfig, pricing.currency);
     if (input.event) params.expires_at = Math.floor(Date.now() / 1000) + 1800;
   } else {
     Object.assign(params, {
@@ -244,9 +290,8 @@ export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pric
     if (config.paymentMethodMode === 'stripe_preset' && config.stripePresetId) params.payment_method_configuration = config.stripePresetId;
     else if (config.paymentMethodMode !== 'automatic') params.allowed_payment_method_types = [...config.payment_method_types] as PaymentMethodType[];
     applyTosConsent(params as Parameters<typeof applyTosConsent>[0], config);
-    // The price stays in the product currency (no Stripe-side conversion).
-    applyAdaptivePricingOff(params as Parameters<typeof applyAdaptivePricingOff>[0]);
   }
+  applyAdaptivePricingOff(params, !!pricing.fx);
   return { params, metadata, lineItems };
 }
 
@@ -266,7 +311,8 @@ export function pendingCheckoutOrder(
     product_id: input.product.id,
     customer_email: input.email || PENDING_GUEST_EMAIL,
     amount: pricing.totalMinor,
-    currency: input.product.currency,
+    currency: pricing.currency,
+    ...(pricing.fx ? { fx: pricing.fx } : {}),
     stripe_payment_intent_id: null,
     status: 'pending',
     expires_at: stripeExpiry
@@ -301,11 +347,13 @@ export async function openCheckoutOrder(
     created = await stripe.checkout.sessions.create(checkoutSessionParams);
   } catch (error) {
     if (!managed) throw error;
+    const { type, code, param, message } = (error ?? {}) as Partial<Stripe.errors.StripeError>;
+    console.error('[checkout-order] Managed session failed', { type, code, param, message });
     return unavailable();
   }
   if (!created.client_secret) {
-    if (managed) return unavailable();
     console.error('[checkout-order] Checkout Session missing client_secret', created.id);
+    if (managed) return unavailable();
     return { ok: false, status: 500, error: 'Failed to initialize checkout session' };
   }
   const bindingToken = signCheckoutBinding({ stripeObjectId: created.id, userId: input.userId, productId: input.product.id });
@@ -333,7 +381,7 @@ export async function createCheckoutOrder(
   if (input.coupon && pricing.isFree) {
     return { ok: false, status: 400, error: 'This coupon covers the full price. Please use the standard checkout for free access.' };
   }
-  if (isBelowMinimumCharge(pricing.totalMinor, input.product.currency)) {
+  if (isBelowMinimumCharge(pricing.totalMinor, pricing.currency)) {
     return { ok: false, status: 422, error: 'Product price is below the minimum charge', code: 'AMOUNT_BELOW_MINIMUM' };
   }
   return openCheckoutOrder(stripe, dataClient, input, pricing, await buildCheckoutSessionParams(input, pricing));

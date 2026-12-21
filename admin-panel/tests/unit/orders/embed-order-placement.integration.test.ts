@@ -161,6 +161,15 @@ describe('embedded checkout order (Q)', () => {
     expect((await db.from('guest_purchases').select('customer_email').eq('session_id', sessionId)).data).toEqual([{ customer_email: buyer }]);
   });
 
+  it('leaves the coupon available when Stripe is not configured', async () => {
+    const { getStripeServer } = await import('@/lib/stripe/server');
+    vi.mocked(getStripeServer).mockRejectedValueOnce(new Error('Missing Stripe key'));
+    const code = (await db.from('coupons').select('code').eq('id', couponId).single()).data!.code;
+    await expect(openEmbedded(email(), code)).rejects.toMatchObject({ statusCode: 500 });
+    expect((await db.from('coupon_reservations').select('id').eq('coupon_id', couponId)).data).toEqual([]);
+    await expect(openEmbedded(email(), code)).resolves.toHaveProperty('sessionId');
+  });
+
   it('holds the coupon for the open order and frees it once the session and its reservation expire', async () => {
     const first = email();
     const code = (await db.from('coupons').select('code').eq('id', couponId).single()).data!.code;
