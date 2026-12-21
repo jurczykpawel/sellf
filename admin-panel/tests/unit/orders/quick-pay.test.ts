@@ -68,6 +68,8 @@ describe('session', () => {
     expect(params).toMatchObject({ mode: 'payment', customer_email: 'buyer@example.com', expires_at: Math.floor(NOW.getTime() / 1000) + 1800,
       metadata: { sellf_payment_attempt: attemptId, sellf_order: id }, payment_intent_data: { metadata: { sellf_payment_attempt: attemptId, sellf_order: id } } });
     expect(params.line_items?.[0]).toMatchObject({ quantity: 1, price_data: { currency: 'pln', unit_amount: 8000 } });
+    // Stripe-hosted page: the buyer pays in the order currency, never a Stripe-converted one.
+    expect(params.adaptive_pricing).toEqual({ enabled: false });
     expect(options).toEqual({ idempotencyKey: `sellf-quickpay-${attemptId}` });
     expect(rpc).toHaveBeenCalledWith('attach_order_payment_session', { p_attempt: attemptId, p_session_id: 'cs_quick', p_url: 'https://checkout.stripe.com/c/pay/cs_quick' });
   });

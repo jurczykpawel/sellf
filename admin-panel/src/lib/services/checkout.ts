@@ -25,6 +25,7 @@ import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checko
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
 import { stripeInstanceMetadata, getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { applyTosConsent } from '@/lib/stripe/tos-consent';
+import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
 import { isStripeAmountTooSmall } from '@/lib/payment/minimum-charge';
 
 
@@ -322,6 +323,8 @@ export class CheckoutService {
       // ToS consent: single rule in applyTosConsent (set only for Stripe-rendered
       // sessions; Elements collects consent via Sellf's own TermsCheckbox).
       applyTosConsent(sessionConfig, checkoutConfig);
+      // Embedded price stays in the product currency (no Stripe-side conversion).
+      applyAdaptivePricingOff(sessionConfig);
 
       const session = await this.stripe.checkout.sessions.create(sessionConfig);
 

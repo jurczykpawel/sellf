@@ -2123,5 +2123,12 @@
   ],
   "0f5b8b9436287ae769606f22d430b1447da91392": [
     "cookie-consent.md"
+  ],
+  "469e8e50125de0df22cea9eb413bc7d9b74c1fe4": [
+    "api.md"
+  ],
+  "21bd932a3123bb0d5a1d8a217b68437cf97c5aed": [
+    "api.md",
+    "bank-transfers.md"
   ]
 }

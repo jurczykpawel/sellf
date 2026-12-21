@@ -13,6 +13,7 @@ import { DUPLICATE_PAYMENT_REFUND_SOURCE } from '@/lib/services/refund-webhook-p
 import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
+import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
 
 type Db = SupabaseClient<Database>;
 export interface QuickPayOrder { id: string; payment_provider: string; status: string; amount: number; currency: string; product_id: string | null; coupon_id: string | null; order_number: number | null; customer_email: string }
@@ -65,13 +66,15 @@ export async function createQuickPaySession(db: Db, stripe: Stripe, tx: QuickPay
   const metadata = { sellf_payment_attempt: attempt.id, sellf_order: tx.id, ...(await stripeInstanceMetadata()) };
   let session: Stripe.Checkout.Session;
   try {
-    session = await stripe.checkout.sessions.create({
+    const params: Stripe.Checkout.SessionCreateParams = {
       mode: 'payment', customer_email: tx.customer_email, expires_at: Math.floor(Date.parse(attempt.expires_at) / 1000),
       line_items: [{ quantity: 1, price_data: { currency: quote.currency.toLowerCase(), unit_amount: quote.amount,
         product_data: { name: `${opts.productName} — #${tx.order_number ?? ''}`.slice(0, 250) } } }],
       metadata, payment_intent_data: { metadata },
       success_url: opts.returnUrl, cancel_url: opts.returnUrl,
-    }, { idempotencyKey: `sellf-quickpay-${attempt.id}` });
+    };
+    applyAdaptivePricingOff(params);
+    session = await stripe.checkout.sessions.create(params, { idempotencyKey: `sellf-quickpay-${attempt.id}` });
   } catch (stripeError) {
     if (attempt.reused && isStripeKeyInUse(stripeError)) throw new QuickPayInProgressError();
     if (attempt.reused && attempt.status === 'opening' && !replaced && isExpiryTooClose(stripeError)) {
