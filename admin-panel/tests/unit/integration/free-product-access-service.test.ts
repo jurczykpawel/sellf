@@ -131,6 +131,34 @@ afterAll(async () => {
 // ============================================================================
 
 describe('grantFreeProductAccess (integration)', () => {
+  describe('claiming a free bundle again (W481)', () => {
+    it('gives the components an earlier failure left out, as a direct API claim does', async () => {
+      const email = `svc-bundle-retry-${TS}@example.com`;
+      const user = await createUser(email);
+      userIds.push(user.id);
+      const bundle = await createProduct({ price: 0, is_bundle: true });
+      const kept = await createProduct({ price: 0 });
+      const missing = await createProduct({ price: 0 });
+      productIds.push(bundle.id, kept.id, missing.id);
+      expect((await supabaseAdmin.from('bundle_items').insert([
+        { bundle_product_id: bundle.id, component_product_id: kept.id, display_order: 0 },
+        { bundle_product_id: bundle.id, component_product_id: missing.id, display_order: 1 },
+      ])).error).toBeNull();
+      const userClient = await signInAs(email);
+      const input = { product: { id: bundle.id, slug: bundle.slug }, user: { id: user.id, email } };
+
+      expect((await grantFreeProductAccess(userClient, supabaseAdmin as any, input)).alreadyHadAccess).toBe(false);
+      expect(await getUpa(user.id, missing.id)).not.toBeNull();
+      await supabaseAdmin.from('user_product_access').delete().eq('user_id', user.id).eq('product_id', missing.id);
+      expect(await getUpa(user.id, missing.id)).toBeNull();
+
+      const again = await grantFreeProductAccess(userClient, supabaseAdmin as any, input);
+      expect(again).toMatchObject({ accessGranted: true, alreadyHadAccess: true });
+      expect(await getUpa(user.id, missing.id)).not.toBeNull();
+      expect(await getUpa(user.id, kept.id)).not.toBeNull();
+    });
+  });
+
   describe('regular free product (price=0)', () => {
     it('grants access via grant_free_product_access and creates a UPA row', async () => {
       const email = `svc-free-${TS}@example.com`;

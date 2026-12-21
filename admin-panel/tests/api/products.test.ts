@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { makeLegacySubscriptionComponent } from '../helpers/legacy-bundle';
 import { get, post, patch, del, testData, cleanup, deleteTestApiKey, API_URL, supabaseAdmin } from './setup';
 
 interface Product {
@@ -1117,6 +1118,52 @@ describe('Products API v1', () => {
       expect(data.error?.code).toBe('VALIDATION_ERROR');
       const { data: items } = await supabaseAdmin().from('bundle_items').select('component_product_id').eq('bundle_product_id', pid);
       expect(items?.map((r) => r.component_product_id)).toEqual([comp]);
+    });
+
+    it('PATCH refuses to turn a bundle component into a subscription (or a bundle) and keeps it one-time', async () => {
+      const comp = await mkComponent();
+      const created = await post<ApiResponse<{ id: string }>>('/api/v1/products', {
+        name: 'ComponentGuard', slug: uniqueSlug(), description: 'd', price: 10,
+        is_bundle: true, is_active: true, bundleItemIds: [comp],
+      });
+      createdProductIds.push(created.data.data!.id);
+
+      const toSubscription = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, {
+        product_type: 'subscription', price: 0, recurring_price: 20, billing_interval: 'month', billing_interval_count: 1,
+      });
+      expect(toSubscription.status).toBe(400);
+      expect(toSubscription.data.error?.code).toBe('VALIDATION_ERROR');
+      const toBundle = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, { is_bundle: true, is_active: false });
+      expect(toBundle.status).toBe(400);
+      expect(toBundle.data.error?.details).toEqual({ product_type: ['bundle_component'] });
+
+      const { data: stored } = await supabaseAdmin().from('products').select('product_type, is_bundle').eq('id', comp).single();
+      expect(stored).toEqual({ product_type: 'one_time', is_bundle: false });
+      // an unrelated edit of the component still works
+      expect((await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, { description: 'changed' })).status).toBe(200);
+    });
+
+    it('PATCH of a component an older shop already holds as a subscription saves an unrelated edit, and still refuses a type change @W481b', async () => {
+      const comp = await mkComponent();
+      const created = await post<ApiResponse<{ id: string }>>('/api/v1/products', {
+        name: 'LegacyGuard', slug: uniqueSlug(), description: 'd', price: 10,
+        is_bundle: true, is_active: true, bundleItemIds: [comp],
+      });
+      createdProductIds.push(created.data.data!.id);
+      makeLegacySubscriptionComponent(comp);
+
+      // The panel sends product_type with every save: an unchanged type is not a change.
+      const edit = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, {
+        product_type: 'subscription', recurring_price: 25, billing_interval: 'month', billing_interval_count: 1, description: 'new text',
+      });
+      expect(edit.status, JSON.stringify(edit.data)).toBe(200);
+      const back = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, { product_type: 'one_time', price: 5 });
+      expect(back.status).toBe(200);
+      const again = await patch<ApiResponse<{ id: string }>>(`/api/v1/products/${comp}`, {
+        product_type: 'subscription', price: 0, recurring_price: 20, billing_interval: 'month', billing_interval_count: 1,
+      });
+      expect(again.status).toBe(400);
+      expect(again.data.error?.details).toEqual({ product_type: ['bundle_component'] });
     });
 
     it('PATCH rejects activating a bundle that has no components', async () => {

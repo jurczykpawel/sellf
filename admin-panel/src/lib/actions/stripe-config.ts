@@ -37,6 +37,7 @@ import {
   getWebhookRegistrationStatus,
 } from '@/lib/stripe/webhook-registration'
 import { STRIPE_API_VERSION } from '@/lib/constants'
+import { STRIPE_PANEL_CHECK_OPTIONS } from '@/lib/stripe/panel-check-options'
 import {
   STRIPE_KEY_PERMISSIONS,
   STRIPE_KEY_PERMISSIONS_VERSION,
@@ -672,7 +673,7 @@ export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationI
     const siteUrl = getCanonicalOriginOrNull()
     // Without a signing secret the events of any endpoint are refused.
     if (!siteUrl || !process.env.STRIPE_WEBHOOK_SECRET) return stored
-    const stripe = new Stripe(envKey, { apiVersion: STRIPE_API_VERSION, timeout: 15_000 })
+    const stripe = new Stripe(envKey, { apiVersion: STRIPE_API_VERSION, ...STRIPE_PANEL_CHECK_OPTIONS })
     const { data } = await stripe.webhookEndpoints.list({ limit: 100 })
     const found = findExistingWebhookEndpoint(data.filter(e => e.status === 'enabled'), `${siteUrl}/api/webhooks/stripe`)
     return found ? { status: 'registered', endpointId: found.id } : stored

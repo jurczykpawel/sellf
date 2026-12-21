@@ -1,4 +1,4 @@
-import { otherActiveLicensesOfOrder } from '@/lib/license-keys/order-siblings';
+import { activeProductNamesOfOrder, otherActiveLicensesOfOrder } from '@/lib/license-keys/order-siblings';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -114,9 +114,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // The token has no license id: revoking one license disables the whole order (#137), so the panel warns.
   const orderIds = [...new Set((data ?? []).map(row => row.order_id).filter(Boolean))];
   const siblings = orderIds.length
-    ? await admin.from('issued_licenses').select('order_id').in('order_id', orderIds).is('revoked_at', null)
+    ? await admin.from('issued_licenses').select('order_id, product_name, products(name)').in('order_id', orderIds).is('revoked_at', null)
     : { data: [], error: null };
   if (siblings.error) return NextResponse.json({ error: 'Failed to load licenses' }, { status: 500, headers: noStore });
   const activeOfOrders = siblings.data ?? [];
-  return NextResponse.json({ licenses: (data ?? []).map(({ license_key, ...row }) => ({ ...row, tier: parseLicenseClaims(license_key)?.tier ?? null, other_licenses_of_order: otherActiveLicensesOfOrder(row, activeOfOrders) })), products: productsResult.data ?? [], page, limit, total: count ?? 0 }, { headers: noStore });
+  return NextResponse.json({ licenses: (data ?? []).map(({ license_key, ...row }) => ({ ...row, tier: parseLicenseClaims(license_key)?.tier ?? null, other_licenses_of_order: otherActiveLicensesOfOrder(row, activeOfOrders), order_products: activeProductNamesOfOrder(row.order_id, activeOfOrders) })), products: productsResult.data ?? [], page, limit, total: count ?? 0 }, { headers: noStore });
 }

@@ -124,12 +124,13 @@ export function collectRequiredFieldErrors(
 function serverFieldCode(field: string, messages: string[]): string {
   if (field === 'license_duration_days') return 'license_duration';
   if (field === 'bundleItemIds') return messages.includes('archived') ? 'archived' : 'invalid';
+  if (field === 'product_type') return messages.includes('bundle_component') ? 'bundle_component' : 'invalid';
   if (field === 'slug' && messages.includes('taken')) return 'taken';
   return field === 'price' && messages.some(message => /at least|minimum/i.test(message)) ? 'below_minimum' : 'invalid';
 }
 export function serverFieldErrors(details: Record<string, string[]> | undefined): Record<string, string> {
   const errors: Record<string, string> = {};
-  const fields = ['name', 'slug', 'price', 'recurring_price', 'vat_rate', 'trial_days', 'license_tier', 'license_duration_days', 'custom_price_presets', 'bundleItemIds'];
+  const fields = ['name', 'slug', 'price', 'recurring_price', 'vat_rate', 'trial_days', 'license_tier', 'license_duration_days', 'custom_price_presets', 'bundleItemIds', 'product_type'];
   for (const key of fields) if (details?.[key]) errors[key] = serverFieldCode(key, details[key]);
   for (const message of details?._errors ?? []) {
     const field = fields.find(key => message.toLowerCase().startsWith(key));

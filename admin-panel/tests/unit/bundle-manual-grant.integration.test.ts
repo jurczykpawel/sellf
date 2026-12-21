@@ -205,8 +205,11 @@ describe('a component the buyer also has from a subscription or a claim of their
   });
 
   it('does not let a claim of a component that is no longer one-time outlive the bundle @W468c', () => {
-    passes(`UPDATE public.products SET product_type='subscription', recurring_price=10, billing_interval='month', billing_interval_count=1
+    // A state older shops can hold: the guard against it (W481) only stops new changes.
+    passes(`SET LOCAL session_replication_role = replica;
+      UPDATE public.products SET product_type='subscription', recurring_price=10, billing_interval='month', billing_interval_count=1
         WHERE id='{forever}';
+      SET LOCAL session_replication_role = origin;
       ${grantBundle} ${claimFree('forever')} ${revoke('bundle')} ${gone('forever')}`);
   });
 
@@ -273,6 +276,43 @@ describe('a component that cannot be granted', () => {
   const asBuyer = `SET LOCAL request.jwt.claims='{"role":"authenticated","sub":"{buyer}"}';`;
   const claim = `${asBuyer} SELECT public.grant_free_product_access('w464-bundle-{key}');
     SET LOCAL request.jwt.claims='{"role":"service_role"}';`;
+
+
+  const noTrigger = `DROP TRIGGER aa_w464_refuse ON public.user_product_access;`;
+
+  it('does not add the missing components after the bundle left its free window @W481', () => {
+    passes(`${free} ${block} ${claim} ${gone('forever')} ${noTrigger}
+      UPDATE public.products SET available_until=now()-interval '1 day' WHERE id='{bundle}';
+      ${claim} ${gone('forever')}`);
+  });
+
+  it('does not add the missing components when the bundle is no longer a one-time product @W481', () => {
+    passes(`${free} ${block} ${claim} ${gone('forever')} ${noTrigger}
+      SET LOCAL session_replication_role = replica;
+      UPDATE public.products SET product_type='subscription', price=0, recurring_price=10, billing_interval='month', billing_interval_count=1 WHERE id='{bundle}';
+      SET LOCAL session_replication_role = origin;
+      ${claim} ${gone('forever')}`);
+  });
+
+  it('adds nothing for a partial coupon or a bundle that is no longer free @W481', () => {
+    passes(`${free} ${block} ${claim} ${gone('forever')} ${noTrigger}
+      INSERT INTO public.coupons(code,discount_type,discount_value) VALUES(upper('W481P{key}'),'percentage',50);
+      UPDATE public.products SET price=40 WHERE id='{bundle}';
+      ${asBuyer} ${assert(`NOT public.grant_free_product_access('w464-bundle-{key}',NULL,'W481P{key}')`, 'A partial coupon must not claim')}
+      ${assert(`NOT public.grant_free_product_access('w464-bundle-{key}')`, 'A paid bundle must not be claimed for free')}
+      SET LOCAL request.jwt.claims='{"role":"service_role"}';
+      ${gone('forever')}`);
+  });
+
+  it('keeps the saved request when a claim changed nothing @W481', () => {
+    const request = `(SELECT claimed_at IS NULL FROM public.free_grant_contexts WHERE email='w464-buyer-{key}@example.com' AND product_id='{forever}')`;
+    passes(`INSERT INTO public.coupons(code,discount_type,discount_value) VALUES(upper('W481C{key}'),'percentage',100);
+      ${grantBundle} UPDATE public.products SET price=10 WHERE id='{forever}';
+      CREATE TEMP TABLE ctx AS SELECT public.prepare_free_grant('w464-buyer-{key}@example.com','{forever}','{}'::jsonb) AS id;
+      ${asBuyer} SELECT public.grant_free_with_context('w464-forever-{key}','W481C{key}',(SELECT id FROM ctx))::text;
+      SET LOCAL request.jwt.claims='{"role":"service_role"}';
+      ${assert(request, 'A claim that gave no source of its own must not use up the saved request')}`);
+  });
 
   it('is granted by claiming the free bundle again, without extending the others @W464b', () => {
     passes(`${free} ${block} ${claim}
