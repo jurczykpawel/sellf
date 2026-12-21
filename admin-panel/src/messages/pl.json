@@ -1,4 +1,11 @@
 {
+  "markdownView": {
+    "copyCode": "Kopiuj kod",
+    "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować",
+    "scrollTable": "Przewiń w bok, aby zobaczyć więcej kolumn ↔",
+    "task": "Zadanie"
+  },
   "foreignSales": {
     "title": "Sprzedaż za granicę",
     "intro": "Wybierz, w jakiej walucie kupujący za granicą zobaczą ceny i zapłacą.",

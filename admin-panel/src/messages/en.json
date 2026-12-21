@@ -1,4 +1,11 @@
 {
+  "markdownView": {
+    "copyCode": "Copy code",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "scrollTable": "Scroll sideways for more columns ↔",
+    "task": "Task"
+  },
   "foreignSales": {
     "title": "Foreign sales",
     "intro": "Choose how buyers abroad see prices and pay.",
