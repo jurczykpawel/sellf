@@ -325,7 +325,7 @@ z krótszym terminem i kolejnym zamówieniem nadania (`access_<nadanie>.<n>`) pr
 
 ## `license.revoked` / `license.restored` — Pro
 
-Pełny zwrot, anulowanie zamówienia i chargeback cofają wszystkie licencje zamówienia, także dodatków order bump i składników zestawu. Każda cofnięta licencja ma własne zdarzenie `license.revoked`. Dotyczy to również quick-pay i przelewów rozliczonych offline. Częściowy zwrot pozostawia licencje aktywne. Podpisane wartości `license.order` i ich hashe w CRL pozostają bez zmian.
+Pełny zwrot, anulowanie zamówienia i chargeback cofają wszystkie licencje zamówienia, także dodatków order bump i składników zestawu. Każda cofnięta licencja ma własne zdarzenie `license.revoked`. Ręczne cofnięcie jednej licencji (panel albo `DELETE /licenses/{id}`) cofa tak samo wszystkie licencje jej zamówienia, bo klucz licencji niesie numer zamówienia, a nie pojedynczą licencję; panel przed potwierdzeniem wymienia produkty. Dotyczy to również quick-pay i przelewów rozliczonych offline. Częściowy zwrot pozostawia licencje aktywne. Podpisane wartości `license.order` i ich hashe w CRL pozostają bez zmian.
 
 Każda rzeczywista zmiana stanu odwołania tworzy trwałe powiadomienie. Powtórzenie
 niezmienionego statusu nie dodaje zdarzenia. Subskrypcja i wysyłka obu typów wymagają

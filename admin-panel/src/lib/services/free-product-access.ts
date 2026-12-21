@@ -48,7 +48,7 @@ export interface FreeProductAccessResult {
  * The unified public.grant_free_product_access RPC handles eligibility
  * across all three paths (price=0 / PWYW-free / full-discount coupon) in a
  * single atomic transaction, so the service stays thin: detect "already had
- * access", call the RPC, generate OTO.
+ * access", call the RPC (also for a repeat claim), generate OTO.
  *
  * Called from:
  *   - /api/public/products/[slug]/grant-access  (FreeProductForm + coupon redeem)
@@ -135,6 +135,15 @@ export async function grantFreeProductAccess(
         error: 'Failed to grant access - product may not be free or the coupon is invalid',
       };
     }
+  }
+
+  // A buyer who already holds the product still goes through the same database path as a direct API claim:
+  // it gives the components of a free bundle an earlier failure left out, and records a claim of the product as a
+  // source of its own while a bundle granted by hand gives it. What it does changes nothing the buyer sees, so its
+  // answer is not read; during maintenance nothing is claimed (the database refuses every non-saved claim then).
+  if (alreadyHadAccess && !(await isMaintenanceActive())) {
+    const { error: repeatError } = await userClient.rpc('grant_free_product_access', { product_slug_param: product.slug, coupon_code_param: couponCode ?? null });
+    if (repeatError && repeatError.code !== MAINTENANCE_SQLSTATE) console.error('[grantFreeProductAccess] repeat claim RPC error:', repeatError);
   }
 
   if (!alreadyHadAccess && !deferLeadEvent) await emitFreeAccessLead(adminClient, { product, user, customFieldValues, locale });

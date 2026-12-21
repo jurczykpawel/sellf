@@ -19,6 +19,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),
 }));
+// The duplicate asks which copy addresses are taken (none here).
+vi.mock('@/lib/supabase/client', () => ({ createClient: async () => ({ from: () => ({ select: () => ({ like: async () => ({ data: [] }) }) }) }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: mocks.toastError, warning: vi.fn() } }));
 vi.mock('@/lib/api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api/client')>()),
   api: { list: mocks.list, get: mocks.get, update: mocks.update, deleteCustom: async () => undefined },

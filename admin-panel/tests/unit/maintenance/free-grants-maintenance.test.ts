@@ -135,6 +135,7 @@ describe('free grants during maintenance @J655', () => {
     const client = userClient(null);
     const result = await grantFreeProductAccess(client as never, adminClient({ access_expires_at: null }) as never, { product: PRODUCT, user: USER });
     expect(result).toMatchObject({ accessGranted: true, alreadyHadAccess: true });
+    expect(grantCalls(client)).toHaveLength(0);
   });
 
   it('grants as before when the shop is open', async () => {

@@ -120,7 +120,14 @@ permanent one stays permanent, `grant_source = 'bundle'`, and the access trigger
 block the others. Claiming a free bundle again gives only the components the buyer is missing (`p_missing_only`, only
 for a bundle access with `grant_source = 'free'`, only when one is missing, within its own limit `bundle_component_retry` of 20 an hour, so a
 component that keeps failing cannot fill `admin_actions` and the retries do not spend the buyer's claim limit; over
-the limit the claim is refused). History import does not expand bundles.
+the limit the claim is refused), and only while the bundle is open to a free claim now (`is_free_grantable_now`: one-time,
+inside its window). The shop takes the same path as the API: `grantFreeProductAccess` calls `grant_free_product_access`
+also when the buyer already holds the product (answer not read; skipped in maintenance), so a repeat claim retries the
+missing components and records a claim made during a bundle granted by hand as a source of its own. `grant_free_with_context`
+marks the saved request as used only when the buyer ends with a source of their own. A bundle component must stay one-time:
+`guard_bundle_component_shape` (trigger on `products`, `bundle_component_in_use`) refuses turning a component into a
+subscription or a bundle; panel, API and MCP all save through `mutate_product_as`, so that is the one place of the rule.
+History import does not expand bundles.
 
 ### A bundle granted by hand
 

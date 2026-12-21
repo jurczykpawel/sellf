@@ -40,6 +40,8 @@ interface LicenseRow {
   revoked_by_dispute_id: string | null;
   /** Other active licenses of the same order; a token has no license id, so a revoke disables them too (#137). */
   other_licenses_of_order?: number;
+  /** Products of the order's active licenses (this one included): the confirmation names them. */
+  order_products?: string[];
   issuance_source: 'purchase' | 'manual' | 'api';
   license_domain: string | null;
   /** Purchase-time name, kept after the product is permanently deleted. */
@@ -197,8 +199,8 @@ export default function IssuedLicensesSettings({ enabled, initialEmail = '', ini
     }
   };
 
-  const revoke = async (id: string, keepRevoked = false, otherLicenses = 0) => {
-    const message = keepRevoked ? t('confirmKeepRevoked') : otherLicenses > 0 ? t('confirmRevokeOrder', { count: otherLicenses }) : t('confirmRevoke');
+  const revoke = async (id: string, keepRevoked = false, otherLicenses = 0, orderProducts: string[] = []) => {
+    const message = keepRevoked ? t('confirmKeepRevoked') : otherLicenses > 0 ? t('confirmRevokeOrder', { count: orderProducts.length || otherLicenses + 1, products: orderProducts.join(', ') }) : t('confirmRevoke');
     if (!window.confirm(message)) return;
     const response = await fetch(`/api/admin/licenses/${id}`, { method: 'DELETE' });
     if (!response.ok) return toast.error(t('revokeError'));
@@ -240,7 +242,7 @@ export default function IssuedLicensesSettings({ enabled, initialEmail = '', ini
           <table className="w-full text-sm"><thead><tr className="border-b border-sf-border text-left text-sf-muted">{['product','email','domain','tier','source','issued','expires','status','actions'].map((key) => <th key={key} className="p-2">{t(key)}</th>)}</tr></thead>
             <tbody>{licenses.map((license) => <tr key={license.id} className="border-b border-sf-border align-top">
               <td className="p-2 text-sf-heading">{license.products?.name ?? license.product_name ?? '—'}</td><td className="p-2">{license.email ?? '—'}</td><td className="p-2 font-mono text-xs">{license.license_domain ?? '—'}</td><td className="p-2">{license.tier ?? '—'}</td><td className="p-2">{t(license.issuance_source)}</td><td className="p-2 whitespace-nowrap">{formatAdminDate(license.issued_at, locale, false)}</td><td className="p-2 whitespace-nowrap">{license.expires_at ? formatAdminDate(license.expires_at, locale, false) : t('unlimited')}</td><td className="p-2">{license.revoked_at ? t(license.revoked_by_dispute_id ? 'disputeRevokedStatus' : 'revokedStatus') : license.expires_at && new Date(license.expires_at) < new Date() ? t('expired') : t('active')}</td>
-              <td className="p-2"><div className="flex gap-2"><button type="button" id={`license-reveal-${license.id}`} title={t('reveal')} aria-label={t('reveal')} onClick={() => void reveal(license.id)}><Eye className="w-4 h-4" aria-hidden="true" /></button><button type="button" title={t('copy')} aria-label={t('copy')} onClick={() => void copy(license.id)}>{copied === license.id ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}</button>{(!license.revoked_at || license.revoked_by_dispute_id) && <button type="button" title={t(license.revoked_by_dispute_id ? 'keepRevoked' : 'revoke')} aria-label={t(license.revoked_by_dispute_id ? 'keepRevoked' : 'revoke')} onClick={() => void revoke(license.id, Boolean(license.revoked_by_dispute_id), license.other_licenses_of_order ?? 0)}><ShieldX className="w-4 h-4 text-sf-danger" aria-hidden="true" /></button>}</div>{revealed[license.id] && <code className="block mt-2 max-w-56 truncate text-xs">{revealed[license.id]}</code>}</td>
+              <td className="p-2"><div className="flex gap-2"><button type="button" id={`license-reveal-${license.id}`} title={t('reveal')} aria-label={t('reveal')} onClick={() => void reveal(license.id)}><Eye className="w-4 h-4" aria-hidden="true" /></button><button type="button" title={t('copy')} aria-label={t('copy')} onClick={() => void copy(license.id)}>{copied === license.id ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}</button>{(!license.revoked_at || license.revoked_by_dispute_id) && <button type="button" title={t(license.revoked_by_dispute_id ? 'keepRevoked' : 'revoke')} aria-label={t(license.revoked_by_dispute_id ? 'keepRevoked' : 'revoke')} onClick={() => void revoke(license.id, Boolean(license.revoked_by_dispute_id), license.other_licenses_of_order ?? 0, license.order_products ?? [])}><ShieldX className="w-4 h-4 text-sf-danger" aria-hidden="true" /></button>}</div>{revealed[license.id] && <code className="block mt-2 max-w-56 truncate text-xs">{revealed[license.id]}</code>}</td>
             </tr>)}{!loading && licenses.length === 0 && <tr><td colSpan={9} className="p-6 text-center text-sf-muted">{t('empty')}</td></tr>}</tbody>
           </table>
         </div>
