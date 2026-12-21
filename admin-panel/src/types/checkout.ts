@@ -1,3 +1,4 @@
+import type { CheckoutOrderBump } from '@/lib/orders/checkout-order';
 // Error types for better error handling
 export enum CheckoutErrorType {
   VALIDATION_ERROR = 'VALIDATION_ERROR',
@@ -89,9 +90,8 @@ export interface UserAccessData {
 // Checkout session options
 export interface CheckoutSessionOptions {
   product: ProductForCheckout;
-  /** @deprecated Use bumpProducts instead */
-  bumpProduct?: ProductForCheckout;
-  bumpProducts?: ProductForCheckout[]; // Multiple order bump products
+  /** Order bumps offered with the product, priced from order_bumps (@see lib/orders/checkout-order.ts). */
+  bumps?: CheckoutOrderBump[];
   email?: string;
   userId?: string;
   returnUrl: string;

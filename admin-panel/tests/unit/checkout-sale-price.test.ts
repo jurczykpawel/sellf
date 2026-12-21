@@ -52,6 +52,8 @@ vi.mock('@/lib/logger', () => ({
   sanitizeForLog: vi.fn((s: string) => s),
 }))
 
+// Since Q the one-time session also saves its pending order (@see lib/orders/checkout-order.ts).
+vi.mock('@/lib/orders/place-order', () => ({ placeOrder: vi.fn(async () => ({ success: true })) }))
 import { CheckoutService } from '@/lib/services/checkout'
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config'
 import type { CheckoutConfig } from '@/lib/stripe/checkout-config'
@@ -115,6 +117,7 @@ describe('CheckoutService.createStripeSession — sale price', () => {
     mockStripeCreate = vi.fn().mockResolvedValue({
       id: 'cs_test_123',
       client_secret: 'cs_secret_123',
+      expires_at: Math.floor(Date.now() / 1000) + 86400,
     })
     service = new CheckoutService()
     ;(service as any).stripe = {

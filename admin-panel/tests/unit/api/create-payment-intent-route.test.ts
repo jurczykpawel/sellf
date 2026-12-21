@@ -90,7 +90,7 @@ function adminQuery(table: string) {
 }
 
 vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, rpc: mocks.userRpc })),
+  createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, rpc: mocks.userRpc, from: adminQuery })),
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({
@@ -104,9 +104,8 @@ vi.mock('@/lib/services/product-validation', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/services/product-validation')>();
   return {
     ...actual,
-    ProductValidationService: {
-      validateEmail: vi.fn().mockResolvedValue(true),
-      validateTemporalAvailability: actual.ProductValidationService.validateTemporalAvailability,
+    ProductValidationService: class extends actual.ProductValidationService {
+      static validateEmail = vi.fn().mockResolvedValue(true);
     },
   };
 });
@@ -169,6 +168,8 @@ vi.mock('@/lib/stripe/ensure-product', () => ({ ensureStripeProduct: vi.fn().moc
 vi.mock('@/lib/stripe/subscription-dynamic-price', () => ({ createSubscriptionWithDynamicPrice: mocks.dynamicSubscription }));
 
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
+import * as placement from '@/lib/orders/place-order';
+import { CheckoutService } from '@/lib/services/checkout';
 import { POST } from '@/app/api/create-payment-intent/route';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 
@@ -432,6 +433,62 @@ it('pins the subscription context on a dynamic-price payment intent', async () =
   expect(mocks.dynamicSubscription).toHaveBeenCalledWith(expect.objectContaining({ instanceId: await getStripeInstanceId() }));
 });
 
+
+describe('product page and embedded checkout', () => {
+  const request = { productId: PRODUCT.id, email: 'buyer@example.com' };
+  let service: CheckoutService;
+  beforeEach(() => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+    service = new CheckoutService();
+    vi.spyOn(service, 'checkRateLimit').mockResolvedValue();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sends identical Stripe and order lines for an add-on with a 10% coupon', async () => {
+    const bumpId = '22222222-2222-4222-8222-222222222222';
+    const cart = { ...request, bumpProductIds: [bumpId], couponCode: 'TEN' };
+    mocks.bumpRows = [{ ...PRODUCT, id: bumpId, slug: 'addon', name: 'Add-on' }];
+    mocks.adminRpc.mockImplementation(async (name: string) => {
+      if (name === 'get_product_order_bumps') return { data: [{ bump_product_id: bumpId, bump_currency: 'PLN',
+        bump_price: 30, bump_id: 'ob-1', bump_access_duration: 7 }], error: null };
+      if (name === 'verify_coupon') return { data: { valid: true, id: 'coupon-1', code: 'TEN',
+        discount_type: 'percentage', discount_value: 10, exclude_order_bumps: false }, error: null };
+      return { data: null, error: null };
+    });
+    const place = vi.spyOn(placement, 'placeOrder').mockResolvedValue({ success: true });
+    expect((await POST(makeRequest(cart))).status).toBe(200);
+    vi.mocked(getCheckoutConfig).mockResolvedValueOnce({ ...(await getCheckoutConfig()), paymentMethodMode: 'automatic' });
+    mocks.sessionsCreate.mockResolvedValueOnce({ id: 'cs_embed', client_secret: 'cs_embed_secret_x', expires_at: 1800000000 });
+    await service.createCheckoutSession(cart, 'https://shop.example/return');
+
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(2);
+    const [[page], [embed]] = mocks.sessionsCreate.mock.calls;
+    expect([page.ui_mode, embed.ui_mode]).toEqual(['elements', 'embedded_page']);
+    expect(embed.line_items).toEqual(page.line_items);
+    expect(page.line_items).toMatchObject([
+      { quantity: 1, price_data: { unit_amount: 9000 } },
+      { quantity: 1, price_data: { unit_amount: 2700 } },
+    ]);
+    expect(place).toHaveBeenCalledTimes(2);
+    const [[, pageOrder, pageLines], [, embedOrder, embedLines]] = place.mock.calls;
+    expect([pageOrder.amount, embedOrder.amount]).toEqual([11700, 11700]);
+    expect(embedLines).toEqual(pageLines);
+    expect(pageLines).toMatchObject([{ product_id: PRODUCT.id, discounted_total: 90 },
+      { product_id: bumpId, order_bump_id: 'ob-1', discounted_total: 27 }]);
+  });
+
+  it('places two required units on the product page and sends the embed there', async () => {
+    mocks.productOverride = { checkout_profile: { v: 1, modules: [{ id: 'quantity', mode: 'hidden', min: 2, max: 2 }] } };
+    expect((await POST(makeRequest({ ...request, quantity: 2 }))).status).toBe(200);
+    await expect(service.createCheckoutSession(request, 'https://shop.example/return'))
+      .rejects.toMatchObject({ statusCode: 422, code: 'STANDARD_CHECKOUT_REQUIRED' });
+    expect(mocks.sessionsCreate).toHaveBeenCalledTimes(1);
+    expect(mocks.sessionsCreate.mock.calls[0][0].line_items).toMatchObject([{ quantity: 1, price_data: { unit_amount: 20000 } }]);
+    expect(mocks.adminRpc.mock.calls.filter(([name]) => name === 'place_order')).toMatchObject([
+      ['place_order', { p_order: { amount: 20000 }, p_lines: [{ quantity: 2, discounted_total: 200 }] }],
+    ]);
+  });
+});
 
 describe('checkout profile quantity', () => {
   beforeEach(() => { mocks.getUser.mockResolvedValue({ data: { user: null } }); });

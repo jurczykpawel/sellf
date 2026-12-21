@@ -1,0 +1,347 @@
+/**
+ * One pricing and order placement for every one-time Stripe checkout (Q, 2026.12.6): the product page
+ * (`ui_mode: 'elements'`, /api/create-payment-intent) and the embedded checkout (`ui_mode: 'embedded_page'`,
+ * /api/embed/checkout-session through CheckoutService). Both price the cart here, save it as a pending order with its
+ * pricing snapshot (`placeOrder`) and hand out the client secret only once that order is saved.
+ * Entry-only concerns stay in the routes: captcha, CORS and allowed domains (embed); W219 cart changes, the checkout
+ * profile and buyer data (product page).
+ * C3/C7 (buyer currency) add the exchange rate in `priceCheckoutOrder`; MP2 adds its session fields in
+ * `buildCheckoutSessionParams`. @see docs/agents/features/order-placement-and-checkout.md
+ */
+import type Stripe from 'stripe';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
+import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
+import { isBelowMinimumCharge } from '@/lib/currency/minor-units';
+import {
+  buildCheckoutLineSpecs, buildOrderSnapshotLines, buildStripeLineItems,
+  type CheckoutLineSpec, type OrderSnapshotLine,
+} from '@/lib/services/checkout-line-items';
+import { placeOrder } from '@/lib/orders/place-order';
+import { ATTRIBUTION_REF_KEY } from '@/lib/attribution/store';
+import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
+import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
+import { getOrCreateStripeTaxRate } from '@/lib/stripe/tax-rate-manager';
+import { applyTosConsent } from '@/lib/stripe/tos-consent';
+import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
+import { signCheckoutBinding } from '@/lib/security/checkout-binding';
+import { getEnabledPaymentMethodsForCurrency } from '@/lib/utils/payment-method-helpers';
+import type { PaymentMethodConfig } from '@/types/payment-config';
+import type { Database } from '@/types/database';
+
+type SessionParams = NonNullable<Parameters<Stripe['checkout']['sessions']['create']>[0]>;
+type PaymentMethodType = NonNullable<SessionParams['allowed_payment_method_types']>[number];
+type OrderInsert = Database['public']['Tables']['payment_transactions']['Insert'];
+type DataClient = SupabaseClient<Database>;
+
+export type CheckoutUiMode = 'elements' | 'embedded_page';
+/** Saved for a guest whose email Stripe collects; completion replaces it with the paid email. */
+export const PENDING_GUEST_EMAIL = 'pending@sellf.app';
+
+export interface CheckoutOrderProduct {
+  id: string; slug: string; name: string; description?: string | null; currency: string;
+  vat_rate?: number | null; price_includes_vat?: boolean | null; vat_exempt?: boolean | null; event_mode?: boolean | null;
+}
+export interface CheckoutOrderBump { product: CheckoutOrderProduct; price: number; orderBumpId: string; accessDuration: number | null }
+export interface CheckoutOrderCoupon {
+  id: string; code: string; discount_type: 'percentage' | 'fixed' | 'set_price'; discount_value: number;
+  exclude_order_bumps?: boolean; allowed_product_ids?: string[];
+}
+
+export interface CheckoutOrderInput {
+  uiMode: CheckoutUiMode;
+  product: CheckoutOrderProduct;
+  /** Price of one unit before coupon: the event tier or the effective (sale) price, resolved by the entry. */
+  unitPrice: number;
+  quantity: number;
+  /** Pay What You Want amount, already validated by the entry. */
+  customAmount?: number;
+  bumps: CheckoutOrderBump[];
+  coupon: CheckoutOrderCoupon | null;
+  email: string | null;
+  userId: string | null;
+  locale: 'pl' | 'en' | 'auto';
+  returnUrl: string;
+  /** Purchase attribution reference pinned in Stripe metadata (@see lib/attribution/store.ts). */
+  attributionRef?: string;
+  /** Entry-only metadata (buyer fields on the product page, embed ids); pricing keys are added here. */
+  metadata?: Record<string, string>;
+  customFieldValues?: Record<string, unknown>;
+  event?: { sessionId: string; ip: string | null };
+  checkoutConfig: CheckoutConfig;
+  /** Product page payment methods (`payment_method_config`); the embed uses the checkout config. */
+  paymentConfig: PaymentMethodConfig | null;
+}
+
+export type CheckoutOrderFailure = { ok: false; status: number; error: string; code?: string };
+
+export interface CheckoutOrderPricing {
+  ok: true;
+  /** What is charged before exclusive VAT, in minor units; also the pending order amount. */
+  totalMinor: number;
+  specs: CheckoutLineSpec[];
+  orderLines: OrderSnapshotLine[];
+  isFree: boolean;
+  minimumApplied: boolean;
+  discountAmount: number;
+  basePrice: number;
+  isPwyw: boolean;
+}
+
+/** PURE: the cart priced once. The line split must charge exactly the total the buyer was shown. */
+export function priceCheckoutOrder(input: CheckoutOrderInput): CheckoutOrderPricing | CheckoutOrderFailure {
+  const { product, quantity, coupon } = input;
+  const pricing = calculatePricing({
+    baseProductId: product.id, productPrice: input.unitPrice * quantity, productCurrency: product.currency,
+    quantity, customAmount: input.customAmount,
+    bumps: input.bumps.map(bump => ({ id: bump.product.id, price: bump.price, selected: true })),
+    coupon,
+  });
+  const line = (p: CheckoutOrderProduct) => ({ id: p.id, name: p.name, description: p.description, currency: p.currency,
+    vatRate: p.vat_rate, priceIncludesVat: p.price_includes_vat ?? undefined, vatExempt: p.vat_exempt ?? undefined });
+  const { specs, minimumApplied } = buildCheckoutLineSpecs({
+    main: line(product), mainPrice: pricing.basePrice / quantity, quantity,
+    bumps: input.bumps.map(bump => ({ product: line(bump.product), price: bump.price })),
+    coupon, taxMode: input.checkoutConfig.tax_mode,
+  });
+  const totalMinor = toStripeCents(pricing.totalGross, product.currency);
+  if (specs.reduce((sum, spec) => sum + spec.unitAmountMinor, 0) !== totalMinor) {
+    console.error(`[checkout-order] Line total mismatch: product=${product.id} expected=${totalMinor}`);
+    return { ok: false, status: 500, error: 'Failed to initialize checkout session' };
+  }
+  const orderLines = buildOrderSnapshotLines(specs, {
+    orderBumpIds: Object.fromEntries(input.bumps.map(bump => [bump.product.id, bump.orderBumpId])),
+    accessOverrides: Object.fromEntries(input.bumps.map(bump => [bump.product.id, bump.accessDuration])),
+  }).map(snapshot => input.event && snapshot.item_type === 'main_product' ? { ...snapshot, session_id: input.event.sessionId } : snapshot);
+  return { ok: true, totalMinor, specs, orderLines, isFree: pricing.isFreeWithCoupon, minimumApplied,
+    discountAmount: pricing.discountAmount, basePrice: pricing.basePrice, isPwyw: pricing.isPwyw };
+}
+
+/** Pricing and entry metadata used to complete the Checkout Session. */
+function sessionMetadata(input: CheckoutOrderInput, pricing: CheckoutOrderPricing): Record<string, string> {
+  const { product, coupon } = input;
+  const bumpIds = input.bumps.map(bump => bump.product.id);
+  const ids = bumpIds.join(',');
+  let truncated = ids;
+  if (ids.length > 500) {
+    truncated = ids.slice(0, 500);
+    truncated = truncated.slice(0, truncated.lastIndexOf(','));
+  }
+  return {
+    locale: input.locale === 'pl' || input.locale === 'en' ? input.locale : '',
+    product_id: product.id,
+    product_name: product.name,
+    user_id: input.userId ?? '',
+    email: input.email ?? '',
+    // Multi-bump: comma-separated IDs within Stripe's 500-char limit; the order keeps the full list.
+    bump_product_ids: truncated,
+    bump_product_id: input.bumps[0]?.product.id ?? '',
+    bump_product_name: input.bumps[0]?.product.name ?? '',
+    has_bump: bumpIds.length > 0 ? 'true' : '',
+    bump_count: String(bumpIds.length),
+    coupon_code: coupon?.code ?? '',
+    coupon_id: coupon?.id ?? '',
+    has_coupon: coupon ? 'true' : 'false',
+    coupon_discount: coupon ? `${coupon.discount_value}${coupon.discount_type === 'percentage' ? '%' : product.currency}` : '',
+    discount_amount: pricing.discountAmount.toString(),
+    custom_amount: pricing.isPwyw ? pricing.basePrice.toString() : '',
+    is_pwyw: pricing.isPwyw ? 'true' : 'false',
+    ...input.metadata,
+    ...(input.attributionRef ? { [ATTRIBUTION_REF_KEY]: input.attributionRef } : {}),
+  };
+}
+
+function applyProductPagePaymentMethods(checkoutSessionParams: SessionParams, paymentConfig: PaymentMethodConfig | null, currency: string): void {
+  // SECURITY: Payment method configuration is applied server-side only; the client cannot override it.
+  // FALLBACK STRATEGY: a missing or invalid config falls back to Stripe's dynamic payment methods, so checkout always works.
+  if (!paymentConfig) {
+    // Shouldn't happen (migration seed); keeps checkout working if the config table is empty or corrupted.
+    console.warn('[create-payment-intent] Payment config not found, using automatic mode');
+    return;
+  }
+  switch (paymentConfig.config_mode) {
+    case 'automatic':
+      // Checkout Sessions use Stripe automatic payment methods by default.
+      break;
+    case 'stripe_preset':
+      if (paymentConfig.stripe_pmc_id) {
+        checkoutSessionParams.payment_method_configuration = paymentConfig.stripe_pmc_id;
+      } else {
+        console.warn('[create-payment-intent] stripe_preset mode but no PMC ID, falling back to automatic');
+      }
+      break;
+    case 'custom': {
+      const enabledMethods = getEnabledPaymentMethodsForCurrency(paymentConfig, currency);
+      // Apple Pay & Google Pay are card wallets: they need 'card' to appear in ExpressCheckoutElement.
+      if (paymentConfig.enable_express_checkout && (paymentConfig.enable_apple_pay || paymentConfig.enable_google_pay)
+        && !enabledMethods.includes('card')) {
+        enabledMethods.push('card');
+      }
+      const checkoutPaymentMethods = enabledMethods.filter(method => method !== 'link');
+      if (checkoutPaymentMethods.length > 0) {
+        checkoutSessionParams.allowed_payment_method_types = checkoutPaymentMethods as PaymentMethodType[];
+      } else {
+        console.warn('[create-payment-intent] No payment methods match currency, falling back to automatic');
+      }
+      break;
+    }
+  }
+}
+
+/** Session parameters for either entry; the line items are the ones the order snapshot is built from. */
+export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pricing: CheckoutOrderPricing) {
+  const instanceMetadata = await stripeInstanceMetadata();
+  const metadata: Record<string, string> = { ...sessionMetadata(input, pricing), ...instanceMetadata };
+  const lineItems = await buildStripeLineItems(pricing.specs, { resolveTaxRate: getOrCreateStripeTaxRate });
+  const config = input.checkoutConfig;
+  const params: SessionParams = {
+    mode: 'payment',
+    ui_mode: input.uiMode,
+    line_items: lineItems as SessionParams['line_items'],
+    return_url: input.returnUrl,
+    locale: input.locale,
+    customer_email: input.email || undefined,
+    client_reference_id: input.userId || input.email || undefined,
+    metadata,
+    automatic_tax: config.automatic_tax,
+    // Only the completed embedded session carries the buyer's billing details.
+    payment_intent_data: input.uiMode === 'elements'
+      ? { metadata, receipt_email: input.email || undefined }
+      : { metadata: instanceMetadata },
+  };
+  if (input.uiMode === 'elements') {
+    applyProductPagePaymentMethods(params, input.paymentConfig, input.product.currency);
+    if (input.event) params.expires_at = Math.floor(Date.now() / 1000) + 1800;
+  } else {
+    Object.assign(params, {
+      // Server-side verification after the redirect back to the seller's page.
+      redirect_on_completion: 'always',
+      expires_at: Math.floor(Date.now() / 1000) + config.expires_hours * 60 * 60,
+      tax_id_collection: config.tax_id_collection,
+      billing_address_collection: config.billing_address_collection,
+    });
+    if (config.paymentMethodMode === 'stripe_preset' && config.stripePresetId) params.payment_method_configuration = config.stripePresetId;
+    else if (config.paymentMethodMode !== 'automatic') params.allowed_payment_method_types = [...config.payment_method_types] as PaymentMethodType[];
+    applyTosConsent(params as Parameters<typeof applyTosConsent>[0], config);
+    // The price stays in the product currency (no Stripe-side conversion).
+    applyAdaptivePricingOff(params as Parameters<typeof applyAdaptivePricingOff>[0]);
+  }
+  return { params, metadata, lineItems };
+}
+
+/** The pending order saved under a Stripe session (also the next cart version of a W219 update). */
+export function pendingCheckoutOrder(
+  input: CheckoutOrderInput, pricing: CheckoutOrderPricing, metadata: Record<string, string>,
+  session: Pick<Stripe.Checkout.Session, 'id' | 'livemode' | 'expires_at'>,
+): OrderInsert {
+  const stripeExpiry = input.event || input.uiMode === 'embedded_page';
+  return {
+    payment_provider: 'stripe',
+    livemode: session.livemode,
+    coupon_id: input.coupon?.id ?? null,
+    session_id: session.id,
+    user_id: input.userId,
+    product_id: input.product.id,
+    customer_email: input.email || PENDING_GUEST_EMAIL,
+    amount: pricing.totalMinor,
+    currency: input.product.currency,
+    stripe_payment_intent_id: null,
+    status: 'pending',
+    expires_at: stripeExpiry
+      ? new Date(session.expires_at * 1000).toISOString()
+      : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    metadata: {
+      ...metadata,
+      ...(input.event ? { event_ip: input.event.ip } : {}),
+      // Full bump list (not subject to Stripe's 500-char metadata limit)
+      bump_product_ids_full: input.bumps.map(bump => bump.product.id),
+    },
+    custom_field_values: (input.customFieldValues ?? {}) as OrderInsert['custom_field_values'],
+  };
+}
+
+export type OpenedCheckoutOrder = { ok: true; clientSecret: string; sessionId: string; expiresAt: number; bindingToken: string; minimumApplied: boolean };
+
+/**
+ * Create the Stripe session and save its pending order. The pending row is where buyer details are stored before payment
+ * and where abandoned carts are recovered from; when it cannot be saved the session is expired and no client secret leaves.
+ */
+export async function openCheckoutOrder(
+  stripe: Stripe, dataClient: DataClient, input: CheckoutOrderInput, pricing: CheckoutOrderPricing,
+  session: { params: SessionParams; metadata: Record<string, string> },
+  beforePlacement?: (sessionId: string) => Promise<void>,
+): Promise<OpenedCheckoutOrder | CheckoutOrderFailure> {
+  const checkoutSessionParams = session.params;
+  const created = await stripe.checkout.sessions.create(checkoutSessionParams);
+  await beforePlacement?.(created.id);
+  if (!created.client_secret) {
+    console.error('[checkout-order] Checkout Session missing client_secret', created.id);
+    return { ok: false, status: 500, error: 'Failed to initialize checkout session' };
+  }
+  const bindingToken = signCheckoutBinding({ stripeObjectId: created.id, userId: input.userId, productId: input.product.id });
+  let failure: { error?: string; status?: number } | null = null;
+  try {
+    const placed = await placeOrder(dataClient, pendingCheckoutOrder(input, pricing, session.metadata, created), pricing.orderLines);
+    if (!placed.success) { failure = placed; throw new Error(placed.error); }
+  } catch (error) {
+    console.error('[checkout-order] Failed to save pending order:', error instanceof Error ? error.message : error);
+    await expireBoundCheckoutSession(stripe, dataClient, { clientSecret: created.client_secret, bindingToken });
+    return { ok: false, status: failure?.status ?? 500, error: failure?.status ? failure.error! : 'Failed to initialize checkout session' };
+  }
+  return { ok: true, clientSecret: created.client_secret, sessionId: created.id, expiresAt: created.expires_at, bindingToken,
+    minimumApplied: pricing.minimumApplied };
+}
+
+/** Price, refuse what Stripe cannot charge, create the session and save the order: the whole one-time checkout. */
+export async function createCheckoutOrder(
+  stripe: Stripe, dataClient: DataClient, input: CheckoutOrderInput,
+): Promise<OpenedCheckoutOrder | CheckoutOrderFailure> {
+  const pricing = priceCheckoutOrder(input);
+  if (!pricing.ok) return pricing;
+  if (input.coupon && pricing.isFree) {
+    return { ok: false, status: 400, error: 'This coupon covers the full price. Please use the standard checkout for free access.' };
+  }
+  if (isBelowMinimumCharge(pricing.totalMinor, input.product.currency)) {
+    return { ok: false, status: 422, error: 'Product price is below the minimum charge', code: 'AMOUNT_BELOW_MINIMUM' };
+  }
+  return openCheckoutOrder(stripe, dataClient, input, pricing, await buildCheckoutSessionParams(input, pricing));
+}
+
+/** Order bumps offered with the product, priced from `order_bumps`; unknown or other-currency ids are ignored. */
+export async function loadCheckoutBumps(
+  dataClient: DataClient, product: { id: string; currency: string }, requestedIds: string[],
+): Promise<CheckoutOrderBump[]> {
+  if (requestedIds.length === 0) return [];
+  const { data: offered } = await dataClient.rpc('get_product_order_bumps', { product_id_param: product.id });
+  const valid = new Map((offered ?? [])
+    .filter(bump => requestedIds.includes(bump.bump_product_id) && bump.bump_currency === product.currency)
+    .map(bump => [bump.bump_product_id, bump]));
+  if (valid.size === 0) return [];
+  const { data: products } = await dataClient.from('products').select('*').in('id', [...valid.keys()]);
+  return (products ?? []).map(bump => {
+    const offer = valid.get(bump.id)!;
+    // SECURITY: the bump price comes from order_bumps, not the product's regular price.
+    return { product: bump, price: offer.bump_price, orderBumpId: offer.bump_id, accessDuration: offer.bump_access_duration };
+  });
+}
+
+/** `verify_coupon` (service client) for the order email; an invalid code is refused, never silently dropped. */
+export async function verifyCheckoutCoupon(
+  dataClient: DataClient, input: { code: string; productId: string; email: string | null; currency: string },
+): Promise<{ ok: true; coupon: CheckoutOrderCoupon } | { ok: false; status: number; error: string; rejected: boolean }> {
+  const { data, error } = await dataClient.rpc('verify_coupon', {
+    code_param: normalizeCouponCode(input.code), product_id_param: input.productId,
+    customer_email_param: input.email || undefined, currency_param: input.currency,
+  });
+  if (error) {
+    console.error('Coupon verification error:', error);
+    return { ok: false, status: 500, error: 'Failed to verify coupon. Please try again.', rejected: false };
+  }
+  const result = data as (CheckoutOrderCoupon & { valid: boolean; error?: string }) | null;
+  if (!result?.valid) {
+    return { ok: false, status: 400, error: result?.error || 'Coupon code is no longer valid. Please remove it and try again.', rejected: true };
+  }
+  return { ok: true, coupon: { id: result.id, code: result.code, discount_type: result.discount_type, discount_value: result.discount_value,
+    exclude_order_bumps: result.exclude_order_bumps, allowed_product_ids: result.allowed_product_ids || [] } };
+}
