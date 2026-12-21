@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -9,6 +9,8 @@ const BLOCKED = ['CCBot', 'GPTBot', 'ClaudeBot', 'Google-Extended', 'anthropic-a
 const ALLOWED = ['OAI-SearchBot', 'PerplexityBot', 'Claude-SearchBot'];
 
 describe('robots.txt of the instance', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it('points Sitemap to this instance, never to sellf.app', async () => {
     vi.stubEnv('SITE_URL', 'https://shop.example');
     const res = await GET();

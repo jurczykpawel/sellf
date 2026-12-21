@@ -235,31 +235,37 @@ function gcsFor(decision: TrackingDecision): string {
 /** Request the server container's GA4 client claims (same wire format as the browser's gtag hit). */
 function buildGtmSsRequest(event: TrackingEvent, decision: TrackingDecision, config: DestinationConfig) {
   const full = decision.action === 'send_full';
-  const q = new URLSearchParams({
-    v: '2',
-    tid: config.ga4_measurement_id!,
-    cid: `sellf.${event.eventId}`,
-    en: GA4_EVENT_NAMES[event.eventName],
-    'ep.meta_event_id': event.eventId,
-    'epn.value': String(event.value),
-    cu: event.currency,
-    gcs: gcsFor(decision),
-  });
-  if (event.orderId) q.set('ep.transaction_id', event.orderId);
+  // encodeURIComponent, not URLSearchParams: a space must be %20 (a `+` would reach Meta as a literal plus).
+  const pairs: Array<[string, string]> = [
+    ['v', '2'],
+    ['tid', config.ga4_measurement_id!],
+    ['cid', `sellf.${event.eventId}`],
+    ['en', GA4_EVENT_NAMES[event.eventName]],
+    ['ep.meta_event_id', event.eventId],
+    ['epn.value', String(event.value)],
+    ['cu', event.currency],
+    ['gcs', gcsFor(decision)],
+    ['dl', event.eventSourceUrl],
+  ];
+  if (event.orderId) pairs.push(['ep.transaction_id', event.orderId]);
+  // `~` separates the fields of a gtag item; a literal one is written `~~`.
+  const lit = (s: string) => s.replace(/~/g, '~~');
   (event.items ?? []).forEach((item, i) => {
-    q.set(`pr${i + 1}`, `id${item.item_id}~nm${item.item_name}~pr${item.price}~qt${item.quantity}`);
+    pairs.push([`pr${i + 1}`, `id${lit(item.item_id)}~nm${lit(item.item_name)}~pr${item.price}~qt${item.quantity}`]);
   });
 
-  const headers: Record<string, string> = {};
+  // Never let the container fall back to Sellf's own user agent: without a buyer one the header is sent empty.
+  // (The container still reports the connecting IP when no buyer IP is known; it cannot be suppressed.)
+  const headers: Record<string, string> = { 'User-Agent': '' };
   if (full) {
     const ud = event.userData;
-    if (ud.emailHashed) q.set('ep.user_data.email_address', ud.emailHashed);
-    if (ud.clientIp) q.set('_uip', ud.clientIp);
+    if (ud.emailHashed) pairs.push(['ep.user_data.email_address', ud.emailHashed]);
+    if (ud.clientIp) pairs.push(['_uip', ud.clientIp]);
     if (ud.userAgent) headers['User-Agent'] = ud.userAgent;
     const cookies = [ud.fbp && `_fbp=${ud.fbp}`, ud.fbc && `_fbc=${ud.fbc}`].filter(Boolean);
     if (cookies.length) headers.Cookie = cookies.join('; ');
   }
-  return { query: q.toString(), headers };
+  return { query: pairs.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&'), headers };
 }
 
 export const gtmSsDestination: TrackingDestination = {

@@ -284,6 +284,29 @@ describe('gtmSsDestination', () => {
       expect(opts.headers.Cookie).toBe('_fbp=fb.1.456.def; _fbc=fb.1.123.abc');
     });
 
+    it('sends the event source URL as dl (Meta requires it for website events)', async () => {
+      mockFetchOk({});
+      await gtmSsDestination.send(createEvent(), FULL, createConfig());
+      expect(sentRequest().params.get('dl')).toBe('https://example.com/p/test');
+    });
+
+    it('encodes spaces as %20 and doubles ~ in item names and ids so pr1 survives', async () => {
+      mockFetchOk({});
+      await gtmSsDestination.send(
+        createEvent({ items: [{ item_id: 'a~b', item_name: 'Mój kurs ~ A', price: 10, quantity: 2 }] }), FULL, createConfig());
+      const [url] = vi.mocked(undiciFetch).mock.calls[0];
+      expect(url as string).not.toContain('+');
+      expect(sentRequest().params.get('pr1')).toBe('ida~~b~nmMój kurs ~~ A~pr10~qt2');
+    });
+
+    it('without buyer IP and user agent (webhook purchase): no _uip and an empty User-Agent, never the server\'s', async () => {
+      mockFetchOk({});
+      await gtmSsDestination.send(createEvent({ userData: { emailHashed: 'a'.repeat(64) } }), FULL, createConfig());
+      const { params, opts } = sentRequest();
+      expect(params.has('_uip')).toBe(false);
+      expect(opts.headers['User-Agent']).toBe('');
+    });
+
     it('maps other Meta events to their GA4 names', async () => {
       mockFetchOk({});
       await gtmSsDestination.send(createEvent({ eventName: 'Lead' }), FULL, createConfig());
@@ -301,7 +324,7 @@ describe('gtmSsDestination', () => {
       expect(params.has('ep.user_data.email_address')).toBe(false);
       expect(params.has('_uip')).toBe(false);
       expect(opts.headers.Cookie).toBeUndefined();
-      expect(opts.headers['User-Agent']).toBeUndefined();
+      expect(opts.headers['User-Agent']).toBe('');
       expect(JSON.stringify([...params.entries()])).not.toContain('1.2.3.4');
     });
 
