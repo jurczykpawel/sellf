@@ -2906,6 +2906,8 @@ export type Database = {
           participants_reminder2_sent_at: string | null
           payment_due_at: string | null
           payment_provider: string
+          presentment_amount: number | null
+          presentment_currency: string | null
           pricing_snapshot_version: number | null
           product_id: string | null
           product_name: string | null
@@ -2923,6 +2925,7 @@ export type Database = {
           reminder_mail_delivery_unknown: boolean
           reminder_mail_sent_at: string | null
           reopened_at: string | null
+          sales_mode: string | null
           session_id: string | null
           settled_via: string | null
           source_gateway: string | null
@@ -2932,6 +2935,7 @@ export type Database = {
           stripe_invoice_id: string | null
           stripe_payment_intent_id: string | null
           subscription_id: string | null
+          tax_liability: string | null
           tax_snapshot_status: string
           tax_total: number | null
           transfer_declared_at: string | null
@@ -2990,6 +2994,8 @@ export type Database = {
           participants_reminder2_sent_at?: string | null
           payment_due_at?: string | null
           payment_provider?: string
+          presentment_amount?: number | null
+          presentment_currency?: string | null
           pricing_snapshot_version?: number | null
           product_id?: string | null
           product_name?: string | null
@@ -3007,6 +3013,7 @@ export type Database = {
           reminder_mail_delivery_unknown?: boolean
           reminder_mail_sent_at?: string | null
           reopened_at?: string | null
+          sales_mode?: string | null
           session_id?: string | null
           settled_via?: string | null
           source_gateway?: string | null
@@ -3016,6 +3023,7 @@ export type Database = {
           stripe_invoice_id?: string | null
           stripe_payment_intent_id?: string | null
           subscription_id?: string | null
+          tax_liability?: string | null
           tax_snapshot_status?: string
           tax_total?: number | null
           transfer_declared_at?: string | null
@@ -3074,6 +3082,8 @@ export type Database = {
           participants_reminder2_sent_at?: string | null
           payment_due_at?: string | null
           payment_provider?: string
+          presentment_amount?: number | null
+          presentment_currency?: string | null
           pricing_snapshot_version?: number | null
           product_id?: string | null
           product_name?: string | null
@@ -3091,6 +3101,7 @@ export type Database = {
           reminder_mail_delivery_unknown?: boolean
           reminder_mail_sent_at?: string | null
           reopened_at?: string | null
+          sales_mode?: string | null
           session_id?: string | null
           settled_via?: string | null
           source_gateway?: string | null
@@ -3100,6 +3111,7 @@ export type Database = {
           stripe_invoice_id?: string | null
           stripe_payment_intent_id?: string | null
           subscription_id?: string | null
+          tax_liability?: string | null
           tax_snapshot_status?: string
           tax_total?: number | null
           transfer_declared_at?: string | null
@@ -3629,11 +3641,13 @@ export type Database = {
           sale_price_until: string | null
           sale_quantity_limit: number | null
           sale_quantity_sold: number
+          sales_mode: string
           seller_id: string | null
           show_price_presets: boolean
           slug: string
           stripe_price_id: string | null
           stripe_product_id: string | null
+          stripe_tax_code: string | null
           success_redirect_url: string | null
           thumbnail_url: string | null
           trial_days: number | null
@@ -3698,11 +3712,13 @@ export type Database = {
           sale_price_until?: string | null
           sale_quantity_limit?: number | null
           sale_quantity_sold?: number
+          sales_mode?: string
           seller_id?: string | null
           show_price_presets?: boolean
           slug: string
           stripe_price_id?: string | null
           stripe_product_id?: string | null
+          stripe_tax_code?: string | null
           success_redirect_url?: string | null
           thumbnail_url?: string | null
           trial_days?: number | null
@@ -3767,11 +3783,13 @@ export type Database = {
           sale_price_until?: string | null
           sale_quantity_limit?: number | null
           sale_quantity_sold?: number
+          sales_mode?: string
           seller_id?: string | null
           show_price_presets?: boolean
           slug?: string
           stripe_price_id?: string | null
           stripe_product_id?: string | null
+          stripe_tax_code?: string | null
           success_redirect_url?: string | null
           thumbnail_url?: string | null
           trial_days?: number | null
@@ -4419,6 +4437,7 @@ export type Database = {
           created_at: string
           custom_settings: Json | null
           default_currency: string
+          default_sales_mode: string
           dpo_contact: string | null
           font_family: string | null
           foreign_sales_mode: string
@@ -4431,6 +4450,7 @@ export type Database = {
           krs: string | null
           legal_form: string | null
           logo_url: string | null
+          managed_payments_enabled: boolean
           nip: string | null
           omnibus_enabled: boolean
           privacy_policy_url: string | null
@@ -4464,6 +4484,7 @@ export type Database = {
           created_at?: string
           custom_settings?: Json | null
           default_currency?: string
+          default_sales_mode?: string
           dpo_contact?: string | null
           font_family?: string | null
           foreign_sales_mode?: string
@@ -4476,6 +4497,7 @@ export type Database = {
           krs?: string | null
           legal_form?: string | null
           logo_url?: string | null
+          managed_payments_enabled?: boolean
           nip?: string | null
           omnibus_enabled?: boolean
           privacy_policy_url?: string | null
@@ -4509,6 +4531,7 @@ export type Database = {
           created_at?: string
           custom_settings?: Json | null
           default_currency?: string
+          default_sales_mode?: string
           dpo_contact?: string | null
           font_family?: string | null
           foreign_sales_mode?: string
@@ -4521,6 +4544,7 @@ export type Database = {
           krs?: string | null
           legal_form?: string | null
           logo_url?: string | null
+          managed_payments_enabled?: boolean
           nip?: string | null
           omnibus_enabled?: boolean
           privacy_policy_url?: string | null
@@ -5792,6 +5816,21 @@ export type Database = {
       }
       admin_update_foreign_sales_settings: {
         Args: { p_settings: Json }
+        Returns: undefined
+      }
+      admin_update_product_sales_mode: {
+        Args: {
+          p_product_id: string
+          p_sales_mode: string
+          p_stripe_tax_code: string
+        }
+        Returns: undefined
+      }
+      admin_update_sales_mode_settings: {
+        Args: {
+          p_default_sales_mode: string
+          p_managed_payments_enabled: boolean
+        }
         Returns: undefined
       }
       affiliate_admin: { Args: { p_actor: string }; Returns: undefined }
@@ -7188,11 +7227,13 @@ export type Database = {
           sale_price_until: string | null
           sale_quantity_limit: number | null
           sale_quantity_sold: number
+          sales_mode: string
           seller_id: string | null
           show_price_presets: boolean
           slug: string
           stripe_price_id: string | null
           stripe_product_id: string | null
+          stripe_tax_code: string | null
           success_redirect_url: string | null
           thumbnail_url: string | null
           trial_days: number | null
@@ -7528,11 +7569,13 @@ export type Database = {
           sale_price_until: string | null
           sale_quantity_limit: number | null
           sale_quantity_sold: number
+          sales_mode: string
           seller_id: string | null
           show_price_presets: boolean
           slug: string
           stripe_price_id: string | null
           stripe_product_id: string | null
+          stripe_tax_code: string | null
           success_redirect_url: string | null
           thumbnail_url: string | null
           trial_days: number | null
@@ -7612,11 +7655,13 @@ export type Database = {
           sale_price_until: string | null
           sale_quantity_limit: number | null
           sale_quantity_sold: number
+          sales_mode: string
           seller_id: string | null
           show_price_presets: boolean
           slug: string
           stripe_price_id: string | null
           stripe_product_id: string | null
+          stripe_tax_code: string | null
           success_redirect_url: string | null
           thumbnail_url: string | null
           trial_days: number | null
@@ -7708,11 +7753,13 @@ export type Database = {
           sale_price_until: string | null
           sale_quantity_limit: number | null
           sale_quantity_sold: number
+          sales_mode: string
           seller_id: string | null
           show_price_presets: boolean
           slug: string
           stripe_price_id: string | null
           stripe_product_id: string | null
+          stripe_tax_code: string | null
           success_redirect_url: string | null
           thumbnail_url: string | null
           trial_days: number | null
@@ -8196,6 +8243,8 @@ export type Database = {
           participants_reminder2_sent_at: string | null
           payment_due_at: string | null
           payment_provider: string
+          presentment_amount: number | null
+          presentment_currency: string | null
           pricing_snapshot_version: number | null
           product_id: string | null
           product_name: string | null
@@ -8213,6 +8262,7 @@ export type Database = {
           reminder_mail_delivery_unknown: boolean
           reminder_mail_sent_at: string | null
           reopened_at: string | null
+          sales_mode: string | null
           session_id: string | null
           settled_via: string | null
           source_gateway: string | null
@@ -8222,6 +8272,7 @@ export type Database = {
           stripe_invoice_id: string | null
           stripe_payment_intent_id: string | null
           subscription_id: string | null
+          tax_liability: string | null
           tax_snapshot_status: string
           tax_total: number | null
           transfer_declared_at: string | null

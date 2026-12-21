@@ -323,7 +323,7 @@ INSERT INTO products (
   name, slug, description, long_description, icon, price, currency,
   vat_rate, price_includes_vat, features, is_active, is_featured, is_listed,
   allow_custom_price, custom_price_min, show_price_presets, custom_price_presets,
-  checkout_template
+  checkout_template, sales_mode
 ) VALUES (
   'Postaw mi kawę',
   'postaw-mi-kawe',
@@ -342,7 +342,7 @@ INSERT INTO products (
   1,
   true,
   '[3, 5, 10, 25]',
-  'tip-jar'
+  'tip-jar', 'direct'
 );
 
 -- Insert sample order bumps (multi-bump: premium-course has 3, vip-masterclass has 2)

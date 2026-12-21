@@ -39,6 +39,21 @@ amounts must agree with the charge within one base minor unit; without `fx` they
 version. `_reserve_coupon(..., base_currency_param)` accepts an amount coupon in the base currency on a converted order.
 Settings are written only by the RPC `admin_update_foreign_sales_settings(jsonb)` (admin, one `audit_log` entry).
 
+## Tryb płatności
+
+`products.sales_mode` stores `direct` (default) or `managed`. Only the creation form may suggest
+`shop_config.default_sales_mode`. A transition to managed requires `shop_config.managed_payments_enabled`
+(initially false), checked by `guard_product_sales_mode`. Product checks require `stripe_tax_code`
+(`txcd_` + eight digits) for managed and exclude events, custom prices, subscriptions and a buyer module
+with nonempty `bank_transfer_for`. The product trigger and `guard_bump_sales_mode` on `order_bumps`
+require matching modes in both directions. OTO is a separate purchase.
+Admin RPCs `admin_update_sales_mode_settings` and `admin_update_product_sales_mode` audit both values.
+API v1 and MCP keep the audited product mutation. Checkout ignores buyer-supplied mode and code
+on the product page and metadata update. Embed rejects unknown fields with HTTP 400.
+MP1 creates no managed sessions. Read NULL `payment_transactions.sales_mode` as direct for older orders.
+Managed orders exclude `fx_rate`. Store `presentment_amount` and `presentment_currency` together,
+with `tax_liability` independently nullable (`stripe`, `shop` or `review`).
+
 # Product checkout profiles
 
 `products.checkout_profile` is nullable presentation and data collection configuration;

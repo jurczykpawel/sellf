@@ -1288,3 +1288,132 @@ BEGIN
  END IF;
  RETURN NULL;
 END $$;
+
+-- MP1: product payment mode. Keep existing product writes column-scoped before adding the new fields.
+DO $$
+DECLARE
+  existing_columns text;
+BEGIN
+  SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO existing_columns
+  FROM pg_catalog.pg_attribute
+  WHERE attrelid = 'public.products'::regclass AND attnum > 0 AND NOT attisdropped
+    AND attname NOT IN ('sales_mode', 'stripe_tax_code');
+  IF has_table_privilege('authenticated', 'public.products', 'INSERT') THEN
+    REVOKE INSERT ON public.products FROM authenticated;
+    EXECUTE format('GRANT INSERT (%s) ON public.products TO authenticated', existing_columns);
+  END IF;
+  IF has_table_privilege('authenticated', 'public.products', 'UPDATE') THEN
+    REVOKE UPDATE ON public.products FROM authenticated;
+    EXECUTE format('GRANT UPDATE (%s) ON public.products TO authenticated', existing_columns);
+  END IF;
+END $$;
+
+ALTER TABLE public.shop_config
+  ADD COLUMN IF NOT EXISTS default_sales_mode text NOT NULL DEFAULT 'direct' CHECK (default_sales_mode IN ('direct','managed')),
+  ADD COLUMN IF NOT EXISTS managed_payments_enabled boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS sales_mode text NOT NULL DEFAULT 'direct' CHECK (sales_mode IN ('direct','managed')),
+  ADD COLUMN IF NOT EXISTS stripe_tax_code text CHECK (stripe_tax_code ~ '^txcd_[0-9]{8}$');
+ALTER TABLE public.products
+  DROP CONSTRAINT IF EXISTS products_managed_tax_code,
+  DROP CONSTRAINT IF EXISTS products_managed_event,
+  DROP CONSTRAINT IF EXISTS products_managed_custom_price,
+  DROP CONSTRAINT IF EXISTS products_managed_subscription,
+  DROP CONSTRAINT IF EXISTS products_managed_bank_transfer;
+ALTER TABLE public.products
+  ADD CONSTRAINT products_managed_tax_code CHECK (sales_mode <> 'managed' OR stripe_tax_code IS NOT NULL),
+  ADD CONSTRAINT products_managed_event CHECK (sales_mode <> 'managed' OR NOT event_mode),
+  ADD CONSTRAINT products_managed_custom_price CHECK (sales_mode <> 'managed' OR NOT allow_custom_price),
+  ADD CONSTRAINT products_managed_subscription CHECK (sales_mode <> 'managed' OR product_type = 'one_time'),
+  ADD CONSTRAINT products_managed_bank_transfer CHECK (sales_mode <> 'managed' OR NOT
+    (checkout_profile @? '$.modules[*] ? (@.id == "buyer").bank_transfer_for[*]'));
+
+ALTER TABLE public.payment_transactions
+  ADD COLUMN IF NOT EXISTS sales_mode text CHECK (sales_mode IN ('direct','managed')),
+  ADD COLUMN IF NOT EXISTS presentment_amount bigint,
+  ADD COLUMN IF NOT EXISTS presentment_currency text,
+  ADD COLUMN IF NOT EXISTS tax_liability text CHECK (tax_liability IN ('stripe','shop','review'));
+ALTER TABLE public.payment_transactions
+  DROP CONSTRAINT IF EXISTS payment_transactions_presentment_pair,
+  DROP CONSTRAINT IF EXISTS payment_transactions_managed_fx;
+ALTER TABLE public.payment_transactions
+  ADD CONSTRAINT payment_transactions_presentment_pair CHECK ((presentment_amount IS NULL) = (presentment_currency IS NULL)),
+  ADD CONSTRAINT payment_transactions_managed_fx CHECK (sales_mode IS DISTINCT FROM 'managed' OR fx_rate IS NULL);
+
+-- A mode change holds the product row. A bump write takes shared locks on both products in id order.
+CREATE OR REPLACE FUNCTION public.guard_product_sales_mode() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.sales_mode = OLD.sales_mode THEN RETURN NEW; END IF;
+  IF NEW.sales_mode = 'managed' AND NOT EXISTS (
+    SELECT 1 FROM public.shop_config WHERE managed_payments_enabled FOR SHARE
+  ) THEN
+    RAISE EXCEPTION 'managed_payments_disabled' USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' AND EXISTS (
+    SELECT 1 FROM public.order_bumps b
+    JOIN public.products p ON p.id = CASE WHEN b.main_product_id = NEW.id THEN b.bump_product_id ELSE b.main_product_id END
+    WHERE (b.main_product_id = NEW.id OR b.bump_product_id = NEW.id) AND p.sales_mode <> NEW.sales_mode
+  ) THEN
+    RAISE EXCEPTION 'bump_sales_mode_mismatch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.guard_product_sales_mode() FROM PUBLIC, anon, authenticated, service_role;
+CREATE OR REPLACE TRIGGER guard_product_sales_mode AFTER INSERT OR UPDATE OF sales_mode ON public.products
+  FOR EACH ROW EXECUTE FUNCTION public.guard_product_sales_mode();
+
+CREATE OR REPLACE FUNCTION public.guard_bump_sales_mode() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF (SELECT count(DISTINCT sales_mode) FROM (
+    SELECT sales_mode FROM public.products WHERE id IN (NEW.main_product_id, NEW.bump_product_id)
+    ORDER BY id FOR SHARE
+  ) AS pair) > 1 THEN
+    RAISE EXCEPTION 'bump_sales_mode_mismatch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.guard_bump_sales_mode() FROM PUBLIC, anon, authenticated, service_role;
+CREATE OR REPLACE TRIGGER guard_bump_sales_mode AFTER INSERT OR UPDATE OF main_product_id, bump_product_id ON public.order_bumps
+  FOR EACH ROW EXECUTE FUNCTION public.guard_bump_sales_mode();
+
+CREATE OR REPLACE FUNCTION public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  previous record;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT id, default_sales_mode, managed_payments_enabled INTO STRICT previous FROM public.shop_config FOR UPDATE;
+  UPDATE public.shop_config SET default_sales_mode = p_default_sales_mode, managed_payments_enabled = p_managed_payments_enabled
+  WHERE id = previous.id;
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('shop_config', 'UPDATE', actor, actor, to_jsonb(previous),
+    jsonb_build_object('id', previous.id, 'default_sales_mode', p_default_sales_mode, 'managed_payments_enabled', p_managed_payments_enabled));
+END $$;
+REVOKE ALL ON FUNCTION public.admin_update_sales_mode_settings(text,boolean) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_update_sales_mode_settings(text,boolean) TO authenticated;
+
+-- API v1 and MCP already audit the entire product via mutate_product_as.
+CREATE OR REPLACE FUNCTION public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  previous record;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  SELECT id, sales_mode, stripe_tax_code INTO STRICT previous FROM public.products WHERE id = p_product_id FOR UPDATE;
+  UPDATE public.products SET sales_mode = p_sales_mode, stripe_tax_code = p_stripe_tax_code WHERE id = p_product_id;
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('products', 'UPDATE', actor, actor, to_jsonb(previous),
+    jsonb_build_object('id', p_product_id, 'sales_mode', p_sales_mode, 'stripe_tax_code', p_stripe_tax_code));
+END $$;
+REVOKE ALL ON FUNCTION public.admin_update_product_sales_mode(uuid,text,text) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_update_product_sales_mode(uuid,text,text) TO authenticated;
