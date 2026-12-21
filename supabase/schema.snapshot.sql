@@ -14486,7 +14486,8 @@ BEGIN
       revocation_reason=CASE WHEN item.revoked_at IS NULL OR item.revoked_by_dispute_id IS NOT NULL THEN why
         ELSE coalesce(item.revocation_reason,why) END
       WHERE l.id=item.id;
-    IF p_actor IS NOT NULL THEN
+    -- Only a license this call actually changed gets an entry: a new revoke, or a dispute-owned one made permanent.
+    IF p_actor IS NOT NULL AND (item.revoked_at IS NULL OR item.revoked_by_dispute_id IS NOT NULL) THEN
       INSERT INTO public.audit_log(table_name,operation,performed_by,old_values,new_values)
         VALUES('issued_licenses','UPDATE',p_actor,
           jsonb_build_object('license_id',item.id,'product_id',item.product_id,'email',item.email,'order_id',item.order_id,'revoked_at',item.revoked_at),
@@ -22402,7 +22403,7 @@ CREATE TRIGGER free_grant_fields BEFORE INSERT OR UPDATE ON public.user_product_
 -- Name: products guard_bundle_component_shape_trigger; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
-CREATE TRIGGER guard_bundle_component_shape_trigger BEFORE UPDATE OF product_type, is_bundle ON public.products FOR EACH ROW WHEN (((new.product_type IS DISTINCT FROM 'one_time'::text) OR (new.is_bundle IS TRUE))) EXECUTE FUNCTION public.guard_bundle_component_shape();
+CREATE TRIGGER guard_bundle_component_shape_trigger BEFORE UPDATE OF product_type, is_bundle ON public.products FOR EACH ROW WHEN ((((new.product_type IS DISTINCT FROM 'one_time'::text) OR (new.is_bundle IS TRUE)) AND ((old.product_type IS DISTINCT FROM new.product_type) OR (old.is_bundle IS DISTINCT FROM new.is_bundle)))) EXECUTE FUNCTION public.guard_bundle_component_shape();
 
 
 --

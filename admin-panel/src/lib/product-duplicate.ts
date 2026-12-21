@@ -18,25 +18,31 @@ export function storedSourceId(product: ProductDraft | null | undefined): string
 const SLUG_MAX = 80;
 const COPY_SUFFIX = '-kopia';
 
+/** A stored address in the form `validateSlug` accepts: lowercase, `_` and other separators as single hyphens. */
+export function normalizeSlugBase(slug: string): string {
+  return slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 /** The address a duplicate starts with: `<slug>-kopia`, then `-2`, `-3`… while another product holds it. */
-export function duplicateSlug(sourceSlug: string, taken: ReadonlySet<string> = new Set()): string {
-  const clip = (value: string, suffix: string) => `${value.slice(0, SLUG_MAX - suffix.length).replace(/-+$/, '')}${suffix}`;
-  const first = clip(sourceSlug, COPY_SUFFIX);
+export function duplicateSlug(sourceSlug: string, taken: ReadonlySet<string> = new Set(), copySuffix: string = COPY_SUFFIX): string {
+  const base = normalizeSlugBase(sourceSlug) || 'produkt';
+  const clip = (suffix: string) => `${base.slice(0, SLUG_MAX - suffix.length).replace(/-+$/, '')}${suffix}`;
+  const first = clip(copySuffix);
   if (!taken.has(first)) return first;
   for (let n = 2; ; n++) {
-    const candidate = clip(sourceSlug, `${COPY_SUFFIX}-${n}`);
+    const candidate = clip(`${copySuffix}-${n}`);
     if (!taken.has(candidate)) return candidate;
   }
 }
 
 /** Copy of a product without its identity; event sessions and tiers keep their data but not their ids. */
-export function duplicateProductDraft(product: Product, namePrefix: string, takenSlugs: ReadonlySet<string> = new Set()): ProductDraft {
+export function duplicateProductDraft(product: Product, namePrefix: string, takenSlugs: ReadonlySet<string> = new Set(), copySuffix?: string): ProductDraft {
   return {
     ...product,
     name: `${namePrefix}${product.name}`,
     id: '' as Product['id'],
     duplicatedFrom: product.id,
-    slug: duplicateSlug(product.slug, takenSlugs),
+    slug: duplicateSlug(product.slug, takenSlugs, copySuffix),
     created_at: '' as Product['created_at'],
     updated_at: '' as Product['updated_at'],
     // The copy is a new product: it starts outside the archive.

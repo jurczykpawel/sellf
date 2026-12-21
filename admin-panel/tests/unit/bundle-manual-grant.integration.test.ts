@@ -206,10 +206,10 @@ describe('a component the buyer also has from a subscription or a claim of their
 
   it('does not let a claim of a component that is no longer one-time outlive the bundle @W468c', () => {
     // A state older shops can hold: the guard against it (W481) only stops new changes.
-    passes(`ALTER TABLE public.products DISABLE TRIGGER guard_bundle_component_shape_trigger;
+    passes(`SET LOCAL session_replication_role = replica;
       UPDATE public.products SET product_type='subscription', recurring_price=10, billing_interval='month', billing_interval_count=1
         WHERE id='{forever}';
-      ALTER TABLE public.products ENABLE TRIGGER guard_bundle_component_shape_trigger;
+      SET LOCAL session_replication_role = origin;
       ${grantBundle} ${claimFree('forever')} ${revoke('bundle')} ${gone('forever')}`);
   });
 
@@ -288,8 +288,9 @@ describe('a component that cannot be granted', () => {
 
   it('does not add the missing components when the bundle is no longer a one-time product @W481', () => {
     passes(`${free} ${block} ${claim} ${gone('forever')} ${noTrigger}
-      ALTER TABLE public.products DISABLE TRIGGER enforce_product_type_immutable_after_sale;
+      SET LOCAL session_replication_role = replica;
       UPDATE public.products SET product_type='subscription', price=0, recurring_price=10, billing_interval='month', billing_interval_count=1 WHERE id='{bundle}';
+      SET LOCAL session_replication_role = origin;
       ${claim} ${gone('forever')}`);
   });
 

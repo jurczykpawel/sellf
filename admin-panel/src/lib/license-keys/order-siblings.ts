@@ -15,5 +15,5 @@ export function activeProductNamesOfOrder(
   orderId: string,
   activeOfOrders: readonly { order_id: string; product_name?: string | null; products?: { name: string } | null }[],
 ): string[] {
-  return activeOfOrders.filter(row => row.order_id === orderId).map(row => row.products?.name ?? row.product_name ?? '—');
+  return [...new Set(activeOfOrders.filter(row => row.order_id === orderId).map(row => row.products?.name ?? row.product_name ?? '—'))];
 }

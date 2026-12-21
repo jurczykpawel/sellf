@@ -39,6 +39,7 @@ describe('manual revocation of one license of a multi-license order (#137)', () 
       SELECT public.revoke_issued_licenses(ARRAY['${ids.ebook}'::uuid],'${ids.seller}','manual');
       CREATE TEMP TABLE again AS SELECT * FROM public.revoke_issued_licenses(ARRAY['${ids.course}'::uuid],'${ids.seller}','manual');
       ${assert(`(SELECT count(*)=2 AND NOT bool_or(changed) FROM again)`, 'A repeated revoke changes nothing')}
+      ${assert(`(SELECT count(*)=2 FROM public.audit_log WHERE table_name='issued_licenses' AND new_values->>'action'='license_revoked' AND performed_by='${ids.seller}')`, 'A repeated revoke adds no audit entries')}
     `)).not.toThrow();
   });
   it('a system revoke of one license (no actor) stays on that license', () => {
