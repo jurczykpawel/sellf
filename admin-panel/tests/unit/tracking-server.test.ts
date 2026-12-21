@@ -221,6 +221,31 @@ describe('trackServerSideConversion', () => {
     return mod.trackServerSideConversion;
   }
 
+  it.each(['none', 'marketing'])('routes the fulfilled order with %s consent in strict mode', async consent => {
+    const { serverPurchaseConversion } = await import('@/lib/services/fulfill-paid-order');
+    const track = await getTrackFn();
+    setupSupabaseMock(createGtmSSConfig({ conversion_tracking_mode: 'strict' }));
+    setupMultiFetchMock([
+      { pattern: 'gtm.example.com', body: {} },
+      { pattern: 'graph.facebook.com', body: { events_received: 1 } },
+    ]);
+    const purchase = serverPurchaseConversion({
+      kind: 'stripe', source: 'stripe_webhook', sessionId: 'cs_test_consent', txId: 'tx', consent,
+      productId: 'course', productName: 'Course', slug: 'course', amount: 1700, currency: 'pln',
+      email: 'test@example.com', baseUrl: 'https://shop.example',
+    });
+    const result = await track(purchase!);
+    if (consent === 'none') {
+      expect(result).toMatchObject({ skipped: true, reason: 'no_consent_strict_mode' });
+      expect(undiciFetch).not.toHaveBeenCalled();
+    } else {
+      expect(result.success).toBe(true);
+      for (const destination of ['gtm_ss', 'fb_capi']) {
+        expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ destination, status: 'success' }));
+      }
+    }
+  });
+
   // ----- Event type filtering -----
 
   describe('event type filtering', () => {

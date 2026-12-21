@@ -56,8 +56,12 @@ export default function IntegrationsForm({ initialData, hasExternalConsent }: In
       }, {})
       const result = await updateIntegrationsConfig(changedData)
       if (result.error) {
-        const details = 'details' in result ? Object.values(result.details ?? {}).flat().join(' ') : ''
-        toast.error(details ? `${result.error}: ${details}` : result.error)
+        const details = 'details' in result ? result.details : undefined
+        const messages = Object.entries(details ?? {}).flatMap(([field, errors]) =>
+          field === 'ga4_measurement_id' ? [t('gtm.ga4MeasurementIdInvalid')] : errors
+        )
+        const summary = details && Object.hasOwn(details, 'ga4_measurement_id') ? '' : result.error
+        toast.error([summary, messages.join(' ')].filter(Boolean).join(': '))
       } else {
         toast.success(t('messages.saveSuccess'))
         if (dirtyFields.has('facebook_capi_token')) {

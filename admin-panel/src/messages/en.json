@@ -683,6 +683,7 @@
       "ga4MeasurementId": "GA4 Measurement ID",
       "ga4MeasurementIdPlaceholder": "G-XXXXXXXXXX",
       "ga4MeasurementIdHelp": "Required for server-to-server events: the server container routes them by this GA4 stream, and its Meta tag only fires for it.",
+      "ga4MeasurementIdInvalid": "Invalid GA4 Measurement ID. Use the format G-XXXXXXXXXX.",
       "ga4MeasurementIdMissing": "Server-to-server forwarding is on, but the GA4 Measurement ID is empty, so no events are sent. Enter the ID of your GA4 stream.",
       "ssEnabledHelp": "Send conversion events (Purchase, Lead) from backend directly to GTM SS container. Supports Facebook CAPI, TikTok Events API, and other tags configured in GTM.",
       "containerIdPlaceholder": "GTM-XXXXXX",

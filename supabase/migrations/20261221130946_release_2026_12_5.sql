@@ -85,3 +85,32 @@ $$;
 
 REVOKE ALL ON FUNCTION public.update_integrations_config(jsonb, uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_integrations_config(jsonb, uuid, uuid, boolean) TO service_role;
+
+-- Refresh the decision for every reference the purchase snapshot can read.
+CREATE OR REPLACE FUNCTION public.refresh_checkout_consent(p_refs text[], p_consent text)
+RETURNS integer
+LANGUAGE plpgsql SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  saved integer;
+BEGIN
+  IF p_consent IS NULL OR p_consent NOT IN ('none', 'analytics', 'marketing') THEN
+    RAISE EXCEPTION 'Invalid consent level' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.checkout_attribution
+  SET payload = payload || jsonb_build_object('consent', p_consent)
+    || CASE WHEN p_consent = 'marketing' THEN '{}'::jsonb ELSE '{"click":null}'::jsonb END
+    || CASE WHEN p_consent = 'none' THEN jsonb_build_object(
+      'first', NULL, 'sessions_count', NULL, 'first_seen_at', NULL,
+      'mode', CASE WHEN jsonb_typeof(payload->'last') = 'object' THEN 'url' ELSE 'none' END
+    ) ELSE '{}'::jsonb END
+  WHERE ref = ANY(p_refs);
+  GET DIAGNOSTICS saved = ROW_COUNT;
+  RETURN saved;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.refresh_checkout_consent(text[], text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.refresh_checkout_consent(text[], text) TO service_role;

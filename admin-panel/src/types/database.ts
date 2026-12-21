@@ -7854,6 +7854,10 @@ export type Database = {
         }
         Returns: Json
       }
+      refresh_checkout_consent: {
+        Args: { p_consent: string; p_refs: string[] }
+        Returns: number
+      }
       release_subscription_bundle_component: {
         Args: { p_access_id: string; p_subscription_id: string }
         Returns: boolean

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   applyIdentity: vi.fn(),
 }));
 
+vi.mock('@/lib/integrations/public-config', () => ({ getPublicIntegrationsConfig: async () => ({ consent_provider: 'sellf' }) }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: null } }) } })),
 }));
