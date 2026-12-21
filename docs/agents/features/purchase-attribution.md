@@ -23,7 +23,9 @@ best effort. Renewals copy the first checkout's source.
 On Sellf's own Stripe Elements form, Pay calls `update-payment-metadata` before `checkout.confirm()`.
 The service-only `refresh_checkout_consent` RPC updates the consent on all matching pending rows
 (session and `sf_attr_ref`, or PaymentIntent and subscription id) together, clearing `click` below
-marketing and preserving the original touches and timestamps. A failed write or no matching row
+marketing. With `none`, it also clears `first`, `sessions_count` and `first_seen_at`, keeping `last`
+and setting `mode` to `url` when `last` exists or `none` otherwise. Increasing consent does not
+restore cleared data. A failed write or no matching row
 stops confirmation. Stripe Embedded Checkout on a seller's page captures consent at session creation.
 Orders paid outside Sellf (provider kind `external`, history import) get no automatic attribution row; the
 history import writes the previous shop's source explicitly (same payload as `checkout_attribution`) through

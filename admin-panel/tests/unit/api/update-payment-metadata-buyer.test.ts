@@ -504,18 +504,28 @@ it.each([SESSION_ID, PI_ID])('clears an optional subscription answer before conf
 });
 
 describe('consent at payment', () => {
+  const checkout = { campaign: 'winter', landing_path: '/checkout' };
   it.each([
-    ['marketing', 'marketing', ['necessary', 'marketing']],
-    ['marketing', 'none', ['necessary']],
-    ['marketing', 'analytics', ['necessary', 'analytics']],
-    ['none', 'marketing', ['necessary', 'analytics', 'marketing']],
-  ] as const)('updates both pending references from %s to %s without replacing touches', async (initial, final, categories) => {
+    ['marketing', 'marketing', ['necessary', 'marketing'], checkout],
+    ['marketing', 'none', ['necessary'], checkout],
+    ['marketing', 'none', ['necessary'], null],
+    ['marketing', 'analytics', ['necessary', 'analytics'], checkout],
+    ['none', 'marketing', ['necessary', 'analytics', 'marketing'], checkout],
+  ] as const)('updates both pending references from %s to %s with last touch %j', async (initial, final, categories, last) => {
     const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
     const ref = crypto.randomUUID();
     const id = 'cs_test_' + ref.replaceAll('-', '');
     const refs = [ref, id];
+    const stored = {
+      mode: 'stored', first: { source: 'newsletter' }, sessions_count: 3,
+      first_seen_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+    };
+    const withoutHistory = {
+      mode: last ? 'url' : 'none', first: null, sessions_count: null, first_seen_at: null,
+    };
     const payload = {
-      v: 1, mode: 'stored', consent: initial, first: { source: 'newsletter' }, last: { campaign: 'winter' },
+      v: 1, consent: initial, last,
+      ...(initial === 'none' ? withoutHistory : stored),
       click: initial === 'marketing' ? { type: 'gclid', value: 'ad-click' } : null,
     };
     mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT_ID, sf_attr_ref: ref } });
@@ -527,7 +537,12 @@ describe('consent at payment', () => {
       expect((await POST(request)).status).toBe(200);
       const { data, error } = await db.from('checkout_attribution').select('payload').in('ref', refs);
       expect(error).toBeNull();
-      expect(data).toEqual(refs.map(() => ({ payload: { ...payload, consent: final, click: final === 'marketing' ? payload.click : null } })));
+      const expected = {
+        ...payload, consent: final,
+        ...(final === 'none' ? withoutHistory : {}),
+        click: final === 'marketing' ? payload.click : null,
+      };
+      expect(data).toEqual(refs.map(() => ({ payload: expected })));
     } finally {
       expect((await db.from('checkout_attribution').delete().in('ref', refs)).error).toBeNull();
     }

@@ -102,6 +102,10 @@ BEGIN
   UPDATE public.checkout_attribution
   SET payload = payload || jsonb_build_object('consent', p_consent)
     || CASE WHEN p_consent = 'marketing' THEN '{}'::jsonb ELSE '{"click":null}'::jsonb END
+    || CASE WHEN p_consent = 'none' THEN jsonb_build_object(
+      'first', NULL, 'sessions_count', NULL, 'first_seen_at', NULL,
+      'mode', CASE WHEN jsonb_typeof(payload->'last') = 'object' THEN 'url' ELSE 'none' END
+    ) ELSE '{}'::jsonb END
   WHERE ref = ANY(p_refs);
   GET DIAGNOSTICS saved = ROW_COUNT;
   RETURN saved;

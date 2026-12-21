@@ -50,7 +50,7 @@ export async function storeCheckoutAttribution(
   }));
 }
 
-/** The purchase trigger can pick either reference. Keep the original touches on both. */
+/** The purchase trigger can pick either reference. Apply the current consent to both. */
 export async function refreshCheckoutConsent(
   db: Db,
   stripeObjectId: string,
