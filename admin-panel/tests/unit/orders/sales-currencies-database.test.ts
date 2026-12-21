@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 
@@ -389,4 +389,25 @@ describe('release migration', () => {
     expect((await checked(await db.from('shop_config').select('fx_margin_bps').single())).fx_margin_bps).toBe(300);
     expect(await checked(await db.from('sales_currencies').select('currency').in('currency', seededCurrencies))).toHaveLength(seededCurrencies.length);
   });
+});
+
+vi.mock('@/lib/fx/provider', () => ({ providerRates: async () => null }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+
+it('saves through the admin session only, with validated margin and one audit entry', async () => {
+  const { createClient: session } = await import('@/lib/supabase/server');
+  const { saveForeignSales, getForeignSales } = await import('@/lib/fx/actions');
+  const input = { foreign_sales_mode: 'convert', fx_margin_bps: 250, fx_rounding_enabled: false,
+    currencies: [{ currency: 'EUR', enabled: false }] };
+  vi.mocked(session).mockResolvedValue(buyer.client);
+  expect(await saveForeignSales(input)).toMatchObject({ success: false, errorCode: 'FORBIDDEN' });
+  const actor = await signedInUser('settings-admin', true);
+  vi.mocked(session).mockResolvedValue(actor.client);
+  expect(await saveForeignSales({ ...input, fx_margin_bps: 1001 })).toMatchObject({ success: false, errorCode: 'invalidMargin' });
+  expect(await saveForeignSales(input)).toMatchObject({ success: true });
+  const audit = await checked(await db.from('audit_log').select('new_values').eq('performed_by', actor.id));
+  expect(audit).toMatchObject([{ new_values: { action: 'foreign_sales_settings_updated' } }]);
+  expect(await checked(await db.from('sales_currencies').select('enabled').eq('currency', 'EUR').single())).toEqual({ enabled: false });
+  expect((await getForeignSales()).data).toMatchObject({ foreign_sales_mode: 'convert', fx_margin_bps: 250, fx_rounding_enabled: false });
 });
