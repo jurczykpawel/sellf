@@ -553,6 +553,18 @@ arrived) frees its use. To let a buyer use the coupon again, raise the limit wit
 
 ### Payments
 
+Both `GET /api/v1/payments` and `GET /api/v1/payments/{id}` return the mode saved on the order.
+**Issue your own invoice only when `document_issuer` is `shop`** (in webhooks, `documentIssuer` is `shop`).
+
+| `sales_mode` | `document_issuer` | `tax_liability` | `presentment_amount`, `presentment_currency` |
+| --- | --- | --- | --- |
+| `direct` (including older orders) | `shop` | `null` | both `null` |
+| `managed` (Managed Payments) | `link` | `stripe`, `shop` or `review` after settlement | buyer amount and currency, or both `null` |
+
+In `managed` mode Link issues the document even when the shop handles tax.
+`amount` and `currency` still describe the order, for example `50000` and `PLN` when the buyer paid
+`9836` in `GBP`. Both amounts use the minor units of their respective currencies.
+
 | Method | Path | Scope | Description |
 |--------|------|-------|-------------|
 | GET | `/payments` | `payments:read` | List payments (`?embed=attribution` adds the frozen purchase source) |

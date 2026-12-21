@@ -116,7 +116,7 @@ async function handleChargeRefunded(
   const transaction = await findTransactionByOrderId<Parameters<typeof processRefundForTransaction>[0]>(
     supabase,
     paymentIntentId,
-    'id, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
+    'id, sales_mode, fulfillment_pending, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
   );
 
   if (!transaction || transaction.status === 'pending') {
@@ -128,6 +128,9 @@ async function handleChargeRefunded(
     return pendingPaymentResult(supabase, stripe, paymentIntentId);
   }
 
+  if (transaction.sales_mode === 'managed' && transaction.fulfillment_pending) {
+    return { processed: false, message: 'Managed payment awaiting fulfillment' };
+  }
   return await processRefundForTransaction(transaction, currentCharge, stripe, supabase, eventCreated, eventRefund, initialRefundStatus);
 }
 
@@ -165,6 +168,8 @@ async function handleRefundEvent(
 async function processRefundForTransaction(
   transaction: {
     id: string;
+    sales_mode: string | null;
+    fulfillment_pending: boolean;
     user_id: string | null;
     product_id: string;
     status: string;
@@ -210,31 +215,45 @@ async function processRefundForTransaction(
     return { processed: true, message: `Refund already ${transaction.refund_status}; stale ${latestRefund.status} read ignored` };
   }
 
-  // Update transaction status
-  const refundUpdate = supabase
-    .from('payment_transactions')
-    .update({
-      status: nextStatus,
-      refund_id: latestRefund.id,
-      refund_status: latestRefund.status,
-      refunded_amount: charge.amount_refunded,
-      refunded_at: refundedAt,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', transaction.id)
-    .eq('refunded_amount', previousRefundedAmount);
-  const matchRefund = transaction.refund_id
-    ? refundUpdate.eq('refund_id', transaction.refund_id) : refundUpdate.is('refund_id', null);
-  const matchStatus = transaction.refund_status
-    ? matchRefund.eq('refund_status', transaction.refund_status) : matchRefund.is('refund_status', null);
-  const { data: updatedRows, error: updateError } = await matchStatus.select('id');
+  const initiator = refundInitiatorFromStripe(latestRefund);
+  let observations;
+  if (transaction.sales_mode === 'managed' && initiator.source === 'stripe_webhook') {
+    const { data, error } = await supabase.rpc('apply_managed_external_refund', {
+      p_transaction_id: transaction.id, p_refund_id: latestRefund.id, p_amount: latestRefund.amount,
+      p_currency: latestRefund.currency || charge.currency, p_status: latestRefund.status,
+      p_initial_status: initialRefundStatus ?? latestRefund.status, p_total: charge.amount_refunded,
+      p_payment_status: nextStatus, p_refunded_at: refundedAt, p_previous_total: previousRefundedAmount,
+      p_previous_id: transaction.refund_id ?? undefined, p_previous_status: transaction.refund_status ?? undefined,
+    });
+    if (error || !data?.length) return { processed: false, message: 'Managed refund state unavailable' };
+    observations = data;
+  } else {
+    // Update transaction status
+    const refundUpdate = supabase
+      .from('payment_transactions')
+      .update({
+        status: nextStatus,
+        refund_id: latestRefund.id,
+        refund_status: latestRefund.status,
+        refunded_amount: charge.amount_refunded,
+        refunded_at: refundedAt,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', transaction.id)
+      .eq('refunded_amount', previousRefundedAmount);
+    const matchRefund = transaction.refund_id
+      ? refundUpdate.eq('refund_id', transaction.refund_id) : refundUpdate.is('refund_id', null);
+    const matchStatus = transaction.refund_status
+      ? matchRefund.eq('refund_status', transaction.refund_status) : matchRefund.is('refund_status', null);
+    const { data: updatedRows, error: updateError } = await matchStatus.select('id');
 
-  if (updateError) {
-    console.error('[Stripe Webhook] Failed to update refund status:', updateError);
-    return { processed: false, message: 'Failed to update transaction status' };
+    if (updateError) {
+      console.error('[Stripe Webhook] Failed to update refund status:', updateError);
+      return { processed: false, message: 'Failed to update transaction status' };
+    }
+
+    if (!updatedRows?.length) return { processed: false, message: 'Refund state changed; retry required' };
   }
-
-  if (!updatedRows?.length) return { processed: false, message: 'Refund state changed; retry required' };
 
   // Only revoke access on full refund. Revoke BEFORE notifying receivers, so a receiver that
   // reacts to a confirmed full refund never observes access that is still granted.
@@ -268,8 +287,8 @@ async function processRefundForTransaction(
     statusBefore: transaction.status,
     statusAfter: nextStatus,
     refundedAt,
-    ...refundInitiatorFromStripe(latestRefund),
-  });
+    ...initiator,
+  }, observations);
 
   if (!isFullRefund) {
     if ((latestRefund.status === 'failed' || latestRefund.status === 'canceled')

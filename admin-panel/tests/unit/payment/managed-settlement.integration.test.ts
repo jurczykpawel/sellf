@@ -82,6 +82,13 @@ it.each(['checkout.session.completed', 'payment_intent.succeeded'])('acknowledge
   const object = event === 'payment_intent.succeeded' ? intent : session;
   expect((await post(event, object)).status).toBe(200);
   expect(errors).not.toHaveBeenCalled();
+  if (event === 'payment_intent.succeeded') {
+    stub.list.mockResolvedValueOnce({ data: [] });
+    expect((await post(event, intent)).status).toBe(200);
+  }
+  stub.retrieve.mockResolvedValue(session);
+  expect(await receipt(session.id)).toMatchObject({ status: 404, body: { access_granted: false } });
+  expect((await db.from('admin_actions').select('id').in('target_id', [session.id, intent.id]).throwOnError()).data).toEqual([]);
   expect(stub.lines).not.toHaveBeenCalled();
   expect(stub.provider.issue).not.toHaveBeenCalled();
   expect((await db.from('payment_transactions').select('id')
@@ -90,6 +97,13 @@ it.each(['checkout.session.completed', 'payment_intent.succeeded'])('acknowledge
   expect((await db.from('issued_licenses').select('id').eq('order_id', intent.id).throwOnError()).data).toEqual([]);
   expect(await searchMessages(session.customer_details.email)).toHaveLength(0);
   expect((await post(event, { ...object, metadata: { sellf_instance: await getStripeInstanceId() } })).status).toBe(500);
+  stub.list.mockResolvedValue({ data: [] });
+  const unavailable = createClient<import('@/types/database').Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    global: { fetch: (input, init) => new URL(input instanceof Request ? input.url : input).pathname.endsWith('/payment_transactions')
+      ? Promise.resolve(new Response('{}', { status: 400 })) : fetch(input, init) },
+  });
+  vi.spyOn(adminClients, 'createAdminClient').mockReturnValue(unavailable);
+  expect((await post(event, object)).status).toBe(500);
 });
 
 it.each([
@@ -233,7 +247,10 @@ it.each([
     expect(sent).toHaveLength(1);
     expect(sent[0][2]).toMatchObject({ event: 'purchase.completed', data: { customer: { email }, order: {
       amount: 50000, currency: 'PLN', sessionId: session.id, paymentIntentId: pi.id, netTotal: net, taxTotal: tax,
-      taxSnapshotStatus: expectedStatus,
+      taxSnapshotStatus: expectedStatus, salesMode: mode, documentIssuer: managed ? 'link' : 'shop',
+      taxLiability: unavailable || partial ? 'review' : managed ? 'stripe' : null,
+      presentmentAmount: sample.presentment_details?.presentment_amount ?? null,
+      presentmentCurrency: sample.presentment_details ? 'GBP' : null,
     } } });
     expect((await db.from('webhook_logs').select('id').eq('endpoint_id', endpoint)).data).toHaveLength(1);
     if (!user && managed) {

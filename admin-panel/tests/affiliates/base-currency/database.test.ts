@@ -239,3 +239,17 @@ describe('payout of commissions from converted orders', () => {
       JOIN public.affiliate_payout_allocations a ON a.payout_id=p.id WHERE p.id='${payout}' GROUP BY p.currency`)).toBe('PLN:true');
   });
 });
+
+it('reverses the same PLN commission for managed and direct refunds', async () => {
+  const ids = ['direct','managed'].map(mode => {
+    const id = order({ product: products.fixed, fx: false, net: 40650, amount: 50000, currency: 'PLN' });
+    sql(`UPDATE public.payment_transactions SET sales_mode='${mode}' WHERE id='${id}'`);
+    return id;
+  });
+  await drain();
+  for (const [amount, status] of [[10000,'partially_refunded'],[50000,'refunded']] as const) {
+    for (const id of ids) sql(`UPDATE public.payment_transactions SET refunded_amount=${amount},status='${status}' WHERE id='${id}'`);
+    await drain();
+    for (const id of ids) expect(ledger(id)).toEqual(['accrual:2000:PLN','reversal:-400:PLN',...(amount === 50000 ? ['reversal:-1600:PLN'] : [])]);
+  }
+});
