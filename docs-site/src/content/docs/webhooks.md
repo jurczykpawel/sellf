@@ -157,6 +157,15 @@ products), `purchase.completed` also carries the granted components and any issu
 - **Per-product webhook scoping:** a bundle purchase fires for the bundle **and** every component
   product id, so an endpoint scoped to a component still receives the event.
 
+#### Free bundles
+
+When a buyer claims a bundle priced at zero or uses a 100% coupon, `lead.captured` includes
+`data.licenses[]` for all issued keys, including the bundle’s own key if enabled. Each entry
+has the same fields as in `purchase.completed` (`productId`, `token`, `kid`, `jwksUrl`, `expiresAt`).
+Sellf omits the array when no keys were issued. `data.license` still refers only to the
+claimed product. If only components issue keys, this field is absent. A single free product
+continues to use only `data.license`.
+
 #### Transfer order paid online
 
 A bank-transfer order the buyer paid by card from the order page (possible only while it awaits payment, never after cancellation) sends `purchase.completed` with

@@ -96,6 +96,15 @@ payloadzie pozostaje stałe.
 
 Dostarczenie wysyła nagłówek `User-Agent: Sellf-Webhooks/<wersja>` (od 2026.12.2; własny nagłówek `User-Agent` go zastępuje). Przekierowania nie są śledzone: endpoint odpowiadający `3xx` kończy dostarczenie komunikatem, że odpowiedział przekierowaniem; zapisz docelowy adres URL. Inne błędy transportu (DNS, odmowa lub zamknięcie połączenia, certyfikat TLS, przekroczenie czasu) są nazywane tak samo, także dla zdarzeń z danymi kupującego.
 
+## Darmowe pakiety
+
+Gdy kupujący odbierze pakiet za 0 zł lub użyje kuponu 100%, zdarzenie `lead.captured` zawiera
+w `data.licenses[]` wszystkie wydane klucze, w tym klucz samego pakietu, jeśli jest włączony.
+Każdy wpis ma te same pola co w `purchase.completed` (`productId`, `token`, `kid`, `jwksUrl`, `expiresAt`).
+Jeśli Sellf nie wydał żadnego klucza, pomija tablicę. Pole `data.license` nadal dotyczy wyłącznie
+odebranego produktu. Gdy klucze mają tylko składniki, tego pola nie ma. Pojedynczy darmowy
+produkt nadal korzysta tylko z `data.license`.
+
 ## Zakupy i subskrypcje
 
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC
