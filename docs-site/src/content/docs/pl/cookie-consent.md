@@ -53,7 +53,7 @@ Gdy serwer może przeczytać ciasteczko zgody, wygrywa ono z tym, co przeglądar
 - Wycofanie zgody unieważnia Pixel i przeładowuje stronę (nie w koszyku, na stronie statusu płatności ani na `/payment/success` i `/payment/error`).
 - Źródło wizyty zapisuje się w przeglądarce tylko według tej zgody.
 - Kod banera jest w `<head>`, przed każdym skryptem śledzącym, który ładuje Sellf (skrypty samej aplikacji mogą stać przed nim), tylko na stronach sklepu i zakupu: w sklepie (`/`, `/store`, `/about`), na stronach produktów (`/p/…`, `/product/…`), stronach sprzedażowych (`/offer/…`), przy wyborze wariantu (`/v/…`), w koszyku (`/checkout…`), na stronie statusu płatności (`/p/…/payment-status`), `/payment/success`, `/payment/error` i na stronach prawnych (`/privacy`, `/polityka-prywatnosci`, `/terms`, `/legal/…`). Panel admina (`/dashboard`, `/admin`), logowanie, konto kupującego (`/my-products`, `/my-purchases`, `/profile` i podobne) oraz powroty z logowania nie dostają kodu banera.
-- Koszyk osadzony na Twojej stronie czyta Twój baner i wysyła decyzję z zamówieniem.
+- Koszyk Stripe osadzony na Twojej stronie odczytuje decyzję z Twojego banera przy tworzeniu sesji płatności. Późniejsza zmiana decyzji nie aktualizuje tej sesji.
 - Po przełączeniu trybu zgód koszyk osadzony na Twoich stronach przejmuje zmianę w ciągu około 6 minut. Jeśli masz własny CDN, ustaw, żeby zachowywał `Cache-Control` pliku `/embed/v1/checkout.js` (Cloudflare: Browser Cache TTL „Respect Existing Headers”), inaczej stary skrypt zostaje tak długo, jak ma ustawione CDN.
 - Umami bez zmian. Konwersje z serwera zostają w Sellf.
 
@@ -65,7 +65,9 @@ Skrypty banera dostają nonce żądania, a `strict-dynamic` pozwala im doładowa
 
 ## Konwersje z serwera
 
-Każde zamówienie i zapis na darmowy produkt przechowuje zgodę marketingową z chwili złożenia, a zdarzenia Purchase i Lead wysyłane z serwera ją niosą (karta, BLIK, potwierdzony przelew). Kupujący ze zgodą, który zamknął kartę przed stroną podziękowania, nadal zostanie policzony, z tym samym identyfikatorem zdarzenia (`purchase_<id>`), bez podwójnego liczenia.
+W formularzu Sellf liczy się decyzja w chwili kliknięcia „Zapłać”, więc jeśli kupujący odrzuci wszystkie opcjonalne ciasteczka na stronie płatności, zamówienie zostanie zapisane bez zgody marketingowej.
+
+Zdarzenia Purchase i Lead wysyłane z serwera korzystają ze zgody zapisanej przy zamówieniu lub zapisie na darmowy produkt (karta, BLIK, potwierdzony przelew). Kupujący ze zgodą, który zamknął kartę przed stroną podziękowania, nadal zostanie policzony, z tym samym identyfikatorem zdarzenia (`purchase_<id>`), bez podwójnego liczenia.
 
 | *Tryb wysyłania konwersji* | Zgodził się na marketing | Nie zgodził się |
 |------|------|------|
@@ -77,7 +79,7 @@ Każde zamówienie i zapis na darmowy produkt przechowuje zgodę marketingową z
 
 Obok bezpośredniego Meta Conversions API Sellf może wysyłać zakup z serwera do Twojego kontenera server-side Tag Managera, więc jeden kontener obsługuje GA4 i Meta.
 
-**W Sellf** (`/dashboard/integrations` → Google Tag Manager): wpisz *URL kontenera GTM Server-Side*, włącz *wysyłkę eventów server-to-server* i wpisz **GA4 Measurement ID** (`G-XXXXXXXXXX`). Bez ID nic nie jest wysyłane, a w logu pojawia się `gtm_ss_missing_ga4_measurement_id`.
+**W Sellf** (`/dashboard/integrations` → Google Tag Manager): wpisz *URL kontenera GTM Server-Side*, włącz *wysyłkę eventów server-to-server* i wpisz **GA4 Measurement ID** (`G-XXXXXXXXXX`). Jeśli format ID jest błędny, panel pokaże przykład w wybranym języku. Bez ID nic nie jest wysyłane, a w logu pojawia się `gtm_ss_missing_ga4_measurement_id`.
 
 **Czego potrzebuje kontener:** standardowego klienta GA4 oraz tagu Meta Conversions API (np. Stape *Facebook Conversion API*), który odpala się na zdarzeniach Twojego strumienia GA4 (`x-ga-measurement_id` równe Twojemu ID) z niepustym `meta_event_id` i używa go jako `event_id`. Wysyłka do GA4 ma być zablokowana dla zdarzeń z `meta_event_id`, żeby zakup nie liczył się w GA4 dwa razy. Kontener, który już tak przekazuje zdarzenia Meta z przeglądarki (np. standardowy kontener TrackStack), nie wymaga zmian.
 
