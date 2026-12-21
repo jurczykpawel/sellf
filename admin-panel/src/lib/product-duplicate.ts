@@ -15,14 +15,28 @@ export function storedSourceId(product: ProductDraft | null | undefined): string
   return product?.id || product?.duplicatedFrom || undefined;
 }
 
+const SLUG_MAX = 80;
+const COPY_SUFFIX = '-kopia';
+
+/** The address a duplicate starts with: `<slug>-kopia`, then `-2`, `-3`… while another product holds it. */
+export function duplicateSlug(sourceSlug: string, taken: ReadonlySet<string> = new Set()): string {
+  const clip = (value: string, suffix: string) => `${value.slice(0, SLUG_MAX - suffix.length).replace(/-+$/, '')}${suffix}`;
+  const first = clip(sourceSlug, COPY_SUFFIX);
+  if (!taken.has(first)) return first;
+  for (let n = 2; ; n++) {
+    const candidate = clip(sourceSlug, `${COPY_SUFFIX}-${n}`);
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+
 /** Copy of a product without its identity; event sessions and tiers keep their data but not their ids. */
-export function duplicateProductDraft(product: Product, namePrefix: string): ProductDraft {
+export function duplicateProductDraft(product: Product, namePrefix: string, takenSlugs: ReadonlySet<string> = new Set()): ProductDraft {
   return {
     ...product,
     name: `${namePrefix}${product.name}`,
     id: '' as Product['id'],
     duplicatedFrom: product.id,
-    slug: '',
+    slug: duplicateSlug(product.slug, takenSlugs),
     created_at: '' as Product['created_at'],
     updated_at: '' as Product['updated_at'],
     // The copy is a new product: it starts outside the archive.

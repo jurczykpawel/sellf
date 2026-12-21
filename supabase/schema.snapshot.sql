@@ -8738,11 +8738,12 @@ BEGIN
               WHERE id = held.id;
             PERFORM set_config('sellf.manual_bundle', '', true);
         ELSIF held.grant_source = 'free'
+           AND public.is_free_grantable_now(product_record.product_type, product_record.available_from, product_record.available_until)
            AND EXISTS (SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id = product_record.id
              AND NOT EXISTS (SELECT 1 FROM public.user_product_access c
                WHERE c.user_id = current_user_id AND c.product_id = b.component_product_id)) THEN
             -- Claiming a free bundle again gives the components an earlier failure left out, and only those,
-            -- within a limit of its own: a component that keeps failing cannot fill admin_actions, nor spend
+            -- while the bundle is open to a free claim (the same gate as a first claim), within a limit of its own: a component that keeps failing cannot fill admin_actions, nor spend
             -- the buyer's claims of other products.
             IF NOT public.check_rate_limit('bundle_component_retry'::TEXT, 20, 3600) THEN
                 RETURN FALSE;
@@ -8814,7 +8815,12 @@ BEGIN
  IF p_request_id IS NOT NULL AND context_id IS NULL THEN RETURN false; END IF;
  PERFORM set_config('sellf.free_grant_context',coalesce(context_id::text,''),true);
  SELECT public.grant_free_product_access(product_slug_param,NULL,coupon_code_param) INTO result;
- IF result AND context_id IS NOT NULL THEN
+ -- The saved request is used up only by a claim that left the buyer a source of access of their own: a TRUE that
+ -- changed nothing (full-discount coupon left unused, claim outside the window while a bundle gives the product)
+ -- keeps it for the claim that works.
+ IF result AND context_id IS NOT NULL AND EXISTS(SELECT 1 FROM public.user_product_access a
+     WHERE a.user_id=(select auth.uid()) AND a.product_id=pid AND (a.access_expires_at IS NULL OR a.access_expires_at>now())
+       AND (a.independent_access IS NOT NULL OR NOT EXISTS(SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id=a.id))) THEN
   UPDATE public.free_grant_contexts SET claimed_at=now() WHERE email=(SELECT lower(email) FROM auth.users WHERE id=(select auth.uid())) AND product_id=pid AND claimed_at IS NULL;
  END IF;
  RETURN result;
@@ -9218,6 +9224,26 @@ END $$;
 
 
 ALTER FUNCTION public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) OWNER TO postgres;
+
+--
+-- Name: guard_bundle_component_shape(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.guard_bundle_component_shape() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (NEW.product_type IS DISTINCT FROM 'one_time' OR NEW.is_bundle IS TRUE)
+    AND EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.component_product_id = NEW.id) THEN
+    RAISE EXCEPTION 'A product that is a bundle component must stay a one-time product, not a subscription or a bundle'
+      USING ERRCODE = '23514', DETAIL = 'bundle_component_in_use';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.guard_bundle_component_shape() OWNER TO postgres;
 
 --
 -- Name: handle_new_user_registration(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14438,7 +14464,7 @@ CREATE FUNCTION public.revoke_issued_licenses(p_license_ids uuid[], p_actor uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE item record; why text;
+DECLARE item record; why text; targets uuid[];
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
   IF cardinality(p_license_ids)>100 THEN RAISE EXCEPTION 'Too many license identifiers'; END IF;
@@ -14446,8 +14472,14 @@ BEGIN
   IF why IS NOT NULL AND why NOT IN ('refund','manual','subscription_cancelled','expired') THEN
     RAISE EXCEPTION 'Invalid revocation reason' USING ERRCODE='22023';
   END IF;
+  targets:=p_license_ids;
+  IF p_actor IS NOT NULL THEN
+    SELECT coalesce(array_agg(DISTINCT s.id),'{}') INTO targets FROM public.issued_licenses s
+      WHERE s.id=ANY(p_license_ids) OR EXISTS(SELECT 1 FROM public.issued_licenses n
+        WHERE n.id=ANY(p_license_ids) AND n.order_id=s.order_id AND n.original_seller_id IS NOT DISTINCT FROM s.original_seller_id);
+  END IF;
   FOR item IN SELECT l.id,l.product_id,l.email,l.order_id,l.revoked_at,l.revoked_by_dispute_id,l.revocation_reason
-    FROM public.issued_licenses l WHERE l.id=ANY(p_license_ids) ORDER BY l.id FOR UPDATE
+    FROM public.issued_licenses l WHERE l.id=ANY(targets) ORDER BY l.id FOR UPDATE
   LOOP
     -- A permanent decision takes over a dispute-owned revocation; an earlier permanent reason stays.
     UPDATE public.issued_licenses l SET revoked_at=coalesce(item.revoked_at,now()),revoked_by_dispute_id=NULL,
@@ -22367,6 +22399,13 @@ CREATE TRIGGER free_grant_fields BEFORE INSERT OR UPDATE ON public.user_product_
 
 
 --
+-- Name: products guard_bundle_component_shape_trigger; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER guard_bundle_component_shape_trigger BEFORE UPDATE OF product_type, is_bundle ON public.products FOR EACH ROW WHEN (((new.product_type IS DISTINCT FROM 'one_time'::text) OR (new.is_bundle IS TRUE))) EXECUTE FUNCTION public.guard_bundle_component_shape();
+
+
+--
 -- Name: invoices invoice_holds_transfer; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -26704,6 +26743,8 @@ function | public.grant_product_access_service_role_impl(user_id_param uuid, pro
 function | public.grant_product_access_service_role_impl(user_id_param uuid, product_id_param uuid, max_retries integer, override_duration_days_param integer) | service_role | EXECUTE | postgres | -
 function | public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) | postgres | EXECUTE | postgres | -
 function | public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) | service_role | EXECUTE | postgres | -
+function | public.guard_bundle_component_shape() | postgres | EXECUTE | postgres | -
+function | public.guard_bundle_component_shape() | service_role | EXECUTE | postgres | -
 function | public.handle_new_user_registration() | postgres | EXECUTE | postgres | -
 function | public.handle_new_user_registration() | service_role | EXECUTE | postgres | -
 function | public.handle_user_email_confirmation() | postgres | EXECUTE | postgres | -

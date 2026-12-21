@@ -62,10 +62,15 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   never sees the full hash. Never exposes tokens/PII. Consumer side lives in the unified
   ReplyStack/PostStack repo (`src/lib/license/revocation.ts` + `gate.ts`).
 - **Revoking one license revokes the whole order (#137)** — the token carries `order`, not the license id, so
-  the CRL cannot tell licenses of one order apart. `GET /api/admin/licenses` returns
-  `other_licenses_of_order` (`otherActiveLicensesOfOrder`, `license-keys/order-siblings.ts`) and the Licenses
-  screen asks for a stronger confirmation (`confirmRevokeOrder`) when it is above 0. Backlog: carry the license id
-  in the token.
+  the CRL cannot tell licenses of one order apart (the format stays: it is a contract for outside verifiers).
+  So a revoke decided by a person (`revoke_issued_licenses` with `p_actor`: panel `DELETE /api/admin/licenses/:id`,
+  API v1 `DELETE /licenses/:id`) revokes **every license of that order** (same `order_id` and original seller) in the
+  same transaction: each gets `revoked_at`, its own `audit_log` entry and, through the status trigger, its own
+  `license.revoked`. Both routes return the changed ids (`revoked_licenses` / `revokedLicenses`). Automatic paths
+  (`p_actor` NULL: refund, subscription end, renewal of one grant) act only on the licenses they name.
+  `GET /api/admin/licenses` returns `other_licenses_of_order` and `order_products`
+  (`license-keys/order-siblings.ts`); the Licenses screen names those products in its confirmation
+  (`confirmRevokeOrder`) before it calls the API. Backlog: carry the license id in the token.
 - **`license.revoked` / `license.restored` webhooks** — a license status trigger records both
   events in `business_events` with the same transaction as the license update. The worker
   projects metadata through `license-revoke-webhook-payload.ts`; signed tokens never enter

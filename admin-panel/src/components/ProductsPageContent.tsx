@@ -17,10 +17,17 @@ import { useSearchParams } from 'next/navigation';
 import { useProducts, type ProductStatusFilter, type SavedProduct } from '@/hooks/useProducts';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
 import { duplicateProductDraft } from '@/lib/product-duplicate';
+import { createClient } from '@/lib/supabase/client';
 import { ApiError, isExpectedApiError } from '@/lib/api/client';
 import { FOREIGN_CONFIG_KEY_ERROR } from '@/lib/content-items';
 import { useStoredRecord } from '@/hooks/useStoredRecord';
 import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
+
+/** Addresses already used by copies of this product, so the duplicate starts with a free one. */
+async function takenCopySlugs(slug: string): Promise<Set<string>> {
+  const { data } = await (await createClient()).from('products').select('slug').like('slug', `${slug.slice(0, 60)}%`);
+  return new Set((data ?? []).map((row: { slug: string }) => row.slug));
+}
 
 // Server-side failures carry English text; show the localized fallback instead.
 const isServerError = (err: unknown): boolean => err instanceof ApiError && err.status >= 500;
@@ -141,7 +148,7 @@ const ProductsPageContent: React.FC<ProductsPageContentProps> = ({ hasLicenseIss
     try {
       const product = await loadStoredProduct(id);
       if (!product) return;
-      setEditingProduct(asDuplicate ? duplicateProductDraft(product, '[COPY] ') : product);
+      setEditingProduct(asDuplicate ? duplicateProductDraft(product, '[COPY] ', await takenCopySlugs(product.slug)) : product);
       setNewAsBundle(false);
       setShowProductForm(true);
     } catch (err) {

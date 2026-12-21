@@ -78,7 +78,7 @@ const OTO_RESULT = {
 
 describe('grantFreeProductAccess — TS orchestration', () => {
   describe('existing-access detection', () => {
-    it('marks alreadyHadAccess=true when a non-expired UPA row exists and skips the RPC', async () => {
+    it('marks alreadyHadAccess=true when a non-expired UPA row exists and repeats the claim through the same RPC as the API', async () => {
       const userClient = makeUserClient();
       const adminClient = makeAdminClient({
         existingAccess: { access_expires_at: null }, // permanent
@@ -93,8 +93,8 @@ describe('grantFreeProductAccess — TS orchestration', () => {
 
       expect(result.accessGranted).toBe(true);
       expect(result.alreadyHadAccess).toBe(true);
-      // The grant RPC must NOT be called — access is already granted.
-      expect(userClient.rpc).not.toHaveBeenCalled();
+      // A repeat claim takes the database path of a direct API claim (missing bundle components, own source).
+      expect(userClient.rpc.mock.calls).toEqual([['grant_free_product_access', { product_slug_param: PRODUCT.slug, coupon_code_param: null }]]);
       // But OTO is still generated (idempotent upsell hook).
       expect(adminClient.rpc).toHaveBeenCalledWith('generate_oto_coupon', expect.any(Object));
     });

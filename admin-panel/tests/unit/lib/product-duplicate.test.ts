@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { duplicateProductDraft } from '@/lib/product-duplicate';
+import { duplicateProductDraft, duplicateSlug } from '@/lib/product-duplicate';
 import type { Product } from '@/types';
 
 const source = {
@@ -14,7 +14,7 @@ const source = {
 describe('duplicateProductDraft', () => {
   it('drops product identity and renames the copy', () => {
     const copy = duplicateProductDraft(source, '[COPY] ');
-    expect(copy.id).toBe(''); expect(copy.slug).toBe(''); expect(copy.name).toBe('[COPY] Warsztat');
+    expect(copy.id).toBe(''); expect(copy.slug).toBe('warsztat-kopia'); expect(copy.name).toBe('[COPY] Warsztat');
   });
   it('keeps sessions and tiers but without the source ids', () => {
     const copy = duplicateProductDraft(source, '[COPY] ');
@@ -27,5 +27,24 @@ describe('duplicateProductDraft', () => {
   it('starts the copy of an archived product outside the archive', () => {
     const copy = duplicateProductDraft({ ...source, archived_at: '2026-12-01T10:00:00Z', is_active: false } as Product, '[COPY] ');
     expect(copy.archived_at ?? null).toBeNull();
+  });
+});
+
+describe('duplicateSlug', () => {
+  it('names the copy after the original', () => expect(duplicateSlug('kurs-ai')).toBe('kurs-ai-kopia'));
+  it('adds a number while the address is taken', () => {
+    expect(duplicateSlug('kurs-ai', new Set(['kurs-ai-kopia']))).toBe('kurs-ai-kopia-2');
+    expect(duplicateSlug('kurs-ai', new Set(['kurs-ai-kopia', 'kurs-ai-kopia-2']))).toBe('kurs-ai-kopia-3');
+  });
+  it('stays a valid address of at most 80 characters', () => {
+    const long = `${'a'.repeat(79)}-b`;
+    for (const taken of [new Set<string>(), new Set([duplicateSlug(long)])]) {
+      const slug = duplicateSlug(long, taken);
+      expect(slug.length).toBeLessThanOrEqual(80);
+      expect(slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    }
+  });
+  it('the draft takes the free address', () => {
+    expect(duplicateProductDraft(source, '[COPY] ', new Set(['warsztat-kopia'])).slug).toBe('warsztat-kopia-2');
   });
 });

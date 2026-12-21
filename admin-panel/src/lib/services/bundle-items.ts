@@ -32,10 +32,11 @@ export class BundleArchivedError extends Error {
 
 /**
  * The validation answer for a database refusal of a component (unknown, nested bundle,
- * subscription, archived), or null when the error is about something else.
+ * subscription, archived) or of a product that is a component and would stop being one-time, or null when the error is about something else.
  */
 export function bundleComponentError(error: { message: string; details?: string | null }): ApiValidationError | null {
   if (error.details === 'bundle_component_archived') return new ApiValidationError(error.message, { bundleItemIds: ['archived'] });
+  if (error.details === 'bundle_component_in_use') return new ApiValidationError(error.message, { product_type: ['bundle_component'] });
   if (error.details === 'bundle_component_invalid') return new ApiValidationError(error.message, { bundleItemIds: ['invalid'] });
   return null;
 }

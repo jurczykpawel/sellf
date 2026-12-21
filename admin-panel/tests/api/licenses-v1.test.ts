@@ -111,6 +111,33 @@ describe('licenses API v1', () => {
     expect(events.data?.some(e => (e.payload as { licenseRow: { id: string } }).licenseRow.id === data.id)).toBe(true);
   });
 
+  it('revoking one license of an order revokes all of them, with events, audit and the CRL entry (#137)', async () => {
+    const addon = randomUUID(), order = `w481_order_${randomUUID()}`, ids = [randomUUID(), randomUUID()];
+    expect((await db.from('products').insert({ id: addon, name: 'W481 Addon', slug: `w481-addon-${addon}`, price: 5, currency: 'PLN', seller_id: seller, issue_license_on_purchase: true, license_tier: 'pro' })).error).toBeNull();
+    try {
+      const row = (id: string, productId: string) => ({ id, seller_id: seller, original_seller_id: seller, product_id: productId, email: 'w481-buyer@example.com', order_id: order, kid, license_key: `e30.${id}`, expires_at: new Date(Date.now() + 86400_000).toISOString() });
+      expect((await db.from('issued_licenses').insert([row(ids[0], product), row(ids[1], addon)])).error).toBeNull();
+
+      const revoked = await call(keys.write, `/${ids[1]}`, { method: 'DELETE' });
+      expect(revoked.status).toBe(200);
+      expect(((await revoked.json()).data.revokedLicenses as string[]).sort()).toEqual([...ids].sort());
+      const after = await db.from('issued_licenses').select('id,revoked_at,revocation_reason').in('id', ids);
+      expect(after.data?.every(l => l.revoked_at && l.revocation_reason === 'manual')).toBe(true);
+      const events = await db.from('business_events').select('payload').in('product_id', [product, addon]).eq('event_type', 'license.revoked');
+      const eventIds = (events.data ?? []).map(e => (e.payload as { licenseRow: { id: string } }).licenseRow.id);
+      expect(ids.every(id => eventIds.includes(id))).toBe(true);
+      const audit = await db.from('audit_log').select('new_values').eq('performed_by', seller).eq('table_name', 'issued_licenses');
+      expect((audit.data ?? []).map(a => (a.new_values as { license_id: string }).license_id).sort()).toEqual(expect.arrayContaining([...ids].sort()));
+      const hash = createHash('sha256').update(order).digest('hex');
+      const crl = await (await fetch(`${API_URL}/api/licenses/revoked?seller=${seller}&prefix=${hash.slice(0, 4)}`)).json();
+      expect(JSON.stringify(crl)).toContain(hash);
+      expect((await (await call(keys.read, `/${ids[0]}`)).json()).data.status).toBe('revoked');
+    } finally {
+      await db.from('issued_licenses').delete().in('id', ids);
+      await db.from('products').delete().eq('id', addon);
+    }
+  });
+
   it('enforces scopes and validates input', async () => {
     expect((await call(keys.none, '')).status).toBe(403);
     expect((await call(keys.read, '', { method: 'POST', body: JSON.stringify({ productId: product, email: 'x@example.com' }) })).status).toBe(403);
