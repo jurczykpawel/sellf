@@ -39,6 +39,11 @@ amounts must agree with the charge within one base minor unit; without `fx` they
 version. `_reserve_coupon(..., base_currency_param)` accepts an amount coupon in the base currency on a converted order.
 Settings are written only by the RPC `admin_update_foreign_sales_settings(jsonb)` (admin, one `audit_log` entry).
 
+Market rates must be less than 144 hours old and at most five minutes in the future. Keep
+`lib/fx/rates.ts` and `_place_order_without_event` in sync. Fixed rates do not expire. Requests
+for the same provider and base currency share one fetch (three-second timeout, 60-second
+backoff on failure). Saving the settings invalidates both caches for `shop-config`.
+
 ## Tryb płatności
 
 `products.sales_mode` stores `direct` (default) or `managed`. Only the creation form may suggest

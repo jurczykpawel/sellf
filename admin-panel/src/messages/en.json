@@ -5,11 +5,11 @@
     "off": "Off",
     "offHelp": "Everyone pays in the product currency.",
     "convert": "Sellf conversion",
-    "convertHelp": "Buyers see and pay the same price in their currency.",
+    "convertHelp": "Buyers see the price in their currency and pay in it.",
     "managed": "Stripe handles currency selection for Managed Payments.",
     "price": "Buyer price",
     "margin": "Exchange rate margin (%)",
-    "hint": "Set a margin of 0–10% to cover conversion costs.",
+    "hint": "The default 2% margin is intended to cover the fee Stripe usually charges for currency conversion.",
     "rounding": "Keep price endings",
     "roundHelp": "Round up to .99 or a whole unit when the original price ends that way. If the increase exceeds 5%, use the exact price.",
     "currencies": "Buyer currencies",
@@ -25,7 +25,8 @@
     "cancel": "Cancel",
     "saved": "Settings saved.",
     "loading": "Loading rates…",
-    "error": "Could not process settings. Please try again.",
+    "loadError": "Could not load settings. Please try again.",
+    "saveError": "Could not save settings. Please try again.",
     "invalidMargin": "Enter 0–10% with up to two decimal places."
   },
   "managedCheckout": {
