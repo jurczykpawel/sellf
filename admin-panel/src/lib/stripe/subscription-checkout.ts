@@ -14,6 +14,7 @@
 
 import type { ValidatedProduct } from '@/lib/services/product-validation';
 import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
+import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
 import { applyTosConsent } from '@/lib/stripe/tos-consent';
 import { STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
 
@@ -127,6 +128,8 @@ export function buildSubscriptionSessionConfig(
   // its own TermsCheckbox, no consent_collection); a Stripe-rendered subscription
   // (embedded_page) keeps Stripe consent. applyTosConsent encodes this.
   applyTosConsent(sessionConfig, checkoutConfig);
+  // Embedded price stays in the product currency (no Stripe-side conversion).
+  applyAdaptivePricingOff(sessionConfig);
 
   return sessionConfig;
 }

@@ -78,6 +78,32 @@ describe('buildSubscriptionSessionConfig', () => {
     expect(lineItem.quantity).toBe(1);
   });
 
+  it('disables Stripe Adaptive Pricing on the default embedded_page session', () => {
+    const config = buildSubscriptionSessionConfig({
+      product: baseProduct,
+      customerId: 'cus_test',
+      stripePriceId: 'price_durable_xyz',
+      returnUrl: 'https://shop.example/return',
+      checkoutConfig: baseConfig,
+    });
+
+    expect(config.ui_mode).toBe('embedded_page');
+    expect(config.adaptive_pricing).toEqual({ enabled: false });
+  });
+
+  it('sends no adaptive_pricing for an Elements subscription session', () => {
+    const config = buildSubscriptionSessionConfig({
+      product: baseProduct,
+      customerId: 'cus_test',
+      stripePriceId: 'price_durable_xyz',
+      returnUrl: 'https://shop.example/return',
+      checkoutConfig: baseConfig,
+      uiMode: 'elements',
+    });
+
+    expect(config.adaptive_pricing).toBeUndefined();
+  });
+
   it('can build an Elements-compatible subscription Checkout Session', () => {
     const config = buildSubscriptionSessionConfig({
       product: baseProduct,
