@@ -21,6 +21,11 @@ read schema mirroring `schema.snapshot.sql`, not the input validator); offers an
 against a running app in `tests/api/openapi-responses.test.ts`. A validator you
 want in the document must be exported from `src/lib/` (route files may only export handlers).
 
+Product reads and writes share the payment mode and tax code validators in `ProductResponseDTO`,
+`ProductCreateDTO` and `ProductUpdateDTO`. Missing `sales_mode` on creation uses the database default
+`direct`. Product and order bump writes enforce the [payment mode rules](order-placement-and-checkout.md#tryb-płatności)
+in PostgreSQL, including partial updates. Mixed-mode bumps return 400 with `bump_sales_mode_mismatch`.
+
 The API part of both `llms.txt` files (`admin-panel/public/llms.txt`, `docs-site/public/llms.txt`) is
 generated from the same document (`src/lib/api/openapi/llms.ts`: agent instructions from `info`,
 group descriptions from `API_TAGS`, one line per operation) between `BEGIN/END GENERATED` markers;

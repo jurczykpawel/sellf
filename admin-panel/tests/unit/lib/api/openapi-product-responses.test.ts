@@ -59,7 +59,7 @@ const selectedColumns = topLevelColumns(PRODUCT_API_FIELDS);
 /** A product row as SQL may return it: nullable columns NULL, the rest at their schema defaults. */
 const sqlRow: Record<string, unknown> = {
   id, name: 'Minimal', slug: 'Minimal_Slug', price: 0, currency: 'USD', created_at: '2026-11-16T10:00:00.000Z', updated_at: '2026-11-16T10:00:00.000Z',
-  event_mode: false, allow_repeat_purchase: false, is_active: true, is_featured: false, is_listed: true, is_bundle: false, is_refundable: false,
+  sales_mode: 'direct', event_mode: false, allow_repeat_purchase: false, is_active: true, is_featured: false, is_listed: true, is_bundle: false, is_refundable: false,
   enable_waitlist: false, allow_custom_price: false, show_price_presets: true, price_includes_vat: true, vat_exempt: false, omnibus_exempt: false,
   pass_params_to_redirect: false, lead_consent_required: false, embed_enabled: false, issue_license_on_purchase: false, sale_quantity_sold: 0,
   layout_template: 'default', checkout_template: 'default', content_delivery_type: 'content', product_type: 'one_time',

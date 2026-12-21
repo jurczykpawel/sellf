@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 
@@ -272,10 +272,10 @@ describe('place_order with an exchange rate', () => {
     await checked(await db.from('sales_currencies').update({ fixed_rate: 0.23, fixed_rate_base: 'USD' }).eq('currency', 'EUR'));
     expect((await place(order(), lines())).error).not.toBeNull();
   });
-  it('accepts a rate quote up to 96 hours old and not one from the future', async () => {
+  it('accepts a rate quote up to 144 hours old and not one from the future', async () => {
     await setForeignSales('convert');
-    expect((await place(eurOrder({ fx: { ...FX, fx_rate_at: hoursAgo(95) } }), [eurLine()])).error).toBeNull();
-    expect((await place(eurOrder({ fx: { ...FX, fx_rate_at: hoursAgo(97) } }), [eurLine()])).error).not.toBeNull();
+    expect((await place(eurOrder({ fx: { ...FX, fx_rate_at: hoursAgo(143) } }), [eurLine()])).error).toBeNull();
+    expect((await place(eurOrder({ fx: { ...FX, fx_rate_at: hoursAgo(145) } }), [eurLine()])).error).not.toBeNull();
     expect((await place(eurOrder({ fx: { ...FX, fx_rate_at: hoursAgo(-10 / 60) } }), [eurLine()])).error).not.toBeNull();
   });
   it('wants the rate exactly round(mid * (1 + margin), 8), no tolerance', async () => {
@@ -389,4 +389,35 @@ describe('release migration', () => {
     expect((await checked(await db.from('shop_config').select('fx_margin_bps').single())).fx_margin_bps).toBe(300);
     expect(await checked(await db.from('sales_currencies').select('currency').in('currency', seededCurrencies))).toHaveLength(seededCurrencies.length);
   });
+});
+
+vi.mock('@/lib/fx/provider', () => ({ providerRates: async () => null }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+
+it('saves through the admin session only, with validated margin and one audit entry', async () => {
+  const { createClient: session } = await import('@/lib/supabase/server');
+  const { saveForeignSales, getForeignSales } = await import('@/lib/fx/actions');
+  const input = { foreign_sales_mode: 'convert', fx_margin_bps: 250, fx_rounding_enabled: false,
+    currencies: [{ currency: 'EUR', enabled: false }] };
+  vi.mocked(session).mockResolvedValue(buyer.client);
+  expect(await saveForeignSales(input)).toMatchObject({ success: false, errorCode: 'FORBIDDEN' });
+  expect(await getForeignSales()).toMatchObject({ success: false, errorCode: 'FORBIDDEN' });
+  const overrides = { rate_mode: 'fixed', fixed_rate: 0.23, fixed_rate_base: 'PLN', margin_bps: 0, rounding_enabled: false };
+  await checked(await db.from('sales_currencies').update(overrides).eq('currency', 'EUR'));
+  await checked(await db.from('sales_currency_countries').upsert({ country: 'DE', currency: 'EUR' }));
+  const countries = await checked(await db.from('sales_currency_countries').select('*').order('country'));
+  const actor = await signedInUser('settings-admin', true);
+  vi.mocked(session).mockResolvedValue(actor.client);
+  expect(await saveForeignSales({ ...input, fx_margin_bps: 1001 })).toMatchObject({ success: false, errorCode: 'invalidMargin' });
+  expect(await saveForeignSales(input)).toMatchObject({ success: true });
+  const audit = await checked(await db.from('audit_log').select('new_values').eq('performed_by', actor.id));
+  expect(audit).toMatchObject([{ new_values: { action: 'foreign_sales_settings_updated' } }]);
+  expect(await checked(await db.from('sales_currencies').select('enabled').eq('currency', 'EUR').single())).toEqual({ enabled: false });
+  expect(await checked(await db.from('sales_currencies').select('*').eq('currency', 'EUR').single())).toMatchObject(overrides);
+  expect(await checked(await db.from('sales_currency_countries').select('*').order('country'))).toEqual(countries);
+  expect((await import('next/cache')).revalidateTag).toHaveBeenCalledWith('shop-config', { expire: 0 });
+  const preview = (await getForeignSales()).data;
+  expect(preview?.currencies.filter(c => !c.enabled).slice(0, 3).map(c => c.currency)).toEqual(['CZK', 'CHF', 'SEK']);
+  expect(preview).toMatchObject({ foreign_sales_mode: 'convert', fx_margin_bps: 250, fx_rounding_enabled: false });
 });

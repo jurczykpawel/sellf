@@ -1,4 +1,11 @@
 {
+  "b244fde10ec76522e4865ca9d39c5d3d80f35b19": [
+    "configuration.md"
+  ],
+  "83db20135dd1963fe1dccb46bd1e26eb0a9621ef": [
+    "webhooks.md",
+    "license-integration.md"
+  ],
   "04377cb935a59ac4f469d27e7835259c16f8476a": [
     "bank-transfers.md"
   ],
@@ -2142,5 +2149,35 @@
   ],
   "043f1a484cedc1c0d6a5178ce9735f2c6cba948a": [
     "webhooks.md"
+  ],
+  "50844b00b575735832050b08733181efc30579a3": [
+    "custom-checkout.md"
+  ],
+  "4954c3a759ba92d18b9f7fb2783f5649b7bf5d8f": [
+    "custom-checkout.md"
+  ],
+  "4c95796aab4a23cfd788114cf85256cf3fe71362": [
+    "api.md"
+  ],
+  "5a1d7a514a9b8c449707f2abeccaae2eee407919": [
+    "none — settings screen stays hidden until the currency checkout package"
+  ],
+  "4f0613ff5b7cac69590050a80eb7a15b0033b226": [
+    "none — Managed Payments stays hidden until the settings screen package"
+  ],
+  "fdbb4f4ff94bb87ba91c03034c6a26a5118fc2ff": [
+    "none — foreign sales settings stay hidden until the product page package"
+  ],
+  "4a5092b9d4cdf5c4d5c04a1420ab656a9e710a3d": [
+    "none — managed session diagnostics and embedded coupon reservation order only"
+  ],
+  "610fb83bfc21ad3a820ee1f75dca6fce6a5494b9": [
+    "none — buyer currency stays hidden until the product page package"
+  ],
+  "7ccb1292e2ed2562401936d86a4862e80a2cc0bb": [
+    "none — Managed Payments stays hidden until the release guide package"
+  ],
+  "30eca91bdaeaadc1005b7a0e0c41110c35135a06": [
+    "none — Managed Payments stays hidden until the release guide package"
   ]
 }

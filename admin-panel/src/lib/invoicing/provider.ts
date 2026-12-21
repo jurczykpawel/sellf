@@ -14,7 +14,7 @@ export interface InvoiceInput {
   lines: { name: string; quantity: number; total: number; tax: number | 'zw' | 'np'; net: boolean }[];
 }
 export interface IssueResult {
-  success: boolean; paid?: boolean; id?: string; number?: string; viewUrl?: string; error?: string;
+  success: boolean; code?: 'linkDocument'; paid?: boolean; id?: string; number?: string; viewUrl?: string; error?: string;
 }
 export interface InvoiceProvider {
   id: string;

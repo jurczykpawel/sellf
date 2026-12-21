@@ -472,6 +472,7 @@ CREATE FUNCTION public._place_order_without_event(p_order jsonb, p_lines jsonb) 
 DECLARE
   tx public.payment_transactions%ROWTYPE;
   priced jsonb;
+  sale_mode text := coalesce(p_order->>'sales_mode', 'direct');
   provider text := coalesce(p_order->>'payment_provider', 'stripe');
   main_id uuid := (p_order->>'product_id')::uuid;
   currency_code text := upper(p_order->>'currency');
@@ -481,7 +482,19 @@ DECLARE
   shop public.shop_config%ROWTYPE;
   cur public.sales_currencies%ROWTYPE;
 BEGIN
+  IF sale_mode = 'managed' THEN
+    IF p_order->>'fx' IS NOT NULL THEN RAISE EXCEPTION 'managed_fx' USING ERRCODE = '22023'; END IF;
+    IF provider <> 'stripe' OR NOT EXISTS (
+      SELECT 1 FROM public.shop_config WHERE managed_payments_enabled FOR SHARE
+    ) THEN RAISE EXCEPTION 'managed_payments_unavailable' USING ERRCODE = '22023'; END IF;
+  END IF;
   priced := public._price_order_lines(p_order, p_lines);
+  -- _price_order_lines holds shared locks on all products until commit.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_lines) l
+    JOIN public.products p ON p.id = (l->>'product_id')::uuid
+    WHERE p.sales_mode <> sale_mode
+  ) THEN RAISE EXCEPTION 'sales_mode_mismatch' USING ERRCODE = '22023'; END IF;
   IF jsonb_typeof(priced->'fx') = 'object' THEN fx := priced->'fx'; END IF;
   -- A converted order needs conversion switched on, the order currency offered (the shop currency always is), and a rate
   -- that agrees with the shop settings: margin, fixed rate and age of the quote.
@@ -500,18 +513,18 @@ BEGIN
         OR fx->>'base_currency' IS DISTINCT FROM cur.fixed_rate_base THEN
         RAISE EXCEPTION 'Order fixed exchange rate does not match the shop settings' USING ERRCODE = '22023';
       END IF;
-    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '96 hours'
+    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '144 hours'
       OR (fx->>'fx_rate_at')::timestamptz > now() + interval '5 minutes' THEN
       RAISE EXCEPTION 'Order exchange rate is out of date' USING ERRCODE = '22023';
     END IF;
   END IF;
   INSERT INTO public.payment_transactions (
-    payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
+    sales_mode, payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
     session_id, stripe_payment_intent_id, coupon_id, livemode, status, amount, currency,
     order_details, metadata, custom_field_values, expires_at, tax_snapshot_status, net_total, tax_total,
     base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at
   ) VALUES (
-    provider, 1, main_id, p_order->>'customer_email', (p_order->>'user_id')::uuid,
+    sale_mode, provider, 1, main_id, p_order->>'customer_email', (p_order->>'user_id')::uuid,
     p_order->>'session_id', p_order->>'stripe_payment_intent_id', (p_order->>'coupon_id')::uuid,
     coalesce((p_order->>'livemode')::boolean, false), CASE WHEN offline THEN 'awaiting_payment' ELSE 'pending' END,
     (priced->>'charge')::numeric, currency_code, p_order->'order_details', coalesce(p_order->'metadata','{}'::jsonb),
@@ -520,8 +533,28 @@ BEGIN
     CASE WHEN offline THEN (priced->>'net_sum')::numeric END, CASE WHEN offline THEN (priced->>'tax_sum')::numeric END,
     fx->>'base_currency', (fx->>'base_amount')::numeric, (fx->>'fx_rate')::numeric, (fx->>'fx_rate_mid')::numeric,
     (fx->>'fx_margin_bps')::integer, fx->>'fx_source', (fx->>'fx_rate_at')::timestamptz
-  ) RETURNING * INTO tx;
-  PERFORM public._insert_order_lines(tx.id, currency_code, priced->'lines', offline);
+  ) ON CONFLICT (session_id) DO NOTHING RETURNING * INTO tx;
+  IF FOUND THEN
+    PERFORM public._insert_order_lines(tx.id, currency_code, priced->'lines', offline);
+  ELSE
+    -- A retry may recover the same managed session, never replace its original cart.
+    SELECT * INTO tx FROM public.payment_transactions t
+    WHERE sale_mode = 'managed' AND t.sales_mode = sale_mode AND t.session_id = p_order->>'session_id'
+      AND t.product_id = main_id AND t.currency = currency_code AND t.amount = (priced->>'charge')::numeric
+      AND t.user_id IS NOT DISTINCT FROM (p_order->>'user_id')::uuid
+      AND t.customer_email = lower(trim(p_order->>'customer_email'))
+      AND t.coupon_id IS NOT DISTINCT FROM (p_order->>'coupon_id')::uuid
+      AND t.livemode = coalesce((p_order->>'livemode')::boolean, false)
+    FOR UPDATE;
+    IF NOT FOUND OR jsonb_array_length(p_lines) <> (SELECT count(*) FROM public.payment_line_items WHERE transaction_id = tx.id)
+      OR EXISTS (
+        SELECT product_id, order_bump_id, quantity, unit_price, discounted_total, access_duration_override
+          FROM jsonb_populate_recordset(NULL::public.payment_line_items, p_lines)
+        EXCEPT ALL
+        SELECT product_id, order_bump_id, quantity, unit_price, discounted_total, access_duration_override
+          FROM public.payment_line_items WHERE transaction_id = tx.id
+      ) THEN RAISE EXCEPTION 'Order session already placed' USING ERRCODE = '23505'; END IF;
+  END IF;
   IF offline AND tx.coupon_id IS NOT NULL THEN
     SELECT id INTO existing_user FROM auth.users WHERE lower(email) = lower(tx.customer_email) AND email_confirmed_at IS NOT NULL;
     PERFORM public._redeem_coupon_for_order(tx.coupon_id, tx.user_id, existing_user, tx.customer_email, tx.id);
@@ -2001,6 +2034,58 @@ $_$;
 
 
 ALTER FUNCTION public.admin_update_foreign_sales_settings(p_settings jsonb) OWNER TO postgres;
+
+--
+-- Name: admin_update_product_sales_mode(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  previous record;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  SELECT id, sales_mode, stripe_tax_code INTO STRICT previous FROM public.products WHERE id = p_product_id FOR UPDATE;
+  UPDATE public.products SET sales_mode = p_sales_mode, stripe_tax_code = p_stripe_tax_code WHERE id = p_product_id;
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('products', 'UPDATE', actor, actor, to_jsonb(previous),
+    jsonb_build_object('id', p_product_id, 'sales_mode', p_sales_mode, 'stripe_tax_code', p_stripe_tax_code));
+END $$;
+
+
+ALTER FUNCTION public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) OWNER TO postgres;
+
+--
+-- Name: admin_update_sales_mode_settings(text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  previous record;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT id, default_sales_mode, managed_payments_enabled INTO STRICT previous FROM public.shop_config FOR UPDATE;
+  UPDATE public.shop_config SET default_sales_mode = p_default_sales_mode, managed_payments_enabled = p_managed_payments_enabled
+  WHERE id = previous.id;
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('shop_config', 'UPDATE', actor, actor, to_jsonb(previous),
+    jsonb_build_object('id', previous.id, 'default_sales_mode', p_default_sales_mode, 'managed_payments_enabled', p_managed_payments_enabled));
+END $$;
+
+
+ALTER FUNCTION public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) OWNER TO postgres;
 
 --
 -- Name: affiliate_admin(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4015,7 +4100,7 @@ BEGIN
   SELECT * INTO tx FROM public.payment_transactions WHERE session_id = p_order->>'session_id' FOR UPDATE;
   -- Only an unpaid online order of the same product, buyer and currency; event orders hold seats
   -- for the ordered quantity and get a new session instead.
-  IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe'
+  IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe' OR tx.sales_mode = 'managed'
     OR tx.product_id IS DISTINCT FROM (p_order->>'product_id')::uuid
     OR tx.user_id IS DISTINCT FROM (p_order->>'user_id')::uuid
     OR lower(tx.customer_email) IS DISTINCT FROM lower(trim(p_order->>'customer_email'))
@@ -9479,6 +9564,27 @@ END $$;
 ALTER FUNCTION public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) OWNER TO postgres;
 
 --
+-- Name: guard_bump_sales_mode(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.guard_bump_sales_mode() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (SELECT count(DISTINCT sales_mode) FROM (
+    SELECT sales_mode FROM public.products WHERE id IN (NEW.main_product_id, NEW.bump_product_id)
+    ORDER BY id FOR SHARE
+  ) AS pair) > 1 THEN
+    RAISE EXCEPTION 'bump_sales_mode_mismatch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.guard_bump_sales_mode() OWNER TO postgres;
+
+--
 -- Name: guard_bundle_component_shape(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9497,6 +9603,34 @@ END $$;
 
 
 ALTER FUNCTION public.guard_bundle_component_shape() OWNER TO postgres;
+
+--
+-- Name: guard_product_sales_mode(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.guard_product_sales_mode() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.sales_mode = OLD.sales_mode THEN RETURN NEW; END IF;
+  IF NEW.sales_mode = 'managed' AND NOT EXISTS (
+    SELECT 1 FROM public.shop_config WHERE managed_payments_enabled FOR SHARE
+  ) THEN
+    RAISE EXCEPTION 'managed_payments_disabled' USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' AND EXISTS (
+    SELECT 1 FROM public.order_bumps b
+    JOIN public.products p ON p.id = CASE WHEN b.main_product_id = NEW.id THEN b.bump_product_id ELSE b.main_product_id END
+    WHERE (b.main_product_id = NEW.id OR b.bump_product_id = NEW.id) AND p.sales_mode <> NEW.sales_mode
+  ) THEN
+    RAISE EXCEPTION 'bump_sales_mode_mismatch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.guard_product_sales_mode() OWNER TO postgres;
 
 --
 -- Name: handle_new_user_registration(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -10189,6 +10323,8 @@ CREATE TABLE public.products (
     lead_consent_text_en text DEFAULT 'I want to receive news about new materials and products. I can unsubscribe at any time.'::text NOT NULL,
     webhook_revision bigint DEFAULT 0 NOT NULL,
     archived_at timestamp with time zone,
+    sales_mode text DEFAULT 'direct'::text NOT NULL,
+    stripe_tax_code text,
     CONSTRAINT check_availability_dates CHECK (((available_from IS NULL) OR (available_until IS NULL) OR (available_from < available_until))),
     CONSTRAINT preview_video_config_is_object CHECK ((jsonb_typeof(preview_video_config) = 'object'::text)),
     CONSTRAINT products_archived_not_active CHECK (((archived_at IS NULL) OR (NOT is_active))),
@@ -10208,6 +10344,11 @@ CREATE TABLE public.products (
     CONSTRAINT products_lead_consent_text_pl_check CHECK (((length(btrim(lead_consent_text_pl)) >= 1) AND (length(btrim(lead_consent_text_pl)) <= 500))),
     CONSTRAINT products_lead_consent_version_check CHECK ((lead_consent_version ~ '^[a-zA-Z0-9._-]{1,60}$'::text)),
     CONSTRAINT products_license_duration_days_check CHECK (((license_duration_days IS NULL) OR (license_duration_days > 0))),
+    CONSTRAINT products_managed_bank_transfer CHECK (((sales_mode <> 'managed'::text) OR (NOT (checkout_profile @? '$."modules"[*]?(@."id" == "buyer")."bank_transfer_for"[*]'::jsonpath)))),
+    CONSTRAINT products_managed_custom_price CHECK (((sales_mode <> 'managed'::text) OR (NOT allow_custom_price))),
+    CONSTRAINT products_managed_event CHECK (((sales_mode <> 'managed'::text) OR (NOT event_mode))),
+    CONSTRAINT products_managed_subscription CHECK (((sales_mode <> 'managed'::text) OR (product_type = 'one_time'::text))),
+    CONSTRAINT products_managed_tax_code CHECK (((sales_mode <> 'managed'::text) OR (stripe_tax_code IS NOT NULL))),
     CONSTRAINT products_marketing_shape CHECK (public.product_marketing_valid(marketing_fields)),
     CONSTRAINT products_marketing_size CHECK ((octet_length((marketing_fields)::text) <= 8192)),
     CONSTRAINT products_name_check CHECK ((length(name) <= 255)),
@@ -10218,7 +10359,9 @@ CREATE TABLE public.products (
     CONSTRAINT products_sale_price_check CHECK ((sale_price >= (0)::numeric)),
     CONSTRAINT products_sale_quantity_limit_check CHECK (((sale_quantity_limit IS NULL) OR (sale_quantity_limit > 0))),
     CONSTRAINT products_sale_quantity_sold_check CHECK ((sale_quantity_sold >= 0)),
+    CONSTRAINT products_sales_mode_check CHECK ((sales_mode = ANY (ARRAY['direct'::text, 'managed'::text]))),
     CONSTRAINT products_slug_check CHECK (((slug ~ '^[a-zA-Z0-9_-]+$'::text) AND ((length(slug) >= 1) AND (length(slug) <= 100)))),
+    CONSTRAINT products_stripe_tax_code_check CHECK ((stripe_tax_code ~ '^txcd_[0-9]{8}$'::text)),
     CONSTRAINT products_subscription_complete CHECK (((product_type = 'one_time'::text) OR ((product_type = 'subscription'::text) AND (billing_interval IS NOT NULL) AND (billing_interval_count IS NOT NULL) AND (recurring_price IS NOT NULL)))),
     CONSTRAINT products_tipjar_requires_pwyw CHECK (((checkout_template <> 'tip-jar'::text) OR (allow_custom_price = true))),
     CONSTRAINT products_trial_days_check CHECK (((trial_days IS NULL) OR ((trial_days >= 0) AND (trial_days <= 730)))),
@@ -11293,6 +11436,10 @@ CREATE TABLE public.payment_transactions (
     fx_margin_bps integer,
     fx_source text,
     fx_rate_at timestamp with time zone,
+    sales_mode text,
+    presentment_amount bigint,
+    presentment_currency text,
+    tax_liability text,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
@@ -11302,7 +11449,9 @@ CREATE TABLE public.payment_transactions (
     CONSTRAINT payment_transactions_customer_email_check CHECK (public.validate_email_format(customer_email)),
     CONSTRAINT payment_transactions_fx_check CHECK ((((base_currency IS NULL) AND (base_amount IS NULL) AND (fx_rate IS NULL) AND (fx_rate_mid IS NULL) AND (fx_margin_bps IS NULL) AND (fx_source IS NULL) AND (fx_rate_at IS NULL)) OR ((base_currency IS NOT NULL) AND (base_amount IS NOT NULL) AND (fx_rate IS NOT NULL) AND (fx_rate_mid IS NOT NULL) AND (fx_margin_bps IS NOT NULL) AND (fx_source IS NOT NULL) AND (fx_rate_at IS NOT NULL) AND (base_currency ~ '^[A-Z]{3}$'::text) AND (base_currency <> upper(currency)) AND (base_amount >= (0)::numeric) AND (base_amount = trunc(base_amount)) AND ((base_amount > (0)::numeric) OR (amount = (0)::numeric)) AND (fx_rate > (0)::numeric) AND (fx_rate_mid > (0)::numeric) AND ((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000)) AND (fx_source = ANY (ARRAY['ecb'::text, 'exchangerate-api'::text, 'fixer'::text, 'fixed'::text]))))),
     CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
+    CONSTRAINT payment_transactions_managed_fx CHECK (((sales_mode IS DISTINCT FROM 'managed'::text) OR (fx_rate IS NULL))),
     CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
+    CONSTRAINT payment_transactions_presentment_pair CHECK (((presentment_amount IS NULL) = (presentment_currency IS NULL))),
     CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
     CONSTRAINT payment_transactions_provider_payment_ref_check CHECK ((((length(provider_payment_ref) >= 1) AND (length(provider_payment_ref) <= 128)) AND (provider_payment_ref !~ '[[:cntrl:]]'::text))),
     CONSTRAINT payment_transactions_provider_ref_chk CHECK ((((payment_provider = 'stripe'::text) = (session_id IS NOT NULL)) AND ((session_id IS NULL) OR (((length(session_id) >= 1) AND (length(session_id) <= 255)) AND (session_id ~* '^(cs_|pi_|in_)[a-zA-Z0-9_]+$'::text))) AND ((payment_provider = 'stripe'::text) OR (pricing_snapshot_version IS NOT NULL)) AND ((stripe_payment_intent_id IS NULL) OR (payment_provider = 'stripe'::text) OR ((NOT (settled_via IS DISTINCT FROM 'stripe'::text)) AND (stripe_payment_intent_id ~ '^pi_[A-Za-z0-9_]+$'::text))))),
@@ -11310,6 +11459,7 @@ CREATE TABLE public.payment_transactions (
     CONSTRAINT payment_transactions_refund_reason_check CHECK (((refund_reason IS NULL) OR ((length(refund_reason) >= 1) AND (length(refund_reason) <= 1000)))),
     CONSTRAINT payment_transactions_refund_status_check CHECK ((refund_status = ANY (ARRAY['pending'::text, 'requires_action'::text, 'succeeded'::text, 'failed'::text, 'canceled'::text]))),
     CONSTRAINT payment_transactions_refunded_amount_check CHECK (((refunded_amount >= (0)::numeric) AND (refunded_amount IS NOT NULL))),
+    CONSTRAINT payment_transactions_sales_mode_check CHECK ((sales_mode = ANY (ARRAY['direct'::text, 'managed'::text]))),
     CONSTRAINT payment_transactions_settled_via_check CHECK ((settled_via IS DISTINCT FROM 'import'::text)),
     CONSTRAINT payment_transactions_source_gateway_check CHECK (((length(source_gateway) >= 1) AND (length(source_gateway) <= 64))),
     CONSTRAINT payment_transactions_source_pair_chk CHECK (((source_ref IS NULL) = (source_system IS NULL))),
@@ -11317,6 +11467,7 @@ CREATE TABLE public.payment_transactions (
     CONSTRAINT payment_transactions_source_system_check CHECK ((source_system ~ '^[a-z][a-z0-9_-]{1,31}$'::text)),
     CONSTRAINT payment_transactions_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'completed'::text, 'refunded'::text, 'partially_refunded'::text, 'disputed'::text, 'abandoned'::text, 'awaiting_payment'::text, 'cancelled'::text]))),
     CONSTRAINT payment_transactions_stripe_payment_intent_id_check CHECK (((stripe_payment_intent_id IS NULL) OR (((length(stripe_payment_intent_id) >= 1) AND (length(stripe_payment_intent_id) <= 255)) AND (stripe_payment_intent_id ~* '^pi_[a-zA-Z0-9_]+$'::text)))),
+    CONSTRAINT payment_transactions_tax_liability_check CHECK ((tax_liability = ANY (ARRAY['stripe'::text, 'shop'::text, 'review'::text]))),
     CONSTRAINT payment_transactions_tax_snapshot_status_chk CHECK ((tax_snapshot_status = ANY (ARRAY['none'::text, 'captured'::text, 'partial'::text, 'unavailable'::text, 'local'::text]))),
     CONSTRAINT payment_transactions_transfer_declared_note_check CHECK ((length(transfer_declared_note) <= 200)),
     CONSTRAINT valid_refund_amount CHECK ((refunded_amount <= amount))
@@ -19056,9 +19207,12 @@ CREATE TABLE public.shop_config (
     foreign_sales_mode text DEFAULT 'off'::text NOT NULL,
     fx_margin_bps integer DEFAULT 200 NOT NULL,
     fx_rounding_enabled boolean DEFAULT true NOT NULL,
+    default_sales_mode text DEFAULT 'direct'::text NOT NULL,
+    managed_payments_enabled boolean DEFAULT false NOT NULL,
     CONSTRAINT shop_config_checkout_billing_address_check CHECK ((checkout_billing_address = ANY (ARRAY['auto'::text, 'required'::text]))),
     CONSTRAINT shop_config_checkout_expires_hours_check CHECK (((checkout_expires_hours >= 1) AND (checkout_expires_hours <= 168))),
     CONSTRAINT shop_config_checkout_theme_check CHECK ((checkout_theme = ANY (ARRAY['system'::text, 'light'::text, 'dark'::text]))),
+    CONSTRAINT shop_config_default_sales_mode_check CHECK ((default_sales_mode = ANY (ARRAY['direct'::text, 'managed'::text]))),
     CONSTRAINT shop_config_font_family_check CHECK ((font_family = ANY (ARRAY['system'::text, 'inter'::text, 'roboto'::text, 'montserrat'::text, 'poppins'::text, 'playfair'::text]))),
     CONSTRAINT shop_config_foreign_sales_mode_check CHECK ((foreign_sales_mode = ANY (ARRAY['off'::text, 'convert'::text]))),
     CONSTRAINT shop_config_fx_margin_bps_check CHECK (((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000))),
@@ -22816,10 +22970,24 @@ CREATE TRIGGER free_grant_fields BEFORE INSERT OR UPDATE ON public.user_product_
 
 
 --
+-- Name: order_bumps guard_bump_sales_mode; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER guard_bump_sales_mode AFTER INSERT OR UPDATE OF main_product_id, bump_product_id ON public.order_bumps FOR EACH ROW EXECUTE FUNCTION public.guard_bump_sales_mode();
+
+
+--
 -- Name: products guard_bundle_component_shape_trigger; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
 CREATE TRIGGER guard_bundle_component_shape_trigger BEFORE UPDATE OF product_type, is_bundle ON public.products FOR EACH ROW WHEN ((((new.product_type IS DISTINCT FROM 'one_time'::text) OR (new.is_bundle IS TRUE)) AND ((old.product_type IS DISTINCT FROM new.product_type) OR (old.is_bundle IS DISTINCT FROM new.is_bundle)))) EXECUTE FUNCTION public.guard_bundle_component_shape();
+
+
+--
+-- Name: products guard_product_sales_mode; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER guard_product_sales_mode AFTER INSERT OR UPDATE OF sales_mode ON public.products FOR EACH ROW EXECUTE FUNCTION public.guard_product_sales_mode();
 
 
 --
@@ -26327,120 +26495,336 @@ storage.vector_indexes | t | f
 cron.job | cron_job_policy | PERMISSIVE | {public} | ALL | (username = CURRENT_USER) | -
 cron.job_run_details | cron_job_run_details_policy | PERMISSIVE | {public} | ALL | (username = CURRENT_USER) | -
 -- privileges (object kind | object | grantee | privilege | grantor | grant option)
+column | public.payment_transactions.abandoned_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.access_terms | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.amount | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.base_amount | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.base_currency | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.bundle_components_recorded_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.cancel_note | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.cancel_reason | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.cancelled_mail_delivery_unknown | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.cancelled_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.coupon_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.created_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.currency | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.custom_field_values | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.customer_email | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.expires_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fulfillment_pending | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_margin_bps | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_rate | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_rate_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_rate_mid | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.fx_source | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.import_batch_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.invoice_hold_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.livemode | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.metadata | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.net_total | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_cancelled_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_details | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_invoice_issued_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_number | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_overdue_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_placed_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_reminder_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_reopened_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.order_transfer_declared_notified_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.paid_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.participants_completed_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.participants_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.participants_reminder2_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.payment_due_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.payment_provider | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.pricing_snapshot_version | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.product_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.product_name | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.provider_payment_ref | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_policy_is_refundable | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_policy_period_days | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_reason | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refund_status | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refunded_amount | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refunded_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.refunded_by | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.release_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.reminder_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.reminder_mail_delivery_unknown | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.reminder_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.reopened_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.session_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.settled_via | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.source_gateway | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.source_ref | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.source_system | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.status | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.stripe_invoice_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.stripe_payment_intent_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.subscription_id | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.tax_snapshot_status | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.tax_total | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_declared_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_declared_note | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_details | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_mail_delivery_unknown | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_paid_mail_attempts | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_paid_mail_delivery_unknown | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_paid_mail_retry_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.transfer_paid_mail_sent_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.updated_at | authenticated | UPDATE | postgres | -
+column | public.payment_transactions.user_id | authenticated | UPDATE | postgres | -
 column | public.products.allow_custom_price | anon | SELECT | postgres | -
+column | public.products.allow_custom_price | authenticated | INSERT | postgres | -
 column | public.products.allow_custom_price | authenticated | SELECT | postgres | -
+column | public.products.allow_custom_price | authenticated | UPDATE | postgres | -
+column | public.products.allow_repeat_purchase | authenticated | INSERT | postgres | -
+column | public.products.allow_repeat_purchase | authenticated | UPDATE | postgres | -
 column | public.products.archived_at | anon | SELECT | postgres | -
+column | public.products.archived_at | authenticated | INSERT | postgres | -
 column | public.products.archived_at | authenticated | SELECT | postgres | -
+column | public.products.archived_at | authenticated | UPDATE | postgres | -
 column | public.products.auto_grant_duration_days | anon | SELECT | postgres | -
+column | public.products.auto_grant_duration_days | authenticated | INSERT | postgres | -
 column | public.products.auto_grant_duration_days | authenticated | SELECT | postgres | -
+column | public.products.auto_grant_duration_days | authenticated | UPDATE | postgres | -
 column | public.products.available_from | anon | SELECT | postgres | -
+column | public.products.available_from | authenticated | INSERT | postgres | -
 column | public.products.available_from | authenticated | SELECT | postgres | -
+column | public.products.available_from | authenticated | UPDATE | postgres | -
 column | public.products.available_until | anon | SELECT | postgres | -
+column | public.products.available_until | authenticated | INSERT | postgres | -
 column | public.products.available_until | authenticated | SELECT | postgres | -
+column | public.products.available_until | authenticated | UPDATE | postgres | -
 column | public.products.billing_interval | anon | SELECT | postgres | -
+column | public.products.billing_interval | authenticated | INSERT | postgres | -
 column | public.products.billing_interval | authenticated | SELECT | postgres | -
+column | public.products.billing_interval | authenticated | UPDATE | postgres | -
 column | public.products.billing_interval_count | anon | SELECT | postgres | -
+column | public.products.billing_interval_count | authenticated | INSERT | postgres | -
 column | public.products.billing_interval_count | authenticated | SELECT | postgres | -
+column | public.products.billing_interval_count | authenticated | UPDATE | postgres | -
 column | public.products.checkout_profile | anon | SELECT | postgres | -
+column | public.products.checkout_profile | authenticated | INSERT | postgres | -
 column | public.products.checkout_profile | authenticated | SELECT | postgres | -
+column | public.products.checkout_profile | authenticated | UPDATE | postgres | -
 column | public.products.checkout_template | anon | SELECT | postgres | -
+column | public.products.checkout_template | authenticated | INSERT | postgres | -
 column | public.products.checkout_template | authenticated | SELECT | postgres | -
+column | public.products.checkout_template | authenticated | UPDATE | postgres | -
+column | public.products.content_config | authenticated | INSERT | postgres | -
+column | public.products.content_config | authenticated | UPDATE | postgres | -
 column | public.products.content_delivery_type | anon | SELECT | postgres | -
+column | public.products.content_delivery_type | authenticated | INSERT | postgres | -
 column | public.products.content_delivery_type | authenticated | SELECT | postgres | -
+column | public.products.content_delivery_type | authenticated | UPDATE | postgres | -
 column | public.products.created_at | anon | SELECT | postgres | -
+column | public.products.created_at | authenticated | INSERT | postgres | -
 column | public.products.created_at | authenticated | SELECT | postgres | -
+column | public.products.created_at | authenticated | UPDATE | postgres | -
 column | public.products.currency | anon | SELECT | postgres | -
+column | public.products.currency | authenticated | INSERT | postgres | -
 column | public.products.currency | authenticated | SELECT | postgres | -
+column | public.products.currency | authenticated | UPDATE | postgres | -
 column | public.products.custom_checkout_fields | anon | SELECT | postgres | -
+column | public.products.custom_checkout_fields | authenticated | INSERT | postgres | -
 column | public.products.custom_checkout_fields | authenticated | SELECT | postgres | -
+column | public.products.custom_checkout_fields | authenticated | UPDATE | postgres | -
 column | public.products.custom_price_min | anon | SELECT | postgres | -
+column | public.products.custom_price_min | authenticated | INSERT | postgres | -
 column | public.products.custom_price_min | authenticated | SELECT | postgres | -
+column | public.products.custom_price_min | authenticated | UPDATE | postgres | -
 column | public.products.custom_price_presets | anon | SELECT | postgres | -
+column | public.products.custom_price_presets | authenticated | INSERT | postgres | -
 column | public.products.custom_price_presets | authenticated | SELECT | postgres | -
+column | public.products.custom_price_presets | authenticated | UPDATE | postgres | -
 column | public.products.description | anon | SELECT | postgres | -
+column | public.products.description | authenticated | INSERT | postgres | -
 column | public.products.description | authenticated | SELECT | postgres | -
+column | public.products.description | authenticated | UPDATE | postgres | -
+column | public.products.embed_enabled | authenticated | INSERT | postgres | -
+column | public.products.embed_enabled | authenticated | UPDATE | postgres | -
 column | public.products.enable_waitlist | anon | SELECT | postgres | -
+column | public.products.enable_waitlist | authenticated | INSERT | postgres | -
 column | public.products.enable_waitlist | authenticated | SELECT | postgres | -
+column | public.products.enable_waitlist | authenticated | UPDATE | postgres | -
 column | public.products.event_mode | anon | SELECT | postgres | -
+column | public.products.event_mode | authenticated | INSERT | postgres | -
 column | public.products.event_mode | authenticated | SELECT | postgres | -
+column | public.products.event_mode | authenticated | UPDATE | postgres | -
 column | public.products.features | anon | SELECT | postgres | -
+column | public.products.features | authenticated | INSERT | postgres | -
 column | public.products.features | authenticated | SELECT | postgres | -
+column | public.products.features | authenticated | UPDATE | postgres | -
 column | public.products.icon | anon | SELECT | postgres | -
+column | public.products.icon | authenticated | INSERT | postgres | -
 column | public.products.icon | authenticated | SELECT | postgres | -
+column | public.products.icon | authenticated | UPDATE | postgres | -
 column | public.products.id | anon | SELECT | postgres | -
+column | public.products.id | authenticated | INSERT | postgres | -
 column | public.products.id | authenticated | SELECT | postgres | -
+column | public.products.id | authenticated | UPDATE | postgres | -
 column | public.products.image_url | anon | SELECT | postgres | -
+column | public.products.image_url | authenticated | INSERT | postgres | -
 column | public.products.image_url | authenticated | SELECT | postgres | -
+column | public.products.image_url | authenticated | UPDATE | postgres | -
 column | public.products.is_active | anon | SELECT | postgres | -
+column | public.products.is_active | authenticated | INSERT | postgres | -
 column | public.products.is_active | authenticated | SELECT | postgres | -
+column | public.products.is_active | authenticated | UPDATE | postgres | -
 column | public.products.is_bundle | anon | SELECT | postgres | -
+column | public.products.is_bundle | authenticated | INSERT | postgres | -
 column | public.products.is_bundle | authenticated | SELECT | postgres | -
+column | public.products.is_bundle | authenticated | UPDATE | postgres | -
 column | public.products.is_featured | anon | SELECT | postgres | -
+column | public.products.is_featured | authenticated | INSERT | postgres | -
 column | public.products.is_featured | authenticated | SELECT | postgres | -
+column | public.products.is_featured | authenticated | UPDATE | postgres | -
 column | public.products.is_listed | anon | SELECT | postgres | -
+column | public.products.is_listed | authenticated | INSERT | postgres | -
 column | public.products.is_listed | authenticated | SELECT | postgres | -
+column | public.products.is_listed | authenticated | UPDATE | postgres | -
 column | public.products.is_refundable | anon | SELECT | postgres | -
+column | public.products.is_refundable | authenticated | INSERT | postgres | -
 column | public.products.is_refundable | authenticated | SELECT | postgres | -
+column | public.products.is_refundable | authenticated | UPDATE | postgres | -
 column | public.products.issue_license_on_purchase | anon | SELECT | postgres | -
+column | public.products.issue_license_on_purchase | authenticated | INSERT | postgres | -
 column | public.products.issue_license_on_purchase | authenticated | SELECT | postgres | -
+column | public.products.issue_license_on_purchase | authenticated | UPDATE | postgres | -
 column | public.products.layout_template | anon | SELECT | postgres | -
+column | public.products.layout_template | authenticated | INSERT | postgres | -
 column | public.products.layout_template | authenticated | SELECT | postgres | -
+column | public.products.layout_template | authenticated | UPDATE | postgres | -
+column | public.products.lead_consent_required | authenticated | INSERT | postgres | -
+column | public.products.lead_consent_required | authenticated | UPDATE | postgres | -
+column | public.products.lead_consent_text_en | authenticated | INSERT | postgres | -
+column | public.products.lead_consent_text_en | authenticated | UPDATE | postgres | -
+column | public.products.lead_consent_text_pl | authenticated | INSERT | postgres | -
+column | public.products.lead_consent_text_pl | authenticated | UPDATE | postgres | -
+column | public.products.lead_consent_version | authenticated | INSERT | postgres | -
+column | public.products.lead_consent_version | authenticated | UPDATE | postgres | -
 column | public.products.license_duration_days | anon | SELECT | postgres | -
+column | public.products.license_duration_days | authenticated | INSERT | postgres | -
 column | public.products.license_duration_days | authenticated | SELECT | postgres | -
+column | public.products.license_duration_days | authenticated | UPDATE | postgres | -
+column | public.products.license_tier | authenticated | INSERT | postgres | -
+column | public.products.license_tier | authenticated | UPDATE | postgres | -
 column | public.products.long_description | anon | SELECT | postgres | -
+column | public.products.long_description | authenticated | INSERT | postgres | -
 column | public.products.long_description | authenticated | SELECT | postgres | -
+column | public.products.long_description | authenticated | UPDATE | postgres | -
 column | public.products.marketing_fields | anon | SELECT | postgres | -
+column | public.products.marketing_fields | authenticated | INSERT | postgres | -
 column | public.products.marketing_fields | authenticated | SELECT | postgres | -
+column | public.products.marketing_fields | authenticated | UPDATE | postgres | -
 column | public.products.name | anon | SELECT | postgres | -
+column | public.products.name | authenticated | INSERT | postgres | -
 column | public.products.name | authenticated | SELECT | postgres | -
+column | public.products.name | authenticated | UPDATE | postgres | -
 column | public.products.omnibus_exempt | anon | SELECT | postgres | -
+column | public.products.omnibus_exempt | authenticated | INSERT | postgres | -
 column | public.products.omnibus_exempt | authenticated | SELECT | postgres | -
+column | public.products.omnibus_exempt | authenticated | UPDATE | postgres | -
 column | public.products.pass_params_to_redirect | anon | SELECT | postgres | -
+column | public.products.pass_params_to_redirect | authenticated | INSERT | postgres | -
 column | public.products.pass_params_to_redirect | authenticated | SELECT | postgres | -
+column | public.products.pass_params_to_redirect | authenticated | UPDATE | postgres | -
 column | public.products.preview_video_config | anon | SELECT | postgres | -
+column | public.products.preview_video_config | authenticated | INSERT | postgres | -
 column | public.products.preview_video_config | authenticated | SELECT | postgres | -
+column | public.products.preview_video_config | authenticated | UPDATE | postgres | -
 column | public.products.preview_video_url | anon | SELECT | postgres | -
+column | public.products.preview_video_url | authenticated | INSERT | postgres | -
 column | public.products.preview_video_url | authenticated | SELECT | postgres | -
+column | public.products.preview_video_url | authenticated | UPDATE | postgres | -
 column | public.products.price | anon | SELECT | postgres | -
+column | public.products.price | authenticated | INSERT | postgres | -
 column | public.products.price | authenticated | SELECT | postgres | -
+column | public.products.price | authenticated | UPDATE | postgres | -
 column | public.products.price_includes_vat | anon | SELECT | postgres | -
+column | public.products.price_includes_vat | authenticated | INSERT | postgres | -
 column | public.products.price_includes_vat | authenticated | SELECT | postgres | -
+column | public.products.price_includes_vat | authenticated | UPDATE | postgres | -
 column | public.products.product_type | anon | SELECT | postgres | -
+column | public.products.product_type | authenticated | INSERT | postgres | -
 column | public.products.product_type | authenticated | SELECT | postgres | -
+column | public.products.product_type | authenticated | UPDATE | postgres | -
 column | public.products.recurring_price | anon | SELECT | postgres | -
+column | public.products.recurring_price | authenticated | INSERT | postgres | -
 column | public.products.recurring_price | authenticated | SELECT | postgres | -
+column | public.products.recurring_price | authenticated | UPDATE | postgres | -
 column | public.products.refund_period_days | anon | SELECT | postgres | -
+column | public.products.refund_period_days | authenticated | INSERT | postgres | -
 column | public.products.refund_period_days | authenticated | SELECT | postgres | -
+column | public.products.refund_period_days | authenticated | UPDATE | postgres | -
 column | public.products.sale_price | anon | SELECT | postgres | -
+column | public.products.sale_price | authenticated | INSERT | postgres | -
 column | public.products.sale_price | authenticated | SELECT | postgres | -
+column | public.products.sale_price | authenticated | UPDATE | postgres | -
 column | public.products.sale_price_until | anon | SELECT | postgres | -
+column | public.products.sale_price_until | authenticated | INSERT | postgres | -
 column | public.products.sale_price_until | authenticated | SELECT | postgres | -
+column | public.products.sale_price_until | authenticated | UPDATE | postgres | -
 column | public.products.sale_quantity_limit | anon | SELECT | postgres | -
+column | public.products.sale_quantity_limit | authenticated | INSERT | postgres | -
 column | public.products.sale_quantity_limit | authenticated | SELECT | postgres | -
+column | public.products.sale_quantity_limit | authenticated | UPDATE | postgres | -
 column | public.products.sale_quantity_sold | anon | SELECT | postgres | -
+column | public.products.sale_quantity_sold | authenticated | INSERT | postgres | -
 column | public.products.sale_quantity_sold | authenticated | SELECT | postgres | -
+column | public.products.sale_quantity_sold | authenticated | UPDATE | postgres | -
 column | public.products.seller_id | anon | SELECT | postgres | -
+column | public.products.seller_id | authenticated | INSERT | postgres | -
 column | public.products.seller_id | authenticated | SELECT | postgres | -
+column | public.products.seller_id | authenticated | UPDATE | postgres | -
 column | public.products.show_price_presets | anon | SELECT | postgres | -
+column | public.products.show_price_presets | authenticated | INSERT | postgres | -
 column | public.products.show_price_presets | authenticated | SELECT | postgres | -
+column | public.products.show_price_presets | authenticated | UPDATE | postgres | -
 column | public.products.slug | anon | SELECT | postgres | -
+column | public.products.slug | authenticated | INSERT | postgres | -
 column | public.products.slug | authenticated | SELECT | postgres | -
+column | public.products.slug | authenticated | UPDATE | postgres | -
 column | public.products.stripe_price_id | anon | SELECT | postgres | -
+column | public.products.stripe_price_id | authenticated | INSERT | postgres | -
 column | public.products.stripe_price_id | authenticated | SELECT | postgres | -
+column | public.products.stripe_price_id | authenticated | UPDATE | postgres | -
+column | public.products.stripe_product_id | authenticated | INSERT | postgres | -
+column | public.products.stripe_product_id | authenticated | UPDATE | postgres | -
 column | public.products.success_redirect_url | anon | SELECT | postgres | -
+column | public.products.success_redirect_url | authenticated | INSERT | postgres | -
 column | public.products.success_redirect_url | authenticated | SELECT | postgres | -
+column | public.products.success_redirect_url | authenticated | UPDATE | postgres | -
 column | public.products.thumbnail_url | anon | SELECT | postgres | -
+column | public.products.thumbnail_url | authenticated | INSERT | postgres | -
 column | public.products.thumbnail_url | authenticated | SELECT | postgres | -
+column | public.products.thumbnail_url | authenticated | UPDATE | postgres | -
 column | public.products.trial_days | anon | SELECT | postgres | -
+column | public.products.trial_days | authenticated | INSERT | postgres | -
 column | public.products.trial_days | authenticated | SELECT | postgres | -
+column | public.products.trial_days | authenticated | UPDATE | postgres | -
 column | public.products.updated_at | anon | SELECT | postgres | -
+column | public.products.updated_at | authenticated | INSERT | postgres | -
 column | public.products.updated_at | authenticated | SELECT | postgres | -
+column | public.products.updated_at | authenticated | UPDATE | postgres | -
 column | public.products.vat_exempt | anon | SELECT | postgres | -
+column | public.products.vat_exempt | authenticated | INSERT | postgres | -
 column | public.products.vat_exempt | authenticated | SELECT | postgres | -
+column | public.products.vat_exempt | authenticated | UPDATE | postgres | -
 column | public.products.vat_exempt_note | anon | SELECT | postgres | -
+column | public.products.vat_exempt_note | authenticated | INSERT | postgres | -
 column | public.products.vat_exempt_note | authenticated | SELECT | postgres | -
+column | public.products.vat_exempt_note | authenticated | UPDATE | postgres | -
 column | public.products.vat_rate | anon | SELECT | postgres | -
+column | public.products.vat_rate | authenticated | INSERT | postgres | -
 column | public.products.vat_rate | authenticated | SELECT | postgres | -
+column | public.products.vat_rate | authenticated | UPDATE | postgres | -
+column | public.products.webhook_revision | authenticated | INSERT | postgres | -
+column | public.products.webhook_revision | authenticated | UPDATE | postgres | -
 column | public.shop_config.automatic_tax_enabled | anon | SELECT | postgres | -
 column | public.shop_config.automatic_tax_enabled | authenticated | SELECT | postgres | -
 column | public.shop_config.checkout_billing_address | anon | SELECT | postgres | -
@@ -26859,6 +27243,10 @@ function | public.admin_save_oto_offer(source_product_id_param uuid, oto_product
 function | public.admin_save_oto_offer(source_product_id_param uuid, oto_product_id_param uuid, discount_type_param text, discount_value_param numeric, duration_minutes_param integer, is_active_param boolean, downsell_product_id_param uuid, downsell_discount_type_param text, downsell_discount_value_param numeric, downsell_duration_minutes_param integer) | service_role | EXECUTE | postgres | -
 function | public.admin_update_foreign_sales_settings(p_settings jsonb) | authenticated | EXECUTE | postgres | -
 function | public.admin_update_foreign_sales_settings(p_settings jsonb) | postgres | EXECUTE | postgres | -
+function | public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) | authenticated | EXECUTE | postgres | -
+function | public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) | postgres | EXECUTE | postgres | -
+function | public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) | authenticated | EXECUTE | postgres | -
+function | public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) | postgres | EXECUTE | postgres | -
 function | public.affiliate_admin(p_actor uuid) | postgres | EXECUTE | postgres | -
 function | public.affiliate_apply(p_user uuid, p_code text, p_display_name text, p_channel text, p_terms_version text) | postgres | EXECUTE | postgres | -
 function | public.affiliate_apply(p_user uuid, p_code text, p_display_name text, p_channel text, p_terms_version text) | service_role | EXECUTE | postgres | -
@@ -27219,8 +27607,10 @@ function | public.grant_product_access_service_role_impl(user_id_param uuid, pro
 function | public.grant_product_access_service_role_impl(user_id_param uuid, product_id_param uuid, max_retries integer, override_duration_days_param integer) | service_role | EXECUTE | postgres | -
 function | public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) | postgres | EXECUTE | postgres | -
 function | public.grant_product_and_bundle_components(user_id_param uuid, product_id_param uuid, override_duration_days_param integer, transaction_id_param uuid) | service_role | EXECUTE | postgres | -
+function | public.guard_bump_sales_mode() | postgres | EXECUTE | postgres | -
 function | public.guard_bundle_component_shape() | postgres | EXECUTE | postgres | -
 function | public.guard_bundle_component_shape() | service_role | EXECUTE | postgres | -
+function | public.guard_product_sales_mode() | postgres | EXECUTE | postgres | -
 function | public.handle_new_user_registration() | postgres | EXECUTE | postgres | -
 function | public.handle_new_user_registration() | service_role | EXECUTE | postgres | -
 function | public.handle_user_email_confirmation() | postgres | EXECUTE | postgres | -
@@ -28951,7 +29341,6 @@ table | public.payment_refunds | service_role | TRIGGER | postgres | -
 table | public.payment_refunds | service_role | TRUNCATE | postgres | -
 table | public.payment_refunds | service_role | UPDATE | postgres | -
 table | public.payment_transactions | authenticated | SELECT | postgres | -
-table | public.payment_transactions | authenticated | UPDATE | postgres | -
 table | public.payment_transactions | postgres | DELETE | postgres | -
 table | public.payment_transactions | postgres | INSERT | postgres | -
 table | public.payment_transactions | postgres | REFERENCES | postgres | -
@@ -29090,8 +29479,6 @@ table | public.product_variant_groups | service_role | TRIGGER | postgres | -
 table | public.product_variant_groups | service_role | TRUNCATE | postgres | -
 table | public.product_variant_groups | service_role | UPDATE | postgres | -
 table | public.products | authenticated | DELETE | postgres | -
-table | public.products | authenticated | INSERT | postgres | -
-table | public.products | authenticated | UPDATE | postgres | -
 table | public.products | postgres | DELETE | postgres | -
 table | public.products | postgres | INSERT | postgres | -
 table | public.products | postgres | REFERENCES | postgres | -

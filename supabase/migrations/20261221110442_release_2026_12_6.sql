@@ -569,71 +569,6 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public._place_order_without_event(p_order jsonb, p_lines jsonb) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-DECLARE
-  tx public.payment_transactions%ROWTYPE;
-  priced jsonb;
-  provider text := coalesce(p_order->>'payment_provider', 'stripe');
-  main_id uuid := (p_order->>'product_id')::uuid;
-  currency_code text := upper(p_order->>'currency');
-  offline boolean := provider = 'bank_transfer';
-  existing_user uuid;
-  fx jsonb;
-  shop public.shop_config%ROWTYPE;
-  cur public.sales_currencies%ROWTYPE;
-BEGIN
-  priced := public._price_order_lines(p_order, p_lines);
-  IF jsonb_typeof(priced->'fx') = 'object' THEN fx := priced->'fx'; END IF;
-  -- A converted order needs conversion switched on, the order currency offered (the shop currency always is), and a rate
-  -- that agrees with the shop settings: margin, fixed rate and age of the quote.
-  IF fx IS NOT NULL THEN
-    SELECT * INTO shop FROM public.shop_config LIMIT 1;
-    SELECT * INTO cur FROM public.sales_currencies s WHERE s.currency = currency_code;
-    IF shop.foreign_sales_mode IS DISTINCT FROM 'convert'
-      OR NOT (currency_code = upper(shop.default_currency) OR coalesce(cur.enabled, false)) THEN
-      RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
-    END IF;
-    IF (fx->>'fx_margin_bps')::integer IS DISTINCT FROM coalesce(cur.margin_bps, shop.fx_margin_bps) THEN
-      RAISE EXCEPTION 'Order exchange margin does not match the shop settings' USING ERRCODE = '22023';
-    END IF;
-    IF fx->>'fx_source' = 'fixed' THEN
-      IF cur.rate_mode IS DISTINCT FROM 'fixed' OR (fx->>'fx_rate_mid')::numeric IS DISTINCT FROM cur.fixed_rate
-        OR fx->>'base_currency' IS DISTINCT FROM cur.fixed_rate_base THEN
-        RAISE EXCEPTION 'Order fixed exchange rate does not match the shop settings' USING ERRCODE = '22023';
-      END IF;
-    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '96 hours'
-      OR (fx->>'fx_rate_at')::timestamptz > now() + interval '5 minutes' THEN
-      RAISE EXCEPTION 'Order exchange rate is out of date' USING ERRCODE = '22023';
-    END IF;
-  END IF;
-  INSERT INTO public.payment_transactions (
-    payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
-    session_id, stripe_payment_intent_id, coupon_id, livemode, status, amount, currency,
-    order_details, metadata, custom_field_values, expires_at, tax_snapshot_status, net_total, tax_total,
-    base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at
-  ) VALUES (
-    provider, 1, main_id, p_order->>'customer_email', (p_order->>'user_id')::uuid,
-    p_order->>'session_id', p_order->>'stripe_payment_intent_id', (p_order->>'coupon_id')::uuid,
-    coalesce((p_order->>'livemode')::boolean, false), CASE WHEN offline THEN 'awaiting_payment' ELSE 'pending' END,
-    (priced->>'charge')::numeric, currency_code, p_order->'order_details', coalesce(p_order->'metadata','{}'::jsonb),
-    coalesce(p_order->'custom_field_values','{}'::jsonb), (p_order->>'expires_at')::timestamptz,
-    CASE WHEN offline THEN 'local' ELSE 'none' END,
-    CASE WHEN offline THEN (priced->>'net_sum')::numeric END, CASE WHEN offline THEN (priced->>'tax_sum')::numeric END,
-    fx->>'base_currency', (fx->>'base_amount')::numeric, (fx->>'fx_rate')::numeric, (fx->>'fx_rate_mid')::numeric,
-    (fx->>'fx_margin_bps')::integer, fx->>'fx_source', (fx->>'fx_rate_at')::timestamptz
-  ) RETURNING * INTO tx;
-  PERFORM public._insert_order_lines(tx.id, currency_code, priced->'lines', offline);
-  IF offline AND tx.coupon_id IS NOT NULL THEN
-    SELECT id INTO existing_user FROM auth.users WHERE lower(email) = lower(tx.customer_email) AND email_confirmed_at IS NOT NULL;
-    PERFORM public._redeem_coupon_for_order(tx.coupon_id, tx.user_id, existing_user, tx.customer_email, tx.id);
-  END IF;
-  RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'order_number', tx.order_number, 'amount', tx.amount);
-END;
-$$;
-
 CREATE OR REPLACE FUNCTION public.place_order(p_order jsonb, p_lines jsonb) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -700,7 +635,7 @@ BEGIN
   SELECT * INTO tx FROM public.payment_transactions WHERE session_id = p_order->>'session_id' FOR UPDATE;
   -- Only an unpaid online order of the same product, buyer and currency; event orders hold seats
   -- for the ordered quantity and get a new session instead.
-  IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe'
+  IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe' OR tx.sales_mode = 'managed'
     OR tx.product_id IS DISTINCT FROM (p_order->>'product_id')::uuid
     OR tx.user_id IS DISTINCT FROM (p_order->>'user_id')::uuid
     OR lower(tx.customer_email) IS DISTINCT FROM lower(trim(p_order->>'customer_email'))
@@ -1288,3 +1223,247 @@ BEGIN
  END IF;
  RETURN NULL;
 END $$;
+
+-- MP1: product payment mode. Keep existing product writes column-scoped before adding the new fields.
+DO $$
+DECLARE
+  existing_columns text;
+BEGIN
+  SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO existing_columns
+  FROM pg_catalog.pg_attribute
+  WHERE attrelid = 'public.products'::regclass AND attnum > 0 AND NOT attisdropped
+    AND attname NOT IN ('sales_mode', 'stripe_tax_code');
+  IF has_table_privilege('authenticated', 'public.products', 'INSERT') THEN
+    REVOKE INSERT ON public.products FROM authenticated;
+    EXECUTE format('GRANT INSERT (%s) ON public.products TO authenticated', existing_columns);
+  END IF;
+  IF has_table_privilege('authenticated', 'public.products', 'UPDATE') THEN
+    REVOKE UPDATE ON public.products FROM authenticated;
+    EXECUTE format('GRANT UPDATE (%s) ON public.products TO authenticated', existing_columns);
+  END IF;
+END $$;
+
+ALTER TABLE public.shop_config
+  ADD COLUMN IF NOT EXISTS default_sales_mode text NOT NULL DEFAULT 'direct' CHECK (default_sales_mode IN ('direct','managed')),
+  ADD COLUMN IF NOT EXISTS managed_payments_enabled boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS sales_mode text NOT NULL DEFAULT 'direct' CHECK (sales_mode IN ('direct','managed')),
+  ADD COLUMN IF NOT EXISTS stripe_tax_code text CHECK (stripe_tax_code ~ '^txcd_[0-9]{8}$');
+ALTER TABLE public.products
+  DROP CONSTRAINT IF EXISTS products_managed_tax_code,
+  DROP CONSTRAINT IF EXISTS products_managed_event,
+  DROP CONSTRAINT IF EXISTS products_managed_custom_price,
+  DROP CONSTRAINT IF EXISTS products_managed_subscription,
+  DROP CONSTRAINT IF EXISTS products_managed_bank_transfer;
+ALTER TABLE public.products
+  ADD CONSTRAINT products_managed_tax_code CHECK (sales_mode <> 'managed' OR stripe_tax_code IS NOT NULL),
+  ADD CONSTRAINT products_managed_event CHECK (sales_mode <> 'managed' OR NOT event_mode),
+  ADD CONSTRAINT products_managed_custom_price CHECK (sales_mode <> 'managed' OR NOT allow_custom_price),
+  ADD CONSTRAINT products_managed_subscription CHECK (sales_mode <> 'managed' OR product_type = 'one_time'),
+  ADD CONSTRAINT products_managed_bank_transfer CHECK (sales_mode <> 'managed' OR NOT
+    (checkout_profile @? '$.modules[*] ? (@.id == "buyer").bank_transfer_for[*]'));
+
+ALTER TABLE public.payment_transactions
+  ADD COLUMN IF NOT EXISTS sales_mode text CHECK (sales_mode IN ('direct','managed')),
+  ADD COLUMN IF NOT EXISTS presentment_amount bigint,
+  ADD COLUMN IF NOT EXISTS presentment_currency text,
+  ADD COLUMN IF NOT EXISTS tax_liability text CHECK (tax_liability IN ('stripe','shop','review'));
+ALTER TABLE public.payment_transactions
+  DROP CONSTRAINT IF EXISTS payment_transactions_presentment_pair,
+  DROP CONSTRAINT IF EXISTS payment_transactions_managed_fx;
+ALTER TABLE public.payment_transactions
+  ADD CONSTRAINT payment_transactions_presentment_pair CHECK ((presentment_amount IS NULL) = (presentment_currency IS NULL)),
+  ADD CONSTRAINT payment_transactions_managed_fx CHECK (sales_mode IS DISTINCT FROM 'managed' OR fx_rate IS NULL);
+
+-- Keep the existing admin edits, reserving the order's payment mode and settlement for the server.
+DO $$
+DECLARE
+  editable_columns text;
+BEGIN
+  IF has_table_privilege('authenticated', 'public.payment_transactions', 'UPDATE') THEN
+    SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO editable_columns
+    FROM pg_catalog.pg_attribute
+    WHERE attrelid = 'public.payment_transactions'::regclass AND attnum > 0 AND NOT attisdropped
+      AND attname NOT IN ('sales_mode', 'tax_liability', 'presentment_amount', 'presentment_currency');
+    REVOKE UPDATE ON public.payment_transactions FROM authenticated;
+    EXECUTE format('GRANT UPDATE (%s) ON public.payment_transactions TO authenticated', editable_columns);
+  END IF;
+END $$;
+
+
+-- A mode change holds the product row. A bump write takes shared locks on both products in id order.
+CREATE OR REPLACE FUNCTION public.guard_product_sales_mode() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.sales_mode = OLD.sales_mode THEN RETURN NEW; END IF;
+  IF NEW.sales_mode = 'managed' AND NOT EXISTS (
+    SELECT 1 FROM public.shop_config WHERE managed_payments_enabled FOR SHARE
+  ) THEN
+    RAISE EXCEPTION 'managed_payments_disabled' USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' AND EXISTS (
+    SELECT 1 FROM public.order_bumps b
+    JOIN public.products p ON p.id = CASE WHEN b.main_product_id = NEW.id THEN b.bump_product_id ELSE b.main_product_id END
+    WHERE (b.main_product_id = NEW.id OR b.bump_product_id = NEW.id) AND p.sales_mode <> NEW.sales_mode
+  ) THEN
+    RAISE EXCEPTION 'bump_sales_mode_mismatch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.guard_product_sales_mode() FROM PUBLIC, anon, authenticated, service_role;
+CREATE OR REPLACE TRIGGER guard_product_sales_mode AFTER INSERT OR UPDATE OF sales_mode ON public.products
+  FOR EACH ROW EXECUTE FUNCTION public.guard_product_sales_mode();
+
+CREATE OR REPLACE FUNCTION public.guard_bump_sales_mode() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF (SELECT count(DISTINCT sales_mode) FROM (
+    SELECT sales_mode FROM public.products WHERE id IN (NEW.main_product_id, NEW.bump_product_id)
+    ORDER BY id FOR SHARE
+  ) AS pair) > 1 THEN
+    RAISE EXCEPTION 'bump_sales_mode_mismatch' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.guard_bump_sales_mode() FROM PUBLIC, anon, authenticated, service_role;
+CREATE OR REPLACE TRIGGER guard_bump_sales_mode AFTER INSERT OR UPDATE OF main_product_id, bump_product_id ON public.order_bumps
+  FOR EACH ROW EXECUTE FUNCTION public.guard_bump_sales_mode();
+
+CREATE OR REPLACE FUNCTION public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  previous record;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT id, default_sales_mode, managed_payments_enabled INTO STRICT previous FROM public.shop_config FOR UPDATE;
+  UPDATE public.shop_config SET default_sales_mode = p_default_sales_mode, managed_payments_enabled = p_managed_payments_enabled
+  WHERE id = previous.id;
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('shop_config', 'UPDATE', actor, actor, to_jsonb(previous),
+    jsonb_build_object('id', previous.id, 'default_sales_mode', p_default_sales_mode, 'managed_payments_enabled', p_managed_payments_enabled));
+END $$;
+REVOKE ALL ON FUNCTION public.admin_update_sales_mode_settings(text,boolean) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_update_sales_mode_settings(text,boolean) TO authenticated;
+
+-- API v1 and MCP already audit the entire product via mutate_product_as.
+CREATE OR REPLACE FUNCTION public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  previous record;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  SELECT id, sales_mode, stripe_tax_code INTO STRICT previous FROM public.products WHERE id = p_product_id FOR UPDATE;
+  UPDATE public.products SET sales_mode = p_sales_mode, stripe_tax_code = p_stripe_tax_code WHERE id = p_product_id;
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('products', 'UPDATE', actor, actor, to_jsonb(previous),
+    jsonb_build_object('id', p_product_id, 'sales_mode', p_sales_mode, 'stripe_tax_code', p_stripe_tax_code));
+END $$;
+REVOKE ALL ON FUNCTION public.admin_update_product_sales_mode(uuid,text,text) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_update_product_sales_mode(uuid,text,text) TO authenticated;
+
+-- MP2: persist the payment mode with the server quote, including the order's add-ons.
+CREATE OR REPLACE FUNCTION public._place_order_without_event(p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  priced jsonb;
+  sale_mode text := coalesce(p_order->>'sales_mode', 'direct');
+  provider text := coalesce(p_order->>'payment_provider', 'stripe');
+  main_id uuid := (p_order->>'product_id')::uuid;
+  currency_code text := upper(p_order->>'currency');
+  offline boolean := provider = 'bank_transfer';
+  existing_user uuid;
+  fx jsonb;
+  shop public.shop_config%ROWTYPE;
+  cur public.sales_currencies%ROWTYPE;
+BEGIN
+  IF sale_mode = 'managed' THEN
+    IF p_order->>'fx' IS NOT NULL THEN RAISE EXCEPTION 'managed_fx' USING ERRCODE = '22023'; END IF;
+    IF provider <> 'stripe' OR NOT EXISTS (
+      SELECT 1 FROM public.shop_config WHERE managed_payments_enabled FOR SHARE
+    ) THEN RAISE EXCEPTION 'managed_payments_unavailable' USING ERRCODE = '22023'; END IF;
+  END IF;
+  priced := public._price_order_lines(p_order, p_lines);
+  -- _price_order_lines holds shared locks on all products until commit.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_lines) l
+    JOIN public.products p ON p.id = (l->>'product_id')::uuid
+    WHERE p.sales_mode <> sale_mode
+  ) THEN RAISE EXCEPTION 'sales_mode_mismatch' USING ERRCODE = '22023'; END IF;
+  IF jsonb_typeof(priced->'fx') = 'object' THEN fx := priced->'fx'; END IF;
+  -- A converted order needs conversion switched on, the order currency offered (the shop currency always is), and a rate
+  -- that agrees with the shop settings: margin, fixed rate and age of the quote.
+  IF fx IS NOT NULL THEN
+    SELECT * INTO shop FROM public.shop_config LIMIT 1;
+    SELECT * INTO cur FROM public.sales_currencies s WHERE s.currency = currency_code;
+    IF shop.foreign_sales_mode IS DISTINCT FROM 'convert'
+      OR NOT (currency_code = upper(shop.default_currency) OR coalesce(cur.enabled, false)) THEN
+      RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
+    END IF;
+    IF (fx->>'fx_margin_bps')::integer IS DISTINCT FROM coalesce(cur.margin_bps, shop.fx_margin_bps) THEN
+      RAISE EXCEPTION 'Order exchange margin does not match the shop settings' USING ERRCODE = '22023';
+    END IF;
+    IF fx->>'fx_source' = 'fixed' THEN
+      IF cur.rate_mode IS DISTINCT FROM 'fixed' OR (fx->>'fx_rate_mid')::numeric IS DISTINCT FROM cur.fixed_rate
+        OR fx->>'base_currency' IS DISTINCT FROM cur.fixed_rate_base THEN
+        RAISE EXCEPTION 'Order fixed exchange rate does not match the shop settings' USING ERRCODE = '22023';
+      END IF;
+    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '144 hours'
+      OR (fx->>'fx_rate_at')::timestamptz > now() + interval '5 minutes' THEN
+      RAISE EXCEPTION 'Order exchange rate is out of date' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  INSERT INTO public.payment_transactions (
+    sales_mode, payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
+    session_id, stripe_payment_intent_id, coupon_id, livemode, status, amount, currency,
+    order_details, metadata, custom_field_values, expires_at, tax_snapshot_status, net_total, tax_total,
+    base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at
+  ) VALUES (
+    sale_mode, provider, 1, main_id, p_order->>'customer_email', (p_order->>'user_id')::uuid,
+    p_order->>'session_id', p_order->>'stripe_payment_intent_id', (p_order->>'coupon_id')::uuid,
+    coalesce((p_order->>'livemode')::boolean, false), CASE WHEN offline THEN 'awaiting_payment' ELSE 'pending' END,
+    (priced->>'charge')::numeric, currency_code, p_order->'order_details', coalesce(p_order->'metadata','{}'::jsonb),
+    coalesce(p_order->'custom_field_values','{}'::jsonb), (p_order->>'expires_at')::timestamptz,
+    CASE WHEN offline THEN 'local' ELSE 'none' END,
+    CASE WHEN offline THEN (priced->>'net_sum')::numeric END, CASE WHEN offline THEN (priced->>'tax_sum')::numeric END,
+    fx->>'base_currency', (fx->>'base_amount')::numeric, (fx->>'fx_rate')::numeric, (fx->>'fx_rate_mid')::numeric,
+    (fx->>'fx_margin_bps')::integer, fx->>'fx_source', (fx->>'fx_rate_at')::timestamptz
+  ) ON CONFLICT (session_id) DO NOTHING RETURNING * INTO tx;
+  IF FOUND THEN
+    PERFORM public._insert_order_lines(tx.id, currency_code, priced->'lines', offline);
+  ELSE
+    -- A retry may recover the same managed session, never replace its original cart.
+    SELECT * INTO tx FROM public.payment_transactions t
+    WHERE sale_mode = 'managed' AND t.sales_mode = sale_mode AND t.session_id = p_order->>'session_id'
+      AND t.product_id = main_id AND t.currency = currency_code AND t.amount = (priced->>'charge')::numeric
+      AND t.user_id IS NOT DISTINCT FROM (p_order->>'user_id')::uuid
+      AND t.customer_email = lower(trim(p_order->>'customer_email'))
+      AND t.coupon_id IS NOT DISTINCT FROM (p_order->>'coupon_id')::uuid
+      AND t.livemode = coalesce((p_order->>'livemode')::boolean, false)
+    FOR UPDATE;
+    IF NOT FOUND OR jsonb_array_length(p_lines) <> (SELECT count(*) FROM public.payment_line_items WHERE transaction_id = tx.id)
+      OR EXISTS (
+        SELECT product_id, order_bump_id, quantity, unit_price, discounted_total, access_duration_override
+          FROM jsonb_populate_recordset(NULL::public.payment_line_items, p_lines)
+        EXCEPT ALL
+        SELECT product_id, order_bump_id, quantity, unit_price, discounted_total, access_duration_override
+          FROM public.payment_line_items WHERE transaction_id = tx.id
+      ) THEN RAISE EXCEPTION 'Order session already placed' USING ERRCODE = '23505'; END IF;
+  END IF;
+  IF offline AND tx.coupon_id IS NOT NULL THEN
+    SELECT id INTO existing_user FROM auth.users WHERE lower(email) = lower(tx.customer_email) AND email_confirmed_at IS NOT NULL;
+    PERFORM public._redeem_coupon_for_order(tx.coupon_id, tx.user_id, existing_user, tx.customer_email, tx.id);
+  END IF;
+  RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'order_number', tx.order_number, 'amount', tx.amount);
+END;
+$$;

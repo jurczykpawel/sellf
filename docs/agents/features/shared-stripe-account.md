@@ -28,3 +28,9 @@ failed record write stay 500). A later completion of that payment adds its order
 payment with a record and no order answers 200 and a full refund resolves the record (`resolution: 'refunded'`,
 hidden from the list) via `resolveRefundedPaymentWithoutOrder`. Unmarked payments keep the old rejections. Any new Stripe create call for a payment object must spread the marker
 (guard: `tests/unit/stripe/instance-marker.test.ts`).
+
+For one-time Managed Payments, `lib/payment/managed-order.ts` also checks the session and the saved
+order. A Payment Link without a local marker or order is acknowledged with 200 for both
+`checkout.session.completed` and `payment_intent.succeeded`. A local marker on either object or a
+stored managed order identifies a payment to retry while the session or order is unavailable.
+When the session lookup is empty, check the saved PaymentIntent ID for an unmarked payment.

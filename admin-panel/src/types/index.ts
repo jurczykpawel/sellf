@@ -3,6 +3,8 @@ import type { ContentDeliveryType } from '@/lib/validations/product';
 import type { RefundMethod } from '@/lib/refunds/payment-status';
 
 export interface Product {
+  sales_mode?: 'direct' | 'managed';
+  stripe_tax_code?: string | null;
   event_mode?: boolean;
   allow_repeat_purchase?: boolean;
   sessions?: import('@/lib/events/schema').EventSessionInput[];

@@ -22,16 +22,25 @@ export async function runInvoiceAttempt(deps: AttemptDependencies, input: Invoic
   catch { result = { success: false, error: 'Invoice request failed' }; }
   return await deps.finish(result) ? result : { success: false, error: 'Invoice result not saved' };
 }
+function linkIssuesDocument(order: { sales_mode?: string | null }): boolean {
+  return order.sales_mode === 'managed';
+}
+
 export async function issuedInvoice(transactionId: string, client: SupabaseClient): Promise<{ number: string; viewUrl: string } | null> {
-  const { data } = await client.from('invoices').select('number,view_url').eq('transaction_id', transactionId).in('status', ['issued','corrected']).maybeSingle();
+  const { data } = await client.from('invoices').select('number,view_url,payment_transactions!inner(sales_mode)').eq('transaction_id', transactionId).in('status', ['issued','corrected']).maybeSingle();
+  const order = firstRelated<{ sales_mode: string | null }>(data?.payment_transactions);
+  if (order && linkIssuesDocument(order)) return null;
   return data?.number && data.view_url ? { number: data.number, viewUrl: data.view_url } : null;
 }
 export async function issueInvoiceForTransaction(transactionId: string, options: { manual?: boolean; retry?: boolean; client?: SupabaseClient } = {}): Promise<IssueResult | null> {
   try {
     const client = options.client ?? createAdminClient();
+    const { data: tx } = await client.from('payment_transactions').select('*').eq('id', transactionId).single();
+    if (tx && linkIssuesDocument(tx)) {
+      return options.manual ? { success: false, code: 'linkDocument', error: 'Link issues the document for this order' } : null;
+    }
     const config = await readInvoiceConfig(client);
     if (!config || config.provider === 'none' || (!options.manual && !options.retry && config.mode !== 'auto')) return null;
-    const { data: tx } = await client.from('payment_transactions').select('*').eq('id', transactionId).single();
     // An order paid outside Sellf (history import) was invoiced, if at all, where it was paid.
     if (!tx || !['completed','partially_refunded','awaiting_payment'].includes(tx.status) || providerKind(tx.payment_provider) === 'external') {
       return { success: false, error: 'Order is not invoiceable' };
@@ -88,8 +97,10 @@ export async function retryInvoices(): Promise<{ processed: number; errors: numb
   // retried nor marked paid, and such rows never fill a batch.
   const [attempts, payments] = await Promise.all([
     client.from('invoices').select('transaction_id,payment_transactions!inner(payment_provider)').or('status.eq.issuing,and(status.eq.failed,attempts.lt.5)')
+      .or('sales_mode.is.null,sales_mode.eq.direct', { referencedTable: 'payment_transactions' })
       .in('payment_transactions.payment_provider', PAID_IN_SELLF_PROVIDERS).order('updated_at').limit(100),
-    client.from('invoices').select('transaction_id,provider_invoice_id,provider_domain,payment_transactions!inner(status,updated_at,paid_at)').eq('status', 'issued').eq('payment_synced', false).eq('payment_transactions.status', 'completed')
+    client.from('invoices').select('transaction_id,provider_invoice_id,provider_domain,payment_transactions!inner(status,updated_at,paid_at,sales_mode)').eq('status', 'issued').eq('payment_synced', false).eq('payment_transactions.status', 'completed')
+      .or('sales_mode.is.null,sales_mode.eq.direct', { referencedTable: 'payment_transactions' })
       .in('payment_transactions.payment_provider', PAID_IN_SELLF_PROVIDERS).order('updated_at').limit(100),
   ]);
   if (attempts.error || payments.error) return { processed: 0, errors: 1 };
@@ -104,9 +115,9 @@ export async function retryInvoices(): Promise<{ processed: number; errors: numb
   for (const row of payments.data ?? []) {
     try {
       if (shopError || !shop) { errors++; continue; }
-      const tx = firstRelated<{ updated_at: string; paid_at?: string | null }>(row.payment_transactions);
+      const tx = firstRelated<{ sales_mode: string | null; updated_at: string; paid_at?: string | null }>(row.payment_transactions);
       const config = await readInvoiceConfig(client);
-      if (!tx || !config || config.domain !== row.provider_domain) continue;
+      if (!tx || linkIssuesDocument(tx) || !config || config.domain !== row.provider_domain) continue;
       const provider = await configuredProvider(config);
       const result = await provider?.markPaid(row.provider_invoice_id!, invoiceDate(tx.paid_at || tx.updated_at, shop));
       if (!result?.success) { errors++; continue; }

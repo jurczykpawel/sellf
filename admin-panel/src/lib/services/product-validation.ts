@@ -3,7 +3,9 @@
  * Centralizes product validation logic to avoid duplication across checkout flows
  */
 
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import type { createClient } from '@/lib/supabase/server';
+import type { PaymentModeProduct } from '@/lib/orders/payment-mode';
 import type { User } from '@supabase/supabase-js';
 import { DisposableEmailService } from './disposable-email';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
@@ -11,11 +13,8 @@ import { isValidEmailFormat } from '@/lib/validations/email-format';
 export type ProductType = 'one_time' | 'subscription';
 export type BillingInterval = 'day' | 'week' | 'month' | 'year';
 
-export interface ValidatedProduct {
-  checkout_profile?: unknown;
-  event_mode?: boolean;
+export interface ValidatedProduct extends PaymentModeProduct {
   checkout_template?: string | null;
-  is_bundle?: boolean;
   issue_license_on_purchase?: boolean;
   id: string;
   slug: string;
@@ -72,11 +71,13 @@ export class ProductValidationService {
       throw new Error('Product ID is required');
     }
 
-    const { data: product, error } = await this.supabase
+    // Payment mode and tax code are server-only. Keep the buyer client for access checks.
+    const { data: product, error } = await createAdminClient()
       .from('products')
-      .select('id, slug, name, description, price, currency, is_active, available_from, available_until, auto_grant_duration_days, allow_custom_price, custom_price_min, sale_price, sale_price_until, sale_quantity_limit, sale_quantity_sold, vat_rate, price_includes_vat, vat_exempt, vat_exempt_note, product_type, billing_interval, billing_interval_count, recurring_price, trial_days, stripe_price_id, checkout_profile, event_mode, checkout_template, is_bundle, issue_license_on_purchase')
+      .select('id, slug, sales_mode, stripe_tax_code, name, description, price, currency, is_active, available_from, available_until, auto_grant_duration_days, allow_custom_price, custom_price_min, sale_price, sale_price_until, sale_quantity_limit, sale_quantity_sold, vat_rate, price_includes_vat, vat_exempt, vat_exempt_note, product_type, billing_interval, billing_interval_count, recurring_price, trial_days, stripe_price_id, checkout_profile, event_mode, checkout_template, is_bundle, issue_license_on_purchase')
       .eq('id', productId)
       .eq('is_active', true)
+      .is('archived_at', null)
       .single();
 
     if (error || !product) {

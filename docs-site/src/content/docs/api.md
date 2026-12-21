@@ -118,6 +118,10 @@ Counts, durations, VAT rates, percentage discounts and percentage changes are no
 
 For `POST /products` and `PATCH /products/{id}`, v1 ignores unknown top-level product fields, including read-only fields copied from a response. They are not persisted. Invalid values for recognized fields return HTTP **400** (`VALIDATION_ERROR`).
 
+Product responses include `sales_mode` and `stripe_tax_code`. If you omit `sales_mode` on creation, the API saves `direct` even when the shop suggests another mode. A PATCH leaves omitted fields unchanged.
+
+The `managed` mode is reserved for Stripe via Link. Activation is currently hidden and checkout still creates ordinary sessions. The API rejects a switch to `managed` while the shop has it disabled. It requires a Stripe tax code (`txcd_` followed by eight digits) and a one-time product without events, custom pricing or traditional bank transfers. For `direct`, the code can be `null`. An order bump must use the same payment mode as its main product. A mismatch returns HTTP **400**.
+
 These legacy fields are recognized and validated but **ignored**, because they have no product database columns:
 
 | Field | Legacy accepted value | Persisted alternative |

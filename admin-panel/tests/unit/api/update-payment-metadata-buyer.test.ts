@@ -91,6 +91,14 @@ beforeEach(() => {
 });
 
 describe('POST /api/update-payment-metadata — buyer details on the pending row', () => {
+  it('ignores payment mode and tax code when saving buyer details', async () => {
+    const res = await POST(makeRequest(SESSION_ID, { sales_mode: 'managed', stripe_tax_code: 'txcd_20060158' }));
+    expect(res.status).toBe(200);
+    expect(mocks.adminRpc).toHaveBeenCalledOnce();
+    expect(JSON.stringify([mocks.adminRpc.mock.calls, mocks.sessionsUpdate.mock.calls, mocks.piUpdate.mock.calls]))
+      .not.toMatch(/managed|txcd_20060158/);
+  });
+
   it('stores order_details.buyer for a checkout session', async () => {
     const res = await POST(makeRequest(SESSION_ID));
 

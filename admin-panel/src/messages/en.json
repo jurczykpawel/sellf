@@ -1,4 +1,54 @@
 {
+  "markdownView": {
+    "copyCode": "Copy code",
+    "copied": "Copied",
+    "copyFailed": "Copy failed",
+    "scrollTable": "Scroll sideways for more columns ↔",
+    "task": "Task"
+  },
+  "foreignSales": {
+    "title": "Foreign sales",
+    "intro": "Choose how buyers abroad see prices and pay.",
+    "off": "Off",
+    "offHelp": "Everyone pays in the product currency.",
+    "convert": "Sellf conversion",
+    "convertHelp": "Buyers see the price in their currency and pay in it.",
+    "managed": "Stripe handles currency selection for Managed Payments.",
+    "price": "Buyer price",
+    "margin": "Exchange rate margin (%)",
+    "hint": "The default 2% margin is intended to cover the fee Stripe usually charges for currency conversion.",
+    "rounding": "Keep price endings",
+    "roundHelp": "Round up to .99 or a whole unit when the original price ends that way. If the increase exceeds 5%, use the exact price.",
+    "currencies": "Buyer currencies",
+    "currency": "Currency",
+    "rate": "Exchange rate before margin",
+    "countries": "Buyers from",
+    "more": "Show all currencies ({count})",
+    "less": "Show fewer currencies",
+    "unavailable": "Rate unavailable. Buyers cannot select this currency.",
+    "other": "Buyers elsewhere see the product currency and can choose an enabled currency.",
+    "exceptions": "Subscriptions stay in the product currency. Traditional bank transfers use PLN only.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Settings saved.",
+    "loading": "Loading rates…",
+    "loadError": "Could not load settings. Please try again.",
+    "saveError": "Could not save settings. Please try again.",
+    "invalidMargin": "Enter 0–10% with up to two decimal places."
+  },
+  "managedCheckout": {
+    "MANAGED_PAYMENTS_DISABLED": "Payments for this product are temporarily disabled. Please try again later.",
+    "MANAGED_TAX_CODE_INVALID": "The product or add-on needs a valid tax category. Please contact the seller.",
+    "BUMP_SALES_MODE_MISMATCH": "This add-on uses a different payment mode. Remove it to continue.",
+    "MANAGED_SUBSCRIPTION_UNAVAILABLE": "Subscriptions are unavailable in this payment mode.",
+    "MANAGED_CUSTOM_PRICE_UNAVAILABLE": "This payment mode requires a fixed price.",
+    "MANAGED_EVENT_UNAVAILABLE": "This payment mode does not support events or bundles containing events.",
+    "MANAGED_BANK_TRANSFER_UNAVAILABLE": "Bank transfers are unavailable for this product.",
+    "MANAGED_QUICK_PAY_UNAVAILABLE": "This product cannot be paid for using a quick payment link. Contact the seller.",
+    "MANAGED_NET_PRICE_UNAVAILABLE": "This product or add-on requires a tax-inclusive price. Please contact the seller.",
+    "STANDARD_CHECKOUT_REQUIRED": "Open the product page to accept the terms before payment.",
+    "MANAGED_SESSION_FAILED": "We could not start the payment. Please try again."
+  },
   "affiliateCocreator": {
     "emailInvalid": "Enter a valid email address.",
     "percentageInvalid": "Enter 0.01–100%, with at most two decimal places.",
@@ -66,6 +116,7 @@
     "description": "This return address is not allowed. Return to the seller’s page and contact them if the problem persists."
   },
   "invoicing": {
+    "linkDocument": "Link issues the document for this order",
     "validation": {
       "domain": "Enter your Fakturownia account domain, for example shop.fakturownia.pl.",
       "token": "Enter an API token for this account. Leave blank only to keep the saved token for the same account.",

@@ -50,6 +50,11 @@ export type TaxSnapshotStatus = 'none' | 'captured' | 'partial' | 'unavailable' 
 
 /** Order-level tax snapshot. Amounts MINOR units. */
 export interface OrderTaxSnapshot {
+  managed?: {
+    tax_liability: 'stripe' | 'shop' | 'review';
+    presentment_amount: number | null;
+    presentment_currency: string | null;
+  };
   netTotal: number | null;
   taxTotal: number | null;
   currency: string;
@@ -156,6 +161,21 @@ export function buildTaxSnapshotFromCheckoutLines(
   };
 }
 
+// Stripe's cross-border coverage. The session does not establish domestic exceptions
+// in Japan / Singapore or the seller's VAT registration in Serbia.
+// https://docs.stripe.com/payments/managed-payments/tax-compliance
+const COVERED = new Set((
+  'CM EG GH KE NG UG ZA ZM ZW AM AU AZ BN GE HK ID IL IN KG KR KW KZ LA MO MY NP NZ PH QA SA TH TJ TR TW VN ' +
+  'AL BY CH GB GI IS LI MD NO UA AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK ' +
+  'BB BM KY MX VG CA US'
+).split(' '));
+
+function taxLiability(country: string | null | undefined, lines: LineTaxSnapshot[]): 'stripe' | 'shop' | 'review' {
+  if (!country || ['JP', 'SG', 'RS'].includes(country) || !lines.length ||
+      lines.some(line => !line.breakdown.length || line.breakdown.some(t => !t.taxabilityReason))) return 'review';
+  return COVERED.has(country) ? 'stripe' : 'shop';
+}
+
 /**
  * ASYNC: fetch a Checkout Session's line items (with tax + product metadata) and
  * session-level totals, then normalize. Used by the capture handlers.
@@ -164,6 +184,7 @@ export function buildTaxSnapshotFromCheckoutLines(
 export async function captureCheckoutSessionTax(
   stripe: Stripe,
   sessionId: string,
+  managed = false,
 ): Promise<OrderTaxSnapshot> {
   const [lineItems, session] = await Promise.all([
     stripe.checkout.sessions.listLineItems(sessionId, {
@@ -175,19 +196,36 @@ export async function captureCheckoutSessionTax(
 
   const amountTax = session.total_details?.amount_tax ?? null;
   const grossTotal = session.amount_total ?? null;
-  return buildTaxSnapshotFromCheckoutLines(lineItems.data, {
+  const snapshot = buildTaxSnapshotFromCheckoutLines(lineItems.data, {
     // True net = gross - tax. session.amount_subtotal is GROSS for inclusive (brutto) tax,
     // so derive net from amount_total - amount_tax (correct for both behaviors).
     netTotal: grossTotal !== null && amountTax !== null ? grossTotal - amountTax : (session.amount_subtotal ?? null),
     amountTax,
     currency: session.currency ?? 'usd',
-    automaticTaxEnabled: session.automatic_tax?.enabled ?? false,
+    automaticTaxEnabled: managed || session.automatic_tax?.enabled === true,
   });
+  if (managed) {
+    // Inclusive prices have no reliable net amount without the tax component.
+    if (amountTax === null || grossTotal === null) {
+      snapshot.netTotal = null;
+      snapshot.status = 'unavailable';
+    }
+    for (const line of snapshot.lines) {
+      if (line.taxAmount === null || line.grossAmount === null) line.netAmount = null;
+    }
+    const details = session.presentment_details;
+    snapshot.managed = {
+      tax_liability: taxLiability(session.customer_details?.address?.country, snapshot.lines),
+      presentment_amount: details?.presentment_amount ?? null,
+      presentment_currency: details?.presentment_currency?.toUpperCase() ?? null,
+    };
+  }
+  return snapshot;
 }
 
 /**
  * Capture Stripe's computed tax for a completed order and persist the per-line
- * snapshot. FAIL-SAFE: never throws — a snapshot error must never block access
+ * snapshot. Direct checkout stays fail-safe — a snapshot error must never block access
  * granting or the purchase webhook. On any failure (or a missing session) it marks
  * the transaction `tax_snapshot_status='unavailable'` and returns undefined.
  * Returns the snapshot on success (for the webhook payload). Shared by every capture
@@ -207,11 +245,14 @@ export async function captureAndPersistOrderTax(params: {
    * id as session_id still captures the real session's per-line tax.
    */
   paymentIntentId?: string | null;
+  managed?: boolean;
 }): Promise<OrderTaxSnapshot | undefined> {
   const { stripe, supabase, transactionId, paymentIntentId } = params;
   if (!transactionId) return undefined;
 
   const markUnavailable = async () => {
+    // Managed settlement must be retried before delivery is marked complete.
+    if (params.managed) throw new Error('Managed settlement unavailable');
     try {
       await supabase
         .from('payment_transactions')
@@ -242,10 +283,12 @@ export async function captureAndPersistOrderTax(params: {
   }
 
   try {
-    const snapshot = await captureCheckoutSessionTax(stripe, sessionId);
-    await persistTaxSnapshot(supabase, transactionId, snapshot);
-    return snapshot;
+    const snapshot = await captureCheckoutSessionTax(stripe, sessionId, params.managed);
+    const { status } = await persistTaxSnapshot(supabase, transactionId, snapshot);
+    // The purchase webhook must reflect the same assessment as the stored order.
+    return snapshot.managed ? { ...snapshot, status } : snapshot;
   } catch (e) {
+    if (params.managed) throw e;
     console.error('[tax-snapshot] capture failed (non-fatal):', e instanceof Error ? e.message : e);
     await markUnavailable();
     return undefined;
@@ -413,7 +456,7 @@ export async function persistTaxSnapshot(
   transactionId: string,
   snapshot: OrderTaxSnapshot,
 ): Promise<{ matched: number; status: TaxSnapshotStatus }> {
-  const { data: rows } = await supabase
+  const { data: rows, error: readError } = await supabase
     .from('payment_line_items')
     .select('id, product_id, item_type')
     .eq('transaction_id', transactionId)
@@ -427,6 +470,7 @@ export async function persistTaxSnapshot(
 
   const { pairs, complete } = matchSnapshotLinesToRows(snapshot.lines, (rows ?? []) as LineRow[]);
 
+  if (snapshot.managed && readError) throw new Error('Managed tax lines unavailable');
   let matched = 0;
   if (complete) {
     // Local mode only: the seller's per-product vat_exempt is the label authority.
@@ -445,7 +489,7 @@ export async function persistTaxSnapshot(
       }
     }
     for (const { row, line } of pairs) {
-      await supabase
+      const saved = await supabase
         .from('payment_line_items')
         .update({
           tax_breakdown: line.breakdown as unknown as Json,
@@ -457,17 +501,29 @@ export async function persistTaxSnapshot(
           taxability_reason: line.taxabilityReason,
         })
         .eq('id', row.id);
+      if (snapshot.managed && saved.error) throw new Error('Managed tax line not saved');
       matched += 1;
     }
   }
 
+  const missingLineTax = snapshot.managed && snapshot.lines.some(line => line.taxAmount === null || line.grossAmount === null);
   const status: TaxSnapshotStatus =
-    snapshot.status === 'unavailable' ? 'unavailable' : !complete ? 'partial' : snapshot.status;
+    snapshot.status === 'unavailable' ? 'unavailable' : !complete || missingLineTax ? 'partial' : snapshot.status;
 
-  await supabase
+  // Stripe answered successfully. Keep the known amounts and finish delivery even if tax needs review.
+  const managed = snapshot.managed;
+  if (managed && (status === 'unavailable' || status === 'partial' || managed.tax_liability === 'review')) {
+    managed.tax_liability = 'review';
+    const reason = status === 'unavailable' ? 'missing-total'
+      : !complete ? 'unmatched-lines' : missingLineTax ? 'missing-line-tax' : 'country-or-taxability';
+    console.warn('[tax-snapshot] Managed order needs review', reason);
+  }
+
+  const saved = await supabase
     .from('payment_transactions')
-    .update({ net_total: snapshot.netTotal, tax_total: snapshot.taxTotal, tax_snapshot_status: status })
+    .update({ ...managed, net_total: snapshot.netTotal, tax_total: snapshot.taxTotal, tax_snapshot_status: status })
     .eq('id', transactionId);
 
+  if (snapshot.managed && saved.error) throw new Error('Managed tax totals not saved');
   return { matched, status };
 }

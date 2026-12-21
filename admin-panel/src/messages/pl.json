@@ -1,4 +1,54 @@
 {
+  "markdownView": {
+    "copyCode": "Kopiuj kod",
+    "copied": "Skopiowano",
+    "copyFailed": "Nie udało się skopiować",
+    "scrollTable": "Przewiń w bok, aby zobaczyć więcej kolumn ↔",
+    "task": "Zadanie"
+  },
+  "foreignSales": {
+    "title": "Sprzedaż za granicę",
+    "intro": "Wybierz, w jakiej walucie kupujący za granicą zobaczą ceny i zapłacą.",
+    "off": "Wyłączona",
+    "offHelp": "Wszyscy widzą ceny i płacą w walucie produktu.",
+    "convert": "Nasze przeliczanie",
+    "convertHelp": "Kupujący widzą cenę w swojej walucie i w niej płacą.",
+    "managed": "W Managed Payments walutę kupującego dobiera Stripe.",
+    "price": "Cena dla kupującego",
+    "margin": "Marża doliczana do kursu (%)",
+    "hint": "Domyślna marża 2% ma pokryć opłatę, którą Stripe zwykle pobiera za przewalutowanie.",
+    "rounding": "Zachowaj końcówki cen",
+    "roundHelp": "Ceny z końcówką ,99 i pełne kwoty zaokrąglamy w górę do takiej samej końcówki. Jeśli wzrost przekroczy 5%, podajemy dokładną cenę.",
+    "currencies": "Waluty dla kupujących",
+    "currency": "Waluta",
+    "rate": "Kurs przed marżą",
+    "countries": "Kupujący z",
+    "more": "Pokaż wszystkie waluty ({count})",
+    "less": "Pokaż mniej walut",
+    "unavailable": "Kurs jest niedostępny. Kupujący nie mogą wybrać tej waluty.",
+    "other": "Kupujący z pozostałych krajów widzą ceny w walucie produktu i mogą wybrać jedną z włączonych walut.",
+    "exceptions": "Subskrypcje pozostają w walucie produktu. Przelew tradycyjny jest dostępny tylko w złotych.",
+    "save": "Zapisz",
+    "cancel": "Anuluj",
+    "saved": "Zapisano ustawienia.",
+    "loading": "Pobieranie kursów…",
+    "loadError": "Nie udało się wczytać ustawień. Spróbuj ponownie.",
+    "saveError": "Nie udało się zapisać ustawień. Spróbuj ponownie.",
+    "invalidMargin": "Wpisz od 0 do 10% z najwyżej dwoma miejscami po przecinku."
+  },
+  "managedCheckout": {
+    "MANAGED_PAYMENTS_DISABLED": "Płatności za ten produkt są tymczasowo wyłączone. Spróbuj ponownie później.",
+    "MANAGED_TAX_CODE_INVALID": "Produkt lub dodatek wymaga prawidłowej kategorii podatkowej. Skontaktuj się ze sprzedawcą.",
+    "BUMP_SALES_MODE_MISMATCH": "Dodatek ma inny tryb płatności. Usuń go, aby kontynuować.",
+    "MANAGED_SUBSCRIPTION_UNAVAILABLE": "W tym trybie płatności nie można kupić subskrypcji.",
+    "MANAGED_CUSTOM_PRICE_UNAVAILABLE": "W tym trybie płatności nie można podać własnej ceny.",
+    "MANAGED_EVENT_UNAVAILABLE": "W tym trybie płatności nie można kupić wydarzenia ani pakietu z wydarzeniem.",
+    "MANAGED_BANK_TRANSFER_UNAVAILABLE": "Przelew tradycyjny jest niedostępny dla tego produktu.",
+    "MANAGED_QUICK_PAY_UNAVAILABLE": "Za ten produkt nie można zapłacić przez link do szybkiej płatności. Skontaktuj się ze sprzedawcą.",
+    "MANAGED_NET_PRICE_UNAVAILABLE": "Produkt lub dodatek wymaga ceny brutto. Skontaktuj się ze sprzedawcą.",
+    "STANDARD_CHECKOUT_REQUIRED": "Otwórz stronę produktu i zaakceptuj regulamin przed płatnością.",
+    "MANAGED_SESSION_FAILED": "Nie udało się rozpocząć płatności. Spróbuj ponownie."
+  },
   "affiliateCocreator": {
     "emailInvalid": "Wpisz poprawny adres e-mail.",
     "percentageInvalid": "Wpisz 0,01–100%, z najwyżej dwoma miejscami po przecinku.",
@@ -66,6 +116,7 @@
     "description": "Adres powrotu nie jest dozwolony. Wróć na stronę sprzedawcy i skontaktuj się z nim, jeśli problem się powtarza."
   },
   "invoicing": {
+    "linkDocument": "Dokument do tego zamówienia wystawia Link",
     "validation": {
       "domain": "Podaj domenę konta Fakturowni, np. sklep.fakturownia.pl.",
       "token": "Podaj token API tego konta. Puste pole zachowuje zapisany token tylko dla tego samego konta.",

@@ -3,6 +3,7 @@ import { after, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
+import { checkoutCurrency, productCurrencyRequired } from '@/lib/fx/checkout';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
@@ -21,6 +22,7 @@ import { getClientIp } from '@/lib/security/client-ip';
 import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttribution } from '@/lib/attribution/store';
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import { paymentModeProblem } from '@/lib/orders/payment-mode';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -29,7 +31,7 @@ import type { NextRequest } from 'next/server';
 import type { ValidatedProduct } from '@/lib/services/product-validation';
 import type { Json } from '@/types/database';
 const inputSchema = z.object({
-  productId: z.uuid(), email: z.email().max(254), quantity: z.number().int().min(1).max(100).optional(),
+  currency: checkoutCurrency, productId: z.uuid(), email: z.email().max(254), quantity: z.number().int().min(1).max(100).optional(),
   sessionId: z.uuid().optional(), bumpProductIds: z.array(z.uuid()).max(20).default([]), couponCode: z.string().trim().max(100).optional(),
   moduleValues: z.record(z.string(), z.unknown()), termsAccepted: z.boolean().optional(), locale: z.enum(['pl', 'en']).default('en'),
   captchaToken: z.string().min(1).max(16384), customFieldValues: z.record(z.string(), z.string()).optional(),
@@ -56,6 +58,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const db = createAdminClient();
     const { data: product, error } = await db.from('products').select('*').eq('id', body.productId).eq('is_active', true).single();
     if (error || !product) return fail('Product not found', 404);
+    if (body.currency && body.currency !== product.currency) return NextResponse.json(productCurrencyRequired, { status: 400 });
+    const problem = await paymentModeProblem(db, product, { entry: 'bank_transfer', locale: body.locale });
+    if (problem) return NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status });
     ProductValidationService.validateTemporalAvailability(product as ValidatedProduct);
     const { data: settings } = await db.from('bank_transfer_config').select('*').single();
     const config = bankTransferConfigSchema.safeParse(settings && Object.fromEntries(Object.entries(settings).filter(([k]) => k !== 'id')));

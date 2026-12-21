@@ -17,10 +17,11 @@ const productsTableSource = readFileSync(
   'utf-8'
 );
 
+// Since Q the route prices and places the order through the shared service; both sources are checked.
 const createPaymentIntentSource = readFileSync(
   resolve(__dirname, '../../src/app/api/create-payment-intent/route.ts'),
   'utf-8'
-);
+) + '\n' + readFileSync(resolve(__dirname, '../../src/lib/orders/checkout-order.ts'), 'utf-8');
 
 const paidProductFormSource = readFileSync(
   resolve(__dirname, '../../src/app/[locale]/checkout/[slug]/components/PaidProductForm.tsx'),

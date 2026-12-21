@@ -56,3 +56,21 @@ describe('pay link endpoint', () => {
     expect((await call({ token: signTransferToken(id), expectedAmount: 8000 })).status).toBe(429);
   });
 });
+
+it('refuses a managed product before opening a payment attempt', async () => {
+  single.mockResolvedValueOnce({ data: { id, payment_provider: 'bank_transfer', product_id: id,
+    status: 'awaiting_payment', amount: 8000, currency: 'PLN', products: { name: 'Course', sales_mode: 'managed' } } });
+  const result = await call({ token: signTransferToken(id), expectedAmount: 8000 });
+  expect(result.status).toBe(422);
+  expect(await result.json()).toMatchObject({ code: 'MANAGED_QUICK_PAY_UNAVAILABLE' });
+  expect(create).not.toHaveBeenCalled();
+});
+
+it('retains the managed refusal after a product switches to direct', async () => {
+  single.mockResolvedValueOnce({ data: { id, payment_provider: 'bank_transfer', product_id: id, sales_mode: 'managed',
+    status: 'awaiting_payment', amount: 8000, currency: 'PLN', products: { name: 'Course', sales_mode: 'direct' } } });
+  const result = await call({ token: signTransferToken(id), expectedAmount: 8000 });
+  expect(result.status).toBe(422);
+  expect(await result.json()).toMatchObject({ code: 'MANAGED_QUICK_PAY_UNAVAILABLE' });
+  expect(create).not.toHaveBeenCalled();
+});

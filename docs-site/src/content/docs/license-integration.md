@@ -60,6 +60,10 @@ To bind a license to the buyer's website, add the **License domain** field in th
 - **Your own email**: subscribe to the `license.issued` webhook. It carries `licenseKey`, the buyer's email and language. See [Buyer emails](/buyer-emails/).
 - **Manually**: issue a key in **Licenses** in the panel, or with `POST /api/v1/licenses` (see the [API](/api/)). Useful for testing, gifts and support. Such a key gives no product access, so the sign-in link in its email opens the buyer's account (**My products**), not the product's purchase page.
 
+For bundles, enable keys separately for the bundle and each component that needs one.
+Each key follows its product’s validity period. With buyer emails enabled, Sellf sends all
+issued keys together in one email labeled by product, including for a zero price or a 100% coupon.
+
 ## Verify the key in your app
 
 Your application needs three values from the seller, stored as configuration:

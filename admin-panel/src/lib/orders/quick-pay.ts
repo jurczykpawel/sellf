@@ -5,6 +5,7 @@
  * reservation deadline no new online payment starts; the order waits for the release job.
  * @see migration 20261118000000_release_2026_12_0.sql (open/complete_order_payment_attempt)
  */
+import { paymentModeProblem } from '@/lib/orders/payment-mode';
 import { fulfillTransfer } from '@/lib/orders/bank-transfer-service';
 import { expireOrderPaymentSessions } from '@/lib/orders/payment-attempt-sessions';
 import { isReservationOverdue } from '@/lib/orders/transfer-format';
@@ -16,7 +17,12 @@ import type { Database } from '@/types/database';
 import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
 
 type Db = SupabaseClient<Database>;
-export interface QuickPayOrder { id: string; payment_provider: string; status: string; amount: number; currency: string; product_id: string | null; coupon_id: string | null; order_number: number | null; customer_email: string }
+export interface QuickPayOrder {
+  id: string; payment_provider: string; status: string; amount: number; currency: string; product_id: string | null;
+  coupon_id: string | null; order_number: number | null; customer_email: string;
+  sales_mode?: string | null;
+  products?: { sales_mode?: string | null } | null;
+}
 export type QuickPayQuote =
   | { mode: 'settle'; amount: number; currency: string }
   | { mode: 'paid' }
@@ -57,6 +63,8 @@ const isExpiryTooClose = (error: unknown): boolean => {
  */
 export async function createQuickPaySession(db: Db, stripe: Stripe, tx: QuickPayOrder, quote: Extract<QuickPayQuote, { amount: number }>,
   opts: { baseUrl: string; returnUrl: string; now: Date; productName: string }, replaced = false): Promise<{ url: string }> {
+  const problem = await paymentModeProblem(db, tx.products ?? tx, { entry: 'quick_pay', locale: 'en', orderMode: tx.sales_mode });
+  if (problem) throw new Error(problem.code);
   const expires = new Date(opts.now.getTime() + ATTEMPT_MINUTES * 60000);
   const { data, error } = await db.rpc('open_order_payment_attempt', { p_id: tx.id, p_kind: quote.mode, p_amount: quote.amount, p_currency: quote.currency,
     p_expires_at: expires.toISOString(), p_now: opts.now.toISOString() });
