@@ -53,6 +53,8 @@ export interface DestinationConfig {
   fb_capi_enabled?: boolean | null;
   gtm_server_container_url?: string | null;
   gtm_ss_enabled?: boolean | null;
+  /** GA4 stream id (G-XXXX) of the shop; the server container routes the event by it. */
+  ga4_measurement_id?: string | null;
 }
 
 export type DestinationName = 'fb_capi' | 'gtm_ss';
@@ -107,6 +109,18 @@ async function postJson(url: string, body: unknown, headers: HeadersInit = {}) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
+    redirect: 'error',
+    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+    dispatcher: getSsrfSafeAgent(),
+  });
+}
+
+/** Bodyless POST (gtag-style hit: everything is in the query string). */
+async function postEmpty(url: string, headers: HeadersInit = {}) {
+  await assertSafeOutboundUrl(url);
+  return undiciFetch(url, {
+    method: 'POST',
+    headers,
     redirect: 'error',
     signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
     dispatcher: getSsrfSafeAgent(),
@@ -200,60 +214,69 @@ export const fbCapiDestination: TrackingDestination = {
 
 // ---- GTM Server-Side ------------------------------------------------------
 
-function consentStateFor(decision: TrackingDecision) {
-  if (decision.action === 'send_full') {
-    return {
-      ad_storage: 'granted',
-      ad_user_data: 'granted',
-      ad_personalization: 'granted',
-      analytics_storage: 'granted',
-    };
+/** Meta event name -> GA4 name; the container's Meta tag maps it back (inheritEventName). */
+const GA4_EVENT_NAMES: Record<FBEventName, string> = {
+  Purchase: 'purchase',
+  Lead: 'generate_lead',
+  ViewContent: 'view_item',
+  InitiateCheckout: 'begin_checkout',
+  AddPaymentInfo: 'add_payment_info',
+};
+
+/**
+ * gtag `gcs` consent signal: G1 + ad_storage + analytics_storage. The standard
+ * container's Meta tag requires ad_storage, so send_ldu (ads off) never
+ * reaches Meta there and send_full does.
+ */
+function gcsFor(decision: TrackingDecision): string {
+  return decision.action === 'send_full' ? 'G111' : 'G101';
+}
+
+/** Request the server container's GA4 client claims (same wire format as the browser's gtag hit). */
+function buildGtmSsRequest(event: TrackingEvent, decision: TrackingDecision, config: DestinationConfig) {
+  const full = decision.action === 'send_full';
+  const q = new URLSearchParams({
+    v: '2',
+    tid: config.ga4_measurement_id!,
+    cid: `sellf.${event.eventId}`,
+    en: GA4_EVENT_NAMES[event.eventName],
+    'ep.meta_event_id': event.eventId,
+    'epn.value': String(event.value),
+    cu: event.currency,
+    gcs: gcsFor(decision),
+  });
+  if (event.orderId) q.set('ep.transaction_id', event.orderId);
+  (event.items ?? []).forEach((item, i) => {
+    q.set(`pr${i + 1}`, `id${item.item_id}~nm${item.item_name}~pr${item.price}~qt${item.quantity}`);
+  });
+
+  const headers: Record<string, string> = {};
+  if (full) {
+    const ud = event.userData;
+    if (ud.emailHashed) q.set('ep.user_data.email_address', ud.emailHashed);
+    if (ud.clientIp) q.set('_uip', ud.clientIp);
+    if (ud.userAgent) headers['User-Agent'] = ud.userAgent;
+    const cookies = [ud.fbp && `_fbp=${ud.fbp}`, ud.fbc && `_fbc=${ud.fbc}`].filter(Boolean);
+    if (cookies.length) headers.Cookie = cookies.join('; ');
   }
-  // send_ldu: ads off, analytics on (aggregate reporting).
-  return {
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
-    analytics_storage: 'granted',
-  };
+  return { query: q.toString(), headers };
 }
 
 export const gtmSsDestination: TrackingDestination = {
   name: 'gtm_ss',
 
   isConfigured(config) {
-    return !!(config.gtm_ss_enabled && config.gtm_server_container_url);
+    return !!(config.gtm_ss_enabled && config.gtm_server_container_url && config.ga4_measurement_id);
   },
 
   async send(event, decision, config) {
     try {
-      const allowCookies = decision.action === 'send_full';
-      const payload: Record<string, unknown> = {
-        event_name: event.eventName,
-        event_time: event.eventTime,
-        event_id: event.eventId,
-        event_source_url: event.eventSourceUrl,
-        action_source: 'website',
-        user_data: buildCapiUserData(event, allowCookies),
-        custom_data: {
-          currency: event.currency,
-          value: event.value,
-          content_ids: event.contentIds,
-          content_name: event.contentName,
-          content_type: 'product',
-          ...(event.orderId && { order_id: event.orderId }),
-        },
-        consent_state: consentStateFor(decision),
-      };
-
-      if (decision.action === 'send_ldu') {
-        payload.data_processing_options = ['LDU'];
-        payload.data_processing_options_country = 0;
-        payload.data_processing_options_state = 0;
+      if (!config.ga4_measurement_id) {
+        return { destination: 'gtm_ss', success: false, error: 'GA4 Measurement ID is not set' };
       }
-
-      const url = `${config.gtm_server_container_url!.replace(/\/$/, '')}/mp/collect`;
-      const response = await postJson(url, payload);
+      const { query, headers } = buildGtmSsRequest(event, decision, config);
+      const url = `${config.gtm_server_container_url!.replace(/\/$/, '')}/g/collect?${query}`;
+      const response = await postEmpty(url, headers);
 
       if (!response.ok) {
         const text = await readBoundedText(response, MAX_ERROR_BODY_CHARS).catch(() => '');
