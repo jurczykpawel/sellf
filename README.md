@@ -98,6 +98,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Events: sessions with seat limits and automatic price tiers (for example 30 seats at an early price, then the regular price): [Events](https://docs.sellf.app/events/)
 - Storefront templates and per-product offer pages, composed in the panel or through the API; Pro unlocks the premium templates
 - Six-section product editor with starting scenarios and guided tutorials
+- Buyer materials: video, downloads, external links and Markdown text: [Product materials](https://docs.sellf.app/configuration/#product-materials)
 - Rich descriptions with Markdown support
 
 </details>
@@ -134,7 +135,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 
 - 100+ operations covering products, users, payments, refunds, coupons, webhooks, licenses, history imports, analytics, and more
 - Registry-generated `/llms.txt` for agent discovery
-- Fine-grained API keys with 24 permission scopes (`products:read`, `users:write`, `*`, ...)
+- Fine-grained API keys with 25 permission scopes (`products:read`, `users:write`, `*`, ...)
 - Zero-downtime key rotation with configurable grace period
 - Per-key rate limiting (1–1000 req/min)
 - Cursor-based pagination with sorting (`sort_by`, `sort_order`), OpenAPI 3.1 spec
@@ -156,7 +157,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Row Level Security (RLS) policies
 - Rate limiting (database, or Upstash Redis when configured)
 - Audit logging
-- Cookie consent banner: [Cookie consent](https://docs.sellf.app/cookie-consent/)
+- Cookie consent: the built-in banner, or the banner from your site (Cookiebot, CookieYes, OneTrust, TrackStack; Pro): [Cookie consent](https://docs.sellf.app/cookie-consent/)
 - Maintenance mode for updates and repairs: [Maintenance](https://docs.sellf.app/maintenance/)
 
 </details>
@@ -425,7 +426,7 @@ Sellf is free and source-available. If it saves you money on platform fees, cons
 |------|-------|-----------------|
 | **Free** | $0 | Everything core — unlimited products, sales, buyers (Elastic License 2.0) |
 | **Registered** | $0 | + payment CSV export, new API keys and webhook endpoints (free key from sellf.app) |
-| **Pro** | $59 one-time | + remove "Powered by Sellf" branding, Theme Editor, premium storefront templates, granular API-key scopes, license keys for sold products, webhook product filters and custom payloads |
+| **Pro** | $59 one-time | + remove "Powered by Sellf" branding, Theme Editor, premium storefront templates, granular API-key scopes, license keys for sold products, webhook product filters and custom payloads, cookie banner from your site |
 | **Business** | Talk to us | Custom / enterprise — [hello@sellf.app](mailto:hello@sellf.app) |
 
 **[Get Sellf Pro →](https://sellf.techskills.academy/checkout/sellf-pro)**
