@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { Store, CreditCard, FileText, Wrench, KeyRound } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import BankTransferSettings from '@/components/settings/BankTransferSettings'
+import ForeignSalesSettings from '@/components/settings/ForeignSalesSettings'
 import InvoicingSettings from '@/components/settings/InvoicingSettings'
 import InvoiceRecipientSettings from '@/components/settings/InvoiceRecipientSettings'
 import ShopSettings from './ShopSettings'
@@ -25,6 +26,7 @@ import SecurityAuditSettings from './SecurityAuditSettings'
 import { useConfig } from '@/components/providers/config-provider'
 import { useAuth } from '@/contexts/AuthContext'
 
+const FOREIGN_SALES_UI_ENABLED = false
 type TabId = 'shop' | 'payments' | 'legal' | 'license' | 'system'
 
 const TABS = [
@@ -102,6 +104,7 @@ export default function SettingsTabs({ siteUrl, initialCheckoutTheme, hasLicense
             {role === 'platform_admin' && <StripeSettings siteUrl={siteUrl} />}
             {role === 'platform_admin' && <StripeTaxSettings />}
             {role === 'platform_admin' && <PaymentMethodSettingsWrapper />}
+            {FOREIGN_SALES_UI_ENABLED && role === 'platform_admin' && <ForeignSalesSettings />}
             <BankTransferSettings />
           </>
         )}
