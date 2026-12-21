@@ -5705,6 +5705,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _seed_sales_currencies: { Args: never; Returns: undefined }
       _supersede_order_payment_attempts: {
         Args: { p_id: string }
         Returns: Json

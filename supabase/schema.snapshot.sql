@@ -388,10 +388,10 @@ BEGIN
   END;
   IF base !~ '^[A-Z]{3}$' OR base = upper(p_order->>'currency')
     OR rate <= 0 OR mid <= 0 OR margin NOT BETWEEN 0 AND 1000
-    -- The rate is the mid-market rate plus the margin (to the 8 decimals it is stored with).
-    OR abs(rate - mid * (10000 + margin) / 10000) > 0.00000001
+    -- The rate is the mid-market rate plus the margin, rounded to the 8 decimals it is stored with (exactly).
+    OR rate <> round(mid * (10000 + margin) / 10000, 8)
     OR source NOT IN ('ecb', 'exchangerate-api', 'fixer', 'fixed')
-    OR base_amount <= 0 OR base_amount <> trunc(base_amount) THEN
+    OR base_amount < 0 OR base_amount <> trunc(base_amount) THEN
     RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
   END IF;
   RETURN jsonb_build_object('base_currency', base, 'base_amount', base_amount, 'fx_rate', rate, 'fx_rate_mid', mid,
@@ -478,16 +478,32 @@ DECLARE
   offline boolean := provider = 'bank_transfer';
   existing_user uuid;
   fx jsonb;
+  shop public.shop_config%ROWTYPE;
+  cur public.sales_currencies%ROWTYPE;
 BEGIN
   priced := public._price_order_lines(p_order, p_lines);
   IF jsonb_typeof(priced->'fx') = 'object' THEN fx := priced->'fx'; END IF;
-  -- A converted order needs conversion switched on and the order currency offered (the shop currency always is).
-  IF fx IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM public.shop_config sc WHERE sc.foreign_sales_mode = 'convert' AND (
-      currency_code = upper(sc.default_currency)
-      OR EXISTS (SELECT 1 FROM public.sales_currencies s WHERE s.currency = currency_code AND s.enabled))
-  ) THEN
-    RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
+  -- A converted order needs conversion switched on, the order currency offered (the shop currency always is), and a rate
+  -- that agrees with the shop settings: margin, fixed rate and age of the quote.
+  IF fx IS NOT NULL THEN
+    SELECT * INTO shop FROM public.shop_config LIMIT 1;
+    SELECT * INTO cur FROM public.sales_currencies s WHERE s.currency = currency_code;
+    IF shop.foreign_sales_mode IS DISTINCT FROM 'convert'
+      OR NOT (currency_code = upper(shop.default_currency) OR coalesce(cur.enabled, false)) THEN
+      RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
+    END IF;
+    IF (fx->>'fx_margin_bps')::integer IS DISTINCT FROM coalesce(cur.margin_bps, shop.fx_margin_bps) THEN
+      RAISE EXCEPTION 'Order exchange margin does not match the shop settings' USING ERRCODE = '22023';
+    END IF;
+    IF fx->>'fx_source' = 'fixed' THEN
+      IF cur.rate_mode IS DISTINCT FROM 'fixed' OR (fx->>'fx_rate_mid')::numeric IS DISTINCT FROM cur.fixed_rate
+        OR fx->>'base_currency' IS DISTINCT FROM cur.fixed_rate_base THEN
+        RAISE EXCEPTION 'Order fixed exchange rate does not match the shop settings' USING ERRCODE = '22023';
+      END IF;
+    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '96 hours'
+      OR (fx->>'fx_rate_at')::timestamptz > now() + interval '5 minutes' THEN
+      RAISE EXCEPTION 'Order exchange rate is out of date' USING ERRCODE = '22023';
+    END IF;
   END IF;
   INSERT INTO public.payment_transactions (
     payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
@@ -603,7 +619,8 @@ BEGIN
     saved_lines := saved_lines || jsonb_build_array(to_jsonb(li));
   END LOOP;
   IF main_count <> 1 THEN RAISE EXCEPTION 'Exactly one main product is required'; END IF;
-  IF fx IS NOT NULL AND abs((fx->>'base_amount')::numeric - charge / factor / fx_rate * base_factor) > 1 THEN
+  IF fx IS NOT NULL AND (abs((fx->>'base_amount')::numeric - charge / factor / fx_rate * base_factor) > 1
+    OR ((fx->>'base_amount')::numeric = 0) <> (charge = 0)) THEN
     RAISE EXCEPTION 'Invalid order base amount' USING ERRCODE = '22023';
   END IF;
   RETURN jsonb_build_object('lines', saved_lines, 'charge', charge, 'net_sum', net_sum, 'tax_sum', tax_sum, 'fx', fx);
@@ -1311,6 +1328,39 @@ $_$;
 ALTER FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, base_currency_param text) OWNER TO postgres;
 
 --
+-- Name: _seed_sales_currencies(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._seed_sales_currencies() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+INSERT INTO public.sales_currencies (currency, enabled)
+SELECT c, c IN ('EUR', 'USD', 'GBP')
+FROM unnest(ARRAY['AUD','BRL','CAD','CHF','CNY','CZK','DKK','EUR','GBP','HKD','HUF','IDR','ILS','INR','JPY','KRW','MXN','MYR',
+  'NOK','NZD','PHP','RON','SEK','SGD','THB','TRY','USD','ZAR']) AS c
+ON CONFLICT (currency) DO NOTHING;
+
+INSERT INTO public.sales_currency_countries (country, currency)
+SELECT m.country, m.currency FROM (
+  SELECT unnest(string_to_array('AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK AD MC SM VA ME XK', ' ')) AS country, 'EUR' AS currency
+  UNION ALL SELECT unnest(string_to_array('GB GG JE IM', ' ')), 'GBP'
+  UNION ALL SELECT unnest(string_to_array('US PR GU VI AS MP EC SV', ' ')), 'USD'
+  UNION ALL SELECT unnest(string_to_array('CH LI', ' ')), 'CHF'
+  UNION ALL SELECT unnest(string_to_array('DK FO GL', ' ')), 'DKK'
+  UNION ALL SELECT * FROM (VALUES ('CZ', 'CZK'), ('SE', 'SEK'), ('NO', 'NOK'), ('HU', 'HUF'), ('RO', 'RON'),
+    ('CA', 'CAD'), ('AU', 'AUD'), ('NZ', 'NZD'), ('JP', 'JPY')) AS v(country, currency)
+) m
+WHERE NOT EXISTS (SELECT 1 FROM public.sales_currency_countries)
+ON CONFLICT (country) DO NOTHING;
+END;
+$$;
+
+
+ALTER FUNCTION public._seed_sales_currencies() OWNER TO postgres;
+
+--
 -- Name: _supersede_order_payment_attempts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1874,6 +1924,7 @@ BEGIN
       WHERE k NOT IN ('foreign_sales_mode', 'fx_margin_bps', 'fx_rounding_enabled', 'currencies', 'countries'))
     OR jsonb_typeof(p_settings->'foreign_sales_mode') IS DISTINCT FROM 'string'
     OR jsonb_typeof(p_settings->'fx_margin_bps') IS DISTINCT FROM 'number'
+    OR coalesce(p_settings->>'fx_margin_bps' !~ '^[0-9]+$', true)
     OR jsonb_typeof(p_settings->'fx_rounding_enabled') IS DISTINCT FROM 'boolean' THEN
     RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
   END IF;
@@ -1893,6 +1944,7 @@ BEGIN
         OR jsonb_typeof(c->'fixed_rate') NOT IN ('number', 'null')
         OR jsonb_typeof(c->'fixed_rate_base') NOT IN ('string', 'null')
         OR jsonb_typeof(c->'margin_bps') NOT IN ('number', 'null')
+        OR (jsonb_typeof(c->'margin_bps') = 'number' AND c->>'margin_bps' !~ '^[0-9]+$')
         OR jsonb_typeof(c->'rate_mode') IS DISTINCT FROM 'string'
         OR jsonb_typeof(c->'rounding_enabled') NOT IN ('boolean', 'null')
       ELSE true END)
@@ -11248,7 +11300,7 @@ CREATE TABLE public.payment_transactions (
     CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
     CONSTRAINT payment_transactions_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
     CONSTRAINT payment_transactions_customer_email_check CHECK (public.validate_email_format(customer_email)),
-    CONSTRAINT payment_transactions_fx_check CHECK ((((base_currency IS NULL) AND (base_amount IS NULL) AND (fx_rate IS NULL) AND (fx_rate_mid IS NULL) AND (fx_margin_bps IS NULL) AND (fx_source IS NULL) AND (fx_rate_at IS NULL)) OR ((base_currency IS NOT NULL) AND (base_amount IS NOT NULL) AND (fx_rate IS NOT NULL) AND (fx_rate_mid IS NOT NULL) AND (fx_margin_bps IS NOT NULL) AND (fx_source IS NOT NULL) AND (fx_rate_at IS NOT NULL) AND (base_currency ~ '^[A-Z]{3}$'::text) AND (base_currency <> upper(currency)) AND (base_amount > (0)::numeric) AND (base_amount = trunc(base_amount)) AND (fx_rate > (0)::numeric) AND (fx_rate_mid > (0)::numeric) AND ((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000)) AND (fx_source = ANY (ARRAY['ecb'::text, 'exchangerate-api'::text, 'fixer'::text, 'fixed'::text]))))),
+    CONSTRAINT payment_transactions_fx_check CHECK ((((base_currency IS NULL) AND (base_amount IS NULL) AND (fx_rate IS NULL) AND (fx_rate_mid IS NULL) AND (fx_margin_bps IS NULL) AND (fx_source IS NULL) AND (fx_rate_at IS NULL)) OR ((base_currency IS NOT NULL) AND (base_amount IS NOT NULL) AND (fx_rate IS NOT NULL) AND (fx_rate_mid IS NOT NULL) AND (fx_margin_bps IS NOT NULL) AND (fx_source IS NOT NULL) AND (fx_rate_at IS NOT NULL) AND (base_currency ~ '^[A-Z]{3}$'::text) AND (base_currency <> upper(currency)) AND (base_amount >= (0)::numeric) AND (base_amount = trunc(base_amount)) AND ((base_amount > (0)::numeric) OR (amount = (0)::numeric)) AND (fx_rate > (0)::numeric) AND (fx_rate_mid > (0)::numeric) AND ((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000)) AND (fx_source = ANY (ARRAY['ecb'::text, 'exchangerate-api'::text, 'fixer'::text, 'fixed'::text]))))),
     CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
     CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
     CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
@@ -26748,6 +26800,8 @@ function | public._reopen_cancelled_transfer(p_id uuid) | postgres | EXECUTE | p
 function | public._reopen_cancelled_transfer(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, base_currency_param text) | postgres | EXECUTE | postgres | -
 function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, base_currency_param text) | service_role | EXECUTE | postgres | -
+function | public._seed_sales_currencies() | postgres | EXECUTE | postgres | -
+function | public._seed_sales_currencies() | service_role | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public.access_entitled_end(p_user_id uuid, p_product_id uuid, p_dispute_id text) | postgres | EXECUTE | postgres | -
@@ -26770,7 +26824,6 @@ function | public.admin_save_oto_offer(source_product_id_param uuid, oto_product
 function | public.admin_save_oto_offer(source_product_id_param uuid, oto_product_id_param uuid, discount_type_param text, discount_value_param numeric, duration_minutes_param integer, is_active_param boolean, downsell_product_id_param uuid, downsell_discount_type_param text, downsell_discount_value_param numeric, downsell_duration_minutes_param integer) | service_role | EXECUTE | postgres | -
 function | public.admin_update_foreign_sales_settings(p_settings jsonb) | authenticated | EXECUTE | postgres | -
 function | public.admin_update_foreign_sales_settings(p_settings jsonb) | postgres | EXECUTE | postgres | -
-function | public.admin_update_foreign_sales_settings(p_settings jsonb) | service_role | EXECUTE | postgres | -
 function | public.affiliate_admin(p_actor uuid) | postgres | EXECUTE | postgres | -
 function | public.affiliate_apply(p_user uuid, p_code text, p_display_name text, p_channel text, p_terms_version text) | postgres | EXECUTE | postgres | -
 function | public.affiliate_apply(p_user uuid, p_code text, p_display_name text, p_channel text, p_terms_version text) | service_role | EXECUTE | postgres | -

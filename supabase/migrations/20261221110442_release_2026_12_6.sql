@@ -340,7 +340,12 @@ GRANT SELECT ON public.sales_currency_countries TO anon, authenticated;
 GRANT ALL ON public.sales_currencies TO service_role;
 GRANT ALL ON public.sales_currency_countries TO service_role;
 
--- Starting data. A repeat run never overrides what an admin changed or removed.
+-- Starting data, in one function so the demo reset can restore it. A repeat run never overrides what an admin changed or removed.
+CREATE OR REPLACE FUNCTION public._seed_sales_currencies() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
 INSERT INTO public.sales_currencies (currency, enabled)
 SELECT c, c IN ('EUR', 'USD', 'GBP')
 FROM unnest(ARRAY['AUD','BRL','CAD','CHF','CNY','CZK','DKK','EUR','GBP','HKD','HUF','IDR','ILS','INR','JPY','KRW','MXN','MYR',
@@ -359,6 +364,11 @@ SELECT m.country, m.currency FROM (
 ) m
 WHERE NOT EXISTS (SELECT 1 FROM public.sales_currency_countries)
 ON CONFLICT (country) DO NOTHING;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._seed_sales_currencies() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._seed_sales_currencies() TO service_role;
+SELECT public._seed_sales_currencies();
 
 -- Exchange fields of an order: the charged currency stays in amount/currency, the product (base) side is kept for refunds,
 -- invoices and reports. All seven are set together or not at all.
@@ -376,7 +386,7 @@ ALTER TABLE public.payment_transactions ADD CONSTRAINT payment_transactions_fx_c
     OR (base_currency IS NOT NULL AND base_amount IS NOT NULL AND fx_rate IS NOT NULL AND fx_rate_mid IS NOT NULL
       AND fx_margin_bps IS NOT NULL AND fx_source IS NOT NULL AND fx_rate_at IS NOT NULL
       AND base_currency ~ '^[A-Z]{3}$' AND base_currency <> upper(currency)
-      AND base_amount > 0 AND base_amount = trunc(base_amount)
+      AND base_amount >= 0 AND base_amount = trunc(base_amount) AND (base_amount > 0 OR amount = 0)
       AND fx_rate > 0 AND fx_rate_mid > 0 AND fx_margin_bps BETWEEN 0 AND 1000
       AND fx_source IN ('ecb', 'exchangerate-api', 'fixer', 'fixed')));
 COMMENT ON COLUMN public.payment_transactions.fx_rate IS '1 unit of base_currency = fx_rate units of currency, margin included';
@@ -392,6 +402,8 @@ ALTER TABLE public.payment_line_items ADD CONSTRAINT payment_line_items_base_che
 ALTER TABLE public.checkout_cart_versions ADD COLUMN IF NOT EXISTS base_amount numeric;
 
 -- Validates and normalizes p_order->'fx'. NULL when the order is not converted.
+-- Contract for the application: round the mid-market rate to 8 decimals, then compute the rate with the margin by the same
+-- formula as here, fx_rate = round(fx_rate_mid * (10000 + fx_margin_bps) / 10000, 8). The database accepts no other rate.
 CREATE OR REPLACE FUNCTION public._order_fx(p_order jsonb) RETURNS jsonb
     LANGUAGE plpgsql STABLE
     SET search_path TO ''
@@ -429,10 +441,10 @@ BEGIN
   END;
   IF base !~ '^[A-Z]{3}$' OR base = upper(p_order->>'currency')
     OR rate <= 0 OR mid <= 0 OR margin NOT BETWEEN 0 AND 1000
-    -- The rate is the mid-market rate plus the margin (to the 8 decimals it is stored with).
-    OR abs(rate - mid * (10000 + margin) / 10000) > 0.00000001
+    -- The rate is the mid-market rate plus the margin, rounded to the 8 decimals it is stored with (exactly).
+    OR rate <> round(mid * (10000 + margin) / 10000, 8)
     OR source NOT IN ('ecb', 'exchangerate-api', 'fixer', 'fixed')
-    OR base_amount <= 0 OR base_amount <> trunc(base_amount) THEN
+    OR base_amount < 0 OR base_amount <> trunc(base_amount) THEN
     RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
   END IF;
   RETURN jsonb_build_object('base_currency', base, 'base_amount', base_amount, 'fx_rate', rate, 'fx_rate_mid', mid,
@@ -524,7 +536,8 @@ BEGIN
     saved_lines := saved_lines || jsonb_build_array(to_jsonb(li));
   END LOOP;
   IF main_count <> 1 THEN RAISE EXCEPTION 'Exactly one main product is required'; END IF;
-  IF fx IS NOT NULL AND abs((fx->>'base_amount')::numeric - charge / factor / fx_rate * base_factor) > 1 THEN
+  IF fx IS NOT NULL AND (abs((fx->>'base_amount')::numeric - charge / factor / fx_rate * base_factor) > 1
+    OR ((fx->>'base_amount')::numeric = 0) <> (charge = 0)) THEN
     RAISE EXCEPTION 'Invalid order base amount' USING ERRCODE = '22023';
   END IF;
   RETURN jsonb_build_object('lines', saved_lines, 'charge', charge, 'net_sum', net_sum, 'tax_sum', tax_sum, 'fx', fx);
@@ -569,16 +582,32 @@ DECLARE
   offline boolean := provider = 'bank_transfer';
   existing_user uuid;
   fx jsonb;
+  shop public.shop_config%ROWTYPE;
+  cur public.sales_currencies%ROWTYPE;
 BEGIN
   priced := public._price_order_lines(p_order, p_lines);
   IF jsonb_typeof(priced->'fx') = 'object' THEN fx := priced->'fx'; END IF;
-  -- A converted order needs conversion switched on and the order currency offered (the shop currency always is).
-  IF fx IS NOT NULL AND NOT EXISTS (
-    SELECT 1 FROM public.shop_config sc WHERE sc.foreign_sales_mode = 'convert' AND (
-      currency_code = upper(sc.default_currency)
-      OR EXISTS (SELECT 1 FROM public.sales_currencies s WHERE s.currency = currency_code AND s.enabled))
-  ) THEN
-    RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
+  -- A converted order needs conversion switched on, the order currency offered (the shop currency always is), and a rate
+  -- that agrees with the shop settings: margin, fixed rate and age of the quote.
+  IF fx IS NOT NULL THEN
+    SELECT * INTO shop FROM public.shop_config LIMIT 1;
+    SELECT * INTO cur FROM public.sales_currencies s WHERE s.currency = currency_code;
+    IF shop.foreign_sales_mode IS DISTINCT FROM 'convert'
+      OR NOT (currency_code = upper(shop.default_currency) OR coalesce(cur.enabled, false)) THEN
+      RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
+    END IF;
+    IF (fx->>'fx_margin_bps')::integer IS DISTINCT FROM coalesce(cur.margin_bps, shop.fx_margin_bps) THEN
+      RAISE EXCEPTION 'Order exchange margin does not match the shop settings' USING ERRCODE = '22023';
+    END IF;
+    IF fx->>'fx_source' = 'fixed' THEN
+      IF cur.rate_mode IS DISTINCT FROM 'fixed' OR (fx->>'fx_rate_mid')::numeric IS DISTINCT FROM cur.fixed_rate
+        OR fx->>'base_currency' IS DISTINCT FROM cur.fixed_rate_base THEN
+        RAISE EXCEPTION 'Order fixed exchange rate does not match the shop settings' USING ERRCODE = '22023';
+      END IF;
+    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '96 hours'
+      OR (fx->>'fx_rate_at')::timestamptz > now() + interval '5 minutes' THEN
+      RAISE EXCEPTION 'Order exchange rate is out of date' USING ERRCODE = '22023';
+    END IF;
   END IF;
   INSERT INTO public.payment_transactions (
     payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
@@ -919,6 +948,7 @@ BEGIN
       WHERE k NOT IN ('foreign_sales_mode', 'fx_margin_bps', 'fx_rounding_enabled', 'currencies', 'countries'))
     OR jsonb_typeof(p_settings->'foreign_sales_mode') IS DISTINCT FROM 'string'
     OR jsonb_typeof(p_settings->'fx_margin_bps') IS DISTINCT FROM 'number'
+    OR coalesce(p_settings->>'fx_margin_bps' !~ '^[0-9]+$', true)
     OR jsonb_typeof(p_settings->'fx_rounding_enabled') IS DISTINCT FROM 'boolean' THEN
     RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
   END IF;
@@ -938,6 +968,7 @@ BEGIN
         OR jsonb_typeof(c->'fixed_rate') NOT IN ('number', 'null')
         OR jsonb_typeof(c->'fixed_rate_base') NOT IN ('string', 'null')
         OR jsonb_typeof(c->'margin_bps') NOT IN ('number', 'null')
+        OR (jsonb_typeof(c->'margin_bps') = 'number' AND c->>'margin_bps' !~ '^[0-9]+$')
         OR jsonb_typeof(c->'rate_mode') IS DISTINCT FROM 'string'
         OR jsonb_typeof(c->'rounding_enabled') NOT IN ('boolean', 'null')
       ELSE true END)
@@ -991,5 +1022,5 @@ BEGIN
     jsonb_build_object('action', 'foreign_sales_settings_updated') || p_settings);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.admin_update_foreign_sales_settings(jsonb) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_update_foreign_sales_settings(jsonb) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.admin_update_foreign_sales_settings(jsonb) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_update_foreign_sales_settings(jsonb) TO authenticated;

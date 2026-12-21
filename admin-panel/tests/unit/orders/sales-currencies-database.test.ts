@@ -6,6 +6,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -22,8 +23,13 @@ let buyer: { id: string; client: SupabaseClient };
 let bumpId: string;
 
 // 1 PLN = 0.22531 EUR (ECB) + 2% margin = 0.2298162 EUR. 22.99 EUR / 0.2298162 = 100.036464 PLN = 10003.6464 grosze.
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 const FX = { base_currency: 'PLN', base_amount: 10004, fx_rate: 0.2298162, fx_rate_mid: 0.22531, fx_margin_bps: 200,
-  fx_source: 'ecb', fx_rate_at: '2026-12-18T15:00:00Z' };
+  fx_source: 'ecb', fx_rate_at: hoursAgo(1) };
+
+const migrationFile = path.resolve(__dirname, '../../../../supabase/migrations/20261221110442_release_2026_12_6.sql');
+/** The currencies the migration seeds (what _seed_sales_currencies() inserts). */
+const seededCurrencies = [...readFileSync(migrationFile, 'utf8').match(/unnest\(ARRAY\[([^\]]+)\]\) AS c/)![1].matchAll(/'([A-Z]{3})'/g)].map(m => m[1]).sort();
 
 async function checked<T>(r: { data: T; error: unknown }): Promise<NonNullable<T>> {
   if (r.error) throw r.error; return r.data!;
@@ -51,9 +57,22 @@ async function takeSnapshot(): Promise<Snapshot> {
 async function restoreSnapshot(s: Snapshot) {
   const { id, ...shop } = s.shop;
   await checked(await db.from('shop_config').update(shop).eq('id', id as string));
+  const keptCurrencies = s.currencies.map(c => c.currency as string);
+  const addedCurrencies = (await checked(await db.from('sales_currencies').select('currency'))).map(c => c.currency).filter(c => !keptCurrencies.includes(c));
+  if (addedCurrencies.length) await checked(await db.from('sales_currencies').delete().in('currency', addedCurrencies));
   await checked(await db.from('sales_currencies').upsert(s.currencies));
-  await checked(await db.from('sales_currency_countries').delete().not('country', 'in', `(${s.countries.map(c => c.country).join(',')})`));
-  await checked(await db.from('sales_currency_countries').upsert(s.countries));
+  const keptCountries = s.countries.map(c => c.country as string);
+  const addedCountries = (await checked(await db.from('sales_currency_countries').select('country'))).map(c => c.country).filter(c => !keptCountries.includes(c));
+  if (addedCountries.length) await checked(await db.from('sales_currency_countries').delete().in('country', addedCountries));
+  if (s.countries.length) await checked(await db.from('sales_currency_countries').upsert(s.countries));
+}
+/** Puts the settings these tests rely on in place, whatever an earlier test file left behind. */
+async function prepareSettings() {
+  await checked(await db.rpc('_seed_sales_currencies'));
+  await checked(await db.from('shop_config').update({ foreign_sales_mode: 'off', fx_margin_bps: 200, fx_rounding_enabled: true }).eq('id', snapshot.shop.id as string));
+  await checked(await db.from('sales_currencies').update({ rate_mode: 'auto', fixed_rate: null, fixed_rate_base: null, margin_bps: null, rounding_enabled: null }).in('currency', seededCurrencies));
+  await checked(await db.from('sales_currencies').update({ enabled: true }).in('currency', ['EUR', 'USD', 'GBP']));
+  await checked(await db.from('sales_currencies').update({ enabled: false }).in('currency', seededCurrencies.filter(c => !['EUR', 'USD', 'GBP'].includes(c))));
 }
 async function setForeignSales(mode: 'off' | 'convert') {
   await checked(await db.from('shop_config').update({ foreign_sales_mode: mode }).eq('id', snapshot.shop.id as string));
@@ -68,7 +87,7 @@ beforeAll(async () => {
   admin = await signedInUser('fx-admin', true);
   buyer = await signedInUser('fx-buyer', false);
 });
-beforeEach(async () => { snapshot = await takeSnapshot(); });
+beforeEach(async () => { snapshot = await takeSnapshot(); await prepareSettings(); });
 afterEach(async () => { await restoreSnapshot(snapshot); });
 afterAll(async () => {
   await db.from('coupon_redemptions').delete().in('coupon_id', coupons);
@@ -111,17 +130,16 @@ describe('payment_transactions exchange fields', () => {
 });
 
 describe('sales_currencies and sales_currency_countries', () => {
-  it('ships 28 ECB currencies with EUR, USD and GBP enabled, and one currency per country', async () => {
-    const rows = await checked(await db.from('sales_currencies').select('currency,enabled,rate_mode'));
-    expect(rows).toHaveLength(28);
+  it('seeds the currencies of the migration with EUR, USD and GBP enabled, and one currency per country', async () => {
+    const rows = await checked(await db.from('sales_currencies').select('currency,enabled,rate_mode').in('currency', seededCurrencies));
+    expect(rows.map(r => r.currency).sort()).toEqual(seededCurrencies);
     expect(rows.filter(r => r.enabled).map(r => r.currency).sort()).toEqual(['EUR', 'GBP', 'USD']);
     expect(rows.every(r => r.rate_mode === 'auto')).toBe(true);
+    for (const code of seededCurrencies) expect((await checked(await db.rpc('is_convertible_currency', { p_code: code })))).toBe(true);
     const countries = await checked(await db.from('sales_currency_countries').select('country,currency'));
     const byCountry = Object.fromEntries(countries.map(c => [c.country, c.currency]));
     expect(byCountry).toMatchObject({ DE: 'EUR', BG: 'EUR', HR: 'EUR', GB: 'GBP', US: 'USD', CZ: 'CZK', JP: 'JPY', LI: 'CHF' });
     expect(byCountry.PL).toBeUndefined();
-    const shop = await checked(await db.from('shop_config').select('foreign_sales_mode,fx_margin_bps,fx_rounding_enabled').single());
-    expect(shop).toEqual({ foreign_sales_mode: 'off', fx_margin_bps: 200, fx_rounding_enabled: true });
   });
   it('refuses a fixed rate without the rate and a second row for the same country', async () => {
     expect((await db.from('sales_currencies').update({ rate_mode: 'fixed', fixed_rate: null }).eq('currency', 'EUR')).error?.code).toBe('23514');
@@ -131,7 +149,7 @@ describe('sales_currencies and sales_currency_countries', () => {
   });
   it('lets anyone read the settings and nobody but the admin RPC write them', async () => {
     for (const client of [anon, buyer.client, admin.client]) {
-      expect((await checked(await client.from('sales_currencies').select('currency'))).length).toBe(28);
+      expect((await checked(await client.from('sales_currencies').select('currency').in('currency', seededCurrencies))).length).toBe(seededCurrencies.length);
       expect((await checked(await client.from('shop_config').select('foreign_sales_mode,fx_margin_bps,fx_rounding_enabled').single())).foreign_sales_mode).toBe('off');
       expect((await client.from('sales_currencies').insert({ currency: 'VND' })).error?.code).toBe('42501');
       expect((await client.from('sales_currency_countries').insert({ country: 'BR', currency: 'BRL' })).error?.code).toBe('42501');
@@ -153,8 +171,12 @@ describe('admin_update_foreign_sales_settings', () => {
     expect((await buyer.client.rpc('admin_update_foreign_sales_settings', { p_settings: settings })).error?.code).toBe('42501');
     expect((await checked(await db.from('shop_config').select('foreign_sales_mode').single())).foreign_sales_mode).toBe('off');
   });
+  it('refuses the service role: only a signed-in admin saves the settings', async () => {
+    expect((await db.rpc('admin_update_foreign_sales_settings', { p_settings: settings })).error?.code).toBe('42501');
+    expect((await checked(await db.from('shop_config').select('foreign_sales_mode').single())).foreign_sales_mode).toBe('off');
+  });
   it('saves all settings for an admin with one audit entry in the same transaction', async () => {
-    const before = new Date().toISOString();
+    const before = new Date(Date.now() - 5000).toISOString(); // the container clock may lag the host by a few ms
     expect((await admin.client.rpc('admin_update_foreign_sales_settings', { p_settings: settings })).error).toBeNull();
     expect(await checked(await db.from('shop_config').select('foreign_sales_mode,fx_margin_bps,fx_rounding_enabled').single()))
       .toEqual({ foreign_sales_mode: 'convert', fx_margin_bps: 150, fx_rounding_enabled: false });
@@ -174,17 +196,20 @@ describe('admin_update_foreign_sales_settings', () => {
     ['a missing global setting', { foreign_sales_mode: 'convert', fx_margin_bps: 200 }],
     ['a mode outside off/convert', { ...settings, foreign_sales_mode: 'managed' }],
     ['a margin above 10%', { ...settings, fx_margin_bps: 1001 }],
+    ['a fractional global margin', { ...settings, fx_margin_bps: 150.5 }],
+    ['a fractional currency margin', { ...settings, currencies: [{ ...settings.currencies[1], margin_bps: 150.5 }] }],
     ['a currency outside the list', { ...settings, currencies: [{ ...settings.currencies[1], currency: 'RUB' }] }],
     ['a fixed rate without its rate', { ...settings, currencies: [{ ...settings.currencies[0], fixed_rate: null }] }],
     ['an incomplete currency row', { ...settings, currencies: [{ currency: 'EUR', enabled: true }] }],
     ['a duplicated country', { ...settings, countries: [{ country: 'BR', currency: 'BRL' }, { country: 'BR', currency: 'USD' }] }],
     ['a malformed country', { ...settings, countries: [{ country: 'deu', currency: 'EUR' }] }],
   ])('refuses %s and changes nothing', async (_label, input) => {
-    const before = new Date().toISOString();
+    const auditCount = async () => (await checked(await db.from('audit_log').select('id').eq('performed_by', admin.id))).length;
+    const before = await auditCount();
     expect((await admin.client.rpc('admin_update_foreign_sales_settings', { p_settings: input })).error).not.toBeNull();
     expect((await checked(await db.from('shop_config').select('foreign_sales_mode').single())).foreign_sales_mode).toBe('off');
     expect((await checked(await db.from('sales_currencies').select('enabled').eq('currency', 'EUR').single())).enabled).toBe(true);
-    expect(await checked(await db.from('audit_log').select('id').eq('performed_by', admin.id).gte('performed_at', before))).toHaveLength(0);
+    expect(await auditCount()).toBe(before);
   });
 });
 
@@ -196,7 +221,7 @@ describe('place_order with an exchange rate', () => {
     const tx = await checked(await db.from('payment_transactions').select(`amount,currency,${FX_COLUMNS}`).eq('id', r.data.transaction_id).single());
     expect(tx).toMatchObject({ amount: 2299, currency: 'EUR', base_currency: 'PLN', base_amount: 10004, fx_rate: 0.2298162,
       fx_rate_mid: 0.22531, fx_margin_bps: 200, fx_source: 'ecb' });
-    expect(new Date(tx.fx_rate_at as string).toISOString()).toBe('2026-12-18T15:00:00.000Z');
+    expect(new Date(tx.fx_rate_at as string).toISOString()).toBe(FX.fx_rate_at);
     const line = await checked(await db.from('payment_line_items').select('currency,discounted_total,base_discounted_total,base_net_amount').eq('transaction_id', r.data.transaction_id).single());
     expect(line).toEqual({ currency: 'EUR', discounted_total: 22.99, base_discounted_total: 100.04, base_net_amount: null });
   });
@@ -224,6 +249,56 @@ describe('place_order with an exchange rate', () => {
     const before = await checked(await db.from('payment_transactions').select('id').eq('customer_email', email));
     expect((await place(order as Record<string, unknown>, lines as Record<string, unknown>[])).error).not.toBeNull();
     expect(await checked(await db.from('payment_transactions').select('id').eq('customer_email', email))).toHaveLength(before.length);
+  });
+  const NO_MARGIN = { ...FX, fx_margin_bps: 0, fx_rate: 0.22531, base_amount: 10204 };
+  const eurLine0 = (base: number) => eurLine({ base_discounted_total: base });
+  it('refuses a margin other than the shop margin, and takes the margin of the currency when it has its own', async () => {
+    await setForeignSales('convert');
+    expect((await place(eurOrder({ fx: NO_MARGIN }), [eurLine0(102.04)])).error).not.toBeNull();
+    await checked(await db.from('sales_currencies').update({ margin_bps: 0 }).eq('currency', 'EUR'));
+    expect((await place(eurOrder({ fx: NO_MARGIN }), [eurLine0(102.04)])).error).toBeNull();
+    expect((await place(eurOrder(), [eurLine()])).error).not.toBeNull();
+  });
+  it('takes a fixed rate only from a currency with a fixed rate, with that rate and base currency', async () => {
+    await setForeignSales('convert');
+    const fixed = { base_currency: 'PLN', fx_rate_mid: 0.23, fx_margin_bps: 200, fx_rate: 0.2346, base_amount: 9800, fx_source: 'fixed', fx_rate_at: hoursAgo(1000) };
+    const order = () => eurOrder({ fx: fixed });
+    const lines = () => [eurLine0(98)];
+    expect((await place(order(), lines())).error).not.toBeNull();
+    await checked(await db.from('sales_currencies').update({ rate_mode: 'fixed', fixed_rate: 0.23, fixed_rate_base: 'PLN' }).eq('currency', 'EUR'));
+    expect((await place(order(), lines())).error).toBeNull();
+    await checked(await db.from('sales_currencies').update({ fixed_rate: 0.24 }).eq('currency', 'EUR'));
+    expect((await place(order(), lines())).error).not.toBeNull();
+    await checked(await db.from('sales_currencies').update({ fixed_rate: 0.23, fixed_rate_base: 'USD' }).eq('currency', 'EUR'));
+    expect((await place(order(), lines())).error).not.toBeNull();
+  });
+  it('accepts a rate quote up to 96 hours old and not one from the future', async () => {
+    await setForeignSales('convert');
+    expect((await place(eurOrder({ fx: { ...FX, fx_rate_at: hoursAgo(95) } }), [eurLine()])).error).toBeNull();
+    expect((await place(eurOrder({ fx: { ...FX, fx_rate_at: hoursAgo(97) } }), [eurLine()])).error).not.toBeNull();
+    expect((await place(eurOrder({ fx: { ...FX, fx_rate_at: hoursAgo(-10 / 60) } }), [eurLine()])).error).not.toBeNull();
+  });
+  it('wants the rate exactly round(mid * (1 + margin), 8), no tolerance', async () => {
+    await setForeignSales('convert');
+    const mid = { ...FX, fx_rate_mid: 0.22531234 }; // x 1.02 = 0.2298185868
+    expect((await place(eurOrder({ fx: { ...mid, fx_rate: 0.22981859 } }), [eurLine()])).error).toBeNull();
+    expect((await place(eurOrder({ fx: { ...mid, fx_rate: 0.2298186 } }), [eurLine()])).error).not.toBeNull();
+    expect((await place(eurOrder({ fx: { ...mid, fx_rate: 0.22981858 } }), [eurLine()])).error).not.toBeNull();
+  });
+  it('refuses a base amount of 0 for an order above 0 (amount 0 exists only for subscription invoices, which carry no exchange rate)', async () => {
+    await setForeignSales('convert');
+    const stored = await place(eurOrder(), [eurLine()]);
+    expect(stored.error).toBeNull();
+    expect((await db.from('payment_transactions').update({ base_amount: 0 }).eq('id', stored.data.transaction_id)).error?.code).toBe('23514');
+    // 1 grosz of a EUR product is a fraction of a cent: within one unit of 0, still refused.
+    const slug = `fx-${crypto.randomUUID()}`;
+    const eurProduct = (await checked(await db.from('products').insert({ name: slug, slug, price: 5, currency: 'EUR', is_active: true }).select('id').single())).id;
+    products.push(eurProduct);
+    await checked(await db.from('sales_currencies').upsert({ currency: 'PLN', enabled: true }));
+    const pln = { base_currency: 'EUR', fx_rate_mid: 4.35, fx_margin_bps: 200, fx_rate: 4.437, fx_source: 'ecb', fx_rate_at: hoursAgo(1) };
+    const line = { ...eurLine({ product_id: eurProduct, currency: 'PLN', unit_price: 0.01, total_price: 0.01, discounted_total: 0.01, base_discounted_total: 0 }) };
+    const order = (base: number) => ({ payment_provider: 'stripe', product_id: eurProduct, customer_email: email, currency: 'PLN', session_id: sessionId(), fx: { ...pln, base_amount: base } });
+    expect((await place(order(0), [line])).error).not.toBeNull();
   });
   it('refuses a converted order while foreign sales are off', async () => {
     expect((await place(eurOrder(), [eurLine()])).error).not.toBeNull();
@@ -302,21 +377,16 @@ describe('_reserve_coupon with a base currency', () => {
   });
 });
 
-describe('release migration section C1', () => {
-  it('runs again without changing data an admin set', async () => {
+describe('release migration', () => {
+  it('runs again as a whole, in one transaction like the updater, without changing data an admin set', async () => {
     await checked(await db.from('sales_currencies').update({ enabled: false, margin_bps: 50 }).eq('currency', 'EUR'));
     await checked(await db.from('sales_currency_countries').delete().eq('country', 'AT'));
     await checked(await db.from('shop_config').update({ fx_margin_bps: 300 }).eq('id', snapshot.shop.id as string));
-    const file = readFileSync('../supabase/migrations/20261221110442_release_2026_12_6.sql', 'utf8');
-    const start = file.indexOf('-- ===== C1: sales currencies =====');
-    expect(start).toBeGreaterThan(0);
-    const next = file.indexOf('\n-- ===== ', start + 1);
-    const section = file.slice(start, next < 0 ? undefined : next);
     execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-X', '-q', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-1'],
-      { input: section, encoding: 'utf8' });
+      { input: readFileSync(migrationFile, 'utf8'), encoding: 'utf8' });
     expect(await checked(await db.from('sales_currencies').select('enabled,margin_bps').eq('currency', 'EUR').single())).toEqual({ enabled: false, margin_bps: 50 });
     expect(await checked(await db.from('sales_currency_countries').select('country').eq('country', 'AT'))).toHaveLength(0);
     expect((await checked(await db.from('shop_config').select('fx_margin_bps').single())).fx_margin_bps).toBe(300);
-    expect(await checked(await db.from('sales_currencies').select('currency'))).toHaveLength(28);
+    expect(await checked(await db.from('sales_currencies').select('currency').in('currency', seededCurrencies))).toHaveLength(seededCurrencies.length);
   });
 });

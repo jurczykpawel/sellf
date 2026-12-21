@@ -23,7 +23,7 @@ SET search_path = ''
 AS $func$
 DECLARE
   r RECORD;
-  kept_tables CONSTANT name[] := ARRAY['payment_providers', 'attribution_channel_rules', 'telemetry_state', 'sales_currencies', 'sales_currency_countries'];
+  kept_tables CONSTANT name[] := ARRAY['payment_providers', 'attribution_channel_rules', 'telemetry_state'];
   demo_user_id UUID := 'dddddddd-0000-4000-a000-000000000000';
   user1_id     UUID := 'aaaaaaaa-1111-4111-a111-111111111111';
   user2_id     UUID := 'bbbbbbbb-2222-4222-a222-222222222222';
@@ -79,6 +79,9 @@ BEGIN
   VALUES ('{"format":1,"templateId":"default","settingsByTemplate":{},"overridesByTemplate":{},"content":{},"tokens":null}');
   INSERT INTO public.storefront_config_history (revision, operation, published)
   SELECT revision, 'legacy-import', published FROM public.storefront_config;
+
+  -- Sales currencies and their countries were emptied above; the starting data comes from the migration's own function.
+  PERFORM public._seed_sales_currencies();
 
   -- Kept dictionary, minus what a visitor changed (the panel can only add rules and switch default ones off).
   DELETE FROM public.attribution_channel_rules WHERE NOT is_default;
