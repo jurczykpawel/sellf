@@ -2110,5 +2110,8 @@
   ],
   "957f5157ce1233c51478f6fee0744acb3b7f6dd2": [
     "none — test-only change: unit test fixtures follow the gtm_ss request format; documented with the #141 fix"
+  ],
+  "0f5b8b9436287ae769606f22d430b1447da91392": [
+    "cookie-consent.md"
   ]
 }
