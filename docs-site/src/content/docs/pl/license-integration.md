@@ -60,6 +60,11 @@ Jeśli licencja ma działać tylko na stronie kupującego, dodaj w sekcji **Pola
 - **Twój własny mail**: zasubskrybuj webhook `license.issued`. Zawiera `licenseKey`, email i język kupującego. Zobacz [Maile do kupujących](/pl/buyer-emails/).
 - **Ręcznie**: wystaw klucz w zakładce **Licencje** w panelu albo przez `POST /api/v1/licenses` (zobacz [API](/pl/api/)). Przydaje się do testów, prezentów i obsługi klienta. Taki klucz nie daje dostępu do produktu, więc link logowania w jego mailu otwiera konto kupującego (**Moje produkty**), a nie stronę zakupu produktu.
 
+W pakiecie włącz wydawanie kluczy osobno dla pakietu i dla każdego składnika, który wymaga
+licencji. Każdy klucz zachowuje okres ważności swojego produktu. Jeśli wysyłasz maile do kupujących
+przez Supabase, Sellf wysyła wszystkie wydane klucze z nazwami produktów w jednym mailu.
+Dotyczy to także pakietów za 0 zł i odbioru z kuponem 100%.
+
 ## Weryfikacja klucza w aplikacji
 
 Aplikacja potrzebuje od sprzedawcy trzech wartości, zapisanych w konfiguracji:

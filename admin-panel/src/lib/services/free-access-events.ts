@@ -2,18 +2,20 @@
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { issueLicense } from '@/lib/license-keys/issue';
-import { sendLicenseMail } from '@/lib/license-keys/license-mail';
+import { issueLicensesForOrder, resolveComponentProductIds } from '@/lib/services/bundle-order';
+import { mailOrderLicenses, sendLicenseMail } from '@/lib/license-keys/license-mail';
 import { WebhookService } from '@/lib/services/webhook-service';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FreeProductInput } from '@/lib/services/free-product-access';
 
 export async function emitFreeAccessLead(adminClient: SupabaseClient, { product, user, customFieldValues, locale }: FreeProductInput, lead?: { data: Record<string, unknown>; sendMail: boolean }): Promise<boolean> {
   try {
-    const { data: details, error } = await adminClient.from('products').select('id,name,slug,price,currency,icon').eq('id', product.id).single();
-    if (error || !details) {
+    const { data: row, error } = await adminClient.from('products').select('id,name,slug,price,currency,icon,is_bundle').eq('id', product.id).single();
+    if (error || !row) {
       console.error('[free-access] Product details unavailable');
       return false;
     }
+    const { is_bundle: isBundle, ...details } = row;
     const { data: access, error: accessError } = await adminClient.from('user_product_access').select('access_granted_at,access_expires_at,custom_field_values').eq('user_id', user.id).eq('product_id', product.id).single();
     if (accessError || !access) {
       console.error('[free-access] Access details unavailable');
@@ -25,17 +27,34 @@ export async function emitFreeAccessLead(adminClient: SupabaseClient, { product,
     }
     const savedValues = (access.custom_field_values ?? customFieldValues) as Record<string, string> | undefined;
     const orderId = `free_${user.id}_${product.id}`;
-    const license = await issueLicense(adminClient, {
-      productId: product.id, email: user.email, userId: user.id, orderId, locale,
-      ...(savedValues !== undefined ? { customFieldValues: savedValues } : {}),
-    }).catch(() => { console.error('[free-access] License issuance failed'); return null; });
-    if (license && (!lead || lead.sendMail)) await sendLicenseMail(adminClient, { userId: user.id, email: user.email, productSlug: details.slug, productName: details.name, token: license.token, locale });
+    const buyer = { email: user.email, userId: user.id, locale };
+    const fields = savedValues !== undefined ? { customFieldValues: savedValues } : {};
+    const sendMail = !lead || lead.sendMail;
+    let license: { token: string; kid: string; jwksUrl: string } | undefined;
+    let licenses: Awaited<ReturnType<typeof issueLicensesForOrder>> = [];
+    if (isBundle) {
+      const components = await resolveComponentProductIds(adminClient, product.id).catch(() => []);
+      licenses = await issueLicensesForOrder(adminClient, {
+        productIds: [product.id, ...components], orderId, email: user.email, userId: user.id,
+        freeGrant: { locale }, ...fields,
+      }).catch(() => { console.error('[free-access] Bundle licenses unavailable'); return []; });
+      const parent = licenses.find(item => item.productId === product.id);
+      if (parent) license = { token: parent.token, kid: parent.kid, jwksUrl: parent.jwksUrl };
+      if (sendMail && licenses.length) await mailOrderLicenses(adminClient, { ...buyer, licenses });
+    } else {
+      const issued = await issueLicense(adminClient, { productId: product.id, orderId, ...buyer, ...fields })
+        .catch(() => { console.error('[free-access] License issuance failed'); return null; });
+      if (issued) {
+        license = { token: issued.token, kid: issued.kid, jwksUrl: `${getCanonicalOriginOrNull() ?? ''}/api/licenses/jwks?seller=${issued.sellerId}` };
+        if (sendMail) await sendLicenseMail(adminClient, { ...buyer, productSlug: details.slug, productName: details.name, token: issued.token });
+      }
+    }
     const payload = {
-      ...lead?.data,
-      ...(savedValues !== undefined ? { customFieldValues: savedValues } : {}),
-      customer: { email: user.email, userId: user.id, locale }, product: details,
+      ...lead?.data, ...fields,
+      customer: buyer, product: details,
       accessGrantedAt: access.access_granted_at, accessExpiresAt: access.access_expires_at,
-      ...(license ? { license: { token: license.token, kid: license.kid, jwksUrl: `${getCanonicalOriginOrNull() ?? ''}/api/licenses/jwks?seller=${license.sellerId}` } } : {}),
+      ...(license ? { license } : {}),
+      ...(licenses.length ? { licenses } : {}),
     };
     await WebhookService.trigger('lead.captured', payload, adminClient, product.id, lead ? `lead:${lead.data.leadId}` : orderId);
     return true;
