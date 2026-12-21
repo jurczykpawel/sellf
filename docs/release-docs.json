@@ -2112,14 +2112,10 @@
     "none — follow-up of the licenses bundle fixes of this package: the component guard reacts to a type change only, the refusal shows at the type field, duplicate addresses are normalized; no documented behaviour changes"
   ],
   "469e8e50125de0df22cea9eb413bc7d9b74c1fe4": [
-    "api.md",
-    "pl/configuration.md"
+    "api.md"
   ],
   "21bd932a3123bb0d5a1d8a217b68437cf97c5aed": [
     "api.md",
-    "pl/api.md",
-    "bank-transfers.md",
-    "pl/bank-transfers.md",
-    "pl/configuration.md"
+    "bank-transfers.md"
   ]
 }
