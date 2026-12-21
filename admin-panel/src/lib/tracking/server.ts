@@ -38,7 +38,7 @@ export function resolveDestinations(config: DestinationConfig | null): {
 } {
   return {
     fbCAPI: !!(config?.fb_capi_enabled && config?.facebook_pixel_id && config?.facebook_capi_token),
-    gtmSS: !!(config?.gtm_ss_enabled && config?.gtm_server_container_url && config?.ga4_measurement_id),
+    gtmSS: !!(config?.gtm_ss_enabled && config?.gtm_server_container_url),
   };
 }
 
@@ -219,7 +219,7 @@ export async function trackServerSideConversion(
   const { data: storedConfig, error: configError } = await supabase
     .from('integrations_config')
     .select(
-      `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url, ga4_measurement_id`
+      `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url`
     )
     .single<IntegrationsConfigRow>();
 

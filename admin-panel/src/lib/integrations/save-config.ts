@@ -26,10 +26,6 @@ export async function saveIntegrationsConfig(
   actor: { userId: string; apiKeyId?: string | null },
 ): Promise<SaveIntegrationsResult> {
   if (isDemoMode()) return { success: false, code: 'FORBIDDEN', error: DEMO_MODE_ERROR }
-  // An emptied or space-padded GA4 id: '' means "not set" (the column's CHECK refuses an empty string).
-  if (typeof values.ga4_measurement_id === 'string') {
-    values = { ...values, ga4_measurement_id: values.ga4_measurement_id.trim() || null }
-  }
   const validation = validateIntegrations(values)
   if (!validation.isValid) return invalid(validation.errors)
 

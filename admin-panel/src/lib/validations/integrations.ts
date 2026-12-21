@@ -18,7 +18,6 @@ export interface IntegrationsInput {
   gtm_container_id?: string | null;
   gtm_server_container_url?: string | null;
   gtm_ss_enabled?: boolean;
-  ga4_measurement_id?: string | null;
   google_ads_conversion_id?: string | null;
   google_ads_conversion_label?: string | null;
   facebook_pixel_id?: string | null;
@@ -68,11 +67,6 @@ export function validateIntegrations(data: IntegrationsInput): ValidationResult 
   // GTM Server Container URL validation
   if (data.gtm_server_container_url && !isValidTrackingUrl(data.gtm_server_container_url, false)) {
     addError('gtm_server_container_url', 'GTM Server URL must be a valid HTTPS URL');
-  }
-
-  // GA4 Measurement ID (the stream the server container routes by)
-  if (data.ga4_measurement_id && !/^G-[A-Z0-9]{4,20}$/.test(data.ga4_measurement_id)) {
-    addError('ga4_measurement_id', 'Invalid GA4 Measurement ID format (G-XXXXXXXXXX)');
   }
 
   // Umami validation

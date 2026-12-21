@@ -64,7 +64,6 @@ function createConfig(overrides: Partial<DestinationConfig> = {}): DestinationCo
     fb_capi_enabled: true,
     gtm_server_container_url: 'https://gtm.example.com',
     gtm_ss_enabled: true,
-    ga4_measurement_id: 'G-TEST123456',
     ...overrides,
   };
 }
@@ -213,15 +212,8 @@ describe('gtmSsDestination', () => {
   beforeEach(() => vi.resetAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
-  function sentRequest() {
-    const [url, init] = vi.mocked(undiciFetch).mock.calls[0];
-    const parsed = new URL(url as string);
-    const opts = init as { method: string; body?: unknown; headers: Record<string, string> };
-    return { parsed, params: parsed.searchParams, opts };
-  }
-
   describe('isConfigured', () => {
-    it('returns true when gtm_ss_enabled, container_url and GA4 id are set', () => {
+    it('returns true when gtm_ss_enabled and container_url set', () => {
       expect(gtmSsDestination.isConfigured(createConfig())).toBe(true);
     });
 
@@ -234,21 +226,15 @@ describe('gtmSsDestination', () => {
         gtmSsDestination.isConfigured(createConfig({ gtm_server_container_url: null }))
       ).toBe(false);
     });
-
-    it('returns false when the GA4 measurement id is missing', () => {
-      expect(gtmSsDestination.isConfigured(createConfig({ ga4_measurement_id: null }))).toBe(false);
-    });
   });
 
-  describe('send (GA4 gtag request the standard GA4 client claims)', () => {
-    it('POSTs to {containerUrl}/g/collect without a body', async () => {
+  describe('send', () => {
+    it('POSTs to {containerUrl}/mp/collect', async () => {
       mockFetchOk({});
       await gtmSsDestination.send(createEvent(), FULL, createConfig());
 
-      const { parsed, opts } = sentRequest();
-      expect(parsed.origin + parsed.pathname).toBe('https://gtm.example.com/g/collect');
-      expect(opts.method).toBe('POST');
-      expect(opts.body).toBeUndefined();
+      const [url] = vi.mocked(undiciFetch).mock.calls[0];
+      expect(url).toBe('https://gtm.example.com/mp/collect');
     });
 
     it('strips trailing slash from container URL', async () => {
@@ -259,73 +245,43 @@ describe('gtmSsDestination', () => {
         createConfig({ gtm_server_container_url: 'https://gtm.example.com/' })
       );
 
-      const { parsed } = sentRequest();
-      expect(parsed.origin + parsed.pathname).toBe('https://gtm.example.com/g/collect');
+      const [url] = vi.mocked(undiciFetch).mock.calls[0];
+      expect(url).toBe('https://gtm.example.com/mp/collect');
     });
 
-    it('on send_full: purchase with the browser dedup id, shop GA4 id, full consent and buyer data', async () => {
-      mockFetchOk({});
-      await gtmSsDestination.send(createEvent({ items: [{ item_id: 'prod_1', item_name: 'Test Product', price: 49.99, quantity: 1 }] }), FULL, createConfig());
-
-      const { params, opts } = sentRequest();
-      expect(params.get('v')).toBe('2');
-      expect(params.get('tid')).toBe('G-TEST123456');
-      expect(params.get('en')).toBe('purchase');
-      expect(params.get('cid')).toBe('sellf.evt_test_123');
-      expect(params.get('ep.meta_event_id')).toBe('evt_test_123');
-      expect(params.get('ep.transaction_id')).toBe('order_123');
-      expect(params.get('epn.value')).toBe('49.99');
-      expect(params.get('cu')).toBe('PLN');
-      expect(params.get('gcs')).toBe('G111');
-      expect(params.get('ep.user_data.email_address')).toBe('a'.repeat(64));
-      expect(params.get('_uip')).toBe('1.2.3.4');
-      expect(params.get('pr1')).toBe('idprod_1~nmTest Product~pr49.99~qt1');
-      expect(opts.headers['User-Agent']).toBe('Mozilla/5.0');
-      expect(opts.headers.Cookie).toBe('_fbp=fb.1.456.def; _fbc=fb.1.123.abc');
-    });
-
-    it('sends the event source URL as dl (Meta requires it for website events)', async () => {
+    it('on send_full: consent_state grants all categories', async () => {
       mockFetchOk({});
       await gtmSsDestination.send(createEvent(), FULL, createConfig());
-      expect(sentRequest().params.get('dl')).toBe('https://example.com/p/test');
+
+      const body = lastFetchBody();
+      expect(body.consent_state).toEqual({
+        ad_storage: 'granted',
+        ad_user_data: 'granted',
+        ad_personalization: 'granted',
+        analytics_storage: 'granted',
+      });
     });
 
-    it('encodes spaces as %20 and doubles ~ in item names and ids so pr1 survives', async () => {
-      mockFetchOk({});
-      await gtmSsDestination.send(
-        createEvent({ items: [{ item_id: 'a~b', item_name: 'Mój kurs ~ A', price: 10, quantity: 2 }] }), FULL, createConfig());
-      const [url] = vi.mocked(undiciFetch).mock.calls[0];
-      expect(url as string).not.toContain('+');
-      expect(sentRequest().params.get('pr1')).toBe('ida~~b~nmMój kurs ~~ A~pr10~qt2');
-    });
-
-    it('without buyer IP and user agent (webhook purchase): no _uip and an empty User-Agent, never the server\'s', async () => {
-      mockFetchOk({});
-      await gtmSsDestination.send(createEvent({ userData: { emailHashed: 'a'.repeat(64) } }), FULL, createConfig());
-      const { params, opts } = sentRequest();
-      expect(params.has('_uip')).toBe(false);
-      expect(opts.headers['User-Agent']).toBe('');
-    });
-
-    it('maps other Meta events to their GA4 names', async () => {
-      mockFetchOk({});
-      await gtmSsDestination.send(createEvent({ eventName: 'Lead' }), FULL, createConfig());
-      expect(sentRequest().params.get('en')).toBe('generate_lead');
-    });
-
-    it('on send_ldu: ads consent denied, same dedup id, no personal data, cookies or headers', async () => {
+    it('on send_ldu: ad_* denied, analytics granted (reporting only)', async () => {
       mockFetchOk({});
       await gtmSsDestination.send(createEvent(), LDU, createConfig());
 
-      const { params, opts } = sentRequest();
-      expect(params.get('gcs')).toBe('G101');
-      expect(params.get('ep.meta_event_id')).toBe('evt_test_123');
-      expect(params.get('en')).toBe('purchase');
-      expect(params.has('ep.user_data.email_address')).toBe(false);
-      expect(params.has('_uip')).toBe(false);
-      expect(opts.headers.Cookie).toBeUndefined();
-      expect(opts.headers['User-Agent']).toBe('');
-      expect(JSON.stringify([...params.entries()])).not.toContain('1.2.3.4');
+      const body = lastFetchBody();
+      expect(body.consent_state).toEqual({
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+        analytics_storage: 'granted',
+      });
+    });
+
+    it('on send_ldu: omits fbc/fbp from user_data', async () => {
+      mockFetchOk({});
+      await gtmSsDestination.send(createEvent(), LDU, createConfig());
+
+      const userData = lastFetchBody().user_data as Record<string, unknown>;
+      expect(userData.fbc).toBeUndefined();
+      expect(userData.fbp).toBeUndefined();
     });
 
     it('returns failure on HTTP 500', async () => {
@@ -335,12 +291,6 @@ describe('gtmSsDestination', () => {
       expect(result.destination).toBe('gtm_ss');
       expect(result.success).toBe(false);
       expect(result.httpStatus).toBe(500);
-    });
-
-    it('fails without a request when the GA4 id is missing', async () => {
-      const result = await gtmSsDestination.send(createEvent(), FULL, createConfig({ ga4_measurement_id: null }));
-      expect(result.success).toBe(false);
-      expect(undiciFetch).not.toHaveBeenCalled();
     });
   });
 });

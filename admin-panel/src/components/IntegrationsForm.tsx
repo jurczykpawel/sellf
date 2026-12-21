@@ -290,16 +290,6 @@ export default function IntegrationsForm({ initialData, hasExternalConsent }: In
                         <span className="text-sm font-medium text-sf-body">{t('gtm.ssEnabled')}</span>
                       </label>
                       <p className="mt-1 text-xs text-sf-muted ml-6">{t('gtm.ssEnabledHelp')}</p>
-                      {formData.gtm_ss_enabled && (
-                        <div className="mt-4 md:w-1/2">
-                          <label className="block text-sm font-medium text-sf-body mb-1" htmlFor="ga4_measurement_id">{t('gtm.ga4MeasurementId')}</label>
-                          <input id="ga4_measurement_id" type="text" placeholder={t('gtm.ga4MeasurementIdPlaceholder')} value={formData.ga4_measurement_id || ''} onChange={(e) => handleChange('ga4_measurement_id', e.target.value)} className="w-full border-2 border-sf-border-medium px-3 py-2 bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent outline-none" />
-                          <p className="mt-1 text-xs text-sf-muted">{t('gtm.ga4MeasurementIdHelp')}</p>
-                          {!formData.ga4_measurement_id && (
-                            <p role="alert" className="mt-2 text-sm text-sf-warning">{t('gtm.ga4MeasurementIdMissing')}</p>
-                          )}
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>

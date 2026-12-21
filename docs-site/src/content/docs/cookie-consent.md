@@ -431,22 +431,3 @@ Browser DevTools → Console → filter for `[tracking]` or `[fb-capi]` log mess
 | `src/app/api/tracking/fb-capi/route.ts` | Facebook CAPI proxy endpoint |
 | `src/app/layout.tsx` | Root layout (fetches config, renders providers) |
 | `tests/helpers/consent.ts` | Test helper for bypassing consent banner |
-
-### GTM Server-Side (server container)
-
-Besides the direct Meta Conversions API, Sellf can send the server purchase to your own server-side Tag Manager container, so one container serves GA4 and Meta.
-
-**In Sellf** (`/dashboard/integrations` → Google Tag Manager): enter the *GTM Server Container URL*, switch on *Enable server-to-server event forwarding* and enter your **GA4 Measurement ID** (`G-XXXXXXXXXX`). Without the ID nothing is sent and the log shows `gtm_ss_missing_ga4_measurement_id`.
-
-**What the container needs:** the standard GA4 client and a Meta Conversions API tag (for example the Stape *Facebook Conversion API* tag) that fires on events of your GA4 stream (`x-ga-measurement_id` equals your ID) which carry a non-empty `meta_event_id`, and uses it as `event_id`. Keep GA4 forwarding blocked for events with `meta_event_id`, so the purchase is not counted twice in GA4. A container that already forwards the browser Meta events this way (such as the TrackStack standard container) needs no change.
-
-**What Sellf sends:** a `purchase` hit to `<container URL>/g/collect`, the same format the browser's Google tag uses, so the GA4 client claims it. Example (shortened):
-
-```
-POST https://gtm.example.com/g/collect?v=2&tid=G-XXXXXXXXXX&cid=sellf.purchase_cs_123&en=purchase
-  &ep.meta_event_id=purchase_cs_123&ep.transaction_id=cs_123&epn.value=49.99&cu=PLN&gcs=G111
-  &ep.user_data.email_address=<sha256>&_uip=<buyer IP>&pr1=idprod_1~nmCourse~pr49.99~qt1
-Cookie: _fbp=…; _fbc=…        User-Agent: <buyer's browser>
-```
-
-`meta_event_id` is the same ID the browser Purchase uses (`purchase_<Stripe session>`), so Meta counts the purchase once, even when the buyer closed the tab before the thank-you page. With marketing consent (`gcs=G111`) the hashed email, IP, browser and the `_fbp`/`_fbc` cookies are included. A purchase confirmed by a payment webhook or bank transfer has no buyer browser data: Sellf then sends no user agent, and the container reports its own connection IP (Meta matches by hashed email and `_fbp`). Without consent (`gcs=G101`) none of them is sent, and a container that requires ad storage consent (as the standard one does) does not forward the event to Meta.

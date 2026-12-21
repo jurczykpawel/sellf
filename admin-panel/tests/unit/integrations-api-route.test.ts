@@ -77,18 +77,4 @@ describe('PATCH /api/v1/integrations', () => {
     const bad = validateIntegrations({ gtm_container_id: 'BAD', facebook_pixel_id: 'x', facebook_capi_token: 'short' });
     expect(Object.keys(bad.errors).sort()).toEqual(['facebook_capi_token', 'facebook_pixel_id', 'gtm_container_id']);
   });
-
-  it('validates the GA4 measurement id (G-XXXXXXXX)', () => {
-    expect(validateIntegrations({ ga4_measurement_id: 'G-ABC123XYZ9' }).isValid).toBe(true);
-    expect(validateIntegrations({ ga4_measurement_id: null }).isValid).toBe(true);
-    for (const bad of ['GTM-ABC123', 'g-abc123', 'UA-12345-1', 'G-', 'G-ABC 123', '<script>']) {
-      expect(validateIntegrations({ ga4_measurement_id: bad }).errors).toHaveProperty('ga4_measurement_id');
-    }
-  });
-
-  it('accepts and passes on ga4_measurement_id through PATCH', async () => {
-    const response = await PATCH(req('PATCH', { ga4_measurement_id: ' G-ABC123XYZ9 ' }));
-    expect(response.status).toBe(200);
-    expect(m.save).toHaveBeenCalledWith({ ga4_measurement_id: 'G-ABC123XYZ9' }, { userId: 'admin-1', apiKeyId: 'key-1' });
-  });
 });

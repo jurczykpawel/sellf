@@ -618,7 +618,7 @@ Moves orders, customers and access from another shop into Sellf; the whole proce
 | GET | `/integrations` | `integrations:read` | Read tracking and consent integrations (no secrets) |
 | PATCH | `/integrations` | `integrations:write` | Update tracking and consent integrations |
 
-Supported fields: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabled`, `ga4_measurement_id`, `google_ads_conversion_id`, `google_ads_conversion_label`, `facebook_pixel_id`, `facebook_capi_token`, `facebook_test_event_code`, `fb_capi_enabled`, `conversion_tracking_mode`, `umami_website_id`, `umami_script_url`, `cookie_consent_enabled`, `consent_logging_enabled`, `consent_provider`, `external_consent`.
+Supported fields: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabled`, `google_ads_conversion_id`, `google_ads_conversion_label`, `facebook_pixel_id`, `facebook_capi_token`, `facebook_test_event_code`, `fb_capi_enabled`, `conversion_tracking_mode`, `umami_website_id`, `umami_script_url`, `cookie_consent_enabled`, `consent_logging_enabled`, `consent_provider`, `external_consent`.
 
 `facebook_capi_token` is write-only: it is stored encrypted and never returned (`GET` answers `facebook_capi_token_set`). Omit the field to keep the stored token; send `null` to remove it.
 
