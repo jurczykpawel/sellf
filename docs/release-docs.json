@@ -2166,5 +2166,9 @@
   ],
   "30eca91bdaeaadc1005b7a0e0c41110c35135a06": [
     "none — Managed Payments stays hidden until the release guide package"
+  ],
+  "935fadf5db38991f21f7dcf06c3e7fe3a8b3d55b": [
+    "api.md",
+    "webhooks.md"
   ]
 }
