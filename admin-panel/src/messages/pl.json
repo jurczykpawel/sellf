@@ -680,6 +680,10 @@
       "serverContainerUrl": "URL kontenera GTM Server-Side",
       "serverContainerHelp": "Dla śledzenia server-side. Zostaw puste dla client-side.",
       "ssEnabled": "Włącz wysyłkę eventów server-to-server",
+      "ga4MeasurementId": "GA4 Measurement ID",
+      "ga4MeasurementIdPlaceholder": "G-XXXXXXXXXX",
+      "ga4MeasurementIdHelp": "Wymagane do wysyłki server-to-server: kontener serwerowy kieruje zdarzenia po tym strumieniu GA4, a jego tag Meta odpala się tylko dla niego.",
+      "ga4MeasurementIdMissing": "Wysyłka server-to-server jest włączona, ale GA4 Measurement ID jest puste, więc żadne zdarzenia nie są wysyłane. Wpisz ID swojego strumienia GA4.",
       "ssEnabledHelp": "Wysyła eventy konwersji (Purchase, Lead) z backendu bezpośrednio do kontenera GTM SS. Obsługuje Facebook CAPI, TikTok Events API i inne tagi skonfigurowane w GTM.",
       "containerIdPlaceholder": "GTM-XXXXXX",
       "serverContainerUrlPlaceholder": "https://gtm.twojadomena.pl"

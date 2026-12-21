@@ -82,6 +82,7 @@ function createGtmSSConfig(overrides: Record<string, unknown> = {}) {
   return createDefaultConfig({
     gtm_ss_enabled: true,
     gtm_server_container_url: 'https://gtm.example.com',
+    ga4_measurement_id: 'G-TEST123456',
     ...overrides,
   });
 }
@@ -661,13 +662,13 @@ describe('trackServerSideConversion', () => {
       expect(undiciFetch).toHaveBeenCalledOnce();
 
       const [url, options] = vi.mocked(undiciFetch).mock.calls[0];
-      expect(url).toBe('https://gtm.example.com/mp/collect');
+      const sent = new URL(url as string);
+      expect(sent.origin + sent.pathname).toBe('https://gtm.example.com/g/collect');
       expect(options?.method).toBe('POST');
-
-      const body = JSON.parse(options?.body as string);
-      expect(body.event_name).toBe('Purchase');
-      expect(body.event_id).toBe('evt_gtm_123');
-      expect(body.user_data.em).toEqual([KNOWN_HASH_TEST_EMAIL]);
+      expect(sent.searchParams.get('tid')).toBe('G-TEST123456');
+      expect(sent.searchParams.get('en')).toBe('purchase');
+      expect(sent.searchParams.get('ep.meta_event_id')).toBe('evt_gtm_123');
+      expect(sent.searchParams.get('ep.user_data.email_address')).toBe(KNOWN_HASH_TEST_EMAIL);
     });
 
     it('should strip trailing slash from container URL', async () => {
@@ -681,7 +682,7 @@ describe('trackServerSideConversion', () => {
       await trackServerSideConversion(createDefaultTrackingData());
 
       const [url] = vi.mocked(undiciFetch).mock.calls[0];
-      expect(url).toBe('https://gtm.example.com/mp/collect');
+      expect(String(url).startsWith('https://gtm.example.com/g/collect?')).toBe(true);
     });
 
     it('should send to both GTM SS and FB CAPI when both are configured', async () => {

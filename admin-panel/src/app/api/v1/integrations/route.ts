@@ -25,6 +25,7 @@ const ALLOWED_FIELDS = [
   'gtm_container_id',
   'gtm_server_container_url',
   'gtm_ss_enabled',
+  'ga4_measurement_id',
   'google_ads_conversion_id',
   'google_ads_conversion_label',
   'facebook_pixel_id',

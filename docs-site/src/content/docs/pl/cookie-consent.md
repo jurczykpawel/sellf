@@ -72,3 +72,22 @@ Każde zamówienie i zapis na darmowy produkt przechowuje zgodę marketingową z
 | Ścisły (`strict`) | wysyłane | niewysyłane |
 | Ograniczony (`limited`) | wysyłane | wysyłane z Limited Data Use |
 | Pełny (`permissive`) | wysyłane | wysyłane w całości (uzasadniony interes; opisz to w polityce prywatności) |
+
+### GTM Server-Side (kontener serwerowy)
+
+Obok bezpośredniego Meta Conversions API Sellf może wysyłać zakup z serwera do Twojego kontenera server-side Tag Managera, więc jeden kontener obsługuje GA4 i Meta.
+
+**W Sellf** (`/dashboard/integrations` → Google Tag Manager): wpisz *URL kontenera GTM Server-Side*, włącz *wysyłkę eventów server-to-server* i wpisz **GA4 Measurement ID** (`G-XXXXXXXXXX`). Bez ID nic nie jest wysyłane, a w logu pojawia się `gtm_ss_missing_ga4_measurement_id`.
+
+**Czego potrzebuje kontener:** standardowego klienta GA4 oraz tagu Meta Conversions API (np. Stape *Facebook Conversion API*), który odpala się na zdarzeniach Twojego strumienia GA4 (`x-ga-measurement_id` równe Twojemu ID) z niepustym `meta_event_id` i używa go jako `event_id`. Wysyłka do GA4 ma być zablokowana dla zdarzeń z `meta_event_id`, żeby zakup nie liczył się w GA4 dwa razy. Kontener, który już tak przekazuje zdarzenia Meta z przeglądarki (np. standardowy kontener TrackStack), nie wymaga zmian.
+
+**Co wysyła Sellf:** zdarzenie `purchase` na `<URL kontenera>/g/collect`, w tym samym formacie co tag Google w przeglądarce, więc klient GA4 je przyjmuje. Przykład (skrócony):
+
+```
+POST https://gtm.example.com/g/collect?v=2&tid=G-XXXXXXXXXX&cid=sellf.purchase_cs_123&en=purchase
+  &ep.meta_event_id=purchase_cs_123&ep.transaction_id=cs_123&epn.value=49.99&cu=PLN&gcs=G111
+  &ep.user_data.email_address=<sha256>&_uip=<IP kupującego>&pr1=idprod_1~nmKurs~pr49.99~qt1
+Cookie: _fbp=…; _fbc=…        User-Agent: <przeglądarka kupującego>
+```
+
+`meta_event_id` to to samo ID, którego używa zakup z przeglądarki (`purchase_<sesja Stripe>`), więc Meta liczy zakup raz, także gdy kupujący zamknął kartę przed stroną podziękowania. Przy zgodzie marketingowej (`gcs=G111`) dołączane są zahaszowany e-mail, IP, przeglądarka i ciasteczka `_fbp`/`_fbc`. Zakup potwierdzony webhookiem płatności lub przelewem nie ma danych przeglądarki kupującego: Sellf nie wysyła wtedy user agenta, a kontener zgłasza własny adres połączenia (Meta dopasowuje po zahaszowanym e-mailu i `_fbp`). Bez zgody (`gcs=G101`) nic z tego nie jest wysyłane, a kontener wymagający zgody na ad storage (jak standardowy) nie przekaże zdarzenia do Meta.

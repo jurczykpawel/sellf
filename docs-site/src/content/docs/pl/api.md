@@ -348,7 +348,7 @@ po numerze z poprzedniego sklepu, wpisanym z `#` albo bez (dokładne dopasowanie
 
 `GET /api/v1/integrations` (zakres `integrations:read`) zwraca konfigurację bez sekretów. `PATCH /api/v1/integrations` (zakres `integrations:write`) zmienia tylko przesłane pola.
 
-Obsługiwane pola: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabled`, `google_ads_conversion_id`, `google_ads_conversion_label`, `facebook_pixel_id`, `facebook_capi_token`, `facebook_test_event_code`, `fb_capi_enabled`, `conversion_tracking_mode`, `umami_website_id`, `umami_script_url`, `cookie_consent_enabled`, `consent_logging_enabled`, `consent_provider`, `external_consent`.
+Obsługiwane pola: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabled`, `ga4_measurement_id`, `google_ads_conversion_id`, `google_ads_conversion_label`, `facebook_pixel_id`, `facebook_capi_token`, `facebook_test_event_code`, `fb_capi_enabled`, `conversion_tracking_mode`, `umami_website_id`, `umami_script_url`, `cookie_consent_enabled`, `consent_logging_enabled`, `consent_provider`, `external_consent`.
 
 `facebook_capi_token` jest tylko do zapisu: trafia do bazy zaszyfrowany, a `GET` podaje `facebook_capi_token_set`. Pominięte pole zachowuje token, `null` go usuwa.
 
