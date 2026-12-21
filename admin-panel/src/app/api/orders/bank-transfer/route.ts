@@ -21,6 +21,7 @@ import { getClientIp } from '@/lib/security/client-ip';
 import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttribution } from '@/lib/attribution/store';
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import { paymentModeProblem } from '@/lib/orders/payment-mode';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -56,6 +57,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const db = createAdminClient();
     const { data: product, error } = await db.from('products').select('*').eq('id', body.productId).eq('is_active', true).single();
     if (error || !product) return fail('Product not found', 404);
+    const problem = await paymentModeProblem(db, product, { entry: 'bank_transfer', locale: body.locale });
+    if (problem) return NextResponse.json({ error: problem.error, code: problem.code }, { status: problem.status });
     ProductValidationService.validateTemporalAvailability(product as ValidatedProduct);
     const { data: settings } = await db.from('bank_transfer_config').select('*').single();
     const config = bankTransferConfigSchema.safeParse(settings && Object.fromEntries(Object.entries(settings).filter(([k]) => k !== 'id')));

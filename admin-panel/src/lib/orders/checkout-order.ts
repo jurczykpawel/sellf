@@ -17,6 +17,8 @@ import {
   buildCheckoutLineSpecs, buildOrderSnapshotLines, buildStripeLineItems,
   type CheckoutLineSpec, type OrderSnapshotLine,
 } from '@/lib/services/checkout-line-items';
+import { paymentModeError, salesMode } from '@/lib/orders/payment-mode';
+import type { PaymentModeProduct } from '@/lib/orders/payment-mode';
 import { placeOrder } from '@/lib/orders/place-order';
 import { ATTRIBUTION_REF_KEY } from '@/lib/attribution/store';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
@@ -39,9 +41,9 @@ export type CheckoutUiMode = 'elements' | 'embedded_page';
 /** Saved for a guest whose email Stripe collects; completion replaces it with the paid email. */
 export const PENDING_GUEST_EMAIL = 'pending@sellf.app';
 
-export interface CheckoutOrderProduct {
+export interface CheckoutOrderProduct extends PaymentModeProduct {
   id: string; slug: string; name: string; description?: string | null; currency: string;
-  vat_rate?: number | null; price_includes_vat?: boolean | null; vat_exempt?: boolean | null; event_mode?: boolean | null;
+  vat_exempt?: boolean | null;
 }
 export interface CheckoutOrderBump { product: CheckoutOrderProduct; price: number; orderBumpId: string; accessDuration: number | null }
 export interface CheckoutOrderCoupon {
@@ -99,6 +101,7 @@ export function priceCheckoutOrder(input: CheckoutOrderInput): CheckoutOrderPric
     coupon,
   });
   const line = (p: CheckoutOrderProduct) => ({ id: p.id, name: p.name, description: p.description, currency: p.currency,
+    managedTaxCode: salesMode(product) === 'managed' ? p.stripe_tax_code ?? undefined : undefined,
     vatRate: p.vat_rate, priceIncludesVat: p.price_includes_vat ?? undefined, vatExempt: p.vat_exempt ?? undefined });
   const { specs, minimumApplied } = buildCheckoutLineSpecs({
     main: line(product), mainPrice: pricing.basePrice / quantity, quantity,
@@ -195,6 +198,23 @@ export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pric
   const metadata: Record<string, string> = { ...sessionMetadata(input, pricing), ...instanceMetadata };
   const lineItems = await buildStripeLineItems(pricing.specs, { resolveTaxRate: getOrCreateStripeTaxRate });
   const config = input.checkoutConfig;
+  if (salesMode(input.product) === 'managed') {
+    const params: SessionParams = {
+      managed_payments: { enabled: true },
+      mode: 'payment',
+      ui_mode: 'embedded_page',
+      redirect_on_completion: 'always',
+      return_url: input.returnUrl,
+      locale: input.locale,
+      customer_email: input.email || undefined,
+      client_reference_id: input.userId || input.email || undefined,
+      metadata,
+      expires_at: Math.floor(Date.now() / 1000) + config.expires_hours * 3600,
+      payment_intent_data: { metadata: instanceMetadata },
+      line_items: lineItems as SessionParams['line_items'],
+    };
+    return { params, metadata, lineItems };
+  }
   const params: SessionParams = {
     mode: 'payment',
     ui_mode: input.uiMode,
@@ -235,8 +255,9 @@ export function pendingCheckoutOrder(
   input: CheckoutOrderInput, pricing: CheckoutOrderPricing, metadata: Record<string, string>,
   session: Pick<Stripe.Checkout.Session, 'id' | 'livemode' | 'expires_at'>,
 ): OrderInsert {
-  const stripeExpiry = input.event || input.uiMode === 'embedded_page';
+  const stripeExpiry = input.event || input.uiMode === 'embedded_page' || salesMode(input.product) === 'managed';
   return {
+    sales_mode: salesMode(input.product),
     payment_provider: 'stripe',
     livemode: session.livemode,
     coupon_id: input.coupon?.id ?? null,
@@ -273,20 +294,30 @@ export async function openCheckoutOrder(
   beforePlacement?: (sessionId: string) => Promise<void>,
 ): Promise<OpenedCheckoutOrder | CheckoutOrderFailure> {
   const checkoutSessionParams = session.params;
-  const created = await stripe.checkout.sessions.create(checkoutSessionParams);
-  await beforePlacement?.(created.id);
+  const managed = salesMode(input.product) === 'managed';
+  const unavailable = () => ({ ok: false as const, ...paymentModeError('MANAGED_SESSION_FAILED', input.locale) });
+  let created: Stripe.Checkout.Session;
+  try {
+    created = await stripe.checkout.sessions.create(checkoutSessionParams);
+  } catch (error) {
+    if (!managed) throw error;
+    return unavailable();
+  }
   if (!created.client_secret) {
+    if (managed) return unavailable();
     console.error('[checkout-order] Checkout Session missing client_secret', created.id);
     return { ok: false, status: 500, error: 'Failed to initialize checkout session' };
   }
   const bindingToken = signCheckoutBinding({ stripeObjectId: created.id, userId: input.userId, productId: input.product.id });
   let failure: { error?: string; status?: number } | null = null;
   try {
+    await beforePlacement?.(created.id);
     const placed = await placeOrder(dataClient, pendingCheckoutOrder(input, pricing, session.metadata, created), pricing.orderLines);
     if (!placed.success) { failure = placed; throw new Error(placed.error); }
   } catch (error) {
     console.error('[checkout-order] Failed to save pending order:', error instanceof Error ? error.message : error);
     await expireBoundCheckoutSession(stripe, dataClient, { clientSecret: created.client_secret, bindingToken });
+    if (managed) return unavailable();
     return { ok: false, status: failure?.status ?? 500, error: failure?.status ? failure.error! : 'Failed to initialize checkout session' };
   }
   return { ok: true, clientSecret: created.client_secret, sessionId: created.id, expiresAt: created.expires_at, bindingToken,

@@ -34,6 +34,7 @@ const PAYMENT_IN_PROGRESS = new Set(['processing', 'requires_capture', 'requires
 const MIN_REMAINING_SECONDS = 120;
 
 export interface ReusableSessionContext {
+  salesMode?: string;
   clientSecret: unknown;
   bindingToken: unknown;
   productId: string;
@@ -48,6 +49,7 @@ export async function findReusableCheckoutSession(
   stripe: Stripe,
   ctx: ReusableSessionContext,
 ): Promise<Stripe.Checkout.Session | null> {
+  if (ctx.salesMode === 'managed') return null;
   const sessionId = boundCheckoutSessionId(ctx.clientSecret, ctx.bindingToken, { userId: ctx.userId, productId: ctx.productId });
   if (!sessionId) return null;
   try {

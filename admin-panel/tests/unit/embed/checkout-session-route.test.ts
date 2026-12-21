@@ -496,3 +496,12 @@ it('requires event profile data even when the base price is zero', async () => {
   mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, price: 0, event_mode: true, checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 2, max: 3, mode: 'checkout' }] } } }));
   expect((await POST(makeRequest({ productSlug: product.slug }, 'https://landing.example.com'))).status).toBe(422);
 });
+
+it('preserves the localized terms refusal with a link to the product', async () => {
+  mocks.createCheckoutSession.mockRejectedValueOnce(new CheckoutError(CheckoutErrorType.VALIDATION_ERROR,
+    'Zaakceptuj regulamin na stronie produktu.', 422, 'STANDARD_CHECKOUT_REQUIRED'));
+  const response = await POST(makeRequest({ productSlug: product.slug, locale: 'pl' }, 'https://landing.example.com'));
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ code: 'STANDARD_CHECKOUT_REQUIRED',
+    error: 'Zaakceptuj regulamin na stronie produktu.', productUrl: 'https://sellf.example.com/pl/p/kurs-ai' });
+});

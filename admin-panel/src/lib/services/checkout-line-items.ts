@@ -16,6 +16,7 @@ import { allocateCouponDiscount } from '@/lib/pricing/coupon-allocation';
 import type { CouponPricingInput } from '@/lib/pricing/coupon-allocation';
 
 export interface CheckoutLineProduct {
+  managedTaxCode?: string;
   id: string;
   name: string;
   description?: string | null;
@@ -26,6 +27,7 @@ export interface CheckoutLineProduct {
 }
 
 export interface CheckoutLineSpec {
+  managedTaxCode?: string;
   productId: string;
   quantity: number;
   /** List total for the whole line, before coupon, in minor units. */
@@ -109,15 +111,15 @@ export function buildCheckoutLineSpecs(params: BuildLineSpecsParams): BuildLineS
     listAmountMinor: number,
     lineQuantity: number,
   ): CheckoutLineSpec => {
-    const priceIncludesVat = product.priceIncludesVat ?? false;
+    const priceIncludesVat = product.managedTaxCode ? true : product.priceIncludesVat ?? false;
     const exempt = product.vatExempt ?? false;
     // Local mode attaches a TaxRate only for a real (>0) rate on a non-exempt product —
     // mirrors checkout.ts. A 0%/exempt line declares no tax rate (Stripe reports 0 tax).
-    const hasLocalRate = isLocal && !exempt && !!product.vatRate && product.vatRate > 0;
+    const hasLocalRate = !product.managedTaxCode && isLocal && !exempt && !!product.vatRate && product.vatRate > 0;
     const vatRate = hasLocalRate ? (product.vatRate as number) : null;
     // tax_behavior: local+rate → inclusive/exclusive; stripe_tax → always set; else none.
     const taxBehavior: CheckoutLineSpec['taxBehavior'] =
-      (isLocal && hasLocalRate) || !isLocal ? (priceIncludesVat ? 'inclusive' : 'exclusive') : null;
+      product.managedTaxCode || hasLocalRate || !isLocal ? (priceIncludesVat ? 'inclusive' : 'exclusive') : null;
     return {
       productId: product.id,
       quantity: lineQuantity,
@@ -131,6 +133,7 @@ export function buildCheckoutLineSpecs(params: BuildLineSpecsParams): BuildLineS
       vatRate,
       priceIncludesVat,
       taxBehavior,
+      ...(product.managedTaxCode ? { managedTaxCode: product.managedTaxCode } : {}),
     };
   };
 
@@ -174,6 +177,7 @@ export async function buildStripeLineItems(
         product_data: {
           name: spec.quantity > 1 ? `${spec.name} × ${spec.quantity}` : spec.name,
           ...(spec.description ? { description: spec.description } : {}),
+          ...(spec.managedTaxCode ? { tax_code: spec.managedTaxCode } : {}),
           metadata: { product_id: spec.productId, ...(spec.isBump ? { is_bump: 'true' } : {}) },
         },
         unit_amount: spec.unitAmountMinor,

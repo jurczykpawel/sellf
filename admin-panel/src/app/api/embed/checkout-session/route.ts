@@ -118,9 +118,9 @@ export async function POST(request: Request) {
     return embedJson({ error: 'Product is not available' }, 404, origin, allowedOrigins);
   }
 
-  const standardCheckoutRequired = async () => {
+  const standardCheckoutRequired = async (error = 'This product requires the standard checkout. Open the product page to continue.') => {
     await logEmbedCheckoutEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, action: 'paid_checkout', status: 'standard_checkout_required' });
-    return embedJson({ productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}`, error: 'This product requires the standard checkout. Open the product page to continue.', code: 'STANDARD_CHECKOUT_REQUIRED' }, 422, origin, allowedOrigins);
+    return embedJson({ productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}`, error, code: 'STANDARD_CHECKOUT_REQUIRED' }, 422, origin, allowedOrigins);
   };
   if (requiresStandardCheckout(product.checkout_profile, product)) return standardCheckoutRequired();
 
@@ -247,7 +247,7 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     if (error instanceof CheckoutError) {
-      if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return standardCheckoutRequired();
+      if (error.code === 'STANDARD_CHECKOUT_REQUIRED') return standardCheckoutRequired(error.message);
       // Same per-code rule as the storefront check: only a rejected code spends the budget.
       // Reached after the captcha, so it cannot be probed anonymously.
       if (error.code === COUPON_REJECTED_CODE && parsed.value.couponCode

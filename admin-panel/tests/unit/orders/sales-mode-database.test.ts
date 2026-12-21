@@ -23,7 +23,7 @@ const productRpc = `SELECT public.admin_update_product_sales_mode('${main}','man
 function run(sql: string) {
   return execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-XqAt', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose'], {
     input: `BEGIN;
-      INSERT INTO public.products(id,slug,name,price) VALUES ('${main}','${main}','Main',99),('${extra}','${extra}','Extra',25);
+      INSERT INTO public.products(id,slug,name,price,currency,is_active) VALUES ('${main}','${main}','Main',99,'PLN',true),('${extra}','${extra}','Extra',25,'PLN',true);
       UPDATE public.shop_config SET managed_payments_enabled=false,default_sales_mode='direct';
       ${sql}
       ROLLBACK;`,
@@ -126,5 +126,47 @@ describe('Payment transaction snapshots', () => {
     ["sales_mode='managed',base_amount=39600,base_currency='PLN',fx_rate=0.25,fx_rate_mid=0.25,fx_source='ecb',fx_margin_bps=0,fx_rate_at=now()", 'managed_fx'],
   ])('refuses %s', (fields, constraint) => {
     expect(() => run(update(fields) + ';')).toThrow(new RegExp(`23514:.*payment_transactions_${constraint}`));
+  });
+});
+
+describe('place_order payment mode', () => {
+  const session = 'cs_test_' + main.replaceAll('-', '');
+  const email = main + '@example.com';
+  const lines = [{ product_id: main, item_type: 'main_product', quantity: 1, unit_price: 99,
+    total_price: 99, discounted_total: 99, currency: 'PLN', product_name: 'Main', tax_behavior: 'inclusive' }];
+  const place = (extra: object = {}) => `SELECT public.place_order('${JSON.stringify({
+    product_id: main, customer_email: email, session_id: session, currency: 'PLN', ...extra,
+  })}', '${JSON.stringify(lines)}')->>'transaction_id';`;
+  const managed = { sales_mode: 'managed' };
+  const setup = `${enable} ${switchMode(main)}`;
+  const read = `SELECT sales_mode,amount FROM public.payment_transactions WHERE session_id='${session}';`;
+  it('stores direct by default', () => {
+    expect(run(place() + read).split('\n').at(-1)).toBe('direct|9900');
+  });
+  it('returns the same managed order and one line on retry', () => {
+    const [first, second, saved, count] = run(setup + place(managed) + place(managed) + read +
+      `SELECT count(*) FROM public.payment_line_items li JOIN public.payment_transactions t ON t.id=li.transaction_id
+       WHERE t.session_id='${session}';`).split('\n');
+    expect(second).toEqual(first);
+    expect([saved, count]).toEqual(['managed|9900', '1']);
+  });
+  it('refuses managed with an exchange rate before pricing', () => {
+    expect(() => run(setup + place({ ...managed, fx: { base_currency: 'PLN', base_amount: 9900, fx_rate: 0.25,
+      fx_rate_mid: 0.25, fx_margin_bps: 0, fx_source: 'ecb', fx_rate_at: new Date().toISOString() }, currency: 'EUR' })))
+      .toThrow(/managed_fx/);
+  });
+  it('rechecks the product mode on placement', () => {
+    expect(() => run(setup + place())).toThrow(/sales_mode_mismatch/);
+  });
+  it('settles an older abandoned cart once after a new session opens', () => {
+    const complete = `SELECT public.process_stripe_payment_completion_with_bump(
+      session_id_param => '${session}', product_id_param => '${main}', customer_email_param => '${email}',
+      amount_total => 9900, currency_param => 'PLN')->>'success';`;
+    const rows = run(setup + place(managed) +
+      `UPDATE public.payment_transactions SET status='abandoned' WHERE session_id='${session}';` +
+      place({ ...managed, session_id: session + 'new' }) + complete + complete +
+      `SELECT status,sales_mode FROM public.payment_transactions WHERE product_id='${main}' ORDER BY session_id;
+       SELECT count(*) FROM public.guest_purchases WHERE session_id='${session}';`);
+    expect(rows.split('\n').slice(-5)).toEqual(['true', 'true', 'completed|managed', 'pending|managed', '1']);
   });
 });

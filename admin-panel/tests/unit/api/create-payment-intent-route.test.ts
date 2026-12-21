@@ -46,6 +46,9 @@ const mocks = vi.hoisted(() => ({
   pendingInsertError: null as { message: string } | null,
   pendingInsertThrows: false,
   productOverride: {} as Record<string, unknown>,
+  managedEnabled: true,
+  bundleEvent: false,
+  paymentConfig: null as Record<string, unknown> | null,
   existingAccess: false,
   pendingTransactionId: null as string | null,
   drift: false,
@@ -59,13 +62,15 @@ function adminQuery(table: string) {
   Object.assign(q, {
     select: self,
     eq: self,
+    is: self,
     in: self,
     limit: self,
     single: async () =>
+      table === 'shop_config' ? { data: { managed_payments_enabled: mocks.managedEnabled }, error: null } :
       table === 'products'
         ? { data: { ...PRODUCT, ...mocks.productOverride }, error: null }
         : table === 'payment_method_config'
-          ? { data: null, error: null }
+          ? { data: mocks.paymentConfig, error: null }
           : { data: null, error: { code: 'PGRST116' } },
     maybeSingle: async () => ({
       data: table === 'user_product_access' && mocks.existingAccess ? { access_expires_at: null }
@@ -82,7 +87,7 @@ function adminQuery(table: string) {
     update: self,
     then: (resolve: (v: unknown) => void) =>
       resolve({
-        data: table === 'products' && !inserting ? mocks.bumpRows : null,
+        data: table === 'bundle_items' ? (mocks.bundleEvent ? [{ component_product_id: 'event' }] : []) : table === 'products' && !inserting ? mocks.bumpRows : null,
         error: inserting && table === 'payment_transactions' ? mocks.pendingInsertError : null,
       }),
   });
@@ -171,6 +176,7 @@ import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import * as placement from '@/lib/orders/place-order';
 import { CheckoutService } from '@/lib/services/checkout';
 import { POST } from '@/app/api/create-payment-intent/route';
+import { getOrCreateStripeTaxRate } from '@/lib/stripe/tax-rate-manager';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 
 function makeRequest(body: Record<string, unknown>) {
@@ -658,6 +664,18 @@ describe('cart change on an open checkout session (W219)', () => {
     });
   });
 
+  it.each(['elements', 'embedded_page'])('replaces an open %s session when buying managed', async ui_mode => {
+    session.ui_mode = ui_mode;
+    mocks.productOverride = { ...QUANTITY_PROFILE, sales_mode: 'managed', stripe_tax_code: 'txcd_20060258' };
+    mocks.sessionsCreate.mockResolvedValueOnce({ id: 'cs_test_new', client_secret: 'cs_test_new_secret_x', expires_at: 1800000000 });
+    const response = await change({ quantity: 2 });
+    expect(await response.json()).toMatchObject({ checkoutSessionId: 'cs_test_new', uiMode: 'embedded_page' });
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_open');
+    expect(mocks.sessionsUpdate).not.toHaveBeenCalled();
+    expect(rpcCalls('begin_pending_order_update')).toHaveLength(0);
+    expect(rpcCalls('place_order')).toHaveLength(1);
+  });
+
   it('updates the same session when the quantity changes and never creates or expires one', async () => {
     const response = await change({ quantity: 3 });
     expect(response.status).toBe(200);
@@ -813,5 +831,139 @@ describe("another installation's open session (W219b)", () => {
     const response = await POST(makeRequest({ clientSecret: FOREIGN_SECRET, bindingToken: 'binding', expireOnly: true }));
     expect(response.status).toBe(200);
     expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+  });
+});
+
+describe('Managed Payments', () => {
+  const product = { sales_mode: 'managed', stripe_tax_code: 'txcd_20060258', price: 500 };
+  const bump = { ...PRODUCT, ...product, stripe_tax_code: 'txcd_10302000', id: '22222222-2222-4222-8222-222222222222', name: 'Book' };
+  const cart = { productId: PRODUCT.id, email: 'buyer@example.com', bumpProductIds: [bump.id], couponCode: 'TEN' };
+  const places = () => mocks.adminRpc.mock.calls.filter(([name]) => name === 'place_order');
+  let service: CheckoutService;
+  beforeEach(() => {
+    service = new CheckoutService();
+    vi.spyOn(service, 'checkRateLimit').mockResolvedValue();
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+    mocks.productOverride = { ...product };
+    mocks.bumpRows = [bump];
+    const rpc = mocks.adminRpc.getMockImplementation()!;
+    mocks.adminRpc.mockImplementation(async (name: string, args: unknown) => {
+      if (name === 'get_product_order_bumps') return { data: [{ bump_product_id: bump.id, bump_currency: 'PLN',
+        bump_price: 100, bump_id: 'ob-1', bump_access_duration: 7 }] };
+      if (name === 'verify_coupon') return { data: { valid: true, id: 'coupon-1', code: 'TEN',
+        discount_type: 'percentage', discount_value: 10, exclude_order_bumps: false } };
+      return rpc(name, args);
+    });
+    mocks.sessionsCreate.mockImplementation(async params => ({
+      id: 'cs_test_mp', client_secret: 'cs_test_mp_secret_x', expires_at: params.expires_at ?? 1800000000, livemode: false,
+    }));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    mocks.managedEnabled = true;
+    mocks.bundleEvent = false;
+    mocks.paymentConfig = null;
+  });
+
+  for (const tax_mode of ['local', 'stripe_tax'] as const) {
+    it.each(['automatic', 'stripe_preset', 'custom'] as const)(tax_mode + ' / %s uses only MP parameters at both entries', async mode => {
+      const config = { ...await getCheckoutConfig(), tax_mode, automatic_tax: { enabled: tax_mode === 'stripe_tax' },
+        paymentMethodMode: mode, stripePresetId: 'pmc_test', payment_method_types: ['card'], expires_hours: 3 };
+      vi.mocked(getCheckoutConfig).mockResolvedValueOnce(config).mockResolvedValueOnce(config);
+      mocks.paymentConfig = { config_mode: mode, stripe_pmc_id: 'pmc_test', custom_payment_methods: [{ type: 'card', enabled: true }] };
+      const response = await POST(makeRequest({ ...cart, sales_mode: 'direct', stripe_tax_code: 'txcd_10000000' }));
+      expect(await response.json()).toMatchObject({ uiMode: 'embedded_page', clientSecret: 'cs_test_mp_secret_x' });
+      await service.createCheckoutSession(cart, 'https://shop.example/return');
+      expect(mocks.sessionsCreate).toHaveBeenCalledTimes(2);
+      expect(mocks.getOrCreateStripeCustomer).not.toHaveBeenCalled();
+      expect(getOrCreateStripeTaxRate).not.toHaveBeenCalled();
+      const marker = { sellf_instance: await getStripeInstanceId() };
+      for (const [i, [params]] of mocks.sessionsCreate.mock.calls.entries()) {
+        expect(params).toStrictEqual({
+          mode: 'payment', managed_payments: { enabled: true }, ui_mode: 'embedded_page', redirect_on_completion: 'always',
+          return_url: i ? 'https://shop.example/return' : expect.stringContaining('session_id={CHECKOUT_SESSION_ID}'),
+          locale: i ? 'auto' : 'en', customer_email: cart.email, client_reference_id: cart.email,
+          metadata: expect.objectContaining({ ...marker, product_id: PRODUCT.id, coupon_code: 'TEN' }),
+          expires_at: expect.any(Number), payment_intent_data: { metadata: marker },
+          line_items: [
+            { quantity: 1, price_data: { currency: 'pln', unit_amount: 45000, tax_behavior: 'inclusive',
+              product_data: { name: 'Course', tax_code: product.stripe_tax_code, metadata: { product_id: PRODUCT.id } } } },
+            { quantity: 1, price_data: { currency: 'pln', unit_amount: 9000, tax_behavior: 'inclusive',
+              product_data: { name: 'Book', tax_code: bump.stripe_tax_code, metadata: { product_id: bump.id, is_bump: 'true' } } } },
+          ],
+        });
+        expect(params.expires_at - Math.floor(Date.now() / 1000)).toBeCloseTo(10800, -1);
+        expect(places()[i][1].p_order).toMatchObject({ amount: 54000, sales_mode: 'managed', expires_at: new Date(params.expires_at * 1000).toISOString() });
+        expect(places()[i][1].p_lines).toMatchObject([450, 90].map(discounted_total => ({ discounted_total, tax_behavior: 'inclusive', vat_rate: null })));
+      }
+    });
+  }
+
+  it('prices two units with the coupon and one add-on, accepting a zero VAT rate', async () => {
+    mocks.productOverride = { ...product, price_includes_vat: false, vat_rate: 0,
+      checkout_profile: { v: 1, modules: [{ id: 'quantity', mode: 'checkout', min: 1, max: 2 }] } };
+    expect((await POST(makeRequest({ ...cart, quantity: 2 }))).status).toBe(200);
+    const amounts = mocks.sessionsCreate.mock.calls[0][0].line_items.map((line: { price_data: { unit_amount: number } }) => line.price_data.unit_amount);
+    expect(amounts).toEqual([90000, 9000]);
+    expect(places()[0][1].p_order.amount).toBe(amounts[0] + amounts[1]);
+    expect(places()[0][1].p_lines[0]).toMatchObject({ quantity: 2, tax_behavior: 'inclusive' });
+  });
+
+  it.each([
+    ['MANAGED_PAYMENTS_DISABLED', {}, {}, false],
+    ['MANAGED_TAX_CODE_INVALID', { stripe_tax_code: null }, {}],
+    ['MANAGED_TAX_CODE_INVALID', { stripe_tax_code: 'txcd_99999999' }, {}],
+    ['MANAGED_TAX_CODE_INVALID', {}, { stripe_tax_code: null }],
+    ['MANAGED_TAX_CODE_INVALID', {}, { stripe_tax_code: 'invalid' }],
+    ['MANAGED_TAX_CODE_INVALID', {}, { stripe_tax_code: 'txcd_00000001' }],
+    ['BUMP_SALES_MODE_MISMATCH', {}, { sales_mode: null }],
+    ['BUMP_SALES_MODE_MISMATCH', { sales_mode: 'direct' }, {}],
+    ['MANAGED_SUBSCRIPTION_UNAVAILABLE', { product_type: 'subscription' }, {}],
+    ['MANAGED_CUSTOM_PRICE_UNAVAILABLE', { allow_custom_price: true }, {}],
+    ['MANAGED_EVENT_UNAVAILABLE', { event_mode: true }, {}],
+    ['MANAGED_EVENT_UNAVAILABLE', { is_bundle: true }, {}],
+    ['MANAGED_EVENT_UNAVAILABLE', {}, { is_bundle: true }],
+    ['MANAGED_BANK_TRANSFER_UNAVAILABLE', { checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'], bank_transfer_for: ['person'] }] } }, {}],
+    ['MANAGED_NET_PRICE_UNAVAILABLE', { price_includes_vat: false }, {}],
+    ['MANAGED_NET_PRICE_UNAVAILABLE', {}, { price_includes_vat: false }],
+  ] as const)('refuses %s before Stripe and placement (%#)', async (code, main, extra, enabled = true) => {
+    mocks.productOverride = { ...product, ...main };
+    mocks.bumpRows = [{ ...bump, ...extra }];
+    mocks.managedEnabled = enabled;
+    mocks.bundleEvent = true;
+    const response = await POST(makeRequest({ ...cart, locale: 'pl' }));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code, error: expect.any(String) });
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    expect(mocks.sessionsRetrieve).not.toHaveBeenCalled();
+    expect(mocks.getOrCreateStripeCustomer).not.toHaveBeenCalled();
+    expect(getOrCreateStripeTaxRate).not.toHaveBeenCalled();
+    expect(places()).toHaveLength(0);
+    expect(mocks.adminRpc.mock.calls.some(([name]) => name === 'verify_coupon')).toBe(false);
+  });
+
+  it('requires the product page for terms before placement', async () => {
+    vi.mocked(getCheckoutConfig).mockResolvedValueOnce({ ...await getCheckoutConfig(), collect_terms_of_service: true });
+    await expect(service.createCheckoutSession(cart, 'https://shop.example/return', undefined, { locale: 'pl' }))
+      .rejects.toMatchObject({ code: 'STANDARD_CHECKOUT_REQUIRED', statusCode: 422, message: expect.stringContaining('regulamin') });
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+    expect(places()).toHaveLength(0);
+  });
+  it('expires the managed session on failed placement without disclosing a client secret', async () => {
+    mocks.verifyBinding.mockReturnValue(true);
+    mocks.sessionsRetrieve.mockResolvedValueOnce({ status: 'open', metadata: { product_id: PRODUCT.id } });
+    mocks.pendingInsertError = { message: 'unavailable' };
+    const response = await POST(makeRequest(cart));
+    expect(mocks.sessionsCreate.mock.calls[0][0].managed_payments).toEqual({ enabled: true });
+    expect(await response.json()).not.toHaveProperty('clientSecret');
+    expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_mp');
+  });
+  it('returns a retry message after Stripe failure and keeps the same mode', async () => {
+    mocks.sessionsCreate.mockRejectedValueOnce(new Error('unavailable'));
+    const response = await POST(makeRequest({ ...cart, locale: 'pl' }));
+    expect(await response.json()).toMatchObject({ code: 'MANAGED_SESSION_FAILED', error: expect.stringContaining('ponownie') });
+    expect(places()).toHaveLength(0);
+    expect((await POST(makeRequest(cart))).status).toBe(200);
+    expect(mocks.sessionsCreate.mock.calls.map(([p]) => p.managed_payments)).toEqual([{ enabled: true }, { enabled: true }]);
   });
 });

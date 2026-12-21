@@ -135,3 +135,14 @@ describe('webhook completion', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 });
+
+it('refuses managed quick pay before any attempt or Stripe call', async () => {
+  const { client, rpc } = db({});
+  const create = vi.fn();
+  const stripe = { checkout: { sessions: { create } } } as unknown as Stripe;
+  await expect(createQuickPaySession(client, stripe, { ...tx, products: { sales_mode: 'managed' } },
+    { mode: 'settle', amount: 8000, currency: 'PLN' }, { baseUrl: 'https://shop.example', returnUrl: 'https://shop.example/r', now: NOW, productName: 'Course' }))
+    .rejects.toThrow('MANAGED_QUICK_PAY_UNAVAILABLE');
+  expect(rpc).not.toHaveBeenCalled();
+  expect(create).not.toHaveBeenCalled();
+});
