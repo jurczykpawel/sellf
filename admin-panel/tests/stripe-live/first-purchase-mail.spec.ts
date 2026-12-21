@@ -4,19 +4,21 @@ registerSupabaseBuyerEmails();
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
+import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
+import { parseLicenseClaims } from '@/lib/license-keys/format';
 import Stripe from 'stripe';
 import { solveChallenge } from 'altcha-lib/v1';
 import { checkAccessibility } from '../helpers/axe';
 import type { Page } from '@playwright/test';
 import { test, startNativeCheckout } from '../helpers/checkout-intent';
-import { supabaseAdmin as db, setAuthSession } from '../helpers/admin-auth';
+import { supabaseAdmin as db, createTestUser, setAuthSession } from '../helpers/admin-auth';
 import { acceptAllCookies } from '../helpers/consent';
 import { extractMagicLink, searchMessages, waitForEmail, openMagicLink } from '../helpers/mailpit';
 import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
 import { declineLinkSignup } from '../helpers/stripe-link';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
-type Kind = 'guest' | 'signed-in' | 'trial' | 'coupon' | 'variant' | 'bundle' | 'event' | 'transfer';
+type Kind = 'licensed-bundle' | 'guest' | 'signed-in' | 'trial' | 'coupon' | 'variant' | 'bundle' | 'event' | 'transfer';
 async function captcha(page: Page): Promise<string> {
   const challenge = await (await page.request.get('/api/captcha/challenge')).json();
   const solution = await solveChallenge(challenge.challenge, challenge.salt, challenge.algorithm, challenge.maxnumber).promise;
@@ -56,6 +58,9 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
   let bankConfig: Record<string, unknown> | undefined;
   const customerIds = new Set<string>();
   // A failed cleanup step must not hide the failure that ended the test.
+  const licensed = kind === 'licensed-bundle';
+  let seller: Awaited<ReturnType<typeof createTestUser>> | undefined;
+  let paymentIntent: string | undefined;
   let failure: unknown;
   try {
     if (kind === 'signed-in') {
@@ -63,12 +68,25 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
       expect(result.error).toBeNull(); buyerId = result.data.user!.id;
     }
     const product = await insert('products', {
-      slug, name: `First mail ${kind}`, price: kind === 'trial' ? 11 : 17, currency: 'PLN', is_active: true, vat_exempt: true,
-      is_bundle: kind === 'bundle', event_mode: kind === 'event',
+      slug, name: `First mail ${kind}`, price: licensed ? 449 : kind === 'trial' ? 11 : 17, currency: 'PLN', is_active: true, vat_exempt: true,
+      is_bundle: licensed || kind === 'bundle', event_mode: kind === 'event',
       ...(subscription ? { product_type: 'subscription', recurring_price: kind === 'trial' ? 11 : 17, billing_interval: 'month', billing_interval_count: 1, trial_days: kind === 'trial' ? 7 : null } : {}),
       ...(reopenGuestReceipt ? { is_listed: false, vat_exempt: false, price_includes_vat: true } : {}),
     });
     ids.push(product.id);
+    if (licensed) {
+      seller = await createTestUser('bundle-seller');
+      await storeSellerKey(db, { sellerId: seller.userId, ...generateSellerKeypair(), custody: 'managed' });
+      for (const [index, component] of [
+        { slug: `${slug}-base`, name: 'Offline editor', is_active: false, license_tier: 'base', license_duration_days: null },
+        { slug: `${slug}-pro`, name: 'Publisher Pro', is_active: true, license_tier: 'pro', license_duration_days: 365 },
+      ].entries()) {
+        const item = await insert('products', { ...component, seller_id: seller.userId, issue_license_on_purchase: true,
+          price: 199, currency: 'PLN', is_listed: false, vat_exempt: true });
+        ids.push(item.id);
+        await insert('bundle_items', { bundle_product_id: product.id, component_product_id: item.id, display_order: index });
+      }
+    }
     if (kind === 'bundle' || kind === 'variant') {
       const other = await insert('products', { slug: `${slug}-other`, name: 'Other course', price: 29, currency: 'PLN', is_active: true, vat_exempt: true });
       ids.push(other.id);
@@ -152,7 +170,8 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
       if (session.customer) customerIds.add(typeof session.customer === 'string' ? session.customer : session.customer.id);
       expect(session.status).toBe('complete');
       expect(session.metadata?.locale).toBe(locale);
-      expect(session.amount_total).toBe(kind === 'trial' ? 0 : 1700);
+      if (licensed) paymentIntent = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent!.id;
+      expect(session.amount_total).toBe(licensed ? 44900 : kind === 'trial' ? 0 : 1700);
       expect(session.payment_status).toBe('paid');
       if (reopenGuestReceipt) {
         expect(session.total_details?.amount_tax).toBe(318);
@@ -188,6 +207,29 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
     }
     const mail = await waitForEmail(email, { timeout: 60000 });
     expect(await searchMessages(email), 'Exactly the first delivered message').toHaveLength(1);
+    if (licensed) {
+      const keys = await rows('issued_licenses', 'email', email);
+      expect(keys).toHaveLength(2);
+      expect(keys.map(k => k.order_id)).toEqual([paymentIntent, paymentIntent]);
+      for (const [index, name] of ['Offline editor', 'Publisher Pro'].entries()) {
+        const key = keys.find(k => k.product_id === ids[index + 1]);
+        expect(key.revoked_at).toBeNull();
+        const claims = parseLicenseClaims(key.license_key)!;
+        expect(claims).toMatchObject(index === 0 ? { product: `${slug}-base`, tier: 'base', exp: null }
+          : { product: `${slug}-pro`, tier: 'pro', exp: claims.iat + 365 * 86400 });
+        const label = `${name} (${claims.product})`;
+        const body = mail.HTML?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        expect(body?.includes(`${label} ${key.license_key}`)).toBe(true);
+      }
+      if (!paymentIntent) throw new Error('Missing Stripe payment intent');
+      const refund = await stripe.refunds.create({ payment_intent: paymentIntent });
+      expect(refund).toMatchObject({ amount: 44900, currency: 'pln', status: 'succeeded' });
+      await expect.poll(async () => (await rows('issued_licenses', 'email', email))
+        .filter(k => k.revoked_at && k.revocation_reason === 'refund').map(k => k.id).sort(),
+        { timeout: 60000 }).toEqual(keys.map(k => k.id).sort());
+      expect(await searchMessages(email)).toHaveLength(1);
+      return;
+    }
     if (kind !== 'coupon') {
       expect(mail.HTML).toContain(`First mail ${kind}`);
       expect(mail.HTML).toContain(kind === 'trial' ? locale === 'pl' ? '0,00\u00a0zł' : 'PLN\u00a00.00' : locale === 'pl' ? '17,00\u00a0zł' : 'PLN\u00a017.00');
@@ -284,8 +326,13 @@ async function run(page: Page, kind: Kind, locale: 'pl' | 'en' = 'en', trialCoup
       await remove('subscriptions', 'product_id', ids);
       if (groupId) await remove('variant_groups', 'id', [groupId]);
       await remove('bundle_items', 'bundle_product_id', ids);
+      if (seller) await remove('issued_licenses', 'email', [email]);
       await remove('products', 'id', ids);
       if (couponId) await remove('coupons', 'id', [couponId]);
+      if (seller) {
+        await remove('seller_license_keys', 'seller_id', [seller.userId]);
+        await seller.cleanup();
+      }
       if (bankConfig) expect((await db.from('bank_transfer_config').update(bankConfig).eq('id', true)).error).toBeNull();
       await remove('auth_mail_retries', 'email', [email]);
       await deleteAuthUserByEmail(db, email);
@@ -317,3 +364,5 @@ test.describe('localized trial offer', () => {
 });
 
 test('guest canceled subscription first mail retains paid access @J730', async ({ page }) => run(page, 'guest', 'en', false, true));
+
+test('paid bundle delivers two licenses and refunds both', async ({ page }) => run(page, 'licensed-bundle', 'pl'));
