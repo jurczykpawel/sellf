@@ -301,11 +301,13 @@ export async function openCheckoutOrder(
     created = await stripe.checkout.sessions.create(checkoutSessionParams);
   } catch (error) {
     if (!managed) throw error;
+    const { type, code, param, message } = (error ?? {}) as Partial<Stripe.errors.StripeError>;
+    console.error('[checkout-order] Managed session failed', { type, code, param, message });
     return unavailable();
   }
   if (!created.client_secret) {
-    if (managed) return unavailable();
     console.error('[checkout-order] Checkout Session missing client_secret', created.id);
+    if (managed) return unavailable();
     return { ok: false, status: 500, error: 'Failed to initialize checkout session' };
   }
   const bindingToken = signCheckoutBinding({ stripeObjectId: created.id, userId: input.userId, productId: input.product.id });

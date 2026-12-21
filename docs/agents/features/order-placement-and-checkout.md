@@ -61,6 +61,8 @@ and each selected add-on. Missing or NULL mode means `direct`. The product route
 `CheckoutService.createStripeSession` call `paymentModeProblem` before coupon reservation and Stripe.
 `lib/services/product-validation.ts` selects both private fields through the service client for the
 active, unarchived embedded product. Buyer access checks still use the buyer client.
+The embed obtains the Stripe client before reserving a coupon. For managed session errors,
+only the server log receives Stripe's type, code, parameter and message.
 
 - A mixed cart returns `BUMP_SALES_MODE_MISMATCH`. Managed requires the live shop switch and a
   [Stripe-eligible tax code](https://docs.stripe.com/payments/managed-payments/eligibility#eligible-tax-codes)

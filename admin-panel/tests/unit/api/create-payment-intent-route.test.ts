@@ -959,8 +959,12 @@ describe('Managed Payments', () => {
     expect(mocks.sessionsExpire).toHaveBeenCalledWith('cs_test_mp');
   });
   it('returns a retry message after Stripe failure and keeps the same mode', async () => {
-    mocks.sessionsCreate.mockRejectedValueOnce(new Error('unavailable'));
+    const details = { type: 'StripeInvalidRequestError', code: 'parameter_invalid_string_blank',
+      param: 'tax_code', message: 'unavailable' };
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.sessionsCreate.mockRejectedValueOnce(Object.assign(new Error(details.message), details, { raw: {} }));
     const response = await POST(makeRequest({ ...cart, locale: 'pl' }));
+    expect(log).toHaveBeenCalledWith('[checkout-order] Managed session failed', details);
     expect(await response.json()).toMatchObject({ code: 'MANAGED_SESSION_FAILED', error: expect.stringContaining('ponownie') });
     expect(places()).toHaveLength(0);
     expect((await POST(makeRequest(cart))).status).toBe(200);
