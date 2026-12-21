@@ -16,7 +16,7 @@ const fakeStripe = {
       stripe.created.push({ id, ...params });
       return { id, client_secret: `${id}_secret_x`, livemode: false, expires_at: params.expires_at };
     }),
-    retrieve: vi.fn(), expire: vi.fn(),
+    list: vi.fn(), retrieve: vi.fn(), expire: vi.fn(),
   } },
 };
 
@@ -24,13 +24,25 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => db) })
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: vi.fn(async () => fakeStripe) }));
 vi.mock('@/lib/stripe/tax-rate-manager', () => ({ getOrCreateStripeTaxRate: vi.fn(async () => 'txr_q'), resolveLocalSubscriptionTaxRateId: vi.fn() }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: vi.fn(async () => ({
-  tax_mode: 'local', automatic_tax: { enabled: false }, tax_id_collection: { enabled: false }, billing_address_collection: 'auto',
+  tax_mode: 'local', automatic_tax: { enabled: false }, tax_id_collection: { enabled: true }, billing_address_collection: 'required',
   expires_hours: 24, collect_terms_of_service: false, paymentMethodMode: 'automatic', payment_method_types: ['card'],
 })) }));
 
+vi.mock('@/lib/services/fulfill-paid-order', () => ({ fulfillStripeOrder: vi.fn() }));
+
+import { handleCheckoutSessionCompleted, handlePaymentIntentSucceeded } from '@/app/api/webhooks/stripe/onetime-handlers';
+import { buildInvoiceInput } from '@/lib/invoicing/input';
+import { createCheckoutOrder } from '@/lib/orders/checkout-order';
+import { fulfillStripeOrder } from '@/lib/services/fulfill-paid-order';
+import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { CheckoutService } from '@/lib/services/checkout';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { abandonPendingCheckoutSession } from '@/lib/stripe/checkout-expiration';
+import type Stripe from 'stripe';
+import checkout from '../../fixtures/stripe/checkout_completed_receiver.json';
+import company from '../../fixtures/stripe/embedded-company-customer.json';
+import intent from '../../fixtures/stripe/dispute_payment_intent_won.json';
 
 let productId: string, couponId: string, slug: string;
 const email = () => `embed-q-${crypto.randomUUID()}@example.com`;
@@ -50,6 +62,8 @@ const complete = (sessionId: string, buyer: string, amount: number, coupon?: str
 beforeEach(async () => {
   vi.spyOn(ProductValidationService, 'validateEmail').mockResolvedValue(true);
   stripe.created.length = 0;
+  vi.mocked(fulfillStripeOrder).mockReset();
+  fakeStripe.checkout.sessions.list.mockReset();
   slug = `embed-q-${crypto.randomUUID()}`;
   const product = await db.from('products').insert({ slug, name: 'Embedded Q course', price: 100, currency: 'PLN', is_active: true,
     embed_enabled: true, vat_exempt: true, price_includes_vat: true }).select('id').single();
@@ -68,6 +82,47 @@ afterEach(async () => {
 });
 
 describe('embedded checkout order (Q)', () => {
+  it.each(['embedded_page', 'elements'] as const)('%s has the invoice buyer at fulfillment when the PaymentIntent arrives first', async uiMode => {
+    const buyer = email();
+    const admin = createAdminClient();
+    if (uiMode === 'embedded_page') {
+      await openEmbedded(buyer);
+    } else {
+      const result = await createCheckoutOrder(fakeStripe as unknown as Stripe, admin, {
+        uiMode, product: { id: productId, slug, name: 'Embedded Q course', currency: 'PLN', vat_exempt: true },
+        unitPrice: 100, quantity: 1, bumps: [], coupon: null, email: buyer, userId: null, locale: 'pl',
+        returnUrl: 'https://shop.example/return', checkoutConfig: await getCheckoutConfig(), paymentConfig: null,
+      });
+      expect(result.ok).toBe(true);
+    }
+    const created = stripe.created[0];
+    const piData = created.payment_intent_data as { metadata: Stripe.Metadata; receipt_email?: string };
+    const pi = { ...intent, id: `pi_${crypto.randomUUID().replaceAll('-', '')}`, amount: 10000, amount_received: 10000,
+      currency: 'pln', receipt_email: piData.receipt_email ?? null, metadata: piData.metadata } as Stripe.PaymentIntent;
+    const session = { ...checkout.data.object, id: created.id, ui_mode: uiMode, payment_intent: pi.id,
+      amount_subtotal: pi.amount, amount_total: pi.amount, currency: pi.currency, metadata: created.metadata,
+      customer_email: buyer, customer_details: { ...company, email: buyer } } as Stripe.Checkout.Session;
+    fakeStripe.checkout.sessions.list.mockResolvedValue({ data: [session] });
+    vi.mocked(fulfillStripeOrder).mockImplementation(async ({ transactionId }) => {
+      const { data: tx, error } = await db.from('payment_transactions').select('*, payment_line_items(*)')
+        .eq('id', transactionId).eq('session_id', session.id).single();
+      expect(error).toBeNull();
+      expect(tx).toMatchObject({ status: 'completed', order_details: { buyer: { nip: '5260250274' } } });
+      const invoice = buildInvoiceInput(tx!, tx!.payment_line_items, { shop_name: 'Shop' }, tx!.id, '', '{product}');
+      expect(invoice.buyer).toMatchObject({ email: buyer, name: 'Embedded Company', nip: '5260250274',
+        street: 'Krótka 2', city: 'Kraków', postalCode: '30-001', country: 'PL' });
+    });
+
+    await handlePaymentIntentSucceeded(pi, admin);
+    if (uiMode === 'embedded_page') {
+      expect(fulfillStripeOrder).not.toHaveBeenCalled();
+      expect((await db.from('payment_transactions').select('status').eq('session_id', session.id).single()).data)
+        .toEqual({ status: 'pending' });
+      await handleCheckoutSessionCompleted(session, admin);
+    }
+    expect(fulfillStripeOrder).toHaveBeenCalledTimes(1);
+  });
+
   it('saves a pending order with its snapshot before the client secret and completes from it', async () => {
     const buyer = email();
     const session = await openEmbedded(buyer);

@@ -21,7 +21,7 @@ import { placeOrder } from '@/lib/orders/place-order';
 import { ATTRIBUTION_REF_KEY } from '@/lib/attribution/store';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
-import { getStripeInstanceId, STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
+import { stripeInstanceMetadata } from '@/lib/stripe/instance-marker';
 import { getOrCreateStripeTaxRate } from '@/lib/stripe/tax-rate-manager';
 import { applyTosConsent } from '@/lib/stripe/tos-consent';
 import { applyAdaptivePricingOff } from '@/lib/stripe/adaptive-pricing';
@@ -118,8 +118,8 @@ export function priceCheckoutOrder(input: CheckoutOrderInput): CheckoutOrderPric
     discountAmount: pricing.discountAmount, basePrice: pricing.basePrice, isPwyw: pricing.isPwyw };
 }
 
-/** The Stripe metadata of the session and its PaymentIntent: pricing keys read by completion plus the entry's own. */
-async function sessionMetadata(input: CheckoutOrderInput, pricing: CheckoutOrderPricing): Promise<Record<string, string>> {
+/** Pricing and entry metadata used to complete the Checkout Session. */
+function sessionMetadata(input: CheckoutOrderInput, pricing: CheckoutOrderPricing): Record<string, string> {
   const { product, coupon } = input;
   const bumpIds = input.bumps.map(bump => bump.product.id);
   const ids = bumpIds.join(',');
@@ -149,8 +149,6 @@ async function sessionMetadata(input: CheckoutOrderInput, pricing: CheckoutOrder
     is_pwyw: pricing.isPwyw ? 'true' : 'false',
     ...input.metadata,
     ...(input.attributionRef ? { [ATTRIBUTION_REF_KEY]: input.attributionRef } : {}),
-    // Installation marker, also on the PaymentIntent (@see lib/stripe/instance-marker.ts)
-    [STRIPE_INSTANCE_METADATA_KEY]: await getStripeInstanceId(),
   };
 }
 
@@ -193,7 +191,8 @@ function applyProductPagePaymentMethods(checkoutSessionParams: SessionParams, pa
 
 /** Session parameters for either entry; the line items are the ones the order snapshot is built from. */
 export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pricing: CheckoutOrderPricing) {
-  const metadata = await sessionMetadata(input, pricing);
+  const instanceMetadata = await stripeInstanceMetadata();
+  const metadata: Record<string, string> = { ...sessionMetadata(input, pricing), ...instanceMetadata };
   const lineItems = await buildStripeLineItems(pricing.specs, { resolveTaxRate: getOrCreateStripeTaxRate });
   const config = input.checkoutConfig;
   const params: SessionParams = {
@@ -206,10 +205,12 @@ export async function buildCheckoutSessionParams(input: CheckoutOrderInput, pric
     client_reference_id: input.userId || input.email || undefined,
     metadata,
     automatic_tax: config.automatic_tax,
-    payment_intent_data: { metadata },
+    // Only the completed embedded session carries the buyer's billing details.
+    payment_intent_data: input.uiMode === 'elements'
+      ? { metadata, receipt_email: input.email || undefined }
+      : { metadata: instanceMetadata },
   };
   if (input.uiMode === 'elements') {
-    params.payment_intent_data!.receipt_email = input.email || undefined;
     applyProductPagePaymentMethods(params, input.paymentConfig, input.product.currency);
     if (input.event) params.expires_at = Math.floor(Date.now() / 1000) + 1800;
   } else {

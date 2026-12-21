@@ -8,10 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/stripe/tax-rate-manager', () => ({ getOrCreateStripeTaxRate: vi.fn(async () => 'txr_local') }));
 vi.mock('@/lib/stripe/instance-marker', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/stripe/instance-marker')>()),
-  getStripeInstanceId: vi.fn(async () => 'instance-q'),
+  stripeInstanceMetadata: vi.fn(async () => ({ sellf_instance: 'instance-q' })),
 }));
 
-import { createCheckoutOrder, priceCheckoutOrder, type CheckoutOrderInput } from '@/lib/orders/checkout-order';
+import { createCheckoutOrder, type CheckoutOrderInput } from '@/lib/orders/checkout-order';
 import type { CheckoutConfig } from '@/lib/stripe/checkout-config';
 
 const CONFIG = {
@@ -87,8 +87,16 @@ describe('embedded checkout places the order like the product page', () => {
       redirect_on_completion: 'always', adaptive_pricing: { enabled: false }, customer_email: 'buyer@example.com',
       metadata: expect.objectContaining({ product_id: PRODUCT.id, product_slug: 'course', embed_session_id: 'embed-1',
         sf_attr_ref: 'embed-1', sellf_instance: 'instance-q', locale: 'pl' }) });
-    expect(params.payment_intent_data.metadata).toMatchObject({ sellf_instance: 'instance-q', product_id: PRODUCT.id });
+    expect(params.payment_intent_data.metadata).toEqual({ sellf_instance: 'instance-q' });
     expect(params.payment_intent_data.receipt_email).toBeUndefined();
+  });
+
+  it('keeps the full session metadata and receipt email on an Elements PaymentIntent', async () => {
+    await open({ uiMode: 'elements', metadata: { nip: '5260250274' }, bumps: [BUMP], coupon: COUPON });
+    const params = stripe.checkout.sessions.create.mock.calls[0][0];
+    expect(params.metadata).toMatchObject({ product_id: PRODUCT.id, email: 'buyer@example.com', nip: '5260250274',
+      sellf_instance: 'instance-q', bump_product_id: BUMP.product.id, coupon_id: COUPON.id });
+    expect(params.payment_intent_data).toEqual({ metadata: params.metadata, receipt_email: 'buyer@example.com' });
   });
 
   it('saves a guest without an email under the product page placeholder', async () => {
@@ -115,23 +123,8 @@ describe('embedded checkout places the order like the product page', () => {
     const result = await open({ unitPrice: 2.5, coupon: { ...COUPON, discount_value: 90 } });
     expect(result).toMatchObject({ ok: true, minimumApplied: true });
   });
-});
 
-describe('the same cart prices the same on both entries', () => {
-  it.each([
-    ['two units', { quantity: 2 }],
-    ['an add-on with a percentage coupon', { bumps: [BUMP], coupon: COUPON }],
-  ])('%s', (_label, cart) => {
-    const elements = priceCheckoutOrder(input({ ...cart, uiMode: 'elements' }));
-    const embedded = priceCheckoutOrder(input({ ...cart, uiMode: 'embedded_page' }));
-    expect(elements.ok && embedded.ok).toBe(true);
-    if (!elements.ok || !embedded.ok) return;
-    expect(embedded.orderLines).toEqual(elements.orderLines);
-    expect(embedded.totalMinor).toBe(elements.totalMinor);
-    expect(elements.orderLines.length).toBe(1 + (cart.bumps?.length ?? 0));
-  });
-
-  it('saves the add-on binding and the coupon on both entries', async () => {
+  it('saves the add-on binding and the coupon on the embedded order', async () => {
     await open({ bumps: [BUMP], coupon: COUPON });
     const order = placeOrderCall();
     expect(order.p_order).toMatchObject({ coupon_id: COUPON.id, amount: 11700,

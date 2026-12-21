@@ -107,13 +107,18 @@ existing analytics-consent gate; its payload includes quantity and selected bump
 
 **Embedded Checkout (on a seller's external page):**
 1. Seller pastes the `<script src=".../embed/v1/checkout.js" data-...>` snippet
-2. Loader fetches `/api/embed/checkout-session` for paid products (anonymous, captcha-gated)
+2. Loader fetches `/api/embed/checkout-session` for paid products (anonymous, captcha-gated).
+   Paid events require a session selection on the product page (`422 STANDARD_CHECKOUT_REQUIRED`).
+   The embed sells one unit. If the profile requires more, the loader links to the product page.
 3. `CheckoutService` validates the product, coupon (`verify_coupon` reserves it for 15 minutes when the email is
    known) and amount, then `createCheckoutOrder` (`embedded_page`) creates the session and saves the pending order:
    `pricing_snapshot_version`, lines, `coupon_id`, `embed_session_id`/`sf_attr_ref` in metadata, `pending@sellf.app`
    for a guest whose email Stripe collects, expiry = session expiry. Completion reports `pricing_source = 'snapshot'`;
    an unpaid session becomes `abandoned` (funnel, abandoned carts, `order.abandoned`), as on the product page.
-4. Stripe Embedded Checkout renders inline; payment hits the same webhook path
+4. The embedded PaymentIntent carries only the installation marker. Its success event leaves the order pending
+   for `checkout.session.completed` or `verify-payment`, which backfill buyer details from the session before
+   fulfillment can issue an invoice. Elements keeps full PaymentIntent metadata. When that intent completes an
+   order, it also backfills from the owning session when available.
 5. Free products go through `/api/embed/free-access` (captcha + magic link)
 
 ### Free checkout field context
