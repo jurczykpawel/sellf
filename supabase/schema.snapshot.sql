@@ -154,6 +154,7 @@ BEGIN
     (SELECT upper(currency) FROM public.payment_transactions WHERE id = p_transaction_id), ver.lines, false);
   UPDATE public.payment_transactions SET
     amount = ver.amount,
+    base_amount = ver.base_amount,
     coupon_id = ver.coupon_id,
     metadata = coalesce(metadata, '{}'::jsonb) || ver.metadata,
     updated_at = now()
@@ -314,12 +315,14 @@ BEGIN
     li := jsonb_populate_record(NULL::public.payment_line_items, entry);
     INSERT INTO public.payment_line_items (
       transaction_id, product_id, item_type, quantity, unit_price, total_price, discounted_total,
-      currency, product_name, order_bump_id, access_duration_override, vat_rate, tax_behavior, vat_exempt, net_amount, tax_amount
+      currency, product_name, order_bump_id, access_duration_override, vat_rate, tax_behavior, vat_exempt, net_amount, tax_amount,
+      base_discounted_total
     ) VALUES (
       p_transaction_id, li.product_id, li.item_type, li.quantity, li.unit_price, li.total_price, li.discounted_total,
       p_currency, li.product_name, li.order_bump_id, li.access_duration_override, li.vat_rate,
       li.tax_behavior, coalesce(li.vat_exempt, false),
-      CASE WHEN p_offline THEN li.net_amount END, CASE WHEN p_offline THEN li.tax_amount END
+      CASE WHEN p_offline THEN li.net_amount END, CASE WHEN p_offline THEN li.tax_amount END,
+      li.base_discounted_total
     );
   END LOOP;
 END;
@@ -343,6 +346,61 @@ $$;
 
 
 ALTER FUNCTION public._order_coupon_discount(p_transaction_id uuid) OWNER TO postgres;
+
+--
+-- Name: _order_fx(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._order_fx(p_order jsonb) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  f jsonb := p_order->'fx';
+  base text;
+  rate numeric(18,8);
+  mid numeric(18,8);
+  margin integer;
+  base_amount numeric;
+  source text;
+  rate_at timestamptz;
+BEGIN
+  IF f IS NULL OR jsonb_typeof(f) = 'null' THEN RETURN NULL; END IF;
+  BEGIN
+    IF jsonb_typeof(f) <> 'object'
+      OR NOT jsonb_exists_all(f, ARRAY['base_amount','base_currency','fx_margin_bps','fx_rate','fx_rate_at','fx_rate_mid','fx_source'])
+      OR (SELECT count(*) FROM jsonb_object_keys(f)) <> 7
+      OR jsonb_typeof(f->'base_currency') <> 'string' OR jsonb_typeof(f->'fx_source') <> 'string'
+      OR jsonb_typeof(f->'fx_rate_at') <> 'string'
+      OR jsonb_typeof(f->'fx_rate') <> 'number' OR jsonb_typeof(f->'fx_rate_mid') <> 'number'
+      OR jsonb_typeof(f->'fx_margin_bps') <> 'number' OR jsonb_typeof(f->'base_amount') <> 'number' THEN
+      RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+    END IF;
+    base := upper(f->>'base_currency');
+    rate := (f->>'fx_rate')::numeric(18,8);
+    mid := (f->>'fx_rate_mid')::numeric(18,8);
+    margin := (f->>'fx_margin_bps')::integer;
+    base_amount := (f->>'base_amount')::numeric;
+    source := f->>'fx_source';
+    rate_at := (f->>'fx_rate_at')::timestamptz;
+  EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range OR datetime_field_overflow OR invalid_datetime_format THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END;
+  IF base !~ '^[A-Z]{3}$' OR base = upper(p_order->>'currency')
+    OR rate <= 0 OR mid <= 0 OR margin NOT BETWEEN 0 AND 1000
+    -- The rate is the mid-market rate plus the margin (to the 8 decimals it is stored with).
+    OR abs(rate - mid * (10000 + margin) / 10000) > 0.00000001
+    OR source NOT IN ('ecb', 'exchangerate-api', 'fixer', 'fixed')
+    OR base_amount <= 0 OR base_amount <> trunc(base_amount) THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END IF;
+  RETURN jsonb_build_object('base_currency', base, 'base_amount', base_amount, 'fx_rate', rate, 'fx_rate_mid', mid,
+    'fx_margin_bps', margin, 'fx_source', source, 'fx_rate_at', rate_at);
+END;
+$_$;
+
+
+ALTER FUNCTION public._order_fx(p_order jsonb) OWNER TO postgres;
 
 --
 -- Name: _order_grant_and_record(uuid, uuid, uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -419,12 +477,23 @@ DECLARE
   currency_code text := upper(p_order->>'currency');
   offline boolean := provider = 'bank_transfer';
   existing_user uuid;
+  fx jsonb;
 BEGIN
   priced := public._price_order_lines(p_order, p_lines);
+  IF jsonb_typeof(priced->'fx') = 'object' THEN fx := priced->'fx'; END IF;
+  -- A converted order needs conversion switched on and the order currency offered (the shop currency always is).
+  IF fx IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.shop_config sc WHERE sc.foreign_sales_mode = 'convert' AND (
+      currency_code = upper(sc.default_currency)
+      OR EXISTS (SELECT 1 FROM public.sales_currencies s WHERE s.currency = currency_code AND s.enabled))
+  ) THEN
+    RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
+  END IF;
   INSERT INTO public.payment_transactions (
     payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
     session_id, stripe_payment_intent_id, coupon_id, livemode, status, amount, currency,
-    order_details, metadata, custom_field_values, expires_at, tax_snapshot_status, net_total, tax_total
+    order_details, metadata, custom_field_values, expires_at, tax_snapshot_status, net_total, tax_total,
+    base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at
   ) VALUES (
     provider, 1, main_id, p_order->>'customer_email', (p_order->>'user_id')::uuid,
     p_order->>'session_id', p_order->>'stripe_payment_intent_id', (p_order->>'coupon_id')::uuid,
@@ -432,7 +501,9 @@ BEGIN
     (priced->>'charge')::numeric, currency_code, p_order->'order_details', coalesce(p_order->'metadata','{}'::jsonb),
     coalesce(p_order->'custom_field_values','{}'::jsonb), (p_order->>'expires_at')::timestamptz,
     CASE WHEN offline THEN 'local' ELSE 'none' END,
-    CASE WHEN offline THEN (priced->>'net_sum')::numeric END, CASE WHEN offline THEN (priced->>'tax_sum')::numeric END
+    CASE WHEN offline THEN (priced->>'net_sum')::numeric END, CASE WHEN offline THEN (priced->>'tax_sum')::numeric END,
+    fx->>'base_currency', (fx->>'base_amount')::numeric, (fx->>'fx_rate')::numeric, (fx->>'fx_rate_mid')::numeric,
+    (fx->>'fx_margin_bps')::integer, fx->>'fx_source', (fx->>'fx_rate_at')::timestamptz
   ) RETURNING * INTO tx;
   PERFORM public._insert_order_lines(tx.id, currency_code, priced->'lines', offline);
   IF offline AND tx.coupon_id IS NOT NULL THEN
@@ -463,6 +534,10 @@ DECLARE
   main_id uuid := (p_order->>'product_id')::uuid;
   currency_code text := upper(p_order->>'currency');
   factor numeric := public.currency_minor_factor(currency_code);
+  fx jsonb;
+  fx_rate numeric;
+  product_currency text;
+  base_factor numeric;
   main_count integer := 0;
   charge numeric := 0;
   net_sum numeric := 0;
@@ -477,12 +552,20 @@ BEGIN
   IF provider NOT IN ('stripe','bank_transfer') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
     RAISE EXCEPTION 'Invalid order provider or line count' USING ERRCODE = '22023';
   END IF;
+  -- Optional exchange fields: the product keeps its own (base) currency, the buyer is charged in the order currency.
+  fx := public._order_fx(p_order);
+  IF fx IS NOT NULL AND provider <> 'stripe' THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END IF;
+  product_currency := coalesce(fx->>'base_currency', currency_code);
+  base_factor := public.currency_minor_factor(product_currency);
+  fx_rate := (fx->>'fx_rate')::numeric;
   -- Validate all bindings and compute the payable amount before storing any rows.
   FOR entry IN SELECT value FROM jsonb_array_elements(p_lines) LOOP
     IF jsonb_typeof(entry) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid line'; END IF;
     li := jsonb_populate_record(NULL::public.payment_line_items, entry);
     SELECT * INTO product FROM public.products WHERE id = li.product_id AND is_active FOR SHARE;
-    IF NOT FOUND OR upper(product.currency) IS DISTINCT FROM currency_code
+    IF NOT FOUND OR upper(product.currency) IS DISTINCT FROM product_currency
       OR upper(li.currency) IS DISTINCT FROM currency_code THEN RAISE EXCEPTION 'Invalid line product or currency'; END IF;
     IF li.quantity IS NULL OR li.quantity NOT BETWEEN 1 AND 100
       OR li.unit_price IS NULL OR li.unit_price NOT BETWEEN 0 AND 99999999
@@ -493,6 +576,13 @@ BEGIN
       OR (li.vat_rate IS NOT NULL AND li.vat_rate NOT BETWEEN 0 AND 100)
       OR (li.tax_behavior IS NOT NULL AND li.tax_behavior NOT IN ('inclusive','exclusive')) THEN
       RAISE EXCEPTION 'Invalid line pricing';
+    END IF;
+    -- The base total of a line exists exactly when the order is converted, and agrees with the charged total within one base minor unit.
+    IF (fx IS NULL) <> (li.base_discounted_total IS NULL)
+      OR (fx IS NOT NULL AND (li.base_discounted_total NOT BETWEEN 0 AND 99999999
+        OR li.base_discounted_total * base_factor <> round(li.base_discounted_total * base_factor)
+        OR abs(li.base_discounted_total - li.discounted_total / fx_rate) * base_factor > 1)) THEN
+      RAISE EXCEPTION 'Invalid line base total';
     END IF;
     IF li.item_type = 'main_product' AND li.product_id = main_id AND li.order_bump_id IS NULL THEN
       main_count := main_count + 1;
@@ -513,7 +603,10 @@ BEGIN
     saved_lines := saved_lines || jsonb_build_array(to_jsonb(li));
   END LOOP;
   IF main_count <> 1 THEN RAISE EXCEPTION 'Exactly one main product is required'; END IF;
-  RETURN jsonb_build_object('lines', saved_lines, 'charge', charge, 'net_sum', net_sum, 'tax_sum', tax_sum);
+  IF fx IS NOT NULL AND abs((fx->>'base_amount')::numeric - charge / factor / fx_rate * base_factor) > 1 THEN
+    RAISE EXCEPTION 'Invalid order base amount' USING ERRCODE = '22023';
+  END IF;
+  RETURN jsonb_build_object('lines', saved_lines, 'charge', charge, 'net_sum', net_sum, 'tax_sum', tax_sum, 'fx', fx);
 END;
 $$;
 
@@ -1042,7 +1135,7 @@ BEGIN
         SELECT 1 FROM public.coupon_reservations
         WHERE coupon_id = coupon_id_param AND customer_email = customer_email_param AND expires_at > now()
       ) THEN
-        reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency);
+        reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency, true, tx.base_currency);
         IF NOT coalesce((reservation->>'valid')::boolean, false)
           OR (reservation->>'id')::uuid IS DISTINCT FROM coupon_id_param THEN
           coupon_error := left(coalesce(reservation->>'error', 'Coupon is not available for this order'), 200);
@@ -1114,10 +1207,10 @@ END $$;
 ALTER FUNCTION public._reopen_cancelled_transfer(p_id uuid) OWNER TO postgres;
 
 --
--- Name: _reserve_coupon(uuid, uuid, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: _reserve_coupon(uuid, uuid, text, text, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean DEFAULT true) RETURNS jsonb
+CREATE FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean DEFAULT true, base_currency_param text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
@@ -1147,7 +1240,9 @@ BEGIN
   END IF;
   DELETE FROM public.coupon_reservations
   WHERE coupon_id = coupon_id_param AND expires_at < NOW();
-  IF coupon_record.discount_type IN ('fixed', 'set_price') AND coupon_record.currency IS NOT NULL AND upper(coupon_record.currency) != upper(currency_param) THEN
+  IF coupon_record.discount_type IN ('fixed', 'set_price') AND coupon_record.currency IS NOT NULL AND upper(coupon_record.currency) != upper(currency_param)
+    -- An amount coupon in the product (base) currency of a converted order is converted at the order's rate.
+    AND (base_currency_param IS NULL OR upper(coupon_record.currency) != upper(base_currency_param)) THEN
     RETURN jsonb_build_object('valid', false, 'error', 'Code invalid for this currency');
   END IF;
   IF jsonb_array_length(coupon_record.allowed_product_ids) > 0 THEN
@@ -1213,7 +1308,7 @@ END;
 $_$;
 
 
-ALTER FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean) OWNER TO postgres;
+ALTER FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, base_currency_param text) OWNER TO postgres;
 
 --
 -- Name: _supersede_order_payment_attempts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -1754,6 +1849,106 @@ ALTER FUNCTION public.admin_save_oto_offer(source_product_id_param uuid, oto_pro
 
 COMMENT ON FUNCTION public.admin_save_oto_offer(source_product_id_param uuid, oto_product_id_param uuid, discount_type_param text, discount_value_param numeric, duration_minutes_param integer, is_active_param boolean, downsell_product_id_param uuid, downsell_discount_type_param text, downsell_discount_value_param numeric, downsell_duration_minutes_param integer) IS '@graphql({"include": false})';
 
+
+--
+-- Name: admin_update_foreign_sales_settings(jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.admin_update_foreign_sales_settings(p_settings jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  actor uuid := (select auth.uid());
+  v_row public.shop_config;
+  cur jsonb;
+  cty jsonb;
+  old_vals jsonb;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  -- Validate the whole input before writing; value ranges are checked by the table constraints.
+  IF jsonb_typeof(p_settings) IS DISTINCT FROM 'object' OR octet_length(p_settings::text) > 65536
+    OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_settings) k
+      WHERE k NOT IN ('foreign_sales_mode', 'fx_margin_bps', 'fx_rounding_enabled', 'currencies', 'countries'))
+    OR jsonb_typeof(p_settings->'foreign_sales_mode') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(p_settings->'fx_margin_bps') IS DISTINCT FROM 'number'
+    OR jsonb_typeof(p_settings->'fx_rounding_enabled') IS DISTINCT FROM 'boolean' THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  cur := coalesce(p_settings->'currencies', '[]'::jsonb);
+  cty := coalesce(p_settings->'countries', '[]'::jsonb);
+  IF jsonb_typeof(cur) IS DISTINCT FROM 'array' OR jsonb_typeof(cty) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_array_length(cur) > 40 OR jsonb_array_length(cty) > 300 THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(cur) c WHERE CASE WHEN jsonb_typeof(c) = 'object' THEN
+        NOT jsonb_exists_all(c, ARRAY['currency','enabled','fixed_rate','fixed_rate_base','margin_bps','rate_mode','rounding_enabled'])
+        OR (SELECT count(*) FROM jsonb_object_keys(c)) <> 7
+        OR jsonb_typeof(c->'currency') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'enabled') IS DISTINCT FROM 'boolean'
+        OR jsonb_typeof(c->'fixed_rate') NOT IN ('number', 'null')
+        OR jsonb_typeof(c->'fixed_rate_base') NOT IN ('string', 'null')
+        OR jsonb_typeof(c->'margin_bps') NOT IN ('number', 'null')
+        OR jsonb_typeof(c->'rate_mode') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'rounding_enabled') NOT IN ('boolean', 'null')
+      ELSE true END)
+    OR (SELECT count(DISTINCT c->>'currency') FROM jsonb_array_elements(cur) c) < jsonb_array_length(cur)
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(cty) c WHERE CASE WHEN jsonb_typeof(c) = 'object' THEN
+        NOT jsonb_exists_all(c, ARRAY['country','currency'])
+        OR (SELECT count(*) FROM jsonb_object_keys(c)) <> 2
+        OR jsonb_typeof(c->'country') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'currency') NOT IN ('string', 'null')
+        OR c->>'country' !~ '^[A-Z]{2}$'
+      ELSE true END)
+    OR (SELECT count(DISTINCT c->>'country') FROM jsonb_array_elements(cty) c) < jsonb_array_length(cty) THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT * INTO v_row FROM public.shop_config LIMIT 1 FOR UPDATE;
+
+  old_vals := jsonb_build_object(
+    'foreign_sales_mode', v_row.foreign_sales_mode, 'fx_margin_bps', v_row.fx_margin_bps,
+    'fx_rounding_enabled', v_row.fx_rounding_enabled,
+    'currencies', (SELECT coalesce(jsonb_agg(to_jsonb(s) - 'updated_at' - 'updated_by' ORDER BY s.currency), '[]'::jsonb)
+      FROM public.sales_currencies s WHERE s.currency IN (SELECT c->>'currency' FROM jsonb_array_elements(cur) c)),
+    'countries', (SELECT coalesce(jsonb_agg(to_jsonb(s) - 'updated_at' - 'updated_by' ORDER BY s.country), '[]'::jsonb)
+      FROM public.sales_currency_countries s WHERE s.country IN (SELECT c->>'country' FROM jsonb_array_elements(cty) c)));
+
+  UPDATE public.shop_config
+  SET foreign_sales_mode = p_settings->>'foreign_sales_mode',
+      fx_margin_bps = (p_settings->>'fx_margin_bps')::integer,
+      fx_rounding_enabled = (p_settings->>'fx_rounding_enabled')::boolean,
+      updated_at = now()
+  WHERE id = v_row.id;
+
+  INSERT INTO public.sales_currencies (currency, enabled, rate_mode, fixed_rate, fixed_rate_base, margin_bps, rounding_enabled, updated_at, updated_by)
+  SELECT r.currency, r.enabled, r.rate_mode, r.fixed_rate, r.fixed_rate_base, r.margin_bps, r.rounding_enabled, now(), actor
+  FROM jsonb_populate_recordset(NULL::public.sales_currencies, cur) r
+  ON CONFLICT (currency) DO UPDATE SET
+    enabled = EXCLUDED.enabled, rate_mode = EXCLUDED.rate_mode, fixed_rate = EXCLUDED.fixed_rate,
+    fixed_rate_base = EXCLUDED.fixed_rate_base, margin_bps = EXCLUDED.margin_bps,
+    rounding_enabled = EXCLUDED.rounding_enabled, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by;
+
+  -- A country with currency null is removed (the buyer then sees the product currency).
+  DELETE FROM public.sales_currency_countries
+  WHERE country IN (SELECT c->>'country' FROM jsonb_array_elements(cty) c WHERE jsonb_typeof(c->'currency') = 'null');
+  INSERT INTO public.sales_currency_countries (country, currency, updated_at, updated_by)
+  SELECT c->>'country', c->>'currency', now(), actor FROM jsonb_array_elements(cty) c WHERE jsonb_typeof(c->'currency') = 'string'
+  ON CONFLICT (country) DO UPDATE SET currency = EXCLUDED.currency, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by;
+
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('shop_config', 'UPDATE', actor, actor, old_vals,
+    jsonb_build_object('action', 'foreign_sales_settings_updated') || p_settings);
+END;
+$_$;
+
+
+ALTER FUNCTION public.admin_update_foreign_sales_settings(p_settings jsonb) OWNER TO postgres;
 
 --
 -- Name: affiliate_admin(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -3758,11 +3953,13 @@ DECLARE
   priced jsonb;
   next_version integer;
   base_metadata jsonb;
+  fx jsonb;
 BEGIN
   IF jsonb_typeof(p_order) IS DISTINCT FROM 'object' OR coalesce(p_order->>'payment_provider', 'stripe') <> 'stripe'
     OR coalesce(p_order->>'session_id', '') = '' THEN
     RAISE EXCEPTION 'Invalid order payload' USING ERRCODE = '22023';
   END IF;
+  fx := public._order_fx(p_order);
   SELECT * INTO tx FROM public.payment_transactions WHERE session_id = p_order->>'session_id' FOR UPDATE;
   -- Only an unpaid online order of the same product, buyer and currency; event orders hold seats
   -- for the ordered quantity and get a new session instead.
@@ -3771,6 +3968,10 @@ BEGIN
     OR tx.user_id IS DISTINCT FROM (p_order->>'user_id')::uuid
     OR lower(tx.customer_email) IS DISTINCT FROM lower(trim(p_order->>'customer_email'))
     OR upper(tx.currency) IS DISTINCT FROM upper(p_order->>'currency')
+    -- The rate is frozen at the first session: another rate (or none) means a new session.
+    OR (fx - 'base_amount') IS DISTINCT FROM (CASE WHEN tx.fx_rate IS NOT NULL THEN jsonb_build_object(
+      'base_currency', tx.base_currency, 'fx_rate', tx.fx_rate, 'fx_rate_mid', tx.fx_rate_mid,
+      'fx_margin_bps', tx.fx_margin_bps, 'fx_source', tx.fx_source, 'fx_rate_at', tx.fx_rate_at) END)
     OR EXISTS (SELECT 1 FROM public.products WHERE id = tx.product_id AND event_mode)
     OR EXISTS (SELECT 1 FROM public.seat_reservations WHERE transaction_id = tx.id) THEN
     RETURN jsonb_build_object('success', false, 'error', 'order_not_replaceable');
@@ -3783,9 +3984,9 @@ BEGIN
   UPDATE public.checkout_cart_versions SET state = 'unconfirmed' WHERE transaction_id = tx.id AND state = 'updating';
   priced := public._price_order_lines(p_order, p_lines);
   IF NOT EXISTS (SELECT 1 FROM public.checkout_cart_versions WHERE transaction_id = tx.id) THEN
-    INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state)
+    INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state, base_amount)
     SELECT tx.id, 1, coalesce(jsonb_agg(to_jsonb(li)), '[]'::jsonb), tx.amount, tx.coupon_id,
-      coalesce(tx.metadata, '{}'::jsonb), 'placed'
+      coalesce(tx.metadata, '{}'::jsonb), 'placed', tx.base_amount
     FROM public.payment_line_items li WHERE li.transaction_id = tx.id;
   END IF;
   SELECT max(version) + 1, (array_agg(metadata ORDER BY version))[1] INTO next_version, base_metadata
@@ -3793,9 +3994,9 @@ BEGIN
   IF next_version > 100 THEN
     RETURN jsonb_build_object('success', false, 'error', 'order_not_replaceable');
   END IF;
-  INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state)
+  INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state, base_amount)
   VALUES (tx.id, next_version, priced->'lines', (priced->>'charge')::numeric, (p_order->>'coupon_id')::uuid,
-    base_metadata || coalesce(p_order->'metadata', '{}'::jsonb), 'updating');
+    base_metadata || coalesce(p_order->'metadata', '{}'::jsonb), 'updating', (fx->>'base_amount')::numeric);
   RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'version', next_version, 'amount', (priced->>'charge')::numeric);
 END;
 $$;
@@ -10453,6 +10654,21 @@ $$;
 ALTER FUNCTION public.is_admin_cached() OWNER TO postgres;
 
 --
+-- Name: is_convertible_currency(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.is_convertible_currency(p_code text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO ''
+    AS $$
+  SELECT p_code = ANY (ARRAY['USD','EUR','GBP','CAD','AUD','JPY','CHF','CNY','SEK','NOK','DKK','PLN','CZK','HUF','RON',
+    'TRY','BRL','MXN','INR','KRW','SGD','HKD','NZD','ZAR','ILS','THB','MYR','PHP','IDR','VND']);
+$$;
+
+
+ALTER FUNCTION public.is_convertible_currency(p_code text) OWNER TO postgres;
+
+--
 -- Name: is_free_claimable_product(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11018,6 +11234,13 @@ CREATE TABLE public.payment_transactions (
     source_gateway text,
     import_batch_id uuid,
     provider_payment_ref text,
+    base_currency text,
+    base_amount numeric,
+    fx_rate numeric(18,8),
+    fx_rate_mid numeric(18,8),
+    fx_margin_bps integer,
+    fx_source text,
+    fx_rate_at timestamp with time zone,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
@@ -11025,6 +11248,7 @@ CREATE TABLE public.payment_transactions (
     CONSTRAINT payment_transactions_cancel_reason_check CHECK ((cancel_reason = ANY (ARRAY['admin'::text, 'payment_window_expired'::text]))),
     CONSTRAINT payment_transactions_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text) AND (upper(currency) = ANY (ARRAY['USD'::text, 'EUR'::text, 'GBP'::text, 'CAD'::text, 'AUD'::text, 'JPY'::text, 'CHF'::text, 'CNY'::text, 'SEK'::text, 'NOK'::text, 'DKK'::text, 'PLN'::text, 'CZK'::text, 'HUF'::text, 'RON'::text, 'BGN'::text, 'HRK'::text, 'RUB'::text, 'TRY'::text, 'BRL'::text, 'MXN'::text, 'INR'::text, 'KRW'::text, 'SGD'::text, 'HKD'::text, 'NZD'::text, 'ZAR'::text, 'ILS'::text, 'THB'::text, 'MYR'::text, 'PHP'::text, 'IDR'::text, 'VND'::text])))),
     CONSTRAINT payment_transactions_customer_email_check CHECK (public.validate_email_format(customer_email)),
+    CONSTRAINT payment_transactions_fx_check CHECK ((((base_currency IS NULL) AND (base_amount IS NULL) AND (fx_rate IS NULL) AND (fx_rate_mid IS NULL) AND (fx_margin_bps IS NULL) AND (fx_source IS NULL) AND (fx_rate_at IS NULL)) OR ((base_currency IS NOT NULL) AND (base_amount IS NOT NULL) AND (fx_rate IS NOT NULL) AND (fx_rate_mid IS NOT NULL) AND (fx_margin_bps IS NOT NULL) AND (fx_source IS NOT NULL) AND (fx_rate_at IS NOT NULL) AND (base_currency ~ '^[A-Z]{3}$'::text) AND (base_currency <> upper(currency)) AND (base_amount > (0)::numeric) AND (base_amount = trunc(base_amount)) AND (fx_rate > (0)::numeric) AND (fx_rate_mid > (0)::numeric) AND ((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000)) AND (fx_source = ANY (ARRAY['ecb'::text, 'exchangerate-api'::text, 'fixer'::text, 'fixed'::text]))))),
     CONSTRAINT payment_transactions_import_source_chk CHECK ((((payment_provider = 'import'::text) = (import_batch_id IS NOT NULL)) AND ((import_batch_id IS NULL) OR ((source_system IS NOT NULL) AND (source_ref IS NOT NULL))))),
     CONSTRAINT payment_transactions_order_details_check CHECK (((order_details IS NULL) OR ((jsonb_typeof(order_details) = 'object'::text) AND (octet_length((order_details)::text) <= 65536)))),
     CONSTRAINT payment_transactions_pricing_snapshot_version_check CHECK ((pricing_snapshot_version = 1)),
@@ -11145,6 +11369,20 @@ COMMENT ON COLUMN public.payment_transactions.refund_policy_period_days IS 'Prod
 --
 
 COMMENT ON COLUMN public.payment_transactions.provider_payment_ref IS 'Payment number at the payment operator (e.g. a Tpay transaction id), for the seller''s reference.';
+
+
+--
+-- Name: COLUMN payment_transactions.base_amount; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.base_amount IS 'The order total in base_currency, in the smallest unit (like amount).';
+
+
+--
+-- Name: COLUMN payment_transactions.fx_rate; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.payment_transactions.fx_rate IS '1 unit of base_currency = fx_rate units of currency, margin included';
 
 
 --
@@ -12661,6 +12899,10 @@ DECLARE
 BEGIN
   SELECT event_mode INTO event FROM public.products WHERE id=(p_order->>'product_id')::uuid FOR SHARE;
   IF NOT coalesce(event,false) THEN RETURN public._place_order_without_event(p_order,p_lines); END IF;
+  -- Event sessions are sold in the product currency only.
+  IF jsonb_exists(p_order, 'fx') AND jsonb_typeof(p_order->'fx') <> 'null' THEN
+    RAISE EXCEPTION 'Invalid event order' USING ERRCODE='22023';
+  END IF;
   SELECT value INTO main FROM jsonb_array_elements(p_lines) WHERE value->>'item_type'='main_product';
   sid := (main->>'session_id')::uuid; q := (main->>'quantity')::integer;
   IF sid IS NULL OR q IS NULL OR q NOT BETWEEN 1 AND 100 OR coalesce(p_order->>'customer_email','')='' THEN
@@ -17144,6 +17386,7 @@ CREATE TABLE public.checkout_cart_versions (
     metadata jsonb DEFAULT '{}'::jsonb NOT NULL,
     state text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    base_amount numeric,
     CONSTRAINT checkout_cart_versions_amount_check CHECK ((amount >= (0)::numeric)),
     CONSTRAINT checkout_cart_versions_lines_check CHECK ((jsonb_typeof(lines) = 'array'::text)),
     CONSTRAINT checkout_cart_versions_state_check CHECK ((state = ANY (ARRAY['placed'::text, 'updating'::text, 'unconfirmed'::text, 'applied'::text]))),
@@ -17946,7 +18189,10 @@ CREATE TABLE public.payment_line_items (
     tier_label text,
     refund_policy_is_refundable boolean,
     refund_policy_period_days integer,
+    base_discounted_total numeric,
+    base_net_amount integer,
     CONSTRAINT payment_line_items_access_duration_override_check CHECK (((access_duration_override IS NULL) OR ((access_duration_override >= 0) AND (access_duration_override <= 3650)))),
+    CONSTRAINT payment_line_items_base_check CHECK ((((base_discounted_total IS NULL) OR (base_discounted_total >= (0)::numeric)) AND ((base_net_amount IS NULL) OR (base_discounted_total IS NOT NULL)))),
     CONSTRAINT payment_line_items_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text))),
     CONSTRAINT payment_line_items_discounted_total_check CHECK (((discounted_total >= (0)::numeric) AND (discounted_total <= (99999999)::numeric))),
     CONSTRAINT payment_line_items_quantity_check CHECK (((quantity >= 1) AND (quantity <= 100))),
@@ -18535,6 +18781,61 @@ CREATE TABLE public.revenue_goals (
 ALTER TABLE public.revenue_goals OWNER TO postgres;
 
 --
+-- Name: sales_currencies; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sales_currencies (
+    currency text NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    rate_mode text DEFAULT 'auto'::text NOT NULL,
+    fixed_rate numeric(18,8),
+    fixed_rate_base text,
+    margin_bps integer,
+    rounding_enabled boolean,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid,
+    CONSTRAINT sales_currencies_currency_check CHECK (public.is_convertible_currency(currency)),
+    CONSTRAINT sales_currencies_fixed_rate_base_check CHECK ((public.is_convertible_currency(fixed_rate_base) AND (fixed_rate_base <> currency))),
+    CONSTRAINT sales_currencies_fixed_rate_check CHECK ((fixed_rate > (0)::numeric)),
+    CONSTRAINT sales_currencies_fixed_rate_complete CHECK (((rate_mode <> 'fixed'::text) OR ((fixed_rate IS NOT NULL) AND (fixed_rate_base IS NOT NULL)))),
+    CONSTRAINT sales_currencies_margin_bps_check CHECK (((margin_bps >= 0) AND (margin_bps <= 1000))),
+    CONSTRAINT sales_currencies_rate_mode_check CHECK ((rate_mode = ANY (ARRAY['auto'::text, 'fixed'::text])))
+);
+
+
+ALTER TABLE public.sales_currencies OWNER TO postgres;
+
+--
+-- Name: TABLE sales_currencies; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.sales_currencies IS 'Currencies the shop can charge in when foreign_sales_mode = convert. NULL margin_bps / rounding_enabled follow the global setting; updated_by is the admin who saved the row (no FK, like audit_log).';
+
+
+--
+-- Name: sales_currency_countries; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.sales_currency_countries (
+    country text NOT NULL,
+    currency text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid,
+    CONSTRAINT sales_currency_countries_country_check CHECK ((country ~ '^[A-Z]{2}$'::text)),
+    CONSTRAINT sales_currency_countries_currency_check CHECK (public.is_convertible_currency(currency))
+);
+
+
+ALTER TABLE public.sales_currency_countries OWNER TO postgres;
+
+--
+-- Name: TABLE sales_currency_countries; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.sales_currency_countries IS 'The currency a buyer from a country sees by default (one currency per country). A country without a row sees the product currency.';
+
+
+--
 -- Name: seat_reservations; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -18672,10 +18973,15 @@ CREATE TABLE public.shop_config (
     country text,
     vat_exempt_note text,
     supabase_buyer_emails boolean DEFAULT false NOT NULL,
+    foreign_sales_mode text DEFAULT 'off'::text NOT NULL,
+    fx_margin_bps integer DEFAULT 200 NOT NULL,
+    fx_rounding_enabled boolean DEFAULT true NOT NULL,
     CONSTRAINT shop_config_checkout_billing_address_check CHECK ((checkout_billing_address = ANY (ARRAY['auto'::text, 'required'::text]))),
     CONSTRAINT shop_config_checkout_expires_hours_check CHECK (((checkout_expires_hours >= 1) AND (checkout_expires_hours <= 168))),
     CONSTRAINT shop_config_checkout_theme_check CHECK ((checkout_theme = ANY (ARRAY['system'::text, 'light'::text, 'dark'::text]))),
     CONSTRAINT shop_config_font_family_check CHECK ((font_family = ANY (ARRAY['system'::text, 'inter'::text, 'roboto'::text, 'montserrat'::text, 'poppins'::text, 'playfair'::text]))),
+    CONSTRAINT shop_config_foreign_sales_mode_check CHECK ((foreign_sales_mode = ANY (ARRAY['off'::text, 'convert'::text]))),
+    CONSTRAINT shop_config_fx_margin_bps_check CHECK (((fx_margin_bps >= 0) AND (fx_margin_bps <= 1000))),
     CONSTRAINT shop_config_legal_form_check CHECK ((legal_form = ANY (ARRAY['jdg'::text, 'spzoo'::text, 'fundacja'::text, 'osoba_fizyczna'::text]))),
     CONSTRAINT shop_config_tax_mode_check CHECK ((tax_mode = ANY (ARRAY['local'::text, 'stripe_tax'::text])))
 );
@@ -18716,6 +19022,20 @@ COMMENT ON COLUMN public.shop_config.custom_settings IS 'Flexible JSONB field fo
 --
 
 COMMENT ON COLUMN public.shop_config.omnibus_enabled IS 'Global toggle for EU Omnibus Directive (2019/2161) price history display';
+
+
+--
+-- Name: COLUMN shop_config.foreign_sales_mode; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.shop_config.foreign_sales_mode IS 'off = every price is charged in the product currency; convert = the shop converts prices into the buyer currency at its own rate (sales_currencies).';
+
+
+--
+-- Name: COLUMN shop_config.fx_margin_bps; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.shop_config.fx_margin_bps IS 'Default margin added to the mid-market rate when converting, in basis points (200 = 2%). A currency may override it in sales_currencies.margin_bps.';
 
 
 --
@@ -20015,6 +20335,22 @@ ALTER TABLE ONLY public.refund_requests
 
 ALTER TABLE ONLY public.revenue_goals
     ADD CONSTRAINT revenue_goals_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: sales_currencies sales_currencies_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sales_currencies
+    ADD CONSTRAINT sales_currencies_pkey PRIMARY KEY (currency);
+
+
+--
+-- Name: sales_currency_countries sales_currency_countries_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.sales_currency_countries
+    ADD CONSTRAINT sales_currency_countries_pkey PRIMARY KEY (country);
 
 
 --
@@ -24518,6 +24854,20 @@ CREATE POLICY "Public read access for variant_groups" ON public.variant_groups F
 
 
 --
+-- Name: sales_currencies Public read access to sales_currencies; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Public read access to sales_currencies" ON public.sales_currencies FOR SELECT TO authenticated, anon USING (true);
+
+
+--
+-- Name: sales_currency_countries Public read access to sales_currency_countries; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Public read access to sales_currency_countries" ON public.sales_currency_countries FOR SELECT TO authenticated, anon USING (true);
+
+
+--
 -- Name: shop_config Public read access to shop_config; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -24760,6 +25110,20 @@ CREATE POLICY "Service role full access to oto_offers" ON public.oto_offers TO s
 --
 
 CREATE POLICY "Service role full access to payment method config" ON public.payment_method_config TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: sales_currencies Service role full access to sales_currencies; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access to sales_currencies" ON public.sales_currencies TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: sales_currency_countries Service role full access to sales_currency_countries; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access to sales_currency_countries" ON public.sales_currency_countries TO service_role USING (true) WITH CHECK (true);
 
 
 --
@@ -25623,6 +25987,18 @@ ALTER TABLE public.refund_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.revenue_goals ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: sales_currencies; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sales_currencies ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sales_currency_countries; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.sales_currency_countries ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: seat_reservations; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -25996,6 +26372,12 @@ column | public.shop_config.default_currency | anon | SELECT | postgres | -
 column | public.shop_config.default_currency | authenticated | SELECT | postgres | -
 column | public.shop_config.font_family | anon | SELECT | postgres | -
 column | public.shop_config.font_family | authenticated | SELECT | postgres | -
+column | public.shop_config.foreign_sales_mode | anon | SELECT | postgres | -
+column | public.shop_config.foreign_sales_mode | authenticated | SELECT | postgres | -
+column | public.shop_config.fx_margin_bps | anon | SELECT | postgres | -
+column | public.shop_config.fx_margin_bps | authenticated | SELECT | postgres | -
+column | public.shop_config.fx_rounding_enabled | anon | SELECT | postgres | -
+column | public.shop_config.fx_rounding_enabled | authenticated | SELECT | postgres | -
 column | public.shop_config.id | anon | SELECT | postgres | -
 column | public.shop_config.id | authenticated | SELECT | postgres | -
 column | public.shop_config.logo_url | anon | SELECT | postgres | -
@@ -26350,6 +26732,8 @@ function | public._event_line_seats(p_transaction_id uuid, p_session_id uuid, p_
 function | public._insert_order_lines(p_transaction_id uuid, p_currency text, p_lines jsonb, p_offline boolean) | postgres | EXECUTE | postgres | -
 function | public._order_coupon_discount(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
 function | public._order_coupon_discount(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
+function | public._order_fx(p_order jsonb) | postgres | EXECUTE | postgres | -
+function | public._order_fx(p_order jsonb) | service_role | EXECUTE | postgres | -
 function | public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) | postgres | EXECUTE | postgres | -
 function | public._order_grant_and_record(p_transaction_id uuid, p_user_id uuid, p_existing_user_id uuid, p_requested_user_id uuid, p_coupon_id uuid, p_coupon_mode text) | service_role | EXECUTE | postgres | -
 function | public._place_order_without_event(p_order jsonb, p_lines jsonb) | postgres | EXECUTE | postgres | -
@@ -26362,8 +26746,8 @@ function | public._redeem_coupon_for_order(coupon_id_param uuid, current_user_id
 function | public._redeem_coupon_for_order(coupon_id_param uuid, current_user_id uuid, existing_user_id uuid, customer_email_param text, transaction_id_var uuid) | service_role | EXECUTE | postgres | -
 function | public._reopen_cancelled_transfer(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public._reopen_cancelled_transfer(p_id uuid) | service_role | EXECUTE | postgres | -
-function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean) | postgres | EXECUTE | postgres | -
-function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean) | service_role | EXECUTE | postgres | -
+function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, base_currency_param text) | postgres | EXECUTE | postgres | -
+function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, base_currency_param text) | service_role | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public.access_entitled_end(p_user_id uuid, p_product_id uuid, p_dispute_id text) | postgres | EXECUTE | postgres | -
@@ -26384,6 +26768,9 @@ function | public.admin_get_product_oto_offer(product_id_param uuid) | postgres 
 function | public.admin_get_product_oto_offer(product_id_param uuid) | service_role | EXECUTE | postgres | -
 function | public.admin_save_oto_offer(source_product_id_param uuid, oto_product_id_param uuid, discount_type_param text, discount_value_param numeric, duration_minutes_param integer, is_active_param boolean, downsell_product_id_param uuid, downsell_discount_type_param text, downsell_discount_value_param numeric, downsell_duration_minutes_param integer) | postgres | EXECUTE | postgres | -
 function | public.admin_save_oto_offer(source_product_id_param uuid, oto_product_id_param uuid, discount_type_param text, discount_value_param numeric, duration_minutes_param integer, is_active_param boolean, downsell_product_id_param uuid, downsell_discount_type_param text, downsell_discount_value_param numeric, downsell_duration_minutes_param integer) | service_role | EXECUTE | postgres | -
+function | public.admin_update_foreign_sales_settings(p_settings jsonb) | authenticated | EXECUTE | postgres | -
+function | public.admin_update_foreign_sales_settings(p_settings jsonb) | postgres | EXECUTE | postgres | -
+function | public.admin_update_foreign_sales_settings(p_settings jsonb) | service_role | EXECUTE | postgres | -
 function | public.affiliate_admin(p_actor uuid) | postgres | EXECUTE | postgres | -
 function | public.affiliate_apply(p_user uuid, p_code text, p_display_name text, p_channel text, p_terms_version text) | postgres | EXECUTE | postgres | -
 function | public.affiliate_apply(p_user uuid, p_code text, p_display_name text, p_channel text, p_terms_version text) | service_role | EXECUTE | postgres | -
@@ -26790,6 +27177,8 @@ function | public.is_admin_cached() | anon | EXECUTE | postgres | -
 function | public.is_admin_cached() | authenticated | EXECUTE | postgres | -
 function | public.is_admin_cached() | postgres | EXECUTE | postgres | -
 function | public.is_admin_cached() | service_role | EXECUTE | postgres | -
+function | public.is_convertible_currency(p_code text) | postgres | EXECUTE | postgres | -
+function | public.is_convertible_currency(p_code text) | service_role | EXECUTE | postgres | -
 function | public.is_free_claimable_product(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.is_free_claimable_product(p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.is_free_grantable_now(p_product_type text, p_available_from timestamp with time zone, p_available_until timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -28701,6 +29090,38 @@ table | public.revenue_goals | service_role | SELECT | postgres | -
 table | public.revenue_goals | service_role | TRIGGER | postgres | -
 table | public.revenue_goals | service_role | TRUNCATE | postgres | -
 table | public.revenue_goals | service_role | UPDATE | postgres | -
+table | public.sales_currencies | anon | SELECT | postgres | -
+table | public.sales_currencies | authenticated | SELECT | postgres | -
+table | public.sales_currencies | postgres | DELETE | postgres | -
+table | public.sales_currencies | postgres | INSERT | postgres | -
+table | public.sales_currencies | postgres | REFERENCES | postgres | -
+table | public.sales_currencies | postgres | SELECT | postgres | -
+table | public.sales_currencies | postgres | TRIGGER | postgres | -
+table | public.sales_currencies | postgres | TRUNCATE | postgres | -
+table | public.sales_currencies | postgres | UPDATE | postgres | -
+table | public.sales_currencies | service_role | DELETE | postgres | -
+table | public.sales_currencies | service_role | INSERT | postgres | -
+table | public.sales_currencies | service_role | REFERENCES | postgres | -
+table | public.sales_currencies | service_role | SELECT | postgres | -
+table | public.sales_currencies | service_role | TRIGGER | postgres | -
+table | public.sales_currencies | service_role | TRUNCATE | postgres | -
+table | public.sales_currencies | service_role | UPDATE | postgres | -
+table | public.sales_currency_countries | anon | SELECT | postgres | -
+table | public.sales_currency_countries | authenticated | SELECT | postgres | -
+table | public.sales_currency_countries | postgres | DELETE | postgres | -
+table | public.sales_currency_countries | postgres | INSERT | postgres | -
+table | public.sales_currency_countries | postgres | REFERENCES | postgres | -
+table | public.sales_currency_countries | postgres | SELECT | postgres | -
+table | public.sales_currency_countries | postgres | TRIGGER | postgres | -
+table | public.sales_currency_countries | postgres | TRUNCATE | postgres | -
+table | public.sales_currency_countries | postgres | UPDATE | postgres | -
+table | public.sales_currency_countries | service_role | DELETE | postgres | -
+table | public.sales_currency_countries | service_role | INSERT | postgres | -
+table | public.sales_currency_countries | service_role | REFERENCES | postgres | -
+table | public.sales_currency_countries | service_role | SELECT | postgres | -
+table | public.sales_currency_countries | service_role | TRIGGER | postgres | -
+table | public.sales_currency_countries | service_role | TRUNCATE | postgres | -
+table | public.sales_currency_countries | service_role | UPDATE | postgres | -
 table | public.seat_reservations | authenticated | SELECT | postgres | -
 table | public.seat_reservations | postgres | DELETE | postgres | -
 table | public.seat_reservations | postgres | INSERT | postgres | -
@@ -29436,6 +29857,8 @@ purchase_attribution | 0
 rate_limits | 0
 refund_requests | 0
 revenue_goals | 0
+sales_currencies | 28
+sales_currency_countries | 53
 seat_reservations | 0
 seller_embed_settings | 0
 seller_license_keys | 0
