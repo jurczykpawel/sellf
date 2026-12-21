@@ -1987,5 +1987,118 @@
   ],
   "8f84b0cd24de46b6270bc4ebbc4430d02b7de713": [
     "buyer-emails.md"
+  ],
+  "9799bcf2a621f0e464ab48374d892ab18cca603e": [
+    "api.md"
+  ],
+  "ac67bc2acb7a8f92fd259c20ec589d83c4195a20": [
+    "buyer-emails.md"
+  ],
+  "87f3b9e21d8c9237b882ed16d48d4778ec006bff": [
+    "none — bug fix: the webhook test route caps a chunked body like every other route; no documented behaviour, setting or API changes"
+  ],
+  "04989a22b53ab38048262a1b2659bed3229dbab0": [
+    "buyer-emails.md"
+  ],
+  "1b485ff267f94da83477c535106c565e7e8c4b5d": [
+    "buyer-emails.md"
+  ],
+  "b1046a4b955fba131401a4f55c561a7cabda7e8d": [
+    "api.md"
+  ],
+  "958c97458a988aa6ee0e38baf15301a755e61ab7": [
+    "none — Migration safety line for databases that ran an unreleased build of the 2026.12.4 file; no seller workflow changes."
+  ],
+  "1fc53845e4d51691c979797aa75e9baa30dae023": [
+    "buyer-emails.md"
+  ],
+  "a1209d16c8066b4749548dafd278d44b933e6e7e": [
+    "none — restores the preferences window focus trap that an unreleased 2026.12.4 commit (1b485ff2) removed; no released behaviour changes"
+  ],
+  "5c9c7127f6d993df3af1604412b73e727c687105": [
+    "configuration.md"
+  ],
+  "22b8392af738a10de48fc8f10a5f1a59fb291105": [
+    "api.md"
+  ],
+  "f01582d791c52b0e599ef21ba7586f3b8c754df6": [
+    "none — Duplicate of a bundle now copies its components, OTO offer, categories and tags as the button promises; no docs page describes product duplication."
+  ],
+  "be9998ee1a0e8c7777bb821582c1cb28a4bf7744": [
+    "none — The existing Link checkout setting now also hides Link in the card form, as it is labelled; no docs page describes that setting."
+  ],
+  "41320376ea1eafc9b43a297890860d98f05e7807": [
+    "license-integration.md"
+  ],
+  "27fa01e702347517ae80966307f3059d82a0b4bf": [
+    "api.md"
+  ],
+  "3c3a371b2a81dd32ba0fc395c4c985b9e0d4e445": [
+    "api.md"
+  ],
+  "395a9cc0b692bced8fb40b71c8566da435ec621d": [
+    "cookie-consent.md"
+  ],
+  "3505055872230424766c86cafaa33036bfec7216": [
+    "purchase-attribution.md"
+  ],
+  "e9cd9dd301435eb00b9b281b7cac9290d0222b04": [
+    "cookie-consent.md"
+  ],
+  "d7a9b315c2822d8753d3acdb9e20af79723be57a": [
+    "cookie-consent.md",
+    "purchase-attribution.md"
+  ],
+  "52c10485485fab51d1a9d0d4cdb5b917bd6ff625": [
+    "cookie-consent.md"
+  ],
+  "5ee1436b97439f2896269bb0eef4c64f3a429564": [
+    "cookie-consent.md"
+  ],
+  "312c35d1c2f7544ad1b98556462368f0adff78d4": [
+    "cookie-consent.md",
+    "purchase-attribution.md"
+  ],
+  "a639d8af26ce2712a32029fe2586f069127dee51": [
+    "cookie-consent.md"
+  ],
+  "ef70b42a3e1f9863d1903c54202c9f6843ec38f2": [
+    "none — keeps the API v1 schema building after the unreleased W465e consent schema change; no seller workflow changes"
+  ],
+  "12ad1071fb120c7e4f9ef456bbae87fd7f1c2826": [
+    "none — fixes the hourly data reset of the public demo instance; sellers' instances do not run it"
+  ],
+  "2efa76f6ea2ccfab4685c5b3de6db47deda87d2c": [
+    "ui-upgrades.md"
+  ],
+  "0ae75b558aaed99fbedc0088650963000d3678d8": [
+    "configuration.md"
+  ],
+  "35cbab520f2136b566f637726325bc4d43b7c84c": [
+    "buyer-emails.md"
+  ],
+  "12132f4db6c94a05659e126898af7e8b1eabc726": [
+    "none — protects the hourly reset of the public demo and caps one background Stripe call; no seller workflow changes"
+  ],
+  "8230dc8f7bc004c3543ce639d5ce4f3ac115c222": [
+    "api.md"
+  ],
+  "190e01eb41b5853eb18dd873b284c16a03d94463": [
+    "configuration.md"
+  ],
+  "987cc61a38e2bd7195cbddece03eb0131394af8f": [
+    "configuration.md"
+  ],
+  "c06df400fd4e7dc551fc760007c6aab521f42326": [
+    "cookie-consent.md"
+  ],
+  "a2579d099a5abb6c6a5b4525ba1daa636646d51b": [
+    "configuration.md"
+  ],
+  "0e9674bfc7ff5cca76edbc67f693bb040becaf9b": [
+    "none — wording fix in an admin panel warning; no documented workflow changes."
+  ],
+  "112df3e7e9b9fe4fec345ec52c965b807d121fcb": [
+    "none — test-only change: the payment-page consent withdraw E2E waits for the Pixel on that page; no product behaviour changes"
   ]
 }

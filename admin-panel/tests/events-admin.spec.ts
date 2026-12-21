@@ -1,6 +1,7 @@
 /** Event authoring, availability and seeded participant overview. */
 import { test, expect } from '@playwright/test';
 import { setAuthSession, supabaseAdmin } from './helpers/admin-auth';
+import { clickRowMenuItem } from './helpers/product-row';
 import { acceptAllCookies } from './helpers/consent';
 import { openFormSection } from './helpers/product-form';
 import type { Page } from '@playwright/test';
@@ -74,9 +75,8 @@ test('duplicates an event product with new sessions and tiers and no reservation
   const source='e3000000-0000-4000-a000-000000000001'; const copySlug=`event-copy-${Date.now()}`;
   const before=await supabaseAdmin.from('products').select('product_sessions(id,starts_at,capacity,product_price_tiers(id,label,price,seats))').eq('id',source).single();
   expect(before.error).toBeNull(); expect(before.data!.product_sessions.length).toBeGreaterThan(0);
-  await page.getByPlaceholder(/Szukaj/i).first().fill('Warsztat automatyzacji');
-  const row=page.locator('tr').filter({hasText:'Warsztat automatyzacji'}).first();
-  await row.locator('button[aria-expanded]').click(); await page.locator('button').filter({hasText:/^Duplikuj$/}).first().click();
+  const original=await supabaseAdmin.from('products').select('name').eq('id',source).single(); expect(original.error).toBeNull();
+  await clickRowMenuItem(page,original.data!.name,/^Duplikuj$/);
   await page.locator('#name').fill(copyName); await page.locator('#slug').fill(copySlug);
   const save=page.getByRole('dialog').getByRole('button',{name:/Publikuj/i}); await expect(save).toBeEnabled(); await save.click();
   await expect(page.getByRole('dialog')).not.toBeVisible();

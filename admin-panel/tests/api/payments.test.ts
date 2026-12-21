@@ -338,6 +338,15 @@ describe('Payments API v1', () => {
       if (txError) throw txError;
       searchTxIds.push(tx.id);
       needleOrderNumber = tx.order_number;
+
+      // A second own payment the order number search must not return.
+      const { data: decoy, error: decoyError } = await supabase
+        .from('payment_transactions')
+        .insert({ customer_email: `search-decoy-${r}@example.com`, amount: 4900, currency: 'USD', status: 'completed', product_id: searchProductId, session_id: `cs_decoy_${r}` })
+        .select('id')
+        .single();
+      if (decoyError) throw decoyError;
+      searchTxIds.push(decoy.id);
     });
 
     afterAll(async () => {
@@ -353,7 +362,8 @@ describe('Payments API v1', () => {
       for (const query of [String(needleOrderNumber), `#${needleOrderNumber}`]) {
         const { status, data } = await get<ApiResponse<Payment[]>>(`/api/v1/payments?search=${encodeURIComponent(query)}`);
         expect(status).toBe(200);
-        expect(data.data!.map((p) => p.id)).toEqual([searchTxIds[0]]);
+        // Other tests' rows can contain the same digits in another searched field: judge this test's payments only.
+        expect(data.data!.map((p) => p.id).filter((id) => searchTxIds.includes(id))).toEqual([searchTxIds[0]]);
       }
     });
 

@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { waitFor, fireEvent } from '@testing-library/dom';
 import { GET } from '@/app/embed/v1/checkout.js/route';
 vi.mock('@/lib/stripe/publishable-key', () => ({ getStripePublishableKey: () => 'pk_test_fixture' }));
+vi.mock('@/lib/integrations/public-config', () => ({ getPublicIntegrationsConfig: async () => null }));
 afterEach(() => { document.body.innerHTML = ''; document.documentElement.lang = ''; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it.each([['pl', '', 'en-US', 'pl'], ['pl', 'en', 'pl-PL', 'en'], ['', '', 'pl-PL', 'pl']])('resolves page %s and snippet %s before browser %s', async (page, snippet, browser, expected) => {
   document.documentElement.lang = page;

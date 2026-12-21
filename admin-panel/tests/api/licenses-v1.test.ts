@@ -6,9 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { verifySellfLicense } from '@/lib/license-keys/sdk';
 import { API_URL, supabaseAdmin } from './setup';
+import { MAILPIT_URL as MAILPIT } from '../helpers/mailpit';
 
 const db = supabaseAdmin();
-const MAILPIT = process.env.MAILPIT_URL || 'http://127.0.0.1:54324';
 let seller: string, adminRow: string, product: string, kid: string;
 const keys: Record<string, string> = {};
 const keyIds: string[] = [];

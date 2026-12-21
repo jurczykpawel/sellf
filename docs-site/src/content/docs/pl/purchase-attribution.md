@@ -29,7 +29,7 @@ i produkty darmowe. Zakup z kuponem partnera zawsze trafia do kanału `affiliate
 - **Zgoda analityczna** — skrypt pamięta pierwszy i ostatni kontakt oraz licznik wizyt
   w `localStorage` domeny strony. Zgoda marketingowa dodatkowo zachowuje identyfikator kliknięcia reklamy.
 
-Na stronach Sellf zgodę daje baner ciasteczek Sellf. Na Twoich stronach (osadzony koszyk, bramka
+Na stronach Sellf zgodę daje baner ciasteczek Sellf albo Twój system zgód w trybie [Baner z Twojej strony](/pl/cookie-consent/); wtedy wizyta zapisuje się po odpowiedzi tego systemu (do 3 s), a osadzony koszyk sam czyta Twój baner. Na Twoich stronach (osadzony koszyk, bramka
 treści) przekaż decyzję swojego banera:
 
 ```html

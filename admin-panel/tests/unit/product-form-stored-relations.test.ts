@@ -9,6 +9,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type React from 'react';
 import { useProductForm } from '@/components/ProductFormModal/hooks/useProductForm';
+import { duplicateProductDraft } from '@/lib/product-duplicate';
 import type { Product } from '@/types';
 
 const mocks = vi.hoisted(() => ({ postInternal: vi.fn(), getCustom: vi.fn(), bundleRead: vi.fn(), getProductCategories: vi.fn(), getProductTags: vi.fn() }));
@@ -153,4 +154,19 @@ it('a refused sale counter reset keeps the count and reports failure', async () 
   await act(async () => { ok = await result.current.resetSaleCounter(); });
   expect(ok).toBe(false);
   expect(result.current.formData.sale_quantity_sold).toBe(7);
+});
+
+it('a duplicate of a bundle starts with the original components, OTO offer, categories and tags', async () => {
+  mocks.getCustom.mockResolvedValue({ has_oto: true, oto_product_id: 'p3', discount_type: 'percentage', discount_value: 30, duration_minutes: 10 });
+  const copy = duplicateProductDraft(stored({ is_bundle: true }), '[COPY] ');
+  const { result } = open(copy);
+  await act(async () => {});
+  expect(mocks.getCustom).toHaveBeenCalledWith('products/p1/oto');
+  expect(result.current.storedDataState).toBe('ready');
+  // The seller gives the copy its own slug before saving.
+  act(() => { result.current.setFormData(prev => ({ ...prev, slug: 'course-copy' })); });
+  await act(async () => { await result.current.handleSubmit(submitEvent); });
+  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+    bundleItemIds: ['p2'], oto_enabled: true, oto_product_id: 'p3', categories: ['c1'], tags: ['t1'],
+  }));
 });

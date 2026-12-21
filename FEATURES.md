@@ -27,7 +27,7 @@
 - **Icons and images** - Icon URL, Image URL, Thumbnail URL
 
 ### Pricing and Promotions
-- **Prices in multiple currencies** - 26 currencies (USD, EUR, PLN, GBP, JPY, CAD, AUD, etc.)
+- **Prices in multiple currencies** - 16 currencies in the product editor, 33 accepted by the API (USD, EUR, PLN, GBP, JPY, CAD, AUD, etc.)
 - **VAT handling** - VAT rate + "price includes VAT" option
 - **Sale price** - Promotional price with:
   - Time limit (`sale_price_until`)
@@ -374,7 +374,7 @@ Sellf does not send transactional emails for subscription events. It dispatches 
 ## 13. Multi-Currency Support
 
 ### Currency Conversion
-- **26 currencies** - USD, EUR, PLN, GBP, JPY, CAD, AUD, CHF, etc.
+- **16 currencies in the product editor, 33 through the API** - USD, EUR, PLN, GBP, JPY, CAD, AUD, CHF, etc.
 - **Currency providers** - ECB, ExchangeRate-API, Fixer.io
 - **Encrypted API keys** - AES-256-GCM encryption
 - **Auto-refresh** - Automatic rate refresh

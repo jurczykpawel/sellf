@@ -176,7 +176,6 @@ describe('Area 8: RLS Policy Completeness', () => {
     'webhook_endpoints',
     'webhook_logs',
     'integrations_config',
-    'custom_scripts',
     'consent_logs',
     'video_progress',
     'video_events',

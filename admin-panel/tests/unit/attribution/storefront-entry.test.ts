@@ -22,14 +22,14 @@ const consent = (categories: string[]) => { document.cookie = `sellf_consent_v3=
 const mount = () => render(React.createElement(SmartLandingClient, { hasProducts: true, shopConfig: null, year: 2026, showSellfBranding: true }));
 afterEach(() => { cleanup(); localStorage.clear(); document.cookie = 'sellf_consent_v3=; max-age=0; path=/'; window.history.replaceState(null, '', '/'); vi.unstubAllGlobals(); });
 
-it('retains the store campaign as first touch and the product campaign as last touch', () => {
+it('retains the store campaign as first touch and the product campaign as last touch', async () => {
   consent(['analytics']);
   window.history.replaceState(null, '', '/en/store?utm_source=first&utm_campaign=store&ref=partner');
   mount();
   window.history.replaceState(null, '', '/en/p/course?utm_source=second&utm_campaign=product');
-  expect(readBrowserAttribution()).toMatchObject({ first: { source: 'first', campaign: 'store', landing_path: '/en/store' }, last: { source: 'second' }, sessions_count: 1 });
+  expect(await readBrowserAttribution()).toMatchObject({ first: { source: 'first', campaign: 'store', landing_path: '/en/store' }, last: { source: 'second' }, sessions_count: 1 });
 });
-it('captures the current landing after consent and clears history on withdrawal', () => {
+it('captures the current landing after consent and clears history on withdrawal', async () => {
   window.history.replaceState(null, '', '/pl/store?utm_source=landing');
   mount();
   expect(localStorage.getItem(ATTRIBUTION_STORAGE_KEY)).toBeNull();
@@ -40,20 +40,20 @@ it('captures the current landing after consent and clears history on withdrawal'
   act(() => { window.dispatchEvent(new Event('cc:onChange')); });
   expect(localStorage.getItem(ATTRIBUTION_STORAGE_KEY)).toBeNull();
 });
-it('does not store campaign history without consent', () => {
+it('does not store campaign history without consent', async () => {
   window.history.replaceState(null, '', '/en/store?utm_source=first&ref=partner');
   mount();
   window.history.replaceState(null, '', '/en/p/course?utm_source=second');
-  expect(readBrowserAttribution()).toMatchObject({ consent: 'none', first: null, last: { source: 'second' } });
+  expect(await readBrowserAttribution()).toMatchObject({ consent: 'none', first: null, last: { source: 'second' } });
   expect(localStorage.getItem(ATTRIBUTION_STORAGE_KEY)).toBeNull();
 });
 
-it('captures query-only campaign navigation while the storefront stays mounted', () => {
+it('captures query-only campaign navigation while the storefront stays mounted', async () => {
   consent(['analytics']);
   window.history.replaceState(null, '', '/en/store?utm_source=first');
   const view = mount();
   window.history.replaceState(null, '', '/en/store?utm_source=next');
   view.rerender(React.createElement(SmartLandingClient, { hasProducts: true, shopConfig: null, year: 2026, showSellfBranding: true }));
   window.history.replaceState(null, '', '/en/p/course');
-  expect(readBrowserAttribution()).toMatchObject({ first: { source: 'first' }, last: { source: 'next' }, sessions_count: 1 });
+  expect(await readBrowserAttribution()).toMatchObject({ first: { source: 'first' }, last: { source: 'next' }, sessions_count: 1 });
 });

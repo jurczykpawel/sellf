@@ -37,4 +37,15 @@ describe('GET /api/v1/openapi.json', () => {
     expect(response.status).toBe(204);
     expect(response.headers.get('access-control-allow-methods')).toBe('GET, OPTIONS');
   });
+
+  it('describes the bundle components a grant could not give @W468a', async () => {
+    const spec = await (await GET(new NextRequest(url))).json();
+    const success = spec.paths['/users/{id}/access'].post.responses['201'].content['application/json'].schema;
+    const resolve = (schema: { $ref?: string }) => schema.$ref ? spec.components.schemas[schema.$ref.split('/').pop()!] : schema;
+    const granted = resolve(success.properties.data);
+    const failed = granted.properties.failed_components;
+    expect(failed.type).toBe('array');
+    expect(Object.keys(resolve(failed.items).properties).sort()).toEqual(['name', 'product_id']);
+    expect(failed.description).toMatch(/bundle/i);
+  });
 });

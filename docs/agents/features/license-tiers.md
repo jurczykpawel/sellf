@@ -10,5 +10,6 @@ A small set of admin-panel features are gated by a license tier (`free`, `regist
 - `api-key-scopes` — broader API key scopes (`pro+`)
 - `webhook-product-scoping` / `webhook-payload-customization` — advanced webhook config (`pro+`)
 - `license-key-issuance` / `license-revoked-webhook` — sell licensed products (`pro+`)
+- `external-consent-banner` — switching to, or changing, the banner from your site (`consent_provider='external'`, `saveIntegrationsConfig`) (`pro+`). Rule P2: after Pro lapses the running mode keeps working, changing its settings needs Pro, going back to the Sellf banner is always allowed.
 
 Resolution is DB-first (`license_keys` table) with env fallback (`SELLF_LICENSE_KEY`).

@@ -16,6 +16,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { addressMailRetryAfterSeconds, allowMailToAddress } from './address-limit';
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import { deliverMagicLink } from './deliver';
+import { hasResendIntent, separateLicenseLink, withResendIntent } from './license-link';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MagicLinkErrorCode, MagicLinkResult } from './types';
 
@@ -45,7 +46,7 @@ interface QueueInput {
   data?: Record<string, string | Record<string, string>>;
   kind: AuthMailRetryKind;
   code: AuthMailRetryCode;
-  /** The buyer's explicit resend: parks the link again even after an earlier delivery. */
+  /** The buyer's explicit resend: parks the link again even after an earlier delivery, and the worker sends it even when the license mail carries the link. */
   reopenSent?: boolean;
 }
 
@@ -57,7 +58,7 @@ interface QueueInput {
  */
 export async function queueAuthMailRetry(input: QueueInput): Promise<MagicLinkResult> {
   const { data: parked, error } = await createAdminClient().rpc('queue_auth_mail_retry', {
-    p_email: input.email, p_redirect_to: input.redirectTo, p_data: input.data ?? {}, p_kind: input.kind, p_error: input.code, p_reopen_sent: input.reopenSent === true,
+    p_email: input.email, p_redirect_to: input.redirectTo, p_data: input.reopenSent ? withResendIntent(input.data) : input.data ?? {}, p_kind: input.kind, p_error: input.code, p_reopen_sent: input.reopenSent === true,
   });
   // A purchase still being stored is not a refusal the buyer could act on: callers see a failed send.
   const code: MagicLinkErrorCode = input.code === PURCHASE_PENDING_CODE ? 'send_failed' : input.code;
@@ -192,7 +193,8 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
         // purchase reads as pending and waits for the next attempt.
         const purchaseExpected = row.data[ACCESS_FALLBACK_FLAG] === 'true' || row.data.purchase_mail_pending === 'true' || Boolean(row.data.purchase_product);
         const purchaseGone = purchaseExpected && !context.purchase_product && context.purchase_mail_pending !== 'true';
-        if (purchaseGone || (context.license_mail_managed === 'true' && await readBuyerEmailPolicy(db) === true)) {
+        const link = separateLicenseLink(context, hasResendIntent(row.data));
+        if (purchaseGone || (link.leftToLicenseMail && await readBuyerEmailPolicy(db) === true)) {
           await db.from('auth_mail_retries').delete().eq('id', row.id);
           processed++;
           continue;
@@ -204,9 +206,11 @@ export async function runAuthMailRetries(db: SupabaseClient = createAdminClient(
         }
         if (context.purchase_mail_pending === 'true') { purchaseReady = false; deliveryCode = PURCHASE_PENDING_CODE; }
         // Purchase and event details are re-read at delivery; values parked earlier may be stale.
-        row.data = { locale: row.data.locale === 'pl' ? 'pl' : 'en', ...context };
+        row.data = { locale: row.data.locale === 'pl' ? 'pl' : 'en', ...link.data };
       }
     }
+    // Internal marks never reach the rendered mail; the stored row keeps them for a later attempt.
+    row.data = separateLicenseLink(row.data).data;
     const keys = row.data.license_keys && typeof row.data.license_keys === 'object'
       ? Object.values(row.data.license_keys) : row.data.license_key ? [row.data.license_key] : [];
     if (keys.length) {

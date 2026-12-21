@@ -89,6 +89,9 @@ function loadStripeEnvConfig(): Record<string, string> {
 const nextConfig: NextConfig = {
   /* config options here */
   output: 'standalone',
+  // `next dev` would otherwise write an untracked admin-panel/AGENTS.md (rules and upgrade
+  // reminders); the repo's guide is the root one.
+  agentRules: false,
   // Next 16.5 renders the idle dev indicator as a second role="status" element on every page, which makes
   // the e2e suite's getByRole('status') ambiguous (gate 48535552030). Errors and the DevTools badge still show.
   devIndicators: false,
@@ -97,6 +100,7 @@ const nextConfig: NextConfig = {
   // outputFileTracingRoot intentionally unset — pinning it OOM-ed Turbopack dev (#81161).
   poweredByHeader: false,
   experimental: {
+    agentUpgrade: false,
     // Enable if you need server actions
     serverActions: {
       bodySizeLimit: '2mb',

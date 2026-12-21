@@ -15,6 +15,7 @@ import { issueLicensesForOrder, resolveComponentProductIds } from '@/lib/service
 import { buildPurchaseWebhookPayload } from '@/lib/services/webhook-payload';
 import { captureAndPersistOrderTax } from '@/lib/services/tax-snapshot';
 import { trackServerSideConversion, generatePurchaseEventId } from '@/lib/tracking';
+import type { ServerTrackingData } from '@/lib/tracking/server';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
 import type Stripe from 'stripe';
@@ -104,10 +105,12 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   payload.order.orderNumber = tx.order_number;
   payload.order.settledVia = tx.settled_via ?? (provider.kind === 'offline' ? 'bank_transfer' : 'stripe');
   if (licenses.length) payload.licenses = licenses;
+  let orderConsent: string | null = null;
   try {
     // Purchase source is informative: a lookup failure never blocks fulfilment.
     const { data: attributionRow } = await args.supabase.from('purchase_attribution')
       .select(PURCHASE_ATTRIBUTION_COLUMNS).eq('transaction_id', tx.id).maybeSingle();
+    orderConsent = (attributionRow as { consent?: string } | null)?.consent ?? null;
     if (attributionRow) payload.attribution = toWebhookAttribution(toPurchaseAttributionView(attributionRow as unknown as Parameters<typeof toPurchaseAttributionView>[0]));
   } catch (error) {
     console.error('[fulfillPaidOrder] Attribution unavailable:', error instanceof Error ? error.message : 'Unknown error');
@@ -124,21 +127,41 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
     fulfillment_pending: false,
   }).eq('id', tx.id);
   if (savedError) throw new Error('Order fulfillment state unavailable');
+  const slug = 'slug' in payload.product ? payload.product.slug : null;
   if (provider.kind === 'stripe' && args.source === 'stripe_webhook') {
-    const slug = 'slug' in payload.product ? payload.product.slug : null;
     if (typeof slug === 'string') {
       revalidateTag('recent-supporters', { expire: 0 });
       revalidateTag(`product:${slug}`, { expire: 0 });
     }
-    const baseUrl = getPublicBaseUrl();
-    trackServerSideConversion({
-      eventName: 'Purchase', eventId: generatePurchaseEventId(tx.session_id),
-      eventSourceUrl: slug ? `${baseUrl}/p/${slug}` : baseUrl,
-      value: fromMinorUnits(args.amount, args.currency), currency: args.currency.toUpperCase(),
-      items: [{ item_id: args.productId, item_name: 'name' in payload.product ? payload.product.name : 'Unknown Product', price: fromMinorUnits(args.amount, args.currency), quantity: 1 }],
-      orderId: tx.session_id, userEmail: tx.customer_email || args.customerEmail,
-    }).catch(error => console.error('[fulfillPaidOrder] Purchase tracking error:', error));
   }
+  const conversion = serverPurchaseConversion({
+    kind: provider.kind, source: args.source, txId: tx.id, sessionId: tx.session_id, consent: orderConsent,
+    productId: args.productId, productName: 'name' in payload.product ? payload.product.name : 'Unknown Product',
+    slug: typeof slug === 'string' ? slug : null, amount: args.amount, currency: args.currency,
+    email: tx.customer_email || args.customerEmail, baseUrl: getPublicBaseUrl(),
+  });
+  if (conversion) trackServerSideConversion(conversion).catch(error => console.error('[fulfillPaidOrder] Purchase tracking error:', error));
+}
+
+/**
+ * Purchase sent from the server: once per order (the Stripe webhook for card payments, the confirmation of a bank
+ * transfer), with the marketing consent stored with the order (purchase_attribution.consent) and the event id the
+ * thank-you page uses, so Meta deduplicates the browser and server events.
+ */
+export function serverPurchaseConversion(input: {
+  kind: 'stripe' | 'offline'; source?: 'stripe_webhook'; txId: string; sessionId: string | null; consent: string | null;
+  productId: string; productName: string; slug: string | null; amount: number; currency: string; email: string; baseUrl: string;
+}): ServerTrackingData | null {
+  if (input.kind === 'stripe' && (input.source !== 'stripe_webhook' || !input.sessionId)) return null;
+  const ref = input.kind === 'stripe' ? input.sessionId! : input.txId;
+  const value = fromMinorUnits(input.amount, input.currency);
+  return {
+    eventName: 'Purchase', eventId: generatePurchaseEventId(ref),
+    eventSourceUrl: input.slug ? `${input.baseUrl}/p/${input.slug}` : input.baseUrl,
+    value, currency: input.currency.toUpperCase(),
+    items: [{ item_id: input.productId, item_name: input.productName, price: value, quantity: 1 }],
+    orderId: ref, userEmail: input.email, hasConsent: input.consent === 'marketing',
+  };
 }
 
 /**

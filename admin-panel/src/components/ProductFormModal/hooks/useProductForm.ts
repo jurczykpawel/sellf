@@ -19,10 +19,13 @@ import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { getVideoValidationMessage } from '@/lib/playerstack';
 import { isTrustedDownloadUrl } from '@/lib/trustedDownloadProviders';
 import { useConfig } from '@/components/providers/config-provider';
+import { CONTENT_URL_KEY, MAX_CONTENT_URL_LENGTH, isHttpsUrl, isUrlContentType, pickConfig } from '@/lib/content-items';
+import type { UrlContentType } from '@/lib/content-items';
 import { createClient } from '@/lib/supabase/client';
 import { api, ApiError } from '@/lib/api/client';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
 import type { EmbeddedTaxonomy } from '@/lib/api/embed';
+import { storedSourceId } from '@/lib/product-duplicate';
 import {
   ProductFormData,
   OtoState,
@@ -45,6 +48,13 @@ interface UseProductFormProps {
   onSubmit: (formData: ProductFormData) => Promise<void>;
   /** Seed a brand-new product as a bundle (ignored when editing an existing product). */
   defaultIsBundle?: boolean;
+}
+
+/** Materials stored with another type's settings are cleaned on save; the server refuses them. */
+function withoutForeignConfigKeys(config: ProductFormData['content_config']): ProductFormData['content_config'] {
+  const items = (config as ProductContentConfig).content_items;
+  if (!items) return config;
+  return { ...config, content_items: items.map(item => ({ ...item, config: pickConfig(item.type, item.config ?? {}) })) };
 }
 
 export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: UseProductFormProps) {
@@ -241,8 +251,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   }, [isOpen, product, initializeForm]);
 
   const [formSession, setFormSession] = useState<{ isOpen: boolean; productId?: string } | null>(null);
-  if (!formSession || formSession.isOpen !== isOpen || formSession.productId !== product?.id) {
-    setFormSession({ isOpen, productId: product?.id });
+  if (!formSession || formSession.isOpen !== isOpen || formSession.productId !== storedSourceId(product)) {
+    setFormSession({ isOpen, productId: storedSourceId(product) });
     if (isOpen) {
       initializeOto(initialOtoState);
       setShopConfigLoaded(false);
@@ -250,7 +260,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       setLoadingTags(true);
       setLoadingProducts(true);
       setUrlValidation({});
-      setStoredDataState(product?.id ? 'loading' : 'ready');
+      setStoredDataState(storedSourceId(product) ? 'loading' : 'ready');
       setStoredReadAttempt(0);
       if (product) {
         // For existing products. ux_product_type is form-only state — derive it
@@ -286,9 +296,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           content_config: product.content_config || { content_items: [] },
           success_redirect_url: product.success_redirect_url || '',
           pass_params_to_redirect: product.pass_params_to_redirect || false,
-          // GET /api/v1/products/:id embeds the assigned categories and tags (a duplicate starts without them).
-          categories: product.id ? (product as Product & { categories?: EmbeddedTaxonomy[] }).categories?.map(c => c.id) ?? [] : [],
-          tags: product.id ? (product as Product & { tags?: EmbeddedTaxonomy[] }).tags?.map(tag => tag.id) ?? [] : [],
+          // GET /api/v1/products/:id embeds the assigned categories and tags; a duplicate carries the original's.
+          categories: (product as Product & { categories?: EmbeddedTaxonomy[] }).categories?.map(c => c.id) ?? [],
+          tags: (product as Product & { tags?: EmbeddedTaxonomy[] }).tags?.map(tag => tag.id) ?? [],
           omnibus_exempt: product.omnibus_exempt || false,
           sale_price: product.sale_price || null,
           sale_price_until: product.sale_price_until || null,
@@ -367,10 +377,10 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   }, []);
 
   useEffect(() => {
-    // A duplicate draft has no id yet: nothing stored to fetch.
-    if (!isOpen || !product?.id) return;
+    // A new product has nothing stored to fetch; a duplicate reads the original's relations.
+    const productId = storedSourceId(product);
+    if (!isOpen || !productId) return;
     let active = true;
-    const productId = product.id;
     if (storedReadAttempt === 0 || storedReads.current.productId !== productId) {
       storedReads.current = { productId, bundle: false, oto: false };
     }
@@ -378,7 +388,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
     const readBundleItems = async (): Promise<void> => {
       if (done.bundle) return;
-      if (!product.is_bundle) { done.bundle = true; return; }
+      if (!product?.is_bundle) { done.bundle = true; return; }
       const supabase = await createClient();
       const { data, error } = await supabase
         .from('bundle_items')
@@ -468,7 +478,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
   // Validate content item URL
   // Returns i18n message keys in `message` field — translated in ContentDeliverySection
-  const validateContentItemUrl = useCallback((url: string, type: 'video_embed' | 'download_link'): UrlValidation => {
+  const validateContentItemUrl = useCallback((url: string, type: UrlContentType): UrlValidation => {
     const platformLabels: Record<string, string> = {
       youtube: 'YouTube', vimeo: 'Vimeo', bunny: 'Bunny.net',
       wistia: 'Wistia', twitch: 'Twitch',
@@ -504,6 +514,11 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       } catch {
         return { isValid: false, message: 'invalidUrlFormat' };
       }
+    } else if (type === 'external_link') {
+      if (url.length > MAX_CONTENT_URL_LENGTH) return { isValid: false, message: 'linkUrlTooLong' };
+      return isHttpsUrl(url)
+        ? { isValid: true, message: 'validLinkUrl' }
+        : { isValid: false, message: 'httpsUrlRequired' };
     }
 
     return { isValid: false, message: 'unknownType' };
@@ -513,8 +528,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   if (isOpen && product) {
     const items = (product.content_config as ProductContentConfig)?.content_items || [];
     items.forEach((item, index) => {
-      const url = item.type === 'video_embed' ? item.config?.embed_url : item.config?.download_url;
-      if (url) initialUrlValidation[index] = validateContentItemUrl(url, item.type as 'video_embed' | 'download_link');
+      if (!isUrlContentType(item.type)) return;
+      const url = item.config?.[CONTENT_URL_KEY[item.type]];
+      if (url) initialUrlValidation[index] = validateContentItemUrl(url, item.type);
     });
   }
   const urlValidation = { ...initialUrlValidation, ...urlValidationOverrides };
@@ -732,21 +748,18 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       const invalidItems: number[] = [];
 
       contentItems.forEach((item, index) => {
-        if (item.type === 'video_embed' || item.type === 'download_link') {
-          const url = item.type === 'video_embed'
-            ? item.config?.embed_url
-            : item.config?.download_url;
-
-          if (url) {
-            const validation = validateContentItemUrl(url, item.type);
-            if (!validation.isValid) {
-              invalidItems.push(index);
-              setUrlValidation(prev => ({
-                ...prev,
-                [index]: validation
-              }));
-            }
-          }
+        let validation: UrlValidation | null = null;
+        if (isUrlContentType(item.type)) {
+          const url = item.config?.[CONTENT_URL_KEY[item.type]];
+          // A link material is nothing without its URL; video and file items may be filled in later.
+          if (url || item.type === 'external_link') validation = validateContentItemUrl(url ?? '', item.type);
+        } else if (item.type === 'markdown_text' && !item.config?.markdown?.trim()) {
+          validation = { isValid: false, message: 'markdownRequired' };
+        }
+        if (validation && !validation.isValid) {
+          const invalid = validation;
+          invalidItems.push(index);
+          setUrlValidation(prev => ({ ...prev, [index]: invalid }));
         }
       });
 
@@ -763,6 +776,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     const submitData: ProductFormData = {
       ...formData,
       ...resolveSubmitVatFields(formData),
+      content_config: withoutForeignConfigKeys(formData.content_config),
       oto_enabled: oto.enabled,
       oto_product_id: oto.enabled && oto.productId ? oto.productId : null,
       oto_discount_type: oto.discountType,

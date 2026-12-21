@@ -31,6 +31,7 @@ export const API_SCOPES = {
   WEBHOOKS_READ: 'webhooks:read',
   WEBHOOKS_WRITE: 'webhooks:write',
 
+  INTEGRATIONS_READ: 'integrations:read',
   INTEGRATIONS_WRITE: 'integrations:write',
 
   REFUND_REQUESTS_READ: 'refund-requests:read',

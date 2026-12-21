@@ -1266,19 +1266,28 @@ BEGIN
     WHERE ((NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)) OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
   ) c;
   FOR link IN
-    SELECT (o.access_terms->term_key->>'grantedAt')::timestamptz AS starts, (o.access_terms->term_key->>'expiresAt')::timestamptz AS ends, o.id::text AS k
+    SELECT (o.access_terms->term_key->>'grantedAt')::timestamptz AS starts, (o.access_terms->term_key->>'expiresAt')::timestamptz AS ends, o.id::text AS k,
+      NULL::timestamptz AS capped
     FROM public.payment_transactions o
     WHERE o.id IN (SELECT public.standing_access_orders(p_user_id, p_product_id, a.transfer_transaction_id))
       AND coalesce((o.access_terms->term_key->>'own')::boolean, false)
       AND o.access_terms->term_key->>'accessId' = a.id::text
       AND (NOT is_set OR coalesce((o.access_terms->term_key->>'grantVersion')::integer, 0) > set_version)
     UNION ALL
-    SELECT (indep->>'grantedAt')::timestamptz, (indep->>'expiresAt')::timestamptz, ''
+    SELECT (indep->>'grantedAt')::timestamptz, (indep->>'expiresAt')::timestamptz, '', NULL
     WHERE indep->>'kind' = 'add' AND indep->>'grantedAt' IS NOT NULL
+    UNION ALL
+    -- A bundle granted by hand: the component's own period, never beyond the bundle access as it is now.
+    SELECT m.granted_at, m.granted_at + make_interval(days => m.duration_days), m.bundle_access_id::text, b.access_expires_at
+    FROM public.bundle_manual_components m JOIN public.user_product_access b ON b.id = m.bundle_access_id
+    WHERE m.component_access_id = a.id AND (NOT is_set OR m.grant_version > set_version)
     ORDER BY 1 NULLS FIRST, 3
   LOOP
-    IF link.ends IS NULL THEN RETURN QUERY SELECT true, NULL::timestamptz, is_set; RETURN; END IF;
-    IF link.ends > link.starts THEN chain_end := greatest(chain_end, link.starts) + (link.ends - link.starts); END IF;
+    IF link.ends IS NULL AND link.capped IS NULL THEN RETURN QUERY SELECT true, NULL::timestamptz, is_set; RETURN; END IF;
+    IF link.ends IS NULL THEN chain_end := greatest(chain_end, link.capped);
+    ELSIF link.ends > link.starts THEN
+      chain_end := greatest(chain_end, least(greatest(chain_end, link.starts) + (link.ends - link.starts), link.capped));
+    END IF;
   END LOOP;
   SELECT count(*) > 0, bool_or(s.ends IS NULL), max(s.ends) INTO sub_any, sub_open, sub_end FROM (
     -- An active subscription keeps the access it owns (or that no subscription owns yet) as it is: open, or
@@ -1311,6 +1320,8 @@ BEGIN
       JOIN public.bundle_items b ON b.bundle_product_id = other.product_id AND b.component_product_id = p_product_id
       JOIN public.products component ON component.id = p_product_id
       WHERE other.user_id = p_user_id
+        -- A recorded grant by hand is a link above, with the composition it had.
+        AND NOT EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.bundle_access_id = other.id)
         AND (other.independent_access IS NOT NULL OR NOT EXISTS (SELECT 1 FROM public.payment_transactions o
           WHERE o.access_terms ? (p_user_id::text || ':' || other.product_id::text)))
         AND NOT EXISTS (
@@ -3517,6 +3528,24 @@ END $$;
 
 
 ALTER FUNCTION public.attribution_time(p jsonb, k text) OWNER TO postgres;
+
+--
+-- Name: audit_bundle_component(text, text, uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.audit_bundle_component(p_operation text, p_action text, p_user_id uuid, p_product_id uuid, p_actor jsonb) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  INSERT INTO public.audit_log(table_name, operation, user_id, performed_by, old_values, new_values)
+  SELECT 'user_product_access', p_operation, p_user_id,
+    CASE WHEN p_actor->>'type' = 'user' THEN (p_actor->>'id')::uuid END,
+    CASE WHEN p_operation = 'DELETE' THEN d.entry END, CASE WHEN p_operation <> 'DELETE' THEN d.entry END
+  FROM (SELECT jsonb_build_object('product_id', p_product_id, 'action', p_action, 'actor', p_actor) AS entry) d;
+$$;
+
+
+ALTER FUNCTION public.audit_bundle_component(p_operation text, p_action text, p_user_id uuid, p_product_id uuid, p_actor jsonb) OWNER TO postgres;
 
 --
 -- Name: audit_checkout_profile(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -6091,6 +6120,30 @@ $$;
 ALTER FUNCTION public.dispute_suspended_guest_access(p_dispute_id text) OWNER TO postgres;
 
 --
+-- Name: email_link_account(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.email_link_account(p_token_hash text) RETURNS uuid
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  IF p_token_hash IS NULL OR p_token_hash !~ '^[A-Za-z0-9_-]{10,200}$' THEN RETURN NULL; END IF;
+  RETURN (SELECT t.user_id FROM auth.one_time_tokens t WHERE t.token_hash = p_token_hash LIMIT 1);
+END;
+$_$;
+
+
+ALTER FUNCTION public.email_link_account(p_token_hash text) OWNER TO postgres;
+
+--
+-- Name: FUNCTION email_link_account(p_token_hash text); Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON FUNCTION public.email_link_account(p_token_hash text) IS 'Account an unused email-link token belongs to (NULL when used, replaced by a newer one or unknown; an expired token still answers); service_role only. W467v-3.';
+
+
+--
 -- Name: enable_event_repeat_purchase(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7833,7 +7886,9 @@ BEGIN
     'umami_website_id', config_record.umami_website_id,
     'umami_script_url', config_record.umami_script_url,
     'cookie_consent_enabled', config_record.cookie_consent_enabled,
-    'consent_logging_enabled', config_record.consent_logging_enabled
+    'consent_logging_enabled', config_record.consent_logging_enabled,
+    'consent_provider', COALESCE(config_record.consent_provider, 'sellf'),
+    'external_consent', CASE WHEN config_record.consent_provider = 'external' THEN config_record.external_consent END
   );
 END;
 $$;
@@ -8448,6 +8503,88 @@ $$;
 ALTER FUNCTION public.grant_bundle_component_access_impl(user_id_param uuid, product_id_param uuid, max_retries integer) OWNER TO postgres;
 
 --
+-- Name: grant_bundle_components(uuid, uuid, uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid DEFAULT NULL::uuid, p_bundle_access_id uuid DEFAULT NULL::uuid, p_missing_only boolean DEFAULT false) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  order_scoped boolean;
+  line_recorded boolean;
+  comp_rec record;
+  comp_result jsonb;
+  granted integer := 0;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.products WHERE id = p_bundle_id AND is_bundle) THEN RETURN 0; END IF;
+  order_scoped := p_transaction_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.payment_transactions WHERE id = p_transaction_id AND product_id = p_bundle_id);
+  -- A bundle on another line of the order (an order bump) grants what the order recorded when it
+  -- completed (snapshot_order_bundle_components); components added to the bundle later are not part of it.
+  IF p_transaction_id IS NOT NULL THEN
+    PERFORM public.snapshot_order_bundle_components(p_transaction_id);
+  END IF;
+  line_recorded := NOT order_scoped AND p_transaction_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = p_transaction_id AND bundle_components_recorded_at IS NOT NULL);
+  FOR comp_rec IN
+    SELECT DISTINCT c.component_product_id FROM (
+      SELECT g AS component_product_id FROM public.order_granted_components(p_transaction_id) g WHERE order_scoped
+      UNION ALL
+      SELECT o.component_product_id FROM public.order_bundle_components o
+        WHERE line_recorded AND o.transaction_id = p_transaction_id AND o.bundle_product_id = p_bundle_id
+      UNION ALL
+      SELECT b.component_product_id FROM public.bundle_items b WHERE NOT order_scoped AND NOT line_recorded AND b.bundle_product_id = p_bundle_id
+    ) c
+    ORDER BY c.component_product_id
+  LOOP
+    -- One order grants a component once, also when two of its bundles contain it: the term this order
+    -- recorded for the current access stands (the same term a restore after a failed refund gives back).
+    CONTINUE WHEN p_transaction_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.payment_transactions t JOIN public.user_product_access a
+        ON a.user_id = p_user_id AND a.product_id = comp_rec.component_product_id
+      WHERE t.id = p_transaction_id
+        AND (t.access_terms->(p_user_id::text || ':' || comp_rec.component_product_id::text)->>'grantVersion')::integer = a.version);
+    CONTINUE WHEN p_missing_only AND EXISTS (
+      SELECT 1 FROM public.user_product_access a WHERE a.user_id = p_user_id AND a.product_id = comp_rec.component_product_id);
+    BEGIN
+      -- Grants the component regardless of is_active (an inactive component is a SUCCESS).
+      IF p_bundle_access_id IS NULL THEN
+        comp_result := public.grant_bundle_component_access(p_user_id, comp_rec.component_product_id);
+      ELSE
+        comp_result := public.grant_manual_bundle_component(p_user_id, comp_rec.component_product_id, p_bundle_access_id);
+      END IF;
+      IF COALESCE((comp_result->>'success')::boolean, false) THEN
+        granted := granted + 1;
+      ELSE
+        -- Not log_admin_action: a free claim would spend the buyer's hourly limit.
+        INSERT INTO public.admin_actions(admin_id, action, target_type, target_id, details)
+          VALUES (auth.uid(), 'bundle_component_grant_failure', 'bundle_items', p_bundle_id::text,
+            jsonb_build_object('severity', 'ERROR', 'user_id', p_user_id,
+              'component_product_id', comp_rec.component_product_id,
+              'error', comp_result->>'error',
+              'function_name', 'grant_bundle_components'));
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      -- One bad component must not block the rest of the bundle; logging can never escape this loop.
+      BEGIN
+        INSERT INTO public.admin_actions(admin_id, action, target_type, target_id, details)
+          VALUES (auth.uid(), 'bundle_component_grant_failure', 'bundle_items', p_bundle_id::text,
+            jsonb_build_object('severity', 'ERROR', 'user_id', p_user_id,
+              'component_product_id', comp_rec.component_product_id,
+              'error_code', SQLSTATE, 'error_message', SQLERRM,
+              'function_name', 'grant_bundle_components'));
+      EXCEPTION WHEN OTHERS THEN NULL;
+      END;
+    END;
+  END LOOP;
+  RETURN granted;
+END $$;
+
+
+ALTER FUNCTION public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) OWNER TO postgres;
+
+--
 -- Name: grant_free_product_access(text, integer, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8498,7 +8635,7 @@ DECLARE
     coupon_result JSONB; v_coupon_id UUID;
     v_discount_type TEXT; v_discount_value NUMERIC; v_user_email TEXT;
     eligible BOOLEAN := FALSE;
-    v_component_id UUID;
+    held public.user_product_access;
 BEGIN
     IF product_slug_param IS NULL OR length(product_slug_param) = 0 OR length(product_slug_param) > 100 THEN
         RETURN FALSE;
@@ -8516,7 +8653,7 @@ BEGIN
     END IF;
     SELECT email INTO v_user_email FROM auth.users WHERE id = current_user_id;
     SELECT id, price, currency, allow_custom_price, custom_price_min, auto_grant_duration_days, is_active,
-           product_type, available_from, available_until, is_bundle
+           product_type, available_from, available_until
       INTO product_record
       FROM public.products
       WHERE slug = clean_slug;
@@ -8566,16 +8703,6 @@ BEGIN
     IF NOT eligible THEN
         RETURN FALSE;
     END IF;
-    PERFORM 1 FROM public.user_product_access upa
-    WHERE upa.user_id = current_user_id
-      AND upa.product_id = product_record.id
-      AND (upa.access_expires_at IS NULL OR upa.access_expires_at > NOW());
-    IF FOUND THEN
-        RETURN TRUE;
-    END IF;
-    IF NOT public.check_rate_limit('grant_free_product_access'::TEXT, 20, 3600) THEN
-        RETURN FALSE;
-    END IF;
     v_capped_duration := access_duration_days_param;
     IF v_capped_duration IS NOT NULL AND product_record.auto_grant_duration_days IS NOT NULL THEN
         v_capped_duration := LEAST(v_capped_duration, product_record.auto_grant_duration_days);
@@ -8586,6 +8713,46 @@ BEGIN
         v_access_expires_at := NOW() + INTERVAL '1 day' * product_record.auto_grant_duration_days;
     ELSE
         v_access_expires_at := NULL;
+    END IF;
+    SELECT * INTO held FROM public.user_product_access upa
+    WHERE upa.user_id = current_user_id
+      AND upa.product_id = product_record.id
+      AND (upa.access_expires_at IS NULL OR upa.access_expires_at > NOW())
+    FOR UPDATE;
+    IF FOUND THEN
+        IF held.independent_access IS NULL
+           AND v_coupon_id IS NULL
+           AND public.is_free_grantable_now(product_record.product_type, product_record.available_from, product_record.available_until)
+           AND EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = held.id) THEN
+            -- Held only through a bundle granted by hand: the claim is a source of its own, so revoking the
+            -- bundle leaves it, with the period this claim gives. Only a claim open to anyone now: a coupon
+            -- stays unused and can be redeemed once the bundle no longer gives the product.
+            PERFORM set_config('sellf.manual_bundle', 'on', true);
+            UPDATE public.user_product_access SET
+                independent_access = public.access_independent_grant('add', NOW(), v_access_expires_at, held.version + 1),
+                access_expires_at = CASE WHEN held.access_expires_at IS NULL OR v_access_expires_at IS NULL THEN NULL
+                    ELSE greatest(held.access_expires_at, v_access_expires_at) END,
+                expiry_notified_at = CASE WHEN v_access_expires_at IS NULL OR v_access_expires_at > held.access_expires_at
+                    THEN NULL ELSE held.expiry_notified_at END,
+                version = held.version + 1
+              WHERE id = held.id;
+            PERFORM set_config('sellf.manual_bundle', '', true);
+        ELSIF held.grant_source = 'free'
+           AND EXISTS (SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id = product_record.id
+             AND NOT EXISTS (SELECT 1 FROM public.user_product_access c
+               WHERE c.user_id = current_user_id AND c.product_id = b.component_product_id)) THEN
+            -- Claiming a free bundle again gives the components an earlier failure left out, and only those,
+            -- within a limit of its own: a component that keeps failing cannot fill admin_actions, nor spend
+            -- the buyer's claims of other products.
+            IF NOT public.check_rate_limit('bundle_component_retry'::TEXT, 20, 3600) THEN
+                RETURN FALSE;
+            END IF;
+            PERFORM public.grant_bundle_components(current_user_id, product_record.id, p_missing_only => true);
+        END IF;
+        RETURN TRUE;
+    END IF;
+    IF NOT public.check_rate_limit('grant_free_product_access'::TEXT, 20, 3600) THEN
+        RETURN FALSE;
     END IF;
     INSERT INTO public.user_product_access (user_id, product_id, access_expires_at, access_duration_days)
     VALUES (
@@ -8599,15 +8766,7 @@ BEGIN
         access_expires_at = EXCLUDED.access_expires_at,
         access_duration_days = EXCLUDED.access_duration_days,
         access_granted_at = NOW();
-    IF product_record.is_bundle THEN
-        FOR v_component_id IN
-            SELECT bi.component_product_id FROM public.bundle_items bi
-            WHERE bi.bundle_product_id = product_record.id
-            ORDER BY bi.display_order
-        LOOP
-            PERFORM public.grant_bundle_component_access(current_user_id, v_component_id);
-        END LOOP;
-    END IF;
+    PERFORM public.grant_bundle_components(current_user_id, product_record.id);
     IF coupon_code_param IS NOT NULL AND v_coupon_id IS NOT NULL THEN
         INSERT INTO public.coupon_redemptions (
             coupon_id, customer_email, user_id, discount_amount, transaction_id
@@ -8663,6 +8822,68 @@ END $$;
 
 
 ALTER FUNCTION public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) OWNER TO postgres;
+
+--
+-- Name: grant_manual_bundle_component(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.grant_manual_bundle_component(p_user_id uuid, p_product_id uuid, p_bundle_access_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  a public.user_product_access;
+  days integer;
+  term_end timestamptz;
+  own_end timestamptz;
+  new_end timestamptz;
+  operation text;
+BEGIN
+  SELECT access_expires_at INTO STRICT term_end FROM public.user_product_access WHERE id = p_bundle_access_id;
+  SELECT auto_grant_duration_days INTO days FROM public.products WHERE id = p_product_id;
+  IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'error', 'Component product not found'); END IF;
+  SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id FOR UPDATE;
+  own_end := CASE WHEN days IS NOT NULL THEN greatest(coalesce(a.access_expires_at, now()), now()) + make_interval(days => days) END;
+  new_end := least(own_end, term_end); -- LEAST ignores NULL: no own period = the bundle term, no term = the period
+  -- The grant is not an independent period of the component: retain_independent_access leaves it alone.
+  PERFORM set_config('sellf.manual_bundle', 'on', true);
+  IF a.id IS NULL THEN
+    INSERT INTO public.user_product_access(user_id, product_id, access_duration_days, access_expires_at, grant_source)
+      VALUES (p_user_id, p_product_id, CASE WHEN new_end IS NOT DISTINCT FROM own_end THEN days END, new_end, 'bundle')
+      RETURNING * INTO a;
+    operation := 'INSERT';
+  ELSE
+    -- Access with no recorded source would be lost on revoke: record it before the bundle joins it.
+    IF a.independent_access IS NULL AND a.subscription_id IS NULL AND a.transfer_transaction_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM public.payment_transactions t WHERE t.access_terms ? (p_user_id::text || ':' || p_product_id::text))
+       AND NOT EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = a.id) THEN
+      UPDATE public.user_product_access
+        SET independent_access = public.access_independent_grant('add', a.access_granted_at, a.access_expires_at, a.version)
+        WHERE id = a.id;
+    END IF;
+    IF a.subscription_id IS NULL AND a.access_expires_at IS NOT NULL AND (new_end IS NULL OR new_end > a.access_expires_at) THEN
+      UPDATE public.user_product_access SET access_granted_at = now(), access_expires_at = new_end,
+          access_duration_days = CASE WHEN new_end IS NOT DISTINCT FROM own_end THEN days END,
+          expiry_notified_at = NULL, version = version + 1
+        WHERE id = a.id RETURNING * INTO a;
+      operation := 'UPDATE';
+    ELSE
+      -- A newer version also when nothing changed yet: the link counts after a deadline set before it.
+      UPDATE public.user_product_access SET version = version + 1 WHERE id = a.id RETURNING * INTO a;
+    END IF;
+  END IF;
+  PERFORM set_config('sellf.manual_bundle', '', true);
+  INSERT INTO public.bundle_manual_components(bundle_access_id, component_access_id, duration_days, granted_at, grant_version)
+    VALUES (p_bundle_access_id, a.id, days, now(), a.version);
+  IF operation IS NOT NULL THEN
+    PERFORM public.audit_bundle_component(operation, 'admin_grant_bundle_component', p_user_id, p_product_id,
+      nullif(current_setting('sellf.event_context', true), '')::jsonb->'actor');
+  END IF;
+  RETURN jsonb_build_object('success', true);
+END $$;
+
+
+ALTER FUNCTION public.grant_manual_bundle_component(p_user_id uuid, p_product_id uuid, p_bundle_access_id uuid) OWNER TO postgres;
 
 --
 -- Name: grant_product_access_service_role(uuid, uuid, integer, integer); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8984,81 +9205,13 @@ CREATE FUNCTION public.grant_product_and_bundle_components(user_id_param uuid, p
     AS $$
 DECLARE
   previous_paid_order text := current_setting('sellf.paid_order', true);
-  is_bundle_var boolean;
-  order_scoped boolean;
-  line_recorded boolean;
-  comp_rec record;
-  comp_result jsonb;
-  granted integer := 0;
+  granted integer;
 BEGIN
   PERFORM set_config('sellf.paid_order', coalesce(transaction_id_param::text, ''), true);
   PERFORM public.grant_product_access_service_role(
     user_id_param, product_id_param, override_duration_days_param => override_duration_days_param
   );
-  granted := granted + 1;
-
-  SELECT is_bundle INTO is_bundle_var FROM public.products WHERE id = product_id_param;
-  IF is_bundle_var IS TRUE THEN
-    order_scoped := transaction_id_param IS NOT NULL AND EXISTS (
-      SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND product_id = product_id_param);
-    -- A bundle on another line of the order (an order bump) grants what the order recorded when it
-    -- completed (snapshot_order_bundle_components); components added to the bundle later are not part of it.
-    IF transaction_id_param IS NOT NULL THEN
-      PERFORM public.snapshot_order_bundle_components(transaction_id_param);
-    END IF;
-    line_recorded := NOT order_scoped AND transaction_id_param IS NOT NULL
-      AND EXISTS (SELECT 1 FROM public.payment_transactions WHERE id = transaction_id_param AND bundle_components_recorded_at IS NOT NULL);
-    FOR comp_rec IN
-      SELECT DISTINCT c.component_product_id FROM (
-        SELECT g AS component_product_id FROM public.order_granted_components(transaction_id_param) g WHERE order_scoped
-        UNION ALL
-        SELECT o.component_product_id FROM public.order_bundle_components o
-          WHERE line_recorded AND o.transaction_id = transaction_id_param AND o.bundle_product_id = product_id_param
-        UNION ALL
-        SELECT b.component_product_id FROM public.bundle_items b WHERE NOT order_scoped AND NOT line_recorded AND b.bundle_product_id = product_id_param
-      ) c
-      ORDER BY c.component_product_id
-    LOOP
-      -- One order grants a component once, also when two of its bundles contain it: the term this order
-      -- recorded for the current access stands (the same term a restore after a failed refund gives back).
-      CONTINUE WHEN transaction_id_param IS NOT NULL AND EXISTS (
-        SELECT 1 FROM public.payment_transactions t JOIN public.user_product_access a
-          ON a.user_id = user_id_param AND a.product_id = comp_rec.component_product_id
-        WHERE t.id = transaction_id_param
-          AND (t.access_terms->(user_id_param::text || ':' || comp_rec.component_product_id::text)->>'grantVersion')::integer = a.version);
-      BEGIN
-        -- Grants the component regardless of is_active (an inactive component is a SUCCESS).
-        comp_result := public.grant_bundle_component_access(user_id_param, comp_rec.component_product_id);
-        IF COALESCE((comp_result->>'success')::boolean, false) THEN
-          granted := granted + 1;
-        ELSE
-          BEGIN
-            PERFORM public.log_admin_action(
-              'bundle_component_grant_failure', 'bundle_items', product_id_param::text,
-              jsonb_build_object('severity', 'ERROR', 'user_id', user_id_param,
-                'component_product_id', comp_rec.component_product_id,
-                'error', comp_result->>'error',
-                'function_name', 'grant_product_and_bundle_components')
-            );
-          EXCEPTION WHEN OTHERS THEN NULL;
-          END;
-        END IF;
-      EXCEPTION WHEN OTHERS THEN
-        -- One bad component must not block the rest of the bundle; logging can never escape this loop.
-        BEGIN
-          PERFORM public.log_admin_action(
-            'bundle_component_grant_failure', 'bundle_items', product_id_param::text,
-            jsonb_build_object('severity', 'ERROR', 'user_id', user_id_param,
-              'component_product_id', comp_rec.component_product_id,
-              'error_code', SQLSTATE, 'error_message', SQLERRM,
-              'function_name', 'grant_product_and_bundle_components')
-          );
-        EXCEPTION WHEN OTHERS THEN NULL;
-        END;
-      END;
-    END LOOP;
-  END IF;
-
+  granted := 1 + public.grant_bundle_components(user_id_param, product_id_param, transaction_id_param);
   PERFORM set_config('sellf.paid_order', coalesce(previous_paid_order, ''), true);
   RETURN jsonb_build_object('success', true, 'granted', granted);
 END $$;
@@ -11756,6 +11909,7 @@ CREATE FUNCTION public.mutate_access(p_action text, p_user_id uuid, p_product_id
     AS $$
 DECLARE previous text := current_setting('sellf.grant_source', true); a public.user_product_access; old public.issued_licenses;
   renewal jsonb := CASE WHEN p_action = 'update' THEN p_values->'grant_license' END;
+  bundled uuid[];
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
   IF renewal IS NOT NULL AND jsonb_typeof(renewal) <> 'object' THEN RAISE EXCEPTION 'Invalid access license' USING ERRCODE='22023'; END IF;
@@ -11769,10 +11923,17 @@ BEGIN
       END IF;
     END LOOP;
   END IF;
+  -- Read before the change: revoking the bundle access removes its links.
+  IF p_action = 'revoke' OR (p_action = 'update' AND p_values ? 'access_expires_at') THEN
+    SELECT array_agg(DISTINCT m.component_access_id) INTO bundled
+      FROM public.bundle_manual_components m JOIN public.user_product_access b ON b.id = m.bundle_access_id
+      WHERE b.user_id = p_user_id AND (b.id = p_access_id OR (p_access_id IS NULL AND b.product_id = p_product_id));
+  END IF;
   FOR a IN SELECT * FROM public.mutate_access_impl(p_action, p_user_id, p_product_id, p_access_id, p_values - 'grant_license', p_actor) LOOP
     IF p_action = 'grant' AND coalesce((p_values->>'issue_license')::boolean, false) THEN
       UPDATE public.user_product_access SET license_requested = true WHERE id = a.id RETURNING * INTO a;
     END IF;
+    IF p_action = 'grant' THEN PERFORM public.grant_bundle_components(p_user_id, a.product_id, p_bundle_access_id => a.id); END IF;
     IF renewal IS NOT NULL THEN
       SELECT * INTO old FROM public.issued_licenses l
         WHERE l.id = (renewal->>'id')::uuid AND l.access_grant_id = a.id AND l.revoked_at IS NULL
@@ -11794,6 +11955,7 @@ BEGIN
     END IF;
     RETURN NEXT a;
   END LOOP;
+  IF bundled IS NOT NULL THEN PERFORM public.sync_manual_bundle_components(p_user_id, bundled, p_action, p_actor); END IF;
   PERFORM set_config('sellf.grant_source', coalesce(previous, ''), true);
 END $$;
 
@@ -13602,6 +13764,31 @@ END $$;
 ALTER FUNCTION public.release_participant_recordings() OWNER TO postgres;
 
 --
+-- Name: release_subscription_bundle_component(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE a public.user_product_access; previous text := current_setting('sellf.access_recompute', true);
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  SELECT * INTO a FROM public.user_product_access WHERE id = p_access_id AND subscription_id = p_subscription_id FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = a.id) THEN
+    RETURN false;
+  END IF;
+  PERFORM set_config('sellf.access_recompute', 'on', true);
+  UPDATE public.user_product_access SET subscription_id = NULL WHERE id = a.id;
+  PERFORM set_config('sellf.access_recompute', coalesce(previous, ''), true);
+  PERFORM public.recompute_product_access(a.user_id, a.product_id);
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) OWNER TO postgres;
+
+--
 -- Name: release_transfer_access(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14127,7 +14314,7 @@ DECLARE
     OR nullif(current_setting('sellf.transfer_order', true), '') IS NOT NULL
     OR nullif(current_setting('sellf.transfer_payment', true), '') IS NOT NULL;
 BEGIN
-  IF current_setting('sellf.access_recompute', true) = 'on' THEN RETURN NEW; END IF;
+  IF current_setting('sellf.access_recompute', true) = 'on' OR current_setting('sellf.manual_bundle', true) = 'on' THEN RETURN NEW; END IF;
   IF manual THEN NEW.grant_source := 'manual'; END IF;
   IF (changed OR manual) AND NEW.version IS NOT DISTINCT FROM OLD.version AND NOT by_order
     AND (manual OR (NEW.subscription_id IS NULL AND OLD.subscription_id IS NULL))
@@ -15777,6 +15964,41 @@ END $$;
 ALTER FUNCTION public.submit_order_participants(p_order_id uuid, p_people jsonb) OWNER TO postgres;
 
 --
+-- Name: sync_manual_bundle_components(uuid, uuid[], text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE a public.user_product_access; e record; after_end timestamptz;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  FOR a IN SELECT * FROM public.user_product_access WHERE user_id = p_user_id AND id = ANY (p_access_ids)
+    ORDER BY product_id FOR UPDATE LOOP
+    SELECT * INTO e FROM public.access_entitled_end(p_user_id, a.product_id, NULL);
+    IF p_action = 'revoke' AND NOT e.live AND NOT e.manual_set AND a.independent_access IS NULL
+       AND a.subscription_id IS NULL AND a.transfer_transaction_id IS NULL
+       AND NOT EXISTS (SELECT 1 FROM public.standing_access_orders(p_user_id, a.product_id, NULL))
+       AND NOT EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = a.id)
+       AND NOT EXISTS (SELECT 1 FROM public.payment_disputes d WHERE NOT d.closed
+         AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.account_access) item WHERE item->>'id' = a.id::text)) THEN
+      DELETE FROM public.user_product_access WHERE id = a.id;
+      PERFORM public.audit_bundle_component('DELETE', 'admin_revoke_bundle_component', p_user_id, a.product_id, p_actor);
+    ELSE
+      PERFORM public.recompute_product_access(p_user_id, a.product_id);
+      SELECT access_expires_at INTO after_end FROM public.user_product_access WHERE id = a.id;
+      IF after_end IS DISTINCT FROM a.access_expires_at THEN
+        PERFORM public.audit_bundle_component('UPDATE', 'admin_' || p_action || '_bundle_component', p_user_id, a.product_id, p_actor);
+      END IF;
+    END IF;
+  END LOOP;
+END $$;
+
+
+ALTER FUNCTION public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) OWNER TO postgres;
+
+--
 -- Name: telemetry_claim_send(bigint, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15834,6 +16056,88 @@ END $$;
 
 
 ALTER FUNCTION public.transfer_access_source() OWNER TO postgres;
+
+--
+-- Name: update_integrations_config(jsonb, uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid DEFAULT NULL::uuid, p_external_consent_allowed boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  editable constant text[] := ARRAY['gtm_container_id','gtm_server_container_url','gtm_ss_enabled','google_ads_conversion_id',
+    'google_ads_conversion_label','facebook_pixel_id','facebook_capi_token','facebook_capi_token_encrypted','facebook_capi_token_iv',
+    'facebook_capi_token_tag','facebook_test_event_code','fb_capi_enabled','conversion_tracking_mode','umami_website_id',
+    'umami_script_url','cookie_consent_enabled','consent_logging_enabled','sellf_license','consent_provider','external_consent'];
+  secret constant text[] := ARRAY['facebook_capi_token','facebook_capi_token_encrypted','facebook_capi_token_iv','facebook_capi_token_tag','sellf_license'];
+  owner_id uuid;
+  key_record public.api_keys%ROWTYPE;
+  cur public.integrations_config%ROWTYPE;
+  nxt public.integrations_config%ROWTYPE;
+  changed text[];
+  saved_at timestamptz;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN'); END IF;
+  SELECT id INTO owner_id FROM public.admin_users WHERE user_id = p_actor;
+  IF owner_id IS NULL THEN RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN'); END IF;
+  IF p_api_key_id IS NOT NULL THEN
+    SELECT * INTO key_record FROM public.api_keys WHERE id = p_api_key_id;
+    IF NOT FOUND OR key_record.admin_user_id IS DISTINCT FROM owner_id OR key_record.revoked_at IS NOT NULL OR
+      (NOT key_record.is_active AND (key_record.rotation_grace_until IS NULL OR key_record.rotation_grace_until <= clock_timestamp())) OR
+      (key_record.expires_at IS NOT NULL AND key_record.expires_at <= clock_timestamp()) OR
+      NOT (key_record.scopes @> '["integrations:write"]'::jsonb OR key_record.scopes @> '["*"]'::jsonb) THEN
+      RETURN jsonb_build_object('success', false, 'code', 'FORBIDDEN');
+    END IF;
+  END IF;
+  IF jsonb_typeof(p_values) IS DISTINCT FROM 'object' OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_values) k WHERE k <> ALL (editable)) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END IF;
+
+  INSERT INTO public.integrations_config(id) VALUES (1) ON CONFLICT ON CONSTRAINT integrations_config_pkey DO NOTHING;
+  SELECT * INTO STRICT cur FROM public.integrations_config WHERE id = 1 FOR UPDATE;
+  BEGIN
+    nxt := jsonb_populate_record(cur, p_values);
+  EXCEPTION WHEN data_exception THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END;
+  IF nxt.consent_provider = 'external' AND NOT p_external_consent_allowed
+    AND (cur.consent_provider IS DISTINCT FROM 'external' OR cur.external_consent IS DISTINCT FROM nxt.external_consent) THEN
+    RETURN jsonb_build_object('success', false, 'code', 'FEATURE_REQUIRED');
+  END IF;
+
+  BEGIN
+    UPDATE public.integrations_config SET
+      gtm_container_id = nxt.gtm_container_id, gtm_server_container_url = nxt.gtm_server_container_url,
+      gtm_ss_enabled = nxt.gtm_ss_enabled, google_ads_conversion_id = nxt.google_ads_conversion_id,
+      google_ads_conversion_label = nxt.google_ads_conversion_label, facebook_pixel_id = nxt.facebook_pixel_id,
+      facebook_capi_token = nxt.facebook_capi_token, facebook_capi_token_encrypted = nxt.facebook_capi_token_encrypted,
+      facebook_capi_token_iv = nxt.facebook_capi_token_iv, facebook_capi_token_tag = nxt.facebook_capi_token_tag,
+      facebook_test_event_code = nxt.facebook_test_event_code, fb_capi_enabled = nxt.fb_capi_enabled,
+      conversion_tracking_mode = nxt.conversion_tracking_mode, umami_website_id = nxt.umami_website_id,
+      umami_script_url = nxt.umami_script_url, cookie_consent_enabled = nxt.cookie_consent_enabled,
+      consent_logging_enabled = nxt.consent_logging_enabled, sellf_license = nxt.sellf_license,
+      consent_provider = nxt.consent_provider, external_consent = nxt.external_consent, updated_at = now()
+    WHERE id = 1
+    RETURNING updated_at INTO saved_at;
+  EXCEPTION WHEN check_violation OR not_null_violation THEN
+    RETURN jsonb_build_object('success', false, 'code', 'INVALID');
+  END;
+
+  SELECT coalesce(array_agg(k ORDER BY k), ARRAY[]::text[]) INTO changed FROM jsonb_object_keys(p_values) k
+    WHERE to_jsonb(cur)->k IS DISTINCT FROM to_jsonb(nxt)->k;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, old_values, new_values)
+  VALUES ('integrations_config', 'UPDATE', p_actor, p_actor,
+    (SELECT coalesce(jsonb_object_agg(k, CASE WHEN k = ANY (secret) THEN to_jsonb('[redacted]'::text) ELSE to_jsonb(cur)->k END), '{}'::jsonb) FROM unnest(changed) k),
+    jsonb_build_object('action', 'integrations.settings', 'changed_fields', to_jsonb(changed),
+      'values', (SELECT coalesce(jsonb_object_agg(k, CASE WHEN k = ANY (secret) THEN to_jsonb('[redacted]'::text) ELSE to_jsonb(nxt)->k END), '{}'::jsonb) FROM unnest(changed) k),
+      'actor_method', CASE WHEN p_api_key_id IS NULL THEN 'session' ELSE 'api_key' END, 'api_key_id', p_api_key_id));
+  RETURN jsonb_build_object('success', true, 'id', 1, 'updated_at', saved_at, 'changed_fields', to_jsonb(changed));
+END;
+$$;
+
+
+ALTER FUNCTION public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid, p_external_consent_allowed boolean) OWNER TO postgres;
 
 --
 -- Name: update_payment_method_config_timestamp(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16540,7 +16844,7 @@ CREATE TABLE public.api_keys (
     key_prefix text NOT NULL,
     key_hash text NOT NULL,
     admin_user_id uuid NOT NULL,
-    scopes jsonb DEFAULT jsonb_build_array('products:read', 'products:write', 'users:read', 'users:write', 'coupons:read', 'coupons:write', 'analytics:read', 'payments:read', 'payments:write', 'payments:refund', 'webhooks:read', 'webhooks:write', 'integrations:write', 'refund-requests:read', 'refund-requests:write', 'templates:read', 'templates:write', 'templates:activate', 'system:read', 'system:write', 'licenses:read', 'licenses:write', 'imports:read', 'imports:write') NOT NULL,
+    scopes jsonb DEFAULT jsonb_build_array('products:read', 'products:write', 'users:read', 'users:write', 'coupons:read', 'coupons:write', 'analytics:read', 'payments:read', 'payments:write', 'payments:refund', 'webhooks:read', 'webhooks:write', 'integrations:read', 'integrations:write', 'refund-requests:read', 'refund-requests:write', 'templates:read', 'templates:write', 'templates:activate', 'system:read', 'system:write', 'licenses:read', 'licenses:write', 'imports:read', 'imports:write') NOT NULL,
     rate_limit_per_minute integer DEFAULT 60,
     is_active boolean DEFAULT true NOT NULL,
     expires_at timestamp with time zone,
@@ -16730,6 +17034,21 @@ CREATE TABLE public.bundle_items (
 
 
 ALTER TABLE public.bundle_items OWNER TO postgres;
+
+--
+-- Name: bundle_manual_components; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.bundle_manual_components (
+    bundle_access_id uuid NOT NULL,
+    component_access_id uuid NOT NULL,
+    duration_days integer,
+    granted_at timestamp with time zone NOT NULL,
+    grant_version integer NOT NULL
+);
+
+
+ALTER TABLE public.bundle_manual_components OWNER TO postgres;
 
 --
 -- Name: captcha_nonces; Type: TABLE; Schema: public; Owner: postgres
@@ -16932,26 +17251,6 @@ COMMENT ON COLUMN public.coupons.coupon_role IS 'Funnel role: upsell or downsell
 
 
 --
--- Name: custom_scripts; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.custom_scripts (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    name text NOT NULL,
-    script_location text NOT NULL,
-    script_content text NOT NULL,
-    category text NOT NULL,
-    is_active boolean DEFAULT true,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT custom_scripts_category_check CHECK ((category = ANY (ARRAY['essential'::text, 'analytics'::text, 'marketing'::text]))),
-    CONSTRAINT custom_scripts_script_location_check CHECK ((script_location = ANY (ARRAY['head'::text, 'body'::text])))
-);
-
-
-ALTER TABLE public.custom_scripts OWNER TO postgres;
-
---
 -- Name: embed_checkout_log; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -17098,9 +17397,13 @@ CREATE TABLE public.integrations_config (
     facebook_capi_token_encrypted text,
     facebook_capi_token_iv text,
     facebook_capi_token_tag text,
+    consent_provider text DEFAULT 'sellf'::text NOT NULL,
+    external_consent jsonb,
     CONSTRAINT integrations_config_capi_token_encryption_complete CHECK ((((facebook_capi_token_encrypted IS NULL) AND (facebook_capi_token_iv IS NULL) AND (facebook_capi_token_tag IS NULL)) OR ((facebook_capi_token_encrypted IS NOT NULL) AND (facebook_capi_token_iv IS NOT NULL) AND (facebook_capi_token_tag IS NOT NULL)))),
+    CONSTRAINT integrations_config_consent_provider_check CHECK ((consent_provider = ANY (ARRAY['sellf'::text, 'external'::text]))),
     CONSTRAINT integrations_config_conversion_tracking_mode_check CHECK ((conversion_tracking_mode = ANY (ARRAY['strict'::text, 'limited'::text, 'permissive'::text]))),
     CONSTRAINT integrations_config_currency_api_provider_check CHECK ((currency_api_provider = ANY (ARRAY['exchangerate-api'::text, 'fixer'::text, 'ecb'::text]))),
+    CONSTRAINT integrations_config_external_consent_check CHECK ((((consent_provider = 'sellf'::text) OR (external_consent IS NOT NULL)) AND ((external_consent IS NULL) OR (jsonb_typeof(external_consent) = 'object'::text)))),
     CONSTRAINT integrations_config_id_check CHECK ((id = 1))
 );
 
@@ -17210,6 +17513,20 @@ COMMENT ON COLUMN public.integrations_config.facebook_capi_token_iv IS 'Initiali
 --
 
 COMMENT ON COLUMN public.integrations_config.facebook_capi_token_tag IS 'Authentication tag for Meta CAPI token decryption (base64 encoded)';
+
+
+--
+-- Name: COLUMN integrations_config.consent_provider; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.integrations_config.consent_provider IS 'Who asks for cookie consent: sellf (built-in banner) or external (the seller''s consent system, settings in external_consent)';
+
+
+--
+-- Name: COLUMN integrations_config.external_consent; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.integrations_config.external_consent IS 'External consent settings: adapter, parsed banner scripts, category mapping; validated by the app (externalConsentSchema)';
 
 
 --
@@ -19164,6 +19481,14 @@ ALTER TABLE ONLY public.bundle_items
 
 
 --
+-- Name: bundle_manual_components bundle_manual_components_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.bundle_manual_components
+    ADD CONSTRAINT bundle_manual_components_pkey PRIMARY KEY (bundle_access_id, component_access_id);
+
+
+--
 -- Name: business_events business_events_deduplication_key_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19257,14 +19582,6 @@ ALTER TABLE ONLY public.coupon_reservations
 
 ALTER TABLE ONLY public.coupons
     ADD CONSTRAINT coupons_pkey PRIMARY KEY (id);
-
-
---
--- Name: custom_scripts custom_scripts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.custom_scripts
-    ADD CONSTRAINT custom_scripts_pkey PRIMARY KEY (id);
 
 
 --
@@ -20176,6 +20493,13 @@ CREATE INDEX auth_mail_retries_due ON public.auth_mail_retries USING btree (next
 --
 
 CREATE INDEX bank_transfer_due_idx ON public.payment_transactions USING btree (payment_due_at) WHERE (status = 'awaiting_payment'::text);
+
+
+--
+-- Name: bundle_manual_components_component_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX bundle_manual_components_component_idx ON public.bundle_manual_components USING btree (component_access_id);
 
 
 --
@@ -22414,13 +22738,6 @@ CREATE TRIGGER trigger_update_coupons_updated_at BEFORE UPDATE ON public.coupons
 
 
 --
--- Name: custom_scripts trigger_update_custom_scripts_updated_at; Type: TRIGGER; Schema: public; Owner: postgres
---
-
-CREATE TRIGGER trigger_update_custom_scripts_updated_at BEFORE UPDATE ON public.custom_scripts FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
-
-
---
 -- Name: integrations_config trigger_update_integrations_config_updated_at; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -22799,6 +23116,22 @@ ALTER TABLE ONLY public.bundle_items
 
 ALTER TABLE ONLY public.bundle_items
     ADD CONSTRAINT bundle_items_component_product_id_fkey FOREIGN KEY (component_product_id) REFERENCES public.products(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: bundle_manual_components bundle_manual_components_bundle_access_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.bundle_manual_components
+    ADD CONSTRAINT bundle_manual_components_bundle_access_id_fkey FOREIGN KEY (bundle_access_id) REFERENCES public.user_product_access(id) ON DELETE CASCADE;
+
+
+--
+-- Name: bundle_manual_components bundle_manual_components_component_access_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.bundle_manual_components
+    ADD CONSTRAINT bundle_manual_components_component_access_id_fkey FOREIGN KEY (component_access_id) REFERENCES public.user_product_access(id) ON DELETE CASCADE;
 
 
 --
@@ -23933,13 +24266,6 @@ CREATE POLICY "Admins manage config" ON public.integrations_config USING ((( SEL
 
 
 --
--- Name: custom_scripts Admins manage scripts; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admins manage scripts" ON public.custom_scripts USING ((( SELECT public.is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text))) WITH CHECK ((( SELECT public.is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)));
-
-
---
 -- Name: consent_logs Admins view logs; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -24794,6 +25120,19 @@ CREATE POLICY "bundle_items service role" ON public.bundle_items TO service_role
 
 
 --
+-- Name: bundle_manual_components; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.bundle_manual_components ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: bundle_manual_components bundle_manual_components_service_role; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY bundle_manual_components_service_role ON public.bundle_manual_components TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: business_events; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -24867,12 +25206,6 @@ ALTER TABLE public.coupon_reservations ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.coupons ENABLE ROW LEVEL SECURITY;
-
---
--- Name: custom_scripts; Type: ROW SECURITY; Schema: public; Owner: postgres
---
-
-ALTER TABLE public.custom_scripts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: embed_checkout_log; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -26084,6 +26417,8 @@ function | public.attribution_text(p jsonb, k text, max_len integer) | postgres 
 function | public.attribution_text(p jsonb, k text, max_len integer) | service_role | EXECUTE | postgres | -
 function | public.attribution_time(p jsonb, k text) | postgres | EXECUTE | postgres | -
 function | public.attribution_time(p jsonb, k text) | service_role | EXECUTE | postgres | -
+function | public.audit_bundle_component(p_operation text, p_action text, p_user_id uuid, p_product_id uuid, p_actor jsonb) | postgres | EXECUTE | postgres | -
+function | public.audit_bundle_component(p_operation text, p_action text, p_user_id uuid, p_product_id uuid, p_actor jsonb) | service_role | EXECUTE | postgres | -
 function | public.audit_checkout_profile() | postgres | EXECUTE | postgres | -
 function | public.audit_checkout_profile() | service_role | EXECUTE | postgres | -
 function | public.audit_trigger_function() | postgres | EXECUTE | postgres | -
@@ -26226,6 +26561,8 @@ function | public.defer_subscription_access_until_confirmation() | service_role 
 function | public.dispute_kept_by_seller(p_status text) | postgres | EXECUTE | postgres | -
 function | public.dispute_suspended_guest_access(p_dispute_id text) | postgres | EXECUTE | postgres | -
 function | public.dispute_suspended_guest_access(p_dispute_id text) | service_role | EXECUTE | postgres | -
+function | public.email_link_account(p_token_hash text) | postgres | EXECUTE | postgres | -
+function | public.email_link_account(p_token_hash text) | service_role | EXECUTE | postgres | -
 function | public.enable_event_repeat_purchase() | postgres | EXECUTE | postgres | -
 function | public.enable_event_repeat_purchase() | service_role | EXECUTE | postgres | -
 function | public.end_refunded_subscription() | postgres | EXECUTE | postgres | -
@@ -26349,6 +26686,8 @@ function | public.grant_bundle_component_access(user_id_param uuid, product_id_p
 function | public.grant_bundle_component_access(user_id_param uuid, product_id_param uuid, max_retries integer) | service_role | EXECUTE | postgres | -
 function | public.grant_bundle_component_access_impl(user_id_param uuid, product_id_param uuid, max_retries integer) | postgres | EXECUTE | postgres | -
 function | public.grant_bundle_component_access_impl(user_id_param uuid, product_id_param uuid, max_retries integer) | service_role | EXECUTE | postgres | -
+function | public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) | postgres | EXECUTE | postgres | -
+function | public.grant_bundle_components(p_user_id uuid, p_bundle_id uuid, p_transaction_id uuid, p_bundle_access_id uuid, p_missing_only boolean) | service_role | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | authenticated | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | postgres | EXECUTE | postgres | -
 function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | service_role | EXECUTE | postgres | -
@@ -26357,6 +26696,8 @@ function | public.grant_free_product_access_impl(product_slug_param text, access
 function | public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) | authenticated | EXECUTE | postgres | -
 function | public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) | postgres | EXECUTE | postgres | -
 function | public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) | service_role | EXECUTE | postgres | -
+function | public.grant_manual_bundle_component(p_user_id uuid, p_product_id uuid, p_bundle_access_id uuid) | postgres | EXECUTE | postgres | -
+function | public.grant_manual_bundle_component(p_user_id uuid, p_product_id uuid, p_bundle_access_id uuid) | service_role | EXECUTE | postgres | -
 function | public.grant_product_access_service_role(user_id_param uuid, product_id_param uuid, max_retries integer, override_duration_days_param integer) | postgres | EXECUTE | postgres | -
 function | public.grant_product_access_service_role(user_id_param uuid, product_id_param uuid, max_retries integer, override_duration_days_param integer) | service_role | EXECUTE | postgres | -
 function | public.grant_product_access_service_role_impl(user_id_param uuid, product_id_param uuid, max_retries integer, override_duration_days_param integer) | postgres | EXECUTE | postgres | -
@@ -26574,6 +26915,8 @@ function | public.release_event_order() | postgres | EXECUTE | postgres | -
 function | public.release_event_order() | service_role | EXECUTE | postgres | -
 function | public.release_participant_recordings() | postgres | EXECUTE | postgres | -
 function | public.release_participant_recordings() | service_role | EXECUTE | postgres | -
+function | public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) | postgres | EXECUTE | postgres | -
+function | public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) | service_role | EXECUTE | postgres | -
 function | public.release_transfer_access() | postgres | EXECUTE | postgres | -
 function | public.release_transfer_access() | service_role | EXECUTE | postgres | -
 function | public.release_unpaid_transfer(p_id uuid, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -26698,12 +27041,16 @@ function | public.storefront_config_valid(config jsonb) | postgres | EXECUTE | p
 function | public.storefront_config_valid(config jsonb) | service_role | EXECUTE | postgres | -
 function | public.submit_order_participants(p_order_id uuid, p_people jsonb) | postgres | EXECUTE | postgres | -
 function | public.submit_order_participants(p_order_id uuid, p_people jsonb) | service_role | EXECUTE | postgres | -
+function | public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) | postgres | EXECUTE | postgres | -
+function | public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) | service_role | EXECUTE | postgres | -
 function | public.telemetry_claim_send(p_window_ms bigint, p_lease_ms bigint) | postgres | EXECUTE | postgres | -
 function | public.telemetry_claim_send(p_window_ms bigint, p_lease_ms bigint) | service_role | EXECUTE | postgres | -
 function | public.telemetry_confirm_send() | postgres | EXECUTE | postgres | -
 function | public.telemetry_confirm_send() | service_role | EXECUTE | postgres | -
 function | public.transfer_access_source() | postgres | EXECUTE | postgres | -
 function | public.transfer_access_source() | service_role | EXECUTE | postgres | -
+function | public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid, p_external_consent_allowed boolean) | postgres | EXECUTE | postgres | -
+function | public.update_integrations_config(p_values jsonb, p_actor uuid, p_api_key_id uuid, p_external_consent_allowed boolean) | service_role | EXECUTE | postgres | -
 function | public.update_payment_method_config_timestamp() | postgres | EXECUTE | postgres | -
 function | public.update_payment_method_config_timestamp() | service_role | EXECUTE | postgres | -
 function | public.update_refund_request_timestamp() | postgres | EXECUTE | postgres | -
@@ -27596,6 +27943,17 @@ table | public.bundle_items | service_role | SELECT | postgres | -
 table | public.bundle_items | service_role | TRIGGER | postgres | -
 table | public.bundle_items | service_role | TRUNCATE | postgres | -
 table | public.bundle_items | service_role | UPDATE | postgres | -
+table | public.bundle_manual_components | postgres | DELETE | postgres | -
+table | public.bundle_manual_components | postgres | INSERT | postgres | -
+table | public.bundle_manual_components | postgres | REFERENCES | postgres | -
+table | public.bundle_manual_components | postgres | SELECT | postgres | -
+table | public.bundle_manual_components | postgres | TRIGGER | postgres | -
+table | public.bundle_manual_components | postgres | TRUNCATE | postgres | -
+table | public.bundle_manual_components | postgres | UPDATE | postgres | -
+table | public.bundle_manual_components | service_role | DELETE | postgres | -
+table | public.bundle_manual_components | service_role | INSERT | postgres | -
+table | public.bundle_manual_components | service_role | SELECT | postgres | -
+table | public.bundle_manual_components | service_role | UPDATE | postgres | -
 table | public.business_events | postgres | DELETE | postgres | -
 table | public.business_events | postgres | INSERT | postgres | -
 table | public.business_events | postgres | REFERENCES | postgres | -
@@ -27729,24 +28087,6 @@ table | public.coupons | service_role | SELECT | postgres | -
 table | public.coupons | service_role | TRIGGER | postgres | -
 table | public.coupons | service_role | TRUNCATE | postgres | -
 table | public.coupons | service_role | UPDATE | postgres | -
-table | public.custom_scripts | authenticated | DELETE | postgres | -
-table | public.custom_scripts | authenticated | INSERT | postgres | -
-table | public.custom_scripts | authenticated | SELECT | postgres | -
-table | public.custom_scripts | authenticated | UPDATE | postgres | -
-table | public.custom_scripts | postgres | DELETE | postgres | -
-table | public.custom_scripts | postgres | INSERT | postgres | -
-table | public.custom_scripts | postgres | REFERENCES | postgres | -
-table | public.custom_scripts | postgres | SELECT | postgres | -
-table | public.custom_scripts | postgres | TRIGGER | postgres | -
-table | public.custom_scripts | postgres | TRUNCATE | postgres | -
-table | public.custom_scripts | postgres | UPDATE | postgres | -
-table | public.custom_scripts | service_role | DELETE | postgres | -
-table | public.custom_scripts | service_role | INSERT | postgres | -
-table | public.custom_scripts | service_role | REFERENCES | postgres | -
-table | public.custom_scripts | service_role | SELECT | postgres | -
-table | public.custom_scripts | service_role | TRIGGER | postgres | -
-table | public.custom_scripts | service_role | TRUNCATE | postgres | -
-table | public.custom_scripts | service_role | UPDATE | postgres | -
 table | public.embed_checkout_log | authenticated | DELETE | postgres | -
 table | public.embed_checkout_log | authenticated | INSERT | postgres | -
 table | public.embed_checkout_log | authenticated | SELECT | postgres | -
@@ -29006,6 +29346,7 @@ audit_log | 0
 auth_mail_retries | 0
 bank_transfer_config | 1
 bundle_items | 0
+bundle_manual_components | 0
 business_events | 0
 captcha_nonces | 0
 categories | 0
@@ -29015,7 +29356,6 @@ consent_logs | 0
 coupon_redemptions | 0
 coupon_reservations | 0
 coupons | 0
-custom_scripts | 0
 embed_checkout_log | 0
 free_grant_contexts | 0
 guest_purchases | 0

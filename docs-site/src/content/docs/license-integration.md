@@ -47,7 +47,7 @@ A changed key does not help if someone has stolen your private key: the old key 
 Open the product, go to the **License key** section and enable **Issue a license key on purchase**. Optional fields:
 
 - **License tier**: free text written into the key, for example `pro` or `team`. Your application decides what each tier unlocks.
-- **Validity (days)**: 1 to 36500. Leave empty for a key that never expires.
+- **Validity (days)**: 1 to 36500. Leave empty for a key that never expires. If the product gives time-limited access and this field is empty, the form warns that the license stays valid after access ends.
 
 Note the product **slug**. Every key contains it, and your application should accept only keys for its own slug.
 
@@ -407,6 +407,8 @@ A key keeps a valid signature forever, so Sellf publishes a list of revoked orde
 - a chargeback (dispute) or a bank inquiry; a won dispute or an inquiry closed without a chargeback can restore the license, unless it was revoked independently, for example after a full refund or a manual decision by the seller,
 - manual revocation in **Licenses** or `DELETE /api/v1/licenses/{id}`,
 - a subscription that ended unpaid, or whose paid period ended after cancellation.
+
+**One license of an order with several licenses.** A key carries the order, not the single license, so revoking one license of such an order also disables the other licenses of that order. The panel warns you and shows how many other licenses are affected before you confirm.
 
 **Checking the list.** Compute SHA-256 of the key's `order` value (lowercase hex) and send the first 4 characters:
 

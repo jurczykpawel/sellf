@@ -400,6 +400,18 @@ describe('trackServerSideConversion', () => {
       });
     });
 
+    it('sends the full event in strict mode when the order carries marketing consent (W465)', async () => {
+      const trackServerSideConversion = await getTrackFn();
+      setupSupabaseMock(createDefaultConfig({ conversion_tracking_mode: 'strict' }));
+      setupFetchMock({ events_received: 1 });
+
+      const result = await trackServerSideConversion({ ...createDefaultTrackingData(), hasConsent: true });
+
+      expect(result.success).toBe(true);
+      const body = JSON.parse(vi.mocked(undiciFetch).mock.calls[0][1]?.body as string);
+      expect(body.data[0].data_processing_options).toBeUndefined();
+    });
+
     it('should send under LDU when mode is limited (Purchase)', async () => {
       const trackServerSideConversion = await getTrackFn();
       setupSupabaseMock(createDefaultConfig({ conversion_tracking_mode: 'limited' }));

@@ -1,6 +1,10 @@
 /** Checkout endpoints hand the validated payload to the database without ever failing the checkout. */
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+
+const config = vi.hoisted(() => ({ get: vi.fn().mockResolvedValue(null) }));
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/integrations/public-config', () => ({ getPublicIntegrationsConfig: config.get }));
 import { storeCheckoutAttribution, recordFreeAttribution, attributionRequestContext, freeAttributionRef, claimFreeAttribution } from '@/lib/attribution/store';
 
 function fakeDb(error: unknown = null) {
@@ -29,10 +33,19 @@ describe('storeCheckoutAttribution', () => {
     err.mockRestore();
   });
 
-  it('reads device and country from the request, preferring the CDN country header', () => {
+  it('reads device and country from the request, preferring the CDN country header', async () => {
     const headers = new Headers({ 'user-agent': 'UA', 'cf-ipcountry': 'de', 'x-vercel-ip-country': 'FR' });
-    expect(attributionRequestContext(headers)).toEqual({ userAgent: 'UA', country: 'de' });
-    expect(attributionRequestContext(new Headers({ 'x-vercel-ip-country': 'FR' }))).toEqual({ userAgent: null, country: 'FR' });
+    expect(await attributionRequestContext(headers)).toEqual({ userAgent: 'UA', country: 'de', trustedConsent: null });
+    expect(await attributionRequestContext(new Headers({ 'x-vercel-ip-country': 'FR' }))).toEqual({ userAgent: null, country: 'FR', trustedConsent: null });
+  });
+
+  it('trusts the Sellf banner cookie of the request; external mode without a readable cookie trusts nothing', async () => {
+    const cookie = `sellf_consent_v3=${encodeURIComponent(JSON.stringify({ categories: ['necessary', 'marketing'] }))}`;
+    expect((await attributionRequestContext(new Headers({ cookie }))).trustedConsent).toBe('marketing');
+    config.get.mockResolvedValueOnce({ consent_provider: 'external', external_consent: { adapter: 'tcf', snippet: [] } });
+    expect((await attributionRequestContext(new Headers({ cookie }))).trustedConsent).toBeNull();
+    config.get.mockRejectedValueOnce(new Error('down'));
+    expect((await attributionRequestContext(new Headers({ cookie }))).trustedConsent).toBe('marketing');
   });
 
   it('links a guest free signup (magic link) to the later grant without storing the email', async () => {

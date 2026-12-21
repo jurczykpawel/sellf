@@ -61,6 +61,11 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   widen the bucket). No full-dump mode, so the revocation count can't be scraped and the server
   never sees the full hash. Never exposes tokens/PII. Consumer side lives in the unified
   ReplyStack/PostStack repo (`src/lib/license/revocation.ts` + `gate.ts`).
+- **Revoking one license revokes the whole order (#137)** — the token carries `order`, not the license id, so
+  the CRL cannot tell licenses of one order apart. `GET /api/admin/licenses` returns
+  `other_licenses_of_order` (`otherActiveLicensesOfOrder`, `license-keys/order-siblings.ts`) and the Licenses
+  screen asks for a stronger confirmation (`confirmRevokeOrder`) when it is above 0. Backlog: carry the license id
+  in the token.
 - **`license.revoked` / `license.restored` webhooks** — a license status trigger records both
   events in `business_events` with the same transaction as the license update. The worker
   projects metadata through `license-revoke-webhook-payload.ts`; signed tokens never enter

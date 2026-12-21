@@ -31,6 +31,7 @@ const FEATURE_TIERS = {
   'webhook-payload-customization': 'pro', // webhook custom headers/fields/selection
   'license-key-issuance': 'pro',          // generate/upload signing keys + issue tokens on purchase
   'license-revoked-webhook': 'pro',       // outbound license status webhooks (subscription + dispatch)
+  'external-consent-banner': 'pro',       // saveIntegrationsConfig → switching to or changing consent_provider='external'
 } as const satisfies Record<string, LicenseTier>;
 
 // Planned features — NOT yet enforced. Add to FEATURE_TIERS when implemented.

@@ -9,11 +9,12 @@ import { requestMagicLink } from '@/lib/auth/magic-link/request';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { extractMagicLink, waitForEmail } from '../helpers/mailpit';
 import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting';
+import { isStripeTestKey } from '../helpers/stripe-key';
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
 vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
 vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true } }));
 // Like the other sandbox suites: runs only with a Stripe test key and a local database (W356).
-const canRun = !!process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')
+const canRun = isStripeTestKey(process.env.STRIPE_SECRET_KEY)
   && !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (canRun) useSupabaseBuyerEmails();
 const db = canRun ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!) : null!;

@@ -127,7 +127,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }) > ORDER_PAYLOAD_MAX_BYTES) {
       return NextResponse.json({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
     }
-    await storeCheckoutAttribution(db, [attributionRef], body.attribution, attributionRequestContext(request.headers));
+    await storeCheckoutAttribution(db, [attributionRef], body.attribution, await attributionRequestContext(request.headers));
     const placed = await db.rpc('bank_transfer_order', { p_order: order as unknown as Json, p_lines: lines as unknown as Json });
     if (placed.error) return fail(placed.error.code === 'P0429' ? 'Unpaid order limit reached' : 'Order placement failed', placed.error.code === 'P0429' ? 429 : placed.error.code === 'P0409' ? 409 : 400);
     const result = placed.data as { transaction_id: string; order_number: number; amount: number; currency: string; dueAt: string; releaseAt: string | null; transfer: Json };

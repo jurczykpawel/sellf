@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextRequest, NextResponse } from 'next/server'
-import type { Session, AuthError } from '@supabase/supabase-js'
+import type { Session, AuthError, SupabaseClient, User } from '@supabase/supabase-js'
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { isDemoMode } from '@/lib/demo-guard';
 import { DisposableEmailService } from '@/lib/services/disposable-email'
@@ -9,8 +9,9 @@ import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect'
 import { buildSupabaseCookieOptions } from '@/lib/supabase/cookie-options'
 import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/services/pending-free-grants'
 import { checkRateLimit } from '@/lib/rate-limiting'
-import { DEVICE_BINDING_PARAM, DEVICE_COOKIE, linkMatchesDevice } from '@/lib/auth/magic-link/device-binding'
+import { DEVICE_BINDING_PARAM, deviceLinkMatch } from '@/lib/auth/magic-link/device-binding'
 import { renderConfirmPage } from '@/lib/auth/magic-link/confirm-page'
+import { emailLinkAccount, linkAccountEmail } from '@/lib/auth/magic-link/link-account'
 import { readBodyWithByteLimit, ApiPayloadTooLargeError } from '@/lib/api/body-limit'
 
 /**
@@ -60,14 +61,9 @@ interface SignInInput {
   status: 307 | 303
 }
 
-/** Turns a code or one-time token into a session and sends the user on: the single place a sign-in ends. */
-async function completeSignIn(input: SignInInput): Promise<NextResponse> {
-  const { request, origin, redirectTo, locale, code, tokenHash, type, status } = input
-  const recoveryUrl = input.recoveryUrl
-  // We need a temporary response to collect cookies during the auth process
-  const tempResponse = NextResponse.next()
-
-  const supabase = createServerClient(
+/** A Supabase client that reads the request's cookies and collects any it sets on `cookieJar`. */
+function callbackClient(request: NextRequest, cookieJar: NextResponse): SupabaseClient {
+  return createServerClient(
     process.env.SUPABASE_URL!,
     process.env.SUPABASE_ANON_KEY!,
     {
@@ -79,7 +75,7 @@ async function completeSignIn(input: SignInInput): Promise<NextResponse> {
           // Cookie flags centralized — see buildSupabaseCookieOptions.
           const isProduction = process.env.NODE_ENV === 'production'
           cookiesToSet.forEach(({ name, value, options }) => {
-            tempResponse.cookies.set({
+            cookieJar.cookies.set({
               name,
               value,
               ...options,
@@ -90,6 +86,70 @@ async function completeSignIn(input: SignInInput): Promise<NextResponse> {
       },
     }
   )
+}
+
+interface FinishInput {
+  request: NextRequest
+  origin: string
+  supabase: SupabaseClient
+  cookieJar: NextResponse
+  user: User
+  redirectTo: string | null
+  locale: string | null
+  /** OAuth returns may name their destination in a cookie. */
+  oauth: boolean
+  status: 307 | 303
+}
+
+/** Sends a signed-in user on to the link's destination: the single place a sign-in ends. */
+async function finishSignIn(input: FinishInput): Promise<NextResponse> {
+  const { request, origin, supabase, cookieJar, user, redirectTo, locale, oauth, status } = input
+  let returnPath = getLoginReturnPath(redirectTo)
+  if (redirectTo === null && oauth) {
+    const oauthRedirectCookie = request.cookies.get('sf_oauth_redirect')?.value
+    returnPath = getLoginReturnPath(oauthRedirectCookie)
+  }
+  let redirectPath = returnPath ? resolveSafeRedirectPath(returnPath, origin) : null
+  if (!redirectPath) {
+    try {
+      const { data: isAdmin } = await supabase.rpc('is_admin')
+      redirectPath = isAdmin ? '/dashboard' : '/my-products'
+    } catch {
+      redirectPath = '/my-products'
+    }
+    if (locale === 'pl' || locale === 'en') redirectPath = `/${locale}${redirectPath}`
+  }
+
+  // Free products requested by e-mail reach the user on any sign-in, not only
+  // via the product-access link. The product that link grants is skipped so it
+  // keeps its own success page. Durable checkout answers are read from the private store.
+  await claimPendingFreeGrants({
+    userClient: supabase,
+    user,
+    skipSlug: productSlugHandledByRedirect(redirectPath),
+  })
+
+  // Create redirect response and transfer auth cookies
+  const redirectResponse = NextResponse.redirect(new URL(redirectPath, origin), status)
+  cookieJar.cookies.getAll().forEach(cookie => {
+    redirectResponse.cookies.set(cookie.name, cookie.value, cookie)
+  })
+
+  // Clear the OAuth redirect cookie if it was used
+  if (request.cookies.get('sf_oauth_redirect')) {
+    redirectResponse.cookies.set('sf_oauth_redirect', '', { path: '/', maxAge: 0 })
+  }
+
+  return redirectResponse
+}
+
+/** Turns a code or one-time token into a session and sends the user on. */
+async function completeSignIn(input: SignInInput): Promise<NextResponse> {
+  const { request, origin, redirectTo, locale, code, tokenHash, type, status } = input
+  const recoveryUrl = input.recoveryUrl
+  // We need a temporary response to collect cookies during the auth process
+  const cookieJar = NextResponse.next()
+  const supabase = callbackClient(request, cookieJar)
 
   let session: Session | null = null;
   let error: AuthError | null = null;
@@ -133,44 +193,29 @@ async function completeSignIn(input: SignInInput): Promise<NextResponse> {
   }
 
   // Paid guest purchases are claimed by the on_auth_user_created trigger.
+  return finishSignIn({ request, origin, supabase, cookieJar, user: session.user, redirectTo, locale, oauth: Boolean(code), status })
+}
 
-  let returnPath = getLoginReturnPath(redirectTo)
-  if (redirectTo === null && code) {
-    const oauthRedirectCookie = request.cookies.get('sf_oauth_redirect')?.value
-    returnPath = getLoginReturnPath(oauthRedirectCookie)
-  }
-  let redirectPath = returnPath ? resolveSafeRedirectPath(returnPath, origin) : null
-  if (!redirectPath) {
-    try {
-      const { data: isAdmin } = await supabase.rpc('is_admin')
-      redirectPath = isAdmin ? '/dashboard' : '/my-products'
-    } catch {
-      redirectPath = '/my-products'
-    }
-    if (locale === 'pl' || locale === 'en') redirectPath = `/${locale}${redirectPath}`
-  }
+const MAX_FORM_BYTES = 8192
+const TOKEN_HASH_PATTERN = /^[\w-]{10,200}$/
 
-  // Free products requested by e-mail reach the user on any sign-in, not only
-  // via the product-access link. The product that link grants is skipped so it
-  // keeps its own success page. Durable checkout answers are read from the private store.
-  await claimPendingFreeGrants({
-    userClient: supabase,
-    user: session.user,
-    skipSlug: productSlugHandledByRedirect(redirectPath),
-  })
+/**
+ * Codes the login page explains for an email link that could not be used. `magic_link_invalid`: the
+ * link or the button's form is malformed or came from another site (ask for a new link);
+ * `magic_link_busy`: too many presses from this network, or the limiter is unavailable (the link is
+ * still unused, try it again in a few minutes).
+ */
+type LinkRefusal = 'magic_link_invalid' | 'magic_link_busy'
 
-  // Create redirect response and transfer auth cookies
-  const redirectResponse = NextResponse.redirect(new URL(redirectPath, origin), status)
-  tempResponse.cookies.getAll().forEach(cookie => {
-    redirectResponse.cookies.set(cookie.name, cookie.value, cookie)
-  })
+function refuseLink(recoveryUrl: URL, code: LinkRefusal, status: 307 | 303): NextResponse {
+  console.info(`[auth/callback] email link refused reason=${code}`)
+  recoveryUrl.searchParams.set('error', code)
+  return NextResponse.redirect(recoveryUrl, status)
+}
 
-  // Clear the OAuth redirect cookie if it was used
-  if (request.cookies.get('sf_oauth_redirect')) {
-    redirectResponse.cookies.set('sf_oauth_redirect', '', { path: '/', maxAge: 0 })
-  }
-
-  return redirectResponse
+/** Polish when the route was reached under /pl (the button page posts there for Polish links). */
+function pathLocale(request: NextRequest): 'pl' | null {
+  return /^\/pl(\/|$)/.test(request.nextUrl.pathname) ? 'pl' : null
 }
 
 export async function GET(request: NextRequest) {
@@ -217,23 +262,35 @@ export async function GET(request: NextRequest) {
   }
 
   if (!code && tokenHash) {
+    // A token the button could never use goes straight to the error page with a new-link form (UX-11).
+    if (!TOKEN_HASH_PATTERN.test(tokenHash)) return refuseLink(recoveryUrl, 'magic_link_invalid', 307)
     // Only the browser that asked for the link may spend the token on a GET; everyone else gets a button.
-    const binding = requestUrl.searchParams.get(DEVICE_BINDING_PARAM)
-    const deviceCookie = request.cookies.get(DEVICE_COOKIE)?.value
-    if (!linkMatchesDevice(binding, deviceCookie)) {
-      const reason = !binding ? 'no_binding' : !deviceCookie ? 'no_cookie' : 'mismatch'
-      console.info(`[auth/callback] email link device=unbound reason=${reason}`)
+    const match = deviceLinkMatch(requestUrl.searchParams.get(DEVICE_BINDING_PARAM), request.headers)
+    if (match !== 'bound') {
+      // A buyer already signed in here as the link's own account (mail sent by the server, e.g. license or
+      // transfer) goes on to the destination, as does any session when the token was used or replaced; the
+      // token stays unused (UX-6). A session of ANOTHER account, or one whose link account cannot be read,
+      // gets the button with a note naming the current account and, when readable, the link's account: the
+      // press signs in the link's account (W467v-3). A scanner has no session, so it still gets the button.
+      const cookieJar = NextResponse.next()
+      const supabase = callbackClient(request, cookieJar)
+      const { data: current } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }))
+      const account = current.user ? await emailLinkAccount(tokenHash) : null
+      const sameAccount = account !== null && (account.status === 'none' || (account.status === 'owner' && account.userId === current.user?.id))
+      const session = !current.user ? '' : sameAccount ? ' session=existing' : ` session=other account=${account?.status}`
+      console.info(`[auth/callback] email link device=unbound reason=${match}${session}`)
+      if (current.user && sameAccount) return finishSignIn({ request, origin, supabase, cookieJar, user: current.user, redirectTo, locale, oauth: false, status: 307 })
       const fields = { token_hash: tokenHash, type: requestUrl.searchParams.get('type') ?? undefined, redirect_to: redirectTo ?? undefined, locale: locale ?? undefined }
-      return renderConfirmPage(linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en', fields)
+      const pageLocale = linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en'
+      // Whoever holds the token can sign in to that account, so naming it discloses nothing new.
+      const linkEmail = current.user && account?.status === 'owner' ? await linkAccountEmail(account.userId) : undefined
+      return renderConfirmPage(pageLocale, fields, request.headers.get('x-csp-nonce') ?? undefined, current.user?.email ?? undefined, linkEmail)
     }
     console.info('[auth/callback] email link device=bound')
   }
 
   return completeSignIn({ request, origin, recoveryUrl, redirectTo, locale, code: code ?? undefined, tokenHash: tokenHash ?? undefined, type, status: 307 })
 }
-
-const MAX_FORM_BYTES = 8192
-const TOKEN_HASH_PATTERN = /^[\w-]{10,200}$/
 
 /** The sign-in button of an unbound link: the same sign-in as a bound GET, started by a same-origin form post. */
 export async function POST(request: NextRequest) {
@@ -248,32 +305,34 @@ export async function POST(request: NextRequest) {
     return NextResponse.redirect(demoUrl, 303)
   }
 
+  // Every refusal returns to the login page with a code and a new-link form, never raw JSON.
+  const pageRecovery = loginPageUrl(pathLocale(request), origin)
+
   // A cross-site form must not spend a victim's token or sign them in: same-origin only.
   const claimedOrigin = request.headers.get('origin')
   const sameOrigin = claimedOrigin !== null ? claimedOrigin === origin : request.headers.get('sec-fetch-site') === 'same-origin'
-  if (!sameOrigin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  if (!(await checkRateLimit('auth_callback_confirm', 10, 15))) {
-    return NextResponse.json({ error: 'Too many requests' }, { status: 429 })
-  }
+  if (!sameOrigin) return refuseLink(pageRecovery, 'magic_link_invalid', 303)
 
   if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) {
-    return NextResponse.json({ error: 'Bad request' }, { status: 400 })
+    return refuseLink(pageRecovery, 'magic_link_invalid', 303)
   }
   let body: string
   try {
     body = await readBodyWithByteLimit(request, MAX_FORM_BYTES)
   } catch (error) {
-    if (error instanceof ApiPayloadTooLargeError) return NextResponse.json({ error: 'Request body too large' }, { status: 413 })
+    if (error instanceof ApiPayloadTooLargeError) return refuseLink(pageRecovery, 'magic_link_invalid', 303)
     throw error
   }
   const form = new URLSearchParams(body)
-  const tokenHash = form.get('token_hash')
-  if (!tokenHash || !TOKEN_HASH_PATTERN.test(tokenHash)) {
-    return NextResponse.json({ error: 'Bad request' }, { status: 400 })
-  }
   const redirectTo = form.get('redirect_to')
-  const locale = form.get('locale')
+  const locale = form.get('locale') ?? pathLocale(request)
+  // From here the refusal keeps the link's language and destination.
   const { recoveryUrl } = linkContext(redirectTo, locale, origin)
+
+  // checkRateLimit is false past the limit and when the limiter is unavailable (fail-closed).
+  if (!(await checkRateLimit('auth_callback_confirm', 10, 15))) return refuseLink(recoveryUrl, 'magic_link_busy', 303)
+
+  const tokenHash = form.get('token_hash')
+  if (!tokenHash || !TOKEN_HASH_PATTERN.test(tokenHash)) return refuseLink(recoveryUrl, 'magic_link_invalid', 303)
   return completeSignIn({ request, origin, recoveryUrl, redirectTo, locale, tokenHash, type: parseOtpType(form.get('type')), status: 303 })
 }

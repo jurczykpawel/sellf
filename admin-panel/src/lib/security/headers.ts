@@ -24,6 +24,7 @@ interface HeaderEntry {
  */
 export const EMBEDDABLE_RESOURCE_PATHS = [
   '/embed/v1/checkout.js',
+  '/embed/v1/consent-adapters.js',
   '/api/runtime-config',
   '/api/loginwall/login.js',
   '/api/loginwall/gate.js',
@@ -46,6 +47,9 @@ interface CspBuildOptions {
   isDev?: boolean;
   extraConnectSrc?: string[];
   extraFrameSrc?: string[];
+  extraStyleSrc?: string[];
+  extraFontSrc?: string[];
+  extraImgSrc?: string[];
 }
 
 /**
@@ -98,6 +102,7 @@ export function buildContentSecurityPolicyWithNonce(
   const supabaseConnectSrc = supabaseOrigins
     ? `${supabaseOrigins.http} ${supabaseOrigins.ws}`
     : '*.supabase.co wss://*.supabase.co';
+  const join = (list?: string[]) => (list?.length ? ' ' + list.join(' ') : '');
   const scriptSrc = [
     "'self'",
     `'nonce-${nonce}'`,
@@ -118,11 +123,11 @@ export function buildContentSecurityPolicyWithNonce(
   return [
     "default-src 'self'",
     `script-src ${scriptSrc}`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https: i.ibb.co *.stripe.com img.youtube.com vumbnail.com embed-ssl.wistia.com fast.wistia.com placehold.co",
-    "font-src 'self' data: fast.wistia.com",
+    `style-src 'self' 'unsafe-inline'${join(opts.extraStyleSrc)}`,
+    `img-src 'self' data: blob: https: i.ibb.co *.stripe.com img.youtube.com vumbnail.com embed-ssl.wistia.com fast.wistia.com placehold.co${join(opts.extraImgSrc)}`,
+    `font-src 'self' data: fast.wistia.com${join(opts.extraFontSrc)}`,
     "media-src 'self' blob: *.b-cdn.net embed-ssl.wistia.com",
-    `frame-src js.stripe.com *.js.stripe.com hooks.stripe.com challenges.cloudflare.com *.youtube.com player.vimeo.com fast.wistia.net player.twitch.tv${opts.extraFrameSrc?.length ? ' ' + opts.extraFrameSrc.join(' ') : ''}`,
+    `frame-src 'self' js.stripe.com *.js.stripe.com hooks.stripe.com challenges.cloudflare.com *.youtube.com player.vimeo.com fast.wistia.net player.twitch.tv${opts.extraFrameSrc?.length ? ' ' + opts.extraFrameSrc.join(' ') : ''}`,
     `connect-src 'self' ${supabaseConnectSrc} *.stripe.com challenges.cloudflare.com www.youtube.com s.ytimg.com *.b-cdn.net *.wistia.com *.wistia.net *.vimeo.com *.twitch.tv player.twitch.tv clips.twitch.tv${opts.extraConnectSrc?.length ? ' ' + opts.extraConnectSrc.join(' ') : ''}${isDev ? ' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*' : ''}`,
     "worker-src 'self' blob:",
     "object-src 'none'",

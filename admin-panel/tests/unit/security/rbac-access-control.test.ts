@@ -102,10 +102,6 @@ describe('RBAC: Integrations allows seller admins', () => {
     const adminFunctions = [
       'getIntegrationsConfig',
       'updateIntegrationsConfig',
-      'getScripts',
-      'addScript',
-      'deleteScript',
-      'toggleScript',
     ];
 
     // Source must contain withAdminClient

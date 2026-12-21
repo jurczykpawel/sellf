@@ -7,7 +7,8 @@
  *     on another domain (cross-domain handoff, `sf_a` parameter).
  *
  * Consent on a seller's page: `window.sellfAttributionConsent = 'none' | 'analytics' | 'marketing'`
- * set by the seller's own cookie banner, else Sellf's banner cookie if present, else none
+ * set by the seller's own cookie banner, else (embed loader in the external mode, `sellfExternalConsent`
+ * defined) the adapters bundle's reading of that banner, else Sellf's banner cookie if present, else none
  * (URL-only mode, nothing stored).
  *
  * @see src/lib/attribution/collect.ts
@@ -23,6 +24,10 @@ export function buildAttributionRuntime(): string {
   function sellfConsent() {
     var declared = window.sellfAttributionConsent;
     if (declared === 'none' || declared === 'analytics' || declared === 'marketing') return declared;
+    // "Banner from your site": the adapters bundle the loader loaded reads the seller's own banner.
+    if (typeof sellfExternalConsent !== 'undefined' && sellfExternalConsent) {
+      try { return window.SellfConsent ? window.SellfConsent.read() : 'none'; } catch (e) { return 'none'; }
+    }
     try {
       var parts = document.cookie.split(';');
       for (var i = 0; i < parts.length; i++) {

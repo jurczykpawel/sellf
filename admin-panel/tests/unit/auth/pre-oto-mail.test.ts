@@ -7,7 +7,7 @@ import recorded from '../../fixtures/stripe/initial-subscription-purchase.json';
 import { waitForEmail } from '../../helpers/mailpit';
 
 const state = vi.hoisted(() => ({ email: '', productId: '', slug: '', sessionId: '' }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock('@/lib/supabase/server', async () => {

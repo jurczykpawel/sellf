@@ -109,6 +109,16 @@ try again" and nothing changes. Secret keys (`sk_…`) have every permission and
 warning. Whenever a later version changes this list, the warning returns for keys checked
 against the old one.
 
+## Stripe key from the environment
+
+With `STRIPE_SECRET_KEY`, Settings → Payments shows the same state as with a saved key:
+
+- **Webhook**: registered from Settings, or found in Stripe by the shop's address when you added it
+  yourself (the endpoint is enabled and `STRIPE_WEBHOOK_SECRET` is set). "Webhook status unknown"
+  means Stripe did not answer the check.
+- **Restricted key (`rk_`)**: the permission warning appears until you click **Check permissions again**
+  for the current key.
+
 ## Changing the Stripe key
 
 Saving a new key in the wizard (Settings → Payments → Configure Stripe) replaces the key of that
@@ -167,6 +177,24 @@ The app and the update script use the same file: the update started from the pan
 path the running app uses and passes it on to the version it starts. A changed value takes effect
 after the app restarts with a fresh environment (for example a Stackpilot update or restart); an
 update from the panel keeps the path the app was running with.
+
+## Product materials
+
+What a buyer gets on the product page after purchase is set in the product form under
+**What the buyer gets → Content Items**. Only people with access to the product receive it.
+
+| Type | What the buyer sees | Fields |
+|------|---------------------|--------|
+| Video Embed | A player | Video URL from a supported platform |
+| Download Link | A **Download** button | HTTPS URL from a trusted storage provider |
+| External link | A button that opens the page in a new tab, for example a meeting, a community group or shared notes | Any HTTPS URL up to 2,048 characters; button label up to 60 characters (default **Open link**) |
+| Text (Markdown) | Formatted text: headings, lists, tables, links. Raw HTML is not rendered | Markdown up to 20,000 characters |
+
+The product form previews the text as the buyer will see it. Through the API and MCP the same
+items are written to `content_config.content_items` with `type` `external_link`
+(`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).
+After a change of type, saving removes the other types' settings. The API answers 400 to a `config`
+key that belongs to another type; keys that no type uses are stored as sent.
 
 ## Price display
 

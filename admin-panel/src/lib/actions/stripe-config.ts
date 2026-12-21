@@ -40,6 +40,7 @@ import { STRIPE_API_VERSION } from '@/lib/constants'
 import {
   STRIPE_KEY_PERMISSIONS,
   STRIPE_KEY_PERMISSIONS_VERSION,
+  needsStripeKeyRecheck,
   unconfirmedWritePermissions,
 } from '@/lib/stripe/key-permissions'
 import { revalidatePath } from 'next/cache'
@@ -429,6 +430,71 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
   })
 }
 
+/**
+ * The one reading of the running mode's Stripe state, for a stored key and for STRIPE_SECRET_KEY.
+ * With the env key the active row (if any) is the sentinel that holds its webhook registration and
+ * its last permission check. Callers verify the admin first.
+ */
+async function readActiveStripeSource() {
+  const mode = getStripeMode()
+  const envKey = process.env.STRIPE_SECRET_KEY || null
+  const readability = await getStripeConfigReadability(mode)
+  const dbConfigured = readability.configured && readability.keyReadable
+  const activeSource: StripeKeySourceInfo['activeSource'] = dbConfigured ? 'db' : envKey ? 'env' : 'none'
+  const { data: row, error } = await createAdminClient()
+    .from('stripe_configurations')
+    .select('encryption_iv, key_prefix, key_last_4, permissions_verified, permissions_registry_version, webhook_endpoint_id')
+    .eq('mode', mode)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (error) throw new Error(`Failed to read the Stripe configuration: ${error.message}`)
+  return { mode, envKey, activeSource, readability, row }
+}
+
+/** A stored permission check counts only for the env key it was made with. */
+function envKeyStatus(envKey: string, row: Awaited<ReturnType<typeof readActiveStripeSource>>['row']) {
+  const checked = row?.encryption_iv === ENV_CONFIG_SENTINEL && row.key_last_4 === envKey.slice(-4) && row.key_prefix === envKey.slice(0, 8)
+  return {
+    restricted: envKey.startsWith('rk_'),
+    needsCheck: needsStripeKeyRecheck({
+      key_prefix: envKey.slice(0, 8),
+      permissions_verified: checked && row.permissions_verified,
+      permissions_registry_version: checked ? row.permissions_registry_version : null,
+    }),
+  }
+}
+
+/**
+ * Stores the permission check of the env key on its sentinel row, through the audited RPC that
+ * keeps the registered webhook. A row holding a stored (unreadable) key is left alone.
+ */
+async function recheckEnvKey(confirmedWrites: readonly string[], userId: string): Promise<VerifyPermissionsResponse> {
+  const { mode, envKey, activeSource, row } = await readActiveStripeSource()
+  if (activeSource !== 'env' || !envKey || !stripeKeyMode(envKey) || (row && row.encryption_iv !== ENV_CONFIG_SENTINEL)) {
+    return { success: false, error: 'Configuration not found', errorCode: 'NOT_FOUND' }
+  }
+  const result = await checkStripeKeyPermissions(envKey, confirmedWrites)
+  if (result.uncheckedPermissions.length > 0) return { success: true, data: result }
+  const { data, error } = await createAdminClient().rpc('replace_stripe_configuration', {
+    p_mode: mode,
+    p_encrypted_key: ENV_CONFIG_SENTINEL,
+    p_encryption_iv: ENV_CONFIG_SENTINEL,
+    p_encryption_tag: ENV_CONFIG_SENTINEL,
+    p_key_last_4: envKey.slice(-4),
+    p_key_prefix: envKey.slice(0, 8),
+    p_permissions_verified: result.allGranted,
+    p_permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
+    p_seen_endpoint_id: row?.webhook_endpoint_id ?? undefined,
+    p_webhook_secret_readable: true,
+    p_performed_by: userId,
+  })
+  if (error || (data as { error?: string } | null)?.error) {
+    console.error('[recheckStripeKeyPermissions] Save error:', error)
+    return { success: false, error: 'Failed to save the check result', errorCode: 'DATABASE_ERROR' }
+  }
+  return { success: true, data: result }
+}
+
 const configIdSchema = z.string().uuid()
 
 /**
@@ -436,7 +502,7 @@ const configIdSchema = z.string().uuid()
  * again"): the same Read probes and the same Write confirmations. Stores the result with the
  * registry version it was checked against. A check Stripe could not answer changes nothing; a
  * key Stripe refuses is stored as not verified (it cannot take payments; a new key replaces it).
- * Called only on the admin's click, never on page load.
+ * Called only on the admin's click, never on page load. 'env' checks STRIPE_SECRET_KEY.
  */
 export async function recheckStripeKeyPermissions(
   configId: string,
@@ -445,13 +511,15 @@ export async function recheckStripeKeyPermissions(
   return withAdminAuth(async ({ user }) => {
     const dataClient = createAdminClient()
     const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
-    if (!configIdSchema.safeParse(configId).success || !confirmed.success) {
+    if ((configId !== 'env' && !configIdSchema.safeParse(configId).success) || !confirmed.success) {
       return { success: false, error: 'Invalid configuration id', errorCode: 'INVALID_INPUT' }
     }
     const limit = RATE_LIMITS.STRIPE_KEY_RECHECK
     if (!(await checkRateLimit(limit.actionType, limit.maxRequests, limit.windowMinutes, user.id))) {
       return { success: false, error: 'Too many checks. Try again in a few minutes.', errorCode: 'RATE_LIMITED' }
     }
+
+    if (configId === 'env') return recheckEnvKey(confirmed.data, user.id)
 
     const { data: config, error: readError } = await dataClient
       .from('stripe_configurations')
@@ -550,13 +618,16 @@ export async function getStripeAccountInfo(): Promise<{ accountId: string | null
 export async function getStripeKeySource(): Promise<StripeKeySourceInfo> {
   const supabase = await createClient()
   try { await requireAdminApi(supabase) } catch { return { activeSource: 'none', dbConfigured: false, envConfigured: false, dbUnreadable: false } }
-  const envConfigured = !!process.env.STRIPE_SECRET_KEY
-  const readability = await getStripeConfigReadability(getStripeMode())
-  const dbConfigured = readability.configured && readability.keyReadable
-  const activeSource: StripeKeySourceInfo['activeSource'] = dbConfigured ? 'db' : envConfigured ? 'env' : 'none'
+  const { envKey, activeSource, readability, row } = await readActiveStripeSource()
   // A stored key that cannot be decrypted is replaced by the env key (or by nothing) without it:
   // Settings shows it instead of keeping it in the server log only.
-  return { activeSource, dbConfigured, envConfigured, dbUnreadable: readability.configured && !readability.keyReadable }
+  return {
+    activeSource,
+    dbConfigured: activeSource === 'db',
+    envConfigured: envKey !== null,
+    dbUnreadable: readability.configured && !readability.keyReadable,
+    ...(activeSource === 'env' && envKey ? { envKey: envKeyStatus(envKey, row) } : {}),
+  }
 }
 
 /**
@@ -585,27 +656,29 @@ export async function listStripeConfigs(): Promise<ActionResponse<StripeConfigur
 }
 
 /**
- * Returns the webhook registration info for the running mode's active Stripe configuration.
- * Used by StripeSettings to show registration status without triggering any mutations.
+ * Returns the webhook registration info for the running mode. A registration made in the panel is
+ * stored; with an env key and none stored, Stripe itself is asked (the endpoint may have been
+ * created in its dashboard or by a deploy script). Never changes anything.
  */
 export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationInfo> {
   try {
     const supabase = await createClient()
     try { await requireAdminApi(supabase) } catch { return { status: 'not_registered', endpointId: null } }
 
-    const { data } = await supabase
-      .from('stripe_configurations')
-      .select('webhook_endpoint_id')
-      .eq('mode', getStripeMode())
-      .eq('is_active', true)
-      .maybeSingle()
+    const { envKey, activeSource, row } = await readActiveStripeSource()
+    const stored = { status: getWebhookRegistrationStatus(row), endpointId: row?.webhook_endpoint_id ?? null }
+    if (stored.endpointId || activeSource !== 'env' || !envKey) return stored
 
-    return {
-      status: getWebhookRegistrationStatus(data),
-      endpointId: data?.webhook_endpoint_id ?? null,
-    }
-  } catch {
-    return { status: 'not_registered', endpointId: null }
+    const siteUrl = getCanonicalOriginOrNull()
+    // Without a signing secret the events of any endpoint are refused.
+    if (!siteUrl || !process.env.STRIPE_WEBHOOK_SECRET) return stored
+    const stripe = new Stripe(envKey, { apiVersion: STRIPE_API_VERSION, timeout: 15_000 })
+    const { data } = await stripe.webhookEndpoints.list({ limit: 100 })
+    const found = findExistingWebhookEndpoint(data.filter(e => e.status === 'enabled'), `${siteUrl}/api/webhooks/stripe`)
+    return found ? { status: 'registered', endpointId: found.id } : stored
+  } catch (error) {
+    console.error('[getWebhookRegistrationInfo] Error:', error)
+    return { status: 'unknown', endpointId: null }
   }
 }
 

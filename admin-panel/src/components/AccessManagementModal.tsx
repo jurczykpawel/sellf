@@ -161,6 +161,9 @@ const AccessManagementModal: React.FC<AccessManagementModalProps> = ({
       await fetchUserAccess();
       const pendingMail = responseData.license?.email_pending ? responseData.license : null;
       if (pendingMail) setNotice(t(pendingMail.email_pending_reason === 'address_limit' ? 'licenseMailPendingAddressLimit' : 'licenseMailPendingRetry', { time: pendingMailTime(pendingMail.email_retry_at, locale) }));
+      if (responseData.failed_components?.length) {
+        setError(t('bundleComponentsFailed', { products: responseData.failed_components.map((c: { name: string }) => c.name).join(', ') }));
+      }
       setShowAddForm(false);
       setRevokeLicenses(values => ({ ...values, [selectedProductId]: true }));
       setSelectedProductId('');
