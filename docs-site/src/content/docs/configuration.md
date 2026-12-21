@@ -190,6 +190,8 @@ What a buyer gets on the product page after purchase is set in the product form 
 | External link | A button that opens the page in a new tab, for example a meeting, a community group or shared notes | Any HTTPS URL up to 2,048 characters; button label up to 60 characters (default **Open link**) |
 | Text (Markdown) | Formatted text: headings, lists, tables, links. Raw HTML is not rendered | Markdown up to 20,000 characters |
 
+Long lines in code blocks wrap on screen. **Copy code** preserves the original line breaks. If a table is wider than the page, swipe sideways or focus the table with Tab and use the arrow keys. Task lists are read-only.
+
 The product form previews the text as the buyer will see it. Through the API and MCP the same
 items are written to `content_config.content_items` with `type` `external_link`
 (`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).

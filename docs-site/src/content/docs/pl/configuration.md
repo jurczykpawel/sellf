@@ -193,6 +193,8 @@ To, co kupujący dostaje na stronie produktu po zakupie, ustawiasz w formularzu 
 | Link zewnętrzny | Przycisk otwierający stronę w nowej karcie, np. spotkanie, grupę społeczności albo wspólne notatki | Dowolny adres HTTPS do 2048 znaków; etykieta przycisku do 60 znaków (domyślnie **Otwórz link**) |
 | Tekst (Markdown) | Sformatowany tekst: nagłówki, listy, tabele, linki. Surowy HTML się nie wyświetla | Markdown do 20 000 znaków |
 
+Długie wiersze w blokach kodu zawijają się na ekranie. Przycisk **Kopiuj kod** zachowuje oryginalny podział wierszy. Szeroką tabelę przewiniesz palcem w bok lub strzałkami po przejściu do niej klawiszem Tab. Listy zadań są tylko do odczytu.
+
 Formularz pokazuje podgląd tekstu tak, jak zobaczy go kupujący. Przez API i MCP te same materiały
 zapisujesz w `content_config.content_items` z `type` `external_link`
 (`config.url`, `config.button_label`) albo `markdown_text` (`config.markdown`).
