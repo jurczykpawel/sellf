@@ -47,3 +47,15 @@ export function convertPrice(
   if (candidate * d < n) candidate += to;
   return candidate * d * BigInt(20) <= n * BigInt(21) ? Number(candidate) : exact;
 }
+
+/** Minimum in buyer minor units, always rounded up. */
+export function convertMinimum(amount: number, base: string, target: string, rate: number): number {
+  const n = BigInt(amount) * scaled(rate) * BigInt(minorFactor(target));
+  const d = BigInt(minorFactor(base)) * scale;
+  return Number((n + d - BigInt(1)) / d);
+}
+
+/** Convert the actual charge back to base minor units without rounding the inverse rate. */
+export function baseAmount(amount: number, base: string, target: string, rate: number): number {
+  return Number(round(BigInt(amount) * BigInt(minorFactor(base)) * scale, scaled(rate) * BigInt(minorFactor(target))));
+}

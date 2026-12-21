@@ -226,6 +226,7 @@ export interface OrderSnapshotLine {
   unit_price: number;
   total_price: number;
   discounted_total: number;
+  base_discounted_total?: number;
   currency: string;
   product_name: string;
   order_bump_id: string | null;

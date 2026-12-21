@@ -35,6 +35,7 @@ const MIN_REMAINING_SECONDS = 120;
 
 export interface ReusableSessionContext {
   salesMode?: string;
+  currency?: string;
   clientSecret: unknown;
   bindingToken: unknown;
   productId: string;
@@ -59,6 +60,7 @@ export async function findReusableCheckoutSession(
     if (marker !== null && !await isOwnStripeMarker(marker)) return null;
     const paymentIntent = session.payment_intent;
     const reusable = session.status === 'open' && session.mode === 'payment' && session.ui_mode === 'elements'
+      && (!ctx.currency || !session.currency || session.currency.toUpperCase() === ctx.currency)
       && session.expires_at - Date.now() / 1000 >= MIN_REMAINING_SECONDS
       && metadata.product_id === ctx.productId
       && (metadata.user_id || null) === ctx.userId

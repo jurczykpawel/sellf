@@ -971,3 +971,17 @@ describe('Managed Payments', () => {
     expect(mocks.sessionsCreate.mock.calls.map(([p]) => p.managed_payments)).toEqual([{ enabled: true }, { enabled: true }]);
   });
 });
+
+it.each([
+  ['event', { event_mode: true }],
+  ['subscription', { product_type: 'subscription' }],
+  ['managed', { sales_mode: 'managed', stripe_tax_code: 'txcd_20060258' }],
+] as const)('requires product currency for %s before reserving a coupon', async (_, product) => {
+  mocks.productOverride = product;
+  mocks.getUser.mockResolvedValue({ data: { user: null } });
+  const result = await POST(makeRequest({ currency: 'EUR', couponCode: 'TEN' }));
+  expect(result.status).toBe(400);
+  expect(await result.json()).toMatchObject({ code: 'PRODUCT_CURRENCY_REQUIRED' });
+  expect(mocks.adminRpc.mock.calls.some(([name]) => name === 'verify_coupon')).toBe(false);
+  expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+});

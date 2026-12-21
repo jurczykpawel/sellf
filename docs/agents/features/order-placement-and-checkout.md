@@ -44,6 +44,29 @@ Market rates must be less than 144 hours old and at most five minutes in the fut
 for the same provider and base currency share one fetch (three-second timeout, 60-second
 backoff on failure). Saving the settings invalidates both caches for `shop-config`.
 
+### Buyer currency
+
+`POST /api/create-payment-intent` accepts an optional three-letter `currency` (normalized to uppercase).
+Omitting it or naming the product currency keeps the original checkout, irrespective of country or cookie.
+Only the server resolves a quote. A disabled shop, unavailable currency or missing fresh rate returns
+HTTP 400 `CURRENCY_UNAVAILABLE`. Events, subscriptions, traditional bank transfers and managed products
+require the product currency (400 `PRODUCT_CURRENCY_REQUIRED`). The embedded route does not accept a
+currency yet. Leave `FOREIGN_SALES_UI_ENABLED` off until the product page offers a choice.
+
+`priceCheckoutOrder` converts each effective unit price (including sales, bundles, add-ons and set-price
+coupons) before quantity and discount allocation. Verify coupons in the product currency. Convert a
+fixed discount without price endings. PWYW amounts are already in the buyer currency. Round their
+converted minimum up to a minor unit (400 `INVALID_CUSTOM_AMOUNT`), and apply the Stripe minimum in
+the buyer currency (422 `AMOUNT_BELOW_MINIMUM`). Converted sessions explicitly disable Adaptive Pricing.
+Each base line is its discounted total divided by the applied rate. Compute the order base amount separately
+from the payable charge including local exclusive tax, rounding once in the product currency.
+
+For a bound, reusable session in the same currency, `lib/fx/checkout.ts` reads the pending order's saved
+quote including margin, source and timestamp. `begin_pending_order_update` checks this against the locked
+row. Changes to live rates or margins do not affect that cart. A currency change or unsuccessful session
+update requires a new session and a fresh quote checked by `place_order`. Completion requires the saved
+pricing snapshot for a converted payment. A legacy currency mismatch grants no access.
+
 ## Tryb płatności
 
 `products.sales_mode` stores `direct` (default) or `managed`. Only the creation form may suggest

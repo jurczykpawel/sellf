@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { resolveEventCheckout } from '@/lib/events/checkout';
+import { checkoutCurrency, checkoutFX, currencyUnavailable, productCurrencyRequired } from '@/lib/fx/checkout';
 import { getClientIp } from '@/lib/security/client-ip';
 import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import { valueSchema as quantitySchema } from '@/lib/checkout-modules/quantity';
@@ -44,7 +45,7 @@ import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { beginPendingOrderUpdate, finishPendingOrderUpdate } from '@/lib/orders/place-order';
 import {
-  buildCheckoutSessionParams, loadCheckoutBumps, openCheckoutOrder, pendingCheckoutOrder, priceCheckoutOrder, verifyCheckoutCoupon,
+  buildCheckoutSessionParams, loadCheckoutBumps, openCheckoutOrder, pendingCheckoutOrder, priceCheckoutOrder, validateCheckoutAmount, verifyCheckoutCoupon,
   type CheckoutOrderCoupon, type CheckoutOrderInput,
 } from '@/lib/orders/checkout-order';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
@@ -222,6 +223,14 @@ export async function POST(request: NextRequest) {
     }
 
     const bumps = product.product_type === 'subscription' ? [] : await loadCheckoutBumps(dataClient, product, requestedBumpIds);
+    const choice = checkoutCurrency.safeParse(body.currency);
+    if (!choice.success) return NextResponse.json(currencyUnavailable, { status: 400 });
+    const currency = choice.data ?? product.currency;
+    const convert = currency !== product.currency;
+    if (convert && [product, ...bumps.map(b => b.product)].some(p =>
+      p.event_mode || p.product_type === 'subscription' || salesMode(p) === 'managed')) {
+      return NextResponse.json(productCurrencyRequired, { status: 400 });
+    }
     const problem = await paymentModeProblem(dataClient, product, { entry: 'page', locale: checkoutLocale, bumps, customAmount });
     if (problem) return NextResponse.json({ code: problem.code, error: problem.error }, { status: problem.status });
 
@@ -493,12 +502,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid checkout session format' }, { status: 400 });
     }
 
-    // 3. Validate PWYW (Pay What You Want) custom pricing
-    if (customAmount !== undefined) {
-      const v = validateCustomAmount(customAmount, product);
-      if (!v.ok) {
-        return NextResponse.json({ error: v.error }, { status: 400 });
-      }
+    const reusable = !previousReleased && !product.event_mode
+      ? await findReusableCheckoutSession(await getStripeServer(), {
+          currency, salesMode: salesMode(product), clientSecret, bindingToken: previousBindingToken, productId, userId: user?.id ?? null,
+          email: finalEmail, locale: checkoutLocale, successUrl: successUrl || '',
+        })
+      : null;
+    const fx = convert ? await checkoutFX(dataClient, product.currency, currency, reusable?.id) : null;
+    if (convert && !fx) return NextResponse.json(currencyUnavailable, { status: 400 });
+
+    // Check before reserving a coupon. The pricing service also checks any replacement quote.
+    if (customAmount !== undefined && (!fx || couponCode)) {
+      const v = validateCheckoutAmount(customAmount, product, fx);
+      if (!v.ok) return NextResponse.json({ error: v.error, code: fx ? 'INVALID_CUSTOM_AMOUNT' : undefined }, { status: 400 });
     }
 
     // 5. Coupon through verify_coupon (all limits, products, emails and the reservation); an invalid
@@ -518,6 +534,7 @@ export async function POST(request: NextRequest) {
       .single() as { data: PaymentMethodConfig | null };
     const orderInput: CheckoutOrderInput = {
       uiMode: 'elements',
+      fx: fx ?? undefined,
       product,
       // Charge the active sale price (Omnibus) when running; coupon stacks on top.
       unitPrice: eventCheckout?.success ? eventCheckout.price : getEffectiveUnitPrice(product),
@@ -549,12 +566,12 @@ export async function POST(request: NextRequest) {
       checkoutConfig: await getCheckoutConfig(),
       paymentConfig,
     };
-    const pricing = priceCheckoutOrder(orderInput);
-    if (!pricing.ok) return NextResponse.json({ error: pricing.error }, { status: pricing.status });
+    let pricing = priceCheckoutOrder(orderInput);
+    if (!pricing.ok) return NextResponse.json({ error: pricing.error, code: pricing.code }, { status: pricing.status });
 
     // A legacy product priced under Stripe's minimum must not end in a generic 500.
-    if (isBelowMinimumCharge(pricing.totalMinor, product.currency)) {
-      console.error(`[create-payment-intent] Total below Stripe minimum charge: product=${product.id} amount=${pricing.totalMinor} ${product.currency}`);
+    if (isBelowMinimumCharge(pricing.totalMinor, pricing.currency)) {
+      console.error(`[create-payment-intent] Total below Stripe minimum charge: product=${product.id} amount=${pricing.totalMinor} ${pricing.currency}`);
       return NextResponse.json({ error: 'Product price is below the minimum charge', code: 'AMOUNT_BELOW_MINIMUM' }, { status: 422 });
     }
 
@@ -615,11 +632,8 @@ export async function POST(request: NextRequest) {
         { status: 503 }
       );
     }
-    const session = await buildCheckoutSessionParams(orderInput, pricing);
+    let session = await buildCheckoutSessionParams(orderInput, pricing);
     const checkoutMetadata = session.metadata;
-    const pendingOrder = (stripeSession: Pick<Stripe.Checkout.Session, 'id' | 'livemode' | 'expires_at'>) =>
-      pendingCheckoutOrder(orderInput, pricing, checkoutMetadata, stripeSession);
-
     // Cart change (quantity, add-on, coupon, amount) on the buyer's open session: update that
     // session instead of opening a new one. The new cart is stored as the next version and the
     // session locked before Stripe is called; it becomes the saved order only once Stripe
@@ -627,16 +641,10 @@ export async function POST(request: NextRequest) {
     // settles the one Stripe charged), closes the old session below and opens a new one, as
     // before. A second update of the same session meanwhile gets 409 and the browser retries.
     // Event orders hold seats for the ordered quantity and always get a new session.
-    const reusable = !previousReleased && !product.event_mode
-      ? await findReusableCheckoutSession(stripe, {
-          salesMode: salesMode(product), clientSecret, bindingToken: previousBindingToken, productId, userId: user?.id ?? null,
-          email: finalEmail, locale: checkoutLocale, successUrl: successUrl || '',
-        })
-      : null;
     if (reusable) {
       // The first visit keeps its purchase source (@see lib/attribution/store.ts).
       checkoutMetadata[ATTRIBUTION_REF_KEY] = reusable.metadata?.[ATTRIBUTION_REF_KEY] || attributionRef;
-      const start = await beginPendingOrderUpdate(dataClient, pendingOrder(reusable), pricing.orderLines);
+      const start = await beginPendingOrderUpdate(dataClient, pendingCheckoutOrder(orderInput, pricing, checkoutMetadata, reusable), pricing.orderLines);
       if (start.status === 'busy') {
         return NextResponse.json({ error: 'Checkout is being updated, please retry', code: CHECKOUT_UPDATE_IN_PROGRESS }, { status: 409 });
       }
@@ -658,6 +666,18 @@ export async function POST(request: NextRequest) {
         });
       }
       checkoutMetadata[ATTRIBUTION_REF_KEY] = attributionRef;
+      if (fx) {
+        // A replacement session is a new order. Never submit the old margin to place_order.
+        const fresh = await checkoutFX(dataClient, product.currency, currency);
+        if (!fresh) return NextResponse.json(currencyUnavailable, { status: 400 });
+        orderInput.fx = fresh;
+        pricing = priceCheckoutOrder(orderInput);
+        if (!pricing.ok) return NextResponse.json({ error: pricing.error, code: pricing.code }, { status: pricing.status });
+        if (pricing.isFree || isBelowMinimumCharge(pricing.totalMinor, currency)) {
+          return NextResponse.json(currencyUnavailable, { status: 400 });
+        }
+        session = await buildCheckoutSessionParams(orderInput, pricing);
+      }
     }
     const released = await releasePreviousSession();
     if (released) return released;
