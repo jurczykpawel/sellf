@@ -2107,5 +2107,8 @@
   "effdca09d991be722471be7f1a872eafe4177522": [
     "cookie-consent.md",
     "api.md"
+  ],
+  "957f5157ce1233c51478f6fee0744acb3b7f6dd2": [
+    "none — test-only change: unit test fixtures follow the gtm_ss request format; documented with the #141 fix"
   ]
 }
