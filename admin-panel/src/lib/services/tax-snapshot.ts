@@ -205,6 +205,14 @@ export async function captureCheckoutSessionTax(
     automaticTaxEnabled: managed || session.automatic_tax?.enabled === true,
   });
   if (managed) {
+    // Inclusive prices have no reliable net amount without the tax component.
+    if (amountTax === null || grossTotal === null) {
+      snapshot.netTotal = null;
+      snapshot.status = 'unavailable';
+    }
+    for (const line of snapshot.lines) {
+      if (line.taxAmount === null || line.grossAmount === null) line.netAmount = null;
+    }
     const details = session.presentment_details;
     snapshot.managed = {
       tax_liability: taxLiability(session.customer_details?.address?.country, snapshot.lines),
@@ -276,8 +284,9 @@ export async function captureAndPersistOrderTax(params: {
 
   try {
     const snapshot = await captureCheckoutSessionTax(stripe, sessionId, params.managed);
-    await persistTaxSnapshot(supabase, transactionId, snapshot);
-    return snapshot;
+    const { status } = await persistTaxSnapshot(supabase, transactionId, snapshot);
+    // The purchase webhook must reflect the same assessment as the stored order.
+    return snapshot.managed ? { ...snapshot, status } : snapshot;
   } catch (e) {
     if (params.managed) throw e;
     console.error('[tax-snapshot] capture failed (non-fatal):', e instanceof Error ? e.message : e);
@@ -461,9 +470,7 @@ export async function persistTaxSnapshot(
 
   const { pairs, complete } = matchSnapshotLinesToRows(snapshot.lines, (rows ?? []) as LineRow[]);
 
-  if (snapshot.managed && (readError || !complete || snapshot.status === 'unavailable')) {
-    throw new Error('Managed tax lines unavailable');
-  }
+  if (snapshot.managed && readError) throw new Error('Managed tax lines unavailable');
   let matched = 0;
   if (complete) {
     // Local mode only: the seller's per-product vat_exempt is the label authority.
@@ -499,12 +506,22 @@ export async function persistTaxSnapshot(
     }
   }
 
+  const missingLineTax = snapshot.managed && snapshot.lines.some(line => line.taxAmount === null || line.grossAmount === null);
   const status: TaxSnapshotStatus =
-    snapshot.status === 'unavailable' ? 'unavailable' : !complete ? 'partial' : snapshot.status;
+    snapshot.status === 'unavailable' ? 'unavailable' : !complete || missingLineTax ? 'partial' : snapshot.status;
+
+  // Stripe answered successfully. Keep the known amounts and finish delivery even if tax needs review.
+  const managed = snapshot.managed;
+  if (managed && (status === 'unavailable' || status === 'partial' || managed.tax_liability === 'review')) {
+    managed.tax_liability = 'review';
+    const reason = status === 'unavailable' ? 'missing-total'
+      : !complete ? 'unmatched-lines' : missingLineTax ? 'missing-line-tax' : 'country-or-taxability';
+    console.warn('[tax-snapshot] Managed order needs review', reason);
+  }
 
   const saved = await supabase
     .from('payment_transactions')
-    .update({ ...snapshot.managed, net_total: snapshot.netTotal, tax_total: snapshot.taxTotal, tax_snapshot_status: status })
+    .update({ ...managed, net_total: snapshot.netTotal, tax_total: snapshot.taxTotal, tax_snapshot_status: status })
     .eq('id', transactionId);
 
   if (snapshot.managed && saved.error) throw new Error('Managed tax totals not saved');

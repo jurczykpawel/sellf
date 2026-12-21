@@ -50,6 +50,7 @@ export async function handleCheckoutSessionCompleted(
 
   const sessionId = session.id;
   const existingTransaction = await checkoutOrder(supabase, session);
+  if (existingTransaction === 'external') return { processed: true, message: 'Skipped: external checkout' };
   const buyer = managedBuyer(existingTransaction, session);
   const productId = buyer?.productId ?? session.metadata?.product_id;
   const customerEmail = buyer?.email ?? (session.customer_details?.email || session.customer_email);
@@ -185,7 +186,7 @@ export async function handlePaymentIntentSucceeded(
   const productId = paymentIntent.metadata?.product_id;
   const customerEmail = paymentIntent.receipt_email || paymentIntent.metadata?.email;
 
-  if (!productId || !customerEmail) {
+  if (paymentIntent.managed_payments?.enabled || !productId || !customerEmail) {
     const checkout = await resolveIntentCheckout(await getStripeServer(), supabase, paymentIntent);
     if (checkout.kind === 'pending') return { processed: false, message: 'Awaiting paid checkout session' };
     if (checkout.kind === 'foreign') return { processed: true, message: 'Skipped: foreign instance' };

@@ -2,7 +2,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/webhooks/stripe/route';
-import { verifyPaymentIntent, verifyPaymentSession } from '@/lib/payment/verify-payment';
+import { POST as verifyReceipt } from '@/app/api/verify-payment/route';
+import { mapVerifiedPaymentToStatus, verifyPaymentIntent, verifyPaymentSession } from '@/lib/payment/verify-payment';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { mutateInvoice } from '@/lib/actions/invoicing';
@@ -16,10 +17,14 @@ import { searchMessages, waitForEmail } from '../../helpers/mailpit';
 import samples from './managed-tax.json';
 
 const stub = vi.hoisted(() => ({
-  actor: '', list: vi.fn(), retrieve: vi.fn(), lines: vi.fn(), intent: vi.fn(),
+  visitor: null as { id: string; email?: string } | null, actor: '', list: vi.fn(), retrieve: vi.fn(), lines: vi.fn(), intent: vi.fn(),
   provider: { markPaid: vi.fn(), findByExternalKey: vi.fn(async () => null), issue: vi.fn(async () => ({ success: true, id: 'test', number: '1' })) },
 }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: (run: (ctx: unknown) => unknown) => run({ dataClient: db, user: { id: stub.actor } }) }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: stub.visitor } }) } }) }));
+vi.mock('@/lib/rate-limiting', async original => ({
+  ...await original<typeof import('@/lib/rate-limiting')>(), checkRateLimit: async () => true,
+}));
 vi.mock('next/headers', () => ({ headers: async () => ({ get: () => 'signature' }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn, unstable_noStore: vi.fn() }));
 vi.mock('@/lib/stripe/server', () => ({
@@ -44,6 +49,7 @@ const post = (type: string, object: unknown) => POST(new Request('http://localho
 
 let settings: { id: string; managed_payments_enabled: boolean; supabase_buyer_emails: boolean } | undefined;
 afterEach(async () => {
+  stub.visitor = null;
   vi.restoreAllMocks();
   vi.clearAllMocks();
   if (settings) {
@@ -53,11 +59,46 @@ afterEach(async () => {
   }
 });
 
+async function receipt(id: string, visitor: typeof stub.visitor = null) {
+  stub.visitor = visitor;
+  const response = await verifyReceipt(new Request('http://localhost/api/verify-payment', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: id }),
+  }) as never);
+  const body = await response.json();
+  for (const field of ['customer_email', 'amount_total', 'currency', 'metadata', 'oto_info', 'access_expires_at']) {
+    expect(body).not.toHaveProperty(field);
+  }
+  return { status: response.status, body };
+}
+
+it.each(['checkout.session.completed', 'payment_intent.succeeded'])('acknowledges external Managed Payment Links for %s', async event => {
+  const key = crypto.randomUUID().replaceAll('-', '');
+  const intent = { id: 'pi_' + key, status: 'succeeded', metadata: {}, receipt_email: null, managed_payments: { enabled: true } };
+  const session = { id: 'cs_test_' + key, mode: 'payment', status: 'complete', payment_status: 'paid',
+    metadata: {}, payment_intent: intent.id, payment_link: 'plink_' + key, managed_payments: { enabled: true },
+    amount_total: 50000, currency: 'pln', customer_details: { email: key + '@example.com' } };
+  stub.list.mockResolvedValue({ data: [session] });
+  const errors = vi.spyOn(console, 'error');
+  const object = event === 'payment_intent.succeeded' ? intent : session;
+  expect((await post(event, object)).status).toBe(200);
+  expect(errors).not.toHaveBeenCalled();
+  expect(stub.lines).not.toHaveBeenCalled();
+  expect(stub.provider.issue).not.toHaveBeenCalled();
+  expect((await db.from('payment_transactions').select('id')
+    .or(`session_id.eq.${session.id},stripe_payment_intent_id.eq.${intent.id}`).throwOnError()).data).toEqual([]);
+  expect((await db.from('guest_purchases').select('id').eq('session_id', session.id).throwOnError()).data).toEqual([]);
+  expect((await db.from('issued_licenses').select('id').eq('order_id', intent.id).throwOnError()).data).toEqual([]);
+  expect(await searchMessages(session.customer_details.email)).toHaveLength(0);
+  expect((await post(event, { ...object, metadata: { sellf_instance: await getStripeInstanceId() } })).status).toBe(500);
+});
+
 it.each([
   ['webhook', 'account', 'managed'], ['verify', 'account', 'managed'],
   ['webhook', 'guest', 'managed'], ['verify', 'guest', 'managed'],
   ['intent', 'account', 'managed'], ['verify-intent', 'guest', 'managed'],
   ['session-by-intent', 'guest', 'managed'], ['unmarked', 'guest', 'managed'],
+  ['signed-out-verify', 'account', 'managed'], ['signed-out-webhook', 'account', 'managed'],
+  ['missing-total', 'guest', 'managed'], ['missing-line-tax', 'guest', 'managed'], ['unmatched', 'account', 'managed'],
   ['tax-retry', 'guest', 'managed'], ['concurrent', 'account', 'managed'], ['webhook', 'account', 'direct'],
 ] as const)('settles once with %s first for %s (%s)', async (first, buyer, mode) => {
   const key = crypto.randomUUID().replaceAll('-', '');
@@ -70,14 +111,18 @@ it.each([
   let transactionId: string | undefined;
   const managed = mode === 'managed';
   const marker = await getStripeInstanceId();
-  const pi = { id: 'pi_' + key, status: 'succeeded', metadata: first === 'unmarked' ? {} : { sellf_instance: marker }, receipt_email: null, amount: 50000, currency: 'pln' };
+  const pi = { id: 'pi_' + key, status: 'succeeded', metadata: first === 'unmarked' ? {} : { sellf_instance: marker }, managed_payments: { enabled: managed }, receipt_email: null, amount: 50000, currency: 'pln' };
   const sample = first === 'tax-retry' ? samples.t2e : samples.t2a;
+  const unavailable = first === 'missing-total';
+  const partial = first === 'unmatched' || first === 'missing-line-tax';
+  const tax = unavailable ? null : sample.amount_tax;
+  const net = tax === null ? null : 50000 - tax;
   const session = {
     id: 'cs_test_' + key, mode: 'payment', status: 'complete', payment_status: 'paid',
-    metadata: { product_id: product, sellf_instance: marker, locale: 'pl' },
+    metadata: first === 'unmarked' ? {} : { product_id: product, sellf_instance: marker, locale: 'pl' },
     managed_payments: { enabled: managed }, customer_details: { email: linkEmail, address: { country: sample.country } },
     amount_total: 50000, amount_subtotal: 50000, currency: 'pln', payment_intent: pi.id,
-    presentment_details: sample.presentment_details, total_details: { amount_tax: sample.amount_tax }, automatic_tax: { enabled: !managed },
+    presentment_details: sample.presentment_details, total_details: unavailable ? {} : { amount_tax: tax }, automatic_tax: { enabled: !managed },
   };
   stub.intent.mockResolvedValue(pi);
   stub.retrieve.mockImplementation(async id => {
@@ -85,7 +130,10 @@ it.each([
     return session;
   });
   stub.list.mockResolvedValue({ data: [session] });
-  stub.lines.mockResolvedValue({ data: [{ ...sample.lines[0], price: { product: { metadata: { product_id: product } } } }] });
+  const line = { ...sample.lines[0], price: { product: { metadata: { product_id: first === 'unmatched' ? crypto.randomUUID() : product } } } };
+  if (first === 'missing-line-tax') Reflect.deleteProperty(line, 'amount_tax');
+  stub.lines.mockResolvedValue({ data: [line] });
+  const warnings = vi.spyOn(console, 'warn');
   const dispatch = vi.spyOn(WebhookDispatcher, 'dispatch').mockResolvedValue({
     ok: true, httpStatus: 200, responseBody: '', errorMessage: null, durationMs: 1,
   });
@@ -112,16 +160,21 @@ it.each([
     const intent = () => post('payment_intent.succeeded', pi);
     const verify = () => verifyPaymentSession(session.id, user);
     if (managed) {
-      if (user) {
-        const other = await verifyPaymentSession(session.id, { ...seller, email: linkEmail });
-        expect(other).toMatchObject({ access_granted: false, error_code: 'ACCOUNT_MISMATCH' });
-        expect(other.customer_email).toBeUndefined();
-      }
+      const other = await receipt(session.id, user ? { ...seller, email: linkEmail } : seller);
+      expect(other).toMatchObject({ status: 403, body: { access_granted: false, error_code: 'ACCOUNT_MISMATCH' } });
+      expect((await db.from('user_product_access').select('id').eq('product_id', product).throwOnError()).data).toEqual([]);
+      expect((await db.from('guest_purchases').select('id').eq('product_id', product).throwOnError()).data).toEqual([]);
       const errors = vi.spyOn(console, 'error');
       expect((await post('invoice.paid', { billing_reason: 'manual', parent: null, issuer: { type: 'stripe' }, account_name: 'Link' })).status).toBe(200);
       expect(errors).not.toHaveBeenCalled();
       expect((await post('payment_intent.succeeded', { ...pi, metadata: { sellf_instance: 'other' } })).status).toBe(200);
+      expect((await post('checkout.session.completed', { ...session, metadata: { sellf_instance: 'other' } })).status).toBe(200);
       expect(stub.list).not.toHaveBeenCalled();
+      if (first === 'unmarked') {
+        await db.from('payment_transactions').update({ stripe_payment_intent_id: pi.id }).eq('id', id).throwOnError();
+        stub.list.mockResolvedValueOnce({ data: [] });
+        expect((await intent()).status).toBe(500);
+      }
       if (first === 'intent') {
         stub.list.mockResolvedValueOnce({ data: [{ ...session, status: 'open', payment_status: 'unpaid' }] });
         expect((await intent()).status).toBe(500);
@@ -130,7 +183,12 @@ it.each([
       }
       expect((await db.from('payment_transactions').select('status').eq('id', id).single()).data?.status).toBe('pending');
     }
-    if (first === 'session-by-intent') {
+    if (first === 'signed-out-verify' || first === 'signed-out-webhook') {
+      if (first === 'signed-out-webhook') expect((await webhook()).status).toBe(200);
+      const anonymous = await receipt(session.id);
+      expect(anonymous).toMatchObject({ status: 200, body: { requires_login: true, send_magic_link: true } });
+      expect(mapVerifiedPaymentToStatus(anonymous.body).paymentStatus).toBe('magic_link_sent');
+    } else if (first === 'session-by-intent') {
       expect(await verifyPaymentSession(pi.id, user)).toMatchObject({ session_id: session.id, customer_email: email });
       expect(stub.list).toHaveBeenCalledWith({ payment_intent: pi.id, limit: 1 });
     } else if (first === 'tax-retry') {
@@ -150,12 +208,20 @@ it.each([
       expect((await webhook()).status).toBe(200);
       if (managed) expect((await intent()).status).toBe(200);
     }
-    expect((await read()).data).toMatchObject({ amount: 50000, currency: 'PLN', tax_total: sample.amount_tax, net_total: 50000 - sample.amount_tax,
+    const expectedStatus = unavailable ? 'unavailable' : partial ? 'partial' : 'captured';
+    expect((await read()).data).toMatchObject({ tax_snapshot_status: expectedStatus, amount: 50000, currency: 'PLN', tax_total: tax, net_total: net,
       presentment_amount: sample.presentment_details?.presentment_amount ?? null,
       presentment_currency: sample.presentment_details ? 'GBP' : null,
-      tax_liability: managed ? 'stripe' : null, fulfillment_pending: false });
+      tax_liability: unavailable || partial ? 'review' : managed ? 'stripe' : null, fulfillment_pending: false });
+    if (unavailable || partial) {
+      const review = warnings.mock.calls.filter(([message]) => String(message).includes('[tax-snapshot]'));
+      expect(review).toHaveLength(1);
+      expect(JSON.stringify(review)).toContain(first);
+      expect(JSON.stringify(review)).not.toContain(email);
+      expect(JSON.stringify(review)).not.toContain(linkEmail);
+    }
     expect((await db.from('payment_line_items').select('tax_amount,vat_exempt').eq('transaction_id', id)).data)
-      .toEqual([{ tax_amount: sample.amount_tax, vat_exempt: false }]);
+      .toMatchObject(partial ? [{ tax_amount: null }] : [{ tax_amount: sample.amount_tax, vat_exempt: false }]);
     const access = user ? db.from('user_product_access').select('id').eq('user_id', user.id)
       : db.from('guest_purchases').select('id').eq('customer_email', email);
     expect((await access.eq('product_id', product)).data).toHaveLength(1);
@@ -166,9 +232,13 @@ it.each([
     const sent = dispatch.mock.calls.filter(([target]) => target.id === endpoint);
     expect(sent).toHaveLength(1);
     expect(sent[0][2]).toMatchObject({ event: 'purchase.completed', data: { customer: { email }, order: {
-      amount: 50000, currency: 'PLN', sessionId: session.id, paymentIntentId: pi.id, netTotal: 50000 - sample.amount_tax, taxTotal: sample.amount_tax,
+      amount: 50000, currency: 'PLN', sessionId: session.id, paymentIntentId: pi.id, netTotal: net, taxTotal: tax,
+      taxSnapshotStatus: expectedStatus,
     } } });
     expect((await db.from('webhook_logs').select('id').eq('endpoint_id', endpoint)).data).toHaveLength(1);
+    if (!user && managed) {
+      expect(await receipt(session.id, seller)).toMatchObject({ status: 403, body: { access_granted: false, error_code: 'ACCOUNT_MISMATCH' } });
+    }
     if (first === 'verify-intent') expect(await resolvePaymentRefBuyer(pi.id, key)).toMatchObject({ email });
     if (managed) {
       expect(await mutateInvoice(id, 'issue')).toMatchObject({ success: false, errorCode: 'linkDocument' });

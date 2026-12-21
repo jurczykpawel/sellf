@@ -119,7 +119,10 @@ against its own saved lines. Store `presentment_amount` and `presentment_currenc
 For a paid one-time session, `lib/payment/managed-order.ts` reads the order by session ID. The saved
 `sales_mode` survives product edits and disabling MP. A managed session needs its placed order.
 Use the saved product and coupon, and the saved user ID and email for an account purchase. A guest
-uses `customer_details.email` from the paid session. Keep the existing instance checks, completion
+uses `customer_details.email` from the paid session. An account buyer returning signed out needs a
+login link whether verification or the webhook completes the payment first. The public verification
+response for a signed-out visitor contains only status and flow fields. A different signed-in account
+cannot claim the guest order or read its details. Keep the existing instance checks, completion
 RPC, license key per order and product, mail receipt and webhook delivery key.
 
 A managed PaymentIntent normally carries only `sellf_instance`. Resolve its session with
@@ -131,7 +134,10 @@ A one-time Link invoice has no subscription and its early `invoice.paid` is ackn
 `fulfillPaidOrder` reads the order mode and `tax-snapshot.ts` records Stripe's totals, line taxes,
 rates and reasons even when automatic tax is absent. Amounts are minor units in the session currency.
 Store any `presentment_details` separately in minor units with an uppercase currency. A failed
-managed tax read or write keeps fulfillment pending for retry. Missing country or any missing tax
+Stripe request or database write keeps fulfillment pending for retry. A successful response with
+missing totals (`unavailable`), unmatched lines or missing line amounts (`partial`) sets liability to
+`review` and logs the reason without buyer data. Keep known amounts, leave unknown net amounts null,
+and deliver the license, mail and purchase webhook with the recorded tax status. Missing country or any missing tax
 reason gives `review`. With complete reasons, use [Stripe coverage](https://docs.stripe.com/payments/managed-payments/tax-compliance)
 for the destination, including zero-tax sales. JP, SG and RS stay in review because the session
 alone cannot establish every domestic or registration exception. Only the server writes the four

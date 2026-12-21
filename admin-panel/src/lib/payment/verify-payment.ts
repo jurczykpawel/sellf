@@ -512,8 +512,12 @@ export async function verifyPaymentSession(
         access_granted: false, error: OTHER_INSTALLATION_ERROR };
     }
 
-    const buyer = session.mode === 'payment' && session.status === 'complete' && session.payment_status === 'paid'
-      ? managedBuyer(await checkoutOrder(serviceClient, session), session) : null;
+    const checkout = session.mode === 'payment' && session.status === 'complete' && session.payment_status === 'paid'
+      ? await checkoutOrder(serviceClient, session) : null;
+    if (checkout === 'external') {
+      return { session_id: session.id, status: 'not_found', payment_status: null, access_granted: false, error: 'Session not found' };
+    }
+    const buyer = managedBuyer(checkout, session);
     const ownsOrder = buyer
       ? isCallerOrderOwner(user, buyer.userId, buyer.email)
       : isCallerOrderOwner(user, readOrderUserId(session.metadata), session.customer_details?.email);
@@ -731,16 +735,16 @@ export async function verifyPaymentSession(
             }
           }
 
-          // Convert database response to our interface
+          const signedOutOwner = !user && !!buyer?.userId;
           return {
             ...baseResponse,
             access_granted: paymentResult?.access_granted || false,
             already_had_access: paymentResult?.already_had_access || false,
-            requires_login: paymentResult?.requires_login || false,
+            requires_login: signedOutOwner || !!paymentResult.requires_login,
             is_guest_purchase: paymentResult?.is_guest_purchase || false,
             scenario: paymentResult?.scenario,
             access_expires_at: paymentResult?.access_expires_at,
-            send_magic_link: paymentResult?.send_magic_link || false,
+            send_magic_link: signedOutOwner || !!paymentResult.send_magic_link,
             // Use customer email from DB result, fallback to Stripe session, fallback to what we passed in
             customer_email: paymentResult?.customer_email || baseResponse.customer_email || customerEmail,
             oto_info: otoInfo
@@ -832,7 +836,7 @@ export async function verifyPaymentIntent(
       };
     }
 
-    if (paymentIntent.status === 'succeeded' && (!paymentIntent.metadata?.product_id ||
+    if (paymentIntent.status === 'succeeded' && (paymentIntent.managed_payments?.enabled || !paymentIntent.metadata?.product_id ||
         !(paymentIntent.receipt_email || paymentIntent.metadata?.email))) {
       const checkout = await resolveIntentCheckout(stripe, serviceClient, paymentIntent);
       const intent = { payment_intent_id: paymentIntent.id, status: paymentIntent.status, amount: paymentIntent.amount };
