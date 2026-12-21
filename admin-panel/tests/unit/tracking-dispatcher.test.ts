@@ -30,7 +30,7 @@ vi.mock('@/lib/tracking/destinations', async (importOriginal) => {
   const gtmSsDestination = {
     name: 'gtm_ss' as const,
     isConfigured: (cfg: DestinationConfig) =>
-      !!(cfg.gtm_ss_enabled && cfg.gtm_server_container_url),
+      !!(cfg.gtm_ss_enabled && cfg.gtm_server_container_url && cfg.ga4_measurement_id),
     send: gtmSendMock,
   };
   return {
@@ -79,6 +79,7 @@ function createConfig(overrides: Partial<DestinationConfig> = {}): DestinationCo
     fb_capi_enabled: true,
     gtm_server_container_url: 'https://gtm.example.com',
     gtm_ss_enabled: true,
+    ga4_measurement_id: 'G-TEST123456',
     ...overrides,
   };
 }
@@ -225,6 +226,33 @@ describe('dispatchTrackingEvent', () => {
 
       expect(fbSendMock).not.toHaveBeenCalled();
       expect(gtmSendMock).toHaveBeenCalledOnce();
+    });
+
+    it('audits a readable skip for gtm_ss when the GA4 measurement id is missing, and still sends fb_capi', async () => {
+      await dispatchTrackingEvent(
+        createEvent(),
+        createConfig({ ga4_measurement_id: null }),
+        { mode: 'strict', hasConsent: true, source: 'server' }
+      );
+
+      expect(gtmSendMock).not.toHaveBeenCalled();
+      expect(fbSendMock).toHaveBeenCalledOnce();
+      expect(auditLogMock.mock.calls.map((c) => c[0])).toContainEqual(
+        expect.objectContaining({ status: 'skipped', destination: 'gtm_ss', skipReason: 'gtm_ss_missing_ga4_measurement_id' })
+      );
+    });
+
+    it('writes one skipped entry (not two) when gtm_ss lacks the GA4 id and nothing else is configured', async () => {
+      const result = await dispatchTrackingEvent(
+        createEvent(),
+        createConfig({ fb_capi_enabled: false, ga4_measurement_id: null }),
+        { mode: 'strict', hasConsent: true, source: 'server' }
+      );
+
+      const skipCalls = auditLogMock.mock.calls.map((c) => c[0]).filter((c) => c.status === 'skipped');
+      expect(skipCalls).toHaveLength(1);
+      expect(skipCalls[0]).toMatchObject({ destination: 'gtm_ss', skipReason: 'gtm_ss_missing_ga4_measurement_id' });
+      expect(result.skipped).toEqual({ reason: 'gtm_ss_missing_ga4_measurement_id' });
     });
 
     it('audits no_destination_configured when neither configured (no skip-reason from consent)', async () => {

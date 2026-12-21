@@ -2110,5 +2110,18 @@
   ],
   "ea4ac82bec54d14dc38487ad48cae5f66aad821f": [
     "none — follow-up of the licenses bundle fixes of this package: the component guard reacts to a type change only, the refusal shows at the type field, duplicate addresses are normalized; no documented behaviour changes"
+  ],
+  "b41a493f9c45cc5237b7b3a11f11b1b334affc7c": [
+    "configuration.md"
+  ],
+  "effdca09d991be722471be7f1a872eafe4177522": [
+    "cookie-consent.md",
+    "api.md"
+  ],
+  "957f5157ce1233c51478f6fee0744acb3b7f6dd2": [
+    "none — test-only change: unit test fixtures follow the gtm_ss request format; documented with the #141 fix"
+  ],
+  "0f5b8b9436287ae769606f22d430b1447da91392": [
+    "cookie-consent.md"
   ]
 }

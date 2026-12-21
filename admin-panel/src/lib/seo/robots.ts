@@ -1,4 +1,8 @@
-User-agent: *
+/** robots.txt rules shared by every instance; only the Sitemap line is per shop. @see app/robots.txt/route.ts */
+import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
+
+// Content-Signal is not expressible in the Metadata API (app/robots.ts), hence a text route.
+const RULES = `User-agent: *
 Allow: /
 Content-Signal: search=yes, ai-input=yes, ai-train=no
 
@@ -35,6 +39,8 @@ User-agent: PerplexityBot
 Allow: /
 
 User-agent: Claude-SearchBot
-Allow: /
+Allow: /`;
 
-Sitemap: https://sellf.app/sitemap.xml
+export function renderRobotsTxt(baseUrl: string = getPublicBaseUrl()): string {
+  return `${RULES}\n\nSitemap: ${baseUrl}/sitemap.xml\n`;
+}

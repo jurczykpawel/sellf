@@ -16099,7 +16099,7 @@ CREATE FUNCTION public.update_integrations_config(p_values jsonb, p_actor uuid, 
     SET search_path TO ''
     AS $$
 DECLARE
-  editable constant text[] := ARRAY['gtm_container_id','gtm_server_container_url','gtm_ss_enabled','google_ads_conversion_id',
+  editable constant text[] := ARRAY['gtm_container_id','gtm_server_container_url','gtm_ss_enabled','ga4_measurement_id','google_ads_conversion_id',
     'google_ads_conversion_label','facebook_pixel_id','facebook_capi_token','facebook_capi_token_encrypted','facebook_capi_token_iv',
     'facebook_capi_token_tag','facebook_test_event_code','fb_capi_enabled','conversion_tracking_mode','umami_website_id',
     'umami_script_url','cookie_consent_enabled','consent_logging_enabled','sellf_license','consent_provider','external_consent'];
@@ -16142,7 +16142,7 @@ BEGIN
   BEGIN
     UPDATE public.integrations_config SET
       gtm_container_id = nxt.gtm_container_id, gtm_server_container_url = nxt.gtm_server_container_url,
-      gtm_ss_enabled = nxt.gtm_ss_enabled, google_ads_conversion_id = nxt.google_ads_conversion_id,
+      gtm_ss_enabled = nxt.gtm_ss_enabled, ga4_measurement_id = nxt.ga4_measurement_id, google_ads_conversion_id = nxt.google_ads_conversion_id,
       google_ads_conversion_label = nxt.google_ads_conversion_label, facebook_pixel_id = nxt.facebook_pixel_id,
       facebook_capi_token = nxt.facebook_capi_token, facebook_capi_token_encrypted = nxt.facebook_capi_token_encrypted,
       facebook_capi_token_iv = nxt.facebook_capi_token_iv, facebook_capi_token_tag = nxt.facebook_capi_token_tag,
@@ -17432,11 +17432,13 @@ CREATE TABLE public.integrations_config (
     facebook_capi_token_tag text,
     consent_provider text DEFAULT 'sellf'::text NOT NULL,
     external_consent jsonb,
+    ga4_measurement_id text,
     CONSTRAINT integrations_config_capi_token_encryption_complete CHECK ((((facebook_capi_token_encrypted IS NULL) AND (facebook_capi_token_iv IS NULL) AND (facebook_capi_token_tag IS NULL)) OR ((facebook_capi_token_encrypted IS NOT NULL) AND (facebook_capi_token_iv IS NOT NULL) AND (facebook_capi_token_tag IS NOT NULL)))),
     CONSTRAINT integrations_config_consent_provider_check CHECK ((consent_provider = ANY (ARRAY['sellf'::text, 'external'::text]))),
     CONSTRAINT integrations_config_conversion_tracking_mode_check CHECK ((conversion_tracking_mode = ANY (ARRAY['strict'::text, 'limited'::text, 'permissive'::text]))),
     CONSTRAINT integrations_config_currency_api_provider_check CHECK ((currency_api_provider = ANY (ARRAY['exchangerate-api'::text, 'fixer'::text, 'ecb'::text]))),
     CONSTRAINT integrations_config_external_consent_check CHECK ((((consent_provider = 'sellf'::text) OR (external_consent IS NOT NULL)) AND ((external_consent IS NULL) OR (jsonb_typeof(external_consent) = 'object'::text)))),
+    CONSTRAINT integrations_config_ga4_measurement_id_check CHECK (((ga4_measurement_id IS NULL) OR (ga4_measurement_id ~ '^G-[A-Z0-9]{4,20}$'::text))),
     CONSTRAINT integrations_config_id_check CHECK ((id = 1))
 );
 
@@ -17560,6 +17562,13 @@ COMMENT ON COLUMN public.integrations_config.consent_provider IS 'Who asks for c
 --
 
 COMMENT ON COLUMN public.integrations_config.external_consent IS 'External consent settings: adapter, parsed banner scripts, category mapping; validated by the app (externalConsentSchema)';
+
+
+--
+-- Name: COLUMN integrations_config.ga4_measurement_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.integrations_config.ga4_measurement_id IS 'GA4 Measurement ID (G-XXXXXXXXXX) of the shop; the server container routes GTM Server-Side purchases by it';
 
 
 --
