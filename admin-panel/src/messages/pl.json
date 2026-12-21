@@ -28,6 +28,19 @@
     "error": "Nie udało się przetworzyć ustawień. Spróbuj ponownie.",
     "invalidMargin": "Wpisz od 0 do 10% z najwyżej dwoma miejscami po przecinku."
   },
+  "managedCheckout": {
+    "MANAGED_PAYMENTS_DISABLED": "Płatności za ten produkt są tymczasowo wyłączone. Spróbuj ponownie później.",
+    "MANAGED_TAX_CODE_INVALID": "Produkt lub dodatek wymaga prawidłowej kategorii podatkowej. Skontaktuj się ze sprzedawcą.",
+    "BUMP_SALES_MODE_MISMATCH": "Dodatek ma inny tryb płatności. Usuń go, aby kontynuować.",
+    "MANAGED_SUBSCRIPTION_UNAVAILABLE": "W tym trybie płatności nie można kupić subskrypcji.",
+    "MANAGED_CUSTOM_PRICE_UNAVAILABLE": "W tym trybie płatności nie można podać własnej ceny.",
+    "MANAGED_EVENT_UNAVAILABLE": "W tym trybie płatności nie można kupić wydarzenia ani pakietu z wydarzeniem.",
+    "MANAGED_BANK_TRANSFER_UNAVAILABLE": "Przelew tradycyjny jest niedostępny dla tego produktu.",
+    "MANAGED_QUICK_PAY_UNAVAILABLE": "Za ten produkt nie można zapłacić przez link do szybkiej płatności. Skontaktuj się ze sprzedawcą.",
+    "MANAGED_NET_PRICE_UNAVAILABLE": "Produkt lub dodatek wymaga ceny brutto. Skontaktuj się ze sprzedawcą.",
+    "STANDARD_CHECKOUT_REQUIRED": "Otwórz stronę produktu i zaakceptuj regulamin przed płatnością.",
+    "MANAGED_SESSION_FAILED": "Nie udało się rozpocząć płatności. Spróbuj ponownie."
+  },
   "affiliateCocreator": {
     "emailInvalid": "Wpisz poprawny adres e-mail.",
     "percentageInvalid": "Wpisz 0,01–100%, z najwyżej dwoma miejscami po przecinku.",

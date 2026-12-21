@@ -23,17 +23,14 @@ import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checko
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { isStripeAmountTooSmall } from '@/lib/payment/minimum-charge';
-import { createCheckoutOrder, loadCheckoutBumps, verifyCheckoutCoupon, type CheckoutOrderCoupon } from '@/lib/orders/checkout-order';
+import { paymentModeProblem } from '@/lib/orders/payment-mode';
+import { createCheckoutOrder, loadCheckoutBumps, verifyCheckoutCoupon } from '@/lib/orders/checkout-order';
 
-
-// Remove the local ProductForCheckout interface since we now use ValidatedProduct
-type ProductForCheckout = ValidatedProduct;
 
 /**
  * Professional checkout service with proper error handling and validation
  */
 export class CheckoutService {
-  private supabase!: Awaited<ReturnType<typeof createClient>>;
   private stripe!: Awaited<ReturnType<typeof getStripeServer>>;
   private validationService!: ProductValidationService;
 
@@ -41,9 +38,7 @@ export class CheckoutService {
    * Initialize the service (must be called before using other methods)
    */
   async initialize(): Promise<void> {
-    this.supabase = await createClient();
-    this.stripe = await getStripeServer();
-    this.validationService = new ProductValidationService(this.supabase);
+    this.validationService = new ProductValidationService(await createClient());
   }
 
   /**
@@ -94,7 +89,7 @@ export class CheckoutService {
   /**
    * Get and validate product for checkout (now uses ProductValidationService)
    */
-  async getProduct(productId: string): Promise<ProductForCheckout> {
+  async getProduct(productId: string): Promise<ValidatedProduct> {
     try {
       return await this.validationService.validateProduct(productId);
     } catch (error) {
@@ -128,7 +123,7 @@ export class CheckoutService {
   /**
    * Validate temporal availability of product (now uses ProductValidationService)
    */
-  validateTemporalAvailability(product: ProductForCheckout): void {
+  validateTemporalAvailability(product: ValidatedProduct): void {
     try {
       ProductValidationService.validateTemporalAvailability(product);
     } catch (error) {
@@ -159,15 +154,51 @@ export class CheckoutService {
   /**
    * Create Stripe checkout session
    */
-  async createStripeSession(options: CheckoutSessionOptions): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
+  async createStripeSession(options: CheckoutSessionOptions, couponCode?: string): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
     options = { ...options, email: options.email ? normalizePurchaseEmail(options.email) : options.email };
+    const { product } = options;
+    const db = createAdminClient();
+    const checkoutConfig = await getCheckoutConfig();
+    const problem = await paymentModeProblem(db, product, {
+      entry: 'embed', bumps: options.bumps, customAmount: options.customAmount, locale: options.locale ?? 'auto',
+      collectTerms: checkoutConfig.collect_terms_of_service,
+    });
+    if (problem) throw new CheckoutError(problem.status === 422 ? CheckoutErrorType.VALIDATION_ERROR : CheckoutErrorType.STRIPE_ERROR,
+      problem.error, problem.status, problem.code);
     if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
       throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
     }
+    // Service client: anonymous visitors (embed) must not share the database's single anonymous
+    // rate-limit bucket; callers throttle at the application layer.
+    if (couponCode) {
+      const verified = await verifyCheckoutCoupon(db, {
+        code: couponCode, productId: product.id, email: options.email || null, currency: product.currency,
+      });
+      if (!verified.ok) {
+        // Don't silently ignore an invalid coupon: the buyer expects a discount.
+        throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, verified.error, verified.status,
+          verified.rejected ? COUPON_REJECTED_CODE : undefined);
+      }
+      options.coupon = verified.coupon;
+    }
+
+    // Validate custom amount for Pay What You Want
+    if (options.customAmount !== undefined) {
+      const v = validateCustomAmount(options.customAmount, product);
+      if (!v.ok) {
+        throw new CheckoutError(
+          CheckoutErrorType.VALIDATION_ERROR,
+          v.error,
+          HTTP_STATUS.BAD_REQUEST
+        );
+      }
+    }
+
     try {
+      this.stripe ??= await getStripeServer();
       // Subscription products bypass bumps / coupons / PWYW (MVP scope).
       if (options.product.product_type === 'subscription') {
-        return await this.createSubscriptionStripeSession(options);
+        return await this.createSubscriptionStripeSession(options, checkoutConfig);
       }
 
       // One-time: the shared pricing and order placement (Q), same as the product page.
@@ -183,7 +214,7 @@ export class CheckoutService {
           );
         }
       }
-      const order = await createCheckoutOrder(this.stripe!, createAdminClient(), {
+      const order = await createCheckoutOrder(this.stripe, db, {
         uiMode: 'embedded_page',
         product: options.product,
         // The active sale price (Omnibus) when running, else the regular price; the coupon applies on top.
@@ -201,13 +232,13 @@ export class CheckoutService {
           product_slug: options.product.slug,
           ...(options.embedSessionId ? { embed_session_id: options.embedSessionId } : {}),
         },
-        checkoutConfig: await getCheckoutConfig(),
+        checkoutConfig,
         paymentConfig: null,
       });
       if (!order.ok) {
         throw new CheckoutError(
           order.status >= 500 ? CheckoutErrorType.STRIPE_ERROR : CheckoutErrorType.VALIDATION_ERROR,
-          order.status >= 500 ? 'Failed to create checkout session. Please try again or contact support.' : order.error,
+          order.status >= 500 && !order.code ? 'Failed to create checkout session. Please try again or contact support.' : order.error,
           order.status,
           order.code,
         );
@@ -241,7 +272,7 @@ export class CheckoutService {
    * @see buildSubscriptionSessionConfig
    */
   private async createSubscriptionStripeSession(
-    options: CheckoutSessionOptions
+    options: CheckoutSessionOptions, checkoutConfig: Awaited<ReturnType<typeof getCheckoutConfig>>,
   ): Promise<{ clientSecret: string; sessionId: string }> {
     const { product, returnUrl, email, userId } = options;
     const customerEmail = email?.trim();
@@ -252,8 +283,6 @@ export class CheckoutService {
         HTTP_STATUS.BAD_REQUEST
       );
     }
-
-    const checkoutConfig = await getCheckoutConfig();
 
     const customerId = await getOrCreateStripeCustomer({ email: customerEmail, userId }, this.stripe);
 
@@ -347,33 +376,6 @@ export class CheckoutService {
     // SECURITY: only bumps offered with this product, priced from order_bumps (shared with the product page).
     const bumps = await loadCheckoutBumps(createAdminClient(), product, validBumpIds);
 
-    // Service client: anonymous visitors (embed) must not share the database's single anonymous
-    // rate-limit bucket; callers throttle at the application layer.
-    let couponInfo: CheckoutOrderCoupon | undefined;
-    if (request.couponCode) {
-      const verified = await verifyCheckoutCoupon(createAdminClient(), {
-        code: request.couponCode, productId: product.id, email: request.email || null, currency: product.currency,
-      });
-      if (!verified.ok) {
-        // Don't silently ignore an invalid coupon: the buyer expects a discount.
-        throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, verified.error, verified.status,
-          verified.rejected ? COUPON_REJECTED_CODE : undefined);
-      }
-      couponInfo = verified.coupon;
-    }
-
-    // Validate custom amount for Pay What You Want
-    if (request.customAmount !== undefined) {
-      const v = validateCustomAmount(request.customAmount, product);
-      if (!v.ok) {
-        throw new CheckoutError(
-          CheckoutErrorType.VALIDATION_ERROR,
-          v.error,
-          HTTP_STATUS.BAD_REQUEST
-        );
-      }
-    }
-
     // Create Stripe session
     return await this.createStripeSession({
       product,
@@ -384,8 +386,7 @@ export class CheckoutService {
       embedSessionId: options?.embedSessionId,
       attributionRef: options?.attributionRef,
       locale: options?.locale,
-      coupon: couponInfo,
       customAmount: request.customAmount,
-    });
+    }, request.couponCode);
   }
 }

@@ -27,6 +27,7 @@ import {
   type ValidatedProduct,
 } from '@/lib/services/product-validation';
 import type { PaymentMethodConfig } from '@/types/payment-config';
+import { paymentModeProblem, salesMode } from '@/lib/orders/payment-mode';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 import { resolveLocalSubscriptionTaxRateId } from '@/lib/stripe/tax-rate-manager';
@@ -219,6 +220,10 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       );
     }
+
+    const bumps = product.product_type === 'subscription' ? [] : await loadCheckoutBumps(dataClient, product, requestedBumpIds);
+    const problem = await paymentModeProblem(dataClient, product, { entry: 'page', locale: checkoutLocale, bumps, customAmount });
+    if (problem) return NextResponse.json({ code: problem.code, error: problem.error }, { status: problem.status });
 
     const profile = product.checkout_profile == null ? null : storedCheckoutProfileSchema.safeParse(product.checkout_profile);
     if (profile && !profile.success) {
@@ -496,9 +501,6 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 4. Order bumps offered with this product, priced from order_bumps; others are silently ignored.
-    const bumps = await loadCheckoutBumps(dataClient, product, requestedBumpIds);
-
     // 5. Coupon through verify_coupon (all limits, products, emails and the reservation); an invalid
     // coupon is refused, never silently dropped: the buyer expects the discount.
     let appliedCoupon: CheckoutOrderCoupon | null = null;
@@ -627,7 +629,7 @@ export async function POST(request: NextRequest) {
     // Event orders hold seats for the ordered quantity and always get a new session.
     const reusable = !previousReleased && !product.event_mode
       ? await findReusableCheckoutSession(stripe, {
-          clientSecret, bindingToken: previousBindingToken, productId, userId: user?.id ?? null,
+          salesMode: salesMode(product), clientSecret, bindingToken: previousBindingToken, productId, userId: user?.id ?? null,
           email: finalEmail, locale: checkoutLocale, successUrl: successUrl || '',
         })
       : null;
@@ -647,6 +649,7 @@ export async function POST(request: NextRequest) {
       const saved = start.status === 'started' && await finishPendingOrderUpdate(dataClient, reusable.id, start.version, confirmed);
       if (confirmed && saved) {
         return NextResponse.json({
+          uiMode: reusable.ui_mode,
           clientSecret,
           checkoutSessionId: reusable.id,
           expiresInSeconds: Math.max(0, reusable.expires_at - Math.floor(Date.now() / 1000)),
@@ -664,7 +667,7 @@ export async function POST(request: NextRequest) {
     // buyer's country + EU VAT-ID on it (the buyer hasn't typed them yet at this point — they
     // arrive on submit). A Checkout Session's customer can't be set after creation, so it must
     // be attached here. Gated on stripe_tax → the local guest path is byte-identical.
-    if (orderInput.checkoutConfig.tax_mode === 'stripe_tax' && finalEmail) {
+    if (salesMode(product) === 'direct' && orderInput.checkoutConfig.tax_mode === 'stripe_tax' && finalEmail) {
       session.params.customer = await getOrCreateStripeCustomer({ email: finalEmail, userId: user?.id }, stripe);
       delete session.params.customer_email; // Stripe rejects customer + customer_email together
     }
@@ -672,9 +675,10 @@ export async function POST(request: NextRequest) {
     const opened = await openCheckoutOrder(stripe, dataClient, orderInput, pricing, session,
       // Stored before the pending order row: the snapshot trigger reads it when the order is paid.
       sessionId => storeCheckoutAttribution(dataClient, [attributionRef, sessionId], attribution, attributionCtx));
-    if (!opened.ok) return NextResponse.json({ error: opened.error }, { status: opened.status });
+    if (!opened.ok) return NextResponse.json({ error: opened.error, code: opened.code }, { status: opened.status });
 
     return NextResponse.json({
+      uiMode: session.params.ui_mode,
       clientSecret: opened.clientSecret,
       checkoutSessionId: opened.sessionId,
       expiresInSeconds: Math.max(0, opened.expiresAt - Math.floor(Date.now() / 1000)),

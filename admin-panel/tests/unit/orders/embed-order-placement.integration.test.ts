@@ -20,7 +20,8 @@ const fakeStripe = {
   } },
 };
 
-vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => db) }));
+const guest = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => guest) }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: vi.fn(async () => fakeStripe) }));
 vi.mock('@/lib/stripe/tax-rate-manager', () => ({ getOrCreateStripeTaxRate: vi.fn(async () => 'txr_q'), resolveLocalSubscriptionTaxRateId: vi.fn() }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: vi.fn(async () => ({
@@ -178,5 +179,42 @@ describe('embedded checkout order (Q)', () => {
     const second = await openEmbedded(email(), code);
     expect((await db.from('payment_transactions').select('coupon_id').eq('session_id', second.sessionId).single()).data).toEqual({ coupon_id: couponId });
     expect((await db.from('coupons').select('current_usage_count').eq('id', couponId).single()).data).toEqual({ current_usage_count: 0 });
+  });
+});
+
+describe('managed embed with an anonymous buyer', () => {
+  let previous: { id: string; managed_payments_enabled: boolean; checkout_collect_terms: boolean | null } | undefined;
+  const eventId = crypto.randomUUID();
+  afterEach(async () => {
+    if (previous) {
+      const { id, ...settings } = previous;
+      const restored = await db.from('shop_config').update(settings).eq('id', id);
+      expect(restored.error).toBeNull();
+      previous = undefined;
+    }
+    await db.from('bundle_items').delete().eq('component_product_id', eventId);
+    await db.from('products').delete().eq('id', eventId);
+  });
+  it('reads the private mode, excludes bundles with events and places an eligible bundle', async () => {
+    const shop = await db.from('shop_config').select('id,managed_payments_enabled,checkout_collect_terms').single();
+    expect(shop.error).toBeNull();
+    previous = shop.data!;
+    expect((await db.from('shop_config').update({ managed_payments_enabled: true, checkout_collect_terms: false })
+      .eq('id', previous.id)).error).toBeNull();
+    expect((await db.from('products').update({ is_bundle: true, sales_mode: 'managed', stripe_tax_code: 'txcd_20060258' })
+      .eq('id', productId)).error).toBeNull();
+    expect((await db.from('products').insert({ id: eventId, slug: eventId, name: 'Bundle component',
+      price: 10, currency: 'PLN', is_active: true, event_mode: true })).error).toBeNull();
+    expect((await db.from('bundle_items').insert({ bundle_product_id: productId, component_product_id: eventId })).error).toBeNull();
+    await expect(openEmbedded()).rejects.toMatchObject({ statusCode: 422, code: 'MANAGED_EVENT_UNAVAILABLE' });
+    expect(stripe.created).toHaveLength(0);
+    expect((await db.from('payment_transactions').select('id').eq('product_id', productId)).data).toEqual([]);
+
+    expect((await db.from('products').update({ event_mode: false }).eq('id', eventId)).error).toBeNull();
+    const { sessionId } = await openEmbedded();
+    expect(stripe.created).toMatchObject([{ managed_payments: { enabled: true },
+      line_items: [{ price_data: { product_data: { tax_code: 'txcd_20060258' } } }] }]);
+    expect((await db.from('payment_transactions').select('sales_mode,amount').eq('session_id', sessionId).single()).data)
+      .toEqual({ sales_mode: 'managed', amount: 10000 });
   });
 });

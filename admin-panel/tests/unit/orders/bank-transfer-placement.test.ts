@@ -155,3 +155,12 @@ describe('order size', () => {
     expect(await response.json()).toEqual({ error: 'Order placement failed' });
   });
 });
+
+it('refuses a managed product before placing a transfer', async () => {
+  const query = { select: () => query, eq: () => query, single: async () => ({ data: { ...product, sales_mode: 'managed' } }) };
+  mocks.from.mockReturnValueOnce(query);
+  const response = await POST(request(body));
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ code: 'MANAGED_BANK_TRANSFER_UNAVAILABLE' });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});

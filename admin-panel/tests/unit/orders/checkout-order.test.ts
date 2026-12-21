@@ -133,3 +133,26 @@ describe('embedded checkout places the order like the product page', () => {
       access_duration_override: 7, discounted_total: 27 });
   });
 });
+
+describe('direct session contract', () => {
+  it.each(['elements', 'embedded_page'] as const)('preserves all %s fields', async uiMode => {
+    await open({ uiMode, product: { ...PRODUCT, sales_mode: null } });
+    const email = 'buyer@example.com';
+    const metadata = { locale: 'pl', product_id: PRODUCT.id, product_name: 'Course', user_id: '', email,
+      bump_product_ids: '', bump_product_id: '', bump_product_name: '', has_bump: '', bump_count: '0',
+      coupon_code: '', coupon_id: '', has_coupon: 'false', coupon_discount: '', discount_amount: '0',
+      custom_amount: '', is_pwyw: 'false', product_slug: 'course', embed_session_id: 'embed-1',
+      sf_attr_ref: 'embed-1', sellf_instance: 'instance-q' };
+    expect(stripe.checkout.sessions.create.mock.calls[0][0]).toStrictEqual({
+      mode: 'payment', ui_mode: uiMode, return_url: 'https://shop.example/return', locale: 'pl',
+      customer_email: email, client_reference_id: email, metadata, automatic_tax: { enabled: false },
+      line_items: [{ price_data: { currency: 'pln', unit_amount: 10000, tax_behavior: 'inclusive',
+        product_data: { name: 'Course', metadata: { product_id: PRODUCT.id } } }, quantity: 1, tax_rates: ['txr_local'] }],
+      ...(uiMode === 'elements' ? { payment_intent_data: { metadata, receipt_email: email } } : {
+        payment_intent_data: { metadata: { sellf_instance: 'instance-q' } }, redirect_on_completion: 'always',
+        expires_at: expect.any(Number), tax_id_collection: { enabled: false }, billing_address_collection: 'auto',
+        adaptive_pricing: { enabled: false },
+      }),
+    });
+  });
+});
