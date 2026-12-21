@@ -291,6 +291,11 @@ wypłacić, również przez ręczne korekty. Przed kolejną sprzedażą ustaw og
 okres zwrotu, jeśli prowizje mają dojrzewać; zapisane prowizje zachowują pierwotną
 politykę. Prowizje testowe są widoczne, ale nie wchodzą do rzeczywistych wypłat.
 
+Gdy Sellf obciąża kupującego w jego walucie (cena przeliczona z waluty sklepu), prowizja liczy się w walucie sklepu
+od kwoty netto pozycji przeliczonej po kursie zapisanym w zamówieniu. Partner ma więc jedno saldo i jeden próg wypłaty.
+Przykład: sprzedaż w EUR przy regule 20 zł daje prowizję 20 zł w saldzie PLN, a reguła 30% daje 30% kwoty netto
+w złotych.
+
 **Udział współtwórcy.** W **Produkt → Sprzedaż i rozliczenia → Udział współtwórcy** dajesz jednej osobie (po adresie
 e-mail jej konta) procent albo stałą kwotę z każdej sprzedaży produktu jednorazowego, z kuponem lub bez. Udział
 sumuje się z prowizją partnera, także gdy to ta sama osoba, i dotyczy tylko zakupów po zapisaniu. Opublikuj

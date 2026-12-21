@@ -2123,5 +2123,11 @@
   ],
   "620dbc8b0b5df005929fbfd0eef07f64d38a053e": [
     "none — database guards of the unreleased currency model; no documented behaviour changes"
+  ],
+  "a4676f702dbb01af63e8d5cafb0d0bde9cf73beb": [
+    "configuration.md"
+  ],
+  "043f1a484cedc1c0d6a5178ce9735f2c6cba948a": [
+    "webhooks.md"
   ]
 }
