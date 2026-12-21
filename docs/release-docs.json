@@ -2100,5 +2100,8 @@
   ],
   "112df3e7e9b9fe4fec345ec52c965b807d121fcb": [
     "none — test-only change: the payment-page consent withdraw E2E waits for the Pixel on that page; no product behaviour changes"
+  ],
+  "b41a493f9c45cc5237b7b3a11f11b1b334affc7c": [
+    "configuration.md"
   ]
 }

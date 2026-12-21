@@ -216,6 +216,7 @@ w sklepie, których okno dostępności jest obecnie otwarte. Produkty niewidoczn
 w sklepie nadal działają przez bezpośredni link. Angielskie adresy mają postać
 `/p/slug`, a polskie `/pl/p/slug`, z odnośnikami do drugiej wersji językowej.
 Mapa podaje datę ostatniej modyfikacji produktu.
+Twój `/robots.txt` wskazuje tę samą mapę pod adresem Twojego sklepu.
 
 Odwiedzający bez dostępu widzą dotychczasowy widok zakupu bezpośrednio na stronie
 `/p/slug` produktu widocznego w sklepie. Kupujący nadal widzą swoje treści. Linki
