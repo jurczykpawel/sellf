@@ -805,6 +805,8 @@ To prefill a code, for example from a seller or affiliate link, add `data-coupon
 
 `POST /api/embed/checkout-session` accepts an optional `couponCode` (letters, digits, `_`, `.`, `-`; up to 64 characters). An invalid or unusable code returns `400` with an `error` message; no session is created.
 
+The embedded checkout shows the price in the product's currency; Stripe does not convert it to the buyer's currency (Adaptive Pricing is turned off in Sellf sessions).
+
 ### Customer Subscriptions
 
 | Method | Path | Auth | Description |

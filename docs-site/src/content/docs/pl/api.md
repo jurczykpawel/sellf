@@ -189,6 +189,8 @@ Cena zero korzysta z istniejącej ścieżki darmowego dostępu; embed odsyła wt
 standardowego checkout. JPY wymaga liczb całkowitych. Kupony nie zmieniają historii
 najniższej ceny Omnibus. Typ dostępny dla wszystkich sprzedawców.
 
+Osadzony checkout (snippet `/embed/v1/checkout.js`) pokazuje cenę w walucie produktu; Stripe nie przelicza jej na walutę kupującego (Adaptive Pricing jest wyłączone w sesjach Sellf).
+
 `GET /coupons/{id}/stats` liczy rabat, który zamówienie faktycznie dostało: suma cen katalogowych
 zapisanych pozycji zamówienia minus suma po rabacie (razem z dodatkami). Zamówienia zakończone, zanim
 Sellf zapisywał ceny pozycji po rabacie, mają tylko zapłaconą cenę, więc ich realizacje pokazują `discount_amount: 0`.
