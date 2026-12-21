@@ -19,6 +19,8 @@ vi.mock('@/lib/stripe/customer', () => ({ getOrCreateStripeCustomer: vi.fn(async
 vi.mock('@/lib/stripe/product-price', () => ({ getOrCreateStripePriceForProduct: vi.fn(async () => 'price_1') }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: vi.fn() }));
 
+// Since Q the one-time session also saves its pending order (@see lib/orders/checkout-order.ts).
+vi.mock('@/lib/orders/place-order', () => ({ placeOrder: vi.fn(async () => ({ success: true })) }))
 import { getStripeInstanceId, isForeignStripeMarker, isOwnStripeMarker, readStripeInstanceMarker, STRIPE_INSTANCE_METADATA_KEY } from '@/lib/stripe/instance-marker';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
 import { createSubscriptionWithDynamicPrice } from '@/lib/stripe/subscription-dynamic-price';
@@ -144,7 +146,7 @@ describe('creation paths carry the marker', () => {
     ['one-time (embedded and embed checkout)', PRODUCT],
     ['subscription (embedded and embed checkout)', SUB],
   ])('CheckoutService %s', async (_label, product) => {
-    const create = vi.fn(async () => ({ id: 'cs_1', client_secret: 'cs_1_secret' }));
+    const create = vi.fn(async () => ({ id: 'cs_1', client_secret: 'cs_1_secret', expires_at: Math.floor(Date.now() / 1000) + 86400 }));
     const service = new CheckoutService();
     (service as unknown as { stripe: unknown }).stripe = { checkout: { sessions: { create } } };
     await service.createStripeSession({ product, returnUrl: 'https://shop.example/r', email: 'b@example.com' });

@@ -4,8 +4,12 @@
 only service_role can call it. Stripe orders start pending; bank transfers start
 awaiting_payment with local tax snapshots and redeem a reserved coupon immediately.
 `cancel_unpaid_order(uuid,text)` cancels unpaid transfers, returns the coupon once,
-and records the reason through `log_admin_action`. The one-time Elements checkout uses the typed `placeOrder` wrapper and shared snapshot
-builder; embedded checkout retains the legacy Stripe path. List prices remain in `total_price`; `discounted_total` stores
+and records the reason through `log_admin_action`. Every one-time Stripe checkout prices and places its order through one service,
+`lib/orders/checkout-order.ts` (Q, 2026.12.6): the product page (`ui_mode: 'elements'`) and the embedded
+checkout (`ui_mode: 'embedded_page'`) build the same lines (`priceCheckoutOrder`), create the session and save the
+pending order with its pricing snapshot (`placeOrder`) before any client secret leaves; a failed save expires the
+session. Entry-only checks stay in the routes (captcha, CORS and allowed domains; W219, profile, buyer data).
+Embedded sessions opened before Q have no pending row and still complete through the legacy branch. List prices remain in `total_price`; `discounted_total` stores
 major units after coupon. Guest purchases additionally support `transaction_id`.
 `_order_grant_and_record` shares access grants, bundle components, saved bump durations,
 guest recording, quantity counters and explicit coupon modes. Stripe completion uses
@@ -104,8 +108,13 @@ existing analytics-consent gate; its payload includes quantity and selected bump
 **Embedded Checkout (on a seller's external page):**
 1. Seller pastes the `<script src=".../embed/v1/checkout.js" data-...>` snippet
 2. Loader fetches `/api/embed/checkout-session` for paid products (anonymous, captcha-gated)
-3. Stripe Embedded Checkout renders inline; payment hits the same webhook path
-4. Free products go through `/api/embed/free-access` (captcha + magic link)
+3. `CheckoutService` validates the product, coupon (`verify_coupon` reserves it for 15 minutes when the email is
+   known) and amount, then `createCheckoutOrder` (`embedded_page`) creates the session and saves the pending order:
+   `pricing_snapshot_version`, lines, `coupon_id`, `embed_session_id`/`sf_attr_ref` in metadata, `pending@sellf.app`
+   for a guest whose email Stripe collects, expiry = session expiry. Completion reports `pricing_source = 'snapshot'`;
+   an unpaid session becomes `abandoned` (funnel, abandoned carts, `order.abandoned`), as on the product page.
+4. Stripe Embedded Checkout renders inline; payment hits the same webhook path
+5. Free products go through `/api/embed/free-access` (captcha + magic link)
 
 ### Free checkout field context
 
