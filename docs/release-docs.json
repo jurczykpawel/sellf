@@ -2117,5 +2117,8 @@
   "21bd932a3123bb0d5a1d8a217b68437cf97c5aed": [
     "api.md",
     "bank-transfers.md"
+  ],
+  "b05fce9b9d91d57474c4d11399e214f818431447": [
+    "none — database model only; behaviour reaches buyers with the currency checkout packages"
   ]
 }
