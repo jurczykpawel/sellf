@@ -2104,5 +2104,8 @@
   "db59980ed91bc10e94884ff5fcc57095af189dd9": [
     "api.md",
     "webhooks.md"
+  ],
+  "49496b7f0a025ff7ecb6213f91cb379ea17c5fcd": [
+    "none — follow-up of the duplicate-slug fix of this package: a failed lookup of taken addresses no longer blocks opening the copy; no documented behaviour changes"
   ]
 }
