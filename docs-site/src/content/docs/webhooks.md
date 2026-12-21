@@ -906,6 +906,12 @@ the receiver gets it once; still deduplicate by envelope `id`.
 
 `actor` is the authenticated admin (`user`) or API key (`api_key`) for changes made through the admin panel or the v1 API, and `system` for automatic changes (sync, scheduled jobs, buyer actions report `user`). The refund request returned to `pending` after the failed Stripe refund it approved is announced again as `refund.requested` with `statusBefore = "approved"`. Upgrading to 2026.12.0 cancels approvals recorded before the order was paid (`refund.request_cancelled`, actor `system`); the buyer can then file the request again once the order is paid, announced as `refund.requested` with `statusBefore = "cancelled"`. No refund request event is sent for an unpaid order: such a request is refused.
 
+When Sellf charged the buyer in their own currency (price converted from your shop currency), `commission.*` reports
+the commission in your shop currency, while the `order` block keeps the charged currency. `commission.baseAmount` is the
+line net converted at the rate saved with the order, not a net from `order`. Example: a 22,99 € purchase with a 20 zł rule
+sends `commission.amount = 2000`, `commission.currency = "PLN"`, `commission.baseAmount = 8133` (81,33 zł net) and
+`order.amount = 2299`, `order.currency = "EUR"`.
+
 A partner commission becomes payable when `eligibleAt` passes; Sellf does not send a separate event
 for that moment, the approval point is `payout.reserved`. Publication windows (`availableFrom/Until`)
 are reported in the payload but their passage in time does not produce an event.

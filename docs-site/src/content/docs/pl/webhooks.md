@@ -666,6 +666,12 @@ ma ten sam klucz dostawy, więc odbiorca dostaje je raz; mimo to deduplikuj po `
 
 `actor` to zalogowany administrator (`user`) albo klucz API (`api_key`) przy zmianach z panelu lub API v1, a `system` przy zmianach automatycznych (synchronizacja, zadania cykliczne; działania kupującego zgłaszają `user`). Prośba o zwrot cofnięta do `pending` po nieudanym zwrocie w Stripe, który zatwierdziła, jest ogłaszana ponownie jako `refund.requested` ze `statusBefore = "approved"`.
 
+Gdy Sellf obciążył kupującego w jego walucie (cena przeliczona z waluty sklepu), `commission.*` podaje prowizję w walucie
+sklepu, a blok `order` zostaje w walucie, którą zapłacił kupujący. `commission.baseAmount` to kwota netto pozycji
+przeliczona po kursie zapisanym w zamówieniu, a nie kwota netto z `order`. Przykład: zakup za 22,99 € przy regule 20 zł
+wysyła `commission.amount = 2000`, `commission.currency = "PLN"`, `commission.baseAmount = 8133` (81,33 zł netto) oraz
+`order.amount = 2299`, `order.currency = "EUR"`.
+
 Prowizja partnera staje się wypłacalna, gdy minie `eligibleAt`; Sellf nie wysyła osobnego zdarzenia
 na ten moment, punktem zatwierdzenia jest `payout.reserved`. Okna publikacji (`availableFrom/Until`)
 są w treści, ale sam upływ czasu nie generuje zdarzenia.

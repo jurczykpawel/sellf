@@ -283,6 +283,11 @@ be paid out, even through manual adjustments. Set a finite refund period before
 future sales if commissions should become payable; existing snapshots retain the
 original policy. Test-mode commissions are visible but excluded from real payouts.
 
+When Sellf charges a buyer in their own currency (the price converted from your shop currency), the commission is
+counted in your shop currency from the line net converted at the rate saved with the order, so a partner keeps one
+balance and one payout threshold. Example: a sale in EUR with a 20 zł commission rule gives a 20 zł commission in the
+partner's PLN balance; a 30% rule gives 30% of the net in złoty.
+
 **Co-creator share.** In **Product → Sales and settlement → Co-creator share** you give one person (by the e-mail
 of their account) a percentage or fixed amount of every purchase of a one-time product, with or without a coupon.
 It adds up with the partner commission, also when it is the same person, and applies only to purchases made after

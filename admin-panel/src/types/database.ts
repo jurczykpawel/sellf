@@ -1321,6 +1321,7 @@ export type Database = {
       checkout_cart_versions: {
         Row: {
           amount: number
+          base_amount: number | null
           coupon_id: string | null
           created_at: string
           lines: Json
@@ -1331,6 +1332,7 @@ export type Database = {
         }
         Insert: {
           amount: number
+          base_amount?: number | null
           coupon_id?: string | null
           created_at?: string
           lines: Json
@@ -1341,6 +1343,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          base_amount?: number | null
           coupon_id?: string | null
           created_at?: string
           lines?: Json
@@ -2562,6 +2565,8 @@ export type Database = {
       payment_line_items: {
         Row: {
           access_duration_override: number | null
+          base_discounted_total: number | null
+          base_net_amount: number | null
           created_at: string
           currency: string
           discounted_total: number | null
@@ -2592,6 +2597,8 @@ export type Database = {
         }
         Insert: {
           access_duration_override?: number | null
+          base_discounted_total?: number | null
+          base_net_amount?: number | null
           created_at?: string
           currency: string
           discounted_total?: number | null
@@ -2622,6 +2629,8 @@ export type Database = {
         }
         Update: {
           access_duration_override?: number | null
+          base_discounted_total?: number | null
+          base_net_amount?: number | null
           created_at?: string
           currency?: string
           discounted_total?: number | null
@@ -2857,6 +2866,8 @@ export type Database = {
           abandoned_at: string | null
           access_terms: Json
           amount: number
+          base_amount: number | null
+          base_currency: string | null
           bundle_components_recorded_at: string | null
           cancel_note: string | null
           cancel_reason: string | null
@@ -2869,6 +2880,11 @@ export type Database = {
           customer_email: string
           expires_at: string | null
           fulfillment_pending: boolean
+          fx_margin_bps: number | null
+          fx_rate: number | null
+          fx_rate_at: string | null
+          fx_rate_mid: number | null
+          fx_source: string | null
           id: string
           import_batch_id: string | null
           invoice_hold_at: string | null
@@ -2934,6 +2950,8 @@ export type Database = {
           abandoned_at?: string | null
           access_terms?: Json
           amount: number
+          base_amount?: number | null
+          base_currency?: string | null
           bundle_components_recorded_at?: string | null
           cancel_note?: string | null
           cancel_reason?: string | null
@@ -2946,6 +2964,11 @@ export type Database = {
           customer_email: string
           expires_at?: string | null
           fulfillment_pending?: boolean
+          fx_margin_bps?: number | null
+          fx_rate?: number | null
+          fx_rate_at?: string | null
+          fx_rate_mid?: number | null
+          fx_source?: string | null
           id?: string
           import_batch_id?: string | null
           invoice_hold_at?: string | null
@@ -3011,6 +3034,8 @@ export type Database = {
           abandoned_at?: string | null
           access_terms?: Json
           amount?: number
+          base_amount?: number | null
+          base_currency?: string | null
           bundle_components_recorded_at?: string | null
           cancel_note?: string | null
           cancel_reason?: string | null
@@ -3023,6 +3048,11 @@ export type Database = {
           customer_email?: string
           expires_at?: string | null
           fulfillment_pending?: boolean
+          fx_margin_bps?: number | null
+          fx_rate?: number | null
+          fx_rate_at?: string | null
+          fx_rate_mid?: number | null
+          fx_source?: string | null
           id?: string
           import_batch_id?: string | null
           invoice_hold_at?: string | null
@@ -4155,6 +4185,63 @@ export type Database = {
           },
         ]
       }
+      sales_currencies: {
+        Row: {
+          currency: string
+          enabled: boolean
+          fixed_rate: number | null
+          fixed_rate_base: string | null
+          margin_bps: number | null
+          rate_mode: string
+          rounding_enabled: boolean | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          currency: string
+          enabled?: boolean
+          fixed_rate?: number | null
+          fixed_rate_base?: string | null
+          margin_bps?: number | null
+          rate_mode?: string
+          rounding_enabled?: boolean | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          currency?: string
+          enabled?: boolean
+          fixed_rate?: number | null
+          fixed_rate_base?: string | null
+          margin_bps?: number | null
+          rate_mode?: string
+          rounding_enabled?: boolean | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      sales_currency_countries: {
+        Row: {
+          country: string
+          currency: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          country: string
+          currency: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          country?: string
+          currency?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       seat_reservations: {
         Row: {
           confirmed_at: string | null
@@ -4334,6 +4421,9 @@ export type Database = {
           default_currency: string
           dpo_contact: string | null
           font_family: string | null
+          foreign_sales_mode: string
+          fx_margin_bps: number
+          fx_rounding_enabled: boolean
           has_dpo: boolean
           id: string
           is_micro_enterprise: boolean
@@ -4376,6 +4466,9 @@ export type Database = {
           default_currency?: string
           dpo_contact?: string | null
           font_family?: string | null
+          foreign_sales_mode?: string
+          fx_margin_bps?: number
+          fx_rounding_enabled?: boolean
           has_dpo?: boolean
           id?: string
           is_micro_enterprise?: boolean
@@ -4418,6 +4511,9 @@ export type Database = {
           default_currency?: string
           dpo_contact?: string | null
           font_family?: string | null
+          foreign_sales_mode?: string
+          fx_margin_bps?: number
+          fx_rounding_enabled?: boolean
           has_dpo?: boolean
           id?: string
           is_micro_enterprise?: boolean
@@ -5547,6 +5643,7 @@ export type Database = {
         Args: { p_transaction_id: string }
         Returns: number
       }
+      _order_fx: { Args: { p_order: Json }; Returns: Json }
       _order_grant_and_record: {
         Args: {
           p_coupon_id: string
@@ -5599,6 +5696,7 @@ export type Database = {
       _reopen_cancelled_transfer: { Args: { p_id: string }; Returns: undefined }
       _reserve_coupon: {
         Args: {
+          base_currency_param?: string
           coupon_id_param: string
           currency_param: string
           customer_email_param: string
@@ -5607,6 +5705,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _seed_sales_currencies: { Args: never; Returns: undefined }
       _supersede_order_payment_attempts: {
         Args: { p_id: string }
         Returns: Json
@@ -5690,6 +5789,10 @@ export type Database = {
           source_product_id_param: string
         }
         Returns: Json
+      }
+      admin_update_foreign_sales_settings: {
+        Args: { p_settings: Json }
+        Returns: undefined
       }
       affiliate_admin: { Args: { p_actor: string }; Returns: undefined }
       affiliate_apply: {
@@ -7145,6 +7248,7 @@ export type Database = {
       }
       is_admin: { Args: { user_id_param?: string }; Returns: boolean }
       is_admin_cached: { Args: never; Returns: boolean }
+      is_convertible_currency: { Args: { p_code: string }; Returns: boolean }
       is_free_claimable_product: {
         Args: { p_product_id: string }
         Returns: boolean
@@ -8052,6 +8156,8 @@ export type Database = {
           abandoned_at: string | null
           access_terms: Json
           amount: number
+          base_amount: number | null
+          base_currency: string | null
           bundle_components_recorded_at: string | null
           cancel_note: string | null
           cancel_reason: string | null
@@ -8064,6 +8170,11 @@ export type Database = {
           customer_email: string
           expires_at: string | null
           fulfillment_pending: boolean
+          fx_margin_bps: number | null
+          fx_rate: number | null
+          fx_rate_at: string | null
+          fx_rate_mid: number | null
+          fx_source: string | null
           id: string
           import_batch_id: string | null
           invoice_hold_at: string | null

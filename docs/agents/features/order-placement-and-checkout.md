@@ -25,6 +25,16 @@ completion fills missing order buyer details from the subscription's Checkout
 Session or PaymentIntent, without blocking fulfillment on enrichment errors.
 Only buyer fields are mirrored to subscription metadata for later invoices.
 
+Converted orders (currency model, 2026.12.6): `p_order.fx` carries seven fields (`base_currency`, `base_amount` in base
+minor units, `fx_rate`, `fx_rate_mid`, `fx_margin_bps`, `fx_source`, `fx_rate_at`); `_order_fx` validates them (rate = mid
+plus margin) and the order is refused unless it is a Stripe order, `shop_config.foreign_sales_mode = 'convert'`, the order
+currency is the shop currency or an enabled `sales_currencies` row, and the product is not an event (sessions sell in the
+product currency). Each line then needs `base_discounted_total` (major units of the product currency) and the base
+amounts must agree with the charge within one base minor unit; without `fx` they must be absent and nothing changes.
+`begin_pending_order_update` keeps the rate frozen (another rate means a new session) and moves `base_amount` with the cart
+version. `_reserve_coupon(..., base_currency_param)` accepts an amount coupon in the base currency on a converted order.
+Settings are written only by the RPC `admin_update_foreign_sales_settings(jsonb)` (admin, one `audit_log` entry).
+
 # Product checkout profiles
 
 `products.checkout_profile` is nullable presentation and data collection configuration;

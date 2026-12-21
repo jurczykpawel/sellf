@@ -1,4 +1,4 @@
--- Sellf 2026.12.5
+-- Sellf 2026.12.6
 -- Requires the updater shipped with 2026.11.0 or later.
 -- One file per release: fix packages append their area section below (CREATE OR REPLACE for functions).
 SELECT 1;
@@ -264,4 +264,1027 @@ BEGIN
   UPDATE public.free_grant_contexts SET claimed_at=now() WHERE email=(SELECT lower(email) FROM auth.users WHERE id=(select auth.uid())) AND product_id=pid AND claimed_at IS NULL;
  END IF;
  RETURN result;
+END $$;
+
+-- ===== C1: sales currencies =====
+-- The shop's own currency conversion: settings, the currencies and countries it sells in, the exchange fields of an
+-- order and their checks in place_order. A shop with foreign_sales_mode = 'off' places orders exactly as before.
+
+-- The currencies the shop can convert into: the list of payment_transactions_currency_check without BGN, HRK and RUB
+-- (no longer exchangeable). Strict comparison: callers pass upper-case codes.
+CREATE OR REPLACE FUNCTION public.is_convertible_currency(p_code text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO ''
+    AS $$
+  SELECT p_code = ANY (ARRAY['USD','EUR','GBP','CAD','AUD','JPY','CHF','CNY','SEK','NOK','DKK','PLN','CZK','HUF','RON',
+    'TRY','BRL','MXN','INR','KRW','SGD','HKD','NZD','ZAR','ILS','THB','MYR','PHP','IDR','VND']);
+$$;
+REVOKE ALL ON FUNCTION public.is_convertible_currency(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_convertible_currency(text) TO service_role;
+
+-- Global settings (shop_config has column-level grants).
+ALTER TABLE public.shop_config ADD COLUMN IF NOT EXISTS foreign_sales_mode text NOT NULL DEFAULT 'off';
+ALTER TABLE public.shop_config ADD COLUMN IF NOT EXISTS fx_margin_bps integer NOT NULL DEFAULT 200;
+ALTER TABLE public.shop_config ADD COLUMN IF NOT EXISTS fx_rounding_enabled boolean NOT NULL DEFAULT true;
+ALTER TABLE public.shop_config DROP CONSTRAINT IF EXISTS shop_config_foreign_sales_mode_check;
+ALTER TABLE public.shop_config ADD CONSTRAINT shop_config_foreign_sales_mode_check CHECK (foreign_sales_mode IN ('off', 'convert'));
+ALTER TABLE public.shop_config DROP CONSTRAINT IF EXISTS shop_config_fx_margin_bps_check;
+ALTER TABLE public.shop_config ADD CONSTRAINT shop_config_fx_margin_bps_check CHECK (fx_margin_bps BETWEEN 0 AND 1000);
+COMMENT ON COLUMN public.shop_config.foreign_sales_mode IS 'off = every price is charged in the product currency; convert = the shop converts prices into the buyer currency at its own rate (sales_currencies).';
+COMMENT ON COLUMN public.shop_config.fx_margin_bps IS 'Default margin added to the mid-market rate when converting, in basis points (200 = 2%). A currency may override it in sales_currencies.margin_bps.';
+GRANT SELECT (foreign_sales_mode, fx_margin_bps, fx_rounding_enabled) ON public.shop_config TO anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS public.sales_currencies (
+    currency text PRIMARY KEY,
+    enabled boolean NOT NULL DEFAULT false,
+    rate_mode text NOT NULL DEFAULT 'auto',
+    fixed_rate numeric(18,8),
+    fixed_rate_base text,
+    margin_bps integer,
+    rounding_enabled boolean,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by uuid,
+    CONSTRAINT sales_currencies_currency_check CHECK (public.is_convertible_currency(currency)),
+    CONSTRAINT sales_currencies_rate_mode_check CHECK (rate_mode IN ('auto', 'fixed')),
+    CONSTRAINT sales_currencies_fixed_rate_check CHECK (fixed_rate > 0),
+    CONSTRAINT sales_currencies_fixed_rate_base_check CHECK (public.is_convertible_currency(fixed_rate_base) AND fixed_rate_base <> currency),
+    CONSTRAINT sales_currencies_margin_bps_check CHECK (margin_bps BETWEEN 0 AND 1000),
+    CONSTRAINT sales_currencies_fixed_rate_complete CHECK (rate_mode <> 'fixed' OR (fixed_rate IS NOT NULL AND fixed_rate_base IS NOT NULL))
+);
+COMMENT ON TABLE public.sales_currencies IS 'Currencies the shop can charge in when foreign_sales_mode = convert. NULL margin_bps / rounding_enabled follow the global setting; updated_by is the admin who saved the row (no FK, like audit_log).';
+
+CREATE TABLE IF NOT EXISTS public.sales_currency_countries (
+    country text PRIMARY KEY,
+    currency text NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by uuid,
+    CONSTRAINT sales_currency_countries_country_check CHECK (country ~ '^[A-Z]{2}$'),
+    CONSTRAINT sales_currency_countries_currency_check CHECK (public.is_convertible_currency(currency))
+);
+COMMENT ON TABLE public.sales_currency_countries IS 'The currency a buyer from a country sees by default (one currency per country). A country without a row sees the product currency.';
+
+ALTER TABLE public.sales_currencies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sales_currency_countries ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read access to sales_currencies" ON public.sales_currencies;
+CREATE POLICY "Public read access to sales_currencies" ON public.sales_currencies FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "Service role full access to sales_currencies" ON public.sales_currencies;
+CREATE POLICY "Service role full access to sales_currencies" ON public.sales_currencies TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Public read access to sales_currency_countries" ON public.sales_currency_countries;
+CREATE POLICY "Public read access to sales_currency_countries" ON public.sales_currency_countries FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "Service role full access to sales_currency_countries" ON public.sales_currency_countries;
+CREATE POLICY "Service role full access to sales_currency_countries" ON public.sales_currency_countries TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON public.sales_currencies FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.sales_currency_countries FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.sales_currencies TO anon, authenticated;
+GRANT SELECT ON public.sales_currency_countries TO anon, authenticated;
+GRANT ALL ON public.sales_currencies TO service_role;
+GRANT ALL ON public.sales_currency_countries TO service_role;
+
+-- Starting data, in one function so the demo reset can restore it. A repeat run never overrides what an admin changed or removed.
+CREATE OR REPLACE FUNCTION public._seed_sales_currencies() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+INSERT INTO public.sales_currencies (currency, enabled)
+SELECT c, c IN ('EUR', 'USD', 'GBP')
+FROM unnest(ARRAY['AUD','BRL','CAD','CHF','CNY','CZK','DKK','EUR','GBP','HKD','HUF','IDR','ILS','INR','JPY','KRW','MXN','MYR',
+  'NOK','NZD','PHP','RON','SEK','SGD','THB','TRY','USD','ZAR']) AS c
+ON CONFLICT (currency) DO NOTHING;
+
+INSERT INTO public.sales_currency_countries (country, currency)
+SELECT m.country, m.currency FROM (
+  SELECT unnest(string_to_array('AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK AD MC SM VA ME XK', ' ')) AS country, 'EUR' AS currency
+  UNION ALL SELECT unnest(string_to_array('GB GG JE IM', ' ')), 'GBP'
+  UNION ALL SELECT unnest(string_to_array('US PR GU VI AS MP EC SV', ' ')), 'USD'
+  UNION ALL SELECT unnest(string_to_array('CH LI', ' ')), 'CHF'
+  UNION ALL SELECT unnest(string_to_array('DK FO GL', ' ')), 'DKK'
+  UNION ALL SELECT * FROM (VALUES ('CZ', 'CZK'), ('SE', 'SEK'), ('NO', 'NOK'), ('HU', 'HUF'), ('RO', 'RON'),
+    ('CA', 'CAD'), ('AU', 'AUD'), ('NZ', 'NZD'), ('JP', 'JPY')) AS v(country, currency)
+) m
+WHERE NOT EXISTS (SELECT 1 FROM public.sales_currency_countries)
+ON CONFLICT (country) DO NOTHING;
+END;
+$$;
+REVOKE ALL ON FUNCTION public._seed_sales_currencies() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._seed_sales_currencies() TO service_role;
+SELECT public._seed_sales_currencies();
+
+-- Exchange fields of an order: the charged currency stays in amount/currency, the product (base) side is kept for refunds,
+-- invoices and reports. All seven are set together or not at all.
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS base_currency text;
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS base_amount numeric;
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS fx_rate numeric(18,8);
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS fx_rate_mid numeric(18,8);
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS fx_margin_bps integer;
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS fx_source text;
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS fx_rate_at timestamptz;
+ALTER TABLE public.payment_transactions DROP CONSTRAINT IF EXISTS payment_transactions_fx_check;
+ALTER TABLE public.payment_transactions ADD CONSTRAINT payment_transactions_fx_check CHECK (
+    (base_currency IS NULL AND base_amount IS NULL AND fx_rate IS NULL AND fx_rate_mid IS NULL AND fx_margin_bps IS NULL
+      AND fx_source IS NULL AND fx_rate_at IS NULL)
+    OR (base_currency IS NOT NULL AND base_amount IS NOT NULL AND fx_rate IS NOT NULL AND fx_rate_mid IS NOT NULL
+      AND fx_margin_bps IS NOT NULL AND fx_source IS NOT NULL AND fx_rate_at IS NOT NULL
+      AND base_currency ~ '^[A-Z]{3}$' AND base_currency <> upper(currency)
+      AND base_amount >= 0 AND base_amount = trunc(base_amount) AND (base_amount > 0 OR amount = 0)
+      AND fx_rate > 0 AND fx_rate_mid > 0 AND fx_margin_bps BETWEEN 0 AND 1000
+      AND fx_source IN ('ecb', 'exchangerate-api', 'fixer', 'fixed')));
+COMMENT ON COLUMN public.payment_transactions.fx_rate IS '1 unit of base_currency = fx_rate units of currency, margin included';
+COMMENT ON COLUMN public.payment_transactions.base_amount IS 'The order total in base_currency, in the smallest unit (like amount).';
+
+ALTER TABLE public.payment_line_items ADD COLUMN IF NOT EXISTS base_discounted_total numeric;
+ALTER TABLE public.payment_line_items ADD COLUMN IF NOT EXISTS base_net_amount bigint;
+ALTER TABLE public.payment_line_items DROP CONSTRAINT IF EXISTS payment_line_items_base_check;
+ALTER TABLE public.payment_line_items ADD CONSTRAINT payment_line_items_base_check CHECK (
+    (base_discounted_total IS NULL OR base_discounted_total >= 0)
+    AND (base_net_amount IS NULL OR base_discounted_total IS NOT NULL));
+
+ALTER TABLE public.checkout_cart_versions ADD COLUMN IF NOT EXISTS base_amount numeric;
+
+-- Validates and normalizes p_order->'fx'. NULL when the order is not converted.
+-- Contract for the application: round the mid-market rate to 8 decimals, then compute the rate with the margin by the same
+-- formula as here, fx_rate = round(fx_rate_mid * (10000 + fx_margin_bps) / 10000, 8). The database accepts no other rate.
+CREATE OR REPLACE FUNCTION public._order_fx(p_order jsonb) RETURNS jsonb
+    LANGUAGE plpgsql STABLE
+    SET search_path TO ''
+    AS $$
+DECLARE
+  f jsonb := p_order->'fx';
+  base text;
+  rate numeric(18,8);
+  mid numeric(18,8);
+  margin integer;
+  base_amount numeric;
+  source text;
+  rate_at timestamptz;
+BEGIN
+  IF f IS NULL OR jsonb_typeof(f) = 'null' THEN RETURN NULL; END IF;
+  BEGIN
+    IF jsonb_typeof(f) <> 'object'
+      OR NOT jsonb_exists_all(f, ARRAY['base_amount','base_currency','fx_margin_bps','fx_rate','fx_rate_at','fx_rate_mid','fx_source'])
+      OR (SELECT count(*) FROM jsonb_object_keys(f)) <> 7
+      OR jsonb_typeof(f->'base_currency') <> 'string' OR jsonb_typeof(f->'fx_source') <> 'string'
+      OR jsonb_typeof(f->'fx_rate_at') <> 'string'
+      OR jsonb_typeof(f->'fx_rate') <> 'number' OR jsonb_typeof(f->'fx_rate_mid') <> 'number'
+      OR jsonb_typeof(f->'fx_margin_bps') <> 'number' OR jsonb_typeof(f->'base_amount') <> 'number' THEN
+      RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+    END IF;
+    base := upper(f->>'base_currency');
+    rate := (f->>'fx_rate')::numeric(18,8);
+    mid := (f->>'fx_rate_mid')::numeric(18,8);
+    margin := (f->>'fx_margin_bps')::integer;
+    base_amount := (f->>'base_amount')::numeric;
+    source := f->>'fx_source';
+    rate_at := (f->>'fx_rate_at')::timestamptz;
+  EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range OR datetime_field_overflow OR invalid_datetime_format THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END;
+  IF base !~ '^[A-Z]{3}$' OR base = upper(p_order->>'currency')
+    OR rate <= 0 OR mid <= 0 OR margin NOT BETWEEN 0 AND 1000
+    -- The rate is the mid-market rate plus the margin, rounded to the 8 decimals it is stored with (exactly).
+    OR rate <> round(mid * (10000 + margin) / 10000, 8)
+    OR source NOT IN ('ecb', 'exchangerate-api', 'fixer', 'fixed')
+    OR base_amount < 0 OR base_amount <> trunc(base_amount) THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END IF;
+  RETURN jsonb_build_object('base_currency', base, 'base_amount', base_amount, 'fx_rate', rate, 'fx_rate_mid', mid,
+    'fx_margin_bps', margin, 'fx_source', source, 'fx_rate_at', rate_at);
+END;
+$$;
+REVOKE ALL ON FUNCTION public._order_fx(jsonb) FROM PUBLIC, anon, authenticated;
+
+
+CREATE OR REPLACE FUNCTION public._price_order_lines(p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  li public.payment_line_items%ROWTYPE;
+  product public.products%ROWTYPE;
+  entry jsonb;
+  saved_lines jsonb := '[]'::jsonb;
+  provider text := coalesce(p_order->>'payment_provider', 'stripe');
+  main_id uuid := (p_order->>'product_id')::uuid;
+  currency_code text := upper(p_order->>'currency');
+  factor numeric := public.currency_minor_factor(currency_code);
+  fx jsonb;
+  fx_rate numeric;
+  product_currency text;
+  base_factor numeric;
+  main_count integer := 0;
+  charge numeric := 0;
+  net_sum numeric := 0;
+  tax_sum numeric := 0;
+  basis numeric;
+  tax numeric;
+BEGIN
+  IF jsonb_typeof(p_order) IS DISTINCT FROM 'object' OR jsonb_typeof(p_lines) IS DISTINCT FROM 'array'
+    OR octet_length(p_order::text) > 65536 OR octet_length(p_lines::text) > 131072 THEN
+    RAISE EXCEPTION 'Invalid order payload' USING ERRCODE = '22023';
+  END IF;
+  IF provider NOT IN ('stripe','bank_transfer') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
+    RAISE EXCEPTION 'Invalid order provider or line count' USING ERRCODE = '22023';
+  END IF;
+  -- Optional exchange fields: the product keeps its own (base) currency, the buyer is charged in the order currency.
+  fx := public._order_fx(p_order);
+  IF fx IS NOT NULL AND provider <> 'stripe' THEN
+    RAISE EXCEPTION 'Invalid order exchange rate' USING ERRCODE = '22023';
+  END IF;
+  product_currency := coalesce(fx->>'base_currency', currency_code);
+  base_factor := public.currency_minor_factor(product_currency);
+  fx_rate := (fx->>'fx_rate')::numeric;
+  -- Validate all bindings and compute the payable amount before storing any rows.
+  FOR entry IN SELECT value FROM jsonb_array_elements(p_lines) LOOP
+    IF jsonb_typeof(entry) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid line'; END IF;
+    li := jsonb_populate_record(NULL::public.payment_line_items, entry);
+    SELECT * INTO product FROM public.products WHERE id = li.product_id AND is_active FOR SHARE;
+    IF NOT FOUND OR upper(product.currency) IS DISTINCT FROM product_currency
+      OR upper(li.currency) IS DISTINCT FROM currency_code THEN RAISE EXCEPTION 'Invalid line product or currency'; END IF;
+    IF li.quantity IS NULL OR li.quantity NOT BETWEEN 1 AND 100
+      OR li.unit_price IS NULL OR li.unit_price NOT BETWEEN 0 AND 99999999
+      OR li.total_price IS DISTINCT FROM li.unit_price * li.quantity
+      OR li.discounted_total IS NULL OR li.discounted_total NOT BETWEEN 0 AND 99999999
+      OR li.discounted_total * factor <> round(li.discounted_total * factor)
+      OR li.unit_price * factor <> round(li.unit_price * factor)
+      OR (li.vat_rate IS NOT NULL AND li.vat_rate NOT BETWEEN 0 AND 100)
+      OR (li.tax_behavior IS NOT NULL AND li.tax_behavior NOT IN ('inclusive','exclusive')) THEN
+      RAISE EXCEPTION 'Invalid line pricing';
+    END IF;
+    -- The base total of a line exists exactly when the order is converted, and agrees with the charged total within one base minor unit.
+    IF (fx IS NULL) <> (li.base_discounted_total IS NULL)
+      OR (fx IS NOT NULL AND (li.base_discounted_total NOT BETWEEN 0 AND 99999999
+        OR li.base_discounted_total * base_factor <> round(li.base_discounted_total * base_factor)
+        OR abs(li.base_discounted_total - li.discounted_total / fx_rate) * base_factor > 1)) THEN
+      RAISE EXCEPTION 'Invalid line base total';
+    END IF;
+    IF li.item_type = 'main_product' AND li.product_id = main_id AND li.order_bump_id IS NULL THEN
+      main_count := main_count + 1;
+    ELSIF li.item_type = 'order_bump' AND li.quantity = 1 AND EXISTS (
+      SELECT 1 FROM public.order_bumps ob WHERE ob.id = li.order_bump_id
+        AND ob.main_product_id = main_id AND ob.bump_product_id = li.product_id AND ob.is_active
+    ) THEN NULL;
+    ELSE RAISE EXCEPTION 'Invalid order line binding'; END IF;
+    basis := round(li.discounted_total * factor);
+    tax := CASE WHEN coalesce(li.vat_exempt, false) OR coalesce(li.vat_rate, 0) = 0 OR li.tax_behavior IS NULL THEN 0
+      WHEN li.tax_behavior = 'inclusive' THEN round(basis * li.vat_rate / (100 + li.vat_rate))
+      ELSE round(basis * li.vat_rate / 100) END;
+    charge := charge + basis + CASE WHEN li.tax_behavior = 'exclusive' THEN tax ELSE 0 END;
+    net_sum := net_sum + basis - CASE WHEN li.tax_behavior = 'inclusive' THEN tax ELSE 0 END;
+    tax_sum := tax_sum + tax;
+    li.net_amount := basis - CASE WHEN li.tax_behavior = 'inclusive' THEN tax ELSE 0 END;
+    li.tax_amount := tax;
+    saved_lines := saved_lines || jsonb_build_array(to_jsonb(li));
+  END LOOP;
+  IF main_count <> 1 THEN RAISE EXCEPTION 'Exactly one main product is required'; END IF;
+  IF fx IS NOT NULL AND (abs((fx->>'base_amount')::numeric - charge / factor / fx_rate * base_factor) > 1
+    OR ((fx->>'base_amount')::numeric = 0) <> (charge = 0)) THEN
+    RAISE EXCEPTION 'Invalid order base amount' USING ERRCODE = '22023';
+  END IF;
+  RETURN jsonb_build_object('lines', saved_lines, 'charge', charge, 'net_sum', net_sum, 'tax_sum', tax_sum, 'fx', fx);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._insert_order_lines(p_transaction_id uuid, p_currency text, p_lines jsonb, p_offline boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  li public.payment_line_items%ROWTYPE;
+  entry jsonb;
+BEGIN
+  FOR entry IN SELECT value FROM jsonb_array_elements(p_lines) LOOP
+    li := jsonb_populate_record(NULL::public.payment_line_items, entry);
+    INSERT INTO public.payment_line_items (
+      transaction_id, product_id, item_type, quantity, unit_price, total_price, discounted_total,
+      currency, product_name, order_bump_id, access_duration_override, vat_rate, tax_behavior, vat_exempt, net_amount, tax_amount,
+      base_discounted_total
+    ) VALUES (
+      p_transaction_id, li.product_id, li.item_type, li.quantity, li.unit_price, li.total_price, li.discounted_total,
+      p_currency, li.product_name, li.order_bump_id, li.access_duration_override, li.vat_rate,
+      li.tax_behavior, coalesce(li.vat_exempt, false),
+      CASE WHEN p_offline THEN li.net_amount END, CASE WHEN p_offline THEN li.tax_amount END,
+      li.base_discounted_total
+    );
+  END LOOP;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._place_order_without_event(p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  priced jsonb;
+  provider text := coalesce(p_order->>'payment_provider', 'stripe');
+  main_id uuid := (p_order->>'product_id')::uuid;
+  currency_code text := upper(p_order->>'currency');
+  offline boolean := provider = 'bank_transfer';
+  existing_user uuid;
+  fx jsonb;
+  shop public.shop_config%ROWTYPE;
+  cur public.sales_currencies%ROWTYPE;
+BEGIN
+  priced := public._price_order_lines(p_order, p_lines);
+  IF jsonb_typeof(priced->'fx') = 'object' THEN fx := priced->'fx'; END IF;
+  -- A converted order needs conversion switched on, the order currency offered (the shop currency always is), and a rate
+  -- that agrees with the shop settings: margin, fixed rate and age of the quote.
+  IF fx IS NOT NULL THEN
+    SELECT * INTO shop FROM public.shop_config LIMIT 1;
+    SELECT * INTO cur FROM public.sales_currencies s WHERE s.currency = currency_code;
+    IF shop.foreign_sales_mode IS DISTINCT FROM 'convert'
+      OR NOT (currency_code = upper(shop.default_currency) OR coalesce(cur.enabled, false)) THEN
+      RAISE EXCEPTION 'Currency not available for this shop' USING ERRCODE = '22023';
+    END IF;
+    IF (fx->>'fx_margin_bps')::integer IS DISTINCT FROM coalesce(cur.margin_bps, shop.fx_margin_bps) THEN
+      RAISE EXCEPTION 'Order exchange margin does not match the shop settings' USING ERRCODE = '22023';
+    END IF;
+    IF fx->>'fx_source' = 'fixed' THEN
+      IF cur.rate_mode IS DISTINCT FROM 'fixed' OR (fx->>'fx_rate_mid')::numeric IS DISTINCT FROM cur.fixed_rate
+        OR fx->>'base_currency' IS DISTINCT FROM cur.fixed_rate_base THEN
+        RAISE EXCEPTION 'Order fixed exchange rate does not match the shop settings' USING ERRCODE = '22023';
+      END IF;
+    ELSIF (fx->>'fx_rate_at')::timestamptz <= now() - interval '96 hours'
+      OR (fx->>'fx_rate_at')::timestamptz > now() + interval '5 minutes' THEN
+      RAISE EXCEPTION 'Order exchange rate is out of date' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  INSERT INTO public.payment_transactions (
+    payment_provider, pricing_snapshot_version, product_id, customer_email, user_id,
+    session_id, stripe_payment_intent_id, coupon_id, livemode, status, amount, currency,
+    order_details, metadata, custom_field_values, expires_at, tax_snapshot_status, net_total, tax_total,
+    base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at
+  ) VALUES (
+    provider, 1, main_id, p_order->>'customer_email', (p_order->>'user_id')::uuid,
+    p_order->>'session_id', p_order->>'stripe_payment_intent_id', (p_order->>'coupon_id')::uuid,
+    coalesce((p_order->>'livemode')::boolean, false), CASE WHEN offline THEN 'awaiting_payment' ELSE 'pending' END,
+    (priced->>'charge')::numeric, currency_code, p_order->'order_details', coalesce(p_order->'metadata','{}'::jsonb),
+    coalesce(p_order->'custom_field_values','{}'::jsonb), (p_order->>'expires_at')::timestamptz,
+    CASE WHEN offline THEN 'local' ELSE 'none' END,
+    CASE WHEN offline THEN (priced->>'net_sum')::numeric END, CASE WHEN offline THEN (priced->>'tax_sum')::numeric END,
+    fx->>'base_currency', (fx->>'base_amount')::numeric, (fx->>'fx_rate')::numeric, (fx->>'fx_rate_mid')::numeric,
+    (fx->>'fx_margin_bps')::integer, fx->>'fx_source', (fx->>'fx_rate_at')::timestamptz
+  ) RETURNING * INTO tx;
+  PERFORM public._insert_order_lines(tx.id, currency_code, priced->'lines', offline);
+  IF offline AND tx.coupon_id IS NOT NULL THEN
+    SELECT id INTO existing_user FROM auth.users WHERE lower(email) = lower(tx.customer_email) AND email_confirmed_at IS NOT NULL;
+    PERFORM public._redeem_coupon_for_order(tx.coupon_id, tx.user_id, existing_user, tx.customer_email, tx.id);
+  END IF;
+  RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'order_number', tx.order_number, 'amount', tx.amount);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.place_order(p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  event boolean; sid uuid; selected jsonb; tier jsonb; main jsonb; result jsonb;
+  deadline timestamptz; q integer; txid uuid;
+BEGIN
+  SELECT event_mode INTO event FROM public.products WHERE id=(p_order->>'product_id')::uuid FOR SHARE;
+  IF NOT coalesce(event,false) THEN RETURN public._place_order_without_event(p_order,p_lines); END IF;
+  -- Event sessions are sold in the product currency only.
+  IF jsonb_exists(p_order, 'fx') AND jsonb_typeof(p_order->'fx') <> 'null' THEN
+    RAISE EXCEPTION 'Invalid event order' USING ERRCODE='22023';
+  END IF;
+  SELECT value INTO main FROM jsonb_array_elements(p_lines) WHERE value->>'item_type'='main_product';
+  sid := (main->>'session_id')::uuid; q := (main->>'quantity')::integer;
+  IF sid IS NULL OR q IS NULL OR q NOT BETWEEN 1 AND 100 OR coalesce(p_order->>'customer_email','')='' THEN
+    RAISE EXCEPTION 'Invalid event order' USING ERRCODE='22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(sid::text, 0));
+  IF NOT public.event_hold_limits(sid,p_order->>'customer_email',p_order->'metadata'->>'event_ip') THEN
+    RAISE EXCEPTION 'event_hold_limit' USING ERRCODE='P0429';
+  END IF;
+  SELECT value INTO selected FROM jsonb_array_elements(public.event_availability((p_order->>'product_id')::uuid))
+    WHERE value->>'id'=sid::text;
+  tier := selected->'current_tier';
+  IF tier IS NULL OR tier='null'::jsonb OR (selected->>'remaining')::integer < q
+    OR (tier->>'seats_left')::integer < q THEN RAISE EXCEPTION 'sold_out' USING ERRCODE='P0409'; END IF;
+  IF (main->>'unit_price')::numeric IS DISTINCT FROM (tier->>'price')::numeric THEN
+    RAISE EXCEPTION 'event_price_changed' USING ERRCODE='P0409';
+  END IF;
+  deadline := coalesce((p_order->>'expires_at')::timestamptz, now()+interval '30 minutes');
+  IF deadline <= now() OR deadline > now()+interval '31 minutes' THEN RAISE EXCEPTION 'Invalid event expiry'; END IF;
+  IF p_order->>'payment_provider'='bank_transfer' THEN deadline:=NULL; END IF;
+  p_order := jsonb_set(p_order,'{expires_at}',coalesce(to_jsonb(deadline),'null'::jsonb));
+  result := public._place_order_without_event(p_order,p_lines); txid := (result->>'transaction_id')::uuid;
+  UPDATE public.payment_line_items SET session_id=sid, tier_id=(tier->>'id')::uuid,
+    session_label=selected->>'title', session_starts_at=(selected->>'starts_at')::timestamptz
+    WHERE transaction_id=txid AND item_type='main_product';
+  INSERT INTO public.seat_reservations(session_id,tier_id,transaction_id,quantity,status,expires_at)
+    VALUES (sid,(tier->>'id')::uuid,txid,q,'held',deadline);
+  RETURN result;
+END $$;
+
+GRANT EXECUTE ON FUNCTION public.place_order(jsonb, jsonb) TO service_role;
+
+
+CREATE OR REPLACE FUNCTION public.begin_pending_order_update(p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  priced jsonb;
+  next_version integer;
+  base_metadata jsonb;
+  fx jsonb;
+BEGIN
+  IF jsonb_typeof(p_order) IS DISTINCT FROM 'object' OR coalesce(p_order->>'payment_provider', 'stripe') <> 'stripe'
+    OR coalesce(p_order->>'session_id', '') = '' THEN
+    RAISE EXCEPTION 'Invalid order payload' USING ERRCODE = '22023';
+  END IF;
+  fx := public._order_fx(p_order);
+  SELECT * INTO tx FROM public.payment_transactions WHERE session_id = p_order->>'session_id' FOR UPDATE;
+  -- Only an unpaid online order of the same product, buyer and currency; event orders hold seats
+  -- for the ordered quantity and get a new session instead.
+  IF NOT FOUND OR tx.status <> 'pending' OR tx.payment_provider <> 'stripe'
+    OR tx.product_id IS DISTINCT FROM (p_order->>'product_id')::uuid
+    OR tx.user_id IS DISTINCT FROM (p_order->>'user_id')::uuid
+    OR lower(tx.customer_email) IS DISTINCT FROM lower(trim(p_order->>'customer_email'))
+    OR upper(tx.currency) IS DISTINCT FROM upper(p_order->>'currency')
+    -- The rate is frozen at the first session: another rate (or none) means a new session.
+    OR (fx - 'base_amount') IS DISTINCT FROM (CASE WHEN tx.fx_rate IS NOT NULL THEN jsonb_build_object(
+      'base_currency', tx.base_currency, 'fx_rate', tx.fx_rate, 'fx_rate_mid', tx.fx_rate_mid,
+      'fx_margin_bps', tx.fx_margin_bps, 'fx_source', tx.fx_source, 'fx_rate_at', tx.fx_rate_at) END)
+    OR EXISTS (SELECT 1 FROM public.products WHERE id = tx.product_id AND event_mode)
+    OR EXISTS (SELECT 1 FROM public.seat_reservations WHERE transaction_id = tx.id) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'order_not_replaceable');
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.checkout_cart_versions WHERE transaction_id = tx.id
+    AND state = 'updating' AND created_at > now() - interval '60 seconds') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'update_in_progress');
+  END IF;
+  -- An update that never finished: Stripe may or may not carry it, so it stays payable.
+  UPDATE public.checkout_cart_versions SET state = 'unconfirmed' WHERE transaction_id = tx.id AND state = 'updating';
+  priced := public._price_order_lines(p_order, p_lines);
+  IF NOT EXISTS (SELECT 1 FROM public.checkout_cart_versions WHERE transaction_id = tx.id) THEN
+    INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state, base_amount)
+    SELECT tx.id, 1, coalesce(jsonb_agg(to_jsonb(li)), '[]'::jsonb), tx.amount, tx.coupon_id,
+      coalesce(tx.metadata, '{}'::jsonb), 'placed', tx.base_amount
+    FROM public.payment_line_items li WHERE li.transaction_id = tx.id;
+  END IF;
+  SELECT max(version) + 1, (array_agg(metadata ORDER BY version))[1] INTO next_version, base_metadata
+    FROM public.checkout_cart_versions WHERE transaction_id = tx.id;
+  IF next_version > 100 THEN
+    RETURN jsonb_build_object('success', false, 'error', 'order_not_replaceable');
+  END IF;
+  INSERT INTO public.checkout_cart_versions (transaction_id, version, lines, amount, coupon_id, metadata, state, base_amount)
+  VALUES (tx.id, next_version, priced->'lines', (priced->>'charge')::numeric, (p_order->>'coupon_id')::uuid,
+    base_metadata || coalesce(p_order->'metadata', '{}'::jsonb), 'updating', (fx->>'base_amount')::numeric);
+  RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'version', next_version, 'amount', (priced->>'charge')::numeric);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public._apply_cart_version(p_transaction_id uuid, p_version integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  ver public.checkout_cart_versions%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT ver FROM public.checkout_cart_versions
+    WHERE transaction_id = p_transaction_id AND version = p_version;
+  DELETE FROM public.payment_line_items WHERE transaction_id = p_transaction_id;
+  PERFORM public._insert_order_lines(p_transaction_id,
+    (SELECT upper(currency) FROM public.payment_transactions WHERE id = p_transaction_id), ver.lines, false);
+  UPDATE public.payment_transactions SET
+    amount = ver.amount,
+    base_amount = ver.base_amount,
+    coupon_id = ver.coupon_id,
+    metadata = coalesce(metadata, '{}'::jsonb) || ver.metadata,
+    updated_at = now()
+  WHERE id = p_transaction_id;
+END;
+$$;
+
+DROP FUNCTION IF EXISTS public._reserve_coupon(uuid, uuid, text, text, boolean);
+
+CREATE OR REPLACE FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean DEFAULT true, base_currency_param text DEFAULT NULL) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+DECLARE
+  coupon_record RECORD;
+  user_usage_count INTEGER; reserved_count INTEGER; available_slots INTEGER;
+  existing_reservation_id UUID;
+  clean_email TEXT;
+BEGIN
+  IF customer_email_param IS NOT NULL THEN
+    clean_email := lower(trim(customer_email_param));
+    IF clean_email ~ '[^[:print:]]' THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Invalid email format');
+    END IF;
+    IF clean_email = '' OR clean_email !~ '^[^@]+@[^@]+\.[^@]+$' THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Invalid email');
+    END IF;
+  ELSE
+    clean_email := NULL;
+  END IF;
+  SELECT * INTO coupon_record
+  FROM public.coupons
+  WHERE id = coupon_id_param
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('valid', false, 'error', 'Invalid code');
+  END IF;
+  DELETE FROM public.coupon_reservations
+  WHERE coupon_id = coupon_id_param AND expires_at < NOW();
+  IF coupon_record.discount_type IN ('fixed', 'set_price') AND coupon_record.currency IS NOT NULL AND upper(coupon_record.currency) != upper(currency_param)
+    -- An amount coupon in the product (base) currency of a converted order is converted at the order's rate.
+    AND (base_currency_param IS NULL OR upper(coupon_record.currency) != upper(base_currency_param)) THEN
+    RETURN jsonb_build_object('valid', false, 'error', 'Code invalid for this currency');
+  END IF;
+  IF jsonb_array_length(coupon_record.allowed_product_ids) > 0 THEN
+    IF NOT (coupon_record.allowed_product_ids @> to_jsonb(product_id_param)) THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Code not valid for this product');
+    END IF;
+  END IF;
+  IF jsonb_array_length(coupon_record.allowed_emails) > 0 THEN
+    IF clean_email IS NULL OR NOT (coupon_record.allowed_emails @> to_jsonb(clean_email)) THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Code not authorized for this email');
+    END IF;
+  END IF;
+  IF clean_email IS NOT NULL THEN
+    SELECT COUNT(*) INTO user_usage_count
+    FROM public.coupon_redemptions
+    WHERE coupon_id = coupon_record.id AND customer_email = clean_email;
+    IF user_usage_count >= coupon_record.usage_limit_per_user THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'You have already used this code');
+    END IF;
+  END IF;
+  IF clean_email IS NOT NULL THEN
+    SELECT id INTO existing_reservation_id
+    FROM public.coupon_reservations
+    WHERE coupon_id = coupon_record.id
+      AND customer_email = clean_email
+      AND expires_at > NOW();
+    IF existing_reservation_id IS NOT NULL THEN
+      RETURN jsonb_build_object(
+        'valid', true, 'id', coupon_record.id,
+        'code', coupon_record.code, 'discount_type', coupon_record.discount_type,
+        'discount_value', coupon_record.discount_value, 'exclude_order_bumps', coupon_record.exclude_order_bumps,
+        'allowed_product_ids', coupon_record.allowed_product_ids, 'already_reserved', true,
+        'reservation_id', existing_reservation_id
+      );
+    END IF;
+  END IF;
+  IF coupon_record.usage_limit_global IS NOT NULL THEN
+    SELECT COUNT(*) INTO reserved_count
+    FROM public.coupon_reservations
+    WHERE coupon_id = coupon_record.id AND expires_at > NOW();
+    available_slots := coupon_record.usage_limit_global
+                     - coupon_record.current_usage_count
+                     - reserved_count;
+    IF available_slots <= 0 THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Code usage limit reached');
+    END IF;
+  END IF;
+  IF clean_email IS NOT NULL AND reserve_param THEN
+    INSERT INTO public.coupon_reservations (coupon_id, customer_email, expires_at)
+    VALUES (coupon_record.id, clean_email, NOW() + INTERVAL '15 minutes')
+    ON CONFLICT (coupon_id, customer_email) DO UPDATE
+    SET expires_at = NOW() + INTERVAL '15 minutes',
+        reserved_at = NOW();
+  END IF;
+  RETURN jsonb_build_object(
+    'valid', true, 'id', coupon_record.id,
+    'code', coupon_record.code, 'discount_type', coupon_record.discount_type,
+    'discount_value', coupon_record.discount_value, 'exclude_order_bumps', coupon_record.exclude_order_bumps,
+    'allowed_product_ids', coupon_record.allowed_product_ids, 'reserved', reserve_param,
+    'expires_in_minutes', CASE WHEN reserve_param THEN 15 END
+  );
+END;
+$_$;
+
+REVOKE EXECUTE ON FUNCTION public._reserve_coupon(uuid, uuid, text, text, boolean, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._reserve_coupon(uuid, uuid, text, text, boolean, text) TO service_role;
+
+
+CREATE OR REPLACE FUNCTION public._redeem_coupon_for_order(coupon_id_param uuid, current_user_id uuid, existing_user_id uuid, customer_email_param text, transaction_id_var uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  reservation jsonb;
+  coupon_error text;
+BEGIN
+    IF coupon_id_param IS NOT NULL THEN
+      SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id = transaction_id_var;
+      PERFORM 1 FROM public.coupons WHERE id = coupon_id_param FOR UPDATE;
+      IF tx.payment_provider = 'stripe' AND NOT EXISTS (
+        SELECT 1 FROM public.coupon_reservations
+        WHERE coupon_id = coupon_id_param AND customer_email = customer_email_param AND expires_at > now()
+      ) THEN
+        reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency, true, tx.base_currency);
+        IF NOT coalesce((reservation->>'valid')::boolean, false)
+          OR (reservation->>'id')::uuid IS DISTINCT FROM coupon_id_param THEN
+          coupon_error := left(coalesce(reservation->>'error', 'Coupon is not available for this order'), 200);
+          UPDATE public.payment_transactions
+            SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('coupon_not_redeemed', coupon_error)
+            WHERE id = tx.id;
+          PERFORM public._record_payment_reconciliation(tx.id, 'coupon_not_redeemed',
+            jsonb_build_object('coupon_error', coupon_error, 'coupon_id', coupon_id_param));
+          RETURN;
+        END IF;
+      END IF;
+
+      DELETE FROM public.coupon_reservations
+      WHERE coupon_id = coupon_id_param
+        AND customer_email = customer_email_param
+        AND expires_at > NOW();
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'No valid coupon reservation found. Coupon may have expired or reached limit.';
+      END IF;
+
+      UPDATE public.coupons
+      SET current_usage_count = COALESCE(current_usage_count, 0) + 1
+      WHERE id = coupon_id_param
+        AND (tx.payment_provider = 'stripe' OR is_active = true)
+        AND (usage_limit_global IS NULL OR COALESCE(current_usage_count, 0) < usage_limit_global);
+
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Coupon limit reached despite reservation (system error)';
+      END IF;
+
+      INSERT INTO public.coupon_redemptions (
+        coupon_id, user_id, customer_email, transaction_id, discount_amount
+      ) VALUES (
+        coupon_id_param,
+        COALESCE(current_user_id, existing_user_id),
+        customer_email_param,
+        transaction_id_var,
+        public._order_coupon_discount(transaction_id_var)
+      );
+    END IF;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public._redeem_coupon_for_order(uuid, uuid, uuid, text, uuid) TO service_role;
+
+
+-- Saves the whole foreign sales configuration in one transaction (admin only); the tables have no write grants.
+CREATE OR REPLACE FUNCTION public.admin_update_foreign_sales_settings(p_settings jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  actor uuid := (select auth.uid());
+  v_row public.shop_config;
+  cur jsonb;
+  cty jsonb;
+  old_vals jsonb;
+BEGIN
+  IF actor IS NULL OR NOT (select public.is_admin()) THEN
+    RAISE EXCEPTION 'Admin required' USING ERRCODE = '42501';
+  END IF;
+  -- Validate the whole input before writing; value ranges are checked by the table constraints.
+  IF jsonb_typeof(p_settings) IS DISTINCT FROM 'object' OR octet_length(p_settings::text) > 65536
+    OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_settings) k
+      WHERE k NOT IN ('foreign_sales_mode', 'fx_margin_bps', 'fx_rounding_enabled', 'currencies', 'countries'))
+    OR jsonb_typeof(p_settings->'foreign_sales_mode') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(p_settings->'fx_margin_bps') IS DISTINCT FROM 'number'
+    OR coalesce(p_settings->>'fx_margin_bps' !~ '^[0-9]+$', true)
+    OR jsonb_typeof(p_settings->'fx_rounding_enabled') IS DISTINCT FROM 'boolean' THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  cur := coalesce(p_settings->'currencies', '[]'::jsonb);
+  cty := coalesce(p_settings->'countries', '[]'::jsonb);
+  IF jsonb_typeof(cur) IS DISTINCT FROM 'array' OR jsonb_typeof(cty) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  IF jsonb_array_length(cur) > 40 OR jsonb_array_length(cty) > 300 THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(cur) c WHERE CASE WHEN jsonb_typeof(c) = 'object' THEN
+        NOT jsonb_exists_all(c, ARRAY['currency','enabled','fixed_rate','fixed_rate_base','margin_bps','rate_mode','rounding_enabled'])
+        OR (SELECT count(*) FROM jsonb_object_keys(c)) <> 7
+        OR jsonb_typeof(c->'currency') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'enabled') IS DISTINCT FROM 'boolean'
+        OR jsonb_typeof(c->'fixed_rate') NOT IN ('number', 'null')
+        OR jsonb_typeof(c->'fixed_rate_base') NOT IN ('string', 'null')
+        OR jsonb_typeof(c->'margin_bps') NOT IN ('number', 'null')
+        OR (jsonb_typeof(c->'margin_bps') = 'number' AND c->>'margin_bps' !~ '^[0-9]+$')
+        OR jsonb_typeof(c->'rate_mode') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'rounding_enabled') NOT IN ('boolean', 'null')
+      ELSE true END)
+    OR (SELECT count(DISTINCT c->>'currency') FROM jsonb_array_elements(cur) c) < jsonb_array_length(cur)
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(cty) c WHERE CASE WHEN jsonb_typeof(c) = 'object' THEN
+        NOT jsonb_exists_all(c, ARRAY['country','currency'])
+        OR (SELECT count(*) FROM jsonb_object_keys(c)) <> 2
+        OR jsonb_typeof(c->'country') IS DISTINCT FROM 'string'
+        OR jsonb_typeof(c->'currency') NOT IN ('string', 'null')
+        OR c->>'country' !~ '^[A-Z]{2}$'
+      ELSE true END)
+    OR (SELECT count(DISTINCT c->>'country') FROM jsonb_array_elements(cty) c) < jsonb_array_length(cty) THEN
+    RAISE EXCEPTION 'Invalid foreign sales settings' USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.shop_config DEFAULT VALUES ON CONFLICT DO NOTHING;
+  SELECT * INTO v_row FROM public.shop_config LIMIT 1 FOR UPDATE;
+
+  old_vals := jsonb_build_object(
+    'foreign_sales_mode', v_row.foreign_sales_mode, 'fx_margin_bps', v_row.fx_margin_bps,
+    'fx_rounding_enabled', v_row.fx_rounding_enabled,
+    'currencies', (SELECT coalesce(jsonb_agg(to_jsonb(s) - 'updated_at' - 'updated_by' ORDER BY s.currency), '[]'::jsonb)
+      FROM public.sales_currencies s WHERE s.currency IN (SELECT c->>'currency' FROM jsonb_array_elements(cur) c)),
+    'countries', (SELECT coalesce(jsonb_agg(to_jsonb(s) - 'updated_at' - 'updated_by' ORDER BY s.country), '[]'::jsonb)
+      FROM public.sales_currency_countries s WHERE s.country IN (SELECT c->>'country' FROM jsonb_array_elements(cty) c)));
+
+  UPDATE public.shop_config
+  SET foreign_sales_mode = p_settings->>'foreign_sales_mode',
+      fx_margin_bps = (p_settings->>'fx_margin_bps')::integer,
+      fx_rounding_enabled = (p_settings->>'fx_rounding_enabled')::boolean,
+      updated_at = now()
+  WHERE id = v_row.id;
+
+  INSERT INTO public.sales_currencies (currency, enabled, rate_mode, fixed_rate, fixed_rate_base, margin_bps, rounding_enabled, updated_at, updated_by)
+  SELECT r.currency, r.enabled, r.rate_mode, r.fixed_rate, r.fixed_rate_base, r.margin_bps, r.rounding_enabled, now(), actor
+  FROM jsonb_populate_recordset(NULL::public.sales_currencies, cur) r
+  ON CONFLICT (currency) DO UPDATE SET
+    enabled = EXCLUDED.enabled, rate_mode = EXCLUDED.rate_mode, fixed_rate = EXCLUDED.fixed_rate,
+    fixed_rate_base = EXCLUDED.fixed_rate_base, margin_bps = EXCLUDED.margin_bps,
+    rounding_enabled = EXCLUDED.rounding_enabled, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by;
+
+  -- A country with currency null is removed (the buyer then sees the product currency).
+  DELETE FROM public.sales_currency_countries
+  WHERE country IN (SELECT c->>'country' FROM jsonb_array_elements(cty) c WHERE jsonb_typeof(c->'currency') = 'null');
+  INSERT INTO public.sales_currency_countries (country, currency, updated_at, updated_by)
+  SELECT c->>'country', c->>'currency', now(), actor FROM jsonb_array_elements(cty) c WHERE jsonb_typeof(c->'currency') = 'string'
+  ON CONFLICT (country) DO UPDATE SET currency = EXCLUDED.currency, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by;
+
+  INSERT INTO public.audit_log (table_name, operation, user_id, performed_by, old_values, new_values)
+  VALUES ('shop_config', 'UPDATE', actor, actor, old_vals,
+    jsonb_build_object('action', 'foreign_sales_settings_updated') || p_settings);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_update_foreign_sales_settings(jsonb) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.admin_update_foreign_sales_settings(jsonb) TO authenticated;
+
+-- ===== C6: affiliate commission in the base currency =====
+-- A converted order (exchange fields set) pays partners and co-creators in the shop's base currency: the rule, the
+-- commission, the ledger and the member lock use base_currency, the base is the line net converted with the order's
+-- own rate. The partner keeps one balance and one payout threshold. Orders without conversion work exactly as before;
+-- commissions already saved keep their currency (the correction loop reads c.currency).
+
+-- bigint: a base with many minor units (HUF, IDR) exceeds integer for a large line (70 000 EUR is about 2.26e9 fillér);
+-- place_order allows base line totals up to 99 999 999 units. A stack that ran C1 with an integer column is widened here;
+-- the trigger below depends on the column, so it is dropped first (also on a repeat run).
+DROP TRIGGER IF EXISTS payment_line_base_net ON public.payment_line_items;
+ALTER TABLE public.payment_line_items ALTER COLUMN base_net_amount TYPE bigint;
+
+-- The line net in the base currency is derived whenever the net becomes known: at payment completion (tax snapshot)
+-- or at once for a line saved with its net. NULL without conversion or before the net is known. A written value that
+-- differs from the derived one is refused.
+CREATE OR REPLACE FUNCTION public.payment_line_base_net() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE pt public.payment_transactions; derived bigint;
+BEGIN
+ IF NEW.net_amount IS NOT NULL AND NEW.base_discounted_total IS NOT NULL THEN
+  SELECT * INTO pt FROM public.payment_transactions WHERE id=NEW.transaction_id;
+  IF pt.fx_rate IS NOT NULL THEN
+   derived:=round(NEW.net_amount/public.currency_minor_factor(NEW.currency)/pt.fx_rate
+    *public.currency_minor_factor(pt.base_currency));
+  END IF;
+ END IF;
+ IF NEW.base_net_amount IS NOT NULL AND NEW.base_net_amount IS DISTINCT FROM derived
+  AND (TG_OP='INSERT' OR NEW.base_net_amount IS DISTINCT FROM OLD.base_net_amount) THEN
+  RAISE EXCEPTION 'Base net amount is derived from the line net' USING ERRCODE='23514';
+ END IF;
+ NEW.base_net_amount:=derived;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.payment_line_base_net() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER payment_line_base_net BEFORE INSERT OR UPDATE OF net_amount, base_discounted_total, base_net_amount
+  ON public.payment_line_items FOR EACH ROW EXECUTE FUNCTION public.payment_line_base_net();
+
+CREATE OR REPLACE FUNCTION public.affiliate_apply_sync(p_payment uuid, p_token uuid, p_generation bigint, p_session_created_at timestamp with time zone, p_livemode boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE pt public.payment_transactions; w public.affiliate_work; b public.affiliate_coupon_bindings;
+ prog public.affiliate_programs; rule public.affiliate_rules; cprog public.affiliate_programs; crule public.affiliate_cocreator_rules;
+ c public.affiliate_commissions; li record; red public.coupon_redemptions; member_status text;
+ base bigint; earned bigint; target bigint; automatic numeric; loss bigint; delta bigint; paid timestamptz;
+ self_match boolean; mature timestamptz; waiting boolean:=false; net_missing boolean:=false; blocked boolean:=false; creator_due boolean;
+BEGIN
+ SELECT * INTO pt FROM public.payment_transactions WHERE id=p_payment FOR UPDATE;
+ SELECT * INTO w FROM public.affiliate_work WHERE payment_id=p_payment FOR UPDATE;
+ IF w.payment_id IS NULL OR p_token IS NULL OR p_generation IS NULL OR w.status<>'leased' OR w.lease_token IS DISTINCT FROM p_token OR w.leased_until<=now()
+  OR p_generation>w.requested_generation OR p_generation<=w.processed_generation THEN RETURN false; END IF;
+ IF p_session_created_at IS NULL OR p_session_created_at>now() OR p_livemode IS NULL THEN
+  RAISE EXCEPTION 'Session required' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment
+  AND (session_created_at<>p_session_created_at OR livemode<>p_livemode)) THEN
+  RAISE EXCEPTION 'Session differs' USING ERRCODE='23514'; END IF;
+ SELECT * INTO red FROM public.coupon_redemptions WHERE transaction_id=p_payment ORDER BY redeemed_at,id LIMIT 1;
+ IF red.id IS NOT NULL THEN
+  SELECT * INTO b FROM public.affiliate_coupon_bindings WHERE coupon_id=red.coupon_id
+   AND created_at<=p_session_created_at AND (retired_at IS NULL OR retired_at>p_session_created_at) ORDER BY version DESC LIMIT 1;
+ END IF;
+ IF b.id IS NOT NULL THEN
+  PERFORM pg_advisory_xact_lock(hashtextextended(b.member_id::text||coalesce(pt.base_currency,upper(pt.currency)),0));
+  SELECT v.program_id,true,v.enabled,v.version,v.hold_days,v.buffer_days,v.terms_version,v.terms,v.thresholds
+   INTO prog FROM public.affiliate_program_versions v WHERE v.created_at<=p_session_created_at
+   ORDER BY v.created_at DESC,v.version DESC LIMIT 1;
+  SELECT e.status INTO member_status FROM public.affiliate_membership_events e
+   WHERE e.member_id=b.member_id AND e.created_at<=p_session_created_at ORDER BY e.created_at DESC,e.version DESC LIMIT 1;
+  IF prog.id IS NULL OR member_status IS NULL THEN
+   UPDATE public.affiliate_work SET status='needs_review',lease_token=NULL,leased_until=NULL,last_error_code='history_unavailable'
+    WHERE payment_id=p_payment;
+   RETURN false;
+  END IF;
+ END IF;
+ IF pt.amount<>trunc(pt.amount) OR coalesce(pt.refunded_amount,0)<>trunc(coalesce(pt.refunded_amount,0)) THEN
+  RAISE EXCEPTION 'Integer amounts required' USING ERRCODE='23514'; END IF;
+ -- Existing corrections remain processable while new lines await fulfillment.
+ FOR c IN SELECT * FROM public.affiliate_commissions WHERE payment_id=p_payment ORDER BY member_id,currency,id FOR UPDATE LOOP
+  PERFORM pg_advisory_xact_lock(hashtextextended(c.member_id::text||c.currency,0));
+  blocked:=c.dispute_seen OR w.dispute_seen OR pt.status='disputed';
+  loss:=CASE WHEN c.base_minor=0 THEN 0 ELSE round(c.base_minor::numeric*least(pt.amount,greatest(0,coalesce(pt.refunded_amount,0)))/pt.amount)::bigint END;
+  target:=CASE WHEN blocked OR c.base_minor=0 THEN 0 ELSE greatest(0,c.accrued_minor-round(c.accrued_minor::numeric*loss/c.base_minor)::bigint) END;
+  SELECT coalesce(sum(amount_minor),0) INTO automatic FROM public.affiliate_ledger WHERE commission_id=c.id AND kind<>'manual_adjustment';
+  delta:=target-automatic;
+  IF delta<>0 THEN
+   INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+    VALUES(c.member_id,c.id,CASE WHEN delta>0 THEN 'restoration' ELSE 'reversal' END,delta,c.currency,'sync:'||c.id||':'||p_generation);
+  END IF;
+  UPDATE public.affiliate_commissions SET observed_refunded_gross=coalesce(pt.refunded_amount,0)::bigint,observed_status=pt.status,
+   dispute_seen=blocked,version=version+1 WHERE id=c.id;
+  PERFORM public.affiliate_audit('affiliate_commissions',to_jsonb(c),(SELECT to_jsonb(updated) FROM public.affiliate_commissions updated WHERE id=c.id),NULL);
+ END LOOP;
+ IF b.id IS NOT NULL AND prog.enabled AND member_status='approved' AND pt.status IN ('completed','refunded','disputed') THEN
+  SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
+   WHERE am.id=b.member_id AND (u.id=pt.user_id OR lower(btrim(u.email))=lower(btrim(pt.customer_email)))) INTO self_match;
+  waiting:=pt.fulfillment_pending;
+  net_missing:=NOT waiting AND EXISTS(
+   SELECT 1 FROM public.payment_line_items l JOIN public.products p ON p.id=l.product_id
+   CROSS JOIN LATERAL (SELECT r.enabled,r.currency FROM public.affiliate_rules r
+    WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
+   WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.enabled
+    AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency))) AND (CASE WHEN pt.base_currency IS NOT NULL THEN l.base_net_amount ELSE l.net_amount END) IS NULL);
+  IF NOT waiting AND NOT net_missing THEN
+   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
+   FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
+    CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
+    p.product_type FROM public.payment_line_items l
+    JOIN public.products p ON p.id=l.product_id WHERE l.transaction_id=p_payment ORDER BY l.id LOOP
+    IF li.product_type<>'one_time' THEN CONTINUE; END IF;
+    SELECT * INTO rule FROM public.affiliate_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
+     ORDER BY created_at DESC,revision DESC LIMIT 1;
+    IF rule.id IS NULL OR NOT rule.enabled OR (rule.currency IS NOT NULL AND rule.currency<>coalesce(pt.base_currency,upper(li.currency))) THEN CONTINUE; END IF;
+    IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment AND line_item_id=li.id AND livemode=p_livemode AND kind='referral') THEN CONTINUE; END IF;
+    base:=CASE WHEN pt.base_currency IS NOT NULL THEN li.base_net_amount ELSE li.net_amount END;
+    earned:=CASE WHEN self_match THEN 0 WHEN rule.percentage_bps IS NOT NULL THEN round(base::numeric*rule.percentage_bps/10000)::bigint ELSE least(base,rule.fixed_minor) END;
+    mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
+     red.redeemed_at+greatest(prog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+prog.buffer_days ELSE 0 END)*interval '1 day' END;
+    INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,rule_id,binding_id,livemode,session_created_at,paid_at,
+     currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
+    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,red.redeemed_at,coalesce(pt.base_currency,upper(li.currency)),base,earned,self_match,
+     li.is_refundable,li.refund_period_days,prog.hold_days,prog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
+    PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
+    IF earned>0 THEN
+     INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+     VALUES(c.member_id,c.id,'accrual',earned,c.currency,'accrual:'||c.id);
+     loss:=CASE WHEN base=0 THEN 0 ELSE round(base::numeric*least(pt.amount,greatest(0,coalesce(pt.refunded_amount,0)))/pt.amount)::bigint END;
+     target:=CASE WHEN c.dispute_seen THEN 0 ELSE greatest(0,earned-round(earned::numeric*loss/base)::bigint) END;
+     IF target<earned THEN
+      INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+      VALUES(c.member_id,c.id,'reversal',target-earned,c.currency,'sync:'||c.id||':'||p_generation);
+     END IF;
+    END IF;
+   END LOOP;
+  END IF;
+ ELSIF b.id IS NOT NULL AND pt.status NOT IN ('completed','refunded','disputed') THEN waiting:=true;
+ END IF;
+ -- Co-creator shares: no coupon; the rule in force when the checkout session started (never retroactive).
+ -- Unpaid orders and pending fulfilment are queued again by the payment change itself.
+ SELECT EXISTS(SELECT 1 FROM public.payment_line_items l JOIN public.products p ON p.id=l.product_id
+  CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
+   WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
+  WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.member_id IS NOT NULL
+   AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency)))
+   AND NOT EXISTS(SELECT 1 FROM public.affiliate_commissions x WHERE x.payment_id=p_payment AND x.line_item_id=l.id AND x.livemode=p_livemode AND x.kind='cocreator'))
+  INTO creator_due;
+ IF creator_due AND NOT waiting AND NOT net_missing AND pt.status IN ('completed','refunded','disputed') AND NOT pt.fulfillment_pending THEN
+  net_missing:=EXISTS(SELECT 1 FROM public.payment_line_items l JOIN public.products p ON p.id=l.product_id
+   CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
+    WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
+   WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.member_id IS NOT NULL
+    AND (r.currency IS NULL OR r.currency=coalesce(pt.base_currency,upper(l.currency))) AND (CASE WHEN pt.base_currency IS NOT NULL THEN l.base_net_amount ELSE l.net_amount END) IS NULL);
+  IF NOT net_missing THEN
+   SELECT v.program_id,true,v.enabled,v.version,v.hold_days,v.buffer_days,v.terms_version,v.terms,v.thresholds
+    INTO cprog FROM public.affiliate_program_versions v WHERE v.created_at<=p_session_created_at
+    ORDER BY v.created_at DESC,v.version DESC LIMIT 1;
+   IF cprog.id IS NULL THEN
+    UPDATE public.affiliate_work SET status='needs_review',lease_token=NULL,leased_until=NULL,last_error_code='history_unavailable'
+     WHERE payment_id=p_payment;
+    RETURN false;
+   END IF;
+   paid:=coalesce(red.redeemed_at,pt.paid_at,pt.created_at);
+   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
+   FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
+    CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
+    p.product_type FROM public.payment_line_items l
+    JOIN public.products p ON p.id=l.product_id WHERE l.transaction_id=p_payment ORDER BY l.id LOOP
+    IF li.product_type<>'one_time' THEN CONTINUE; END IF;
+    crule:=NULL;
+    SELECT * INTO crule FROM public.affiliate_cocreator_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
+     ORDER BY created_at DESC,revision DESC LIMIT 1;
+    IF crule.id IS NULL OR crule.member_id IS NULL OR (crule.currency IS NOT NULL AND crule.currency<>coalesce(pt.base_currency,upper(li.currency))) THEN CONTINUE; END IF;
+    IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment AND line_item_id=li.id AND livemode=p_livemode AND kind='cocreator') THEN CONTINUE; END IF;
+    member_status:=NULL;
+    SELECT e.status INTO member_status FROM public.affiliate_membership_events e
+     WHERE e.member_id=crule.member_id AND e.created_at<=p_session_created_at ORDER BY e.created_at DESC,e.version DESC LIMIT 1;
+    -- 'pending' here only means a co-creator's own partner application awaits the seller: shares keep accruing.
+    IF member_status IS NULL OR member_status NOT IN ('approved','pending') THEN CONTINUE; END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(crule.member_id::text||coalesce(pt.base_currency,upper(li.currency)),0));
+    SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
+     WHERE am.id=crule.member_id AND (u.id=pt.user_id OR lower(btrim(u.email))=lower(btrim(pt.customer_email)))) INTO self_match;
+    base:=CASE WHEN pt.base_currency IS NOT NULL THEN li.base_net_amount ELSE li.net_amount END;
+    earned:=CASE WHEN self_match THEN 0 WHEN crule.percentage_bps IS NOT NULL THEN round(base::numeric*crule.percentage_bps/10000)::bigint ELSE least(base,crule.fixed_minor) END;
+    mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
+     paid+greatest(cprog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+cprog.buffer_days ELSE 0 END)*interval '1 day' END;
+    INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,kind,cocreator_rule_id,livemode,session_created_at,paid_at,
+     currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
+    VALUES(p_payment,li.id,crule.member_id,'cocreator',crule.id,p_livemode,p_session_created_at,paid,coalesce(pt.base_currency,upper(li.currency)),base,earned,self_match,
+     li.is_refundable,li.refund_period_days,cprog.hold_days,cprog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
+    PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
+    IF earned>0 THEN
+     INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+     VALUES(c.member_id,c.id,'accrual',earned,c.currency,'accrual:'||c.id);
+     loss:=CASE WHEN base=0 THEN 0 ELSE round(base::numeric*least(pt.amount,greatest(0,coalesce(pt.refunded_amount,0)))/pt.amount)::bigint END;
+     target:=CASE WHEN c.dispute_seen THEN 0 ELSE greatest(0,earned-round(earned::numeric*loss/base)::bigint) END;
+     IF target<earned THEN
+      INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+      VALUES(c.member_id,c.id,'reversal',target-earned,c.currency,'sync:'||c.id||':'||p_generation);
+     END IF;
+    END IF;
+   END LOOP;
+  END IF;
+ END IF;
+ UPDATE public.affiliate_work SET processed_generation=CASE WHEN waiting OR net_missing THEN processed_generation ELSE p_generation END,
+  status=CASE WHEN net_missing THEN 'needs_review' WHEN waiting OR requested_generation>p_generation THEN 'pending' ELSE 'done' END,
+  next_attempt_at=CASE WHEN waiting THEN now()+interval '1 minute' ELSE now() END,
+  lease_token=NULL,leased_until=NULL,last_error_code=CASE WHEN net_missing THEN 'net_unavailable' WHEN waiting THEN 'awaiting_fulfillment' ELSE NULL END,
+  attempts=CASE WHEN waiting OR net_missing THEN attempts ELSE 0 END
+ WHERE payment_id=p_payment;
+ RETURN NOT waiting AND NOT net_missing;
+END $$;
+
+
+CREATE OR REPLACE FUNCTION public.affiliate_check_relations() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE c public.affiliate_commissions; p public.affiliate_payouts; l public.affiliate_ledger; total numeric;
+BEGIN
+ IF TG_TABLE_NAME='affiliate_commissions' THEN
+  SELECT * INTO c FROM public.affiliate_commissions WHERE id=NEW.id;
+  IF c.kind='cocreator' THEN
+   IF NOT EXISTS(SELECT 1 FROM public.payment_line_items li JOIN public.affiliate_cocreator_rules r ON r.id=c.cocreator_rule_id
+    JOIN public.payment_transactions pt ON pt.id=c.payment_id
+    WHERE li.id=c.line_item_id AND li.transaction_id=c.payment_id AND li.product_id=r.product_id
+     AND upper(li.currency)=upper(pt.currency) AND coalesce(pt.base_currency,upper(pt.currency))=c.currency AND r.member_id=c.member_id) THEN
+    RAISE EXCEPTION 'Commission references differ' USING ERRCODE='23514'; END IF;
+  ELSIF NOT EXISTS(SELECT 1 FROM public.payment_line_items li JOIN public.affiliate_rules r ON r.id=c.rule_id
+   JOIN public.affiliate_coupon_bindings b ON b.id=c.binding_id
+   JOIN public.payment_transactions pt ON pt.id=c.payment_id
+   WHERE li.id=c.line_item_id AND li.transaction_id=c.payment_id AND li.product_id=r.product_id
+    AND upper(li.currency)=upper(pt.currency) AND coalesce(pt.base_currency,upper(pt.currency))=c.currency AND b.member_id=c.member_id) THEN
+   RAISE EXCEPTION 'Commission references differ' USING ERRCODE='23514'; END IF;
+ ELSIF TG_TABLE_NAME='affiliate_ledger' THEN
+  SELECT * INTO l FROM public.affiliate_ledger WHERE id=NEW.id;
+  IF l.commission_id IS NOT NULL THEN
+   SELECT * INTO c FROM public.affiliate_commissions WHERE id=l.commission_id;
+   IF l.member_id<>c.member_id OR l.currency<>c.currency OR (l.kind='accrual' AND l.amount_minor<>c.accrued_minor) THEN RAISE EXCEPTION 'Entry references differ' USING ERRCODE='23514'; END IF;
+   SELECT coalesce(sum(amount_minor),0) INTO total FROM public.affiliate_ledger WHERE commission_id=c.id AND kind<>'manual_adjustment';
+   IF total<0 OR total>c.accrued_minor THEN RAISE EXCEPTION 'Automatic total outside commission' USING ERRCODE='23514'; END IF;
+   IF c.dispute_seen AND (SELECT coalesce(sum(amount_minor),0) FROM public.affiliate_ledger WHERE commission_id=c.id AND kind='manual_adjustment')>c.accrued_minor THEN
+    RAISE EXCEPTION 'Adjustment outside commission' USING ERRCODE='23514'; END IF;
+  ELSE
+   SELECT * INTO p FROM public.affiliate_payouts WHERE id=l.payout_id;
+   IF l.member_id<>p.member_id OR l.currency<>p.currency OR l.amount_minor<>-p.earnings_minor OR p.status<>'paid' THEN
+    RAISE EXCEPTION 'Settlement differs' USING ERRCODE='23514'; END IF;
+  END IF;
+ ELSIF TG_TABLE_NAME='affiliate_payouts' THEN
+  SELECT * INTO p FROM public.affiliate_payouts WHERE id=NEW.id;
+ ELSE
+  SELECT * INTO p FROM public.affiliate_payouts WHERE id=NEW.payout_id;
+ END IF;
+ IF p.id IS NOT NULL THEN
+  IF EXISTS(SELECT 1 FROM public.affiliate_payout_allocations a JOIN public.affiliate_ledger e ON e.id=a.entry_id
+    WHERE a.payout_id=p.id AND (e.member_id<>p.member_id OR e.currency<>p.currency OR e.kind='settlement' OR NOT EXISTS(SELECT 1 FROM public.affiliate_commissions comm WHERE comm.id=e.commission_id AND comm.livemode=p.livemode)))
+   OR (SELECT coalesce(sum(e.amount_minor),0) FROM public.affiliate_payout_allocations a JOIN public.affiliate_ledger e ON e.id=a.entry_id
+    WHERE a.payout_id=p.id AND a.released_at IS NULL)<>(CASE WHEN p.status='cancelled' THEN 0 ELSE p.earnings_minor END)
+   OR (p.status='paid' AND NOT EXISTS(SELECT 1 FROM public.affiliate_ledger WHERE payout_id=p.id)) THEN
+   RAISE EXCEPTION 'Payout allocation differs' USING ERRCODE='23514'; END IF;
+ END IF;
+ RETURN NULL;
 END $$;
