@@ -90,6 +90,10 @@ Przykład: produkt o `price: 29` w PLN kosztuje 29 zł; płatność za niego ma 
 
 `POST /products` i `PATCH /products/{id}` ignorują nieznane pola najwyższego poziomu, również pola tylko do odczytu skopiowane z odpowiedzi. Nie zapisują ich. Błędne wartości rozpoznanych pól zwracają HTTP **400** (`VALIDATION_ERROR`).
 
+Odpowiedź z danymi produktu zawiera `sales_mode` i `stripe_tax_code`. Gdy pominiesz `sales_mode` przy tworzeniu produktu, API zapisze zwykłą sprzedaż (`direct`), nawet jeśli sklep podpowiada inny tryb płatności. Przy edycji przez PATCH pominięte pola zachowują swoją wartość.
+
+Tryb `managed` jest zarezerwowany dla płatności Stripe przez Link. Włącznik jest na razie ukryty, a formularz zakupu nadal tworzy zwykłe sesje. Gdy sklep ma ten tryb wyłączony, API odrzuca przejście na `managed`. Tryb wymaga kodu podatkowego Stripe (`txcd_` i osiem cyfr) i zakupu jednorazowego. Wyklucza wydarzenia, własną kwotę kupującego i przelew tradycyjny. Przy `direct` kod może mieć wartość `null`. Dodatek musi mieć ten sam tryb płatności co produkt główny. Przy różnicy API zwraca HTTP **400**.
+
 Poniższe starsze pola są rozpoznawane i walidowane, ale **ignorowane**, ponieważ nie mają kolumn w tabeli produktów:
 
 | Pole | Akceptowana starsza wartość | Zapisywana alternatywa |

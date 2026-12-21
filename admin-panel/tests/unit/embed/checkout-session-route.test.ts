@@ -123,6 +123,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('POST /api/embed/checkout-session', () => {
+  it('rejects buyer-supplied payment mode and tax code before session creation', async () => {
+    const response = await POST(makeRequest({
+      productSlug: product.slug, sales_mode: 'managed', stripe_tax_code: 'txcd_20060158',
+    }, 'https://landing.example.com'));
+    expect(response.status).toBe(400);
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
   it('directs a paid event without a checkout profile to the product page before creating a session', async () => {
     mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, event_mode: true, price: 99 } }));
     const response = await POST(makeRequest({ productSlug: product.slug }, 'https://landing.example.com'));

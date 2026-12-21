@@ -397,6 +397,16 @@ describe('POST /api/create-payment-intent — sale window', () => {
 });
 
 describe('order placement', () => {
+  it('uses the direct product mode regardless of buyer fields', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+    mocks.productOverride = { sales_mode: 'direct' };
+    const response = await POST(makeRequest({ email: 'guest@example.com', sales_mode: 'managed', stripe_tax_code: 'txcd_20060158' }));
+    expect(response.status).toBe(200);
+    const [session] = mocks.sessionsCreate.mock.calls[0];
+    expect(session).not.toHaveProperty('managed_payments');
+    expect(JSON.stringify([session, mocks.adminRpc.mock.calls])).not.toMatch(/managed|txcd_20060158/);
+  });
+
   it('stores the builder snapshot and order context through the RPC', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null } });
     expect((await POST(makeRequest({ email: 'guest@example.com' }))).status).toBe(200);

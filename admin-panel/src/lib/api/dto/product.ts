@@ -16,6 +16,8 @@ const isoDateOrEmpty = z
   .optional();
 
 const contentDelivery = z.enum(CONTENT_DELIVERY_TYPES);
+const salesMode = z.enum(['direct', 'managed']);
+const stripeTaxCode = z.string().regex(/^txcd_[0-9]{8}$/).nullable();
 const productType = z.enum(['one_time', 'subscription']);
 
 // Mirrors the { title, items } sections expected by validateFeatures and the product page
@@ -25,6 +27,8 @@ const featureSection = z.object({
 });
 
 const baseShape = {
+  sales_mode: salesMode.optional().describe('Defaults to direct on creation. Managed requires shop enablement and a Stripe tax code.'),
+  stripe_tax_code: stripeTaxCode.optional(),
   event_mode: z.boolean().optional(),
   allow_repeat_purchase: z.boolean().optional(),
   sessions: eventSessionsSchema.optional(),
@@ -209,6 +213,8 @@ export const ProductResponseDTO = z.object({
   ...columns('preview_video_config content_config marketing_fields', jsonObject),
   price: z.number().describe('Major currency units'),
   product_type: productType,
+  sales_mode: salesMode,
+  stripe_tax_code: stripeTaxCode,
   content_delivery_type: contentDelivery,
   checkout_template: z.enum(['default', 'tip-jar', 'oto']),
   billing_interval: z.enum(['day', 'week', 'month', 'year']).nullable(),
