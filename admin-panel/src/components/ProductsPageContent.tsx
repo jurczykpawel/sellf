@@ -25,8 +25,13 @@ import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 
 /** Addresses already used by copies of this product, so the duplicate starts with a free one. */
 async function takenCopySlugs(slug: string): Promise<Set<string>> {
-  const { data } = await (await createClient()).from('products').select('slug').like('slug', `${slug.slice(0, 60)}%`);
-  return new Set((data ?? []).map((row: { slug: string }) => row.slug));
+  try {
+    const { data } = await (await createClient()).from('products').select('slug').like('slug', `${slug.slice(0, 60)}%`);
+    return new Set((data ?? []).map((row: { slug: string }) => row.slug));
+  } catch {
+    // The copy still opens; the form reports a taken address when it is saved.
+    return new Set();
+  }
 }
 
 // Server-side failures carry English text; show the localized fallback instead.
