@@ -45,6 +45,7 @@ export async function issueLicensesForOrder(
   supabase: AnySupabaseClient,
   args: {
     productIds: string[];
+    freeGrant?: { locale: 'pl' | 'en' };
     email: string;
     userId: string | null;
     orderId: string;
@@ -57,11 +58,19 @@ export async function issueLicensesForOrder(
   for (const pid of args.productIds) {
     const res = await issueLicense(supabase, {
       productId: pid,
+      ...args.freeGrant,
       email: args.email,
       userId: args.userId,
       orderId: args.orderId,
       customFieldValues: args.customFieldValues,
-    }, { scopeToProductFields: true });
+    }, { scopeToProductFields: true }).catch((error: unknown) => {
+      if (!args.freeGrant) throw error;
+      const message = error instanceof Error ? error.message : '';
+      const reason = /^issueLicense: Invalid (domain|custom field (definitions|values))$/.test(message)
+        ? message : message.startsWith('issueLicense:') ? 'License persistence failed' : 'License signing failed';
+      console.error('[free-access] License issuance failed', pid, reason);
+      return null;
+    });
     if (res) {
       issuedIds.push(res.id);
       licenses.push({

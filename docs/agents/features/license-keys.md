@@ -13,6 +13,14 @@ calls `issueLicense`, which signs a token (`payloadB64url.sigB64url`, claims
 (`licenses[]`) and on `license.issued` (`licenseKey`) for delivery. Buyers verify it against
 the seller's public keys from `GET /api/licenses/jwks?seller=<id>`.
 
+**Free bundles:** On a new grant (zero price or full discount), `emitFreeAccessLead` resolves
+bundle components and calls `issueLicensesForOrder` under `free_<user>_<bundle>`. Only free grants
+log and skip individual issuance failures. Paid orders still propagate errors for retry.
+`lead.captured.licenses[]` lists successful keys in purchase format, while `license` refers only
+to the claimed product. Single products keep their original payload. `mailOrderLicenses` sends
+one mail unless suppressed by the caller or buyer email policy. A repeat claim with active
+access skips lead emission and does not backfill missing licenses.
+
 **Planned key change:** generating or uploading a new key retires the previous one
 (`is_active = false`) instead of hiding it. `storeSellerKey` encrypts the private key first, then
 calls the service-role-only `replace_seller_license_key()` RPC, which takes a per-seller advisory
