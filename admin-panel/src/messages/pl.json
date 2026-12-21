@@ -116,6 +116,7 @@
     "description": "Adres powrotu nie jest dozwolony. Wróć na stronę sprzedawcy i skontaktuj się z nim, jeśli problem się powtarza."
   },
   "invoicing": {
+    "linkDocument": "Dokument do tego zamówienia wystawia Link",
     "validation": {
       "domain": "Podaj domenę konta Fakturowni, np. sklep.fakturownia.pl.",
       "token": "Podaj token API tego konta. Puste pole zachowuje zapisany token tylko dla tego samego konta.",

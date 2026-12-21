@@ -10,6 +10,7 @@
 
 import { getStripeServer } from '@/lib/stripe/server';
 import { fulfillStripeOrder } from '@/lib/services/fulfill-paid-order';
+import { checkoutOrder, managedBuyer, resolveIntentCheckout } from '@/lib/payment/managed-order';
 import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
 import { logRejectedPayment } from '@/lib/payment/rejected-payment-log';
 import { reconcilePaymentForMissingProduct, recordHeldPayment } from '@/lib/stripe/payment-reconciliation';
@@ -48,28 +49,23 @@ export async function handleCheckoutSessionCompleted(
   }
 
   const sessionId = session.id;
-  const productId = session.metadata?.product_id;
-  const customerEmail = session.customer_details?.email || session.customer_email;
+  const existingTransaction = await checkoutOrder(supabase, session);
+  if (existingTransaction === 'external') return { processed: true, message: 'Skipped: external checkout' };
+  const buyer = managedBuyer(existingTransaction, session);
+  const productId = buyer?.productId ?? session.metadata?.product_id;
+  const customerEmail = buyer?.email ?? (session.customer_details?.email || session.customer_email);
+  const userId = buyer ? buyer.userId : session.metadata?.user_id || null;
 
   if (!productId || !customerEmail) {
     return { processed: false, message: 'Missing product_id or customer_email in session' };
   }
 
-  const userId = session.metadata?.user_id || null;
-
-  // Read the pending row only for metadata recovery; the RPC owns reconciliation.
-  const { data: existingTransaction } = await supabase
-    .from('payment_transactions')
-    .select('id, status, stripe_payment_intent_id, custom_field_values')
-    .eq('session_id', sessionId)
-    .maybeSingle();
-
   // Extract metadata
   const bumpProductIdsStr = session.metadata?.bump_product_ids || '';
   const bumpProductId = session.metadata?.bump_product_id || null;
   const hasBump = session.metadata?.has_bump === 'true';
-  const couponId = session.metadata?.coupon_id || null;
-  const hasCoupon = session.metadata?.has_coupon === 'true';
+  const couponId = buyer ? buyer.couponId : session.metadata?.coupon_id || null;
+  const hasCoupon = buyer ? !!couponId : session.metadata?.has_coupon === 'true';
 
   // Parse bump IDs: prefer comma-separated bump_product_ids, fallback to single bump_product_id
   let bumpProductIds: string[] = bumpProductIdsStr
@@ -190,7 +186,11 @@ export async function handlePaymentIntentSucceeded(
   const productId = paymentIntent.metadata?.product_id;
   const customerEmail = paymentIntent.receipt_email || paymentIntent.metadata?.email;
 
-  if (!productId || !customerEmail) {
+  if (paymentIntent.managed_payments?.enabled || !productId || !customerEmail) {
+    const checkout = await resolveIntentCheckout(await getStripeServer(), supabase, paymentIntent);
+    if (checkout.kind === 'pending') return { processed: false, message: 'Awaiting paid checkout session' };
+    if (checkout.kind === 'foreign') return { processed: true, message: 'Skipped: foreign instance' };
+    if (checkout.kind === 'managed') return handleCheckoutSessionCompleted(checkout.session, supabase);
     return { processed: false, message: 'Missing product_id or email in payment intent' };
   }
 

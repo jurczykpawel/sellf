@@ -116,6 +116,7 @@
     "description": "This return address is not allowed. Return to the seller’s page and contact them if the problem persists."
   },
   "invoicing": {
+    "linkDocument": "Link issues the document for this order",
     "validation": {
       "domain": "Enter your Fakturownia account domain, for example shop.fakturownia.pl.",
       "token": "Enter an API token for this account. Leave blank only to keep the saved token for the same account.",

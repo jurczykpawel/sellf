@@ -59,7 +59,7 @@ export async function mutateInvoice(transactionId: string, action: 'issue' | 'co
       if (!result?.success) {
         const outcome = await recordAuditEntry(dataClient, { table_name: 'invoices', operation: 'UPDATE', performed_by: user.id, new_values: { transaction_id: transactionId, action: 'issue_failed', request_audit_id: audit.id } });
         if (!outcome.ok) console.error('[mutateInvoice] Outcome entry refused:', outcome.error);
-        return { success: false, error: result?.error ?? 'Invoice unavailable' };
+        return { success: false, errorCode: result?.code, error: result?.error ?? 'Invoice unavailable' };
       }
     }
     revalidatePath('/dashboard/payments');
