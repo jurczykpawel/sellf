@@ -393,7 +393,7 @@ COMMENT ON COLUMN public.payment_transactions.fx_rate IS '1 unit of base_currenc
 COMMENT ON COLUMN public.payment_transactions.base_amount IS 'The order total in base_currency, in the smallest unit (like amount).';
 
 ALTER TABLE public.payment_line_items ADD COLUMN IF NOT EXISTS base_discounted_total numeric;
-ALTER TABLE public.payment_line_items ADD COLUMN IF NOT EXISTS base_net_amount integer;
+ALTER TABLE public.payment_line_items ADD COLUMN IF NOT EXISTS base_net_amount bigint;
 ALTER TABLE public.payment_line_items DROP CONSTRAINT IF EXISTS payment_line_items_base_check;
 ALTER TABLE public.payment_line_items ADD CONSTRAINT payment_line_items_base_check CHECK (
     (base_discounted_total IS NULL OR base_discounted_total >= 0)
@@ -1031,14 +1031,20 @@ GRANT EXECUTE ON FUNCTION public.admin_update_foreign_sales_settings(jsonb) TO a
 -- own rate. The partner keeps one balance and one payout threshold. Orders without conversion work exactly as before;
 -- commissions already saved keep their currency (the correction loop reads c.currency).
 
--- The line net in the base currency, derived whenever the net becomes known: at payment completion (tax snapshot)
+-- bigint: a base with many minor units (HUF, IDR) exceeds integer for a large line (70 000 EUR is about 2.26e9 fillér);
+-- place_order allows base line totals up to 99 999 999 units. A stack that ran C1 with an integer column is widened here;
+-- the trigger below depends on the column, so it is dropped first (also on a repeat run).
+DROP TRIGGER IF EXISTS payment_line_base_net ON public.payment_line_items;
+ALTER TABLE public.payment_line_items ALTER COLUMN base_net_amount TYPE bigint;
+
+-- The line net in the base currency is derived whenever the net becomes known: at payment completion (tax snapshot)
 -- or at once for a line saved with its net. NULL without conversion or before the net is known. A written value that
 -- differs from the derived one is refused.
 CREATE OR REPLACE FUNCTION public.payment_line_base_net() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-DECLARE pt public.payment_transactions; derived integer;
+DECLARE pt public.payment_transactions; derived bigint;
 BEGIN
  IF NEW.net_amount IS NOT NULL AND NEW.base_discounted_total IS NOT NULL THEN
   SELECT * INTO pt FROM public.payment_transactions WHERE id=NEW.transaction_id;
@@ -1055,7 +1061,6 @@ BEGIN
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.payment_line_base_net() FROM PUBLIC, anon, authenticated;
-DROP TRIGGER IF EXISTS payment_line_base_net ON public.payment_line_items;
 CREATE TRIGGER payment_line_base_net BEFORE INSERT OR UPDATE OF net_amount, base_discounted_total, base_net_amount
   ON public.payment_line_items FOR EACH ROW EXECUTE FUNCTION public.payment_line_base_net();
 

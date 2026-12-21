@@ -12868,7 +12868,7 @@ CREATE FUNCTION public.payment_line_base_net() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
-DECLARE pt public.payment_transactions; derived integer;
+DECLARE pt public.payment_transactions; derived bigint;
 BEGIN
  IF NEW.net_amount IS NOT NULL AND NEW.base_discounted_total IS NOT NULL THEN
   SELECT * INTO pt FROM public.payment_transactions WHERE id=NEW.transaction_id;
@@ -18270,7 +18270,7 @@ CREATE TABLE public.payment_line_items (
     refund_policy_is_refundable boolean,
     refund_policy_period_days integer,
     base_discounted_total numeric,
-    base_net_amount integer,
+    base_net_amount bigint,
     CONSTRAINT payment_line_items_access_duration_override_check CHECK (((access_duration_override IS NULL) OR ((access_duration_override >= 0) AND (access_duration_override <= 3650)))),
     CONSTRAINT payment_line_items_base_check CHECK ((((base_discounted_total IS NULL) OR (base_discounted_total >= (0)::numeric)) AND ((base_net_amount IS NULL) OR (base_discounted_total IS NOT NULL)))),
     CONSTRAINT payment_line_items_currency_check CHECK (((length(currency) = 3) AND (upper(currency) ~ '^[A-Z]{3}$'::text))),
