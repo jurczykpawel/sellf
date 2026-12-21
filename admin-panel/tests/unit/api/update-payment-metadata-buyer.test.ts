@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
+import { CONSENT_COOKIE_NAME } from '@/lib/constants';
 
 /**
  * POST /api/update-payment-metadata persists the buyer details on the pending
@@ -14,7 +17,7 @@ const PRODUCT_ID = '11111111-1111-4111-8111-111111111111';
 const mocks = vi.hoisted(() => ({
   adminRpc: vi.fn(),
   upsert: vi.fn(async()=>({error:null})),
-  customUpdate: vi.fn(async () => ({ error: null })),
+  customUpdate: vi.fn(async (_value: unknown) => ({ error: null })),
   productRead: vi.fn(),
   sessionsRetrieve: vi.fn(),
   sessionsUpdate: vi.fn(),
@@ -23,11 +26,12 @@ const mocks = vi.hoisted(() => ({
   user: null as null | { id: string; email: string },
 }));
 
+vi.mock('@/lib/integrations/public-config', () => ({ getPublicIntegrationsConfig: vi.fn(async () => ({ consent_provider: 'sellf' })) }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } })),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: unknown) => ({ match: () => mocks.customUpdate(value) }), select: () => ({ eq: () => ({ single: mocks.productRead }) }) }) })),
+  createAdminClient: vi.fn(() => ({ rpc: mocks.adminRpc, from: () => ({ upsert:mocks.upsert, update: (value: unknown) => ({ match: () => mocks.customUpdate(value) }), select: () => ({ maybeSingle: async () => ({ data: null, error: null }), eq: () => ({ single: mocks.productRead }) }) }) })),
 }));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: vi.fn().mockResolvedValue(true),
@@ -81,7 +85,7 @@ function makeRequest(objectId: string, extra: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.user = null;
+  vi.clearAllMocks(); mocks.adminRpc.mockReset(); mocks.user = null;
   vi.mocked(getCheckoutConfig).mockResolvedValue({ tax_mode: 'local', collect_terms_of_service: false } as Awaited<ReturnType<typeof getCheckoutConfig>>);
   vi.stubEnv('SITE_URL', 'http://localhost:3000');
   mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', metadata: { product_id: PRODUCT_ID }, customer: null });
@@ -95,7 +99,8 @@ describe('POST /api/update-payment-metadata — buyer details on the pending row
     const res = await POST(makeRequest(SESSION_ID));
 
     expect(res.status).toBe(200);
-    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
+    expect(mocks.adminRpc).toHaveBeenLastCalledWith('refresh_checkout_consent', { p_refs: [SESSION_ID], p_consent: 'none' });
     const [name, args] = mocks.adminRpc.mock.calls[0];
     expect(name).toBe('set_payment_order_buyer');
     expect(args).toMatchObject({ p_session_id: SESSION_ID, p_only_if_missing: false });
@@ -167,13 +172,13 @@ describe('POST /api/update-payment-metadata — buyer details on the pending row
 describe('subscription buyer details', () => {
   it('accepts a subscription session without a pending payment row', async () => {
     mocks.sessionsRetrieve.mockResolvedValue({ id: SESSION_ID, status: 'open', mode: 'subscription', metadata: { product_id: PRODUCT_ID }, customer: null });
-    mocks.adminRpc.mockResolvedValue({ data: 0, error: null });
+    mocks.adminRpc.mockResolvedValueOnce({ data: 0, error: null });
     expect((await POST(makeRequest(SESSION_ID))).status).toBe(200);
     expect(mocks.sessionsUpdate).toHaveBeenCalledWith(SESSION_ID, { metadata: expect.objectContaining({ full_name: 'Jan Kowalski', nip: '5252248481' }) });
   });
   it('accepts a marked subscription intent without a pending payment row', async () => {
     mocks.piRetrieve.mockResolvedValue({ id: PI_ID, status: 'requires_payment_method', metadata: { product_id: PRODUCT_ID, product_type: 'subscription', subscription_id: 'sub_1' }, customer: null });
-    mocks.adminRpc.mockResolvedValue({ data: 0, error: null });
+    mocks.adminRpc.mockResolvedValueOnce({ data: 0, error: null });
     expect((await POST(makeRequest(PI_ID))).status).toBe(200);
   });
   it.each([SESSION_ID, PI_ID])('retains the one-time gate for %s regardless of the request flag', async objectId => {
@@ -199,7 +204,8 @@ describe('profile order details', () => {
   it.each([SESSION_ID, PI_ID])('stores modules in one RPC before updating %s without personal metadata', async id => {
     const res = await POST(makeRequest(id, { moduleValues }));
     expect(res.status).toBe(200);
-    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
+    expect(mocks.adminRpc).toHaveBeenLastCalledWith('refresh_checkout_consent', { p_refs: [id], p_consent: 'none' });
     expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({ p_product_id: PRODUCT_ID, p_quantity: 2, p_details: expect.objectContaining({ buyer: expect.objectContaining({ type: 'person', v: 1 }), quantity: { v: 1, value: 2 } }) }));
     const update = id === SESSION_ID ? mocks.sessionsUpdate : mocks.piUpdate;
     expect(update).toHaveBeenCalledWith(id, { metadata: CLEARED_PERSONAL_METADATA });
@@ -284,7 +290,7 @@ describe('profile and custom fields together', () => {
     expect(res.status).toBe(200);
     // One transaction: custom fields ride in the same RPC as the merged details.
     expect(mocks.customUpdate).not.toHaveBeenCalled();
-    expect(mocks.adminRpc).toHaveBeenCalledTimes(1);
+    expect(mocks.adminRpc).toHaveBeenCalledTimes(2);
     expect(mocks.adminRpc).toHaveBeenCalledWith('set_payment_order_details', expect.objectContaining({
       p_custom_field_values: { note: 'Workshop' }, p_session_id: SESSION_ID, p_quantity: 1,
     }));
@@ -495,4 +501,60 @@ it.each([SESSION_ID, PI_ID])('clears an optional subscription answer before conf
   mocks.upsert.mockClear();
   expect((await POST(makeRequest(id,{customFieldValues:{department:''}}))).status).toBe(200);
   expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({custom_field_values:{}}),{onConflict:'reference'});
+});
+
+describe('consent at payment', () => {
+  it.each([
+    ['marketing', 'marketing', ['necessary', 'marketing']],
+    ['marketing', 'none', ['necessary']],
+    ['marketing', 'analytics', ['necessary', 'analytics']],
+    ['none', 'marketing', ['necessary', 'analytics', 'marketing']],
+  ] as const)('updates both pending references from %s to %s without replacing touches', async (initial, final, categories) => {
+    const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+    const ref = crypto.randomUUID();
+    const id = 'cs_test_' + ref.replaceAll('-', '');
+    const refs = [ref, id];
+    const payload = {
+      v: 1, mode: 'stored', consent: initial, first: { source: 'newsletter' }, last: { campaign: 'winter' },
+      click: initial === 'marketing' ? { type: 'gclid', value: 'ad-click' } : null,
+    };
+    mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT_ID, sf_attr_ref: ref } });
+    mocks.adminRpc.mockImplementation((name, args) => name === 'set_payment_order_buyer' ? { data: 1, error: null } : db.rpc(name, args));
+    const request = makeRequest(id, { consent: initial });
+    request.headers.set('cookie', CONSENT_COOKIE_NAME + '=' + encodeURIComponent(JSON.stringify({ categories })));
+    try {
+      expect((await db.from('checkout_attribution').insert(refs.map(ref => ({ ref, payload })))).error).toBeNull();
+      expect((await POST(request)).status).toBe(200);
+      const { data, error } = await db.from('checkout_attribution').select('payload').in('ref', refs);
+      expect(error).toBeNull();
+      expect(data).toEqual(refs.map(() => ({ payload: { ...payload, consent: final, click: final === 'marketing' ? payload.click : null } })));
+    } finally {
+      expect((await db.from('checkout_attribution').delete().in('ref', refs)).error).toBeNull();
+    }
+  });
+
+  it('uses the current browser decision for an adapter without a readable cookie', async () => {
+    vi.mocked(getPublicIntegrationsConfig).mockResolvedValueOnce({
+      consent_provider: 'external', external_consent: { adapter: 'didomi', snippet: [] },
+    });
+    mocks.piRetrieve.mockResolvedValue({ status: 'requires_confirmation', metadata: {
+      product_id: PRODUCT_ID, product_type: 'subscription', subscription_id: 'sub_dynamic',
+    } });
+    expect((await POST(makeRequest(PI_ID, { consent: 'marketing' }))).status).toBe(200);
+    expect(mocks.adminRpc).toHaveBeenCalledWith('refresh_checkout_consent', {
+      p_refs: [PI_ID, 'sub_dynamic'], p_consent: 'marketing',
+    });
+  });
+
+  it('records none when the built-in cookie is gone', async () => {
+    expect((await POST(makeRequest(SESSION_ID, { consent: 'marketing' }))).status).toBe(200);
+    expect(mocks.adminRpc).toHaveBeenLastCalledWith('refresh_checkout_consent', { p_refs: [SESSION_ID], p_consent: 'none' });
+  });
+
+  it.each([{ error: { message: 'write failed' }, data: null }, { error: null, data: 0 }])('stops confirmation if consent is not saved (%j)', async result => {
+    mocks.adminRpc.mockResolvedValueOnce({ data: 1, error: null }).mockResolvedValueOnce(result);
+    const response = await POST(makeRequest(SESSION_ID));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ success: false });
+  });
 });

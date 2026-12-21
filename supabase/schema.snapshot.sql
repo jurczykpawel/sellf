@@ -13694,6 +13694,33 @@ END $$;
 ALTER FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) OWNER TO postgres;
 
 --
+-- Name: refresh_checkout_consent(text[], text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.refresh_checkout_consent(p_refs text[], p_consent text) RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  saved integer;
+BEGIN
+  IF p_consent IS NULL OR p_consent NOT IN ('none', 'analytics', 'marketing') THEN
+    RAISE EXCEPTION 'Invalid consent level' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.checkout_attribution
+  SET payload = payload || jsonb_build_object('consent', p_consent)
+    || CASE WHEN p_consent = 'marketing' THEN '{}'::jsonb ELSE '{"click":null}'::jsonb END
+  WHERE ref = ANY(p_refs);
+  GET DIAGNOSTICS saved = ROW_COUNT;
+  RETURN saved;
+END;
+$$;
+
+
+ALTER FUNCTION public.refresh_checkout_consent(p_refs text[], p_consent text) OWNER TO postgres;
+
+--
 -- Name: refuse_access_from_ended_subscription(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -26918,6 +26945,8 @@ function | public.record_template_credential_status(template_id text, expected_k
 function | public.record_template_credential_status(template_id text, expected_key text, expected_iv text, expected_tag text, verification_state text, checked_at timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) | postgres | EXECUTE | postgres | -
 function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) | service_role | EXECUTE | postgres | -
+function | public.refresh_checkout_consent(p_refs text[], p_consent text) | postgres | EXECUTE | postgres | -
+function | public.refresh_checkout_consent(p_refs text[], p_consent text) | service_role | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | postgres | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | service_role | EXECUTE | postgres | -
 function | public.release_event_order() | postgres | EXECUTE | postgres | -

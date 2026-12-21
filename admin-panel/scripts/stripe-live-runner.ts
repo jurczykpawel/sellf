@@ -106,11 +106,21 @@ try {
     throw new Error(`Stripe CLI could not obtain a signing secret (exit ${secret.status ?? secret.signal})${detail ? `: ${detail}` : ''}`);
   }
   process.env.STRIPE_WEBHOOK_SECRET = match[0];
+  writeFileSync(`${dir}/gtm.jsonl`, '', { mode: 0o600 });
   const receiverToken = randomUUID(), instanceId = randomUUID();
   receiver = createServer(async (request, response) => {
     if (request.method === 'GET' && request.url === '/health') { response.end(instanceId); return; }
     if (request.method !== 'POST' || !request.url?.startsWith(`/${receiverToken}/`)) { response.writeHead(404).end(); return; }
     try {
+      if (request.url.startsWith(`/${receiverToken}/g/collect?`)) {
+        const query = new URL(request.url, appUrl).searchParams;
+        appendFileSync(`${dir}/gtm.jsonl`, JSON.stringify({
+          session: query.get('ep.transaction_id'), event: query.get('en'), gcs: query.get('gcs'),
+          hasEmail: query.has('ep.user_data.email_address'),
+        }) + '\n');
+        response.writeHead(204).end();
+        return;
+      }
       let rawBody = '';
       for await (const chunk of request) {
         rawBody += chunk.toString();
