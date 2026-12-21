@@ -2157,5 +2157,8 @@
   ],
   "610fb83bfc21ad3a820ee1f75dca6fce6a5494b9": [
     "none — buyer currency stays hidden until the product page package"
+  ],
+  "7ccb1292e2ed2562401936d86a4862e80a2cc0bb": [
+    "none — Managed Payments stays hidden until the release guide package"
   ]
 }
