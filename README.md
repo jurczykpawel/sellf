@@ -6,7 +6,7 @@
 
 **An alternative to** Gumroad, LemonSqueezy, Paddle. Zero platform fees.
 
-![Version](https://img.shields.io/badge/version-2026.12.4-blue)
+![Version](https://img.shields.io/badge/version-2026.12.5-blue)
 ![Tests](https://img.shields.io/badge/Vitest%20tests-12,000%2B-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production--Ready-brightgreen)
 ![Source Available](https://img.shields.io/badge/Source%20Available-100%25-brightgreen)
@@ -119,7 +119,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 <details>
 <summary><strong>Marketing & Analytics</strong></summary>
 
-- Google Tag Manager integration
+- Google Tag Manager integration, web and Server-Side (server purchases reach GA4 with your GA4 Measurement ID): [GTM Server-Side](https://docs.sellf.app/cookie-consent/#gtm-server-side-server-container)
 - Facebook Pixel with Conversions API (CAPI)
 - Webhooks (HMAC-secured) for Zapier, Make, n8n: purchases, refunds, waitlists, subscriptions, invoices
 - Partner commissions and co-creator shares with terms acceptance and payout eligibility: [Affiliates](https://docs.sellf.app/configuration/#affiliate-commission-worker)
@@ -333,7 +333,7 @@ All integrations can be configured via the admin panel (encrypted storage) or en
 | Stripe | ✓ | ✓ | Visual wizard available |
 | GUS REGON (PL) | ✓ | ✓ | Polish company auto-fill |
 | Currency Rates | ✓ | ✓ | ECB free, or paid providers |
-| Google Tag Manager | ✓ | - | Container ID |
+| Google Tag Manager | ✓ | - | Container ID; Server-Side: container URL + GA4 Measurement ID |
 | Facebook Pixel | ✓ | - | Pixel ID + CAPI token |
 | Fakturownia | ✓ | - | Invoices ([Invoicing](https://docs.sellf.app/invoicing/)) |
 

@@ -478,7 +478,7 @@ const externalConsentBody = externalConsentFields.extend({
   snippet: z.union([z.string(), externalConsentFields.shape.snippet]).describe('Banner code as pasted (stored as a script list) or the script list as read'),
 });
 const integrationFields = {
-  gtm_container_id: z.string().nullable(), gtm_server_container_url: z.string().nullable(), gtm_ss_enabled: z.boolean(),
+  gtm_container_id: z.string().nullable(), gtm_server_container_url: z.string().nullable(), gtm_ss_enabled: z.boolean(), ga4_measurement_id: z.string().nullable().describe('GA4 Measurement ID (G-XXXXXXXXXX); required for GTM Server-Side purchases'),
   google_ads_conversion_id: z.string().nullable(), google_ads_conversion_label: z.string().nullable(),
   facebook_pixel_id: z.string().nullable(), facebook_test_event_code: z.string().nullable(), fb_capi_enabled: z.boolean(),
   conversion_tracking_mode: z.enum(CONVERSION_TRACKING_MODES), umami_website_id: z.string().nullable(), umami_script_url: z.string().nullable(),

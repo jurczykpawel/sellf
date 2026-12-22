@@ -2213,5 +2213,27 @@
   ],
   "4618eba51c6aefaa2da9620768c17cca835d61e9": [
     "none — Restores existing order links and explains the existing search limit and manual license email. No new seller steps."
+  ],
+  "b41a493f9c45cc5237b7b3a11f11b1b334affc7c": [
+    "configuration.md"
+  ],
+  "effdca09d991be722471be7f1a872eafe4177522": [
+    "cookie-consent.md",
+    "api.md"
+  ],
+  "957f5157ce1233c51478f6fee0744acb3b7f6dd2": [
+    "none — test-only change: unit test fixtures follow the gtm_ss request format; documented with the #141 fix"
+  ],
+  "0f5b8b9436287ae769606f22d430b1447da91392": [
+    "cookie-consent.md"
+  ],
+  "1fd71522216ed23a8bda71476d6e8d2e5f6abcd1": [
+    "cookie-consent.md"
+  ],
+  "1879505806c40671a8aee60ecee2105df83164aa": [
+    "cookie-consent.md"
+  ],
+  "34517cf180cd133ff6a62ee7d06b025cdde44b82": [
+    "none — follow-up of the consent-at-payment fix; behaviour already documented in purchase-attribution.md"
   ]
 }

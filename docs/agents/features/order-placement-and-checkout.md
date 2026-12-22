@@ -218,6 +218,8 @@ existing analytics-consent gate; its payload includes quantity and selected bump
 
 **Buyer address check (N1, 2026.12.2):** the server that places or changes the order decides whether the buyer address is accepted: `create-payment-intent` (address known at creation), `update-payment-metadata` (every save before `checkout.confirm()`; `buyerEmailProblem()` in `lib/checkout/buyer-email.ts`, signed-in buyers checked by their account address, 400 `code: "invalid_email"` + `detail`), bank transfer and free orders. The card payment path has no per-address limit; bank transfer orders (`bank_transfer_identity`, 10 per hour per e-mail or NIP) and free orders (the sign-in mail limit, 5 per day per inbox) do. The on-site checkout never calls the public `/api/validate-email`, whose per-address hourly limit only slows address enumeration there. @see `admin-panel/tests/unit/checkout/payment-form-feedback.test.ts` (@N1).
 
+**Cookie consent at Pay:** Both standard and profile orders require a successful [pending consent update](purchase-attribution.md) before Stripe Elements confirmation.
+
 **Embedded Checkout (on a seller's external page):**
 1. Seller pastes the `<script src=".../embed/v1/checkout.js" data-...>` snippet
 2. Loader fetches `/api/embed/checkout-session` for paid products (anonymous, captcha-gated).

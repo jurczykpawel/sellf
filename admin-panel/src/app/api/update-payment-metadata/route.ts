@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { refreshCheckoutConsent } from '@/lib/attribution/store';
 import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
 import { ORDER_DETAILS_TOO_LARGE_SQLSTATE } from '@/lib/checkout-modules/order-details';
 import { annotateViesStatus } from '@/lib/validation/vies';
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest) {
     // 3. Parse and validate request
     const {
       moduleValues,
+      consent,
       email,
       locale,
       clientSecret,
@@ -400,6 +402,14 @@ export async function POST(request: NextRequest) {
       };
     }
 
+    const finish = async () => {
+      const saved = await refreshCheckoutConsent(createAdminClient(), stripeObjectId, stripeMetadata, request.headers, consent);
+      if (!saved) {
+        return NextResponse.json({ success: false, code: 'details_not_saved' }, { status: 503 });
+      }
+      return NextResponse.json({ success: true });
+    };
+
     if (usesProfile) {
       const admin = createAdminClient();
       const product = profileProduct!;
@@ -451,7 +461,7 @@ export async function POST(request: NextRequest) {
           });
         }
       }
-      return NextResponse.json({ success: true });
+      return await finish();
     }
     const { buyer, metadata, recipientToStore } = standard!;
     const customError = await persistCustomFields();
@@ -504,7 +514,7 @@ export async function POST(request: NextRequest) {
       return detailsNotSaved(500);
     }
 
-    return NextResponse.json({ success: true });
+    return await finish();
   } catch (error: any) {
     if (error instanceof ApiPayloadTooLargeError) {
       return NextResponse.json({ success: false, error: 'Request body too large' }, { status: 413 });
