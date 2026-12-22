@@ -26,7 +26,10 @@ Subscription checkout keeps buyer metadata on Stripe when no pending payment row
 exists; one-time checkout still requires its pending row. Dynamic subscription
 intents carry server-written product, user and subscription metadata. Invoice
 completion fills missing order buyer details from the subscription's Checkout
-Session or PaymentIntent, without blocking fulfillment on enrichment errors.
+Session or PaymentIntent. A failed Stripe lookup or metadata mirror remains optional.
+A transient failure of `set_payment_order_buyer` leaves fulfillment pending for redelivery,
+including for `invoice.paid`. Missing data, SQLSTATE class 22 and check violations (23514)
+allow fulfillment to continue. An existing buyer always wins.
 Only buyer fields are mirrored to subscription metadata for later invoices.
 
 Converted orders (currency model, 2026.12.6): `p_order.fx` carries seven fields (`base_currency`, `base_amount` in base
@@ -223,7 +226,8 @@ existing analytics-consent gate; its payload includes quantity and selected bump
 4. In direct mode the embedded PaymentIntent carries only the installation marker. Its success event leaves the order pending
    for `checkout.session.completed` or `verify-payment`, which backfill buyer details from the session before
    fulfillment can issue an invoice. Elements keeps full PaymentIntent metadata. When that intent completes an
-   order, it also backfills from the owning session when available.
+   order, both verification and the webhook backfill from its Checkout Session, falling back to
+   the intent metadata for standalone payments. See `tests/unit/payment/buyer-save.integration.test.ts`.
 5. Free products go through `/api/embed/free-access` (captcha + magic link)
 
 ### Free checkout field context

@@ -295,11 +295,9 @@ export async function handlePaymentIntentSucceeded(
   }
 
   // Fulfillment can issue an invoice immediately. Later session events cannot amend it.
-  if (ownerSession) {
-    await backfillBuyerDetails(supabase, {
-      sessionId, metadata: ownerSession.metadata, customerDetails: ownerSession.customer_details,
-    });
-  }
+  await backfillBuyerDetails(supabase, {
+    sessionId, metadata: ownerSession?.metadata ?? paymentIntent.metadata, customerDetails: ownerSession?.customer_details,
+  });
 
   await fulfillStripeOrder({
     source: 'stripe_webhook', supabase, stripe, transactionId: result.transaction_id as string, sessionId,

@@ -22,6 +22,8 @@ then open **Details**. Search covers the full payment history, including older o
 
 Automatic invoicing applies to orders placed from the moment it is enabled.
 
+If Sellf temporarily cannot save the buyer details collected by Stripe, automatic invoicing waits for the next payment verification or Stripe notification. The buyer can keep the confirmation page open while Sellf retries. They do not need to pay again.
+
 Set the VAT exemption basis when selling exempt products, and enable the exemption
 basis option in Fakturownia. The line template supports `{product}`, `{date}`,
 `{session}` and `{tier}`. Prices, quantities, tax and allocated discounts come from
