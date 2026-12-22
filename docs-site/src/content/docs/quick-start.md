@@ -167,6 +167,8 @@ The "Configure Project" form is waiting for you. We're going to add a database *
 
 ---
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ## Step 5: Get your payment processing keys (5 minutes)
 
 Now we need to set up Stripe so your store can accept payments.

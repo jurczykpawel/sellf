@@ -101,6 +101,8 @@ sudo apt-get install -y git
 
 ---
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ## 🚀 Part 2: Deploy Sellf
 
 ### Step 1: Clone Repository

@@ -21,6 +21,8 @@ Ta strona pokazuje wszystkie wspierane sposoby na postawienie Sellfa online, w k
 
 **[SUPABASE-SETUP.md](/pl/supabase-setup/)** — Wyjaśnia trzy sposoby konfiguracji bazy danych której Sellf używa (tylko przeglądarka, kopiuj-wklej, albo przez skrypt). Przeczytaj jeśli nie jesteś pewien którą opcję Supabase wybrać w którymś z poniższych przewodników.
 
+**Bezpieczeństwo logowania (wymagane):** w Supabase Auth ustaw **10-cyfrowy** kod z maila, ważność linków **30 minut** (1800 s) i **CAPTCHA** (Turnstile albo hCaptcha). Kroki dla Cloud i własnego serwera: [ustawienia bezpieczeństwa logowania](/pl/email-setup/#ustawienia-bezpieczeństwa-logowania-w-supabase-auth).
+
 ## Aktualizacja z 2026.10.6 lub starszej
 
 2026.12.0 wymaga aktualizatora 2, instalowanego przez 2026.11.0. Jeśli Twoja

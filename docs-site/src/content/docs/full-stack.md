@@ -125,6 +125,8 @@ You also need working SMTP configured on the Supabase side
 (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_ADMIN_EMAIL` in its
 `.env`) — GoTrue sends the email, Sellf only supplies the template.
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ## Part 3 — Run Sellf
 
 From the Sellf repo, use the root `docker-compose.yml` (a single container,

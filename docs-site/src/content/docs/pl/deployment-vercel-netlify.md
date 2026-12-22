@@ -76,6 +76,8 @@ Jeśli wybierzesz tę ścieżkę, pomiń 4 zmienne Supabase w formularzu Kroku 4
    - klucz `service_role` → `SUPABASE_SERVICE_ROLE_KEY` (trzymaj w tajemnicy — omija RLS)
 5. Zanotuj **project ref** (string po `/project/` w URLu, wygląda jak `abcdefghijklmn`). Przyda się w Kroku 6.
 
+**Bezpieczeństwo logowania (wymagane):** w Supabase Auth ustaw **10-cyfrowy** kod z maila, ważność linków **30 minut** (1800 s) i **CAPTCHA** (Turnstile albo hCaptcha). Kroki dla Cloud i własnego serwera: [ustawienia bezpieczeństwa logowania](/pl/email-setup/#ustawienia-bezpieczeństwa-logowania-w-supabase-auth).
+
 ## Krok 3 — Pobierz testowe klucze API Stripe (2 min)
 
 1. Wejdź na **https://dashboard.stripe.com/test/apikeys** i zaloguj się (albo zarejestruj — bez konta bankowego dla trybu testowego).
@@ -319,7 +321,7 @@ Pełna sekwencja komend bash w wersji angielskiej tego dokumentu ([DEPLOYMENT-VE
 
 ### Jak działa captcha i magic linki
 
-Sellf sam weryfikuje skonfigurowanego wyżej dostawcę captchy, po stronie serwera, zanim wyśle jakikolwiek email logowania — ta weryfikacja jest niezależna od ustawień Supabase Auth. Projekty Supabase Cloud mają też własny przełącznik captchy (Authentication → Providers → Email); włącz go jako dodatkowe, niezależne zabezpieczenie bezpośrednich wywołań endpointów auth Supabase i sprawdź, czy faktycznie działa:
+Sellf sam weryfikuje skonfigurowanego wyżej dostawcę captchy, po stronie serwera, zanim wyśle jakikolwiek email logowania — ta weryfikacja jest niezależna od ustawień Supabase Auth. Projekty Supabase Cloud mają też własny przełącznik captchy (Authentication → Attack Protection); włącz go jako dodatkowe, niezależne zabezpieczenie bezpośrednich wywołań endpointów auth Supabase i sprawdź, czy faktycznie działa:
 
 ```bash
 admin-panel/scripts/verify-auth-captcha.sh https://twoj-projekt.supabase.co <anon-key>

@@ -191,6 +191,8 @@ Jeśli wolisz żeby skrypt użył istniejącego projektu Supabase (utworzonego p
 
 ---
 
+**Bezpieczeństwo logowania (wymagane):** w Supabase Auth ustaw **10-cyfrowy** kod z maila, ważność linków **30 minut** (1800 s) i **CAPTCHA** (Turnstile albo hCaptcha). Kroki dla Cloud i własnego serwera: [ustawienia bezpieczeństwa logowania](/pl/email-setup/#ustawienia-bezpieczeństwa-logowania-w-supabase-auth).
+
 ## Krok 3: Użyj tego co skonfigurowałeś
 
 Co robisz dalej zależy od opcji którą wybrałeś:

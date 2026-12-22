@@ -32,6 +32,8 @@ Use this guide if you need:
 
 ---
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ## 📋 System Requirements
 
 - **OS:** Ubuntu 24.04 LTS (or similar)

@@ -133,6 +133,8 @@ https://supabase.com and skip to Step 3. No extra resource inside Coolify.
    Supabase releases — that's Coolify's own template, maintained by the
    Coolify team, not something Sellf controls.
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ## Step 3 — Deploy Sellf
 
 1. Inside the same project: **New Resource → Docker Compose**

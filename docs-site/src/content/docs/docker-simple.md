@@ -75,6 +75,8 @@ Or paste each file under `supabase/migrations/` into the Supabase Dashboard's
    magic-link URL carry `token_hash`, which `/auth/callback` requires). See
    `supabase/templates/README.md` for the full reference.
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ### 5. Create the `.env` File
 
 ```bash
@@ -88,7 +90,7 @@ comments in `.env.docker.example` for exact commands.
 
 Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
 
-**How captcha and magic links work:** the app verifies your captcha provider (ALTCHA or Turnstile) itself before sending any login email; Supabase's own captcha setting is a separate, independent lock on direct calls to its `/auth/v1` endpoints — enable it too when you have a Turnstile account, and verify it with `admin-panel/scripts/verify-auth-captcha.sh <supabase_url> <anon_key>`.
+**How captcha and magic links work:** the app verifies your captcha provider (ALTCHA or Turnstile) itself before sending any login email; Supabase's own captcha setting is a separate, independent lock on direct calls to its `/auth/v1` endpoints — [turn it on too](/email-setup/#sign-in-security-settings-in-supabase-auth) and verify it with `admin-panel/scripts/verify-auth-captcha.sh <supabase_url> <anon_key>`.
 
 ### 6. Start Docker
 

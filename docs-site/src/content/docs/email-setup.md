@@ -61,6 +61,22 @@ For local CLI, set `enable_confirmations = true` under `[auth.email]` in `supaba
 
 Install both Sellf templates: **Confirm sign up** (`confirmation.html`, `type=signup`) and **Magic link** (`magic-link.html`, `type=magiclink`). A new address logging in by magic link receives the confirmation template. Both links must go through `/auth/callback` with `RedirectTo`, `TokenHash`, and the appropriate `type`. Test a new address: guest purchases are unavailable before clicking the link and appear in the account afterwards. Password registration also requires the link; Google/GitHub confirm the address during their sign-in flow.
 
+## Sign-in security settings in Supabase Auth
+
+Every shop needs these three settings. A shop that already runs keeps its old values until you change them: an update cannot do it. A 6-digit code is too short for a public login.
+
+| Setting | Value | Supabase Cloud (Dashboard) | Self-hosted Auth |
+|---------|-------|----------------------------|------------------|
+| Code behind sign-in links | 10 digits | Authentication → Sign In / Providers → Email → **Email OTP length** | `GOTRUE_MAILER_OTP_LENGTH=10` |
+| Link and code validity | 1800 seconds (30 minutes) | same page → **Email OTP expiration** | `GOTRUE_MAILER_OTP_EXP=1800` |
+| CAPTCHA in Auth | Turnstile or hCaptcha | Authentication → Attack Protection → **Enable CAPTCHA protection** | `GOTRUE_SECURITY_CAPTCHA_ENABLED=true`, `GOTRUE_SECURITY_CAPTCHA_PROVIDER=turnstile`, `GOTRUE_SECURITY_CAPTCHA_SECRET=<secret key>` |
+
+With the official Supabase Docker stack, add the variables to the `environment:` of the `auth` service and recreate it. With the Supabase CLI, `supabase/config.toml` holds the first two (`otp_length`, `otp_expiry`); CAPTCHA is the `[auth.captcha]` section.
+
+Auth accepts Turnstile or hCaptcha, not ALTCHA. A free account for the secret key is enough: your shop's own CAPTCHA (ALTCHA or Turnstile) and sign-in work as before, because the server calls Auth with the service key. Demo mode signs in with a password straight from the browser, so leave Auth CAPTCHA off there.
+
+The mail templates say the link is valid for 30 minutes; paste the current ones (section 5). Then open **Settings → Security** in your shop: the audit reports whether Auth asks for a CAPTCHA. It cannot read the code length or validity, so check those two in Supabase.
+
 ## 3. Choose an email provider
 
 Look for **transactional email through SMTP**, domain verification with **DKIM**, delivery/bounce logs, and limits that fit your shop. If EU processing matters, check the provider's region options and data-processing terms before choosing.

@@ -57,7 +57,7 @@ describe('Auth mail templates of this release', () => {
     for (const template of AUTH_EMAIL_TEMPLATES) hash.update(readFileSync(join(root, 'supabase/templates', template.file)));
     for (const template of AUTH_EMAIL_TEMPLATES) hash.update(`subject = '${template.subject}'`);
     expect({ version: AUTH_EMAIL_TEMPLATES_VERSION, sha256: hash.digest('hex') }).toEqual({
-      version: '2026.12.6', sha256: '65297306e5dc237a293af05f9c819becc435cc6985a51bdf77fa67557a60a880',
+      version: '2026.12.6', sha256: '6f3932e6e012bad30df9692b2a18407b59f5a9a705d94844198742bf04771883',
     });
   });
 

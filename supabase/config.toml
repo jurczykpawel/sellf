@@ -97,6 +97,10 @@ enable_signup = true
 enable_signup = true
 # If enabled, users need to confirm their email address before signing in.
 enable_confirmations = true
+# Length of the code behind every sign-in link (6-10 digits).
+otp_length = 10
+# Seconds a sign-in link and its code stay valid. Mail templates name the same time.
+otp_expiry = 1800
 
 [auth.email.template.invite]
 subject = 'Zaproszenie do Sellf'

@@ -71,6 +71,8 @@ If you take this path, skip the 4 env vars for Supabase in Step 4's form and lea
    - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (keep this secret — it bypasses RLS)
 5. Note the **project ref** (the string after `/project/` in the URL, looks like `abcdefghijklmn`). You'll need it for Step 6.
 
+**Sign-in security (required):** in Supabase Auth set a **10-digit** email code, links valid for **30 minutes** (1800 s) and **CAPTCHA** (Turnstile or hCaptcha). Steps for Cloud and self-hosted: [sign-in security settings](/email-setup/#sign-in-security-settings-in-supabase-auth).
+
 ## Step 3 — Create Stripe test API keys (2 min)
 
 1. Go to **https://dashboard.stripe.com/test/apikeys** and sign in (or sign up — no bank account needed for test mode).
@@ -425,7 +427,7 @@ The first time I tried this end-to-end the deploy died at the homepage with `Mis
 
 ### How captcha and magic links work
 
-Sellf verifies whichever captcha provider is configured above itself, server-side, before it ever sends a login email — this check is independent of Supabase Auth's own settings. Supabase Cloud projects also have their own captcha toggle (Authentication → Providers → Email); turn it on as a second, independent lock on direct calls to Supabase's own auth endpoints, and confirm it's actually enforced with:
+Sellf verifies whichever captcha provider is configured above itself, server-side, before it ever sends a login email — this check is independent of Supabase Auth's own settings. Supabase Auth also has its own captcha toggle (Authentication → Attack Protection); turn it on as a second, independent lock on direct calls to Supabase's own auth endpoints, and confirm it's actually enforced with:
 
 ```bash
 admin-panel/scripts/verify-auth-captcha.sh https://your-project.supabase.co <anon-key>

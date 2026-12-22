@@ -170,6 +170,8 @@ Formularz "Configure Project" czeka na Ciebie. Dodamy bazę danych **PRZED** wyp
 
 ---
 
+**Bezpieczeństwo logowania (wymagane):** w Supabase Auth ustaw **10-cyfrowy** kod z maila, ważność linków **30 minut** (1800 s) i **CAPTCHA** (Turnstile albo hCaptcha). Kroki dla Cloud i własnego serwera: [ustawienia bezpieczeństwa logowania](/pl/email-setup/#ustawienia-bezpieczeństwa-logowania-w-supabase-auth).
+
 ## Krok 5: Pobierz klucze do obsługi płatności (5 minut)
 
 Teraz konfigurujemy Stripe, żeby Twój sklep mógł przyjmować płatności.

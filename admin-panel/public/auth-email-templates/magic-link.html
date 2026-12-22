@@ -46,7 +46,7 @@
               </p>
               {{ end }}
               {{ if not (or .Data.payment_received .Data.license_key .Data.mail_kind) }}<p style="margin: 0 0 32px 0; color: #94a3b8; font-size: 16px; line-height: 1.6;">
-                {{ if eq .Data.locale "en" }}Click the button below to sign in. The link is valid for 1 hour.{{ else }}Kliknij poniższy przycisk, aby się zalogować. Link jest ważny przez 1 godzinę.{{ end }}
+                {{ if eq .Data.locale "en" }}Click the button below to sign in. The link is valid for 30 minutes.{{ else }}Kliknij poniższy przycisk, aby się zalogować. Link jest ważny przez 30 minut.{{ end }}
               </p>{{ end }}
 
               {{ if .Data.release_text }}<p style="color: #ffffff; font-weight: 600;">{{ .Data.release_text }}</p>{{ end }}

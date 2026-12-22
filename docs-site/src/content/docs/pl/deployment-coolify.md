@@ -136,6 +136,8 @@ https://supabase.com i przejdź do Kroku 3. Bez dodatkowego zasobu w Coolify.
    wydaniami upstream Supabase — to własny szablon zespołu Coolify,
    niekontrolowany przez Sellfa.
 
+**Bezpieczeństwo logowania (wymagane):** w Supabase Auth ustaw **10-cyfrowy** kod z maila, ważność linków **30 minut** (1800 s) i **CAPTCHA** (Turnstile albo hCaptcha). Kroki dla Cloud i własnego serwera: [ustawienia bezpieczeństwa logowania](/pl/email-setup/#ustawienia-bezpieczeństwa-logowania-w-supabase-auth).
+
 ## Krok 3 — Wdróż Sellfa
 
 1. W tym samym projekcie: **New Resource → Docker Compose**
