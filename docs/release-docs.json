@@ -2125,5 +2125,8 @@
   ],
   "6c19b8bd08ce4a54a71cd6884ea104a9c645dde7": [
     "none — the accepted addresses and the error stay the same, only the order of two checks changes"
+  ],
+  "98ab7afd392d50dfa4c4ad17fc48cbdf34eaa3a6": [
+    "none — signing in from an email link works the same; only repeated openings are limited"
   ]
 }
