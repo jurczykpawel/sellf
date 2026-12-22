@@ -1,0 +1,72 @@
+---
+/** Blog index: the newest post large, older ones as rows; an empty shop window points at the features. */
+import Layout from './Layout.astro';
+import { postsFor, blogCopy, blogHome, formatDate } from '../blog';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+const c = blogCopy[locale];
+const [first, ...rest] = await postsFor(locale);
+const home = locale === 'pl' ? '/' : '/en/';
+---
+
+<Layout
+  locale={locale}
+  path={blogHome(locale).replace(home, '')}
+  title={`${c.title} · ${locale === 'pl' ? 'lejki i produkty' : 'funnels and products'}`}
+  description={c.metaDescription}
+  noindex={first?.draft}
+>
+  <div class="container blog">
+    <header class="blog-head">
+      <h1>{c.title}</h1>
+      <p>{c.lead}</p>
+    </header>
+    {
+      first ? (
+        <>
+          <article class="post-card featured">
+            {first.image && (
+              <img src={first.image.src} alt={first.image.alt} width="1600" height="900" fetchpriority="high" />
+            )}
+            <div>
+              <h2>
+                <a href={first.url}>{first.title}</a>
+              </h2>
+              <p>{first.description}</p>
+              <p class="post-meta">
+                <time datetime={first.date.toISOString().slice(0, 10)}>{formatDate(first.date, locale)}</time>
+                {first.draft && <span class="draft">{c.draft}</span>}
+              </p>
+            </div>
+          </article>
+          {rest.map((post) => (
+            <article class="post-card">
+              {post.image && (
+                <img src={post.image.src} alt={post.image.alt} width="1600" height="900" loading="lazy" />
+              )}
+              <div>
+                <h2>
+                  <a href={post.url}>{post.title}</a>
+                </h2>
+                <p>{post.description}</p>
+                <p class="post-meta">
+                  <time datetime={post.date.toISOString().slice(0, 10)}>{formatDate(post.date, locale)}</time>
+                  {post.draft && <span class="draft">{c.draft}</span>}
+                </p>
+              </div>
+            </article>
+          ))}
+        </>
+      ) : (
+        <div class="card blog-empty">
+          <h2>{c.empty}</h2>
+          <p>{c.emptyText}</p>
+          <a class="button primary" href={`${home}#features`}>{c.emptyCta}</a>
+        </div>
+      )
+    }
+  </div>
+</Layout>

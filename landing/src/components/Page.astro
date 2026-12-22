@@ -7,8 +7,7 @@ import Pricing from './Pricing.astro';
 import Deploy from './Deploy.astro';
 import Previews from './Previews.astro';
 import Details from './Details.astro';
-import Analytics from './Analytics.astro';
-import '../styles/global.css';
+import Layout from './Layout.astro';
 interface Props {
   locale: Locale;
   privacy?: boolean;
@@ -82,116 +81,13 @@ const jsonLd = [
 ];
 ---
 
-<!doctype html>
-<html lang={locale}>
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title><meta name="description" content={description} />
-    <meta name="robots" content="index, follow" />
-    <link rel="canonical" href={canonical} />
-    <link
-      rel="alternate"
-      hreflang="pl"
-      href={`https://sellf.app/${privacy ? 'privacy/' : ''}`}
-    />
-    <link
-      rel="alternate"
-      hreflang="en"
-      href={`https://sellf.app/en/${privacy ? 'privacy/' : ''}`}
-    />
-    <link
-      rel="alternate"
-      hreflang="x-default"
-      href={`https://sellf.app/${privacy ? 'privacy/' : ''}`}
-    />
-    <meta property="og:type" content="website" /><meta
-      property="og:title"
-      content={title}
-    /><meta property="og:description" content={description} /><meta
-      property="og:url"
-      content={canonical}
-    />
-    <meta property="og:locale" content={pl ? 'pl_PL' : 'en_US'} /><meta
-      property="og:locale:alternate"
-      content={pl ? 'en_US' : 'pl_PL'}
-    />
-    <meta
-      property="og:image"
-      content={`https://sellf.app/og-${locale}${privacy ? '-privacy' : ''}.png`}
-    /><meta property="og:image:width" content="1200" /><meta
-      property="og:image:height"
-      content="630"
-    /><meta property="og:image:alt" content={title} />
-    <meta name="twitter:card" content="summary_large_image" /><meta
-      name="twitter:title"
-      content={title}
-    /><meta name="twitter:description" content={description} /><meta
-      name="twitter:image"
-      content={`https://sellf.app/og-${locale}${privacy ? '-privacy' : ''}.png`}
-    />
-    <meta name="theme-color" content="#0a1628" /><meta
-      name="color-scheme"
-      content="dark light"
-    />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" /><link
-      rel="apple-touch-icon"
-      href="/apple-touch-icon.png"
-    />
-    <script
-      type="application/ld+json"
-      set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')}
-    />
-  </head>
-  <body>
-    <a class="skip-link" href="#main-content"
-      >{pl ? 'Przejdź do treści' : 'Skip to content'}</a
-    >
-    <header class="site-header">
-      <nav
-        class="container main-nav"
-        aria-label={pl ? 'Nawigacja główna' : 'Main navigation'}
-      >
-        <a
-          class="wordmark"
-          href={home}
-          aria-label={pl ? 'Sellf, strona główna' : 'Sellf, home'}
-          ><img src="/favicon.svg" width="30" height="30" alt="" />Sellf<span
-            aria-hidden="true">.</span
-          ></a
-        >
-        <div class="nav-links">
-          <a href={`${privacy ? home : ''}#features`}>{t.footer.features}</a><a
-            href={`${privacy ? home : ''}#pricing`}
-            >{pl ? 'Licencje' : 'Pricing'}</a
-          ><a href={links.docs}>{t.nav.docs}</a><a href={links.github}
-            >GitHub ↗</a
-          >
-        </div>
-        <div class="nav-actions">
-          <a
-            class="language"
-            href={pl
-              ? `/en/${privacy ? 'privacy/' : ''}`
-              : `/${privacy ? 'privacy/' : ''}`}
-            lang={pl ? 'en' : 'pl'}
-            hreflang={pl ? 'en' : 'pl'}
-            aria-label={pl ? 'Read in English' : 'Czytaj po polsku'}
-            >{pl ? 'EN' : 'PL'}</a
-          ><button
-            type="button"
-            class="theme-toggle"
-            aria-label={pl ? 'Zmień motyw' : 'Toggle theme'}
-            aria-pressed="false">◐</button
-          ><a
-            class="button nav-cta"
-            href={deployUrl(locale)}
-            data-cta="nav-deploy">{t.hero.ctaDeploy} →</a
-          >
-        </div>
-      </nav>
-    </header>
-    <main id="main-content" tabindex="-1">
+<Layout
+  locale={locale}
+  path={privacy ? 'privacy/' : ''}
+  title={title}
+  description={description}
+  jsonLd={jsonLd}
+>
       {
         privacy ? (
           <article class="container narrow section privacy">
@@ -252,49 +148,4 @@ const jsonLd = [
           </>
         )
       }
-    </main>
-    <footer class="site-footer">
-      <div class="container">
-        <div class="grid four">
-          <div>
-            <a class="wordmark" href={home}>Sellf<span>.</span></a><p>
-              {t.footer.description}
-            </p><p class="note">Made in Poland 🇵🇱</p>
-          </div>
-          <nav aria-label={t.footer.product}>
-            <h2>{t.footer.product}</h2><a
-              href={`${privacy ? home : ''}#features`}>{t.footer.features}</a
-            ><a href={links.demo}>{t.hero.ctaDemo}</a><a href={links.pro}
-              >{t.footer.sellfPro}</a
-            >
-          </nav>
-          <nav aria-label={t.footer.resources}>
-            <h2>{t.footer.resources}</h2><a href={links.docs}>{t.nav.docs}</a><a
-              href={deployUrl(locale)}>{t.footer.deployGuide}</a
-            ><a href={links.github}>GitHub</a><a href={`${links.github}/issues`}
-              >{t.footer.support}</a
-            >
-          </nav>
-          <nav aria-label={t.footer.legal}>
-            <h2>{t.footer.legal}</h2><a
-              href={`${links.github}/blob/main/LICENSE`}>Elastic License 2.0</a
-            ><a href={`${home}privacy/`}>{t.footer.privacy}</a><a
-              href="/llms.txt">llms.txt</a
-            >
-          </nav>
-        </div><p class="copyright">
-          © {new Date().getFullYear()} Sellf · Source-available · Self-hosted
-        </p>
-      </div>
-    </footer>
-    <Analytics locale={locale} />
-    <script>
-      const toggle = document.querySelector<HTMLButtonElement>('.theme-toggle');
-      toggle?.addEventListener('click', () => {
-        const light = document.documentElement.dataset.theme !== 'light';
-        document.documentElement.dataset.theme = light ? 'light' : 'dark';
-        toggle.setAttribute('aria-pressed', String(light));
-      });
-    </script>
-  </body>
-</html>
+</Layout>

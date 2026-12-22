@@ -1,0 +1,60 @@
+---
+/** One post: header, picture, text with the film where the text speaks of it, one step to the offer. */
+import { render } from 'astro:content';
+import Layout from './Layout.astro';
+import { blogCopy, blogHome, formatDate, type Post } from '../blog';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+  post: Post;
+}
+const { locale, post } = Astro.props;
+const c = blogCopy[locale];
+const home = locale === 'pl' ? '/' : '/en/';
+const { Content } = await render(post.entry);
+const player = post.entry.body?.includes('<player-stack');
+---
+
+<Layout
+  locale={locale}
+  path={post.url.replace(home, '')}
+  title={`${post.title} · Sellf`}
+  description={post.description}
+  noindex={post.draft}
+>
+  <article class="container blog post">
+    <header>
+      <a class="post-back" href={blogHome(locale)}>{c.back}</a>
+      <h1>{post.title}</h1>
+      <p class="post-lead">{post.description}</p>
+      <p class="post-meta">
+        <time datetime={post.date.toISOString().slice(0, 10)}>{formatDate(post.date, locale)}</time>
+        {post.draft && <span class="draft">{c.draft}</span>}
+      </p>
+    </header>
+    {
+      post.image && (
+        <img class="post-image" src={post.image.src} alt={post.image.alt} width="1600" height="900" fetchpriority="high" />
+      )
+    }
+    <div class="prose"><Content /></div>
+    <aside class="card post-next">
+      <h2>{c.next}</h2>
+      <p>{c.nextText}</p>
+      <a class="button primary" href={`${home}#pricing`} data-cta="blog-pricing">{c.nextCta}</a>
+    </aside>
+  </article>
+  {
+    player && (
+      <>
+        {/* PlayerStack reads only absolute addresses; this runs before the deferred player upgrades the element. */}
+        <script is:inline>
+          for (const el of document.querySelectorAll('player-stack'))
+            for (const name of ['src', 'poster'])
+              el.setAttribute(name, new URL(el.getAttribute(name), location.href).href);
+        </script>
+        <script is:inline src="/vendor/playerstack/627286e/playerstack.min.js" defer />
+      </>
+    )
+  }
+</Layout>
