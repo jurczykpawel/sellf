@@ -15,9 +15,12 @@ import { issueInvoiceForTransaction, issuedInvoice, retryInvoices } from '@/lib/
 import { WebhookDispatcher } from '@/lib/services/webhook-queue/dispatcher';
 import { searchMessages, waitForEmail } from '../../helpers/mailpit';
 import samples from './managed-tax.json';
+import events from './managed-events.json';
+import * as bundle from '@/lib/services/bundle-order';
 
 const stub = vi.hoisted(() => ({
   visitor: null as { id: string; email?: string } | null, actor: '', list: vi.fn(), retrieve: vi.fn(), lines: vi.fn(), intent: vi.fn(),
+  disputes: vi.fn(), charge: vi.fn(), refund: vi.fn(),
   provider: { markPaid: vi.fn(), findByExternalKey: vi.fn(async () => null), issue: vi.fn(async () => ({ success: true, id: 'test', number: '1' })) },
 }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: (run: (ctx: unknown) => unknown) => run({ dataClient: db, user: { id: stub.actor } }) }));
@@ -31,7 +34,7 @@ vi.mock('@/lib/stripe/server', () => ({
   verifyWebhookSignature: JSON.parse,
   getStripeServer: async () => ({
     checkout: { sessions: { retrieve: stub.retrieve, list: stub.list, listLineItems: stub.lines } },
-    paymentIntents: { retrieve: stub.intent }, disputes: { list: async () => ({ data: [] }) },
+    paymentIntents: { retrieve: stub.intent }, disputes: { list: stub.disputes }, charges: { retrieve: stub.charge }, refunds: { retrieve: stub.refund },
   }),
 }));
 vi.mock('@/lib/invoicing/config', () => ({
@@ -82,6 +85,13 @@ it.each(['checkout.session.completed', 'payment_intent.succeeded'])('acknowledge
   const object = event === 'payment_intent.succeeded' ? intent : session;
   expect((await post(event, object)).status).toBe(200);
   expect(errors).not.toHaveBeenCalled();
+  if (event === 'payment_intent.succeeded') {
+    stub.list.mockResolvedValueOnce({ data: [] });
+    expect((await post(event, intent)).status).toBe(200);
+  }
+  stub.retrieve.mockResolvedValue(session);
+  expect(await receipt(session.id)).toMatchObject({ status: 404, body: { access_granted: false } });
+  expect((await db.from('admin_actions').select('id').in('target_id', [session.id, intent.id]).throwOnError()).data).toEqual([]);
   expect(stub.lines).not.toHaveBeenCalled();
   expect(stub.provider.issue).not.toHaveBeenCalled();
   expect((await db.from('payment_transactions').select('id')
@@ -90,6 +100,13 @@ it.each(['checkout.session.completed', 'payment_intent.succeeded'])('acknowledge
   expect((await db.from('issued_licenses').select('id').eq('order_id', intent.id).throwOnError()).data).toEqual([]);
   expect(await searchMessages(session.customer_details.email)).toHaveLength(0);
   expect((await post(event, { ...object, metadata: { sellf_instance: await getStripeInstanceId() } })).status).toBe(500);
+  stub.list.mockResolvedValue({ data: [] });
+  const unavailable = createClient<import('@/types/database').Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    global: { fetch: (input, init) => new URL(input instanceof Request ? input.url : input).pathname.endsWith('/payment_transactions')
+      ? Promise.resolve(new Response('{}', { status: 400 })) : fetch(input, init) },
+  });
+  vi.spyOn(adminClients, 'createAdminClient').mockReturnValue(unavailable);
+  expect((await post(event, object)).status).toBe(500);
 });
 
 it.each([
@@ -99,6 +116,7 @@ it.each([
   ['session-by-intent', 'guest', 'managed'], ['unmarked', 'guest', 'managed'],
   ['signed-out-verify', 'account', 'managed'], ['signed-out-webhook', 'account', 'managed'],
   ['missing-total', 'guest', 'managed'], ['missing-line-tax', 'guest', 'managed'], ['unmatched', 'account', 'managed'],
+  ['early-dispute', 'account', 'managed'], ['dispute-during-tax', 'account', 'managed'], ['refund-during-tax', 'account', 'managed'],
   ['tax-retry', 'guest', 'managed'], ['concurrent', 'account', 'managed'], ['webhook', 'account', 'direct'],
 ] as const)('settles once with %s first for %s (%s)', async (first, buyer, mode) => {
   const key = crypto.randomUUID().replaceAll('-', '');
@@ -124,6 +142,7 @@ it.each([
     amount_total: 50000, amount_subtotal: 50000, currency: 'pln', payment_intent: pi.id,
     presentment_details: sample.presentment_details, total_details: unavailable ? {} : { amount_tax: tax }, automatic_tax: { enabled: !managed },
   };
+  stub.disputes.mockResolvedValue({ data: [] });
   stub.intent.mockResolvedValue(pi);
   stub.retrieve.mockImplementation(async id => {
     if (id !== session.id) throw new Error('Unknown session');
@@ -154,7 +173,7 @@ it.each([
     transactionId = id;
     await db.from('products').update({ sales_mode: managed ? 'direct' : 'managed', vat_exempt: true }).eq('id', product).throwOnError();
     await db.from('webhook_endpoints').insert({ id: endpoint, url: 'https://localhost/receive', secret: 'whsec_test',
-      events: ['purchase.completed'], product_filter_mode: 'selected' }).throwOnError();
+      events: ['purchase.completed','dispute.created','dispute.closed','refund.issued'], product_filter_mode: 'selected' }).throwOnError();
     await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpoint, product_id: product }).throwOnError();
     const webhook = () => post('checkout.session.completed', session);
     const intent = () => post('payment_intent.succeeded', pi);
@@ -182,6 +201,64 @@ it.each([
         expect((await intent()).status).toBe(500);
       }
       expect((await db.from('payment_transactions').select('status').eq('id', id).single()).data?.status).toBe('pending');
+    }
+    if (first === 'early-dispute' || first === 'dispute-during-tax' || first === 'refund-during-tax') {
+      const partialRefund = first === 'refund-during-tax';
+      const charge = { id: 'ch_' + key, created: Math.floor(Date.now() / 1000), payment_intent: pi.id,
+        currency: 'pln', amount: 50000, amount_refunded: partialRefund ? 10000 : 0 };
+      const dispute = { ...events.open, id: 'du_' + key, charge: charge.id, payment_intent: pi.id };
+      const refund = { ...events.first, id: 're_' + key, charge: charge.id, payment_intent: pi.id, metadata: {} };
+      stub.charge.mockResolvedValue(charge);
+      stub.refund.mockResolvedValue(refund);
+      const change = () => partialRefund ? post('refund.created', refund) : post('charge.dispute.created', dispute);
+      const sent = () => dispatch.mock.calls.filter(([target]) => target.id === endpoint).map(call => call[2]);
+      const state = async () => (await db.from('payment_transactions')
+        .select('status,fulfillment_pending,paid_at,tax_liability').eq('id',id).single().throwOnError()).data;
+      const rights = async (active: boolean) => {
+        const access = await db.from('user_product_access').select('id').eq('product_id',product)
+          .eq('user_id',user!.id).or('access_expires_at.is.null,access_expires_at.gt.now').throwOnError();
+        expect(access.data).toHaveLength(active ? 1 : 0);
+        const license = await db.from('issued_licenses').select('revoked_at,revoked_by_dispute_id')
+          .eq('order_id',pi.id).single().throwOnError();
+        expect(license.data).toEqual({ revoked_at: active ? null : expect.any(String), revoked_by_dispute_id: active ? null : dispute.id });
+      };
+      if (first === 'early-dispute') {
+        stub.disputes.mockResolvedValue({ data: [dispute] });
+        // Interrupt after issuing a suspended key, before fulfillment can clear its flag.
+        const issue = bundle.issueLicensesForOrder;
+        vi.spyOn(bundle, 'issueLicensesForOrder').mockImplementationOnce(async (...args) => {
+          await issue(...args);
+          throw new Error('Interrupted after license issuance');
+        });
+        expect((await webhook()).status).toBe(500);
+        await rights(false);
+        expect((await webhook()).status).toBe(200);
+        expect(await state()).toMatchObject({ status: 'disputed', fulfillment_pending: true, paid_at: null });
+        await rights(false);
+      } else {
+        stub.lines.mockRejectedValueOnce(new Error('Stripe temporarily unavailable'));
+        expect((await webhook()).status).toBe(500);
+        expect(await state()).toMatchObject({ status: 'completed', fulfillment_pending: true, paid_at: null, tax_liability: null });
+        expect((await db.from('issued_licenses').select('id').eq('order_id',pi.id).throwOnError()).data).toEqual([]);
+        expect((await change()).status).toBe(500);
+        expect(sent()).toEqual([]);
+        expect((await webhook()).status).toBe(200);
+        expect(await state()).toMatchObject({ status: 'completed', fulfillment_pending: false, tax_liability: 'stripe' });
+        await rights(true);
+        for (let i = 0; i < 2; i++) expect((await change()).status).toBe(200);
+        expect((await state()).status).toBe(partialRefund ? 'partially_refunded' : 'disputed');
+        await rights(partialRefund);
+      }
+      if (!partialRefund) {
+        for (let i = 0; i < 2; i++) {
+          expect((await post('charge.dispute.closed', { ...dispute, status: 'won' })).status).toBe(200);
+          await rights(true);
+        }
+      }
+      const expected = first === 'early-dispute' ? [] : [{ event: 'purchase.completed', data: { order: { taxLiability: 'stripe' } } }];
+      const changes = partialRefund ? ['refund.issued'] : ['dispute.created','dispute.closed'];
+      expect(sent()).toMatchObject([...expected, ...changes.map(event => ({ event, data: { payment: { taxLiability: 'stripe' } } }))]);
+      return;
     }
     if (first === 'signed-out-verify' || first === 'signed-out-webhook') {
       if (first === 'signed-out-webhook') expect((await webhook()).status).toBe(200);
@@ -233,7 +310,10 @@ it.each([
     expect(sent).toHaveLength(1);
     expect(sent[0][2]).toMatchObject({ event: 'purchase.completed', data: { customer: { email }, order: {
       amount: 50000, currency: 'PLN', sessionId: session.id, paymentIntentId: pi.id, netTotal: net, taxTotal: tax,
-      taxSnapshotStatus: expectedStatus,
+      taxSnapshotStatus: expectedStatus, salesMode: mode, documentIssuer: managed ? 'link' : 'shop',
+      taxLiability: unavailable || partial ? 'review' : managed ? 'stripe' : null,
+      presentmentAmount: sample.presentment_details?.presentment_amount ?? null,
+      presentmentCurrency: sample.presentment_details ? 'GBP' : null,
     } } });
     expect((await db.from('webhook_logs').select('id').eq('endpoint_id', endpoint)).data).toHaveLength(1);
     if (!user && managed) {

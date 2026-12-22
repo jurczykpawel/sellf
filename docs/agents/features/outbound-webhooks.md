@@ -40,6 +40,14 @@ fixtures may insert readable secrets directly.
 
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
 
+### Managed Payments
+
+Use `lib/payments/sales-fields.ts` for the stored order's `salesMode`, `documentIssuer`, `taxLiability`,
+`presentmentAmount` and `presentmentCurrency`. They appear in `purchase.completed` under `order` and in
+`refund.issued`, `refund.updated`, `dispute.created` and `dispute.closed` under `payment`. A NULL mode
+reads as direct. Only issue a shop invoice when `documentIssuer` is `shop`, even if the shop owes tax.
+Buyer amounts are informational minor units. Keep the original order and refund amounts and delivery IDs.
+
 ### Integrations: webhooks, not direct integrations
 
 Sellf does **not** build direct integrations with external systems (invoicing, CRM, mailing, accounting…) — every

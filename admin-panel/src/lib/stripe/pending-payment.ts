@@ -19,7 +19,12 @@ export async function pendingPaymentResult(
   if (payment.metadata?.product_id) candidates.add(payment.metadata.product_id);
   const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 });
   for (const session of sessions.data) if (session.metadata?.product_id) candidates.add(session.metadata.product_id);
-  if (await isForeignStripeMarker(readStripeInstanceMarker(payment) ?? readStripeInstanceMarker(sessions.data[0]))) return OTHER_INSTALLATION;
+  const marker = readStripeInstanceMarker(payment) ?? readStripeInstanceMarker(sessions.data[0]);
+  if (await isForeignStripeMarker(marker)) return OTHER_INSTALLATION;
+  // Managed intents carry only the installation marker until Checkout exposes the session.
+  if (marker && payment.managed_payments?.enabled && !sessions.data.length) {
+    return { processed: false, message: 'Managed payment awaiting checkout session' };
+  }
   if (!candidates.size) {
     const payments = await stripe.invoicePayments.list({ payment: { type: 'payment_intent', payment_intent: paymentIntentId }, limit: 1 });
     for (const item of payments.data) {

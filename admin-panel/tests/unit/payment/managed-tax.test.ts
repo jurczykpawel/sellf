@@ -22,3 +22,13 @@ it.each([
   if (key === 't2j') expect(snapshot.lines.map(l => [l.taxAmount, l.vatRate])).toEqual([[9350,23],[471,5]]);
   if (key === 't2i' && country === 'PL') expect(snapshot.lines[0]).toMatchObject({ taxAmount: 0, taxabilityReason: 'reverse_charge' });
 });
+
+it.each([
+  ['JP', 'PL', 'stripe'], ['SG', 'PL', 'stripe'], ['JP', 'JP', 'review'], ['SG', 'SG', 'review'],
+  ['JP', 'Japan', 'review'], ['JP', ' pl ', 'stripe'], ['JP', ' jp ', 'review'], ['JP', null, 'review'], ['SG', null, 'review'], ['RS', 'PL', 'review'],
+])('resolves %s for a shop in %s', async (country, shop, expected) => {
+  const { lines, amount_tax } = samples.t2a;
+  const session = { customer_details: { address: { country } }, total_details: { amount_tax }, amount_total: 50000, currency: 'pln' };
+  const stripe = { checkout: { sessions: { retrieve: async () => session, listLineItems: async () => ({ data: lines }) } } } as unknown as Stripe;
+  expect((await captureCheckoutSessionTax(stripe, 'cs_test', true, async () => shop)).managed?.tax_liability).toBe(expected);
+});

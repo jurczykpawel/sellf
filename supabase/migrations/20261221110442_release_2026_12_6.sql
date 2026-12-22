@@ -1467,3 +1467,82 @@ BEGIN
   RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'order_number', tx.order_number, 'amount', tx.amount);
 END;
 $$;
+
+-- Managed Payments: the order, provider observations and audit entries commit together.
+-- Keep the same optimistic comparison as the Stripe webhook. Only new versions are audited,
+-- including the original status when the first delivery already sees a later one.
+CREATE OR REPLACE FUNCTION public.apply_managed_external_refund(
+  p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text,
+  p_initial_status text, p_total integer, p_payment_status text, p_refunded_at timestamptz,
+  p_previous_total integer, p_previous_id text DEFAULT NULL, p_previous_status text DEFAULT NULL
+) RETURNS TABLE(refund_version integer, previous_status text, notified_version integer, refund_status text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE number bigint; prior_version integer;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE='42501';
+  END IF;
+  UPDATE public.payment_transactions
+     SET status=p_payment_status, refund_id=p_refund_id, refund_status=p_status,
+         refunded_amount=p_total, refunded_at=p_refunded_at, updated_at=now()
+   WHERE id=p_transaction_id AND sales_mode='managed' AND refunded_amount=p_previous_total
+     AND refund_id IS NOT DISTINCT FROM p_previous_id AND payment_transactions.refund_status IS NOT DISTINCT FROM p_previous_status
+   RETURNING order_number INTO number;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT version INTO prior_version FROM public.payment_refunds WHERE stripe_refund_id=p_refund_id FOR UPDATE;
+  RETURN QUERY SELECT * FROM public.observe_payment_refund(
+    p_transaction_id,p_refund_id,p_amount,p_currency,p_status,p_initial_status);
+  INSERT INTO public.audit_log(table_name,operation,new_values)
+    SELECT 'payment_refunds',CASE WHEN e.version=1 THEN 'INSERT' ELSE 'UPDATE' END,
+      jsonb_build_object('action','managed_refund_external','order_number',number,
+        'stripe_id',p_refund_id,'amount',p_amount,'currency',upper(p_currency),'status',e.status)
+    FROM public.payment_refund_events e
+    WHERE e.stripe_refund_id=p_refund_id AND e.version>coalesce(prior_version,0) ORDER BY e.version;
+END $$;
+REVOKE ALL ON FUNCTION public.apply_managed_external_refund FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.apply_managed_external_refund TO service_role;
+
+CREATE OR REPLACE FUNCTION public.apply_payment_dispute(p_transaction_id uuid, p_dispute_id text, p_status text, p_closed boolean, p_reason text, p_amount integer, p_currency text, p_created timestamp with time zone) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx record; previous_status text;
+  result jsonb; claim json; buyer uuid; guest_ids uuid[]; item jsonb; restored jsonb:='[]';
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  SELECT sales_mode, order_number INTO STRICT tx FROM public.payment_transactions WHERE id=p_transaction_id FOR UPDATE;
+  IF tx.sales_mode='managed' THEN
+    SELECT status INTO previous_status FROM public.payment_disputes WHERE stripe_dispute_id=p_dispute_id;
+  END IF;
+  result:=public.apply_payment_dispute_before_guest_claim(p_transaction_id,p_dispute_id,p_status,p_closed,p_reason,p_amount,p_currency,p_created);
+  IF tx.sales_mode='managed' AND result IS NOT NULL AND previous_status IS DISTINCT FROM p_status THEN
+    INSERT INTO public.audit_log(table_name,operation,new_values)
+    VALUES('payment_disputes',CASE WHEN previous_status IS NULL THEN 'INSERT' ELSE 'UPDATE' END,
+      jsonb_build_object('action','managed_dispute_external','order_number',tx.order_number,
+        'stripe_id',p_dispute_id,'amount',p_amount,'currency',upper(p_currency),'status',p_status));
+  END IF;
+  IF result IS NULL OR NOT public.dispute_kept_by_seller(p_status) THEN RETURN result; END IF;
+  SELECT array_agg((value->>'guestPurchaseId')::uuid) INTO guest_ids
+    FROM jsonb_array_elements(result->'dispute'->'restoredAccess') WHERE value->>'guestPurchaseId' IS NOT NULL;
+  IF guest_ids IS NULL THEN RETURN result; END IF;
+  SELECT u.id INTO buyer FROM auth.users u JOIN public.payment_transactions t ON lower(u.email)=lower(t.customer_email)
+    WHERE t.id=p_transaction_id AND u.email_confirmed_at IS NOT NULL;
+  IF buyer IS NULL OR NOT EXISTS(SELECT 1 FROM public.guest_purchases g WHERE g.id=ANY(guest_ids)
+    AND g.claimed_by_user_id IS NULL AND g.customer_email=(SELECT email FROM auth.users WHERE id=buyer)) THEN RETURN result; END IF;
+  claim:=public.claim_guest_purchases_for_user(buyer);
+  IF (claim->>'success')::boolean IS DISTINCT FROM true OR EXISTS(SELECT 1 FROM public.guest_purchases g
+    WHERE g.id=ANY(guest_ids) AND g.claimed_by_user_id IS NULL) THEN
+    RAISE EXCEPTION 'Restored purchase claim pending' USING ERRCODE='40001';
+  END IF;
+  FOR item IN SELECT value FROM jsonb_array_elements(result->'dispute'->'restoredAccess') LOOP
+    IF item->>'guestPurchaseId' IS NOT NULL AND EXISTS(SELECT 1 FROM public.guest_purchases g
+      WHERE g.id=(item->>'guestPurchaseId')::uuid AND g.claimed_by_user_id=buyer) THEN
+      item:=item||jsonb_build_object('userId',buyer);
+    END IF;
+    restored:=restored||jsonb_build_array(item);
+  END LOOP;
+  result:=jsonb_set(result,'{dispute,restoredAccess}',restored);
+  result:=jsonb_set(result,'{customer,userId}',to_jsonb(buyer));
+  UPDATE public.payment_disputes SET payload=result WHERE stripe_dispute_id=p_dispute_id;
+  RETURN result;
+END $$;

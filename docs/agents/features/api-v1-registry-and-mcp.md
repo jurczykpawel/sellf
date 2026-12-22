@@ -34,6 +34,10 @@ fails when a block is stale — run `bun run llms:update` in `admin-panel/`. Eve
 in docs-site, `skills/`, `docs/`, README, FEATURES, BACKLOG or llms.txt must exist in the generated
 list (`tests/unit/lib/mcp/tool-names-in-docs.test.ts`).
 
+Both payment reads use the same open response schema for the order ID, amount, currency and
+`paymentSalesFields` from `lib/payments/sales-fields.ts`. Preserve the other list and detail properties.
+An invoice automation must check `document_issuer` for `shop`.
+
 # MCP endpoint (generated from the registry)
 
 `POST /api/mcp` (`src/app/api/mcp/route.ts`) is a stateless Streamable HTTP MCP server built on

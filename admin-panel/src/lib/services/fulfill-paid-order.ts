@@ -70,6 +70,12 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   const { error: metadataError } = await args.supabase.from('payment_transactions').update({ metadata }).eq('id', tx.id);
   if (metadataError) throw new Error('Order metadata unavailable');
   const orderKey = provider.kind === 'offline' ? tx.id : provider.paymentIntentId || tx.session_id;
+  const captureTax = () => provider.kind === 'offline' ? snapshotFromRows(items ?? []) : captureAndPersistOrderTax({
+    managed: tx.sales_mode === 'managed', stripe: provider.stripe, supabase: args.supabase, transactionId: tx.id,
+    sessionId: tx.session_id, paymentIntentId: provider.paymentIntentId ?? null,
+  });
+  // Early dispute notifications need Link's tax and presentment fields before license issuance.
+  const managedTax = tx.sales_mode === 'managed' ? await captureTax() : undefined;
   if (provider.kind === 'stripe' && provider.paymentIntentId) {
     await reconcileEarlyDisputes(provider.stripe, args.supabase, provider.paymentIntentId);
   }
@@ -88,12 +94,9 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
     await scheduleGuestAccessMail(args.supabase, { email: tx.customer_email || args.customerEmail, productSlug: product.slug,
       locale: metadata.locale === 'pl' ? 'pl' : 'en', order: orderKey });
   }
-  const taxSnapshot = provider.kind === 'offline' ? snapshotFromRows(items ?? []) : await captureAndPersistOrderTax({
-    managed: tx.sales_mode === 'managed', stripe: provider.stripe, supabase: args.supabase, transactionId: tx.id,
-    sessionId: tx.session_id, paymentIntentId: provider.paymentIntentId ?? null,
-  });
+  const taxSnapshot = tx.sales_mode === 'managed' ? managedTax : await captureTax();
   const payload = await buildPurchaseWebhookPayload({
-    eventLines: items ?? [], supabaseClient: args.supabase, customerEmail: tx.customer_email || args.customerEmail,
+    salesMode: tx.sales_mode, eventLines: items ?? [], supabaseClient: args.supabase, customerEmail: tx.customer_email || args.customerEmail,
     userId: tx.user_id, productId: args.productId, bumpProductIds,
     componentProductIds, metadata, stripeCustomerDetails: args.customerDetails,
     amount: args.amount, currency: args.currency, sessionId: provider.kind === 'stripe' ? tx.session_id : undefined,
@@ -180,7 +183,7 @@ export async function reconcileEarlyDisputes(stripe: Stripe, supabase: OrderClie
     const listed = new Set(disputes.data.map(dispute => dispute.id));
     const missing = await Promise.all(recorded.filter(id => !listed.has(id)).map(id => stripe.disputes.retrieve(id)));
     for (const dispute of [...disputes.data, ...missing]) {
-      const result = await handleChargeDispute(dispute, supabase as never, stripe, false);
+      const result = await handleChargeDispute(dispute, supabase as never, stripe, false, undefined, 'fulfillment');
       if (!result.processed) console.error('[fulfillPaidOrder] Early dispute deferred:', dispute.id, result.message);
     }
   } catch (error) {

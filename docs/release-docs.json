@@ -2166,5 +2166,19 @@
   ],
   "30eca91bdaeaadc1005b7a0e0c41110c35135a06": [
     "none — Managed Payments stays hidden until the release guide package"
+  ],
+  "935fadf5db38991f21f7dcf06c3e7fe3a8b3d55b": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "ebaf973e12cfb8345b07fa95053652c448b7dedc": [
+    "none — reapplying the same unreleased migration preserves its function definition without changing the API or shop settings"
+  ],
+  "69b1017dce8ecaeebde5b54c6b48c2bead20befa": [
+    "api.md",
+    "webhooks.md"
+  ],
+  "7c36ddfe730b249e7363d6a3ae69fa75f5d8451e": [
+    "webhooks.md"
   ]
 }

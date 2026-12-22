@@ -5,6 +5,7 @@
  * PATCH /api/v1/payments/:id/metadata - Update payment metadata (merge, not replace)
  */
 
+import { paymentSalesFields } from '@/lib/payments/sales-fields';
 import { NextRequest } from 'next/server';
 import {
   handleCorsPreFlight,
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { data: payment, error } = await adminClient
       .from('payment_transactions')
       .select(`
-        id,order_number,payment_provider,payment_due_at,subscription_id,transfer_details,order_details,
+        id,order_number,sales_mode, tax_liability, presentment_amount, presentment_currency,payment_provider,payment_due_at,subscription_id,transfer_details,order_details,
         transfer_mail_sent_at,reminder_mail_sent_at,cancelled_mail_sent_at,transfer_paid_mail_sent_at,
         transfer_mail_delivery_unknown,reminder_mail_delivery_unknown,cancelled_mail_delivery_unknown,transfer_paid_mail_delivery_unknown,
         reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,cancel_note,reopened_at,provider_payment_ref,source_system,source_ref,source_gateway,
@@ -136,6 +137,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       successResponse({
         id: payment.id,
         order_number: payment.order_number,
+        ...paymentSalesFields(payment),
         user_id: payment.user_id, refunded_amount: payment.refunded_amount ?? 0,
         coupon_code: firstRelated<{ code: string }>(payment.coupons)?.code ?? firstRelated<{ code: string }>(firstRelated<{ coupons: unknown }>(payment.coupon_redemptions)?.coupons)?.code ?? null,
         invoice: firstRelated(payment.invoices) ?? null, payment_provider: payment.payment_provider, subscription_id: payment.subscription_id ?? null, payment_due_at: payment.payment_due_at,

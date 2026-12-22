@@ -6310,6 +6310,28 @@ export type Database = {
         }
         Returns: undefined
       }
+      apply_managed_external_refund: {
+        Args: {
+          p_amount: number
+          p_currency: string
+          p_initial_status: string
+          p_payment_status: string
+          p_previous_id?: string
+          p_previous_status?: string
+          p_previous_total: number
+          p_refund_id: string
+          p_refunded_at: string
+          p_status: string
+          p_total: number
+          p_transaction_id: string
+        }
+        Returns: {
+          notified_version: number
+          previous_status: string
+          refund_status: string
+          refund_version: number
+        }[]
+      }
       apply_migration: {
         Args: {
           content_checksum: string
