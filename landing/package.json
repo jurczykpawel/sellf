@@ -8,6 +8,7 @@
     "preview": "node scripts/preview.mjs",
     "typecheck": "astro check",
     "lint": "eslint src scripts tests",
+    "pretest": "bun run build",
     "test": "node --test tests/*.test.mjs tests/*.test.ts",
     "format:check": "prettier --check .",
     "test:browser": "node tests/browser.mjs",
