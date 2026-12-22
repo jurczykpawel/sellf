@@ -17,6 +17,9 @@ import { buildMaintenanceResponse } from '@/lib/maintenance/response';
  * Handles the magic link callback after a user claims a free product.
  * Flow: FreeProductForm -> magic link email -> /auth/callback -> this route
  *
+ * New access is given only with the request saved for this link (`free_grant`), which the form stored
+ * before the visitor left to sign in. Without it the visitor claims on the product page.
+ *
  * During maintenance a NEW free grant is refused with the 503 maintenance page; a link carrying a
  * request recorded before the break (free_grant) still completes (@see lib/maintenance/guard.ts).
  *
@@ -80,16 +83,25 @@ export async function GET(request: Request) {
     // Check existing access
     const { data: existingAccess } = await supabase
       .from('user_product_access')
-      .select('id')
+      .select('access_expires_at')
       .eq('user_id', user.id)
       .eq('product_id', product.id)
       .maybeSingle();
 
     // No access yet — delegate to the service. It decides eligibility + validates
     // the coupon (if any) + records the redemption + generates OTO, all atomically.
-    if (!existingAccess) {
+    const holdsAccess = !!existingAccess
+      && (!existingAccess.access_expires_at || new Date(existingAccess.access_expires_at) > new Date());
+    if (!holdsAccess) {
       if (!product.is_active) {
-        safeRedirect('/', returnUrl);
+        // Ended access to an archived product is shown on its page; an inactive product is not.
+        safeRedirect(existingAccess && product.archived_at ? prodUrl : '/', returnUrl);
+        return;
+      }
+      if (!grantRequestId) {
+        const maintenance = await getMaintenanceState();
+        if (maintenance) return buildMaintenanceResponse(new NextRequest(request), 'page', maintenance);
+        safeRedirect(prodUrl, returnUrl);
         return;
       }
 

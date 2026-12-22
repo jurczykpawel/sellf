@@ -152,6 +152,13 @@ async function runCallback(url: string): Promise<string> {
   return redirectCalls[redirectCalls.length - 1].url;
 }
 
+/** The request a free-product form saves before it sends the buyer to sign in. */
+async function savedRequest(email: string, productId: string): Promise<string> {
+  const { data, error } = await supabaseAdmin.rpc('prepare_free_grant', { p_email: email, p_product_id: productId, p_values: {} });
+  if (error) throw error;
+  return data as string;
+}
+
 // Cleanup
 const userIds: string[] = [];
 const productIds: string[] = [];
@@ -206,8 +213,9 @@ describe('/auth/product-access — grant flows', () => {
     productIds.push(product.id);
 
     currentAuthedClient = await signInAs(email);
+    const request = await savedRequest(email, product.id);
 
-    const target = await runCallback(`http://localhost/auth/product-access?product=${product.slug}`);
+    const target = await runCallback(`http://localhost/auth/product-access?product=${product.slug}&free_grant=${request}`);
     expect(target).toBe(`/p/${product.slug}/payment-status`);
 
     const { data: upa } = await supabaseAdmin
@@ -231,8 +239,9 @@ describe('/auth/product-access — grant flows', () => {
     productIds.push(product.id);
 
     currentAuthedClient = await signInAs(email);
+    const request = await savedRequest(email, product.id);
 
-    const target = await runCallback(`http://localhost/auth/product-access?product=${product.slug}`);
+    const target = await runCallback(`http://localhost/auth/product-access?product=${product.slug}&free_grant=${request}`);
     expect(target).toBe(`/p/${product.slug}/payment-status`);
   });
 
@@ -246,9 +255,10 @@ describe('/auth/product-access — grant flows', () => {
     couponIds.push(coupon.id);
 
     currentAuthedClient = await signInAs(email);
+    const request = await savedRequest(email, product.id);
 
     const target = await runCallback(
-      `http://localhost/auth/product-access?product=${product.slug}&coupon=${coupon.code}`,
+      `http://localhost/auth/product-access?product=${product.slug}&free_grant=${request}&coupon=${coupon.code}`,
     );
     expect(target).toBe(`/p/${product.slug}/payment-status`);
 
@@ -297,9 +307,10 @@ describe('/auth/product-access — grant flows', () => {
     productIds.push(product.id);
 
     currentAuthedClient = await signInAs(email);
+    const request = await savedRequest(email, product.id);
 
     const target = await runCallback(
-      `http://localhost/auth/product-access?product=${product.slug}&coupon=DOES-NOT-EXIST`,
+      `http://localhost/auth/product-access?product=${product.slug}&free_grant=${request}&coupon=DOES-NOT-EXIST`,
     );
     expect(target).toBe(`/p/${product.slug}`);
 
@@ -320,10 +331,11 @@ describe('/auth/product-access — grant flows', () => {
     productIds.push(product.id);
 
     currentAuthedClient = await signInAs(email);
+    const request = await savedRequest(email, product.id);
 
     const successUrl = '/thanks';
     const target = await runCallback(
-      `http://localhost/auth/product-access?product=${product.slug}&success_url=${encodeURIComponent(successUrl)}`,
+      `http://localhost/auth/product-access?product=${product.slug}&free_grant=${request}&success_url=${encodeURIComponent(successUrl)}`,
     );
     expect(target).toContain(`/p/${product.slug}/payment-status`);
     expect(target).toContain('success_url=');
@@ -337,9 +349,10 @@ describe('/auth/product-access — grant flows', () => {
     productIds.push(product.id);
 
     currentAuthedClient = await signInAs(email);
+    const request = await savedRequest(email, product.id);
 
     const target = await runCallback(
-      `http://localhost/auth/product-access?product=${product.slug}&success_url=${encodeURIComponent('https://example.com/thanks')}`,
+      `http://localhost/auth/product-access?product=${product.slug}&free_grant=${request}&success_url=${encodeURIComponent('https://example.com/thanks')}`,
     );
     expect(target).toContain(`/p/${product.slug}/payment-status`);
     expect(target).not.toContain('success_url=');
@@ -443,5 +456,44 @@ describe('/auth/product-access — during maintenance @J655', () => {
     expect(target).toBe(`/p/${product.slug}/payment-status`);
     const { data: access } = await supabaseAdmin.from('user_product_access').select('id').eq('user_id', user.id).eq('product_id', product.id);
     expect(access).toHaveLength(1);
+  });
+});
+
+// ============================================================================
+// A link gives new access only with the request the buyer saved
+// ============================================================================
+
+describe('/auth/product-access — a saved request', () => {
+  const accessOf = async (userId: string, productId: string) =>
+    (await supabaseAdmin.from('user_product_access').select('id').eq('user_id', userId).eq('product_id', productId)).data;
+
+  it.each(['none', 'another account'])('sends a visit with %s request to the product page and grants nothing', async (kind) => {
+    const email = `cb-norequest-${kind.length}-${TS}@example.com`;
+    const user = await createUser(email);
+    userIds.push(user.id);
+    const product = await createProduct({ price: 0 });
+    productIds.push(product.id);
+    const other = kind === 'none' ? '' : `&free_grant=${await savedRequest(`cb-other-${TS}@example.com`, product.id)}`;
+    await savedRequest(email, product.id);
+    currentAuthedClient = await signInAs(email);
+
+    const target = await runCallback(`http://localhost/auth/product-access?product=${product.slug}${other}`);
+    expect(target).toBe(`/p/${product.slug}`);
+    expect(await accessOf(user.id, product.id)).toEqual([]);
+  });
+
+  it.each([
+    ['ended access to a paid product', { price: 50 }, false],
+    ['ended access, redirect product', { price: 50, content_delivery_type: 'redirect', content_config: { redirect_url: 'https://content.example.com/course' } }, false],
+  ])('%s: the product page, without the content address', async (name, fields) => {
+    const email = `cb-ended-${crypto.randomUUID()}@example.com`;
+    const user = await createUser(email);
+    userIds.push(user.id);
+    const product = await createProduct(fields);
+    productIds.push(product.id);
+    await supabaseAdmin.from('user_product_access').insert({ user_id: user.id, product_id: product.id, access_expires_at: new Date(Date.now() - 86_400_000).toISOString() });
+    currentAuthedClient = await signInAs(email);
+
+    expect(await runCallback(`http://localhost/auth/product-access?product=${product.slug}`)).toBe(`/p/${product.slug}`);
   });
 });

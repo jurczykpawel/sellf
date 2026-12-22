@@ -9,7 +9,7 @@ import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect'
 import { buildSupabaseCookieOptions } from '@/lib/supabase/cookie-options'
 import { claimFirstAdmin } from '@/lib/auth/first-admin'
 import { takeGuestDetailsScreen } from '@/lib/services/guest-details'
-import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/services/pending-free-grants'
+import { claimPendingFreeGrants, productSlugHandledByRedirect, attachFreeGrantRequest } from '@/lib/services/pending-free-grants'
 import { checkRateLimit } from '@/lib/rate-limiting'
 import { DEVICE_BINDING_PARAM, deviceLinkMatch } from '@/lib/auth/magic-link/device-binding'
 import { renderChangePendingPage, renderConfirmPage } from '@/lib/auth/magic-link/confirm-page'
@@ -122,6 +122,9 @@ async function finishSignIn(input: FinishInput): Promise<NextResponse> {
     }
     if (locale === 'pl' || locale === 'en') redirectPath = `/${locale}${redirectPath}`
   }
+
+  // The cookie is written by the shop's own free-product form when the visitor clicks an external sign-in.
+  if (redirectTo === null && oauth && user.email) redirectPath = await attachFreeGrantRequest(redirectPath, user.email)
 
   // Free products requested by e-mail reach the user on any sign-in, not only
   // via the product-access link. The product that link grants is skipped so it

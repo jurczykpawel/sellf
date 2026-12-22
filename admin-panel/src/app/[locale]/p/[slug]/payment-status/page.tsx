@@ -15,6 +15,7 @@ import { wasPostCheckoutMailAttempted, wasPostCheckoutMailSent } from '@/lib/aut
 import { maskEmail } from '@/lib/utils/mask-email';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
+import { isMaintenanceActive } from '@/lib/maintenance/guard';
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect';
 import { PaymentStatus } from './types';
 
@@ -62,6 +63,17 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
 
   if (productError || !product) {
     redirect('/');
+  }
+
+  // Opened without a payment, the page shows access the visitor holds; a new claim is made on the product page.
+  let claimRefused = false;
+  if (!isStripePayment && user) {
+    const { data: held } = await supabase.from('user_product_access').select('access_expires_at')
+      .eq('user_id', user.id).eq('product_id', product.id).maybeSingle();
+    if (!held || (held.access_expires_at && new Date(held.access_expires_at) <= new Date())) {
+      if (!(await isMaintenanceActive())) redirect(`/${resolvedParams.locale}/p/${encodeURIComponent(resolvedParams.slug)}`);
+      claimRefused = true;
+    }
   }
 
   // Verify payment with Stripe and determine status
@@ -131,28 +143,22 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
 
       customerEmail = user.email || '';
 
-      const adminClient = createAdminClient();
-      const freeAccessResult = await grantFreeProductAccess(supabase, adminClient, {
+      // With access held this gives nothing new and only returns the follow-up offer.
+      const freeAccessResult = claimRefused ? null : await grantFreeProductAccess(supabase, createAdminClient(), {
         product: { id: product.id, slug: resolvedParams.slug },
         user: { id: user.id, email: customerEmail },
         locale: resolvedParams.locale === 'pl' ? 'pl' : 'en',
       });
 
-      if (freeAccessResult.accessGranted) {
+      if (freeAccessResult?.accessGranted) {
         accessGranted = true;
         paymentStatus = 'completed';
         if (freeAccessResult.otoInfo) {
           otoInfo = freeAccessResult.otoInfo as unknown as OtoInfo;
         }
-      } else if (freeAccessResult.maintenance) {
-        paymentStatus = 'failed';
-        errorMessage = t('freeAccessMaintenance');
-      } else if (freeAccessResult.error?.includes('not be free or active')) {
-        paymentStatus = 'expired';
-        errorMessage = 'Your access has expired. Please purchase again.';
       } else {
         paymentStatus = 'failed';
-        errorMessage = 'Failed to grant access to free product';
+        errorMessage = claimRefused ? t('freeAccessMaintenance') : 'Failed to grant access to free product';
       }
     }
   } catch (err) {
