@@ -41,8 +41,8 @@ export async function handleChargeDispute(
   const paymentIntentId = typeof intent === 'string' ? intent : intent?.id;
   if (!paymentIntentId) return { processed: true, message: 'Dispute has no payment intent' };
   const outcomeClosed = closed || ['won', 'lost', 'warning_closed'].includes(dispute.status);
-  const transaction = await findTransactionByOrderId<SalesRow & { fulfillment_pending: boolean; paid_at: string | null; id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
-    db,paymentIntentId,'id, order_number, fulfillment_pending, paid_at, sales_mode, tax_liability, presentment_amount, presentment_currency, product_id, session_id, status, refunded_amount',
+  const transaction = await findTransactionByOrderId<SalesRow & { fulfillment_pending: boolean; id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
+    db,paymentIntentId,'id, order_number, fulfillment_pending, sales_mode, tax_liability, presentment_amount, presentment_currency, product_id, session_id, status, refunded_amount',
   );
   if (!transaction || transaction.status === 'pending') {
     // Held for the administrator without an order: recorded on its reconciliation record, then acknowledged (W362).
@@ -56,14 +56,13 @@ export async function handleChargeDispute(
     if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(db,stripe,paymentIntentId);
   }
-  if (shouldWaitForManagedFulfillment(transaction) && source === 'webhook') {
-    return { processed: false, message: 'Managed payment awaiting fulfillment' };
-  }
-  // The refund state decides what a new dispute state suspends; a state already stored (e.g. applied by the
-  // completion of a held payment) changes nothing, so only its notification is sent.
-  if (charge.amount_refunded !== (transaction.refunded_amount ?? 0)
+  // A stored outcome can finish notification even if a win returned the order to completed.
+  const awaitingFulfillment = source === 'webhook' && shouldWaitForManagedFulfillment(transaction, charge.created);
+  const awaitingRefund = charge.amount_refunded !== (transaction.refunded_amount ?? 0);
+  if ((awaitingFulfillment || awaitingRefund)
     && !await isDisputeStateStored(db, dispute.id, transaction.id, dispute.status, outcomeClosed)) {
-    return { processed: false, message: 'Refund state awaiting reconciliation' };
+    return { processed: false, message: awaitingFulfillment
+      ? 'Managed payment awaiting fulfillment' : 'Refund state awaiting reconciliation' };
   }
   const { data, error } = await db.rpc('apply_payment_dispute', {
     p_transaction_id: transaction.id, p_dispute_id: dispute.id, p_status: dispute.status,

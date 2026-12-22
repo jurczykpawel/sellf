@@ -77,8 +77,8 @@ async function order(mode: 'managed' | 'direct' | null = 'managed', guest = fals
     COMMIT;`);
   const settle = () => sql(`BEGIN;
     SET LOCAL request.jwt.claims='{"role":"service_role"}';
-    INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status,paid_at,sales_mode,tax_liability,presentment_amount,presentment_currency)
-    VALUES('${id}','${main}',${guest ? 'NULL' : `'${buyer}'`},'${email}','${cs}','${pi}',50000,'PLN','completed',now(),${mode ? `'${mode}'` : 'NULL'},${managed ? "'stripe'" : 'NULL'},${gbp ? "9836,'GBP'" : 'NULL,NULL'});
+    INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status,sales_mode,tax_liability,presentment_amount,presentment_currency)
+    VALUES('${id}','${main}',${guest ? 'NULL' : `'${buyer}'`},'${email}','${cs}','${pi}',50000,'PLN','completed',${mode ? `'${mode}'` : 'NULL'},${managed ? "'stripe'" : 'NULL'},${gbp ? "9836,'GBP'" : 'NULL,NULL'});
     INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,currency,product_name)
       VALUES('${id}','${main}','main_product',1,400,400,'PLN','Course'),('${id}','${bump}','order_bump',1,100,100,'PLN','Extra');
     SELECT set_config('sellf.paid_order','${id}',true);
@@ -89,7 +89,7 @@ async function order(mode: 'managed' | 'direct' | null = 'managed', guest = fals
     INSERT INTO public.issued_licenses(seller_id,original_seller_id,product_id,email,order_id,kid,license_key)
       VALUES('${admin}','${admin}','${main}','${email}','${pi}','${key}','e30.${key}');
     COMMIT;`);
-  const charge = { id: 'ch_' + key, payment_intent: pi, amount: 50000, currency: 'pln', amount_refunded: 0 };
+  const charge = { id: 'ch_' + key, created: Math.floor(Date.now() / 1000), payment_intent: pi, amount: 50000, currency: 'pln', amount_refunded: 0 };
   const send = async (type: string, value: object, status = 200) => {
     const body = JSON.stringify({ type, created: 1797857300, id: 'evt_' + uuid(), data: { object: value } });
     for (let i = 0; i < 2; i++) {
@@ -127,7 +127,7 @@ async function order(mode: 'managed' | 'direct' | null = 'managed', guest = fals
     id: cs, mode: 'payment', status: 'complete', payment_status: 'paid', payment_intent: pi, amount_total: 50000, currency: 'pln',
     metadata: { sellf_instance: marker, product_id: main }, managed_payments: { enabled: managed }, customer_details: { email },
   });
-  return { id, key, main, pi, cs, email, settle, repeatCheckout, state, rights, refund, dispute, deliveries, audit, buyer, endpoint };
+  return { id, key, main, pi, cs, email, charge, settle, repeatCheckout, state, rights, refund, dispute, deliveries, audit, buyer, endpoint };
 }
 
 it.each(['managed','direct',null] as const)('reports payment fields in both API reads for %s', async mode => {
@@ -148,8 +148,8 @@ it.each(['account','guest','independent'])('handles successive partial refunds f
   o.settle();
   if (buyer === 'independent') sql(`BEGIN;
     SET LOCAL request.jwt.claims='{"role":"service_role"}';
-    INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,amount,currency,status,paid_at)
-    VALUES('${o.main}','${o.main}','${o.buyer}','${o.email}','cs_other_${o.key}',40000,'PLN','completed',now());
+    INSERT INTO public.payment_transactions(id,product_id,user_id,customer_email,session_id,amount,currency,status)
+    VALUES('${o.main}','${o.main}','${o.buyer}','${o.email}','cs_other_${o.key}',40000,'PLN','completed');
     SELECT set_config('sellf.paid_order','${o.main}',true);
     SELECT public.grant_product_and_bundle_components('${o.buyer}','${o.main}',NULL,'${o.main}'); COMMIT;`);
   await o.refund('first');
@@ -293,16 +293,14 @@ it.each(['refund','dispute'])('waits for fulfillment of a paid managed order bef
   expect(o.deliveries()).toMatchObject([{ data: { payment: { taxLiability: 'stripe' } } }]);
 });
 
-it.each(['partial','old','undated','refunded'])('applies the external refund despite pending fulfillment (%s)', async scenario => {
+it.each(['partial','old','refunded'])('applies the external refund despite pending fulfillment (%s)', async scenario => {
   const o = await order();
   o.settle();
   if (scenario === 'partial') await o.refund('first',200,{ sellf_refund_source: 'admin' });
   if (scenario === 'refunded') await o.refund('full');
-  await db.from('payment_transactions').update({
-    fulfillment_pending: true,
-    ...(scenario === 'old' && { paid_at: new Date(Date.now() - 25 * 3600000).toISOString() }),
-    ...(scenario === 'undated' && { paid_at: null }),
-  }).eq('id',o.id).throwOnError();
+  if (scenario === 'old') o.charge.created -= 25 * 3600;
+  await db.from('payment_transactions').update({ fulfillment_pending: true }).eq('id',o.id).throwOnError();
+  expect((await o.state()).paid_at).toBeNull();
   await o.refund(scenario === 'partial' ? 'rest' : 'full');
   expect(await o.state()).toMatchObject({ status: 'refunded', refunded_amount: 50000 });
   await o.rights(false);
@@ -347,7 +345,7 @@ it('records and notifies once for simultaneous deliveries of one external refund
   const o = await order();
   o.settle();
   const refund = { ...samples.full, id: 're_' + o.key, charge: 'ch_' + o.key, payment_intent: o.pi };
-  stub.charge.mockResolvedValue({ id: refund.charge, amount: 50000, amount_refunded: 50000, currency: 'pln', payment_intent: o.pi });
+  stub.charge.mockResolvedValue({ ...o.charge, amount_refunded: 50000 });
   stub.refund.mockResolvedValue(refund);
   const body = JSON.stringify({ type: 'refund.created', created: refund.created, id: 'evt_' + o.key, data: { object: refund } });
   const send = async () => (await POST(new NextRequest('http://localhost/api/webhooks/stripe', { method: 'POST', body }))).status;
@@ -366,9 +364,9 @@ it('records and notifies once for simultaneous deliveries of one external refund
 it.each(['managed','direct'] as const)('accepts a dispute on a pending %s order outside the wait condition', async mode => {
   const o = await order(mode);
   o.settle();
-  await db.from('payment_transactions').update({ fulfillment_pending: true,
-    ...(mode === 'managed' && { paid_at: new Date(Date.now() - 25 * 3600000).toISOString() }),
-  }).eq('id',o.id).throwOnError();
+  if (mode === 'managed') o.charge.created -= 25 * 3600;
+  await db.from('payment_transactions').update({ fulfillment_pending: true }).eq('id',o.id).throwOnError();
+  expect((await o.state()).paid_at).toBeNull();
   await o.dispute('needs_response');
   await o.rights(false);
   await o.repeatCheckout();

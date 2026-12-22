@@ -11,12 +11,12 @@ type CheckoutOrder = Pick<Database['public']['Tables']['payment_transactions']['
   'id' | 'sales_mode' | 'product_id' | 'user_id' | 'customer_email' | 'coupon_id'>;
 
 type FulfillmentState = Pick<Database['public']['Tables']['payment_transactions']['Row'],
-  'sales_mode' | 'status' | 'fulfillment_pending' | 'paid_at'>;
+  'sales_mode' | 'status' | 'fulfillment_pending'>;
 
 /** Completed orders can resume fulfillment. A stalled delivery must not block a refund or dispute indefinitely. */
-export function shouldWaitForManagedFulfillment(order: FulfillmentState): boolean {
+export function shouldWaitForManagedFulfillment(order: FulfillmentState, chargeCreated: number): boolean {
   return order.sales_mode === 'managed' && order.status === 'completed' && order.fulfillment_pending
-    && order.paid_at !== null && Date.parse(order.paid_at) > Date.now() - 24 * 60 * 60 * 1000;
+    && chargeCreated * 1000 > Date.now() - 24 * 60 * 60 * 1000;
 }
 
 /** No local order is normal for legacy direct checkout. Managed checkout always places one. */

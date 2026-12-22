@@ -117,7 +117,7 @@ async function handleChargeRefunded(
   const transaction = await findTransactionByOrderId<Parameters<typeof processRefundForTransaction>[0]>(
     supabase,
     paymentIntentId,
-    'id, sales_mode, fulfillment_pending, paid_at, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
+    'id, sales_mode, fulfillment_pending, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
   );
 
   if (!transaction || transaction.status === 'pending') {
@@ -129,7 +129,7 @@ async function handleChargeRefunded(
     return pendingPaymentResult(supabase, stripe, paymentIntentId);
   }
 
-  if (shouldWaitForManagedFulfillment(transaction)) {
+  if (shouldWaitForManagedFulfillment(transaction, currentCharge.created)) {
     return { processed: false, message: 'Managed payment awaiting fulfillment' };
   }
   return await processRefundForTransaction(transaction, currentCharge, stripe, supabase, eventCreated, eventRefund, initialRefundStatus);
@@ -171,7 +171,6 @@ async function processRefundForTransaction(
     id: string;
     sales_mode: string | null;
     fulfillment_pending: boolean;
-    paid_at: string | null;
     user_id: string | null;
     product_id: string;
     status: string;
