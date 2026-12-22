@@ -147,6 +147,7 @@ async function executeAudit(): Promise<RawSecurityAuditResult> {
     { scope: 'platform', check: () => checkMCPEndpoint(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkServerHeaders(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkEmailAutoconfirm(supabaseUrl, anonKey, t) },
+    { scope: 'platform', check: () => checkAuthCaptcha(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkProductCountLeak(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkRPCFunctionHints(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkAppEncryptionKey(t) },
@@ -331,6 +332,37 @@ async function checkEmailAutoconfirm(url: string, key: string, t: AuditMessageFa
     };
   } catch {
     return { id: 'email-autoconfirm', name: t('emailAutoconfirmName'), status: 'pass', message: t('emailAutoconfirmMessage4') };
+  }
+}
+
+/**
+ * One request that cannot send mail or create an account (unknown address, `create_user: false`),
+ * without a captcha token; the same probe as `scripts/verify-auth-captcha.sh`.
+ */
+async function checkAuthCaptcha(url: string, key: string, t: AuditMessageFactory): Promise<RawSecurityCheckResult> {
+  const base = { id: 'auth-captcha', name: t('authCaptchaName') };
+  const unchecked: RawSecurityCheckResult = { ...base, status: 'warn', message: t('authCaptchaUnchecked') };
+  try {
+    const res = await fetch(`${url}/auth/v1/otp`, {
+      method: 'POST',
+      headers: { 'apikey': key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'captcha-probe@invalid.example', create_user: false }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+    // A refused key, a rate limit or a server error says nothing about the captcha setting.
+    if ([401, 403, 429].includes(res.status) || res.status >= 500) return unchecked;
+    const errorCode: unknown = (await res.json())?.error_code;
+    if (errorCode === 'captcha_failed') return { ...base, status: 'pass', message: t('authCaptchaOn') };
+    if (!res.ok && !errorCode) return unchecked;
+    return {
+      ...base,
+      status: 'warn',
+      message: t('authCaptchaOff'),
+      steps: [t('authCaptchaSteps1'), t('authCaptchaSteps2'), t('authCaptchaSteps3'), t('authCaptchaSteps4')],
+    };
+  } catch {
+    return unchecked;
   }
 }
 

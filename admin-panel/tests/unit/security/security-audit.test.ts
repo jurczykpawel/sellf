@@ -99,7 +99,7 @@ describe('Security Audit', () => {
       const result = await runSecurityAudit();
 
       expect(result.success).toBe(true);
-      expect(result.checks).toHaveLength(18);
+      expect(result.checks).toHaveLength(19);
       expect(result.timestamp).toBeTruthy();
       expect(result.checks.every(c => c.id && c.name && c.status && c.message)).toBe(true);
     });
@@ -315,6 +315,9 @@ describe('Security Audit', () => {
       delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY;
 
       global.fetch = vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/auth/v1/otp')) {
+          return Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error_code: 'captcha_failed' }) });
+        }
         if (url.includes('/graphql/v1')) {
           return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
         }
