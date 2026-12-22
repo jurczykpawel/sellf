@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { NextRequest } from 'next/server';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/create-payment-intent/route';
+import { convertedPurchase } from '@/lib/payment/converted-purchase';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import recorded from '../../fixtures/stripe/checkout_completed_receiver.json';
@@ -115,6 +116,18 @@ it('charges only the server quote, saves base totals and completes with guest ac
     product_id_param: main, customer_email_param: email, amount_total: 2299, currency_param: 'EUR' }).throwOnError();
   expect(data).toMatchObject({ success: true, pricing_source: 'snapshot' });
   expect((await db.from('guest_purchases').select('product_id').eq('transaction_id', tx.id)).data).toEqual([{ product_id: main }]);
+});
+it('reads the money of a converted order for the purchase event, and nothing for the product currency', async () => {
+  const eur = await open({ currency: 'EUR', bumpProductIds: [extra], couponCode: await coupon('percentage', 10) });
+  expect(eur.tx.amount).toBe(2699);
+  expect(await convertedPurchase(db, { sessionId: eur.tx.session_id! })).toEqual({ value: 26.99, currency: 'EUR', price: 22.99 });
+  const jpy = await open({ currency: 'JPY' });
+  expect(await convertedPurchase(db, { sessionId: jpy.tx.session_id! })).toEqual({ value: jpy.tx.amount, currency: 'JPY', price: jpy.tx.amount });
+  await db.from('payment_transactions').update({ stripe_payment_intent_id: 'pi_' + main.replaceAll('-', '') }).eq('id', eur.tx.id).throwOnError();
+  expect(await convertedPurchase(db, { paymentIntentId: 'pi_' + main.replaceAll('-', '') })).toMatchObject({ value: 26.99, currency: 'EUR' });
+  const pln = await open({ currency: 'PLN' });
+  expect(await convertedPurchase(db, { sessionId: pln.tx.session_id! })).toBeUndefined();
+  expect(await convertedPurchase(db, { sessionId: 'cs_test_unknown' })).toBeUndefined();
 });
 it('refuses a EUR payment without a saved quote', async () => {
   const session = sessionId();

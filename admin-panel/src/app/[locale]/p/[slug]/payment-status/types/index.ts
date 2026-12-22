@@ -1,3 +1,5 @@
+import type { ConvertedPurchase } from '@/lib/payment/converted-purchase';
+
 export type PaymentStatus = 
   | 'account_mismatch'
   | 'refunded'
@@ -40,6 +42,8 @@ export interface PaymentStatusViewProps {
   sessionId?: string;
   paymentIntentId?: string;
   redirectUrl?: string;
+  /** Set when the order was charged in another currency than the product's. */
+  converted?: ConvertedPurchase;
   /** False when this purchase's sign-in link was already delivered: no automatic send on this visit. */
   autoSendMagicLink?: boolean;
 }
