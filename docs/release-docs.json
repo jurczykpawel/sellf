@@ -2155,30 +2155,24 @@
     "none — internal check of the saved Stripe customer, no setting or visible step changes"
   ],
   "a7adf62dde62586e656deeb4eb77784342186e38": [
-    "docs-site/src/content/docs/buyer-emails.md",
-    "docs-site/src/content/docs/pl/buyer-emails.md",
-    "docs-site/src/content/docs/email-setup.md",
-    "docs-site/src/content/docs/pl/email-setup.md"
+    "buyer-emails.md",
+    "email-setup.md"
   ],
   "8213c2874251019856752fb728ef4ce7f5231a9c": [
     "none — refusal of requests from other sites and correct record of a free signup source, no setting or visible step changes"
   ],
   "2b805849fd6d942579dddf809c316fed4052cc63": [
-    "docs-site/src/content/docs/buyer-emails.md",
-    "docs-site/src/content/docs/pl/buyer-emails.md"
+    "buyer-emails.md"
   ],
   "8877fc2e5e261f1bd74500e8f71c481578d320b6": [
     "none — refusal of requests from other sites, the shop's own logout is unchanged"
   ],
   "5efa34952e5024f393a9e1ccbd8edecd7072f2ab": [
-    "docs-site/src/content/docs/email-setup.md",
-    "docs-site/src/content/docs/pl/email-setup.md"
+    "email-setup.md"
   ],
   "b6ee617db3c2cfb72db7d62e5b2b43b8972f4da1": [
-    "docs-site/src/content/docs/email-setup.md",
-    "docs-site/src/content/docs/pl/email-setup.md",
-    "docs-site/src/content/docs/configuration.md",
-    "docs-site/src/content/docs/pl/configuration.md"
+    "email-setup.md",
+    "configuration.md"
   ],
   "44247aceb081765e70f1731b022d4b2994a0ed97": [
     "none — internal module directive, no setting or visible step changes"
