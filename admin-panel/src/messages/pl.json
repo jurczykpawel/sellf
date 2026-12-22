@@ -1152,9 +1152,9 @@
     "templates": {
       "confirmation": "Confirm signup",
       "magic_link": "Magic Link",
-      "email_change": "Zmiana adresu email",
-      "recovery": "Reset hasła",
-      "invite": "Zaproszenie"
+      "email_change": "Change email address",
+      "recovery": "Reset password",
+      "invite": "Invite user"
     },
     "openFile": "Otwórz {file}",
     "subjectLabel": "Temat",
