@@ -4,7 +4,8 @@ Every `/api/v1` route handler has one entry in `admin-panel/src/lib/api/openapi/
 (`operationId`, group, `x-required-scope`, summary, query, body, response). Bodies, queries and
 responses reference the route's own zod validators — never a hand-written copy; routes that still
 validate by hand carry a short `bodyHint`. `src/lib/api/openapi/spec.ts` turns the registry into
-OpenAPI 3.1, served publicly at `GET /api/v1/openapi.json` (relative server URL, ETag, 5-min cache).
+OpenAPI 3.1, served publicly at `GET /api/v1/openapi.json` (relative server URL, ETag, 5-min cache;
+`If-None-Match` accepts `W/` values, lists and `*`).
 
 **Adding or changing a v1 route = updating its registry entry.** `bun run test:api-contract`
 (in PR CI and the release build) fails on a route without an entry or a stale entry (any HTTP

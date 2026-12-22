@@ -25,7 +25,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { status: 429, headers: { ...CORS, 'Retry-After': '60' } });
   }
   const { body, etag } = openApiJson();
-  if (request.headers.get('if-none-match') === etag) {
+  // Weak comparison over a list (RFC 9110): servers and proxies may mark the ETag as W/.
+  const known = request.headers.get('if-none-match')?.split(',').map((value) => value.trim().replace(/^W\//, ''));
+  if (known?.some((value) => value === etag || value === '*')) {
     return new NextResponse(null, { status: 304, headers: { ...CACHE, ETag: etag } });
   }
   return new NextResponse(body, { status: 200, headers: { ...CACHE, ETag: etag, 'Content-Type': 'application/json; charset=utf-8' } });
