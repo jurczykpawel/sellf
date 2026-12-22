@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { enrichBuyerWebhook } from '@/lib/webhooks/buyer-notifications';
 it('delivers the current key with license.issued and license.updated, without changing the other license events @J20', async () => {
- const single = vi.fn(async () => ({ data: { license_key: 'signed.key' }, error: null }));
+ const single = vi.fn(async () => ({ data: { license_key: 'signed.key', expires_at: '2027-01-01' }, error: null }));
  const q = { select: vi.fn(() => q), eq: vi.fn(() => q), single };
  const db = { from: vi.fn(() => q) };
  const data = { license: { id: 'license-1', expiresAt: '2027-01-01' }, customer: { email: 'buyer@example.com', locale: 'en' } };

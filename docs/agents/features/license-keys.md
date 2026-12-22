@@ -10,7 +10,8 @@ from `src/lib/license/verify.ts`, which licenses Sellf-the-product itself.
 calls `issueLicense`, which signs a token (`payloadB64url.sigB64url`, claims
 `{v,kid,product,email,order,tier,iat,exp}`) and records it in `issued_licenses`
 (idempotent per order). The token rides on the `purchase.completed` webhook payload
-(`licenses[]`) and on `license.issued` (`licenseKey`) for delivery. Buyers verify it against
+(`licenses[]`) and on `license.issued` (`licenseKey`) for delivery. At send time `license.issued` and
+`license.updated` take `licenseKey` and `license.expiresAt` from the same current row (`enrichBuyerWebhook`). Buyers verify it against
 the seller's public keys from `GET /api/licenses/jwks?seller=<id>`.
 
 **Free bundles:** On a new grant (zero price or full discount), `emitFreeAccessLead` resolves
