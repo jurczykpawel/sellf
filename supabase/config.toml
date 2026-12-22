@@ -70,7 +70,8 @@ enabled = true
 # in emails.
 site_url = "http://localhost:3000"
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-# For production, add your domain here (e.g. https://example.com)
+# Before `supabase config push`: set site_url to your shop, replace shop.example.invalid with your
+# shop's domain and remove the localhost and 127.0.0.1 entries, which are for local development only.
 additional_redirect_urls = [
   "http://127.0.0.1:3000",
   "http://localhost:3000",
@@ -78,8 +79,8 @@ additional_redirect_urls = [
   "http://localhost:3000/**",
   "http://127.0.0.1:3000/**",
   "http://localhost:3777/**",
-  "https://your-domain.com",
-  "https://your-domain.com/auth/callback"
+  "https://shop.example.invalid/auth/callback**",
+  "https://shop.example.invalid/pl/auth/callback**"
 ]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604800 (1 week).
 jwt_expiry = 3600
