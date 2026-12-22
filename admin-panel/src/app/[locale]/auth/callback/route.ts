@@ -123,8 +123,11 @@ async function finishSignIn(input: FinishInput): Promise<NextResponse> {
     if (locale === 'pl' || locale === 'en') redirectPath = `/${locale}${redirectPath}`
   }
 
-  // The cookie is written by the shop's own free-product form when the visitor clicks an external sign-in.
-  if (redirectTo === null && oauth && user.email) redirectPath = await attachFreeGrantRequest(redirectPath, user.email)
+  // `sf_free_claim` is written only by the free-product form's external sign-in buttons. The return path cookie
+  // is not enough: the login page fills it from its own address, which any site can link to.
+  if (redirectTo === null && oauth && user.email) {
+    redirectPath = await attachFreeGrantRequest(redirectPath, user.email, request.cookies.get('sf_free_claim')?.value)
+  }
 
   // Free products requested by e-mail reach the user on any sign-in, not only
   // via the product-access link. The product that link grants is skipped so it
@@ -150,6 +153,9 @@ async function finishSignIn(input: FinishInput): Promise<NextResponse> {
   // Clear the OAuth redirect cookie if it was used
   if (request.cookies.get('sf_oauth_redirect')) {
     redirectResponse.cookies.set('sf_oauth_redirect', '', { path: '/', maxAge: 0 })
+  }
+  if (request.cookies.get('sf_free_claim')) {
+    redirectResponse.cookies.set('sf_free_claim', '', { path: '/', maxAge: 0 })
   }
 
   return redirectResponse

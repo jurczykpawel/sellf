@@ -283,6 +283,8 @@ export default function FreeProductForm({ product, collectTermsOfService, bundle
     // does not allow arbitrary query params — only the exact registered URL passes.
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `sf_oauth_redirect=${encodeURIComponent(authRedirectPath)}; path=/; max-age=300; SameSite=Lax${secure}`;
+    // Marks this click as a free claim: the sign-in form sets the cookie above too, from the page address.
+    document.cookie = `sf_free_claim=${encodeURIComponent(product.slug)}; path=/; max-age=300; SameSite=Lax${secure}`;
     await signInWithOAuth(provider, `${window.location.origin}/auth/callback`);
   };
 

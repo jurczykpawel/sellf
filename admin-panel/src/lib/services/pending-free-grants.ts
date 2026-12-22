@@ -92,9 +92,9 @@ export async function claimPendingFreeGrants({
  * A free claim started with an external sign-in knows no address before the visitor leaves: the request of the
  * clicked product is saved for the signed-in address and carried in the link.
  */
-export async function attachFreeGrantRequest(path: string, email: string): Promise<string> {
+export async function attachFreeGrantRequest(path: string, email: string, clickedSlug: string | undefined): Promise<string> {
   const slug = productSlugHandledByRedirect(path);
-  if (!slug || /[?&]free_grant=/.test(path)) return path;
+  if (!slug || slug !== clickedSlug || /[?&]free_grant=/.test(path)) return path;
   const prepared = await prepareFreeGrantRequest(createAdminClient(), email, slug, {});
   return prepared.ok && prepared.requestId ? `${path}&free_grant=${prepared.requestId}` : path;
 }

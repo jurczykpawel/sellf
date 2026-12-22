@@ -39,6 +39,8 @@ export default function LoginForm({ redirectTo, onMagicLinkSent }: { redirectTo?
     if (redirectTo) {
       const secure = window.location.protocol === 'https:' ? '; Secure' : '';
       document.cookie = `sf_oauth_redirect=${encodeURIComponent(redirectTo)}; path=/; max-age=300; SameSite=Lax${secure}`;
+      // Signing in here is no claim of a product clicked earlier.
+      document.cookie = `sf_free_claim=; path=/; max-age=0; SameSite=Lax${secure}`;
     }
     await signInWithOAuth(provider, `${window.location.origin}/auth/callback`)
   }
