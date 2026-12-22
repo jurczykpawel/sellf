@@ -1,11 +1,10 @@
-import type { NextRequest } from 'next/server';
 import { isAllowedOrigin } from './origin-match';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const BODY_METHODS = new Set(['POST', 'PATCH', 'PUT']);
 
-function requestDeclaresBody(request: NextRequest): boolean {
+function requestDeclaresBody(request: Request): boolean {
   const contentLength = request.headers.get('content-length');
   if (contentLength !== null) return parseInt(contentLength, 10) > 0;
   if ((request.headers.get('transfer-encoding') || '').toLowerCase().includes('chunked')) return true;
@@ -20,13 +19,13 @@ function requestDeclaresBody(request: NextRequest): boolean {
  * For every non-safe method:
  * - when the client is a browser (it sends `Origin` or `Sec-Fetch-Site`),
  *   the request must come from the site's own origin;
- * - a declared body must be `application/json`.
+ * - a declared body must have the media type `application/json` exactly (parameters allowed).
  *
  * Clients that send neither header are not browsers (scripts, server-side
  * tools, test runners); only the content-type rule applies to them.
  * API-key/bearer callers don't need this check at all.
  */
-export function isSessionWriteAllowed(request: NextRequest): boolean {
+export function isSessionWriteAllowed(request: Request): boolean {
   if (SAFE_METHODS.has(request.method)) return true;
 
   const origin = request.headers.get('origin');
@@ -40,8 +39,8 @@ export function isSessionWriteAllowed(request: NextRequest): boolean {
   }
 
   if (requestDeclaresBody(request)) {
-    const contentType = (request.headers.get('content-type') || '').toLowerCase();
-    if (!contentType.includes('application/json')) return false;
+    const mediaType = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (mediaType !== 'application/json') return false;
   }
 
   return true;
