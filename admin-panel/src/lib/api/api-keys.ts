@@ -10,6 +10,7 @@ import { createHash, randomBytes, timingSafeEqual as cryptoTimingSafeEqual } fro
 import {
   API_SCOPES,
   ALL_SCOPES,
+  FULL_ACCESS_SCOPES,
   WILDCARD_SCOPE,
   scopeToI18nKey,
   type ApiScope,
@@ -20,7 +21,7 @@ import { ApiValidationError } from './errors';
 // Re-export client-safe scope constants so existing callers can keep
 // importing from '@/lib/api/api-keys'. The runtime helpers below depend
 // on Node crypto and must not leak into client bundles.
-export { API_SCOPES, ALL_SCOPES, WILDCARD_SCOPE, scopeToI18nKey };
+export { API_SCOPES, ALL_SCOPES, FULL_ACCESS_SCOPES, WILDCARD_SCOPE, scopeToI18nKey };
 export type { ApiScope, WildcardScope };
 
 // Key format: sf_{env}_{random}

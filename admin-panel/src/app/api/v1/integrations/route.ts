@@ -7,8 +7,8 @@
 
 import { NextRequest } from 'next/server';
 import {
-  ALL_SCOPES,
   API_SCOPES,
+  FULL_ACCESS_SCOPES,
   apiError,
   authenticate,
   handleApiError,
@@ -51,7 +51,10 @@ const BOOLEAN_FIELDS = new Set<keyof IntegrationsInput>([
 ]);
 
 /** Fields that choose which code runs on shop pages or where purchase data goes: panel session or full-access key only. */
-const FULL_ACCESS_FIELDS = ['umami_script_url', 'gtm_container_id', 'gtm_server_container_url', 'external_consent'] as const satisfies ReadonlyArray<AllowedField>;
+const FULL_ACCESS_FIELDS = [
+  'umami_script_url', 'umami_website_id', 'gtm_container_id', 'gtm_server_container_url', 'external_consent',
+  'facebook_pixel_id', 'ga4_measurement_id', 'google_ads_conversion_id',
+] as const satisfies ReadonlyArray<AllowedField>;
 
 const allowedFieldSet = new Set<string>(ALLOWED_FIELDS);
 
@@ -147,7 +150,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const restricted = FULL_ACCESS_FIELDS.filter((field) => updates[field] != null);
-    if (restricted.length > 0 && !hasAllScopes(auth.scopes, [...ALL_SCOPES])) {
+    if (restricted.length > 0 && !hasAllScopes(auth.scopes, [...FULL_ACCESS_SCOPES])) {
       return apiError(request, 'FORBIDDEN', `Changing ${restricted.join(', ')} needs an API key with full access or the admin panel`);
     }
 

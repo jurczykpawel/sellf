@@ -346,7 +346,7 @@ po numerze z poprzedniego sklepu, wpisanym z `#` albo bez (dokładne dopasowanie
 
 ## Integracje (śledzenie i zgody)
 
-`GET /api/v1/integrations` (zakres `integrations:read`) zwraca konfigurację bez sekretów. `PATCH /api/v1/integrations` (zakres `integrations:write`) zmienia tylko przesłane pola. Ustawienie `umami_script_url`, `gtm_container_id`, `gtm_server_container_url` lub `external_consent` wymaga klucza z pełnym dostępem (inaczej 403).
+`GET /api/v1/integrations` (zakres `integrations:read`) zwraca konfigurację bez sekretów. `PATCH /api/v1/integrations` (zakres `integrations:write`) zmienia tylko przesłane pola. Ustawienie `umami_script_url`, `umami_website_id`, `gtm_container_id`, `gtm_server_container_url`, `facebook_pixel_id`, `ga4_measurement_id`, `google_ads_conversion_id` lub `external_consent` wymaga klucza z pełnym dostępem (inaczej 403).
 
 Obsługiwane pola: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabled`, `ga4_measurement_id`, `google_ads_conversion_id`, `google_ads_conversion_label`, `facebook_pixel_id`, `facebook_capi_token`, `facebook_test_event_code`, `fb_capi_enabled`, `conversion_tracking_mode`, `umami_website_id`, `umami_script_url`, `cookie_consent_enabled`, `consent_logging_enabled`, `consent_provider`, `external_consent`.
 

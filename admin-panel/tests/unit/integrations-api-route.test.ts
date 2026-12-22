@@ -52,18 +52,22 @@ describe('PATCH /api/v1/integrations', () => {
     );
   });
 
-  describe('fields that choose which code runs on shop pages', () => {
+  describe('fields that choose which code runs on shop pages or where purchase data goes', () => {
     const narrowKey = { method: 'api_key', admin: { userId: 'admin-1' }, apiKey: { id: 'key-1' }, scopes: [API_SCOPES.INTEGRATIONS_WRITE] };
     const codeFields = [
       { umami_script_url: 'https://stats.example.com/script.js' },
       { gtm_container_id: 'GTM-ABC123' },
       { gtm_server_container_url: 'https://gtm.example.com' },
+      { umami_website_id: '7a0c1f52-3f0a-4c36-9d55-0d6a1b1f2c3d' },
+      { facebook_pixel_id: '123456789012345' },
+      { ga4_measurement_id: 'G-ABC123XYZ9' },
+      { google_ads_conversion_id: 'AW-123456789' },
       { external_consent: { adapter: 'auto', snippet: '<script src="https://cmp.example.com/a.js"></script>' } },
     ];
 
     it.each(codeFields)('refuses %j from a key without full access', async (body) => {
       m.authenticate.mockResolvedValue(narrowKey);
-      const response = await PATCH(req('PATCH', { ...body, facebook_pixel_id: '12' }));
+      const response = await PATCH(req('PATCH', { ...body, gtm_ss_enabled: true }));
       expect(response.status).toBe(403);
       expect((await response.json()).error.message).toContain(Object.keys(body)[0]);
       expect(m.save).not.toHaveBeenCalled();
@@ -77,7 +81,18 @@ describe('PATCH /api/v1/integrations', () => {
 
     it('lets a narrow key clear them and change the other fields', async () => {
       m.authenticate.mockResolvedValue(narrowKey);
-      expect((await PATCH(req('PATCH', { umami_script_url: null, gtm_container_id: ' ', external_consent: null, ga4_measurement_id: 'G-ABC123XYZ9' }))).status).toBe(200);
+      expect((await PATCH(req('PATCH', { umami_script_url: null, gtm_container_id: ' ', external_consent: null, facebook_pixel_id: null, gtm_ss_enabled: false, conversion_tracking_mode: 'strict' }))).status).toBe(200);
+    });
+
+    it('accepts a full-access key made before newer scopes existed', async () => {
+      const newer = ['imports:read', 'imports:write', 'licenses:read', 'licenses:write'];
+      m.authenticate.mockResolvedValue({ ...narrowKey, scopes: ALL_SCOPES.filter((scope) => !newer.includes(scope)) });
+      expect((await PATCH(req('PATCH', codeFields[0]))).status).toBe(200);
+    });
+
+    it.each(['users:write', 'system:write', 'payments:refund'])('refuses a key that lacks only %s', async (missing) => {
+      m.authenticate.mockResolvedValue({ ...narrowKey, scopes: ALL_SCOPES.filter((scope) => scope !== missing) });
+      expect((await PATCH(req('PATCH', codeFields[0]))).status).toBe(403);
     });
   });
 
