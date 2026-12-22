@@ -20,7 +20,7 @@ const tx = { id: 'tx-order', order_number: 1001, session_id: 'cs_order', custome
 const line = { product_id: 'product', item_type: 'main_product', discounted_total: 123, currency: 'PLN', vat_rate: 23, tax_behavior: 'inclusive', vat_exempt: false, net_amount: 10000, tax_amount: 2300 };
 const product = { id: 'product', name: 'Course', slug: 'course', price: 123, currency: 'PLN', icon: null };
 function client(sales_mode?: 'managed' | 'direct') {
-  return { from: (table: string) => {
+  return { rpc: async () => ({ data: new Date().toISOString(), error: null }), from: (table: string) => {
     const q = {
       select: () => q, eq: () => q, update: vi.fn(() => q),
       maybeSingle: async () => ({ data: null, error: null }),

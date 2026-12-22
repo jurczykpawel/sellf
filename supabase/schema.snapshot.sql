@@ -5301,6 +5301,29 @@ END $$;
 ALTER FUNCTION public.claim_license_mail(p_key text, p_email text, p_redirect_to text, p_data jsonb) OWNER TO postgres;
 
 --
+-- Name: claim_order_fulfillment(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.claim_order_fulfillment(p_id uuid) RETURNS timestamp with time zone
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE claimed timestamptz;
+BEGIN
+  UPDATE public.payment_transactions SET fulfillment_claimed_at = clock_timestamp()
+  WHERE id = p_id AND fulfillment_pending
+    AND (fulfillment_claimed_at IS NULL OR fulfillment_claimed_at < now() - interval '2 minutes')
+  RETURNING fulfillment_claimed_at INTO claimed;
+  IF NOT FOUND AND EXISTS (SELECT FROM public.payment_transactions WHERE id = p_id AND fulfillment_pending) THEN
+    RAISE EXCEPTION 'Order fulfillment in progress' USING ERRCODE = '55P03';
+  END IF;
+  RETURN claimed;
+END $$;
+
+
+ALTER FUNCTION public.claim_order_fulfillment(p_id uuid) OWNER TO postgres;
+
+--
 -- Name: claim_paid_subscription_access(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11487,6 +11510,7 @@ CREATE TABLE public.payment_transactions (
     presentment_amount bigint,
     presentment_currency text,
     tax_liability text,
+    fulfillment_claimed_at timestamp with time zone,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
@@ -27446,6 +27470,8 @@ function | public.claim_guest_purchases_for_user(p_user_id uuid) | postgres | EX
 function | public.claim_guest_purchases_for_user(p_user_id uuid) | service_role | EXECUTE | postgres | -
 function | public.claim_license_mail(p_key text, p_email text, p_redirect_to text, p_data jsonb) | postgres | EXECUTE | postgres | -
 function | public.claim_license_mail(p_key text, p_email text, p_redirect_to text, p_data jsonb) | service_role | EXECUTE | postgres | -
+function | public.claim_order_fulfillment(p_id uuid) | postgres | EXECUTE | postgres | -
+function | public.claim_order_fulfillment(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public.claim_paid_subscription_access(p_user_id uuid) | postgres | EXECUTE | postgres | -
 function | public.claim_paid_subscription_access(p_user_id uuid) | service_role | EXECUTE | postgres | -
 function | public.claim_webhook_delivery(p_id uuid) | postgres | EXECUTE | postgres | -
