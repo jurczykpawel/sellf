@@ -1546,3 +1546,26 @@ BEGIN
   UPDATE public.payment_disputes SET payload=result WHERE stripe_dispute_id=p_dispute_id;
   RETURN result;
 END $$;
+
+-- A card order has one guest purchase, including its paid lines and granted components.
+DO $mail$
+DECLARE fn text := pg_get_functiondef('public.license_mail_is_current(text,jsonb)'::regprocedure);
+  old_clause text := 'AND g.product_id=l.product_id';
+  new_clause text := 'AND (g.product_id=l.product_id OR l.product_id IN (
+            SELECT li.product_id FROM public.payment_line_items li WHERE li.transaction_id=t.id
+            UNION SELECT public.order_granted_components(t.id)))';
+BEGIN
+  IF strpos(fn,old_clause)>0 THEN EXECUTE replace(fn,old_clause,new_clause);
+  ELSIF strpos(fn,new_clause)=0 THEN RAISE EXCEPTION 'Unexpected guest license check'; END IF;
+END $mail$;
+
+CREATE OR REPLACE FUNCTION public.finish_license_mail(p_retry_id uuid, p_completed boolean, p_error text DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+BEGIN
+  IF p_completed THEN
+    WITH removed AS (DELETE FROM public.auth_mail_retries WHERE id=p_retry_id RETURNING license_mail_key)
+    DELETE FROM public.license_mail_receipts WHERE p_error='stale' AND mail_key IN (SELECT license_mail_key FROM removed);
+  ELSE
+    UPDATE public.auth_mail_retries SET next_attempt_at=now()+interval '2 minutes',last_error=left(p_error,40) WHERE id=p_retry_id;
+  END IF;
+END $$;

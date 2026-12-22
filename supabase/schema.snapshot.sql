@@ -7019,10 +7019,10 @@ CREATE FUNCTION public.finish_license_mail(p_retry_id uuid, p_completed boolean,
     AS $$
 BEGIN
   IF p_completed THEN
-    DELETE FROM public.auth_mail_retries WHERE id=p_retry_id;
+    WITH removed AS (DELETE FROM public.auth_mail_retries WHERE id=p_retry_id RETURNING license_mail_key)
+    DELETE FROM public.license_mail_receipts WHERE p_error='stale' AND mail_key IN (SELECT license_mail_key FROM removed);
   ELSE
-    UPDATE public.auth_mail_retries SET next_attempt_at=now()+interval '2 minutes',last_error=left(p_error,40)
-      WHERE id=p_retry_id;
+    UPDATE public.auth_mail_retries SET next_attempt_at=now()+interval '2 minutes',last_error=left(p_error,40) WHERE id=p_retry_id;
   END IF;
 END $$;
 
@@ -11384,7 +11384,9 @@ AND NOT EXISTS (
             AND (a.access_expires_at IS NULL OR a.access_expires_at>now())) OR
         EXISTS (SELECT 1 FROM public.guest_purchases g
           JOIN public.payment_transactions t ON t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id)
-          WHERE lower(g.customer_email)=lower(p_email) AND g.product_id=l.product_id
+          WHERE lower(g.customer_email)=lower(p_email) AND (g.product_id=l.product_id OR l.product_id IN (
+            SELECT li.product_id FROM public.payment_line_items li WHERE li.transaction_id=t.id
+            UNION SELECT public.order_granted_components(t.id)))
             AND g.claimed_by_user_id IS NULL AND t.status IN ('completed','partially_refunded')
             AND l.order_id IN (t.id::text,t.session_id,t.stripe_payment_intent_id,t.stripe_invoice_id)))
   )

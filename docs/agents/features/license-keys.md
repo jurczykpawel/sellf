@@ -84,6 +84,8 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   projects metadata through `license-revoke-webhook-payload.ts`; signed tokens never enter
   the event payload. Subscription and dispatch both require the existing Pro
   `license-revoked-webhook` feature through `EVENT_FEATURE_REQUIREMENTS`.
+- **Guest license mail** — a card order has one unclaimed guest purchase. For that same paid order
+  `license_mail_is_current` accepts its main product, payment lines and `order_granted_components`.
 - **Dispute restoration** — `payment_disputes.revoked_license_ids` records the licenses changed
   by the dispute. `issued_licenses.revoked_by_dispute_id` identifies the current revocation
   owner. `apply_payment_dispute` clears only its own revocations after won or a closed inquiry, atomically with
