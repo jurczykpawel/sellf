@@ -122,7 +122,7 @@ https://supabase.com and skip to Step 3. No extra resource inside Coolify.
    GOTRUE_MAILER_TEMPLATES_RECOVERY=https://<your-sellf-domain>/auth-email-templates/recovery.html
    GOTRUE_MAILER_TEMPLATES_INVITE=https://<your-sellf-domain>/auth-email-templates/invite.html
    GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE=https://<your-sellf-domain>/auth-email-templates/email-change.html
-   GOTRUE_URI_ALLOW_LIST=https://<your-sellf-domain>/*
+   GOTRUE_URI_ALLOW_LIST=https://<your-sellf-domain>/auth/callback**,https://<your-sellf-domain>/pl/auth/callback**
    ```
    (These templates ship with Sellf and are served as static files by the
    Sellf container itself — see [full-stack.md](/full-stack/#part-2--magic-link-email-templates)

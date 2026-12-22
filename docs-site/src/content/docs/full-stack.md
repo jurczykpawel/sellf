@@ -112,7 +112,7 @@ GOTRUE_MAILER_TEMPLATES_INVITE=https://your-shop.example.com/auth-email-template
 GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE=https://your-shop.example.com/auth-email-templates/email-change.html
 
 # Also required so GoTrue accepts redirects back to your Sellf domain:
-GOTRUE_URI_ALLOW_LIST=https://your-shop.example.com/*
+GOTRUE_URI_ALLOW_LIST=https://your-shop.example.com/auth/callback**,https://your-shop.example.com/pl/auth/callback**
 ```
 
 Restart the Supabase auth container after editing `.env`. See

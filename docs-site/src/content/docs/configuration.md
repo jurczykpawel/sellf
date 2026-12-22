@@ -20,8 +20,8 @@ at runtime. If the server reaches Supabase over an internal network, set
 `PUBLIC_SUPABASE_URL` to its browser-reachable URL. Missing runtime configuration
 produces an authentication error rather than a connection to a dummy host.
 
-In Supabase Auth, add `https://your-store.example/auth/callback` or
-`https://your-store.example/**` to **Redirect URLs**. Sellf guarantees an absolute
+In Supabase Auth, set **Site URL** to the shop and add only `https://your-store.example/auth/callback**`
+and `https://your-store.example/pl/auth/callback**` to **Redirect URLs**. Sellf guarantees an absolute
 callback with a query because email templates append `&token_hash`. Keep that template
 format. Supabase's redirect allowlist is independent of Sellf; the application cannot
 cheaply inspect it at startup. Verify the actual delivered email after configuration.

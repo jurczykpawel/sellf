@@ -20,8 +20,8 @@ w runtime. Gdy Supabase jest dostępny dla serwera pod adresem wewnętrznym, ust
 `PUBLIC_SUPABASE_URL` na adres osiągalny z przeglądarki. Brak runtime-config oznacza
 błąd uwierzytelniania, a nie połączenie z hostem zastępczym.
 
-W Supabase Auth dodaj `https://twoj-sklep.pl/auth/callback` lub
-`https://twoj-sklep.pl/**` do **Redirect URLs**. Sellf gwarantuje absolutny callback
+W Supabase Auth ustaw **Site URL** na adres sklepu i dodaj do **Redirect URLs** tylko
+`https://twoj-sklep.pl/auth/callback**` oraz `https://twoj-sklep.pl/pl/auth/callback**`. Sellf gwarantuje absolutny callback
 z `?`, ponieważ szablony dopisują `&token_hash`. Nie zmieniaj tego formatu szablonów.
 Lista redirectów Supabase jest niezależna od konfiguracji Sellf; aplikacja nie może
 jej tanio odczytać przy starcie. Sprawdź rzeczywisty link w dostarczonym e-mailu po

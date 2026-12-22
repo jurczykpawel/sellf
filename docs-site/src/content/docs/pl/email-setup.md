@@ -57,7 +57,7 @@ Użyj rzeczywistego hosta i portu dostawcy. Oficjalny stos Docker przyjmuje w `.
 
 W Supabase Cloud otwórz **Authentication → Sign In / Providers → Email**, włącz **Confirm Email** i zapisz. Zakupy gościa trafiają na konto po potwierdzeniu adresu, którego użyto przy zakupie.
 
-Dla lokalnego CLI ustaw `enable_confirmations = true` w sekcji `[auth.email]` pliku `supabase/config.toml`, następnie uruchom `supabase stop` i `supabase start`. Dla powiązanego projektu Cloud przejrzyj konfigurację i zastosuj `supabase config push --project-ref <project-ref>`. `supabase db push` stosuje migracje bazy, nie konfigurację Auth. W Dockerze ustaw `GOTRUE_MAILER_AUTOCONFIRM=false` i odtwórz usługę Auth.
+Dla lokalnego CLI ustaw `enable_confirmations = true` w sekcji `[auth.email]` pliku `supabase/config.toml`, następnie uruchom `supabase stop` i `supabase start`. Dla powiązanego projektu Cloud najpierw ustaw w `supabase/config.toml` `site_url` na adres sklepu, w `additional_redirect_urls` zamień `shop.example.invalid` na swoją domenę (tylko wpisy `/auth/callback**` i `/pl/auth/callback**`) i usuń wpisy localhost; potem zastosuj `supabase config push --project-ref <project-ref>`. `supabase db push` stosuje migracje bazy, nie konfigurację Auth. W Dockerze ustaw `GOTRUE_MAILER_AUTOCONFIRM=false` i odtwórz usługę Auth.
 
 Wgraj oba szablony Sellfa: **Confirm sign up** (`confirmation.html`, `type=signup`) i **Magic link** (`magic-link.html`, `type=magiclink`). Nowy adres logujący się magic linkiem otrzymuje szablon confirmation. Oba linki muszą prowadzić przez `/auth/callback` z `RedirectTo`, `TokenHash` i właściwym `type`. Przetestuj nowy adres: przed kliknięciem linku brak dostępu do zakupów gościa, po kliknięciu zakupy pojawiają się na koncie. Rejestracja hasłem również wymaga linku; Google/GitHub potwierdzają adres w swoim procesie logowania.
 
@@ -139,14 +139,14 @@ Możesz zmienić kolory, widoczny tekst, tematy i logo; dla nowego obrazka użyj
 
 Szablony **magic-link i confirmation** Sellfa używają `{{ .RedirectTo }}` i `{{ .TokenHash }}`. Nie zmieniaj pisowni, wielkości liter, nawiasów, parametrów `token_hash`, `type` ani separatorów `&`. `RedirectTo` zawiera już ścieżkę callback i parametry przekazane przez Sellfa. Nie zastępuj go `{{ .SiteURL }}` ani domyślnym `{{ .ConfirmationURL }}`.
 
-Dostarczone pliki **invite, recovery i email-change** obecnie używają `{{ .ConfirmationURL }}`. Te linki również zachowaj bez zmian; samo wgranie plików nie potwierdza działania tych osobnych procesów. Przetestuj każdy włączony proces, zanim zaczniesz na nim polegać. [Supabase opisuje znaczenie zmiennych](https://supabase.com/docs/guides/auth/auth-email-templates#terminology).
+Pliki **invite, recovery i email-change** używają `{{ .SiteURL }}/auth/callback` z `TokenHash` i swoim `type`, więc samo otwarcie linku z maila niczego nie zużywa: trzeba nacisnąć przycisk. Nie zmieniaj tych linków i ustaw poprawny **Site URL**. Mail o zmianie adresu pokazuje obecny adres (`{{ .Email }}`) i nowy (`{{ .NewEmail }}`); przy włączonym podwójnym potwierdzeniu adres zmienia się po potwierdzeniu z obu skrzynek. Przetestuj każdy włączony proces. [Supabase opisuje znaczenie zmiennych](https://supabase.com/docs/guides/auth/auth-email-templates#terminology).
 
 ## 6. Ustaw adres sklepu i dozwolone przekierowania
 
 W Supabase Cloud otwórz **Authentication → URL Configuration**:
 
 1. Ustaw **Site URL** na publiczny adres sklepu, np. `https://twoj-sklep.pl`.
-2. Dodaj `https://twoj-sklep.pl/**` w **Redirect URLs** i zapisz.
+2. Dodaj w **Redirect URLs** `https://twoj-sklep.pl/auth/callback**` i `https://twoj-sklep.pl/pl/auth/callback**`, usuń szersze wpisy sklepu, np. `https://twoj-sklep.pl/**`, i zapisz.
 3. Ustaw zmienną środowiskową Sellfa `SITE_URL` na ten sam adres.
 
 Wpis na liście dopuszcza ścieżki callback i parametry generowane przez Sellfa. Dodaj każdą domenę sklepu, której faktycznie używasz; nie dopuszczaj dowolnych domen. Supabase wyjaśnia [Site URL i działanie wildcardów](https://supabase.com/docs/guides/auth/redirect-urls).
@@ -161,7 +161,7 @@ Brakuje `/auth/callback` i początku parametrów zapytania. Najpierw sprawdź li
 
 **Sellf ≥ 2026.10.3 buduje linki z `SITE_URL` w czasie działania aplikacji.** Ustaw tę zmienną w uruchomionej instancji; gotowy release nie zna domeny Twojego sklepu. Nie zastępuje to ustawień Site URL i Redirect URLs w Supabase.
 
-Dla Auth na własnym serwerze ustaw `GOTRUE_SITE_URL=https://twoj-sklep.pl` i `GOTRUE_URI_ALLOW_LIST=https://twoj-sklep.pl/**` (lub odpowiednie zmienne `.env` mapowane przez Twój stos). Zobacz [konfigurację Auth](https://supabase.com/docs/guides/self-hosting/auth/config).
+Dla Auth na własnym serwerze ustaw `GOTRUE_SITE_URL=https://twoj-sklep.pl` i `GOTRUE_URI_ALLOW_LIST=https://twoj-sklep.pl/auth/callback**,https://twoj-sklep.pl/pl/auth/callback**` (lub odpowiednie zmienne `.env` mapowane przez Twój stos). Zobacz [konfigurację Auth](https://supabase.com/docs/guides/self-hosting/auth/config).
 
 ## 7. Przetestuj logowanie od początku do końca
 
@@ -189,7 +189,7 @@ Sprawdź aktualną oficjalną dokumentację Supabase i dostawcy. Przeprowadź mn
 
 Wgraj wszystkie pięć szablonów z mojej wersji Sellfa przez dashboard lub Management API albo ustaw adresy szablonów self-hosted. Zachowaj wszystkie dostarczone linki uwierzytelniające, szczególnie TokenHash i RedirectTo w magic-link/confirmation; zmieniaj tylko wygląd i widoczny tekst.
 
-Ustaw Site URL w Supabase, dopuść https://DOMENA-MOJEGO-SKLEPU/** w Redirect URLs i sprawdź SITE_URL Sellfa (od ≥ 2026.10.3 odczytywany w czasie działania). Zdiagnozuj linki bez /auth/callback.
+Ustaw Site URL w Supabase, dopuść w Redirect URLs tylko https://DOMENA-MOJEGO-SKLEPU/auth/callback** i https://DOMENA-MOJEGO-SKLEPU/pl/auth/callback** i sprawdź SITE_URL Sellfa (od ≥ 2026.10.3 odczytywany w czasie działania). Zdiagnozuj linki bez /auth/callback.
 
 Przeprowadź rzeczywisty test logowania ze sklepu, sprawdzenie nadawcy/domeny i uwierzytelnienia DNS oraz test spam score na jednorazowym koncie. Pozostałe włączone procesy przetestuj osobno. Podaj zweryfikowane wyniki i to, co zostało nieprzetestowane; nie ogłaszaj sukcesu na podstawie samych ustawień.
 ```
