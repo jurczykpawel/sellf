@@ -976,6 +976,10 @@ export async function verifyPaymentIntent(
             };
           }
 
+          await backfillBuyerDetails(serviceClient, {
+            sessionId: canonicalSessionId, metadata: ownerSession?.metadata ?? paymentIntent.metadata,
+            customerDetails: ownerSession?.customer_details,
+          });
           await fulfillStripeOrder({
             supabase: serviceClient, stripe, transactionId: paymentResult.transaction_id,
             sessionId: canonicalSessionId, paymentIntentId: paymentIntent.id, productId,

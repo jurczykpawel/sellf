@@ -39,6 +39,10 @@ for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per 
 
 # Refund notifications
 
+For every full Stripe refund, a failed access revocation (including a bump or bundle component) returns HTTP 500 before notification. Redelivery retries revocation even when the order is already refunded.
+On replay of the same full refund, refund.issued derives payment.statusBefore from the refunded total
+minus that refund, for both direct and managed orders.
+
 `payment_refunds` stores each Stripe refund identity and current status;
 `payment_refund_events` retains every observed status version until queued.
 Service-only RPCs `observe_payment_refund` / `confirm_refund_notification` serialize
@@ -96,6 +100,9 @@ Stripe ID, amount, currency and status. See `tests/unit/payment/managed-events.i
 `invoices` has one row per transaction; admin reads use RLS, writes use service role.
 `issueInvoiceForTransaction(id)` claims a durable attempt before provider calls,
 looks up the stable instance/order `oid`, then issues with `oid_unique`.
+A transient buyer write failure defers the purchase webhook and automatic invoice until payment
+verification or Stripe redelivery saves the buyer. This happens before the first invoice attempt.
+Subscription events defer their own `invoice.paid` delivery and keep the original Stripe invoice.
 Purchase fulfillment runs automatic issuance after its completion webhook; existing
 invoice references enrich the event. Bank-transfer placement calls the same function
 when integrated. Schedule `invoices-retry` each minute; failed attempts back off up

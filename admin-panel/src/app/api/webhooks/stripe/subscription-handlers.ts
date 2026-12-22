@@ -22,7 +22,7 @@ import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import type { LicenseRevocationReason } from '@/lib/license-keys/revoke';
-import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
+import { backfillBuyerDetails, BuyerSaveError } from '@/lib/payment/buyer-details';
 import { captureAndPersistInvoiceTax } from '@/lib/services/tax-snapshot';
 import { fromMinorUnits, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import {
@@ -283,19 +283,36 @@ async function resolveSubscriptionContext(
   supabase: AdminClient,
   platformClient: PlatformClient,
   sub: Stripe.Subscription,
-  email: string
+  email: string | null
 ): Promise<SubscriptionContextResult> {
-  email = normalizePurchaseEmail(email);
   // The first webhook for a given stripe_subscription_id stores the
   // product_id mapping in public.subscriptions. Subsequent events read
   // back the stored binding instead of trusting subscription.metadata, and
   // also load the per-sub stripe_price_id captured at first webhook so the
   // binding survives admin product-price rollover.
-  const { data: existingSub } = await supabase
+  const { data: existingSub, error: lookupError } = await supabase
     .from('subscriptions')
-    .select('product_id, stripe_price_id, user_id, status')
+    .select('id, product_id, stripe_price_id, user_id, status')
     .eq('stripe_subscription_id', sub.id)
     .maybeSingle();
+
+  // A deleted Stripe customer can only end a subscription already bound here.
+  if (email === null) {
+    if (lookupError) return { ok: false, reason: 'Subscription lookup failed' };
+    if (!existingSub?.user_id) return { ok: false, reason: 'Customer is deleted' };
+    const { data, error } = await platformClient.auth.admin.getUserById(existingSub.user_id);
+    if (error) return { ok: false, reason: 'Subscription account email unavailable' };
+    email = data.user.email || '';
+    if (!email) {
+      const order = await supabase.from('payment_transactions').select('customer_email')
+        .eq('subscription_id', existingSub.id).in('status', ['completed', 'partially_refunded'])
+        .not('customer_email', 'is', null).neq('customer_email', '')
+        .order('created_at', { ascending: false }).order('id').limit(1).maybeSingle();
+      if (order.error) return { ok: false, reason: 'Subscription order email unavailable' };
+      email = order.data?.customer_email ?? '';
+    }
+  }
+  email = normalizePurchaseEmail(email);
 
   const metaProductId = productIdFromSubscription(sub);
   const subPriceId = (sub.items.data[0] as unknown as { price?: { id?: string } })?.price?.id;
@@ -746,6 +763,22 @@ export async function handleSubscriptionCreated(
 // customer.subscription.updated
 // ---------------------------------------------------------------------------
 
+async function resolveSubscriptionChange(
+  supabase: AdminClient, platformClient: PlatformClient, stripe: Stripe, sub: Stripe.Subscription,
+): Promise<SubscriptionContextResult> {
+  let email = customerEmailFromInvoiceOrSub(undefined, sub);
+  if (!email) {
+    const customer = await stripe.customers.retrieve(typeof sub.customer === 'string' ? sub.customer : sub.customer.id);
+    if (customer.deleted) {
+      if (!TERMINAL_STATUSES.has(sub.status)) return { ok: false, reason: 'Customer is deleted' };
+      return resolveSubscriptionContext(supabase, platformClient, sub, null);
+    }
+    email = customer.email;
+  }
+  if (!email) return { ok: false, reason: 'No email on customer' };
+  return resolveSubscriptionContext(supabase, platformClient, sub, email);
+}
+
 export async function handleSubscriptionUpdated(
   sub: Stripe.Subscription,
   supabase: AdminClient,
@@ -753,17 +786,7 @@ export async function handleSubscriptionUpdated(
   stripe: Stripe,
   previousAttributes?: Partial<Stripe.Subscription>
 ): Promise<HandlerResult> {
-  let email = customerEmailFromInvoiceOrSub(undefined, sub);
-  if (!email) {
-    const customer = await stripe.customers.retrieve(
-      typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-    );
-    if (customer.deleted) return { processed: false, message: 'Customer is deleted' };
-    email = customer.email ?? null;
-  }
-  if (!email) return { processed: false, message: 'No email on customer' };
-
-  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email);
+  const ctxResult = await resolveSubscriptionChange(supabase, platformClient, stripe, sub);
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
@@ -900,17 +923,7 @@ export async function handleSubscriptionDeleted(
   platformClient: PlatformClient,
   stripe: Stripe
 ): Promise<HandlerResult> {
-  let email = customerEmailFromInvoiceOrSub(undefined, sub);
-  if (!email) {
-    const customer = await stripe.customers.retrieve(
-      typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-    );
-    if (customer.deleted) return { processed: false, message: 'Customer is deleted' };
-    email = customer.email ?? null;
-  }
-  if (!email) return { processed: false, message: 'No email on customer' };
-
-  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email);
+  const ctxResult = await resolveSubscriptionChange(supabase, platformClient, stripe, sub);
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
@@ -1173,20 +1186,19 @@ export async function handleInvoicePaid(
     if (buyerSourceError) throw buyerSourceError;
     const intent = !session && paymentIntentId ? await stripe.paymentIntents.retrieve(paymentIntentId) : null;
     const buyerMetadata = { ...sub.metadata, ...invoice.metadata, ...session?.metadata, ...intent?.metadata };
-    if (session || buyerMetadata.full_name || buyerMetadata.first_name) {
-      await backfillBuyerDetails(supabase, {
-        sessionId: invoice.id!, metadata: buyerMetadata, customerDetails: session?.customer_details,
+    await backfillBuyerDetails(supabase, {
+      sessionId: invoice.id!, metadata: buyerMetadata, customerDetails: session?.customer_details,
+    });
+    if (!sub.metadata.full_name && buyerMetadata.full_name) {
+      await stripe.subscriptions.update(sub.id, {
+        metadata: Object.fromEntries([
+          'first_name', 'last_name', 'full_name', 'terms_accepted', 'needs_invoice', 'nip',
+          'company_name', 'address', 'city', 'postal_code', 'country',
+        ].filter(key => buyerMetadata[key] !== undefined).map(key => [key, buyerMetadata[key]])),
       });
-      if (!sub.metadata.full_name && buyerMetadata.full_name) {
-        await stripe.subscriptions.update(sub.id, {
-          metadata: Object.fromEntries([
-            'first_name', 'last_name', 'full_name', 'terms_accepted', 'needs_invoice', 'nip',
-            'company_name', 'address', 'city', 'postal_code', 'country',
-          ].filter(key => buyerMetadata[key] !== undefined).map(key => [key, buyerMetadata[key]])),
-        });
-      }
     }
   } catch (error) {
+    if (error instanceof BuyerSaveError) return { processed: false, message: error.message };
     console.error('[handleInvoicePaid] Buyer details unavailable:', error instanceof Error ? error.message : 'Unknown error');
   }
   if (insertedTx.fulfillment_pending !== true) return { processed: true, message: `Invoice already booked: ${invoice.id}` };

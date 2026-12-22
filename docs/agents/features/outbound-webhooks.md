@@ -12,6 +12,16 @@ once; an accepted request can be retried after an interrupted sender.
 directly inserted completed orders count as fulfilled. Payment completion sets it
 to true atomically; successful license issuance and durable delivery preparation
 clear it independently of access granting.
+One-time Stripe events, payment verification and bank transfers share the service-only
+`claim_order_fulfillment` update. It leaves `fulfillment_pending` true during delivery.
+Only the matching `fulfillment_claimed_at` can release or finish the attempt. Errors release it
+immediately. After a crash it can be reclaimed after two minutes, matching transfer recovery.
+A busy order asks Stripe to retry (500). Confirmation shows `received` and refreshes every three
+seconds. Retries reuse license, mail, delivery and invoice keys. Only the attempt that closes the
+order sends the server Purchase, including when confirmation wins. It uses the stored marketing
+consent and the same session ID (transaction ID for transfers) as before.
+See `tests/unit/payment/single-fulfillment.integration.test.ts`.
+
 All paid-order completion paths resume unfinished fulfillment. Invoice retries
 also recover missing access and delivery. Endpoint customization cannot replace
 or remove the envelope `id`. The retry worker leases rows through the existing

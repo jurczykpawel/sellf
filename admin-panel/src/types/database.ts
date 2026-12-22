@@ -2879,6 +2879,7 @@ export type Database = {
           custom_field_values: Json
           customer_email: string
           expires_at: string | null
+          fulfillment_claimed_at: string | null
           fulfillment_pending: boolean
           fx_margin_bps: number | null
           fx_rate: number | null
@@ -2967,6 +2968,7 @@ export type Database = {
           custom_field_values?: Json
           customer_email: string
           expires_at?: string | null
+          fulfillment_claimed_at?: string | null
           fulfillment_pending?: boolean
           fx_margin_bps?: number | null
           fx_rate?: number | null
@@ -3055,6 +3057,7 @@ export type Database = {
           custom_field_values?: Json
           customer_email?: string
           expires_at?: string | null
+          fulfillment_claimed_at?: string | null
           fulfillment_pending?: boolean
           fx_margin_bps?: number | null
           fx_rate?: number | null
@@ -6497,6 +6500,7 @@ export type Database = {
         }
         Returns: string
       }
+      claim_order_fulfillment: { Args: { p_id: string }; Returns: string }
       claim_paid_subscription_access: {
         Args: { p_user_id: string }
         Returns: undefined
@@ -8238,6 +8242,7 @@ export type Database = {
           custom_field_values: Json
           customer_email: string
           expires_at: string | null
+          fulfillment_claimed_at: string | null
           fulfillment_pending: boolean
           fx_margin_bps: number | null
           fx_rate: number | null

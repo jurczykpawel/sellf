@@ -204,6 +204,8 @@ Umami is a privacy-focused alternative to Google Analytics. Sign up at [umami.is
 
 Each order and free signup stores the buyer's marketing consent from the moment it was placed, and the server-side Purchase and Lead carry it (card, BLIK, confirmed bank transfer, free product). A buyer who accepted and closed the tab before the thank-you page is therefore still reported, under the same event id (`purchase_<id>`), without double counting.
 
+For a one-time Stripe payment, either the confirmation page or a Stripe webhook can finish the order. Only the first to finish sends the server-side Purchase.
+
 | Mode | Buyer accepted marketing | Buyer did not |
 |------|--------------------------|---------------|
 | `strict` | sent | not sent |
