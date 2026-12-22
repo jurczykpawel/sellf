@@ -12,6 +12,7 @@ const blog = defineCollection({
     keyword: text,
     description: text,
     date: z.coerce.date().optional(),
+    updated: z.coerce.date().optional(),
     topic: z.enum(Object.keys(topics) as (keyof typeof topics)[]),
     cover: z.strictObject({ product: text, price: text, field: text.optional(), button: text, result: text }),
     draft: z.boolean().optional(),

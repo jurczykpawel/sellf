@@ -17,6 +17,25 @@ Node 22.18+ is required for the test runner's TypeScript support. Use Bun 1.3.14
 
 The copy in `src/messages/{pl,en}.json` originated in the application's `/about` route. The components now render without React hydration. Screenshots come from `admin-panel/public/screenshots/` and are optimized to responsive AVIF/WebP at build time. The fee calculator works locally. Checkout, login wall and subscription flows are explicitly marked static previews; the live demo is at `https://demo.sellf.app`. Deployment links go to the maintained documentation. Pro pricing links to the current offer.
 
+## Adding a blog post
+
+One post is two files with the same name: `src/content/blog/<slug>.md` (Polish) and `src/content/blog/en/<slug>.md` (English). The file name is the address: `/blog/<slug>/` and `/en/blog/<slug>/`.
+
+1. `bun run new:post -- maile-przed-premiera "maile przed premierą"` creates both files as drafts. The second argument is the phrase buyers search for; put its English form in `keyword` of the English file.
+2. Fill in the front matter of both files:
+   - `title` (with the added ` · Sellf`: 50–58 characters), `description` (140–155), `keyword`;
+   - `date` (Polish file, `YYYY-MM-DD`); add `updated` after a later change, so the sitemap and feed say so;
+   - `topic`: `funnels`, `products` or `integrations`, the same in both files (a new topic is one line in `blog-validation.mjs`);
+   - `cover`: `product`, `price`, `field` (optional), `button`, `result`. The cover and the share image are drawn from these texts, so keep them short. No graphics needed.
+3. Write the text in Markdown: at least 300 words, two `##` headings, the phrase in the first 40 words and in a heading, and one link to the offer (`/#pricing`, `/#features`; in English `/en/#…`).
+4. Pictures and films go to `public/assets/blog/<slug>/`. A picture needs alt text. A film uses the self-hosted player; copy the `<figure class="film">` block of an existing post and give it a `poster`.
+5. Preview the draft: `bun run build:drafts && bun run preview:drafts`, then open `http://127.0.0.1:4404/blog/`. `bun run dev` shows drafts too.
+6. Publish: remove `draft: true` from **both** files in the same change. Run `bun run build && bun run preview` to see the result.
+
+`bun run check:blog` (the build runs it first) stops on a post that is ready in one language only, on a missing or wrong field, on length limits and on links to places the site does not have. Each message names the file to open.
+
+Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml`, to `llms.txt`, and draws its 1200×630 share image (`dist/og/blog/<slug>-<lang>.png`). Drafts appear in none of these, and their films and pictures stay out of `dist`.
+
 ## Optional analytics
 
 Defaults: disabled, no external analytics requests, no consent banner. Copy `.env.example` to `.env` and set build-time variables only after choosing the landing's measurement accounts. Preview hosts and localhost cannot send events even when configured. Umami is the primary optional tool; GTM is separately optional and requires marketing consent. No identifiers are embedded in source.

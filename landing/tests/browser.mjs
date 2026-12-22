@@ -288,6 +288,78 @@ try {
   await context.close();
   await rm(profile, { recursive: true, force: true });
 }
+// Phone menu: touch and keyboard, both languages, narrowest common widths.
+const phone = await chromium.launch({ channel: 'chrome', headless: true });
+try {
+  for (const [lang, root, names] of [
+    ['pl', '/', ['Funkcje', 'Licencje', 'Blog', 'Dokumentacja', 'GitHub ↗']],
+    ['en', '/en/', ['Features', 'Pricing', 'Blog', 'Docs', 'GitHub ↗']],
+  ]) {
+    for (const width of [320, 390]) {
+      const ctx = await phone.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+      const button = page.getByRole('button', { name: 'Menu' });
+      const menu = page.locator('#site-menu');
+      const open = async (state) => {
+        await expect(menu)[state ? 'toBeVisible' : 'toBeHidden']();
+        await expect(button).toHaveAttribute('aria-expanded', String(state));
+      };
+      const fits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `header overflow ${lang} ${width}`);
+      for (const path of [root, `${root}blog/`]) {
+        await page.goto(base + path);
+        await fits();
+        await open(false);
+        const header = await page.locator('.site-header').boundingBox();
+        assert.ok(header.height <= 90, `header stays in one row, has ${header.height}px`);
+        await button.tap();
+        await open(true);
+        await fits();
+        assert.deepEqual(await menu.getByRole('link').allTextContents(), names);
+        for (const target of [button, ...(await menu.getByRole('link').all())]) {
+          const box = await target.boundingBox();
+          assert.ok(box.width >= 44 && box.height >= 44, `touch target ${box.width}x${box.height}`);
+          assert.ok(box.x >= 0 && box.x + box.width <= width, 'inside the screen');
+        }
+        const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+        assert.deepEqual(axe.violations.map((v) => v.id), []);
+        await button.tap();
+        await open(false);
+
+        await button.focus();
+        await page.keyboard.press('Enter');
+        await open(true);
+        for (const name of names) {
+          await page.keyboard.press('Tab');
+          await expect(menu.getByRole('link', { name, exact: true })).toBeFocused();
+        }
+        await page.keyboard.press('Escape');
+        await open(false);
+        await expect(button).toBeFocused();
+
+        // Choosing a link closes the menu and lands on the section, from the same page and from another.
+        await button.tap();
+        await menu.getByRole('link', { name: names[1], exact: true }).tap();
+        await page.waitForURL(`${base}${root}#pricing`);
+        await open(false);
+        await expect(page.locator('#pricing h2').first()).toBeInViewport();
+      }
+      await page.goto(base + root);
+      await button.tap();
+      await page.setViewportSize({ width: 1200, height: 844 });
+      await expect(button).toBeHidden();
+      for (const name of names) await expect(page.locator('.main-nav').getByRole('link', { name, exact: true })).toBeVisible();
+      assert.equal(await menu.evaluate((el) => el.matches(':popover-open')), false, 'closed when the screen gets wide');
+      assert.deepEqual(errors, []);
+      results.push({ menu: true, lang, width });
+      await ctx.close();
+    }
+  }
+} finally {
+  await phone.close();
+}
 // WebKit, no-JS and delayed/unavailable font states share the same local artifact.
 const wk = await webkit.launch({ headless: true });
 try {

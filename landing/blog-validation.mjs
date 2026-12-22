@@ -144,6 +144,24 @@ function twinProblems(pl, tr) {
   return out;
 }
 
+const isDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') && !Number.isNaN(Date.parse(value));
+/** The Polish file owns the date; `updated` marks a later change and may differ per language. */
+const changed = (post, original) => post.data.updated ?? original.data.updated ?? original.data.date;
+
+/** Posts that are out, newest first: what the sitemap, feeds, llms.txt and share images are built from. */
+export function publishedPosts(dir) {
+  const posts = readPosts(dir);
+  return Object.entries(posts[defaultLocale])
+    .filter(([slug]) => locales.every((code) => posts[code][slug] && !posts[code][slug].draft))
+    .flatMap(([slug, original]) =>
+      locales.map((lang) => {
+        const post = posts[lang][slug];
+        return { ...post.data, slug, lang, date: original.data.date, updated: changed(post, original) };
+      }),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
 /** Every problem of the blog in `dir`, one line each, starting with the file to open. */
 export function blogProblems(dir) {
   const posts = readPosts(dir);
@@ -161,6 +179,9 @@ export function blogProblems(dir) {
     }
     for (const code of ready) {
       const problems = seoProblems(by[code], code, slugs);
+      const { date, updated } = by[code].data;
+      if (code === defaultLocale && !isDay(date)) problems.push('brak daty publikacji: pole date w formacie RRRR-MM-DD');
+      if (updated !== undefined && !isDay(updated)) problems.push('pole updated (data zmiany) ma mieć format RRRR-MM-DD');
       if (code !== defaultLocale && by[defaultLocale]) problems.push(...twinProblems(by[defaultLocale], by[code]));
       out.push(...problems.map((m) => `${by[code].file}: ${m}`));
     }

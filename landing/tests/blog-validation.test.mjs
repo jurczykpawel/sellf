@@ -6,30 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blogProblems, offerAnchors } from '../blog-validation.mjs';
 import { newPost } from '../scripts/new-post.mjs';
+import { make, filler } from './post-fixture.mjs';
 
-// A pair that meets every rule; each test breaks one thing.
-const filler = (word, n) => Array.from({ length: n }, (_, i) => `${word}${'abcdefghij'[i % 10]}`).join(' ');
-const meta = (o) => Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
-const text = (lang, { link, lead } = {}) => {
-  const pl = lang === 'pl';
-  const phrase = pl ? 'maile przed premierą' : 'emails before your launch';
-  return `${lead ?? phrase} ${filler(pl ? 'slowo' : 'word', 320)}\n\n## ${phrase}\n\n[${pl ? 'Licencje Sellfa' : 'Sellf licences'}](${link ?? (pl ? '/#pricing' : '/en/#pricing')})\n\n## ${pl ? 'Start' : 'Launch'}\n`;
-};
-const make = (lang, { head = {}, body, ...rest } = {}) => {
-  const pl = lang === 'pl';
-  const data = {
-    title: pl ? 'Jak zebrać maile przed premierą swojego kursu' : 'How to collect emails before your launch day',
-    keyword: pl ? 'maile przed premierą' : 'emails before your launch',
-    description: pl
-      ? 'Darmowy rozdział kursu zbiera maile, zanim otworzysz sprzedaż. Pokazujemy, jak ustawić go w Sellfie i gdzie trafiają zapisy od Twoich kupujących.'
-      : 'A free chapter collects emails before you open sales. See how to set it up in Sellf, where the signups go and what your future buyers receive from you.',
-    topic: 'funnels',
-    cover: { product: pl ? 'Rozdział 1' : 'Chapter 1', price: '0', button: pl ? 'Wyślij' : 'Send', result: pl ? 'Nowy adres' : 'New address' },
-    ...(pl && { date: '2026-01-02' }),
-    ...head,
-  };
-  return `---\n${meta(data)}\n---\n\n${body ?? text(lang, rest)}`;
-};
 function problems(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blog-test-'));
   try {
@@ -63,6 +41,9 @@ for (const [name, pl, en, expected] of [
   ['a topic outside the list', { head: { topic: 'inne' } }, { head: { topic: 'inne' } }, /brak tematu/],
   ['two languages with two topics', {}, { head: { topic: 'products' } }, /inny temat niż w oryginale/],
   ['a translation without a cover', {}, { head: { cover: undefined } }, /en\/wpis\.md: brak okładki/],
+  ['a ready post without a date', { head: { date: undefined } }, {}, /blog\/wpis\.md: brak daty/],
+  ['a date that is not a day', { head: { date: '2 stycznia' } }, {}, /brak daty/],
+  ['a change date that is not a day', {}, { head: { updated: 'wczoraj' } }, /updated/],
   ['an untranslated cover', {}, { head: { cover: { product: 'Rozdział 1', price: '0', button: 'Wyślij', result: 'Nowy adres' } } }, /okładka taka sama/],
 ])
   test(`rule: ${name}`, () => assert.match(problems(pair(pl, en)), expected));

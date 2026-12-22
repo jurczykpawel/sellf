@@ -19,13 +19,14 @@ const home = locale === 'pl' ? '/' : '/en/';
   path={blogHome(locale).replace(home, '')}
   title={`${c.title} · ${locale === 'pl' ? 'lejki i produkty' : 'funnels and products'}`}
   description={c.metaDescription}
-  noindex={posts[0]?.draft}
+  noindex={!posts.some((post) => !post.draft)}
 >
   <div class="blog">
     <div class="container">
       <header class="blog-head">
         <h1>{c.title}</h1>
         <p>{c.lead}</p>
+        <a class="feed-link" href={`${blogHome(locale)}rss.xml`}>{c.feed}</a>
       </header>
       {
         posts.length ? (

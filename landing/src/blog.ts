@@ -10,6 +10,7 @@ export interface Post {
   title: string;
   description: string;
   date: Date;
+  updated: Date;
   topic: string;
   cover: CollectionEntry<'blog'>['data']['cover'];
   draft: boolean;
@@ -35,6 +36,7 @@ export async function postsFor(locale: Locale): Promise<Post[]> {
           title: entry.data.title,
           description: entry.data.description,
           date,
+          updated: entry.data.updated ?? source.data.updated ?? date,
           topic: topics[entry.data.topic][locale],
           cover: entry.data.cover,
           draft: !!entry.data.draft,
@@ -55,6 +57,7 @@ export const blogCopy = {
     emptyText: 'Zanim się pojawią, zobacz, co Sellf potrafi już dziś.',
     emptyCta: 'Zobacz funkcje Sellfa',
     back: 'Wszystkie wpisy',
+    feed: 'Kanał RSS',
     draft: 'Szkic, niewidoczny na stronie',
     next: 'Sprzedawaj na własnych zasadach',
     nextText: 'Sellf działa na Twoim serwerze i nie pobiera prowizji od sprzedaży. Sprawdź, która licencja pasuje do Twojego sklepu.',
@@ -68,6 +71,7 @@ export const blogCopy = {
     emptyText: 'Until then, see what Sellf can do today.',
     emptyCta: 'See Sellf features',
     back: 'All posts',
+    feed: 'RSS feed',
     draft: 'Draft, not on the live site',
     next: 'Sell on your own terms',
     nextText: 'Sellf runs on your server and takes no commission on sales. Check which licence fits your shop.',

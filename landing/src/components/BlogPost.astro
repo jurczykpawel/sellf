@@ -15,6 +15,26 @@ const c = blogCopy[locale];
 const home = locale === 'pl' ? '/' : '/en/';
 const { Content } = await render(post.entry);
 const player = post.entry.body?.includes('<player-stack');
+const url = `https://sellf.app${post.url}`;
+// A draft has no share image of its own: publishing.mjs draws them only for posts that are out.
+const image = post.draft ? undefined : `https://sellf.app/og/blog/${post.slug}-${locale}.png`;
+const day = (date: Date) => date.toISOString().slice(0, 10);
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    description: post.description,
+    inLanguage: locale,
+    datePublished: day(post.date),
+    dateModified: day(post.updated),
+    image: image ?? `https://sellf.app/og-${locale}.png`,
+    url,
+    mainEntityOfPage: url,
+    author: { '@type': 'Organization', name: 'Sellf', url: 'https://sellf.app/' },
+    publisher: { '@type': 'Organization', name: 'Sellf', url: 'https://sellf.app/' },
+  },
+];
 ---
 
 <Layout
@@ -23,6 +43,9 @@ const player = post.entry.body?.includes('<player-stack');
   title={`${post.title} · Sellf`}
   description={post.description}
   noindex={post.draft}
+  image={image}
+  article={{ published: post.date, modified: post.updated }}
+  jsonLd={jsonLd}
 >
   <article class="blog post">
     <header class="container post-head">

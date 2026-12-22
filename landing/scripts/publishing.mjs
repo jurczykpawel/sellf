@@ -1,7 +1,9 @@
 /** Generate social cards and static-host publishing policy after Astro builds. */
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { readFile, writeFile, readdir, mkdir, rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { publishedPosts, topics } from '../blog-validation.mjs';
 const dist = new URL(process.env.PUBLISH_DIR || '../dist/', import.meta.url);
 const enabled = process.env.PUBLIC_ANALYTICS_ENABLED === 'true';
 const gtm = process.env.PUBLIC_GTM_ID || '';
@@ -28,12 +30,14 @@ if (enabled && gtm) {
     sources.add(origin(source));
 }
 const hashes = new Set();
+const blogMedia = new Set();
 async function inspect(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const path = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
     if (entry.isDirectory()) await inspect(path);
     else if (entry.name.endsWith('.html')) {
       const html = await readFile(path, 'utf8');
+      for (const [file] of html.matchAll(/\/assets\/blog\/[^"'\s,?#)]+/g)) blogMedia.add(decodeURIComponent(file.slice(1)));
       for (const script of html.matchAll(
         /<script\b[^>]*>([\s\S]*?)<\/script>/g,
       ))
@@ -45,6 +49,12 @@ async function inspect(dir) {
   }
 }
 await inspect(dist);
+// public/ is copied whole: keep only the films and stills a built page shows, so a draft's stay home.
+for (const name of await readdir(new URL('assets/blog/', dist), { recursive: true, withFileTypes: true }).catch(() => [])) {
+  if (!name.isFile()) continue;
+  const file = `${name.parentPath}/${name.name}`;
+  if (!blogMedia.has(file.slice(fileURLToPath(dist).length))) await rm(file);
+}
 const extra = [...sources].join(' ');
 const policy = `default-src 'self'; script-src 'self' ${[...hashes].join(' ')} ${extra}; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${extra}; font-src 'self'; connect-src 'self' ${extra}; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests`;
 if (policy.length + 27 > 2000)
@@ -90,12 +100,95 @@ await sharp(new URL('../public/favicon.svg', import.meta.url).pathname)
   .resize(180, 180)
   .png()
   .toFile(new URL('apple-touch-icon.png', dist).pathname);
-const urls = ['', 'en/', 'privacy/', 'en/privacy/'];
+const posts = publishedPosts(fileURLToPath(new URL('../src/content/blog/', import.meta.url)));
+const site = 'https://sellf.app/';
+const home = (lang) => (lang === 'pl' ? '' : `${lang}/`);
+const postUrl = ({ lang, slug }) => `${site}${home(lang)}blog/${slug}/`;
+const xml = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+// Each path exists in both languages; a blog without published posts is not listed at all.
+const pages = [{ path: '' }, { path: 'privacy/' }];
+if (posts.length) pages.push({ path: 'blog/', updated: posts.map((p) => p.updated).sort().at(-1) });
+const entries = [
+  ...pages,
+  ...posts.map((post) => ({ path: `blog/${post.slug}/`, updated: post.updated, lang: post.lang })),
+].flatMap((page) => (page.lang ? [page] : ['pl', 'en'].map((lang) => ({ ...page, lang }))));
 await writeFile(
   new URL('sitemap.xml', dist),
-  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.map((path) => `<url><loc>https://sellf.app/${path}</loc>${['pl', 'en', 'x-default'].map((locale) => `<xhtml:link rel="alternate" hreflang="${locale}" href="https://sellf.app/${locale === 'en' ? 'en/' : ''}${path.includes('privacy') ? 'privacy/' : ''}"/>`).join('')}</url>`).join('')}</urlset>`,
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${entries.map(({ path, lang, updated }) => `<url><loc>${site}${home(lang)}${path}</loc>${updated ? `<lastmod>${updated}</lastmod>` : ''}${['pl', 'en', 'x-default'].map((code) => `<xhtml:link rel="alternate" hreflang="${code}" href="${site}${code === 'en' ? 'en/' : ''}${path}"/>`).join('')}</url>`).join('')}</urlset>`,
 );
 await writeFile(
   new URL('robots.txt', dist),
   'User-agent: *\nAllow: /\nSitemap: https://sellf.app/sitemap.xml\n',
 );
+
+const feedText = {
+  pl: ['Blog Sellfa', 'Poradniki dla sprzedawców: produkty, lejki i integracje w Sellfie.'],
+  en: ['Sellf blog', 'Guides for sellers: products, funnels and integrations in Sellf.'],
+};
+const rssDate = (day) => new Date(`${day}T08:00:00Z`).toUTCString();
+for (const lang of ['pl', 'en']) {
+  const own = posts.filter((p) => p.lang === lang);
+  const [title, description] = feedText[lang];
+  const blog = `${site}${home(lang)}blog/`;
+  const newest = own.map((p) => p.updated).sort().at(-1);
+  const items = own
+    .map((p) => `<item><title>${xml(p.title)}</title><link>${postUrl(p)}</link><guid isPermaLink="true">${postUrl(p)}</guid><description>${xml(p.description)}</description><pubDate>${rssDate(p.date)}</pubDate></item>`)
+    .join('');
+  await mkdir(new URL(`${home(lang)}blog/`, dist), { recursive: true });
+  await writeFile(
+    new URL(`${home(lang)}blog/rss.xml`, dist),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>${title}</title><link>${blog}</link><description>${description}</description><language>${lang}</language><atom:link href="${blog}rss.xml" rel="self" type="application/rss+xml"/>${newest ? `<lastBuildDate>${rssDate(newest)}</lastBuildDate>` : ''}${items}</channel></rss>\n`,
+  );
+}
+
+const llms = await readFile(new URL('../public/llms.txt', import.meta.url), 'utf8');
+const list = posts.map((p) => `- [${p.title}](${postUrl(p)}): ${p.description}`).join('\n');
+await writeFile(new URL('llms.txt', dist), posts.length ? `${llms}\n## Blog\n\n${list}\n` : llms);
+
+// Share image of a post, drawn from the same texts as its cover. Widths are estimated generously:
+// the build host may have no Arial and fall back to a wider face.
+const fit = (text, width, size) => Math.min(size, Math.floor(width / (String(text).length * 0.62)));
+function wrap(text, width) {
+  // A one-letter Polish word stays with the word after it.
+  const words = text.replace(/(?<=^|\s)([aiouwz]) /gi, '$1\u00a0').split(' ');
+  for (let size = 58; ; size -= 4) {
+    const max = width / (size * 0.58);
+    const lines = words.reduce((out, word) => {
+      const next = out.length && `${out.at(-1)} ${word}`;
+      if (next && next.length <= max) out[out.length - 1] = next;
+      else out.push(word);
+      return out;
+    }, []);
+    if ((lines.length <= 4 && lines.every((line) => line.length <= max)) || size <= 34) return { size, lines };
+  }
+}
+function card({ lang, title, topic, cover }) {
+  const text = (x, y, size, fill, value, extra = 'font-weight="700"') =>
+    `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" ${extra}>${xml(value)}</text>`;
+  const box = (x, y, w, h, r, fill, stroke) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}"/>`;
+  const heading = wrap(title, 560);
+  const top = 350 - ((heading.lines.length - 1) * heading.size * 1.2) / 2;
+  const buttonY = cover.field ? 388 : 318;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" font-family="Arial"><rect width="1200" height="630" fill="#0a1628"/>
+${text(72, 96, 42, '#f1f5f9', 'Sellf.')}
+${text(72, top - heading.size - 22, 28, '#38bdf8', `// ${topics[topic][lang].toLowerCase()}`, 'font-family="monospace"')}
+${heading.lines.map((line, i) => text(72, top + i * heading.size * 1.2, heading.size, '#f1f5f9', line)).join('')}
+${text(72, 560, 26, '#c4cfdf', `sellf.app/${home(lang)}blog`, '')}
+${box(696, 72, 432, cover.field ? 392 : 322, 24, '#15263e', '#344962')}
+${text(732, 132, fit(cover.product, 360, 28), '#f1f5f9', cover.product)}
+${text(732, 230, fit(cover.price, 360, 84), '#f1f5f9', cover.price)}
+${cover.field ? box(732, 268, 360, 62, 12, '#0a1628', '#344962') + text(756, 308, fit(cover.field, 312, 26), '#a0b2ca', cover.field, '') : ''}
+${box(732, buttonY - 30, 360, 66, 12, '#006b9f', '#006b9f')}
+${text(912, buttonY + 12, fit(cover.button, 320, 28), '#ffffff', cover.button, 'font-weight="700" text-anchor="middle"')}
+<path d="M912 ${cover.field ? 464 : 394}V500" stroke="#67e8b0" stroke-width="2" stroke-dasharray="6 6"/>
+${box(696, 500, 432, 76, 16, '#101f34', '#67e8b0')}
+<path d="M724 538l9 9 17-19" fill="none" stroke="#67e8b0" stroke-width="5"/>
+${text(768, 548, fit(cover.result, 340, 28), '#f1f5f9', cover.result)}
+</svg>`;
+}
+if (posts.length) await mkdir(new URL('og/blog/', dist), { recursive: true });
+for (const post of posts)
+  await sharp(Buffer.from(card(post)))
+    .png()
+    .toFile(fileURLToPath(new URL(`og/blog/${post.slug}-${post.lang}.png`, dist)));

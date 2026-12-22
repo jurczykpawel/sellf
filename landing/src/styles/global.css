@@ -359,6 +359,36 @@ details > ol {
 .nav-actions {
   gap: 12px;
 }
+/* The menu list carries `popover` for phones; on wide screens it stays an ordinary row. */
+.nav-links[popover] {
+  position: static;
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+}
+.menu-button {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  cursor: pointer;
+}
+.menu-button svg {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
 .theme-toggle {
   border: 1px solid var(--line);
   border-radius: 50%;
@@ -812,8 +842,40 @@ dialog h2 {
   .hero-note {
     font-size: 0.85rem;
   }
-  .nav-links {
+  .menu-button {
+    display: grid;
+  }
+  .site-header {
+    anchor-name: --site-header;
+  }
+  .nav-links[popover] {
+    position: fixed;
+    position-anchor: --site-header;
+    top: 73px; /* browsers without anchor() */
+    top: anchor(bottom);
+    right: 0;
+    left: 0;
+    max-height: calc(100dvh - 73px);
+    overflow: auto;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0;
+    padding: 8px 16px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+    box-shadow: 0 24px 32px rgb(0 0 0 / 0.25);
+  }
+  .nav-links:not(:popover-open) {
     display: none;
+  }
+  .nav-links a {
+    min-height: 48px;
+    border-bottom: 1px solid var(--line);
+    font-size: 1rem;
+  }
+  .nav-links a:last-child {
+    border-bottom: 0;
   }
   .main-nav {
     flex-wrap: wrap;
@@ -929,6 +991,23 @@ dialog h2 {
     padding-top: 48px;
   }
 }
+/* Without the popover API the links simply stay on screen under the header row. */
+@supports not selector(:popover-open) {
+  @media (max-width: 760px) {
+    .menu-button {
+      display: none;
+    }
+    .nav-links[popover] {
+      display: flex;
+      position: static;
+      flex-flow: row wrap;
+      gap: 0 16px;
+      order: 1;
+      width: 100%;
+      box-shadow: none;
+    }
+  }
+}
 @media (max-width: 360px) {
   .nav-cta {
     display: none;
@@ -969,6 +1048,14 @@ dialog h2 {
 }
 .blog-head h1 {
   font-size: clamp(2.6rem, 5vw, 4.4rem);
+}
+.feed-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  color: var(--accent);
 }
 .blog-head p,
 .post-lead {
