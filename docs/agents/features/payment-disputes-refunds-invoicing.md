@@ -57,6 +57,31 @@ A full refund ends the local subscription row (`end_refunded_subscription`); whe
 Refunds and lost disputes never touch coupons: `current_usage_count` and `coupon_redemptions` stay (only
 `cancel_unpaid_order` / `release_unpaid_transfer` give a use back); documented in docs-site `api.md` Coupons/Refunds.
 
+## Managed Payments refunds and disputes
+
+Resolve a Link refund or dispute through the PaymentIntent, even with empty metadata. An own managed
+intent whose Checkout session is still invisible needs redelivery. For a stored paid managed order,
+`shouldWaitForManagedFulfillment` delays a refund or dispute webhook only when the order is
+`completed`, `fulfillment_pending` is true and the Stripe charge is less than 24 hours old.
+Use `charge.created` in Unix seconds. Card payments leave `paid_at` empty. Process changes immediately
+for disputed or refunded orders (including partial refunds) and older charges. An already stored
+dispute status and outcome can finish notification immediately, including a repeated `won` after the
+order returned to `completed`. A failed access revocation on a full managed refund requests redelivery before
+notification. The retry reuses the saved refund version and audit entry.
+
+During fulfillment capture the managed tax snapshot before reconciling early disputes, so the dispute carries the same fields as the purchase
+and a suspended license starts revoked. Keep the same access, failed-refund restoration, guest,
+refund request and affiliate rules as direct sales. A Dashboard refund leaves an existing pending
+request pending. The buyer flow hides the request for a fully refunded purchase.
+
+`refundInitiatorFromStripe` selects `stripe_webhook` for external refunds. Only for managed orders,
+`apply_managed_external_refund` compares the prior totals and Stripe state, updates the order, calls
+`observe_payment_refund` and audits each new version in one transaction. Pass the returned observations
+to the existing notification loop. Sellf-initiated refunds keep the panel/API limits, request tag and
+audit path. `apply_payment_dispute` compares the prior status under the payment lock and audits accepted
+managed changes. Both external entries leave `performed_by` empty and store only action, order number,
+Stripe ID, amount, currency and status. See `tests/unit/payment/managed-events.integration.test.ts`.
+
 # Invoicing
 
 `invoicing_config` holds server-only provider settings and an encrypted API token.

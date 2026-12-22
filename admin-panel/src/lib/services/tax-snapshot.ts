@@ -170,9 +170,14 @@ const COVERED = new Set((
   'BB BM KY MX VG CA US'
 ).split(' '));
 
-function taxLiability(country: string | null | undefined, lines: LineTaxSnapshot[]): 'stripe' | 'shop' | 'review' {
-  if (!country || ['JP', 'SG', 'RS'].includes(country) || !lines.length ||
+async function taxLiability(country: string | null | undefined, lines: LineTaxSnapshot[],
+  shopCountry?: () => Promise<string | null>): Promise<'stripe' | 'shop' | 'review'> {
+  if (!country || country === 'RS' || !lines.length ||
       lines.some(line => !line.breakdown.length || line.breakdown.some(t => !t.taxabilityReason))) return 'review';
+  if (country === 'JP' || country === 'SG') {
+    const shop = (await shopCountry?.())?.trim().toUpperCase();
+    return shop && /^[A-Z]{2}$/.test(shop) && shop !== country ? 'stripe' : 'review';
+  }
   return COVERED.has(country) ? 'stripe' : 'shop';
 }
 
@@ -185,6 +190,7 @@ export async function captureCheckoutSessionTax(
   stripe: Stripe,
   sessionId: string,
   managed = false,
+  shopCountry?: () => Promise<string | null>,
 ): Promise<OrderTaxSnapshot> {
   const [lineItems, session] = await Promise.all([
     stripe.checkout.sessions.listLineItems(sessionId, {
@@ -215,7 +221,7 @@ export async function captureCheckoutSessionTax(
     }
     const details = session.presentment_details;
     snapshot.managed = {
-      tax_liability: taxLiability(session.customer_details?.address?.country, snapshot.lines),
+      tax_liability: await taxLiability(session.customer_details?.address?.country, snapshot.lines, shopCountry),
       presentment_amount: details?.presentment_amount ?? null,
       presentment_currency: details?.presentment_currency?.toUpperCase() ?? null,
     };
@@ -283,7 +289,11 @@ export async function captureAndPersistOrderTax(params: {
   }
 
   try {
-    const snapshot = await captureCheckoutSessionTax(stripe, sessionId, params.managed);
+    const snapshot = await captureCheckoutSessionTax(stripe, sessionId, params.managed, async () => {
+      const { data, error } = await supabase.from('shop_config').select('country').maybeSingle();
+      if (error) throw new Error('Shop country unavailable');
+      return data?.country ?? null;
+    });
     const { status } = await persistTaxSnapshot(supabase, transactionId, snapshot);
     // The purchase webhook must reflect the same assessment as the stored order.
     return snapshot.managed ? { ...snapshot, status } : snapshot;

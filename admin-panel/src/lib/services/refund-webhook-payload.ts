@@ -1,3 +1,4 @@
+import { webhookSalesFields, type WebhookSalesFields } from '@/lib/payments/sales-fields';
 import { orderCustomerLocale } from '@/lib/webhooks/customer-locale';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { WebhookService } from '@/lib/services/webhook-service';
@@ -25,7 +26,7 @@ export interface RefundIssuedPayload {
   customer: RefundCustomerSummary;
   /** `id` is null when the product was permanently deleted; `name` is then the purchase-time name. */
   product: RefundProductSummary | { id: string } | { id: null; name: string | null };
-  payment: {
+  payment: WebhookSalesFields & {
     id: string;
     orderNumber?: number | null;
     amount: number;
@@ -254,11 +255,12 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
   // VAT breakdown of the refund for credit notes — derived from the order's tax snapshot
   // (recorded at purchase), plus the purchase-time product name. One fetch here keeps all
   // refund callers unchanged.
-  const { data: txTax } = await input.supabaseClient
+  const { data: txTax, error: orderError } = await input.supabaseClient
     .from('payment_transactions')
-    .select('net_total, tax_total, order_number, product_name, subscription_id, stripe_invoice_id, payment_provider')
+    .select('net_total, tax_total, order_number, sales_mode, tax_liability, presentment_amount, presentment_currency, product_name, subscription_id, stripe_invoice_id, payment_provider')
     .eq('id', input.transaction.id)
     .maybeSingle();
+  if (orderError) throw new Error('Refunded order unavailable');
   const product = await fetchProductSummary(input.supabaseClient, input.transaction.product_id,
     input.transaction.product_name ?? txTax?.product_name ?? null);
   // Order lines: exemption of the main line, and the VAT rate when every taxed line shares one.
@@ -298,6 +300,7 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
     product,
     payment: {
       id: input.transaction.id,
+      ...webhookSalesFields(txTax ?? {}),
       orderNumber: txTax?.order_number ?? null,
       amount: input.transaction.amount,
       currency: input.transaction.currency,
@@ -335,9 +338,14 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
   });
 }
 
-export async function emitRefundIssuedWebhook(input: Parameters<typeof buildRefundIssuedPayloadFromTransaction>[0]) {
+type RefundObservations = import('@/types/database').Database['public']['Functions']['observe_payment_refund']['Returns'];
+
+export async function emitRefundIssuedWebhook(
+  input: Parameters<typeof buildRefundIssuedPayloadFromTransaction>[0],
+  recorded?: RefundObservations,
+) {
   if (!input.stripeRefundId) return false;
-  const { data, error } = await input.supabaseClient.rpc('observe_payment_refund', {
+  const { data, error } = recorded ? { data: recorded, error: null } : await input.supabaseClient.rpc('observe_payment_refund', {
     p_transaction_id: input.transaction.id, p_refund_id: input.stripeRefundId,
     p_amount: input.refundAmount, p_currency: input.refundCurrency || input.transaction.currency,
     p_status: input.refundStatus ?? null,

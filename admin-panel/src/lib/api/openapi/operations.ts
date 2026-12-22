@@ -313,11 +313,20 @@ const COUPONS: ApiOperation[] = [
       + 'each recent redemption carries its currency. total_discount_amount and amount hold the same sum only when all orders share one currency, otherwise null.' },
 ];
 
+const paymentResponse = z.looseObject({
+  id: z.string().uuid(), amount: z.number(), currency: z.string(),
+  sales_mode: z.enum(['direct','managed']),
+  document_issuer: z.enum(['shop','link']).describe('Issue a shop invoice only for shop.'),
+  tax_liability: z.enum(['stripe','shop','review']).nullable(),
+  presentment_amount: z.number().int().nullable().describe('Buyer amount in minor units, when available.'),
+  presentment_currency: z.string().nullable(),
+});
+
 const PAYMENTS: ApiOperation[] = [
-  { operationId: 'list_payments', method: 'GET', path: '/payments', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'list', summary: 'List payments',
+  { operationId: 'list_payments', method: 'GET', path: '/payments', tag: 'Payments', scope: S.PAYMENTS_READ, envelope: 'list', summary: 'List payments', response: paymentResponse,
     query: z.object({ ...page, status: z.string().optional(), product_id: uuid.optional(), email: z.string().optional(), search: z.string().max(200).optional(),
       date_from: paymentDateSchema.optional(), date_to: paymentDateSchema.optional(), sort: z.string().optional(), embed: z.string().optional() }) },
-  { operationId: 'get_payment', method: 'GET', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Get a payment' },
+  { operationId: 'get_payment', method: 'GET', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_READ, summary: 'Get a payment', response: paymentResponse },
   { operationId: 'update_payment_metadata', method: 'PATCH', path: '/payments/{id}', tag: 'Payments', scope: S.PAYMENTS_WRITE, summary: 'Merge metadata into a payment', bodyHint: '{ metadata: object } (merged, not replaced)' },
   { operationId: 'refund_payment', method: 'POST', path: '/payments/{id}/refund', tag: 'Payments', scope: S.PAYMENTS_REFUND, summary: 'Refund a payment (full or partial)',
     description: 'A repeat with the same Idempotency-Key returns the first refund (idempotent_replay: true) instead of a second one; '

@@ -201,6 +201,20 @@ Kwoty są sumowane osobno dla każdej waluty zamówienia, bo kupon bez waluty dz
 to listy `{ currency, amount }`, a każda pozycja `recent_redemptions` ma swoje `currency`. `total_discount_amount`
 i `amount` zawierają tę samą sumę tylko wtedy, gdy wszystkie zamówienia są w jednej walucie; przy kilku walutach mają `null`.
 
+## Wystawca dokumentu płatności
+
+`GET /api/v1/payments` i `GET /api/v1/payments/{id}` zwracają tryb zapisany przy zamówieniu.
+**Własną fakturę wystawiaj tylko, gdy `document_issuer` = `shop`** (w webhooku `documentIssuer` = `shop`).
+
+| `sales_mode` | `document_issuer` | `tax_liability` | `presentment_amount`, `presentment_currency` |
+| --- | --- | --- | --- |
+| `direct` (także starsze zamówienia) | `shop` | `null` | oba `null` |
+| `managed` (Managed Payments) | `link` | `stripe`, `shop` albo `review` po rozliczeniu | kwota i waluta kupującego albo oba `null` |
+
+W trybie `managed` dokument wystawia Link, także gdy podatek rozlicza sklep.
+`amount` i `currency` nadal dotyczą zamówienia, np. `50000` i `PLN` przy płatności kupującego
+`9836` i `GBP`. Obie kwoty są w najmniejszych jednostkach danej waluty.
+
 ## Zwroty
 
 **Ciało żądania zwrotu.** Bez ciała (puste) `POST /payments/{id}/refund` zwraca całą pozostałą kwotę. Wysłane ciało

@@ -105,6 +105,25 @@ Jeśli Sellf nie wydał żadnego klucza, pomija tablicę. Pole `data.license` na
 odebranego produktu. Gdy klucze mają tylko składniki, tego pola nie ma. Pojedynczy darmowy
 produkt nadal korzysta tylko z `data.license`.
 
+## Kto wystawia dokument?
+
+**Własną fakturę wystawiaj tylko, gdy `documentIssuer` = `shop`.** W zdarzeniu `purchase.completed`
+odczytaj poniższe pola z `order`, a w `refund.issued`, `refund.updated`, `dispute.created` i
+`dispute.closed` z `payment`.
+
+| Pole | Zwykła sprzedaż | Managed Payments |
+| --- | --- | --- |
+| `salesMode` | `direct` (także starsze zamówienia) | `managed` |
+| `documentIssuer` | `shop` | `link` |
+| `taxLiability` | `null` | `stripe`, `shop` albo `review` |
+| `presentmentAmount` | `null` | Kwota kupującego w najmniejszych jednostkach waluty albo `null` |
+| `presentmentCurrency` | `null` | Waluta kupującego albo `null` |
+
+Gdy `salesMode` ma wartość `managed`, sprzedawcą jest Stripe pod marką Link, również gdy podatek rozlicza sklep.
+Zamówienie za 500 zł zachowuje `amount: 50000` i `currency: "PLN"`, nawet gdy kupujący zapłacił
+98,36 GBP (`presentmentAmount: 9836`, `presentmentCurrency: "GBP"`). Kwotę pojedynczego zwrotu
+odczytaj z `refund.amount`.
+
 ## Zakupy i subskrypcje
 
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC

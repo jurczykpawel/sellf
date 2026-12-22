@@ -4,6 +4,7 @@
  * GET /api/v1/payments - List payment transactions with filters and pagination
  */
 
+import { paymentSalesFields } from '@/lib/payments/sales-fields';
 import { NextRequest } from 'next/server';
 import {
   handleCorsPreFlight,
@@ -85,7 +86,7 @@ export async function GET(request: NextRequest) {
     // Build query
     let query = paymentSearchQuery(adminClient, search)
       .select(`
-        id,order_number,
+        id,order_number,sales_mode, tax_liability, presentment_amount, presentment_currency,
         customer_email,
         amount,
         currency,
@@ -303,6 +304,7 @@ export async function GET(request: NextRequest) {
       return {
         id: p.id,
         order_number: p.order_number,
+        ...paymentSalesFields(p),
         customer_email: p.customer_email,
         amount: p.amount,
         currency: p.currency,

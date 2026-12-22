@@ -34,3 +34,6 @@ order. A Payment Link without a local marker or order is acknowledged with 200 f
 `checkout.session.completed` and `payment_intent.succeeded`. A local marker on either object or a
 stored managed order identifies a payment to retry while the session or order is unavailable.
 When the session lookup is empty, check the saved PaymentIntent ID for an unmarked payment.
+
+An unmatched refund or dispute for a managed intent carrying this installation's marker also
+needs redelivery while the session lookup is empty. See `lib/stripe/pending-payment.ts`.

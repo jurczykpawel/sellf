@@ -2,10 +2,12 @@
  * Apply the stored dispute decision before delivering its durable consumer notification.
  * @see supabase/migrations/20261110235905_release_2026_11_0_fulfillment_core.sql
  */
+import { webhookSalesFields, type SalesRow } from '@/lib/payments/sales-fields';
 import { buildLicenseRevokeWebhookData } from '@/lib/services/license-revoke-webhook-payload';
 import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
+import { shouldWaitForManagedFulfillment } from '@/lib/payment/managed-order';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { recordHeldPaymentDispute } from '@/lib/stripe/payment-reconciliation';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
@@ -19,6 +21,7 @@ import type { createAdminClient } from '@/lib/supabase/admin';
 export async function handleChargeDispute(
   eventDispute: Stripe.Dispute, db: ReturnType<typeof createAdminClient>, stripe: Stripe,
   closed: boolean, eventCreated: number = Math.floor(Date.now() / 1000),
+  source: 'webhook' | 'fulfillment' = 'webhook',
 ): Promise<{ processed: boolean; message: string }> {
   let dispute = eventDispute.charge ? eventDispute : await stripe.disputes.retrieve(eventDispute.id);
   const chargeId = typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id;
@@ -38,8 +41,8 @@ export async function handleChargeDispute(
   const paymentIntentId = typeof intent === 'string' ? intent : intent?.id;
   if (!paymentIntentId) return { processed: true, message: 'Dispute has no payment intent' };
   const outcomeClosed = closed || ['won', 'lost', 'warning_closed'].includes(dispute.status);
-  const transaction = await findTransactionByOrderId<{ id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
-    db,paymentIntentId,'id, order_number, product_id, session_id, status, refunded_amount',
+  const transaction = await findTransactionByOrderId<SalesRow & { fulfillment_pending: boolean; id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
+    db,paymentIntentId,'id, order_number, fulfillment_pending, sales_mode, tax_liability, presentment_amount, presentment_currency, product_id, session_id, status, refunded_amount',
   );
   if (!transaction || transaction.status === 'pending') {
     // Held for the administrator without an order: recorded on its reconciliation record, then acknowledged (W362).
@@ -53,11 +56,13 @@ export async function handleChargeDispute(
     if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(db,stripe,paymentIntentId);
   }
-  // The refund state decides what a new dispute state suspends; a state already stored (e.g. applied by the
-  // completion of a held payment) changes nothing, so only its notification is sent.
-  if (charge.amount_refunded !== (transaction.refunded_amount ?? 0)
+  // A stored outcome can finish notification even if a win returned the order to completed.
+  const awaitingFulfillment = source === 'webhook' && shouldWaitForManagedFulfillment(transaction, charge.created);
+  const awaitingRefund = charge.amount_refunded !== (transaction.refunded_amount ?? 0);
+  if ((awaitingFulfillment || awaitingRefund)
     && !await isDisputeStateStored(db, dispute.id, transaction.id, dispute.status, outcomeClosed)) {
-    return { processed: false, message: 'Refund state awaiting reconciliation' };
+    return { processed: false, message: awaitingFulfillment
+      ? 'Managed payment awaiting fulfillment' : 'Refund state awaiting reconciliation' };
   }
   const { data, error } = await db.rpc('apply_payment_dispute', {
     p_transaction_id: transaction.id, p_dispute_id: dispute.id, p_status: dispute.status,
@@ -110,7 +115,7 @@ export async function handleChargeDispute(
       `dispute:${dispute.id}:guest${change.kind === 'suspended' ? '-suspended' : ''}:${change.guestPurchaseId}:${change.productId}`);
   }
   await WebhookService.trigger(outcomeClosed ? 'dispute.closed' : 'dispute.created', {
-    ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
+    ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, ...webhookSalesFields(transaction), orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
   },db,transaction.product_id);
   return { processed: true, message: 'Dispute outcome recorded and integrations notified' };
 }

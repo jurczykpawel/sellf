@@ -95,6 +95,25 @@ subscriptions use the invoice ID as their order identity. A failed license attem
 or interrupted fulfillment is recovered by a subsequent event or verification.
 An order recorded as completed does not imply its delivery has finished.
 
+### Who issues the document?
+
+**Issue your own invoice only when `documentIssuer` is `shop`.** Read the following fields in
+`order` for `purchase.completed` and in `payment` for `refund.issued`, `refund.updated`,
+`dispute.created` and `dispute.closed`.
+
+| Field | Direct sale | Managed Payments |
+| --- | --- | --- |
+| `salesMode` | `direct` (including older orders) | `managed` |
+| `documentIssuer` | `shop` | `link` |
+| `taxLiability` | `null` | `stripe`, `shop` or `review` |
+| `presentmentAmount` | `null` | Buyer amount in minor units, or `null` |
+| `presentmentCurrency` | `null` | Buyer currency, or `null` |
+
+With `salesMode` set to `managed`, Stripe sells through Link, including when the shop handles tax.
+For example, an order for 500 PLN keeps `amount: 50000` and `currency: "PLN"` even if the buyer
+paid 98.36 GBP (`presentmentAmount: 9836`, `presentmentCurrency: "GBP"`). Use `refund.amount` for
+the amount of an individual refund.
+
 ### `purchase.completed` — VAT tax snapshot
 
 Each `product` and every `bumpProducts[]` entry, plus the `order`, carry a tax

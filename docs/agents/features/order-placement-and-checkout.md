@@ -139,8 +139,9 @@ missing totals (`unavailable`), unmatched lines or missing line amounts (`partia
 `review` and logs the reason without buyer data. Keep known amounts, leave unknown net amounts null,
 and deliver the license, mail and purchase webhook with the recorded tax status. Missing country or any missing tax
 reason gives `review`. With complete reasons, use [Stripe coverage](https://docs.stripe.com/payments/managed-payments/tax-compliance)
-for the destination, including zero-tax sales. JP, SG and RS stay in review because the session
-alone cannot establish every domestic or registration exception. Only the server writes the four
+for the destination, including zero-tax sales. For JP and SG, read `shop_config.country` only for those
+destinations. A known foreign shop gives `stripe`. A domestic shop or missing shop country gives
+`review`, as does RS because registration is unknown. Only the server writes the four
 order fields. See `tests/unit/payment/managed-settlement.integration.test.ts` and `managed-tax.test.ts`.
 
 # Product checkout profiles
