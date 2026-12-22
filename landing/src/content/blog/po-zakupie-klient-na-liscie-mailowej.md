@@ -12,19 +12,19 @@ cover:
 draft: true
 ---
 
-Żeby po zakupie klient na liście mailowej pojawił się bez przepisywania, ustaw w Sellfie webhook na zdarzenie Zakup zakończony i przekaż go do n8n albo Make. Stamtąd adres trafia do Listmonka lub innego programu do newslettera. Sam Sellf nie wysyła kampanii mailowych.
+Żeby po zakupie klient na liście mailowej pojawił się bez przepisywania, ustaw w Sellfie webhook na zdarzenie **Zakup zakończony** i przekaż go do n8n albo Make. Stamtąd adres trafia do Listmonka lub innego programu do newslettera. Sam Sellf nie wysyła kampanii mailowych.
 
 Ola sprzedaje e-book o domowym budżecie za 39 zł. Przy 100 sprzedażach miesięcznie przepisywała ręcznie 100 adresów. Po jednym ustawieniu każdy kupujący ląduje na liście „klienci” od razu po płatności. To przykład, liczba sprzedaży zależy od Ciebie.
 
-Zacznij od licencji. Tworzenie webhooków wymaga darmowej licencji Registered. Po rejestracji wklej klucz w Ustawienia, w zakładce Licencja, w polu Klucz licencji.
+Zacznij od licencji. Tworzenie webhooków wymaga darmowej licencji Registered. Po rejestracji wklej klucz w **Ustawienia**, w zakładce **Licencja**, w polu **Klucz licencji**.
 
 ## Jak sprawić, by klient na liście mailowej był od razu
 
 1. W n8n dodaj węzeł Webhook, który przyjmuje POST, opublikuj workflow i skopiuj adres produkcyjny. W Make tę rolę pełni Custom webhook.
-2. W panelu Sellfa otwórz Webhooki i kliknij Dodaj Endpoint.
-3. Wklej adres w polu URL Endpointu, a w Zdarzenia zaznacz Zakup zakończony.
-4. Kliknij Utwórz. Od razu skopiuj sekret podpisu, bo Sellf pokazuje go w całości tylko raz.
-5. Kliknij Wyślij Test, wybierz zdarzenie Zakup zakończony i sprawdź w n8n, w zakładce Executions, że dane przyszły.
+2. W panelu Sellfa otwórz **Webhooki** i kliknij **Dodaj Endpoint**.
+3. Wklej adres w polu **URL Endpointu**, a w **Zdarzenia** zaznacz **Zakup zakończony**.
+4. Kliknij **Utwórz**. Od razu skopiuj sekret podpisu, bo Sellf pokazuje go w całości tylko raz.
+5. Kliknij **Wyślij Test**, wybierz zdarzenie **Zakup zakończony** i sprawdź w n8n, w zakładce **Executions**, że dane przyszły.
 
 W n8n adres kupującego jest w polu `body.data.customer.email`, a nazwa produktu w polu `body.data.product.name`. Następny krok to węzeł HTTP Request, który wysyła do Listmonka `POST /api/subscribers` z polami `email`, `name`, `status: "enabled"` i `lists` z numerem Twojej listy. Logujesz go tokenem użytkownika API z Listmonka. Gdy kupujący nie podał imienia, wstaw w `name` jego adres.
 
@@ -44,6 +44,6 @@ Adres webhooka w n8n jest publiczny. Sprawdzaj nagłówek `X-Sellf-Signature` za
 
 Na serwerze ustaw cron, który co minutę ponawia nieudane dostawy. Bez niego Sellf wyśle zdarzenie tylko raz. Wynik każdej próby zobaczysz w logach webhooka.
 
-Zdarzenie Zakup zakończony dotyczy zakupów jednorazowych. Dla subskrypcji dodaj jej zdarzenia, a dla darmowych materiałów zdarzenie `lead.captured`.
+Zdarzenie **Zakup zakończony** dotyczy zakupów jednorazowych. Dla subskrypcji dodaj jej zdarzenia, a dla darmowych materiałów zdarzenie `lead.captured`.
 
 Zobacz [webhooki w funkcjach Sellfa](/#feature-webhooks) i [licencje Sellfa](/#pricing).

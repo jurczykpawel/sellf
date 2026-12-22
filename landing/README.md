@@ -41,7 +41,7 @@ Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml
 1. Pick a feature that answers a buyer's question ("how do I sell X"). One post, one question; the file name is the Polish search phrase.
 2. Check the behaviour on `main` in `../admin-panel/src/` and `../docs-site/src/content/docs/`. Note `file:line` for every claim about Sellf.
 3. Check the licence in `../admin-panel/src/lib/license/features.ts`. State a Registered or Pro requirement before the first step that needs it.
-4. Copy panel labels exactly from `../admin-panel/src/messages/{pl,en}.json`, and confirm a component renders the control.
+4. Copy panel labels exactly from `../admin-panel/src/messages/{pl,en}.json`, and confirm a component renders the control. Set labels in bold, so the steps can be scanned.
 5. Structure, 450–800 words:
    - first paragraph: the answer to the buyer's question, with the keyword;
    - one person, one product, amounts with the arithmetic shown, called an example (never a customer result);

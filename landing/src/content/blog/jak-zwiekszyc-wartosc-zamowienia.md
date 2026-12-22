@@ -20,11 +20,11 @@ Weźmy przykład. Marta sprzedaje kurs zdjęć produktowych za 99 zł i ma gotow
 
 Najpierw dodaj w Sellfie oba produkty: kurs i szablony. Muszą mieć tę samą walutę. Potem:
 
-1. W panelu otwórz Order Bumps i kliknij Utwórz Bump.
-2. W polu Produkt Główny (Wyzwalacz) wybierz kurs, a w polu Produkt Bump (Oferta) szablony.
-3. Wpisz Tytuł Bump, na przykład „Dodaj szablony ustawień”, i krótki Opis Bump.
-4. Zaznacz Użyj specjalnej ceny bump (promocyjnej) i wpisz Cena Bump: 49.
-5. Zostaw włączone Aktywny (pokaż w checkout) i kliknij Zapisz Order Bump.
+1. W panelu otwórz **Order Bumps** i kliknij **Utwórz Bump**.
+2. W polu **Produkt Główny (Wyzwalacz)** wybierz kurs, a w polu **Produkt Bump (Oferta)** szablony.
+3. Wpisz **Tytuł Bump**, na przykład „Dodaj szablony ustawień”, i krótki **Opis Bump**.
+4. Zaznacz **Użyj specjalnej ceny bump (promocyjnej)** i wpisz **Cena Bump**: 49.
+5. Zostaw włączone **Aktywny (pokaż w checkout)** i kliknij **Zapisz Order Bump**.
 
 Kupujący zobaczy w koszyku kursu sekcję „Dodaj do zamówienia” z Twoim tytułem i ceną. Jeśli dałeś niższą cenę niż regularna, zobaczy też przekreśloną starą cenę i oszczędność. Jedno kliknięcie „Dodaj” dolicza szablony do tej samej płatności.
 
@@ -32,11 +32,11 @@ Kupujący zobaczy w koszyku kursu sekcję „Dodaj do zamówienia” z Twoim tyt
 
 Druga propozycja może się pojawić po płatności. Marta ma też konsultację zdjęć za 200 zł i chce ją dać świeżym kursantom o 25% taniej, czyli za 150 zł. Gdyby skorzystało 5 osób na 100, wyjdzie 750 zł. To znów przykład. Razem z dodatkiem z koszyka byłoby to 1730 zł więcej przy tych samych 100 zamówieniach.
 
-1. Otwórz edycję kursu i sekcję Sprzedaż i rozliczenia.
-2. W części Po zakupie (Lejki i OTO) wybierz w polu Przekieruj do produktu konsultację.
-3. Włącz Dodaj zniżkę czasową.
-4. Ustaw Typ zniżki na Procentowa (%), Wartość zniżki na 25 i Czas trwania oferty, na przykład 15 minut.
-5. Kliknij Aktualizuj produkt.
+1. Otwórz edycję kursu i sekcję **Sprzedaż i rozliczenia**.
+2. W części **Po zakupie (Lejki i OTO)** wybierz w polu **Przekieruj do produktu** konsultację.
+3. Włącz **Dodaj zniżkę czasową**.
+4. Ustaw **Typ zniżki** na **Procentowa (%)**, **Wartość zniżki** na 25 i **Czas trwania oferty**, na przykład 15 minut.
+5. Kliknij **Aktualizuj produkt**.
 
 Po zapłaceniu za kurs kupujący trafia do koszyka konsultacji. Adres e-mail ma już wpisany, a nad formularzem widzi rabat i odliczanie. To osobna płatność, więc potwierdza ją jeszcze raz. Kurs ma już kupiony niezależnie od tego, co zrobi dalej.
 

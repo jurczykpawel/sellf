@@ -14,25 +14,25 @@ draft: true
 
 Sprzedaż miejsc na warsztaty ustawisz w Sellfie jako produkt z terminem, pulą miejsc i progami cen. Pierwsze osoby płacą mniej, a gdy tańsze miejsca się skończą, Sellf sam zaczyna sprzedawać po wyższej cenie. Nie liczysz zapisów ręcznie i nie zmieniasz ceny w nocy.
 
-Marta prowadzi warsztaty florystyczne na 45 osób. Do tej pory zbierała zgłoszenia w wiadomościach i sama sprawdzała, kto zapłacił. Chce sprzedać 30 miejsc po 47 zł, a następne 15 po 67 zł. Jeśli sprzeda wszystkie, zbierze 30 × 47 zł i 15 × 67 zł, czyli 2415 zł. Przy jednej cenie 47 zł byłoby 2115 zł. To przykład, Twoje pule i ceny mogą być zupełnie inne.
+Ewa prowadzi warsztaty florystyczne na 45 osób. Do tej pory zbierała zgłoszenia w wiadomościach i sama sprawdzała, kto zapłacił. Chce sprzedać 30 miejsc po 47 zł, a następne 15 po 67 zł. Jeśli sprzeda wszystkie, zbierze 30 × 47 zł i 15 × 67 zł, czyli 2415 zł. Przy jednej cenie 47 zł byłoby 2115 zł. To przykład, Twoje pule i ceny mogą być zupełnie inne.
 
 ## Sprzedaż miejsc na warsztaty krok po kroku
 
 Wydarzenie to produkt jednorazowy. Nie może być subskrypcją, zestawem ani produktem z ceną, którą wybiera kupujący.
 
-1. Utwórz produkt, ustaw cenę 47 i otwórz sekcję Terminy i miejsca.
-2. Włącz Tryb wydarzenia i kliknij Dodaj termin.
-3. Wpisz Początek i Koniec, Strefa czasowa, Tytuł oraz Miejsce albo Link online (tylko kupujący).
-4. W polu Pula miejsc (puste: bez limitu) wpisz 45.
-5. W pierwszym progu cenowym ustaw Cena: 47 i Miejsca w progu: 30.
-6. Kliknij Dodaj próg, ustaw Cena: 67 i zostaw puste miejsca w progu.
+1. Utwórz produkt, ustaw cenę 47 i otwórz sekcję **Terminy i miejsca**.
+2. Włącz **Tryb wydarzenia** i kliknij **Dodaj termin**.
+3. Wpisz **Początek** i **Koniec**, **Strefa czasowa**, **Tytuł** oraz **Miejsce** albo **Link online (tylko kupujący)**.
+4. W polu **Pula miejsc (puste: bez limitu)** wpisz 45.
+5. W pierwszym progu cenowym ustaw **Cena**: 47 i **Miejsca w progu**: 30.
+6. Kliknij **Dodaj próg**, ustaw **Cena**: 67 i zostaw puste miejsca w progu.
 7. Zapisz produkt.
 
-Próg może mieć też Koniec sprzedaży, na przykład tydzień przed warsztatami. Wtedy tańsza cena znika w wybranym dniu, nawet jeśli zostały miejsca.
+Próg może mieć też **Koniec sprzedaży**, na przykład tydzień przed warsztatami. Wtedy tańsza cena znika w wybranym dniu, nawet jeśli zostały miejsca.
 
-Kolejny termin tych samych warsztatów dodasz przyciskiem Dodaj termin w tym samym produkcie. Każdy ma własną pulę i własne progi, a kupujący wybiera datę w koszyku.
+Kolejny termin tych samych warsztatów dodasz przyciskiem **Dodaj termin** w tym samym produkcie. Każdy ma własną pulę i własne progi, a kupujący wybiera datę w koszyku.
 
-Po zapisaniu kliknij przy terminie Co zobaczy kupujący / zamówienia. Zobaczysz sprzedane, zarezerwowane i wolne miejsca oraz listę zamówień z uczestnikami.
+Po zapisaniu kliknij przy terminie **Co zobaczy kupujący / zamówienia**. Zobaczysz sprzedane, zarezerwowane i wolne miejsca oraz listę zamówień z uczestnikami.
 
 ## Co widzi kupujący
 
@@ -44,9 +44,9 @@ Gdy kupujący przechodzi do płatności, Sellf rezerwuje mu miejsce na 30 minut.
 
 Na serwerze ustaw zadanie cron, które co minutę zwalnia wygasłe rezerwacje. Jest opisane w dokumentacji wydarzeń i bez niego porzucone płatności mogą dłużej blokować miejsca.
 
-Jeśli jedna osoba ma kupić kilka miejsc naraz, włącz w sekcji Dane w koszyku moduły Ilość i Uczestnicy. Kupujący wpisze wtedy dane każdego, kto przyjdzie.
+Jeśli jedna osoba ma kupić kilka miejsc naraz, włącz w sekcji **Dane w koszyku** moduły **Ilość** i **Uczestnicy**. Kupujący wpisze wtedy dane każdego, kto przyjdzie.
 
-Terminu, który ma już rezerwacje, nie usuniesz. Możesz zmienić jego datę i miejsce albo zamknąć sprzedaż, odznaczając Sprzedaż otwarta. Eksport uczestników do CSV wymaga darmowej licencji Registered.
+Terminu, który ma już rezerwacje, nie usuniesz. Możesz zmienić jego datę i miejsce albo zamknąć sprzedaż, odznaczając **Sprzedaż otwarta**. Eksport uczestników do CSV wymaga darmowej licencji Registered.
 
 Przed otwarciem sprzedaży zrób próbny zakup i przeczytaj mail z dostępem. Na własnym serwerze trzeba zaktualizować szablon magic linka, żeby pokazywał termin i link online.
 
