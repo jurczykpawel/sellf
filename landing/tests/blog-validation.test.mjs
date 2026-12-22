@@ -23,7 +23,9 @@ const make = (lang, { head = {}, body, ...rest } = {}) => {
     description: pl
       ? 'Darmowy rozdział kursu zbiera maile, zanim otworzysz sprzedaż. Pokazujemy, jak ustawić go w Sellfie i gdzie trafiają zapisy od Twoich kupujących.'
       : 'A free chapter collects emails before you open sales. See how to set it up in Sellf, where the signups go and what your future buyers receive from you.',
-    ...(pl ? { date: '2026-01-02', image: { src: '/assets/x.webp', alt: 'Cena zero złotych' } } : { imageAlt: 'A price of zero' }),
+    topic: 'funnels',
+    cover: { product: pl ? 'Rozdział 1' : 'Chapter 1', price: '0', button: pl ? 'Wyślij' : 'Send', result: pl ? 'Nowy adres' : 'New address' },
+    ...(pl && { date: '2026-01-02' }),
     ...head,
   };
   return `---\n${meta(data)}\n---\n\n${body ?? text(lang, rest)}`;
@@ -56,7 +58,12 @@ for (const [name, pl, en, expected] of [
   ['a long description', { head: { description: 'x'.repeat(170) } }, {}, /opis ma 170 znaków/],
   ['the phrase missing from the first words', { lead: filler('slowo', 60) }, {}, /pierwszych 40 słowach/],
   ['thin text', { body: 'maile przed premierą [Licencje](/#pricing)\n\n## maile przed premierą\n\n## Dwa\n' }, {}, /słów, ma być co najmniej 300/],
-  ['a translation without the image description', {}, { head: { imageAlt: undefined } }, /brak imageAlt/],
+  ['a Polish post without a topic', { head: { topic: undefined } }, {}, /blog\/wpis\.md: brak tematu/],
+  ['an English post without a topic', {}, { head: { topic: undefined } }, /blog\/en\/wpis\.md: brak tematu/],
+  ['a topic outside the list', { head: { topic: 'inne' } }, { head: { topic: 'inne' } }, /brak tematu/],
+  ['two languages with two topics', {}, { head: { topic: 'products' } }, /inny temat niż w oryginale/],
+  ['a translation without a cover', {}, { head: { cover: undefined } }, /en\/wpis\.md: brak okładki/],
+  ['an untranslated cover', {}, { head: { cover: { product: 'Rozdział 1', price: '0', button: 'Wyślij', result: 'Nowy adres' } } }, /okładka taka sama/],
 ])
   test(`rule: ${name}`, () => assert.match(problems(pair(pl, en)), expected));
 

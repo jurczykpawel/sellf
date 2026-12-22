@@ -5,6 +5,14 @@ import { parse } from 'yaml';
 
 export const locales = ['pl', 'en'];
 const [defaultLocale] = locales;
+/** What a post is about: one key in both files, shown on the list and in the post. */
+export const topics = {
+  funnels: { pl: 'Lejki', en: 'Funnels' },
+  products: { pl: 'Produkty', en: 'Products' },
+  integrations: { pl: 'Integracje', en: 'Integrations' },
+};
+/** Texts of the drawn cover (Cover.astro); `field` is optional, not every product asks for something. */
+export const coverTexts = ['product', 'price', 'button', 'result'];
 /** Places on the landing a post can send a buyer to; a test checks that they exist in the built page. */
 export const offerAnchors = [
   'features', 'pricing', 'deploy-paths', 'faq', 'checkout', 'login-wall', 'subscriptions', 'tax',
@@ -97,7 +105,9 @@ function seoProblems(post, code, slugs) {
   if (headings.length < rules.minHeadings) out.push(`tylko ${headings.length} nagłówków ##, ma być co najmniej ${rules.minHeadings}`);
   const count = words(plain(body)).length;
   if (count < rules.minWords) out.push(`${count} słów, ma być co najmniej ${rules.minWords}`);
-  if (code === defaultLocale && !(data.image?.src && data.image?.alt)) out.push('brak image.src i image.alt: obraz wpisu trafia na listę i do udostępnień');
+  if (!Object.hasOwn(topics, data.topic ?? '')) out.push(`brak tematu: pole topic ma mieć jedną z wartości ${Object.keys(topics).join(', ')}`);
+  const missing = coverTexts.filter((name) => !data.cover?.[name]);
+  if (missing.length) out.push(`brak okładki: uzupełnij cover (${missing.join(', ')})`);
   for (const img of body.match(/<img\b[^>]*>/gi) ?? []) {
     const src = attr(img, 'src') ?? '?';
     if (!attr(img, 'alt')?.trim()) out.push(`obraz ${src} bez alt`);
@@ -122,8 +132,8 @@ function twinProblems(pl, tr) {
   const out = [];
   if (tr.data.title === pl.data.title) out.push('tytuł taki sam jak w oryginale (nieprzetłumaczony)');
   if (tr.data.description === pl.data.description) out.push('opis taki sam jak w oryginale (nieprzetłumaczony)');
-  if (pl.data.image && !tr.data.imageAlt) out.push('brak imageAlt: opis obrazu w tym języku');
-  if (pl.data.image && tr.data.imageAlt === pl.data.image.alt) out.push('imageAlt taki sam jak w oryginale (nieprzetłumaczony)');
+  if (tr.data.topic !== pl.data.topic) out.push(`inny temat niż w oryginale (${tr.data.topic} zamiast ${pl.data.topic})`);
+  if (tr.data.cover?.result && tr.data.cover.result === pl.data.cover?.result) out.push('okładka taka sama jak w oryginale (nieprzetłumaczona)');
   const [a, b] = [pl, tr].map((p) => words(plain(p.body)).length);
   if (b < a * rules.translation[0] || b > a * rules.translation[1]) out.push(`${b} słów przy ${a} w oryginale: tłumaczenie ma mieć od ${rules.translation[0] * 100}% do ${rules.translation[1] * 100}% tekstu`);
   const headings = (p) => (p.body.match(/^## /gm) ?? []).length;

@@ -1,8 +1,10 @@
 ---
-/** One post: header, picture, text with the film where the text speaks of it, one step to the offer. */
+/** One post: header with the cover, text with the film where the text speaks of it, one step to the offer. */
 import { render } from 'astro:content';
 import Layout from './Layout.astro';
-import { blogCopy, blogHome, formatDate, type Post } from '../blog';
+import Cover from './Cover.astro';
+import PostMeta from './PostMeta.astro';
+import { blogCopy, blogHome, type Post } from '../blog';
 import type { Locale } from '../content';
 interface Props {
   locale: Locale;
@@ -22,26 +24,28 @@ const player = post.entry.body?.includes('<player-stack');
   description={post.description}
   noindex={post.draft}
 >
-  <article class="container blog post">
-    <header>
-      <a class="post-back" href={blogHome(locale)}>{c.back}</a>
-      <h1>{post.title}</h1>
-      <p class="post-lead">{post.description}</p>
-      <p class="post-meta">
-        <time datetime={post.date.toISOString().slice(0, 10)}>{formatDate(post.date, locale)}</time>
-        {post.draft && <span class="draft">{c.draft}</span>}
-      </p>
+  <article class="blog post">
+    <header class="container post-head">
+      <div>
+        <a class="post-back" href={blogHome(locale)}>{c.back}</a>
+        <p class="topic">{post.topic}</p>
+        <h1>{post.title}</h1>
+        <p class="post-lead">{post.description}</p>
+        <PostMeta locale={locale} post={post} />
+      </div>
+      <Cover cover={post.cover} />
     </header>
-    {
-      post.image && (
-        <img class="post-image" src={post.image.src} alt={post.image.alt} width="1600" height="900" fetchpriority="high" />
-      )
-    }
-    <div class="prose"><Content /></div>
-    <aside class="card post-next">
-      <h2>{c.next}</h2>
-      <p>{c.nextText}</p>
-      <a class="button primary" href={`${home}#pricing`} data-cta="blog-pricing">{c.nextCta}</a>
+    <div class="post-body">
+      <div class="container prose"><Content /></div>
+    </div>
+    <aside class="tinted post-next">
+      <div class="container">
+        <div>
+          <h2>{c.next}</h2>
+          <p>{c.nextText}</p>
+        </div>
+        <a class="button primary" href={`${home}#pricing`} data-cta="blog-pricing">{c.nextCta}</a>
+      </div>
     </aside>
   </article>
   {

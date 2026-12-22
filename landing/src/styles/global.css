@@ -3,15 +3,44 @@
   font-family: Geist;
   src: url('/fonts/geist-variable.woff2') format('woff2');
   font-weight: 100 900;
-  font-display: optional;
+  font-display: swap;
 }
 @font-face {
   font-family: 'DM Sans';
   src: url('/fonts/dm-sans-variable.woff2') format('woff2');
   font-weight: 100 1000;
-  font-display: optional;
+  font-display: swap;
+}
+/* Arial scaled to the metrics of the web fonts, so the text stays in place when they arrive. */
+@font-face {
+  font-family: 'Geist fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  font-weight: 100 900;
+  size-adjust: 102.4%;
+  ascent-override: 98.6%;
+  descent-override: 28.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'DM Sans fallback';
+  src: local('Arial'), local('ArialMT');
+  font-weight: 100 500;
+  size-adjust: 104.2%;
+  ascent-override: 95.1%;
+  descent-override: 29.8%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'DM Sans fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  font-weight: 501 1000;
+  size-adjust: 101.7%;
+  ascent-override: 97.4%;
+  descent-override: 30.5%;
+  line-gap-override: 0%;
 }
 :root {
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --bg: #0a1628;
   --surface: #101f34;
   --raised: #15263e;
@@ -23,7 +52,7 @@
   --button: #006b9f;
   --success: #67e8b0;
   color-scheme: dark;
-  font-family: 'DM Sans', Arial, sans-serif;
+  font-family: 'DM Sans', 'DM Sans fallback', Arial, sans-serif;
   color: var(--text);
   background: var(--bg);
   scrollbar-gutter: stable;
@@ -55,7 +84,7 @@ h2,
 h3,
 .wordmark,
 .price {
-  font-family: Geist, Arial, sans-serif;
+  font-family: Geist, 'Geist fallback', Arial, sans-serif;
   line-height: 1.14;
   letter-spacing: -0.035em;
   text-wrap: balance;
@@ -168,7 +197,7 @@ details > ol {
 }
 .eyebrow,
 .index {
-  font-family: Geist, Arial, sans-serif;
+  font-family: Geist, 'Geist fallback', Arial, sans-serif;
   font-size: 0.78rem;
   font-weight: 650;
   letter-spacing: 0.12em;
@@ -619,7 +648,7 @@ details > ol {
 }
 .calculator > output {
   display: block;
-  font-family: Geist, Arial, sans-serif;
+  font-family: Geist, 'Geist fallback', Arial, sans-serif;
   font-size: 2rem;
   font-weight: 650;
   margin-block: 12px;
@@ -927,69 +956,42 @@ dialog h2 {
 }
 
 /* ===== Blog ===== */
+/* Blog: the light at the top is the one from the landing hero. */
 .blog {
-  padding-block: 64px 104px;
+  background: radial-gradient(ellipse at 30% 0, rgb(0 170 255 / 0.1), transparent 65%) no-repeat top / 100% 640px;
+}
+.blog > .container {
+  padding-block: 72px 104px;
 }
 .blog-head {
-  max-width: 720px;
-  margin-bottom: 48px;
+  max-width: 760px;
+  margin-bottom: 56px;
 }
-.blog-head h1,
-.post h1 {
-  font-size: clamp(2.2rem, 4.2vw, 3.4rem);
+.blog-head h1 {
+  font-size: clamp(2.6rem, 5vw, 4.4rem);
 }
 .blog-head p,
 .post-lead {
   font-size: 1.14rem;
 }
-.post-card {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 32px;
-  padding-block: 32px;
-  border-top: 1px solid var(--line);
-  position: relative;
-}
-.post-card img,
-.post-image {
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
-.post-card h2 {
-  font-size: 1.35rem;
-  margin-bottom: 12px;
-}
-/* The whole card opens the post; the title stays the one link. */
-.post-card h2 a {
-  text-decoration: none;
-  min-height: 0;
-}
-.post-card h2 a::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-.post-card:hover h2 a {
+.topic {
+  margin-bottom: 14px;
+  font-family: var(--mono);
+  font-size: 0.85rem;
   color: var(--accent);
+  text-transform: lowercase;
 }
-.post-card p:last-child {
-  margin-bottom: 0;
-}
-.post-card.featured {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 40px;
-  align-items: center;
-}
-.post-card.featured h2 {
-  font-size: clamp(1.6rem, 2.6vw, 2.2rem);
+.topic::before {
+  content: '// ';
+  content: '// ' / '';
 }
 .post-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
-  font-size: 0.85rem;
+  margin-bottom: 0;
+  font-family: var(--mono);
+  font-size: 0.78rem;
   color: var(--muted);
 }
 .draft {
@@ -997,30 +999,180 @@ dialog h2 {
   border-radius: 4px;
   padding-inline: 8px;
 }
+.post-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 24px;
+}
+.post-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--raised);
+}
+.post-card:hover {
+  border-color: var(--accent);
+}
+.post-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 28px;
+}
+.post-card h2 {
+  font-size: 1.35rem;
+  margin-bottom: 12px;
+}
+.post-card p:not([class]) {
+  font-size: 0.96rem;
+}
+.post-card .post-meta {
+  margin-top: auto;
+}
+/* The whole card opens the post; the title stays the one link. */
+.post-card h2 a {
+  text-decoration: none;
+}
+.post-card h2 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.post-card .cover {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
 .blog-empty {
-  max-width: 720px;
+  max-width: 760px;
+  padding: 40px;
 }
 .blog-empty h2 {
-  font-size: 1.6rem;
+  font-size: 1.8rem;
 }
-/* One reading column: about 70 characters a line at 18px DM Sans. */
-.post {
-  max-width: 58ch;
+/* Cover: sized in cqi, so it scales like a picture from a phone to the post header. */
+.cover {
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 75% 85%, color-mix(in srgb, var(--success) 16%, transparent), transparent 50%),
+    radial-gradient(circle at 25% 10%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 60%),
+    var(--surface);
+  color: var(--text);
+  line-height: 1.25;
+}
+.cover-scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-inline: 6cqi;
+}
+.cover-product {
+  display: grid;
+  gap: 2.6cqi;
+  padding: 4.6cqi;
+  border: 1px solid var(--line);
+  border-radius: 3.4cqi;
+  background: var(--bg);
+}
+.cover-name {
+  font-size: 4.2cqi;
+  font-weight: 600;
+}
+.cover-price {
+  font: 730 11cqi/1 Geist, 'Geist fallback', Arial, sans-serif;
+  letter-spacing: -0.04em;
+}
+.cover-form {
+  display: flex;
+  gap: 2cqi;
+}
+.cover-field,
+.cover-button {
+  flex: 1 1 auto;
+  padding: 2cqi 2.4cqi;
+  border: 1px solid var(--line);
+  border-radius: 2cqi;
+  font-size: 3.5cqi;
+  white-space: nowrap;
+}
+.cover-field {
+  background: var(--raised);
+  color: var(--muted);
+}
+.cover-button {
+  border-color: var(--button);
+  background: var(--button);
+  color: #fff;
+  font-weight: 650;
+  text-align: center;
+}
+.cover-result {
+  position: relative;
+  align-self: flex-end;
+  display: flex;
+  gap: 2cqi;
+  margin: 5cqi 3cqi 0 0;
+  padding: 2.2cqi 3.6cqi;
+  border: 1px solid var(--success);
+  border-radius: 2.6cqi;
+  background: var(--raised);
+  font-size: 4cqi;
+  font-weight: 650;
+}
+/* The dashed line of the TSA workflow cards: what happens in the shop leads to the result. */
+.cover-result::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: 5cqi;
+  border-left: max(1px, 0.4cqi) dashed var(--success);
+}
+.cover-result span {
+  color: var(--success);
+}
+.blog > .post-head {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 56px;
+  padding-block: 48px 72px;
+}
+.post h1 {
+  font-size: clamp(2.2rem, 3.9vw, 3.3rem);
 }
 .post-back {
   display: inline-flex;
   align-items: center;
-  margin-bottom: 16px;
-  color: var(--accent);
+  margin-bottom: 20px;
   font-size: 0.9rem;
-  font-weight: 600;
+  color: var(--muted);
 }
-.post-image {
-  margin-block: 16px 40px;
+.post-back::before {
+  content: '←';
+  content: '←' / '';
+  margin-right: 8px;
+}
+.post-body {
+  padding-block: 64px 96px;
+  border-top: 1px solid var(--line);
+}
+/* One reading column: about 70 characters a line at 18px DM Sans. */
+.prose {
+  max-width: 58ch;
 }
 .prose h2 {
   font-size: clamp(1.5rem, 2.4vw, 1.9rem);
-  margin-block: 56px 16px;
+  margin-block: 64px 16px;
 }
 .prose h2::before {
   content: '';
@@ -1032,12 +1184,31 @@ dialog h2 {
 }
 .prose a {
   color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.prose :is(ol, ul) {
+  margin-block: 28px 36px;
+  padding-left: 40px;
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
 }
 .prose li {
-  color: var(--body);
+  padding-left: 8px;
+}
+.prose li + li {
+  margin-top: 20px;
+}
+.prose li::marker {
+  color: var(--accent);
+}
+.prose ol > li::marker {
+  font: 700 1.35em Geist, 'Geist fallback', Arial, sans-serif;
 }
 .prose figure {
-  margin-block: 32px 40px;
+  margin-block: 40px 48px;
 }
 .prose figure img,
 .film player-stack,
@@ -1049,32 +1220,78 @@ dialog h2 {
   border-radius: 14px;
   overflow: hidden;
 }
+/* The bar lies on the film, so it stays white on navy in both themes. */
 .film player-stack {
-  --ps-accent: var(--accent);
+  --ps-accent: var(--button);
   aspect-ratio: 16 / 9;
-  background: var(--surface);
+  background: #0a1628;
+}
+.film media-controller {
+  --media-primary-color: #fff;
+  --media-secondary-color: rgb(10 22 40 / 0.88);
+  --media-control-hover-background: #15263e;
+  --media-range-bar-color: #38bdf8;
+}
+/* The Tailwind reset takes the padding away from the player controls. */
+.film media-control-bar > * {
+  padding: 10px;
 }
 .prose figcaption {
   margin-top: 12px;
   font-size: 0.85rem;
   color: var(--muted);
 }
-.post-next {
-  margin-top: 64px;
+.post-next .container {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 56px;
+  padding-block: 72px;
+}
+.post-next .container > div {
+  flex: 1 1 420px;
 }
 .post-next h2 {
-  font-size: 1.6rem;
+  font-size: clamp(1.7rem, 3vw, 2.4rem);
 }
 .post-next p {
-  margin-bottom: 24px !important;
+  max-width: 58ch;
+  margin: 0;
+}
+@media (min-width: 761px) {
+  .post-card.wide {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .post-card.wide .cover {
+    border-width: 0 1px 0 0;
+  }
+  .post-card.wide .post-card-text {
+    justify-content: center;
+    padding: 40px;
+  }
+  .post-card.wide h2 {
+    font-size: clamp(1.7rem, 2.8vw, 2.4rem);
+  }
+  .post-card.wide .post-meta {
+    margin-top: 8px;
+  }
 }
 @media (max-width: 760px) {
-  .blog {
+  .blog > .container {
     padding-block: 40px 72px;
   }
-  .post-card,
-  .post-card.featured {
+  .blog-head {
+    margin-bottom: 32px;
+  }
+  .blog > .post-head {
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    gap: 32px;
+    padding-block: 16px 40px;
+  }
+  .post-body {
+    padding-block: 40px 64px;
   }
 }

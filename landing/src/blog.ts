@@ -1,5 +1,6 @@
-/** Posts of one language. The Polish file owns the date and the image; drafts show only in dev and in build:drafts. */
+/** Posts of one language. The Polish file owns the date; drafts show only in dev and in build:drafts. */
 import { getCollection, type CollectionEntry } from 'astro:content';
+import { topics } from '../blog-validation.mjs';
 import type { Locale } from './content';
 
 export interface Post {
@@ -9,7 +10,8 @@ export interface Post {
   title: string;
   description: string;
   date: Date;
-  image?: { src: string; alt: string };
+  topic: string;
+  cover: CollectionEntry<'blog'>['data']['cover'];
   draft: boolean;
 }
 const showDrafts = import.meta.env.DEV || process.env.BLOG_DRAFTS === 'true';
@@ -24,7 +26,7 @@ export async function postsFor(locale: Locale): Promise<Post[]> {
       const slug = entry.id.replace(/^en\//, '');
       const source = polish.get(slug);
       if (!source) return [];
-      const { image, date = new Date() } = source.data;
+      const { date = new Date() } = source.data;
       return [
         {
           slug,
@@ -33,7 +35,8 @@ export async function postsFor(locale: Locale): Promise<Post[]> {
           title: entry.data.title,
           description: entry.data.description,
           date,
-          image: image && { src: image.src, alt: entry.data.imageAlt ?? image.alt },
+          topic: topics[entry.data.topic][locale],
+          cover: entry.data.cover,
           draft: !!entry.data.draft,
         },
       ];

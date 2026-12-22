@@ -2,7 +2,13 @@
 title: "How to collect emails before your course launch"
 keyword: "emails before your course launch"
 description: "A free chapter collects emails before your course launch, long before sales open. See how to set up a product priced at zero in Sellf and what follows."
-imageAlt: "Product list in the Sellf admin panel, with the price Free next to a tutorial"
+topic: funnels
+cover:
+  product: "Chapter 1: window light"
+  price: "$0"
+  field: "your@email.com"
+  button: "Send magic link"
+  result: "A new address on your list"
 draft: true
 ---
 
@@ -24,7 +30,7 @@ Pick material that solves one small problem completely. A product photography co
 On the product page the visitor types an email address and receives a magic link. There is no password to invent. Access is granted only after the click in the message, so your list holds addresses that work. A captcha protects the form against bots.
 
 <figure class="film">
-<player-stack src="/assets/blog/maile-przed-premiera/film-test.mp4" poster="/assets/blog/maile-przed-premiera/film-test.webp" title="Test video: frames from the Sellf admin panel" data-config='{"preload":"none"}'></player-stack>
+<player-stack src="/assets/blog/maile-przed-premiera/film-test.mp4" poster="/assets/blog/maile-przed-premiera/film-test.webp" title="Test video: frames from the Sellf admin panel" data-config='{"preload":"none","brandedThumb":{"enabled":true,"playLabel":"Play video"}}'></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/maile-przed-premiera/film-test.webp" src="/assets/blog/maile-przed-premiera/film-test.mp4"></video></noscript>
 <figcaption>A silent test video made of three Sellf screenshots. It checks that the player works and will be replaced by a recording of the setup.</figcaption>
 </figure>

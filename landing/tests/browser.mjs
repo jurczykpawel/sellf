@@ -15,6 +15,46 @@ const context = await chromium.launchPersistentContext(profile, {
 });
 const results = [];
 try {
+  // First visit with an empty cache and slow fonts: the real faces arrive and the text stays in place.
+  const blog = await context.newPage();
+  await blog.route('**/*.woff2', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  await blog.addInitScript(() => {
+    window.shift = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) window.shift += entry.value;
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
+  await blog.goto(base + '/blog/');
+  await blog.waitForFunction(() => ['Geist', 'DM Sans'].every((family) => [...document.fonts].some((f) => f.family.replaceAll('"', '') === family && f.status === 'loaded')));
+  await blog.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 100))));
+  const text = await blog.evaluate(() => {
+    const width = (family) => {
+      const el = document.createElement('span');
+      el.style.cssText = `position:absolute;font:700 40px ${family}`;
+      el.textContent = 'Blog Sellfa';
+      document.body.append(el);
+      return el.getBoundingClientRect().width;
+    };
+    const main = document.querySelector('main');
+    main.insertAdjacentHTML('beforeend', '<div class="prose"><p>a</p><ol><li>b</li><li>c</li></ol><ul><li>d</li></ul><p>e</p></div>');
+    const style = (selector) => getComputedStyle(main.querySelector(`.prose ${selector}`));
+    return {
+      shift: window.shift,
+      swapped: width('Geist, Arial') !== width('Arial'),
+      ol: style('ol').listStyleType,
+      ul: style('ul').listStyleType,
+      after: parseFloat(style('ol').marginBottom),
+      between: parseFloat(style('li + li').marginTop),
+    };
+  });
+  assert.deepEqual([text.ol, text.ul, text.swapped], ['decimal', 'disc', true], 'numbered steps in the real font');
+  assert.ok(text.after >= 20 && text.between >= 12, 'steps have room');
+  assert.ok(text.shift < 0.02, `layout shift ${text.shift}`);
+  results.push({ blog: true, ...text });
+  await blog.close();
   for (const [lang, path] of [
     ['pl', '/'],
     ['en', '/en/'],

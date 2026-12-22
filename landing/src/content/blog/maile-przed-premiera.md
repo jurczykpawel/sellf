@@ -1,11 +1,15 @@
 ---
 title: "Jak zebrać maile przed premierą kursu w Sellfie"
 keyword: "maile przed premierą"
-description: "Darmowy rozdział kursu zbiera maile przed premierą, zanim otworzysz sprzedaż. Zobacz, jak ustawić w Sellfie produkt za 0 zł i co dzieje się dalej."
+description: "Darmowy rozdział kursu zbiera maile przed premierą, zanim otworzysz sprzedaż. Zobacz, jak ustawić w Sellfie produkt za 0 zł i co dzieje się dalej."
 date: 2026-12-22
-image:
-  src: /assets/blog/maile-przed-premiera/cena-0.webp
-  alt: "Lista produktów w panelu Sellfa, przy darmowym poradniku widnieje cena Free"
+topic: funnels
+cover:
+  product: "Rozdział 1: światło z okna"
+  price: "0 zł"
+  field: "twoj@email.com"
+  button: "Wyślij magiczny link"
+  result: "Nowy adres na Twojej liście"
 draft: true
 ---
 
@@ -27,7 +31,7 @@ Wybierz materiał, który rozwiązuje jeden mały problem w całości. Kurs o fo
 Na stronie produktu odwiedzający wpisuje adres e-mail i dostaje magiczny link. Nie wymyśla hasła. Dostęp przyznaje dopiero kliknięcie w wiadomości, więc na liście masz adresy, które działają. Formularz chroni przed botami zabezpieczenie captcha.
 
 <figure class="film">
-<player-stack src="/assets/blog/maile-przed-premiera/film-test.mp4" poster="/assets/blog/maile-przed-premiera/film-test.webp" title="Film testowy: kadry z panelu Sellfa" data-config='{"preload":"none"}'></player-stack>
+<player-stack src="/assets/blog/maile-przed-premiera/film-test.mp4" poster="/assets/blog/maile-przed-premiera/film-test.webp" title="Film testowy: kadry z panelu Sellfa" data-config='{"preload":"none","brandedThumb":{"enabled":true,"playLabel":"Odtwórz film"}}'></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/maile-przed-premiera/film-test.webp" src="/assets/blog/maile-przed-premiera/film-test.mp4"></video></noscript>
 <figcaption>Film testowy bez dźwięku, złożony z trzech zrzutów Sellfa. Sprawdza działanie odtwarzacza i zostanie zastąpiony nagraniem konfiguracji.</figcaption>
 </figure>

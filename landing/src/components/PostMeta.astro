@@ -1,0 +1,15 @@
+---
+/** Date and draft mark of a post. */
+import { blogCopy, formatDate, type Post } from '../blog';
+import type { Locale } from '../content';
+interface Props {
+  locale: Locale;
+  post: Post;
+}
+const { locale, post } = Astro.props;
+---
+
+<p class="post-meta">
+  <time datetime={post.date.toISOString().slice(0, 10)}>{formatDate(post.date, locale)}</time>
+  {post.draft && <span class="draft">{blogCopy[locale].draft}</span>}
+</p>
