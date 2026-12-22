@@ -7,6 +7,7 @@ import { MAGIC_LINK_FLOWS, PAYMENT_REF_PATTERN } from '@/lib/auth/magic-link/typ
 import type { MagicLinkErrorCode, MagicLinkFlow } from '@/lib/auth/magic-link/types';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { isSafeRedirectUrl } from '@/lib/validations/redirect';
+import { isSessionWriteAllowed } from '@/lib/security/session-write-guard';
 import { attributionRequestContext, storeFreeCheckoutAttribution } from '@/lib/attribution/store';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -116,12 +117,9 @@ const STATUS_BY_CODE: Record<MagicLinkErrorCode, number> = {
 };
 
 export async function POST(request: Request) {
-  const contentType = request.headers.get('content-type');
-  if (!contentType || !contentType.includes('application/json')) {
-    return NextResponse.json(
-      { error: 'Content-Type must be application/json' },
-      { status: 415 },
-    );
+  // The request binds the link to this browser's cookie: only the shop's own pages may send it.
+  if (!isSessionWriteAllowed(request)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   let rawBody: unknown;
@@ -154,8 +152,8 @@ export async function POST(request: Request) {
 
   if (result.ok) {
     // Guest free signup: the grant happens after the link is used; keep the source until then.
-    if (parsed.attribution && parsed.productSlug && parsed.email) {
-      await storeFreeCheckoutAttribution(createAdminClient(), parsed.productSlug, parsed.email,
+    if (parsed.attribution && parsed.productSlug) {
+      await storeFreeCheckoutAttribution(createAdminClient(), parsed.productSlug, result.grantRequestId,
         parsed.attribution, await attributionRequestContext(request.headers));
     }
     return NextResponse.json(result.deferred ? { ok: true, deferred: true } : { ok: true });

@@ -113,7 +113,7 @@ export async function GET(request: Request) {
         safeRedirect(prodUrl, returnUrl);
         return;
       }
-      if (!result.alreadyHadAccess) await claimFreeAttribution(adminClient, product.id, user.id, slug, user.email ?? '');
+      if (!result.alreadyHadAccess) await claimFreeAttribution(adminClient, product.id, user.id, slug, grantRequestId);
 
       const propagatedSuccessUrl = successUrl ? resolveSafeRedirectPath(successUrl) : null;
       const qs = propagatedSuccessUrl

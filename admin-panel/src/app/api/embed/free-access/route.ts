@@ -139,7 +139,7 @@ export async function POST(request: Request) {
     status: result.ok ? 'magic_link_sent' : 'failed',
   });
   if (result.ok && parsed.value.attribution) {
-    await storeFreeCheckoutAttribution(adminClient, product.slug, parsed.value.email,
+    await storeFreeCheckoutAttribution(adminClient, product.slug, result.grantRequestId,
       parsed.value.attribution, await attributionRequestContext(request.headers));
   }
 

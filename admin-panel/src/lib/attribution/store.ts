@@ -9,7 +9,6 @@
  * @see supabase/migrations/20261110235906_release_2026_11_0_fulfillment_orders.sql
  */
 
-import { createHmac } from 'node:crypto';
 import { normalizeAttribution } from '@/lib/attribution/normalize';
 import { resolveRequestConsent, trustedRequestConsent } from '@/lib/consent/server';
 import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
@@ -92,45 +91,40 @@ export async function recordFreeAttribution(
 }
 
 /**
- * Reference for a guest free signup: the grant happens later, after the magic link, so the
- * pending payload is keyed by product + HMAC-SHA256(server secret, e-mail). Keyed so a dictionary
- * of e-mail addresses cannot reverse it; throws without the secret (no fallback).
+ * Reference for a guest free signup: the grant happens later, after the magic link, so the pending
+ * payload is kept under the grant request id that the mailed link carries. Another request for the
+ * same address has its own id and cannot replace it.
  */
-export function freeAttributionRef(productSlug: string, email: string): string {
-  const secret = process.env.APP_ENCRYPTION_KEY;
-  if (!secret) throw new Error('Missing APP_ENCRYPTION_KEY');
-  const digest = createHmac('sha256', secret).update(`attribution-free:${email.trim().toLowerCase()}`).digest('hex');
-  return `free:${productSlug}:${digest}`;
+function freeAttributionRef(productSlug: string, grantRequestId: string): string {
+  return `free:${productSlug}:${grantRequestId}`;
 }
 
 /** Stores a guest free-signup source until the magic-link grant claims it. Never throws. */
 export async function storeFreeCheckoutAttribution(
   db: Db,
   productSlug: string,
-  email: string,
+  grantRequestId: string | undefined,
   raw: unknown,
   ctx: AttributionRequestContext,
 ): Promise<void> {
-  let ref: string;
-  try { ref = freeAttributionRef(productSlug, email); } catch (error) {
-    console.error('[storeFreeCheckoutAttribution] Error:', error instanceof Error ? error.message : 'Unknown error');
-    return;
-  }
-  await storeCheckoutAttribution(db, [ref], raw, ctx);
+  if (!grantRequestId) return;
+  await storeCheckoutAttribution(db, [freeAttributionRef(productSlug, grantRequestId)], raw, ctx);
 }
 
-/** Turns a pending guest free-signup source into the free-access snapshot once access is granted. */
+/**
+ * Turns a pending guest free-signup source into the free-access snapshot once access is granted.
+ * A link without a request id claims an empty reference: the snapshot has no source.
+ */
 export async function claimFreeAttribution(
   db: Db,
   productId: string,
   userId: string,
   productSlug: string,
-  email: string,
+  grantRequestId: string | undefined,
 ): Promise<void> {
   try {
-    const ref = freeAttributionRef(productSlug, email);
     const { error } = await db.rpc('record_free_attribution_from_ref', {
-      p_product: productId, p_user: userId, p_ref: ref,
+      p_product: productId, p_user: userId, p_ref: freeAttributionRef(productSlug, grantRequestId ?? ''),
     });
     if (error) console.error('[claimFreeAttribution] Error:', error.message);
   } catch (error) {
