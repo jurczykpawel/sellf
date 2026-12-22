@@ -23,6 +23,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { fromMinorUnits } from '@/lib/currency/minor-units';
 import { PURCHASE_ATTRIBUTION_COLUMNS, toPurchaseAttributionView, toWebhookAttribution } from '@/lib/attribution/report';
+/** Stripe holds the buyer's redirect up to 10 s for checkout.session.completed; this leaves 2 s for the rest. */
+const CLAIM_WAIT_MS = 8_000;
+const CLAIM_POLL_MS = 250;
 type OrderClient = SupabaseClient<any, any, any>;
 
 type PaymentProvider = { kind: 'stripe'; stripe: Stripe; sessionId: string; paymentIntentId?: string | null }
@@ -52,11 +55,8 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   const provider: PaymentProvider = 'provider' in args ? args.provider
     : { kind: 'stripe', stripe: args.stripe, sessionId: args.sessionId, paymentIntentId: args.paymentIntentId };
   if (provider.kind === 'offline' && !args.transactionId) throw new Error('Order transaction required');
-  const tx = await readOrder(args, provider);
-  if (tx.fulfillment_pending !== true) return;
-  const { data: claim, error } = await args.supabase.rpc('claim_order_fulfillment', { p_id: tx.id });
-  if (error) throw new Error('Order fulfillment unavailable');
-  if (!claim) return; // Another attempt finished after readOrder.
+  const { tx, claim } = await claimOrder(args, provider);
+  if (!claim) return;
   try {
     await deliverClaimedOrder(args, provider, tx, claim);
   } catch (error) {
@@ -64,6 +64,18 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
       .eq('id', tx.id).eq('fulfillment_claimed_at', claim);
     if (releaseError) console.error('[fulfillPaidOrder] Claim release failed:', releaseError.code);
     throw error;
+  }
+}
+
+/** Waits for an attempt in progress; without a claim another attempt has closed the order. */
+async function claimOrder(args: FulfillmentInput, provider: PaymentProvider) {
+  for (const deadline = Date.now() + CLAIM_WAIT_MS; ;) {
+    const tx = await readOrder(args, provider);
+    if (tx.fulfillment_pending !== true) return { tx, claim: null };
+    const { data: claim, error } = await args.supabase.rpc('claim_order_fulfillment', { p_id: tx.id });
+    if (!error) return { tx, claim };
+    if (error.code !== '55P03' || Date.now() + CLAIM_POLL_MS > deadline) throw new Error('Order fulfillment unavailable');
+    await new Promise(resolve => setTimeout(resolve, CLAIM_POLL_MS));
   }
 }
 
