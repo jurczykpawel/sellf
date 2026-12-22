@@ -2,9 +2,10 @@
  * @see docs/agents/features/order-placement-and-checkout.md
  */
 import { fromMinorUnits, toMinorUnits } from '@/lib/currency/minor-units';
-import { convertPrice } from '@/lib/fx/prices';
+import { convertMinimum, convertPrice } from '@/lib/fx/prices';
 import { allocateCouponDiscount } from '@/lib/pricing/coupon-allocation';
 import type { CouponPricingInput } from '@/lib/pricing/coupon-allocation';
+import type { OrderBumpWithProduct } from '@/types/order-bump';
 
 export interface BuyerQuote {
   /** Product currency. */
@@ -56,4 +57,37 @@ export function buyerCoupon<T extends CouponPricingInput>(coupon: T, quote: Buye
   const covered = eligible(coupon, quote.base, amount => amount).every(item => item.finalPrice === 0);
   const minor = covered ? total : Math.min(toMinorUnits(discount_value, quote.currency), total - 1);
   return { ...coupon, discount_value: fromMinorUnits(minor, quote.currency) };
+}
+
+/** Lowest custom amount, rounded up so that it never undercuts the product minimum. */
+export function buyerMinimum(amount: number, quote: BuyerQuote): number {
+  return fromMinorUnits(convertMinimum(toMinorUnits(amount, quote.base), quote.base, quote.currency, quote.rate), quote.currency);
+}
+
+/** Endings may lift a reduced price above the regular one; the regular price then follows it instead of showing a false discount. */
+function pair(regular: number, reduced: number, quote: BuyerQuote): [number, number] {
+  const now = buyerPrice(reduced, quote);
+  return [reduced <= regular ? Math.max(buyerPrice(regular, quote), now) : buyerPrice(regular, quote), now];
+}
+
+/** Catalog prices of a product or bundle component in the buyer currency. */
+export function buyerProduct<T extends {
+  price: number; sale_price?: number | null; custom_price_min?: number | null; custom_price_presets?: number[] | null; currency?: string;
+}>(product: T, quote: BuyerQuote | null): T {
+  if (!quote) return product;
+  const [price, sale] = product.sale_price ? pair(product.price, product.sale_price, quote) : [buyerPrice(product.price, quote), product.sale_price];
+  return {
+    ...product, price, sale_price: sale,
+    ...(product.currency === undefined ? {} : { currency: quote.currency }),
+    custom_price_min: product.custom_price_min == null ? product.custom_price_min : buyerMinimum(product.custom_price_min, quote),
+    ...(product.custom_price_presets ? { custom_price_presets: product.custom_price_presets.map(amount => buyerPrice(amount, quote)) } : {}),
+  };
+}
+
+export function buyerBumps(bumps: OrderBumpWithProduct[], quote: BuyerQuote | null): OrderBumpWithProduct[] {
+  if (!quote) return bumps;
+  return bumps.map(bump => {
+    const [original_price, bump_price] = pair(bump.original_price, bump.bump_price, quote);
+    return { ...bump, original_price, bump_price, bump_currency: quote.currency };
+  });
 }

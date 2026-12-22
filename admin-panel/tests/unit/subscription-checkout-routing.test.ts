@@ -62,14 +62,14 @@ describe('subscription checkout and price display routing', () => {
     // choose the monthly amount. Coupons + bumps + free-access path remain
     // disabled because they aren't supported by the subscription Stripe flow.
     expect(paidProductFormSource).toContain('const isPwywSubscription =');
-    expect(paidProductFormSource).toContain('{(!isSubscription || isPwywSubscription) && (');
-    expect(paidProductFormSource).toContain('{!isSubscription && !hasAccess && !error && !isFreeAccess');
-    expect(paidProductFormSource).toContain('{!isSubscription && !hasAccess && !error && !isPwywFree');
+    expect(paidProductFormSource).toContain('{buyer.ready && (!isSubscription || isPwywSubscription) && (');
+    expect(paidProductFormSource).toContain('{buyer.ready && !isSubscription && !hasAccess && !error && !isFreeAccess');
+    expect(paidProductFormSource).toContain('{buyer.ready && !isSubscription && !hasAccess && !error && !isPwywFree');
     // Subscriptions still bill the recurring price; one-time products bill the
     // effective unit price (active sale price when running, else regular price).
     expect(paidProductFormSource).toContain('? product.recurring_price ?? 0');
     expect(paidProductFormSource).toContain(': getEffectiveUnitPrice(product)');
-    expect(paidProductFormSource).toContain('productPrice: effectiveUnitPrice');
+    expect(paidProductFormSource).toContain('priceCart(product.currency, effectiveUnitPrice, ');
   });
 
   it('formats subscription recurring price without falling back to free one-time price', () => {

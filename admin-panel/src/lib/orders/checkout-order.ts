@@ -11,8 +11,8 @@ import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
-import { buyerCoupon, buyerPrice } from '@/lib/fx/buyer';
-import { baseAmount, convertMinimum } from '@/lib/fx/prices';
+import { buyerCoupon, buyerMinimum, buyerPrice } from '@/lib/fx/buyer';
+import { baseAmount } from '@/lib/fx/prices';
 import { validateCustomAmount } from '@/lib/payment/custom-amount';
 import type { CheckoutFX } from '@/lib/fx/checkout';
 import { fromMinorUnits, isBelowMinimumCharge, toMinorUnits } from '@/lib/currency/minor-units';
@@ -108,8 +108,7 @@ export function validateCheckoutAmount(amount: unknown, product: CheckoutOrderPr
   const { currency, quote } = fx;
   return validateCustomAmount(amount, {
     allow_custom_price: product.allow_custom_price, currency,
-    custom_price_min: min == null ? null : fromMinorUnits(
-      convertMinimum(toMinorUnits(min, base), base, currency, quote.fx_rate), currency),
+    custom_price_min: min == null ? null : buyerMinimum(min, { base, currency, rate: quote.fx_rate, rounding: false }),
   });
 }
 

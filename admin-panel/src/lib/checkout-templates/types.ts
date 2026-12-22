@@ -30,6 +30,8 @@ export interface CheckoutTemplateProps {
    * Threaded down to ProductShowcase to render the "This bundle includes:" block.
    */
   bundleComponents?: BundleComponentSummary[];
+  /** The shop converts prices and this product may be sold in the buyer currency. */
+  buyerCurrency?: boolean;
 }
 
 export interface CheckoutTemplate {
