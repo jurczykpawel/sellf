@@ -16,7 +16,7 @@ vi.mock('next-intl', () => ({
   },
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 it.each([
   ['completed', 'Zakończona'], ['awaiting_payment', 'Oczekuje na przelew'], ['partially_refunded', 'Częściowo zwrócona'],
@@ -34,4 +34,16 @@ it('waits for the pending search before allowing export', () => {
   }));
   fireEvent.change(screen.getByLabelText('Szukaj'), { target: { value: 'buyer@example.com' } });
   expect((screen.getByRole('button', { name: /Eksportuj CSV/ }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('keeps the previous search when pasted text exceeds the limit', () => {
+  vi.useFakeTimers();
+  const change = vi.fn();
+  render(createElement(PaymentFilters, {
+    filters: { status: 'all', dateRange: '30', searchTerm: 'abc' }, onFiltersChange: change, onRefresh: vi.fn(), onSearchPendingChange: vi.fn(),
+  }));
+  fireEvent.change(screen.getByLabelText('Szukaj'), { target: { value: 'a'.repeat(201) } });
+  expect(screen.getByRole('alert').textContent).toContain('200');
+  vi.runOnlyPendingTimers();
+  expect(change).not.toHaveBeenCalled();
 });

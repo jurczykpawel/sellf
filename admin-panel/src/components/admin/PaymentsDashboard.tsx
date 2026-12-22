@@ -226,7 +226,7 @@ export default function PaymentsDashboard() {
     && filters.searchTerm === orderParam && !deepLinkTransactionId;
 
   // Mirror the open order in the URL so the seller can copy a link straight to it.
-  const handleDetailsChange = useCallback((transaction: PaymentTransaction | null) => {
+  const handleDetailsChange = useCallback((transaction: Pick<PaymentTransaction, 'order_number'> | null) => {
     const params = new URLSearchParams(window.location.search);
     if (transaction?.order_number) params.set('order', String(transaction.order_number));
     else params.delete('order');
@@ -238,10 +238,11 @@ export default function PaymentsDashboard() {
 
   const handleOpenOrder = useCallback((order: OrderRow) => {
     const key = order.orderNumber ? String(order.orderNumber) : order.transactionId ?? '';
+    handleDetailsChange({ order_number: order.orderNumber });
     setDeepLinkOrder(key);
     setFilters(current => ({ ...current, status: 'all', searchTerm: order.orderNumber ? key : current.searchTerm }));
     setActiveTab('transactions');
-  }, []);
+  }, [handleDetailsChange]);
 
   if (loading && !stats) {
     return (
