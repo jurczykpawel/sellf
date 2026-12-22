@@ -2,6 +2,8 @@
  * Apply the stored dispute decision before delivering its durable consumer notification.
  * @see supabase/migrations/20261110235905_release_2026_11_0_fulfillment_core.sql
  */
+import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
+import { purchaseEventMail } from '@/lib/events/mail';
 import { webhookSalesFields, type SalesRow } from '@/lib/payments/sales-fields';
 import { buildLicenseRevokeWebhookData } from '@/lib/services/license-revoke-webhook-payload';
 import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
@@ -41,8 +43,8 @@ export async function handleChargeDispute(
   const paymentIntentId = typeof intent === 'string' ? intent : intent?.id;
   if (!paymentIntentId) return { processed: true, message: 'Dispute has no payment intent' };
   const outcomeClosed = closed || ['won', 'lost', 'warning_closed'].includes(dispute.status);
-  const transaction = await findTransactionByOrderId<SalesRow & { fulfillment_pending: boolean; id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
-    db,paymentIntentId,'id, order_number, fulfillment_pending, sales_mode, tax_liability, presentment_amount, presentment_currency, product_id, session_id, status, refunded_amount',
+  const transaction = await findTransactionByOrderId<SalesRow & { customer_email: string | null; user_id: string | null; metadata: { locale?: string } | null; fulfillment_pending: boolean; id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
+    db,paymentIntentId,'id, customer_email, user_id, metadata, order_number, fulfillment_pending, sales_mode, tax_liability, presentment_amount, presentment_currency, product_id, session_id, status, refunded_amount',
   );
   if (!transaction || transaction.status === 'pending') {
     // Held for the administrator without an order: recorded on its reconciliation record, then acknowledged (W362).
@@ -113,6 +115,26 @@ export async function handleChargeDispute(
     if (!accessProduct) return { processed: false, message: 'Disputed product unavailable' };
     await WebhookService.trigger('access.updated', guestAccessEvent(change, accessProduct), db, change.productId,
       `dispute:${dispute.id}:guest${change.kind === 'suspended' ? '-suspended' : ''}:${change.guestPurchaseId}:${change.productId}`);
+  }
+  // The plain guest fallback may already be gone. A restored order uses the same
+  // durable mail claim as fulfillment, including on replay of the stored outcome.
+  if (restoredLicenses.length && !transaction.user_id && transaction.customer_email) {
+    const email = transaction.customer_email;
+    const { data: keys, error } = await db.from('issued_licenses').select('product_id,license_key')
+      .eq('order_id', paymentIntentId).is('revoked_at', null).order('product_id');
+    if (error) return { processed: false, message: 'Restored licenses unavailable' };
+    if (keys.length) {
+      const current = await db.rpc('license_mail_is_current', { p_email: email, p_keys: keys.map(k => k.license_key) });
+      if (current.error) return { processed: false, message: 'License state unavailable' };
+      if (current.data) {
+        const locale = transaction.metadata?.locale === 'pl' ? 'pl' : 'en';
+        const mailData = await purchaseEventMail(email, transaction.product_id, undefined, undefined, locale,
+          { allowPending: true, transactionId: transaction.id });
+        const delivery = await mailOrderLicenses(db, { email, userId: null, locale, mailData,
+          licenses: keys.flatMap(k => k.product_id ? [{ productId: k.product_id, token: k.license_key }] : []) });
+        if (delivery === 'failed') return { processed: false, message: 'License mail registration unavailable' };
+      }
+    }
   }
   await WebhookService.trigger(outcomeClosed ? 'dispute.closed' : 'dispute.created', {
     ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, ...webhookSalesFields(transaction), orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },

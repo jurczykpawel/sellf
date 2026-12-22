@@ -107,7 +107,7 @@ export async function pendingLicenseMail(db: SupabaseClient, email: string, toke
 }
 
 /** Deliver all licenses of an order together, with one sign-in link. */
-export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string> }): Promise<void> {
+export async function mailOrderLicenses(db: SupabaseClient, input: { email: string; userId: string | null; locale?: 'pl' | 'en'; licenses: { productId: string; token: string }[]; mailData?: Record<string, string> }): Promise<LicenseMailDelivery | undefined> {
   if (!input.licenses.length) return;
   try {
     const { data: products, error } = await db.from('products').select('id,slug,name').in('id', [...new Set(input.licenses.map(l => l.productId))]);
@@ -120,10 +120,11 @@ export async function mailOrderLicenses(db: SupabaseClient, input: { email: stri
       keys[`${product.name} (${product.slug})`] = license.token;
     }
     const first = byId.get(input.licenses[0].productId)!;
-    await sendLicenseMail(db, { userId: input.userId, email: input.email, productSlug: first.slug,
+    return await sendLicenseMail(db, { userId: input.userId, email: input.email, productSlug: first.slug,
       productName: products.map(p => p.name).join(', ').slice(0, 500), mailData: input.mailData, token: input.licenses[0].token,
       ...(input.licenses.length > 1 ? { keys } : {}), ...(input.locale ? { locale: input.locale } : {}) });
   } catch {
     console.error('[license-mail] Order license mail failed');
+    return 'failed';
   }
 }
