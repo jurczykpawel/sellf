@@ -3,6 +3,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
+import { setExternalConsentMode } from '@/lib/consent/browser';
+import { startExternalConsent } from '@/lib/consent/external';
 import CustomPaymentForm from '@/app/[locale]/checkout/[slug]/components/CustomPaymentForm';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
@@ -19,14 +21,14 @@ vi.mock('@/components/checkout/CheckoutProfileFields', () => ({ default: () => n
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); vi.useRealTimers(); });
 
 function tree(locale: 'en' | 'pl', extra = {}) {
-  return React.createElement(NextIntlClientProvider, { locale, messages: locale === 'pl' ? pl : en }, React.createElement(CustomPaymentForm, {
+  return React.createElement(NextIntlClientProvider, { locale, messages: locale === 'pl' ? pl : en, children: React.createElement(CustomPaymentForm, {
     product: { id: 'product', price: 100, currency: 'PLN' },
     email: 'buyer@example.com', invoice: { fullName: 'Test Buyer' },
     profileForm: { errors: [], setErrors: vi.fn(), validate: () => true },
     onEmailChange: vi.fn(), collectTermsOfService: false, termsAccepted: true,
     onTermsAcceptedChange: vi.fn(), pricing: { basePrice: 100, totalPayable: 100 },
     clientSecret: 'cs_test_open_secret_value', bindingToken: 'binding', ...extra,
-  } as unknown as React.ComponentProps<typeof CustomPaymentForm>));
+  } as unknown as React.ComponentProps<typeof CustomPaymentForm>) });
 }
 
 function form(locale: 'en' | 'pl', extra = {}) { return render(tree(locale, extra)); }
@@ -109,13 +111,13 @@ it('retains payment authentication past the local deadline and expires after a d
 });
 
 it('does not send a session deadline in buyer details', async () => {
-  const fetch = vi.fn(async () => Response.json({ success: true, data: { isValid: true } }));
+  const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ success: true, data: { isValid: true } }));
   vi.stubGlobal('fetch', fetch);
   stripe.confirm.mockResolvedValueOnce({ type: 'error', error: { message: 'Declined' } });
   const view = form('en', { expiresAt: Math.floor(Date.now() / 1000) + 1800, sessionDeadline: performance.now() + 10000 });
   fireEvent.submit(view.container.querySelector('form')!);
   await waitFor(() => expect(stripe.confirm).toHaveBeenCalled());
-  const [, init] = fetch.mock.calls.find(([url]) => url === '/api/update-payment-metadata')! as unknown as [string, RequestInit];
+  const [, init] = fetch.mock.calls.find(([url]) => url === '/api/update-payment-metadata')!;
   expect(JSON.parse(init.body as string)).not.toHaveProperty('expiresAt');
   expect(JSON.parse(init.body as string)).not.toHaveProperty('sessionDeadline');
 });
@@ -261,4 +263,27 @@ it('gives a signed-in buyer the account address when they sign in on an open che
   const view = form('en', { email: 'guest@example.com', isGuest: true });
   view.rerender(tree('en', { email: 'account@example.com', accountEmail: 'account@example.com', isGuest: false }));
   expect(view.container.querySelector<HTMLInputElement>('#checkoutEmail')!.value).toBe('account@example.com');
+});
+
+it.each([true, false])('reads the seller banner again at Pay (marketing %s) and stops when saving fails', async marketing => {
+  const consent = { marketing: !marketing, statistics: false };
+  vi.stubGlobal('Cookiebot', { hasResponse: true, consent });
+  const stop = startExternalConsent({ adapter: 'cookiebot', snippet: [] }, window);
+  setExternalConsentMode(true);
+  try {
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) =>
+      Response.json({ success: false, code: 'details_not_saved' }, { status: 503 }));
+    vi.stubGlobal('fetch', fetcher);
+    const view = form('en');
+    await waitFor(() => expect(view.container.querySelector('button[type=submit]')?.hasAttribute('disabled')).toBe(false));
+    consent.marketing = marketing;
+    window.dispatchEvent(new Event(marketing ? 'CookiebotOnAccept' : 'CookiebotOnDecline'));
+    fireEvent.submit(view.container.querySelector('form')!);
+    await screen.findByText(en.checkout.detailsNotSaved);
+    expect(JSON.parse(String(fetcher.mock.calls[0][1].body)).consent).toBe(marketing ? 'marketing' : 'none');
+    expect(stripe.confirm).not.toHaveBeenCalled();
+  } finally {
+    stop();
+    setExternalConsentMode(false);
+  }
 });

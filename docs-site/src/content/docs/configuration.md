@@ -212,6 +212,7 @@ of up to 1,000 products. Only active, listed products whose availability window
 is currently open are included. Unlisted products remain accessible by direct link.
 English URLs use `/p/slug`; Polish URLs use `/pl/p/slug`, with language alternates.
 The sitemap uses each product's last modification date.
+Your `/robots.txt` lists the same sitemap, using your shop address.
 
 Visitors without access see the existing purchase view directly on a listed
 product's `/p/slug` page. Buyers still see their content. Links containing `email`,

@@ -13694,6 +13694,37 @@ END $$;
 ALTER FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) OWNER TO postgres;
 
 --
+-- Name: refresh_checkout_consent(text[], text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.refresh_checkout_consent(p_refs text[], p_consent text) RETURNS integer
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+DECLARE
+  saved integer;
+BEGIN
+  IF p_consent IS NULL OR p_consent NOT IN ('none', 'analytics', 'marketing') THEN
+    RAISE EXCEPTION 'Invalid consent level' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.checkout_attribution
+  SET payload = payload || jsonb_build_object('consent', p_consent)
+    || CASE WHEN p_consent = 'marketing' THEN '{}'::jsonb ELSE '{"click":null}'::jsonb END
+    || CASE WHEN p_consent = 'none' THEN jsonb_build_object(
+      'first', NULL, 'sessions_count', NULL, 'first_seen_at', NULL,
+      'mode', CASE WHEN jsonb_typeof(payload->'last') = 'object' THEN 'url' ELSE 'none' END
+    ) ELSE '{}'::jsonb END
+  WHERE ref = ANY(p_refs);
+  GET DIAGNOSTICS saved = ROW_COUNT;
+  RETURN saved;
+END;
+$$;
+
+
+ALTER FUNCTION public.refresh_checkout_consent(p_refs text[], p_consent text) OWNER TO postgres;
+
+--
 -- Name: refuse_access_from_ended_subscription(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -16066,7 +16097,7 @@ CREATE FUNCTION public.update_integrations_config(p_values jsonb, p_actor uuid, 
     SET search_path TO ''
     AS $$
 DECLARE
-  editable constant text[] := ARRAY['gtm_container_id','gtm_server_container_url','gtm_ss_enabled','google_ads_conversion_id',
+  editable constant text[] := ARRAY['gtm_container_id','gtm_server_container_url','gtm_ss_enabled','ga4_measurement_id','google_ads_conversion_id',
     'google_ads_conversion_label','facebook_pixel_id','facebook_capi_token','facebook_capi_token_encrypted','facebook_capi_token_iv',
     'facebook_capi_token_tag','facebook_test_event_code','fb_capi_enabled','conversion_tracking_mode','umami_website_id',
     'umami_script_url','cookie_consent_enabled','consent_logging_enabled','sellf_license','consent_provider','external_consent'];
@@ -16109,7 +16140,7 @@ BEGIN
   BEGIN
     UPDATE public.integrations_config SET
       gtm_container_id = nxt.gtm_container_id, gtm_server_container_url = nxt.gtm_server_container_url,
-      gtm_ss_enabled = nxt.gtm_ss_enabled, google_ads_conversion_id = nxt.google_ads_conversion_id,
+      gtm_ss_enabled = nxt.gtm_ss_enabled, ga4_measurement_id = nxt.ga4_measurement_id, google_ads_conversion_id = nxt.google_ads_conversion_id,
       google_ads_conversion_label = nxt.google_ads_conversion_label, facebook_pixel_id = nxt.facebook_pixel_id,
       facebook_capi_token = nxt.facebook_capi_token, facebook_capi_token_encrypted = nxt.facebook_capi_token_encrypted,
       facebook_capi_token_iv = nxt.facebook_capi_token_iv, facebook_capi_token_tag = nxt.facebook_capi_token_tag,
@@ -17399,11 +17430,13 @@ CREATE TABLE public.integrations_config (
     facebook_capi_token_tag text,
     consent_provider text DEFAULT 'sellf'::text NOT NULL,
     external_consent jsonb,
+    ga4_measurement_id text,
     CONSTRAINT integrations_config_capi_token_encryption_complete CHECK ((((facebook_capi_token_encrypted IS NULL) AND (facebook_capi_token_iv IS NULL) AND (facebook_capi_token_tag IS NULL)) OR ((facebook_capi_token_encrypted IS NOT NULL) AND (facebook_capi_token_iv IS NOT NULL) AND (facebook_capi_token_tag IS NOT NULL)))),
     CONSTRAINT integrations_config_consent_provider_check CHECK ((consent_provider = ANY (ARRAY['sellf'::text, 'external'::text]))),
     CONSTRAINT integrations_config_conversion_tracking_mode_check CHECK ((conversion_tracking_mode = ANY (ARRAY['strict'::text, 'limited'::text, 'permissive'::text]))),
     CONSTRAINT integrations_config_currency_api_provider_check CHECK ((currency_api_provider = ANY (ARRAY['exchangerate-api'::text, 'fixer'::text, 'ecb'::text]))),
     CONSTRAINT integrations_config_external_consent_check CHECK ((((consent_provider = 'sellf'::text) OR (external_consent IS NOT NULL)) AND ((external_consent IS NULL) OR (jsonb_typeof(external_consent) = 'object'::text)))),
+    CONSTRAINT integrations_config_ga4_measurement_id_check CHECK (((ga4_measurement_id IS NULL) OR (ga4_measurement_id ~ '^G-[A-Z0-9]{4,20}$'::text))),
     CONSTRAINT integrations_config_id_check CHECK ((id = 1))
 );
 
@@ -17527,6 +17560,13 @@ COMMENT ON COLUMN public.integrations_config.consent_provider IS 'Who asks for c
 --
 
 COMMENT ON COLUMN public.integrations_config.external_consent IS 'External consent settings: adapter, parsed banner scripts, category mapping; validated by the app (externalConsentSchema)';
+
+
+--
+-- Name: COLUMN integrations_config.ga4_measurement_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.integrations_config.ga4_measurement_id IS 'GA4 Measurement ID (G-XXXXXXXXXX) of the shop; the server container routes GTM Server-Side purchases by it';
 
 
 --
@@ -26909,6 +26949,8 @@ function | public.record_template_credential_status(template_id text, expected_k
 function | public.record_template_credential_status(template_id text, expected_key text, expected_iv text, expected_tag text, verification_state text, checked_at timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) | postgres | EXECUTE | postgres | -
 function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) | service_role | EXECUTE | postgres | -
+function | public.refresh_checkout_consent(p_refs text[], p_consent text) | postgres | EXECUTE | postgres | -
+function | public.refresh_checkout_consent(p_refs text[], p_consent text) | service_role | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | postgres | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | service_role | EXECUTE | postgres | -
 function | public.release_event_order() | postgres | EXECUTE | postgres | -

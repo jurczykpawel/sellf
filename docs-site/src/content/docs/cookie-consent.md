@@ -88,7 +88,7 @@ Where the server can read the consent cookie, the cookie wins over what the brow
 - Withdrawing consent revokes the Pixel and reloads the page (never on the checkout, the payment status page, `/payment/success` or `/payment/error`).
 - The visit source is stored in the browser only according to that consent.
 - Your banner code is in `<head>`, ahead of every tracking script Sellf loads (the scripts of the app itself may come before it), only on shop and purchase pages: the storefront (`/`, `/store`, `/about`), product pages (`/p/…`, `/product/…`), sales pages (`/offer/…`), variant choice (`/v/…`), checkout (`/checkout…`), payment status (`/p/…/payment-status`), `/payment/success`, `/payment/error` and the legal pages (`/privacy`, `/polityka-prywatnosci`, `/terms`, `/legal/…`). The admin panel (`/dashboard`, `/admin`), sign-in, the buyer's account (`/my-products`, `/my-purchases`, `/profile` and similar) and sign-in callbacks get no banner code.
-- The embedded checkout on your own page reads your banner there and sends the decision with the order.
+- Stripe Embedded Checkout on your own page reads your banner when it creates the payment session. Later changes to consent do not update that session.
 - After you switch the consent mode, the embed on your pages follows within about 6 minutes. With your own CDN, let it keep the `Cache-Control` of `/embed/v1/checkout.js` (Cloudflare: Browser Cache TTL "Respect Existing Headers"), otherwise the old script stays for as long as the CDN is set to.
 - Umami is unaffected. Server-side conversions stay in Sellf (see below).
 
@@ -202,7 +202,9 @@ Umami is a privacy-focused alternative to Google Analytics. Sign up at [umami.is
 
 **Admin Panel:** Consents tab → *Conversion tracking mode*. It applies to server-side conversions (CAPI and server-side GTM) in both consent modes.
 
-Each order and free signup stores the buyer's marketing consent from the moment it was placed, and the server-side Purchase and Lead carry it (card, BLIK, confirmed bank transfer, free product). A buyer who accepted and closed the tab before the thank-you page is therefore still reported, under the same event id (`purchase_<id>`), without double counting.
+The Sellf checkout uses the decision in effect when the buyer clicks **Pay**, so rejecting all optional cookies on the payment page records the order without marketing consent.
+
+Server-side Purchase and Lead events use the marketing consent recorded with the order or free signup (card, BLIK, confirmed bank transfer, free product). A buyer who accepted and closed the tab before the thank-you page is therefore still reported, under the same event id (`purchase_<id>`), without double counting.
 
 | Mode | Buyer accepted marketing | Buyer did not |
 |------|--------------------------|---------------|
@@ -431,3 +433,22 @@ Browser DevTools → Console → filter for `[tracking]` or `[fb-capi]` log mess
 | `src/app/api/tracking/fb-capi/route.ts` | Facebook CAPI proxy endpoint |
 | `src/app/layout.tsx` | Root layout (fetches config, renders providers) |
 | `tests/helpers/consent.ts` | Test helper for bypassing consent banner |
+
+### GTM Server-Side (server container)
+
+Besides the direct Meta Conversions API, Sellf can send the server purchase to your own server-side Tag Manager container, so one container serves GA4 and Meta.
+
+**In Sellf** (`/dashboard/integrations` → Google Tag Manager): enter the *GTM Server Container URL*, switch on *Enable server-to-server event forwarding* and enter your **GA4 Measurement ID** (`G-XXXXXXXXXX`). If the ID format is invalid, the panel shows an example in your selected language. Without the ID nothing is sent and the log shows `gtm_ss_missing_ga4_measurement_id`.
+
+**What the container needs:** the standard GA4 client and a Meta Conversions API tag (for example the Stape *Facebook Conversion API* tag) that fires on events of your GA4 stream (`x-ga-measurement_id` equals your ID) which carry a non-empty `meta_event_id`, and uses it as `event_id`. Keep GA4 forwarding blocked for events with `meta_event_id`, so the purchase is not counted twice in GA4. A container that already forwards the browser Meta events this way (such as the TrackStack standard container) needs no change.
+
+**What Sellf sends:** a `purchase` hit to `<container URL>/g/collect`, the same format the browser's Google tag uses, so the GA4 client claims it. Example (shortened):
+
+```
+POST https://gtm.example.com/g/collect?v=2&tid=G-XXXXXXXXXX&cid=sellf.purchase_cs_123&en=purchase
+  &ep.meta_event_id=purchase_cs_123&ep.transaction_id=cs_123&epn.value=49.99&cu=PLN&gcs=G111
+  &ep.user_data.email_address=<sha256>&_uip=<buyer IP>&pr1=idprod_1~nmCourse~pr49.99~qt1
+Cookie: _fbp=…; _fbc=…        User-Agent: <buyer's browser>
+```
+
+`meta_event_id` is the same ID the browser Purchase uses (`purchase_<Stripe session>`), so Meta counts the purchase once, even when the buyer closed the tab before the thank-you page. With marketing consent (`gcs=G111`) the hashed email, IP, browser and the `_fbp`/`_fbc` cookies are included. A purchase confirmed by a payment webhook or bank transfer has no buyer browser data: Sellf then sends no user agent, and the container reports its own connection IP (Meta matches by hashed email and `_fbp`). Without consent (`gcs=G101`) none of them is sent, and a container that requires ad storage consent (as the standard one does) does not forward the event to Meta.

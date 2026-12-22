@@ -1854,6 +1854,7 @@ export type Database = {
           facebook_pixel_id: string | null
           facebook_test_event_code: string | null
           fb_capi_enabled: boolean | null
+          ga4_measurement_id: string | null
           google_ads_conversion_id: string | null
           google_ads_conversion_label: string | null
           gtm_container_id: string | null
@@ -1888,6 +1889,7 @@ export type Database = {
           facebook_pixel_id?: string | null
           facebook_test_event_code?: string | null
           fb_capi_enabled?: boolean | null
+          ga4_measurement_id?: string | null
           google_ads_conversion_id?: string | null
           google_ads_conversion_label?: string | null
           gtm_container_id?: string | null
@@ -1922,6 +1924,7 @@ export type Database = {
           facebook_pixel_id?: string | null
           facebook_test_event_code?: string | null
           fb_capi_enabled?: boolean | null
+          ga4_measurement_id?: string | null
           google_ads_conversion_id?: string | null
           google_ads_conversion_label?: string | null
           gtm_container_id?: string | null
@@ -7850,6 +7853,10 @@ export type Database = {
           p_window_seconds?: number
         }
         Returns: Json
+      }
+      refresh_checkout_consent: {
+        Args: { p_consent: string; p_refs: string[] }
+        Returns: number
       }
       release_subscription_bundle_component: {
         Args: { p_access_id: string; p_subscription_id: string }
