@@ -272,8 +272,8 @@ async function processRefundForTransaction(
     if (revocation.warnings.length > 0) {
       console.error('[Stripe Webhook] Revocation warnings after refund:', revocation.warnings);
     }
-    if (transaction.sales_mode === 'managed' && !revocation.success) {
-      return { processed: false, message: 'Managed refund access revocation incomplete' };
+    if (!revocation.success) {
+      return { processed: false, message: 'Full refund access revocation incomplete' };
     }
   }
 
@@ -289,7 +289,9 @@ async function processRefundForTransaction(
     previousRefundedAmount,
     totalRefunded: charge.amount_refunded,
     isFullRefund,
-    statusBefore: transaction.status,
+    statusBefore: isFullRefund && transaction.refund_id === latestRefund.id && previousRefundedAmount === charge.amount_refunded
+      ? getPaymentRefundStatus(charge.amount_refunded - latestRefund.amount, charge.amount)
+      : transaction.status,
     statusAfter: nextStatus,
     refundedAt,
     ...initiator,
