@@ -2131,5 +2131,8 @@
   ],
   "a880480ae0b22e4e2ca16bf1478219ad3542d38a": [
     "none — the documented limits stay the same, only addresses of one IPv6 network are counted together"
+  ],
+  "004287700c15b1d2f9bbf8dc9fa12d7ef5d9b082": [
+    "api.md"
   ]
 }
