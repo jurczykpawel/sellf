@@ -8892,11 +8892,11 @@ BEGIN
     END IF;
     SELECT email INTO v_user_email FROM auth.users WHERE id = current_user_id;
     SELECT id, price, currency, allow_custom_price, custom_price_min, auto_grant_duration_days, is_active,
-           product_type, available_from, available_until
+           product_type, available_from, available_until, event_mode
       INTO product_record
       FROM public.products
       WHERE slug = clean_slug;
-    IF NOT FOUND OR NOT product_record.is_active THEN
+    IF NOT FOUND OR NOT product_record.is_active OR product_record.event_mode THEN
         RETURN FALSE;
     END IF;
     IF NOT public.is_free_grantable_now(product_record.product_type, product_record.available_from, product_record.available_until)
@@ -8929,15 +8929,15 @@ BEGIN
             eligible := TRUE;
         ELSIF v_discount_type = 'percentage' AND v_discount_value >= 100 THEN
             eligible := TRUE;
-        ELSIF v_discount_type = 'fixed' AND v_discount_value >= product_record.price THEN
+        ELSIF v_discount_type = 'fixed' AND v_discount_value >= greatest(product_record.price,
+              CASE WHEN product_record.allow_custom_price THEN product_record.custom_price_min ELSE 0 END) THEN
             eligible := TRUE;
         ELSE
             RETURN FALSE;
         END IF;
-    ELSIF product_record.price = 0 THEN
-        eligible := TRUE;
-    ELSIF product_record.allow_custom_price AND product_record.custom_price_min = 0 THEN
-        eligible := TRUE;
+    ELSE
+        eligible := public.is_free_product(product_record.event_mode, product_record.price,
+            product_record.allow_custom_price, product_record.custom_price_min);
     END IF;
     IF NOT eligible THEN
         RETURN FALSE;
@@ -10673,7 +10673,7 @@ CREATE FUNCTION public.is_free_claimable_product(p_product_id uuid) RETURNS bool
     FROM public.products p
     WHERE p.id = p_product_id
       AND p.is_active
-      AND (p.price = 0 OR (p.allow_custom_price AND p.custom_price_min = 0))
+      AND public.is_free_product(p.event_mode, p.price, p.allow_custom_price, p.custom_price_min)
       AND public.is_free_grantable_now(p.product_type, p.available_from, p.available_until)
   );
 $$;
@@ -10696,6 +10696,21 @@ $$;
 
 
 ALTER FUNCTION public.is_free_grantable_now(p_product_type text, p_available_from timestamp with time zone, p_available_until timestamp with time zone) OWNER TO postgres;
+
+--
+-- Name: is_free_product(boolean, numeric, boolean, numeric); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(NOT coalesce(p_event_mode, false)
+    AND CASE WHEN p_allow_custom_price THEN p_custom_price_min = 0 ELSE p_price = 0 END, false);
+$$;
+
+
+ALTER FUNCTION public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) OWNER TO postgres;
 
 --
 -- Name: is_sale_price_active(numeric, timestamp with time zone, integer, integer); Type: FUNCTION; Schema: public; Owner: postgres
@@ -24660,8 +24675,8 @@ CREATE POLICY "Authenticated users log own consent" ON public.consent_logs FOR I
 --
 
 CREATE POLICY "Combined INSERT policy for user_product_access" ON public.user_product_access FOR INSERT TO authenticated WITH CHECK ((( SELECT public.is_admin() AS is_admin) OR ((( SELECT auth.uid() AS uid) = user_id) AND (EXISTS ( SELECT 1
-   FROM public.products
-  WHERE ((products.id = user_product_access.product_id) AND (products.price = (0)::numeric)))))));
+   FROM public.products p
+  WHERE ((p.id = user_product_access.product_id) AND public.is_free_product(p.event_mode, p.price, p.allow_custom_price, p.custom_price_min)))))));
 
 
 --
@@ -27075,6 +27090,9 @@ function | public.is_free_claimable_product(p_product_id uuid) | postgres | EXEC
 function | public.is_free_claimable_product(p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.is_free_grantable_now(p_product_type text, p_available_from timestamp with time zone, p_available_until timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.is_free_grantable_now(p_product_type text, p_available_from timestamp with time zone, p_available_until timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) | authenticated | EXECUTE | postgres | -
+function | public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) | postgres | EXECUTE | postgres | -
+function | public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) | service_role | EXECUTE | postgres | -
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | authenticated | EXECUTE | postgres | -
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | postgres | EXECUTE | postgres | -
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | service_role | EXECUTE | postgres | -

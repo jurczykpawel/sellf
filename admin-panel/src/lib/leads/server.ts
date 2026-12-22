@@ -1,4 +1,5 @@
 /** PlayerStack lead intake and email-confirmed delivery. @see config.ts */
+import { isFreeProduct } from '@/lib/checkout-modules/profile';
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import 'server-only';
 
@@ -29,7 +30,7 @@ function leadLocale(request: Request, consentVersion?: string): 'pl' | 'en' {
   return locale === 'pl' ? 'pl' : 'en';
 }
 
-const PRODUCT_FIELDS = 'id,slug,name,price,product_type,is_active,available_from,available_until,embed_enabled,seller_id,preview_video_url,lead_consent_required,lead_consent_version,lead_consent_text_pl,lead_consent_text_en' as const;
+const PRODUCT_FIELDS = 'id,slug,name,price,event_mode,allow_custom_price,custom_price_min,product_type,is_active,available_from,available_until,embed_enabled,seller_id,preview_video_url,lead_consent_required,lead_consent_version,lead_consent_text_pl,lead_consent_text_en' as const;
 
 async function context(identifier?: unknown) {
   const client = createAdminClient();
@@ -52,7 +53,7 @@ function allowed(request: Request, origins: string[]): boolean {
   return !!buildEmbedCorsHeaders(requestOrigin(request), origins)['Access-Control-Allow-Origin'];
 }
 function available(product: Awaited<ReturnType<typeof context>>['product']): boolean {
-  return !!product && product.is_active && product.embed_enabled && product.price === 0 && product.product_type !== 'subscription'
+  return !!product && product.is_active && product.embed_enabled && product.price === 0 && isFreeProduct(product) && product.product_type !== 'subscription'
     && (!product.available_from || Date.parse(product.available_from) <= Date.now())
     && (!product.available_until || Date.parse(product.available_until) > Date.now());
 }

@@ -251,3 +251,16 @@ it.each(['pl', 'en'])('lands in the confirmed %s lead language regardless of URL
   const response = await arrive(new Request(`https://shop.example.com/auth/lead?token=${secret}`, { headers: { cookie: `NEXT_LOCALE=${locale === 'pl' ? 'en' : 'pl'}` } }));
   expect(response.headers.get('location')).toBe(`https://shop.example.com/${locale}/p/guide`);
 });
+
+describe('lead form and the free rule', () => {
+  it.each([
+    ['pay-what-you-want with a paid minimum', { allow_custom_price: true, custom_price_min: 1 }],
+    ['event', { event_mode: true }],
+  ])('refuses a %s with price 0', async (_name, fields) => {
+    rows.products = [{ ...product, ...fields }];
+    expect((await challenge(req(undefined, origin, 'GET', '/api/leads/challenge?product=guide'))).status).toBe(404);
+    const submitted = await submit(req({ ...payload(), marketingConsent: true }));
+    expect(submitted.status).toBe(404);
+    expect(m.send).not.toHaveBeenCalled();
+  });
+});

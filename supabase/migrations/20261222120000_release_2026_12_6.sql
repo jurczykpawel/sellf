@@ -314,3 +314,202 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.claim_first_admin(uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_first_admin(uuid, text) TO service_role;
+
+-- Free products.
+-- One rule, used by every database path that gives a product without payment; the application twin is
+-- isFreeProduct() in lib/checkout-modules/profile.ts. An event is priced by its session tiers.
+CREATE FUNCTION public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric)
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT coalesce(NOT coalesce(p_event_mode, false)
+    AND CASE WHEN p_allow_custom_price THEN p_custom_price_min = 0 ELSE p_price = 0 END, false);
+$$;
+REVOKE ALL ON FUNCTION public.is_free_product(boolean, numeric, boolean, numeric) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_free_product(boolean, numeric, boolean, numeric) TO authenticated, service_role;
+
+DROP POLICY "Combined INSERT policy for user_product_access" ON public.user_product_access;
+CREATE POLICY "Combined INSERT policy for user_product_access" ON public.user_product_access FOR INSERT TO authenticated
+  WITH CHECK ((SELECT public.is_admin()) OR ((SELECT auth.uid()) = user_id AND EXISTS (
+    SELECT 1 FROM public.products p WHERE p.id = user_product_access.product_id
+      AND public.is_free_product(p.event_mode, p.price, p.allow_custom_price, p.custom_price_min))));
+
+CREATE OR REPLACE FUNCTION public.grant_free_product_access_impl(product_slug_param text, access_duration_days_param integer DEFAULT NULL::integer, coupon_code_param text DEFAULT NULL::text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    SET statement_timeout TO '2s'
+    AS $$
+DECLARE
+    product_record RECORD;
+    current_user_id UUID;
+    v_access_expires_at TIMESTAMPTZ;
+    v_capped_duration INTEGER;
+    clean_slug TEXT; clean_coupon TEXT;
+    coupon_result JSONB; v_coupon_id UUID;
+    v_discount_type TEXT; v_discount_value NUMERIC; v_user_email TEXT;
+    eligible BOOLEAN := FALSE;
+    held public.user_product_access;
+BEGIN
+    IF product_slug_param IS NULL OR length(product_slug_param) = 0 OR length(product_slug_param) > 100 THEN
+        RETURN FALSE;
+    END IF;
+    IF access_duration_days_param IS NOT NULL AND (access_duration_days_param < 0 OR access_duration_days_param > 3650) THEN
+        RETURN FALSE;
+    END IF;
+    clean_slug := regexp_replace(product_slug_param, '[^a-zA-Z0-9_-]', '', 'g');
+    IF clean_slug IS NULL OR length(clean_slug) = 0 THEN
+        RETURN FALSE;
+    END IF;
+    current_user_id := auth.uid();
+    IF current_user_id IS NULL THEN
+        RETURN FALSE;
+    END IF;
+    SELECT email INTO v_user_email FROM auth.users WHERE id = current_user_id;
+    SELECT id, price, currency, allow_custom_price, custom_price_min, auto_grant_duration_days, is_active,
+           product_type, available_from, available_until, event_mode
+      INTO product_record
+      FROM public.products
+      WHERE slug = clean_slug;
+    IF NOT FOUND OR NOT product_record.is_active OR product_record.event_mode THEN
+        RETURN FALSE;
+    END IF;
+    IF NOT public.is_free_grantable_now(product_record.product_type, product_record.available_from, product_record.available_until)
+       AND NOT EXISTS (
+         SELECT 1 FROM public.user_product_access upa
+         WHERE upa.user_id = current_user_id
+           AND upa.product_id = product_record.id
+           AND (upa.access_expires_at IS NULL OR upa.access_expires_at > NOW())
+       ) THEN
+        RETURN FALSE;
+    END IF;
+    IF coupon_code_param IS NOT NULL THEN
+        clean_coupon := regexp_replace(upper(coupon_code_param), '[^A-Z0-9_-]', '', 'g');
+        IF length(clean_coupon) = 0 THEN
+            RETURN FALSE;
+        END IF;
+        coupon_result := public.verify_coupon(
+            code_param := clean_coupon,
+            product_id_param := product_record.id,
+            customer_email_param := v_user_email,
+            currency_param := product_record.currency
+        );
+        IF (coupon_result ->> 'valid')::BOOLEAN IS DISTINCT FROM TRUE THEN
+            RETURN FALSE;
+        END IF;
+        v_coupon_id := (coupon_result ->> 'id')::UUID;
+        v_discount_type := coupon_result ->> 'discount_type';
+        v_discount_value := (coupon_result ->> 'discount_value')::NUMERIC;
+        IF v_discount_type = 'set_price' AND v_discount_value = 0 THEN
+            eligible := TRUE;
+        ELSIF v_discount_type = 'percentage' AND v_discount_value >= 100 THEN
+            eligible := TRUE;
+        ELSIF v_discount_type = 'fixed' AND v_discount_value >= greatest(product_record.price,
+              CASE WHEN product_record.allow_custom_price THEN product_record.custom_price_min ELSE 0 END) THEN
+            eligible := TRUE;
+        ELSE
+            RETURN FALSE;
+        END IF;
+    ELSE
+        eligible := public.is_free_product(product_record.event_mode, product_record.price,
+            product_record.allow_custom_price, product_record.custom_price_min);
+    END IF;
+    IF NOT eligible THEN
+        RETURN FALSE;
+    END IF;
+    v_capped_duration := access_duration_days_param;
+    IF v_capped_duration IS NOT NULL AND product_record.auto_grant_duration_days IS NOT NULL THEN
+        v_capped_duration := LEAST(v_capped_duration, product_record.auto_grant_duration_days);
+    END IF;
+    IF v_capped_duration IS NOT NULL THEN
+        v_access_expires_at := NOW() + INTERVAL '1 day' * v_capped_duration;
+    ELSIF product_record.auto_grant_duration_days IS NOT NULL THEN
+        v_access_expires_at := NOW() + INTERVAL '1 day' * product_record.auto_grant_duration_days;
+    ELSE
+        v_access_expires_at := NULL;
+    END IF;
+    SELECT * INTO held FROM public.user_product_access upa
+    WHERE upa.user_id = current_user_id
+      AND upa.product_id = product_record.id
+      AND (upa.access_expires_at IS NULL OR upa.access_expires_at > NOW())
+    FOR UPDATE;
+    IF FOUND THEN
+        IF held.independent_access IS NULL
+           AND v_coupon_id IS NULL
+           AND public.is_free_grantable_now(product_record.product_type, product_record.available_from, product_record.available_until)
+           AND EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = held.id) THEN
+            -- Held only through a bundle granted by hand: the claim is a source of its own, so revoking the
+            -- bundle leaves it, with the period this claim gives. Only a claim open to anyone now: a coupon
+            -- stays unused and can be redeemed once the bundle no longer gives the product.
+            PERFORM set_config('sellf.manual_bundle', 'on', true);
+            UPDATE public.user_product_access SET
+                independent_access = public.access_independent_grant('add', NOW(), v_access_expires_at, held.version + 1),
+                access_expires_at = CASE WHEN held.access_expires_at IS NULL OR v_access_expires_at IS NULL THEN NULL
+                    ELSE greatest(held.access_expires_at, v_access_expires_at) END,
+                expiry_notified_at = CASE WHEN v_access_expires_at IS NULL OR v_access_expires_at > held.access_expires_at
+                    THEN NULL ELSE held.expiry_notified_at END,
+                version = held.version + 1
+              WHERE id = held.id;
+            PERFORM set_config('sellf.manual_bundle', '', true);
+        ELSIF held.grant_source = 'free'
+           AND EXISTS (SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id = product_record.id
+             AND NOT EXISTS (SELECT 1 FROM public.user_product_access c
+               WHERE c.user_id = current_user_id AND c.product_id = b.component_product_id)) THEN
+            -- Claiming a free bundle again gives the components an earlier failure left out, and only those,
+            -- within a limit of its own: a component that keeps failing cannot fill admin_actions, nor spend
+            -- the buyer's claims of other products.
+            IF NOT public.check_rate_limit('bundle_component_retry'::TEXT, 20, 3600) THEN
+                RETURN FALSE;
+            END IF;
+            PERFORM public.grant_bundle_components(current_user_id, product_record.id, p_missing_only => true);
+        END IF;
+        RETURN TRUE;
+    END IF;
+    IF NOT public.check_rate_limit('grant_free_product_access'::TEXT, 20, 3600) THEN
+        RETURN FALSE;
+    END IF;
+    INSERT INTO public.user_product_access (user_id, product_id, access_expires_at, access_duration_days)
+    VALUES (
+        current_user_id,
+        product_record.id,
+        v_access_expires_at,
+        COALESCE(v_capped_duration, product_record.auto_grant_duration_days)
+    )
+    ON CONFLICT (user_id, product_id)
+    DO UPDATE SET
+        access_expires_at = EXCLUDED.access_expires_at,
+        access_duration_days = EXCLUDED.access_duration_days,
+        access_granted_at = NOW();
+    PERFORM public.grant_bundle_components(current_user_id, product_record.id);
+    IF coupon_code_param IS NOT NULL AND v_coupon_id IS NOT NULL THEN
+        INSERT INTO public.coupon_redemptions (
+            coupon_id, customer_email, user_id, discount_amount, transaction_id
+        )
+        VALUES (
+            v_coupon_id,
+            v_user_email,
+            current_user_id,
+            product_record.price,  -- full-discount path: discount equals list price
+            NULL
+        );
+        UPDATE public.coupons
+           SET current_usage_count = current_usage_count + 1
+         WHERE id = v_coupon_id;
+        DELETE FROM public.coupon_reservations
+         WHERE coupon_id = v_coupon_id
+           AND customer_email = v_user_email;
+    END IF;
+    RETURN TRUE;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.is_free_claimable_product(p_product_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.products p
+    WHERE p.id = p_product_id
+      AND p.is_active
+      AND public.is_free_product(p.event_mode, p.price, p.allow_custom_price, p.custom_price_min)
+      AND public.is_free_grantable_now(p.product_type, p.available_from, p.available_until)
+  );
+$$;

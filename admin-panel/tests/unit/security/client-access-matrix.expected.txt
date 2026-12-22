@@ -65,6 +65,7 @@ function | public.is_admin(user_id_param uuid) | anon | definer
 function | public.is_admin(user_id_param uuid) | authenticated | definer
 function | public.is_admin_cached() | anon | definer
 function | public.is_admin_cached() | authenticated | definer
+function | public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) | authenticated | invoker
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | authenticated | invoker
 function | public.my_event_sessions(p_product_id uuid) | authenticated | definer
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | anon | definer
@@ -170,7 +171,7 @@ policy | public.tutorial_progress | Users record own tutorial progress | INSERT 
 policy | public.user_product_access | Allow admin users to delete access | DELETE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.user_product_access | Allow admin users to update access | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.user_product_access | Allow users to read their own product access | SELECT | PERMISSIVE | public | using ((( SELECT auth.uid() AS uid) = user_id) OR ( SELECT is_admin() AS is_admin)) | check -
-policy | public.user_product_access | Combined INSERT policy for user_product_access | INSERT | PERMISSIVE | authenticated | using - | check (( SELECT is_admin() AS is_admin) OR ((( SELECT auth.uid() AS uid) = user_id) AND (EXISTS ( SELECT 1 FROM products WHERE ((products.id = user_product_access.product_id) AND (products.price = (0)::numeric))))))
+policy | public.user_product_access | Combined INSERT policy for user_product_access | INSERT | PERMISSIVE | authenticated | using - | check (( SELECT is_admin() AS is_admin) OR ((( SELECT auth.uid() AS uid) = user_id) AND (EXISTS ( SELECT 1 FROM products p WHERE ((p.id = user_product_access.product_id) AND is_free_product(p.event_mode, p.price, p.allow_custom_price, p.custom_price_min))))))
 policy | public.variant_groups | Admins full access for variant_groups | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.variant_groups | Public read access for variant_groups | SELECT | PERMISSIVE | public | using true | check -
 policy | public.video_events | Admins can view all video events | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -

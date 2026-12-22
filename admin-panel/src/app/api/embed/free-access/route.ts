@@ -12,14 +12,14 @@ import {
 import { DEMO_MODE_ERROR } from '@/lib/demo-guard';
 import { requestMagicLink } from '@/lib/auth/magic-link/request';
 import { maintenanceErrorBody } from '@/lib/maintenance/guard';
-import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
+import { isFreeProduct, requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { attributionRequestContext, storeFreeCheckoutAttribution } from '@/lib/attribution/store';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
 const PRODUCT_SELECT =
-  'id, slug, name, price, is_active, available_from, available_until, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, checkout_template, is_bundle, issue_license_on_purchase, product_type' as const;
+  'id, slug, name, price, is_active, available_from, available_until, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase, product_type' as const;
 
 type FreeEmbedProduct = {
   id: string;
@@ -37,6 +37,7 @@ type FreeEmbedProduct = {
   is_bundle?: boolean;
   issue_license_on_purchase?: boolean;
   allow_custom_price?: boolean;
+  custom_price_min?: number | null;
   product_type?: string;
 };
 
@@ -117,7 +118,8 @@ export async function POST(request: Request) {
     return embedJson({ error: 'Product is not available' }, 404, origin, allowedOrigins);
   }
 
-  if (requiresStandardCheckout(product.checkout_profile, product)) {
+  // A paid minimum and an event go to the product page, where the buyer chooses and pays.
+  if (!isFreeProduct(product) || requiresStandardCheckout(product.checkout_profile, product)) {
     await logEmbedFreeAccessEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, status: 'standard_checkout_required' });
     return embedJson({ error: 'This product requires the standard checkout.', code: 'STANDARD_CHECKOUT_REQUIRED',
       productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}` }, 422, origin, allowedOrigins);

@@ -13,6 +13,7 @@ import {
   requireEmbedCaptcha,
 } from '@/lib/embed/checkout-embed';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
+import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { COUPON_REJECTED_CODE, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { getCaptchaConfig } from '@/lib/captcha/config';
@@ -24,7 +25,7 @@ import { attributionRequestContext, storeCheckoutAttribution } from '@/lib/attri
 import { isBelowMinimumCharge, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 
 const PRODUCT_SELECT =
-  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, checkout_template, is_bundle, issue_license_on_purchase' as const;
+  'id, slug, name, price, currency, is_active, available_from, available_until, product_type, embed_enabled, seller_id, checkout_profile, event_mode, allow_custom_price, custom_price_min, checkout_template, is_bundle, issue_license_on_purchase' as const;
 
 type EmbedProduct = {
   id: string;
@@ -44,6 +45,7 @@ type EmbedProduct = {
   is_bundle?: boolean;
   issue_license_on_purchase?: boolean;
   allow_custom_price?: boolean;
+  custom_price_min?: number | null;
 };
 
 export async function OPTIONS(request: NextRequest) {
@@ -122,7 +124,9 @@ export async function POST(request: Request) {
     await logEmbedCheckoutEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, action: 'paid_checkout', status: 'standard_checkout_required' });
     return embedJson({ productUrl: `${getSellfBaseUrl()}/${parsed.value.locale === 'pl' ? 'pl' : 'en'}/p/${encodeURIComponent(product.slug)}`, error: 'This product requires the standard checkout. Open the product page to continue.', code: 'STANDARD_CHECKOUT_REQUIRED' }, 422, origin, allowedOrigins);
   };
-  if (requiresStandardCheckout(product.checkout_profile, product)) return standardCheckoutRequired();
+  // The embed sells neither a seat at an event nor a price under the seller's minimum.
+  if (requiresStandardCheckout(product.checkout_profile, product) || product.event_mode
+    || belowSellerMinimum(product.price, product)) return standardCheckoutRequired();
 
   // W146 B6: legacy products priced under Stripe's minimum exist in seller databases;
   // answer with a code the loader translates instead of a Stripe 500.

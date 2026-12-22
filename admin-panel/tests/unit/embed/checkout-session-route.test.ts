@@ -477,3 +477,18 @@ it('requires event profile data even when the base price is zero', async () => {
   mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, price: 0, event_mode: true, checkout_profile: { v: 1, modules: [{ id: 'quantity', min: 2, max: 3, mode: 'checkout' }] } } }));
   expect((await POST(makeRequest({ productSlug: product.slug }, 'https://landing.example.com'))).status).toBe(422);
 });
+
+describe('POST /api/embed/checkout-session — products the embed does not sell itself', () => {
+  it.each([
+    ['pay-what-you-want, price 0, minimum 1', { price: 0, allow_custom_price: true, custom_price_min: 1 }],
+    ['pay-what-you-want, price under its minimum', { price: 3, allow_custom_price: true, custom_price_min: 5 }],
+    ['event with price 0', { price: 0, event_mode: true }],
+    ['event with a price', { price: 100, event_mode: true }],
+  ])('%s: asks for the product page', async (_name, fields) => {
+    mocks.createAdminClient.mockReturnValue(makeDbMock({ product: { ...product, ...fields } }));
+    const response = await POST(makeRequest({ productSlug: 'kurs-ai', turnstileToken: 'tok' }, 'https://landing.example.com'));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: 'STANDARD_CHECKOUT_REQUIRED' });
+    expect(mocks.createCheckoutSession).not.toHaveBeenCalled();
+  });
+});

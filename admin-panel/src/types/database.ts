@@ -7206,6 +7206,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_free_product: {
+        Args: {
+          p_allow_custom_price: boolean
+          p_custom_price_min: number
+          p_event_mode: boolean
+          p_price: number
+        }
+        Returns: boolean
+      }
       is_sale_price_active: {
         Args: {
           p_sale_price: number
