@@ -22,6 +22,8 @@ it('bounds status lookup and disables CLI telemetry for status and reset without
   resetAffiliateDatabase();
 
   expect(mocks.exec.mock.calls[0][2]).toMatchObject({ timeout: 30000, env: { SUPABASE_TELEMETRY_DISABLED: '1' } });
+  expect(mocks.exec.mock.calls[0][0]).toBe('/fixture/supabase');
+  expect(mocks.exec.mock.calls[0][2].env.SUPABASE_CLI_BINARY_OVERRIDE).toBeUndefined();
   expect(mocks.exec.mock.calls[1][2]).toMatchObject({ timeout: 180000, env: { SUPABASE_TELEMETRY_DISABLED: '1' } });
   expect(process.env.SUPABASE_TELEMETRY_DISABLED).toBe('0');
 });

@@ -95,11 +95,16 @@ def _test_project(workdir):
     return folder, project[1], api_url
 
 
+def cli_env():
+    """The npm launcher named by this variable would start itself forever, so the CLI never inherits it."""
+    return {name: value for name, value in os.environ.items() if name != 'SUPABASE_CLI_BINARY_OVERRIDE'}
+
+
 def wait_for_test_stack(workdir):
     """Check the matching project's live Auth and REST routes."""
     folder, _, api_url = _test_project(workdir)
     cli = os.environ.get('SUPABASE_CLI_BINARY_OVERRIDE', 'supabase')
-    status = subprocess.run([cli, 'status', '--workdir', str(folder), '-o', 'json'], check=True, capture_output=True, text=True, timeout=30)
+    status = subprocess.run([cli, 'status', '--workdir', str(folder), '-o', 'json'], env=cli_env(), check=True, capture_output=True, text=True, timeout=30)
     settings = json.loads(status.stdout)
     if settings['API_URL'] != api_url:
         raise ValueError('Test API configuration changed during setup')
@@ -123,7 +128,7 @@ def reset_test_database(workdir):
     try:
         if running:
             subprocess.run(['docker', 'stop', writer], check=True, timeout=30)
-        subprocess.run([cli, 'db', 'reset', '--local', '--workdir', str(folder)], check=True, timeout=120)
+        subprocess.run([cli, 'db', 'reset', '--local', '--workdir', str(folder)], env=cli_env(), check=True, timeout=120)
     finally:
         if running is not None:
             subprocess.run(['docker', 'start' if running else 'stop', writer], check=True, timeout=30)

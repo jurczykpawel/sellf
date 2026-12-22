@@ -3,7 +3,7 @@ import json
 import os
 import subprocess
 import unittest
-from local_stack import get_test_database_container, wait_for_test_api
+from local_stack import cli_env, get_test_database_container, wait_for_test_api
 import urllib.error
 import urllib.request
 
@@ -12,7 +12,7 @@ class AffiliatePostgrest(unittest.TestCase):
     def test_stale_member_version_returns_conflict(self):
         status = subprocess.run(
             [os.environ.get('SUPABASE_CLI_BINARY_OVERRIDE', 'supabase'), 'status', '--workdir', os.environ['SUPABASE_TEST_WORKDIR'], '--output', 'json'],
-            capture_output=True, text=True, check=True, timeout=30,
+            env=cli_env(), capture_output=True, text=True, check=True, timeout=30,
         )
         get_test_database_container()
         settings = json.loads(status.stdout)

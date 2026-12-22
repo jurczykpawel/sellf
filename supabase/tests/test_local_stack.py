@@ -72,6 +72,7 @@ class DatabaseReset(unittest.TestCase):
         calls = []
         def run(command, **kwargs):
             calls.append(command)
+            if command[0] == '/fixture/supabase': self.assertNotIn('SUPABASE_CLI_BINARY_OVERRIDE', kwargs['env'])
             if command[:2] == ['docker', 'inspect']: return subprocess.CompletedProcess(command, 0, 'true\n', '')
             if command[0] == '/fixture/supabase' and command[1] == 'status': return subprocess.CompletedProcess(command, 0, '{"API_URL":"http://127.0.0.1:55321","SERVICE_ROLE_KEY":"fixture-key"}', '')
             return subprocess.CompletedProcess(command, 0, '', '')
@@ -88,6 +89,7 @@ class DatabaseReset(unittest.TestCase):
         calls = []
         def run(command, **kwargs):
             calls.append(command)
+            if command[0] == '/fixture/supabase': self.assertNotIn('SUPABASE_CLI_BINARY_OVERRIDE', kwargs['env'])
             if command[:2] == ['docker', 'inspect']: return subprocess.CompletedProcess(command, 0, 'true\n', '')
             if command[:3] == ['/fixture/supabase', 'db', 'reset']: raise subprocess.CalledProcessError(9, command)
             return subprocess.CompletedProcess(command, 0, '', '')
