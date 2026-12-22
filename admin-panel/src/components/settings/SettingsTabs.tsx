@@ -26,7 +26,7 @@ import SecurityAuditSettings from './SecurityAuditSettings'
 import { useConfig } from '@/components/providers/config-provider'
 import { useAuth } from '@/contexts/AuthContext'
 
-const FOREIGN_SALES_UI_ENABLED = false
+const FOREIGN_SALES_UI_ENABLED = true
 type TabId = 'shop' | 'payments' | 'legal' | 'license' | 'system'
 
 const TABS = [
