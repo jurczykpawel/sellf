@@ -194,6 +194,8 @@ in the same transaction. Sellers see waiting orders in the payments page panel (
 
 ### Set-price coupons and cart tracking
 
+On the paid checkout, wait for account lookup before checking a URL coupon. Use the account address for a signed-in buyer. A rejected code stays editable with a localized message and the regular total. Do not substitute an automatic coupon.
+
 `set_price` coupons use a currency-matched final unit price for the main line only.
 Shared coupon allocation receives line quantity; bumps retain their price. Saved
 order lines retain list and discounted totals separately. Zero uses existing free

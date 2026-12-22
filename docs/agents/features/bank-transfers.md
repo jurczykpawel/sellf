@@ -1,5 +1,7 @@
 # Traditional Bank Transfers
 
+The transfer form shows the email length limit next to the address and clears its field summary when the last email, profile or custom field error clears.
+
 `bank_transfer_config` stores private shop settings; `save_bank_transfer_config` is
 admin-only and audits configuration changes without bank details. Buyer profiles
 opt in through `bank_transfer_for`; products without a profile cannot use transfers.
