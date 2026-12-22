@@ -13,6 +13,7 @@ import { WebhookService } from '@/lib/services/webhook-service';
 import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 import samples from './managed-events.json';
+import * as adminClients from '@/lib/supabase/admin';
 
 const stub = vi.hoisted(() => ({
   admin: '', slot: vi.fn(), create: vi.fn(), refunds: vi.fn(), charge: vi.fn(), refund: vi.fn(), intent: vi.fn(), sessions: vi.fn(),
@@ -122,7 +123,11 @@ async function order(mode: 'managed' | 'direct' | null = 'managed', guest = fals
   const deliveries = () => dispatch.mock.calls.filter(([target]) => target.id === endpoint).map(call => call[2] as { id: string; event: string });
   const audit = async () => (await db.from('audit_log').select('performed_by,new_values').eq('new_values->>order_number', String((await state()).order_number))
     .in('new_values->>action',['managed_refund_external','managed_dispute_external']).order('performed_at').throwOnError()).data;
-  return { id, key, main, pi, cs, email, settle, state, rights, refund, dispute, deliveries, audit, buyer, endpoint };
+  const repeatCheckout = () => send('checkout.session.completed', {
+    id: cs, mode: 'payment', status: 'complete', payment_status: 'paid', payment_intent: pi, amount_total: 50000, currency: 'pln',
+    metadata: { sellf_instance: marker, product_id: main }, managed_payments: { enabled: managed }, customer_details: { email },
+  });
+  return { id, key, main, pi, cs, email, settle, repeatCheckout, state, rights, refund, dispute, deliveries, audit, buyer, endpoint };
 }
 
 it.each(['managed','direct',null] as const)('reports payment fields in both API reads for %s', async mode => {
@@ -286,4 +291,88 @@ it.each(['refund','dispute'])('waits for fulfillment of a paid managed order bef
   await run(200);
   await o.rights(false);
   expect(o.deliveries()).toMatchObject([{ data: { payment: { taxLiability: 'stripe' } } }]);
+});
+
+it.each(['partial','old','undated','refunded'])('applies the external refund despite pending fulfillment (%s)', async scenario => {
+  const o = await order();
+  o.settle();
+  if (scenario === 'partial') await o.refund('first',200,{ sellf_refund_source: 'admin' });
+  if (scenario === 'refunded') await o.refund('full');
+  await db.from('payment_transactions').update({
+    fulfillment_pending: true,
+    ...(scenario === 'old' && { paid_at: new Date(Date.now() - 25 * 3600000).toISOString() }),
+    ...(scenario === 'undated' && { paid_at: null }),
+  }).eq('id',o.id).throwOnError();
+  await o.refund(scenario === 'partial' ? 'rest' : 'full');
+  expect(await o.state()).toMatchObject({ status: 'refunded', refunded_amount: 50000 });
+  await o.rights(false);
+  await o.repeatCheckout();
+  await o.rights(false);
+  expect((await o.audit()).map(entry => entry.new_values.amount)).toEqual([scenario === 'partial' ? 40000 : 50000]);
+});
+
+it.each(['managed','direct'] as const)('handles an interrupted access revocation for %s', async mode => {
+  const o = await order(mode);
+  o.settle();
+  const unavailable = createClient<import('@/types/database').Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    global: { fetch: (input, init) => new URL(input instanceof Request ? input.url : input).pathname.endsWith('/rpc/revoke_order_product_access')
+      ? Promise.resolve(new Response('{"message":"temporarily unavailable"}', { status: 400 })) : fetch(input, init) },
+  });
+  const client = vi.spyOn(adminClients, 'createAdminClient').mockReturnValue(unavailable);
+  await o.refund('full', mode === 'managed' ? 500 : 200);
+  expect((await o.state()).status).toBe('refunded');
+  expect((await db.from('user_product_access').select('id').eq('user_id',o.buyer).eq('product_id',o.main).throwOnError()).data).toHaveLength(1);
+  if (mode === 'managed') expect(o.deliveries()).toEqual([]);
+  client.mockRestore();
+  await o.refund('full');
+  await o.rights(false);
+  expect(await o.audit()).toHaveLength(mode === 'managed' ? 1 : 0);
+  expect(o.deliveries()).toMatchObject([{ event: 'refund.issued' }]);
+});
+
+it('logs the reason for a refused managed refund without buyer details', async () => {
+  const o = await order();
+  o.settle();
+  await db.rpc('observe_payment_refund', { p_transaction_id: o.id, p_refund_id: 're_' + o.key + 'full',
+    p_amount: 10000, p_currency: 'pln', p_status: 'succeeded' }).throwOnError();
+  const log = vi.spyOn(console,'error');
+  await o.refund('full',500);
+  expect(JSON.stringify(log.mock.calls)).toContain('Refund binding does not match');
+  expect(JSON.stringify(log.mock.calls)).not.toContain(o.email);
+  expect((await o.state()).status).toBe('completed');
+  expect(await o.audit()).toEqual([]);
+});
+
+it('records and notifies once for simultaneous deliveries of one external refund', async () => {
+  const o = await order();
+  o.settle();
+  const refund = { ...samples.full, id: 're_' + o.key, charge: 'ch_' + o.key, payment_intent: o.pi };
+  stub.charge.mockResolvedValue({ id: refund.charge, amount: 50000, amount_refunded: 50000, currency: 'pln', payment_intent: o.pi });
+  stub.refund.mockResolvedValue(refund);
+  const body = JSON.stringify({ type: 'refund.created', created: refund.created, id: 'evt_' + o.key, data: { object: refund } });
+  const send = async () => (await POST(new NextRequest('http://localhost/api/webhooks/stripe', { method: 'POST', body }))).status;
+  const statuses = await Promise.all([send(), send()]);
+  expect(statuses).toContain(200);
+  for (const status of statuses) expect([200,500]).toContain(status);
+  if (statuses.includes(500)) expect(await send()).toBe(200);
+  expect(await o.state()).toMatchObject({ status: 'refunded', refunded_amount: 50000 });
+  await o.rights(false);
+  expect((await db.from('payment_refund_events').select('version,notified').eq('stripe_refund_id',refund.id).throwOnError()).data)
+    .toEqual([{ version: 1, notified: true }]);
+  expect(await o.audit()).toHaveLength(1);
+  expect(o.deliveries()).toMatchObject([{ event: 'refund.issued' }]);
+});
+
+it.each(['managed','direct'] as const)('accepts a dispute on a pending %s order outside the wait condition', async mode => {
+  const o = await order(mode);
+  o.settle();
+  await db.from('payment_transactions').update({ fulfillment_pending: true,
+    ...(mode === 'managed' && { paid_at: new Date(Date.now() - 25 * 3600000).toISOString() }),
+  }).eq('id',o.id).throwOnError();
+  await o.dispute('needs_response');
+  await o.rights(false);
+  await o.repeatCheckout();
+  await o.rights(false);
+  await o.dispute('won');
+  await o.rights(true);
 });

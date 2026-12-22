@@ -15,9 +15,12 @@ import { issueInvoiceForTransaction, issuedInvoice, retryInvoices } from '@/lib/
 import { WebhookDispatcher } from '@/lib/services/webhook-queue/dispatcher';
 import { searchMessages, waitForEmail } from '../../helpers/mailpit';
 import samples from './managed-tax.json';
+import events from './managed-events.json';
+import * as bundle from '@/lib/services/bundle-order';
 
 const stub = vi.hoisted(() => ({
   visitor: null as { id: string; email?: string } | null, actor: '', list: vi.fn(), retrieve: vi.fn(), lines: vi.fn(), intent: vi.fn(),
+  disputes: vi.fn(), charge: vi.fn(),
   provider: { markPaid: vi.fn(), findByExternalKey: vi.fn(async () => null), issue: vi.fn(async () => ({ success: true, id: 'test', number: '1' })) },
 }));
 vi.mock('@/lib/actions/admin-auth', () => ({ withAdminClient: (run: (ctx: unknown) => unknown) => run({ dataClient: db, user: { id: stub.actor } }) }));
@@ -31,7 +34,7 @@ vi.mock('@/lib/stripe/server', () => ({
   verifyWebhookSignature: JSON.parse,
   getStripeServer: async () => ({
     checkout: { sessions: { retrieve: stub.retrieve, list: stub.list, listLineItems: stub.lines } },
-    paymentIntents: { retrieve: stub.intent }, disputes: { list: async () => ({ data: [] }) },
+    paymentIntents: { retrieve: stub.intent }, disputes: { list: stub.disputes }, charges: { retrieve: stub.charge },
   }),
 }));
 vi.mock('@/lib/invoicing/config', () => ({
@@ -113,6 +116,7 @@ it.each([
   ['session-by-intent', 'guest', 'managed'], ['unmarked', 'guest', 'managed'],
   ['signed-out-verify', 'account', 'managed'], ['signed-out-webhook', 'account', 'managed'],
   ['missing-total', 'guest', 'managed'], ['missing-line-tax', 'guest', 'managed'], ['unmatched', 'account', 'managed'],
+  ['early-dispute', 'account', 'managed'],
   ['tax-retry', 'guest', 'managed'], ['concurrent', 'account', 'managed'], ['webhook', 'account', 'direct'],
 ] as const)('settles once with %s first for %s (%s)', async (first, buyer, mode) => {
   const key = crypto.randomUUID().replaceAll('-', '');
@@ -138,6 +142,7 @@ it.each([
     amount_total: 50000, amount_subtotal: 50000, currency: 'pln', payment_intent: pi.id,
     presentment_details: sample.presentment_details, total_details: unavailable ? {} : { amount_tax: tax }, automatic_tax: { enabled: !managed },
   };
+  stub.disputes.mockResolvedValue({ data: [] });
   stub.intent.mockResolvedValue(pi);
   stub.retrieve.mockImplementation(async id => {
     if (id !== session.id) throw new Error('Unknown session');
@@ -196,6 +201,36 @@ it.each([
         expect((await intent()).status).toBe(500);
       }
       expect((await db.from('payment_transactions').select('status').eq('id', id).single()).data?.status).toBe('pending');
+    }
+    if (first === 'early-dispute') {
+      const dispute = { ...events.open, id: 'du_' + key, charge: 'ch_' + key, payment_intent: pi.id };
+      stub.disputes.mockResolvedValue({ data: [dispute] });
+      stub.charge.mockResolvedValue({ id: dispute.charge, payment_intent: pi.id, amount_refunded: 0 });
+      // Simulate interruption just after issuing a real key for the disputed order.
+      const issue = bundle.issueLicensesForOrder;
+      vi.spyOn(bundle, 'issueLicensesForOrder').mockImplementationOnce(async (...args) => {
+        await issue(...args);
+        throw new Error('Interrupted after license issuance');
+      });
+      const rights = async (active: boolean) => {
+        const access = await db.from('user_product_access').select('id').eq('product_id',product)
+          .eq('user_id',user!.id).or('access_expires_at.is.null,access_expires_at.gt.now').throwOnError();
+        expect(access.data).toHaveLength(active ? 1 : 0);
+        const license = await db.from('issued_licenses').select('revoked_at,revoked_by_dispute_id')
+          .eq('order_id',pi.id).single().throwOnError();
+        expect(license.data).toEqual({ revoked_at: active ? null : expect.any(String), revoked_by_dispute_id: active ? null : dispute.id });
+      };
+      expect((await webhook()).status).toBe(500);
+      await rights(false);
+      expect((await webhook()).status).toBe(200);
+      expect((await db.from('payment_transactions').select('status,fulfillment_pending').eq('id',id).single().throwOnError()).data)
+        .toEqual({ status: 'disputed', fulfillment_pending: true });
+      await rights(false);
+      for (let i = 0; i < 2; i++) {
+        expect((await post('charge.dispute.closed', { ...dispute, status: 'won' })).status).toBe(200);
+        await rights(true);
+      }
+      return;
     }
     if (first === 'signed-out-verify' || first === 'signed-out-webhook') {
       if (first === 'signed-out-webhook') expect((await webhook()).status).toBe(200);

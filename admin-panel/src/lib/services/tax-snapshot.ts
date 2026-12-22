@@ -176,7 +176,7 @@ async function taxLiability(country: string | null | undefined, lines: LineTaxSn
       lines.some(line => !line.breakdown.length || line.breakdown.some(t => !t.taxabilityReason))) return 'review';
   if (country === 'JP' || country === 'SG') {
     const shop = (await shopCountry?.())?.trim().toUpperCase();
-    return shop && shop !== country ? 'stripe' : 'review';
+    return shop && /^[A-Z]{2}$/.test(shop) && shop !== country ? 'stripe' : 'review';
   }
   return COVERED.has(country) ? 'stripe' : 'shop';
 }

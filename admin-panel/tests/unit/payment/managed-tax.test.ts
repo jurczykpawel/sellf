@@ -25,7 +25,7 @@ it.each([
 
 it.each([
   ['JP', 'PL', 'stripe'], ['SG', 'PL', 'stripe'], ['JP', 'JP', 'review'], ['SG', 'SG', 'review'],
-  ['JP', null, 'review'], ['SG', null, 'review'], ['RS', 'PL', 'review'],
+  ['JP', 'Japan', 'review'], ['JP', ' pl ', 'stripe'], ['JP', ' jp ', 'review'], ['JP', null, 'review'], ['SG', null, 'review'], ['RS', 'PL', 'review'],
 ])('resolves %s for a shop in %s', async (country, shop, expected) => {
   const { lines, amount_tax } = samples.t2a;
   const session = { customer_details: { address: { country } }, total_details: { amount_tax }, amount_total: 50000, currency: 'pln' };

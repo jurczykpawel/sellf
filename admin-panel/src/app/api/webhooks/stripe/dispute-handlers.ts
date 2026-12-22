@@ -7,6 +7,7 @@ import { buildLicenseRevokeWebhookData } from '@/lib/services/license-revoke-web
 import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
+import { shouldWaitForManagedFulfillment } from '@/lib/payment/managed-order';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { recordHeldPaymentDispute } from '@/lib/stripe/payment-reconciliation';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
@@ -40,8 +41,8 @@ export async function handleChargeDispute(
   const paymentIntentId = typeof intent === 'string' ? intent : intent?.id;
   if (!paymentIntentId) return { processed: true, message: 'Dispute has no payment intent' };
   const outcomeClosed = closed || ['won', 'lost', 'warning_closed'].includes(dispute.status);
-  const transaction = await findTransactionByOrderId<SalesRow & { fulfillment_pending: boolean; id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
-    db,paymentIntentId,'id, order_number, fulfillment_pending, sales_mode, tax_liability, presentment_amount, presentment_currency, product_id, session_id, status, refunded_amount',
+  const transaction = await findTransactionByOrderId<SalesRow & { fulfillment_pending: boolean; paid_at: string | null; id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
+    db,paymentIntentId,'id, order_number, fulfillment_pending, paid_at, sales_mode, tax_liability, presentment_amount, presentment_currency, product_id, session_id, status, refunded_amount',
   );
   if (!transaction || transaction.status === 'pending') {
     // Held for the administrator without an order: recorded on its reconciliation record, then acknowledged (W362).
@@ -55,7 +56,7 @@ export async function handleChargeDispute(
     if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(db,stripe,paymentIntentId);
   }
-  if (transaction.sales_mode === 'managed' && transaction.fulfillment_pending && source === 'webhook') {
+  if (shouldWaitForManagedFulfillment(transaction) && source === 'webhook') {
     return { processed: false, message: 'Managed payment awaiting fulfillment' };
   }
   // The refund state decides what a new dispute state suspends; a state already stored (e.g. applied by the

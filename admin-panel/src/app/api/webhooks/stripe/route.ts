@@ -29,6 +29,7 @@ import { abandonPendingCheckoutSession } from '@/lib/stripe/checkout-expiration'
 import { verifyWebhookSignature, getStripeServer } from '@/lib/stripe/server';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import { emitRefundIssuedWebhook, refundInitiatorFromStripe } from '@/lib/services/refund-webhook-payload';
+import { shouldWaitForManagedFulfillment } from '@/lib/payment/managed-order';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
 import { getPaymentRefundStatus, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
@@ -116,7 +117,7 @@ async function handleChargeRefunded(
   const transaction = await findTransactionByOrderId<Parameters<typeof processRefundForTransaction>[0]>(
     supabase,
     paymentIntentId,
-    'id, sales_mode, fulfillment_pending, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
+    'id, sales_mode, fulfillment_pending, paid_at, user_id, product_id, product_name, status, session_id, stripe_payment_intent_id, amount, currency, customer_email, refunded_amount, refund_id, refund_status, subscription_id',
   );
 
   if (!transaction || transaction.status === 'pending') {
@@ -128,7 +129,7 @@ async function handleChargeRefunded(
     return pendingPaymentResult(supabase, stripe, paymentIntentId);
   }
 
-  if (transaction.sales_mode === 'managed' && transaction.fulfillment_pending) {
+  if (shouldWaitForManagedFulfillment(transaction)) {
     return { processed: false, message: 'Managed payment awaiting fulfillment' };
   }
   return await processRefundForTransaction(transaction, currentCharge, stripe, supabase, eventCreated, eventRefund, initialRefundStatus);
@@ -170,6 +171,7 @@ async function processRefundForTransaction(
     id: string;
     sales_mode: string | null;
     fulfillment_pending: boolean;
+    paid_at: string | null;
     user_id: string | null;
     product_id: string;
     status: string;
@@ -225,6 +227,7 @@ async function processRefundForTransaction(
       p_payment_status: nextStatus, p_refunded_at: refundedAt, p_previous_total: previousRefundedAmount,
       p_previous_id: transaction.refund_id ?? undefined, p_previous_status: transaction.refund_status ?? undefined,
     });
+    if (error) console.error('[Stripe Webhook] Managed refund refused:', error.message);
     if (error || !data?.length) return { processed: false, message: 'Managed refund state unavailable' };
     observations = data;
   } else {
@@ -269,6 +272,9 @@ async function processRefundForTransaction(
 
     if (revocation.warnings.length > 0) {
       console.error('[Stripe Webhook] Revocation warnings after refund:', revocation.warnings);
+    }
+    if (transaction.sales_mode === 'managed' && !revocation.success) {
+      return { processed: false, message: 'Managed refund access revocation incomplete' };
     }
   }
 

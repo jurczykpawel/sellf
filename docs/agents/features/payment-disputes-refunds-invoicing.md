@@ -60,8 +60,14 @@ Refunds and lost disputes never touch coupons: `current_usage_count` and `coupon
 ## Managed Payments refunds and disputes
 
 Resolve a Link refund or dispute through the PaymentIntent, even with empty metadata. An own managed
-intent whose Checkout session is still invisible needs redelivery. A Stripe delivery for a paid
-managed order also waits while `fulfillment_pending` is true. During fulfillment capture the managed
+intent whose Checkout session is still invisible needs redelivery. For a stored paid managed order,
+`shouldWaitForManagedFulfillment` delays a refund or dispute webhook only when the order is
+`completed`, `fulfillment_pending` is true and `paid_at` is less than 24 hours old. Process changes
+immediately for disputed or refunded orders (including partial refunds), older payments and missing
+payment dates. A failed access revocation on a full managed refund requests redelivery before
+notification. The retry reuses the saved refund version and audit entry.
+
+During fulfillment capture the managed
 tax snapshot before reconciling early disputes, so the dispute carries the same fields as the purchase
 and a suspended license starts revoked. Keep the same access, failed-refund restoration, guest,
 refund request and affiliate rules as direct sales. A Dashboard refund leaves an existing pending
