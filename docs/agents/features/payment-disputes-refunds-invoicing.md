@@ -20,9 +20,11 @@ A win restores access only from what still stands; full refunds, manual deletion
 later deadline and ended subscription rights take precedence.
 Restored guest purchases carry their original product terms into the normal claim
 function; the access trigger applies those dates before capturing its business event.
-When a stored outcome restores guest licenses, `handleChargeDispute` reads current keys by PaymentIntent and checks
-`license_mail_is_current` before calling `mailOrderLicenses` with the order locale and receipt. This works even with
-`fulfillment_pending` and after the plain link expired. Fulfillment and dispute replay share the order's
+Queue the deduplicated `dispute.closed` notification before mail registration. Demo mode skips the mail.
+When an outcome restores licenses for guests or account holders (including accounts confirmed during the dispute), `handleChargeDispute` reads current keys by PaymentIntent and checks
+`license_mail_is_current` before calling `mailOrderLicenses` with the order locale and receipt. While `fulfillment_pending`, compare issued keys
+with license-enabled products on the order lines and granted components. Leave an incomplete set to fulfillment.
+A complete set can go out immediately, even after the plain link expired. Fulfillment and dispute replay share the order's
 `claim_license_mail` receipt. A registration failure requests webhook retry, a refused send stays in the auth mail queue.
 See `tests/unit/license-keys/won-mail.integration.test.ts`.
 

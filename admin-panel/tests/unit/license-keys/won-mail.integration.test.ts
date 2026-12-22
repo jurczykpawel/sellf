@@ -3,32 +3,40 @@ import type Stripe from 'stripe';
 import { expect, it, vi } from 'vitest';
 import { handleChargeDispute } from '@/app/api/webhooks/stripe/dispute-handlers';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { scheduleGuestAccessMail, runAuthMailRetries } from '@/lib/auth/magic-link/retry';
-import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
-import { generateSellerKeypair } from '@/lib/license-keys/keys';
-import { signLicense } from '@/lib/license-keys/format';
+import { runAuthMailRetries } from '@/lib/auth/magic-link/retry';
+import { fulfillPaidOrder } from '@/lib/services/fulfill-paid-order';
+import * as licenseMail from '@/lib/license-keys/license-mail';
+import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
+vi.mock('@/lib/license/resolve', () => ({checkFeature: async () => true}));
 import { useSupabaseBuyerEmails } from '../../helpers/buyer-email-setting';
 import { searchMessages, waitForEmail, extractMagicLink } from '../../helpers/mailpit';
 
+import * as issuance from '@/lib/license-keys/issue';
+import { WebhookDispatcher } from '@/lib/services/webhook-queue/dispatcher';
 import * as delivery from '@/lib/auth/magic-link/deliver';
 
 useSupabaseBuyerEmails();
 const db = createAdminClient();
-it.each(['retry','early','late','lost','already sent','managed'])('guest license after dispute (%s)', async scenario => {
-  const id = randomUUID(), email = id+'@example.com', order = 'pi_'+id.replaceAll('-','');
-  const products = Array.from({length: scenario === 'managed' ? 2 : 1}, () => ({
+it.each(['partial','bundle','bump','ordinary','discard','account','claimed','demo','race','retry','early','late','lost','already sent','managed'])('order license delivery (%s)', async scenario => {
+  let id = '';
+  const seed = randomUUID(), email = seed+'@example.com', order = 'pi_'+seed.replaceAll('-','');
+  const sessionId = 'cs_test_'+seed.replaceAll('-','');
+  const bundle = ['partial','bundle','ordinary','managed','race'].includes(scenario);
+  const bump = scenario==='bump';
+  const products = Array.from({length: bundle || bump ? 2 : 1}, () => ({
     id: randomUUID(), slug: 'kit-'+randomUUID(), name: 'Kit', issue_license_on_purchase: true, price: 10, currency: 'PLN',
   }));
   const seller = (await db.auth.admin.createUser({email:'owner-'+email,email_confirm:true})).data.user!;
   const pair = generateSellerKeypair(), created = Math.floor(Date.now()/1000);
-  const licenses = products.map(p => ({productId:p.id, token:signLicense({
-    v:1,kid:pair.kid,product:p.slug,email,order,tier:'pro',iat:created,
-  },pair.privateKeyPem)}));
-  const stripe = {charges:{retrieve:async()=>({payment_intent:order,amount_refunded:0,created})}} as unknown as Stripe;
-  async function apply(status:string) {
-    const event = {id:'dp_'+id,charge:'ch_'+id,status,created,amount:1000,currency:'pln',reason:'fraudulent'} as Stripe.Dispute;
-    expect(await handleChargeDispute(event,db,stripe,status!=='needs_response',created,
-      status==='needs_response'?'fulfillment':'webhook')).toMatchObject({processed:true});
+  let open = !['ordinary','discard','already sent'].includes(scenario);
+  const event = {id:'dp_'+seed,charge:'ch_'+seed,status:'needs_response',created,amount:bump?2000:1000,currency:'pln',reason:'fraudulent'} as Stripe.Dispute;
+  const stripe = {checkout:{sessions:{listLineItems:async()=>({data:[]}),
+    retrieve:async()=>({currency:'pln',amount_total:event.amount,total_details:{amount_tax:0}})}},disputes:{list:async()=>({data:open?[event]:[]})},
+    charges:{retrieve:async()=>({payment_intent:order,amount_refunded:0,created})}} as unknown as Stripe;
+  const fulfill = () => fulfillPaidOrder({supabase:db, stripe,sessionId,paymentIntentId:order,
+    productId:products[0].id,customerEmail:email,amount:event.amount,currency:'PLN',metadata:{locale:'pl'}});
+  async function apply(status:Stripe.Dispute.Status, processed=true) {
+    expect(await handleChargeDispute({...event,status},db,stripe,status!=='needs_response')).toMatchObject({processed});
   }
   async function tick() {
     await db.from('auth_mail_retries').update({next_attempt_at:new Date(0).toISOString()}).eq('email',email).throwOnError();
@@ -40,21 +48,85 @@ it.each(['retry','early','late','lost','already sent','managed'])('guest license
     }
     throw new Error('Own mail still due');
   }
-  const issue = () => db.from('issued_licenses').insert(licenses.map(l=>({seller_id:seller.id,
-    product_id:l.productId,email,order_id:order,kid:pair.kid,license_key:l.token}))).throwOnError();
-  const mail = () => mailOrderLicenses(db,{email,userId:null,locale:'pl',licenses});
+  const dispatch = vi.spyOn(WebhookDispatcher,'dispatch').mockResolvedValue({
+    ok:true,httpStatus:200,responseBody:null,errorMessage:null,durationMs:1,
+  });
+  const closed = () => dispatch.mock.calls.filter(([endpoint,event])=>endpoint.id===seed && event==='dispute.closed');
+  const account = async () => expect((await db.auth.admin.createUser({email,email_confirm:true})).error).toBeNull();
   try {
-    await db.from('products').insert(products).throwOnError();
-    await db.from('payment_transactions').insert({id,product_id:products[0].id,customer_email:email,
-      stripe_payment_intent_id:order,session_id:'cs_test_'+id.replaceAll('-',''),status:'completed',amount:1000,currency:'PLN',
-      metadata:{locale:'pl'},fulfillment_pending:scenario==='managed',sales_mode:scenario==='managed'?'managed':'direct'}).throwOnError();
-    await db.from('guest_purchases').insert(products.map(p=>({product_id:p.id,customer_email:email,
-      transaction_id:id,session_id:'cs_test_'+p.id.replaceAll('-',''),transaction_amount:1000}))).throwOnError();
-    if (scenario==='already sent') { await issue(); await mail(); }
-    await apply('needs_response');
-    if (scenario!=='already sent') {
-      await issue();
-      await scheduleGuestAccessMail(db,{email,order,productSlug:products[0].slug,locale:'pl'});
+    await storeSellerKey(db,{sellerId:seller.id,...pair,custody:'managed'});
+    if (scenario==='account') await account();
+    await db.from('products').insert(products.map((p,i)=>({...p,is_active:true,is_bundle:bundle && i===0,seller_id:seller.id}))).throwOnError();
+    if (bundle) await db.from('bundle_items').insert({bundle_product_id:products[0].id,component_product_id:products[1].id,display_order:0}).throwOnError();
+    if (bump) await db.from('order_bumps').insert({main_product_id:products[0].id,bump_product_id:products[1].id,bump_title:'Extra'}).throwOnError();
+    const paid = await db.rpc('process_stripe_payment_completion_with_bump',{session_id_param:sessionId,
+      product_id_param:products[0].id,customer_email_param:email,amount_total:event.amount,currency_param:'PLN',
+      stripe_payment_intent_id:order,...(bump?{bump_product_ids_param:[products[1].id]}:{})}).throwOnError();
+    expect(paid.data).toMatchObject({success:true});
+    const tx = await db.from('payment_transactions').select('id,user_id').eq('session_id',sessionId).single().throwOnError();
+    id = tx.data.id;
+    expect(Boolean(tx.data.user_id)).toBe(scenario==='account');
+    if (scenario!=='account') expect((await db.from('guest_purchases').select('product_id').eq('transaction_id',id)).data).toEqual([{product_id:products[0].id}]);
+    if (bundle) expect((await db.rpc('order_granted_components',{p_transaction_id:id})).data).toContain(products[1].id);
+    if (bump) expect((await db.from('payment_line_items').select('product_id').eq('transaction_id',id).eq('item_type','order_bump')).data).toEqual([{product_id:products[1].id}]);
+    const refusal = ['ordinary','discard'].includes(scenario) ?
+      vi.spyOn(delivery,'deliverMagicLink').mockResolvedValueOnce({ok:false,code:'send_failed'}) : null;
+    if (scenario==='managed') await db.from('payment_transactions').update({sales_mode:'managed'}).eq('id',id).throwOnError();
+    const issue = issuance.issueLicense;
+    const intercept = scenario==='partial' ? vi.spyOn(issuance,'issueLicense').mockImplementation(async (...args)=>{
+      if (args[1].productId===products[1].id) {
+        await apply('won');
+        expect(await searchMessages(email)).toHaveLength(0);
+        open=false;
+      }
+      return issue(...args);
+    }) : null;
+    try { await fulfill(); } finally { refusal?.mockRestore(); intercept?.mockRestore(); }
+    const licenses = (await db.from('issued_licenses').select('token:license_key,revoked_at').eq('order_id',order).throwOnError()).data;
+    expect(licenses).toHaveLength(products.length);
+    expect(licenses.every(l=>Boolean(l.revoked_at)===open)).toBe(true);
+    open=false;
+    if (scenario==='ordinary' || scenario==='discard') {
+      expect(await searchMessages(email)).toHaveLength(0);
+      expect((await db.from('auth_mail_retries').select('id').eq('email',email).eq('kind','license')).data).toHaveLength(1);
+    }
+    if (scenario==='ordinary') {
+      await tick();
+      expect(await searchMessages(email)).toHaveLength(1);
+      const message = await waitForEmail(email);
+      for (const l of licenses) expect(message.HTML).toContain(l.token);
+      return;
+    }
+    if (scenario==='discard' || scenario==='already sent') await apply('needs_response');
+    if (scenario==='discard') {
+      await tick();
+      const key = licenseMail.licenseMailKey(email,order);
+      expect((await db.from('license_mail_receipts').select('mail_key').eq('mail_key',key)).data).toEqual([]);
+    }
+    if (scenario==='managed') await db.from('payment_transactions').update({sales_mode:'managed',fulfillment_pending:true}).eq('id',id).throwOnError();
+    if (scenario==='claimed') {
+      await account();
+      await db.from('webhook_endpoints').insert({id:seed,url:'https://receiver.example/'+seed,
+        secret:'fixture-license-event-secret',events:['dispute.closed'],is_active:true,product_filter_mode:'selected'}).throwOnError();
+      await db.from('webhook_endpoint_products').insert({webhook_endpoint_id:seed,product_id:products[0].id}).throwOnError();
+      const failure = vi.spyOn(licenseMail,'mailOrderLicenses').mockResolvedValueOnce('failed');
+      try { await apply('won',false); } finally { failure.mockRestore(); }
+      expect(closed()).toHaveLength(1);
+      expect((await db.from('payment_transactions').select('user_id').eq('id',id).single()).data?.user_id).toBeTruthy();
+    }
+    if (scenario==='demo') {
+      vi.stubEnv('DEMO_MODE','true');
+      try { await apply('won'); } finally { vi.unstubAllEnvs(); }
+      expect(await searchMessages(email)).toHaveLength(0);
+      return;
+    }
+    if (scenario==='race') {
+      await db.from('payment_transactions').update({fulfillment_pending:true}).eq('id',id).throwOnError();
+      await Promise.all([fulfill(),apply('won')]);
+    }
+    if (['partial','already sent','race'].includes(scenario)) {
+      expect(await searchMessages(email)).toHaveLength(1);
+    } else {
       if (scenario==='late') {
         // A licensed product without a standing purchase can wait through the 30-minute pending window.
         await db.from('auth_mail_retries').update({created_at:new Date(Date.now()-31*60_000).toISOString()})
@@ -86,9 +158,12 @@ it.each(['retry','early','late','lost','already sent','managed'])('guest license
     const message = await waitForEmail(email);
     for (const l of licenses) expect(message.HTML).toContain(l.token);
     expect(extractMagicLink(message.HTML!)).toBeTruthy();
-    await mail();
+    if (scenario==='claimed') expect(closed()).toHaveLength(1);
+    await fulfill();
     expect(await searchMessages(email)).toHaveLength(1);
   } finally {
+    dispatch.mockRestore();
+    await db.from('webhook_endpoints').delete().eq('id',seed);
     await db.from('auth_mail_retries').delete().eq('email',email);
     await db.from('guest_purchases').delete().eq('transaction_id',id);
     await db.from('payment_transactions').delete().eq('id',id);

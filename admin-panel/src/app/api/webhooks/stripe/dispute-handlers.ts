@@ -2,6 +2,7 @@
  * Apply the stored dispute decision before delivering its durable consumer notification.
  * @see supabase/migrations/20261110235905_release_2026_11_0_fulfillment_core.sql
  */
+import { isDemoMode } from '@/lib/demo-guard';
 import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { webhookSalesFields, type SalesRow } from '@/lib/payments/sales-fields';
@@ -116,29 +117,37 @@ export async function handleChargeDispute(
     await WebhookService.trigger('access.updated', guestAccessEvent(change, accessProduct), db, change.productId,
       `dispute:${dispute.id}:guest${change.kind === 'suspended' ? '-suspended' : ''}:${change.guestPurchaseId}:${change.productId}`);
   }
+  await WebhookService.trigger(outcomeClosed ? 'dispute.closed' : 'dispute.created', {
+    ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, ...webhookSalesFields(transaction), orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
+  },db,transaction.product_id);
   // The plain guest fallback may already be gone. A restored order uses the same
   // durable mail claim as fulfillment, including on replay of the stored outcome.
-  if (restoredLicenses.length && !transaction.user_id && transaction.customer_email) {
+  if (restoredLicenses.length && !isDemoMode() && transaction.customer_email) {
     const email = transaction.customer_email;
     const { data: keys, error } = await db.from('issued_licenses').select('product_id,license_key')
       .eq('order_id', paymentIntentId).is('revoked_at', null).order('product_id');
     if (error) return { processed: false, message: 'Restored licenses unavailable' };
     if (keys.length) {
+      if (transaction.fulfillment_pending) {
+        const lines = await db.from('payment_line_items').select('product_id').eq('transaction_id', transaction.id).throwOnError();
+        const components = await db.rpc('order_granted_components', { p_transaction_id: transaction.id }).throwOnError();
+        const ids = [transaction.product_id, ...components.data, ...lines.data.flatMap(l => l.product_id ?? [])];
+        const expected = await db.from('products').select('id').in('id', ids).eq('issue_license_on_purchase', true).throwOnError();
+        if (expected.data.some(p => !keys.some(k => k.product_id === p.id)))
+          return { processed: true, message: 'Fulfillment will mail the complete order' };
+      }
       const current = await db.rpc('license_mail_is_current', { p_email: email, p_keys: keys.map(k => k.license_key) });
       if (current.error) return { processed: false, message: 'License state unavailable' };
       if (current.data) {
         const locale = transaction.metadata?.locale === 'pl' ? 'pl' : 'en';
         const mailData = await purchaseEventMail(email, transaction.product_id, undefined, undefined, locale,
           { allowPending: true, transactionId: transaction.id });
-        const delivery = await mailOrderLicenses(db, { email, userId: null, locale, mailData,
+        const delivery = await mailOrderLicenses(db, { email, userId: transaction.user_id, locale, mailData,
           licenses: keys.flatMap(k => k.product_id ? [{ productId: k.product_id, token: k.license_key }] : []) });
         if (delivery === 'failed') return { processed: false, message: 'License mail registration unavailable' };
       }
     }
   }
-  await WebhookService.trigger(outcomeClosed ? 'dispute.closed' : 'dispute.created', {
-    ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, ...webhookSalesFields(transaction), orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
-  },db,transaction.product_id);
   return { processed: true, message: 'Dispute outcome recorded and integrations notified' };
 }
 
