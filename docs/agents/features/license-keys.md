@@ -94,3 +94,7 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   revocations remain revoked. The CRL is uncached; consumers refresh their bucket on a status
   notification and verify the original token signature and expiry. CRL order-level manual
   revocations also prevent a dispute from unblocking another license on the same order.
+
+For a deleted Stripe customer, subscription deletion and terminal updates resolve the buyer email
+from the Auth account bound by subscriptions.user_id. Unknown subscriptions are acknowledged without
+creating an account. The normal paid-period, license and notification rules still apply on replay.

@@ -283,19 +283,28 @@ async function resolveSubscriptionContext(
   supabase: AdminClient,
   platformClient: PlatformClient,
   sub: Stripe.Subscription,
-  email: string
+  email: string | null
 ): Promise<SubscriptionContextResult> {
-  email = normalizePurchaseEmail(email);
   // The first webhook for a given stripe_subscription_id stores the
   // product_id mapping in public.subscriptions. Subsequent events read
   // back the stored binding instead of trusting subscription.metadata, and
   // also load the per-sub stripe_price_id captured at first webhook so the
   // binding survives admin product-price rollover.
-  const { data: existingSub } = await supabase
+  const { data: existingSub, error: lookupError } = await supabase
     .from('subscriptions')
     .select('product_id, stripe_price_id, user_id, status')
     .eq('stripe_subscription_id', sub.id)
     .maybeSingle();
+
+  // A deleted Stripe customer can only end a subscription already bound here.
+  if (email === null) {
+    if (lookupError) return { ok: false, reason: 'Subscription lookup failed' };
+    if (!existingSub?.user_id) return { ok: false, reason: 'Customer is deleted' };
+    const { data, error } = await platformClient.auth.admin.getUserById(existingSub.user_id);
+    if (error || !data.user.email) return { ok: false, reason: 'Subscription account email unavailable' };
+    email = data.user.email;
+  }
+  email = normalizePurchaseEmail(email);
 
   const metaProductId = productIdFromSubscription(sub);
   const subPriceId = (sub.items.data[0] as unknown as { price?: { id?: string } })?.price?.id;
@@ -746,6 +755,22 @@ export async function handleSubscriptionCreated(
 // customer.subscription.updated
 // ---------------------------------------------------------------------------
 
+async function resolveSubscriptionChange(
+  supabase: AdminClient, platformClient: PlatformClient, stripe: Stripe, sub: Stripe.Subscription,
+): Promise<SubscriptionContextResult> {
+  let email = customerEmailFromInvoiceOrSub(undefined, sub);
+  if (!email) {
+    const customer = await stripe.customers.retrieve(typeof sub.customer === 'string' ? sub.customer : sub.customer.id);
+    if (customer.deleted) {
+      if (!TERMINAL_STATUSES.has(sub.status)) return { ok: false, reason: 'Customer is deleted' };
+      return resolveSubscriptionContext(supabase, platformClient, sub, null);
+    }
+    email = customer.email;
+  }
+  if (!email) return { ok: false, reason: 'No email on customer' };
+  return resolveSubscriptionContext(supabase, platformClient, sub, email);
+}
+
 export async function handleSubscriptionUpdated(
   sub: Stripe.Subscription,
   supabase: AdminClient,
@@ -753,17 +778,7 @@ export async function handleSubscriptionUpdated(
   stripe: Stripe,
   previousAttributes?: Partial<Stripe.Subscription>
 ): Promise<HandlerResult> {
-  let email = customerEmailFromInvoiceOrSub(undefined, sub);
-  if (!email) {
-    const customer = await stripe.customers.retrieve(
-      typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-    );
-    if (customer.deleted) return { processed: false, message: 'Customer is deleted' };
-    email = customer.email ?? null;
-  }
-  if (!email) return { processed: false, message: 'No email on customer' };
-
-  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email);
+  const ctxResult = await resolveSubscriptionChange(supabase, platformClient, stripe, sub);
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
@@ -900,17 +915,7 @@ export async function handleSubscriptionDeleted(
   platformClient: PlatformClient,
   stripe: Stripe
 ): Promise<HandlerResult> {
-  let email = customerEmailFromInvoiceOrSub(undefined, sub);
-  if (!email) {
-    const customer = await stripe.customers.retrieve(
-      typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-    );
-    if (customer.deleted) return { processed: false, message: 'Customer is deleted' };
-    email = customer.email ?? null;
-  }
-  if (!email) return { processed: false, message: 'No email on customer' };
-
-  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email);
+  const ctxResult = await resolveSubscriptionChange(supabase, platformClient, stripe, sub);
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
