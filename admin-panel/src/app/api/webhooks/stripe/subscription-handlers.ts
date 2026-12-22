@@ -16,6 +16,7 @@ import type { createAdminClient, createPlatformClient } from '@/lib/supabase/adm
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
+import { validateUUID } from '@/lib/validations/product';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { scheduleGuestAccessMail } from '@/lib/auth/magic-link/retry';
 import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
@@ -138,7 +139,7 @@ async function findOrCreatePasswordlessUser(
 /** The account a signed-in checkout was started from; null for a guest or a deleted account. */
 async function signedInBuyer(platformClient: PlatformClient, sub: Stripe.Subscription): Promise<{ id: string; email: string } | null> {
   const id = sub.metadata?.user_id;
-  if (!id) return null;
+  if (!id || !validateUUID(id).isValid) return null;
   const { data, error } = await platformClient.auth.admin.getUserById(id);
   if (error && error.status !== 404) throw new Error('Buyer account unavailable', { cause: error });
   return data.user?.email ? { id: data.user.id, email: data.user.email } : null;
@@ -421,7 +422,8 @@ async function resolveSubscriptionContext(
   const userId = existingSub?.user_id ?? buyer?.id ?? await findOrCreatePasswordlessUser(platformClient, email);
   if (!userId) return { ok: false, reason: DEMO_MODE_ERROR };
   const stripeCustomerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
-  await ensureStripeCustomerMapping(supabase, userId, stripeCustomerId);
+  // Only a purchase made by the account itself links a Stripe customer to it.
+  if (buyer?.id === userId) await ensureStripeCustomerMapping(supabase, userId, stripeCustomerId);
   const priorStatus = existingSub?.status ?? null;
   return {
     ok: true,

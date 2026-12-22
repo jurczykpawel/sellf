@@ -52,7 +52,7 @@ access and payment completion continue normally.
 
 This pattern allows purchasing before account creation, critical for conversion optimization. Guest payment metadata migrates before the claim attaches transactions to the account. It fills only empty profile fields. Subscription-created passwordless accounts remain pending; subscription access is deferred by `defer_subscription_access_until_confirmation()` and restored for active/trialing subscriptions on confirmation.
 
-**Stripe customer:** `getOrCreateStripeCustomer` gives every guest a new Stripe customer; the search by e-mail serves signed-in buyers without a mapping. `stripe_customers` rows are inserted only when the account has none. A subscription with `metadata.user_id` belongs to that account and uses its address; the Stripe e-mail decides only for guests.
+**Stripe customer:** `getOrCreateStripeCustomer` gives every guest a new Stripe customer. A signed-in buyer without a mapping gets the customer found by e-mail only when its `metadata.sellf_user_id` is their account, otherwise a new one. An account is linked to a Stripe customer only by a purchase that account made: the subscription webhook writes `stripe_customers` only when `metadata.user_id` is the subscription's account, and only when the account has none. A subscription with `metadata.user_id` belongs to that account and uses its address; a value that is not a UUID counts as a guest, and for guests the Stripe e-mail decides.
 
 # Participants added after payment ("add later")
 

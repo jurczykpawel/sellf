@@ -239,7 +239,7 @@ making a shared demo available.
 
 ## Passwords and address changes
 
-Buyers sign in with a link. A password works only when an administrator sets it, in the Supabase dashboard or through the Auth admin API; a signed-in account cannot set or change its own. When an address is confirmed for the first time, a password set before that moment is removed. When the address of an account changes, its earlier sessions, password and linked sign-ins (for example GitHub) end and the owner signs in with a new link. If you change the address of an account that uses a password, set the password again afterwards.
+Buyers sign in with a link. A password works only when an administrator sets it, in the Supabase dashboard or through the Auth admin API; a signed-in account cannot set or change its own. When an address is confirmed for the first time, a password set before that moment is removed. When the address of an account changes, its earlier sessions, password and linked sign-ins (for example GitHub) end and the owner signs in with a new link. If you change the address of an account that uses a password, set the password again afterwards, in a separate step: a single Auth admin API request that changes both the address and the password leaves the account without a password.
 
 ## Temporary connection failures
 

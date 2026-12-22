@@ -43,13 +43,23 @@ const customerOf = async (id: string) => (await db.from('stripe_customers').sele
 
 it('keeps the Stripe customer an account already has', async () => {
   const buyer = await account('mapped', `cus_own_${run}`);
-  expect(await subscribe(buyer.email, `cus_guest_${run}`, {}, 'incomplete')).toBe(buyer.id);
+  expect(await subscribe(buyer.email, `cus_other_${run}`, { user_id: buyer.id }, 'incomplete')).toBe(buyer.id);
   expect(await customerOf(buyer.id)).toBe(`cus_own_${run}`);
 });
-it('links the first Stripe customer to an account without one', async () => {
+it('links no Stripe customer to an account from an unpaid guest subscription on its address', async () => {
+  const buyer = await account('guest');
+  expect(await subscribe(buyer.email, `cus_guest_${run}`, {}, 'incomplete')).toBe(buyer.id);
+  expect(await customerOf(buyer.id)).toBeUndefined();
+});
+it('links the customer of a signed-in subscription to the account', async () => {
   const buyer = await account('first');
-  expect(await subscribe(buyer.email, `cus_first_${run}`)).toBe(buyer.id);
+  expect(await subscribe(buyer.email, `cus_first_${run}`, { user_id: buyer.id })).toBe(buyer.id);
   expect(await customerOf(buyer.id)).toBe(`cus_first_${run}`);
+});
+it('treats a user_id that is not a UUID as a guest', async () => {
+  const buyer = await account('foreign-id');
+  expect(await subscribe(buyer.email, `cus_foreign_${run}`, { user_id: 'klient-17' })).toBe(buyer.id);
+  expect(await customerOf(buyer.id)).toBeUndefined();
 });
 it('binds a signed-in subscription to its account, not to the address of the Stripe customer', async () => {
   const [buyer, other] = [await account('buyer'), await account('other')];

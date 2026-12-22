@@ -245,7 +245,7 @@ ograniczenia zmian konta.
 
 ## Hasła i zmiana adresu
 
-Kupujący logują się linkiem. Hasło działa tylko wtedy, gdy ustawi je administrator w panelu Supabase albo przez administracyjne API Auth; zalogowane konto nie ustawi ani nie zmieni swojego hasła. Pierwsze potwierdzenie adresu usuwa hasło ustawione przed nim. Zmiana adresu konta kończy jego wcześniejsze sesje, hasło i powiązane sposoby logowania (na przykład GitHub), a właściciel loguje się nowym linkiem. Jeśli zmieniasz adres konta, które używa hasła, ustaw hasło ponownie.
+Kupujący logują się linkiem. Hasło działa tylko wtedy, gdy ustawi je administrator w panelu Supabase albo przez administracyjne API Auth; zalogowane konto nie ustawi ani nie zmieni swojego hasła. Pierwsze potwierdzenie adresu usuwa hasło ustawione przed nim. Zmiana adresu konta kończy jego wcześniejsze sesje, hasło i powiązane sposoby logowania (na przykład GitHub), a właściciel loguje się nowym linkiem. Jeśli zmieniasz adres konta, które używa hasła, ustaw hasło ponownie, osobno i po zmianie adresu: jedno żądanie do administracyjnego API Auth zmieniające naraz adres i hasło zostawia konto bez hasła.
 
 ## Chwilowe problemy z połączeniem
 

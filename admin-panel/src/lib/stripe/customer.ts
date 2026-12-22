@@ -4,10 +4,10 @@
  * Single source of truth for "give me the Stripe customer id for this email/user".
  * Resolution order, fastest-first:
  *   1. Verify or replace the mapping in public.stripe_customers (when userId is known).
- *   2. For a signed-in buyer with no mapping, search by email (customers migrated from one-time payments).
- *      A match is reused only while no other account holds it — neither via
- *      metadata.sellf_user_id nor via a public.stripe_customers row.
+ *   2. For a signed-in buyer with no mapping, search by email. A match is reused only when its
+ *      metadata.sellf_user_id is this account.
  *   3. Create a fresh Stripe customer. A guest always gets one: a typed address does not prove who owns it.
+ * An account is linked only to a customer made for its own purchase.
  * After resolution, the mapping is persisted to public.stripe_customers when userId is provided.
  *
  * With a userId, `email` must be that account's own email — callers never pass a
@@ -54,26 +54,6 @@ export function escapeStripeSearchValue(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-async function isHeldByAnotherAccount(
-  db: ReturnType<typeof createAdminClient>,
-  customer: Stripe.Customer,
-  userId: string
-): Promise<boolean> {
-  const metaOwner = customer.metadata?.sellf_user_id;
-  if (metaOwner && metaOwner !== userId) return true;
-
-  const { data, error } = await db
-    .from('stripe_customers')
-    .select('user_id')
-    .eq('stripe_customer_id', customer.id)
-    .maybeSingle();
-  if (error) {
-    console.error('[getOrCreateStripeCustomer] mapping lookup error:', error);
-    return true;
-  }
-  return !!data && data.user_id !== userId;
-}
-
 async function readCustomerMapping(db: ReturnType<typeof createAdminClient>, userId: string): Promise<string | null> {
   const { data, error } = await db.from('stripe_customers').select('stripe_customer_id').eq('user_id', userId).maybeSingle();
   if (error) throw new Error('Failed to read Stripe customer mapping', { cause: error });
@@ -113,8 +93,8 @@ export async function getOrCreateStripeCustomer(
         limit: 1,
       });
       const match = search.data[0];
-      if (match && !await isForeignStripeMarker(readStripeInstanceMarker(match))
-        && !await isHeldByAnotherAccount(db, match, userId)) {
+      if (match?.metadata?.sellf_user_id === userId
+        && !await isForeignStripeMarker(readStripeInstanceMarker(match))) {
         stripeCustomerId = match.id;
       }
     } catch (err) {
@@ -122,9 +102,9 @@ export async function getOrCreateStripeCustomer(
     }
   }
 
-  const instanceId = await getStripeInstanceId();
-  const metadata = { [STRIPE_INSTANCE_METADATA_KEY]: instanceId, ...(userId && { sellf_user_id: userId }) };
   if (!stripeCustomerId) {
+    const instanceId = await getStripeInstanceId();
+    const metadata = { [STRIPE_INSTANCE_METADATA_KEY]: instanceId, ...(userId && { sellf_user_id: userId }) };
     const replacementKey = mappedId
       ? createHash('sha256').update(JSON.stringify([instanceId, userId, mappedId])).digest('hex')
       : null;
@@ -132,12 +112,6 @@ export async function getOrCreateStripeCustomer(
       ? await stripe.customers.create({ email, metadata }, { idempotencyKey: `sellf-customer-replacement:${replacementKey}` })
       : await stripe.customers.create({ email, metadata });
     stripeCustomerId = created.id;
-  } else if (userId) {
-    try {
-      await stripe.customers.update(stripeCustomerId, { metadata });
-    } catch (err) {
-      console.warn('[getOrCreateStripeCustomer] Failed to patch metadata:', err);
-    }
   }
 
   if (userId && mappedId) {
