@@ -2204,5 +2204,14 @@
   ],
   "775d948e72a3ae9888475a3f015175074b55e448": [
     "invoicing.md"
+  ],
+  "00424ca06c3c8b447dbf2112e4f46017b429dda4": [
+    "none — Checkout feedback fixes only. Transfer rules, coupon eligibility and mail delivery schedules are unchanged."
+  ],
+  "58655ea8bd29e81f5f0cabaa98b9e6d50439f539": [
+    "none — Restores the existing Escape action after a backdrop click. No editor workflow changes."
+  ],
+  "4618eba51c6aefaa2da9620768c17cca835d61e9": [
+    "none — Restores existing order links and explains the existing search limit and manual license email. No new seller steps."
   ]
 }
