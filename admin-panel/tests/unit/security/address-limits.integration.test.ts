@@ -119,7 +119,6 @@ describe('sign-in mails per inbox and network', () => {
 });
 
 describe('bank transfer orders per address, NIP and network', () => {
-  const NIP = '5260250274';
   let product = '';
   let config: Record<string, unknown>;
   const buyers: string[] = [];
@@ -167,10 +166,10 @@ describe('bank transfer orders per address, NIP and network', () => {
   const address = (label: string) => `sl1-${label}-${crypto.randomUUID()}@example.com`;
 
   it('lets the buyer order after a stranger tried their NIP ten times', async () => {
-    const stranger = network(), statuses = [];
-    for (let i = 0; i < 10; i++) statuses.push(await order(stranger, address('stranger'), NIP));
+    const stranger = network(), nip = ownNip(), statuses = [];
+    for (let i = 0; i < 10; i++) statuses.push(await order(stranger, address('stranger'), nip));
     expect(statuses).toEqual(Array(10).fill(200));
-    expect(await order(network(), address('buyer'), NIP)).toBe(200);
+    expect(await order(network(), address('buyer'), nip)).toBe(200);
   });
 
   it('lets the buyer order after a stranger tried their address ten times', async () => {
