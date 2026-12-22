@@ -232,7 +232,7 @@ $$;
 
 -- First administrator.
 -- Registration gives no role. The application asks for it after a sign-in: a shop without an administrator
--- gets the configured address or, without one, the account whose address was confirmed first.
+-- gets the configured address or, without one, the account whose address was confirmed first, within an hour of it.
 CREATE OR REPLACE FUNCTION public.handle_new_user_registration() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
@@ -262,11 +262,10 @@ BEGIN
   WHERE u.id = p_user_id AND u.email_confirmed_at IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM public.admin_users)
     AND CASE WHEN configured IS NULL
-      THEN NOT EXISTS (SELECT 1 FROM auth.users o WHERE (o.email_confirmed_at, o.id) < (u.email_confirmed_at, u.id))
+      THEN u.email_confirmed_at > now() - interval '1 hour'
+        AND NOT EXISTS (SELECT 1 FROM auth.users o WHERE (o.email_confirmed_at, o.id) < (u.email_confirmed_at, u.id))
       ELSE lower(btrim(u.email)) = configured END;
-  IF NOT FOUND THEN RETURN false; END IF;
-  PERFORM public.log_audit_entry('admin_users', 'INSERT', NULL, jsonb_build_object('first_admin', true), p_user_id);
-  RETURN true;
+  RETURN FOUND;
 END $$;
 REVOKE ALL ON FUNCTION public.claim_first_admin(uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_first_admin(uuid, text) TO service_role;

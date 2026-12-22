@@ -5232,7 +5232,7 @@
           "Logujesz się do Vercel i dodajesz integrację Supabase",
           "Wklejasz 5 wartości Stripe + sekretów (jednolinijkowe komendy w guide)",
           "Klikasz deploy, czekasz ~3 min na build",
-          "Rejestracja (pierwszy user = admin) → klik 'Zarejestruj webhook' w adminie"
+          "Rejestracja adresem z SELLF_ADMIN_EMAIL → klik 'Zarejestruj webhook' w adminie"
         ],
         "footnote": "Vercel Hobby jest oficjalnie do użytku prywatnego (przy małych sklepach rzadko ktoś się czepia). Przy większej skali komercyjnej → VPS albo Vercel Pro ($20/mies).",
         "ctaLabel": "Deploy na Vercel"
@@ -5249,7 +5249,7 @@
           "Logujesz się do Netlify, forkujesz repo",
           "Tworzysz projekt Supabase ręcznie (Netlify nie ma integracji)",
           "Wklejasz 10 zmiennych env w Netlify (pełną listę masz w przewodniku)",
-          "Rejestrujesz się (pierwszy user = admin) → 'Zarejestruj webhook' w panelu"
+          "Rejestrujesz się adresem z SELLF_ADMIN_EMAIL → 'Zarejestruj webhook' w panelu"
         ],
         "footnote": "Netlify free: 100 GB transferu, 300 minut buildu na miesiąc. Spokojnie starczy na start.",
         "ctaLabel": "Deploy na Netlify"
@@ -5265,7 +5265,7 @@
           "Dodatkowo VPS (1GB+) i domena w Cloudflare — tylko ta ścieżka tego wymaga",
           "Wybierasz: A) edytujesz jeden plik env + 1 komenda, B) 3 komendy z OAuth (bez paste'owania kluczy)",
           "DNS, Caddy, cert Let's Encrypt, PM2 — wszystko samo, build ~3 min",
-          "Otwierasz live URL, rejestrujesz się — pierwsza rejestracja = admin",
+          "Otwierasz live URL, rejestrujesz się adresem z SELLF_ADMIN_EMAIL — to konto jest adminem",
           "(Opcjonalnie) Stripe przez panel: Settings → Payments → Register webhook"
         ],
         "footnote": "Złoty środek: VPS za ~$5/mies + Supabase Cloud na darmowym planie. Do $25-45/mies dochodzisz dopiero jak faktycznie złapiesz limity.",
@@ -5312,7 +5312,7 @@
           {
             "title": "Build leci — masz chwilę na kawę",
             "url": "vercel.com/deployments",
-            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.vercel.app — rejestrujesz się (pierwszy user staje się adminem), wchodzisz w Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Settings → Domains (darmowy SSL, ~5 min).",
+            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.vercel.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), wchodzisz w Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Settings → Domains (darmowy SSL, ~5 min).",
             "visual": "build-success"
           }
         ],
@@ -5344,7 +5344,7 @@
           {
             "title": "Build leci — masz chwilę na kawę",
             "url": "app.netlify.com/sites/twoj-sklep",
-            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.netlify.app — rejestrujesz się (pierwszy user = admin), Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Domain management (darmowy SSL, bez karty).",
+            "caption": "Około 3 minut. Domyślny URL to twoj-sklep.netlify.app — rejestrujesz się adresem z SELLF_ADMIN_EMAIL (to konto jest adminem), Settings → Payments, klikasz 'Zarejestruj webhook'. Tyle. Później możesz wpiąć własną twojsklep.com w Domain management (darmowy SSL, bez karty).",
             "visual": "build-success-netlify"
           }
         ],
@@ -5364,7 +5364,7 @@
           {
             "title": "Build leci ~3 minuty, masz live URL",
             "url": "root@vps:~ ▸ output",
-            "caption": "Patrzysz na log: instalacja Bun + Caddy + PM2, DNS w Cloudflare wpięty, Let's Encrypt wystawia cert, PM2 pokazuje że apka żyje. Po ostatniej linii ✓ Live otwierasz https://sellf.example.com — pierwsza osoba która się zarejestruje zostaje adminem.",
+            "caption": "Patrzysz na log: instalacja Bun + Caddy + PM2, DNS w Cloudflare wpięty, Let's Encrypt wystawia cert, PM2 pokazuje że apka żyje. Po ostatniej linii ✓ Live otwierasz https://sellf.example.com — rejestrujesz się adresem z SELLF_ADMIN_EMAIL i to konto jest adminem.",
             "visual": "terminal-deploy"
           },
           {

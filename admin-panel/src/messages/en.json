@@ -5232,7 +5232,7 @@
           "Sign in to Vercel and add the Supabase integration",
           "Paste 5 Stripe + secret values (one-liner commands in guide)",
           "Hit deploy, wait ~3 min for first build",
-          "Sign up (first user = admin) → click 'Register webhook' in admin"
+          "Sign up with your SELLF_ADMIN_EMAIL address → click 'Register webhook' in admin"
         ],
         "footnote": "Vercel Hobby is for personal / non-commercial use (rarely enforced for small sites). For commercial shops at scale → VPS path or Vercel Pro ($20/mo).",
         "ctaLabel": "Deploy to Vercel"
@@ -5249,7 +5249,7 @@
           "Sign in to Netlify, fork the repo",
           "Create a Supabase project (manual — no integration yet)",
           "Paste 10 env vars in Netlify (full list in guide)",
-          "Sign up (first user = admin) → click 'Register webhook' in admin"
+          "Sign up with your SELLF_ADMIN_EMAIL address → click 'Register webhook' in admin"
         ],
         "footnote": "Netlify free tier: 100 GB bandwidth, 300 build minutes / month. Plenty for early-stage shops.",
         "ctaLabel": "Deploy to Netlify"
@@ -5265,7 +5265,7 @@
           "Plus a VPS (1GB+) and a Cloudflare-managed domain — only the self-host path needs these two",
           "Pick A) edit one env file + 1 curl-bash OR B) 3 OAuth-style curl-bashes (no key pasting)",
           "DNS, Caddy, Let's Encrypt cert, PM2 — all automatic, ~3 min build",
-          "First signup at the live URL becomes admin",
+          "Sign up at the live URL with your SELLF_ADMIN_EMAIL address — that account is the admin",
           "(Optional) Stripe via admin Settings → Payments → Register webhook"
         ],
         "footnote": "Sweet spot: ~$5/mo VPS + Supabase Cloud free. Scales to $25–45/mo only when you actually hit usage limits.",
@@ -5312,7 +5312,7 @@
           {
             "title": "Build runs — coffee break",
             "url": "vercel.com/deployments",
-            "caption": "About 3 minutes. Default URL is your-shop.vercel.app — sign up (first user = admin), open Settings → Payments, click 'Register webhook'. Done. Optionally add your own yourshop.com in Settings → Domains (free SSL, ~5 min).",
+            "caption": "About 3 minutes. Default URL is your-shop.vercel.app — sign up with your SELLF_ADMIN_EMAIL address (that account is the admin), open Settings → Payments, click 'Register webhook'. Done. Optionally add your own yourshop.com in Settings → Domains (free SSL, ~5 min).",
             "visual": "build-success"
           }
         ],
@@ -5344,7 +5344,7 @@
           {
             "title": "Build runs — coffee break",
             "url": "app.netlify.com/sites/your-shop",
-            "caption": "About 3 minutes. Default URL is your-shop.netlify.app — sign up (first user = admin), open Settings → Payments, click 'Register webhook'. Done. Optionally add your own yourshop.com in Domain management (free SSL, no card).",
+            "caption": "About 3 minutes. Default URL is your-shop.netlify.app — sign up with your SELLF_ADMIN_EMAIL address (that account is the admin), open Settings → Payments, click 'Register webhook'. Done. Optionally add your own yourshop.com in Domain management (free SSL, no card).",
             "visual": "build-success-netlify"
           }
         ],
@@ -5364,7 +5364,7 @@
           {
             "title": "~3 min build → live URL",
             "url": "root@vps:~ ▸ output",
-            "caption": "Streamed log shows Bun + Caddy + PM2 installing, the Cloudflare DNS record going green, Let's Encrypt cert issued, PM2 marking the app online. When the last line reads ✓ Live, you can open https://sellf.example.com in a browser. The first person who signs up automatically becomes the admin.",
+            "caption": "Streamed log shows Bun + Caddy + PM2 installing, the Cloudflare DNS record going green, Let's Encrypt cert issued, PM2 marking the app online. When the last line reads ✓ Live, you can open https://sellf.example.com in a browser. Sign up with your SELLF_ADMIN_EMAIL address: that account is the admin.",
             "visual": "terminal-deploy"
           },
           {

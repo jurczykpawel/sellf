@@ -44,10 +44,11 @@ async function auth(path: string, body: unknown) {
 
 /** Asks for a sign-in link and returns the form its button posts, from the mail. */
 async function linkToken(email: string): Promise<Record<string, string>> {
+  const known = (await searchMessages(email)).length;
   expect(await auth('/otp', { email, create_user: true })).toBe(200);
   for (let i = 0; i < 40; i++) {
     const messages = await searchMessages(email);
-    if (messages.length) {
+    if (messages.length > known) {
       const [, token_hash, type] = (await getMessage(messages[0].ID)).HTML!.replaceAll('&amp;', '&').match(/token_hash=([\w-]{20,})&type=(\w+)/)!;
       return { token_hash, type };
     }
@@ -68,6 +69,8 @@ async function press(fields: Record<string, string>): Promise<string> {
   return location.pathname;
 }
 const signIn = async (email: string) => press(await linkToken(email));
+
+const pause = () => new Promise(resolve => setTimeout(resolve, 1100));
 
 const admins = () => sql(`SELECT coalesce(string_agg(u.email, ',' ORDER BY u.email), '') FROM public.admin_users a JOIN auth.users u ON u.id = a.user_id`);
 
@@ -108,7 +111,8 @@ describe('first administrator of a shop', () => {
     expect(admins()).toBe('');
     expect(await signIn(address('ania'))).toBe('/dashboard');
     expect(admins()).toBe(address('ania'));
-    expect(sql(`SELECT count(*) FROM public.audit_log l JOIN auth.users u ON u.id = l.user_id WHERE u.email = '${address('ania')}' AND l.table_name = 'admin_users' AND l.operation = 'INSERT'`)).toBe('1');
+    const id = sql(`SELECT id FROM auth.users WHERE email = '${address('ania')}'`);
+    expect(sql(`SELECT count(*) FROM public.audit_log WHERE table_name = 'admin_users' AND operation = 'INSERT' AND (new_values->>'user_id' = '${id}' OR user_id = '${id}')`)).toBe('1');
   });
 
   it('without a configured address is the first confirmed one, past an unconfirmed registration', async () => {
@@ -116,6 +120,19 @@ describe('first administrator of a shop', () => {
     expect(await signIn(address('ania'))).toBe('/dashboard');
     expect(await signIn(address('later'))).toBe('/my-products');
     expect(admins()).toBe(address('ania'));
+  });
+
+  it('without a configured address goes only to a freshly confirmed account; the address restores it any time', async () => {
+    const email = address('client');
+    expect((await db.auth.admin.createUser({ email, email_confirm: true })).error).toBeNull();
+    sql(`UPDATE auth.users SET email_confirmed_at = now() - interval '2 hours' WHERE email = '${email}'`);
+    const link = await linkToken(email);
+    expect(await press(link)).toBe('/my-products');
+    expect(admins()).toBe('');
+    vi.stubEnv('SELLF_ADMIN_EMAIL', email);
+    await pause(); // Auth sends one mail a second per address
+    expect(await signIn(email)).toBe('/dashboard');
+    expect(admins()).toBe(email);
   });
 
   it('is one account when two first sign-ins run side by side', async () => {

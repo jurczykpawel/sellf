@@ -455,7 +455,7 @@ function TerminalMock({ kind }: { kind: 'deploy' | 'env' }) {
           <div className="text-zinc-400">▸ Let&apos;s Encrypt cert issued</div>
           <div className="text-zinc-400">▸ PM2: sellf-sellf online</div>
           <div className="text-emerald-300 mt-1">✓ Live: https://sellf.example.com → HTTP 200</div>
-          <div className="text-zinc-500 italic text-[11px] mt-1">First signup at the URL above becomes admin.</div>
+          <div className="text-zinc-500 italic text-[11px] mt-1">Sign up with your SELLF_ADMIN_EMAIL address to be the admin.</div>
         </>
       )}
       {kind === 'env' && (
