@@ -75,7 +75,7 @@ W oficjalnym stosie Docker Supabase dodaj zmienne w `environment:` usługi `auth
 
 Auth przyjmuje Turnstile albo hCaptcha, nie ALTCHA. Wystarczy darmowe konto po sam klucz tajny: CAPTCHA sklepu (ALTCHA albo Turnstile) i logowanie działają bez zmian, bo serwer woła Auth kluczem serwisowym. Tryb demo loguje hasłem prosto z przeglądarki, więc tam zostaw CAPTCHA w Auth wyłączoną.
 
-Szablony maili mówią o ważności 30 minut; wklej aktualne (punkt 5). Potem otwórz w sklepie **Ustawienia → Bezpieczeństwo**: audyt pokazuje, czy Auth wymaga CAPTCHA. Długości i ważności kodu nie potrafi odczytać, więc te dwa sprawdź w Supabase.
+Szablony maili mówią o ważności 30 minut; wklej aktualne (punkt 5). Potem otwórz w sklepie **Ustawienia → Bezpieczeństwo**: audyt pokazuje długość kodu i to, czy Auth wymaga CAPTCHA. Ważności nie potrafi odczytać, więc sprawdź ją w Supabase. Żeby zmierzyć długość, audyt tworzy nowy kod logowania dla Twojego konta i go nie wysyła, więc zamówiony i jeszcze nieużyty link logowania przestaje działać.
 
 ## 3. Wybierz dostawcę poczty
 

@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: {
       getUser: vi.fn().mockResolvedValue({
-        data: { user: { id: 'test-admin-user-id' } },
+        data: { user: { id: 'test-admin-user-id', email: 'admin@shop.test' } },
         error: null,
       }),
     },
@@ -45,7 +45,8 @@ vi.mock('@/lib/supabase/admin', () => ({
       single: vi.fn().mockResolvedValue({ data: null, error: null }),
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
-    return { from: vi.fn(() => query) };
+    const generateLink = async () => ({ data: { properties: { email_otp: '0123456789' } }, error: null });
+    return { from: vi.fn(() => query), auth: { admin: { generateLink } } };
   }),
 }));
 
@@ -99,7 +100,7 @@ describe('Security Audit', () => {
       const result = await runSecurityAudit();
 
       expect(result.success).toBe(true);
-      expect(result.checks).toHaveLength(19);
+      expect(result.checks).toHaveLength(20);
       expect(result.timestamp).toBeTruthy();
       expect(result.checks.every(c => c.id && c.name && c.status && c.message)).toBe(true);
     });

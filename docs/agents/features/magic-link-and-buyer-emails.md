@@ -14,7 +14,7 @@ Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged.
 
 Supabase Auth's own captcha setting (`security_captcha_enabled` in the dashboard, or `GOTRUE_SECURITY_CAPTCHA_*` if self-hosting GoTrue) is independent of the above — it only affects direct calls to `/auth/v1`, which this app no longer makes from the browser. Sellers must turn it on; verify with `scripts/verify-auth-captcha.sh` or the security audit (`auth-captcha`, the same captcha-less probe; `tests/unit/security/auth-captcha-check.test.ts`).
 
-Sign-in code: 10 digits, links valid 1800 s (`supabase/config.toml`, `scripts/setup-supabase.ts`, mail templates, docs `email-setup.md`; `tests/unit/auth/sign-in-code-settings.test.ts`). The audit does not check the code length: the only API that returns a code, `admin.generateLink`, always writes (replaces the account's pending link, or creates the account).
+Sign-in code: 10 digits, links valid 1800 s (`supabase/config.toml`, `scripts/setup-supabase.ts`, mail templates, docs `email-setup.md`; `tests/unit/auth/sign-in-code-settings.test.ts`). The audit check `login-code-length` (10 pass, 8–9 warn, 6–7 fail) reads it from `admin.generateLink`, which always writes: call it only with the signed-in administrator's own address (their pending link is replaced; an unknown address would create an account). The code and token never leave the check (`tests/unit/security/login-code-length-check.test.ts`).
 
 A solved ALTCHA payload is consumed exactly once: `verifyCaptchaToken()` records it in `public.captcha_nonces` (keyed by a hash of the payload's signature) and rejects a second use, so the payload can't be replayed for the rest of its validity window.
 

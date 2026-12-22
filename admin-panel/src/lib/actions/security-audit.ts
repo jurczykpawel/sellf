@@ -90,13 +90,13 @@ function getCacheTtl(result: RawSecurityAuditResult): number {
  */
 export async function getSecurityAudit(locale = 'en'): Promise<SecurityAuditResult> {
   locale = locale === 'pl' ? 'pl' : 'en';
-  const result = await withAdminClient(async () => {
+  const result = await withAdminClient(async ({ user }) => {
     const cached = cachedAudit;
     if (cached && (Date.now() - cached.cachedAt) < getCacheTtl(cached.result)) {
       return { success: true as const, data: cached.result };
     }
 
-    const audit = await executeAudit();
+    const audit = await executeAudit(user.email);
     return { success: true as const, data: audit };
   });
 
@@ -112,8 +112,8 @@ export async function getSecurityAudit(locale = 'en'): Promise<SecurityAuditResu
  */
 export async function runSecurityAudit(locale = 'en'): Promise<SecurityAuditResult> {
   locale = locale === 'pl' ? 'pl' : 'en';
-  const result = await withAdminClient(async () => {
-    const audit = await executeAudit();
+  const result = await withAdminClient(async ({ user }) => {
+    const audit = await executeAudit(user.email);
     return { success: true as const, data: audit };
   });
 
@@ -124,7 +124,7 @@ export async function runSecurityAudit(locale = 'en'): Promise<SecurityAuditResu
   return translateAudit(result.data!, locale);
 }
 
-async function executeAudit(): Promise<RawSecurityAuditResult> {
+async function executeAudit(adminEmail: string | undefined): Promise<RawSecurityAuditResult> {
   const t: AuditMessageFactory = (key, values) => ({ key, values });
   const supabaseUrl = getRuntimeSupabaseUrl();
   const anonKey = getRuntimeSupabaseAnonKey();
@@ -148,6 +148,7 @@ async function executeAudit(): Promise<RawSecurityAuditResult> {
     { scope: 'platform', check: () => checkServerHeaders(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkEmailAutoconfirm(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkAuthCaptcha(supabaseUrl, anonKey, t) },
+    { scope: 'platform', check: () => checkLoginCodeLength(adminEmail, t) },
     { scope: 'platform', check: () => checkProductCountLeak(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkRPCFunctionHints(supabaseUrl, anonKey, t) },
     { scope: 'platform', check: () => checkAppEncryptionKey(t) },
@@ -360,6 +361,32 @@ async function checkAuthCaptcha(url: string, key: string, t: AuditMessageFactory
       status: 'warn',
       message: t('authCaptchaOff'),
       steps: [t('authCaptchaSteps1'), t('authCaptchaSteps2'), t('authCaptchaSteps3'), t('authCaptchaSteps4')],
+    };
+  } catch {
+    return unchecked;
+  }
+}
+
+/**
+ * Auth tells the code length only next to a new code. The code is asked for the signed-in administrator:
+ * no mail is sent and no account is made, and only their own unused sign-in link stops working.
+ * The code and its token go no further than this function.
+ */
+async function checkLoginCodeLength(adminEmail: string | undefined, t: AuditMessageFactory): Promise<RawSecurityCheckResult> {
+  const base = { id: 'login-code-length', name: t('loginCodeLengthName') };
+  const unchecked: RawSecurityCheckResult = { ...base, status: 'warn', message: t('loginCodeLengthUnchecked') };
+  if (!adminEmail) return unchecked;
+  try {
+    const { createAdminClient } = await import('@/lib/supabase/admin');
+    const { data } = await createAdminClient().auth.admin.generateLink({ type: 'magiclink', email: adminEmail });
+    const length = data?.properties?.email_otp?.length;
+    if (!length) return unchecked;
+    if (length >= 10) return { ...base, status: 'pass', message: t('loginCodeLengthOk', { value0: length }) };
+    return {
+      ...base,
+      status: length >= 8 ? 'warn' : 'fail',
+      message: t('loginCodeLengthShort', { value0: length }),
+      steps: [t('loginCodeLengthSteps1'), t('loginCodeLengthSteps2'), t('loginCodeLengthSteps3')],
     };
   } catch {
     return unchecked;

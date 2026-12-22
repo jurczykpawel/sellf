@@ -6,7 +6,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
  * @see lib/actions/security-audit.ts
  */
 vi.mock('@/lib/actions/admin-auth', () => ({
-  withAdminClient: async (run: () => Promise<unknown>) => run(),
+  withAdminClient: async (run: (ctx: unknown) => Promise<unknown>) => run({ user: {} }),
 }));
 
 const { runSecurityAudit } = await import('@/lib/actions/security-audit');

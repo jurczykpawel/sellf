@@ -75,7 +75,7 @@ With the official Supabase Docker stack, add the variables to the `environment:`
 
 Auth accepts Turnstile or hCaptcha, not ALTCHA. A free account for the secret key is enough: your shop's own CAPTCHA (ALTCHA or Turnstile) and sign-in work as before, because the server calls Auth with the service key. Demo mode signs in with a password straight from the browser, so leave Auth CAPTCHA off there.
 
-The mail templates say the link is valid for 30 minutes; paste the current ones (section 5). Then open **Settings → Security** in your shop: the audit reports whether Auth asks for a CAPTCHA. It cannot read the code length or validity, so check those two in Supabase.
+The mail templates say the link is valid for 30 minutes; paste the current ones (section 5). Then open **Settings → Security** in your shop: the audit reports the code length and whether Auth asks for a CAPTCHA. It cannot read the validity, so check that one in Supabase. To measure the length, the audit makes a new sign-in code for your own account without sending it, so a sign-in link you requested and have not used yet stops working.
 
 ## 3. Choose an email provider
 
