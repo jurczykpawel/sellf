@@ -1004,7 +1004,9 @@ describe('get_user_profile RPC', () => {
 // =============================================================================
 
 describe('migrate_guest_payment_data_to_profile RPC', () => {
-  it('1. Migrates billing data from guest payment to profile', async () => {
+  const proposed = async (userId: string) =>
+    (await supabaseAdmin.from('guest_detail_proposals').select('details').eq('user_id', userId).maybeSingle()).data?.details ?? null;
+  it('1. Proposes billing data from a guest payment and leaves the profile unchanged', async () => {
     const user = await createTestRegularUser('upr-migrate');
 
     // Create a guest payment with metadata (before the user existed conceptually)
@@ -1034,29 +1036,20 @@ describe('migrate_guest_payment_data_to_profile RPC', () => {
     expect(error).toBeNull();
     expect(data).toBeDefined();
     expect(data.success).toBe(true);
-    expect(data.data_migrated).toBe(true);
     expect(data.email).toBe(user.email);
+    expect(await proposed(user.userId)).toEqual({ full_name: 'Jan Kowalski', first_name: 'Jan', last_name: 'Kowalski', tax_id: '1234567890',
+      company_name: 'Test Company', address_line1: 'ul. Testowa 1', city: 'Warszawa', zip_code: '00-001', country: 'PL' });
 
-    // Verify profile was updated
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('full_name, first_name, last_name, tax_id, company_name, address_line1, city, zip_code, country')
       .eq('id', user.userId)
       .single();
 
-    expect(profile).toBeDefined();
-    expect(profile!.full_name).toBe('Jan Kowalski');
-    expect(profile!.first_name).toBe('Jan');
-    expect(profile!.last_name).toBe('Kowalski');
-    expect(profile!.tax_id).toBe('1234567890');
-    expect(profile!.company_name).toBe('Test Company');
-    expect(profile!.address_line1).toBe('ul. Testowa 1');
-    expect(profile!.city).toBe('Warszawa');
-    expect(profile!.zip_code).toBe('00-001');
-    expect(profile!.country).toBe('PL');
+    expect(profile).toEqual({ full_name: null, first_name: null, last_name: null, tax_id: null, company_name: null, address_line1: null, city: null, zip_code: null, country: null });
   });
 
-  it('2. Does not overwrite existing profile data when payment metadata has empty string values', async () => {
+  it('2. Proposes nothing when payment metadata has only empty values', async () => {
     const user = await createTestRegularUser('upr-nooverwrite');
 
     // Set existing profile data
@@ -1093,8 +1086,7 @@ describe('migrate_guest_payment_data_to_profile RPC', () => {
     expect(error).toBeNull();
     expect(data.success).toBe(true);
 
-    // Verify existing data was preserved (CASE WHEN ... ELSE keeps original)
-    // Empty strings should NOT overwrite existing non-empty values
+    expect(await proposed(user.userId)).toBeNull();
     const { data: profile } = await supabaseAdmin
       .from('profiles')
       .select('full_name, first_name, last_name, company_name')
@@ -1107,7 +1099,7 @@ describe('migrate_guest_payment_data_to_profile RPC', () => {
     expect(profile!.company_name).toBe('Existing Company');
   });
 
-  it('3. Does not migrate company data when needs_invoice is not true', async () => {
+  it('3. Does not propose company data when needs_invoice is not true', async () => {
     const user = await createTestRegularUser('upr-noinvoice');
 
     await createTestTransaction(testProduct.id, {
@@ -1130,18 +1122,8 @@ describe('migrate_guest_payment_data_to_profile RPC', () => {
     expect(error).toBeNull();
     expect(data.success).toBe(true);
 
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('full_name, tax_id, company_name, address_line1')
-      .eq('id', user.userId)
-      .single();
-
-    // Name should be migrated
-    expect(profile!.full_name).toBe('Jan Bez Faktury');
-    // Company data should NOT be migrated (needs_invoice != 'true')
-    expect(profile!.tax_id).toBeNull();
-    expect(profile!.company_name).toBeNull();
-    expect(profile!.address_line1).toBeNull();
+    // Company data is proposed only for an invoice (needs_invoice = 'true')
+    expect(await proposed(user.userId)).toEqual({ full_name: 'Jan Bez Faktury' });
   });
 
   it('4. Handles non-existent user gracefully', async () => {
@@ -1157,7 +1139,7 @@ describe('migrate_guest_payment_data_to_profile RPC', () => {
     expect(data.error).toBe('User not found');
   });
 
-  it('5. Handles user with no guest payments (no metadata to migrate)', async () => {
+  it('5. Handles user with no guest payments (nothing to propose)', async () => {
     const user = await createTestRegularUser('upr-noguest');
 
     const { data, error } = await supabaseAdmin.rpc('migrate_guest_payment_data_to_profile', {
@@ -1167,7 +1149,7 @@ describe('migrate_guest_payment_data_to_profile RPC', () => {
     expect(error).toBeNull();
     expect(data).toBeDefined();
     expect(data.success).toBe(true);
-    expect(data.data_migrated).toBe(false);
+    expect(await proposed(user.userId)).toBeNull();
   });
 
   it('6. Uses the LATEST guest payment when multiple exist', async () => {
@@ -1206,16 +1188,7 @@ describe('migrate_guest_payment_data_to_profile RPC', () => {
 
     expect(error).toBeNull();
     expect(data.success).toBe(true);
-    expect(data.data_migrated).toBe(true);
-
-    const { data: profile } = await supabaseAdmin
-      .from('profiles')
-      .select('full_name, first_name')
-      .eq('id', user.userId)
-      .single();
-
-    expect(profile!.full_name).toBe('New Name');
-    expect(profile!.first_name).toBe('New');
+    expect(await proposed(user.userId)).toEqual({ full_name: 'New Name', first_name: 'New' });
   });
 
   it('7. Only considers completed guest payments (ignores non-completed)', async () => {
@@ -1237,7 +1210,7 @@ describe('migrate_guest_payment_data_to_profile RPC', () => {
 
     expect(error).toBeNull();
     expect(data.success).toBe(true);
-    expect(data.data_migrated).toBe(false);
+    expect(await proposed(user.userId)).toBeNull();
   });
 
   it('8. Authenticated user cannot call this function (service_role only)', async () => {

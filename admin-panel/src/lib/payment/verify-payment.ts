@@ -68,8 +68,8 @@ function isCallerOrderOwner(user: User | null | undefined, ownerUserId: string |
  * ONLY if invoice requested (needs_invoice='true'):
  * - Company data: tax_id, company_name, address, city, zip_code, country
  *
- * Note: For guest purchases, data is migrated on registration via
- * migrate_guest_payment_data_to_profile() database function.
+ * Note: details of guest purchases wait for the confirmed owner of the address
+ * (migrate_guest_payment_data_to_profile() stores a proposal they accept or reject).
  */
 async function updateProfileWithCompanyData(
   serviceClient: AdminClient,

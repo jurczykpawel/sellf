@@ -8,6 +8,7 @@ import { resolveSafeRedirectPath } from '@/lib/validations/redirect'
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect'
 import { buildSupabaseCookieOptions } from '@/lib/supabase/cookie-options'
 import { claimFirstAdmin } from '@/lib/auth/first-admin'
+import { takeGuestDetailsScreen } from '@/lib/services/guest-details'
 import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/services/pending-free-grants'
 import { checkRateLimit } from '@/lib/rate-limiting'
 import { DEVICE_BINDING_PARAM, deviceLinkMatch } from '@/lib/auth/magic-link/device-binding'
@@ -130,6 +131,12 @@ async function finishSignIn(input: FinishInput): Promise<NextResponse> {
     user,
     skipSlug: productSlugHandledByRedirect(redirectPath),
   })
+
+  // Waiting guest order details are asked about once, on the way to the destination.
+  if (await takeGuestDetailsScreen(supabase)) {
+    const prefix = redirectPath.match(/^\/(en|pl)\//)?.[1] ?? (locale === 'pl' || locale === 'en' ? locale : null)
+    redirectPath = `${prefix ? `/${prefix}` : ''}/auth/guest-details?next=${encodeURIComponent(redirectPath)}`
+  }
 
   // Create redirect response and transfer auth cookies
   const redirectResponse = NextResponse.redirect(new URL(redirectPath, origin), status)

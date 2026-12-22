@@ -7280,5 +7280,32 @@
         }
       }
     }
+  },
+  "guestDetails": {
+    "title": "Potwierdź swoje dane",
+    "intro": "To Twoje pierwsze logowanie. Ze względów bezpieczeństwa prosimy o potwierdzenie danych podanych w zamówieniu z {date}.",
+    "after": "Po potwierdzeniu zapiszemy je w Twoim profilu i podpowiemy przy następnych zakupach.",
+    "confirm": "Potwierdzam dane",
+    "reject": "To nie moje dane",
+    "later": "Zdecyduję później",
+    "waitingTitle": "Dane z zamówienia czekają na potwierdzenie",
+    "waitingIntro": "Podano je w zamówieniu z {date}, jeszcze przed Twoim pierwszym logowaniem. Ze względów bezpieczeństwa zapiszemy je dopiero po potwierdzeniu.",
+    "fields": {
+      "name": "Imię i nazwisko",
+      "company": "Firma",
+      "taxId": "NIP",
+      "address": "Adres"
+    },
+    "confirmed": {
+      "title": "Dane zapisane w profilu.",
+      "text": "Możesz je zmienić w profilu."
+    },
+    "rejected": {
+      "title": "Nie zapisaliśmy tych danych.",
+      "text": "Zakup zostaje na Twoim koncie. Swoje dane możesz wpisać w profilu."
+    },
+    "openProfile": "Otwórz profil",
+    "close": "Zamknij",
+    "error": "Nie udało się zapisać decyzji. Spróbuj ponownie."
   }
 }

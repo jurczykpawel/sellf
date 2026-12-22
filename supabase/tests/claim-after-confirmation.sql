@@ -26,7 +26,8 @@ SELECT pg_temp.assert_true((SELECT full_name = 'Signup Name' FROM public.profile
 UPDATE auth.users SET email_confirmed_at=now() WHERE id='ca000000-0000-4000-a000-000000000002';
 SELECT pg_temp.assert_true((SELECT count(*)=1 FROM public.user_product_access WHERE user_id='ca000000-0000-4000-a000-000000000002'), 'confirmation grants guest access');
 SELECT pg_temp.assert_true((SELECT user_id='ca000000-0000-4000-a000-000000000002' FROM public.payment_transactions WHERE session_id='cs_confirmation_sql'), 'confirmation attaches payment');
-SELECT pg_temp.assert_true((SELECT full_name='Signup Name' AND company_name='Example Studio' FROM public.profiles WHERE id='ca000000-0000-4000-a000-000000000002'), 'confirmation migrates payment before claim');
+SELECT pg_temp.assert_true((SELECT full_name='Signup Name' AND company_name IS NULL FROM public.profiles WHERE id='ca000000-0000-4000-a000-000000000002'), 'confirmation keeps the profile unchanged');
+SELECT pg_temp.assert_true((SELECT status='pending' AND details->>'company_name'='Example Studio' FROM public.guest_detail_proposals WHERE user_id='ca000000-0000-4000-a000-000000000002'), 'confirmation proposes the order details before claim');
 UPDATE auth.users SET raw_user_meta_data='{"full_name":"Updated Name"}', email_confirmed_at=now() WHERE id='ca000000-0000-4000-a000-000000000002';
 SELECT public.claim_guest_purchases_for_user('ca000000-0000-4000-a000-000000000002');
 SELECT pg_temp.assert_true((SELECT count(*)=1 FROM public.user_product_access WHERE user_id='ca000000-0000-4000-a000-000000000002'), 'repeated updates and claims are idempotent');

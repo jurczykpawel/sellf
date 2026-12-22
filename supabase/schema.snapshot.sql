@@ -6108,6 +6108,37 @@ $$;
 ALTER FUNCTION public.currency_minor_factor(currency_code text) OWNER TO postgres;
 
 --
+-- Name: decide_guest_details(boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.decide_guest_details(p_confirm boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE d jsonb;
+BEGIN
+  IF NOT public.check_rate_limit('guest_details', 1000, 3600) THEN RAISE EXCEPTION 'Too many requests'; END IF;
+  SELECT p.details INTO d FROM public.guest_detail_proposals p
+  WHERE p.user_id = auth.uid() AND p.status = 'pending' AND p_confirm IS NOT NULL FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF p_confirm THEN
+    UPDATE public.profiles SET
+      full_name = coalesce(d->>'full_name', full_name), first_name = coalesce(d->>'first_name', first_name),
+      last_name = coalesce(d->>'last_name', last_name), tax_id = coalesce(d->>'tax_id', tax_id),
+      company_name = coalesce(d->>'company_name', company_name), address_line1 = coalesce(d->>'address_line1', address_line1),
+      city = coalesce(d->>'city', city), zip_code = coalesce(d->>'zip_code', zip_code),
+      country = coalesce(d->>'country', country), updated_at = now()
+    WHERE id = auth.uid();
+  END IF;
+  UPDATE public.guest_detail_proposals SET status = CASE WHEN p_confirm THEN 'confirmed' ELSE 'rejected' END, details = NULL
+  WHERE user_id = auth.uid();
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION public.decide_guest_details(p_confirm boolean) OWNER TO postgres;
+
+--
 -- Name: validate_email_format(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7682,6 +7713,23 @@ ALTER FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start
 
 COMMENT ON FUNCTION public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) IS '@graphql({"include": false})';
 
+
+--
+-- Name: get_guest_details(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.get_guest_details() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT public.check_rate_limit('guest_details', 1000, 3600) THEN RETURN NULL; END IF;
+  RETURN (SELECT jsonb_build_object('details', p.details, 'ordered_at', p.ordered_at)
+    FROM public.guest_detail_proposals p WHERE p.user_id = auth.uid() AND p.status = 'pending');
+END $$;
+
+
+ALTER FUNCTION public.get_guest_details() OWNER TO postgres;
 
 --
 -- Name: get_hourly_revenue_stats(date, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11932,24 +11980,16 @@ CREATE FUNCTION public.migrate_guest_payment_data_to_profile(p_user_id uuid) RET
     SET search_path TO ''
     AS $$
 DECLARE
-  user_email_var TEXT;
-  latest_payment RECORD;
-  rows_updated INTEGER := 0;
-  profile_updated BOOLEAN := FALSE;
+  user_email_var text;
+  latest_payment record;
+  details jsonb;
 BEGIN
-  SELECT email INTO user_email_var
-  FROM auth.users
-  WHERE id = p_user_id AND email_confirmed_at IS NOT NULL;
-
+  SELECT email INTO user_email_var FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL;
   IF user_email_var IS NULL THEN
-    RETURN json_build_object(
-      'success', false,
-      'error', 'User not found'
-    );
+    RETURN json_build_object('success', false, 'error', 'User not found');
   END IF;
 
-  SELECT metadata, created_at
-  INTO latest_payment
+  SELECT metadata AS m, created_at INTO latest_payment
   FROM public.payment_transactions
   WHERE customer_email = user_email_var
     AND user_id IS NULL  -- Guest purchases only
@@ -11958,32 +11998,26 @@ BEGIN
   ORDER BY created_at DESC
   LIMIT 1;
 
-  IF latest_payment IS NOT NULL THEN
-    -- The order fills what the profile does not have yet; the owner's own values stay.
-    UPDATE public.profiles
-    SET
-      full_name = COALESCE(NULLIF(full_name, ''), NULLIF(latest_payment.metadata->>'full_name', ''), full_name),
-      first_name = COALESCE(NULLIF(first_name, ''), NULLIF(latest_payment.metadata->>'first_name', ''), first_name),
-      last_name = COALESCE(NULLIF(last_name, ''), NULLIF(latest_payment.metadata->>'last_name', ''), last_name),
-      tax_id = COALESCE(NULLIF(tax_id, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'nip' END, ''), tax_id),
-      company_name = COALESCE(NULLIF(company_name, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'company_name' END, ''), company_name),
-      address_line1 = COALESCE(NULLIF(address_line1, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'address' END, ''), address_line1),
-      city = COALESCE(NULLIF(city, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'city' END, ''), city),
-      zip_code = COALESCE(NULLIF(zip_code, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'postal_code' END, ''), zip_code),
-      country = COALESCE(NULLIF(country, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'country' END, ''), country),
-      updated_at = NOW()
-    WHERE id = p_user_id;
-
-    GET DIAGNOSTICS rows_updated = ROW_COUNT;
-    profile_updated := rows_updated > 0;
+  IF FOUND THEN
+    details := jsonb_strip_nulls(jsonb_build_object(
+      'full_name', nullif(latest_payment.m->>'full_name', ''),
+      'first_name', nullif(latest_payment.m->>'first_name', ''),
+      'last_name', nullif(latest_payment.m->>'last_name', '')));
+    IF latest_payment.m->>'needs_invoice' = 'true' THEN
+      details := details || jsonb_strip_nulls(jsonb_build_object(
+        'tax_id', nullif(latest_payment.m->>'nip', ''),
+        'company_name', nullif(latest_payment.m->>'company_name', ''),
+        'address_line1', nullif(latest_payment.m->>'address', ''),
+        'city', nullif(latest_payment.m->>'city', ''),
+        'zip_code', nullif(latest_payment.m->>'postal_code', ''),
+        'country', nullif(latest_payment.m->>'country', '')));
+    END IF;
+    INSERT INTO public.guest_detail_proposals (user_id, details, ordered_at)
+    SELECT p_user_id, details, latest_payment.created_at WHERE details <> '{}'::jsonb
+    ON CONFLICT (user_id) DO NOTHING;
   END IF;
 
-  RETURN json_build_object(
-    'success', true,
-    'data_migrated', profile_updated,
-    'payment_date', latest_payment.created_at,
-    'email', user_email_var
-  );
+  RETURN json_build_object('success', true, 'email', user_email_var);
 END;
 $$;
 
@@ -16155,6 +16189,24 @@ END $$;
 ALTER FUNCTION public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) OWNER TO postgres;
 
 --
+-- Name: take_guest_details_screen(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.take_guest_details_screen() RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT public.check_rate_limit('guest_details', 1000, 3600) THEN RETURN false; END IF;
+  UPDATE public.guest_detail_proposals SET screen_shown = true
+  WHERE user_id = auth.uid() AND status = 'pending' AND NOT screen_shown;
+  RETURN FOUND;
+END $$;
+
+
+ALTER FUNCTION public.take_guest_details_screen() OWNER TO postgres;
+
+--
 -- Name: telemetry_claim_send(bigint, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -17459,6 +17511,23 @@ CREATE TABLE public.free_grant_contexts (
 
 
 ALTER TABLE public.free_grant_contexts OWNER TO postgres;
+
+--
+-- Name: guest_detail_proposals; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.guest_detail_proposals (
+    user_id uuid NOT NULL,
+    details jsonb,
+    ordered_at timestamp with time zone NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    screen_shown boolean DEFAULT false NOT NULL,
+    CONSTRAINT guest_detail_proposals_check CHECK (((status = 'pending'::text) = (details IS NOT NULL))),
+    CONSTRAINT guest_detail_proposals_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'confirmed'::text, 'rejected'::text])))
+);
+
+
+ALTER TABLE public.guest_detail_proposals OWNER TO postgres;
 
 --
 -- Name: guest_purchases; Type: TABLE; Schema: public; Owner: postgres
@@ -19785,6 +19854,14 @@ ALTER TABLE ONLY public.embed_checkout_log
 
 ALTER TABLE ONLY public.free_grant_contexts
     ADD CONSTRAINT free_grant_contexts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: guest_detail_proposals guest_detail_proposals_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.guest_detail_proposals
+    ADD CONSTRAINT guest_detail_proposals_pkey PRIMARY KEY (user_id);
 
 
 --
@@ -23410,6 +23487,14 @@ ALTER TABLE ONLY public.free_grant_contexts
 
 
 --
+-- Name: guest_detail_proposals guest_detail_proposals_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.guest_detail_proposals
+    ADD CONSTRAINT guest_detail_proposals_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: guest_purchases guest_purchases_claimed_by_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -24804,6 +24889,13 @@ CREATE POLICY "Service role full access" ON public.checkout_cart_versions TO ser
 
 
 --
+-- Name: guest_detail_proposals Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.guest_detail_proposals TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: import_batches Service role full access; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -25453,6 +25545,12 @@ CREATE POLICY free_grant_context_service ON public.free_grant_contexts TO servic
 --
 
 ALTER TABLE public.free_grant_contexts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: guest_detail_proposals; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.guest_detail_proposals ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: guest_purchases; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -26771,6 +26869,9 @@ function | public.create_refund_request(transaction_id_param uuid, reason_param 
 function | public.currency_minor_factor(currency_code text) | postgres | EXECUTE | postgres | -
 function | public.currency_minor_factor(currency_code text) | PUBLIC | EXECUTE | postgres | -
 function | public.currency_minor_factor(currency_code text) | service_role | EXECUTE | postgres | -
+function | public.decide_guest_details(p_confirm boolean) | authenticated | EXECUTE | postgres | -
+function | public.decide_guest_details(p_confirm boolean) | postgres | EXECUTE | postgres | -
+function | public.decide_guest_details(p_confirm boolean) | service_role | EXECUTE | postgres | -
 function | public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb) | postgres | EXECUTE | postgres | -
 function | public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb) | service_role | EXECUTE | postgres | -
 function | public.declare_transfer(p_id uuid, p_note text, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -26846,6 +26947,9 @@ function | public.get_dashboard_stats() | service_role | EXECUTE | postgres | -
 function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | authenticated | EXECUTE | postgres | -
 function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | service_role | EXECUTE | postgres | -
+function | public.get_guest_details() | authenticated | EXECUTE | postgres | -
+function | public.get_guest_details() | postgres | EXECUTE | postgres | -
+function | public.get_guest_details() | service_role | EXECUTE | postgres | -
 function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | authenticated | EXECUTE | postgres | -
 function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | postgres | EXECUTE | postgres | -
 function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | service_role | EXECUTE | postgres | -
@@ -27264,6 +27368,9 @@ function | public.submit_order_participants(p_order_id uuid, p_people jsonb) | p
 function | public.submit_order_participants(p_order_id uuid, p_people jsonb) | service_role | EXECUTE | postgres | -
 function | public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) | postgres | EXECUTE | postgres | -
 function | public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) | service_role | EXECUTE | postgres | -
+function | public.take_guest_details_screen() | authenticated | EXECUTE | postgres | -
+function | public.take_guest_details_screen() | postgres | EXECUTE | postgres | -
+function | public.take_guest_details_screen() | service_role | EXECUTE | postgres | -
 function | public.telemetry_claim_send(p_window_ms bigint, p_lease_ms bigint) | postgres | EXECUTE | postgres | -
 function | public.telemetry_claim_send(p_window_ms bigint, p_lease_ms bigint) | service_role | EXECUTE | postgres | -
 function | public.telemetry_confirm_send() | postgres | EXECUTE | postgres | -
@@ -28347,6 +28454,20 @@ table | public.free_grant_contexts | service_role | SELECT | postgres | -
 table | public.free_grant_contexts | service_role | TRIGGER | postgres | -
 table | public.free_grant_contexts | service_role | TRUNCATE | postgres | -
 table | public.free_grant_contexts | service_role | UPDATE | postgres | -
+table | public.guest_detail_proposals | postgres | DELETE | postgres | -
+table | public.guest_detail_proposals | postgres | INSERT | postgres | -
+table | public.guest_detail_proposals | postgres | REFERENCES | postgres | -
+table | public.guest_detail_proposals | postgres | SELECT | postgres | -
+table | public.guest_detail_proposals | postgres | TRIGGER | postgres | -
+table | public.guest_detail_proposals | postgres | TRUNCATE | postgres | -
+table | public.guest_detail_proposals | postgres | UPDATE | postgres | -
+table | public.guest_detail_proposals | service_role | DELETE | postgres | -
+table | public.guest_detail_proposals | service_role | INSERT | postgres | -
+table | public.guest_detail_proposals | service_role | REFERENCES | postgres | -
+table | public.guest_detail_proposals | service_role | SELECT | postgres | -
+table | public.guest_detail_proposals | service_role | TRIGGER | postgres | -
+table | public.guest_detail_proposals | service_role | TRUNCATE | postgres | -
+table | public.guest_detail_proposals | service_role | UPDATE | postgres | -
 table | public.guest_purchases | postgres | DELETE | postgres | -
 table | public.guest_purchases | postgres | INSERT | postgres | -
 table | public.guest_purchases | postgres | REFERENCES | postgres | -
@@ -29586,6 +29707,7 @@ coupon_reservations | 0
 coupons | 0
 embed_checkout_log | 0
 free_grant_contexts | 0
+guest_detail_proposals | 0
 guest_purchases | 0
 import_batches | 0
 import_items | 0

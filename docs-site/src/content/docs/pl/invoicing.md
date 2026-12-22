@@ -67,3 +67,13 @@ Zapisane dane firmy z osadzonego Stripe Checkout są widoczne w **Płatności �
 Przy zapisywaniu ustawień faktur błędna domena konta, brak tokenu API i błędny szablon opisu mają wyjaśnienie przy odpowiednim polu. Fokus przechodzi do pierwszego błędu; odrzucone ustawienia nie są zapisywane. Pusty token zachowuje zapisany token tylko dla tego samego konta.
 
 Przy dostawcy **Wyłączone** możesz wyczyścić zapisaną domenę konta bez wpisywania tokenu. Zmiana domeny usuwa token poprzedniego konta. Włączenie innego konta wymaga nowego tokenu; zapis tej samej domeny z pustym polem tokenu zachowuje zapisany token.
+
+## Dane kupującego z zamówienia bez konta
+
+W kasie każdy może wpisać dowolny adres e-mail, dlatego imię, firma, NIP i adres z zamówienia bez konta nie trafiają same do profilu kupującego. Po pierwszym logowaniu kupujący widzi je raz i wybiera:
+
+- **Potwierdzam dane**: zapisują się w profilu, a kasa podpowiada je przy następnych zakupach.
+- **To nie moje dane**: przepadają. Zakup i dostęp do produktu zostają.
+- **Zdecyduję później**: prośba czeka nad formularzem na stronie **Profil**. Do tego czasu kasa nic nie podpowiada.
+
+Potem kupujący trafia tam, dokąd prowadził link logowania. Proponowane dane pochodzą z ostatniego opłaconego zamówienia sprzed pierwszego logowania; konto dostaje jedną propozycję. Zakup, dostęp i faktura z samego zamówienia nie zależą od tej decyzji.

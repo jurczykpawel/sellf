@@ -30,12 +30,14 @@ function | public.check_waitlist_config() | authenticated | definer
 function | public.create_refund_request(transaction_id_param uuid, reason_param text) | authenticated | definer
 function | public.currency_minor_factor(currency_code text) | anon | invoker
 function | public.currency_minor_factor(currency_code text) | authenticated | invoker
+function | public.decide_guest_details(p_confirm boolean) | authenticated | definer
 function | public.find_auto_apply_coupon(customer_email_param text, product_id_param uuid) | authenticated | definer
 function | public.free_grant_context(p_product_id uuid, p_request_id uuid) | authenticated | definer
 function | public.get_admin_refund_requests(status_filter text, limit_param integer, offset_param integer) | authenticated | definer
 function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | authenticated | definer
 function | public.get_dashboard_stats() | authenticated | definer
 function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | authenticated | definer
+function | public.get_guest_details() | authenticated | definer
 function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | authenticated | definer
 function | public.get_maintenance_mode() | anon | definer
 function | public.get_maintenance_mode() | authenticated | definer
@@ -74,6 +76,7 @@ function | public.purchase_attribution_immutable() | anon | invoker
 function | public.purchase_attribution_immutable() | authenticated | invoker
 function | public.save_attribution_config(p_retention_days integer, p_rules jsonb) | authenticated | definer
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | authenticated | definer
+function | public.take_guest_details_screen() | authenticated | definer
 function | public.update_video_progress(product_id_param uuid, video_id_param text, position_param integer, duration_param integer, completed_param boolean) | authenticated | definer
 function | public.validate_email_format(email_param text) | authenticated | definer
 owner-rights view | public.omnibus_price_history | anon | SELECT

@@ -170,29 +170,36 @@ UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data WHERE raw_user_met
 UPDATE auth.identities SET identity_data = identity_data WHERE identity_data ?| private.event_mail_keys();
 
 -- Buyer details of a guest order.
+-- Anyone can place an order without an account for any address, so its buyer details wait here until the
+-- signed-in owner of the address confirms them. One proposal per account; a decision keeps only the state.
+CREATE TABLE public.guest_detail_proposals (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  details jsonb,
+  ordered_at timestamptz NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
+  screen_shown boolean NOT NULL DEFAULT false,
+  CHECK ((status = 'pending') = (details IS NOT NULL))
+);
+ALTER TABLE public.guest_detail_proposals ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Service role full access" ON public.guest_detail_proposals FOR ALL TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON public.guest_detail_proposals FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.guest_detail_proposals TO service_role;
+
 CREATE OR REPLACE FUNCTION public.migrate_guest_payment_data_to_profile(p_user_id uuid) RETURNS json
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 DECLARE
-  user_email_var TEXT;
-  latest_payment RECORD;
-  rows_updated INTEGER := 0;
-  profile_updated BOOLEAN := FALSE;
+  user_email_var text;
+  latest_payment record;
+  details jsonb;
 BEGIN
-  SELECT email INTO user_email_var
-  FROM auth.users
-  WHERE id = p_user_id AND email_confirmed_at IS NOT NULL;
-
+  SELECT email INTO user_email_var FROM auth.users WHERE id = p_user_id AND email_confirmed_at IS NOT NULL;
   IF user_email_var IS NULL THEN
-    RETURN json_build_object(
-      'success', false,
-      'error', 'User not found'
-    );
+    RETURN json_build_object('success', false, 'error', 'User not found');
   END IF;
 
-  SELECT metadata, created_at
-  INTO latest_payment
+  SELECT metadata AS m, created_at INTO latest_payment
   FROM public.payment_transactions
   WHERE customer_email = user_email_var
     AND user_id IS NULL  -- Guest purchases only
@@ -201,34 +208,72 @@ BEGIN
   ORDER BY created_at DESC
   LIMIT 1;
 
-  IF latest_payment IS NOT NULL THEN
-    -- The order fills what the profile does not have yet; the owner's own values stay.
-    UPDATE public.profiles
-    SET
-      full_name = COALESCE(NULLIF(full_name, ''), NULLIF(latest_payment.metadata->>'full_name', ''), full_name),
-      first_name = COALESCE(NULLIF(first_name, ''), NULLIF(latest_payment.metadata->>'first_name', ''), first_name),
-      last_name = COALESCE(NULLIF(last_name, ''), NULLIF(latest_payment.metadata->>'last_name', ''), last_name),
-      tax_id = COALESCE(NULLIF(tax_id, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'nip' END, ''), tax_id),
-      company_name = COALESCE(NULLIF(company_name, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'company_name' END, ''), company_name),
-      address_line1 = COALESCE(NULLIF(address_line1, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'address' END, ''), address_line1),
-      city = COALESCE(NULLIF(city, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'city' END, ''), city),
-      zip_code = COALESCE(NULLIF(zip_code, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'postal_code' END, ''), zip_code),
-      country = COALESCE(NULLIF(country, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'country' END, ''), country),
-      updated_at = NOW()
-    WHERE id = p_user_id;
-
-    GET DIAGNOSTICS rows_updated = ROW_COUNT;
-    profile_updated := rows_updated > 0;
+  IF FOUND THEN
+    details := jsonb_strip_nulls(jsonb_build_object(
+      'full_name', nullif(latest_payment.m->>'full_name', ''),
+      'first_name', nullif(latest_payment.m->>'first_name', ''),
+      'last_name', nullif(latest_payment.m->>'last_name', '')));
+    IF latest_payment.m->>'needs_invoice' = 'true' THEN
+      details := details || jsonb_strip_nulls(jsonb_build_object(
+        'tax_id', nullif(latest_payment.m->>'nip', ''),
+        'company_name', nullif(latest_payment.m->>'company_name', ''),
+        'address_line1', nullif(latest_payment.m->>'address', ''),
+        'city', nullif(latest_payment.m->>'city', ''),
+        'zip_code', nullif(latest_payment.m->>'postal_code', ''),
+        'country', nullif(latest_payment.m->>'country', '')));
+    END IF;
+    INSERT INTO public.guest_detail_proposals (user_id, details, ordered_at)
+    SELECT p_user_id, details, latest_payment.created_at WHERE details <> '{}'::jsonb
+    ON CONFLICT (user_id) DO NOTHING;
   END IF;
 
-  RETURN json_build_object(
-    'success', true,
-    'data_migrated', profile_updated,
-    'payment_date', latest_payment.created_at,
-    'email', user_email_var
-  );
+  RETURN json_build_object('success', true, 'email', user_email_var);
 END;
 $$;
+
+-- The signed-in buyer's own waiting proposal; the account always comes from the session.
+CREATE FUNCTION public.get_guest_details() RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT public.check_rate_limit('guest_details', 1000, 3600) THEN RETURN NULL; END IF;
+  RETURN (SELECT jsonb_build_object('details', p.details, 'ordered_at', p.ordered_at)
+    FROM public.guest_detail_proposals p WHERE p.user_id = auth.uid() AND p.status = 'pending');
+END $$;
+
+-- True once: the sign-in that shows the confirmation screen.
+CREATE FUNCTION public.take_guest_details_screen() RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF NOT public.check_rate_limit('guest_details', 1000, 3600) THEN RETURN false; END IF;
+  UPDATE public.guest_detail_proposals SET screen_shown = true
+  WHERE user_id = auth.uid() AND status = 'pending' AND NOT screen_shown;
+  RETURN FOUND;
+END $$;
+
+-- Confirms (writes the proposed fields to the profile) or rejects. A second call changes nothing.
+CREATE FUNCTION public.decide_guest_details(p_confirm boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE d jsonb;
+BEGIN
+  IF NOT public.check_rate_limit('guest_details', 1000, 3600) THEN RAISE EXCEPTION 'Too many requests'; END IF;
+  SELECT p.details INTO d FROM public.guest_detail_proposals p
+  WHERE p.user_id = auth.uid() AND p.status = 'pending' AND p_confirm IS NOT NULL FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF p_confirm THEN
+    UPDATE public.profiles SET
+      full_name = coalesce(d->>'full_name', full_name), first_name = coalesce(d->>'first_name', first_name),
+      last_name = coalesce(d->>'last_name', last_name), tax_id = coalesce(d->>'tax_id', tax_id),
+      company_name = coalesce(d->>'company_name', company_name), address_line1 = coalesce(d->>'address_line1', address_line1),
+      city = coalesce(d->>'city', city), zip_code = coalesce(d->>'zip_code', zip_code),
+      country = coalesce(d->>'country', country), updated_at = now()
+    WHERE id = auth.uid();
+  END IF;
+  UPDATE public.guest_detail_proposals SET status = CASE WHEN p_confirm THEN 'confirmed' ELSE 'rejected' END, details = NULL
+  WHERE user_id = auth.uid();
+  RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION public.get_guest_details(), public.take_guest_details_screen(), public.decide_guest_details(boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_guest_details(), public.take_guest_details_screen(), public.decide_guest_details(boolean) TO authenticated, service_role;
 
 -- First administrator.
 -- Registration gives no role. The application asks for it after a sign-in: a shop without an administrator

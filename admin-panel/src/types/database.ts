@@ -1674,6 +1674,45 @@ export type Database = {
           },
         ]
       }
+      guest_detail_proposals: {
+        Row: {
+          details: Json | null
+          ordered_at: string
+          screen_shown: boolean
+          status: string
+          user_id: string
+        }
+        Insert: {
+          details?: Json | null
+          ordered_at: string
+          screen_shown?: boolean
+          status?: string
+          user_id: string
+        }
+        Update: {
+          details?: Json | null
+          ordered_at?: string
+          screen_shown?: boolean
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guest_detail_proposals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "seller_customer_stats"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "guest_detail_proposals_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "user_access_stats"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       guest_purchases: {
         Row: {
           claimed_at: string | null
@@ -6488,6 +6527,7 @@ export type Database = {
         Args: { currency_code: string }
         Returns: number
       }
+      decide_guest_details: { Args: { p_confirm: boolean }; Returns: boolean }
       decide_refund_request: {
         Args: {
           p_actor: Json
@@ -6702,6 +6742,7 @@ export type Database = {
         Args: { p_goal_start_date?: string; p_product_id?: string }
         Returns: Json
       }
+      get_guest_details: { Args: never; Returns: Json }
       get_hourly_revenue_stats: {
         Args: {
           p_product_id?: string
@@ -8266,6 +8307,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      take_guest_details_screen: { Args: never; Returns: boolean }
       telemetry_claim_send: {
         Args: { p_lease_ms: number; p_window_ms: number }
         Returns: {

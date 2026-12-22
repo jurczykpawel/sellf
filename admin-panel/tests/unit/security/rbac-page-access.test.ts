@@ -440,6 +440,8 @@ describe('All server action files have auth wrappers', () => {
     'products.ts',
     // User profile — session-based auth (getUser), not admin
     'profile.ts',
+    // Own guest order details — session client; the database takes the account from the session
+    'guest-details.ts',
     // User preferences — session-based auth (getUser), not admin
     'preferences.ts',
     // Tutorial progress — session-based (getUser), rows are scoped to the caller by RLS
@@ -546,6 +548,7 @@ describe('All server action files have auth wrappers', () => {
       'payment-details.ts',
       'preferences.ts',
       'products.ts',
+      'guest-details.ts',
       'profile.ts',
       'security-audit.ts',
       'shop-config.ts',

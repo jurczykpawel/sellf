@@ -7280,5 +7280,32 @@
         }
       }
     }
+  },
+  "guestDetails": {
+    "title": "Confirm your details",
+    "intro": "This is your first sign-in. For security reasons, please confirm the details given in the order from {date}.",
+    "after": "Once confirmed, we’ll save them in your profile and suggest them at your next purchase.",
+    "confirm": "Confirm details",
+    "reject": "These aren’t my details",
+    "later": "Decide later",
+    "waitingTitle": "Details from your order are waiting for confirmation",
+    "waitingIntro": "They were given in the order from {date}, before your first sign-in. For security reasons we’ll save them only after you confirm.",
+    "fields": {
+      "name": "Name",
+      "company": "Company",
+      "taxId": "Tax ID",
+      "address": "Address"
+    },
+    "confirmed": {
+      "title": "Details saved in your profile.",
+      "text": "You can change them in your profile."
+    },
+    "rejected": {
+      "title": "We didn’t save these details.",
+      "text": "The purchase stays in your account. You can enter your own details in your profile."
+    },
+    "openProfile": "Open profile",
+    "close": "Close",
+    "error": "We couldn’t save your choice. Try again."
   }
 }
