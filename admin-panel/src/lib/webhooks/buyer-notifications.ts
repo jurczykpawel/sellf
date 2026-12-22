@@ -5,13 +5,13 @@ import type { Database } from '@/types/database';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export async function enrichBuyerWebhook(event: string, input: unknown, db: SupabaseClient<Database>): Promise<unknown> {
-  // The key valid now: issued, or re-signed when a grant's access end changed.
+  // The key valid now (issued, or re-signed when a grant's access end changed) and the expiry saved with it.
   if (event === 'license.issued' || event === 'license.updated') {
     const data = input as { license?: { id?: string; orderId?: string | null; order?: string }; customer?: object };
     if (!data?.license?.id) throw new Error('License notification identity unavailable');
-    const { data: row, error } = await db.from('issued_licenses').select('license_key,order_id').eq('id', data.license.id).single();
+    const { data: row, error } = await db.from('issued_licenses').select('license_key,order_id,expires_at').eq('id', data.license.id).single();
     if (error || !row?.license_key) throw new Error('License notification unavailable');
-    input = { ...data, license: { ...data.license, ...(data.license.order || row.order_id ? { order: data.license.order ?? row.order_id } : {}) }, licenseKey: row.license_key };
+    input = { ...data, license: { ...data.license, expiresAt: row.expires_at, ...(data.license.order || row.order_id ? { order: data.license.order ?? row.order_id } : {}) }, licenseKey: row.license_key };
   }
   input = await withCustomerLocale(event, input, db);
   if (event === 'purchase.completed') {

@@ -1241,6 +1241,7 @@ export async function handleInvoicePaid(
   // VAT order-level snapshot for this renewal invoice: net/tax/status on the tx row +
   // the invoice.paid webhook payload. Fail-safe — never blocks billing or access.
   const taxSnapshot = await captureAndPersistInvoiceTax({
+    stripe,
     supabase,
     invoice,
     transactionId: insertedTx?.id,

@@ -164,6 +164,10 @@ zawiera go w zapisanym formacie snake_case (`v`, `differs: true`, `company_name`
 `postal_code`, `city`, `country`, `tax_id_type`, `tax_id_country`); w innym przypadku pola nie ma.
 Zmiana jest addytywna: dotychczasowe pola się nie zmieniają.
 
+`invoice.paid` podaje w `vatRate` procent stawki podatkowej Stripe zastosowanej na fakturze. Gdy Stripe
+jej nie podaje, stawka wynika z zaokrąglonych `net` i `tax`; przy braku podatku lub kilku jego składnikach
+ma wartość `null`.
+
 `invoice.paid` wiąże `data.invoice.stripeInvoiceId` z
 `data.subscription.stripeSubscriptionId`, `data.product.id` i `data.customer.userId`.
 `data.subscription` zawiera też `status` i `stripeCustomerId`, jak w `subscription.created`.
@@ -340,6 +344,9 @@ odwołana przez ten spór: dostajesz `license.issued`, a po nim `license.revoked
 z `dispute.stripeDisputeId`; `purchase.completed.licenses[]` jej nie zawiera. Wygrany
 spór albo zamknięte zapytanie ją przywraca (`license.restored`).
 
+W `license.issued` i `license.updated` pole `license.expiresAt` to termin zapisany przy licencji w chwili
+wysyłki, razem z `licenseKey`: przedłużenie dostępu przed dostawą daje już nową datę.
+
 `license.updated` informuje o zmianie terminu wygaśnięcia, również przy anulowaniu bez
 zwrotu. Pole `license.expiresAt` podaje termin z rejestru, a `licenseKey` klucz ważny w tej chwili.
 Przy subskrypcji podpisany token pozostaje ten sam. Licencja wydana z ręcznym nadaniem dostępu
@@ -402,6 +409,17 @@ Sellf zapisuje dostawę przed pierwszą próbą i wysyła ją od razu. Dotyczy t
 przycisku **Wyślij test**: test ma jedną próbę, bez automatycznych ponowień.
 Historia dostaw domyślnie pokazuje wszystkie statusy. Filtr nieudanych dostaw
 obejmuje również oczekujące ponowienia i dostawy po wyczerpaniu prób.
+
+Po błędzie (sieć, odpowiedź inna niż 2xx, blokada adresu) Sellf czeka coraz dłużej:
+
+| Próba | Przerwa przed następną |
+|------:|-----------------------:|
+| 1 → 2 |                  1 min |
+| 2 → 3 |                  5 min |
+| 3 → 4 |                 30 min |
+| 4 → 5 |                    2 h |
+
+Po 5. nieudanej próbie dostawa jest trwale nieudana (`permanently_failed`) i czeka na ręczne **Replay**.
 
 Ponowienia nieudanych lub przerwanych zwykłych dostaw wymagają osobnego zadania
 uruchamianego co minutę. Samo uruchomienie aplikacji przez PM2 go nie ustawia.

@@ -48,6 +48,9 @@ dispatcher signs readable values until then; an unreadable `enc:v1:` value fails
 the attempt with `Signing secret decryption failed` and sends nothing. Test
 fixtures may insert readable secrets directly.
 
+`invoice.paid` `vatRate`: `captureAndPersistInvoiceTax` reads the single tax rate from Stripe
+(`effective_percentage`, else `percentage`); the amounts give the rate only when that read gives nothing.
+
 <!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
 
 ### Managed Payments
