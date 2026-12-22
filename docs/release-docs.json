@@ -2188,5 +2188,8 @@
     "deployment-coolify.md",
     "deployment-vercel-netlify.md",
     "deployment-mikrus.md"
+  ],
+  "473f086b71da43aafbc06fee59daf0ecaff4fa38": [
+    "configuration.md"
   ]
 }
