@@ -52,11 +52,30 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   const provider: PaymentProvider = 'provider' in args ? args.provider
     : { kind: 'stripe', stripe: args.stripe, sessionId: args.sessionId, paymentIntentId: args.paymentIntentId };
   if (provider.kind === 'offline' && !args.transactionId) throw new Error('Order transaction required');
+  const tx = await readOrder(args, provider);
+  if (tx.fulfillment_pending !== true) return;
+  const { data: claim, error } = await args.supabase.rpc('claim_order_fulfillment', { p_id: tx.id });
+  if (error) throw new Error('Order fulfillment unavailable');
+  if (!claim) return; // Another attempt finished after readOrder.
+  try {
+    await deliverClaimedOrder(args, provider, tx, claim);
+  } catch (error) {
+    const { error: releaseError } = await args.supabase.from('payment_transactions').update({ fulfillment_claimed_at: null })
+      .eq('id', tx.id).eq('fulfillment_claimed_at', claim);
+    if (releaseError) console.error('[fulfillPaidOrder] Claim release failed:', releaseError.code);
+    throw error;
+  }
+}
+
+async function readOrder(args: FulfillmentInput, provider: PaymentProvider) {
   let query = args.supabase.from('payment_transactions').select('id, sales_mode, session_id, user_id, customer_email, metadata, custom_field_values, order_details, fulfillment_pending, order_number, stripe_payment_intent_id, settled_via');
   query = args.transactionId ? query.eq('id', args.transactionId) : query.eq('session_id', provider.kind === 'stripe' ? provider.sessionId : null);
   const { data: tx, error } = await query.single();
   if (error || !tx) throw new Error('Order transaction unavailable');
-  if (tx.fulfillment_pending !== true) return;
+  return tx;
+}
+
+async function deliverClaimedOrder(args: FulfillmentInput, provider: PaymentProvider, tx: Awaited<ReturnType<typeof readOrder>>, claim: string) {
   const { data: items, error: itemsError } = await args.supabase.from('payment_line_items').select('product_id,item_type,discounted_total,currency,vat_rate,tax_behavior,vat_exempt,net_amount,tax_amount,session_id,tier_id,session_label,session_starts_at,tier_label').eq('transaction_id', tx.id);
   if (itemsError) throw new Error('Order items unavailable');
   const bumpProductIds: string[] = (items ?? []).filter((item: { item_type: string }) => item.item_type === 'order_bump').map((item: { product_id: string }) => item.product_id);
@@ -127,35 +146,34 @@ export async function fulfillPaidOrder(args: ProviderFulfillmentInput | StripeFu
   }
   await issueInvoiceForTransaction(tx.id, { client: args.supabase });
   const { error: savedError } = await args.supabase.from('payment_transactions').update({
-    fulfillment_pending: false,
-  }).eq('id', tx.id);
+    fulfillment_pending: false, fulfillment_claimed_at: null,
+  }).eq('id', tx.id).eq('fulfillment_claimed_at', claim).select('id').single();
   if (savedError) throw new Error('Order fulfillment state unavailable');
   const slug = 'slug' in payload.product ? payload.product.slug : null;
+  const conversion = serverPurchaseConversion({
+    kind: provider.kind, txId: tx.id, sessionId: tx.session_id, consent: orderConsent,
+    productId: args.productId, productName: 'name' in payload.product ? payload.product.name : 'Unknown Product',
+    slug: typeof slug === 'string' ? slug : null, amount: args.amount, currency: args.currency,
+    email: tx.customer_email || args.customerEmail, baseUrl: getPublicBaseUrl(),
+  });
+  if (conversion) await trackServerSideConversion(conversion).catch(error => console.error('[fulfillPaidOrder] Purchase tracking error:', error));
   if (provider.kind === 'stripe' && args.source === 'stripe_webhook') {
     if (typeof slug === 'string') {
       revalidateTag('recent-supporters', { expire: 0 });
       revalidateTag(`product:${slug}`, { expire: 0 });
     }
   }
-  const conversion = serverPurchaseConversion({
-    kind: provider.kind, source: args.source, txId: tx.id, sessionId: tx.session_id, consent: orderConsent,
-    productId: args.productId, productName: 'name' in payload.product ? payload.product.name : 'Unknown Product',
-    slug: typeof slug === 'string' ? slug : null, amount: args.amount, currency: args.currency,
-    email: tx.customer_email || args.customerEmail, baseUrl: getPublicBaseUrl(),
-  });
-  if (conversion) trackServerSideConversion(conversion).catch(error => console.error('[fulfillPaidOrder] Purchase tracking error:', error));
 }
 
 /**
- * Purchase sent from the server: once per order (the Stripe webhook for card payments, the confirmation of a bank
- * transfer), with the marketing consent stored with the order (purchase_attribution.consent) and the event id the
- * thank-you page uses, so Meta deduplicates the browser and server events.
+ * The attempt that closes the order sends Purchase with the saved marketing consent
+ * and the thank-you page's event ID so Meta can deduplicate browser and server events.
  */
 export function serverPurchaseConversion(input: {
-  kind: 'stripe' | 'offline'; source?: 'stripe_webhook'; txId: string; sessionId: string | null; consent: string | null;
+  kind: 'stripe' | 'offline'; txId: string; sessionId: string | null; consent: string | null;
   productId: string; productName: string; slug: string | null; amount: number; currency: string; email: string; baseUrl: string;
 }): ServerTrackingData | null {
-  if (input.kind === 'stripe' && (input.source !== 'stripe_webhook' || !input.sessionId)) return null;
+  if (input.kind === 'stripe' && !input.sessionId) return null;
   const ref = input.kind === 'stripe' ? input.sessionId! : input.txId;
   const value = fromMinorUnits(input.amount, input.currency);
   return {

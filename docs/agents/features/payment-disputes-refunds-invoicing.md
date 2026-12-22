@@ -100,6 +100,9 @@ Stripe ID, amount, currency and status. See `tests/unit/payment/managed-events.i
 `invoices` has one row per transaction; admin reads use RLS, writes use service role.
 `issueInvoiceForTransaction(id)` claims a durable attempt before provider calls,
 looks up the stable instance/order `oid`, then issues with `oid_unique`.
+A transient buyer write failure defers the purchase webhook and automatic invoice until payment
+verification or Stripe redelivery saves the buyer. This happens before the first invoice attempt.
+Subscription events defer their own `invoice.paid` delivery and keep the original Stripe invoice.
 Purchase fulfillment runs automatic issuance after its completion webhook; existing
 invoice references enrich the event. Bank-transfer placement calls the same function
 when integrated. Schedule `invoices-retry` each minute; failed attempts back off up

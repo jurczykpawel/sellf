@@ -67,6 +67,8 @@ Skrypty banera dostają nonce żądania, a `strict-dynamic` pozwala im doładowa
 
 Każde zamówienie i zapis na darmowy produkt przechowuje zgodę marketingową z chwili złożenia, a zdarzenia Purchase i Lead wysyłane z serwera ją niosą (karta, BLIK, potwierdzony przelew). Kupujący ze zgodą, który zamknął kartę przed stroną podziękowania, nadal zostanie policzony, z tym samym identyfikatorem zdarzenia (`purchase_<id>`), bez podwójnego liczenia.
 
+Przy jednorazowej płatności Stripe realizację zamówienia może zakończyć strona potwierdzenia lub webhook Stripe. Zdarzenie Purchase z serwera wysyła tylko ta ścieżka, która zakończy realizację jako pierwsza.
+
 | *Tryb wysyłania konwersji* | Zgodził się na marketing | Nie zgodził się |
 |------|------|------|
 | Ścisły (`strict`) | wysyłane | niewysyłane |

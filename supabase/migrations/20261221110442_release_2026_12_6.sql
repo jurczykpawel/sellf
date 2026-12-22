@@ -1569,3 +1569,21 @@ BEGIN
     UPDATE public.auth_mail_retries SET next_attempt_at=now()+interval '2 minutes',last_error=left(p_error,40) WHERE id=p_retry_id;
   END IF;
 END $$;
+
+-- Paid orders stay pending until delivery is durable. The timestamp identifies the current attempt.
+ALTER TABLE public.payment_transactions ADD COLUMN IF NOT EXISTS fulfillment_claimed_at timestamptz;
+CREATE OR REPLACE FUNCTION public.claim_order_fulfillment(p_id uuid)
+RETURNS timestamptz LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE claimed timestamptz;
+BEGIN
+  UPDATE public.payment_transactions SET fulfillment_claimed_at = clock_timestamp()
+  WHERE id = p_id AND fulfillment_pending
+    AND (fulfillment_claimed_at IS NULL OR fulfillment_claimed_at < now() - interval '2 minutes')
+  RETURNING fulfillment_claimed_at INTO claimed;
+  IF NOT FOUND AND EXISTS (SELECT FROM public.payment_transactions WHERE id = p_id AND fulfillment_pending) THEN
+    RAISE EXCEPTION 'Order fulfillment in progress' USING ERRCODE = '55P03';
+  END IF;
+  RETURN claimed;
+END $$;
+REVOKE ALL ON FUNCTION public.claim_order_fulfillment(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_order_fulfillment(uuid) TO service_role;

@@ -22,7 +22,7 @@ import { mailOrderLicenses } from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import type { LicenseRevocationReason } from '@/lib/license-keys/revoke';
-import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
+import { backfillBuyerDetails, BuyerSaveError } from '@/lib/payment/buyer-details';
 import { captureAndPersistInvoiceTax } from '@/lib/services/tax-snapshot';
 import { fromMinorUnits, minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
 import {
@@ -1186,20 +1186,19 @@ export async function handleInvoicePaid(
     if (buyerSourceError) throw buyerSourceError;
     const intent = !session && paymentIntentId ? await stripe.paymentIntents.retrieve(paymentIntentId) : null;
     const buyerMetadata = { ...sub.metadata, ...invoice.metadata, ...session?.metadata, ...intent?.metadata };
-    if (session || buyerMetadata.full_name || buyerMetadata.first_name) {
-      await backfillBuyerDetails(supabase, {
-        sessionId: invoice.id!, metadata: buyerMetadata, customerDetails: session?.customer_details,
+    await backfillBuyerDetails(supabase, {
+      sessionId: invoice.id!, metadata: buyerMetadata, customerDetails: session?.customer_details,
+    });
+    if (!sub.metadata.full_name && buyerMetadata.full_name) {
+      await stripe.subscriptions.update(sub.id, {
+        metadata: Object.fromEntries([
+          'first_name', 'last_name', 'full_name', 'terms_accepted', 'needs_invoice', 'nip',
+          'company_name', 'address', 'city', 'postal_code', 'country',
+        ].filter(key => buyerMetadata[key] !== undefined).map(key => [key, buyerMetadata[key]])),
       });
-      if (!sub.metadata.full_name && buyerMetadata.full_name) {
-        await stripe.subscriptions.update(sub.id, {
-          metadata: Object.fromEntries([
-            'first_name', 'last_name', 'full_name', 'terms_accepted', 'needs_invoice', 'nip',
-            'company_name', 'address', 'city', 'postal_code', 'country',
-          ].filter(key => buyerMetadata[key] !== undefined).map(key => [key, buyerMetadata[key]])),
-        });
-      }
     }
   } catch (error) {
+    if (error instanceof BuyerSaveError) return { processed: false, message: error.message };
     console.error('[handleInvoicePaid] Buyer details unavailable:', error instanceof Error ? error.message : 'Unknown error');
   }
   if (insertedTx.fulfillment_pending !== true) return { processed: true, message: `Invoice already booked: ${invoice.id}` };
