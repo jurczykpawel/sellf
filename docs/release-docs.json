@@ -2122,5 +2122,8 @@
   ],
   "34517cf180cd133ff6a62ee7d06b025cdde44b82": [
     "none — follow-up of the consent-at-payment fix; behaviour already documented in purchase-attribution.md"
+  ],
+  "6c19b8bd08ce4a54a71cd6884ea104a9c645dde7": [
+    "none — the accepted addresses and the error stay the same, only the order of two checks changes"
   ]
 }
