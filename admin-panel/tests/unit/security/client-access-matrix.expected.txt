@@ -1,0 +1,263 @@
+# Reviewed access of the public API roles (anon, authenticated), read by client-access-matrix.test.ts.
+# One line per privilege. Add a line only when these roles need the access, in the same commit as the
+# migration that grants it: anon = every visitor, authenticated = every signed-in buyer.
+# A row policy that admins alone pass reads "( SELECT is_admin() AS is_admin)".
+columns | public.payment_transactions | authenticated | UPDATE | abandoned_at,access_terms,amount,base_amount,base_currency,bundle_components_recorded_at,cancel_note,cancel_reason,cancelled_mail_delivery_unknown,cancelled_mail_sent_at,coupon_id,created_at,currency,custom_field_values,customer_email,expires_at,fulfillment_pending,fx_margin_bps,fx_rate,fx_rate_at,fx_rate_mid,fx_source,id,import_batch_id,invoice_hold_at,livemode,metadata,net_total,order_cancelled_notified_at,order_details,order_invoice_issued_notified_at,order_number,order_overdue_notified_at,order_placed_notified_at,order_reminder_notified_at,order_reopened_notified_at,order_transfer_declared_notified_at,paid_at,participants_completed_at,participants_mail_sent_at,participants_reminder2_sent_at,payment_due_at,payment_provider,pricing_snapshot_version,product_id,product_name,provider_payment_ref,refund_id,refund_policy_is_refundable,refund_policy_period_days,refund_reason,refund_status,refunded_amount,refunded_at,refunded_by,release_at,reminder_at,reminder_mail_delivery_unknown,reminder_mail_sent_at,reopened_at,session_id,settled_via,source_gateway,source_ref,source_system,status,stripe_invoice_id,stripe_payment_intent_id,subscription_id,tax_snapshot_status,tax_total,transfer_declared_at,transfer_declared_note,transfer_details,transfer_mail_delivery_unknown,transfer_mail_sent_at,transfer_paid_mail_attempts,transfer_paid_mail_delivery_unknown,transfer_paid_mail_retry_at,transfer_paid_mail_sent_at,updated_at,user_id
+columns | public.products | anon | SELECT | allow_custom_price,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,license_duration_days,long_description,marketing_fields,name,omnibus_exempt,pass_params_to_redirect,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,success_redirect_url,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate
+columns | public.products | authenticated | INSERT | allow_custom_price,allow_repeat_purchase,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_config,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,embed_enabled,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,lead_consent_required,lead_consent_text_en,lead_consent_text_pl,lead_consent_version,license_duration_days,license_tier,long_description,marketing_fields,name,omnibus_exempt,pass_params_to_redirect,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,stripe_product_id,success_redirect_url,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate,webhook_revision
+columns | public.products | authenticated | SELECT | allow_custom_price,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,license_duration_days,long_description,marketing_fields,name,omnibus_exempt,pass_params_to_redirect,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,success_redirect_url,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate
+columns | public.products | authenticated | UPDATE | allow_custom_price,allow_repeat_purchase,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_config,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,embed_enabled,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,lead_consent_required,lead_consent_text_en,lead_consent_text_pl,lead_consent_version,license_duration_days,license_tier,long_description,marketing_fields,name,omnibus_exempt,pass_params_to_redirect,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,stripe_product_id,success_redirect_url,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate,webhook_revision
+columns | public.shop_config | anon | SELECT | automatic_tax_enabled,checkout_billing_address,checkout_collect_terms,checkout_expires_hours,checkout_theme,contact_email,created_at,default_currency,font_family,foreign_sales_mode,fx_margin_bps,fx_rounding_enabled,id,logo_url,omnibus_enabled,privacy_policy_url,shop_name,stripe_tax_rate_cache,tax_id_collection_enabled,tax_mode,tax_rate,terms_of_service_url,updated_at
+columns | public.shop_config | authenticated | SELECT | automatic_tax_enabled,checkout_billing_address,checkout_collect_terms,checkout_expires_hours,checkout_theme,contact_email,created_at,default_currency,font_family,foreign_sales_mode,fx_margin_bps,fx_rounding_enabled,id,logo_url,omnibus_enabled,privacy_policy_url,shop_name,stripe_tax_rate_cache,tax_id_collection_enabled,tax_mode,tax_rate,terms_of_service_url,updated_at
+function | extensions.grant_pg_cron_access() | anon | invoker
+function | extensions.grant_pg_cron_access() | authenticated | invoker
+function | extensions.grant_pg_graphql_access() | anon | invoker
+function | extensions.grant_pg_graphql_access() | authenticated | invoker
+function | extensions.grant_pg_net_access() | anon | invoker
+function | extensions.grant_pg_net_access() | authenticated | invoker
+function | extensions.pgrst_ddl_watch() | anon | invoker
+function | extensions.pgrst_ddl_watch() | authenticated | invoker
+function | extensions.pgrst_drop_watch() | anon | invoker
+function | extensions.pgrst_drop_watch() | authenticated | invoker
+function | extensions.set_graphql_placeholder() | anon | invoker
+function | extensions.set_graphql_placeholder() | authenticated | invoker
+function | private.access_date_valid(p jsonb, p_required boolean) | authenticated | invoker
+function | private.access_record_dates_valid(p jsonb) | authenticated | invoker
+function | private.access_terms_dates_valid(p_terms jsonb) | authenticated | invoker
+function | public.admin_update_foreign_sales_settings(p_settings jsonb) | authenticated | definer
+function | public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) | authenticated | definer
+function | public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) | authenticated | definer
+function | public.batch_check_user_product_access(product_slugs_param text[]) | anon | definer
+function | public.batch_check_user_product_access(product_slugs_param text[]) | authenticated | definer
+function | public.check_refund_eligibility(transaction_id_param uuid) | authenticated | definer
+function | public.check_user_product_access(product_slug_param text) | anon | definer
+function | public.check_user_product_access(product_slug_param text) | authenticated | definer
+function | public.check_waitlist_config() | authenticated | definer
+function | public.create_refund_request(transaction_id_param uuid, reason_param text) | authenticated | definer
+function | public.currency_minor_factor(currency_code text) | anon | invoker
+function | public.currency_minor_factor(currency_code text) | authenticated | invoker
+function | public.find_auto_apply_coupon(customer_email_param text, product_id_param uuid) | authenticated | definer
+function | public.free_grant_context(p_product_id uuid, p_request_id uuid) | authenticated | definer
+function | public.get_admin_refund_requests(status_filter text, limit_param integer, offset_param integer) | authenticated | definer
+function | public.get_attribution_report(p_from timestamp with time zone, p_to timestamp with time zone, p_touch text, p_group_by text[], p_product uuid) | authenticated | definer
+function | public.get_dashboard_stats() | authenticated | definer
+function | public.get_detailed_revenue_stats(p_product_id uuid, p_goal_start_date timestamp with time zone) | authenticated | definer
+function | public.get_hourly_revenue_stats(p_target_date date, p_product_id uuid, p_timezone text) | authenticated | definer
+function | public.get_maintenance_mode() | anon | definer
+function | public.get_maintenance_mode() | authenticated | definer
+function | public.get_oto_coupon_info(coupon_code_param text, email_param text) | anon | definer
+function | public.get_oto_coupon_info(coupon_code_param text, email_param text) | authenticated | definer
+function | public.get_payment_statistics(start_date timestamp with time zone, end_date timestamp with time zone) | authenticated | definer
+function | public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) | authenticated | definer
+function | public.get_product_order_bumps(product_id_param uuid) | anon | definer
+function | public.get_product_order_bumps(product_id_param uuid) | authenticated | definer
+function | public.get_public_integrations_config() | anon | definer
+function | public.get_public_integrations_config() | authenticated | definer
+function | public.get_revenue_goal(p_product_id uuid) | authenticated | definer
+function | public.get_revenue_groups(p_start timestamp with time zone, p_end timestamp with time zone, p_product_id uuid) | authenticated | definer
+function | public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid, p_timezone text) | authenticated | definer
+function | public.get_user_payment_history(user_id_param uuid) | authenticated | definer
+function | public.get_user_profile(user_id_param uuid) | authenticated | definer
+function | public.get_user_purchases_with_refund_status(user_id_param uuid) | authenticated | definer
+function | public.get_variant_group(p_group_id uuid) | anon | definer
+function | public.get_variant_group(p_group_id uuid) | authenticated | definer
+function | public.get_variant_group_by_slug(p_slug text) | anon | definer
+function | public.get_variant_group_by_slug(p_slug text) | authenticated | definer
+function | public.grant_free_product_access(product_slug_param text, access_duration_days_param integer, coupon_code_param text) | authenticated | definer
+function | public.grant_free_with_context(product_slug_param text, coupon_code_param text, p_request_id uuid) | authenticated | definer
+function | public.is_admin(user_id_param uuid) | anon | definer
+function | public.is_admin(user_id_param uuid) | authenticated | definer
+function | public.is_admin_cached() | anon | definer
+function | public.is_admin_cached() | authenticated | definer
+function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | authenticated | invoker
+function | public.my_event_sessions(p_product_id uuid) | authenticated | definer
+function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | anon | definer
+function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | authenticated | definer
+function | public.pending_free_grant_products() | authenticated | definer
+function | public.process_refund_request(request_id_param uuid, action_param text, admin_response_param text) | authenticated | definer
+function | public.product_marketing_valid(instance jsonb) | authenticated | definer
+function | public.purchase_attribution_immutable() | anon | invoker
+function | public.purchase_attribution_immutable() | authenticated | invoker
+function | public.save_attribution_config(p_retention_days integer, p_rules jsonb) | authenticated | definer
+function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | authenticated | definer
+function | public.update_video_progress(product_id_param uuid, video_id_param text, position_param integer, duration_param integer, completed_param boolean) | authenticated | definer
+function | public.validate_email_format(email_param text) | authenticated | definer
+owner-rights view | public.omnibus_price_history | anon | SELECT
+owner-rights view | public.omnibus_price_history | authenticated | SELECT
+policy | public.admin_actions | Admins can insert admin actions | INSERT | PERMISSIVE | public | using - | check (((admin_id = ( SELECT auth.uid() AS uid)) AND ( SELECT is_admin() AS is_admin)) OR (( SELECT ( SELECT auth.role() AS role) AS role) = 'service_role'::text))
+policy | public.admin_actions | Admins can view admin actions | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.admin_users | Allow users to read their own admin status | SELECT | PERMISSIVE | authenticated | using (( SELECT auth.uid() AS uid) = user_id) | check -
+policy | public.api_key_audit_log | Admin users can view audit logs for their own keys | SELECT | PERMISSIVE | authenticated | using (api_key_id IN ( SELECT ak.id FROM (api_keys ak JOIN admin_users au ON ((ak.admin_user_id = au.id))) WHERE (au.user_id = auth.uid()))) | check -
+policy | public.api_keys | Admin users can delete their own API keys | DELETE | PERMISSIVE | authenticated | using (admin_user_id IN ( SELECT admin_users.id FROM admin_users WHERE (admin_users.user_id = auth.uid()))) | check -
+policy | public.api_keys | Admin users can insert their own API keys | INSERT | PERMISSIVE | authenticated | using - | check (admin_user_id IN ( SELECT admin_users.id FROM admin_users WHERE (admin_users.user_id = auth.uid())))
+policy | public.api_keys | Admin users can update their own API keys | UPDATE | PERMISSIVE | authenticated | using (admin_user_id IN ( SELECT admin_users.id FROM admin_users WHERE (admin_users.user_id = auth.uid()))) | check -
+policy | public.api_keys | Admin users can view their own API keys | SELECT | PERMISSIVE | authenticated | using (admin_user_id IN ( SELECT admin_users.id FROM admin_users WHERE (admin_users.user_id = auth.uid()))) | check -
+policy | public.application_rate_limits | Service role has full access to rate limits | ALL | PERMISSIVE | public | using (( SELECT auth.role() AS role) = 'service_role'::text) | check (( SELECT auth.role() AS role) = 'service_role'::text)
+policy | public.attribution_channel_rules | Admin manage | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.attribution_settings | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.attribution_settings | Admin update | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.audit_log | Allow admin users to read audit logs | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.bank_transfer_config | bank_transfer_admin | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.bundle_items | bundle_items public read | SELECT | PERMISSIVE | anon,authenticated | using (( SELECT is_admin() AS is_admin) OR (EXISTS ( SELECT 1 FROM products p WHERE ((p.id = bundle_items.bundle_product_id) AND (((p.is_active = true) AND ((p.available_from IS NULL) OR (p.available_from <= now())) AND ((p.available_until IS NULL) OR (p.available_until >= now()))) OR ((p.is_active = false) AND (p.enable_waitlist = true))))))) | check -
+policy | public.categories | Admins full access for categories | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.categories | Public read access for categories | SELECT | PERMISSIVE | public | using true | check -
+policy | public.checkout_cart_versions | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.consent_logs | Admins view logs | SELECT | PERMISSIVE | public | using (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)) | check -
+policy | public.consent_logs | Authenticated users log own consent | INSERT | PERMISSIVE | authenticated | using - | check (user_id = ( SELECT auth.uid() AS uid))
+policy | public.coupon_redemptions | Admins full access redemptions | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.coupon_redemptions | Users view own redemptions | SELECT | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = user_id) | check -
+policy | public.coupon_reservations | Admins full access reservations | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.coupons | Admins full access coupons | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.embed_checkout_log | embed_checkout_log_admin_all | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.guest_purchases | Combined SELECT policy for guest purchases | SELECT | PERMISSIVE | public | using ((claimed_by_user_id = ( SELECT auth.uid() AS uid)) OR (( SELECT auth.role() AS role) = 'service_role'::text)) | check -
+policy | public.import_batches | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.import_items | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.integrations_config | Admins manage config | ALL | PERMISSIVE | public | using (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)) | check (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text))
+policy | public.invoices | Admin invoice read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.maintenance_mode | maintenance_mode_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.order_bumps | Admins can delete order bumps | DELETE | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.order_bumps | Admins can insert order bumps | INSERT | PERMISSIVE | public | using - | check ( SELECT is_admin() AS is_admin)
+policy | public.order_bumps | Admins can update order bumps | UPDATE | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.order_bumps | Admins can view order bumps | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.order_bumps | Public can view active order bumps | SELECT | PERMISSIVE | public | using (is_active = true) | check -
+policy | public.order_payment_attempts | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.oto_offers | Admins can manage oto_offers | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.oto_offers | Public can view active oto_offers | SELECT | PERMISSIVE | anon,authenticated | using (is_active = true) | check -
+policy | public.payment_line_items | Admin can view all line items | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.payment_line_items | Service role full access to line items | ALL | PERMISSIVE | public | using (( SELECT auth.role() AS role) = 'service_role'::text) | check (( SELECT auth.role() AS role) = 'service_role'::text)
+policy | public.payment_line_items | Users can view own line items | SELECT | PERMISSIVE | public | using (EXISTS ( SELECT 1 FROM payment_transactions pt WHERE ((pt.id = payment_line_items.transaction_id) AND (pt.user_id = auth.uid())))) | check -
+policy | public.payment_method_config | Admin users can update payment method config | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.payment_method_config | Admin users can view payment method config | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.payment_providers | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.payment_transactions | Admins can update payment transactions for refunds | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.payment_transactions | Combined SELECT policy for payment transactions | SELECT | PERMISSIVE | public | using ((user_id = ( SELECT auth.uid() AS uid)) OR ( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)) | check -
+policy | public.payment_transactions | Users can view their own pending payments | SELECT | PERMISSIVE | authenticated | using ((user_id = ( SELECT auth.uid() AS uid)) AND (status = ANY (ARRAY['pending'::text, 'completed'::text, 'refunded'::text]))) | check -
+policy | public.product_categories | Admins full access for product_categories | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.product_categories | Public read access for product_categories | SELECT | PERMISSIVE | public | using true | check -
+policy | public.product_offer_config | offer_config_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.product_offer_history | offer_history_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.product_price_history | Only admins can delete price history | DELETE | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.product_price_history | Only admins can update price history | UPDATE | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.product_price_history | Only system or admins can insert price history | INSERT | PERMISSIVE | public | using - | check ((( SELECT auth.role() AS role) = 'service_role'::text) OR ( SELECT is_admin() AS is_admin))
+policy | public.product_price_history | Price history is publicly readable | SELECT | PERMISSIVE | public | using true | check -
+policy | public.product_price_tiers | event_tiers_admin | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.product_sessions | event_sessions_admin | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.product_tags | Admins full access for product_tags | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.product_tags | Public read access for product_tags | SELECT | PERMISSIVE | public | using true | check -
+policy | public.product_variant_groups | Admins full access for product_variant_groups | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.product_variant_groups | Public read access for product_variant_groups | SELECT | PERMISSIVE | public | using true | check -
+policy | public.products | Allow admin users to delete products | DELETE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.products | Allow admin users to insert products | INSERT | PERMISSIVE | authenticated | using - | check ( SELECT is_admin() AS is_admin)
+policy | public.products | Allow admin users to update products | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.products | SELECT policy for products | SELECT | PERMISSIVE | public | using (( SELECT is_admin() AS is_admin) OR ((archived_at IS NULL) AND (is_active = true) AND ((available_from IS NULL) OR (available_from <= now())) AND ((available_until IS NULL) OR (available_until >= now()))) OR ((archived_at IS NULL) AND (is_active = false) AND (enable_waitlist = true)) OR owns_product_access(id, ((is_active = false) OR (archived_at IS NOT NULL)))) | check -
+policy | public.profiles | Admin view | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.profiles | Self update | UPDATE | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = id) | check -
+policy | public.profiles | Self view | SELECT | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = id) | check -
+policy | public.purchase_attribution | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.rate_limits | Admin-only SELECT on rate_limits | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.refund_requests | Users can view own refund requests | SELECT | PERMISSIVE | authenticated | using ((user_id = ( SELECT auth.uid() AS uid)) OR (customer_email = ( SELECT (auth.jwt() ->> 'email'::text))) OR ( SELECT is_admin() AS is_admin)) | check -
+policy | public.revenue_goals | Admins can manage revenue goals | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.sales_currencies | Public read access to sales_currencies | SELECT | PERMISSIVE | anon,authenticated | using true | check -
+policy | public.sales_currency_countries | Public read access to sales_currency_countries | SELECT | PERMISSIVE | anon,authenticated | using true | check -
+policy | public.seat_reservations | event_reservations_admin | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.seller_embed_settings | seller_embed_settings_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.shop_config | Admins full access to shop_config | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.shop_config | Public read access to shop_config | SELECT | PERMISSIVE | public | using true | check -
+policy | public.storefront_config | config_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.storefront_config_history | history_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.stripe_configurations | Admins full access to stripe_configurations | ALL | PERMISSIVE | public | using (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)) | check (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text))
+policy | public.stripe_customers | Users read own stripe_customer mapping | SELECT | PERMISSIVE | authenticated | using ((( SELECT auth.uid() AS uid) = user_id) OR ( SELECT is_admin() AS is_admin)) | check -
+policy | public.subscriptions | Users read own subscriptions | SELECT | PERMISSIVE | authenticated | using ((( SELECT auth.uid() AS uid) = user_id) OR ( SELECT is_admin() AS is_admin)) | check -
+policy | public.tags | Admins full access for tags | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.tags | Public read access for tags | SELECT | PERMISSIVE | public | using true | check -
+policy | public.tutorial_progress | Users read own tutorial progress | SELECT | PERMISSIVE | authenticated | using (user_id = ( SELECT auth.uid() AS uid)) | check -
+policy | public.tutorial_progress | Users record own tutorial progress | INSERT | PERMISSIVE | authenticated | using - | check (user_id = ( SELECT auth.uid() AS uid))
+policy | public.user_product_access | Allow admin users to delete access | DELETE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.user_product_access | Allow admin users to update access | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.user_product_access | Allow users to read their own product access | SELECT | PERMISSIVE | public | using ((( SELECT auth.uid() AS uid) = user_id) OR ( SELECT is_admin() AS is_admin)) | check -
+policy | public.user_product_access | Combined INSERT policy for user_product_access | INSERT | PERMISSIVE | authenticated | using - | check (( SELECT is_admin() AS is_admin) OR ((( SELECT auth.uid() AS uid) = user_id) AND (EXISTS ( SELECT 1 FROM products WHERE ((products.id = user_product_access.product_id) AND (products.price = (0)::numeric))))))
+policy | public.variant_groups | Admins full access for variant_groups | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
+policy | public.variant_groups | Public read access for variant_groups | SELECT | PERMISSIVE | public | using true | check -
+policy | public.video_events | Admins can view all video events | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.video_events | Users can insert own video events | INSERT | PERMISSIVE | public | using - | check (EXISTS ( SELECT 1 FROM video_progress WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = auth.uid()))))
+policy | public.video_events | Users can view own video events | SELECT | PERMISSIVE | public | using (EXISTS ( SELECT 1 FROM video_progress WHERE ((video_progress.id = video_events.progress_id) AND (video_progress.user_id = auth.uid())))) | check -
+policy | public.video_progress | Admins can view all video progress | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.video_progress | Users can insert own video progress | INSERT | PERMISSIVE | public | using - | check (( SELECT auth.uid() AS uid) = user_id)
+policy | public.video_progress | Users can update own video progress | UPDATE | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = user_id) | check -
+policy | public.video_progress | Users can view own video progress | SELECT | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = user_id) | check -
+policy | public.webhook_endpoint_products | Admins can manage webhook endpoint products | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.webhook_endpoints | Admins can manage webhook endpoints | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.webhook_logs | Admins can update webhook logs | UPDATE | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.webhook_logs | Admins can view webhook logs | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
+policy | public.webhook_logs | Service role can delete webhook logs | DELETE | PERMISSIVE | public | using (( SELECT auth.role() AS role) = 'service_role'::text) | check -
+policy | public.webhook_logs | Service role can insert webhook logs | INSERT | PERMISSIVE | public | using - | check (( SELECT auth.role() AS role) = 'service_role'::text)
+realtime | public.payment_transactions
+schema | extensions | anon | USAGE
+schema | extensions | authenticated | USAGE
+schema | private | authenticated | USAGE
+schema | public | anon | USAGE
+schema | public | authenticated | USAGE
+sequence | public.affiliate_creator_terms_id_seq | anon | UPDATE
+sequence | public.affiliate_creator_terms_id_seq | authenticated | UPDATE,USAGE
+table | public.admin_users | authenticated | SELECT
+table | public.api_key_audit_log | authenticated | SELECT
+table | public.api_keys | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.attribution_channel_rules | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.attribution_settings | authenticated | SELECT,UPDATE
+table | public.bank_transfer_config | authenticated | SELECT
+table | public.bundle_items | anon | SELECT
+table | public.bundle_items | authenticated | SELECT
+table | public.categories | anon | SELECT
+table | public.categories | authenticated | SELECT
+table | public.checkout_cart_versions | authenticated | SELECT
+table | public.coupons | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.embed_checkout_log | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.import_batches | authenticated | SELECT
+table | public.import_items | authenticated | SELECT
+table | public.integrations_config | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.invoices | authenticated | SELECT
+table | public.maintenance_mode | authenticated | SELECT
+table | public.order_bumps | anon | SELECT
+table | public.order_bumps | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.order_payment_attempts | authenticated | SELECT
+table | public.oto_offers | anon | SELECT
+table | public.oto_offers | authenticated | INSERT,SELECT,UPDATE
+table | public.payment_line_items | authenticated | SELECT
+table | public.payment_providers | authenticated | SELECT
+table | public.payment_transactions | authenticated | SELECT
+table | public.product_categories | anon | SELECT
+table | public.product_categories | authenticated | DELETE,INSERT,SELECT
+table | public.product_offer_config | authenticated | SELECT
+table | public.product_offer_history | authenticated | SELECT
+table | public.product_price_tiers | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.product_sessions | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.product_tags | anon | SELECT
+table | public.product_tags | authenticated | SELECT
+table | public.product_variant_groups | anon | SELECT
+table | public.product_variant_groups | authenticated | DELETE,INSERT,SELECT
+table | public.products | authenticated | DELETE
+table | public.profiles | authenticated | SELECT,UPDATE
+table | public.purchase_attribution | authenticated | SELECT
+table | public.refund_requests | authenticated | SELECT
+table | public.sales_currencies | anon | SELECT
+table | public.sales_currencies | authenticated | SELECT
+table | public.sales_currency_countries | anon | SELECT
+table | public.sales_currency_countries | authenticated | SELECT
+table | public.seat_reservations | authenticated | SELECT
+table | public.seller_embed_settings | authenticated | SELECT
+table | public.storefront_config | authenticated | SELECT
+table | public.storefront_config_history | authenticated | SELECT
+table | public.stripe_configurations | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.stripe_customers | authenticated | SELECT
+table | public.subscriptions | authenticated | SELECT
+table | public.tags | anon | SELECT
+table | public.tags | authenticated | SELECT
+table | public.tutorial_progress | authenticated | INSERT,SELECT
+table | public.user_product_access | authenticated | SELECT
+table | public.variant_groups | anon | SELECT
+table | public.variant_groups | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.video_events | authenticated | SELECT
+table | public.video_progress | authenticated | SELECT
+table | public.webhook_endpoint_products | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.webhook_endpoints | authenticated | DELETE,INSERT,SELECT,UPDATE
+table | public.webhook_logs | authenticated | SELECT,UPDATE
