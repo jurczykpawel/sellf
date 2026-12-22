@@ -2128,5 +2128,8 @@
   ],
   "98ab7afd392d50dfa4c4ad17fc48cbdf34eaa3a6": [
     "none — signing in from an email link works the same; only repeated openings are limited"
+  ],
+  "a880480ae0b22e4e2ca16bf1478219ad3542d38a": [
+    "none — the documented limits stay the same, only addresses of one IPv6 network are counted together"
   ]
 }
