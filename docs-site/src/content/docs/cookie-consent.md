@@ -17,6 +17,7 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 
 ## Table of Contents
 
+- [Currency choice cookie](#currency-choice-cookie)
 - [Who asks for consent](#who-asks-for-consent)
 - [Architecture Overview](#architecture-overview)
 - [Quick Setup](#quick-setup)
@@ -39,6 +40,10 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 - [Key Files](#key-files)
 
 ---
+
+## Currency choice cookie
+
+When [foreign sales](/foreign-sales/) are on and the buyer picks a currency on a product page, the shop stores that choice in `sellf_currency`: the bare currency code (for example `EUR`), `SameSite=Lax`, 180 days. It is written only after the click, never from the detected country, holds no identifier and serves only the choice the buyer made. Add it to the cookie list in your privacy policy.
 
 ## Who asks for consent
 

@@ -1,0 +1,43 @@
+---
+title: "Foreign sales"
+description: "Let buyers abroad see prices and pay in their own currency: switching it on, margin, price endings and what stays in the product currency."
+---
+
+A product keeps one price in one currency. With foreign sales on, Sellf converts that price for the buyer and opens the payment in the buyer's currency, so the price, the **Pay** button and the charge are the same number.
+
+## Switch it on
+
+Open **Settings → Payments → Foreign sales**, choose **Sellf conversion** and tick the currencies you accept. A new shop starts with **Off**: everyone pays in the product currency.
+
+| Setting | What it does |
+|---|---|
+| **Exchange rate margin (%)** | Added to the market rate, 0–10%. The default 2% is intended to cover the fee Stripe usually charges for currency conversion. |
+| **Keep price endings** | Prices that end in .99 or are whole amounts are rounded up to the same ending. When that would add more than 5%, the exact price is used. |
+| **Buyer currencies** | The currencies a buyer may choose. A currency without a rate from the last 144 hours is not offered. |
+
+Example at 1 PLN = €0.2298 including the margin: PLN 99.99 becomes €22.99, a regular price of PLN 119.99 becomes €27.99 and a PLN 30 add-on becomes €7.00. A 10% coupon is then taken from €29.99, so the buyer pays €26.99.
+
+## What the buyer sees
+
+- The country comes from the `cf-ipcountry` header (Cloudflare) or `x-vercel-ip-country` (Vercel) and picks the currency. The page says why it shows euros and how to change it. Without either header the page shows the product currency, and the buyer can still choose another one.
+- The **Currency** list next to the price holds the product currency and every enabled currency. After a switch the e-mail, add-ons, coupon and form fields stay; a custom amount is entered again.
+- The clicked choice is remembered in the `sellf_currency` cookie for 180 days. See [Cookie consent](/cookie-consent/#currency-choice-cookie).
+- The rate is fixed when the order opens. A later change of the rate, the margin or the price endings does not change that order.
+- If a currency stops being available, the page returns to the product currency, says so and waits for another click on **Pay**. When the rates do not arrive within 4 seconds, the page sells in the product currency.
+
+## What stays in the product currency
+
+- Events, subscriptions, free products and products sold through Managed Payments (there Stripe handles the buyer currency).
+- Bank transfer. A buyer who sees euros gets a link back to the product currency.
+- Prices on the shop home page, in the catalog and on variant pages (`/v/…`).
+- The [embedded checkout](/custom-checkout/) on your own site.
+
+## Coupons and custom amounts
+
+A percentage coupon works on the converted prices. An amount coupon is converted exactly, without price endings, and a coupon that covers the whole price in the product currency also covers it in the buyer's currency. The lowest custom amount is converted and rounded up to the smallest unit.
+
+A very cheap product can fall below the smallest amount Stripe accepts in a currency. The buyer then pays in the product currency.
+
+## Measuring sales
+
+Page events (`view_item`, `begin_checkout`, `purchase`) carry the currency the buyer saw. For an order paid in a converted currency `purchase` reports the amount and currency of the order.

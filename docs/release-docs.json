@@ -2250,5 +2250,27 @@
   ],
   "fd43d8d132a8e0a47f79337d4bad0674d68a592d": [
     "none — limits the wait for Stripe and keeps the documented rate of invoices without tax"
+  ],
+  "50fecf12f4808a98d25da5b64320f26ac79b5164": [
+    "foreign-sales.md"
+  ],
+  "c86cfb9f5311c8dba439291d9f3750c1caf4343c": [
+    "foreign-sales.md"
+  ],
+  "7c636ab17352e7efb00378b8844bbd9edf99d0d0": [
+    "foreign-sales.md",
+    "cookie-consent.md"
+  ],
+  "338332a2d55a2d2200775260579a86407e3a7cce": [
+    "foreign-sales.md"
+  ],
+  "286fc3ab7f575ebdb3bef79d56d5f596aff25636": [
+    "foreign-sales.md"
+  ],
+  "74faeaca5167f5575ae969f534d2af3b824d7e1d": [
+    "none — spacing between a note and the form of the unreleased buyer currency page"
+  ],
+  "44fcf9459e33e1641ca428d03ac29d1cf69f2e80": [
+    "foreign-sales.md"
   ]
 }
