@@ -39,6 +39,14 @@ Kupon procentowy działa na przeliczonych cenach. Za darmo daje zamówienie tylk
 
 Cena bardzo taniego produktu może w innej walucie spaść poniżej najmniejszej kwoty, którą przyjmuje Stripe. Kupujący płaci wtedy w walucie produktu.
 
+## Po zapłacie
+
+- **Wartość w walucie produktu.** Zamówienie przechowuje kwotę zapłaconą przez kupującego i jej wartość w walucie produktu: zapłaconą kwotę podzieloną przez kurs ustalony dla zamówienia. 22,99 € przy kursie 0,2298162 to 100,04 zł. Podatek, który Stripe Tax dolicza do ceny netto, wchodzi w zapłaconą kwotę, więc także w wartość.
+- **Szczegóły zamówienia.** Panel pokazuje obie kwoty (22,99 € · 100,04 zł), zastosowany kurs, kurs rynkowy z marżą, źródło i datę kursu. Zwrot wpisujesz w walucie zapłaty, a widzisz w obu. Zwroty częściowe sumują się do pełnej wartości.
+- **Statystyki przychodów** liczą przeliczone zamówienie w walucie produktu po kursie zamówienia, więc późniejsza zmiana kursów nie zmienia dawnej sprzedaży.
+- **Faktura** jest wystawiana w walucie zapłaty. Fakturownia przelicza też VAT na złote po kursie NBP, z domyślną datą kursu; zapytaj księgową, czy ta data pasuje do Twojego przypadku. Program, który nie umie przeliczyć, pokazuje przy zamówieniu powód i niczego nie wystawia.
+- **Integracje** dostają te wartości w [webhookach](/pl/webhooks/#pola-przeliczenia-waluty) i w [API](/pl/api/).
+
 ## Pomiar sprzedaży
 
 Zdarzenia strony (`view_item`, `begin_checkout`, `purchase`) mają walutę, którą widział kupujący. Dla zamówienia opłaconego w przeliczonej walucie `purchase` podaje kwotę i walutę zamówienia.

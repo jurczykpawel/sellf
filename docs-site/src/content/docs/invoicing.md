@@ -62,6 +62,10 @@ Exemption text referring to articles 113, 43 or 82 maps to Fakturownia's documen
 KSeF exemption choice; the original text is retained in invoice notes. Configure
 KSeF authorization and automatic submission in Fakturownia itself.
 
+## Foreign currency orders
+
+When the buyer paid in a [converted currency](/foreign-sales/) other than PLN, the invoice is in that currency and Sellf asks Fakturownia to convert the VAT to PLN at the NBP rate (`exchange_currency: PLN`, `exchange_kind: nbp`). Sellf sends no rate date, so Fakturownia uses its default: its help page describes the day before the sale date. Ask your accountant whether that fits your case. Orders in the product currency are invoiced as before.
+
 ## Tax ID and company details
 
 The standard checkout and product checkout profiles share one invoice section. A NIP or EU VAT number sets the company country; a Polish NIP can fetch details from GUS when the shop integration is configured. A company without a tax ID or outside the EU selects its country and enters its name and address manually. Street, postal code and city are separate fields. A Polish postal code is written as 00-000; five digits without the dash are accepted and formatted. A separate recipient requires a Polish NIP. Online payment and traditional bank transfer use the same details. See [checkout data](/custom-checkout/).

@@ -62,6 +62,10 @@ Tekst podstawy odwołujący się do art. 113, 43 lub 82 jest mapowany na udokume
 wybór zwolnienia KSeF Fakturowni; oryginalny tekst zostaje w uwagach faktury.
 Autoryzację KSeF i automatyczną wysyłkę skonfiguruj w samej Fakturowni.
 
+## Zamówienia w obcej walucie
+
+Gdy kupujący zapłacił w [przeliczonej walucie](/pl/foreign-sales/) innej niż złoty, faktura jest w tej walucie, a Sellf prosi Fakturownię o przeliczenie VAT na złote po kursie NBP (`exchange_currency: PLN`, `exchange_kind: nbp`). Sellf nie wysyła daty kursu, więc Fakturownia bierze domyślną: jej pomoc opisuje dzień przed datą sprzedaży. Zapytaj księgową, czy to pasuje do Twojego przypadku. Zamówienia w walucie produktu są fakturowane jak dotąd.
+
 ## NIP i dane firmy
 
 Zwykły koszyk i profil produktu korzystają z jednej sekcji faktury. Numer NIP lub VAT UE ustala kraj firmy; polski NIP może pobrać dane z GUS po skonfigurowaniu integracji sklepu. Firma bez NIP lub spoza UE wybiera kraj i wpisuje nazwę oraz adres ręcznie. Adres ma osobne pola ulicy, kodu pocztowego i miasta. Polski kod pocztowy ma format 00-000; pięć cyfr bez myślnika jest przyjmowane i formatowane. Osobny odbiorca wymaga polskiego NIP. Te same dane są używane przy płatności online i przelewie tradycyjnym. Zobacz [dane w koszyku](/pl/custom-checkout/).

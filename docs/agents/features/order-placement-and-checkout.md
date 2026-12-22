@@ -54,6 +54,13 @@ amounts must agree with the charge within one base minor unit; without `fx` they
 version. `_reserve_coupon(..., base_currency_param)` accepts an amount coupon in the base currency on a converted order.
 Settings are written only by the RPC `admin_update_foreign_sales_settings(jsonb)` (admin, one `audit_log` entry).
 
+After payment: the trigger `payment_base_amount_paid` rewrites `base_amount` from the charged amount and the frozen
+rate when the order turns `completed` (Stripe Tax may have added VAT), once, for webhook, redelivery and
+`verify-payment` alike. Revenue RPCs count converted orders in `base_currency` through `report_kept` / `report_returned`
+(SQL) — the same cumulative rounding as `baseShare` in `lib/fx/base.ts`. `exchangeFields` feeds webhooks, API v1 and
+the panel (`PaymentExchangeSection`). Tests: `orders/after-payment-currency.integration.test.ts`,
+`converted-order-panel.spec.ts`.
+
 Market rates must be less than 144 hours old and at most five minutes in the future. Keep
 `lib/fx/rates.ts` and `_place_order_without_event` in sync. Fixed rates do not expire. Requests
 for the same provider and base currency share one fetch (three-second timeout, 60-second

@@ -91,3 +91,9 @@ writes are silent. Product routing is saved before cascading deletes; the worker
 internal routing metadata before signed delivery. See docs-site webhooks PL/EN.
 
 History import (`import_history_items`) sets the transaction-local `sellf.import_batch`; while it is set, `access_business_event` captures nothing, so imported grants emit no `access.granted`/`access.revoked` webhooks. Imported orders are inserted already settled, so no order event fires either. Exception: an account the API creates for an e-mail with an earlier guest purchase claims it through `on_auth_user_created` (outside `sellf.import_batch`), which sends `access.granted` for that purchase. `complete_import_batch` records one `import.completed` per batch (deduplication key `import.completed:<batch>`, `product_id` NULL, actor = the completing admin via `sellf.event_context`); `revert_import_batch` deletes the batch's access with `sellf.import_batch` set, so it sends no `access.revoked`, and never withdraws an earlier `import.completed`.
+
+## Converted orders
+
+`webhookSalesFields` adds the exchange fields (`baseAmount` … `exchangeRateAt`, `lib/fx/base.ts`) to purchase, refund
+and dispute events; they are `null` without a conversion. A builder that selects the order row selects the
+`base_*` and `fx_*` columns. Charged amounts keep their meaning.

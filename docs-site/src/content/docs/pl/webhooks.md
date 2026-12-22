@@ -124,6 +124,22 @@ Zamówienie za 500 zł zachowuje `amount: 50000` i `currency: "PLN"`, nawet gdy 
 98,36 GBP (`presentmentAmount: 9836`, `presentmentCurrency: "GBP"`). Kwotę pojedynczego zwrotu
 odczytaj z `refund.amount`.
 
+### Pola przeliczenia waluty
+
+`order` w `purchase.completed` oraz `payment` w zdarzeniach zwrotów i sporów mają poniższe pola. Gdy kupujący zapłacił w walucie produktu, wynoszą `null`. `amount`, `grossTotal`, `netTotal`, `taxTotal` i `refund.amount` to nadal kwoty obciążenia w walucie zapłaty.
+
+| Pole | Przykład | Znaczenie |
+|---|---|---|
+| `baseAmount` | `10004` | Wartość zamówienia w walucie produktu (najmniejsze jednostki) po kursie zamówienia, przed zwrotami |
+| `baseCurrency` | `"PLN"` | Waluta produktu |
+| `exchangeRate` | `"0.2298162"` | Ile jednostek waluty zapłaty to 1 jednostka `baseCurrency`, z marżą |
+| `exchangeRateMid` | `"0.22531"` | Kurs bez marży |
+| `exchangeMarginBps` | `200` | Marża w punktach bazowych |
+| `exchangeRateSource` | `"ecb"` | `ecb`, `exchangerate-api`, `fixer` albo `fixed` |
+| `exchangeRateAt` | `"2026-12-18T15:00:00.000Z"` | Data kursu |
+
+Automatyzacja, która sumuje przychód w walucie produktu, czyta `baseAmount` (a gdy jest `null`, `amount`). Udział zwrotu to `baseAmount × refund.totalRefunded / amount`, zaokrąglone.
+
 ## Zakupy i subskrypcje
 
 Każda pozycja `purchase.completed.licenses[]` zawiera `expiresAt`: datę ISO 8601 UTC

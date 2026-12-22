@@ -39,6 +39,14 @@ A percentage coupon works on the converted prices. Only a 100% coupon gives the 
 
 A very cheap product can fall below the smallest amount Stripe accepts in a currency. The buyer then pays in the product currency.
 
+## After the payment
+
+- **Value in the product currency.** The order keeps what the buyer paid and its value in the product currency: the paid amount divided by the rate fixed on the order. €22.99 at 0.2298162 is PLN 100.04. Tax that Stripe Tax adds to a net price is part of the paid amount, so it is part of the value too.
+- **Order details.** The panel shows both amounts (€22.99 · PLN 100.04), the applied rate, the market rate with the margin, the rate source and its date. A refund is entered in the paid currency and shown in both. Partial refunds add up to the full value.
+- **Revenue statistics** count a converted order in the product currency at the order's rate, so a later change of rates leaves past sales as they are.
+- **Invoice.** It is issued in the paid currency. Fakturownia also converts the VAT to PLN at the NBP rate, taking its default rate date; ask your accountant whether that date fits your case. An invoicing service that cannot convert shows the reason on the order and issues nothing.
+- **Integrations** get the values in [webhooks](/webhooks/#exchange-fields-of-a-converted-order) and the [API](/api/).
+
 ## Measuring sales
 
 Page events (`view_item`, `begin_checkout`, `purchase`) carry the currency the buyer saw. For an order paid in a converted currency `purchase` reports the amount and currency of the order.

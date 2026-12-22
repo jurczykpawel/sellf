@@ -206,6 +206,8 @@ i `amount` zawierają tę samą sumę tylko wtedy, gdy wszystkie zamówienia są
 `GET /api/v1/payments` i `GET /api/v1/payments/{id}` zwracają tryb zapisany przy zamówieniu.
 **Własną fakturę wystawiaj tylko, gdy `document_issuer` = `shop`** (w webhooku `documentIssuer` = `shop`).
 
+Przeliczone zamówienie (kupujący zapłacił w innej walucie niż waluta produktu) ma też `base_amount` (wartość w walucie produktu, najmniejsze jednostki, po kursie zamówienia, przed zwrotami), `base_currency`, `exchange_rate`, `exchange_rate_mid`, `exchange_margin_bps`, `exchange_rate_source` i `exchange_rate_at`; w pozostałych mają `null`. `amount` i `currency` to nadal kwota obciążenia. Endpointy analityki przychodów liczą przeliczone zamówienia w walucie produktu.
+
 | `sales_mode` | `document_issuer` | `tax_liability` | `presentment_amount`, `presentment_currency` |
 | --- | --- | --- | --- |
 | `direct` (także starsze zamówienia) | `shop` | `null` | oba `null` |

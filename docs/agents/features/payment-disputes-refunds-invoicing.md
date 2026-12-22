@@ -98,6 +98,9 @@ Stripe ID, amount, currency and status. See `tests/unit/payment/managed-events.i
 
 `invoicing_config` holds server-only provider settings and an encrypted API token.
 `invoices` has one row per transaction; admin reads use RLS, writes use service role.
+A converted order in another currency than PLN sets `InvoiceInput.exchangeCurrency`; Fakturownia sends
+`exchange_currency: PLN`, `exchange_kind: nbp` (no rate date). Providers declare `exchangeCurrencies`;
+`issueInvoice` refuses with a reason when the needed one is missing.
 `issueInvoiceForTransaction(id)` claims a durable attempt before provider calls,
 looks up the stable instance/order `oid`, then issues with `oid_unique`.
 A transient buyer write failure defers the purchase webhook and automatic invoice until payment

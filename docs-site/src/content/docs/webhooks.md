@@ -114,6 +114,22 @@ For example, an order for 500 PLN keeps `amount: 50000` and `currency: "PLN"` ev
 paid 98.36 GBP (`presentmentAmount: 9836`, `presentmentCurrency: "GBP"`). Use `refund.amount` for
 the amount of an individual refund.
 
+### Exchange fields of a converted order
+
+`order` in `purchase.completed` and `payment` in refund and dispute events carry these fields. They are `null` when the buyer paid in the product currency. `amount`, `grossTotal`, `netTotal`, `taxTotal` and `refund.amount` stay what was charged, in the paid currency.
+
+| Field | Example | Meaning |
+|---|---|---|
+| `baseAmount` | `10004` | Value of the order in the product currency (minor units) at the order's rate, before refunds |
+| `baseCurrency` | `"PLN"` | Product currency |
+| `exchangeRate` | `"0.2298162"` | 1 unit of `baseCurrency` in the paid currency, margin included |
+| `exchangeRateMid` | `"0.22531"` | Rate without the margin |
+| `exchangeMarginBps` | `200` | Margin in basis points |
+| `exchangeRateSource` | `"ecb"` | `ecb`, `exchangerate-api`, `fixer` or `fixed` |
+| `exchangeRateAt` | `"2026-12-18T15:00:00.000Z"` | Date of the rate |
+
+An automation that adds up revenue in the product currency reads `baseAmount` (and `amount` when `baseAmount` is `null`). The share of a refund is `baseAmount × refund.totalRefunded / amount`, rounded.
+
 ### `purchase.completed` — VAT tax snapshot
 
 Each `product` and every `bumpProducts[]` entry, plus the `order`, carry a tax

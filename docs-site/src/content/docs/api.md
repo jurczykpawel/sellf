@@ -556,6 +556,8 @@ arrived) frees its use. To let a buyer use the coupon again, raise the limit wit
 Both `GET /api/v1/payments` and `GET /api/v1/payments/{id}` return the mode saved on the order.
 **Issue your own invoice only when `document_issuer` is `shop`** (in webhooks, `documentIssuer` is `shop`).
 
+A converted order (the buyer paid in another currency than the product's) also has `base_amount` (value in the product currency, minor units, at the order's rate, before refunds), `base_currency`, `exchange_rate`, `exchange_rate_mid`, `exchange_margin_bps`, `exchange_rate_source` and `exchange_rate_at`; otherwise they are `null`. `amount` and `currency` stay what was charged. The revenue analytics endpoints count converted orders in the product currency.
+
 | `sales_mode` | `document_issuer` | `tax_liability` | `presentment_amount`, `presentment_currency` |
 | --- | --- | --- | --- |
 | `direct` (including older orders) | `shop` | `null` | both `null` |
