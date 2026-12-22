@@ -75,7 +75,7 @@ describe('buildTaxSnapshotFromInvoice', () => {
 
 /** Stripe tax rate reads. */
 function rates(rate: Record<string, unknown> | Error = { percentage: 23, effective_percentage: 23 }) {
-  const retrieve = vi.fn(async (_id: string) => { if (rate instanceof Error) throw rate; return rate; });
+  const retrieve = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => { if (rate instanceof Error) throw rate; return rate; });
   return { retrieve, stripe: { taxRates: { retrieve } } as unknown as Stripe };
 }
 
@@ -93,7 +93,7 @@ describe('captureAndPersistInvoiceTax — applied rate', () => {
       const snap = await capture({ total_excluding_tax: net, total: net + amount, total_taxes: [tax(amount, behavior)] }, stripe);
       expect(snap?.lines[0].vatRate).toBe(23);
       expect(snap).toMatchObject({ netTotal: net, taxTotal: amount, status: 'captured' });
-      expect(retrieve).toHaveBeenCalledWith('txr_23');
+      expect(retrieve).toHaveBeenCalledWith('txr_23', {}, { timeout: 5_000, maxNetworkRetries: 0 });
     });
 
   it('prefers the effective percentage', async () => {
@@ -107,6 +107,13 @@ describe('captureAndPersistInvoiceTax — applied rate', () => {
       expect(snap).toMatchObject({ status: 'captured', netTotal: 894, taxTotal: 206 });
       expect(snap?.lines[0].vatRate).toBe(23.04);
     });
+
+  it.each([[0, null], [10000, 0]])('keeps the amounts-based rate when no tax was charged (net %i)', async (net, vatRate) => {
+    const { stripe, retrieve } = rates();
+    const snap = await capture({ total_excluding_tax: net, total: net, total_taxes: [tax(0)] }, stripe);
+    expect(snap?.lines[0]).toMatchObject({ taxAmount: 0, vatRate });
+    expect(retrieve).not.toHaveBeenCalled();
+  });
 
   it.each([[[tax(100), tax(50)]], [[]]])('reads no rate for two or no tax components', async (total_taxes) => {
     const { stripe, retrieve } = rates();

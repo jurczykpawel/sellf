@@ -371,10 +371,11 @@ export function buildTaxSnapshotFromInvoice(invoice: Stripe.Invoice, appliedRate
 /** The percentage Stripe applied for the invoice's single tax rate; null when it cannot be read. */
 async function readAppliedRate(stripe: Stripe, invoice: Stripe.Invoice): Promise<number | null> {
   const taxes = invoice.total_taxes ?? [];
-  const id = taxes.length === 1 ? taxes[0].tax_rate_details?.tax_rate : null;
+  // No tax charged (free invoice, exempt buyer): the rate stays worked out from the amounts.
+  const id = taxes.length === 1 && taxes[0].amount > 0 ? taxes[0].tax_rate_details?.tax_rate : null;
   if (!id) return null;
   try {
-    const rate = await stripe.taxRates.retrieve(id);
+    const rate = await stripe.taxRates.retrieve(id, {}, { timeout: 5_000, maxNetworkRetries: 0 });
     return rate.effective_percentage ?? rate.percentage ?? null;
   } catch (e) {
     console.warn('[tax-snapshot] invoice tax rate unavailable:', e instanceof Error ? e.message : e);
