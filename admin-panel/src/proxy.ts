@@ -232,6 +232,16 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isTemplateAuthorApi = pathname.startsWith('/api/v1/templates/') || /^\/api\/v1\/products\/[^/]+\/offer\//.test(pathname);
 
+  // Only the sign-in callback takes a one-time token. Elsewhere it would sit in the address of a page
+  // whose scripts report it, so it leaves the address before anything renders.
+  if (request.nextUrl.searchParams.has('token_hash') && !/^(\/(en|pl))?\/auth\/callback\/?$/.test(pathname)
+    && (request.method === 'GET' || request.method === 'HEAD')) {
+    const clean = new URL(request.url)
+    clean.searchParams.delete('token_hash')
+    clean.searchParams.delete('type')
+    return addSecurityHeaders(NextResponse.redirect(clean, 307))
+  }
+
   // A direct SSR page, outside intl/session layouts. No scripts may execute.
   if (pathname.startsWith('/template-preview/')) {
     const locale = request.nextUrl.searchParams.get('locale') === 'pl' ? 'pl' : 'en'
