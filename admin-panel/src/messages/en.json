@@ -7337,6 +7337,7 @@
     "paying": "You are paying {currency}.",
     "rate": "Rate set when your order was opened: {unit} = {rate} (rate of {date}).",
     "final": "The amount of {amount} is final and Stripe does not convert it again.",
+    "taxAdded": "The amount of {amount} excludes tax: Stripe will add tax to it. Stripe does not convert the currency again.",
     "payInBase": "Pay {base}",
     "transfer": "Traditional bank transfer is available only {base}.",
     "switchTo": "Switch to {code}",

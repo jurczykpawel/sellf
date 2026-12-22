@@ -308,8 +308,11 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
     setAmountCurrency(buyer.currency);
     // The link carries an amount in the product currency. After a switch the buyer types the amount again.
     const linked = parseCustomAmountInput(searchParams.get('amount') ?? '', baseProduct.currency);
+    // Rounding the conversion must not take a linked amount below the minimum it meets in the product currency.
+    const floor = linked !== null && linked >= (baseProduct.custom_price_min ?? minimumChargeAmount(baseProduct.currency))
+      ? product.custom_price_min ?? minimumChargeAmount(product.currency) : 0;
     if (product.allow_custom_price) setCustomAmountInput(buyer.changed ? ''
-      : String(linked !== null && quote ? buyerPrice(linked, quote) : getInitialAmount()));
+      : String(linked !== null && quote ? Math.max(buyerPrice(linked, quote), floor) : getInitialAmount()));
   }
   useEffect(() => {
     if (!product.allow_custom_price || (quote && !buyer.changed)) return;
@@ -724,7 +727,7 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
       )}
 
       <fieldset disabled={paymentProcessing}>
-      {!pricedInShowcase && <div className="mb-4"><CurrencySelect buyer={buyer} disabled={paymentProcessing} /><CurrencyHint buyer={buyer} /></div>}
+      {buyerCurrency && !pricedInShowcase && <div className="mb-4"><CurrencySelect buyer={buyer} disabled={paymentProcessing} /><CurrencyHint buyer={buyer} /></div>}
       {buyer.ready && (!isSubscription || isPwywSubscription) && (
         <PwywSection
           product={product}
@@ -892,7 +895,9 @@ export default function PaidProductForm({ product: baseProduct, paymentMethodOrd
             />
           )}
           {quote && buyer.order && clientSecret && !isFunnelTest && !error && !hasAccess && !isFreeAccess && !customAmountError && (
-            <CurrencySummary buyer={buyer} disabled={paymentProcessing} total={pricing.totalPayable} baseTotal={product.allow_custom_price ? null
+            <CurrencySummary buyer={buyer} disabled={paymentProcessing} total={pricing.totalPayable}
+              taxAdded={checkoutTaxMode === 'stripe_tax' && [product, ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id))].some(item => item.price_includes_vat === false)}
+              baseTotal={product.allow_custom_price ? null
               : priceCart(baseProduct.currency, getEffectiveUnitPrice(baseProduct), baseBumps, coupon.appliedCoupon).totalPayable} />
           )}
           {trialDays && searchParams.get('coupon') && <p role="status" className="my-3 text-sm text-sf-body">{t('trial.unsupportedCoupon')}</p>}

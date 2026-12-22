@@ -7337,6 +7337,7 @@
     "paying": "Płacisz {currency}.",
     "rate": "Kurs ustalony przy otwarciu zamówienia: {unit} = {rate} (kurs z {date}).",
     "final": "Kwota {amount} jest ostateczna i Stripe nie przelicza jej drugi raz.",
+    "taxAdded": "Kwota {amount} nie zawiera podatku: Stripe doliczy do niej podatek. Stripe nie przelicza waluty drugi raz.",
     "payInBase": "Zapłać {base}",
     "transfer": "Przelew tradycyjny jest dostępny tylko {base}.",
     "switchTo": "Przełącz na {code}",

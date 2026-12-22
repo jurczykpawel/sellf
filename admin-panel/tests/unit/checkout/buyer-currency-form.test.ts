@@ -54,9 +54,9 @@ beforeEach(() => {
     const body = JSON.parse(init!.body as string); if (body.expireOnly) return Response.json({}); calls.push(body); return session(body);
   }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); state.coupon = null; });
-const show = (fields: object = {}, buyerCurrency = true) => render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl, timeZone: 'UTC' },
-  React.createElement(PaidProductForm, { product: { ...product, ...fields }, collectTermsOfService: false, buyerCurrency } as unknown as React.ComponentProps<typeof PaidProductForm>)));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); state.coupon = null; params.delete('amount'); });
+const show = (fields: object = {}, buyerCurrency = true, taxMode?: 'stripe_tax') => render(React.createElement(NextIntlClientProvider, { locale: 'pl', messages: pl, timeZone: 'UTC' },
+  React.createElement(PaidProductForm, { product: { ...product, ...fields }, collectTermsOfService: false, buyerCurrency, taxMode } as unknown as React.ComponentProps<typeof PaidProductForm>)));
 const text = () => document.body.textContent!.replace(/\u00a0/g, ' ');
 const pay = (label: string) => waitFor(() => expect((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled).toBe(false));
 
@@ -145,4 +145,27 @@ it('sells in the product currency when the currency is not known within four sec
   expect(timeout).toHaveBeenNthCalledWith(1, 4000); expect(calls).toEqual([]);
   await act(async () => expiry.abort()); await pay('Zapłać 99.99 PLN');
   expect(calls[0]).toMatchObject({ currency: 'PLN' }); timeout.mockRestore();
+});
+it('names one amount after a sale has ended', async () => {
+  session = body => opened(body, { amount: 2985, items: [{ productId: 'product', listAmount: 2985, amount: 2985 }] });
+  show({ price: 129.9, sale_price: 129, sale_price_until: '2020-01-01T00:00:00Z' }); await pay('Zapłać 29.85 EUR');
+  expect(track).toHaveBeenCalledWith('view_item', expect.objectContaining({ value: 29.85, currency: 'EUR' }));
+  expect(text()).not.toContain('30,00 €');
+});
+it.each([[false, 'Stripe doliczy do niej podatek', 'jest ostateczna'], [true, 'jest ostateczna', 'doliczy']])(
+  'promises a final amount only when Stripe Tax adds nothing (price with VAT: %s)', async (included, shown, absent) => {
+    show({ price_includes_vat: included, vat_rate: 23 }, true, 'stripe_tax');
+    await waitFor(() => expect(screen.getByTestId('buyer-currency-summary').textContent).toContain(shown));
+    expect(screen.getByTestId('buyer-currency-summary').textContent).not.toContain(absent);
+  });
+it('adds no empty block above a custom amount without foreign sales', async () => {
+  show({ allow_custom_price: true, custom_price_min: 30, sale_price: null }, false); await pay('Zapłać 119.99 PLN');
+  expect(document.querySelector('fieldset > div:empty')).toBeNull();
+});
+it('opens a linked amount equal to the minimum without an error', async () => {
+  params.set('amount', '10');
+  offer = async () => Response.json({ ...eur, currencies: [{ ...eur.currencies[0], rate: 0.2291 }] });
+  session = body => opened(body, { amount: 230, fxRate: 0.2291, items: [{ productId: 'product', listAmount: 230, amount: 230 }] });
+  show({ allow_custom_price: true, custom_price_min: 10, sale_price: null }); await pay('Zapłać 2.3 EUR');
+  expect(calls[0]).toMatchObject({ currency: 'EUR', customAmount: 2.3 });
 });

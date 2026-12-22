@@ -4,6 +4,7 @@
 import { fromMinorUnits, toMinorUnits } from '@/lib/currency/minor-units';
 import { convertMinimum, convertPrice } from '@/lib/fx/prices';
 import { allocateCouponDiscount } from '@/lib/pricing/coupon-allocation';
+import { isSalePriceActive } from '@/lib/services/omnibus';
 import type { CouponPricingInput } from '@/lib/pricing/coupon-allocation';
 import type { OrderBumpWithProduct } from '@/types/order-bump';
 
@@ -73,9 +74,13 @@ function pair(regular: number, reduced: number, quote: BuyerQuote): [number, num
 /** Catalog prices of a product or bundle component in the buyer currency. */
 export function buyerProduct<T extends {
   price: number; sale_price?: number | null; custom_price_min?: number | null; custom_price_presets?: number[] | null; currency?: string;
+  sale_price_until?: string | null; sale_quantity_limit?: number | null; sale_quantity_sold?: number | null;
 }>(product: T, quote: BuyerQuote | null): T {
   if (!quote) return product;
-  const [price, sale] = product.sale_price ? pair(product.price, product.sale_price, quote) : [buyerPrice(product.price, quote), product.sale_price];
+  // An ended sale leaves the regular price alone: it is the one charged.
+  const [price, sale] = isSalePriceActive(product.sale_price ?? null, product.sale_price_until ?? null, product.sale_quantity_limit, product.sale_quantity_sold)
+    ? pair(product.price, product.sale_price!, quote)
+    : [buyerPrice(product.price, quote), product.sale_price && buyerPrice(product.sale_price, quote)];
   return {
     ...product, price, sale_price: sale,
     ...(product.currency === undefined ? {} : { currency: quote.currency }),

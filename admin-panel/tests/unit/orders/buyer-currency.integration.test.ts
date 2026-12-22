@@ -272,3 +272,8 @@ it('charges the shop currency for a product priced in another one', async () => 
   const { tx } = await open({ currency: 'PLN' });
   expect(tx).toMatchObject({ currency: 'PLN', base_currency: 'EUR' });
 });
+it('places a payable order for a percentage just below the full price', async () => {
+  await db.from('products').update({ price: 20 }).eq('id', main).throwOnError();
+  const { tx } = await open({ currency: 'EUR', couponCode: await coupon('percentage', 99.9) });
+  expect(tx).toMatchObject({ currency: 'EUR', amount: 50, payment_line_items: [{ discounted_total: 0.5 }] });
+});
