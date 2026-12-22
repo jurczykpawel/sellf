@@ -2238,5 +2238,14 @@
   ],
   "95f2353507cc2037b3f4aacf6c39a63c7414c2f2": [
     "none — a second Stripe event for one payment is accepted as in released versions; only the unreleased order claim answered it with an error"
+  ],
+  "4990927dae3967937e3beef9ac346e70e8438f56": [
+    "webhooks.md"
+  ],
+  "3bc7cb75a479767d70d003a58b847b04ef98142a": [
+    "webhooks.md"
+  ],
+  "b6c17a0f73e4b1b789d9604cec6598bb839832a9": [
+    "none — If-None-Match now follows the ETag support already described for the API specification"
   ]
 }
