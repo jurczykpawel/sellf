@@ -253,3 +253,9 @@ it('replaces an open session that has no saved rate with a freshly priced one', 
   expect(next.tx).toMatchObject({ amount: 2299, fx_rate: 0.2298162 });
   expect(sessions.expire).toHaveBeenCalledWith(first.tx.session_id);
 });
+
+it('charges the shop currency for a product priced in another one', async () => {
+  await db.from('products').update({ currency: 'EUR', price: 22.99 }).eq('id', main).throwOnError();
+  const { tx } = await open({ currency: 'PLN' });
+  expect(tx).toMatchObject({ currency: 'PLN', base_currency: 'EUR' });
+});

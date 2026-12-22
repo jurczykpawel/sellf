@@ -15,6 +15,17 @@ export interface BuyerQuote {
   rounding: boolean;
 }
 
+/** Saved only after the buyer picks a currency; holds the bare currency code. */
+export const BUYER_CURRENCY_COOKIE = 'sellf_currency';
+
+/** Events, subscriptions, managed and free products are sold only in the product currency. */
+export function canConvert(product: {
+  price: number; allow_custom_price?: boolean | null; event_mode?: boolean | null; product_type?: string | null; sales_mode?: string | null;
+}): boolean {
+  return !product.event_mode && product.product_type !== 'subscription' && product.sales_mode !== 'managed'
+    && (product.price > 0 || !!product.allow_custom_price);
+}
+
 export interface BuyerCart {
   id: string;
   /** Unit price in the product currency. */

@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
-import { chooseCurrency, rateFor } from '@/lib/fx/rates';
+import { currencyOffer, rateFor } from '@/lib/fx/rates';
 import { getDecryptedCurrencyConfigInternal } from '@/lib/integrations/internal-secrets';
 
 vi.mock('@/lib/integrations/internal-secrets', () => ({
@@ -36,12 +36,12 @@ afterEach(() => {
 
 it('uses cookie, country, then product and skips provider when off', async () => {
   const headers = new Headers({ 'cf-ipcountry': 'DE', 'x-vercel-ip-country': 'US' });
-  expect((await chooseCurrency(shop, 'PLN', 'PLN', headers)).currency).toBe('PLN');
-  expect((await chooseCurrency(shop, 'PLN', 'XYZ', headers)).currency).toBe('EUR');
+  expect((await currencyOffer(shop, 'PLN', 'PLN', headers)).currency).toBe('PLN');
+  expect((await currencyOffer(shop, 'PLN', 'XYZ', headers)).currency).toBe('EUR');
   headers.delete('cf-ipcountry');
-  expect((await chooseCurrency(shop, 'PLN', null, headers)).currency).toBe('PLN');
+  expect((await currencyOffer(shop, 'PLN', null, headers)).currency).toBe('PLN');
   expect(
-    (await chooseCurrency({ ...shop, currencies: [eur], foreign_sales_mode: 'off' }, 'PLN', 'EUR', headers))
+    (await currencyOffer({ ...shop, currencies: [eur], foreign_sales_mode: 'off' }, 'PLN', 'EUR', headers))
       .currency,
   ).toBe('PLN');
   expect(getDecryptedCurrencyConfigInternal).not.toHaveBeenCalled();
