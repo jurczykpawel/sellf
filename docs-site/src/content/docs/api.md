@@ -242,7 +242,7 @@ Each API key has a `scopes` array that controls what it can access.
 | `webhooks:read` | View webhook configurations |
 | `webhooks:write` | Manage webhooks (create, update, delete, test) |
 | `integrations:read` | Read tracking and consent integrations (no secrets) |
-| `integrations:write` | Manage tracking and consent integrations |
+| `integrations:write` | Manage tracking and consent integrations. Setting `umami_script_url`, `gtm_container_id`, `gtm_server_container_url` or `external_consent` needs a key with full access |
 | `refund-requests:read` | View refund requests |
 | `refund-requests:write` | Process refund requests |
 | `system:read` | View system status and update info |

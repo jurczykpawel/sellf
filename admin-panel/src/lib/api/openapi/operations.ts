@@ -490,7 +490,7 @@ const SETTINGS: ApiOperation[] = [
   { operationId: 'update_checkout_settings', method: 'PATCH', path: '/settings/checkout', tag: 'Settings', scope: S.SYSTEM_WRITE, summary: 'Change checkout settings', body: checkoutSettingsSchema, response: checkoutSettingsSchema },
   { operationId: 'get_integrations', method: 'GET', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_READ, summary: 'Read tracking and consent integrations (no secrets)', response: integrationsResponse },
   { operationId: 'update_integrations', method: 'PATCH', path: '/integrations', tag: 'Settings', scope: S.INTEGRATIONS_WRITE, summary: 'Update tracking and consent integrations', body: integrationsBody,
-    description: 'Only the sent fields change. Switching to consent_provider=external or changing external_consent needs Pro (403); going back to sellf never does.' },
+    description: 'Only the sent fields change. Switching to consent_provider=external or changing external_consent needs Pro (403); going back to sellf never does. Setting umami_script_url, gtm_container_id, gtm_server_container_url or external_consent needs a key with full access (403 otherwise); null is always accepted.' },
 ];
 
 const SYSTEM: ApiOperation[] = [

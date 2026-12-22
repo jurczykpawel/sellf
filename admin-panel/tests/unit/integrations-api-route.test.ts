@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
-import { API_SCOPES, isValidScope } from '@/lib/api';
+import { ALL_SCOPES, API_SCOPES, isValidScope } from '@/lib/api';
 import { validateIntegrations } from '@/lib/validations/integrations';
 
 const m = vi.hoisted(() => ({ authenticate: vi.fn(), save: vi.fn(), row: vi.fn() }));
@@ -19,7 +19,7 @@ const req = (method: string, body?: unknown) => new NextRequest('http://localhos
 
 beforeEach(() => {
   vi.clearAllMocks();
-  m.authenticate.mockResolvedValue({ method: 'api_key', admin: { userId: 'admin-1' }, apiKey: { id: 'key-1' } });
+  m.authenticate.mockResolvedValue({ method: 'api_key', admin: { userId: 'admin-1' }, apiKey: { id: 'key-1' }, scopes: [...ALL_SCOPES] });
   m.save.mockResolvedValue({ success: true, data: { id: 1, updated_at: 't', changed_fields: ['consent_provider'], detected_consent_adapter: null } });
 });
 
@@ -50,6 +50,35 @@ describe('PATCH /api/v1/integrations', () => {
       { consent_provider: 'external', external_consent: { adapter: 'auto', snippet: ' <script></script> ' }, facebook_pixel_id: '12' },
       { userId: 'admin-1', apiKeyId: 'key-1' },
     );
+  });
+
+  describe('fields that choose which code runs on shop pages', () => {
+    const narrowKey = { method: 'api_key', admin: { userId: 'admin-1' }, apiKey: { id: 'key-1' }, scopes: [API_SCOPES.INTEGRATIONS_WRITE] };
+    const codeFields = [
+      { umami_script_url: 'https://stats.example.com/script.js' },
+      { gtm_container_id: 'GTM-ABC123' },
+      { gtm_server_container_url: 'https://gtm.example.com' },
+      { external_consent: { adapter: 'auto', snippet: '<script src="https://cmp.example.com/a.js"></script>' } },
+    ];
+
+    it.each(codeFields)('refuses %j from a key without full access', async (body) => {
+      m.authenticate.mockResolvedValue(narrowKey);
+      const response = await PATCH(req('PATCH', { ...body, facebook_pixel_id: '12' }));
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.message).toContain(Object.keys(body)[0]);
+      expect(m.save).not.toHaveBeenCalled();
+    });
+
+    it.each(codeFields)('saves %j from a key with full access and from the panel session', async (body) => {
+      expect((await PATCH(req('PATCH', body))).status).toBe(200);
+      m.authenticate.mockResolvedValue({ method: 'session', admin: { userId: 'admin-1' }, scopes: [...ALL_SCOPES] });
+      expect((await PATCH(req('PATCH', body))).status).toBe(200);
+    });
+
+    it('lets a narrow key clear them and change the other fields', async () => {
+      m.authenticate.mockResolvedValue(narrowKey);
+      expect((await PATCH(req('PATCH', { umami_script_url: null, gtm_container_id: ' ', external_consent: null, ga4_measurement_id: 'G-ABC123XYZ9' }))).status).toBe(200);
+    });
   });
 
   it('answers 403 when the save is refused for the licence', async () => {
