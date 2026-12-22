@@ -22,6 +22,15 @@ Paid-order fulfillment accepts a Stripe or offline provider context. Stripe call
 use `fulfillStripeOrder`; offline uses saved line tax and the transaction UUID for
 license orders and delivery, adding `orderId` and `orderNumber` to its payload.
 The affiliate worker uses offline creation time and mode from the transaction.
+**Second event for one payment.** `checkout.session.completed`, `payment_intent.succeeded` and the
+confirmation page arrive almost together. `claim_order_fulfillment` lets one attempt deliver; the others
+get `55P03` and `fulfillPaidOrder` rereads the order every 250 ms for up to 8 s (`CLAIM_WAIT_MS`):
+- the owner closed the order → return without further effects (webhook 200, the page shows the result);
+- the owner failed and released the claim → the waiting attempt claims the order and finishes it;
+- still claimed after 8 s → error: the webhook answers 500 and Stripe redelivers, the page shows `received`
+  and refreshes every three seconds.
+Stripe Checkout holds the buyer's redirect for up to 10 s until `checkout.session.completed` is answered;
+8 s leaves time for the steps before the wait. Any other claim error fails at once.
 Subscription checkout keeps buyer metadata on Stripe when no pending payment row
 exists; one-time checkout still requires its pending row. Dynamic subscription
 intents carry server-written product, user and subscription metadata. Invoice

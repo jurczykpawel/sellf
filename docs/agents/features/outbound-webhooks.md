@@ -16,8 +16,8 @@ One-time Stripe events, payment verification and bank transfers share the servic
 `claim_order_fulfillment` update. It leaves `fulfillment_pending` true during delivery.
 Only the matching `fulfillment_claimed_at` can release or finish the attempt. Errors release it
 immediately. After a crash it can be reclaimed after two minutes, matching transfer recovery.
-A busy order asks Stripe to retry (500). Confirmation shows `received` and refreshes every three
-seconds. Retries reuse license, mail, delivery and invoice keys. Only the attempt that closes the
+Every path that finds the order claimed waits for it, see "Second event for one payment" in
+[order-placement-and-checkout.md](order-placement-and-checkout.md). Retries reuse license, mail, delivery and invoice keys. Only the attempt that closes the
 order sends the server Purchase, including when confirmation wins. It uses the stored marketing
 consent and the same session ID (transaction ID for transfers) as before.
 See `tests/unit/payment/single-fulfillment.integration.test.ts`.
