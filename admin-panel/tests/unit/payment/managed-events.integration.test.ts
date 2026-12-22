@@ -309,24 +309,41 @@ it.each(['partial','old','refunded'])('applies the external refund despite pendi
   expect((await o.audit()).map(entry => entry.new_values.amount)).toEqual([scenario === 'partial' ? 40000 : 50000]);
 });
 
-it.each(['managed','direct'] as const)('handles an interrupted access revocation for %s', async mode => {
-  const o = await order(mode);
-  o.settle();
-  const unavailable = createClient<import('@/types/database').Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    global: { fetch: (input, init) => new URL(input instanceof Request ? input.url : input).pathname.endsWith('/rpc/revoke_order_product_access')
-      ? Promise.resolve(new Response('{"message":"temporarily unavailable"}', { status: 400 })) : fetch(input, init) },
+it.each([['managed','full'], ['direct','full'], ['managed','rest'], ['direct','rest']] as const)(
+  'handles an interrupted access revocation for %s %s', async (mode, step) => {
+    const partial = step === 'rest';
+    const control = await order(mode);
+    control.settle();
+    if (partial) await control.refund('first');
+    await control.refund(step);
+    const expected = control.deliveries().at(-1)!;
+    expect(expected).toMatchObject({ data: { payment: { statusBefore: partial ? 'partially_refunded' : 'completed' } } });
+    const o = await order(mode);
+    o.settle();
+    if (partial) await o.refund('first');
+    const unavailable = createClient<import('@/types/database').Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+      global: { fetch: (input, init) => new URL(input instanceof Request ? input.url : input).pathname.endsWith('/rpc/revoke_order_product_access')
+        ? Promise.resolve(new Response('{"message":"temporarily unavailable"}', { status: 400 })) : fetch(input, init) },
+    });
+    const client = vi.spyOn(adminClients, 'createAdminClient').mockReturnValue(unavailable);
+    await o.refund(step, 500);
+    expect((await o.state()).status).toBe('refunded');
+    expect((await db.from('user_product_access').select('id').eq('user_id',o.buyer).eq('product_id',o.main).throwOnError()).data).toHaveLength(1);
+    expect(o.deliveries()).toHaveLength(Number(partial));
+    client.mockRestore();
+    await o.refund(step);
+    await o.rights(false);
+    expect(await o.audit()).toHaveLength(mode === 'managed' ? 1 + Number(partial) : 0);
+    expect(o.deliveries()).toHaveLength(1 + Number(partial));
+    // Compare the entire envelope, translating only fixture identities and delivery times.
+    const normalize = (payload: unknown, fixture: typeof o) => JSON.parse(JSON.stringify(payload, (key, value) => {
+      if (['timestamp', 'refundedAt', 'orderNumber'].includes(key) || value === (payload as { id: string }).id) return typeof value;
+      if (typeof value !== 'string') return value;
+      return value.replaceAll(fixture.id, '<order>').replaceAll(fixture.key, '<key>')
+        .replaceAll(fixture.main, '<product>').replaceAll(fixture.buyer, '<buyer>');
+    }));
+    expect(normalize(o.deliveries().at(-1), o)).toEqual(normalize(expected, control));
   });
-  const client = vi.spyOn(adminClients, 'createAdminClient').mockReturnValue(unavailable);
-  await o.refund('full', 500);
-  expect((await o.state()).status).toBe('refunded');
-  expect((await db.from('user_product_access').select('id').eq('user_id',o.buyer).eq('product_id',o.main).throwOnError()).data).toHaveLength(1);
-  expect(o.deliveries()).toEqual([]);
-  client.mockRestore();
-  await o.refund('full');
-  await o.rights(false);
-  expect(await o.audit()).toHaveLength(mode === 'managed' ? 1 : 0);
-  expect(o.deliveries()).toMatchObject([{ event: 'refund.issued' }]);
-});
 
 it('logs the reason for a refused managed refund without buyer details', async () => {
   const o = await order();

@@ -292,7 +292,7 @@ async function resolveSubscriptionContext(
   // binding survives admin product-price rollover.
   const { data: existingSub, error: lookupError } = await supabase
     .from('subscriptions')
-    .select('product_id, stripe_price_id, user_id, status')
+    .select('id, product_id, stripe_price_id, user_id, status')
     .eq('stripe_subscription_id', sub.id)
     .maybeSingle();
 
@@ -301,8 +301,16 @@ async function resolveSubscriptionContext(
     if (lookupError) return { ok: false, reason: 'Subscription lookup failed' };
     if (!existingSub?.user_id) return { ok: false, reason: 'Customer is deleted' };
     const { data, error } = await platformClient.auth.admin.getUserById(existingSub.user_id);
-    if (error || !data.user.email) return { ok: false, reason: 'Subscription account email unavailable' };
-    email = data.user.email;
+    if (error) return { ok: false, reason: 'Subscription account email unavailable' };
+    email = data.user.email || '';
+    if (!email) {
+      const order = await supabase.from('payment_transactions').select('customer_email')
+        .eq('subscription_id', existingSub.id).in('status', ['completed', 'partially_refunded'])
+        .not('customer_email', 'is', null).neq('customer_email', '')
+        .order('created_at', { ascending: false }).order('id').limit(1).maybeSingle();
+      if (order.error) return { ok: false, reason: 'Subscription order email unavailable' };
+      email = order.data?.customer_email ?? '';
+    }
   }
   email = normalizePurchaseEmail(email);
 

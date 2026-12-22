@@ -40,6 +40,8 @@ for each one a win restores (`restoredAccess`, `dispute_won`), deduplicated per 
 # Refund notifications
 
 For every full Stripe refund, a failed access revocation (including a bump or bundle component) returns HTTP 500 before notification. Redelivery retries revocation even when the order is already refunded.
+On replay of the same full refund, refund.issued derives payment.statusBefore from the refunded total
+minus that refund, for both direct and managed orders.
 
 `payment_refunds` stores each Stripe refund identity and current status;
 `payment_refund_events` retains every observed status version until queued.

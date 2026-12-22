@@ -112,7 +112,7 @@ describe('Stripe webhook terminal failure reasons', () => {
       resolve(__dirname, '../../src/app/api/webhooks/stripe/subscription-handlers.ts'),
       'utf-8',
     );
-    const pattern = /message:\s*['"`](No (?:email|customer) on [^'"`]+)['"`]/g;
+    const pattern = /(?:message|reason):\s*['"`](No (?:email|customer) on [^'"`]+)['"`]/g;
     const reasons = new Set<string>();
     for (const match of source.matchAll(pattern)) {
       reasons.add(match[1]);

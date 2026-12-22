@@ -289,7 +289,9 @@ async function processRefundForTransaction(
     previousRefundedAmount,
     totalRefunded: charge.amount_refunded,
     isFullRefund,
-    statusBefore: transaction.status,
+    statusBefore: isFullRefund && transaction.refund_id === latestRefund.id && previousRefundedAmount === charge.amount_refunded
+      ? getPaymentRefundStatus(charge.amount_refunded - latestRefund.amount, charge.amount)
+      : transaction.status,
     statusAfter: nextStatus,
     refundedAt,
     ...initiator,

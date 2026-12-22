@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 import { expect, it, vi } from 'vitest';
@@ -28,7 +30,7 @@ const event = (type: string, object: object) => {
   };
 };
 
-it.each(['deleted', 'unpaid', 'canceled', 'ordinary'])('applies subscription end and replay (%s)', async (kind) => {
+it.each(['deleted', 'unpaid', 'canceled', 'ordinary', 'no-email'])('applies subscription end and replay (%s)', async (kind) => {
   const id = crypto.randomUUID(),
     email = id + '@example.test',
     customer = 'cus_' + id;
@@ -78,7 +80,7 @@ it.each(['deleted', 'unpaid', 'canceled', 'ordinary'])('applies subscription end
   };
   stripe.subscriptions.retrieve.mockResolvedValue(sub);
   stripe.invoices.list.mockResolvedValue({ data: [invoice] });
-  const deletion = kind === 'deleted' || kind === 'ordinary';
+  const deletion = kind === 'deleted' || kind === 'ordinary' || kind === 'no-email';
   const status = deletion ? 'canceled' : kind;
   const type = deletion ? 'customer.subscription.deleted' : 'customer.subscription.updated';
   const ended = { ...sub, status, ended_at: start, canceled_at: start };
@@ -131,6 +133,12 @@ it.each(['deleted', 'unpaid', 'canceled', 'ordinary'])('applies subscription end
         license_key: 'test-' + id,
       })
       .throwOnError();
+    if (kind === 'no-email') {
+      execFileSync('docker', ['exec', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',
+        '-c', `UPDATE auth.users SET email=NULL WHERE id='${buyer}'`]);
+      expect((await db.auth.admin.getUserById(buyer)).data.user!.email).toBeFalsy();
+      ended.ended_at = end;
+    }
     stripe.subscriptions.retrieve.mockResolvedValue(ended);
     const deliver = event(type, kind === 'ordinary' ? { ...ended, customer: { id: customer, email } } : ended);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -138,9 +146,9 @@ it.each(['deleted', 'unpaid', 'canceled', 'ordinary'])('applies subscription end
       expect((await read()).data?.status).toBe(status);
       const license = (await db.from('issued_licenses').select('*').eq('order_id', invoice.id).single().throwOnError())
         .data;
-      if (status === 'unpaid') {
+      if (status === 'unpaid' || kind === 'no-email') {
         expect((await access()).data).toBeNull();
-        expect(license.revocation_reason).toBe('expired');
+        expect(license.revocation_reason).toBe(kind === 'no-email' ? 'subscription_cancelled' : 'expired');
       } else {
         expect(Date.parse((await read()).data!.paid_access_expires_at)).toBe(end * 1000);
         expect(Date.parse((await access()).data!.access_expires_at)).toBe(end * 1000);
