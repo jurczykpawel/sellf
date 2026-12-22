@@ -2176,5 +2176,8 @@
   ],
   "44247aceb081765e70f1731b022d4b2994a0ed97": [
     "none — internal module directive, no setting or visible step changes"
+  ],
+  "6b852c52022e256f7361c48bedc76f13c3451a27": [
+    "none — three template labels in the admin notice match the names in Supabase"
   ]
 }
