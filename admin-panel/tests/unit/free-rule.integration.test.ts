@@ -122,6 +122,40 @@ describe('free product rule', () => {
   });
 });
 
+describe('free claim in the database', () => {
+  it('a product with a required field is claimed only with a saved request of this account', async () => {
+    const fields = [{ id: 'company', type: 'text', label: 'Company', required: true }];
+    const p = await product({ custom_checkout_fields: fields });
+    const direct = await buyer();
+    expect(await claim(direct.client, p.slug)).toBe(false);
+    expect(await accessCount(direct.id, p.id)).toBe(0);
+    const prepared = await admin.rpc('prepare_free_grant', { p_email: direct.email, p_product_id: p.id, p_values: { company: 'ACME' } });
+    expect(prepared.error).toBeNull();
+    expect(await claim(direct.client, p.slug)).toBe(true);
+    const row = await admin.from('user_product_access').select('custom_field_values').eq('user_id', direct.id).eq('product_id', p.id).single();
+    expect(row.data?.custom_field_values).toEqual({ company: 'ACME' });
+  });
+
+  it('an account gets 20 coupon attempts an hour; a free product stays claimable', async () => {
+    const paid = await product({ price: 50 });
+    const free = await product();
+    const user = await buyer();
+    const good = await coupon('percentage', 100);
+    for (let i = 0; i < 20; i++) expect(await claim(user.client, paid.slug, `WRONG${i}`)).toBe(false);
+    expect(await claim(user.client, paid.slug, good)).toBe(false);
+    expect(await claim(user.client, free.slug)).toBe(true);
+  });
+
+  it('a claim with a coupon for access already held answers false and leaves the coupon unused', async () => {
+    const paid = await product({ price: 50 });
+    const user = await buyer();
+    await admin.from('user_product_access').insert({ user_id: user.id, product_id: paid.id });
+    expect(await claim(user.client, paid.slug, await coupon('percentage', 100))).toBe(false);
+    const used = await admin.from('coupon_redemptions').select('id').eq('user_id', user.id);
+    expect(used.data).toEqual([]);
+  });
+});
+
 describe('order bumps', () => {
   async function bumps(mainId: string, client: SupabaseClient = guest) {
     const { data, error } = await client.rpc('get_product_order_bumps', { product_id_param: mainId });

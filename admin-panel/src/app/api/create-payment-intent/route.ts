@@ -650,6 +650,12 @@ export async function POST(request: NextRequest) {
 
       if (grant.maintenance) return NextResponse.json(maintenanceErrorBody(), { status: 503 });
       if (!grant.accessGranted) {
+        // Access that arrived during this request leaves the coupon unused, so it gives no add-ons either.
+        const { data: held } = await dataClient.from('user_product_access').select('access_expires_at')
+          .eq('user_id', user.id).eq('product_id', product.id).maybeSingle();
+        if (held && (!held.access_expires_at || new Date(held.access_expires_at) > new Date())) {
+          return NextResponse.json({ error: OWNED_PRODUCT_FREE_COUPON_ERROR, code: 'COUPON_OWNED_PRODUCT' }, { status: 400 });
+        }
         return NextResponse.json(
           { error: grant.error || 'Failed to grant access' },
           { status: 400 }

@@ -8896,6 +8896,7 @@ DECLARE
     v_discount_type TEXT; v_discount_value NUMERIC; v_user_email TEXT;
     eligible BOOLEAN := FALSE;
     held public.user_product_access;
+    v_request_id UUID;
 BEGIN
     IF product_slug_param IS NULL OR length(product_slug_param) = 0 OR length(product_slug_param) > 100 THEN
         RETURN FALSE;
@@ -8913,7 +8914,7 @@ BEGIN
     END IF;
     SELECT email INTO v_user_email FROM auth.users WHERE id = current_user_id;
     SELECT id, price, currency, allow_custom_price, custom_price_min, auto_grant_duration_days, is_active,
-           product_type, available_from, available_until, event_mode
+           product_type, available_from, available_until, event_mode, custom_checkout_fields
       INTO product_record
       FROM public.products
       WHERE slug = clean_slug;
@@ -8930,6 +8931,10 @@ BEGIN
         RETURN FALSE;
     END IF;
     IF coupon_code_param IS NOT NULL THEN
+        -- Every attempt counts, before the code is looked at.
+        IF NOT public.check_rate_limit('free_grant_coupon'::TEXT, 20, 3600) THEN
+            RETURN FALSE;
+        END IF;
         clean_coupon := regexp_replace(upper(coupon_code_param), '[^A-Z0-9_-]', '', 'g');
         IF length(clean_coupon) = 0 THEN
             RETURN FALSE;
@@ -9009,7 +9014,18 @@ BEGIN
             END IF;
             PERFORM public.grant_bundle_components(current_user_id, product_record.id, p_missing_only => true);
         END IF;
-        RETURN TRUE;
+        -- TRUE with a coupon means the coupon was used; access already held leaves it unused.
+        RETURN coupon_code_param IS NULL;
+    END IF;
+    -- A form with required fields is answered before the claim: the saved request of this account carries it.
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(product_record.custom_checkout_fields, '[]'::jsonb)) f
+               WHERE f->>'required' = 'true') THEN
+        SELECT c.request_id INTO v_request_id FROM public.free_grant_context(product_record.id,
+            nullif(current_setting('sellf.free_grant_context', true), '')::uuid) c;
+        IF v_request_id IS NULL THEN
+            RETURN FALSE;
+        END IF;
+        PERFORM set_config('sellf.free_grant_context', v_request_id::text, true);
     END IF;
     IF NOT public.check_rate_limit('grant_free_product_access'::TEXT, 20, 3600) THEN
         RETURN FALSE;

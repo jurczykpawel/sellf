@@ -775,3 +775,19 @@ describe('POST /api/create-payment-intent — seller minimum without an amount',
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /api/create-payment-intent — coupon that the claim did not use', () => {
+  it('answers COUPON_OWNED_PRODUCT and gives no add-ons when access arrived during the request', async () => {
+    mocks.getUser.mockResolvedValue({ data: { user: SIGNED_IN } });
+    mocks.adminRpc.mockImplementation(async (name: string) => name === 'verify_coupon'
+      ? { data: { valid: true, id: 'c-1', code: 'FREE100', discount_type: 'percentage', discount_value: 100, exclude_order_bumps: false }, error: null }
+      : { data: null, error: null });
+    mocks.userRpc.mockImplementation(async (name: string) => {
+      if (name.startsWith('grant_free')) { mocks.existingAccess = true; return { data: false, error: null }; }
+      return { data: [], error: null };
+    });
+    const res = await POST(makeRequest({ couponCode: 'free100' }));
+    expect(await res.json()).toMatchObject({ code: 'COUPON_OWNED_PRODUCT' });
+    expect(mocks.adminRpc.mock.calls.some(([name]) => name === 'grant_product_and_bundle_components')).toBe(false);
+  });
+});
