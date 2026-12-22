@@ -311,8 +311,9 @@ export async function captureAndPersistOrderTax(params: {
  * (net = total_excluding_tax, tax = sum of total_taxes[].amount, fallback total - net).
  * A single synthetic line carries the applied rate/behavior/reason for the webhook —
  * it is never matched to DB rows. Numbers come from Stripe; all MINOR units.
+ * `appliedRate` is the percentage of the invoice's single tax rate, when Stripe gave one.
  */
-export function buildTaxSnapshotFromInvoice(invoice: Stripe.Invoice): OrderTaxSnapshot {
+export function buildTaxSnapshotFromInvoice(invoice: Stripe.Invoice, appliedRate: number | null = null): OrderTaxSnapshot {
   const net = invoice.total_excluding_tax ?? null;
   const taxes = invoice.total_taxes ?? [];
   const taxTotal =
@@ -322,14 +323,12 @@ export function buildTaxSnapshotFromInvoice(invoice: Stripe.Invoice): OrderTaxSn
         ? invoice.total - net
         : null;
 
-  // Single applied component → effective rate. Derive from the TRUE net (total_excluding_tax),
+  // Single applied component → Stripe's rate. Without it, derive from the TRUE net (total_excluding_tax),
   // NOT taxable_amount: for inclusive (brutto) tax Stripe sets taxable_amount to the GROSS, so
   // amount/taxable_amount would understate the rate (e.g. 18.7% instead of 23%).
   const single = taxes.length === 1 ? taxes[0] : null;
-  const vatRate =
-    single && net !== null && net > 0
-      ? Math.round((single.amount / net) * 10000) / 100
-      : null;
+  const vatRate = !single ? null
+    : appliedRate ?? (net !== null && net > 0 ? Math.round((single.amount / net) * 10000) / 100 : null);
   const taxBehavior: LineTaxSnapshot['taxBehavior'] = single
     ? single.tax_behavior === 'inclusive'
       ? 'inclusive'
@@ -369,6 +368,20 @@ export function buildTaxSnapshotFromInvoice(invoice: Stripe.Invoice): OrderTaxSn
   };
 }
 
+/** The percentage Stripe applied for the invoice's single tax rate; null when it cannot be read. */
+async function readAppliedRate(stripe: Stripe, invoice: Stripe.Invoice): Promise<number | null> {
+  const taxes = invoice.total_taxes ?? [];
+  const id = taxes.length === 1 ? taxes[0].tax_rate_details?.tax_rate : null;
+  if (!id) return null;
+  try {
+    const rate = await stripe.taxRates.retrieve(id);
+    return rate.effective_percentage ?? rate.percentage ?? null;
+  } catch (e) {
+    console.warn('[tax-snapshot] invoice tax rate unavailable:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 /**
  * Capture a paid subscription Invoice's tax and persist ORDER-LEVEL totals onto the
  * subscription's payment_transactions row (net_total / tax_total / tax_snapshot_status).
@@ -377,14 +390,15 @@ export function buildTaxSnapshotFromInvoice(invoice: Stripe.Invoice): OrderTaxSn
  * (subscriptions don't have payment_line_items).
  */
 export async function captureAndPersistInvoiceTax(params: {
+  stripe: Stripe;
   supabase: SupabaseClient<Database>;
   invoice: Stripe.Invoice;
   transactionId: string | null | undefined;
 }): Promise<OrderTaxSnapshot | undefined> {
-  const { supabase, invoice, transactionId } = params;
+  const { stripe, supabase, invoice, transactionId } = params;
   if (!transactionId) return undefined;
   try {
-    const snapshot = buildTaxSnapshotFromInvoice(invoice);
+    const snapshot = buildTaxSnapshotFromInvoice(invoice, await readAppliedRate(stripe, invoice));
     await supabase
       .from('payment_transactions')
       .update({
