@@ -2183,16 +2183,27 @@
   "81a4c54228d81a7c9813eb081fe5ef7c7f1940f0": [
     "configuration.md",
     "quick-start.md",
-    "docker-simple.md",
-    "full-stack.md",
     "deployment-coolify.md",
-    "deployment-vercel-netlify.md",
-    "deployment-mikrus.md"
+    "deployment-vercel-netlify.md"
   ],
   "473f086b71da43aafbc06fee59daf0ecaff4fa38": [
     "configuration.md"
   ],
   "719a32867d37ce2bc5104d11c336621bab1279ea": [
     "invoicing.md"
+  ],
+  "6486facf83989fc4765488a94a15783c4ae9a374": [
+    "email-setup.md",
+    "quick-start.md",
+    "supabase-setup.md",
+    "deployment.md",
+    "deployment-coolify.md",
+    "deployment-vercel-netlify.md"
+  ],
+  "16313ece8894726cd816d6ff1bf85fb61dde4b7a": [
+    "email-setup.md"
+  ],
+  "748b0ad692f0f62aef9fcdd3377c3944be21fda0": [
+    "email-setup.md"
   ]
 }
