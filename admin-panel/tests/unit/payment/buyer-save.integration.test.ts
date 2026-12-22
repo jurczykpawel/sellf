@@ -11,6 +11,30 @@ import recordedCheckout from '../../fixtures/stripe/initial-subscription-purchas
 
 const buyerWrite = "NEW.order_details->'buyer' IS DISTINCT FROM OLD.order_details->'buyer'";
 
+const longName = 'Anna '.padEnd(199, 'K');
+const longStreet = 'Krótka '.padEnd(299, 'a');
+const boundaries = [
+  { field: 'name', name: longName + '😀', street: company.address.line1, full_name: longName + '\uFFFD', address: company.address.line1 },
+  { field: 'street', name: 'Anna Nowak', street: longStreet + '😀', full_name: 'Anna Nowak', address: longStreet + '\uFFFD' },
+];
+function checkoutBuyer(input: typeof boundaries[number]) {
+  return { individual_name: input.name, address: { ...company.address, line1: input.street } };
+}
+
+it.each(boundaries)('saves the buyer and delivers a one-time order with an emoji at the $field limit', async input => {
+  const order = await paidOrder();
+  Object.assign(order.session.customer_details, checkoutBuyer(input));
+  expect(await order.webhook()).toBe(200);
+  const saved = await db.from('payment_transactions').select('order_details,fulfillment_pending').eq('id', order.id).single().throwOnError();
+  expect(saved.data).toMatchObject({ fulfillment_pending: false, order_details: {
+    buyer: { first_name: 'Anna', full_name: input.full_name, address: input.address, nip: '5260250274' },
+  } });
+  expect(sinks.issue).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    buyer: expect.objectContaining({ street: input.address, nip: '5260250274' }),
+  }));
+  await order.checkDelivery();
+});
+
 it.each(['webhook', 'intent', 'verify', 'verifyIntent'] as const)('waits for the invoice buyer on %s', async path => {
   const order = await paidOrder();
   const restore = interruptWrite(order.session.id, buyerWrite);
@@ -37,7 +61,10 @@ it('does not defer delivery for permanently invalid buyer data', async () => {
   await order.checkDelivery();
 });
 
-it.each(['checkout', 'subscription'])('books one subscription invoice with the buyer from %s before notifying the merchant', async source => {
+it.each([
+  { source: 'checkout', case: 'retry', input: null }, { source: 'subscription', case: 'retry', input: null },
+  ...boundaries.map(input => ({ source: 'checkout', case: input.field, input })),
+])('books one subscription invoice with the buyer from $source (case $case)', async ({ source, input }) => {
   const key = crypto.randomUUID().replaceAll('-', '');
   const email = key + '@example.com', product = crypto.randomUUID(), endpoint = crypto.randomUUID();
   const uid = (await db.auth.admin.createUser({ email, email_confirm: true })).data.user!.id;
@@ -49,7 +76,7 @@ it.each(['checkout', 'subscription'])('books one subscription invoice with the b
     parent: { ...sample.parent, subscription_details: { ...sample.parent.subscription_details, subscription: sub.id } },
     payments: { data: [], has_more: false } } as unknown as Stripe.Invoice;
   const session = { ...recordedCheckout.checkout, id: 'cs_test_' + key, customer: sub.customer,
-    subscription: sub.id, metadata: {}, customer_details: { ...company, email } };
+    subscription: sub.id, metadata: {}, customer_details: { ...company, email, ...(input && checkoutBuyer(input)) } };
   const stripe = { subscriptions: { retrieve: async () => sub },
     checkout: { sessions: { list: async () => ({ data: source === 'checkout' ? [session] : [] }) } } } as unknown as Stripe;
   const deliver = () => handleInvoicePaid(invoice, db, db, stripe);
@@ -63,14 +90,18 @@ it.each(['checkout', 'subscription'])('books one subscription invoice with the b
     await db.from('webhook_endpoints').insert({ id: endpoint, url: 'https://localhost/receive', secret: 'whsec_test',
       events: ['invoice.paid'], product_filter_mode: 'selected' }).throwOnError();
     await db.from('webhook_endpoint_products').insert({ webhook_endpoint_id: endpoint, product_id: product }).throwOnError();
-    const restore = interruptWrite(invoice.id!, buyerWrite);
-    expect.soft((await deliver()).processed).toBe(false);
-    expect.soft(dispatch).not.toHaveBeenCalled();
-    restore();
+    if (!input) {
+      const restore = interruptWrite(invoice.id!, buyerWrite);
+      expect.soft((await deliver()).processed).toBe(false);
+      expect.soft(dispatch).not.toHaveBeenCalled();
+      restore();
+    }
     expect((await deliver()).processed).toBe(true);
     expect((await deliver()).processed).toBe(true);
     const saved = await db.from('payment_transactions').select('order_details,fulfillment_pending').eq('stripe_invoice_id', invoice.id!).single().throwOnError();
-    expect(saved.data).toMatchObject({ fulfillment_pending: false, order_details: { buyer: { nip: '5260250274', address: 'Krótka 2' } } });
+    const buyer = input ? { first_name: 'Anna', full_name: input.full_name, address: input.address } : { address: 'Krótka 2' };
+    expect(saved.data).toMatchObject({ fulfillment_pending: false, order_details: { buyer: { nip: '5260250274', ...buyer } } });
+    expect((await db.from('user_product_access').select('id').eq('product_id', product).eq('user_id', uid).throwOnError()).data).toHaveLength(1);
     expect(dispatch.mock.calls.filter(([target]) => target.id === endpoint)).toHaveLength(1);
   } finally {
     await db.from('webhook_endpoints').delete().eq('id', endpoint).throwOnError();

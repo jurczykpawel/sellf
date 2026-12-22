@@ -28,8 +28,11 @@ intents carry server-written product, user and subscription metadata. Invoice
 completion fills missing order buyer details from the subscription's Checkout
 Session or PaymentIntent. A failed Stripe lookup or metadata mirror remains optional.
 A transient failure of `set_payment_order_buyer` leaves fulfillment pending for redelivery,
-including for `invoice.paid`. Missing data, SQLSTATE class 22 and check violations (23514)
-allow fulfillment to continue. An existing buyer always wins.
+including for `invoice.paid`. Missing buyer data leaves fulfillment unblocked. After a length
+limit splits an emoji, `sanitizeMetadataField` replaces the incomplete character with U+FFFD.
+Log SQLSTATE classes 22, 23 and 54, P0001 and PGRST1xx and continue fulfillment. Retry other
+storage errors, including missing permissions or functions and failures without a code.
+An existing buyer always wins.
 Only buyer fields are mirrored to subscription metadata for later invoices.
 
 Converted orders (currency model, 2026.12.6): `p_order.fx` carries seven fields (`base_currency`, `base_amount` in base

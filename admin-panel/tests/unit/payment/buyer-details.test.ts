@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { backfillBuyerDetails, buildBuyerDetails } from '@/lib/payment/buyer-details';
+import { backfillBuyerDetails, buildBuyerDetails, BuyerSaveError } from '@/lib/payment/buyer-details';
 import embeddedCompany from '../../fixtures/stripe/embedded-company-customer.json';
 import { TAX_ID_MAX_LENGTH } from '@/lib/validation/tax-id';
 
@@ -83,9 +83,15 @@ describe('backfillBuyerDetails', () => {
     expect(client.rpc).not.toHaveBeenCalled();
   });
 
-  it.each(['22023', '23514'])('continues after permanent data rejection %s', async code => {
+  it.each(['22023', '23514', '23502', '54000', 'P0001', 'PGRST102'])('continues after permanent data rejection %s', async code => {
     const client = makeClient({ error: { code } });
-    await expect(backfillBuyerDetails(client, { sessionId: 'cs_test_data', metadata: METADATA, customerDetails: null })).resolves.toBeUndefined();
+    const log = vi.spyOn(console, 'error');
+    try {
+      await expect(backfillBuyerDetails(client, { sessionId: 'cs_test_data', metadata: METADATA, customerDetails: null })).resolves.toBeUndefined();
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('[backfillBuyerDetails]'), code);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('asks the database to leave an existing buyer untouched', async () => {
@@ -99,12 +105,12 @@ describe('backfillBuyerDetails', () => {
     expect(args.p_only_if_missing).toBe(true);
   });
 
-  it.each(['XX000', '08006', '40001', '55P03', '57014', 'PGRST003', ''])('retries a storage failure %s', async code => {
+  it.each(['XX000', '08006', '40001', '55P03', '57014', 'PGRST003', '42501', '42883', ''])('retries a storage failure %s', async code => {
     const client = makeClient({ error: { message: 'boom', code } });
 
     await expect(
       backfillBuyerDetails(client, { sessionId: 'cs_test_4', metadata: METADATA, customerDetails: null }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(BuyerSaveError);
   });
 
   it('retries a network failure', async () => {
@@ -112,7 +118,7 @@ describe('backfillBuyerDetails', () => {
 
     await expect(
       backfillBuyerDetails(client, { sessionId: 'cs_test_5', metadata: METADATA, customerDetails: null }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(BuyerSaveError);
   });
 });
 

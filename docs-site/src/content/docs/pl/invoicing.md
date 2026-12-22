@@ -24,6 +24,8 @@ Automatyczne wystawianie obejmuje zamówienia złożone od chwili włączenia.
 
 Jeśli Sellf chwilowo nie może zapisać danych kupującego zebranych przez Stripe, automatyczne wystawienie faktury poczeka na kolejną weryfikację płatności lub powiadomienie ze Stripe. Kupujący może zostawić otwartą stronę potwierdzenia. Nie musi ponownie płacić.
 
+Gdy imię i nazwisko lub adres przekraczają limit pola, Sellf zapisuje skrócony tekst. Jeśli baza trwale odrzuci dane kupującego, Sellf zapisze błąd w logach i zrealizuje opłacone zamówienie na podstawie dostępnych danych.
+
 Dla produktów zwolnionych wpisz podstawę zwolnienia z VAT i włącz wybór podstawy
 stawki zw w Fakturowni. Szablon pozycji obsługuje `{product}`, `{date}`, `{session}`
 i `{tier}`. Ceny, ilości, podatki i rozdzielony kupon pochodzą z zapisanych pozycji

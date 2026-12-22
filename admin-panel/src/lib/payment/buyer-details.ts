@@ -134,7 +134,7 @@ export async function backfillBuyerDetails(
     if (error) throw error;
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
-    if (code.startsWith('22') || code === '23514') {
+    if (/^((22|23|54)[A-Z0-9]{3}|P0001|PGRST1\d{2})$/.test(code)) {
       console.error('[backfillBuyerDetails] Invalid buyer details:', code);
       return;
     }
