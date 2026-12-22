@@ -282,6 +282,41 @@ describe('email link bound to the requesting browser', () => {
 
   const ADMIN = { id: 'admin-1', email: 'admin@shop.example.com', app_metadata: {} };
 
+  describe('opening links is limited before the token is looked at', () => {
+    const limitOf = (identity: 'client' | 'account') => async (...args: unknown[]) => (args[3] ? 'account' : 'client') !== identity;
+
+    it.each(['client', 'account'] as const)('a signed-in browser past the limit of its %s gets the same button for any token', async (identity) => {
+      getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
+      checkRateLimit.mockImplementation(limitOf(identity) as never);
+      const response = await open(emailLink(null));
+      expect(emailLinkAccount).not.toHaveBeenCalled();
+      expect(getUserById).not.toHaveBeenCalled();
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).not.toContain('buyer@example.com');
+      expect(formFields(html).token_hash).toBe(TOKEN);
+    });
+
+    it('a browser with a matching cookie past the limit gets the button and the token stays unused', async () => {
+      checkRateLimit.mockResolvedValue(false);
+      const response = await open(emailLink(deviceBindingFor(DEVICE)!), DEVICE);
+      expect(verifyOtp).not.toHaveBeenCalled();
+      expect(response.status).toBe(200);
+      expect(formFields(await response.text()).token_hash).toBe(TOKEN);
+    });
+
+    it('counts per client and per signed-in account, and not where the token is never looked at', async () => {
+      await open(emailLink(null));
+      expect(checkRateLimit).not.toHaveBeenCalled();
+      getUser.mockResolvedValue({ data: { user: USER }, error: null });
+      await open(emailLink(null));
+      expect(checkRateLimit.mock.calls).toEqual([
+        ['auth_callback_open', 20, 15],
+        ['auth_callback_open', 20, 15, USER.id],
+      ]);
+    });
+  });
+
   it('W467d: escapes the address of the link account', async () => {
     getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
     getUserById.mockResolvedValue({ data: { user: { id: USER.id, email: '"<img src=x>@evil.test' } }, error: null });

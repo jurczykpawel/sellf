@@ -218,6 +218,14 @@ function pathLocale(request: NextRequest): 'pl' | null {
   return /^\/pl(\/|$)/.test(request.nextUrl.pathname) ? 'pl' : null
 }
 
+/**
+ * One slot for opening a link whose answer depends on its token. False past the limit and when the
+ * limiter is unavailable: the caller then shows the button without looking at the token.
+ */
+async function mayOpenLink(userId?: string): Promise<boolean> {
+  return (await checkRateLimit('auth_callback_open', 20, 15)) && (!userId || await checkRateLimit('auth_callback_open', 20, 15, userId))
+}
+
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url)
   const code = requestUrl.searchParams.get('code')
@@ -266,7 +274,8 @@ export async function GET(request: NextRequest) {
     if (!TOKEN_HASH_PATTERN.test(tokenHash)) return refuseLink(recoveryUrl, 'magic_link_invalid', 307)
     // Only the browser that asked for the link may spend the token on a GET; everyone else gets a button.
     const match = deviceLinkMatch(requestUrl.searchParams.get(DEVICE_BINDING_PARAM), request.headers)
-    if (match !== 'bound') {
+    const boundOpen = match === 'bound' && await mayOpenLink()
+    if (!boundOpen) {
       // A buyer already signed in here as the link's own account (mail sent by the server, e.g. license or
       // transfer) goes on to the destination, as does any session when the token was used or replaced; the
       // token stays unused (UX-6). A session of ANOTHER account, or one whose link account cannot be read,
@@ -275,10 +284,11 @@ export async function GET(request: NextRequest) {
       const cookieJar = NextResponse.next()
       const supabase = callbackClient(request, cookieJar)
       const { data: current } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }))
-      const account = current.user ? await emailLinkAccount(tokenHash) : null
+      const readable = current.user !== null && match !== 'bound' && await mayOpenLink(current.user.id)
+      const account = !current.user ? null : readable ? await emailLinkAccount(tokenHash) : { status: 'unknown' as const }
       const sameAccount = account !== null && (account.status === 'none' || (account.status === 'owner' && account.userId === current.user?.id))
       const session = !current.user ? '' : sameAccount ? ' session=existing' : ` session=other account=${account?.status}`
-      console.info(`[auth/callback] email link device=unbound reason=${match}${session}`)
+      console.info(`[auth/callback] email link device=unbound reason=${match === 'bound' ? 'limited' : match}${session}`)
       if (current.user && sameAccount) return finishSignIn({ request, origin, supabase, cookieJar, user: current.user, redirectTo, locale, oauth: false, status: 307 })
       const fields = { token_hash: tokenHash, type: requestUrl.searchParams.get('type') ?? undefined, redirect_to: redirectTo ?? undefined, locale: locale ?? undefined }
       const pageLocale = linkLocale === 'pl' || (!linkLocale && /^\/pl(\/|$)/.test(requestUrl.pathname)) ? 'pl' : 'en'
