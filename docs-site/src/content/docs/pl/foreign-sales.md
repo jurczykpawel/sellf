@@ -21,6 +21,7 @@ Przykład przy kursie 1 zł = 0,2298 € razem z marżą: 99,99 zł to 22,99 €
 
 - Kraj odczytujemy z nagłówka `cf-ipcountry` (Cloudflare) albo `x-vercel-ip-country` (Vercel) i na tej podstawie wybieramy walutę. Strona wyjaśnia, dlaczego pokazuje euro i jak to zmienić. Bez tych nagłówków pokazuje walutę produktu, a kupujący nadal może wybrać inną.
 - Lista **Waluta** przy cenie zawiera walutę produktu i wszystkie włączone waluty. Po zmianie zostają e-mail, dodatki, kupon i pola formularza. Własną kwotę kupujący wpisuje od nowa.
+- Przy Stripe Tax i cenie bez podatku zdanie pod zamówieniem mówi, że Stripe doliczy podatek do pokazanej kwoty.
 - Kliknięty wybór pamięta ciasteczko `sellf_currency` przez 180 dni. Zobacz [zgody na ciasteczka](/pl/cookie-consent/#ciasteczko-z-wyborem-waluty).
 - Kurs ustalamy przy otwarciu zamówienia. Późniejsza zmiana kursu, marży albo końcówek nie zmienia tego zamówienia.
 - Gdy waluta przestaje być dostępna, strona wraca do waluty produktu, mówi o tym i czeka na ponowne kliknięcie **Zapłać**. Gdy kursy nie nadejdą w 4 sekundy, strona sprzedaje w walucie produktu.
@@ -34,7 +35,7 @@ Przykład przy kursie 1 zł = 0,2298 € razem z marżą: 99,99 zł to 22,99 €
 
 ## Kupony i własna kwota
 
-Kupon procentowy działa na przeliczonych cenach. Kupon kwotowy przeliczamy dokładnie, bez zaokrąglania do końcówki. Jeśli pokrywa całą cenę w walucie produktu, pokrywa ją też w walucie kupującego. Najniższą własną kwotę przeliczamy i zaokrąglamy w górę do najmniejszej jednostki.
+Kupon procentowy działa na przeliczonych cenach. Za darmo daje zamówienie tylko kupon 100%; niższy zawsze zostawia kwotę do zapłaty, co najmniej najmniejszą, jaką przyjmuje Stripe. Kupon kwotowy przeliczamy dokładnie, bez zaokrąglania do końcówki. Jeśli pokrywa całą cenę w walucie produktu, pokrywa ją też w walucie kupującego. Najniższą własną kwotę przeliczamy i zaokrąglamy w górę do najmniejszej jednostki.
 
 Cena bardzo taniego produktu może w innej walucie spaść poniżej najmniejszej kwoty, którą przyjmuje Stripe. Kupujący płaci wtedy w walucie produktu.
 

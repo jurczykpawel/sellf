@@ -67,7 +67,8 @@ The product page is cached for everyone. `ProductPurchasePage` sets `buyerCurren
 reason (saved choice, country, product) and each offered currency with its applied rate, price-endings flag and
 date. Margin and provider stay on the server. The form waits for this answer (4 s, then the product currency),
 converts product, add-ons, bundle and coupon once with `lib/fx/buyer.ts`, the module the server prices with, and
-always sends the currency. The `sellf_currency` cookie is written only by a click on the choice.
+always sends the currency. The regular price follows a price ending only while the sale is active. The rate note
+promises a final amount unless Stripe Tax adds tax to a net line. The `sellf_currency` cookie is written only by a click on the choice.
 
 `POST /api/create-payment-intent` accepts an optional three-letter `currency` (normalized to uppercase).
 Omitting it or naming the product currency keeps the original checkout, irrespective of country or cookie.
@@ -84,7 +85,8 @@ The purchase event of the status page takes amount and currency from a converted
 
 `priceCheckoutOrder` converts each effective unit price (including sales, bundles, add-ons and set-price
 coupons) before quantity and discount allocation. Verify coupons in the product currency. Convert a
-fixed discount without price endings; it covers the cart exactly when it does so in the product currency. PWYW amounts are already in the buyer currency. Round their
+fixed discount without price endings; it covers the cart exactly when it does so in the product currency. A
+percentage below 100 never zeroes the eligible lines, in any currency (`allocateCouponDiscount`). PWYW amounts are already in the buyer currency. Round their
 converted minimum up to a minor unit (400 `INVALID_CUSTOM_AMOUNT`), and apply the Stripe minimum in
 the buyer currency (422 `AMOUNT_BELOW_MINIMUM`). Converted sessions explicitly disable Adaptive Pricing.
 Each base line is its discounted total divided by the applied rate. Compute the order base amount separately

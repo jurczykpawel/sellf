@@ -21,6 +21,7 @@ Example at 1 PLN = €0.2298 including the margin: PLN 99.99 becomes €22.99, a
 
 - The country comes from the `cf-ipcountry` header (Cloudflare) or `x-vercel-ip-country` (Vercel) and picks the currency. The page says why it shows euros and how to change it. Without either header the page shows the product currency, and the buyer can still choose another one.
 - The **Currency** list next to the price holds the product currency and every enabled currency. After a switch the e-mail, add-ons, coupon and form fields stay; a custom amount is entered again.
+- With Stripe Tax and a price without tax, the note under the order says that Stripe will add tax to the shown amount.
 - The clicked choice is remembered in the `sellf_currency` cookie for 180 days. See [Cookie consent](/cookie-consent/#currency-choice-cookie).
 - The rate is fixed when the order opens. A later change of the rate, the margin or the price endings does not change that order.
 - If a currency stops being available, the page returns to the product currency, says so and waits for another click on **Pay**. When the rates do not arrive within 4 seconds, the page sells in the product currency.
@@ -34,7 +35,7 @@ Example at 1 PLN = €0.2298 including the margin: PLN 99.99 becomes €22.99, a
 
 ## Coupons and custom amounts
 
-A percentage coupon works on the converted prices. An amount coupon is converted exactly, without price endings, and a coupon that covers the whole price in the product currency also covers it in the buyer's currency. The lowest custom amount is converted and rounded up to the smallest unit.
+A percentage coupon works on the converted prices. Only a 100% coupon gives the order for free; a lower one always leaves an amount to pay, at least the smallest amount Stripe accepts. An amount coupon is converted exactly, without price endings, and a coupon that covers the whole price in the product currency also covers it in the buyer's currency. The lowest custom amount is converted and rounded up to the smallest unit.
 
 A very cheap product can fall below the smallest amount Stripe accepts in a currency. The buyer then pays in the product currency.
 
