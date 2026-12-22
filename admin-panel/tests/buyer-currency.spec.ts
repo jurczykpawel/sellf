@@ -3,16 +3,17 @@
  */
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { supabaseAdmin as db } from './helpers/admin-auth';
+import { createTestAdmin, loginAsAdmin, supabaseAdmin as db } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
 import { test, waitForNativeCheckoutReady } from './helpers/checkout-intent';
 import { buyFrom, createCourse, sellInEuro, shot } from './helpers/foreign-sales';
+import { openSettingsTab, PAYMENTS_TAB } from './helpers/settings-tabs';
 
 const TEXT = {
-  pl: { currency: 'Waluta:', eur: '22,99 €', regular: '27,99 €', pln: '99,99 zł', payEur: '26,99 €', payPln: '116,99 zł', equivalent: 'Równowartość 99,99 zł',
+  pl: { currency: 'Waluta:', eur: '22,99 €', regular: '27,99 €', pln: '99,99 zł', payEur: '26,99 €', payPln: '116,99 zł', again: '89,99 zł', equivalent: 'Równowartość 99,99 zł',
     hint: 'Pokazujemy ceny w euro, bo wygląda na to, że kupujesz z Niemiec.', paying: 'Płacisz w euro.', inBase: 'Zapłać w złotych (116,99 zł)',
     transfer: 'Przelew tradycyjny jest dostępny tylko w złotych.', back: 'Przełącz na PLN' },
-  en: { currency: 'Currency:', eur: '€22.99', regular: '€27.99', pln: 'PLN 99.99', payEur: '€26.99', payPln: 'PLN 116.99', equivalent: 'Equivalent to PLN 99.99',
+  en: { currency: 'Currency:', eur: '€22.99', regular: '€27.99', pln: 'PLN 99.99', payEur: '€26.99', payPln: 'PLN 116.99', again: 'PLN 89.99', equivalent: 'Equivalent to PLN 99.99',
     hint: 'We show prices in euros because it looks like you are buying from Germany.', paying: 'You are paying in euros.', inBase: 'PLN 116.99',
     transfer: 'Traditional bank transfer is available only in', back: 'Switch to PLN' },
 };
@@ -69,6 +70,7 @@ for (const locale of ['pl', 'en'] as const) for (const width of [390, 1280]) {
     await page.reload();
     await expect(price(page)).toHaveText(t.pln);
     await expect(page.getByLabel(t.currency)).toHaveValue('PLN');
+    await expectCharge(page, t.again, 'PLN', 8999);
   });
 }
 
@@ -84,8 +86,10 @@ for (const locale of ['pl', 'en'] as const) test(`${locale}: bank transfer retur
     await expect(page.getByText(t.transfer)).toBeVisible();
     await expect(page.locator('input[name=payment-method]')).toHaveCount(0);
     await shot(page, `${locale}-1280-transfer-eur`);
+    await waitForNativeCheckoutReady(page);
     await page.getByRole('button', { name: t.back }).click();
     await expect(price(page)).toHaveText(t.pln);
+    await expectCharge(page, t.pln, 'PLN', 9999);
     await page.locator('input[name=payment-method][value=transfer]').check();
     await expect(page.getByText(t.transfer)).toHaveCount(0);
     await shot(page, `${locale}-1280-transfer-pln`);
@@ -113,4 +117,23 @@ test('shows no choice and asks no rate when foreign sales are off', async ({ pag
   await expectCharge(page, TEXT.pl.pln, 'PLN', 9999);
   await expect(page.getByLabel('Waluta:')).toHaveCount(0);
   expect(asked).toEqual([]);
+});
+
+test('an admin switches foreign sales on and a buyer from Germany sees euros', async ({ page }) => {
+  await db.from('shop_config').update({ foreign_sales_mode: 'off' }).not('id', 'is', null).throwOnError();
+  const admin = await createTestAdmin('foreign-sales');
+  try {
+    await loginAsAdmin(page, admin.email, admin.password);
+    const settings = page.getByRole('region', { name: /^(Foreign sales|Sprzedaż za granicę)$/ });
+    await openSettingsTab(page, PAYMENTS_TAB, settings);
+    await settings.getByRole('radio', { name: /Sellf conversion|Nasze przeliczanie/ }).check();
+    await settings.getByRole('button', { name: /^(Save|Zapisz)$/ }).click();
+    await expect.poll(async () => (await db.from('shop_config').select('foreign_sales_mode').single()).data?.foreign_sales_mode).toBe('convert');
+    await settings.scrollIntoViewIfNeeded();
+    await shot(page, 'admin-1280-settings');
+    course = await createCourse('en');
+    await buyFrom(page, 'DE');
+    await page.goto(`/en/checkout/${course.slug}`);
+    await expectCharge(page, TEXT.en.eur, 'EUR', 2299);
+  } finally { await admin.cleanup(); }
 });
