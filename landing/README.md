@@ -36,6 +36,23 @@ One post is two files with the same name: `src/content/blog/<slug>.md` (Polish) 
 
 Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml`, to `llms.txt`, and draws its 1200×630 share image (`dist/og/blog/<slug>-<lang>.png`). Drafts appear in none of these, and their films and pictures stay out of `dist`.
 
+## From a feature to a post
+
+1. Pick a feature that answers a buyer's question ("how do I sell X"). One post, one question; the file name is the Polish search phrase.
+2. Check the behaviour on `main` in `../admin-panel/src/` and `../docs-site/src/content/docs/`. Note `file:line` for every claim about Sellf.
+3. Check the licence in `../admin-panel/src/lib/license/features.ts`. State a Registered or Pro requirement before the first step that needs it.
+4. Copy panel labels exactly from `../admin-panel/src/messages/{pl,en}.json`, and confirm a component renders the control.
+5. Structure, 450–800 words:
+   - first paragraph: the answer to the buyer's question, with the keyword;
+   - one person, one product, amounts with the arithmetic shown, called an example (never a customer result);
+   - numbered panel steps, then what the buyer sees, then what to watch out for (cron, currency, consent);
+   - a link to the offer (`/#feature-…`, `/#pricing`).
+6. English is a full text for a seller outside Poland: amounts in `$`, same headings and links.
+7. Language gate: run every Polish text through `/ghost` and its `harness.md`. No em dashes.
+8. Commands: `bun run new:post -- <slug> "<phrase>"`, write, then `bun run lint && bun run typecheck && bun run test`.
+   `bun run check:blog` skips drafts: to check SEO rules, drop `draft: true` locally, run it, restore it.
+9. Keep `draft: true` in both files until the owner approves.
+
 ## Optional analytics
 
 Defaults: disabled, no external analytics requests, no consent banner. Copy `.env.example` to `.env` and set build-time variables only after choosing the landing's measurement accounts. Preview hosts and localhost cannot send events even when configured. Umami is the primary optional tool; GTM is separately optional and requires marketing consent. No identifiers are embedded in source.
