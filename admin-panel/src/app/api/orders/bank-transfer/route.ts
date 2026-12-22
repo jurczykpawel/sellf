@@ -1,4 +1,5 @@
 /** Public transfer placement. @see lib/orders/bank-transfer-config.ts */
+import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { after, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -85,6 +86,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (!event.success) return fail(event.error, event.status);
       price = event.price;
     }
+    const lowPrice = product.event_mode ? null : belowSellerMinimum(price, product);
+    if (lowPrice) return fail(lowPrice);
     const { data: offers, error: offerError } = await db.rpc('get_product_order_bumps', { product_id_param: product.id });
     if (offerError) return fail('Order bumps unavailable', 503);
     const requested = [...new Set(body.bumpProductIds)];

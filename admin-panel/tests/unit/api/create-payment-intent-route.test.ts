@@ -748,3 +748,30 @@ describe("another installation's open session (W219b)", () => {
     expect(mocks.sessionsExpire).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /api/create-payment-intent — seller minimum without an amount', () => {
+  const PWYW = { allow_custom_price: true, custom_price_min: 5 };
+  beforeEach(() => { mocks.getUser.mockResolvedValue({ data: { user: null } }); });
+
+  it('refuses a price under the minimum and places no order', async () => {
+    mocks.productOverride = { ...PWYW, price: 0 };
+    const res = await POST(makeRequest({ email: 'guest@example.com' }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain('at least 5 PLN');
+    expect(mocks.adminRpc.mock.calls.some(([name]) => name === 'place_order')).toBe(false);
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('sells at the price when it is not under the minimum', async () => {
+    mocks.productOverride = { ...PWYW, price: 20 };
+    expect((await POST(makeRequest({ email: 'guest@example.com' }))).status).toBe(200);
+  });
+
+  it('refuses a subscription billed under the minimum when no amount is chosen', async () => {
+    mocks.productOverride = { ...PWYW, price: 0, recurring_price: 2, product_type: 'subscription', billing_interval: 'month' };
+    const res = await POST(makeRequest({ email: 'guest@example.com' }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain('at least 5 PLN');
+    expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+  });
+});

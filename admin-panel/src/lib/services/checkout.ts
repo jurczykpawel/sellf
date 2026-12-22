@@ -1,3 +1,4 @@
+import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
@@ -12,7 +13,6 @@ import {
   CheckoutSessionOptions,
   CreateCheckoutRequest,
 } from '@/types/checkout';
-import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { validateCustomAmount } from '@/lib/payment/custom-amount';
 import { STRIPE_CONFIG, CHECKOUT_ERRORS, HTTP_STATUS } from '@/lib/stripe/config';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
@@ -166,6 +166,10 @@ export class CheckoutService {
     if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
       throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
     }
+    const charged = options.customAmount || (options.product.product_type === 'subscription'
+      ? options.product.recurring_price ?? options.product.price : getEffectiveUnitPrice(options.product));
+    const lowPrice = belowSellerMinimum(charged, options.product);
+    if (lowPrice) throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, lowPrice, HTTP_STATUS.BAD_REQUEST);
     try {
       // Subscription products bypass bumps / coupons / PWYW (MVP scope).
       if (options.product.product_type === 'subscription') {
@@ -182,14 +186,6 @@ export class CheckoutService {
       // The coupon allocation below then applies on top of whichever base wins.
       let pricedMainProduct = options.product;
       if (customAmount !== undefined && customAmount > 0) {
-        const minPrice = pricedMainProduct.custom_price_min ?? minimumChargeAmount(pricedMainProduct.currency);
-        if (customAmount < minPrice) {
-          throw new CheckoutError(
-            CheckoutErrorType.VALIDATION_ERROR,
-            `Amount must be at least ${minPrice} ${pricedMainProduct.currency}`,
-            HTTP_STATUS.BAD_REQUEST
-          );
-        }
         pricedMainProduct = { ...pricedMainProduct, price: customAmount };
       } else {
         pricedMainProduct = { ...pricedMainProduct, price: getEffectiveUnitPrice(pricedMainProduct) };

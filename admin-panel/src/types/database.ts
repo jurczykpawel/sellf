@@ -6523,6 +6523,10 @@ export type Database = {
         Args: { reason_param?: string; transaction_id_param: string }
         Returns: Json
       }
+      currency_minimum_charge: {
+        Args: { currency_code: string }
+        Returns: number
+      }
       currency_minor_factor: {
         Args: { currency_code: string }
         Returns: number

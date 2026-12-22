@@ -11,7 +11,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
-import { validateCustomAmount } from '@/lib/payment/custom-amount';
+import { belowSellerMinimum, validateCustomAmount } from '@/lib/payment/custom-amount';
 import { getStripeServer } from '@/lib/stripe/server';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
 import { findReusableCheckoutSession, updateCheckoutSessionCart } from '@/lib/stripe/checkout-session-update';
@@ -358,6 +358,10 @@ export async function POST(request: NextRequest) {
       const isPwywSubscription =
         subscriptionProduct.allow_custom_price === true && customAmount !== undefined;
 
+      const lowRecurring = customAmount === undefined
+        ? belowSellerMinimum(product.recurring_price ?? product.price, product) : null;
+      if (lowRecurring) return NextResponse.json({ error: lowRecurring }, { status: 400 });
+
       if (!isPwywSubscription && (requestedBumpIds.length > 0 || couponCode || customAmount !== undefined)) {
         return NextResponse.json(
           { error: 'Coupons, custom amounts, and order bumps are not supported for subscription checkout' },
@@ -499,6 +503,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: v.error }, { status: 400 });
       }
     }
+
+    // Without a chosen amount the listed price is charged, and it must reach the seller's minimum too.
+    const lowPrice = product.event_mode ? null : belowSellerMinimum(customAmount ?? getEffectiveUnitPrice(product), product);
+    if (lowPrice) return NextResponse.json({ error: lowPrice }, { status: 400 });
 
     // 4. Fetch and validate bump products (supports multiple)
     // SECURITY: Must validate that each bumpProductId is a valid order bump for this product

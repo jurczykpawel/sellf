@@ -121,3 +121,32 @@ describe('free product rule', () => {
     expect(await claim((await buyer()).client, event.slug, await coupon('percentage', 100))).toBe(false);
   });
 });
+
+describe('seller minimum on the main order line', () => {
+  async function place(p: { id: string }, unitPrice: number, provider: 'stripe' | 'bank_transfer') {
+    return admin.rpc('place_order', {
+      p_order: { product_id: p.id, currency: 'PLN', payment_provider: provider, customer_email: `rule-${RUN}-order@example.com`, session_id: `cs_test_rule${Math.random().toString(36).slice(2)}` },
+      p_lines: [{ product_id: p.id, item_type: 'main_product', quantity: 1, unit_price: unitPrice, total_price: unitPrice, discounted_total: unitPrice, currency: 'PLN', product_name: 'Line' }],
+    });
+  }
+
+  it.each(['stripe', 'bank_transfer'] as const)('%s order below the minimum is refused', async (provider) => {
+    const tip = await product({ price: 0, allow_custom_price: true, custom_price_min: 5 });
+    const refused = await place(tip, 4, provider);
+    expect(refused.error?.message).toContain('below the minimum');
+  });
+
+  it('an order at the minimum is placed; without a minimum the smallest payment of the currency applies', async () => {
+    const tip = await product({ price: 0, allow_custom_price: true, custom_price_min: 5 });
+    expect((await place(tip, 5, 'stripe')).error).toBeNull();
+    const open = await product({ price: 0, allow_custom_price: true, custom_price_min: null });
+    expect((await place(open, 1, 'stripe')).error?.message).toContain('below the minimum');
+    expect((await place(open, minimumChargeAmount('PLN'), 'stripe')).error).toBeNull();
+  });
+
+  it('the database and the application agree on the smallest payment of every currency', () => {
+    const codes = ['PLN', 'USD', 'EUR', 'GBP', 'JPY', 'KRW', 'CZK', 'HUF', 'AED', 'DKK', 'HKD', 'MXN', 'MYR', 'NOK', 'RON', 'SEK', 'THB', 'CHF', 'VND'];
+    const rows = sql(codes.map(code => `SELECT '${code}', public.currency_minimum_charge('${code}');`).join('\n')).split('\n');
+    expect(rows.map(r => Number(r.split('|')[1]))).toEqual(codes.map(minimumChargeAmount));
+  });
+});

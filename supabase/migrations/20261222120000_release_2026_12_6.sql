@@ -513,3 +513,87 @@ CREATE OR REPLACE FUNCTION public.is_free_claimable_product(p_product_id uuid) R
       AND public.is_free_grantable_now(p.product_type, p.available_from, p.available_until)
   );
 $$;
+
+
+-- Seller minimum.
+-- The smallest card payment of a currency; the SQL twin of minimumChargeAmount().
+CREATE FUNCTION public.currency_minimum_charge(currency_code text) RETURNS numeric
+LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT CASE upper(currency_code)
+    WHEN 'AED' THEN 2 WHEN 'CZK' THEN 15 WHEN 'DKK' THEN 2.5 WHEN 'GBP' THEN 0.3 WHEN 'HKD' THEN 4 WHEN 'HUF' THEN 175
+    WHEN 'JPY' THEN 50 WHEN 'KRW' THEN 50 WHEN 'MXN' THEN 10 WHEN 'MYR' THEN 2 WHEN 'NOK' THEN 3 WHEN 'PLN' THEN 2
+    WHEN 'RON' THEN 2 WHEN 'SEK' THEN 3 WHEN 'THB' THEN 10 ELSE 0.5 END::numeric;
+$$;
+REVOKE ALL ON FUNCTION public.currency_minimum_charge(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.currency_minimum_charge(text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public._price_order_lines(p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  li public.payment_line_items%ROWTYPE;
+  product public.products%ROWTYPE;
+  entry jsonb;
+  saved_lines jsonb := '[]'::jsonb;
+  provider text := coalesce(p_order->>'payment_provider', 'stripe');
+  main_id uuid := (p_order->>'product_id')::uuid;
+  currency_code text := upper(p_order->>'currency');
+  factor numeric := public.currency_minor_factor(currency_code);
+  main_count integer := 0;
+  charge numeric := 0;
+  net_sum numeric := 0;
+  tax_sum numeric := 0;
+  basis numeric;
+  tax numeric;
+BEGIN
+  IF jsonb_typeof(p_order) IS DISTINCT FROM 'object' OR jsonb_typeof(p_lines) IS DISTINCT FROM 'array'
+    OR octet_length(p_order::text) > 65536 OR octet_length(p_lines::text) > 131072 THEN
+    RAISE EXCEPTION 'Invalid order payload' USING ERRCODE = '22023';
+  END IF;
+  IF provider NOT IN ('stripe','bank_transfer') OR jsonb_array_length(p_lines) NOT BETWEEN 1 AND 21 THEN
+    RAISE EXCEPTION 'Invalid order provider or line count' USING ERRCODE = '22023';
+  END IF;
+  -- Validate all bindings and compute the payable amount before storing any rows.
+  FOR entry IN SELECT value FROM jsonb_array_elements(p_lines) LOOP
+    IF jsonb_typeof(entry) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Invalid line'; END IF;
+    li := jsonb_populate_record(NULL::public.payment_line_items, entry);
+    SELECT * INTO product FROM public.products WHERE id = li.product_id AND is_active FOR SHARE;
+    IF NOT FOUND OR upper(product.currency) IS DISTINCT FROM currency_code
+      OR upper(li.currency) IS DISTINCT FROM currency_code THEN RAISE EXCEPTION 'Invalid line product or currency'; END IF;
+    IF li.quantity IS NULL OR li.quantity NOT BETWEEN 1 AND 100
+      OR li.unit_price IS NULL OR li.unit_price NOT BETWEEN 0 AND 99999999
+      OR li.total_price IS DISTINCT FROM li.unit_price * li.quantity
+      OR li.discounted_total IS NULL OR li.discounted_total NOT BETWEEN 0 AND 99999999
+      OR li.discounted_total * factor <> round(li.discounted_total * factor)
+      OR li.unit_price * factor <> round(li.unit_price * factor)
+      OR (li.vat_rate IS NOT NULL AND li.vat_rate NOT BETWEEN 0 AND 100)
+      OR (li.tax_behavior IS NOT NULL AND li.tax_behavior NOT IN ('inclusive','exclusive')) THEN
+      RAISE EXCEPTION 'Invalid line pricing';
+    END IF;
+    IF li.item_type = 'main_product' AND li.product_id = main_id AND li.order_bump_id IS NULL THEN
+      main_count := main_count + 1;
+      IF product.allow_custom_price AND NOT coalesce(product.event_mode, false)
+        AND li.unit_price < coalesce(product.custom_price_min, public.currency_minimum_charge(currency_code)) THEN
+        RAISE EXCEPTION 'Price below the minimum of this product' USING ERRCODE = '22023';
+      END IF;
+    ELSIF li.item_type = 'order_bump' AND li.quantity = 1 AND EXISTS (
+      SELECT 1 FROM public.order_bumps ob WHERE ob.id = li.order_bump_id
+        AND ob.main_product_id = main_id AND ob.bump_product_id = li.product_id AND ob.is_active
+    ) THEN NULL;
+    ELSE RAISE EXCEPTION 'Invalid order line binding'; END IF;
+    basis := round(li.discounted_total * factor);
+    tax := CASE WHEN coalesce(li.vat_exempt, false) OR coalesce(li.vat_rate, 0) = 0 OR li.tax_behavior IS NULL THEN 0
+      WHEN li.tax_behavior = 'inclusive' THEN round(basis * li.vat_rate / (100 + li.vat_rate))
+      ELSE round(basis * li.vat_rate / 100) END;
+    charge := charge + basis + CASE WHEN li.tax_behavior = 'exclusive' THEN tax ELSE 0 END;
+    net_sum := net_sum + basis - CASE WHEN li.tax_behavior = 'inclusive' THEN tax ELSE 0 END;
+    tax_sum := tax_sum + tax;
+    li.net_amount := basis - CASE WHEN li.tax_behavior = 'inclusive' THEN tax ELSE 0 END;
+    li.tax_amount := tax;
+    saved_lines := saved_lines || jsonb_build_array(to_jsonb(li));
+  END LOOP;
+  IF main_count <> 1 THEN RAISE EXCEPTION 'Exactly one main product is required'; END IF;
+  RETURN jsonb_build_object('lines', saved_lines, 'charge', charge, 'net_sum', net_sum, 'tax_sum', tax_sum);
+END;
+$$;

@@ -642,6 +642,10 @@ BEGIN
     END IF;
     IF li.item_type = 'main_product' AND li.product_id = main_id AND li.order_bump_id IS NULL THEN
       main_count := main_count + 1;
+      IF product.allow_custom_price AND NOT coalesce(product.event_mode, false)
+        AND li.unit_price < coalesce(product.custom_price_min, public.currency_minimum_charge(currency_code)) THEN
+        RAISE EXCEPTION 'Price below the minimum of this product' USING ERRCODE = '22023';
+      END IF;
     ELSIF li.item_type = 'order_bump' AND li.quantity = 1 AND EXISTS (
       SELECT 1 FROM public.order_bumps ob WHERE ob.id = li.order_bump_id
         AND ob.main_product_id = main_id AND ob.bump_product_id = li.product_id AND ob.is_active
@@ -6090,6 +6094,23 @@ $$;
 
 
 ALTER FUNCTION public.create_refund_request(transaction_id_param uuid, reason_param text) OWNER TO postgres;
+
+--
+-- Name: currency_minimum_charge(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.currency_minimum_charge(currency_code text) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE upper(currency_code)
+    WHEN 'AED' THEN 2 WHEN 'CZK' THEN 15 WHEN 'DKK' THEN 2.5 WHEN 'GBP' THEN 0.3 WHEN 'HKD' THEN 4 WHEN 'HUF' THEN 175
+    WHEN 'JPY' THEN 50 WHEN 'KRW' THEN 50 WHEN 'MXN' THEN 10 WHEN 'MYR' THEN 2 WHEN 'NOK' THEN 3 WHEN 'PLN' THEN 2
+    WHEN 'RON' THEN 2 WHEN 'SEK' THEN 3 WHEN 'THB' THEN 10 ELSE 0.5 END::numeric;
+$$;
+
+
+ALTER FUNCTION public.currency_minimum_charge(currency_code text) OWNER TO postgres;
 
 --
 -- Name: currency_minor_factor(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -26881,6 +26902,8 @@ function | public.create_import_batch(p_source_system text, p_created_by uuid, p
 function | public.create_refund_request(transaction_id_param uuid, reason_param text) | authenticated | EXECUTE | postgres | -
 function | public.create_refund_request(transaction_id_param uuid, reason_param text) | postgres | EXECUTE | postgres | -
 function | public.create_refund_request(transaction_id_param uuid, reason_param text) | service_role | EXECUTE | postgres | -
+function | public.currency_minimum_charge(currency_code text) | postgres | EXECUTE | postgres | -
+function | public.currency_minimum_charge(currency_code text) | service_role | EXECUTE | postgres | -
 function | public.currency_minor_factor(currency_code text) | postgres | EXECUTE | postgres | -
 function | public.currency_minor_factor(currency_code text) | PUBLIC | EXECUTE | postgres | -
 function | public.currency_minor_factor(currency_code text) | service_role | EXECUTE | postgres | -
