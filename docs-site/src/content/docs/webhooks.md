@@ -239,6 +239,8 @@ each invoice at purchase (so they don't change if the buyer later edits their pr
   scale accordingly.
 - `nip` / address fields appear only for B2B (a tax id on the invoice); `net`/`tax`/`vatRate`
   only when tax was captured (`taxSnapshotStatus: captured`).
+- `invoice.paid` `vatRate` is the percentage of the Stripe tax rate applied to the invoice. When Stripe
+  gives none, it is worked out from the rounded `net` and `tax`; it is `null` with no or several tax components.
 - `taxIdType` (`pl_nip`, `eu_vat`, `other`) and `taxIdCountry` follow the company country and
   appear next to `nip` in both `invoice.paid` and `purchase.completed` (`invoice` object); both are
   `null` when there is no tax id. Profile checkouts also store `tax_id_type`, `tax_id_country`
@@ -457,6 +459,9 @@ that dispute: you receive `license.issued` followed by `license.revoked` with
 `dispute.stripeDisputeId`, and `purchase.completed.licenses[]` omits it. A win or a closed inquiry
 restores it (`license.restored`).
 
+In `license.issued` and `license.updated`, `license.expiresAt` is the expiry saved for the license when the
+message is sent, together with `licenseKey`: an access extension made before delivery shows its new date.
+
 `license.updated` reports a changed license expiry deadline, including cancellation without
 a refund. Its `license.expiresAt` is the ledger deadline, and `licenseKey` carries the key that is
 valid now. For a subscription the signed token is unchanged. For a license issued with a manual
@@ -578,7 +583,6 @@ When a delivery fails (network error, non-2xx response, SSRF block) the worker r
 | 2 → 3   |                    5 min |
 | 3 → 4   |                   30 min |
 | 4 → 5   |                    2 hrs |
-| 5 → 6   |                   12 hrs |
 
 After the 5th failed attempt the delivery enters the **dead-letter queue** (status `permanently_failed`). It stays there until an admin clicks **Replay** in `/dashboard/webhooks/deliveries`, at which point the attempt counter resets to 0 and the row goes back to `pending_retry` with `next_retry_at = NOW()` for the worker to pick up.
 
