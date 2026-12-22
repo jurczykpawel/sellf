@@ -2275,5 +2275,14 @@
   ],
   "b8eeb98c0447597ade8a91ee0aaef5a89beaf212": [
     "foreign-sales.md"
+  ],
+  "3e10abc4ef92f4b60229e427da7b51098cb538d2": [
+    "foreign-sales.md",
+    "webhooks.md",
+    "api.md",
+    "invoicing.md"
+  ],
+  "73d7afe1fe8c819d1d9e7de347def0d453e827bc": [
+    "none — explicit grants of an unchanged revenue function in the unreleased migration"
   ]
 }
