@@ -282,10 +282,10 @@ describe('email link bound to the requesting browser', () => {
 
   const ADMIN = { id: 'admin-1', email: 'admin@shop.example.com', app_metadata: {} };
 
-  describe('opening links is limited before the token is looked at', () => {
+  describe('opening links takes a slot of the request limit', () => {
     const limitOf = (identity: 'client' | 'account') => async (...args: unknown[]) => (args[3] ? 'account' : 'client') !== identity;
 
-    it.each(['client', 'account'] as const)('a signed-in browser past the limit of its %s gets the same button for any token', async (identity) => {
+    it.each(['client', 'account'] as const)('a signed-in browser past the limit of its %s gets the sign-in button', async (identity) => {
       getUser.mockResolvedValue({ data: { user: ADMIN }, error: null });
       checkRateLimit.mockImplementation(limitOf(identity) as never);
       const response = await open(emailLink(null));
@@ -305,7 +305,16 @@ describe('email link bound to the requesting browser', () => {
       expect(formFields(await response.text()).token_hash).toBe(TOKEN);
     });
 
-    it('counts per client and per signed-in account, and not where the token is never looked at', async () => {
+    it('the same holds when that browser is also signed in', async () => {
+      getUser.mockResolvedValue({ data: { user: USER }, error: null });
+      checkRateLimit.mockResolvedValueOnce(false);
+      const response = await open(emailLink(deviceBindingFor(DEVICE)!), DEVICE);
+      expect(verifyOtp).not.toHaveBeenCalled();
+      expect(emailLinkAccount).not.toHaveBeenCalled();
+      expect(response.status).toBe(200);
+    });
+
+    it('counts per client and per signed-in account, and not on the plain button page', async () => {
       await open(emailLink(null));
       expect(checkRateLimit).not.toHaveBeenCalled();
       getUser.mockResolvedValue({ data: { user: USER }, error: null });

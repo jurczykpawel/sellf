@@ -34,7 +34,7 @@ import {
 import { ApiAuthError, ApiValidationError, ApiPayloadTooLargeError } from './errors';
 import { readBodyWithByteLimit, DEFAULT_MAX_BODY_BYTES } from './body-limit';
 import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
-import { extractTrustedClientIp } from '@/lib/security/client-ip';
+import { extractTrustedClientIp, rateLimitSource } from '@/lib/security/client-ip';
 import { isSessionWriteAllowed } from '@/lib/security/session-write-guard';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 
@@ -279,7 +279,7 @@ async function authenticateViaApiKey(request: NextRequest): Promise<Omit<ApiKeyA
 
   // No trusted IP → use one global bucket; per-UA is attacker-shardable.
   const trustedIp = extractTrustedClientIp(request.headers);
-  const verifyIdentifier = trustedIp ? `ip:${trustedIp}` : 'global:unknown-source';
+  const verifyIdentifier = trustedIp ? `ip:${rateLimitSource(trustedIp)}` : 'global:unknown-source';
   const verifyAttemptCap = trustedIp ? 60 : 600;
   const verifyAttemptAllowed = await checkRateLimitForIdentifier(
     'api_key_verify',

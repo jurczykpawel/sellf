@@ -219,8 +219,8 @@ function pathLocale(request: NextRequest): 'pl' | null {
 }
 
 /**
- * One slot for opening a link whose answer depends on its token. False past the limit and when the
- * limiter is unavailable: the caller then shows the button without looking at the token.
+ * One slot of the limit for opening links. False past the limit and when the limiter is unavailable:
+ * the caller then shows the sign-in button.
  */
 async function mayOpenLink(userId?: string): Promise<boolean> {
   return (await checkRateLimit('auth_callback_open', 20, 15)) && (!userId || await checkRateLimit('auth_callback_open', 20, 15, userId))

@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import { createPlatformClient } from '@/lib/supabase/admin';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
-import { extractTrustedClientIp } from '@/lib/security/client-ip';
+import { extractTrustedClientIp, rateLimitSource } from '@/lib/security/client-ip';
 
 /**
  * Rate Limiting with automatic backend selection
@@ -50,7 +50,7 @@ export async function getRateLimitIdentifier(userId?: string): Promise<string> {
   const headersList = await headers();
 
   const trustedIp = extractTrustedClientIp(headersList);
-  if (trustedIp) return `ip:${trustedIp}`;
+  if (trustedIp) return `ip:${rateLimitSource(trustedIp)}`;
 
   const ua = headersList.get('user-agent') || '';
   const lang = headersList.get('accept-language') || '';

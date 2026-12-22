@@ -1,5 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { extractTrustedClientIp, getClientIp } from '@/lib/security/client-ip';
+import { getRateLimitIdentifier } from '@/lib/rate-limiting';
+
+const requestHeaders = vi.hoisted(() => vi.fn());
+vi.mock('next/headers', () => ({ headers: requestHeaders }));
 
 function buildHeaders(entries: Record<string, string>): { get(name: string): string | null } {
   const lower = Object.fromEntries(Object.entries(entries).map(([k, v]) => [k.toLowerCase(), v]));
@@ -105,5 +109,36 @@ describe('getClientIp', () => {
     process.env.TRUSTED_PROXY = 'true';
     const request = new Request('http://localhost/');
     expect(getClientIp(request)).toBe('unknown');
+  });
+});
+
+describe('request limits count an IPv6 network as one client', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const identifierFor = async (ip: string) => {
+    vi.stubEnv('TRUSTED_PROXY', 'true');
+    requestHeaders.mockResolvedValue(new Headers({ 'x-forwarded-for': ip }));
+    return getRateLimitIdentifier();
+  };
+
+  it.each([
+    ['2001:db8:1:2::1', '2001:db8:1:2:ffff:ffff:ffff:ffff'],
+    ['2001:db8:1:2::1', '2001:0DB8:0001:0002:0:0:0:9'],
+    ['2001:db8::1', '2001:db8:0:0:5::'],
+    ['fe80::1%eth0', 'fe80::2'],
+  ])('%s and %s share a limit', async (one, other) => {
+    expect(await identifierFor(one)).toBe(await identifierFor(other));
+  });
+
+  it.each([
+    ['2001:db8:1:2::1', '2001:db8:1:3::1'],
+    ['203.0.113.10', '203.0.113.11'],
+    ['::ffff:203.0.113.10', '::ffff:203.0.113.11'],
+    ['::ffff:cb00:710a', '::ffff:cb00:710b'],
+  ])('%s and %s do not', async (one, other) => {
+    expect(await identifierFor(one)).not.toBe(await identifierFor(other));
+  });
+
+  it('keeps the IPv4 identifier', async () => {
+    expect(await identifierFor('203.0.113.10')).toBe('ip:203.0.113.10');
   });
 });
