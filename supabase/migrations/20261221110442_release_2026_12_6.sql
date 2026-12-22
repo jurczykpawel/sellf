@@ -1471,7 +1471,7 @@ $$;
 -- Managed Payments: the order, provider observations and audit entries commit together.
 -- Keep the same optimistic comparison as the Stripe webhook. Only new versions are audited,
 -- including the original status when the first delivery already sees a later one.
-CREATE FUNCTION public.apply_managed_external_refund(
+CREATE OR REPLACE FUNCTION public.apply_managed_external_refund(
   p_transaction_id uuid, p_refund_id text, p_amount integer, p_currency text, p_status text,
   p_initial_status text, p_total integer, p_payment_status text, p_refunded_at timestamptz,
   p_previous_total integer, p_previous_id text DEFAULT NULL, p_previous_status text DEFAULT NULL

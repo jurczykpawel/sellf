@@ -19,12 +19,12 @@ vi.mock('@/lib/services/webhook-service', async original => ({
 const tx = { id: 'tx-order', order_number: 1001, session_id: 'cs_order', customer_email: 'buyer@example.test', user_id: null, metadata: {}, custom_field_values: {}, fulfillment_pending: true };
 const line = { product_id: 'product', item_type: 'main_product', discounted_total: 123, currency: 'PLN', vat_rate: 23, tax_behavior: 'inclusive', vat_exempt: false, net_amount: 10000, tax_amount: 2300 };
 const product = { id: 'product', name: 'Course', slug: 'course', price: 123, currency: 'PLN', icon: null };
-function client() {
+function client(sales_mode?: 'managed' | 'direct') {
   return { from: (table: string) => {
     const q = {
       select: () => q, eq: () => q, update: vi.fn(() => q),
       maybeSingle: async () => ({ data: null, error: null }),
-      single: async () => ({ data: table === 'products' ? product : tx, error: null }),
+      single: async () => ({ data: table === 'products' ? product : { ...tx, sales_mode }, error: null }),
       then: (resolve: (value: unknown) => void) => resolve({ data: table === 'payment_line_items' ? [line] : null, error: null }),
     };
     return q;
@@ -109,15 +109,17 @@ it.each(['stripe', 'offline'] as const)('passes stored profile details to the %s
   expect(mocks.trigger.mock.calls[0][1].invoice.companyName).toBe('Gmina Przykładowa');
 });
 
-it('applies a dispute Stripe opened before the payment was stored, before issuing licenses @J198', async () => {
+it.each(['direct','managed'] as const)('applies an early Stripe dispute before issuing licenses for %s @J198', async mode => {
+  mocks.order.length = 0;
+  mocks.capture.mockImplementationOnce(async () => { mocks.order.push('tax'); });
   mocks.dispute.mockImplementation(async () => { mocks.order.push('dispute'); return { processed: true, message: 'ok' }; });
   mocks.licenses.mockImplementation(async () => { mocks.order.push('licenses'); return []; });
   const dispute = { id: 'dp_early', status: 'needs_response' };
   const list = vi.fn(async () => ({ data: [dispute] }));
-  await fulfillPaidOrder({ ...common(), stripe: { disputes: { list } } as unknown as Stripe, sessionId: 'cs_order', paymentIntentId: 'pi_order' });
+  await fulfillPaidOrder({ ...common(), supabase: client(mode) as never, stripe: { disputes: { list } } as unknown as Stripe, sessionId: 'cs_order', paymentIntentId: 'pi_order' });
   expect(list).toHaveBeenCalledWith({ payment_intent: 'pi_order', limit: 10 });
-  expect(mocks.dispute).toHaveBeenCalledWith(dispute, expect.anything(), expect.anything(), false);
-  expect(mocks.order).toEqual(['dispute', 'licenses']);
+  expect(mocks.dispute).toHaveBeenCalledWith(dispute, expect.anything(), expect.anything(), false, undefined, 'fulfillment');
+  expect(mocks.order).toEqual(mode === 'managed' ? ['tax','dispute','licenses'] : ['dispute','licenses','tax']);
 });
 
 it.each(['stripe', 'offline'] as const)('mails the buyer the license key of a paid %s order, like a free claim (W146) @J01', async kind => {
