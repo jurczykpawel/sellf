@@ -1,4 +1,5 @@
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
+import { isValidEmailFormat } from '@/lib/validations/email-format';
 import { DEFAULT_ECB_BASE_URL } from '@/lib/services/currencyService';
 
 export function assertTrustedProxyConfig(): void {
@@ -134,6 +135,13 @@ export function assertPublicBaseUrl(): void {
   }
 }
 
+/** An optional SELLF_ADMIN_EMAIL that is not one address would leave a new shop without an administrator. */
+export function assertAdminEmail(): void {
+  const value = process.env.SELLF_ADMIN_EMAIL?.trim();
+  if (!value || isValidEmailFormat(value)) return;
+  throw new Error('Refusing to start: SELLF_ADMIN_EMAIL is not an e-mail address. Set one address, without quotes, or remove it.');
+}
+
 /** Run every production startup gate in one call. */
 export function assertProductionStartupConfig(): void {
   assertNodeEnvIsSet();
@@ -143,4 +151,5 @@ export function assertProductionStartupConfig(): void {
   assertCheckoutBindingSecret();
   assertAppEncryptionKey();
   assertCurrencyProviderBaseUrl();
+  assertAdminEmail();
 }

@@ -6323,6 +6323,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_first_admin: {
+        Args: { p_admin_email: string; p_user_id: string }
+        Returns: boolean
+      }
       claim_guest_purchases_for_user: {
         Args: { p_user_id: string }
         Returns: Json

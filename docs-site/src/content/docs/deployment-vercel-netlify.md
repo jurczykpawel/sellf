@@ -94,6 +94,7 @@ You'll be asked to authorize the platform on your GitHub, choose a project name,
 | `SUPABASE_SERVICE_ROLE_KEY` | from Step 2 |
 | `STRIPE_SECRET_KEY` | `sk_test_…` from Step 3 |
 | `STRIPE_PUBLISHABLE_KEY` | `pk_test_…` from Step 3 |
+| `SELLF_ADMIN_EMAIL` | recommended: your e-mail address |
 | `SITE_URL` | **best guess** for now: `https://<your-project-name>.vercel.app` or `.netlify.app` — fix later if wrong |
 | `CHECKOUT_BINDING_SECRET` | from Step 1 |
 | `TRUSTED_PROXY` | literally `true` |
@@ -140,7 +141,7 @@ After migrations, refresh your deploy URL. The landing page should now load (no 
 
 ## Step 7 — Sign up + register the Stripe webhook (1 min, 1 click)
 
-1. Open `https://<your-deploy-url>/login` → sign up with your email. Click the magic link from your inbox. **The first registered user automatically becomes admin.**
+1. Open `https://<your-deploy-url>/login` → sign up with your email. Click the magic link from your inbox. **With `SELLF_ADMIN_EMAIL` set, only that address can become admin; without it, the first account with a confirmed address does.**
 2. In the admin, open **Settings → Payments** (or `/dashboard/settings`).
 3. Find the **Stripe Webhook** card and click **Register webhook**.
 4. That's it. Sellf calls the Stripe API for you: creates the webhook endpoint pointing at your deploy URL, subscribes to all the events it needs, and stores the signing secret encrypted in your Supabase DB. No copy-pasting whsec_… values, no Stripe Dashboard hopping.
@@ -360,6 +361,8 @@ add_env STRIPE_SECRET_KEY           "$STRIPE_SK"
 add_env STRIPE_PUBLISHABLE_KEY      "$STRIPE_PK"
 add_env STRIPE_WEBHOOK_SECRET       "whsec_PLACEHOLDER_for_first_deploy_replace_after_xxxxxxxxxx"
 add_env SITE_URL                    "$SITE_URL"
+# Recommended: export SELLF_ADMIN_EMAIL=you@example.com before running
+if [ -n "${SELLF_ADMIN_EMAIL:-}" ]; then add_env SELLF_ADMIN_EMAIL "$SELLF_ADMIN_EMAIL"; fi
 add_env CHECKOUT_BINDING_SECRET     "$CHECKOUT_BINDING_SECRET"
 add_env TRUSTED_PROXY               "true"
 add_env APP_ENCRYPTION_KEY          "$APP_ENCRYPTION_KEY"

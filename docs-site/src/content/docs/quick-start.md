@@ -234,6 +234,7 @@ Now we go back to the "Configure Project" tab in Vercel (the one you left open i
    | `LOGINWALL_SECRET` | The third random string from random.org |
    | `STRIPE_SECRET_KEY` | The Stripe key starting with `sk_test_...` |
    | `STRIPE_PUBLISHABLE_KEY` | The Stripe key starting with `pk_test_...` |
+   | `SELLF_ADMIN_EMAIL` | Recommended: your own e-mail address. Add it as one more variable |
    | `SITE_URL` | Type: `https://sellf-` + your-Vercel-username + `.vercel.app` — you can also leave it blank for now |
 
    (The Supabase settings are already filled in — Vercel added them in Step 4.)
@@ -261,7 +262,7 @@ Your store is online but Stripe doesn't know how to send it payment notification
 1. Open your store URL (the `*.vercel.app` address from Step 8)
 2. Click **Sign up** or **Login** → enter your email → submit
 3. Check your inbox (and spam folder — Supabase's free SMTP often lands there). Click the magic link
-4. You're now on the admin dashboard. **The first person who signs up automatically becomes admin** — that's you.
+4. You're now on the admin dashboard. **This makes you the admin**: with `SELLF_ADMIN_EMAIL` set, only that address can become admin; without it, the first account with a confirmed address does.
 5. Click **Settings** in the left menu (or go to `/dashboard/settings`)
 6. Open the **Payments** tab
 7. Find the **Stripe Webhook** card. Click **Register webhook**

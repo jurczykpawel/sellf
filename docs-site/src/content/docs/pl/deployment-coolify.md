@@ -152,6 +152,8 @@ https://supabase.com i przejdź do Kroku 3. Bez dodatkowego zasobu w Coolify.
    # a nie publiczny:
    # PUBLIC_SUPABASE_URL=<publiczny URL który dobija do tej samej bramy Supabase>
    SITE_URL=https://<twoja-domena-coolify-app>
+   # zalecane: tylko ten adres może zostać adminem
+   SELLF_ADMIN_EMAIL=ty@example.com
    CHECKOUT_BINDING_SECRET=<openssl rand -base64 32>
    APP_ENCRYPTION_KEY=<openssl rand -base64 32>
    LOGINWALL_SECRET=<openssl rand -hex 32>
@@ -176,7 +178,7 @@ https://supabase.com i przejdź do Kroku 3. Bez dodatkowego zasobu w Coolify.
 
 Po deployu Twoja aplikacja jest pod `https://<twoja-coolify-domena>`.
 
-1. Otwórz URL → zarejestruj się emailem → kliknij magic link ze skrzynki. **Pierwszy zarejestrowany użytkownik automatycznie staje się adminem.**
+1. Otwórz URL → zarejestruj się emailem → kliknij magic link ze skrzynki. **Gdy `SELLF_ADMIN_EMAIL` jest ustawiona, adminem może zostać tylko ten adres; gdy jest pusta, pierwsze konto z potwierdzonym adresem.**
 2. W panelu admina otwórz **Settings → Payments** (albo `/dashboard/settings`).
 3. **Karta API keys:** wklej Stripe Publishable Key i Secret Key. Zapisywane zaszyfrowane w bazie Supabase.
 4. **Karta Stripe Webhook:** kliknij **Register webhook**. Sellf woła Stripe za Ciebie — tworzy endpoint wskazujący na `https://<twoja-domena>/api/webhooks/stripe`, subskrybuje potrzebne eventy i zapisuje signing secret zaszyfrowany w `stripe_configurations`. Bez wizyt w Stripe Dashboard, bez env-var dance.

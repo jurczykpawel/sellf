@@ -86,6 +86,8 @@ Fill in `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
 `SITE_URL`, the three generated secrets, and your Stripe keys — see the
 comments in `.env.docker.example` for exact commands.
 
+Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
+
 **How captcha and magic links work:** the app verifies your captcha provider (ALTCHA or Turnstile) itself before sending any login email; Supabase's own captcha setting is a separate, independent lock on direct calls to its `/auth/v1` endpoints — enable it too when you have a Turnstile account, and verify it with `admin-panel/scripts/verify-auth-captcha.sh <supabase_url> <anon_key>`.
 
 ### 6. Start Docker
@@ -151,7 +153,8 @@ After your first login as admin, open **Settings → Payments** in the Sellf adm
 2. Enter email
 3. Check email (magic link)
 4. Click the link
-5. First account = automatically admin!
+5. You are the admin: the address in `SELLF_ADMIN_EMAIL`, or without it the first
+   account with a confirmed address
 
 ## Done!
 

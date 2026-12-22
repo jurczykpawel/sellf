@@ -144,6 +144,10 @@ SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 
+# Recommended: only this address can become the administrator. Empty = the first
+# account with a confirmed address becomes the administrator.
+SELLF_ADMIN_EMAIL=you@example.com
+
 # Site URL
 SITE_URL=https://yourdomain.com
 NEXT_PUBLIC_SITE_URL=https://yourdomain.com

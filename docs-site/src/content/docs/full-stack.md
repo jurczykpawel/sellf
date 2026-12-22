@@ -143,6 +143,8 @@ SUPABASE_URL=https://api.your-shop.example.com          # the Supabase stack fro
 SUPABASE_ANON_KEY=<ANON_KEY from the Supabase .env>
 SUPABASE_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY from the Supabase .env>
 SITE_URL=https://your-shop.example.com
+# recommended: only this address can become admin
+SELLF_ADMIN_EMAIL=you@example.com
 CHECKOUT_BINDING_SECRET=<openssl rand -base64 32>
 APP_ENCRYPTION_KEY=<openssl rand -base64 32>
 LOGINWALL_SECRET=<openssl rand -hex 32>
@@ -185,7 +187,8 @@ the database. No manual Stripe Dashboard step needed.
 1. Open `https://your-shop.example.com/login`
 2. Enter your email, click the magic link (see Part 2 if it doesn't arrive
    with a working link)
-3. First registered user becomes admin automatically
+3. You are the admin: with `SELLF_ADMIN_EMAIL` set, only that address can become admin;
+   without it, the first account with a confirmed address does
 
 ## Updating
 

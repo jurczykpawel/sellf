@@ -33,6 +33,15 @@ Buduje z placeholderami, uruchamia na 3777 z prawdziwym runtime, sprawdza Mailpi
 logowanie, darmowy dostęp, embed Stripe, sitemap i metadane. Wymaga działającego
 lokalnego Supabase z allowlistą dla 3777 i testowego klucza Stripe; nie resetuje bazy.
 
+## Administrator
+
+Ustaw `SELLF_ADMIN_EMAIL` na swój adres przed pierwszym logowaniem (zalecane): wtedy tylko ten adres może zostać administratorem. Gdy zmienna jest pusta, administratorem zostaje pierwsze konto z potwierdzonym adresem.
+
+Rola jest nadawana, gdy to konto się zaloguje (linkiem albo przez GitHub), a sklep nie ma
+administratora. W sklepie z administratorem zmienna nic nie zmienia. Wielkość liter i spacje na
+brzegach nie mają znaczenia. Wpisz jeden adres bez cudzysłowów: przy innej wartości serwer się nie
+uruchomi. Po zmianie zrestartuj aplikację; w Docker Compose wpisz ją w `.env`.
+
 ## Tożsamość instalacji
 
 Sellf oznacza każdy obiekt, który tworzy w Stripe, polem `metadata.sellf_instance`,

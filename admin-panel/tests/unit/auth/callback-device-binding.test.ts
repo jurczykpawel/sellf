@@ -38,7 +38,7 @@ vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit }));
 vi.mock('@/lib/auth/magic-link/link-account', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/auth/magic-link/link-account')>(), emailLinkAccount,
 }));
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ auth: { admin: { getUserById } } }) }));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ auth: { admin: { getUserById } }, rpc: async () => ({ error: null }) }) }));
 vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/services/pending-free-grants')>(), claimPendingFreeGrants,
 }));

@@ -352,7 +352,7 @@ describe('claim_guest_purchases_for_user', () => {
   });
 
   it('denies access to anon role (service-role-only function)', async () => {
-    const { data, error } = await supabaseAnon.rpc('claim_guest_purchases_for_user', {
+    const { error } = await supabaseAnon.rpc('claim_guest_purchases_for_user', {
       p_user_id: userId,
     });
 
@@ -371,7 +371,7 @@ describe('claim_guest_purchases_for_user', () => {
     });
     await authClient.auth.signInWithPassword({ email: authEmail, password: 'test-password-123' });
 
-    const { data, error } = await authClient.rpc('claim_guest_purchases_for_user', {
+    const { error } = await authClient.rpc('claim_guest_purchases_for_user', {
       p_user_id: authUserId,
     });
 
@@ -990,7 +990,7 @@ describe('grant_product_access_service_role', () => {
   });
 
   it('denies access to anon role (service-role-only function)', async () => {
-    const { data, error } = await supabaseAnon.rpc('grant_product_access_service_role', {
+    const { error } = await supabaseAnon.rpc('grant_product_access_service_role', {
       user_id_param: userId,
       product_id_param: permanentProduct.id,
     });
@@ -1009,7 +1009,7 @@ describe('grant_product_access_service_role', () => {
     });
     await authClient.auth.signInWithPassword({ email: authEmail, password: 'test-password-123' });
 
-    const { data, error } = await authClient.rpc('grant_product_access_service_role', {
+    const { error } = await authClient.rpc('grant_product_access_service_role', {
       user_id_param: authUserId,
       product_id_param: permanentProduct.id,
     });
@@ -1106,8 +1106,6 @@ describe('handle_new_user_registration', () => {
   });
 
   it('registration trigger creates profile for non-first user (admin_users already seeded)', async () => {
-    // The handle_new_user_registration trigger grants admin to the first user,
-    // but tests run against a seeded DB where admin_users already has entries.
     // This test verifies the trigger completes without error for subsequent users,
     // a profile is created, and the user is NOT added to admin_users.
     const email = `non-first-user-${TEST_ID}@example.com`;
@@ -1135,7 +1133,6 @@ describe('handle_new_user_registration', () => {
     expect(profile).not.toBeNull();
 
     // Verify this user was NOT added to admin_users.
-    // This is the key assertion: the "non-first user" path must skip admin creation.
     const { data: adminRecord } = await supabaseAdmin
       .from('admin_users')
       .select('user_id')
@@ -1144,13 +1141,7 @@ describe('handle_new_user_registration', () => {
     expect(adminRecord).toBeNull();
   });
 
-  it('does not promote a new registrant to admin once the installation already has other users, even with admin_users emptied', () => {
-    // Regression: the trigger used to promote whoever registered next whenever
-    // admin_users was empty -- including right after the last admin was
-    // removed, even though the installation already had other registered
-    // users. Only the very first user of the whole installation should ever
-    // be auto-promoted.
-    //
+  it('does not promote a new registrant when admin_users is empty', () => {
     // Runs entirely inside a transaction that is always rolled back, so
     // emptying admin_users here never touches the shared local database.
     const testUserId = 'eeeeeeee-1111-4000-a000-' + TEST_ID.toString().padStart(12, '0').slice(-12);
@@ -1187,9 +1178,9 @@ describe('handle_new_user_registration', () => {
     expect(rows[rows.length - 1]).toBe('0');
   });
 
-  it('promotes the first user of an empty installation to admin', () => {
+  it('gives no role at registration, also in an empty installation', () => {
     // Rolled-back transaction: empties auth.users (constraint triggers off only
-    // for that delete), then registers one user and checks the promotion.
+    // for that delete), then registers one user. The role is assigned after a sign-in (first-admin.integration.test.ts).
     const testUserId = 'eeeeeeee-2222-4000-a000-' + TEST_ID.toString().padStart(12, '0').slice(-12);
     const email = `first-owner-${TEST_ID}@example.com`;
     const sql = `
@@ -1224,7 +1215,7 @@ describe('handle_new_user_registration', () => {
       timeout: 10000,
     });
     const rows = out.split('\n').map((l) => l.trim()).filter(Boolean);
-    expect(rows[rows.length - 1]).toBe('1');
+    expect(rows[rows.length - 1]).toBe('0');
   });
 });
 

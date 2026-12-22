@@ -237,6 +237,7 @@ Teraz wracamy do zakładki "Configure Project" w Vercelu (tej zostawionej w krok
    | `LOGINWALL_SECRET` | Trzeci losowy ciąg z random.org |
    | `STRIPE_SECRET_KEY` | Klucz Stripe zaczynający się od `sk_test_...` |
    | `STRIPE_PUBLISHABLE_KEY` | Klucz Stripe zaczynający się od `pk_test_...` |
+   | `SELLF_ADMIN_EMAIL` | Zalecane: Twój adres e-mail. Dodaj jako kolejną zmienną |
    | `SITE_URL` | Wpisz: `https://sellf-` + Twoja-nazwa-Vercel + `.vercel.app` — możesz też zostawić puste na razie |
 
    (Ustawienia Supabase są już wypełnione — Vercel dodał je w kroku 4.)
@@ -264,7 +265,7 @@ Sklep jest online ale Stripe jeszcze nie wie jak wysyłać mu powiadomienia o p�
 1. Otwórz URL swojego sklepu (adres `*.vercel.app` z Kroku 8)
 2. Kliknij **Sign up** albo **Login** → wpisz email → submit
 3. Sprawdź skrzynkę (i spam — darmowy SMTP Supabase często tam ląduje). Kliknij magic link
-4. Jesteś w panelu admina. **Pierwsza osoba która się zarejestruje automatycznie staje się adminem** — czyli Ty.
+4. Jesteś w panelu admina. **Tak zostajesz adminem**: gdy `SELLF_ADMIN_EMAIL` jest ustawiona, adminem może zostać tylko ten adres; gdy jest pusta, pierwsze konto z potwierdzonym adresem.
 5. Kliknij **Settings** w menu po lewej (albo idź na `/dashboard/settings`)
 6. Otwórz zakładkę **Payments**
 7. Znajdź kafelek **Stripe Webhook**. Kliknij **Zarejestruj webhook**

@@ -508,7 +508,7 @@ Sellf does not send transactional emails for subscription events. It dispatches 
 ### Authentication
 - **Supabase Auth** - Email/password + OAuth
 - **Magic links** - Passwordless login
-- **First user = admin** - Automatic role
+- **Administrator** - `SELLF_ADMIN_EMAIL` (recommended), otherwise the first confirmed account
 
 ### RLS Policies
 - **Row Level Security** - Data isolation

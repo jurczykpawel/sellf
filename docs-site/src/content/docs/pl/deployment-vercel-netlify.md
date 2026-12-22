@@ -99,6 +99,7 @@ Zostaniesz poproszony o autoryzację platformy w swoim GitHubie, wybór nazwy pr
 | `SUPABASE_SERVICE_ROLE_KEY` | z Kroku 2 |
 | `STRIPE_SECRET_KEY` | `sk_test_…` z Kroku 3 |
 | `STRIPE_PUBLISHABLE_KEY` | `pk_test_…` z Kroku 3 |
+| `SELLF_ADMIN_EMAIL` | zalecane: Twój adres e-mail |
 | `SITE_URL` | **najlepsze zgadnięcie** na razie: `https://<twoja-nazwa-projektu>.vercel.app` albo `.netlify.app` — naprawisz później jeśli źle |
 | `CHECKOUT_BINDING_SECRET` | z Kroku 1 |
 | `TRUSTED_PROXY` | dosłownie `true` |
@@ -145,7 +146,7 @@ Po migracjach odśwież URL deploya. Strona powinna się załadować (już bez 5
 
 ## Krok 7 — Rejestracja + webhook Stripe (1 min, 1 klik)
 
-1. Otwórz `https://<twoj-deploy>/login` → zarejestruj się emailem. Kliknij magic link ze skrzynki. **Pierwszy użytkownik automatycznie staje się adminem.**
+1. Otwórz `https://<twoj-deploy>/login` → zarejestruj się emailem. Kliknij magic link ze skrzynki. **Gdy `SELLF_ADMIN_EMAIL` jest ustawiona, adminem może zostać tylko ten adres; gdy jest pusta, pierwsze konto z potwierdzonym adresem.**
 2. W panelu admina otwórz **Ustawienia → Płatności** (albo `/dashboard/settings`).
 3. Znajdź kafelek **Stripe Webhook** i kliknij **Zarejestruj webhook**.
 4. To wszystko. Sellf wywołuje API Stripe za Ciebie: tworzy webhook endpoint wskazujący na URL Twojego deploya, subskrybuje wszystkie potrzebne eventy i zapisuje signing secret zaszyfrowany w Supabase. Bez kopiowania `whsec_…`, bez wycieczki do Stripe Dashboard.

@@ -7,6 +7,7 @@ import { DisposableEmailService } from '@/lib/services/disposable-email'
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect'
 import { getLoginReturnPath } from '@/lib/auth/magic-link-redirect'
 import { buildSupabaseCookieOptions } from '@/lib/supabase/cookie-options'
+import { claimFirstAdmin } from '@/lib/auth/first-admin'
 import { claimPendingFreeGrants, productSlugHandledByRedirect } from '@/lib/services/pending-free-grants'
 import { checkRateLimit } from '@/lib/rate-limiting'
 import { DEVICE_BINDING_PARAM, deviceLinkMatch } from '@/lib/auth/magic-link/device-binding'
@@ -198,6 +199,8 @@ async function completeSignIn(input: SignInInput): Promise<NextResponse> {
       // Don't block auth on validation service errors, just log
     }
   }
+
+  await claimFirstAdmin(session.user.id)
 
   // Paid guest purchases are claimed by the on_auth_user_created trigger.
   return finishSignIn({ request, origin, supabase, cookieJar, user: session.user, redirectTo, locale, oauth: Boolean(code), status })

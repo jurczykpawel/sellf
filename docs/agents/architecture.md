@@ -22,7 +22,7 @@ Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged.
 - Core tables: `products`, `user_product_access`, `payment_transactions`, `guest_purchases`, `rate_limits`, `audit_log`
 - All tables have RLS policies
 - Database functions for access control: `check_user_product_access()`, `batch_check_user_product_access()`, `grant_free_product_access()`
-- Triggers: `handle_new_user_registration()` (first user → admin, claim guest purchases)
+- Triggers: `handle_new_user_registration()` (profile, claim guest purchases; the admin role: `claim_first_admin()` after a sign-in)
 - Scheduled jobs: Rate limit cleanup (hourly via pg_cron)
 
 ### Public Product Discovery

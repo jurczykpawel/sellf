@@ -273,7 +273,7 @@ cp .env.example .env.local
 bun run dev
 ```
 
-Open **http://localhost:3000**. The first registered user becomes admin.
+Open **http://localhost:3000**. Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
 
 ### Build for Production
 

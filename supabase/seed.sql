@@ -20,8 +20,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- ================================
 -- DEMO ADMIN USER
 -- ================================
--- Must be inserted FIRST so the handle_new_user_registration() trigger
--- makes this user admin (first user in admin_users table).
+-- Gets the admin role from the explicit admin_users insert below.
 -- Credentials: demo@sellf.app / demo123
 
 INSERT INTO auth.users (
@@ -56,7 +55,7 @@ INSERT INTO auth.identities (
   NOW()
 ) ON CONFLICT DO NOTHING;
 
--- Fallback: explicitly ensure demo user is admin even if trigger didn't fire
+-- Demo administrator
 INSERT INTO admin_users (user_id)
 VALUES ('dddddddd-0000-4000-a000-000000000000')
 ON CONFLICT DO NOTHING;

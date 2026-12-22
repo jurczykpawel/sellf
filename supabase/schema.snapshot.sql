@@ -4993,6 +4993,33 @@ END $$;
 ALTER FUNCTION public.claim_business_events(p_limit integer) OWNER TO postgres;
 
 --
+-- Name: claim_first_admin(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.claim_first_admin(p_user_id uuid, p_admin_email text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE configured text := nullif(lower(btrim(p_admin_email)), '');
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.admin_users) THEN RETURN false; END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('handle_new_user_registration'));
+  INSERT INTO public.admin_users (user_id)
+  SELECT u.id FROM auth.users u
+  WHERE u.id = p_user_id AND u.email_confirmed_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM public.admin_users)
+    AND CASE WHEN configured IS NULL
+      THEN NOT EXISTS (SELECT 1 FROM auth.users o WHERE (o.email_confirmed_at, o.id) < (u.email_confirmed_at, u.id))
+      ELSE lower(btrim(u.email)) = configured END;
+  IF NOT FOUND THEN RETURN false; END IF;
+  PERFORM public.log_audit_entry('admin_users', 'INSERT', NULL, jsonb_build_object('first_admin', true), p_user_id);
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION public.claim_first_admin(p_user_id uuid, p_admin_email text) OWNER TO postgres;
+
+--
 -- Name: claim_guest_purchases_for_user(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9399,10 +9426,6 @@ BEGIN
   VALUES (NEW.id, NEW.raw_user_meta_data->>'full_name', NEW.raw_user_meta_data->>'avatar_url')
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.admin_users (user_id)
-  SELECT NEW.id WHERE NOT EXISTS (SELECT 1 FROM auth.users WHERE id <> NEW.id)
-  ON CONFLICT (user_id) DO NOTHING;
-
   IF NEW.email_confirmed_at IS NOT NULL THEN
     PERFORM public.migrate_guest_payment_data_to_profile(NEW.id);
     PERFORM public.claim_guest_purchases_for_user(NEW.id);
@@ -9410,8 +9433,7 @@ BEGIN
 
   PERFORM public.log_audit_entry('auth.users', 'INSERT', NULL, jsonb_build_object('email', NEW.email), NEW.id);
   RETURN NEW;
-END;
-$$;
+END $$;
 
 
 ALTER FUNCTION public.handle_new_user_registration() OWNER TO postgres;
@@ -26684,6 +26706,8 @@ function | public.claim_auth_mail_retries(p_limit integer) | postgres | EXECUTE 
 function | public.claim_auth_mail_retries(p_limit integer) | service_role | EXECUTE | postgres | -
 function | public.claim_business_events(p_limit integer) | postgres | EXECUTE | postgres | -
 function | public.claim_business_events(p_limit integer) | service_role | EXECUTE | postgres | -
+function | public.claim_first_admin(p_user_id uuid, p_admin_email text) | postgres | EXECUTE | postgres | -
+function | public.claim_first_admin(p_user_id uuid, p_admin_email text) | service_role | EXECUTE | postgres | -
 function | public.claim_guest_purchases_for_user(p_user_id uuid) | postgres | EXECUTE | postgres | -
 function | public.claim_guest_purchases_for_user(p_user_id uuid) | service_role | EXECUTE | postgres | -
 function | public.claim_license_mail(p_key text, p_email text, p_redirect_to text, p_data jsonb) | postgres | EXECUTE | postgres | -

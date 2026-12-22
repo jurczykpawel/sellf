@@ -366,7 +366,8 @@ Next steps:
 3. Start the app:
    cd admin-panel && bun run dev
 
-4. First user to register becomes admin!
+4. Set SELLF_ADMIN_EMAIL to your address (recommended), then sign in: that account becomes admin.
+   Without it, the first account with a confirmed address becomes admin.
 `);
 
   rl.close();

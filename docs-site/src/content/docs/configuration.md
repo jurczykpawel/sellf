@@ -34,6 +34,15 @@ and checks Mailpit login/free-access emails, Stripe embed return URLs, sitemap a
 metadata. It requires running local Supabase with the 3777 Auth redirect allowlist and
 a test-mode Stripe key; it never resets the database.
 
+## Administrator
+
+Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
+
+The role is given when that account signs in (link or GitHub) and the shop has no administrator.
+A shop that has one is not affected by the variable. Capital letters and spaces around the address
+do not matter. Write one address without quotes: the server refuses to start on any other value.
+Restart after a change; with Docker Compose, put it in `.env`.
+
 ## Installation identity
 
 Sellf marks every Stripe object it creates with `metadata.sellf_instance`, so several

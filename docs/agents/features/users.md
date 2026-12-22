@@ -1,7 +1,10 @@
 # First User Admin Assignment
 
-- `handle_new_user_registration()` trigger promotes a new registrant only when nobody else exists yet in `auth.users` — i.e. only the very first user of the whole installation. Once that user exists (or has since been removed from `admin_users`), no later registration auto-promotes anyone else.
-- Uses an advisory lock to prevent race conditions
+- Registration gives no role. After a sign-in, `completeSignIn` (link and GitHub) calls `claimFirstAdmin` (`src/lib/auth/first-admin.ts`) → `claim_first_admin()` (service role only): under an advisory lock, with `audit_log` in the same transaction.
+- It assigns the role only when `admin_users` is empty and the account's address is confirmed, and:
+  - `SELLF_ADMIN_EMAIL` set → the address equals it (case and outer spaces ignored); an invalid value stops a production start;
+  - unset → no account was confirmed before this one (`email_confirmed_at`, then id), so parallel first sign-ins give one admin.
+- Tests: `tests/unit/auth/first-admin.integration.test.ts`. Tests and seeds give themselves the role with an explicit `admin_users` insert.
 - Admin status is a row in `public.admin_users` (checked via `public.is_admin()`), not a `user_metadata` flag; admin status is cached in session for performance
 - **Restoring an admin manually** (e.g. the last admin was removed by mistake): insert a row for that user as the service role — `INSERT INTO public.admin_users (user_id) VALUES ('<user-uuid>');` via `docker exec -i supabase_db_sellf psql -U postgres` locally, or the Supabase SQL editor / service-role client in production. There is no self-service UI for this by design.
 
