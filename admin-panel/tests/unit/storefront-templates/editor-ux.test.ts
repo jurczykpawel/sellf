@@ -42,7 +42,7 @@ it('identifies invalid nested FAQ answers', () => {
   expect(screen.getByRole('textbox', { name: 'sectionNames.faq · PL · answer' }).getAttribute('aria-invalid')).toBe('true');
   expect(screen.getByRole('textbox', { name: 'sectionNames.faq · PL · question' }).getAttribute('aria-invalid')).toBe('false');
 });
-it('shows the field limit and flags overflow at the field instead of cutting text (W148-7)', () => {
+it('shows the field limit and flags overflow at the field instead of cutting text', () => {
   const heading = 'x'.repeat(161);
   const { container } = render(createElement(SlotEditor, { id: 'home.hero', value: { sourceLocale: 'pl', pl: { kind: 'hero', heading, eyebrow: 'abc', body: '', steps: [] } }, onChange: vi.fn() }));
   const input = screen.getByRole('textbox', { name: 'sectionNames.hero · PL · heading' }) as HTMLInputElement;
@@ -54,4 +54,17 @@ it('shows the field limit and flags overflow at the field instead of cutting tex
   const eyebrow = screen.getByRole('textbox', { name: 'sectionNames.hero · PL · eyebrow' });
   expect(eyebrow.getAttribute('aria-invalid')).not.toBe('true');
   expect(container.querySelector(`[id="${eyebrow.getAttribute('aria-describedby')}"]`)?.textContent).toBe('charCount');
+});
+
+it('explains at the section list when the opening section is moved away from the top', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const { fireEvent } = await import('@testing-library/react');
+  const { default: StorefrontEditor } = await import('@/components/storefront-editor/StorefrontEditor');
+  const { D_CONFIG } = await import('@/lib/storefront-templates/fixtures');
+  render(createElement(StorefrontEditor, { initial: { unusedSlots: [], effectiveTokens: [], effectiveTemplateId: 'd', revision: 1, draft: D_CONFIG, published: null, validation: { valid: true, validatorVersion: 1, errors: [], warnings: [] }, rights: { availableTemplateIds: ['d'] } } as unknown as Parameters<typeof StorefrontEditor>[0] }));
+  fireEvent.keyDown(screen.getAllByRole('button', { name: 'reorder' })[0], { key: 'ArrowDown' });
+  expect(screen.getByRole('alert').textContent).toBe('orderInvalid');
+  fireEvent.keyDown(screen.getAllByRole('button', { name: 'reorder' })[1], { key: 'ArrowUp' });
+  expect(screen.queryByTestId('layout-invalid')).toBeNull();
+  vi.unstubAllGlobals();
 });

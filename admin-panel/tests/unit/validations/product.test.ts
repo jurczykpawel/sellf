@@ -55,7 +55,7 @@ describe('Product Validation', () => {
     it('should reject too long icon', () => {
       const result = validateUpdateProduct({ icon: '🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀' });
       expect(result.isValid).toBe(false);
-      expect(result.errors).toContain('Icon must be less than 20 characters');
+      expect(result.errors).toContain('Icon must be at most 20 characters');
     });
   });
 
@@ -412,7 +412,7 @@ describe('Product Validation', () => {
     it('should reject icon with exactly 21 characters', () => {
       const result = validateUpdateProduct({ icon: 'a'.repeat(21) });
       expect(result.isValid).toBe(false);
-      expect(result.errors).toContain('Icon must be less than 20 characters');
+      expect(result.errors).toContain('Icon must be at most 20 characters');
     });
 
     it('should accept icon with exactly 20 characters', () => {

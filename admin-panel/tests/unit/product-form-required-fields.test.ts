@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import {
   collectRequiredFieldErrors,
   collectStep1FieldErrors,
+  serverFieldErrors,
 } from '@/components/ProductFormModal/hooks/required-fields';
 
 const baseValid = {
@@ -233,6 +234,30 @@ describe('collectStep1FieldErrors — VAT exempt (zw.)', () => {
   });
 });
 
+describe('collectStep1FieldErrors — VAT rate range', () => {
+  const paid = {
+    name: 'Foo', slug: 'foo', description: '', price: 49, vat_rate: 23 as number | null,
+    price_includes_vat: true, allow_custom_price: false, product_type: 'one_time' as const,
+    recurring_price: null, trial_days: null, ux_product_type: 'standard' as const,
+  };
+
+  it('rejects a VAT rate above 100 or below 0 in either tax mode', () => {
+    expect(collectStep1FieldErrors({ ...paid, vat_rate: 150 }, '49,00', 'local').vat_rate).toBe('invalid');
+    expect(collectStep1FieldErrors({ ...paid, vat_rate: 150, price_includes_vat: false }, '49,00', 'local').vat_rate).toBe('invalid');
+    expect(collectStep1FieldErrors({ ...paid, vat_rate: -1 }, '49,00', 'stripe_tax').vat_rate).toBe('invalid');
+  });
+
+  it('accepts 0 and 100, and ignores the rate of a VAT-exempt product', () => {
+    expect(collectStep1FieldErrors({ ...paid, vat_rate: 0 }, '49,00', 'local').vat_rate).toBeUndefined();
+    expect(collectStep1FieldErrors({ ...paid, vat_rate: 100 }, '49,00', 'local').vat_rate).toBeUndefined();
+    expect(collectStep1FieldErrors({ ...paid, vat_rate: 150, vat_exempt: true }, '49,00', 'local').vat_rate).toBeUndefined();
+  });
+
+  it('maps a server rejection of vat_rate to the field', () => {
+    expect(serverFieldErrors({ vat_rate: ['Number must be less than or equal to 100'] }).vat_rate).toBe('invalid');
+  });
+});
+
 describe('amounts the currency cannot hold', () => {
   it('rejects a fractional recurring price in a zero-decimal currency', () => {
     const errors = collectRequiredFieldErrors({ ...baseValid, currency: 'JPY', recurring_price: 499.5 }, '', 'local');
@@ -244,5 +269,23 @@ describe('amounts the currency cannot hold', () => {
     const pwyw = { ...baseValid, product_type: 'one_time' as const, ux_product_type: 'tip-jar' as const, allow_custom_price: true, currency: 'JPY' };
     expect(collectRequiredFieldErrors({ ...pwyw, custom_price_min: 50.5 }, '', 'local').custom_price_min).toBe('invalid');
     expect(collectRequiredFieldErrors({ ...pwyw, custom_price_min: 50 }, '', 'local').custom_price_min).toBeUndefined();
+  });
+});
+
+describe('bundle component errors from the server', () => {
+  it('tells an archived component apart from any other invalid component list', () => {
+    expect(serverFieldErrors({ bundleItemIds: ['archived'] }).bundleItemIds).toBe('archived');
+    expect(serverFieldErrors({ bundleItemIds: ['invalid'] }).bundleItemIds).toBe('invalid');
+    expect(serverFieldErrors({ bundleItemIds: ['Each component can be listed once'] }).bundleItemIds).toBe('invalid');
+  });
+});
+
+describe('slug used by another product', () => {
+  it('marks the slug as taken and words it apart from a malformed slug', async () => {
+    const { productFieldErrorMessage } = await import('@/components/ProductFormModal/field-error-message');
+    expect(serverFieldErrors({ slug: ['taken'] }).slug).toBe('taken');
+    expect(serverFieldErrors({ slug: ['Invalid slug'] }).slug).toBe('invalid');
+    expect(productFieldErrorMessage('slug_taken', 'pl')).toBe('Ten adres ma już inny produkt. Wpisz inny.');
+    expect(productFieldErrorMessage('slug_taken', 'en')).toBe('Another product already uses this address. Enter a different one.');
   });
 });

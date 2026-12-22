@@ -1,4 +1,4 @@
-/** Owner demo feedback: funnel readability, compact participants, phone requirement. @see priv/tasks/2026-10-29-owner-demo-feedback.md */
+/** Checkout UX: funnel readability, compact participants, phone requirement. */
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
@@ -11,6 +11,9 @@ import { checkAccessibility } from './helpers/axe';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const created: string[] = [];
 test.describe.configure({ mode: 'serial' });
+test.beforeEach(async ({ page }) => {
+  await page.route('https://api.stripe.com/**/confirm', route => route.abort());
+});
 test.afterAll(async () => {
   for (const id of created) {
     await db.from('payment_transactions').delete().eq('product_id', id);
@@ -37,7 +40,6 @@ async function openCheckout(page: Page, slug: string, quantity: number) {
   await expect(page.locator('[id="buyer.first_name"]')).toBeVisible({ timeout: 30000 });
 }
 async function pay(page: Page) {
-  await page.route('https://api.stripe.com/**/confirm', route => route.abort());
   const session = await (await startNativeCheckout(page)).json();
   const paymentEmail = page.locator('#checkoutEmail');
   if (await paymentEmail.count()) await paymentEmail.fill('buyer@example.com');
@@ -53,7 +55,7 @@ async function submit(page: Page) {
   await expect(button).toBeEnabled({ timeout: 30000 });
   await button.click();
 }
-const base = [{ id: 'buyer', types: ['person'], gus: false }, { id: 'quantity', min: 1, max: 20, mode: 'checkout' }];
+const base = [{ id: 'buyer', types: ['person'] }, { id: 'quantity', min: 1, max: 20, mode: 'checkout' }];
 
 test('dashboard funnel adds up and keeps details collapsed on a phone @J200', async ({ page }) => {
   const product = await makeProduct('Funnel UX', []);
@@ -87,6 +89,8 @@ test('ten participants fit a compact list: paste fills rows, no horizontal scrol
   await page.locator('[id="buyer.first_name"]').fill('Anna');
   await page.locator('[id="buyer.last_name"]').fill('Nowak');
   const list = Array.from({ length: 10 }, (_, i) => `Osoba${i}, Nazwisko${i}, osoba${i}@example.com`).join('\n');
+  await expect(page.getByLabel('Wklej listę')).toBeHidden();
+  await page.getByText('Masz listę? Wklej lub zaimportuj', { exact: true }).click();
   await page.getByLabel('Wklej listę').fill(list);
   await page.getByRole('button', { name: 'Wypełnij z listy' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Wypełniono 10 z 10' })).toBeVisible();
@@ -104,6 +108,7 @@ test('ten participants fit a compact list: paste fills rows, no horizontal scrol
 test('participants can be imported from a CSV file @J201', async ({ page }) => {
   const product = await makeProduct('CSV seats', [...base, { id: 'participants', required: true, prefill_from_buyer: false }]);
   await openCheckout(page, product.slug, 3);
+  await page.getByText('Masz listę? Wklej lub zaimportuj', { exact: true }).click();
   await page.getByLabel('Importuj CSV').setInputFiles({ name: 'people.csv', mimeType: 'text/csv', buffer: Buffer.from('imię,nazwisko,email\nJan,Nowak,jan@example.com\nAnna,Kowalska,anna@example.com\n') });
   await expect(page.getByRole('status').filter({ hasText: 'Wypełniono 2 z 3' })).toBeVisible();
   await expect(page.locator('[id="participants.1.last_name"]')).toHaveValue('Kowalska');
@@ -124,9 +129,9 @@ test('the buyer can add participants later when the product allows it @J202', as
 });
 
 test('phone is required, optional or hidden per product @J203', async ({ page }) => {
-  const required = await makeProduct('Phone required', [{ id: 'buyer', types: ['person'], gus: false }, { id: 'phone', required: true }]);
-  const optional = await makeProduct('Phone optional', [{ id: 'buyer', types: ['person'], gus: false }, { id: 'phone', required: false }]);
-  const hidden = await makeProduct('Phone hidden', [{ id: 'buyer', types: ['person'], gus: false }]);
+  const required = await makeProduct('Phone required', [{ id: 'buyer', types: ['person'] }, { id: 'phone', required: true }]);
+  const optional = await makeProduct('Phone optional', [{ id: 'buyer', types: ['person'] }, { id: 'phone', required: false }]);
+  const hidden = await makeProduct('Phone hidden', [{ id: 'buyer', types: ['person'] }]);
   await acceptAllCookies(page);
   for (const [item, visible] of [[required, true], [optional, true], [hidden, false]] as const) {
     await page.goto(`/pl/checkout/${item.slug}`);

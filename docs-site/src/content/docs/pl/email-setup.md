@@ -34,9 +34,9 @@ Własne SMTP pozwala wysyłać klientom linki logowania z Twojej domeny. Potrzeb
 
 Sekrety wpisuj bezpośrednio w dashboardzie, nigdy na czacie z AI. Nazwy pól sprawdzono w [formularzu SMTP Supabase](https://github.com/supabase/supabase/blob/master/apps/studio/components/interfaces/Auth/SmtpForm/SmtpForm.tsx), a ścieżkę menu w [checkliście produkcyjnej](https://supabase.com/docs/guides/deployment/going-into-prod).
 
-Po włączeniu własnego SMTP początkowy limit wynosi **30 wiadomości na godzinę**. Sprawdź **Authentication → Rate Limits** i dopasuj go do ruchu sklepu oraz limitów dostawcy. Formularz SMTP ma też pole **Minimum interval per user**; domyślny odstęp między linkami Supabase dla tej samej osoby to 60 sekund. Sellf stosuje dodatkowe limity żądań, więc nie wysyłaj wielu próśb testowych pod rząd. Zobacz [limity Auth](https://supabase.com/docs/guides/auth/rate-limits).
+Po włączeniu własnego SMTP początkowy limit wynosi **30 wiadomości na godzinę**. Sprawdź **Authentication → Rate Limits** i dopasuj go do ruchu sklepu oraz limitów dostawcy. Na tej samej stronie **Authentication → Rate Limits** jest pole **Minimum interval per user**; domyślny odstęp między linkami Supabase dla tej samej osoby to 60 sekund. Sellf stosuje dodatkowe limity żądań, więc nie wysyłaj wielu próśb testowych pod rząd. Zobacz [limity Auth](https://supabase.com/docs/guides/auth/rate-limits).
 
-Gdy limit zablokuje link logowania po płatności albo mail z kluczem licencji darmowego produktu, Sellf zachowuje wiadomość i sam ponawia wysyłkę (po około 2, 5, 15, 30, 60 i 120 minutach) w procesie aplikacji; `/api/cron?job=auth-mail-retry` z Twoim `CRON_SECRET` uruchamia to samo z zewnętrznego harmonogramu. Strona płatności informuje kupującego, że link jest w drodze.
+Gdy limit zablokuje link logowania po płatności albo mail z kluczem licencji (darmowy produkt lub dostęp przyznany w panelu/API), Sellf zachowuje wiadomość i sam ponawia wysyłkę (po około 2, 5, 15, 30, 60 i 120 minutach) w procesie aplikacji; `/api/cron?job=auth-mail-retry` z Twoim `CRON_SECRET` uruchamia to samo z zewnętrznego harmonogramu. Strona płatności informuje kupującego, że link jest w drodze; przyznanie w panelu lub API pokazuje mail z kluczem jako oczekujący (`email_pending`). Niezależnie od tego Sellf wysyła na jeden adres najwyżej 5 maili logowania na dobę. Mail po zakupie lub z kluczem ponad ten limit czeka, aż limit się odnowi (o północy UTC, a z Upstash Redis do 24 godzin od pierwszego maila), i wtedy wychodzi sam; panel podaje powód i godzinę wysyłki (`email_pending_reason: "address_limit"`, `email_retry_at`).
 
 ### Supabase / GoTrue na własnym serwerze
 
@@ -91,6 +91,10 @@ Użyj plików HTML z [`supabase/templates/`](https://github.com/jurczykpawel/sel
 ### Dashboard
 
 Otwórz **Authentication → Emails → Templates** ([układ menu](https://github.com/supabase/supabase/blob/master/apps/studio/components/layouts/AuthLayout/AuthEmailsLayout.tsx), [dokumentacja Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates)). Dla każdego szablonu wklej **cały plik HTML** do edytora treści, ustaw temat i zapisz.
+
+Od 2026.12.0 mail o zakupie dziękuje za zakup (także istniejącemu kontu) zamiast witać nową rejestrację, a subskrypcja pokazuje okres rozliczenia i datę następnego odnowienia. Po aktualizacji wklej ponownie oba pliki HTML i ustaw tematy z [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Tematy od 2026.12.0 biorą nazwę produktu z `.Data.purchase_product_subject`: Supabase Auth zapisałby w temacie znaki `& + ' " < >` jako encje HTML (`A&#43;B`), więc Sellf podaje tę nazwę ze znakami-odpowiednikami (`＆ ＋ ‹ ›`, a cudzysłowy jako parę typograficzną: `'C'` → `‘C’`, `"D"` → `“D”`); treść maila pokazuje dokładną nazwę.
+
+Sellf nie może odczytać Twoich szablonów Supabase Auth, dlatego po aktualizacji, która je zmieniła (od 2026.12.1, dla szablonów z 2026.12.0), **Panel** administratora pokazuje **Zaktualizuj szablony maili Supabase Auth**: linki do obu plików HTML udostępnianych przez Twój sklep (`/auth-email-templates/confirmation.html`, `/auth-email-templates/magic-link.html`), ich tematy z przyciskiem kopiowania i link do tej instrukcji. Po wklejeniu kliknij **Szablony są zaktualizowane**; panel potwierdzi zapis, a komunikat zniknie do czasu, gdy kolejne wydanie znów zmieni szablony, a potwierdzenie trafi do dziennika audytu.
 
 | Plik | Szablon uwierzytelniania | Pole Management API |
 |---|---|---|
@@ -189,3 +193,7 @@ Ustaw Site URL w Supabase, dopuść https://DOMENA-MOJEGO-SKLEPU/** w Redirect U
 
 Przeprowadź rzeczywisty test logowania ze sklepu, sprawdzenie nadawcy/domeny i uwierzytelnienia DNS oraz test spam score na jednorazowym koncie. Pozostałe włączone procesy przetestuj osobno. Podaj zweryfikowane wyniki i to, co zostało nieprzetestowane; nie ogłaszaj sukcesu na podstawie samych ustawień.
 ```
+
+Jeśli zużyty lub wygasły link Supabase zwróci błąd `otp_expired` we fragmencie URL, Sellf pokazuje trwały komunikat z akcją logowania. Ten sam komunikat działa na stronie głównej i stronie logowania. Komunikat nie identyfikuje właściciela linku; obsługiwany cel powrotu zostaje zachowany.
+
+Callback logowania zachowuje obsługiwany cel powrotu także wtedy, gdy brakuje linku albo link wygasł lub został już użyty; nieobsługiwane cele są pomijane.

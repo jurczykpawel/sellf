@@ -1,0 +1,73 @@
+## Updater and upgrade runner (how a release is applied)
+
+The version-2 updater verifies and extracts the release, then `exec`s the
+`# sellf-upgrade-stage2:1` entry in the downloaded `scripts/upgrade.sh` with the
+same token, installation, log/progress paths and inherited flock descriptor 200.
+Backup, migrations, swap, health and code rollback therefore use that release's
+runner. Packages without that marker use the installed fallback. The stage-2
+arguments are an internal protocol for an already-verified private extraction.
+`MIN_UPDATER_VERSION=2` in 2026.12.0 requires the bootstrap shipped with 2026.11.0;
+11.0 used minimum 1 as the bridge for unversioned 10.6. `UPDATER_VERSION=2` identifies the new bootstrap. Both update APIs
+check the signed minimum before launch; the shell checks again before extraction.
+A first hop from an already-installed 10.6/4982c3de still uses that old runner:
+new release code cannot retrofit delegation or version checks into a running old
+script. Update to 2026.11.0 first; 2026.12.0 deliberately has no legacy signed manifest.
+Since 2026.12.0 both runners (Sellf stage 2 `migration-batch` block, Stackpilot
+`apps/sellf/apply-migrations.sh`) send all pending files in ONE `apply_migration`
+call: each file is wrapped in a `DO` block whose exception names the file, the
+batch inserts the registry rows of all but the last file and the RPC records the
+last one, all in the RPC's single transaction. No new RPC is needed, so 10.6+
+databases work unchanged. Pending files are matched by timestamp. A batch reported
+as `skipped` (registry changed meanwhile) is a failure. Only a request that never
+left the server (curl exit 6/7; refused connection or DNS error in Stackpilot)
+counts as a certain rollback without asking the database. Any answer to a sent
+request, a database error included, may follow a COMMIT (or come from a gateway)
+and is settled by re-reading `get_migration_status`. Only one JSON list of entries
+whose `version` starts with a 14-digit timestamp counts as a reading; `{}`, an
+object, HTML, an empty body or `success:false` do not. All batch versions present
+-> applied, the new version starts; none (read twice, 15 s apart) -> rolled back,
+old code restored; partial, unreadable or malformed -> `migration_state_unknown`:
+the application stays stopped (neither version runs on a database in an unknown
+state) and the message says to check `supabase_migrations.schema_migrations`.
+Stackpilot exits 4 in that case. An empty registry is not proof of a rollback: a
+transaction that commits more than 15 s after the connection broke would be
+missed (no RPC can wait for the batch's lock on databases older than this release).
+The build archive ships real `public/` and `.next/static` directories inside
+`standalone/`; the runner replaces them with links to the installed ones, so files
+added to `$INSTALL_DIR/public` are served (the next upgrade replaces that folder).
+Before swapping files the runner requires `pm2 stop` to succeed and `pm2 jlist` to
+report the process stopped; otherwise it ends with `pm2_stop_failed` before any
+file or database change and starts the installed version again if the stop
+attempt left it down. When PM2 then does not report it online, the code is
+`pm2_stop_failed_offline` and the message says files and database are unchanged
+but PM2 does not confirm the application runs (never "the shop is still running"). `.env.local` values are read with Node `parseEnv`.
+`/api/v1/system/upgrade-status` passes validated `code`/`details`
+(`sanitizeUpdateFailure`); message, cause, GitHub message and the panel fallback go
+through `sanitizeUpdateText` (control and direction characters and markup removed,
+key-like values and configured `*KEY*`/`*SECRET*`/`*TOKEN*`/`*PASSWORD*` values
+replaced with `[redacted]`, length bounded; values of URL/`name=value`
+parameters named like key, token, secret, password, signature are redacted, while a
+base64-like run counts only as a standalone token, so URLs and file names stay). Stackpilot's Management-API fallback
+for a database without the RPC still applies files one by one.
+
+The bootstrap finds the latest release through the `github.com/<repo>/releases/latest`
+redirect and downloads `releases/download/<tag>/<file>`; it never calls
+api.github.com (60 requests/hour per address, exhausted behind shared NAT). Every
+failure before backup goes through `fail_unchanged`, which writes `code` +
+`details` (`http_status`, `github_message`, `retry_at`, `asset`,
+`installed_version`) into the progress file and appends "Nothing was changed; the
+shop is still running version X." The panel localizes known codes
+(`src/lib/system/update-failure.ts`); unknown codes show the English message.
+`src/lib/system/github-release.ts` is the TypeScript counterpart used by
+`/api/v1/system/update-check` and the updater compatibility check. The upgrade API
+has no time-window rate limit: it refuses only while a request is still checking
+the release, within 10 s of a launch whose progress has not failed, or while
+`flock` reports the instance lock held (`src/lib/system/upgrade-lock.ts`).
+
+Since 2026.12.0 the runner applies only the files listed in the release's
+`supabase/migrations/` and replaces the installed `supabase/` directory as a
+whole (`supabase.next`, then swap). Before backup, PM2 stop or any RPC write it
+stops with a plain error when a timestamp repeats in the release, or when the
+database registry records a release timestamp under a different name. The panel
+reports success only for the script's `step:"done"`. Stackpilot follows the same
+rule.

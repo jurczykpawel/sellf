@@ -1,25 +1,25 @@
 /**
  * Seller-initiated license issuance (admin panel and API v1): validates the request
- * against the product, issues the license, audits it and mails the buyer the key.
- * license.issued is captured by the issued_licenses insert trigger.
- * @see supabase/migrations/20261103160000_license_events.sql
+ * against the product, issues the license with its audit entry in one transaction and mails the
+ * buyer the key. license.issued is captured by the issued_licenses insert trigger, inside the same
+ * transaction (issue_license_with_audit), so a refused audit entry leaves no license and no event.
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql
  */
 import 'server-only';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 
-import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
-import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
-import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
+import { pendingLicenseMail, sendLicenseMail } from '@/lib/license-keys/license-mail';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { parseLicenseClaims, type LicenseClaims } from '@/lib/license-keys/format';
 import { normalizeLicenseDomain } from '@/lib/license-keys/domain';
 import { licenseEmailSchema } from '@/lib/license-keys/email';
 import { createAdminClient, createPlatformClient } from '@/lib/supabase/admin';
+import { recordAuditEntry } from '@/lib/audit/audit-entry';
 import { PREDEFINED_CUSTOM_FIELDS, validateCustomFieldDefinitions, validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-import { formatTransferDeadline } from '@/lib/orders/transfer-format';
 import { licenseDurationError } from '@/lib/validations/product';
+import { licenseCrlUrl } from '@/lib/license-keys/crl-url';
 
 export const licenseRequestSchema = z.object({
   productId: z.string().uuid(),
@@ -41,6 +41,11 @@ export interface IssuedLicenseView {
   jwksUrl: string;
   crlUrl: string;
   emailSent: boolean;
+  /** The key mail is queued for automatic delivery; access and license are saved. */
+  emailPending: boolean;
+  /** When the queued mail is due and why it waits (the inbox's daily limit or a refused delivery). */
+  emailRetryAt: string | null;
+  emailPendingReason: 'address_limit' | 'delivery_retry' | null;
 }
 
 export type LicenseRequestResult =
@@ -49,12 +54,12 @@ export type LicenseRequestResult =
 
 export async function issueRequestedLicense(
   input: LicenseRequestInput,
-  ctx: { actorUserId: string; source: 'manual' | 'api'; origin: string },
+  ctx: { actorUserId: string; source: 'manual' | 'api'; origin: string; accessGrantId?: string; accessOrderId?: string; accessExpiresAt?: string | null; userId?: string },
 ): Promise<LicenseRequestResult> {
   const admin = createAdminClient();
   const product = await admin.from('products').select('slug, name, custom_checkout_fields, license_duration_days').eq('id', input.productId).single();
   if (product.error || !product.data) return { ok: false, status: 409, error: 'Product is not configured for license issuance' };
-  // A legacy duration beyond the supported range cannot produce a valid expiry date (W146 B7).
+  // A legacy duration beyond the supported range cannot produce a valid expiry date.
   if (licenseDurationError(product.data.license_duration_days)) return { ok: false, status: 409, error: 'Invalid license duration on the product', fieldErrors: { license_duration_days: 'license_duration' } };
   const definitions = validateCustomFieldDefinitions(product.data.custom_checkout_fields ?? []);
   if (!definitions.ok) return { ok: false, status: 400, error: 'Invalid product configuration' };
@@ -65,12 +70,18 @@ export async function issueRequestedLicense(
 
   let locale: 'pl' | 'en';
   let result;
+  const action = ctx.source === 'api' ? 'API_LICENSE_ISSUED' : 'MANUAL_LICENSE_ISSUED';
+  // issueLicense is idempotent on the order: a reused license carries this same order claim.
+  const orderId = ctx.accessGrantId ? ctx.accessOrderId ?? `access_${ctx.accessGrantId}` : `${ctx.source}_${randomUUID()}`;
   try {
     locale = await resolveBuyerLocale(admin, input.email, input.locale);
+    // The license, its license.issued event and the audit entry commit together: when audit_log
+    // refuses the entry (e.g. the actor is no auth user), no license exists and no event is queued.
     result = await issueLicense(admin, {
-      productId: input.productId, email: input.email, userId: null, orderId: `${ctx.source}_${randomUUID()}`,
+      productId: input.productId, email: input.email, userId: ctx.userId ?? null, orderId,
+      accessGrantId: ctx.accessGrantId, accessExpiresAt: ctx.accessExpiresAt,
       customFieldValues: values.values, source: ctx.source, locale,
-    });
+    }, { audit: { performedBy: ctx.actorUserId, values: { action } } });
   } catch (error) {
     console.error('[license-request] Issuance failed:', error instanceof Error ? error.message : 'Unknown error');
     return { ok: false, status: 500, error: 'License issuance failed' };
@@ -78,44 +89,48 @@ export async function issueRequestedLicense(
   if (!result?.id) return { ok: false, status: 409, error: 'Product is not configured for license issuance or no active signing key exists' };
 
   const claims = parseLicenseClaims(result.token);
-  await createPlatformClient().from('audit_log').insert({
-    table_name: 'issued_licenses',
-    operation: 'INSERT',
-    performed_by: ctx.actorUserId,
-    new_values: { action: ctx.source === 'api' ? 'API_LICENSE_ISSUED' : 'MANUAL_LICENSE_ISSUED', license_id: result.id, product_id: input.productId, email: input.email, domain: claims?.domain ?? null, kid: result.kid },
-  });
+  if (result.reused) {
+    // An already issued key (retry of an access grant) is handed out again: nothing changes in the
+    // database, so this entry records the hand-out itself. No entry, no key and no mail.
+    const audit = await recordAuditEntry(createPlatformClient(), {
+      table_name: 'issued_licenses',
+      operation: 'INSERT',
+      performed_by: ctx.actorUserId,
+      new_values: { ...(ctx.accessGrantId ? { access_grant_id: ctx.accessGrantId } : {}), action, reused: true, license_id: result.id, product_id: input.productId, email: input.email, domain: claims?.domain ?? null, kid: result.kid },
+    });
+    if (!audit.ok) {
+      console.error('[license-request] Audit entry refused:', audit.error);
+      return { ok: false, status: 500, error: 'License audit could not be saved' };
+    }
+  }
 
-  const emailSent = input.sendEmail === false ? false
-    : await mailLicenseToBuyer({ email: input.email, token: result.token, productSlug: product.data.slug, productName: product.data.name, locale });
+  let emailSent = false;
+  let emailPending = false;
+  let pendingMail: Awaited<ReturnType<typeof pendingLicenseMail>> = null;
+  if (ctx.accessGrantId || input.sendEmail !== false) {
+    // Both paths share the durable retry queue: a mail the provider refuses for now is delivered later.
+    const delivery = await sendLicenseMail(admin, { userId: ctx.userId ?? null, email: input.email, token: result.token, productSlug: product.data.slug, productName: (product.data.name ?? '').slice(0, 500), locale,
+      // A license issued without an access grant gives no product access: its link opens the buyer's account.
+      landing: ctx.accessGrantId ? 'product' : 'account' });
+    if (delivery === 'failed' && ctx.accessGrantId) return { ok: false, status: 500, error: 'Access and license saved, but the license email could not be sent.' };
+    // A mail left to the webhook channel (buyer emails off) counts as sent only for a grant, as before.
+    emailSent = delivery === 'sent' || (delivery === 'skipped' && Boolean(ctx.accessGrantId));
+    emailPending = delivery === 'pending';
+    if (emailPending) pendingMail = await pendingLicenseMail(admin, input.email, result.token);
+  }
 
   return {
     ok: true,
     license: {
       id: result.id, token: result.token, kid: result.kid, sellerId: result.sellerId, claims,
       jwksUrl: `${ctx.origin}/api/licenses/jwks?seller=${result.sellerId}`,
-      crlUrl: `${ctx.origin}/api/licenses/revoked?seller=${result.sellerId}`,
+      crlUrl: licenseCrlUrl(ctx.origin, result.sellerId, orderId),
       emailSent,
+      emailPending,
+      emailRetryAt: pendingMail?.retryAt ?? null,
+      emailPendingReason: pendingMail?.reason ?? null,
     },
   };
-}
-
-/** Sign-in mail carrying the key and a link to the product page; the key is removed from account data after delivery. */
-async function mailLicenseToBuyer(input: { email: string; token: string; productSlug: string; productName: string | null; locale: 'pl' | 'en' }): Promise<boolean> {
-  const admin = createAdminClient();
-  try {
-    const exp = parseLicenseClaims(input.token)?.exp;
-    const expiresAt = exp ? new Date(exp * 1000).toISOString() : null;
-    const sent = await sendTrustedMagicLink({ transactionalOnly: true,
-      email: input.email,
-      redirectTo: buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug: input.productSlug, locale: input.locale, sessionId: undefined, paymentIntentId: undefined }),
-      data: { locale: input.locale, license_key: input.token, ...(expiresAt && { license_expires_at: expiresAt, license_expires_text: formatTransferDeadline(expiresAt, input.locale) }), ...(input.productName && { purchase_product: input.productName.slice(0, 500) }) },
-    });
-    if (!sent.ok) console.error('[license-request] Buyer mail not sent:', sent.code);
-    return sent.ok && !sent.skipped;
-  } finally {
-    const cleared = await admin.rpc('prepare_event_mail', { p_email: input.email, p_data: { locale: input.locale } });
-    if (cleared.error) console.error('[license-request] License key cleanup failed');
-  }
 }
 
 /** Buyer's own language (latest order, then account) wins; the seller panel language is only a fallback. */

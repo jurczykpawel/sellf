@@ -11,6 +11,7 @@ import { createClient } from '@supabase/supabase-js';
 import { solveChallenge } from 'altcha-lib/v1';
 import { API_URL } from './setup';
 import { deleteChecked, deleteAuthUsers } from '../helpers/db-cleanup';
+import { followMagicLink } from '../helpers/mailpit';
 
 const admin = createClient(
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '',
@@ -62,7 +63,7 @@ describe('Pending free grants', () => {
     if (link.user?.id) createdUserIds.push(link.user.id);
     const callbackUrl = `${API_URL}/auth/callback?flow=login&type=magiclink&token_hash=${link.properties!.hashed_token}`;
 
-    const callback = await fetch(callbackUrl, { redirect: 'manual' });
+    const callback = await followMagicLink(callbackUrl);
     expect(callback.status).toBeGreaterThanOrEqual(300);
     expect(callback.status).toBeLessThan(400);
     expect(callback.headers.get('location') || '').toContain('/my-products');

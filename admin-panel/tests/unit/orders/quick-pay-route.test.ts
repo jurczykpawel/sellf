@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const quote = vi.hoisted(() => vi.fn()); const create = vi.hoisted(() => vi.fn()); const limit = vi.hoisted(() => vi.fn());
 const single = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/orders/quick-pay', () => ({ quoteOrderPayment: quote, createQuickPaySession: create }));
+vi.mock('@/lib/orders/quick-pay', async () => ({ quoteOrderPayment: quote, createQuickPaySession: create,
+  QuickPayInProgressError: (await vi.importActual<typeof import('@/lib/orders/quick-pay')>('@/lib/orders/quick-pay')).QuickPayInProgressError }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: limit }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => ({}) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: () => { const q: Record<string, unknown> = {}; for (const m of ['select', 'eq']) q[m] = () => q; q.single = single; return q; } }) }));
@@ -14,7 +15,7 @@ const call = (body: unknown, orderId = id) => POST(new NextRequest(`http://local
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubEnv('CHECKOUT_BINDING_SECRET', 'test-binding-secret'); vi.stubEnv('SITE_URL', 'https://shop.example');
   limit.mockResolvedValue(true); single.mockResolvedValue({ data: { id, payment_provider: 'bank_transfer', status: 'awaiting_payment', amount: 8000, currency: 'PLN', metadata: { locale: 'pl' }, products: { name: 'Warsztat', slug: 'w' } }, error: null });
-  quote.mockResolvedValue({ mode: 'settle', amount: 8000, currency: 'PLN' }); create.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_quick' });
+  quote.mockReturnValue({ mode: 'settle', amount: 8000, currency: 'PLN' }); create.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_quick' });
 });
 describe('pay link endpoint', () => {
   it('rejects a forged link without quoting', async () => {
@@ -31,10 +32,24 @@ describe('pay link endpoint', () => {
     expect(response.status).toBe(409); expect(await response.json()).toMatchObject({ quote: { mode: 'settle', amount: 8000 } });
     expect(create).not.toHaveBeenCalled();
   });
-  it('an order that cannot be revived points to a new checkout at today\'s price', async () => {
-    quote.mockResolvedValue({ mode: 'unavailable', reason: 'price_changed' });
+  it('a cancelled order is refused on the server: no payment attempt, no Stripe session, no path to pay it', async () => {
+    quote.mockReturnValue({ mode: 'unavailable', reason: 'order_cancelled' });
     const response = await call({ token: signTransferToken(id), expectedAmount: 8000 });
-    expect(response.status).toBe(409); expect(await response.json()).toMatchObject({ reason: 'price_changed', checkoutUrl: 'https://shop.example/pl/checkout/w' });
+    expect(response.status).toBe(409); expect(await response.json()).toEqual({ reason: 'order_cancelled' });
+    expect(create).not.toHaveBeenCalled();
+  });
+  it('quotes against the current time so a passed reservation deadline is refused', async () => {
+    quote.mockReturnValue({ mode: 'unavailable', reason: 'payment_window_closed' });
+    const response = await call({ token: signTransferToken(id), expectedAmount: 8000 });
+    expect(quote).toHaveBeenCalledWith(expect.objectContaining({ id }), expect.any(Date));
+    expect(response.status).toBe(409); expect(await response.json()).toEqual({ reason: 'payment_window_closed' });
+    expect(create).not.toHaveBeenCalled();
+  });
+  it('a second tab clicking while the first prepares the payment page gets a readable conflict, not a server error @J790', async () => {
+    const { QuickPayInProgressError } = await import('@/lib/orders/quick-pay');
+    create.mockRejectedValue(new QuickPayInProgressError());
+    const response = await call({ token: signTransferToken(id), expectedAmount: 8000 });
+    expect(response.status).toBe(409); expect(await response.json()).toEqual({ reason: 'payment_in_progress' });
   });
   it('is rate limited', async () => {
     limit.mockResolvedValue(false);

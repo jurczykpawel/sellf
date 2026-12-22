@@ -41,3 +41,21 @@ describe('normalizeAttribution', () => {
     expect(out.last).toMatchObject({ medium: 'email', referrer_host: null, landing_path: null, at: null });
   });
 });
+
+describe('consent from a cookie the server can read', () => {
+  const ctx = { userAgent: null, country: null };
+  const raw = (consent: string) => ({ consent, click: { type: 'gclid', value: 'abc' }, mode: 'url' });
+
+  it('beats the declaration in both directions', () => {
+    const denied = normalizeAttribution(raw('marketing'), { ...ctx, trustedConsent: 'none' });
+    expect(denied.consent).toBe('none');
+    expect(denied.click).toBeNull();
+    const granted = normalizeAttribution(raw('none'), { ...ctx, trustedConsent: 'marketing' });
+    expect(granted.consent).toBe('marketing');
+    expect(granted.click).toEqual({ type: 'gclid', value: 'abc' });
+  });
+
+  it('keeps the declaration when there is no readable cookie', () => {
+    expect(normalizeAttribution(raw('marketing'), { ...ctx, trustedConsent: null }).consent).toBe('marketing');
+  });
+});

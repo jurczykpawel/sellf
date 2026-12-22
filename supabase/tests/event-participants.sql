@@ -55,6 +55,8 @@ BEGIN
     ASSERT (SELECT count(*) FROM public.guest_purchases WHERE transaction_id=tx)=0, 'Anonymous claim reads empty';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   EXECUTE 'RESET ROLE';
+  -- Refunds are recorded by the server (webhook, refund API) with the service role.
+  PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
   UPDATE public.payment_transactions SET status='refunded' WHERE id=tx;
   ASSERT NOT EXISTS(SELECT 1 FROM public.guest_purchases WHERE transaction_id=tx), 'Refund removes participant claims';
   ASSERT NOT EXISTS(SELECT 1 FROM public.user_product_access WHERE user_id<>buyer AND product_id IN (recording,component)), 'Refund removes participant recording access';

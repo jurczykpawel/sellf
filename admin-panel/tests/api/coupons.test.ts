@@ -143,6 +143,10 @@ describe('Coupons API v1', () => {
       expect(status).toBe(200);
       expect(data.data!.length).toBeGreaterThan(0);
       expect(data.data![0].code).toBe(searchCode);
+
+      const padded = await get<ApiResponse<Coupon[]>>(`/api/v1/coupons?search=${encodeURIComponent(`  ${searchCode} `)}`);
+      expect(padded.status).toBe(200);
+      expect(padded.data.data!.map((c) => c.code)).toContain(searchCode);
     });
 
     it('should support cursor pagination', async () => {

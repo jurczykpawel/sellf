@@ -1,4 +1,5 @@
 import { DEFAULT_LEAD_CONSENT } from '@/lib/leads/config';
+import type { UrlContentType } from '@/lib/content-items';
 import type { Product, ContentItem } from '@/types';
 import type { Category } from '@/lib/actions/categories';
 import type { Tag } from '@/lib/actions/tags';
@@ -180,12 +181,14 @@ export interface SalePriceSectionProps extends SectionProps {
   salePriceDisplayValue: string;
   setSalePriceDisplayValue: (value: string) => void;
   omnibusEnabled: boolean;
+  /** Resets the stored count of units sold at the sale price; resolves false when it failed. Absent for a new product. */
+  onResetSaleCounter?: () => Promise<boolean>;
 }
 
 export interface ContentDeliverySectionProps extends SectionProps {
   urlValidation: Record<number, UrlValidation>;
   setUrlValidation: React.Dispatch<React.SetStateAction<Record<number, UrlValidation>>>;
-  validateContentItemUrl: (url: string, type: 'video_embed' | 'download_link') => UrlValidation;
+  validateContentItemUrl: (url: string, type: UrlContentType) => UrlValidation;
 }
 
 export interface PostPurchaseSectionProps extends SectionProps {
@@ -207,16 +210,21 @@ export interface TagsSectionProps extends SectionProps {
 }
 
 export interface BundleItemsSectionProps extends SectionProps {
+  fieldErrors?: Record<string, string>;
   /** Full product list to pick components from (eligible ones are filtered inside). */
   products: Product[];
   /** Id of the product being edited — excluded from the eligible list to prevent self-reference. */
   currentProductId?: string;
+  /** The bundle is in the archive: its components are shown read-only until it is restored. */
+  archived?: boolean;
 }
 
 export type RefundSectionProps = SectionProps;
 
 export interface AdvancedSectionProps extends SectionProps {
   omnibusEnabled: boolean;
+  /** A stored product in the archive: it stays inactive until it is restored. */
+  archived?: boolean;
 }
 
 export interface AvailabilitySectionProps extends SectionProps {

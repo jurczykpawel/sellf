@@ -155,3 +155,22 @@ it('automatically verifies a fresh captcha after a consumed application attempt'
   fireEvent.change(screen.getByLabelText(t.code), { target: { value: 'available' } });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
 });
+
+it.each(['en', 'pl'] as const)('explains the promotion channel and partner code in %s', locale => {
+  const t = affiliateAdminMessages[locale]; render(<AffiliateApplication locale={locale} program={program} />);
+  const description = (label: string) => screen.getByLabelText(label).getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ');
+  expect(description(t.channel)).toMatch(/newsletter|biuletyn/i);
+  expect(description(t.channel)).toMatch(/https:\/\/example.com/);
+  expect(description(t.code)).toMatch(/partner-anna/);
+  expect(description(t.code)).toMatch(locale === 'pl' ? /prowizji/ : /commission/);
+});
+it('a double click on Apply sends one application', async () => {
+  const t = affiliateAdminMessages.en; render(<AffiliateApplication locale="en" program={program} />);
+  actions.applyToProgram.mockImplementation(() => new Promise(() => {}));
+  fireEvent.change(screen.getByLabelText(t.code), { target: { value: 'partner-a' } }); fireEvent.change(screen.getByLabelText(t.name), { target: { value: 'Partner A' } });
+  fireEvent.click(screen.getByLabelText(t.accept)); fireEvent.click(screen.getByText('Solve captcha'));
+  const form = screen.getByRole('button', { name: t.apply }).closest('form')!;
+  fireEvent.submit(form); fireEvent.submit(form);
+  await waitFor(() => expect(actions.applyToProgram).toHaveBeenCalled());
+  expect(actions.applyToProgram).toHaveBeenCalledTimes(1);
+});

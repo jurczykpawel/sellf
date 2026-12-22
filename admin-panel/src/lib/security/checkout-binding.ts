@@ -57,3 +57,14 @@ export function verifyCheckoutBinding(
   if (candidate.length !== expected.length) return false;
   return timingSafeEqual(candidate, expected);
 }
+
+/** The Checkout Session id in `clientSecret` when `token` binds it to this buyer and product, otherwise null. */
+export function boundCheckoutSessionId(
+  clientSecret: unknown,
+  token: unknown,
+  owner: Omit<CheckoutBindingPayload, 'stripeObjectId'>,
+): string | null {
+  const sessionId = typeof clientSecret === 'string' ? clientSecret.split('_secret_')[0] : '';
+  if (!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(sessionId) || typeof token !== 'string') return null;
+  return verifyCheckoutBinding(token, { stripeObjectId: sessionId, ...owner }) ? sessionId : null;
+}

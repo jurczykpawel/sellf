@@ -17,6 +17,7 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 
 ## Table of Contents
 
+- [Who asks for consent](#who-asks-for-consent)
 - [Architecture Overview](#architecture-overview)
 - [Quick Setup](#quick-setup)
 - [Detailed Configuration](#detailed-configuration)
@@ -24,9 +25,8 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
   - [2. Meta Pixel & Conversions API](#2-meta-pixel--conversions-api)
   - [3. Google Tag Manager](#3-google-tag-manager)
   - [4. Umami Analytics](#4-umami-analytics)
-  - [5. Custom Scripts](#5-custom-scripts)
-  - [6. Conversions Without Consent](#6-conversions-without-consent)
-  - [7. Consent Logging](#7-consent-logging)
+  - [5. Conversion tracking mode](#5-conversion-tracking-mode)
+  - [6. Consent Logging (Sellf banner only)](#6-consent-logging-sellf-banner-only)
 - [How It Works](#how-it-works)
   - [Consent Flow](#consent-flow)
   - [Script Injection](#script-injection)
@@ -37,6 +37,66 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 - [Common Scenarios](#common-scenarios)
 - [Verification & Debugging](#verification--debugging)
 - [Key Files](#key-files)
+
+---
+
+## Who asks for consent
+
+`/dashboard/integrations` → **Consents** → *Who asks your buyers for cookie consent*. Pick one, so that a buyer is never asked twice.
+
+| Mode | Who asks | Plan |
+|------|----------|------|
+| **Sellf banner** (default, `consent_provider = sellf`) | The built-in cookieconsent banner described on this page | all |
+| **Banner from your site** (`consent_provider = external`) | Your own consent system; the shop only reads its decision | Pro |
+
+If the Pro license lapses, a running "Banner from your site" keeps working; its settings cannot be changed, and you can always go back to the Sellf banner.
+
+### Setting up the banner from your site
+
+1. Select **Banner from your site** and your consent system (or **Detect automatically**).
+2. Paste the code your consent system gave you. Only `<script>` elements are accepted: addresses must be `https://`, at most 5 scripts and 8 KB of inline code, `async` is forced on external scripts, and inline code must not contain `</script>`. For **TrackStack** paste the `visitor-prefs-config` JSON block instead; Sellf serves `visitor-prefs.js` itself.
+   - Saving checks the block with TrackStack's own rules and names the field TrackStack would refuse.
+   - `cookie.domain` must be the shop's domain or a parent of it (shop `sklep.example.com`: `example.com` or `sklep.example.com`); otherwise the browser drops the cookie and the banner comes back on every page.
+   - Server-side GTM is used only from your `sgtmOrigins`. Sellf has no default server: without `sgtmOrigins` GA4 goes straight to Google.
+   - With `umami.websiteId`, give `umami.src` too.
+   - Your `sgtmOrigins`, the `umami.src` server and the allowed addresses count together toward the limit of 10 addresses.
+3. Fill in the names your system needs (table below) and **Save**.
+4. **Check live** opens a shop page in a hidden frame of your browser and shows which system it found, your decision as the shop reads it, and addresses the browser blocked. Decide in your banner on your website first. With TrackStack the frame gets your configuration without tools, so no GTM or Pixel loads there. **Allow** adds a blocked address; save again to apply it (within 5 minutes).
+
+| System | How the shop reads it | What you enter | Footer "Cookie preferences" opens it | Server can read its cookie |
+|--------|----------------------|----------------|-----------|------------|
+| TrackStack | visitor-prefs | configuration block | yes | yes |
+| vanilla-cookieconsent | its API | cookie name if not `cc_cookie` | yes | yes |
+| Cookiebot | `window.Cookiebot` (statistics, marketing) | nothing | yes | yes |
+| CookieYes | its API | nothing | no | no |
+| OneTrust | active groups | group ids if not `C0002` / `C0004` | yes | yes |
+| Didomi | its API | vendor ids | yes | no |
+| Klaro | consent manager | service names, cookie name | yes | yes |
+| IAB TCF | `__tcfapi` (marketing: purposes 1, 3, 4; analytics: 1, 8) | nothing | no | no |
+| Google Consent Mode | `google_tag_data` / `dataLayer` | nothing | no | no |
+| Own cookie | your cookie | cookie name, text that means consent | no | yes |
+
+No decision, or a system that does not answer within 3 seconds, counts as **no consent**. A later decision still takes effect, as long as your consent system appeared on the page within 10 seconds; one that loads later is not seen on that page.
+
+Where the server can read the consent cookie, the cookie wins over what the browser sends with the order. For the other systems the browser's declaration is stored (a buyer can only misstate their own consent). A cookie is readable only when your banner sets it on a domain that covers the shop.
+
+### What changes in the shop
+
+- The Sellf banner, its cookie, the "Require Consent" setting and consent logging (`consent_logs`) are switched off.
+- Sellf sends no Google Consent Mode defaults; your consent system does that.
+- GTM loads after analytics consent, Meta Pixel after marketing consent. With TrackStack, TrackStack loads them.
+- Withdrawing consent revokes the Pixel and reloads the page (never on the checkout, the payment status page, `/payment/success` or `/payment/error`).
+- The visit source is stored in the browser only according to that consent.
+- Your banner code is in `<head>`, ahead of every tracking script Sellf loads (the scripts of the app itself may come before it), only on shop and purchase pages: the storefront (`/`, `/store`, `/about`), product pages (`/p/…`, `/product/…`), sales pages (`/offer/…`), variant choice (`/v/…`), checkout (`/checkout…`), payment status (`/p/…/payment-status`), `/payment/success`, `/payment/error` and the legal pages (`/privacy`, `/polityka-prywatnosci`, `/terms`, `/legal/…`). The admin panel (`/dashboard`, `/admin`), sign-in, the buyer's account (`/my-products`, `/my-purchases`, `/profile` and similar) and sign-in callbacks get no banner code.
+- Stripe Embedded Checkout on your own page reads your banner when it creates the payment session. Later changes to consent do not update that session.
+- After you switch the consent mode, the embed on your pages follows within about 6 minutes. With your own CDN, let it keep the `Cache-Control` of `/embed/v1/checkout.js` (Cloudflare: Browser Cache TTL "Respect Existing Headers"), otherwise the old script stays for as long as the CDN is set to.
+- Umami is unaffected. Server-side conversions stay in Sellf (see below).
+
+### Content Security Policy
+
+Banner scripts run with the request's nonce, and `strict-dynamic` lets them load further scripts; `unsafe-inline` is not enabled. On the pages listed above, the origins of your scripts, the known hosts of the chosen system and the addresses you allowed are added to `connect-src`, `frame-src`, `style-src`, `font-src` and `img-src`. In production the list is cached for 5 minutes. The host lists for Cookiebot and OneTrust are not verified against a published list: use **Check live**.
+
+> **Cookiebot automatic blocking** (`data-blockingmode="auto"`) blocks scripts until consent and may block the Stripe payment form. Use manual blocking mode.
 
 ---
 
@@ -67,7 +127,7 @@ All configuration is stored in the database and managed through the admin UI at 
 1. Go to `/dashboard/integrations` → **Consents** tab
 2. Enable **"Require Consent"** → Save
 3. (Optional) Add tracking IDs in **Analytics** or **Marketing** tabs
-4. Done — cookieconsent banner appears on all pages
+4. Done — the Sellf banner appears on all shop pages
 
 ---
 
@@ -81,7 +141,7 @@ All configuration is stored in the database and managed through the admin UI at 
 |---------|--------|
 | Require Consent | Shows cookieconsent banner, blocks non-essential scripts until user consents |
 | Consent Logging | Logs each user's consent choices to `consent_logs` table (for GDPR auditing) |
-| Send conversions without consent | Sends Purchase/Lead events via CAPI even if user declines cookies (legitimate interest) |
+| Conversion tracking mode | What happens with server-side Purchase/Lead when the buyer declined (see §5) |
 
 When consent is enabled, tracking scripts are injected with `type="text/plain"` with `data-category` and `data-service` attributes. cookieconsent intercepts these and only converts them to executable JavaScript after the user consents to that specific service.
 
@@ -109,7 +169,7 @@ When consent is enabled, tracking scripts are injected with `type="text/plain"` 
 **What gets tracked (server-side via CAPI):**
 - `Purchase` and `Lead` events only
 - Bypasses adblockers
-- Can work without cookie consent (see [Conversions Without Consent](#6-conversions-without-consent))
+- Can work without cookie consent (see [Conversion tracking mode](#5-conversion-tracking-mode))
 - Deduplication with client-side Pixel via shared `event_id`
 
 ### 3. Google Tag Manager
@@ -138,31 +198,21 @@ Google Consent Mode V2 is automatically configured:
 
 Umami is a privacy-focused alternative to Google Analytics. Sign up at [umami.is](https://umami.is/).
 
-### 5. Custom Scripts
+### 5. Conversion tracking mode
 
-**Admin Panel:** `/dashboard/integrations` → Script Manager tab
+**Admin Panel:** Consents tab → *Conversion tracking mode*. It applies to server-side conversions (CAPI and server-side GTM) in both consent modes.
 
-Add any third-party script with:
-- **Location:** `head` or `body`
-- **Category:** `essential` (no consent needed), `analytics`, or `marketing` (consent required)
-- **Content:** Raw `<script>` content or external URL
-- **Active toggle:** Enable/disable without deleting
+The Sellf checkout uses the decision in effect when the buyer clicks **Pay**, so rejecting all optional cookies on the payment page records the order without marketing consent.
 
-Non-essential scripts are automatically managed by cookieconsent — they only execute after user consent for the matching purpose.
+Server-side Purchase and Lead events use the marketing consent recorded with the order or free signup (card, BLIK, confirmed bank transfer, free product). A buyer who accepted and closed the tab before the thank-you page is therefore still reported, under the same event id (`purchase_<id>`), without double counting.
 
-### 6. Conversions Without Consent
+| Mode | Buyer accepted marketing | Buyer did not |
+|------|--------------------------|---------------|
+| `strict` | sent | not sent |
+| `limited` | sent | sent with Limited Data Use |
+| `permissive` | sent | sent in full (legitimate interest; your privacy policy must say so) |
 
-**Admin Panel:** `/dashboard/integrations` → Consents tab → "Send conversions without cookie consent"
-
-When enabled:
-- **Purchase** and **Lead** events are sent to Facebook CAPI even if the user declines cookies
-- Uses hashed email + IP for matching (no `_fbc`/`_fbp` cookies)
-- Legal basis: legitimate interest (GDPR Article 6(1)(f))
-- All other events (ViewContent, InitiateCheckout, etc.) still require consent
-
-**Important:** Your Privacy Policy must mention server-side conversion tracking under legitimate interest.
-
-### 7. Consent Logging
+### 6. Consent Logging (Sellf banner only)
 
 When enabled, every interaction with the cookieconsent banner is logged via `POST /api/consent`:
 
@@ -291,24 +341,14 @@ Deduplication: each event gets a UUID `event_id` shared between Pixel and CAPI.
 | `facebook_capi_token` | TEXT | Legacy plaintext token from older versions; converted to the encrypted columns automatically at server start |
 | `facebook_test_event_code` | TEXT | Meta test event code |
 | `fb_capi_enabled` | BOOLEAN | Enable server-side conversions |
-| `send_conversions_without_consent` | BOOLEAN | Allow CAPI without consent |
+| `conversion_tracking_mode` | TEXT | `strict`, `limited` or `permissive`: what is sent to Meta without consent |
 | `umami_website_id` | TEXT | Umami Website UUID |
 | `umami_script_url` | TEXT | Umami script URL |
 | `cookie_consent_enabled` | BOOLEAN | Show cookieconsent banner |
 | `consent_logging_enabled` | BOOLEAN | Log consent to DB |
+| `consent_provider` | TEXT | `sellf` (built-in banner) or `external` (your own consent system) |
+| `external_consent` | JSONB | Settings of the external consent system (adapter, banner scripts, mapping); required in `external` mode |
 | `sellf_license` | TEXT | License key (unrelated) |
-
-### custom_scripts
-
-| Column | Type | Purpose |
-|--------|------|---------|
-| `id` | UUID | Primary key |
-| `name` | TEXT | Display name |
-| `script_location` | TEXT | `head` or `body` |
-| `script_content` | TEXT | Script code or URL |
-| `category` | TEXT | `essential`, `analytics`, or `marketing` |
-| `is_active` | BOOLEAN | Enable/disable |
-| `cookie_consent_enabled` | BOOLEAN | Whether cookieconsent manages this script |
 
 ### consent_logs
 
@@ -383,7 +423,9 @@ Browser DevTools → Console → filter for `[tracking]` or `[fb-capi]` log mess
 |------|---------|
 | `src/components/TrackingProvider.tsx` | Script injection + cookieconsent configuration |
 | `src/components/IntegrationsForm.tsx` | Admin UI for all integrations settings |
-| `src/lib/actions/integrations.ts` | Server actions (get/update config, CRUD scripts) |
+| `src/lib/actions/integrations.ts` | Server actions (get/update config) |
+| `src/lib/consent/external/` | Banner from your site: adapters, code parser, CSP sources, live check |
+| `src/components/integrations/ConsentModeSettings.tsx` | The consent mode choice in the panel |
 | `src/lib/validations/integrations.ts` | Input validation for all tracking IDs/URLs |
 | `src/lib/tracking/client.ts` | Client-side event tracking + consent checks |
 | `src/lib/tracking/server.ts` | Server-side CAPI tracking |
@@ -391,3 +433,22 @@ Browser DevTools → Console → filter for `[tracking]` or `[fb-capi]` log mess
 | `src/app/api/tracking/fb-capi/route.ts` | Facebook CAPI proxy endpoint |
 | `src/app/layout.tsx` | Root layout (fetches config, renders providers) |
 | `tests/helpers/consent.ts` | Test helper for bypassing consent banner |
+
+### GTM Server-Side (server container)
+
+Besides the direct Meta Conversions API, Sellf can send the server purchase to your own server-side Tag Manager container, so one container serves GA4 and Meta.
+
+**In Sellf** (`/dashboard/integrations` → Google Tag Manager): enter the *GTM Server Container URL*, switch on *Enable server-to-server event forwarding* and enter your **GA4 Measurement ID** (`G-XXXXXXXXXX`). If the ID format is invalid, the panel shows an example in your selected language. Without the ID nothing is sent and the log shows `gtm_ss_missing_ga4_measurement_id`.
+
+**What the container needs:** the standard GA4 client and a Meta Conversions API tag (for example the Stape *Facebook Conversion API* tag) that fires on events of your GA4 stream (`x-ga-measurement_id` equals your ID) which carry a non-empty `meta_event_id`, and uses it as `event_id`. Keep GA4 forwarding blocked for events with `meta_event_id`, so the purchase is not counted twice in GA4. A container that already forwards the browser Meta events this way (such as the TrackStack standard container) needs no change.
+
+**What Sellf sends:** a `purchase` hit to `<container URL>/g/collect`, the same format the browser's Google tag uses, so the GA4 client claims it. Example (shortened):
+
+```
+POST https://gtm.example.com/g/collect?v=2&tid=G-XXXXXXXXXX&cid=sellf.purchase_cs_123&en=purchase
+  &ep.meta_event_id=purchase_cs_123&ep.transaction_id=cs_123&epn.value=49.99&cu=PLN&gcs=G111
+  &ep.user_data.email_address=<sha256>&_uip=<buyer IP>&pr1=idprod_1~nmCourse~pr49.99~qt1
+Cookie: _fbp=…; _fbc=…        User-Agent: <buyer's browser>
+```
+
+`meta_event_id` is the same ID the browser Purchase uses (`purchase_<Stripe session>`), so Meta counts the purchase once, even when the buyer closed the tab before the thank-you page. With marketing consent (`gcs=G111`) the hashed email, IP, browser and the `_fbp`/`_fbc` cookies are included. A purchase confirmed by a payment webhook or bank transfer has no buyer browser data: Sellf then sends no user agent, and the container reports its own connection IP (Meta matches by hashed email and `_fbp`). Without consent (`gcs=G101`) none of them is sent, and a container that requires ad storage consent (as the standard one does) does not forward the event to Meta.

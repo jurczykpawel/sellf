@@ -2,6 +2,8 @@
 
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
+import { calculatePricing } from '@/hooks/usePricing';
 import { useCoupon } from '@/hooks/useCoupon';
 
 vi.mock('next-intl', () => ({
@@ -20,6 +22,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });
@@ -59,4 +63,50 @@ it('does not quote a discount when the selected checkout does not accept coupons
   expect(fetchMock).not.toHaveBeenCalled();
   expect(result.current.appliedCoupon).toBeNull();
   expect(result.current.isVerifyingCoupon).toBe(false);
+});
+
+it('keeps the OTO scope when a previous email lookup finishes later', async () => {
+  vi.useFakeTimers();
+  const pending = Promise.withResolvers<unknown>();
+  fetchMock.mockReturnValue(pending.promise);
+  const { result } = renderHook(() => useCoupon({ productId: 'p1', email: 'buyer@example.com', isOtoMode: true }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  await act(async () => {
+    result.current.applyOtoCoupon({ id: 'oto', code: 'OTO', discount_type: 'percentage', discount_value: 10, allowed_product_ids: ['p1'] }, 'OTO');
+  });
+  await act(async () => {
+    pending.resolve({ json: async () => ({ found: true, code: 'OTO', discount_type: 'percentage', discount_value: 10, exclude_order_bumps: false }) });
+  });
+  const price = calculatePricing({ baseProductId: 'p1', productPrice: 100, productCurrency: 'USD', bumps: [{ id: 'bump', price: 20, selected: true }], coupon: result.current.appliedCoupon });
+  expect(price.discountAmount).toBe(10);
+  expect(price.totalPayable).toBe(110);
+  vi.useRealTimers();
+});
+it('names an automatically applied coupon in its confirmation to the signed-in buyer', async () => {
+  vi.useFakeTimers();
+  fetchMock.mockResolvedValue({ json: async () => ({ found: true, code: 'BUYER10', discount_type: 'percentage', discount_value: 10 }) });
+  renderHook(() => useCoupon({ productId: 'p1', email: 'buyer@example.com', signedIn: true }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(toast.success).toHaveBeenCalledWith('couponAutoApplied:{"code":"BUYER10"}');
+  vi.useRealTimers();
+});
+
+describe('useCoupon automatic coupon', () => {
+  const autoApplyCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/coupons/auto-apply');
+
+  it('never asks for an automatic coupon for a guest, whose typed address never selects one @J793', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue({ status: 200, json: async () => ({ found: false }) });
+    renderHook(() => useCoupon({ productId: 'p1', email: 'typed@example.com', signedIn: false }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(autoApplyCalls()).toHaveLength(0);
+  });
+
+  it('asks once for the signed-in buyer @J793', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockResolvedValue({ status: 200, json: async () => ({ found: false }) });
+    renderHook(() => useCoupon({ productId: 'p1', email: 'buyer@example.com', signedIn: true }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(autoApplyCalls()).toHaveLength(1);
+  });
 });

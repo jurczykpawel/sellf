@@ -11,7 +11,7 @@ import { acceptAllCookies } from './helpers/consent';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { restoreBaselineTaxMode } from './helpers/tax-mode';
 import { MAILPIT_URL } from './helpers/mailpit';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 let product: { id: string; slug: string }, sessionId: string, endpointId: string, orderId: string, unpaidId: string;
 let bankConfig: unknown, invoiceConfig: unknown, shop: { id: string; tax_mode: string | null };
 const email = `transfer-${randomUUID()}@example.com`, cancelledEmail = `cancel-${randomUUID()}@example.com`;
@@ -20,6 +20,11 @@ let savedTerms: boolean | null | undefined;
 const settingsAdmin = { email: 'demo@sellf.app', password: 'demo123' };
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.SUPABASE_URL ?? '')) throw new Error('Requires a local disposable Supabase stack');
 test.describe.configure({ mode: 'serial' });
+/** Click and wait for the payment action's own API response, armed first; a failure names the status and body (W448). */
+async function clickPaymentAction(page: Page, button: Locator, action: 'cancel' | 'mark-paid') {
+  const [response] = await Promise.all([page.waitForResponse(r => r.request().method() === 'POST' && new RegExp(`/api/v1/payments/[^/]+/${action}$`).test(new URL(r.url()).pathname)), button.click()]);
+  if (response.status() !== 200) throw new Error(`${action} answered ${response.status()}: ${(await response.text()).slice(0, 300)}`);
+}
 async function checked<T>({ data, error }: { data: T; error: unknown }): Promise<NonNullable<T>> { if (error) throw error; return data!; }
 test.beforeAll(async () => {
   savedTerms = await readCheckoutTerms();
@@ -27,7 +32,7 @@ test.beforeAll(async () => {
   bankConfig = await checked(await db.from('bank_transfer_config').select('*').single());
   invoiceConfig = await checked(await db.from('invoicing_config').select('*').single());
   product = await checked(await db.from('products').insert({ name: 'Przelew warsztat', slug: `transfer-${randomUUID()}`, price: 100, currency: 'PLN', is_active: true, is_listed: true, event_mode: true, vat_exempt: false, vat_rate: 23, price_includes_vat: false,
-    checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person', 'organization'], gus: false, bank_transfer_for: ['organization'] }] },
+    checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person', 'organization'], bank_transfer_for: ['organization'] }] },
   }).select('id,slug').single());
   sessionId = (await checked(await db.from('product_sessions').insert({ product_id: product.id, title: 'Edycja testowa', starts_at: '2099-06-01T12:00:00Z', timezone: 'Europe/Warsaw', capacity: 3 }).select('id').single())).id;
   await checked(await db.from('product_price_tiers').insert({ session_id: sessionId, price: 100, sort: 0 }).select());
@@ -64,13 +69,28 @@ test.afterAll(async ({ browser }) => {
 async function open(page: Page) { await acceptAllCookies(page); await page.goto(`/pl/checkout/${product.slug}`); await expect(page.getByLabel('Typ nabywcy')).toBeVisible(); }
 async function place(page: Page, buyerEmail: string) {
   let stripeRequests = 0; page.on('request', r => { if (r.url().includes('/api/create-payment-intent') || r.url().startsWith('https://js.stripe.com/')) stripeRequests++; });
+  let orderRequests = 0; page.on('request', r => { if (new URL(r.url()).pathname === '/api/orders/bank-transfer') orderRequests++; });
+  // The organization uses the standard invoice section; GUS answers "not found", so the address is typed.
+  await page.route('**/api/gus/fetch-company-data', route => route.fulfill({ status: 404, json: { success: false, code: 'NOT_FOUND' } }));
   await open(page); await page.getByLabel('Typ nabywcy').selectOption('organization');
   await page.getByRole('radio', { name: /Przelew tradycyjny/ }).check();
-  for (const [key, value] of Object.entries({ first_name: 'Anna', last_name: 'Testowa', company_name: 'Testowa firma', nip: '5260250274', address: 'Prosta 1', postal_code: '00-001', city: 'Warszawa' })) await page.locator(`[id="buyer.${key}"]`).fill(value);
+  for (const [key, value] of Object.entries({ first_name: 'Anna', last_name: 'Testowa' })) await page.locator(`[id="buyer.${key}"]`).fill(value);
+  await page.locator('#nip').fill('5260250274');
+  for (const [id, value] of Object.entries({ companyName: 'Testowa firma', address: 'Prosta 1', postalCode: '00-001', city: 'Warszawa' })) await page.locator(`#${id}`).fill(value);
   await page.getByLabel('Email', { exact: true }).fill(buyerEmail);
   await page.getByRole('checkbox', { name: /Zgadzam/ }).check();
   await expect(page.getByTestId('order-summary-total')).toContainText('123,00');
   const submit = page.getByRole('button', { name: 'Zamawiam z obowiązkiem zapłaty' }); await expect(submit).toBeEnabled({ timeout: 30000 });
+  // The transfer form runs the same invoice rules and messages before any request (@J623).
+  await page.locator('#nip').fill('5260250275');
+  await submit.click();
+  await expect(page.locator('#nip-error')).toHaveText('Ten NIP ma błąd w cyfrach. Sprawdź, czy nie ma literówki.');
+  await expect(page.locator('#nip')).toBeFocused();
+  expect(orderRequests).toBe(0);
+  if (process.env.INVOICE_SECTION_SHOTS_DIR) await page.getByTestId('invoice-section').screenshot({ path: `${process.env.INVOICE_SECTION_SHOTS_DIR}/transfer-1-nip-error.png` });
+  await page.locator('#nip').fill('5260250274');
+  for (const [id, value] of Object.entries({ companyName: 'Testowa firma', address: 'Prosta 1', postalCode: '00-001', city: 'Warszawa' })) await page.locator(`#${id}`).fill(value);
+  await expect(submit).toBeEnabled({ timeout: 30000 });
   const responsePromise = page.waitForResponse('**/api/orders/bank-transfer'); await submit.click();
   const response = await responsePromise; expect(response.status()).toBe(200);
   const order = await response.json(); expect(order.amount).toBe(12300); ids.push(order.orderId);
@@ -125,7 +145,7 @@ test('organization checkout retains a visible payment action after a coupon relo
   await page.getByRole('radio', { name: /online/i }).check();
   await expect(page.locator('[id="buyer.email"]')).toBeVisible();
 });
-test('(a) organization places transfer with immediate access, unpaid invoice, protected instructions and Auth mail @J52 @J231', async ({ page }) => {
+test('(a) organization places transfer with immediate access, unpaid invoice, protected instructions and Auth mail @J52 @J231 @J623', async ({ page }) => {
   test.setTimeout(120000); const order = await place(page, email); orderId = order.orderId;
   const instructionsUrl = page.url();
   const tx = await checked(await db.from('payment_transactions').select('created_at,payment_due_at,status').eq('id', orderId).single());
@@ -160,7 +180,7 @@ test('(c) admin rejects amount mismatch and marks paid; invoice updates once usi
   await section.getByLabel('Zaksięgowana kwota').fill('122'); await section.getByLabel('Data wpływu').fill(receiptDay);
   await section.getByRole('button', { name: 'Oznacz jako opłacone' }).click(); await expect(section.getByRole('alert')).toContainText('pełnej kwocie');
   await expect(section.getByLabel('Zaksięgowana kwota')).toHaveAttribute('aria-invalid', 'true');
-  await section.getByLabel('Zaksięgowana kwota').fill('123'); await section.getByRole('button', { name: 'Oznacz jako opłacone' }).click();
+  await section.getByLabel('Zaksięgowana kwota').fill('123'); await clickPaymentAction(page, section.getByRole('button', { name: 'Oznacz jako opłacone' }), 'mark-paid');
   await expect.poll(async () => (await db.from('payment_transactions').select('status').eq('id', orderId).single()).data?.status).toBe('completed');
   expect((await request.get('/api/cron?job=invoices-retry', { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` } })).ok()).toBe(true);
   await expect.poll(async () => (await db.from('invoices').select('payment_synced').eq('transaction_id', orderId).single()).data?.payment_synced).toBe(true);
@@ -181,7 +201,7 @@ test('(d) cancel requires a reason, returns event seat and access, and offers ma
   test.setTimeout(120000); const order = await place(page, cancelledEmail); unpaidId = order.orderId;
   const section = await adminDetails(page, cancelledEmail); await expect(section.getByRole('button', { name: 'Anuluj zamówienie' })).toBeDisabled();
   await section.getByLabel('Powód anulowania').fill('Rezygnacja klienta');
-  await section.getByRole('button', { name: 'Anuluj zamówienie' }).click();
+  await clickPaymentAction(page, section.getByRole('button', { name: 'Anuluj zamówienie' }), 'cancel');
   await expect.poll(async () => (await db.from('payment_transactions').select('status').eq('id', unpaidId).single()).data?.status).toBe('cancelled');
   expect((await db.from('guest_purchases').select('id').eq('transaction_id', unpaidId)).data).toHaveLength(0);
   expect((await db.from('seat_reservations').select('status').eq('transaction_id', unpaidId).single()).data?.status).toBe('released');

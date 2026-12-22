@@ -261,7 +261,7 @@ test.describe('guest checkout variants', () => {
     await page.locator('input#checkoutEmail').fill(`subscription-checkout-${Date.now()}@gmail.com`);
     await expect(page.locator('input#fullName')).toBeVisible({ timeout: 30000 });
     await page.locator('input#fullName').fill('Subscription Buyer');
-    const termsCb = page.locator('input[type="checkbox"]').first();
+    const termsCb = page.getByRole('checkbox', { name: /Zgadzam|I agree|Akceptuję/ });
     if ((await termsCb.count()) > 0) await termsCb.check();
     // Subscription CTA must say "Subskrybuj", NOT "Zapłać" — recurrence signal.
     const cta = page.getByRole('button', { name: /Subskrybuj|Subscribe/i });
@@ -283,7 +283,7 @@ test.describe('guest checkout variants', () => {
     await expect(page.locator('input#checkoutEmail')).toBeVisible({ timeout: 30000 });
     await page.locator('input#checkoutEmail').fill(`paid-${Date.now()}@gmail.com`);
     await page.locator('input#fullName').fill('Paid Buyer');
-    const termsCb = page.locator('input[type="checkbox"]').first();
+    const termsCb = page.getByRole('checkbox', { name: /Zgadzam|I agree|Akceptuję/ });
     if ((await termsCb.count()) > 0) await termsCb.check();
     const cta = page.getByRole('button', { name: /Zapłać|Pay/i });
     await expect(cta).toBeVisible({ timeout: 30000 });
@@ -293,24 +293,12 @@ test.describe('guest checkout variants', () => {
   });
 
   test('subscription guest validates email inside the Stripe form before confirming', async ({ page }) => {
-    await page.route('**/api/validate-email', async (route) => {
+    // The server that saves the order details refuses the address (the disposable-domain list is not fetched in tests).
+    await page.route('**/api/update-payment-metadata', async (route) => {
       await route.fulfill({
-        status: 200,
+        status: 400,
         contentType: 'application/json',
-        body: JSON.stringify({
-          success: true,
-          data: {
-            isValid: false,
-            isDisposable: true,
-            domain: 'mailinator.com',
-            error: 'Invalid or disposable email address not allowed',
-          },
-          meta: {
-            timestamp: new Date().toISOString(),
-            processingTime: 1,
-            domainsLoaded: 1,
-          },
-        }),
+        body: JSON.stringify({ success: false, error: 'Disposable email addresses are not allowed', code: 'invalid_email', detail: 'DISPOSABLE_EMAIL' }),
       });
     });
 
@@ -320,11 +308,11 @@ test.describe('guest checkout variants', () => {
     await expect(page.locator('input#checkoutEmail')).toBeVisible({ timeout: 30000 });
     await page.locator('input#checkoutEmail').fill('buyer@mailinator.com');
     await page.locator('input#fullName').fill('Buyer Testowy');
-    const termsCb = page.locator('input[type="checkbox"]').first();
+    const termsCb = page.getByRole('checkbox', { name: /Zgadzam|I agree|Akceptuję/ });
     if ((await termsCb.count()) > 0) await termsCb.check();
     await page.getByRole('button', { name: /Zapłać|Pay|Subskrybuj|Subscribe/i }).click();
 
-    await expect(page.getByText(/Invalid or disposable email address not allowed/i)).toBeVisible();
+    await expect(page.getByText('Disposable email addresses are not allowed')).toBeVisible();
   });
 
   test('yearly subscription guest shows yearly recurring price @J134', async ({ page }) => {

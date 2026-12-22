@@ -14,6 +14,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { signGateToken } from '@/lib/loginwall/token';
 
 const API_URL = process.env.TEST_API_URL || 'http://localhost:3777';
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
@@ -193,12 +194,22 @@ describe('Public product endpoints — expiry semantics', () => {
       expect(data.hasAccess).toBe(true);
     });
 
-    it('inactive product is hidden from regular user (RLS) — endpoint returns 404', async () => {
-      // The reason='inactive' branch in the route only fires when the product
-      // is visible (admin preview). For regular users RLS hides inactive
-      // products, so the slug lookup short-circuits to 404.
-      const { status } = await publicGet(`/api/public/products/${pInactive.slug}/access`, userCookie);
-      expect(status).toBe(404);
+    it('reports paused access for an owned inactive product without returning content', async () => {
+      const { status, data } = await publicGet(`/api/public/products/${pInactive.slug}/access`, userCookie);
+      expect(status).toBe(200);
+      expect(data).toMatchObject({ hasAccess: false, reason: 'inactive', product: { slug: pInactive.slug } });
+      expect(JSON.stringify(data)).not.toContain('https://files.example/secret.pdf');
+    });
+
+    it('keeps an inactive product hidden from a buyer without ownership', async () => {
+      const changed = await supabaseAdmin.from('products').update({ is_active: false }).eq('id', pNoAccess.id);
+      expect(changed.error).toBeNull();
+      try {
+        const { status } = await publicGet(`/api/public/products/${pNoAccess.slug}/access`, userCookie);
+        expect(status).toBe(404);
+      } finally {
+        expect((await supabaseAdmin.from('products').update({ is_active: true }).eq('id', pNoAccess.id)).error).toBeNull();
+      }
     });
 
     it('product past available_until is hidden from regular user (RLS) — endpoint returns 404', async () => {
@@ -258,10 +269,7 @@ describe('Public product endpoints — expiry semantics', () => {
       expect(status).toBe(200);
     });
 
-    it('403 when product is inactive (RLS-hidden), even if user holds access record', async () => {
-      // Same as the /access counterpart: RLS hides the product from the user's
-      // session client, so the route's first lookup fails → 403 "Access denied".
-      // The route's later "Product not available" branch is unreachable here.
+    it('403 when the owned product is inactive', async () => {
       const { status, data } = await publicGet(`/api/public/products/${pInactive.slug}/content`, userCookie);
       expect(status).toBe(403);
       expect(data.error).toMatch(/access denied|not available/i);
@@ -287,6 +295,95 @@ describe('Public product endpoints — expiry semantics', () => {
       expect(s1).toBe(403);
       expect(s2).toBe(403);
     });
+  });
+
+  describe('gate verification with a bearer token and no session cookie', () => {
+    async function verify(product: CreatedProduct) {
+      const { token } = signGateToken({ userId, authenticated: true, requested: [product.slug], owned: [product.slug], secret: process.env.LOGINWALL_SECRET! });
+      const response = await fetch(`${API_URL}/api/loginwall/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ product: product.slug }) });
+      expect(response.status).toBe(200);
+      return response.json();
+    }
+
+    it('denies a paused purchase and retains an archived purchase without cookies', async () => {
+      expect(await verify(pInactive)).toEqual({ access: false });
+      expect((await supabaseAdmin.from('products').update({ archived_at: new Date().toISOString() }).eq('id', pInactive.id)).error).toBeNull();
+      try { expect(await verify(pInactive)).toEqual({ access: true }); }
+      finally { expect((await supabaseAdmin.from('products').update({ archived_at: null }).eq('id', pInactive.id)).error).toBeNull(); }
+    });
+
+    it('retains a valid purchase after its sale window ends without cookies', async () => {
+      expect((await supabaseAdmin.from('products').update({ available_until: new Date(Date.now() - 60000).toISOString() }).eq('id', pActive.id)).error).toBeNull();
+      try { expect(await verify(pActive)).toEqual({ access: true }); }
+      finally { expect((await supabaseAdmin.from('products').update({ available_until: null }).eq('id', pActive.id)).error).toBeNull(); }
+    });
+  });
+
+  it('keeps buyer pages and wall bootstrap after sales close, with valid access only @J61', async () => {
+    const redirect = encodeURIComponent('https://customer.example/content');
+    expect((await supabaseAdmin.from('seller_embed_settings').upsert({ seller_id: userId, allowed_embed_origins: ['https://customer.example'] })).error).toBeNull();
+    expect((await supabaseAdmin.from('products').update({ seller_id: userId, available_until: new Date(Date.now() - 60000).toISOString() }).eq('id', pActive.id)).error).toBeNull();
+    const pagePath = `/pl/p/${pActive.slug}`;
+    const gatePath = `/pl/loginwall/gate?products=${pActive.slug}&redirect=${redirect}`;
+    const protectPath = `/pl/loginwall/protect?id=${pActive.id}&redirect=${redirect}`;
+    const get = (path: string, cookie?: string) => fetch(`${API_URL}${path}`, { headers: cookie ? { Cookie: cookie } : {}, redirect: 'manual' });
+    try {
+      expect((await get(pagePath, userCookie)).status).toBe(200);
+      const buyer = createClient(SUPABASE_URL, ANON_KEY);
+      expect((await buyer.auth.signInWithPassword({ email: userEmail, password: userPassword })).error).toBeNull();
+      const owned = await buyer.from('user_product_access').select('product:products!inner(id)').eq('product_id', pActive.id);
+      expect(owned.error).toBeNull(); expect(owned.data).toHaveLength(1);
+      expect((await publicGet(`/api/public/products/${pActive.slug}/content`, userCookie)).data.product.content_config.content_items[0].url).toBe('https://files.example/secret.pdf');
+      expect((await get(gatePath, userCookie)).status).toBe(307);
+      const protect = await get(protectPath, userCookie);
+      expect(protect.status).toBe(307);
+      expect(protect.headers.get('location')).toContain('https://customer.example/content');
+      for (const state of ['anonymous', 'expired', 'unowned']) {
+        const cookie = state === 'anonymous' ? undefined : userCookie;
+        if (state === 'expired') expect((await supabaseAdmin.from('user_product_access').update({ access_granted_at: new Date(Date.now() - 120000).toISOString(), access_expires_at: new Date(Date.now() - 60000).toISOString() }).eq('user_id', userId).eq('product_id', pActive.id)).error).toBeNull();
+        if (state === 'unowned') expect((await supabaseAdmin.from('user_product_access').delete().eq('user_id', userId).eq('product_id', pActive.id)).error).toBeNull();
+        expect((await get(pagePath, cookie)).status).toBe(404);
+        expect((await get(protectPath, cookie)).status).toBe(cookie ? 404 : 307);
+        expect((await get(gatePath, cookie)).status).toBe(400);
+        expect(JSON.stringify((await publicGet(`/api/public/products/${pActive.slug}/content`, cookie)).data)).not.toContain('secret.pdf');
+      }
+    } finally {
+      expect((await supabaseAdmin.from('products').update({ available_until: null }).eq('id', pActive.id)).error).toBeNull();
+      expect((await supabaseAdmin.from('user_product_access').delete().eq('user_id', userId).eq('product_id', pActive.id)).error).toBeNull();
+      await grantAccess(userId, pActive.id, null);
+      expect((await supabaseAdmin.from('seller_embed_settings').delete().eq('seller_id', userId)).error).toBeNull();
+    }
+  });
+
+  it.each(['paused', 'archived'])('keeps the expired purchase page for a %s product @J61', async state => {
+    const product = await createProduct({ suffix: `expired-${state}`, isActive: false });
+    const get = (path: string, cookie?: string) => fetch(`${API_URL}${path}`, { headers: cookie ? { Cookie: cookie } : {}, redirect: 'manual' });
+    expect((await supabaseAdmin.from('seller_embed_settings').upsert({ seller_id: userId, allowed_embed_origins: ['https://customer.example'] })).error).toBeNull();
+    expect((await supabaseAdmin.from('products').update({ seller_id: userId }).eq('id', product.id)).error).toBeNull();
+    try {
+      if (state === 'archived') expect((await supabaseAdmin.from('products').update({ archived_at: new Date().toISOString() }).eq('id', product.id)).error).toBeNull();
+      await grantAccess(userId, product.id, new Date(Date.now() - 60000));
+      const page = await get(`/pl/p/${product.slug}`, userCookie);
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).not.toContain('secret.pdf');
+      expect(html).toMatch(state === 'paused' ? /<h2[^>]*>Produkt nieaktywny<\/h2>/ : /<h2[^>]*>Dostęp wygasł<\/h2>/);
+      expect((await get(`/pl/p/${product.slug}`)).status).toBe(404);
+      expect((await createClient(SUPABASE_URL, ANON_KEY).from('products').select('id').eq('id', product.id)).data).toEqual([]);
+      expect(await publicGet(`/api/public/products/${product.slug}/access`, userCookie)).toMatchObject({ status: 200, data: { hasAccess: false, reason: state === 'paused' ? 'inactive' : 'expired' } });
+      expect((await publicGet(`/api/public/products/${product.slug}/content`, userCookie)).status).toBe(403);
+      const protect = await get(`/pl/loginwall/protect?id=${product.id}&redirect=https%3A%2F%2Fcustomer.example%2Fcontent`, userCookie);
+      expect(protect.status).toBe(307);
+      expect(new URL(protect.headers.get('location')!).pathname).toBe(`/p/${product.slug}`);
+      expect((await supabaseAdmin.from('user_product_access').delete().eq('product_id', product.id)).error).toBeNull();
+      for (const cookie of [undefined, userCookie]) {
+        expect((await get(`/pl/p/${product.slug}`, cookie)).status).toBe(404);
+        expect((await publicGet(`/api/public/products/${product.slug}/access`, cookie)).status).toBe(cookie ? 404 : 401);
+      }
+    } finally {
+      expect((await supabaseAdmin.from('products').delete().eq('id', product.id)).error).toBeNull();
+      expect((await supabaseAdmin.from('seller_embed_settings').delete().eq('seller_id', userId)).error).toBeNull();
+    }
   });
 
   // ===========================================================================

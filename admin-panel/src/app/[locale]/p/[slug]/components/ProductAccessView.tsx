@@ -79,7 +79,7 @@ export default function ProductAccessView({ product, licenseValid, previewMode =
   const [error, setError] = useState<string | null>(null);
   const todayLabel = useSyncExternalStore(
     () => () => {},
-    () => new Date().toLocaleDateString(),
+    () => new Date().toLocaleDateString(locale),
     () => null,
   );
 

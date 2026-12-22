@@ -7,6 +7,7 @@ import {
   CONVERSION_TRACKING_MODES,
   type ConversionTrackingMode,
 } from '@/lib/tracking/consent-mode';
+import { prepareExternalConsent } from '@/lib/consent/external/snippet';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -17,6 +18,7 @@ export interface IntegrationsInput {
   gtm_container_id?: string | null;
   gtm_server_container_url?: string | null;
   gtm_ss_enabled?: boolean;
+  ga4_measurement_id?: string | null;
   google_ads_conversion_id?: string | null;
   google_ads_conversion_label?: string | null;
   facebook_pixel_id?: string | null;
@@ -29,6 +31,8 @@ export interface IntegrationsInput {
   cookie_consent_enabled?: boolean;
   consent_logging_enabled?: boolean;
   sellf_license?: string | null;
+  consent_provider?: 'sellf' | 'external';
+  external_consent?: unknown;
 }
 
 /**
@@ -64,6 +68,11 @@ export function validateIntegrations(data: IntegrationsInput): ValidationResult 
   // GTM Server Container URL validation
   if (data.gtm_server_container_url && !isValidTrackingUrl(data.gtm_server_container_url, false)) {
     addError('gtm_server_container_url', 'GTM Server URL must be a valid HTTPS URL');
+  }
+
+  // GA4 Measurement ID (the stream the server container routes by)
+  if (data.ga4_measurement_id && !/^G-[A-Z0-9]{4,20}$/.test(data.ga4_measurement_id)) {
+    addError('ga4_measurement_id', 'Invalid GA4 Measurement ID format (G-XXXXXXXXXX)');
   }
 
   // Umami validation
@@ -106,6 +115,15 @@ export function validateIntegrations(data: IntegrationsInput): ValidationResult 
 
   if (data.sellf_license && !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(data.sellf_license)) {
     addError('sellf_license', 'Invalid license token format');
+  }
+
+  if (data.consent_provider !== undefined && data.consent_provider !== 'sellf' && data.consent_provider !== 'external') {
+    addError('consent_provider', 'Invalid consent provider');
+  }
+
+  if (data.external_consent !== undefined && data.external_consent !== null) {
+    const prepared = prepareExternalConsent(data.external_consent);
+    if (!prepared.ok) prepared.errors.forEach(message => addError('external_consent', message));
   }
 
   return { isValid: Object.keys(errors).length === 0, errors };

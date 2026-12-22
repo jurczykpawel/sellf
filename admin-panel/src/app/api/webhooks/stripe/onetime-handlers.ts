@@ -11,9 +11,26 @@
 import { getStripeServer } from '@/lib/stripe/server';
 import { fulfillStripeOrder } from '@/lib/services/fulfill-paid-order';
 import { backfillBuyerDetails } from '@/lib/payment/buyer-details';
+import { logRejectedPayment } from '@/lib/payment/rejected-payment-log';
+import { reconcilePaymentForMissingProduct, recordHeldPayment } from '@/lib/stripe/payment-reconciliation';
+import { isOwnStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
+import { readCartVersion } from '@/lib/stripe/checkout-session-update';
 import type { createAdminClient } from '@/lib/supabase/admin';
 import { redactEmail } from '@/lib/logger';
 import type Stripe from 'stripe';
+
+const PRODUCT_UNAVAILABLE = 'Product not found or inactive';
+/** A paid payment held for the seller's decision is a data state, not a transient failure: acknowledged, never retried. */
+const HELD_PAYMENT = { processed: true, message: 'Paid payment held; recorded for reconciliation' } as const;
+
+/**
+ * A paid session or payment created by this installation (own marker) stays payable after its product
+ * was deactivated or archived; unmarked objects keep the active-product requirement.
+ */
+async function createdByThisInstallation(object: { metadata?: Stripe.Metadata | null }): Promise<boolean> {
+  const marker = readStripeInstanceMarker(object);
+  return marker !== null && await isOwnStripeMarker(marker);
+}
 
 /**
  * Process successful payment from checkout session.
@@ -122,6 +139,9 @@ export async function handleCheckoutSessionCompleted(
     coupon_id_param: hasCoupon && couponId ? couponId : undefined,
     // Net subtotal: net-priced products validate the NET amount, not the gross.
     amount_subtotal_param: session.amount_subtotal ?? undefined,
+    allow_inactive_product_param: await createdByThisInstallation(session),
+    // The cart Stripe charged when the open session was updated (@see lib/stripe/checkout-session-update.ts).
+    cart_version_param: readCartVersion(session.metadata),
   });
   const result = rawResult as Record<string, unknown> | null;
 
@@ -135,11 +155,13 @@ export async function handleCheckoutSessionCompleted(
   }
 
   if (!result?.success) {
-    console.error(
-      '[stripe-webhook] PAYMENT_DB_REJECTED | session=%s | product=%s | email=%s | coupon_id=%s | amount=%d cents | reason=%s',
-      sessionId, productId, redactEmail(customerEmail), couponId ?? 'none',
-      session.amount_total, result?.error ?? 'unknown'
-    );
+    logRejectedPayment({ source: 'stripe-webhook', reference: `session=${sessionId}`, productId, email: customerEmail,
+      couponId, amount: session.amount_total, result });
+    const payment = { productId, sessionId, paymentIntentId: stripePaymentIntentId ?? null, amount: session.amount_total || 0,
+      currency: session.currency || 'usd', customerEmail, eventType: 'checkout.session' };
+    const reconciled = result?.error === PRODUCT_UNAVAILABLE ? await reconcilePaymentForMissingProduct(supabase, payment) : null;
+    if (reconciled) return reconciled;
+    if (await recordHeldPayment(supabase, payment, result?.reconciliation_reason)) return HELD_PAYMENT;
     return { processed: false, message: (result?.error as string) || 'Payment processing failed' };
   }
 
@@ -164,6 +186,7 @@ export async function handlePaymentIntentSucceeded(
   paymentIntent: Stripe.PaymentIntent,
   supabase: ReturnType<typeof createAdminClient>
 ): Promise<{ processed: boolean; message: string }> {
+  if (paymentIntent.metadata?.product_type === 'subscription') return { processed: true, message: 'Subscription payment handled by invoice events' };
   const productId = paymentIntent.metadata?.product_id;
   const customerEmail = paymentIntent.receipt_email || paymentIntent.metadata?.email;
 
@@ -246,6 +269,8 @@ export async function handlePaymentIntentSucceeded(
     bump_product_ids_param: bumpProductIds.length > 0 ? bumpProductIds : undefined,
     coupon_id_param: couponId || undefined,
     amount_subtotal_param: piAmountSubtotal,
+    allow_inactive_product_param: await createdByThisInstallation(paymentIntent),
+    cart_version_param: readCartVersion(ownerSession?.metadata ?? paymentIntent.metadata),
   });
   const result = rawResult2 as Record<string, unknown> | null;
 
@@ -259,11 +284,13 @@ export async function handlePaymentIntentSucceeded(
   }
 
   if (!result?.success) {
-    console.error(
-      '[stripe-webhook] PAYMENT_DB_REJECTED | pi=%s | product=%s | email=%s | coupon_id=%s | amount=%d cents | reason=%s',
-      paymentIntent.id, productId, redactEmail(customerEmail), couponId ?? 'none',
-      paymentIntent.amount, result?.error ?? 'unknown'
-    );
+    logRejectedPayment({ source: 'stripe-webhook', reference: `pi=${paymentIntent.id}`, productId, email: customerEmail,
+      couponId, amount: paymentIntent.amount, result });
+    const payment = { productId, sessionId: ownerSession?.id ?? null, paymentIntentId: paymentIntent.id, amount: paymentIntent.amount,
+      currency: paymentIntent.currency, customerEmail, eventType: 'payment_intent' };
+    const reconciled = result?.error === PRODUCT_UNAVAILABLE ? await reconcilePaymentForMissingProduct(supabase, payment) : null;
+    if (reconciled) return reconciled;
+    if (await recordHeldPayment(supabase, payment, result?.reconciliation_reason)) return HELD_PAYMENT;
     return { processed: false, message: (result?.error as string) || 'Payment processing failed' };
   }
 

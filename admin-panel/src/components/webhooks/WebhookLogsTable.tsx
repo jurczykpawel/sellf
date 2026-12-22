@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { WebhookLog } from '@/types/webhooks';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -36,9 +36,10 @@ export default function WebhookLogsTable({
   selectedIds,
   onToggleSelected,
 }: WebhookLogsTableProps) {
+  const id = useId();
   const selectionEnabled = !!selectedIds && !!onToggleSelected;
   const isSelectable = (log: WebhookLog) =>
-    log.status === 'permanently_failed' || log.status === 'pending_retry';
+    !log.endpoint_url_changed && (log.status === 'permanently_failed' || log.status === 'pending_retry');
   const t = useTranslations('admin.webhooks.logs');
   const locale = useLocale();
   const tCommon = useTranslations('common');
@@ -71,6 +72,13 @@ export default function WebhookLogsTable({
       return (
         <span className="px-2 py-1 bg-sf-warning-soft text-sf-warning rounded text-xs font-medium border border-sf-warning/20">
           {t('filterPendingRetry')}
+        </span>
+      );
+    }
+    if (log.status === 'permanently_failed' && log.endpoint_url_changed) {
+      return (
+        <span className="px-2 py-1 bg-sf-raised text-sf-body rounded text-xs font-medium border-2 border-sf-border-medium" title={t('destinationChanged')}>
+          {t('destinationChangedBadge')}
         </span>
       );
     }
@@ -198,16 +206,20 @@ export default function WebhookLogsTable({
                 )}
 
                 <td className="px-4 py-3 text-sm text-sf-heading font-mono text-[10px]">
-                  {log.event_type}
+                  <button type="button" aria-expanded={expandedLog === log.id} aria-controls={`${id}-${log.id}`}
+                    onClick={(e) => { e.stopPropagation(); setExpandedLog(expandedLog === log.id ? null : log.id); }}
+                    className="min-h-11 underline decoration-dotted focus-visible:outline-2 focus-visible:outline-sf-accent">
+                    {log.event_type}
+                  </button>
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap">
                   {getStatusBadge(log)}
                 </td>
                 <td className="px-4 py-3 text-sm text-sf-muted text-right whitespace-nowrap">
-                  {log.duration_ms !== undefined ? `${log.duration_ms}ms` : '---'}
+                  {log.duration_ms != null ? `${log.duration_ms}ms` : '---'}
                 </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap space-x-2">
-                  {log.status === 'permanently_failed' && onReplay && (
+                  {log.status === 'permanently_failed' && !log.endpoint_url_changed && onReplay && (
                     <button
                       onClick={(e) => { e.stopPropagation(); onReplay(log.id); }}
                       disabled={replayingId === log.id}
@@ -216,7 +228,7 @@ export default function WebhookLogsTable({
                       {replayingId === log.id ? '...' : t('replay')}
                     </button>
                   )}
-                  {log.status === 'pending_retry' && onForceRetry && (
+                  {log.status === 'pending_retry' && !log.endpoint_url_changed && onForceRetry && (
                     <button
                       onClick={(e) => { e.stopPropagation(); onForceRetry(log.id); }}
                       disabled={actingId === log.id}
@@ -266,7 +278,7 @@ export default function WebhookLogsTable({
                 </td>
               </tr>
               {expandedLog === log.id && (
-                <tr className="bg-sf-raised">
+                <tr id={`${id}-${log.id}`} className="bg-sf-raised">
                   <td colSpan={showEndpointColumn ? 6 : 5} className="px-4 py-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>

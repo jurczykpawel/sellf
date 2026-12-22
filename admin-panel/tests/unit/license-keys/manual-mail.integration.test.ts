@@ -33,6 +33,15 @@ it('mails the stored expiry after a seller manually issues a signed license', as
     expect(mail.HTML).toContain('Licencja ważna do');
     expect(mail.HTML).toContain(formatTransferDeadline(saved.data!.expires_at,'pl'));
     expect(mail.HTML).toContain(result.license.token);
+    // The buyer has no access to this product: the confirmation link signs them in to their
+    // account instead of sending them to the product's purchase page.
+    const link = [...mail.HTML.matchAll(/href="([^"]*token_hash[^"]*)"/g)].map(m => m[1].replace(/&amp;/g, '&'))[0];
+    expect(link).toBeTruthy();
+    const target = new URL(link);
+    expect(target.pathname).toBe('/auth/callback');
+    expect(target.searchParams.get('redirect_to')).toBeNull();
+    expect(target.searchParams.get('flow')).toBe('login');
+    expect(target.searchParams.get('locale')).toBe('pl');
     const buyer = (await db.auth.admin.listUsers({perPage:1000})).data.users.find(u=>u.email===email);
     expect(buyer?.user_metadata).not.toHaveProperty('license_expires_at');
     expect(buyer?.user_metadata).not.toHaveProperty('license_key');

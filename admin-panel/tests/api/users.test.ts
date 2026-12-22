@@ -153,6 +153,13 @@ describe('Users API v1', () => {
       expect(data.data!.some((u) => u.email === testUserEmail)).toBe(true);
     });
 
+    it('ignores spaces around a pasted search phrase', async () => {
+      const { status, data } = await get<ApiResponse<User[]>>(`/api/v1/users?search=${encodeURIComponent(`  ${testUserEmail} `)}`);
+
+      expect(status).toBe(200);
+      expect(data.data!.some((u) => u.email === testUserEmail)).toBe(true);
+    });
+
     it('should respect limit parameter', async () => {
       const { status, data } = await get<ApiResponse<User[]>>('/api/v1/users?limit=5');
 
@@ -404,6 +411,60 @@ describe('Users API v1', () => {
 
       expect(status).toBe(200);
       expect(data.data!.expires_at).toBeTruthy();
+    });
+
+    it('refuses an end date beyond ten years and keeps duration_days in step with the new end (W429-2, W429-3)', async () => {
+      const { data: product } = await supabase
+        .from('products')
+        .insert({ name: 'Term Sync Test Product', slug: uniqueSlug(), description: 'Product for access term sync', price: 1199, is_active: true })
+        .select()
+        .single();
+      createdProductIds.push(product!.id);
+      const grantResult = await post<ApiResponse<UserAccess>>(`/api/v1/users/${testUserId}/access`, { product_id: product!.id, access_duration_days: 30 });
+      const accessId = grantResult.data.data!.id;
+      createdAccessIds.push(accessId);
+      const url = `/api/v1/users/${testUserId}/access/${accessId}`;
+
+      const far = await patch<ApiResponse<UserAccess>>(url, { access_expires_at: '9999-12-31T00:00:00Z' });
+      expect(far.status).toBe(400);
+      const tooMuch = await patch<ApiResponse<UserAccess>>(url, { extend_days: 3650 });
+      expect(tooMuch.status).toBe(400);
+      expect((await get<ApiResponse<UserAccess>>(url)).data.data!.duration_days).toBe(30);
+
+      const extended = await patch<ApiResponse<UserAccess>>(url, { extend_days: 30 });
+      expect(extended.status).toBe(200);
+      expect(extended.data.data!.duration_days).toBe(60);
+
+      const end = new Date(Date.now() + 100 * 86_400_000).toISOString();
+      const moved = await patch<ApiResponse<UserAccess>>(url, { access_expires_at: end });
+      expect(moved.status).toBe(200);
+      expect(moved.data.data!.duration_days).toBe(100);
+    });
+
+    it('never answers 500 for an old grant whose new end lies far from its start; the term follows access_granted_at (W429b)', async () => {
+      const { data: product } = await supabase
+        .from('products')
+        .insert({ name: 'Old Grant Term Product', slug: uniqueSlug(), description: 'Product for old grant term', price: 1199, is_active: true })
+        .select()
+        .single();
+      createdProductIds.push(product!.id);
+      const grantResult = await post<ApiResponse<UserAccess>>(`/api/v1/users/${testUserId}/access`, { product_id: product!.id });
+      const accessId = grantResult.data.data!.id;
+      createdAccessIds.push(accessId);
+      const url = `/api/v1/users/${testUserId}/access/${accessId}`;
+      const years = (n: number) => new Date(Date.now() + n * 365.25 * 86_400_000).toISOString();
+
+      // Granted three years ago: an end 9.5 years ahead is 12.5 years after the grant, more than a duration can say.
+      expect((await supabase.from('user_product_access').update({ access_granted_at: years(-3), created_at: years(-3) }).eq('id', accessId)).error).toBeNull();
+      const far = await patch<ApiResponse<UserAccess>>(url, { access_expires_at: years(9.5) });
+      expect(far.status).toBe(200);
+      expect(far.data.data!.duration_days).toBeNull();
+
+      // A renewed grant counts from the renewal, not from the first purchase.
+      expect((await supabase.from('user_product_access').update({ access_granted_at: new Date(Date.now() - 10 * 86_400_000).toISOString() }).eq('id', accessId)).error).toBeNull();
+      const renewed = await patch<ApiResponse<UserAccess>>(url, { access_expires_at: new Date(Date.now() + 90 * 86_400_000).toISOString() });
+      expect(renewed.status).toBe(200);
+      expect(renewed.data.data!.duration_days).toBe(100);
     });
 
     it('should return 404 for non-existent access', async () => {

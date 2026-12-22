@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Do not include keys, buyer data or descriptions of security
+        vulnerabilities; report those [privately](https://github.com/jurczykpawel/sellf/security/advisories/new).
+  - type: textarea
+    attributes:
+      label: Problem
+      description: What are you trying to do and what stands in the way?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Proposed solution

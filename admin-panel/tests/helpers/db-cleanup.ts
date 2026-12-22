@@ -10,7 +10,9 @@
  * `deleteChecked` for that.
  */
 
+import { execFileSync } from 'node:child_process';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getTestDatabaseContainer } from './database-container';
 
 /** A minimal shape covering the builders returned by `supabase.from(...).delete()...`. */
 type Deletable = PromiseLike<{ error: { message: string } | null }>;
@@ -92,8 +94,62 @@ export async function deleteAuthUserByEmail(db: SupabaseClient, email: string): 
  * rejects with "invalid input syntax for type json".
  */
 export async function deleteCouponsForEmail(db: SupabaseClient, email: string): Promise<void> {
-  await deleteChecked(
-    'coupons',
-    db.from('coupons').delete().contains('allowed_emails', JSON.stringify([email])),
-  );
+  const { data, error } = await db.from('coupons').select('id').contains('allowed_emails', JSON.stringify([email]));
+  if (error) throw new Error(`cleanup lookup coupons for ${email} failed: ${error.message}`);
+  await deleteCoupons((data ?? []).map(row => row.id as string));
+}
+
+/** Deletes test coupons by code, together with the open orders a visited checkout placed with them. */
+export async function deleteCouponsByCode(db: SupabaseClient, codes: string[]): Promise<void> {
+  if (codes.length === 0) return;
+  const { data, error } = await db.from('coupons').select('id').in('code', codes);
+  if (error) throw new Error(`cleanup lookup coupons failed: ${error.message}`);
+  await deleteCoupons((data ?? []).map(row => row.id as string));
+}
+
+/**
+ * A checkout page opened with a coupon places an order (and cart versions) that reference the coupon,
+ * and the browser's request may still be running when the test cleans up. Orders, cart versions and
+ * redemptions keep coupons with ON DELETE RESTRICT. One transaction first locks the coupon rows:
+ * a write already running finishes before the lock is granted and is deleted below, and a later
+ * write waits for the lock and then fails because the coupon is gone. The coupon belongs to this
+ * test alone, so its orders do too.
+ */
+export async function deleteCoupons(couponIds: Array<string | null | undefined>): Promise<void> {
+  const ids = couponIds.filter((id): id is string => Boolean(id));
+  if (ids.length === 0) return;
+  if (ids.some(id => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) {
+    throw new Error('cleanup coupons failed: invalid coupon id');
+  }
+  const list = `ARRAY[${ids.map(id => `'${id}'`).join(',')}]::uuid[]`;
+  execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-q', '-v', 'ON_ERROR_STOP=1'], {
+    input: `BEGIN;
+SET LOCAL lock_timeout = '30s';
+SELECT 1 FROM public.coupons WHERE id = ANY(${list}) FOR UPDATE;
+DELETE FROM public.guest_purchases WHERE transaction_id IN (SELECT id FROM public.payment_transactions WHERE coupon_id = ANY(${list}));
+DELETE FROM public.payment_transactions WHERE coupon_id = ANY(${list});
+DELETE FROM public.checkout_cart_versions WHERE coupon_id = ANY(${list});
+DELETE FROM public.coupon_redemptions WHERE coupon_id = ANY(${list});
+DELETE FROM public.coupons WHERE id = ANY(${list});
+COMMIT;`,
+    encoding: 'utf8', stdio: ['pipe', 'ignore', 'pipe'], timeout: 60_000,
+  });
+}
+
+export function deferPendingBusinessEvents(): () => void {
+  const container = getTestDatabaseContainer();
+  const sql = (input: string) => execFileSync('docker', ['exec', '-i', container, 'psql', '-U', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'], {
+    input, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+  });
+  const pending = sql(`WITH previous AS MATERIALIZED (
+    SELECT id, next_attempt_at FROM public.business_events WHERE dispatched_at IS NULL AND abandoned_at IS NULL
+  ), deferred AS (
+    UPDATE public.business_events b SET next_attempt_at = clock_timestamp() + interval '1 day'
+      FROM previous p WHERE b.id = p.id RETURNING b.id
+  ) SELECT coalesce(jsonb_agg(p), '[]') FROM previous p JOIN deferred USING (id);`).trim();
+  return () => {
+    sql(`UPDATE public.business_events b SET next_attempt_at = p.next_attempt_at
+      FROM jsonb_to_recordset($pending$${pending}$pending$::jsonb) AS p(id uuid, next_attempt_at timestamptz)
+      WHERE b.id = p.id AND b.dispatched_at IS NULL;`);
+  };
 }

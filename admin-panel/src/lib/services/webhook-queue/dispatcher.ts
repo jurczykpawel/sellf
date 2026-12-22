@@ -1,14 +1,37 @@
-import { hasBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import { fetch as undiciFetch } from 'undici';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { hasBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import { getSsrfSafeAgent, readBoundedText } from '@/lib/security/safe-fetch';
 import { validateWebhookUrlAsync } from '@/lib/validations/webhook';
 import { decryptHeaderMap } from '@/lib/webhooks/custom-headers';
 import { decryptWebhookSecret } from '@/lib/webhooks/signing-secret';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { signWebhookPayload } from './signature';
 import type { AttemptResult } from './types';
+import { APP_VERSION } from '@/lib/version';
 
 const DEFAULT_TIMEOUT_MS = 5000;
 const MAX_RESPONSE_BODY_CHARS = 5000;
+const WEBHOOK_USER_AGENT = `Sellf-Webhooks/${APP_VERSION}`;
+
+/**
+ * Transport failures a seller can act on, as fixed sentences. They say nothing about the payload, so they
+ * are also shown for events that carry buyer data; any other error text is not (see the catch below).
+ */
+const TRANSPORT_FAILURES: Array<{ test: RegExp; message: string }> = [
+  { test: /redirect/i, message: 'The endpoint answered with a redirect (HTTP 3xx). Redirects are not followed; use the final URL.' },
+  { test: /ENOTFOUND|EAI_AGAIN|getaddrinfo/i, message: 'The endpoint host name could not be resolved (DNS).' },
+  { test: /ECONNREFUSED/i, message: 'The endpoint refused the connection.' },
+  { test: /ECONNRESET|socket hang up|UND_ERR_SOCKET/i, message: 'The endpoint closed the connection.' },
+  { test: /CERT_|ERR_TLS|SSL|UNABLE_TO_VERIFY|DEPTH_ZERO|self[- ]signed|certificate/i, message: 'The endpoint TLS certificate was not accepted.' },
+  { test: /ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT/i, message: 'The endpoint did not answer in time.' },
+];
+
+function transportFailure(error: Error): string | null {
+  const cause = (error as Error & { cause?: unknown }).cause as { message?: string; code?: string } | undefined;
+  const text = `${error.message} ${cause?.message ?? ''} ${cause?.code ?? ''}`;
+  return TRANSPORT_FAILURES.find((failure) => failure.test.test(text))?.message ?? null;
+}
 
 interface EndpointSlice {
   id: string;
@@ -18,6 +41,7 @@ interface EndpointSlice {
 }
 
 interface DispatchOptions {
+  client?: SupabaseClient<any, any, any>;
   attemptCount: number;
   deliveryId?: string;
   timeoutMs?: number;
@@ -31,6 +55,15 @@ export class WebhookDispatcher {
     payload: unknown,
     options: DispatchOptions,
   ): Promise<AttemptResult> {
+    if (options.deliveryId) {
+      const client = options.client ?? createAdminClient();
+      const { data, error } = await client.rpc('webhook_delivery_target', { p_id: options.deliveryId });
+      const current = data?.[0];
+      if (error || !current || current.id !== endpoint.id) {
+        return { ok: false, httpStatus: 409, responseBody: null, errorMessage: 'Delivery target unavailable', durationMs: 0 };
+      }
+      endpoint = current;
+    }
     const payloadString = JSON.stringify(payload);
     const startTime = Date.now();
 
@@ -92,6 +125,8 @@ export class WebhookDispatcher {
         for (const key of Object.keys(headers)) {
           if (key.toLowerCase() === 'x-sellf-delivery-id') delete headers[key];
         }
+        // The library's default would name the HTTP client; a seller's own User-Agent header wins.
+        if (!Object.keys(headers).some((key) => key.toLowerCase() === 'user-agent')) headers['User-Agent'] = WEBHOOK_USER_AGENT;
         if (options.deliveryId) headers['X-Sellf-Delivery-Id'] = options.deliveryId;
         if (options.attemptCount > 1) {
           headers['X-Sellf-Retry-Attempt'] = String(options.attemptCount);
@@ -137,7 +172,7 @@ export class WebhookDispatcher {
         ok: false,
         httpStatus: 0,
         responseBody: null,
-        errorMessage: hasBuyerPayload(event, payload) ? 'Delivery unavailable' : error.message,
+        errorMessage: transportFailure(error) ?? (hasBuyerPayload(event, payload) ? 'Delivery unavailable' : error.message),
         durationMs: Date.now() - startTime,
       };
     }

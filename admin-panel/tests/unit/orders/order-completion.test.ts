@@ -1,7 +1,7 @@
 /**
  * Completion contract exercised through the local order RPCs.
- * @see supabase/migrations/20261022210000_order_completion_tail.sql
- * @see supabase/migrations/20261022211000_offline_order_completion.sql
+ * @see supabase/migrations/20261110235903_release_2026_11_0_orders_events.sql
+ * @see supabase/migrations/20261110235903_release_2026_11_0_orders_events.sql
  */
 import { createClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -112,6 +112,8 @@ describe('saved pricing completion', () => {
     const tx = await place('stripe', { coupon_id: cid });
     for (let i = 0; i < 2; i++) expect((await complete(tx, { coupon_id_param: cid })).data).toMatchObject({ success: true });
     expect((await checked(await db.from('coupons').select('current_usage_count').eq('id', cid).single())).current_usage_count).toBe(1);
+    // A paid order records the discount it got (list 200, after the coupon 160), not 0.
+    expect((await checked(await db.from('coupon_redemptions').select('discount_amount').eq('transaction_id', tx.id))).map(r => Number(r.discount_amount))).toEqual([40]);
   });
   it('marks rows without a snapshot as legacy', async () => {
     const r = await complete({ session_id: `cs_${crypto.randomUUID().replaceAll('-', '')}`, product_id: products[0], customer_email: email, amount: 10000, currency: 'PLN' });
@@ -203,7 +205,7 @@ describe('offline completion and claiming', () => {
 
 describe('profile completeness on completion', () => {
   it.each([false, true])('completes normally and marks missing required details (%s)', async completeDetails => {
-    const profile = { v: 1, modules: [{ id: 'buyer', types: ['person'], gus: false }, { id: 'phone', required: true }, { id: 'quantity', mode: 'checkout', min: 1, max: 5 }, { id: 'participants', required: true, prefill_from_buyer: true }] };
+    const profile = { v: 1, modules: [{ id: 'buyer', types: ['person'] }, { id: 'phone', required: true }, { id: 'quantity', mode: 'checkout', min: 1, max: 5 }, { id: 'participants', required: true, prefill_from_buyer: true }] };
     await checked(await db.from('products').update({ checkout_profile: profile }).eq('id', products[0]));
     try {
       const details = completeDetails ? { buyer: { v: 1, type: 'person', first_name: 'Jan', last_name: 'Nowak', email }, phone: { v: 1, value: '+48500100200' }, quantity: { v: 1, value: 2 }, participants: { v: 1, people: [{ first_name: 'Jan', last_name: 'Nowak', email }, { first_name: 'Anna', last_name: 'Nowak', email: 'anna@example.com' }] } } : {};

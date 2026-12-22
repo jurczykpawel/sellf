@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { checkoutProfileSchema, parseCheckoutProfile } from '@/lib/checkout-modules/profile';
+import { checkoutProfileSchema, parseCheckoutProfile, storedCheckoutProfileSchema, requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import type { CheckoutCtx } from '@/lib/checkout-modules/registry';
 import { validateModuleValues } from '@/lib/checkout-modules/registry';
 import { mapApiInputToProductRow } from '@/lib/api/dto/product';
 import { validateCreateProduct } from '@/lib/validations/product';
 
-const buyer = { id: 'buyer', types: ['person', 'organization'], gus: false };
+const buyer = { id: 'buyer', types: ['person', 'organization'] };
 const quantity = { id: 'quantity', min: 1, max: 5, mode: 'checkout' };
 const profile = { v: 1, modules: [buyer, quantity] };
 const ctx = { locale: 'pl', currency: 'PLN', quantity: 2, buyerType: 'person' } as const;
@@ -33,10 +33,12 @@ describe('checkout profile', () => {
     { allow_custom_price: true }, { is_bundle: true }, { issue_license_on_purchase: true },
   ])('rejects incompatible product %j', product => {
     expect(parseCheckoutProfile(profile, product).success).toBe(false);
+    expect(requiresStandardCheckout(profile, product)).toBe(true);
   });
-  it('requires configured GUS and allows one license per order', () => {
-    expect(parseCheckoutProfile({ v: 1, modules: [{ ...buyer, gus: true }] }, {}, false).success).toBe(false);
-    expect(parseCheckoutProfile({ v: 1, modules: [{ ...buyer, gus: true }] }, {}, true).success).toBe(true);
+  it('rejects removed product GUS settings in API input', () => {
+    for (const gus of [false, true]) {
+      expect(() => mapApiInputToProductRow({ name: 'Seats', slug: 'seats', price: 50, checkout_profile: { v: 1, modules: [{ ...buyer, gus }] } }, 'create')).toThrow();
+    }
     expect(parseCheckoutProfile({ v: 1, modules: [{ ...quantity, max: 1 }] }, { issue_license_on_purchase: true }).success).toBe(true);
   });
   it('keeps profiles in API inputs and validates product combinations', () => {
@@ -64,7 +66,7 @@ describe('module values', () => {
   });
   it('reports field errors for missing recipient NIP', () => {
     const result = validate([buyer, { id: 'recipient', for: ['organization'] }], { buyer: company, recipient: { differs: true, company_name: 'School', address: 'A', postal_code: '00-001', city: 'City', nip: '123' } }, { ...ctx, buyerType: 'organization' });
-    expect(result).toMatchObject({ success: false, errors: expect.arrayContaining([{ field: 'recipient.nip', code: 'invalid_nip' }]) });
+    expect(result).toMatchObject({ success: false, errors: expect.arrayContaining([{ field: 'recipient.nip', code: 'nip_length' }]) });
   });
   it('checks allowed buyer type, names, company address, email and strict values', () => {
     for (const value of [{ ...person, email: 'bad' }, { ...person, first_name: '' }, { ...person, first_name: 'Jan\u0000' }, { ...company, address: 'Prosta\u0000' }, { ...person, price: 1 }, { ...company, city: '' }, { ...company, nip: '1234567890' }]) {
@@ -134,18 +136,23 @@ describe('module values', () => {
 });
 
 
-describe('country-specific organization tax numbers', () => {
+describe('country-specific organization tax numbers (the shared invoice rules)', () => {
   it.each([
     ['PL', '5252248481', true], ['PL', '1234567890', false],
     ['DE', 'DE123456789', true], ['DE', 'FR123456789', false],
-    ['FR', 'FRAB123456789', true], ['FR', '', false],
+    ['FR', 'FRAB123456789', true], ['FR', '', true],
     ['GR', 'EL123456789', true], ['DE', 'DE12<>3456789', false],
     ['US', 'AB-123', true], ['US', '', true], ['US', '<invalid>', false],
     ['US', 'a'.repeat(41), false],
-  ])('%s number %s has validity %s for buyer and recipient', (country, nip, valid) => {
-    const party = { ...company, country, nip };
+  ])('%s buyer number %s has validity %s', (country, nip, valid) => {
+    const result = validateModuleValues(checkoutProfileSchema.parse({ v: 1, modules: [buyer] }), { buyer: { ...company, country, nip } }, { ...ctx, buyerType: 'organization' });
+    expect(result.success).toBe(valid);
+  });
+  it.each([
+    ['5252248481', true], ['PL 525-224-84-81', true], ['1234567890', false], ['DE123456789', false], ['', false],
+  ])('recipient number %s has validity %s (always a Polish NIP)', (nip, valid) => {
     const result = validateModuleValues(checkoutProfileSchema.parse({ v: 1, modules: [buyer, { id: 'recipient', for: ['organization'] }] }),
-      { buyer: party, recipient: { company_name: party.company_name, country, nip, address: party.address, city: party.city, postal_code: party.postal_code, differs: true } }, { ...ctx, buyerType: 'organization' });
+      { buyer: company, recipient: { company_name: 'Szkoła', nip, address: 'Szkolna 1', city: 'Warszawa', postal_code: '00-001', differs: true } }, { ...ctx, buyerType: 'organization' });
     expect(result.success).toBe(valid);
   });
 });
@@ -156,15 +163,44 @@ describe('stored tax identifier carries its type and country', () => {
     ['DE', '123456789', 'DE123456789', 'eu_vat'],
     ['US', 'EIN 12-3456789', 'EIN 12-3456789', 'other'],
   ])('%s organization stores %s as %s (%s)', (country, nip, stored, type) => {
-    const party = { ...company, country, nip };
-    const result = validateModuleValues(checkoutProfileSchema.parse({ v: 1, modules: [buyer, { id: 'recipient', for: ['organization'] }] }),
-      { buyer: party, recipient: { company_name: party.company_name, country, nip, address: party.address, city: party.city, postal_code: party.postal_code, differs: true } }, { ...ctx, buyerType: 'organization' });
+    const result = validateModuleValues(checkoutProfileSchema.parse({ v: 1, modules: [buyer] }), { buyer: { ...company, country, nip } }, { ...ctx, buyerType: 'organization' });
     expect(result.success).toBe(true);
     if (!result.success) return;
-    for (const key of ['buyer', 'recipient'] as const) expect(result.details[key]).toMatchObject({ nip: stored, tax_id_type: type, tax_id_country: country });
+    expect(result.details.buyer).toMatchObject({ nip: stored, tax_id_type: type, tax_id_country: country });
   });
   it('omits the type when an organization outside the EU leaves the number empty', () => {
     const result = validateModuleValues(checkoutProfileSchema.parse({ v: 1, modules: [buyer] }), { buyer: { ...company, country: 'US', nip: '' } }, { ...ctx, buyerType: 'organization' });
     expect(result.success && result.details.buyer).not.toHaveProperty('tax_id_type');
   });
+});
+
+it.each([false, true])('reads legacy buyer gus:%s without changing other profile fields', gus => {
+  const expected = { v: 1, modules: [{ ...buyer, bank_transfer_for: ['organization'] }, quantity] };
+  const legacy = { ...expected, modules: [{ ...expected.modules[0], gus }, quantity] };
+  expect(storedCheckoutProfileSchema.parse(legacy)).toEqual(expected);
+  expect(legacy.modules[0]).toHaveProperty('gus', gus);
+});
+
+
+describe('embed product validation', () => {
+  it('requires explicitly disabling embed for a blocking paid profile', async () => {
+    const { checkoutProfileErrors } = await import('@/lib/checkout-modules/product-validation');
+    const product = { price: 50, embed_enabled: true, checkout_profile: { v: 1, modules: [{ ...quantity, min: 2 }] } };
+    expect(await checkoutProfileErrors(product)).toContain('checkout_profile: embed_incompatible');
+    expect(parseCheckoutProfile(product.checkout_profile, product).success).toBe(false);
+    expect(await checkoutProfileErrors({ ...product, embed_enabled: false })).toEqual([]);
+    expect(await checkoutProfileErrors({ ...product, price: 0 })).toEqual([]);
+    expect(await checkoutProfileErrors({ ...product, checkout_profile: profile })).toEqual([]);
+  });
+});
+
+
+it.each([
+  ['hidden', 1, 1, false], ['hidden', 1, 5, false], ['hidden', 2, 5, true],
+  ['product_page', 1, 1, false], ['product_page', 1, 5, true], ['product_page', 2, 5, true],
+  ['checkout', 1, 5, false], ['checkout', 2, 5, true],
+])('embed compatibility for %s %s..%s is %s', (mode, min, max, blocked) => {
+  const profile = { v: 1, modules: [{ id: 'quantity', mode, min, max }] };
+  expect(requiresStandardCheckout(profile, { price: 10 })).toBe(blocked);
+  expect(parseCheckoutProfile(profile, { price: 10, embed_enabled: true }).success).toBe(!blocked);
 });

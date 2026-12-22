@@ -3,6 +3,7 @@
 
 import type { Json } from './database';
 import type { TaxComponent } from '@/lib/services/tax-snapshot';
+import type { IssueRefundError } from '@/lib/refunds/issue';
 
 export interface PaymentSession {
   id: string;
@@ -29,8 +30,19 @@ export interface PaymentTransaction {
   order_number?: number | null;
   coupon_code?: string | null;
   payment_provider?: string;
+  /** Subscription invoice orders: the Stripe subscription row this payment belongs to. */
+  subscription_id?: string | null;
   payment_due_at?: string | null;
   transfer_details?: Json | null;
+  transfer_mail_sent_at?: string | null;
+  reminder_mail_sent_at?: string | null;
+  cancelled_mail_sent_at?: string | null;
+  transfer_paid_mail_sent_at?: string | null;
+  transfer_mail_delivery_unknown?: boolean;
+  reminder_mail_delivery_unknown?: boolean;
+  cancelled_mail_delivery_unknown?: boolean;
+  transfer_paid_mail_delivery_unknown?: boolean;
+
   /** Unpaid transfer lifecycle (null outside a timed reservation). */
   reminder_at?: string | null;
   release_at?: string | null;
@@ -38,8 +50,16 @@ export interface PaymentTransaction {
   transfer_declared_at?: string | null;
   transfer_declared_note?: string | null;
   cancel_reason?: 'admin' | 'payment_window_expired' | string | null;
+  /** The reason the administrator gave when cancelling. */
+  cancel_note?: string | null;
   reopened_at?: string | null;
   invoice?: InvoiceInfo | null;
+  /** Payment number at the payment operator (e.g. Tpay), when known. */
+  provider_payment_ref?: string | null;
+  /** Imported order: the previous shop, its payment gateway and the order's number there. @see lib/imports/origin.ts */
+  source_system?: string | null;
+  source_ref?: string | null;
+  source_gateway?: string | null;
   id: string;
   session_id: string;
   user_id: string | null;
@@ -53,6 +73,8 @@ export interface PaymentTransaction {
   refunded_at?: string;
   refunded_by?: string;
   refund_reason?: string;
+  /** Latest Stripe refund as the payments API returns it; status failed/canceled = the money stayed with the seller. */
+  refund?: { id: string; status?: string | null; amount?: number | null } | null;
   metadata: Record<string, unknown>;
   /** Versioned checkout module values saved on the transaction. */
   order_details?: Json | null;
@@ -119,6 +141,12 @@ export interface RefundRequest {
   transactionId: string;
   amount?: number; // Partial refund amount, if not provided - full refund
   reason?: string;
+  /** The seller's own words, stored as the order's refund reason instead of the reason code. */
+  note?: string;
+  /** One per refund dialog: a repeated submit returns the first refund. */
+  idempotencyKey?: string;
+  /** Bank transfer orders: the seller sent the money back from the bank. */
+  bankTransferSent?: boolean;
 }
 
 export interface RefundResponse {
@@ -126,6 +154,10 @@ export interface RefundResponse {
   refundId?: string;
   amount?: number;
   message: string;
+  /** Why the refund was refused; the panel shows it in its language. */
+  errorCode?: IssueRefundError;
+  /** rate_limited: whole minutes until the next refund is allowed. */
+  retryAfterMinutes?: number;
 }
 
 export interface GuestPurchase {

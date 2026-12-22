@@ -5,7 +5,7 @@
  * @see src/lib/actions/payment.ts → processRefund
  */
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/proxy-test';
 import Stripe from 'stripe';
 import { acceptAllCookies } from '../helpers/consent';
 import { createTestAdmin, loginAsAdmin, setAuthSession, supabaseAdmin as db } from '../helpers/admin-auth';
@@ -39,7 +39,8 @@ test(`partial then remaining refund reaches Stripe for ${paymentProvider} orders
     const amount = page.getByLabel(/Kwota zwrotu/);
     await amount.fill('70,01');
     await expect(page.getByRole('alert').filter({ hasText: 'przekracza' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Pełny zwrot' })).toBeDisabled();
+    // One submit button whose label follows the amount: an invalid amount shows the bare "Zwróć" (refund.refundSentence).
+    await expect(page.getByRole('button', { name: 'Zwróć', exact: true })).toBeDisabled();
     await amount.fill('25,50');
     await page.getByRole('button', { name: /^Zwróć 25,50/ }).click();
     await expect.poll(async () => (await refundRow()).data).toEqual({ status: 'partially_refunded', refunded_amount: 2550 });
@@ -123,7 +124,11 @@ test.describe('Payment dialogs, sessions and buyer refund fields', () => {
     await page.goto(`/en/dashboard/payments?order=${data!.order_number}`);
     const dialog = page.getByRole('dialog'); await expect(dialog).toBeVisible();
     await dialog.locator('input[type=date]').fill(new Date().toISOString().slice(0, 10));
+    // The first mark-paid request of a run also builds its API route on the dev server; wait for that request itself
+    // before reading the dialog, so the build time is not charged to the dialog's update.
+    const marked = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/api/v1/payments/${transferId}/mark-paid`));
     await dialog.getByRole('button', { name: /Mark.*paid/i }).click();
+    expect((await marked).ok()).toBe(true);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText('Completed', { exact: true }).first()).toBeVisible();
     await expect(dialog.getByRole('button', { name: /Mark.*paid/i })).toHaveCount(0);

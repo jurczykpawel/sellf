@@ -1,5 +1,5 @@
 /**
- * Query-string filter helpers shared by /api/v1/products list endpoint.
+ * Query-string filter helpers shared by the /api/v1 list endpoints.
  * Provides CSV parsing with UUID/slug auto-detect, slug resolution against the
  * categories/tags dictionaries, AND-intersection across junction tables, and
  * a PostgREST .or() value quoter that keeps user input from rewriting filter
@@ -24,6 +24,14 @@ export interface ParsedFilter {
  * syntax. Inside the quoted form, only backslash and double-quote need to be
  * escaped with a backslash.
  */
+/**
+ * Free-text `search` value as list and export endpoints use it: surrounding
+ * whitespace from a pasted phrase is dropped, and a blank value means no filter.
+ */
+export function parseSearchParam(raw: string | null | undefined): string {
+  return raw?.trim() ?? '';
+}
+
 export function quoteForPostgrestOr(value: string): string {
   if (typeof value !== 'string') return '""';
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;

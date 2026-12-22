@@ -19,7 +19,7 @@ RUN bun install --frozen-lockfile --ignore-scripts
 # Next.js builds and runs on Node, as in CI (build job) and on production (PM2 --interpreter
 # node). In oven/bun images `node` is a Bun shim, and Bun 1.3.14 segfaults at the end of
 # `next build` with Next 16.3.
-FROM node:22.23.3-trixie-slim@sha256:154ba2f4d6fec323d28e4f4bb86bba4677f1223391a1979cf521304e03a98dfa AS node-base
+FROM node:22.23.5-trixie-slim@sha256:f0960f8dc047f358e3fb428f36ccba21732194fa5f0cac849f401e63e62fb9e6 AS node-base
 
 # --- Build ---
 FROM node-base AS builder

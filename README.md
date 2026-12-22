@@ -6,11 +6,11 @@
 
 **An alternative to** Gumroad, LemonSqueezy, Paddle. Zero platform fees.
 
-![Version](https://img.shields.io/badge/version-2026.11.0-blue)
-![Tests](https://img.shields.io/badge/unit%20tests-3,787%20passing-brightgreen)
+![Version](https://img.shields.io/badge/version-2026.12.5-blue)
+![Tests](https://img.shields.io/badge/Vitest%20tests-12,000%2B-brightgreen)
 ![Status](https://img.shields.io/badge/Status-Production--Ready-brightgreen)
 ![Source Available](https://img.shields.io/badge/Source%20Available-100%25-brightgreen)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
 ![License](https://img.shields.io/badge/License-Elastic%202.0-blue)
 
@@ -36,7 +36,7 @@ Sellf gives you **complete control** over your digital product business. No mont
 - **Sales funnels built-in:** One-Time Offers, Order Bumps, Coupons
 - **Validate before you build:** waitlists for upcoming products with webhook delivery to your mailer
 - **EU-compliant:** Omnibus Directive price history, GDPR consent management
-- **Battle-tested:** 3,519 unit tests plus broad Playwright E2E coverage
+- **Battle-tested:** 12,000+ Vitest unit and integration tests plus broad Playwright E2E coverage
 
 ---
 
@@ -47,13 +47,17 @@ Sellf gives you **complete control** over your digital product business. No mont
 
 - Stripe Checkout Sessions with embedded Elements UI
 - Guest checkout with Magic Link login
-- 26 currencies with automatic conversion
+- Prices in 16 currencies from the product editor (33 accepted by the API); the dashboard can convert revenue to one currency
 - Pay What You Want (PWYW) pricing
 - Coupons (percentage, fixed amount, per-user limits)
 - Order Bumps for upselling
 - Post-purchase funnel: One-Time Offers (OTO) with fallback Downsell branch and post-purchase coupons for return visits
 - Per-product checkout templates (Default, Tip Jar, OTO) with custom field support per product
-- Refund management with configurable periods, partial refunds, and outgoing refund webhooks
+- Refund management with configurable periods, partial refunds, buyer refund requests with approval, and outgoing refund webhooks; a dispute suspends only the access the disputed payment gave
+- Traditional bank transfers (Polish IBAN/NRB) with payment deadlines, order pages and recorded refunds: [Bank transfers](https://docs.sellf.app/bank-transfers/)
+- Business checkout: one NIP / EU VAT invoice section, recipient, quantity and participant details per checkout profile: [Custom checkout](https://docs.sellf.app/custom-checkout/)
+- Fakturownia invoices, issued automatically or from payment details, with retries and corrections: [Invoicing](https://docs.sellf.app/invoicing/)
+- Buyer emails: the first access email always arrives (also for a guest who closes the tab), with a retry queue for refused sends: [Buyer emails](https://docs.sellf.app/buyer-emails/)
 
 </details>
 
@@ -89,7 +93,12 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Sale pricing with quantity and time limits
 - Timed access (30-day, lifetime, custom)
 - Waitlist for upcoming products
-- Categories and featured products
+- Categories, tags and featured products
+- Product archive with retained purchase history and buyer access: [Archive](https://docs.sellf.app/api/#deleting-products-and-the-archive)
+- Events: sessions with seat limits and automatic price tiers (for example 30 seats at an early price, then the regular price): [Events](https://docs.sellf.app/events/)
+- Storefront templates and per-product offer pages, composed in the panel or through the API; Pro unlocks the premium templates
+- Six-section product editor with starting scenarios and guided tutorials
+- Buyer materials: video, downloads, external links and Markdown text: [Product materials](https://docs.sellf.app/configuration/#product-materials)
 - Rich descriptions with Markdown support
 
 </details>
@@ -100,19 +109,22 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Page-level or element-level protection
 - JavaScript SDK for any website
 - Embeddable checkout SDK: drop a `<script>` tag on any external site (modal/inline/button variants, per-product snippet, show-price and button-label customization)
-- Self-hosted Playerstack video player: protected video delivery with no third-party hosting
+- Self-hosted Playerstack video player: protected video delivery with no third-party hosting, plus email-confirmed lead magnets from Playerstack forms: [Playerstack lead forms](https://docs.sellf.app/playerstack-leads/)
 - Custom fallback content for non-buyers
 - Multi-product access on single page
-- License validation
+- License keys for sold products (Pro): signed keys mailed to the buyer, revocation list and public keys for offline checks: [License integration](https://docs.sellf.app/license-integration/)
 
 </details>
 
 <details>
 <summary><strong>Marketing & Analytics</strong></summary>
 
-- Google Tag Manager integration
+- Google Tag Manager integration, web and Server-Side (server purchases reach GA4 with your GA4 Measurement ID): [GTM Server-Side](https://docs.sellf.app/cookie-consent/#gtm-server-side-server-container)
 - Facebook Pixel with Conversions API (CAPI)
 - Webhooks (HMAC-secured) for Zapier, Make, n8n: purchases, refunds, waitlists, subscriptions, invoices
+- Partner commissions and co-creator shares with terms acceptance and payout eligibility: [Affiliates](https://docs.sellf.app/configuration/#affiliate-commission-worker)
+- Purchase attribution: the campaign and channel of each order in payment details: [Purchase attribution](https://docs.sellf.app/purchase-attribution/)
+- Ready-made [n8n workflows](./n8n/README.md) for invoices, sales reports, lead nurturing and win-back emails
 - Revenue dashboard with goals
 - Real-time sales notifications
 
@@ -121,13 +133,15 @@ Sellf gives you **complete control** over your digital product business. No mont
 <details>
 <summary><strong>REST API v1 & Integrations</strong></summary>
 
-- 60+ endpoints covering products, users, payments, refunds, coupons, webhooks, analytics, and more
-- Fine-grained API keys with 13 permission scopes (`products:read`, `users:write`, `*`, ...)
+- 100+ operations covering products, users, payments, refunds, coupons, webhooks, licenses, history imports, analytics, and more
+- Registry-generated `/llms.txt` for agent discovery
+- Fine-grained API keys with 25 permission scopes (`products:read`, `users:write`, `*`, ...)
 - Zero-downtime key rotation with configurable grace period
 - Per-key rate limiting (1–1000 req/min)
 - Cursor-based pagination with sorting (`sort_by`, `sort_order`), OpenAPI 3.1 spec
-- MCP Server for Claude Desktop (45 tools, 4 resources, 6 prompts)
-- Bruno API collection for testing (includes all query params)
+- Built-in MCP endpoint (`/api/mcp`, Streamable HTTP, API-key auth): tools generated from the OpenAPI description, one per allowed operation, or a compact search + call mode
+- History import: bring orders, buyers and access over from a previous shop through the API or MCP, and revert a batch: [Import history](https://docs.sellf.app/import-history/)
+- Bruno API collection with sample requests for products, tags, coupons, users, webhooks, API keys, analytics and system status
 
 📖 **[Full API Documentation →](https://docs.sellf.app/api/)**
 
@@ -141,8 +155,10 @@ Sellf gives you **complete control** over your digital product business. No mont
 - Cloudflare Turnstile CAPTCHA
 - AES-256-GCM encryption for API keys
 - Row Level Security (RLS) policies
-- Rate limiting (Upstash Redis)
+- Rate limiting (database, or Upstash Redis when configured)
 - Audit logging
+- Cookie consent: the built-in banner, or the banner from your site (Cookiebot, CookieYes, OneTrust, TrackStack; Pro): [Cookie consent](https://docs.sellf.app/cookie-consent/)
+- Maintenance mode for updates and repairs: [Maintenance](https://docs.sellf.app/maintenance/)
 
 </details>
 
@@ -193,7 +209,7 @@ For EU-based sellers, the [VAT One Stop Shop (OSS)](https://vat-one-stop-shop.ec
 **Growth path:**
 1. **Starting out:** sell in your country, handle VAT normally
 2. **Growing (>€10K cross-border):** enable [Stripe Tax](https://stripe.com/tax) in Sellf admin panel (+0.5% per transaction), register for EU OSS
-3. **Scaling:** consider [Stripe Managed Payments](https://docs.stripe.com/connect/managed-payments) (Stripe as MoR) or a tax accountant
+3. **Scaling:** consider [Stripe Managed Payments](https://docs.stripe.com/payments/managed-payments) (Stripe as MoR) or a tax accountant
 
 > **Note:** This is general information, not tax advice. Tax obligations depend on your country, business type, and revenue. Consult a qualified tax professional for your specific situation.
 
@@ -230,9 +246,10 @@ Try Sellf without installing anything: **[demo.sellf.app](https://demo.sellf.app
 
 ### Prerequisites
 
-- [Bun](https://bun.sh/) v1.1+ (runtime & package manager)
+- [Bun](https://bun.sh/) 1.3.14 (package manager and scripts; the version CI and the Docker image use. Bun 1.4 rewrites `bun.lock` on install)
+- [Node.js](https://nodejs.org/) 22 (production server; the Docker image runs Node 22)
 - [Docker](https://www.docker.com/) (for local Supabase)
-- [Supabase CLI](https://supabase.com/docs/guides/cli) v2.45+
+- [Supabase CLI](https://supabase.com/docs/guides/cli) 2.109.1, the version the project is tested with (`npx supabase@2.109.1` runs it without installing)
 
 ### Run Locally
 
@@ -241,13 +258,16 @@ Try Sellf without installing anything: **[demo.sellf.app](https://demo.sellf.app
 git clone https://github.com/jurczykpawel/sellf.git
 cd sellf
 
-# 2. Start database
-npx supabase start
+# 2. Start database (prints the API URL and keys)
+npx supabase@2.109.1 start
 
 # 3. Install & configure
 cd admin-panel
 bun install
-cp .env.example .env.local  # Edit with your keys
+cp .env.example .env.local
+# Edit .env.local: Supabase URL and keys from step 2,
+# and generate the empty secrets with the commands noted in the file.
+# Stripe keys can be added later in the panel's setup wizard.
 
 # 4. Run
 bun run dev
@@ -263,6 +283,8 @@ bun run build
 bun start
 ```
 
+For a server, follow the [deployment guides](https://docs.sellf.app/deployment/): they run the standalone build with PM2 or Docker.
+
 ---
 
 ## Tech Stack
@@ -270,11 +292,11 @@ bun start
 | Layer | Technology |
 |-------|------------|
 | Framework | Next.js 16 (App Router, Turbopack) |
-| Language | TypeScript 5.9 |
+| Language | TypeScript 6.0 |
 | Database | Supabase (PostgreSQL + Auth + Realtime) |
 | Styling | Tailwind CSS 4 |
 | Payments | Stripe (Checkout Sessions, Elements, Webhooks) |
-| Testing | Playwright E2E + Vitest/Bun unit tests |
+| Testing | Playwright E2E + Vitest unit and API tests |
 | i18n | next-intl (EN, PL) |
 
 ---
@@ -291,11 +313,13 @@ sellf/
 │   │   ├── messages/  # i18n (EN, PL)
 │   │   └── types/     # TypeScript definitions
 │   └── tests/         # Playwright E2E + Vitest unit
-├── mcp-server/        # MCP server for Claude Desktop
 ├── supabase/          # Migrations, seed data, RPC functions
+├── docs-site/         # docs.sellf.app (Starlight, EN + PL)
 ├── bruno/             # API collection (Bruno client)
+├── n8n/               # Ready-made n8n workflows
+├── skills/            # Agent skill for storefront templates
 ├── scripts/           # Utility scripts
-└── docs/              # Deployment guides
+└── docs/              # Contributor and agent guides
 ```
 
 ---
@@ -307,10 +331,11 @@ All integrations can be configured via the admin panel (encrypted storage) or en
 | Integration | Admin Panel | Env Variables | Notes |
 |-------------|:-----------:|:-------------:|-------|
 | Stripe | ✓ | ✓ | Visual wizard available |
-| GUS REGON (PL) | ✓ | - | Polish company auto-fill |
+| GUS REGON (PL) | ✓ | ✓ | Polish company auto-fill |
 | Currency Rates | ✓ | ✓ | ECB free, or paid providers |
-| Google Tag Manager | ✓ | - | Container ID |
+| Google Tag Manager | ✓ | - | Container ID; Server-Side: container URL + GA4 Measurement ID |
 | Facebook Pixel | ✓ | - | Pixel ID + CAPI token |
+| Fakturownia | ✓ | - | Invoices ([Invoicing](https://docs.sellf.app/invoicing/)) |
 
 See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 
@@ -352,7 +377,9 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 | [Deployment](https://docs.sellf.app/deployment/) | All deployment paths with decision tree |
 | [Stripe Testing Guide](https://docs.sellf.app/stripe-testing-guide/) | Testing payments locally |
 | [BACKLOG.md](./BACKLOG.md) | Development roadmap |
-| [mcp-server/README.md](./mcp-server/README.md) | MCP Server setup guide |
+| [Connect your AI agent](https://docs.sellf.app/connect-ai-agent/) | MCP setup (Claude Code, Claude Desktop, Codex, Cursor) |
+| [Webhooks](https://docs.sellf.app/webhooks/) | Signed business events and their payloads |
+| [Import history](https://docs.sellf.app/import-history/) | Moving orders, buyers and access from a previous shop |
 
 ---
 
@@ -361,12 +388,16 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 - [x] Dark/Light theme with admin control
 - [x] Theme System (presets, editor, import/export)
 - [x] REST API v1 with OpenAPI 3.1
-- [x] MCP Server for Claude Desktop
+- [x] Built-in MCP endpoint generated from the OpenAPI description
+- [ ] MCP sign-in with OAuth (Claude.ai / ChatGPT connectors)
 - [x] Simple Funnel System (OTO chaining)
 - [x] Stripe Subscriptions (recurring billing, trials, coupon duration, customer portal)
 - [ ] Zero-Config Setup Wizard (no .env needed)
-- [ ] Transactional Emails & Logs
-- [ ] Invoicing Integration (Fakturownia, KSeF)
+- [x] Signed buyer-notification webhooks and optional Supabase email retries
+- [ ] Native email-provider integrations and delivery analytics
+- [x] Fakturownia invoicing with retries and correction tracking
+- [x] History import from a previous shop (API and MCP)
+- [ ] Additional invoice providers and direct KSeF integration
 - [ ] Subscription upgrades/downgrades and MRR/churn dashboard
 
 Full roadmap: [BACKLOG.md](./BACKLOG.md)
@@ -376,12 +407,12 @@ Full roadmap: [BACKLOG.md](./BACKLOG.md)
 ## Project Stats
 
 ```
-├── 3,519 unit tests + broad Playwright E2E coverage
-├── 90+ API routes (v1 REST API + admin + public)
-├── 36 database tables
-├── 73 RPC functions
-├── 92 RLS policies
-├── MCP Server (45 tools, 4 resources, 6 prompts)
+├── Vitest unit/integration tests and Playwright E2E coverage
+├── 150 API routes (v1 REST API + admin + public)
+├── 95 database tables, all with Row Level Security
+├── 290+ RPC functions
+├── 178 RLS policies
+├── MCP endpoint generated from the OpenAPI description
 └── 2 languages (EN, PL)
 ```
 
@@ -394,8 +425,8 @@ Sellf is free and source-available. If it saves you money on platform fees, cons
 | Tier | Price | What it unlocks |
 |------|-------|-----------------|
 | **Free** | $0 | Everything core — unlimited products, sales, buyers (Elastic License 2.0) |
-| **Registered** | $0 | + payment CSV export (free key from sellf.app) |
-| **Pro** | $59 one-time | + remove "Powered by Sellf" branding, Theme Editor, granular API-key scopes |
+| **Registered** | $0 | + payment CSV export, new API keys and webhook endpoints (free key from sellf.app) |
+| **Pro** | $59 one-time | + remove "Powered by Sellf" branding, Theme Editor, premium storefront templates, granular API-key scopes, license keys for sold products, webhook product filters and custom payloads, cookie banner from your site |
 | **Business** | Talk to us | Custom / enterprise — [hello@sellf.app](mailto:hello@sellf.app) |
 
 **[Get Sellf Pro →](https://sellf.techskills.academy/checkout/sellf-pro)**
@@ -404,7 +435,7 @@ Sellf is free and source-available. If it saves you money on platform fees, cons
 
 ## Contributing
 
-Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for development setup and guidelines.
+Contributions are welcome! See [CONTRIBUTING.md](./CONTRIBUTING.md) for development setup and guidelines. Dependency PRs are reviewed before merging: libraries and Docker updates are grouped monthly, GitHub Actions quarterly, with no automatic merge. See the [maintenance policy](https://docs.sellf.app/ui-upgrades/#for-contributors).
 
 Ways to contribute:
 - Report bugs via [Issues](https://github.com/jurczykpawel/sellf/issues)
@@ -422,8 +453,8 @@ Sellf handles sensitive data (Stripe API keys, payment transactions, user accoun
 
 - **Regular penetration testing** — automated and manual security audits covering OWASP Top 10, with 280+ test cases across authentication, authorization, input validation, CORS, CSRF, injection vectors, business logic, and infrastructure
 - **Row Level Security (RLS)** on every database table — enforced at the PostgreSQL level, not just the application layer
-- **Zero platform access to your keys** — Stripe credentials are stored in your `.env.local` on your server. The only outbound calls Sellf makes are to Supabase, Stripe, and an anonymous, opt-out [telemetry](#telemetry) ping (no PII, no revenue, no domain) you can switch off with one env var
-- **Built-in Security Audit panel** — Settings > System runs 11 automated checks against your Supabase and app configuration, with actionable fix instructions for each issue found
+- **Zero platform access to your keys** — Stripe credentials stay on your server: in `.env.local`, or encrypted (AES-256-GCM) in your own database when you use the setup wizard. Sellf calls Supabase, Stripe, the integrations you turn on (for example GUS, exchange rates, Fakturownia, Facebook CAPI and your webhooks), GitHub (update check and the disposable-email list), the legal document generator when you use it, and an anonymous, opt-out [telemetry](#telemetry) ping (no PII, no revenue, no domain) you can switch off with one env var
+- **Built-in Security Audit panel** — Settings > System runs 18 automated checks against your Supabase and app configuration, with actionable fix instructions for each issue found
 - **Secure defaults** — CORS locked to your domain only, `HttpOnly` + `Secure` cookies, Content-Type validation, rate limiting on all public endpoints, webhook signature verification
 
 **Your Stripe keys stay on your server.** Sellf is fully self-hosted — there is no SaaS component, no cloud dependency, and no way for anyone (including us) to access your credentials.

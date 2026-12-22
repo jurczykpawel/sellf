@@ -1,46 +1,94 @@
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { NextRequest } from 'next/server';
 import { API_SCOPES, isValidScope } from '@/lib/api';
 import { validateIntegrations } from '@/lib/validations/integrations';
 
-const routeSource = readFileSync(
-  resolve(__dirname, '../../src/app/api/v1/integrations/route.ts'),
-  'utf-8'
-);
+const m = vi.hoisted(() => ({ authenticate: vi.fn(), save: vi.fn(), row: vi.fn() }));
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/api', async (orig) => ({ ...(await orig<typeof import('@/lib/api')>()), authenticate: m.authenticate }));
+vi.mock('@/lib/integrations/save-config', () => ({ saveIntegrationsConfig: m.save }));
+vi.mock('@/lib/supabase/admin', () => ({
+  createPlatformClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: m.row }) }) }) }),
+}));
 
-describe('PATCH /api/v1/integrations contract', () => {
-  it('defines and accepts the integrations:write API scope', () => {
-    expect(API_SCOPES.INTEGRATIONS_WRITE).toBe('integrations:write');
+import { GET, PATCH } from '@/app/api/v1/integrations/route';
+
+const req = (method: string, body?: unknown) => new NextRequest('http://localhost/api/v1/integrations', {
+  method, ...(body !== undefined ? { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } } : {}),
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.authenticate.mockResolvedValue({ method: 'api_key', admin: { userId: 'admin-1' }, apiKey: { id: 'key-1' } });
+  m.save.mockResolvedValue({ success: true, data: { id: 1, updated_at: 't', changed_fields: ['consent_provider'], detected_consent_adapter: null } });
+});
+
+describe('GET /api/v1/integrations', () => {
+  it('returns the configuration without secrets', async () => {
+    m.row.mockResolvedValue({ error: null, data: {
+      id: 1, updated_at: 't', consent_provider: 'external', external_consent: { adapter: 'auto', snippet: [] },
+      facebook_pixel_id: '1', facebook_capi_token: null, facebook_capi_token_encrypted: 'enc', facebook_capi_token_iv: 'iv',
+      facebook_capi_token_tag: 'tag', sellf_license: 'a.b', gtm_container_id: null, currency_api_key_encrypted: 'c',
+    } });
+    const response = await GET(req('GET'));
+    const { data } = await response.json();
+    expect(response.status).toBe(200);
+    expect(m.authenticate).toHaveBeenCalledWith(expect.anything(), [API_SCOPES.INTEGRATIONS_READ]);
+    expect(data).toMatchObject({ facebook_pixel_id: '1', facebook_capi_token_set: true, consent_provider: 'external', updated_at: 't' });
+    for (const key of ['facebook_capi_token', 'facebook_capi_token_encrypted', 'facebook_capi_token_iv', 'facebook_capi_token_tag', 'sellf_license', 'currency_api_key_encrypted']) {
+      expect(data).not.toHaveProperty(key);
+    }
+  });
+});
+
+describe('PATCH /api/v1/integrations', () => {
+  it('passes the key id to the shared save and returns its result', async () => {
+    const response = await PATCH(req('PATCH', { consent_provider: 'external', external_consent: { adapter: 'auto', snippet: ' <script></script> ' }, facebook_pixel_id: ' 12 ' }));
+    expect(response.status).toBe(200);
+    expect(m.authenticate).toHaveBeenCalledWith(expect.anything(), [API_SCOPES.INTEGRATIONS_WRITE]);
+    expect(m.save).toHaveBeenCalledWith(
+      { consent_provider: 'external', external_consent: { adapter: 'auto', snippet: ' <script></script> ' }, facebook_pixel_id: '12' },
+      { userId: 'admin-1', apiKeyId: 'key-1' },
+    );
+  });
+
+  it('answers 403 when the save is refused for the licence', async () => {
+    m.save.mockResolvedValue({ success: false, code: 'FORBIDDEN', error: 'Banner from your site requires a Pro license' });
+    const response = await PATCH(req('PATCH', { consent_provider: 'external' }));
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.message).toBe('Banner from your site requires a Pro license');
+  });
+
+  it.each([
+    [{ nope: 1 }],
+    [{}],
+    [{ consent_provider: 5 }],
+    [{ external_consent: 'text' }],
+    [{ fb_capi_enabled: 'yes' }],
+  ])('answers 400 without saving: %j', async (body) => {
+    expect((await PATCH(req('PATCH', body))).status).toBe(400);
+    expect(m.save).not.toHaveBeenCalled();
+  });
+
+  it('defines the read scope and validates tracking formats', () => {
+    expect(isValidScope('integrations:read')).toBe(true);
     expect(isValidScope('integrations:write')).toBe(true);
+    expect(validateIntegrations({ gtm_container_id: 'GTM-ABC123', facebook_pixel_id: '1', facebook_capi_token: 'x'.repeat(40) }).isValid).toBe(true);
+    const bad = validateIntegrations({ gtm_container_id: 'BAD', facebook_pixel_id: 'x', facebook_capi_token: 'short' });
+    expect(Object.keys(bad.errors).sort()).toEqual(['facebook_capi_token', 'facebook_pixel_id', 'gtm_container_id']);
   });
 
-  it('does not expose a read endpoint for integrations config', () => {
-    expect(routeSource).not.toContain('export async function GET');
-    expect(routeSource).not.toContain('API_SCOPES.INTEGRATIONS_READ');
+  it('validates the GA4 measurement id (G-XXXXXXXX)', () => {
+    expect(validateIntegrations({ ga4_measurement_id: 'G-ABC123XYZ9' }).isValid).toBe(true);
+    expect(validateIntegrations({ ga4_measurement_id: null }).isValid).toBe(true);
+    for (const bad of ['GTM-ABC123', 'g-abc123', 'UA-12345-1', 'G-', 'G-ABC 123', '<script>']) {
+      expect(validateIntegrations({ ga4_measurement_id: bad }).errors).toHaveProperty('ga4_measurement_id');
+    }
   });
 
-  it('requires integrations:write, validates payloads, and writes an audit event', () => {
-    expect(routeSource).toContain('authenticate(request, [API_SCOPES.INTEGRATIONS_WRITE])');
-    expect(routeSource).toContain('validateIntegrations(updates as IntegrationsInput)');
-    expect(routeSource).toContain("from('tracking_logs')");
-    expect(routeSource).toContain('integrations.config_updated');
-  });
-
-  it('validates GTM, Pixel, and token formats used by TrackStack onboarding', () => {
-    expect(validateIntegrations({ gtm_container_id: 'GTM-ABC123' }).isValid).toBe(true);
-    expect(validateIntegrations({ facebook_pixel_id: '1234567890' }).isValid).toBe(true);
-    expect(validateIntegrations({ facebook_capi_token: 'x'.repeat(40) }).isValid).toBe(true);
-
-    const result = validateIntegrations({
-      gtm_container_id: 'BAD-GTM',
-      facebook_pixel_id: 'not-numeric',
-      facebook_capi_token: 'short',
-    });
-
-    expect(result.isValid).toBe(false);
-    expect(result.errors.gtm_container_id).toBeDefined();
-    expect(result.errors.facebook_pixel_id).toBeDefined();
-    expect(result.errors.facebook_capi_token).toBeDefined();
+  it('accepts and passes on ga4_measurement_id through PATCH', async () => {
+    const response = await PATCH(req('PATCH', { ga4_measurement_id: ' G-ABC123XYZ9 ' }));
+    expect(response.status).toBe(200);
+    expect(m.save).toHaveBeenCalledWith({ ga4_measurement_id: 'G-ABC123XYZ9' }, { userId: 'admin-1', apiKeyId: 'key-1' });
   });
 });

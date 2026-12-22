@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { BUTTON_LABEL_MAX_LENGTH, CONFIG_KEYS, MARKDOWN_MAX_LENGTH, MAX_CONTENT_URL_LENGTH } from '@/lib/content-items';
 import { leadSettingsSchema } from '@/lib/leads/config';
 import { eventSessionsSchema, isEventCompatible } from '@/lib/events/schema';
 import { checkoutProfileSchema } from '@/lib/checkout-modules/profile';
 
 import { marketingFieldsSchema } from '@/lib/validations/product-marketing';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
-import { MAX_LICENSE_DURATION_DAYS } from '@/lib/validations/product';
+import { CONTENT_DELIVERY_TYPES, MAX_LICENSE_DURATION_DAYS } from '@/lib/validations/product';
 import { minimumChargeAmount } from '@/lib/currency/minor-units';
 
 const SLUG_RE = /^[a-z0-9-]+$/;
@@ -14,7 +15,7 @@ const isoDateOrEmpty = z
   .union([z.string().datetime({ offset: true }), z.literal(''), z.null()])
   .optional();
 
-const contentDelivery = z.enum(['content', 'redirect', 'download']);
+const contentDelivery = z.enum(CONTENT_DELIVERY_TYPES);
 const productType = z.enum(['one_time', 'subscription']);
 
 // Mirrors the { title, items } sections expected by validateFeatures and the product page
@@ -56,7 +57,12 @@ const baseShape = {
   marketing_fields: marketingFieldsSchema.optional(),
   layout_template: z.string().max(40).nullable().optional(),
   content_delivery_type: contentDelivery.optional(),
-  content_config: z.record(z.string(), z.unknown()).optional(),
+  content_config: z.record(z.string(), z.unknown()).optional().describe(
+    'Delivered content: { redirect_url } or { content_items: [{ id, type, title, description, order, is_active, config }] }. ' +
+    `Config keys by type: ${Object.entries(CONFIG_KEYS).map(([type, keys]) => `${type} { ${keys.join(', ')} }`).join(', ')}. ` +
+    `external_link needs url (https, max ${MAX_CONTENT_URL_LENGTH} characters), button_label max ${BUTTON_LABEL_MAX_LENGTH}; ` +
+    `markdown_text needs markdown (max ${MARKDOWN_MAX_LENGTH}). A key of another type answers 400; other keys are stored as sent.`,
+  ),
   available_from: isoDateOrEmpty,
   available_until: isoDateOrEmpty,
   sale_price: z.number().nonnegative().nullable().optional(),
@@ -76,7 +82,7 @@ const baseShape = {
   custom_price_presets: z.array(z.number().nonnegative()).max(20).optional(),
   custom_price_label: z.string().max(80).optional(),
   preview_video_config: z.record(z.string(), z.unknown()).nullable().optional(),
-  checkout_profile: checkoutProfileSchema.nullable().optional(),
+  checkout_profile: checkoutProfileSchema.nullable().optional().describe('Versioned checkout modules. Company lookup uses shop integrations; buyer.gus is no longer accepted.'),
   checkout_template: z.string().max(40).optional(),
   custom_checkout_fields: z.array(z.record(z.string(), z.unknown())).max(20).optional(),
   tip_icon: z.string().max(8).optional(),
@@ -91,7 +97,7 @@ const baseShape = {
   // Waitlist on inactive products
   enable_waitlist: z.boolean().optional(),
   // VAT / EU Omnibus
-  vat_rate: z.number().nonnegative().nullable().optional(),
+  vat_rate: z.number().min(0).max(100).nullable().optional(),
   price_includes_vat: z.boolean().optional(),
   omnibus_exempt: z.boolean().optional(),
   vat_exempt: z.boolean().optional(),
@@ -113,7 +119,7 @@ const baseShape = {
   license_duration_days: z.number().int().positive().max(MAX_LICENSE_DURATION_DAYS).nullable().optional(),
 };
 
-/** W146 B6: a paid price Stripe cannot charge must never be stored (buyers got a 500). 0 = free. */
+/** A paid price Stripe cannot charge must never be stored. 0 = free. */
 function refineChargeablePrice(p: { price?: number; currency?: string }, ctx: z.RefinementCtx): void {
   if (p.price != null && p.price > 0 && p.price < minimumChargeAmount(p.currency ?? '')) {
     ctx.addIssue({ code: 'custom', path: ['price'], message: `price must be 0 or at least ${minimumChargeAmount(p.currency ?? '')}` });
@@ -126,9 +132,97 @@ export const ProductUpdateDTO = z.object(baseShape).partial().strip().refine(isE
 export type ProductCreateInput = z.infer<typeof ProductCreateDTO>;
 export type ProductUpdateInput = z.infer<typeof ProductUpdateDTO>;
 
-export const ProductCategoriesSchema = z.array(z.string().uuid()).max(50).optional();
-export const ProductTagsSchema = z.array(z.string().uuid()).max(50).optional();
-export const BundleItemIdsSchema = z.array(z.string().uuid()).max(100).optional();
+const ProductCategoriesSchema = z.array(z.string().uuid()).max(50).optional();
+const ProductTagsSchema = z.array(z.string().uuid()).max(50).optional();
+const BundleItemIdsSchema = z.array(z.string().uuid()).max(100)
+  .refine((ids) => new Set(ids).size === ids.length, 'Each component can be listed once')
+  .optional();
+
+/** Relation fields accepted next to the product columns on POST/PATCH; stored in junction tables. */
+export const ProductRelationsDTO = z.object({
+  categories: ProductCategoriesSchema.describe('Category UUIDs (PATCH replaces the whole set)'),
+  tags: ProductTagsSchema.describe('Tag UUIDs (PATCH replaces the whole set)'),
+  bundleItemIds: BundleItemIdsSchema.describe('Component product UUIDs of a bundle (is_bundle: true)'),
+});
+
+/** `error.details` of the 409 answer for a slug another product uses: the error belongs to the slug field. */
+export const SLUG_TAKEN_DETAILS = { slug: ['taken'] };
+
+export type ProductRelations = z.infer<typeof ProductRelationsDTO>;
+const RELATION_FIELDS = ['categories', 'tags', 'bundleItemIds'] as const;
+
+/**
+ * Splits a POST/PATCH body into its relation fields and the product columns. Relation errors are
+ * keyed by the field they belong to (e.g. `bundleItemIds`), so the panel shows them next to it.
+ */
+export function parseProductRelations(body: Record<string, unknown>):
+  { relations: ProductRelations; productData: Record<string, unknown> } | { errors: Record<string, string[]> } {
+  const productData = Object.fromEntries(Object.entries(body).filter(([key]) => !(RELATION_FIELDS as readonly string[]).includes(key)));
+  const parsed = ProductRelationsDTO.safeParse({ categories: body.categories, tags: body.tags, bundleItemIds: body.bundleItemIds });
+  if (parsed.success) return { relations: parsed.data, productData };
+  const errors: Record<string, string[]> = {};
+  for (const issue of parsed.error.issues) {
+    const [field, ...rest] = issue.path.map(String);
+    const message = rest.length ? `${rest.join('.')}: ${issue.message}` : issue.message;
+    (errors[field ?? '_errors'] ??= []).push(message);
+  }
+  return { errors };
+}
+
+const embeddedTerm = z.object({ id: z.uuid(), name: z.string(), slug: z.string() }).loose();
+
+/** GET /api/v1/products/:id/deletion-impact (SQL product_deletion_impact). */
+export const ProductDeletionImpactDTO = z.object({
+  orders: z.number().int(), invoices: z.number().int(), licenses: z.number().int(), accesses: z.number().int(), subscriptions: z.number().int(),
+  activeSubscriptions: z.number().int(), futureReservations: z.number().int(),
+  affiliateRules: z.number().int(), affiliateCommissions: z.number().int(), bundles: z.number().int(),
+  bundleReferences: z.array(z.object({ id: z.uuid(), name: z.string(), archived: z.boolean().describe('An archived bundle blocks only permanent deletion') }))
+    .describe('Bundles that contain the product: an active one blocks archiving and deletion'),
+  hasHistory: z.boolean().describe('true: DELETE archives unless an active bundle blocks it (a component of an archived bundle is archived too)'),
+});
+
+/** DELETE /api/v1/products/:id of a product with history: archived, not deleted (200). */
+export const ProductArchivedDTO = z.object({ id: z.uuid(), status: z.literal('archived'), impact: ProductDeletionImpactDTO });
+
+// ===== READ SCHEMA =====
+// Responses describe what the database returns, not what the API accepts: SQL constraints and
+// nullability (supabase/schema.snapshot.sql), not the stricter input validators above.
+// tests/unit/lib/api/openapi-product-responses.test.ts ties every selected column to the snapshot.
+
+const columns = (names: string, type: z.ZodType): Record<string, z.ZodType> => Object.fromEntries(names.split(/\s+/).map((name) => [name, type]));
+const jsonObject = z.record(z.string(), z.unknown());
+const productSession = z.object({
+  id: z.uuid(), starts_at: z.string(), ends_at: z.string().nullable(), timezone: z.string(), title: z.string().nullable(), venue: z.string().nullable(),
+  online_url: z.string().nullable(), extra_days: z.string().nullable(), capacity: z.number().int().nullable(), sales_open: z.boolean(), sort: z.number().int(),
+  tiers: z.array(z.object({ id: z.uuid(), label: z.string().nullable(), price: z.number(), seats: z.number().int().nullable(), sale_ends_at: z.string().nullable(), sort: z.number().int() })),
+});
+
+/** Product as returned by /api/v1/products: the columns of PRODUCT_API_FIELDS as SQL stores them. */
+export const ProductResponseDTO = z.object({
+  id: z.uuid(),
+  ...columns('event_mode allow_repeat_purchase is_active is_featured is_listed is_bundle is_refundable enable_waitlist allow_custom_price show_price_presets price_includes_vat vat_exempt omnibus_exempt pass_params_to_redirect lead_consent_required embed_enabled issue_license_on_purchase', z.boolean()),
+  ...columns('name slug currency layout_template lead_consent_version lead_consent_text_pl lead_consent_text_en created_at updated_at', z.string()),
+  ...columns('description long_description icon image_url thumbnail_url preview_video_url available_from available_until vat_exempt_note sale_price_until success_redirect_url license_tier', z.string().nullable()),
+  ...columns('vat_rate custom_price_min sale_price recurring_price', z.number().nullable()),
+  ...columns('auto_grant_duration_days refund_period_days sale_quantity_limit billing_interval_count trial_days license_duration_days', z.number().int().nullable()),
+  sale_quantity_sold: z.number().int().describe('Units sold at the sale price (counted by the system, read-only)'),
+  ...columns('preview_video_config content_config marketing_fields', jsonObject),
+  price: z.number().describe('Major currency units'),
+  product_type: productType,
+  content_delivery_type: contentDelivery,
+  checkout_template: z.enum(['default', 'tip-jar', 'oto']),
+  billing_interval: z.enum(['day', 'week', 'month', 'year']).nullable(),
+  features: z.array(jsonObject).nullable(),
+  custom_price_presets: z.array(z.number()).nullable(),
+  checkout_profile: jsonObject.nullable(),
+  custom_checkout_fields: z.array(jsonObject),
+  archived_at: z.string().nullable().describe('Set when the product is archived (DELETE of a product with history)'),
+  sessions: z.array(productSession).describe('Event sessions with their price tiers (empty unless event_mode)'),
+  categories: z.array(embeddedTerm).optional().describe('Present with ?embed=categories'),
+  tags: z.array(embeddedTerm).optional().describe('Present with ?embed=tags'),
+  bundle_item_count: z.number().int().optional().describe('List rows: number of bundle components'),
+  _warnings: z.array(z.string()).optional().describe('PATCH answered 207: relation writes that failed (the product itself was saved)'),
+}).loose();
 
 const DATE_FIELDS = ['available_from', 'available_until', 'sale_price_until'] as const;
 
@@ -172,7 +266,38 @@ function applyCreateDefaults(row: Record<string, unknown>): Record<string, unkno
   return row;
 }
 
+const BILLING_FIELDS = ['recurring_price', 'billing_interval', 'billing_interval_count', 'trial_days'] as const;
+
+function hasBillingValue(row: Record<string, unknown>, field: (typeof BILLING_FIELDS)[number]): boolean {
+  const value = row[field];
+  if (value == null || value === '') return false;
+  // A plain count of 1 or a zero trial/price is what clients send for "no subscription".
+  if (field === 'billing_interval_count') return Number(value) !== 1;
+  if (field === 'recurring_price' || field === 'trial_days') return Number(value) !== 0;
+  return true;
+}
+
+/**
+ * Billing fields describe a subscription. On create, and whenever the caller names a
+ * non-subscription product_type, they are rejected instead of being dropped, so the caller
+ * learns they would have got a one-time product. A PATCH without product_type keeps the old
+ * behaviour (fields are cleared), because the stored type is not known here.
+ */
+function assertBillingFieldsMatchType(row: Record<string, unknown>, context: 'create' | 'update'): void {
+  if (row.product_type === 'subscription') return;
+  if (context === 'update' && row.product_type === undefined) return;
+  const offending = BILLING_FIELDS.filter((field) => hasBillingValue(row, field));
+  if (!offending.length) return;
+  throw new z.ZodError(offending.map((field) => ({
+    code: 'custom' as const,
+    path: [field],
+    message: `${field} requires product_type 'subscription'`,
+    input: row[field],
+  })));
+}
+
 function normaliseSubscriptionFields(row: Record<string, unknown>, context: 'create' | 'update'): Record<string, unknown> {
+  assertBillingFieldsMatchType(row, context);
   if (row.product_type !== 'subscription') {
     if (row.product_type !== undefined) row.product_type = 'one_time';
     if ('recurring_price' in row) row.recurring_price = null;

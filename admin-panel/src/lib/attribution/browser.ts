@@ -9,32 +9,25 @@
 
 import { ATTRIBUTION_STORAGE_KEY, collectAttribution } from '@/lib/attribution/collect';
 import { CONSENT_COOKIE_NAME } from '@/lib/constants';
+import { categoriesFromCookieConsentValue, consentFromCategories, readCookie } from '@/lib/consent/categories';
+import { currentConsentLevel, isExternalConsentMode, setExternalConsentMode, settleConsentLevel } from '@/lib/consent/browser';
+import { externalSettings, type ConsentModeConfig } from '@/lib/consent/external/settings';
 import type { AttributionConsent, AttributionPayload } from '@/lib/attribution/collect';
 
+/** Sellf banner cookie → stored level (kept for callers that pass a Cookie header). */
 export function consentFromCookie(cookieHeader: string): AttributionConsent {
-  const entry = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith(`${CONSENT_COOKIE_NAME}=`));
-  if (!entry) return 'none';
-  try {
-    const parsed = JSON.parse(decodeURIComponent(entry.slice(CONSENT_COOKIE_NAME.length + 1))) as { categories?: unknown };
-    const categories = Array.isArray(parsed.categories) ? parsed.categories : [];
-    if (categories.includes('marketing')) return 'marketing';
-    if (categories.includes('analytics')) return 'analytics';
-  } catch {
-    // Malformed cookie: treat as no consent.
-  }
-  return 'none';
+  return consentFromCategories(categoriesFromCookieConsentValue(readCookie(cookieHeader, CONSENT_COOKIE_NAME)));
 }
 
-export function readBrowserAttribution(): AttributionPayload | undefined {
-  if (typeof window === 'undefined') return undefined;
+function collectBrowserAttribution(consent: AttributionConsent, href: string, referrer: string): AttributionPayload | undefined {
   try {
     let stored: string | null = null;
     try { stored = window.localStorage.getItem(ATTRIBUTION_STORAGE_KEY); } catch { stored = null; }
     const result = collectAttribution({
-      href: window.location.href,
-      referrer: document.referrer,
+      href,
+      referrer,
       now: Date.now(),
-      consent: consentFromCookie(document.cookie),
+      consent,
       stored,
     });
     try {
@@ -47,4 +40,19 @@ export function readBrowserAttribution(): AttributionPayload | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The visit and its consent. Waits for the seller's consent system (up to 3 s) instead of recording `none` before
+ * it has answered; pass the tracking config where this can run before TrackingProvider has started that system.
+ */
+export async function readBrowserAttribution(config?: ConsentModeConfig | null): Promise<AttributionPayload | undefined> {
+  if (typeof window === 'undefined') return undefined;
+  if (externalSettings(config)) setExternalConsentMode(true);
+  // The visit is the page of this call, even if the buyer navigates while the answer is awaited. With the
+  // Sellf banner nothing is awaited: the visit is recorded synchronously.
+  const { href } = window.location;
+  const { referrer } = document;
+  const consent = isExternalConsentMode() ? await settleConsentLevel() : currentConsentLevel();
+  return collectBrowserAttribution(consent, href, referrer);
 }

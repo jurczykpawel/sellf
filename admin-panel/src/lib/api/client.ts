@@ -81,14 +81,48 @@ export function isExpectedApiError(error: unknown): boolean {
   }
   return false;
 }
+/**
+ * Panel server actions report a missing session as `errorCode: 'UNAUTHORIZED'` (withAdminAuth). This
+ * announces it like a 401 from the API (SessionExpiryNotice offers sign-in) and tells the caller to show
+ * the session message instead of its own failure text.
+ */
+export function announceSessionExpiry(result: { errorCode?: unknown } | null | undefined): boolean {
+  if (result?.errorCode !== 'UNAUTHORIZED') return false;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('sellf:session-expired'));
+  return true;
+}
+/** A read with no answer after this long fails with `TIMEOUT`, so a loading state can offer a retry. */
+export const READ_TIMEOUT_MS = 30_000;
+
+/**
+ * Reads (GET) end after READ_TIMEOUT_MS. Writes keep only the caller's signal: the server may
+ * still apply a slow write, and a client-side timeout would report it as failed.
+ */
+async function fetchWithReadTimeout(url: string, options: RequestInit): Promise<Response> {
+  if ((options.method ?? 'GET') !== 'GET') return fetch(url, options);
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), READ_TIMEOUT_MS);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout.signal]) : timeout.signal;
+  try {
+    return await fetch(url, { ...options, signal });
+  } catch (error) {
+    if (timeout.signal.aborted && !options.signal?.aborted) {
+      throw new ApiError('TIMEOUT', 'The server did not answer in time', 0);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let sessionRefresh: Promise<boolean> | null = null;
 async function request(url: string, options: RequestInit): Promise<Response> {
-  let response = await fetch(url, options);
+  let response = await fetchWithReadTimeout(url, options);
   if (response.status !== 401) return response;
   sessionRefresh ??= Promise.resolve().then(createClient).then(client => client.auth.refreshSession())
     .then(({ data, error }) => !error && !!data.session).catch(() => false)
     .finally(() => { sessionRefresh = null; });
-  if (await sessionRefresh) response = await fetch(url, options);
+  if (await sessionRefresh) response = await fetchWithReadTimeout(url, options);
   if (response.status !== 401) return response;
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('sellf:session-expired'));
   throw new ApiError('SESSION_EXPIRED', 'Session expired — sign in again', 401);
@@ -268,6 +302,21 @@ class ApiClient {
       credentials: 'include',
       headers: { 'Accept': 'application/json' },
       signal,
+    });
+
+    const result = await handleResponse<SingleResponse<T>>(response);
+    return result.data;
+  }
+
+  /**
+   * POST request to a session-authenticated internal route outside `/api/v1`; resolves to its `data`.
+   */
+  async postInternal<T>(path: string, data: Record<string, unknown> = {}): Promise<T> {
+    const response = await request(`/api/${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(data),
     });
 
     const result = await handleResponse<SingleResponse<T>>(response);

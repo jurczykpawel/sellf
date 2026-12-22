@@ -198,6 +198,14 @@ describe('subscription-webhook-payload', () => {
       });
     });
 
+    it('carries the subscription status and Stripe customer like subscription.created (QA4 AF-S3)', () => {
+      const payload = buildInvoicePaidPayload({
+        customer, product, subscriptionId: 'sub_123', invoice: makeInvoice(),
+        subscription: makeSubscription({ status: 'active', customer: 'cus_abc' }),
+      });
+      expect(payload.subscription).toMatchObject({ stripeSubscriptionId: 'sub_123', status: 'active', stripeCustomerId: 'cus_abc' });
+    });
+
     it('omits faktura details for B2C (no tax id on the invoice)', () => {
       const payload = buildInvoicePaidPayload({ customer, product, subscriptionId: 'sub_123', invoice: makeInvoice() });
       expect((payload.invoice as { nip?: string }).nip).toBeUndefined();

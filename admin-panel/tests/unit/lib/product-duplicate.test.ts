@@ -24,4 +24,8 @@ describe('duplicateProductDraft', () => {
     for (const t of copy.sessions![0].tiers) expect(t).not.toHaveProperty('id');
     expect(source.sessions![0].id).toBeDefined();
   });
+  it('starts the copy of an archived product outside the archive', () => {
+    const copy = duplicateProductDraft({ ...source, archived_at: '2026-12-01T10:00:00Z', is_active: false } as Product, '[COPY] ');
+    expect(copy.archived_at ?? null).toBeNull();
+  });
 });

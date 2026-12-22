@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 // Enforce single worker because we modify global DB state
 test.describe.configure({ mode: 'serial' });
@@ -26,9 +27,7 @@ test.describe('Smart Coupons System', () => {
         .or(`main_product_id.in.(${createdProductIds.join(',')}),bump_product_id.in.(${createdProductIds.join(',')})`);
       await supabaseAdmin.from('products').delete().in('id', createdProductIds);
     }
-    if (createdCouponIds.length > 0) {
-      await supabaseAdmin.from('coupons').delete().in('id', createdCouponIds);
-    }
+    await deleteCoupons(createdCouponIds);
   });
 
   // Clear rate limits before each test to prevent "Too many requests" errors

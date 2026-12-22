@@ -5,6 +5,7 @@
  */
 
 import { NextRequest } from 'next/server';
+import { readBuyerPayloadForLog } from '@/lib/webhooks/buyer-payload-storage';
 import {
   handleCorsPreFlight,
   jsonResponse,
@@ -18,11 +19,16 @@ import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCurso
 import { validateUUID } from '@/lib/validations/product';
 import { isValidEventType } from '@/lib/validations/webhook';
 
+function isBeforeUrlChange(createdAt: string, urlChangedAt: string | null): boolean {
+  return urlChangedAt !== null && new Date(createdAt).getTime() < new Date(urlChangedAt).getTime();
+}
+
 interface WebhookEndpointRelation {
   id: string;
   url: string;
   description: string | null;
   is_active: boolean;
+  url_changed_at: string | null;
 }
 
 export async function OPTIONS(request: NextRequest) {
@@ -83,7 +89,8 @@ export async function GET(request: NextRequest) {
           id,
           url,
           description,
-          is_active
+          is_active,
+          url_changed_at
         )
       `);
 
@@ -137,7 +144,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Transform response
-    const transformedItems = logs.map(log => ({
+    const transformedItems = await Promise.all(logs.map(async log => ({
       id: log.id,
       endpoint_id: log.endpoint_id,
       endpoint: log.endpoint ? (() => {
@@ -145,7 +152,7 @@ export async function GET(request: NextRequest) {
         return { id: e.id, url: e.url, description: e.description, is_active: e.is_active };
       })() : null,
       event_type: log.event_type,
-      payload: log.payload,
+      payload: await readBuyerPayloadForLog(log.payload),
       http_status: log.http_status,
       response_body: log.response_body,
       error_message: log.error_message,
@@ -156,7 +163,10 @@ export async function GET(request: NextRequest) {
       next_retry_at: log.next_retry_at,
       failed_permanently_at: log.failed_permanently_at,
       created_at: log.created_at,
-    }));
+      // Same rule as check_webhook_delivery_target: deliveries created before the address
+      // changed cannot be sent again.
+      endpoint_url_changed: isBeforeUrlChange(log.created_at, (log.endpoint as unknown as WebhookEndpointRelation | null)?.url_changed_at ?? null),
+    })));
 
     const { items, pagination } = createPaginationResponse(
       transformedItems,

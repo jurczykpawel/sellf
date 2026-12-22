@@ -309,6 +309,18 @@ describe('Server action demo guards', () => {
 
   });
 
+  describe('payments-reconciliation (return pattern)', () => {
+    it('resolvePaymentReconciliation returns error in demo mode', async () => {
+      const { resolvePaymentReconciliation } = await import('@/lib/actions/payments-reconciliation');
+      const result = await resolvePaymentReconciliation(crypto.randomUUID());
+      expect(result).toEqual({
+        success: false,
+        error: 'This action is disabled in demo mode',
+        errorCode: 'DEMO_MODE',
+      });
+    });
+  });
+
   describe('stripe-config (return pattern)', () => {
     it('saveStripeConfig returns error in demo mode', async () => {
       const { saveStripeConfig } = await import('@/lib/actions/stripe-config');

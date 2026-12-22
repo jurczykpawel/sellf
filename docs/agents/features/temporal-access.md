@@ -1,0 +1,78 @@
+# Temporal Access Control
+
+Products can have:
+- `available_from`, `available_until`: Publication windows
+- `auto_grant_duration_days`: Default duration for granted access
+
+User access can have:
+- `access_expires_at`: Individual expiration
+- `access_duration_days`: Track access duration
+
+All enforced at database level in RLS policies and access check functions.
+
+`payment_transactions.access_terms` records each buyer/product grant's own start and end,
+independently of the combined `user_product_access` deadline. `record_order_access_term`
+captures successful grants, including add-on overrides and bundle components; a new term is marked `own`
+(the order's own period). Both shapes the rule reads are built only by `access_order_term` (order term:
+`grantedAt`, `expiresAt`, `own`, `grantVersion`, `grantExpiresAt`, `accessId` = the access row it was granted onto) and `access_independent_grant` (`kind`
+`add`/`set`, `grantedAt`, `expiresAt`, `version`), used by `record_order_access_term`, the history import
+(`import_history_order`, `import_access_row`: imported order = `own` term, imported standalone access = `add`)
+and `retain_independent_access`; the CHECKs `payment_transactions_access_terms_shape` and
+`user_product_access_independent_access_shape` refuse any other shape (23514), so no write path can leave
+data the rule does not read. The 12.2 migration moves older data into the same shapes, so the rule has no
+branch for it: every unmarked order term becomes `own` as saved, and an `independent_access` without a kind
+(12.0 backfill, 12.1 grants and deadlines set by hand) gets its version and kind from one `audit_log` write: the
+latest write of that row that gave it its present `independent_access` (lowest version on a tie); version = the
+row's version before that write (start = its `grantedAt`, else the access start). When the grant's end was the
+whole access end that write left (a deadline set by hand, the 12.0 backfill, a new access) it becomes a `set`
+deadline (owner's decision W425f, W425g): a refund or dispute of an order bought before it leaves it, every order
+bought later (also on 12.0/12.1) follows it. When it was shorter (the 12.0/12.1 trigger kept only the period a
+grant without an order added to a live access: a free or bundle claim, a 100% coupon with a bump) it becomes `add`
+and covers no order (W425h). With no audit record (365-day retention, or `cleanup_audit_logs` run by hand) it is
+`set` at version 0, so every order adds its period after it, in the buyer's favour (owner's decision, W425r6
+ŚREDNIE-2: a deadline shortened before older orders is then extended by them after a refund). Each unmarked order
+term gets the `accessId` of the access row whose audited state (version and end) it saved, else the buyer's
+current access, else none (the nil uuid: the access was revoked). The CHECKs also refuse dates the rule cannot
+read (`private.access_date_valid` through `private.access_record_dates_valid`/`private.access_terms_dates_valid`:
+an ISO 8601 date and time with its offset, finite, so not `infinity`, `now`, `today`, `epoch` or a date without an
+offset) and an order term without `accessId`. The validators live in the `private` schema, which the API does not
+serve; USAGE and EXECUTE for authenticated and service_role, which write rows (an administrator's order UPDATE
+runs the CHECK as authenticated), none for anon. No heuristics: two backfilled 12.0 orders that each saved
+the whole deadline now count it each (60 + 60), the owner's choice of the simplest migration; the upgrade changes
+no `access_expires_at`. After every refund, cancellation,
+dispute event and the restore of a refund Stripe failed (`restore_order_after_failed_refund`: the order keeps
+its saved term and `grantVersion`, `sellf.restoring_order`) the access end is recomputed from scratch from the
+current state (`recompute_product_access`, the only writer of a recomputed end; grants and manual changes
+write their own end and are recorded as terms or markers), never from earlier saved terms:
+- standing orders (`standing_access_orders`: paid or placed with access, not fully refunded, no dispute
+  other than one `dispute_kept_by_seller` accepts: won or a closed inquiry) with `own` terms on this access row (`accessId`; revoking an access ends the part of
+  every order in it, so an access given anew starts without them, natively and after the migration alike; a
+  failed refund that restores an order onto an access given anew records its term on that access) follow one another as stacked purchases do (from their own start
+  after a lapse); a refund therefore removes exactly that order's period, also for purchases made during
+  a dispute;
+- `independent_access` records kind and position: `add` (a grant that adds a period: free/bundle claim,
+  administrator grant) is one more period of the chain; a component of a bundle granted by hand is instead linked by
+  `bundle_manual_components`: one more period of the chain that never reaches beyond the bundle access's present end
+  and disappears with it (see [order placement](order-placement-and-checkout.md#a-bundle-granted-by-hand)); `set` (a deadline set by hand through the panel,
+  API, `mutate_access` even with the same end, or a direct UPDATE) with the access `version` it was set at
+  is the base: orders with `grantVersion` up to it are part of it, later ones follow it. The trigger
+  `retain_independent_access` writes the marker on every such change; order grants (raise the version or
+  name their order), subscription-owned rows and the recomputation itself (`sellf.access_recompute`) leave it;
+- an active subscription keeps the end of the access it owns (or the end before a dispute that paused
+  it); a cancelled one its paid period, unless one of its payments was refunded or is disputed; a bundle
+  access no order gave keeps its component's period, capped at the deadline the access has or had before its open disputes.
+With no source the access ends at the start of an open dispute that holds it (paused) or is removed by a
+refund unless an administrator's deadline stands. `user_product_access.independent_access` retains the deadline of
+manual and order-independent grants. New free extensions retain only their added duration, anchored at the free grant date, without inheriting a paid period. No-op placement transfers record no term and are not remaining access sources. On payment, settle_transfer_product_access grants missing buyer/product terms through the existing grant primitives; transfer_payment context preserves terms already granted on placement. Manual/free rows and unknown rows without a current subscription/transfer owner got their whole 12.0 deadline as `independent_access`, which 12.2 makes a `set` deadline (see above). Legacy placement transfers whose original effect is no longer identifiable got the known deadline as their term, counted as their own period since 12.2. A 12.0 write that joined a manual deadline with a later added period, with an order between them, counts the added period from the deadline's start after the upgrade (90 days, not 60 after the order's refund): accepted by the owner 16.12, in the buyer's favour, pinned by a test in repeat-purchase-periods.integration.test.ts. Unpaid legacy transfers contribute terms only when the access row belongs to that transfer or its last grant is at or after placement; older unlinked access is not a placement grant. The access trigger captures manual changes through
+`mutate_access` for panel/API operations, including unlimited access. Repeating a refund cannot shorten
+a later manual grant. Cancelling placement-access transfers and refunding subscription invoices
+use the same reconciliation instead of deleting a shared access row. Retained subscription access
+is detached from the refunded subscription. Dispute rows are locked before access rows.
+The 11.1 migration backfills missing legacy order terms from known access deadlines, including
+claimed guest purchases and bundle components. Access owned by another placement transfer or
+a subscription is excluded; the current product default cannot disprove historical purchase terms. Historical contributions to a combined deadline
+cannot be split, so the 11.1/12.0 backfill saved the whole known deadline on each matching order; 12.2 counts each as its own period (see above).
+Orders without a matching row use the date/duration fallback in EN/PL `custom-checkout.md`.
+Grant wrappers preserve the requested unlimited independent grant in a scoped `sellf.independent_permanent` context; finite grants that add no days to permanent paid access create no extra period. New independent grants store their own grantedAt, so later paid grants cannot move the component-period start. Order terms also capture actually granted bundle-add-on components, and revocation includes saved buyer/product keys or transfer-owned rows. Reopening a cancelled transfer clears obsolete terms before its new paid grant.
+
+Imported access (`grant_source = 'import'`) keeps its source dates; `zz_mark_imported_expiry_notified` (BEFORE INSERT only) sets `expiry_notified_at` when the end date is already past, so the expiry job never announces a historical expiry. The import RPC only inserts grants, never updates existing ones (`access_exists` conflict). A later purchase and its refund or dispute remove only that purchase's period: an imported 30-day order stays 30 days, an imported access without an end stays without one (`import-access-terms.integration.test.ts`).

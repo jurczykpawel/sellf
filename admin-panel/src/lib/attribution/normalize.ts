@@ -7,10 +7,11 @@
  * (User-Agent, CDN country header) — never from the client.
  *
  * @see src/lib/attribution/collect.ts
- * @see supabase/migrations/20261103120000_purchase_attribution.sql
+ * @see supabase/migrations/20261110235906_release_2026_11_0_fulfillment_orders.sql
  */
 
 import { z } from 'zod';
+import type { ConsentLevel } from '@/lib/consent/categories';
 import type { AttributionClick, AttributionConsent, AttributionTouch } from '@/lib/attribution/collect';
 
 export type DeviceClass = 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
@@ -31,6 +32,8 @@ export interface NormalizedAttribution {
 export interface AttributionRequestContext {
   userAgent: string | null;
   country: string | null;
+  /** Level from a consent cookie the server can read; wins over the declared one. */
+  trustedConsent?: ConsentLevel | null;
 }
 
 export const CLICK_ID_TYPES = ['gclid', 'gbraid', 'wbraid', 'msclkid', 'fbclid', 'ttclid', 'twclid', 'li_fat_id'] as const;
@@ -97,7 +100,8 @@ export function countryFromHeader(value: string | null): string | null {
 
 export function normalizeAttribution(raw: unknown, ctx: AttributionRequestContext, now = Date.now()): NormalizedAttribution {
   const p = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  const consent: AttributionConsent = p.consent === 'analytics' || p.consent === 'marketing' ? p.consent : 'none';
+  const declared: AttributionConsent = p.consent === 'analytics' || p.consent === 'marketing' ? p.consent : 'none';
+  const consent: AttributionConsent = ctx.trustedConsent ?? declared;
   const last = touch(p.last, now);
   const stored = consent !== 'none' && p.mode === 'stored';
   const first = stored ? touch(p.first, now) : null;

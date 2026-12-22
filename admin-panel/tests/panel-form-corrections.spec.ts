@@ -20,7 +20,7 @@ test.afterAll(async () => {
   if (productId) { await db.from('payment_transactions').delete().eq('product_id', productId); await db.from('products').delete().eq('id', productId); }
   await admin?.cleanup();
 });
-test('booked amount errors stay by the field and bank transfers have no Stripe refund action @J232 @J192', async ({ page }) => {
+test('booked amount errors stay by the field and a paid bank transfer is refunded only after the seller confirms sending it @J232 @J192', async ({ page }) => {
   await loginAsAdmin(page, admin.email, admin.password);
   await page.goto('/en/dashboard/payments');
   await page.getByRole('row').filter({ hasText: transferEmail }).getByRole('button', { name: 'Details', exact: true }).click();
@@ -36,15 +36,19 @@ test('booked amount errors stay by the field and bank transfers have no Stripe r
   await amount.fill('100');
   await expect(amount).toHaveAttribute('aria-invalid', 'false');
   await expect(region.getByRole('alert')).toHaveCount(0);
-  // A previously booked transfer is read-only for Stripe refunds.
+  // A booked transfer is refunded from the seller's bank: recording it needs the seller's confirmation.
   expect((await db.from('payment_transactions').update({ status: 'completed' }).eq('id', transferId)).error).toBeNull();
   await page.goto('/en/dashboard/payments');
   const row = page.getByRole('row').filter({ hasText: transferEmail });
   await expect(row).toBeVisible();
-  await expect(row.getByRole('button', { name: 'Refund', exact: true })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Refund', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/paid by bank transfer/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Record the refund' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   const response = await page.request.post('/api/admin/payments/refund', { data: { transactionId: transferId } });
   expect(response.status()).toBe(400);
-  expect((await response.json()).error).toContain('Bank transfer');
+  expect((await response.json()).code).toBe('transfer_not_confirmed');
   const state = await db.from('payment_transactions').select('status,refunded_amount').eq('id', transferId).single();
   expect(state.data).toMatchObject({ status: 'completed', refunded_amount: 0 });
 });

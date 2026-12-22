@@ -2,6 +2,8 @@ import { test, expect, Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { setAuthSession } from './helpers/admin-auth';
+import { openFormSection } from './helpers/product-form';
+import { clickRowMenuItem, findProductRow } from './helpers/product-row';
 
 // Enforce single worker for admin tests
 test.describe.configure({ mode: 'serial' });
@@ -21,14 +23,9 @@ test.describe('Product Duplication', () => {
   const adminPassword = 'TestPassword123!';
   let testProductId: string;
   let testProductSlug: string;
+  const productName = `Original Product ${Date.now()}`;
 
   // Helper to login as admin
-  // Opens the ⋯ dropdown on a product row and clicks the Duplicate item
-  const clickDuplicateInDropdown = async (productRow: any, page: Page) => {
-    await productRow.locator('button[aria-expanded]').click();
-    await page.locator('button').filter({ hasText: /^Duplikuj$|^Duplicate$/i }).first().click();
-  };
-
   const loginAsAdmin = async (page: Page) => {
     await acceptAllCookies(page);
 
@@ -64,7 +61,7 @@ test.describe('Product Duplication', () => {
     const { data: product, error: productError } = await supabaseAdmin
       .from('products')
       .insert({
-        name: 'Original Product',
+        name: productName,
         slug: testProductSlug,
         price: 100,
         sale_price: 60,
@@ -121,12 +118,12 @@ test.describe('Product Duplication', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // Find the product row
-    const productRow = page.locator('tr').filter({ hasText: 'Original Product' });
+    const productRow = await findProductRow(page, productName);
     await expect(productRow).toBeVisible({ timeout: 10000 });
 
     // Open ⋯ dropdown and check Duplicate option is visible
     await productRow.locator('button[aria-expanded]').click();
-    await expect(page.locator('button').filter({ hasText: /^Duplikuj$|^Duplicate$/i }).first()).toBeVisible({ timeout: 5000 });
+    await expect(productRow.locator('button').filter({ hasText: /^Duplikuj$|^Duplicate$/i })).toBeVisible({ timeout: 5000 });
   });
 
   test('should open wizard with duplicated data when clicking duplicate', async ({ page }) => {
@@ -135,8 +132,7 @@ test.describe('Product Duplication', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // Click duplicate from ⋯ dropdown
-    const productRow = page.locator('tr').filter({ hasText: 'Original Product' });
-    await clickDuplicateInDropdown(productRow, page);
+    await clickRowMenuItem(page, productName, /^Duplikuj$|^Duplicate$/i);
 
     // Wait for wizard to open (step 1)
     await page.waitForTimeout(500);
@@ -146,7 +142,7 @@ test.describe('Product Duplication', () => {
     await expect(nameInput).toBeVisible();
 
     const nameValue = await nameInput.inputValue();
-    expect(nameValue).toBe('[COPY] Original Product');
+    expect(nameValue).toBe(`[COPY] ${productName}`);
 
     // Slug is blank in duplicate mode — fill it so step 1 validation passes
     const slugInput = page.locator('input[name="slug"]');
@@ -154,24 +150,16 @@ test.describe('Product Duplication', () => {
       await slugInput.fill('copy-original-product');
     }
 
-    // Description lives on step 2 after the redesign. Navigate there to
-    // verify it was copied across. The "Dalej"/"Continue Setup" button stays
-    // disabled until the wizard's shop-config fetch settles — wait for it to
-    // become enabled rather than guessing a fixed delay before clicking.
-    const continueBtn = page.getByRole('dialog').getByRole('button', { name: /Dalej|Next|Continue Setup/i });
-    await expect(continueBtn).toBeEnabled({ timeout: 15000 });
-    await continueBtn.click();
+    // Description lives in the offer section; the sale price in the sales section.
+    await openFormSection(page, /Oferta|Offer/);
     const descInput = page.locator('textarea[name="description"]');
     await expect(descInput).toBeVisible({ timeout: 10000 });
     const descValue = await descInput.inputValue();
     expect(descValue).toBe('Product to be duplicated');
 
-    // Navigate to step 3 (Sales & Settings) — one more Continue takes us there.
-    // Group A (Konwersja) is expanded by default and contains sale_price.
-    await expect(continueBtn).toBeEnabled({ timeout: 15000 });
-    await continueBtn.click();
+    await openFormSection(page, /Sprzedaż i rozliczenia|Sales and settlement/);
 
-    // Check that sale_price is copied on step 3
+    // Check that sale_price is copied
     const salePriceInput = page.locator('input#sale_price');
     await expect(salePriceInput).toBeVisible({ timeout: 10000 });
     const salePriceValue = await salePriceInput.inputValue();
@@ -184,8 +172,7 @@ test.describe('Product Duplication', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // Click duplicate from ⋯ dropdown
-    const productRow = page.locator('tr').filter({ hasText: 'Original Product' });
-    await clickDuplicateInDropdown(productRow, page);
+    await clickRowMenuItem(page, productName, /^Duplikuj$|^Duplicate$/i);
 
     await page.waitForTimeout(500);
 

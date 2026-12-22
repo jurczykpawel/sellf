@@ -63,7 +63,7 @@ export default function OfferEditor({ initialProductId }: { initialProductId?: s
   const prefix = locale === 'pl' ? '/pl' : '';
   return <div data-offer-editor className="mx-auto max-w-6xl space-y-6 text-sf-heading">
     <header className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{t('title')}</h1><p className="max-w-2xl text-sm text-sf-muted">{t('intro')}</p></header>
-    {/* The tutorial starts on the product choice too and carries over to the chosen product's editor (W148-1). */}
+    {/* The tutorial starts on the product choice too and carries over to the chosen product's editor. */}
     {!productId && <><TutorialTrigger id="offer-page" /><section data-tour="offer-product" className="rounded-2xl border border-sf-border bg-sf-base p-5"><BindingPicker label={t('chooseProduct')} kind="products" selectedIds={[]} maxItems={1} onChange={ids => { if (ids[0]) router.push(`?product=${ids[0]}${tutorials?.isRunning('offer-page') ? '&tutorial=offer-page' : ''}`); }} /></section></>}
     {error && <div role="alert" className="rounded-xl border border-sf-danger bg-sf-danger-soft p-4 text-sm">{t(error === 'CONFLICT' ? 'conflict' : error === 'INVALID' ? 'invalid' : 'failure')}</div>}
     {productId && !snapshot && <button type="button" className={editorButton} disabled={busy} onClick={() => void reload()}>{busy ? t('loading') : shared('reload')}</button>}
@@ -81,6 +81,7 @@ export default function OfferEditor({ initialProductId }: { initialProductId?: s
             <label className="flex items-start gap-3 text-sm"><input type="checkbox" aria-label={t('enabled')} className="mt-1 h-4 w-4 accent-sf-accent" checked={config.enabled} disabled={busy} onChange={event => edit({ ...config, enabled: event.target.checked })} /><span><strong className="block">{t('enabled')}</strong><span className="mt-1 block text-xs text-sf-muted">{t('enabledHelp')}</span></span></label>
             <a className={`${editorButton} flex items-center justify-center gap-2`} href={`${prefix}/admin/templates/history?product=${productId}`}><History size={16} aria-hidden="true" />{t('history')}</a>
             {snapshot.draft && !dirty && <a className={`${editorButton} flex items-center justify-center gap-2`} href={`/template-preview/${snapshot.revision}?locale=${locale}&fixture=published-products&productId=${productId}`} target="_blank" rel="noreferrer"><Eye size={16} aria-hidden="true" />{t('preview')}</a>}
+            {snapshot.published?.enabled && <a className={`${editorButton} flex items-center justify-center gap-2`} href={`${prefix}/offer/${encodeURIComponent(snapshot.productSlug)}`} target="_blank" rel="noreferrer"><Eye size={16} aria-hidden="true" />{t('openPublished')}</a>}
             {dirty && <p className="text-xs text-sf-muted">{t('saveFirst')}</p>}
           </section>
           <nav data-tour="offer-sections" aria-label={shared('sections')} className="grid gap-2">{(['offer.hero', 'offer.faq', 'offer.closing'] as const).map(id => <button type="button" key={id} aria-pressed={section === id} className={`${editorButton} text-left ${section === id ? 'border-sf-accent bg-sf-accent-soft' : ''}`} onClick={() => setSection(id)}>{shared(`sectionNames.${id === 'offer.hero' ? 'hero' : id === 'offer.faq' ? 'faq' : 'closing'}`)}</button>)}</nav>

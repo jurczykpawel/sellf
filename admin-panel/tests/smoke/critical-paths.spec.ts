@@ -255,16 +255,17 @@ test.describe('Admin Dashboard Tabs', () => {
     { path: '/dashboard/settings', marker: /Settings|Ustawienia|Shop|Sklep/i },
   ];
 
-  test('all admin pages load and render content', async ({ page }) => {
-    await login(page);
-
-    for (const { path, marker } of adminPages) {
+  // One test per page: each page keeps its own 10 s render budget and a failure names the page, instead
+  // of thirteen first compiles of the dev server sharing a single 45 s test timeout.
+  for (const { path, marker } of adminPages) {
+    test(`admin page ${path} loads and renders content`, async ({ page }) => {
+      await login(page);
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(path.replace(/\//g, '\\/')), { timeout: 10000 });
       await expect(page.locator('body')).not.toContainText('Application error');
       await expect(page.locator('body')).toContainText(marker, { timeout: 10000 });
-    }
-  });
+    });
+  }
 });
 
 // ===== 3. USER TABS =====

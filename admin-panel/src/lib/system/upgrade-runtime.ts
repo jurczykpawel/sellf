@@ -1,4 +1,6 @@
 /** Shared deployment capability contract. @see upgrade-runtime-server.ts */
+import type { UpdateFailure } from '@/lib/system/update-failure';
+
 export type DeploymentRuntime = 'pm2' | 'systemd' | 'docker' | 'compose' | 'coolify' | 'vercel' | 'netlify' | 'manual';
 export interface UpgradeCapability {
   runtime: DeploymentRuntime;
@@ -30,4 +32,15 @@ export function detectUpgradeRuntime(env: Record<string, string | undefined>, si
   const ready = runtime === 'pm2' && !signals.container && signals.standalone && signals.root &&
     signals.linux && signals.systemd && signals.pm2 && signals.script;
   return { runtime, mode: ready ? 'in-place' : 'manual' };
+}
+
+/** Verified release requirement; updater 1 is the unversioned 10.6 script. */
+export interface UpdaterCompatibility {
+  version: number;
+  min_updater_version?: number;
+  compatible: boolean;
+  reason?: 'too_old' | 'verification_failed';
+  message?: string;
+  /** Why verification failed (GitHub status, missing file, signature). */
+  failure?: UpdateFailure;
 }

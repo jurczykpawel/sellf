@@ -4,11 +4,12 @@
 
 We release patches for security vulnerabilities in the following versions:
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.3.x   | :white_check_mark: |
-| 1.2.x   | :white_check_mark: |
-| < 1.2   | :x:                |
+Versions use CalVer (`YYYY.M.patch`). Fixes go into the next release; older releases are not patched.
+
+| Version                          | Supported          |
+| -------------------------------- | ------------------ |
+| Latest 2026.x release            | :white_check_mark: |
+| Older 2026.x releases and 1.x    | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -53,7 +54,7 @@ Sellf implements comprehensive security measures:
 
 ## Security Updates
 
-Security updates are released as patch versions (e.g., 1.0.1, 1.0.2). Subscribe to our releases to stay informed:
+Security updates are released as new CalVer versions (e.g., 2026.12.3). Subscribe to our releases to stay informed:
 - Watch this repository for new releases
 - Check our [BACKLOG.md](./BACKLOG.md) for security-related items
 
@@ -86,10 +87,10 @@ All identified security vulnerabilities have been addressed. For the security po
 
 This security policy applies to:
 - Sellf Admin Panel (`admin-panel/`)
-- MCP Server (`mcp-server/`)
+- MCP endpoint (`admin-panel/src/app/api/mcp/`)
 - Database migrations (`supabase/migrations/`)
 - Sellf SDK (`sellf.js`)
 
 ---
 
-**Last Updated**: 2026-03-07
+**Last Updated**: 2026-12-20

@@ -2,10 +2,52 @@ import type { ContentItemConfig } from '@/types';
 import type { ParsedVideoUrl } from '@/lib/videoUtils';
 import { parseVideoUrl } from '@/lib/videoUtils';
 
-export const PLAYERSTACK_SCRIPT_SRC = '/vendor/playerstack/1f4aa57/playerstack.min.js';
+export const PLAYERSTACK_SCRIPT_SRC = '/vendor/playerstack/59e4c98/playerstack.min.js';
 export const PLAYERSTACK_SCRIPT_INTEGRITY =
-  'sha384-+d6bepadFnuhYuAqPANEAokzJDKH3y1kxs2TleGyXYBoJ7KwzyXIdF3p72TfCWzR';
-export const PLAYERSTACK_COMMIT_SHA = '1f4aa5734f6eff25902fa29f7c8f3bd4e315cb7b';
+  'sha384-LtZgqoEPPTtLuR5ulpWtZF0k2CcxUt7NJaqbELYWRCTkwhl+HtSzVA3Snu7JAxRT';
+export const PLAYERSTACK_COMMIT_SHA = '59e4c987f7dcdd6e12c7bb8a014d6fdabb540018';
+
+/**
+ * media-chrome control strings Sellf names in the page language (R pkt 9), by message id in
+ * `productView.playerControls`. The value is media-chrome's English key; Playerstack passes the
+ * translations to media-chrome through `config.lang` and `config.labels`.
+ */
+export const PLAYER_CONTROL_STRINGS = {
+  playTooltip: 'Play',
+  pauseTooltip: 'Pause',
+  muteTooltip: 'Mute',
+  unmuteTooltip: 'Unmute',
+  enterFullscreenTooltip: 'Enter fullscreen mode',
+  exitFullscreenTooltip: 'Exit fullscreen mode',
+  play: 'play',
+  pause: 'pause',
+  mute: 'mute',
+  unmute: 'unmute',
+  enterFullscreen: 'enter fullscreen mode',
+  exitFullscreen: 'exit fullscreen mode',
+  seek: 'seek',
+  playbackTime: 'playback time',
+  videoPlayer: 'video player',
+  volume: 'volume',
+  mediaLoading: 'media loading',
+  timeOfTotal: '{currentTime} of {totalTime}',
+  timeRemaining: '{time} remaining',
+  timeUnknown: 'video not loaded, unknown time.',
+  hour: 'hour',
+  hours: 'hours',
+  minute: 'minute',
+  minutes: 'minutes',
+  second: 'second',
+  seconds: 'seconds',
+  networkError: 'Network Error',
+  decodeError: 'Decode Error',
+  sourceNotSupported: 'Source Not Supported',
+  encryptionError: 'Encryption Error',
+} as const;
+
+export type PlayerControlId = keyof typeof PLAYER_CONTROL_STRINGS;
+const PLAYER_CONTROL_KEYS = new Set<string>(Object.values(PLAYER_CONTROL_STRINGS));
+const LANG_PATTERN = /^[a-z]{2}(-[A-Z]{2})?$/;
 
 export type PlayerstackPlatform = 'youtube' | 'vimeo' | 'wistia' | 'twitch' | 'bunny';
 
@@ -23,10 +65,18 @@ interface BuildPlayerstackConfigInput {
   config?: ContentItemConfig | null;
   poster?: string | null;
   twitchParent?: string | null;
+  /** Accessible name of the thumbnail play button, in the page language. */
+  playLabel?: string;
+  /** Page language of the player controls, e.g. `pl`. */
+  lang?: string;
+  /** Control names keyed by media-chrome's English string (see PLAYER_CONTROL_STRINGS). */
+  labels?: Record<string, string>;
 }
 
 type PlayerstackConfigJson = {
   src: string;
+  lang?: string;
+  labels?: Record<string, string>;
   poster?: string;
   title?: string;
   loop?: boolean;
@@ -38,6 +88,7 @@ type PlayerstackConfigJson = {
     enabled: boolean;
     clickToLoad?: boolean;
     playButtonStyle?: 'circle' | 'box';
+    playLabel?: string;
   };
   preview?: {
     enabled: boolean;
@@ -79,6 +130,9 @@ export function buildPlayerstackRenderConfig({
   config,
   poster,
   twitchParent,
+  playLabel,
+  lang,
+  labels,
 }: BuildPlayerstackConfigInput): PlayerstackRenderConfig | null {
   const parsed = parseVideoUrl(url);
   if (!parsed.isValid || !parsed.embedUrl || !isPlayerstackPlatform(parsed.platform)) {
@@ -126,6 +180,8 @@ export function buildPlayerstackRenderConfig({
       clickToLoad: true,
       playButtonStyle: 'circle',
     };
+    const normalizedPlayLabel = safeOptionalTitle(playLabel);
+    if (normalizedPlayLabel) playerConfig.brandedThumb.playLabel = normalizedPlayLabel;
   }
 
   if (parsed.platform === 'twitch' && twitchParent) {
@@ -134,6 +190,14 @@ export function buildPlayerstackRenderConfig({
 
   if (config?.saved_position) {
     playerConfig.savedPosition = { enabled: true };
+  }
+
+  if (lang && LANG_PATTERN.test(lang)) {
+    playerConfig.lang = lang;
+    const controlLabels = Object.entries(labels ?? {}).filter(
+      ([key, value]) => PLAYER_CONTROL_KEYS.has(key) && typeof value === 'string' && value.trim() !== '' && !/[<>]/.test(value)
+    );
+    if (controlLabels.length) playerConfig.labels = Object.fromEntries(controlLabels);
   }
 
   return {

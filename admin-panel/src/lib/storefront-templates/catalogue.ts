@@ -190,6 +190,14 @@ const bindingsSchema = z.strictObject({ locale: z.enum(['en', 'pl']), heroProduc
 interface StorefrontBindings {
   hero: PublicProductInfo | null; closing: PublicProductInfo | null; starters: PublicProductInfo[]; comparison: PublicProductInfo[]; featured: PublicProductInfo[]; paths: Record<string, PublicProductInfo | null>; mediaById: Record<string, NonNullable<PublicProductInfo['image']>>; categories: PublicCategoryInfo[];
 }
+/** Category ids for hand-written `?category=<slug>` links; unknown slugs resolve to nothing. */
+export async function resolveCategorySlugs(client: SupabaseClient<Database>, slugs: string[]): Promise<string[]> {
+  if (!slugs.length) return [];
+  const { data, error } = await client.from('categories').select('id').in('slug', slugs);
+  if (error) throw new Error('UNAVAILABLE');
+  return (data ?? []).map(row => row.id.toLowerCase());
+}
+
 export async function loadStorefrontBindings(client: SupabaseClient<Database>, input: unknown): Promise<ReadResult<StorefrontBindings>> {
   const parsed = bindingsSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: 'INVALID' };

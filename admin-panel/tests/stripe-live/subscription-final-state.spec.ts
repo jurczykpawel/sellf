@@ -1,6 +1,6 @@
 /** Real invoice fulfillment, buyer mail and refunded subscription management. */
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/proxy-test';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
@@ -41,7 +41,10 @@ test('paid subscription delivers its license, full refund ends management and a 
     expect(mail.Subject).toBe('Twój klucz licencyjny: Final subscription workshop');
     expect(mail.HTML).toContain(license.data!.license_key);
     await acceptAllCookies(page); await setAuthSession(page,email,password);
+    // The panel renders its rows only after GET /api/subscriptions answers; under load that alone outlasts a 5 s window.
+    const subscriptionsLoaded = page.waitForResponse(r => new URL(r.url()).pathname === '/api/subscriptions' && r.request().method() === 'GET');
     await page.goto('/pl/my-purchases');
+    expect((await subscriptionsLoaded).status()).toBe(200);
     await expect(page.getByRole('button',{name:'Anuluj subskrypcję'})).toBeVisible();
     const tx = await db.from('payment_transactions').select('stripe_payment_intent_id,subscription_id').eq('product_id',productId).single(); expect(tx.error).toBeNull();
     expect(tx.data!.stripe_payment_intent_id).toBeTruthy();
@@ -61,7 +64,7 @@ test('paid subscription delivers its license, full refund ends management and a 
 
     const disputeEmail = `dispute-final-${run}@example.com`;
     expect((await db.from('products').insert({id:disputeProductId,name:'Dispute workshop',slug:`dispute-${run}`,price:11,currency:'PLN',is_active:true,auto_grant_duration_days:30})).error).toBeNull();
-    disputeIntent = await stripe.paymentIntents.create({amount:1100,currency:'pln',payment_method:'pm_card_createDispute',payment_method_types:['card'],confirm:true});
+    disputeIntent = await stripe.paymentIntents.create({amount:1100,currency:'pln',payment_method:'pm_card_createDispute',automatic_payment_methods:{enabled:true,allow_redirects:'never'},confirm:true});
     expect(disputeIntent.status).toBe('succeeded');
     const charge = typeof disputeIntent.latest_charge === 'string' ? disputeIntent.latest_charge : disputeIntent.latest_charge!.id;
     const transaction = await db.from('payment_transactions').insert({product_id:disputeProductId,customer_email:disputeEmail,session_id:disputeIntent.id,
@@ -99,6 +102,7 @@ test('paid subscription delivers its license, full refund ends management and a 
     if (disputeBuyerId) await deleteAuthUsers(db,[disputeBuyerId]);
     await deleteChecked('seller_license_keys',db.from('seller_license_keys').delete().eq('original_seller_id',userId));
     await deleteChecked('stripe_customers',db.from('stripe_customers').delete().eq('user_id',userId));
+    await deleteChecked('auth_mail_retries',db.from('auth_mail_retries').delete().eq('email',email));
     await deleteAuthUsers(db,[userId]);
     if(customer) await stripe.customers.del(customer.id);
     if(price) await stripe.prices.update(price.id,{active:false});

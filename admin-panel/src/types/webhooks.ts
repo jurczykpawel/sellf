@@ -43,7 +43,10 @@ export interface WebhookLog {
 
   response_body: string;
   error_message?: string;
-  duration_ms: number;
+  duration_ms: number | null;
+
+  /** Created before the endpoint address changed; the server refuses Replay and Force retry. */
+  endpoint_url_changed?: boolean;
 
   attempt_count: number;
   max_attempts: number;
@@ -119,11 +122,44 @@ export const WEBHOOK_EVENTS: WebhookEventDefinition[] = [
   { value: 'refund.request_approved', label: 'Refund Request Approved', category: 'purchases' },
   { value: 'refund.request_rejected', label: 'Refund Request Rejected', category: 'purchases' },
   { value: 'refund.request_cancelled', label: 'Refund Request Cancelled', category: 'purchases' },
+  { value: 'product.created', label: 'Product Created', category: 'catalog' },
+  { value: 'product.updated', label: 'Product Updated', category: 'catalog' },
+  { value: 'product.deleted', label: 'Product Deleted', category: 'catalog' },
   { value: 'product.published', label: 'Product Published', category: 'catalog' },
   { value: 'product.unpublished', label: 'Product Unpublished', category: 'catalog' },
   { value: 'product.price_changed', label: 'Product Price Changed', category: 'catalog' },
   { value: 'product.sold_out', label: 'Product Sold Out', category: 'catalog' },
+  { value: 'import.completed', label: 'History Import Completed', category: 'system' },
 ];
+
+/** Outcomes of the items of one kind in an import batch, each item counted once. */
+export interface ImportItemCounts { created: number; unchanged: number; conflict: number; invalid: number }
+
+/**
+ * `import.completed`: one per history import batch, when the seller completes it. Amounts in minor units.
+ * Not withdrawn when the batch is reverted later.
+ */
+export interface ImportCompletedWebhookData {
+  amountUnit: 'minor';
+  actor: { type: 'user'; id: string };
+  occurredAt: string;
+  product: null;
+  import: {
+    id: string;
+    sourceSystem: string;
+    label: string | null;
+    status: 'completed';
+    createdAt: string;
+    completedAt: string;
+    counts: { customer: ImportItemCounts; order: ImportItemCounts; access: ImportItemCounts };
+    /** Invalid items without a usable kind. */
+    unidentified: number;
+    totals: Array<{ currency: string; orders: number; amount: number; refunded: number }>;
+    /** Source date range of the imported orders; null without orders. */
+    placedFrom: string | null;
+    placedTo: string | null;
+  };
+}
 
 /** Buyer notification contract. Monetary values use minor currency units. */
 export interface ParticipantsNeededWebhookData {

@@ -18,14 +18,14 @@ import { describe, it, expect } from 'vitest';
 const webhookPath = join(__dirname, '../../../src/app/api/webhooks/stripe/route.ts');
 const webhookSource = readFileSync(webhookPath, 'utf-8');
 
-const serverActionPath = join(__dirname, '../../../src/lib/actions/payment.ts');
-const serverActionSource = readFileSync(serverActionPath, 'utf-8');
-
-const adminRefundPath = join(__dirname, '../../../src/app/api/admin/payments/refund/route.ts');
-const adminRefundSource = readFileSync(adminRefundPath, 'utf-8');
-
-const v1RefundPath = join(__dirname, '../../../src/app/api/v1/payments/[id]/refund/route.ts');
-const v1RefundSource = readFileSync(v1RefundPath, 'utf-8');
+// Panel action, admin route, API v1 and request approval share one refund operation.
+const refundOperationSource = readFileSync(join(__dirname, '../../../src/lib/refunds/issue.ts'), 'utf-8');
+const entryPoints = [
+  'src/lib/actions/payment.ts',
+  'src/app/api/admin/payments/refund/route.ts',
+  'src/app/api/v1/payments/[id]/refund/route.ts',
+  'src/app/api/v1/refund-requests/[id]/route.ts',
+].map(path => readFileSync(join(__dirname, '../../../', path), 'utf-8'));
 
 describe('Partial vs Full Refund Security', () => {
   describe('Webhook handler (charge.refunded)', () => {
@@ -48,63 +48,31 @@ describe('Partial vs Full Refund Security', () => {
     });
   });
 
-  describe('Server Action (processRefund)', () => {
+  describe('Shared refund operation (panel, admin route, API v1, request approval)', () => {
+    it('every entry point delegates to the shared operation', () => {
+      for (const source of entryPoints) expect(source).toContain('issueRefund(');
+    });
+
     it('does NOT multiply amount by 100 (DB already stores cents)', () => {
-      // The old bug: amount: Math.round(refundAmount * 100)
-      expect(serverActionSource).not.toContain('refundAmount * 100');
-      expect(serverActionSource).not.toContain('* 100');
+      expect(refundOperationSource).not.toContain('* 100');
     });
 
     it('passes amount directly to Stripe (already in cents)', () => {
-      expect(serverActionSource).toContain('amount: refundAmount');
+      expect(refundOperationSource).toContain('amount: refundAmount');
     });
 
-    it('checks isFullRefund before revoking access', () => {
-      expect(serverActionSource).toContain('isFullRefund');
-      expect(serverActionSource).toContain('getPaymentRefundStatus(');
+    it('determines full vs partial refund', () => {
+      expect(refundOperationSource).toContain('totalRefunded >= transaction.amount');
+      expect(refundOperationSource).toContain('getPaymentRefundStatus(');
+    });
+
+    it('keeps remaining refunds available after a partial refund', () => {
+      expect(refundOperationSource).toContain('isRefundablePaymentStatus(transaction.status)');
     });
 
     it('only revokes access on full refund via shared function', () => {
-      expect(serverActionSource).toContain('isFullRefund');
-      expect(serverActionSource).toContain('revokeTransactionAccess');
-    });
-  });
-
-  describe('Admin API (/api/admin/payments/refund)', () => {
-    it('determines full vs partial refund', () => {
-      expect(adminRefundSource).toContain('isFullRefund');
-      expect(adminRefundSource).toContain('totalRefunded >= transaction.amount');
-    });
-
-    it('sets correct status based on refund type', () => {
-      expect(adminRefundSource).toContain('getPaymentRefundStatus(');
-    });
-
-    it('keeps remaining refunds available after a partial refund', () => {
-      expect(adminRefundSource).toContain('isRefundablePaymentStatus(transaction.status)');
-    });
-
-    it('only revokes access on full refund', () => {
-      expect(adminRefundSource).toMatch(/if \(isFullRefund\)\s*\{/);
-    });
-  });
-
-  describe('V1 API (/api/v1/payments/:id/refund)', () => {
-    it('determines full vs partial refund', () => {
-      expect(v1RefundSource).toContain('isFullRefund');
-      expect(v1RefundSource).toContain('totalRefunded >= payment.amount');
-    });
-
-    it('keeps remaining refunds available after a partial refund', () => {
-      expect(v1RefundSource).toContain('isRefundablePaymentStatus(payment.status)');
-    });
-
-    it('only revokes access on full refund', () => {
-      expect(v1RefundSource).toMatch(/if \(isFullRefund\)\s*\{/);
-    });
-
-    it('sets correct status based on refund type', () => {
-      expect(v1RefundSource).toContain('getPaymentRefundStatus(');
+      expect(refundOperationSource).toMatch(/const accessRevocationFailed = isFullRefund && !await revokeRefundedAccess\(input, transaction\)/);
+      expect(refundOperationSource).toMatch(/if \(!isFullRefund\) return \{ accessRevocationFailed: false/);
     });
   });
 });

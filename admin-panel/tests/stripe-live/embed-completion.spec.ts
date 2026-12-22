@@ -6,13 +6,15 @@ test.beforeEach(({ page }) => { assertStripeTransport(page); });
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../helpers/proxy-test';
 import Stripe from 'stripe';
 import type { AddressInfo } from 'node:net';
 import { supabaseAdmin as db, createTestUser } from '../helpers/admin-auth';
-import { deleteAuthUserByEmail } from '../helpers/db-cleanup';
-import { extractMagicLink, getMessage, searchMessages } from '../helpers/mailpit';
+import { deleteAuthUserByEmail, deleteCoupons } from '../helpers/db-cleanup';
+import { extractMagicLink, getMessage, searchMessages, openMagicLink } from '../helpers/mailpit';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
+import { declineLinkSignup, describeStripeForm } from '../helpers/stripe-link';
+import { clickStripePay } from '../helpers/checkout-intent';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
@@ -39,7 +41,7 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
         await storeSellerKey(db, { sellerId: seller.userId, ...pair, custody: 'managed' });
       }
       const product = await db.from('products').insert({ slug, name: 'Embedded payment', price: 20, currency: 'USD', vat_exempt: true,
-        is_active: true, embed_enabled: true, seller_id: seller.userId, ...(polish ? { issue_license_on_purchase: true, license_tier: 'pro', license_duration_days: 30 } : {}) }).select('id').single();
+        is_active: true, embed_enabled: true, seller_id: seller.userId, checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person', 'organization'] }, { id: 'phone', required: true }] }, ...(polish ? { issue_license_on_purchase: true, license_tier: 'pro', license_duration_days: 30 } : {}) }).select('id').single();
       expect(product.error).toBeNull(); productId = product.data!.id;
       const endpoint = await db.from('webhook_endpoints').insert({ url: `${process.env.STRIPE_LIVE_RECEIVER_URL}/${slug}`, secret: randomUUID(), events: ['purchase.completed'], product_filter_mode: 'selected', is_active: true }).select('id').single();
       expect(endpoint.error).toBeNull(); endpointId = endpoint.data!.id;
@@ -76,12 +78,14 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
       await checkout.locator('input[name="cardNumber"]').fill('4242424242424242');
       await checkout.locator('input[name="cardExpiry"]').fill('1234');
       await checkout.locator('input[name="cardCvc"]').fill('123');
+      await declineLinkSignup(checkout);
       const name = checkout.locator('input[name="billingName"]');
       if (await name.isVisible()) await name.fill('Embed Buyer');
       const postal = checkout.locator('input[name="billingPostalCode"]');
       if (await postal.isVisible()) await postal.fill('10001');
-      await checkout.getByTestId('hosted-payment-submit-button').click();
-      await page.waitForURL(/payment-status.*session_id=/, { timeout: 120000 });
+      await clickStripePay(checkout.getByTestId('hosted-payment-submit-button'));
+      try { await page.waitForURL(/payment-status.*session_id=/, { timeout: 120000 }); }
+      catch (error) { throw new Error(`Embedded checkout never reached payment-status; visible fields (! = invalid): ${await describeStripeForm(checkout)}`, { cause: error }); }
       await expect.poll(async () => {
         const result = await db.from('payment_transactions').select('status').eq('session_id', sessionId);
         expect(result.error).toBeNull(); return result.data?.map(row => row.status);
@@ -90,7 +94,7 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
       await expect.poll(() => deliveries().length, { timeout: 90000 }).toBe(1);
       expect(deliveries()[0].body.data.customer.locale).toBe(polish ? 'pl' : 'en');
       const tx = await db.from('payment_transactions').select('*').eq('session_id', sessionId).single();
-      expect(tx.data).toMatchObject({ status: 'completed', customer_email: email, amount: coupon ? 1800 : 2000, currency: 'USD' });
+      expect(tx.data).toMatchObject({ status: 'completed', customer_email: email, amount: coupon ? 1800 : 2000, currency: 'USD', order_details: { details_missing: true, missing_modules: ['buyer', 'phone'] } });
       await expect.poll(async () => (await db.from('guest_purchases').select('customer_email').eq('session_id', sessionId)).data).toEqual([{ customer_email: email }]);
       await expect(page.getByText(/order details need review|Payment Failed/i)).toHaveCount(0);
       await expect(page.getByText(polish ? /Dostęp|Płatność|email|e-mail/i : /Access granted|You now have access|Payment successful|Check your email|magic link/i).first()).toBeVisible({ timeout: 60000 });
@@ -109,7 +113,7 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
         expect(mail.HTML).toContain(licenses.data![0].license_key);
         const link = extractMagicLink(mail.HTML || mail.Text || '');
         expect(link, 'Confirmation link in the license email').toBeTruthy();
-        await page.goto(link!);
+        await openMagicLink(page, link!);
         await expect(page).toHaveURL(new RegExp(`/pl/p/${slug}(?:[/?]|$)`), { timeout: 90000 });
         const buyer = await db.rpc('find_user_id_by_email', { p_email: email });
         expect(buyer.error).toBeNull();
@@ -142,9 +146,8 @@ for (const scenario of ['coupon-stripe-email', 'plain-stripe-email', 'plain-stri
         await db.from('issued_licenses').delete().eq('product_id', productId);
         if (licenseKid) await db.from('seller_license_keys').delete().eq('kid', licenseKid);
       }
-      for (const table of ['coupon_redemptions', 'coupon_reservations']) if (couponId) await db.from(table).delete().eq('coupon_id', couponId);
       for (const table of ['guest_purchases', 'user_product_access', 'payment_transactions']) if (productId) await db.from(table).delete().eq('product_id', productId);
-      if (couponId) await db.from('coupons').delete().eq('id', couponId);
+      await deleteCoupons([couponId]);
       await db.from('embed_checkout_log').delete().eq('product_slug', slug);
       if (productId) await db.from('products').delete().eq('id', productId);
       await db.from('seller_embed_settings').delete().eq('seller_id', seller.userId);

@@ -228,7 +228,7 @@ describe('create-payment-intent route source verification', () => {
   it('custom mode: uses getEnabledPaymentMethodsForCurrency with card wallet fallback', () => {
     expect(paymentIntentRouteSource).toContain("case 'custom':");
     expect(paymentIntentRouteSource).toContain('getEnabledPaymentMethodsForCurrency');
-    expect(paymentIntentRouteSource).toMatch(/checkoutSessionParams\.payment_method_types\s*=\s*checkoutPaymentMethods/s);
+    expect(paymentIntentRouteSource).toMatch(/checkoutSessionParams\.allowed_payment_method_types\s*=\s*checkoutPaymentMethods/s);
     expect(paymentIntentRouteSource).toContain('No payment methods match currency, falling back to automatic');
   });
 
@@ -244,7 +244,7 @@ describe('create-payment-intent route source verification', () => {
   });
 
   it('stores pending Checkout Session rows without blocking completion webhooks', () => {
-    expect(paymentIntentRouteSource).toContain('session_id: checkoutSession.id');
+    expect(paymentIntentRouteSource).toContain('session_id: session.id');
     expect(paymentIntentRouteSource).toContain('stripe_payment_intent_id: null');
     expect(paymentIntentRouteSource).toContain('bump_product_ids_full');
   });
@@ -314,7 +314,7 @@ describe('custom checkout form source verification', () => {
     expect(updateCall).not.toBeNull();
     const args = updateCall![1];
     expect(args).toMatch(/name:\s*profile\s*\?[\s\S]*:\s*invoice\.fullName/);
-    expect(args).toContain('profileForm.party.company_name');
+    expect(args).toContain('profileCompany.companyName');
     expect(args).toContain('`${profileForm.person.first_name} ${profileForm.person.last_name}`');
     expect(args).toMatch(/address:\s*\{/);
     expect(args).toMatch(/country:/);

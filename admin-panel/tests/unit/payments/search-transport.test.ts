@@ -63,6 +63,11 @@ it('matches an exact order number', async () => {
   expect(result.error).toBeNull();
   expect(result.data).toEqual([{ id: ids[0] }]);
 });
+it('matches an exact transaction id (the ?order= link of the Payments page)', async () => {
+  const result = await db.rpc('search_payment_transactions', { p_search: ids[1].toUpperCase() }).select('id').in('id', ids);
+  expect(result.error).toBeNull();
+  expect(result.data).toEqual([{ id: ids[1] }]);
+});
 it('retains the products relation and pagination', async () => {
   const result = await paymentSearchQuery(db, tag).select('id,created_at,products!inner(name,slug)').order('created_at').range(0, 0);
   expect(result.error).toBeNull();

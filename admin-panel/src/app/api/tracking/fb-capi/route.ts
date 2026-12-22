@@ -10,9 +10,8 @@ import {
   type ConversionTrackingMode,
   type TrackingEvent,
 } from '@/lib/tracking';
-import { readMarketingConsentFromCookieValue } from '@/lib/tracking/consent-mode';
+import { resolveRequestConsent } from '@/lib/consent/server';
 import { isValidFbEventName } from '@/lib/tracking/types';
-import { CONSENT_COOKIE_NAME } from '@/lib/constants';
 import { isAllowedOrigin } from '@/lib/security/origin-match';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { CAPI_TOKEN_SELECT, withResolvedCapiToken } from '@/lib/integrations/capi-token';
@@ -78,6 +77,9 @@ interface FbCapiConfigRow extends CapiTokenColumns {
   conversion_tracking_mode: string | null;
   gtm_ss_enabled: boolean | null;
   gtm_server_container_url: string | null;
+  ga4_measurement_id: string | null;
+  consent_provider?: string | null;
+  external_consent?: unknown;
 }
 
 /**
@@ -167,13 +169,6 @@ export async function POST(request: NextRequest) {
     // conversion_tracking_mode (strict/limited/permissive) — not this default —
     // decides what happens next for events without consent.
     const bodyConsent = body.has_consent === true;
-    // Server-side override: when the visitor has a consent cookie, trust it
-    // over whatever the body claims. Body is only the fallback for callers
-    // that never had a cookie (legacy tests, SSR pages).
-    const cookieConsent = readMarketingConsentFromCookieValue(
-      request.cookies.get(CONSENT_COOKIE_NAME)?.value
-    );
-    const hasConsent = cookieConsent !== null ? cookieConsent : bodyConsent;
     const contentIds = Array.isArray(body.content_ids)
       ? body.content_ids
           .filter((id: unknown): id is string => typeof id === 'string')
@@ -220,7 +215,7 @@ export async function POST(request: NextRequest) {
     const { data: storedConfig, error: configError } = await supabase
       .from('integrations_config')
       .select(
-        `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url`
+        `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url, ga4_measurement_id, consent_provider, external_consent`
       )
       .maybeSingle<FbCapiConfigRow>();
 
@@ -242,6 +237,10 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({ error: 'Failed to fetch configuration' }, { status: 500 });
     }
+
+    // The consent cookie the server can read (Sellf banner, or the external system's own cookie) wins over
+    // the body; the body is only the fallback for callers without one. Same rule as the order's stored consent.
+    const hasConsent = resolveRequestConsent(storedConfig, request.headers.get('cookie'), bodyConsent ? 'marketing' : 'none') === 'marketing';
 
     if (!storedConfig) {
       logTrackingEvent({

@@ -197,7 +197,7 @@ describe('buildSubscriptionSessionConfig', () => {
       checkoutConfig: { ...baseConfig, paymentMethodMode: 'automatic' },
     });
     expect(config.automatic_payment_methods).toBeUndefined();
-    expect(config.payment_method_types).toBeUndefined();
+    expect(config.allowed_payment_method_types).toBeUndefined();
   });
 
   it('respects payment method config: stripe preset', () => {
@@ -228,7 +228,7 @@ describe('buildSubscriptionSessionConfig', () => {
         payment_method_types: ['card', 'p24'],
       },
     });
-    expect(config.payment_method_types).toEqual(['card', 'p24']);
+    expect(config.allowed_payment_method_types).toEqual(['card', 'p24']);
   });
 
   it('attaches local tax_rate to the line item when provided', () => {
@@ -319,6 +319,7 @@ it('retains the buyer language in a subscription checkout session', () => {
 it('pins the checkout attribution reference on the subscription so renewals keep the purchase source', () => {
   const config = buildSubscriptionSessionConfig({ product: baseProduct, stripePriceId: 'price_attr', returnUrl: 'https://x.test/r', checkoutConfig: baseConfig, attributionRef: 'f0f0f0f0-0000-4000-a000-000000000001' });
   expect((config.subscription_data as { metadata: Record<string, unknown> }).metadata.sf_attr_ref).toBe('f0f0f0f0-0000-4000-a000-000000000001');
+  expect((config.metadata as Record<string, unknown>).sf_attr_ref).toBe('f0f0f0f0-0000-4000-a000-000000000001');
   const without = buildSubscriptionSessionConfig({ product: baseProduct, stripePriceId: 'price_attr', returnUrl: 'https://x.test/r', checkoutConfig: baseConfig });
   expect((without.subscription_data as { metadata: Record<string, unknown> }).metadata).not.toHaveProperty('sf_attr_ref');
 });

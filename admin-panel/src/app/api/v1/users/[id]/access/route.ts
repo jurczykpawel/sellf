@@ -6,7 +6,10 @@
  */
 
 import { NextRequest } from 'next/server';
+import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
+import { accessLicenseSchema, canManageAccessLicense, grantAccessConflict, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { accessActor, mutateAccess } from '@/lib/services/business-events';
+import { failedBundleComponents } from '@/lib/services/bundle-access';
 import {
   handleCorsPreFlight,
   jsonResponse,
@@ -23,7 +26,7 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
-import { validateGrantAccess, sanitizeGrantAccessData } from '@/lib/validations/access';
+import { accessTerm, validateGrantAccess, sanitizeGrantAccessData } from '@/lib/validations/access';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -133,6 +136,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     // Parse and validate request body
     const body = await parseJsonBody<Record<string, unknown>>(request);
+    const options = accessLicenseSchema.safeParse(body);
+    if (!options.success) return apiError(request, 'VALIDATION_ERROR', 'Invalid license options');
     const sanitizedData = sanitizeGrantAccessData(body);
 
     const validation = validateGrantAccess(sanitizedData);
@@ -148,7 +153,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // Check if product exists and is active
     const { data: product, error: productError } = await adminClient
       .from('products')
-      .select('id, name, is_active')
+      .select('id, name, is_active, is_bundle, issue_license_on_purchase')
       .eq('id', productId)
       .single();
 
@@ -160,10 +165,15 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'VALIDATION_ERROR', 'Cannot grant access to inactive product');
     }
 
+    const licenseAllowed = canManageAccessLicense(auth.scopes);
+    const issueLicense = product.issue_license_on_purchase && options.data.issue_license && licenseAllowed;
+    const licenseWarning = product.issue_license_on_purchase && options.data.issue_license && !licenseAllowed
+      ? 'License not issued: licenses:write scope required' : null;
+
     // Check if user already has access
     const { data: existingAccess, error: existingError } = await adminClient
       .from('user_product_access')
-      .select('id')
+      .select('*')
       .eq('user_id', userId)
       .eq('product_id', productId)
       .maybeSingle();
@@ -173,7 +183,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to check existing access');
     }
 
-    if (existingAccess) {
+    if (existingAccess && !(issueLicense && existingAccess.license_requested)) {
       return apiError(request, 'ALREADY_EXISTS', 'User already has access to this product');
     }
 
@@ -190,21 +200,30 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       created_at: new Date().toISOString(),
     };
 
-    // Handle duration/expiration
-    if (sanitizedData.access_duration_days) {
-      const durationDays = sanitizedData.access_duration_days as number;
-      accessData.access_duration_days = durationDays;
-      const expirationDate = new Date();
-      expirationDate.setDate(expirationDate.getDate() + durationDays);
-      accessData.access_expires_at = expirationDate.toISOString();
-    } else if (sanitizedData.access_expires_at) {
-      accessData.access_expires_at = sanitizedData.access_expires_at as string;
+    // Handle duration/expiration: the same term rules as changing an access end.
+    const requested = sanitizedData.access_duration_days
+      ? { durationDays: sanitizedData.access_duration_days as number }
+      : sanitizedData.access_expires_at ? { end: sanitizedData.access_expires_at as string } : null;
+    if (requested) {
+      const term = accessTerm({ ...requested, grantedAt: existingAccess?.access_granted_at });
+      if (!term.ok) return apiError(request, 'VALIDATION_ERROR', term.error);
+      accessData.access_expires_at = term.expires;
+      if (term.duration !== null) accessData.access_duration_days = term.duration;
     }
 
-    // Grant access
-    const { data: newAccess, error: accessError } = await mutateAccess(adminClient, 'grant', userId, accessActor(auth),
-      { access_duration_days: accessData.access_duration_days ?? null, access_expires_at: accessData.access_expires_at ?? null }, undefined, productId).single();
+    // Grant access. A repeated grant only retries a pending license, except after its license was revoked
+    // by hand: then it sets the requested end and issues a new license (the revoked one stays revoked).
+    const regrant = existingAccess ? await grantLicenseWasRevoked(adminClient, existingAccess.id) : false;
+    const { data: newAccess, error: accessError } = !existingAccess
+      ? await mutateAccess(adminClient, 'grant', userId, accessActor(auth),
+        { access_duration_days: accessData.access_duration_days ?? null, access_expires_at: accessData.access_expires_at ?? null, issue_license: issueLicense }, undefined, productId).single()
+      : regrant
+        ? await updateGrantAccess(adminClient, { userId, accessId: existingAccess.id, actor: accessActor(auth),
+          values: { access_expires_at: accessData.access_expires_at ?? null, access_duration_days: accessData.access_duration_days ?? null } })
+        : { data: existingAccess, error: null };
 
+    const conflict = grantAccessConflict(accessError);
+    if (conflict) return jsonResponse({ error: conflict }, request, 409);
     if (accessError) {
       // Check for foreign key violation (user doesn't exist)
       if (accessError.code === '23503') {
@@ -214,8 +233,22 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to grant access');
     }
 
+    const failedComponents = existingAccess || !product.is_bundle ? [] : await failedBundleComponents(adminClient, productId, newAccess.id);
+
+    let license = null;
+    if (issueLicense) {
+      const issued = await issueAccessLicense(adminClient, {
+        userId, productId, accessId: newAccess.id, actorUserId: auth.admin.userId,
+        source: 'api', origin: new URL(request.url).origin, license: options.data.license,
+      });
+      if (!issued.ok) return jsonResponse({ error: { code: 'LICENSE_ISSUANCE_FAILED', message: issued.error }, access: newAccess, fieldErrors: issued.fieldErrors }, request, issued.status);
+      license = { id: issued.license.id, status: 'issued', email_sent: issued.license.emailSent, email_pending: issued.license.emailPending, email_retry_at: issued.license.emailRetryAt, email_pending_reason: issued.license.emailPendingReason };
+    }
+
     return jsonResponse(
       successResponse({
+        license,
+        license_warning: licenseWarning,
         id: newAccess.id,
         user_id: userId,
         product_id: newAccess.product_id,
@@ -223,6 +256,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
         granted_at: newAccess.created_at,
         expires_at: newAccess.access_expires_at,
         duration_days: newAccess.access_duration_days,
+        failed_components: failedComponents,
       }),
       request,
       201
@@ -230,4 +264,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   } catch (error) {
     return handleApiError(error, request);
   }
+}
+
+export async function DELETE(request: NextRequest, { params }: RouteParams) {
+  return revokeUserAccess(request, (await params).id);
 }

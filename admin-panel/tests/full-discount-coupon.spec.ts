@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { createTestAdmin, loginAsAdmin } from './helpers/admin-auth';
 import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 /**
  * Full-discount (100%) Coupon E2E
@@ -129,19 +130,10 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  if (couponId) {
-    await supabaseAdminClient.from('coupon_redemptions').delete().eq('coupon_id', couponId);
-    await supabaseAdminClient.from('coupon_reservations').delete().eq('coupon_id', couponId);
-    await supabaseAdminClient.from('coupons').delete().eq('id', couponId);
-  }
+  await deleteCoupons([couponId, fixedCouponId]);
   if (productId) {
     await supabaseAdminClient.from('user_product_access').delete().eq('product_id', productId);
     await supabaseAdminClient.from('products').delete().eq('id', productId);
-  }
-  if (fixedCouponId) {
-    await supabaseAdminClient.from('coupon_redemptions').delete().eq('coupon_id', fixedCouponId);
-    await supabaseAdminClient.from('coupon_reservations').delete().eq('coupon_id', fixedCouponId);
-    await supabaseAdminClient.from('coupons').delete().eq('id', fixedCouponId);
   }
   if (fixedProductId) {
     await supabaseAdminClient.from('user_product_access').delete().eq('product_id', fixedProductId);

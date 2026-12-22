@@ -1,10 +1,13 @@
 'use client';
 
+import { useLocale, useTranslations } from 'next-intl';
 import { createElement, useEffect, useMemo, useState } from 'react';
 import type { ContentItemConfig } from '@/types';
+import type { PlayerControlId } from '@/lib/playerstack';
 import {
   buildPlayerstackRenderConfig,
   getTwitchParent,
+  PLAYER_CONTROL_STRINGS,
   PLAYERSTACK_SCRIPT_SRC,
   PLAYERSTACK_SCRIPT_INTEGRITY,
 } from '@/lib/playerstack';
@@ -55,6 +58,9 @@ function loadPlayerstackScript(): Promise<void> {
 }
 
 export default function PlayerstackEmbed({ url, title, config, poster }: PlayerstackEmbedProps) {
+  const t = useTranslations('productView');
+  const tControls = useTranslations('productView.playerControls');
+  const locale = useLocale();
   const [scriptReady, setScriptReady] = useState(false);
   const [scriptError, setScriptError] = useState(false);
   const [twitchParent] = useState<string | null>(() => getTwitchParent());
@@ -75,10 +81,16 @@ export default function PlayerstackEmbed({ url, title, config, poster }: Players
     };
   }, []);
 
-  const renderConfig = useMemo(
-    () => buildPlayerstackRenderConfig({ url, title, config, poster, twitchParent }),
-    [url, title, config, poster, twitchParent]
-  );
+  const renderConfig = useMemo(() => {
+    // Raw strings: media-chrome fills the {time} placeholders itself.
+    const labels = Object.fromEntries(
+      (Object.entries(PLAYER_CONTROL_STRINGS) as Array<[PlayerControlId, string]>).map(([id, english]) => [english, tControls.raw(id) as string])
+    );
+    return buildPlayerstackRenderConfig({
+      url, title, config, poster, twitchParent, lang: locale, labels,
+      playLabel: title ? t('playVideoTitled', { title }) : t('playVideo'),
+    });
+  }, [url, title, config, poster, twitchParent, t, tControls, locale]);
 
   if (!renderConfig) {
     return null;
@@ -87,7 +99,7 @@ export default function PlayerstackEmbed({ url, title, config, poster }: Players
   if (scriptError) {
     return (
       <div className="flex h-full min-h-[180px] items-center justify-center bg-black text-sm text-white/70">
-        Video unavailable
+        {t('videoUnavailable')}
       </div>
     );
   }
@@ -98,7 +110,7 @@ export default function PlayerstackEmbed({ url, title, config, poster }: Players
         className="flex h-full min-h-[180px] items-center justify-center bg-black text-sm text-white/70"
         data-testid="playerstack-loading"
       >
-        Loading video...
+        {t('videoLoading')}
       </div>
     );
   }

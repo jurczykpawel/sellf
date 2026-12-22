@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocale } from 'next-intl';
 import DateTimePicker from '@/components/ui/DateTimePicker';
 import { getCurrencySymbol } from '@/lib/constants';
@@ -16,7 +16,24 @@ export function SalePriceSection({
   t,
   salePriceDisplayValue,
   setSalePriceDisplayValue,
+  onResetSaleCounter,
 }: SalePriceSectionProps) {
+  const [resettingCounter, setResettingCounter] = useState(false);
+  const [counterReset, setCounterReset] = useState<'done' | 'failed' | null>(null);
+  // The outcome stays visible after the reset itself (the count drops to 0), and focus moves to it.
+  const resultRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (counterReset) resultRef.current?.focus(); }, [counterReset]);
+  // A reset starts the sale limit again, so the seller confirms it; the stored count changes at once.
+  const resetSaleCounter = async () => {
+    if (!onResetSaleCounter || !window.confirm(t('resetSaleCounterConfirm'))) return;
+    setResettingCounter(true);
+    setCounterReset(null);
+    try {
+      setCounterReset(await onResetSaleCounter() ? 'done' : 'failed');
+    } finally {
+      setResettingCounter(false);
+    }
+  };
   const locale = useLocale();
   const handleSalePriceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const inputValue = e.target.value;
@@ -40,6 +57,7 @@ export function SalePriceSection({
   const showCurrencyPrefix = formData.currency !== 'PLN' && formData.currency !== 'CHF';
   const salePriceInvalid = formData.sale_price !== null && formData.sale_price !== undefined && formData.sale_price >= formData.price;
   const salePriceActive = formData.sale_price !== null && formData.sale_price !== undefined && formData.sale_price < formData.price;
+  const salePriceDescribedBy = ['sale_price-description', salePriceParseError && 'sale_price-parse-error', salePriceInvalid && 'sale_price-error'].filter(Boolean).join(' ');
   const quantityLimitReached = formData.sale_quantity_limit && formData.sale_quantity_sold !== undefined && formData.sale_quantity_sold >= formData.sale_quantity_limit;
 
   return (
@@ -69,8 +87,10 @@ export function SalePriceSection({
                 name="sale_price"
                 value={salePriceDisplayValue}
                 onChange={handleSalePriceChange}
+                aria-invalid={salePriceInvalid || salePriceParseError ? true : undefined}
+                aria-describedby={salePriceDescribedBy}
                 placeholder={!showCurrencyPrefix ? `0,00 ${getCurrencySymbol(formData.currency)}` : t('salePricePlaceholder')}
-                className={`${showCurrencyPrefix ? 'pl-12' : 'pl-3'} pr-12 w-full py-2.5 border ${salePriceInvalid || salePriceParseError ? 'border-red-500' : 'border-sf-border'} focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent bg-sf-input text-sf-heading`}
+                className={`${showCurrencyPrefix ? 'pl-12' : 'pl-3'} pr-12 w-full py-2.5 border ${salePriceInvalid || salePriceParseError ? 'border-sf-danger' : 'border-sf-border'} focus:outline-none focus:ring-2 focus:ring-sf-accent focus:border-transparent bg-sf-input text-sf-heading`}
               />
               <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
                 <span className="text-sf-muted text-sm">
@@ -78,12 +98,12 @@ export function SalePriceSection({
                 </span>
               </div>
             </div>
-            <p className="mt-1 text-xs text-sf-muted">
+            <p id="sale_price-description" className="mt-1 text-xs text-sf-muted">
               {t('salePriceDescription')}
             </p>
-            <MoneyInputError error={salePriceParseError} currency={formData.currency} />
+            <MoneyInputError id="sale_price-parse-error" error={salePriceParseError} currency={formData.currency} />
             {salePriceInvalid && (
-              <p className="mt-1 text-xs text-sf-danger">
+              <p id="sale_price-error" className="mt-1 text-xs text-sf-danger">
                 {t('salePriceMustBeLower')}
               </p>
             )}
@@ -124,12 +144,12 @@ export function SalePriceSection({
             </p>
           </div>
 
-          {/* Quantity Sold Display & Reset */}
-          {formData.sale_quantity_sold !== undefined && formData.sale_quantity_sold > 0 && (
+          {/* Units sold at the sale price (system counter, read-only) */}
+          {formData.sale_quantity_sold !== undefined && (formData.sale_quantity_sold > 0 || counterReset !== null) && (
             <div>
-              <label className="block text-sm font-medium text-sf-body mb-2">
+              <p className="block text-sm font-medium text-sf-body mb-2">
                 {t('saleQuantitySoldLabel', { defaultValue: 'Sold at Sale Price' })}
-              </label>
+              </p>
               <div className="flex items-center gap-3">
                 <div className="flex-1 px-3 py-2.5 bg-sf-raised border-2 border-sf-border-medium">
                   <span className="text-lg font-semibold text-sf-heading">
@@ -141,15 +161,20 @@ export function SalePriceSection({
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, sale_quantity_sold: 0 }))}
-                  className="px-3 py-2.5 text-sm font-medium text-sf-danger bg-sf-danger-soft hover:bg-sf-danger-soft border border-sf-danger/20 transition-colors"
-                  title={t('resetSaleCounter', { defaultValue: 'Reset counter' })}
-                >
-                  {t('reset', { defaultValue: 'Reset' })}
-                </button>
+                {onResetSaleCounter && (
+                  <button
+                    type="button"
+                    onClick={() => { void resetSaleCounter(); }}
+                    disabled={resettingCounter || formData.sale_quantity_sold === 0}
+                    aria-busy={resettingCounter || undefined}
+                    className="px-3 py-2.5 text-sm font-medium text-sf-danger bg-sf-danger-soft border border-sf-danger/20 transition-colors disabled:opacity-50"
+                  >
+                    {t('resetSaleCounter')}
+                  </button>
+                )}
               </div>
+              {counterReset === 'failed' && <p ref={resultRef} tabIndex={-1} role="alert" className="mt-1 text-sm text-sf-danger">{t('resetSaleCounterError')}</p>}
+              {counterReset === 'done' && <p ref={resultRef} tabIndex={-1} role="status" className="mt-1 text-sm text-sf-success">{t('resetSaleCounterDone')}</p>}
               <p className="mt-1 text-xs text-sf-muted">
                 {t('saleQuantitySoldDescription', { defaultValue: 'Number of units sold at the promotional price.' })}
               </p>

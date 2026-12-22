@@ -26,6 +26,8 @@ import { api, ApiError, isExpectedApiError } from '@/lib/api/client';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
 import { fetchCouponsPage } from '@/lib/coupons/fetch-coupons-page';
 import { useLatestRequest } from '@/hooks/useLatestRequest';
+import { useStoredRecord } from '@/hooks/useStoredRecord';
+import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 import { formatAdminDate } from '@/lib/timezone';
 
 // Wait for the seller to stop typing before hitting the server — avoids
@@ -106,6 +108,7 @@ const CouponsPageContent: React.FC = () => {
   // Modals
   const [showForm, setShowForm] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
+  const storedCoupon = useStoredRecord<Coupon>('coupons');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [couponToDelete, setCouponToDelete] = useState<Coupon | null>(null);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
@@ -361,6 +364,18 @@ const CouponsPageContent: React.FC = () => {
     }
   };
 
+  // The form starts from the stored coupon: a list row can predate the last save.
+  const openEdit = async (id: string) => {
+    try {
+      const stored = await storedCoupon.load(id);
+      if (!stored) return;
+      setEditingCoupon(stored);
+      setShowForm(true);
+    } catch (err) {
+      if (!isExpectedApiError(err)) toast.error(t('recordLoadError'));
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -496,7 +511,7 @@ const CouponsPageContent: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        {coupon.name && <div className="text-xs text-sf-muted">{coupon.name}</div>}
+                        {coupon.name && <div title={coupon.name} className="max-w-48 truncate text-xs text-sf-muted">{coupon.name}</div>}
                         {restrictedProducts.length > 0 && (
                           <div className="text-xs text-sf-muted mt-1 flex items-center gap-1">
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -554,11 +569,11 @@ const CouponsPageContent: React.FC = () => {
                             {t('usedCouponLocked')}
                           </span>
                         ) : isOto ? (
-                          <button onClick={() => setCouponToDelete(coupon)} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
+                          <button onClick={() => setCouponToDelete(coupon)} aria-label={t('deleteNamed', { code: coupon.code })} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
                         ) : (
                           <>
-                            <button onClick={() => { setEditingCoupon(coupon); setShowForm(true); }} className="text-sf-accent hover:opacity-80">{t('edit')}</button>
-                            <button onClick={() => setCouponToDelete(coupon)} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
+                            <button type="button" onClick={() => { void openEdit(coupon.id); }} aria-label={t('editNamed', { code: coupon.code })} className="text-sf-accent hover:opacity-80">{t('edit')}</button>
+                            <button onClick={() => setCouponToDelete(coupon)} aria-label={t('deleteNamed', { code: coupon.code })} className="text-sf-danger hover:opacity-80">{t('delete')}</button>
                           </>
                         )}
                       </td>
@@ -584,6 +599,8 @@ const CouponsPageContent: React.FC = () => {
         </div>
       )}
 
+      {storedCoupon.loadingId && <RecordLoadingOverlay onCancel={storedCoupon.cancel} />}
+
       {/* Modals */}
       {showForm && (
         <CouponFormModal
@@ -592,6 +609,7 @@ const CouponsPageContent: React.FC = () => {
           onSubmit={editingCoupon ? handleUpdate : handleCreate}
           onClose={() => { setShowForm(false); setEditingCoupon(null); }}
           isSubmitting={isSubmitting}
+          returnFocusTo={editingCoupon ? storedCoupon.opener : undefined}
         />
       )}
 

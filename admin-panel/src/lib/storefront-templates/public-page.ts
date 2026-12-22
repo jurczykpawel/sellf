@@ -5,7 +5,7 @@ import { defaultLocale } from '@/lib/locales';
 import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { readPublishedConfig } from '@/lib/storefront-templates/repository';
-import { loadCatalogueGroups, loadCataloguePage, loadStorefrontBindings } from '@/lib/storefront-templates/catalogue';
+import { loadCatalogueGroups, loadCataloguePage, loadStorefrontBindings, resolveCategorySlugs } from '@/lib/storefront-templates/catalogue';
 import { resolvePresentation, resolveSelection } from '@/lib/storefront-templates/resolver';
 import { collectAuthorBindings } from '@/lib/storefront-templates/author-bindings';
 import { catalogueRequestSchema } from '@/lib/storefront-templates/catalogue-section';
@@ -20,15 +20,31 @@ import type { CatalogueProps } from '@/lib/storefront-templates/catalogue-sectio
 import type { ResolvedPublicTheme } from '@/lib/storefront-templates/public-theme';
 
 export type StorefrontSearchParams = Record<string, string | string[] | undefined>;
-const searchSchema = z.object({ search: catalogueRequestSchema.shape.search.optional(), category: z.union([z.uuid(), z.array(z.uuid()).max(12)]).optional(), priceKind: catalogueRequestSchema.shape.priceKind.default(null), format: catalogueRequestSchema.shape.format.default(null) });
+const MAX_CATEGORY_FILTERS = 12;
+const categorySlugSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
+/** Hand-edited filter values must not take the shop down: anything unusable is dropped. */
+function readFilter<T>(schema: z.ZodType<T>, value: unknown, fallback: T): T {
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : fallback;
+}
+async function readCategoryIds(client: ReturnType<typeof createAdminClient>, value: StorefrontSearchParams[string]): Promise<string[]> {
+  const values = [value ?? []].flat().slice(0, MAX_CATEGORY_FILTERS);
+  const ids = values.filter(v => z.uuid().safeParse(v).success).map(v => v.toLowerCase());
+  const slugs = values.filter(v => !z.uuid().safeParse(v).success && categorySlugSchema.safeParse(v).success);
+  return [...new Set([...ids, ...await resolveCategorySlugs(client, slugs)])].slice(0, MAX_CATEGORY_FILTERS);
+}
 type PageResult = { success: true; model: PresentationModel; hasProducts: boolean; theme: ResolvedPublicTheme } | { success: false };
 
 /** Rights are resolved outside the public presentation model on every render. */
 export async function loadPublicStorefront(locale: 'en' | 'pl', params: StorefrontSearchParams): Promise<PageResult> {
   try {
-    const search = searchSchema.safeParse(params);
-    if (!search.success) return { success: false };
     const client = createAdminClient();
+    const filters = {
+      search: readFilter(catalogueRequestSchema.shape.search, params.search, ''),
+      categoryIds: await readCategoryIds(client, params.category),
+      priceKind: readFilter(catalogueRequestSchema.shape.priceKind, params.priceKind ?? null, null),
+      format: readFilter(catalogueRequestSchema.shape.format, params.format ?? null, null),
+    };
     const published = await readPublishedConfig(client);
     const rights = templateRightsForTier(getPublicLicenseTier(), getLocalTemplateIds());
     const selection = resolveSelection(published.success ? published.data : null, rights.availableTemplateIds);
@@ -37,7 +53,7 @@ export async function loadPublicStorefront(locale: 'en' | 'pl', params: Storefro
     if (!spec || spec.type !== 'catalogue/1') return { success: false };
     const { heroProduct, closingProduct, starterProducts, taskCategories, comparisonProducts, featuredProducts } = selection.settings;
     const authorBindings = collectAuthorBindings(selection, locale);
-    const query = { locale, search: search.data.search ?? '', categoryIds: search.data.category ? [search.data.category].flat() : [], priceKind: search.data.priceKind, format: search.data.format, pageSize: spec.pageSize };
+    const query = { locale, ...filters, pageSize: spec.pageSize };
     const [pages, bound] = await Promise.all([
       loadCatalogueGroups(client, query, spec.variant),
       loadStorefrontBindings(client, { locale, heroProduct, closingProduct, starterProducts, taskCategories, comparisonProducts, featuredProducts, ...authorBindings, target: spec.id }),

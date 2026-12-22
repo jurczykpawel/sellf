@@ -4,6 +4,7 @@
  * @see src/app/api/webhooks/stripe/route.ts
  */
 import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
+import { isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
@@ -23,7 +24,10 @@ export async function abandonPendingCheckoutSession(
       .update({ status: 'abandoned', updated_at: new Date().toISOString() })
       .eq('session_id', sessionId)
       .eq('status', 'pending');
-    if (!error) return { success: true };
+    if (!error) {
+      const cleanup = await supabase.from('subscription_checkout_fields').delete().eq('stripe_object_id', sessionId);
+      return cleanup.error ? { success: false, error: 'Unable to reconcile checkout session', status: 503 } : { success: true };
+    }
     console.error('[abandonPendingCheckoutSession] Update failed:', error);
   } catch (error) {
     console.error('[abandonPendingCheckoutSession] Request failed:', error instanceof Error ? error.message : 'Unknown error');
@@ -50,6 +54,8 @@ export async function expireBoundCheckoutSession(
     })) {
       return { success: false, error: 'Invalid checkout binding', status: 403 };
     }
+    // Another installation's session (shared Stripe account, restored copy): never touched here.
+    if (await isForeignStripeMarker(readStripeInstanceMarker(session))) return { success: true };
     if (session.status === 'complete') return { success: true };
     if (session.payment_intent) {
       const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent.id;

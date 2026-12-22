@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
 import type { Page } from '@playwright/test';
-import { extractMagicLink } from './helpers/mailpit';
+import { extractMagicLink, openMagicLink } from './helpers/mailpit';
 import { acceptAllCookies } from './helpers/consent';
 
 const trial = process.env.PREMIUM_TRIAL === 'c' ? 'c' : process.env.PREMIUM_TRIAL === 'b' ? 'b' : 'a';
@@ -46,7 +46,7 @@ async function magicLink(email: string) {
   }, { timeout: 60000, intervals: [3000] }).toBe(true); return link!;
 }
 async function verifyAccess(page: Page, email: string, product: { id: string; slug: string }) {
-  await page.goto(await magicLink(email));
+  await openMagicLink(page, await magicLink(email));
   await expect(page).toHaveURL(new RegExp(`/p/${product.slug}(?:[/?]|$)`));
   const user = await db.rpc('find_user_id_by_email', { p_email: email }); expect(user.error).toBeNull();
   await expect.poll(async () => (await db.from('user_product_access').select('id').eq('user_id', user.data!).eq('product_id', product.id)).data?.length, { timeout: 15000 }).toBe(1);
@@ -206,7 +206,7 @@ test('purchase started on premium storefront and free access finish after downgr
   const email = `t208-paid-${Date.now()}@example.com`;
   await expect(page.locator('#checkoutEmail')).toBeVisible({ timeout: 90000 });
   await page.locator('#checkoutEmail').fill(email); await page.locator('#fullName').fill('Example Buyer');
-  for (const box of await page.locator('input[type="checkbox"]').all()) if (await box.isVisible()) await box.check();
+  for (const box of await page.locator('input[type="checkbox"]:not(#wantInvoice):not(#wantRecipient)').all()) if (await box.isVisible()) await box.check();
   const frame = page.frameLocator('iframe[title="Secure payment input frame"][src*="elements-inner-payment"]');
   await expect(frame.locator('input[name="number"]')).toBeVisible({ timeout: 60000 });
   await frame.locator('input[name="number"]').fill('4242424242424242'); await frame.locator('input[name="expiry"]').fill('1234'); await frame.locator('input[name="cvc"]').fill('123');

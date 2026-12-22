@@ -6,9 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { verifySellfLicense } from '@/lib/license-keys/sdk';
 import { API_URL, supabaseAdmin } from './setup';
+import { MAILPIT_URL as MAILPIT } from '../helpers/mailpit';
 
 const db = supabaseAdmin();
-const MAILPIT = process.env.MAILPIT_URL || 'http://127.0.0.1:54324';
 let seller: string, adminRow: string, product: string, kid: string;
 const keys: Record<string, string> = {};
 const keyIds: string[] = [];
@@ -80,7 +80,7 @@ describe('licenses API v1', () => {
     expect(verified.valid && verified.claims.email === email && verified.claims.tier === 'pro').toBe(true);
 
     const mails = await waitForMail(email);
-    expect(mails.some(html => html.includes(data.token) && html.includes(`w133-plugin-${product}`))).toBe(true);
+    expect(mails.some(html => html.includes(data.token) && html.includes('W133 Plugin') && !html.includes(`/p/w133-plugin-${product}`))).toBe(true);
     const buyer = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(u => u.email === email);
     expect(JSON.stringify(buyer?.user_metadata ?? {})).not.toContain(data.token);
 

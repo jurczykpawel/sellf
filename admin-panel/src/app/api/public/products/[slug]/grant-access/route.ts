@@ -4,7 +4,10 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { trackServerSideConversion } from '@/lib/tracking';
+import { resolveRequestConsent } from '@/lib/consent/server';
+import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
+import { maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { attributionRequestContext, recordFreeAttribution } from '@/lib/attribution/store';
 import {
   validateCustomFieldDefinitions,
@@ -121,13 +124,14 @@ export async function POST(
       ...(customFieldValues !== undefined ? { customFieldValues } : {}),
     });
 
+    if (accessResult.maintenance) return NextResponse.json(maintenanceErrorBody(), { status: 503 });
     if (!accessResult.accessGranted) {
       return NextResponse.json({ error: accessResult.error }, { status: 400 });
     }
 
     // Track only new grants; the shared grant service handles lead delivery.
     if (!accessResult.alreadyHadAccess) {
-      await recordFreeAttribution(adminClient, product.id, user.id, attribution, attributionRequestContext(request.headers));
+      await recordFreeAttribution(adminClient, product.id, user.id, attribution, await attributionRequestContext(request.headers));
       trackServerSideConversion({
         eventName: 'Lead',
         eventSourceUrl: request.headers.get('referer') || '',
@@ -135,6 +139,8 @@ export async function POST(
         currency: 'USD',
         items: [{ item_id: product.id, item_name: product.name, price: 0, quantity: 1 }],
         userEmail: user.email || undefined,
+        // Same rule as an order: a readable consent cookie wins, else what the signup form declared.
+        hasConsent: resolveRequestConsent(await getPublicIntegrationsConfig().catch(() => null), request.headers.get('cookie'), (attribution as { consent?: unknown } | undefined)?.consent) === 'marketing',
       }).catch(err => console.error('[FB CAPI] Server-side Lead tracking error:', err));
     }
 

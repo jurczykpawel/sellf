@@ -3,12 +3,13 @@
 
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, startTransition } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import PaymentStatsCards from './PaymentStatsCards';
 import MissingParticipantsPanel from './MissingParticipantsPanel';
+import PaymentsReconciliationPanel from './PaymentsReconciliationPanel';
 import PaymentTransactionsTable from './PaymentTransactionsTable';
 import PaymentSessionsTable from './PaymentSessionsTable';
 import PaymentFilters from './PaymentFilters';
@@ -50,8 +51,10 @@ function fieldMatchesSearch(value: unknown, searchLower: string): boolean {
 export default function PaymentsDashboard() {
   const t = useTranslations('admin.payments');
   const searchParams = useSearchParams();
-  // `?order=1300` (or `#1300`) deep-links to one order: it seeds the search and opens its details.
-  const orderParam = searchParams?.get('order')?.trim().slice(0, 32) ?? '';
+  // `?order=1300` (or `#1300`, or the transaction id) deep-links to one order: it seeds the search and opens its details.
+  const unpaidRequested = searchParams?.get('tutorial') === 'unpaid-orders';
+  // Bounded by the server's search limit; a transaction id (36 characters) must survive intact.
+  const orderParam = searchParams?.get('order')?.trim().slice(0, 200) ?? '';
   const [activeTab, setActiveTab] = useState<'transactions' | 'orders' | 'sessions'>('transactions');
   const [deepLinkOrder, setDeepLinkOrder] = useState(orderParam);
   const [openedFromLink] = useState(Boolean(orderParam));
@@ -71,10 +74,18 @@ export default function PaymentsDashboard() {
   // first widened the range. A seller now opts into a narrower window
   // explicitly via the dropdown.
   const [filters, setFilters] = useState({
-    status: 'all',
+    status: unpaidRequested ? 'awaiting_payment' : 'all',
     dateRange: 'all',
     searchTerm: orderParam,
   });
+
+  useEffect(() => {
+    if (unpaidRequested) startTransition(() => {
+      setFilters({ status: 'awaiting_payment', dateRange: 'all', searchTerm: '' });
+      setActiveTab('transactions');
+      setDeepLinkOrder('');
+    });
+  }, [unpaidRequested]);
 
   // Fetch payment data (all from v1 API). Transactions are paged (see
   // fetchPaymentTransactionsPage) — the seller's full payment history can
@@ -201,10 +212,18 @@ export default function PaymentsDashboard() {
     return true;
   });
 
+  const unpaidTarget = unpaidRequested ? transactions.find(tx => tx.payment_provider === 'bank_transfer' && tx.status === 'awaiting_payment')?.id : undefined;
+  useEffect(() => {
+    if (unpaidTarget) startTransition(() => setDeepLinkOrder(unpaidTarget));
+  }, [unpaidTarget]);
+
   const deepLinkNumber = Number(deepLinkOrder.replace(/^#/, ''));
   const deepLinkTransactionId = deepLinkOrder
-    ? transactions.find(transaction => transaction.order_number === deepLinkNumber || transaction.id === deepLinkOrder)?.id ?? null
-    : null;
+    ? transactions.find(transaction => transaction.order_number === deepLinkNumber || transaction.id.toLowerCase() === deepLinkOrder.toLowerCase())?.id ?? null
+    : unpaidTarget ?? null;
+  // The order from `?order=` is not among the results of its own search: it does not exist (or the link is mangled).
+  const linkedOrderMissing = !unpaidRequested && !loading && !!orderParam && deepLinkOrder === orderParam
+    && filters.searchTerm === orderParam && !deepLinkTransactionId;
 
   // Mirror the open order in the URL so the seller can copy a link straight to it.
   const handleDetailsChange = useCallback((transaction: PaymentTransaction | null) => {
@@ -234,8 +253,10 @@ export default function PaymentsDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* An order opened from a link (`?order=`) keeps its own window; the list tutorial would point behind it (W148-2). */}
-      <TutorialTrigger id="payments-orders" auto={!openedFromLink} />
+      {/* An order opened from a link (`?order=`) keeps its own window; the list tutorial would point behind it. */}
+      <TutorialTrigger id="payments-orders" auto={!openedFromLink && !unpaidRequested} />
+      {unpaidRequested && !loading && !deepLinkTransactionId && <p role="status" className="rounded border border-sf-border p-4">{t('unpaidTutorialEmpty')}</p>}
+      {linkedOrderMissing && <p role="status" className="rounded border border-sf-border p-4">{t('orderNotFound')}</p>}
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -249,6 +270,7 @@ export default function PaymentsDashboard() {
         <CurrencySelector />
       </div>
 
+      <PaymentsReconciliationPanel />
       <MissingParticipantsPanel />
 
       {/* Payment Statistics */}

@@ -5,13 +5,13 @@ import { GET } from '@/app/api/admin/dashboard/route';
 
 const m = vi.hoisted(() => ({
   admin: vi.fn(), chart: vi.fn(), goal: vi.fn(), stats: vi.fn(), hourly: vi.fn(), rates: vi.fn(),
-  currency: vi.fn(), used: vi.fn(), products: vi.fn(), overview: vi.fn(),
+  currency: vi.fn(), used: vi.fn(), products: vi.fn(), overview: vi.fn(), shopConfig: vi.fn(),
 }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
 vi.mock('@/lib/auth-server', () => ({ requireAdminApi: m.admin }));
 vi.mock('@/lib/actions/analytics', () => ({ getSalesChartData: m.chart, getRevenueGoal: m.goal, getRevenueStats: m.stats, getHourlyRevenueStats: m.hourly }));
 vi.mock('@/lib/actions/currency', () => ({ getExchangeRates: m.rates, getUsedCurrencies: m.used }));
-vi.mock('@/lib/actions/shop-config', () => ({ getMyDefaultCurrency: m.currency }));
+vi.mock('@/lib/actions/shop-config', () => ({ getMyDefaultCurrency: m.currency, getMyShopConfig: m.shopConfig }));
 vi.mock('@/lib/actions/products', () => ({ getProductsList: m.products }));
 vi.mock('@/lib/actions/dashboard', () => ({ getDashboardStats: m.overview }));
 
@@ -71,4 +71,21 @@ it('passes the viewer timezone to the hourly read', async () => {
   await call('read=hourly');
   expect(m.hourly).toHaveBeenNthCalledWith(1, 'Europe/Warsaw', PRODUCT);
   expect(m.hourly).toHaveBeenNthCalledWith(2, undefined, undefined);
+});
+
+it('reads the shop settings the product editor needs, and nothing else from the shop configuration', async () => {
+  m.admin.mockResolvedValue({});
+  m.shopConfig.mockResolvedValue({
+    id: 's1', default_currency: 'PLN', tax_rate: 0.23, tax_mode: 'local', omnibus_enabled: true, is_vat_exempt: false, vat_exempt_note: null,
+    shop_name: 'Shop', nip: '1181697228', stripe_tax_rate_cache: { x: 'txr_1' },
+  });
+  const response = await call('read=productDefaults');
+  expect(response.status).toBe(200);
+  expect((await response.json()).data).toEqual({ default_currency: 'PLN', tax_rate: 0.23, tax_mode: 'local', omnibus_enabled: true, is_vat_exempt: false, vat_exempt_note: null });
+});
+
+it('answers null product defaults when the shop has no configuration yet', async () => {
+  m.admin.mockResolvedValue({});
+  m.shopConfig.mockResolvedValue(null);
+  expect((await (await call('read=productDefaults')).json()).data).toBeNull();
 });

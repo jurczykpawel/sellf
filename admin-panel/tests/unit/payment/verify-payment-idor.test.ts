@@ -26,7 +26,7 @@ function makeAdminClientNoCache() {
     from: vi.fn().mockReturnValue({
       select: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
+          in: vi.fn().mockReturnValue({
             maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
           }),
           maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
@@ -109,7 +109,7 @@ describe('verifyPaymentSession — IDOR guard for guest sessions', () => {
           return {
             select: vi.fn().mockReturnValue({
               eq: vi.fn().mockReturnValue({
-                eq: vi.fn().mockReturnValue({
+                in: vi.fn().mockReturnValue({
                   maybeSingle: vi.fn().mockResolvedValue({ data: cachedTx, error: null }),
                 }),
               }),
@@ -162,4 +162,26 @@ describe('verifyPaymentSession — IDOR guard for guest sessions', () => {
 it('returns the session error code for an unavailable Stripe session', async () => {
   mocks.stripeSessionsRetrieve.mockRejectedValue({ type: 'StripeInvalidRequestError' });
   expect(await verifyPaymentSession('cs_test_unknown', null)).toMatchObject({ error_code: 'INVALID_SESSION' });
+});
+
+it.each(['completed', 'partially_refunded'])('offers OTO only for completed purchases: %s', async status => {
+  const rpc = vi.fn().mockResolvedValue({ data: { has_oto: true }, error: null });
+  const tx = { id: 'tx', session_id: 'cs_saved', status, product_id: 'product', customer_email: 'buyer@example.com', user_id: 'buyer', amount: 1000, currency: 'PLN', created_at: '2026-01-01' };
+  mocks.createAdminClient.mockReturnValue({ rpc, from: (table: string) => {
+    const chain = { select: () => chain, eq: () => chain, in: () => chain, maybeSingle: async () => ({ data: table === 'payment_transactions' ? tx : { id: 'access', access_expires_at: null }, error: null }) };
+    return chain;
+  } });
+  const result = await verifyPaymentSession('cs_saved', makeUser('buyer', 'buyer@example.com'));
+  expect(result.error).toBeUndefined();
+  expect(result.access_granted).toBe(true);
+  expect(result.oto_info?.has_oto).toBe(status === 'completed');
+  expect(rpc).toHaveBeenCalledTimes(status === 'completed' ? 1 : 0);
+});
+
+it('maps a completed paid return for another account to a terminal account notice', async () => {
+  mocks.stripeSessionsRetrieve.mockResolvedValue({ id: 'cs_paid_other', status: 'complete', payment_status: 'paid', mode: 'payment', metadata: {}, customer_details: { email: 'buyer-b@example.com' } });
+  const result = await verifyPaymentSession('cs_paid_other', makeUser('buyer-a', 'buyer-a@example.com'));
+  const { mapVerifiedPaymentToStatus } = await import('@/lib/payment/verify-payment');
+  expect(mapVerifiedPaymentToStatus(result)).toMatchObject({ paymentStatus: 'account_mismatch', accessGranted: false });
+  expect(result.customer_email).toBeUndefined();
 });

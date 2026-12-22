@@ -31,6 +31,7 @@ export const API_SCOPES = {
   WEBHOOKS_READ: 'webhooks:read',
   WEBHOOKS_WRITE: 'webhooks:write',
 
+  INTEGRATIONS_READ: 'integrations:read',
   INTEGRATIONS_WRITE: 'integrations:write',
 
   REFUND_REQUESTS_READ: 'refund-requests:read',
@@ -45,6 +46,9 @@ export const API_SCOPES = {
 
   LICENSES_READ: 'licenses:read',
   LICENSES_WRITE: 'licenses:write',
+
+  IMPORTS_READ: 'imports:read',
+  IMPORTS_WRITE: 'imports:write',
 } as const;
 
 export type ApiScope = typeof API_SCOPES[keyof typeof API_SCOPES];

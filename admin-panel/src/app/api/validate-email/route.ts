@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { DisposableEmailService } from '@/lib/services/disposable-email';
 import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
 import { canonicalizeEmailForBucket } from '@/lib/security/email-canonical';
-import { isValidEmailFormat } from '@/lib/validations/email-format';
+import { emailFormatProblem } from '@/lib/validations/email-format';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
 /**
@@ -26,6 +26,7 @@ interface EmailValidationResponse {
   error?: {
     message: string;
     code: string;
+    detail?: string;
   };
   meta: {
     timestamp: string;
@@ -110,12 +111,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<EmailVali
       }, { status: 400 });
     }
 
-    if (!isValidEmailFormat(email)) {
+    const formatProblem = emailFormatProblem(email);
+    if (formatProblem) {
       return NextResponse.json({
         success: false,
         error: {
           message: 'Invalid email format',
-          code: 'VALIDATION_ERROR'
+          code: 'VALIDATION_ERROR',
+          detail: formatProblem
         },
         meta: {
           timestamp: new Date().toISOString(),

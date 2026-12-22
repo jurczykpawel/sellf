@@ -2,8 +2,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import en from '@/messages/en.json';
+import pl from '@/messages/pl.json';
 import {
   buildPlayerstackRenderConfig,
+  PLAYER_CONTROL_STRINGS,
   getVideoValidationMessage,
   isPlayerstackPlatform,
   PLAYERSTACK_COMMIT_SHA,
@@ -78,6 +81,19 @@ describe('playerstack integration helpers', () => {
     expect(JSON.stringify(dataConfig)).not.toContain('emailGate');
     expect(JSON.stringify(dataConfig)).not.toContain('trustedCss');
     expect(JSON.stringify(dataConfig)).not.toContain('embed_code');
+  });
+
+  it('names the thumbnail play button in the page language, without markup from the title', () => {
+    const result = buildPlayerstackRenderConfig({
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      title: 'Lekcja 1',
+      playLabel: 'Odtwórz film: <Lekcja 1>',
+    });
+    expect(JSON.parse(result!.dataConfig).brandedThumb).toEqual({
+      enabled: true, clickToLoad: true, playButtonStyle: 'circle', playLabel: 'Odtwórz film: Lekcja 1',
+    });
+    const unnamed = buildPlayerstackRenderConfig({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+    expect(JSON.parse(unnamed!.dataConfig).brandedThumb).not.toHaveProperty('playLabel');
   });
 
   it('uses preview mode for autoplay instead of click-to-load thumbnail mode', () => {
@@ -240,10 +256,36 @@ describe('playerstack integration helpers', () => {
 
     const dataConfig = JSON.parse(result!.dataConfig);
     const allowedKeys = new Set([
-      'src', 'poster', 'title', 'loop', 'muted', 'controls', 'brandedThumb', 'preview', 'twitch', 'savedPosition',
+      'src', 'poster', 'title', 'loop', 'muted', 'controls', 'brandedThumb', 'preview', 'twitch', 'savedPosition', 'lang', 'labels',
     ]);
     for (const key of Object.keys(dataConfig)) {
       expect(allowedKeys.has(key)).toBe(true);
+    }
+  });
+
+  // R pkt 9: the player's controls are named in the page language (media-chrome i18n via config.lang/labels).
+  it('names the player controls in the page language', () => {
+    const result = buildPlayerstackRenderConfig({
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      lang: 'pl',
+      labels: { Play: 'Odtwórz', play: 'odtwórz', seek: '<b>x</b>', Unknown: 'nieznane' },
+    });
+    const dataConfig = JSON.parse(result!.dataConfig);
+    expect(dataConfig.lang).toBe('pl');
+    expect(dataConfig.labels).toEqual({ Play: 'Odtwórz', play: 'odtwórz' });
+  });
+
+  it('has a Polish name for every control string Sellf passes to the player', () => {
+    const plLabels = (pl.productView as Record<string, unknown>).playerControls as Record<string, string>;
+    const enLabels = (en.productView as Record<string, unknown>).playerControls as Record<string, string>;
+    expect(Object.keys(plLabels).sort()).toEqual(Object.keys(PLAYER_CONTROL_STRINGS).sort());
+    expect(Object.keys(enLabels).sort()).toEqual(Object.keys(PLAYER_CONTROL_STRINGS).sort());
+    for (const [id, english] of Object.entries(PLAYER_CONTROL_STRINGS)) {
+      expect(enLabels[id], id).toBe(english);
+      expect(plLabels[id], id).not.toBe(english);
+    }
+    for (const required of ['Play', 'play', 'pause', 'mute', 'unmute', 'seek', 'playback time', 'enter fullscreen mode', 'exit fullscreen mode']) {
+      expect(Object.values(PLAYER_CONTROL_STRINGS)).toContain(required);
     }
   });
 });

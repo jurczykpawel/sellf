@@ -6,6 +6,9 @@
  */
 
 import { NextRequest } from 'next/server';
+import { validateCustomHeaders } from '@/lib/webhooks/customization-form';
+import { validatePayloadFieldSelection } from '@/lib/webhooks/payload-customization';
+import { ApiValidationError } from '@/lib/api/errors';
 import {
   handleCorsPreFlight,
   jsonResponse,
@@ -17,16 +20,16 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import {
-  validateWebhookUrlAsync,
+  validateWebhookUrlForSave,
   validateEventTypes,
   validateProductFilter,
   validateCustomPayloadFields,
 } from '@/lib/validations/webhook';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
-import { publicWebhookSecret } from '@/lib/webhooks/signing-secret';
+import { encryptWebhookSecret, generateWebhookSecret, maskedWebhookSecret } from '@/lib/webhooks/signing-secret';
 import { checkFeature } from '@/lib/license/resolve';
 import { findDeniedEventFeature } from '@/lib/webhooks/event-feature-gate';
-import { setEndpointScoping, getEndpointProductIdsMap } from '@/lib/webhooks/endpoint-products';
+import { validateEndpointProducts, setEndpointScoping, getEndpointProductIdsMap } from '@/lib/webhooks/endpoint-products';
 import { encryptHeaderMap, decryptHeaderMap } from '@/lib/webhooks/custom-headers';
 
 const WEBHOOK_ENDPOINT_QUOTA = 50;
@@ -140,7 +143,7 @@ export async function GET(request: NextRequest) {
             custom_header_names = [];
           }
         }
-        return { ...rest, secret: publicWebhookSecret(rest.secret), product_ids: productMap[w.id] ?? [], has_custom_headers: custom_headers_encrypted != null, custom_header_names };
+        return { ...rest, secret: await maskedWebhookSecret(rest.secret), product_ids: productMap[w.id] ?? [], has_custom_headers: custom_headers_encrypted != null, custom_header_names };
       }),
     );
 
@@ -182,7 +185,8 @@ export async function POST(request: NextRequest) {
       product_ids?: string[];
     }>(request);
 
-    const { url, events, description, is_active = true, product_filter_mode, product_ids } = body;
+    const { events, description, is_active = true, product_filter_mode, product_ids } = body;
+    const url = typeof body.url === 'string' ? body.url.trim() : body.url;
     const { custom_headers, custom_payload_fields, payload_field_selection } = body as {
       custom_headers?: Record<string, string>;
       custom_payload_fields?: Record<string, unknown>;
@@ -199,7 +203,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate URL (SSRF protection — sync hostname checks + DNS resolution)
-    const urlValidation = await validateWebhookUrlAsync(url);
+    const urlValidation = await validateWebhookUrlForSave(url);
     if (!urlValidation.valid) {
       return apiError(request, 'INVALID_INPUT', urlValidation.error || 'Invalid webhook URL', urlValidation.reason ? { url_reason: [urlValidation.reason] } : undefined);
     }
@@ -228,11 +232,22 @@ export async function POST(request: NextRequest) {
       return apiError(request, 'FORBIDDEN', PRODUCT_SCOPING_DENIED);
     }
 
+    if (scoped) await validateEndpointProducts(adminClient, product_ids ?? []);
+
     // Custom field names must not collide with the envelope's own keys
     // (event/timestamp/data) — see validateCustomPayloadFields.
     const fieldNameValidation = validateCustomPayloadFields(custom_payload_fields);
     if (!fieldNameValidation.valid) {
       return apiError(request, 'INVALID_INPUT', fieldNameValidation.error || 'Invalid custom payload field name');
+    }
+
+    const selectionValidation = validatePayloadFieldSelection(payload_field_selection);
+    if (!selectionValidation.valid) {
+      return apiError(request, 'INVALID_INPUT', selectionValidation.error, { payload_field_selection: ['unsupported'] });
+    }
+
+    if (!validateCustomHeaders(custom_headers)) {
+      return apiError(request, 'INVALID_INPUT', 'Invalid custom headers', { custom_headers: ['invalid'] });
     }
 
     // Payload customization (custom headers/fields/field selection) is a Pro feature.
@@ -268,6 +283,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // The readable secret is returned once below; only its encrypted form is stored.
+    const secret = generateWebhookSecret();
+    let storedSecret: string;
+    try {
+      storedSecret = await encryptWebhookSecret(secret);
+    } catch (encryptionError) {
+      console.error('[webhooks] Signing secret not encrypted:', encryptionError instanceof Error ? encryptionError.message : 'Unknown error');
+      return apiError(request, 'INTERNAL_ERROR', 'Failed to create webhook');
+    }
+
     // Create the endpoint as 'all'; promote to 'selected' atomically below so a
     // scoping failure never leaves a half-created 'selected'+no-links endpoint.
     const { data: webhook, error } = await adminClient
@@ -277,11 +302,12 @@ export async function POST(request: NextRequest) {
         events,
         description: description || null,
         is_active,
+        secret: storedSecret,
         custom_headers_encrypted,
         custom_payload_fields: custom_payload_fields ?? null,
         payload_field_selection: payload_field_selection ?? null,
       })
-      .select('id, url, events, description, is_active, secret, product_filter_mode, created_at, updated_at')
+      .select('id, url, events, description, is_active, product_filter_mode, created_at, updated_at')
       .single();
 
     if (error) {
@@ -300,6 +326,7 @@ export async function POST(request: NextRequest) {
         console.error('Error scoping webhook products:', scopingError);
         // TODO: fold create+scoping into one transactional RPC to drop this best-effort cleanup
         await adminClient.from('webhook_endpoints').delete().eq('id', webhook.id);
+        if (scopingError instanceof ApiValidationError) return handleApiError(scopingError, request);
         return apiError(request, 'INTERNAL_ERROR', 'Failed to set webhook product scope');
       }
     }
@@ -311,7 +338,7 @@ export async function POST(request: NextRequest) {
         events: webhook.events,
         description: webhook.description,
         is_active: webhook.is_active,
-        secret: webhook.secret,
+        secret,
         product_filter_mode: scoped ? 'selected' : webhook.product_filter_mode,
         product_ids: linkedProductIds,
         created_at: webhook.created_at,

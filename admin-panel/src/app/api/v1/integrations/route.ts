@@ -1,7 +1,8 @@
 /**
  * Integrations API v1
  *
- * PATCH /api/v1/integrations - Update tracking/consent integrations config.
+ * GET /api/v1/integrations   - Read the tracking/consent config (no secrets).
+ * PATCH /api/v1/integrations - Update it.
  */
 
 import { NextRequest } from 'next/server';
@@ -16,13 +17,15 @@ import {
   successResponse,
 } from '@/lib/api';
 import { createPlatformClient } from '@/lib/supabase/admin';
-import { capiTokenUpdateColumns } from '@/lib/integrations/capi-token';
-import { validateIntegrations, type IntegrationsInput } from '@/lib/validations/integrations';
+import { redactCapiToken } from '@/lib/integrations/capi-token';
+import { saveIntegrationsConfig } from '@/lib/integrations/save-config';
+import type { IntegrationsInput } from '@/lib/validations/integrations';
 
 const ALLOWED_FIELDS = [
   'gtm_container_id',
   'gtm_server_container_url',
   'gtm_ss_enabled',
+  'ga4_measurement_id',
   'google_ads_conversion_id',
   'google_ads_conversion_label',
   'facebook_pixel_id',
@@ -34,6 +37,8 @@ const ALLOWED_FIELDS = [
   'umami_script_url',
   'cookie_consent_enabled',
   'consent_logging_enabled',
+  'consent_provider',
+  'external_consent',
 ] as const satisfies ReadonlyArray<keyof IntegrationsInput>;
 
 const BOOLEAN_FIELDS = new Set<keyof IntegrationsInput>([
@@ -46,10 +51,38 @@ const BOOLEAN_FIELDS = new Set<keyof IntegrationsInput>([
 const allowedFieldSet = new Set<string>(ALLOWED_FIELDS);
 
 type AllowedField = typeof ALLOWED_FIELDS[number];
-type UpdatePayload = Partial<Record<AllowedField, string | boolean | null>>;
+type UpdatePayload = Partial<Record<AllowedField, unknown>>;
+
+const READABLE_FIELDS = ALLOWED_FIELDS.filter((field) => field !== 'facebook_capi_token');
 
 export async function OPTIONS(request: NextRequest) {
   return handleCorsPreFlight(request);
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    await authenticate(request, [API_SCOPES.INTEGRATIONS_READ]);
+    const { data, error } = await createPlatformClient()
+      .from('integrations_config')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle();
+    if (error) {
+      console.error('[GET /api/v1/integrations] read failed:', error.message);
+      return apiError(request, 'INTERNAL_ERROR', 'Failed to read integrations configuration');
+    }
+    const row = redactCapiToken((data ?? {}) as Record<string, unknown>) as Record<string, unknown>;
+    return jsonResponse(
+      successResponse({
+        ...Object.fromEntries(READABLE_FIELDS.map((field) => [field, row[field] ?? null])),
+        facebook_capi_token_set: row.facebook_capi_token_set ?? false,
+        updated_at: row.updated_at ?? null,
+      }),
+      request
+    );
+  } catch (error) {
+    return handleApiError(error, request);
+  }
 }
 
 export async function PATCH(request: NextRequest) {
@@ -87,6 +120,15 @@ export async function PATCH(request: NextRequest) {
         continue;
       }
 
+      if (field === 'external_consent') {
+        if (typeof value !== 'object' || Array.isArray(value)) {
+          errors[field] = ['Must be an object or null'];
+          continue;
+        }
+        updates[field] = value;
+        continue;
+      }
+
       if (typeof value !== 'string') {
         errors[field] = ['Must be a string or null'];
         continue;
@@ -99,57 +141,15 @@ export async function PATCH(request: NextRequest) {
       return apiError(request, 'INVALID_INPUT', 'Invalid integration fields', errors);
     }
 
-    const validation = validateIntegrations(updates as IntegrationsInput);
-    if (!validation.isValid) {
-      return apiError(request, 'INVALID_INPUT', 'Invalid integration fields', validation.errors);
-    }
-
-    const changedFields = Object.keys(updates).sort();
-
-    // The CAPI token is stored encrypted: null removes it, a value is encrypted.
-    const { facebook_capi_token: capiToken, ...otherUpdates } = updates;
-    let capiTokenColumns: Awaited<ReturnType<typeof capiTokenUpdateColumns>>;
-    try {
-      capiTokenColumns = await capiTokenUpdateColumns(capiToken as string | null | undefined);
-    } catch (encryptionError) {
-      console.error(
-        '[PATCH /api/v1/integrations] CAPI token encryption failed:',
-        encryptionError instanceof Error ? encryptionError.message : 'Unknown error'
-      );
-      return apiError(request, 'INTERNAL_ERROR', 'Failed to update integrations configuration');
-    }
-
-    const { data, error } = await auth.supabase
-      .from('integrations_config')
-      .upsert(
-        { id: 1, ...otherUpdates, ...capiTokenColumns, updated_at: new Date().toISOString() },
-        { onConflict: 'id' }
-      )
-      .select('id, updated_at')
-      .single();
-
-    if (error) {
-      console.error('[PATCH /api/v1/integrations] update failed:', error);
-      return apiError(request, 'INTERNAL_ERROR', 'Failed to update integrations configuration');
-    }
-
-    await createPlatformClient().from('tracking_logs').insert({
-      event_name: 'integrations.config_updated',
-      event_id: crypto.randomUUID(),
-      source: 'server',
-      status: 'success',
-      destination: 'api_v1',
-      skip_reason: `fields=${changedFields.join(',')};auth=${auth.method}`,
+    const result = await saveIntegrationsConfig(updates as IntegrationsInput, {
+      userId: auth.admin.userId,
+      apiKeyId: auth.method === 'api_key' ? auth.apiKey.id : null,
     });
+    if (!result.success) {
+      return apiError(request, result.code, result.code === 'INVALID_INPUT' ? 'Invalid integration fields' : result.error, result.details);
+    }
 
-    return jsonResponse(
-      successResponse({
-        id: data.id,
-        updated_at: data.updated_at,
-        changed_fields: changedFields,
-      }),
-      request
-    );
+    return jsonResponse(successResponse(result.data), request);
   } catch (error) {
     return handleApiError(error, request);
   }

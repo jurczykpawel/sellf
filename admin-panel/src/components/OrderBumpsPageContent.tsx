@@ -11,7 +11,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Product } from '@/types';
 import { toast } from 'sonner';
 import OrderBumpFormModal from './OrderBumpFormModal';
@@ -19,6 +19,9 @@ import { useTranslations, useLocale } from 'next-intl';
 import { formatPrice } from '@/lib/constants';
 import Link from 'next/link';
 import { api, isExpectedApiError } from '@/lib/api/client';
+import { useLatestRequest } from '@/hooks/useLatestRequest';
+import { useStoredRecord } from '@/hooks/useStoredRecord';
+import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
 
 interface OrderBumpWithDetails {
@@ -64,7 +67,10 @@ const OrderBumpsPageContent: React.FC = () => {
   // State for modals
   const [showBumpForm, setShowBumpForm] = useState(false);
   const [editingBump, setEditingBump] = useState<OrderBumpWithDetails | null>(null);
+  const storedBump = useStoredRecord<OrderBumpWithDetails>('order-bumps');
   const [submitting, setSubmitting] = useState(false);
+  // Set synchronously: two clicks before a re-render both see submitting === false.
+  const saveInFlight = useRef(false);
   const [bumpToDelete, setBumpToDelete] = useState<OrderBumpWithDetails | null>(null);
 
   // Fetch products for dropdown using v1 API
@@ -79,18 +85,21 @@ const OrderBumpsPageContent: React.FC = () => {
   }, []);
 
   // Fetch order bumps from the v1 API
+  const beginLoad = useLatestRequest();
   const loadOrderBumps = useCallback(async () => {
+    const isCurrent = beginLoad();
     try {
       const orderBumps = await api.getCustom<OrderBumpWithDetails[]>('order-bumps');
+      if (!isCurrent()) return;
       setOrderBumps(orderBumps || []);
     } catch (err) {
-      if (isExpectedApiError(err)) return;
+      if (!isCurrent() || isExpectedApiError(err)) return;
       setError(t('loadError'));
       console.error('Error:', err);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [t]);
+  }, [t, beginLoad]);
 
   const fetchOrderBumps = useCallback(() => {
     setLoading(true);
@@ -112,7 +121,8 @@ const OrderBumpsPageContent: React.FC = () => {
       await api.create('order-bumps', formData);
 
       setShowBumpForm(false);
-      await fetchOrderBumps();
+      // Not awaited: the save is done, so the next form must not stay locked while the list reloads.
+      void fetchOrderBumps();
       toast.success(t('createSuccess'));
     } catch (err) {
       if (!isExpectedApiError(err)) toast.error(err instanceof Error ? err.message : t('createError'));
@@ -131,13 +141,23 @@ const OrderBumpsPageContent: React.FC = () => {
 
       setShowBumpForm(false);
       setEditingBump(null);
-      await fetchOrderBumps();
+      void fetchOrderBumps();
       toast.success(t('updateSuccess'));
     } catch (err) {
       if (!isExpectedApiError(err)) toast.error(err instanceof Error ? err.message : t('updateError'));
       return Promise.reject(err);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleBumpSubmit = async (formData: any) => {
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
+    try {
+      return await (editingBump ? handleUpdateBump(formData) : handleCreateBump(formData));
+    } finally {
+      saveInFlight.current = false;
     }
   };
 
@@ -161,6 +181,18 @@ const OrderBumpsPageContent: React.FC = () => {
       toast.success(t('toggleSuccess', { status: t(!bump.is_active ? 'activated' : 'deactivated') }));
     } catch (err) {
       if (!isExpectedApiError(err)) toast.error(err instanceof Error ? err.message : t('statusError'));
+    }
+  };
+
+  // The form starts from the stored bump: a list row can predate the last save.
+  const openEdit = async (id: string) => {
+    try {
+      const stored = await storedBump.load(id);
+      if (!stored) return;
+      setEditingBump(stored);
+      setShowBumpForm(true);
+    } catch (err) {
+      if (!isExpectedApiError(err)) toast.error(t('recordLoadError'));
     }
   };
 
@@ -338,10 +370,8 @@ const OrderBumpsPageContent: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                       <div className="flex items-center justify-end space-x-3">
                         <button
-                          onClick={() => {
-                            setEditingBump(bump);
-                            setShowBumpForm(true);
-                          }}
+                          type="button"
+                          onClick={() => { void openEdit(bump.id); }}
                           className="text-sf-accent hover:opacity-80"
                         >
                           {t('edit')}
@@ -362,13 +392,15 @@ const OrderBumpsPageContent: React.FC = () => {
         )}
       </div>
 
+      {storedBump.loadingId && <RecordLoadingOverlay onCancel={storedBump.cancel} />}
+
       {/* Order Bump Form Modal */}
       {showBumpForm && (
         <OrderBumpFormModal
           products={products}
           loadingProducts={loadingProducts}
           editingBump={editingBump}
-          onSubmit={editingBump ? handleUpdateBump : handleCreateBump}
+          onSubmit={handleBumpSubmit}
           onClose={() => {
             setShowBumpForm(false);
             setEditingBump(null);

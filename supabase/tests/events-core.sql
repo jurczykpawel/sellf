@@ -49,7 +49,7 @@ BEGIN
   ASSERT public.event_availability(pid,at_time)->0->'remaining'='null'::jsonb;
   ASSERT public.event_availability(pid,at_time+interval '30 days')->0->'current_tier'='null'::jsonb;
   ASSERT public.event_availability(gen_random_uuid(),at_time)='[]'::jsonb;
-  ASSERT NOT has_function_privilege('anon','public.event_availability(uuid,timestamptz)','EXECUTE');
+  ASSERT NOT has_function_privilege('anon','public.event_availability(uuid,timestamptz,uuid)','EXECUTE');
   ASSERT NOT has_function_privilege('authenticated','public.event_hold_limits(uuid,text,text)','EXECUTE');
   ASSERT NOT has_table_privilege('anon','public.product_sessions','SELECT');
   ASSERT NOT has_table_privilege('anon','public.seat_reservations','SELECT');

@@ -17,26 +17,19 @@ vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
   return {
     ...actual,
-    authenticate: vi.fn(async () => ({
-      method: 'api_key',
-      supabase: {
-        from: () => ({
-          upsert: (payload: Record<string, unknown>) => {
-            upserts.push(payload);
-            const chain = {
-              select: () => chain,
-              single: async () => ({ data: { id: 1, updated_at: '2026-09-29T00:00:00Z' }, error: null }),
-            };
-            return chain;
-          },
-        }),
-      },
-    })),
+    authenticate: vi.fn(async () => ({ method: 'api_key', admin: { userId: 'admin-1' }, apiKey: { id: 'key-1' } })),
   };
 });
 
+vi.mock('server-only', () => ({}));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 vi.mock('@/lib/supabase/admin', () => ({
-  createPlatformClient: () => ({ from: () => ({ insert: async () => ({ error: null }) }) }),
+  createPlatformClient: () => ({
+    rpc: async (_name: string, args: { p_values: Record<string, unknown> }) => {
+      upserts.push(args.p_values);
+      return { data: { success: true, id: 1, updated_at: '2026-09-29T00:00:00Z', changed_fields: Object.keys(args.p_values).filter((k) => !/_(encrypted|iv|tag)$/.test(k)) }, error: null };
+    },
+  }),
 }));
 
 import { PATCH } from '@/app/api/v1/integrations/route';

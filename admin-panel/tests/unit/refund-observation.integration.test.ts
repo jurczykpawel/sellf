@@ -33,6 +33,25 @@ it('records one issuance and one version per actual processor-status transition 
       SELECT * INTO r FROM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','${partial.data[0].id}',${partial.data[0].amount},'${partial.data[0].currency}','${partial.data[0].status}');
       IF r.refund_version<>1 OR r.refund_status<>'pending' THEN RAISE EXCEPTION 'An older pending notification was lost'; END IF;
     END $test$;
+    DO $test$ DECLARE r record; BEGIN
+      -- Stripe: failed and canceled are final; succeeded can still fail or require action.
+      PERFORM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','re_terminal_failed',${refund.amount},'PLN','succeeded');
+      PERFORM public.confirm_refund_notification('re_terminal_failed',1);
+      SELECT * INTO r FROM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','re_terminal_failed',${refund.amount},'PLN','failed');
+      IF r.refund_version<>2 OR r.refund_status<>'failed' THEN RAISE EXCEPTION 'Succeeded to failed is a real transition'; END IF;
+      PERFORM public.confirm_refund_notification('re_terminal_failed',2);
+      SELECT * INTO r FROM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','re_terminal_failed',${refund.amount},'PLN','succeeded');
+      IF r.refund_version<>2 OR r.refund_status<>'failed' OR r.notified_version<>2 THEN RAISE EXCEPTION 'A stale succeeded read reopened a failed refund'; END IF;
+      PERFORM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','re_terminal_canceled',${refund.amount},'PLN','requires_action');
+      PERFORM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','re_terminal_canceled',${refund.amount},'PLN','canceled');
+      PERFORM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','re_terminal_canceled',${refund.amount},'PLN','pending');
+      IF (SELECT (status,version)<>('canceled',2) FROM public.payment_refunds WHERE stripe_refund_id='re_terminal_canceled') THEN
+        RAISE EXCEPTION 'A stale read reopened a canceled refund'; END IF;
+      PERFORM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','re_returned',${refund.amount},'PLN','succeeded');
+      PERFORM public.observe_payment_refund('e5100000-0000-4000-a000-000000000002','re_returned',${refund.amount},'PLN','requires_action');
+      IF (SELECT (status,version)<>('requires_action',2) FROM public.payment_refunds WHERE stripe_refund_id='re_returned') THEN
+        RAISE EXCEPTION 'Returned funds after success are a real transition'; END IF;
+    END $test$;
     INSERT INTO public.webhook_endpoints(id,url,secret,events,is_active) VALUES
       ('e5100000-0000-4000-a000-000000000003','https://example.com/refund-contract','fixture-secret',ARRAY['refund.issued','refund.updated'],true);
     SELECT public.enqueue_webhook_delivery('e5100000-0000-4000-a000-000000000004','e5100000-0000-4000-a000-000000000003','refund.issued','{}',

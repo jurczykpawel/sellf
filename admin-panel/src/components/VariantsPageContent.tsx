@@ -17,6 +17,9 @@ import { formatPrice } from '@/lib/constants';
 import VariantGroupFormModal from './VariantGroupFormModal';
 import { api, isExpectedApiError } from '@/lib/api/client';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
+import { useLatestRequest } from '@/hooks/useLatestRequest';
+import { useStoredRecord } from '@/hooks/useStoredRecord';
+import RecordLoadingOverlay from './ui/RecordLoadingOverlay';
 
 interface ProductInGroup {
   id: string;
@@ -62,6 +65,7 @@ const VariantsPageContent: React.FC = () => {
   // State for modals
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingGroup, setEditingGroup] = useState<VariantGroup | null>(null);
+  const storedGroup = useStoredRecord<VariantGroup>('variant-groups');
   const [groupToDelete, setGroupToDelete] = useState<VariantGroup | null>(null);
   const [productToRemove, setProductToRemove] = useState<{ group: VariantGroup; product: ProductInGroup } | null>(null);
 
@@ -77,18 +81,21 @@ const VariantsPageContent: React.FC = () => {
   }, []);
 
   // Fetch variant groups using v1 API
+  const beginLoad = useLatestRequest();
   const loadGroups = useCallback(async () => {
+    const isCurrent = beginLoad();
     try {
       const groups = await api.getCustom<VariantGroup[]>('variant-groups');
+      if (!isCurrent()) return;
       setGroups(groups || []);
     } catch (err) {
-      if (isExpectedApiError(err)) return;
+      if (!isCurrent() || isExpectedApiError(err)) return;
       setError(t('loadError'));
       console.error('Error:', err);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [t]);
+  }, [t, beginLoad]);
 
   const fetchGroups = useCallback(() => {
     setLoading(true);
@@ -185,6 +192,18 @@ const VariantsPageContent: React.FC = () => {
   // Get stats
   const totalProducts = groups.reduce((sum, g) => sum + g.products.length, 0);
   const uniqueProductIds = new Set(groups.flatMap(g => g.products.map(p => p.product_id)));
+
+  // The form starts from the stored group: a list row can predate the last save.
+  const openEdit = async (id: string) => {
+    try {
+      const stored = await storedGroup.load(id);
+      if (!stored) return;
+      setEditingGroup(stored);
+      setShowFormModal(true);
+    } catch (err) {
+      if (!isExpectedApiError(err)) toast.error(t('recordLoadError'));
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -370,10 +389,8 @@ const VariantsPageContent: React.FC = () => {
                     )}
                   </button>
                   <button
-                    onClick={() => {
-                      setEditingGroup(group);
-                      setShowFormModal(true);
-                    }}
+                    type="button"
+                    onClick={() => { void openEdit(group.id); }}
                     className="p-2 text-sf-muted hover:text-sf-accent transition-colors"
                     title={t('edit')}
                   >
@@ -472,6 +489,8 @@ const VariantsPageContent: React.FC = () => {
           ))
         )}
       </div>
+
+      {storedGroup.loadingId && <RecordLoadingOverlay onCancel={storedGroup.cancel} />}
 
       {/* Create/Edit Form Modal */}
       {showFormModal && (

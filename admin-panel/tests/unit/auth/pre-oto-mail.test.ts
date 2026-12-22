@@ -7,6 +7,7 @@ import recorded from '../../fixtures/stripe/initial-subscription-purchase.json';
 import { waitForEmail } from '../../helpers/mailpit';
 
 const state = vi.hoisted(() => ({ email: '', productId: '', slug: '', sessionId: '' }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock('@/lib/supabase/server', async () => {
@@ -24,6 +25,8 @@ vi.mock('@/lib/payment/verify-payment', async original => {
     session_id: state.sessionId, status: recorded.checkout.status, payment_status: recorded.checkout.payment_status,
     customer_email: state.email, scenario: 'subscription_guest', is_guest_purchase: true,
     send_magic_link: true, requires_login: true, oto_info: { has_oto: true, oto_product_slug: 'next-workshop' },
+    // Checkout saves the buyer's language in the session metadata.
+    metadata: { product_id: state.productId, locale: 'pl' },
   }) };
 });
 vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => process.env.SITE_URL }));
@@ -32,7 +35,7 @@ vi.mock('@/app/[locale]/p/[slug]/payment-status/components/PaymentStatusView', (
 
 import PaymentStatusPage from '@/app/[locale]/p/[slug]/payment-status/page';
 
-it('includes the paid invoice product and amount in the first pre-offer subscription email @J33', async () => {
+it('includes the paid invoice product and amount in the first pre-offer subscription email, in the order language @J33', async () => {
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
   state.email = `pre-offer-${crypto.randomUUID()}@example.com`;
   state.slug = `pre-offer-${crypto.randomUUID()}`;
@@ -44,9 +47,9 @@ it('includes the paid invoice product and amount in the first pre-offer subscrip
     const tx = await db.from('payment_transactions').insert({ product_id: state.productId, session_id: `in_${crypto.randomUUID().replaceAll('-', '')}`, customer_email: state.email, amount: recorded.invoice.amount_paid, currency: recorded.invoice.currency.toUpperCase(), status: 'completed' }).select('id').single();
     expect(tx.error).toBeNull();
     expect((await db.from('guest_purchases').insert({ product_id: state.productId, customer_email: state.email, transaction_id: tx.data!.id, transaction_amount: recorded.invoice.amount_paid })).error).toBeNull();
-    await expect(PaymentStatusPage({ params: Promise.resolve({ locale: 'pl', slug: state.slug }), searchParams: Promise.resolve({ session_id: state.sessionId }) })).rejects.toThrow('redirect:');
+    await expect(PaymentStatusPage({ params: Promise.resolve({ locale: 'en', slug: state.slug }), searchParams: Promise.resolve({ session_id: state.sessionId }) })).rejects.toThrow('redirect:');
     const mail = await waitForEmail(state.email, { timeout: 1500 });
-    expect(mail.Subject).toBe('Potwierdź swój email: Subscription workshop');
+    expect(mail.Subject).toBe('Dziękujemy za zakup: Subscription workshop');
     expect(mail.HTML).toContain('Subscription workshop');
     expect(mail.HTML).toContain('11,00\u00a0zł');
   } finally {

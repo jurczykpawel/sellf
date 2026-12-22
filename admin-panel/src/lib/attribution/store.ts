@@ -4,15 +4,17 @@
  * Paid flows store the payload under every checkout reference they know (Stripe session /
  * intent / subscription id and the order reference written to metadata `sf_attr_ref`); the
  * payment_transactions trigger turns it into an immutable snapshot when the order becomes a
- * purchase. Free grants are recorded directly. Attribution never blocks a checkout: errors are
- * logged and swallowed.
+ * purchase. Free grants are recorded directly. Initial collection is best effort. The final consent write must succeed before confirmation.
  *
- * @see supabase/migrations/20261103120000_purchase_attribution.sql
+ * @see supabase/migrations/20261110235906_release_2026_11_0_fulfillment_orders.sql
  */
 
 import { createHmac } from 'node:crypto';
 import { normalizeAttribution } from '@/lib/attribution/normalize';
+import { resolveRequestConsent, trustedRequestConsent } from '@/lib/consent/server';
+import { getPublicIntegrationsConfig } from '@/lib/integrations/public-config';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ConsentModeConfig } from '@/lib/consent/external/settings';
 import type { AttributionRequestContext } from '@/lib/attribution/normalize';
 import type { Database, Json } from '@/types/database';
 
@@ -21,8 +23,10 @@ type Db = Pick<SupabaseClient<Database>, 'rpc'>;
 /** Metadata key linking an order (Stripe metadata / payment_transactions.metadata) to its pending attribution. */
 export const ATTRIBUTION_REF_KEY = 'sf_attr_ref';
 
-export function attributionRequestContext(headers: Headers): AttributionRequestContext {
+export async function attributionRequestContext(headers: Headers): Promise<AttributionRequestContext> {
+  const config = await getPublicIntegrationsConfig().catch(() => null);
   return {
+    trustedConsent: trustedRequestConsent(config as ConsentModeConfig | null, headers.get('cookie')),
     userAgent: headers.get('user-agent'),
     country: headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country'),
   };
@@ -44,6 +48,30 @@ export async function storeCheckoutAttribution(
       console.error('[storeCheckoutAttribution] Error:', error instanceof Error ? error.message : 'Unknown error');
     }
   }));
+}
+
+/** The purchase trigger can pick either reference. Apply the current consent to both. */
+export async function refreshCheckoutConsent(
+  db: Db,
+  stripeObjectId: string,
+  metadata: Record<string, string>,
+  headers: Headers,
+  declared: unknown,
+): Promise<boolean> {
+  const config: ConsentModeConfig | null = await getPublicIntegrationsConfig();
+  const consent = config
+    ? resolveRequestConsent(config, headers.get('cookie'), config.consent_provider === 'external' ? declared : undefined)
+    : 'none';
+  const refs = [stripeObjectId, metadata[ATTRIBUTION_REF_KEY], metadata.subscription_id].filter(Boolean);
+  const { data, error } = await db.rpc('refresh_checkout_consent', {
+    p_refs: refs,
+    p_consent: consent,
+  });
+  if (error || !data) {
+    console.error('[refreshCheckoutConsent] Error:', error?.code ?? 'No pending attribution');
+    return false;
+  }
+  return true;
 }
 
 export async function recordFreeAttribution(

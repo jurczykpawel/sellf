@@ -67,11 +67,12 @@ export default defineConfig({
 						{ slug: 'events' },
 						{ slug: 'purchase-attribution' },
 						{ slug: 'guided-tutorials' },
+						{ slug: 'maintenance' },
 					],
 				},
 				{
 					label: 'API',
-					items: [{ slug: 'api' }, { slug: 'connect-ai-agent' }, { slug: 'license-integration' }],
+					items: [{ slug: 'api' }, { slug: 'import-history' }, { slug: 'connect-ai-agent' }, { slug: 'license-integration' }],
 				},
 				{
 					label: 'Security & Reference',

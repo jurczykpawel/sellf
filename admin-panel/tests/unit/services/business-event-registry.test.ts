@@ -18,7 +18,7 @@ it.each(['order.abandoned', 'access.granted', 'access.updated', 'access.revoked'
 });
 
 it.each(['invoicing.issued', 'invoicing.failed', 'invoicing.corrected', 'commission.accrued', 'commission.reversed', 'payout.reserved', 'payout.paid', 'payout.cancelled',
-  'refund.requested', 'refund.request_approved', 'refund.request_rejected', 'refund.request_cancelled', 'product.published', 'product.unpublished', 'product.price_changed', 'product.sold_out'])('registers %s for subscription, preview and translation', event => {
+  'refund.requested', 'refund.request_approved', 'refund.request_rejected', 'refund.request_cancelled', 'product.created', 'product.updated', 'product.deleted', 'product.published', 'product.unpublished', 'product.price_changed', 'product.sold_out'])('registers %s for subscription, preview and translation', event => {
   expect(WEBHOOK_EVENTS.some(entry => entry.value === event)).toBe(true);
   expect(validateEventTypes([event]).valid).toBe(true);
   const data = WEBHOOK_MOCK_PAYLOADS[event];
@@ -28,4 +28,20 @@ it.each(['invoicing.issued', 'invoicing.failed', 'invoicing.corrected', 'commiss
   expect(data[subject]).toEqual(expect.any(Object));
   if (family !== 'product') expect(data.amountUnit).toBe('minor');
   for (const messages of [en, pl]) expect(JSON.stringify(messages).match(new RegExp(`"${event.replace('.', '_')}":`, 'g'))).toHaveLength(2);
+});
+
+it('registers import.completed with a payload a receiver can act on alone', () => {
+  expect(WEBHOOK_EVENTS.some(entry => entry.value === 'import.completed')).toBe(true);
+  expect(validateEventTypes(['import.completed']).valid).toBe(true);
+  const data = WEBHOOK_MOCK_PAYLOADS['import.completed'];
+  expect(data).toMatchObject({
+    amountUnit: 'minor', actor: { type: 'user', id: expect.any(String) }, occurredAt: expect.any(String), product: null,
+    import: {
+      id: expect.any(String), sourceSystem: expect.any(String), label: expect.any(String), status: 'completed', createdAt: expect.any(String), completedAt: expect.any(String),
+      counts: { customer: expect.any(Object), order: expect.any(Object), access: expect.any(Object) }, unidentified: 0,
+      totals: [{ currency: 'PLN', orders: expect.any(Number), amount: expect.any(Number), refunded: expect.any(Number) }],
+      placedFrom: expect.any(String), placedTo: expect.any(String),
+    },
+  });
+  for (const messages of [en, pl]) expect(JSON.stringify(messages).match(/"import_completed":/g)).toHaveLength(2);
 });

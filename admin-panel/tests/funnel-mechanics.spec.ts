@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
-import { waitForEmail, extractMagicLink, deleteAllMessages } from './helpers/mailpit';
+import { waitForEmail, extractMagicLink, deleteAllMessages, openMagicLink } from './helpers/mailpit';
 import { acceptAllCookies } from './helpers/consent';
-import { deleteChecked, deleteOtoOffersFor, deleteAuthUsers } from './helpers/db-cleanup';
+import { deleteChecked, deleteCouponsByCode, deleteOtoOffersFor, deleteAuthUsers } from './helpers/db-cleanup';
 
 // Enforce single worker because we modify global DB state (products)
 test.describe.configure({ mode: 'serial' });
@@ -33,9 +33,8 @@ test.describe('Funnel Mechanics (Redirects & OTO)', () => {
   });
 
   test.afterAll(async () => {
-    if (otoCouponCodes.length > 0) {
-      await deleteChecked('coupons', supabaseAdmin.from('coupons').delete().in('code', otoCouponCodes));
-    }
+    // A paid checkout opened with an OTO coupon places a pending order that references it.
+    await deleteCouponsByCode(supabaseAdmin, otoCouponCodes);
     if (createdProductSlugs.length > 0) {
       const { data: prods } = await supabaseAdmin.from('products').select('id').in('slug', createdProductSlugs);
       const productIds = (prods ?? []).map((p) => p.id as string);
@@ -109,10 +108,13 @@ test.describe('Funnel Mechanics (Redirects & OTO)', () => {
     const magicLink = extractMagicLink(message.Text!);
     
     // 5. Verify Redirect
-    await page.goto(magicLink!);
+    let failedAuthReads = 0;
+    await page.route('**/auth/v1/user', route => { failedAuthReads++; return route.fulfill({ status: 503, body: 'Temporarily unavailable' }); });
+    await openMagicLink(page, magicLink!);
     
     // Should pass through payment-status and land on OTO Checkout
     await expect(page).toHaveURL(new RegExp(`/checkout/${otoSlug}`), { timeout: 30000 });
+    expect(failedAuthReads).toBeGreaterThan(0);
   });
 
   test('Scenario 2: URL Override Redirect (Free Product -> Custom OTO)', async ({ page }) => {
@@ -174,7 +176,7 @@ test.describe('Funnel Mechanics (Redirects & OTO)', () => {
     expect(magicLink).toContain('success_url');
 
     // 5. Verify Redirect
-    await page.goto(magicLink!);
+    await openMagicLink(page, magicLink!);
 
     // Should land on Custom OTO
     await expect(page).toHaveURL(new RegExp(`/checkout/${otoSlug}`), { timeout: 30000 });

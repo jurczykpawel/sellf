@@ -38,7 +38,7 @@ export function resolveDestinations(config: DestinationConfig | null): {
 } {
   return {
     fbCAPI: !!(config?.fb_capi_enabled && config?.facebook_pixel_id && config?.facebook_capi_token),
-    gtmSS: !!(config?.gtm_ss_enabled && config?.gtm_server_container_url),
+    gtmSS: !!(config?.gtm_ss_enabled && config?.gtm_server_container_url && config?.ga4_measurement_id),
   };
 }
 
@@ -57,6 +57,8 @@ export interface ServerTrackingData {
   userEmail?: string;
   clientIp?: string;
   userAgent?: string;
+  /** Marketing consent stored with the order (purchase_attribution.consent); absent = no consent. */
+  hasConsent?: boolean;
 }
 
 interface TrackingResult {
@@ -217,7 +219,7 @@ export async function trackServerSideConversion(
   const { data: storedConfig, error: configError } = await supabase
     .from('integrations_config')
     .select(
-      `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url`
+      `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url, ga4_measurement_id`
     )
     .single<IntegrationsConfigRow>();
 
@@ -245,7 +247,7 @@ export async function trackServerSideConversion(
 
   const dispatch = await dispatchTrackingEvent(event, config ?? {}, {
     mode,
-    hasConsent: false,
+    hasConsent: data.hasConsent === true,
     source: 'server',
     customerEmailForAudit: data.userEmail,
   });

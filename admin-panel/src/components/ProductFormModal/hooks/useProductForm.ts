@@ -11,17 +11,21 @@ import { parseMoneyInput } from '@/lib/currency/parse-money-input';
 import { ProductContentConfig } from '@/types';
 import { marketingFieldsSchema } from '@/lib/validations/product-marketing';
 import { getIconEmoji } from '@/utils/themeUtils';
-import { getCategories, getProductCategories, Category } from '@/lib/actions/categories';
-import { getTags, getProductTags, Tag } from '@/lib/actions/tags';
-import { getMyShopConfig } from '@/lib/actions/shop-config';
+import { getCategories, Category } from '@/lib/actions/categories';
+import { getTags, Tag } from '@/lib/actions/tags';
+import { readProductDefaults } from '@/lib/api/dashboard-reads';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { getVideoValidationMessage } from '@/lib/playerstack';
 import { isTrustedDownloadUrl } from '@/lib/trustedDownloadProviders';
 import { useConfig } from '@/components/providers/config-provider';
+import { CONTENT_URL_KEY, MAX_CONTENT_URL_LENGTH, isHttpsUrl, isUrlContentType, pickConfig } from '@/lib/content-items';
+import type { UrlContentType } from '@/lib/content-items';
 import { createClient } from '@/lib/supabase/client';
 import { api, ApiError } from '@/lib/api/client';
 import { fetchAllProductsForDropdown } from '@/hooks/useProducts';
+import type { EmbeddedTaxonomy } from '@/lib/api/embed';
+import { storedSourceId } from '@/lib/product-duplicate';
 import {
   ProductFormData,
   OtoState,
@@ -46,6 +50,13 @@ interface UseProductFormProps {
   defaultIsBundle?: boolean;
 }
 
+/** Materials stored with another type's settings are cleaned on save; the server refuses them. */
+function withoutForeignConfigKeys(config: ProductFormData['content_config']): ProductFormData['content_config'] {
+  const items = (config as ProductContentConfig).content_items;
+  if (!items) return config;
+  return { ...config, content_items: items.map(item => ({ ...item, config: pickConfig(item.type, item.config ?? {}) })) };
+}
+
 export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: UseProductFormProps) {
   const { trustedDownloadDomains } = useConfig();
   const locale = useLocale();
@@ -62,6 +73,12 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
   // Validation errors for required fields
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Counts refused saves, so the form shows the first error again even when the error map is unchanged.
+  const [rejectedSaves, setRejectedSaves] = useState(0);
+  const rejectSave = useCallback((errors: Record<string, string>) => {
+    setFieldErrors(errors);
+    setRejectedSaves(count => count + 1);
+  }, []);
 
   // Products list for OTO selection
   const [products, setProducts] = useState<Product[]>([]);
@@ -88,7 +105,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   // Tax mode from shop config
   const [taxMode, setTaxMode] = useState<TaxMode>('local');
 
-  // Whether the async getMyShopConfig() fetch (below) has settled at least
+  // Whether the async readProductDefaults() fetch (below) has settled at least
   // once for this modal-open session. formData.vat_rate is seeded from that
   // fetch for new products, and taxMode/shopDefaultVatRate feed required-
   // field validation (collectVatErrors) directly. Advancing/submitting the
@@ -97,9 +114,46 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   // "Publikuj" while this is false, and handleSubmit below early-returns as
   // a second guard (e.g. against Enter-key form submission).
   const [shopConfigLoaded, setShopConfigLoaded] = useState(false);
+  // Relations of a stored product read separately (OTO offer, bundle components). Saving waits
+  // for them: a save before they arrive would send their empty defaults and wipe the stored ones.
+  const [storedDataState, setStoredDataState] = useState<'loading' | 'ready' | 'failed'>('ready');
+  // 0 = first read of this form session; each "Try again" bumps it.
+  const [storedReadAttempt, setStoredReadAttempt] = useState(0);
 
   // OTO (One-Time Offer) state
   const [oto, setOto] = useState<OtoState>(initialOtoState);
+
+  const [pristineForm, setPristineForm] = useState<ProductFormData>(initialFormData);
+  const [pristineOto, setPristineOto] = useState<OtoState>(initialOtoState);
+  const initializeForm = useCallback((value: React.SetStateAction<ProductFormData>) => {
+    setFormData(value);
+    setPristineForm(value);
+  }, []);
+  // The count is stored by the system, so a reset changes the saved value and the form's baseline together.
+  const productId = product?.id;
+  const resetSaleCounter = useCallback(async (): Promise<boolean> => {
+    if (!productId) return false;
+    try {
+      // Through the API client, so an expired session refreshes or announces itself like every other panel call.
+      await api.postInternal(`admin/products/${productId}/sale-counter`);
+      const zero = (prev: ProductFormData) => ({ ...prev, sale_quantity_sold: 0 });
+      setFormData(zero);
+      setPristineForm(zero);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [productId]);
+  const initializeOto = useCallback((value: React.SetStateAction<OtoState>) => {
+    setOto(value);
+    setPristineOto(value);
+  }, []);
+  const isDirty = Object.keys(formData).some(key => {
+    const field = key as keyof ProductFormData;
+    return JSON.stringify(formData[field]) !== JSON.stringify(pristineForm[field]);
+  }) || JSON.stringify(oto) !== JSON.stringify(pristineOto)
+    || !!parseMoneyInput(priceDisplayValue, formData.currency, locale).error
+    || !!parseMoneyInput(salePriceDisplayValue, formData.currency, locale).error;
 
   // URL validation state - maps content item index to validation status
   const [urlValidationOverrides, setUrlValidation] = useState<Record<number, UrlValidation>>({});
@@ -145,8 +199,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       };
       fetchTags();
 
-      // Fetch shop config from caller's own schema (seller sees their own, not platform's)
-      getMyShopConfig().then(config => {
+      // Shop defaults as a GET: a server action here waited behind the page's other queued actions.
+      readProductDefaults().then(config => {
         if (!active) return;
         if (config) {
           // Default currency for new products
@@ -154,7 +208,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
             const previousDefaultCurrency = defaultCurrencyRef.current;
             defaultCurrencyRef.current = config.default_currency || 'USD';
             setDefaultCurrency(defaultCurrencyRef.current);
-            setFormData(prev => ({
+            initializeForm(prev => ({
               ...prev,
               currency: prev.currency === previousDefaultCurrency ? config.default_currency || 'USD' : prev.currency,
               vat_rate: prev.vat_rate ?? (config.tax_rate != null ? Math.round(config.tax_rate * 100) : null),
@@ -162,7 +216,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
             // New products inherit the shop's VAT-exempt status (and its default
             // exemption note, if set) as the default.
             if (config.is_vat_exempt) {
-              setFormData(prev => ({
+              initializeForm(prev => ({
                 ...prev,
                 vat_exempt: true,
                 vat_exempt_note: config.vat_exempt_note ?? prev.vat_exempt_note,
@@ -194,17 +248,20 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       })();
     }
     return () => { active = false; };
-  }, [isOpen, product]);
+  }, [isOpen, product, initializeForm]);
 
   const [formSession, setFormSession] = useState<{ isOpen: boolean; productId?: string } | null>(null);
-  if (!formSession || formSession.isOpen !== isOpen || formSession.productId !== product?.id) {
-    setFormSession({ isOpen, productId: product?.id });
+  if (!formSession || formSession.isOpen !== isOpen || formSession.productId !== storedSourceId(product)) {
+    setFormSession({ isOpen, productId: storedSourceId(product) });
     if (isOpen) {
+      initializeOto(initialOtoState);
       setShopConfigLoaded(false);
       setLoadingCategories(true);
       setLoadingTags(true);
       setLoadingProducts(true);
       setUrlValidation({});
+      setStoredDataState(storedSourceId(product) ? 'loading' : 'ready');
+      setStoredReadAttempt(0);
       if (product) {
         // For existing products. ux_product_type is form-only state — derive it
         // from the loaded fields so the radio reflects the product's true shape.
@@ -214,7 +271,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           allow_custom_price: product.allow_custom_price ?? false,
           price: product.price,
         });
-        setFormData({
+        initializeForm({
           name: product.name,
           slug: product.slug,
           description: product.description ?? '',
@@ -239,8 +296,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
           content_config: product.content_config || { content_items: [] },
           success_redirect_url: product.success_redirect_url || '',
           pass_params_to_redirect: product.pass_params_to_redirect || false,
-          categories: [],
-          tags: [],
+          // GET /api/v1/products/:id embeds the assigned categories and tags; a duplicate carries the original's.
+          categories: (product as Product & { categories?: EmbeddedTaxonomy[] }).categories?.map(c => c.id) ?? [],
+          tags: (product as Product & { tags?: EmbeddedTaxonomy[] }).tags?.map(tag => tag.id) ?? [],
           omnibus_exempt: product.omnibus_exempt || false,
           sale_price: product.sale_price || null,
           sale_price_until: product.sale_price_until || null,
@@ -294,7 +352,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
         setSlugModified(true);
       } else {
         // For new products — copy shop default VAT rate so it's explicit per product
-        setFormData({
+        initializeForm({
           ...initialFormData,
           currency: defaultCurrency,
           icon: getIconEmoji('rocket'),
@@ -305,99 +363,91 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
         setPriceDisplayValue('');
         setSalePriceDisplayValue('');
         setSlugModified(false);
-        setOto(initialOtoState);
+        initializeOto(initialOtoState);
       }
     }
   }
 
+  // Reads already completed for the open product: a retry repeats only the failed ones, so it
+  // never overwrites what the seller has edited since.
+  const storedReads = useRef<{ productId?: string; bundle: boolean; oto: boolean }>({ bundle: false, oto: false });
+  const retryStoredData = useCallback(() => {
+    setStoredDataState('loading');
+    setStoredReadAttempt(attempt => attempt + 1);
+  }, []);
+
   useEffect(() => {
-    // A duplicate draft has no id yet: nothing stored to fetch.
-    if (!isOpen || !product?.id) return;
-    // Fetch assigned categories
-    getProductCategories(product.id).then(result => {
-      if (result.success && result.data) {
-        setFormData(prev => ({ ...prev, categories: result.data! }));
-      }
-    }).catch(err => console.error(err));
-
-    // Fetch assigned tags. Reads the product_tags junction (getProductTags),
-    // never the single-GET embed, so saving an edited product preserves its
-    // existing tags instead of wiping them via PATCH replace-semantics.
-    getProductTags(product.id).then(result => {
-      if (result.success && result.data) {
-        setFormData(prev => ({ ...prev, tags: result.data! }));
-      }
-    }).catch(err => console.error(err));
-
-    // Fetch existing bundle components (ordered) when editing a bundle
-    if (product.is_bundle) {
-      (async () => {
-        try {
-          const supabase = await createClient();
-          const { data, error } = await supabase
-            .from('bundle_items')
-            .select('component_product_id, display_order')
-            .eq('bundle_product_id', product.id)
-            .order('display_order');
-          if (!error && data) {
-            setFormData(prev => ({
-              ...prev,
-              bundleItemIds: data.map((r: { component_product_id: string }) => r.component_product_id),
-            }));
-          }
-        } catch (err) {
-          console.error('Failed to fetch bundle components', err);
-        }
-      })();
+    // A new product has nothing stored to fetch; a duplicate reads the original's relations.
+    const productId = storedSourceId(product);
+    if (!isOpen || !productId) return;
+    let active = true;
+    if (storedReadAttempt === 0 || storedReads.current.productId !== productId) {
+      storedReads.current = { productId, bundle: false, oto: false };
     }
+    const done = storedReads.current;
 
-    // Fetch OTO configuration for this product using v1 API
-    api.getCustom<{
-      has_oto: boolean;
-      oto_product_id?: string;
-      discount_type?: 'percentage' | 'fixed';
-      discount_value?: number;
-      duration_minutes?: number;
-      downsell_product_id?: string | null;
-      downsell_discount_type?: 'percentage' | 'fixed' | null;
-      downsell_discount_value?: number | null;
-      downsell_duration_minutes?: number | null;
-    }>(`products/${product.id}/oto`)
-      .then(data => {
-        if (data.has_oto) {
-          const hasDownsell = !!data.downsell_product_id;
-          setOto({
-            enabled: true,
-            productId: data.oto_product_id || '',
-            discountType: data.discount_type || 'percentage',
-            discountValue: data.discount_value || 20,
-            durationMinutes: data.duration_minutes || 15,
-            downsellEnabled: hasDownsell,
-            downsellProductId: data.downsell_product_id || '',
-            downsellDiscountType: data.downsell_discount_type || 'percentage',
-            downsellDiscountValue: data.downsell_discount_value ?? 50,
-            downsellDurationMinutes: data.downsell_duration_minutes ?? 15,
-          });
-        } else {
-          setOto(initialOtoState);
-        }
-      })
+    const readBundleItems = async (): Promise<void> => {
+      if (done.bundle) return;
+      if (!product?.is_bundle) { done.bundle = true; return; }
+      const supabase = await createClient();
+      const { data, error } = await supabase
+        .from('bundle_items')
+        .select('component_product_id, display_order')
+        .eq('bundle_product_id', productId)
+        .order('display_order');
+      if (error || !data) throw new Error('Failed to fetch bundle components');
+      if (!active) return;
+      initializeForm(prev => ({
+        ...prev,
+        bundleItemIds: data.map((r: { component_product_id: string }) => r.component_product_id),
+      }));
+      done.bundle = true;
+    };
+
+    const readOto = async (): Promise<void> => {
+      if (done.oto) return;
+      const data = await api.getCustom<{
+        has_oto: boolean;
+        oto_product_id?: string;
+        discount_type?: 'percentage' | 'fixed';
+        discount_value?: number;
+        duration_minutes?: number;
+        downsell_product_id?: string | null;
+        downsell_discount_type?: 'percentage' | 'fixed' | null;
+        downsell_discount_value?: number | null;
+        downsell_duration_minutes?: number | null;
+      }>(`products/${productId}/oto`);
+      if (!active) return;
+      if (data.has_oto) {
+        const hasDownsell = !!data.downsell_product_id;
+        initializeOto({
+          enabled: true,
+          productId: data.oto_product_id || '',
+          discountType: data.discount_type || initialOtoState.discountType,
+          discountValue: data.discount_value ?? initialOtoState.discountValue,
+          durationMinutes: data.duration_minutes ?? initialOtoState.durationMinutes,
+          downsellEnabled: hasDownsell,
+          downsellProductId: data.downsell_product_id || '',
+          downsellDiscountType: data.downsell_discount_type || initialOtoState.downsellDiscountType,
+          downsellDiscountValue: data.downsell_discount_value ?? initialOtoState.downsellDiscountValue,
+          downsellDurationMinutes: data.downsell_duration_minutes ?? initialOtoState.downsellDurationMinutes,
+        });
+      } else {
+        initializeOto(initialOtoState);
+      }
+      done.oto = true;
+    };
+
+    Promise.all([readBundleItems(), readOto()])
+      .then(() => { if (active) setStoredDataState('ready'); })
       .catch(err => {
-        console.error('Failed to fetch OTO config:', err);
+        console.error('[useProductForm] Failed to read stored product relations:', err);
+        if (active) setStoredDataState('failed');
       });
 
-  }, [product, isOpen]);
-
-  // Allow the modal to mount, but preserve focus if the user has moved on.
-  useEffect(() => {
-    if (!isOpen) return;
-    const timer = setTimeout(() => {
-      const activeElement = document.activeElement;
-      if (activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
-      nameInputRef.current?.focus();
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [isOpen]);
+    return () => { active = false; };
+    // product is read for its id and is_bundle only; a new attempt re-runs the failed reads.
+  }, [product, isOpen, initializeForm, initializeOto, storedReadAttempt]);
 
   // Fetch products for OTO dropdown using v1 API
   useEffect(() => {
@@ -428,7 +478,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
 
   // Validate content item URL
   // Returns i18n message keys in `message` field — translated in ContentDeliverySection
-  const validateContentItemUrl = useCallback((url: string, type: 'video_embed' | 'download_link'): UrlValidation => {
+  const validateContentItemUrl = useCallback((url: string, type: UrlContentType): UrlValidation => {
     const platformLabels: Record<string, string> = {
       youtube: 'YouTube', vimeo: 'Vimeo', bunny: 'Bunny.net',
       wistia: 'Wistia', twitch: 'Twitch',
@@ -464,6 +514,11 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       } catch {
         return { isValid: false, message: 'invalidUrlFormat' };
       }
+    } else if (type === 'external_link') {
+      if (url.length > MAX_CONTENT_URL_LENGTH) return { isValid: false, message: 'linkUrlTooLong' };
+      return isHttpsUrl(url)
+        ? { isValid: true, message: 'validLinkUrl' }
+        : { isValid: false, message: 'httpsUrlRequired' };
     }
 
     return { isValid: false, message: 'unknownType' };
@@ -473,8 +528,9 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   if (isOpen && product) {
     const items = (product.content_config as ProductContentConfig)?.content_items || [];
     items.forEach((item, index) => {
-      const url = item.type === 'video_embed' ? item.config?.embed_url : item.config?.download_url;
-      if (url) initialUrlValidation[index] = validateContentItemUrl(url, item.type as 'video_embed' | 'download_link');
+      if (!isUrlContentType(item.type)) return;
+      const url = item.config?.[CONTENT_URL_KEY[item.type]];
+      if (url) initialUrlValidation[index] = validateContentItemUrl(url, item.type);
     });
   }
   const urlValidation = { ...initialUrlValidation, ...urlValidationOverrides };
@@ -607,18 +663,25 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
   }, []);
 
   // The page shows the toast; here a rejected save is caught (no unhandled ApiError)
-  // and server field errors are put next to their fields (W146 B6/B7).
-  const submitAndShowFieldErrors = useCallback((data: Parameters<typeof onSubmit>[0]) => {
-    void Promise.resolve(onSubmit(data)).catch((err: unknown) => {
+  // and server field errors are put next to their fields.
+  // One save at a time, from the first check (waitlist webhook) until the page has finished saving.
+  const saveInFlight = useRef(false);
+  const submitAndShowFieldErrors = useCallback(async (data: Parameters<typeof onSubmit>[0]): Promise<void> => {
+    saveInFlight.current = true;
+    try {
+      await onSubmit(data);
+    } catch (err) {
       const errors = serverFieldErrors(err instanceof ApiError ? err.details : undefined);
-      if (Object.keys(errors).length) setFieldErrors(errors);
-    });
-  }, [onSubmit]);
+      if (Object.keys(errors).length) rejectSave(errors);
+    } finally {
+      saveInFlight.current = false;
+    }
+  }, [onSubmit, rejectSave]);
 
   // Proceed with submit after user confirms waitlist warning
   const proceedWithSubmit = useCallback(() => {
-    if (pendingSubmitData) {
-      submitAndShowFieldErrors(pendingSubmitData);
+    if (pendingSubmitData && !saveInFlight.current) {
+      void submitAndShowFieldErrors(pendingSubmitData);
       setPendingSubmitData(null);
       setWaitlistWarning({ show: false, productsCount: 0 });
     }
@@ -630,20 +693,16 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     setPendingSubmitData(null);
   }, []);
 
-  // Validate required fields — returns true if valid. Full validation used at
-  // submit time (covers description on step 2 too).
-  const validateRequiredFields = useCallback((): boolean => {
+  // Every reason a save is refused, keyed by the field (or field group) that shows it.
+  const collectSaveErrors = useCallback((): Record<string, string> => {
     const errors = collectRequiredFieldErrors(formData, priceDisplayValue, taxMode);
     if (!marketingFieldsSchema.safeParse(formData.marketing_fields).success) errors.marketing_fields = 'invalid';
     if (parseMoneyInput(salePriceDisplayValue, formData.currency, locale).error) errors.sale_price = 'invalid';
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      if (errors.name) nameInputRef.current?.focus();
-      return false;
-    }
-    setFieldErrors({});
-    return true;
+    if (validateWholeAmounts({ sessions: formData.sessions }, formData.currency).length
+      || (formData.event_mode && !eventSessionsSchema.safeParse(formData.sessions ?? []).success)) errors.sessions = 'invalid';
+    if (!isEventCompatible(formData)) errors.event_mode = 'incompatible';
+    if (formData.checkout_profile && !parseCheckoutProfile(formData.checkout_profile, { ...formData }).success) errors.checkout_profile = 'invalid';
+    return errors;
   }, [formData, priceDisplayValue, salePriceDisplayValue, taxMode, locale]);
 
   // Validate just step-1 fields — used by "Dalej" so a missing description
@@ -674,12 +733,14 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     // fetch has settled instead; the "Publikuj"/"Dalej" buttons stay
     // disabled for the same reason (WizardFooter), this guards direct form
     // submission (e.g. Enter key) too.
-    if (!shopConfigLoaded) return;
+    if (!shopConfigLoaded || storedDataState !== 'ready') return;
 
-    if (!validateRequiredFields()) return;
-    if (validateWholeAmounts({ sessions: formData.sessions }, formData.currency).length) return;
-    if (!isEventCompatible(formData) || (formData.event_mode && !eventSessionsSchema.safeParse(formData.sessions ?? []).success)) return;
-    if (formData.checkout_profile && !parseCheckoutProfile(formData.checkout_profile, { ...formData }, true).success) return;
+    const saveErrors = collectSaveErrors();
+    if (Object.keys(saveErrors).length) {
+      rejectSave(saveErrors);
+      return;
+    }
+    setFieldErrors({});
 
     // Validate all content items with URLs before submission
     if (formData.content_delivery_type === 'content') {
@@ -687,31 +748,23 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       const invalidItems: number[] = [];
 
       contentItems.forEach((item, index) => {
-        if (item.type === 'video_embed' || item.type === 'download_link') {
-          const url = item.type === 'video_embed'
-            ? item.config?.embed_url
-            : item.config?.download_url;
-
-          if (url) {
-            const validation = validateContentItemUrl(url, item.type);
-            if (!validation.isValid) {
-              invalidItems.push(index);
-              setUrlValidation(prev => ({
-                ...prev,
-                [index]: validation
-              }));
-            }
-          }
+        let validation: UrlValidation | null = null;
+        if (isUrlContentType(item.type)) {
+          const url = item.config?.[CONTENT_URL_KEY[item.type]];
+          // A link material is nothing without its URL; video and file items may be filled in later.
+          if (url || item.type === 'external_link') validation = validateContentItemUrl(url ?? '', item.type);
+        } else if (item.type === 'markdown_text' && !item.config?.markdown?.trim()) {
+          validation = { isValid: false, message: 'markdownRequired' };
+        }
+        if (validation && !validation.isValid) {
+          const invalid = validation;
+          invalidItems.push(index);
+          setUrlValidation(prev => ({ ...prev, [index]: invalid }));
         }
       });
 
       if (invalidItems.length > 0) {
-        setFieldErrors({ content_url: 'invalid' });
-        window.setTimeout(() => {
-          const field = document.getElementById(`content_url_${invalidItems[0]}`);
-          field?.scrollIntoView({ block: 'center' });
-          field?.focus();
-        }, 0);
+        rejectSave({ content_url: 'invalid' });
         return;
       }
     }
@@ -723,6 +776,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     const submitData: ProductFormData = {
       ...formData,
       ...resolveSubmitVatFields(formData),
+      content_config: withoutForeignConfigKeys(formData.content_config),
       oto_enabled: oto.enabled,
       oto_product_id: oto.enabled && oto.productId ? oto.productId : null,
       oto_discount_type: oto.discountType,
@@ -736,22 +790,27 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
       oto_downsell_duration_minutes: oto.downsellDurationMinutes,
     };
 
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
     // Check waitlist config if enabling waitlist
     if (formData.enable_waitlist) {
-      const config = await checkWaitlistConfig();
-      if (!config.has_webhook) {
-        // Show warning modal
+      const config = await checkWaitlistConfig().catch(() => null);
+      if (config && !config.has_webhook) {
+        // Show warning modal; the seller decides, the lock is released meanwhile.
+        saveInFlight.current = false;
         setPendingSubmitData(submitData);
         setWaitlistWarning({ show: true, productsCount: config.products_count });
         return;
       }
     }
 
-    submitAndShowFieldErrors(submitData);
-  }, [formData, oto, submitAndShowFieldErrors, validateContentItemUrl, checkWaitlistConfig, shopConfigLoaded, validateRequiredFields]);
+    await submitAndShowFieldErrors(submitData);
+  }, [formData, oto, submitAndShowFieldErrors, validateContentItemUrl, checkWaitlistConfig, shopConfigLoaded, storedDataState, collectSaveErrors, rejectSave]);
 
   return {
     // Form data
+    isDirty,
+    resetSaleCounter,
     formData,
     setFormData,
     priceDisplayValue,
@@ -781,6 +840,8 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     shopDefaultVatRate,
     taxMode,
     shopConfigLoaded,
+    storedDataState,
+    retryStoredData,
 
     // OTO
     oto,
@@ -791,6 +852,7 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     // Validation
     fieldErrors,
     setFieldErrors,
+    rejectedSaves,
     urlValidation,
     setUrlValidation,
 
@@ -805,7 +867,6 @@ export function useProductForm({ product, isOpen, onSubmit, defaultIsBundle }: U
     // Utilities
     generateSlug,
     validateContentItemUrl,
-    validateRequiredFields,
     validateStep1Fields,
 
     // Waitlist warning

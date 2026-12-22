@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { supabaseAdmin as db, loginAsAdmin } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
+import { fillInvoiceParty, mockGusNotFound } from './helpers/invoice-section';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
 import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 let product: { id: string; slug: string }, code: string, couponId: string;
 let bank: Record<string, unknown>;
@@ -30,7 +32,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(async () => {
   await db.from('guest_purchases').delete().eq('product_id', product.id);
   await db.from('payment_transactions').delete().eq('product_id', product.id);
-  await db.from('coupons').delete().eq('id', couponId);
+  await deleteCoupons([couponId]);
   await db.from('products').delete().eq('id', product.id);
 });
 for (const event of [false, true]) test(`${event ? 'event tier 67' : 'product 49'} from coupon link charges 30 in Elements`, async ({ page }) => {
@@ -51,12 +53,12 @@ for (const event of [false, true]) test(`${event ? 'event tier 67' : 'product 49
   expect(Number(lines.unit_price)).toBe(event ? 67 : 49); expect(Number(lines.discounted_total)).toBe(30);
 });
 test('product 49 from coupon link places a transfer for 30', async ({ page }) => {
-  await checked(await db.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], gus: false, bank_transfer_for: ['organization'] }] } }).eq('id', product.id).select());
-  await acceptAllCookies(page);
+  await checked(await db.from('products').update({ checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], bank_transfer_for: ['organization'] }] } }).eq('id', product.id).select());
+  await mockGusNotFound(page); await acceptAllCookies(page);
   await page.goto(`/pl/checkout/${product.slug}?coupon=${code}`);
   await expect(page.getByRole('button', { name: /Usuń kod/ })).toBeVisible();
   await page.getByRole('radio', { name: /Przelew tradycyjny/ }).check();
-  for (const [key, value] of Object.entries({ company_name: 'Testowa firma', nip: '5260250274', address: 'Prosta 1', postal_code: '00-001', city: 'Warszawa' })) await page.locator(`[id="buyer.${key}"]`).fill(value);
+  await fillInvoiceParty(page);
   await page.getByLabel('Email', { exact: true }).fill(`price-${randomUUID()}@example.com`);
   await page.getByRole('checkbox', { name: /Zgadzam/ }).check();
   await expect(page.getByTestId('order-summary-total')).toContainText('30,00');
@@ -82,5 +84,5 @@ test('v1 creates and edits a set-price coupon with currency validation @J100', a
       expect((await page.request.patch(`/api/v1/coupons/${id}`, { data })).status()).toBe(400);
     }
     expect((await page.request.patch(`/api/v1/coupons/${id}`, { data: { currency: 'JPY', discount_value: 30 } })).status()).toBe(200);
-  } finally { if (id) await db.from('coupons').delete().eq('id', id); }
+  } finally { await deleteCoupons([id]); }
 });

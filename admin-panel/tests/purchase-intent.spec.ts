@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { restoreBaselineTaxMode } from './helpers/tax-mode';
+import { deleteCoupons } from './helpers/db-cleanup';
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 test.beforeAll(() => { expect(process.env.STRIPE_SECRET_KEY).toMatch(/^sk_test_/); });
 // These tests need the local tax mode: stripe_tax answers 503 on an account without a Tax address.
@@ -54,9 +55,12 @@ test('renders coupon entry and card-first payment at desktop and mobile sizes in
       await expect(page.locator('button[type="submit"]')).not.toHaveAttribute('data-checkout-pending', 'true');
       const branding = page.locator('a[href="https://demo.sellf.app?ref=checkout"]');
       if (await branding.count()) {
-        const footer = await branding.boundingBox();
-        const form = await page.locator('form').last().boundingBox();
-        expect(footer!.y).toBeGreaterThanOrEqual(form!.y + form!.height);
+        const gap = await branding.evaluate(footer => {
+          const form = document.forms.item(document.forms.length - 1);
+          if (!form) throw new Error('Checkout form is missing');
+          return footer.getBoundingClientRect().top - form.getBoundingClientRect().bottom;
+        });
+        expect(gap).toBeGreaterThanOrEqual(0);
       }
       await page.screenshot({ path: testInfo.outputPath(`payment-ready-${locale}-${width}.png`), animations: 'disabled' });
       await page.getByTestId('order-summary-total').scrollIntoViewIfNeeded();
@@ -67,7 +71,7 @@ test('renders coupon entry and card-first payment at desktop and mobile sizes in
     await page.goto('about:blank');
     for (const id of sessions) { const session = await stripe.checkout.sessions.retrieve(id); if (session.status === 'open') await stripe.checkout.sessions.expire(id).catch(async error => { if ((await stripe.checkout.sessions.retrieve(id)).status !== 'expired') throw error; }); }
     await db.from('payment_transactions').delete().eq('product_id', product.data!.id);
-    await db.from('coupons').delete().eq('id', coupon.data!.id);
+    await deleteCoupons([coupon.data?.id]);
     await db.from('products').delete().eq('id', product.data!.id);
   }
 });

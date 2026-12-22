@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCsvFilter, FILTER_MAX_VALUES } from '@/lib/api/filters';
+import { parseCsvFilter, parseSearchParam, FILTER_MAX_VALUES } from '@/lib/api/filters';
 
 describe('parseCsvFilter', () => {
   it('returns empty for null', () => {
@@ -46,5 +46,16 @@ describe('parseCsvFilter', () => {
   it('throws when total values exceed FILTER_MAX_VALUES', () => {
     const many = Array.from({ length: FILTER_MAX_VALUES + 1 }, (_, i) => `s${i}`).join(',');
     expect(() => parseCsvFilter(many)).toThrow(/too many/i);
+  });
+});
+
+describe('parseSearchParam', () => {
+  it('drops spaces around a pasted phrase and keeps inner spaces', () => {
+    expect(parseSearchParam('  REG E2 Składnik \t')).toBe('REG E2 Składnik');
+  });
+  it('returns an empty string (no filter) for missing or blank values', () => {
+    expect(parseSearchParam(null)).toBe('');
+    expect(parseSearchParam(undefined)).toBe('');
+    expect(parseSearchParam('   ')).toBe('');
   });
 });

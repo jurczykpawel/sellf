@@ -18,6 +18,7 @@ import {
   validateCursor,
   API_SCOPES,
 } from '@/lib/api';
+import { parseSearchParam } from '@/lib/api/filters';
 import { escapeIlikePattern } from '@/lib/validations/product';
 
 // Valid sort columns for users
@@ -67,7 +68,7 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const cursor = searchParams.get('cursor');
     const limit = parseLimit(searchParams.get('limit'));
-    const search = searchParams.get('search') || '';
+    const search = parseSearchParam(searchParams.get('search'));
     const sortByRaw = searchParams.get('sort_by') || 'created_at';
     const sortOrder = searchParams.get('sort_order') === 'asc' ? 'asc' : 'desc';
 

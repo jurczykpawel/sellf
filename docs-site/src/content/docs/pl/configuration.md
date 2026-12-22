@@ -33,6 +33,172 @@ Buduje z placeholderami, uruchamia na 3777 z prawdziwym runtime, sprawdza Mailpi
 logowanie, darmowy dostęp, embed Stripe, sitemap i metadane. Wymaga działającego
 lokalnego Supabase z allowlistą dla 3777 i testowego klucza Stripe; nie resetuje bazy.
 
+## Tożsamość instalacji
+
+Sellf oznacza każdy obiekt, który tworzy w Stripe, polem `metadata.sellf_instance`,
+dzięki czemu kilka instalacji może korzystać z jednego konta Stripe. Zwykle nie ustawiasz
+żadnej z tych zmiennych: identyfikator pochodzi z bazy i przetrwa restarty i aktualizacje.
+
+| Zmienna | Kiedy ją ustawić |
+|---------|------------------|
+| `SELLF_INSTANCE_ID` | Kopia odtworzona z kopii zapasowej bazy (próba wydania, lokalna kopia produkcji), która ma dostęp do tego samego konta Stripe. Ustaw unikalną wartość (od 8 do 64 znaków: litery, cyfry, `_`, `-`, np. `proba-2026-11-15`) **przed pierwszym uruchomieniem**. Nigdy na oryginale. |
+| `SELLF_INSTANCE_ALIASES` | Przeniesiona instalacja, której identyfikator się zmienił. Poprzednie znaczniki (`sellf_instance` widoczne w Stripe), poprzednie wartości `SELLF_INSTANCE_ID` albo identyfikatory bazy, oddzielone przecinkami. Nigdy na kopii do prób. |
+
+Wartość w złym formacie zatrzymuje płatności z błędem. Szczegóły i oba przypadki
+przenosin: [Jedno konto Stripe dla kilku instalacji](/pl/webhooks/#jedno-konto-stripe-dla-kilku-instalacji).
+
+Gdy zalogowany kupujący rozpoczyna nową płatność wymagającą identyfikatora klienta
+Stripe, Sellf sprawdza zapisany identyfikator na skonfigurowanym koncie Stripe lub
+w sandboxie. Jeśli Stripe zgłosi, że klient nie istnieje lub został usunięty,
+albo klient ma znacznik innej instalacji lub identyfikator innego kupującego,
+Sellf tworzy klienta dla tej instalacji i zapisuje go na potrzeby kolejnych
+płatności. Istniejące subskrypcje i płatności zachowują dotychczasowe identyfikatory
+Stripe. Jeśli zmieniasz `SELLF_INSTANCE_ID`, wpisz poprzedni znacznik do
+`SELLF_INSTANCE_ALIASES`; inaczej klienci założeni pod starym znacznikiem zostaną
+zastąpieni nowymi przy ich najbliższej płatności.
+
+## Uprawnienia ograniczonego klucza Stripe
+
+Użyj klucza ograniczonego (`rk_live_…`, `rk_test_…`) z dokładnie tymi uprawnieniami.
+Kreator (Ustawienia → Płatności → Skonfiguruj Stripe) pokazuje tę samą listę. W Stripe
+Write obejmuje Read. Bez wymaganego uprawnienia nie działa funkcja z ostatniej
+kolumny; bez zalecanego Sellf działa, a ten krok robisz ręcznie.
+Nazwy poniżej to etykiety wierszy w panelu Stripe. Część nagłówków kategorii nosi tę samą
+nazwę co wiersz w środku (np. Checkout Sessions, Webhook Endpoints); kliknięcie nagłówka
+kategorii ustawia wszystkie jej uprawnienia, więc ustaw pojedynczy wiersz.
+
+<!-- stripe-key-permissions:start (generated from admin-panel/src/lib/stripe/key-permissions.ts) -->
+| Zasób w panelu Stripe | Dostęp | Uprawnienie API | Poziom | Do czego |
+| --- | --- | --- | --- | --- |
+| Charges | Write (zapis) | `charge_write` | Wymagane | Płatności i zwroty (Stripe sprawdza zwroty uprawnieniem Charges) |
+| Customers | Write (zapis) | `customer_write` | Wymagane | Dane kupujących, ich adres i unijny NIP do podatku |
+| Checkout Sessions | Write (zapis) | `checkout_session_write` | Wymagane | Płatność, zmiana koszyka i zamykanie porzuconych płatności |
+| Payment Intents | Write (zapis) | `payment_intent_write` | Wymagane | Stan płatności i dane kupującego zapisane przy płatności |
+| Subscriptions | Write (zapis) | `subscription_write` | Wymagane | Subskrypcje: start, anulowanie, wznowienie i anulowanie po zwrocie |
+| Invoices | Read (odczyt) | `invoice_read` | Wymagane | Odnowienia subskrypcji i płatności czekające na potwierdzenie |
+| Payment Disputes | Read (odczyt) | `dispute_read` | Wymagane | Spory o płatność (chargebacki) |
+| Products | Write (zapis) | `product_write` | Wymagane | Produkty Stripe dla subskrypcji |
+| Prices | Write (zapis) | `price_write` | Wymagane | Ceny subskrypcji i ich zmiany |
+| Tax Rates | Write (zapis) | `tax_rate_write` | Wymagane | Stawki VAT przy płatności |
+| Payment Method Configurations | Read (odczyt) | `payment_method_configurations_read` | Wymagane | Wybór metod płatności w Ustawieniach → Płatności |
+| Webhook Endpoints, Event Destinations | Write (zapis) | `webhook_write` | Zalecane | Automatyczna konfiguracja webhooka (bez tego dodasz webhook w Stripe sam) |
+| Tax Settings, Registrations | Read (odczyt) | `tax_settings_read` | Zalecane | Status Stripe Tax w Ustawieniach (tylko podgląd) |
+<!-- stripe-key-permissions:end -->
+
+Dostęp Read Sellf sprawdza automatycznie: raz odczytuje każdy zasób (lista z jednym
+elementem, nic nie tworzy) i nazywa każde brakujące uprawnienie. Dostęp Write Stripe
+potwierdza tylko przy tworzeniu obiektów, więc Write potwierdzasz sam: zaznacz na liście pod
+kluczem każde uprawnienie ustawione na Write. Sellf uznaje ograniczony klucz za
+zweryfikowany dopiero wtedy, gdy przeszły wszystkie sprawdzenia Read i zaznaczone są
+wszystkie wymagane uprawnienia Write; w przeciwnym razie pisze „Dostęp Read potwierdzony.
+Zaznacz, że te uprawnienia mają poziom Write” i je wymienia. Gdy Stripe odrzuci sam klucz
+(nieważny, unieważniony albo wygasły), wynik mówi to raz: utwórz nowy klucz. Zwroty
+korzystają z uprawnienia Charges
+([lista uprawnień Stripe](https://docs.stripe.com/keys/permissions-reference)).
+
+**Po aktualizacji do 2026.12.2:** jeśli używasz ograniczonego klucza, Ustawienia → Płatności
+pokazują „Sprawdź uprawnienia klucza Stripe”, dopóki klucz nie zostanie sprawdzony według tej
+listy. Starsze wersje prosiły o mniej uprawnień, więc klucz utworzony wtedy zwykle nie ma
+Subscriptions, Invoices, Payment Disputes, Products, Prices, Tax Rates i Payment Method
+Configurations, a Payment Intents może mieć Read zamiast Write. Zaznacz uprawnienia Write,
+które klucz ma, i kliknij **Sprawdź uprawnienia ponownie**: Sellf wykona to samo sprawdzenie
+co kreator (Read sprawdzony, Write tak, jak zaznaczysz) i nazwie brakujące uprawnienia.
+Dodaj je do klucza w panelu Stripe i sprawdź ponownie. Ostrzeżenie znika dopiero wtedy, gdy
+Read przejdzie i zaznaczone są wszystkie wymagane uprawnienia Write. Sellf sprawdza tylko po
+kliknięciu, nigdy przy samym otwarciu strony. Gdy Stripe nie odpowie (limit zapytań, sieć),
+wynik brzmi „Nie udało się sprawdzić — spróbuj ponownie” i nic się nie zmienia. Klucze
+tajne (`sk_…`) mają wszystkie uprawnienia i nie dostają ostrzeżenia. Gdy kolejna wersja
+zmieni tę listę, ostrzeżenie wróci dla kluczy sprawdzonych według poprzedniej.
+
+## Klucz Stripe ze środowiska
+
+Przy `STRIPE_SECRET_KEY` Ustawienia → Płatności pokazują ten sam stan, co przy kluczu zapisanym:
+
+- **Webhook**: zarejestrowany z Ustawień albo znaleziony w Stripe po adresie sklepu, gdy dodałeś go
+  samodzielnie (endpoint jest włączony, a `STRIPE_WEBHOOK_SECRET` ustawiony). „Stan webhooka
+  nieznany” oznacza, że Stripe nie odpowiedział na sprawdzenie.
+- **Klucz ograniczony (`rk_`)**: ostrzeżenie o uprawnieniach widać, dopóki nie klikniesz
+  **Sprawdź uprawnienia ponownie** dla obecnego klucza.
+
+## Zmiana klucza Stripe
+
+Zapisanie nowego klucza w kreatorze (Ustawienia → Płatności → Skonfiguruj Stripe) wymienia klucz
+danego trybu (testowego albo produkcyjnego) w jednym kroku: nie ma chwili bez aktywnego klucza, a
+zmiana trafia do dziennika audytu.
+
+- **To samo konto Stripe** (nowy albo zrotowany klucz konta, którego już używasz): webhook
+  zarejestrowany z Ustawień zostaje. Jego sekret podpisu jest zachowany, więc webhooki dalej
+  przechodzą weryfikację, a opłacone zamówienia dalej odblokowują dostęp. Ostatni krok kreatora
+  pokazuje „Webhook zachowany”.
+- **Inne konto Stripe**: webhook starego konta nie działa na nowym, więc klucz startuje bez niego,
+  a kreator pokazuje „Skonfiguruj webhook na nowym koncie Stripe”. Kliknij **Utwórz webhook** w
+  Ustawienia → Konfiguracja Stripe (wymaga uprawnienia Webhook Endpoints) albo dodaj endpoint w
+  panelu Stripe i ustaw `STRIPE_WEBHOOK_SECRET`. Do tego czasu opłacone zamówienia nie odblokują
+  dostępu.
+
+Każdy tryb ma własny sekret webhooka: Sellf weryfikuje webhooki sekretem trybu, w którym działa,
+więc zapisanie klucza drugiego trybu ich nie zmienia.
+
+Sellf działa w trybie klucza `STRIPE_SECRET_KEY` (`sk_test_`/`rk_test_` = testowy, `sk_live_`/`rk_live_`
+= produkcyjny); bez tej zmiennej build produkcyjny działa w trybie produkcyjnym, a deweloperski w
+testowym. Zapisany klucz zawsze należy do trybu swojego prefiksu. Aktualizacja z 2026.12.1 przypisuje
+webhook zarejestrowany dla klucza ze środowiska do trybu tego klucza, więc klucz testowy na buildzie
+produkcyjnym dalej weryfikuje webhooki.
+
+- **„Skonfiguruj webhook” przy tym samym koncie**: webhook zarejestrowany, zanim Sellf zapisywał ID
+  konta, rozpoznajemy tylko wtedy, gdy nowy klucz może go odczytać w Stripe. Klucz bez uprawnienia
+  Webhook Endpoints tego nie może, więc kreator prosi o konfigurację nawet na tym samym koncie. Kliknij
+  raz **Utwórz webhook**; nic więcej się nie psuje.
+- **Zapisany klucz, którego nie da się odszyfrować** (zmieniony `APP_ENCRYPTION_KEY` albo uszkodzony
+  wiersz): Ustawienia → Płatności pokazują „Zapisanego klucza Stripe nie da się odszyfrować”, a log
+  serwera kod `STRIPE_DB_KEY_UNREADABLE`. Sellf używa wtedy `STRIPE_SECRET_KEY`, jeśli jest ustawiony.
+  Wpisz klucz ponownie w kreatorze. Sekret webhooka, którego nie da się odszyfrować, nie jest
+  zachowywany: kreator prosi o konfigurację webhooka.
+- **Dwa zapisy w tej samej chwili** (dwie karty albo dwóch adminów): jeden wygrywa, drugi to zgłasza i
+  niczego nie zmienia. Sprawdź, który klucz jest aktywny, i w razie potrzeby zapisz ponownie.
+
+## Adres wewnętrzny endpointu MCP
+
+`/api/mcp` przekazuje każde wywołanie narzędzia do tego samego serwera pod `/api/v1`,
+domyślnie `http://127.0.0.1:$PORT` (`PORT` domyślnie `3000`). Ustaw `SELLF_INTERNAL_URL`
+tylko wtedy, gdy aplikacja nie nasłuchuje na pętli zwrotnej IPv4 (np. `HOSTNAME=::1`
+albo układ z sidecarem), np. `SELLF_INTERNAL_URL=http://[::1]:3000`. Nigdy nie wskazuj
+innego hosta: żądania niosą klucz API wywołującego.
+
+## Przerwa w działaniu
+
+Obie zmienne dotyczą źródła na serwerze [przerwy w działaniu](/pl/maintenance/), które działa bez
+bazy danych. Zwykle zostaw je nieustawione: aktualizacja w **Ustawienia → System** sama zarządza
+plikiem.
+
+| Zmienna | Kiedy ustawić |
+|---------|---------------|
+| `SELLF_MAINTENANCE` | Docker i inne wdrożenia bez dostępu do pliku: `true` (także `1`, `on`, `yes`) wstrzymuje sklep, dopóki jej nie usuniesz i nie uruchomisz aplikacji ponownie. |
+| `SELLF_MAINTENANCE_FILE` | Plik przerwy ma leżeć gdzie indziej niż `MAINTENANCE` obok `.env.local`. Ścieżka bezwzględna albo względna wobec katalogu instalacji (tego z `.env.local`). Wpisz ją do `.env.local`; zmienna środowiskowa procesu ma pierwszeństwo przed `.env.local`. |
+
+Aplikacja i skrypt aktualizacji używają tego samego pliku: aktualizacja uruchomiona z panelu
+dostaje ścieżkę, której używa działająca aplikacja, i przekazuje ją uruchamianej wersji. Zmieniona
+wartość zaczyna działać po ponownym uruchomieniu aplikacji ze świeżym środowiskiem (np. aktualizacja
+albo restart przez Stackpilot); aktualizacja z panelu zachowuje ścieżkę, z którą działała aplikacja.
+
+## Materiały produktu
+
+To, co kupujący dostaje na stronie produktu po zakupie, ustawiasz w formularzu produktu w sekcji
+**Co dostaje klient → Elementy treści**. Materiały widzi tylko ktoś z dostępem do produktu.
+
+| Rodzaj | Co widzi kupujący | Pola |
+|--------|-------------------|------|
+| Wideo osadzone | Odtwarzacz | Adres filmu z obsługiwanej platformy |
+| Link do pobrania | Przycisk **Pobierz** | Adres HTTPS u zaufanego dostawcy plików |
+| Link zewnętrzny | Przycisk otwierający stronę w nowej karcie, np. spotkanie, grupę społeczności albo wspólne notatki | Dowolny adres HTTPS do 2048 znaków; etykieta przycisku do 60 znaków (domyślnie **Otwórz link**) |
+| Tekst (Markdown) | Sformatowany tekst: nagłówki, listy, tabele, linki. Surowy HTML się nie wyświetla | Markdown do 20 000 znaków |
+
+Formularz pokazuje podgląd tekstu tak, jak zobaczy go kupujący. Przez API i MCP te same materiały
+zapisujesz w `content_config.content_items` z `type` `external_link`
+(`config.url`, `config.button_label`) albo `markdown_text` (`config.markdown`).
+Po zmianie typu zapis usuwa ustawienia innych typów. Na klucz w `config` należący do innego typu
+API odpowiada błędem 400; klucze, których nie używa żaden typ, zapisuje bez zmian.
+
 ## Wyświetlanie cen
 
 Ceny w sklepie, checkout i panelu administracyjnym używają wybranego języka strony.
@@ -50,6 +216,7 @@ w sklepie, których okno dostępności jest obecnie otwarte. Produkty niewidoczn
 w sklepie nadal działają przez bezpośredni link. Angielskie adresy mają postać
 `/p/slug`, a polskie `/pl/p/slug`, z odnośnikami do drugiej wersji językowej.
 Mapa podaje datę ostatniej modyfikacji produktu.
+Twój `/robots.txt` wskazuje tę samą mapę pod adresem Twojego sklepu.
 
 Odwiedzający bez dostępu widzą dotychczasowy widok zakupu bezpośrednio na stronie
 `/p/slug` produktu widocznego w sklepie. Kupujący nadal widzą swoje treści. Linki
@@ -75,6 +242,10 @@ hasłem. Supabase Auth jest osobną usługą: jej bezpośrednie API wymaga odrę
 konfiguracji dla współdzielonego demo. Samo `DEMO_MODE` nie ogranicza bezpośrednich
 żądań do Supabase. Przed udostępnieniem demo wyłącz tam rejestrację i skonfiguruj
 ograniczenia zmian konta.
+
+## Chwilowe problemy z połączeniem
+
+Chwilowy błąd sieci lub przekroczenie limitu zapytań przy sprawdzaniu sesji w przeglądarce nie wylogowuje kupującego ani administratora. Nieprawidłowa sesja lub usunięte konto nadal wymagają ponownego zalogowania.
 
 ## Lejek porzuconych płatności
 
@@ -104,8 +275,8 @@ harmonogramu (nie wpisuj prawdziwego sekretu do współdzielonego przykładu cro
 ```
 
 To osobne zadanie od `webhook-deliveries-retry`; skonfiguruj oba, jeśli korzystasz
-z obu funkcji. Worker przetwarza opłacone zamówienia z kuponem i późniejsze zwroty;
-nie wykonuje przelewów. Kolejne uruchomienia odzyskują przerwane dzierżawy zadań.
+z obu funkcji. Worker przetwarza opłacone zamówienia z kuponem, opłacone zamówienia
+produktów ze współtwórcą i późniejsze zwroty; nie wykonuje przelewów. Kolejne uruchomienia odzyskują przerwane dzierżawy zadań.
 
 W **Panel → Partnerzy → Naliczanie prowizji** zadania opóźnione o ponad 15 minut
 wywołują ostrzeżenie. Najpierw sprawdź harmonogram i odpowiedzi HTTP.
@@ -120,6 +291,17 @@ Produkty z bezterminowym zwrotem tworzą trwale wstrzymane prowizje: nie można 
 wypłacić, również przez ręczne korekty. Przed kolejną sprzedażą ustaw ograniczony
 okres zwrotu, jeśli prowizje mają dojrzewać; zapisane prowizje zachowują pierwotną
 politykę. Prowizje testowe są widoczne, ale nie wchodzą do rzeczywistych wypłat.
+
+**Udział współtwórcy.** W **Produkt → Sprzedaż i rozliczenia → Udział współtwórcy** dajesz jednej osobie (po adresie
+e-mail jej konta) procent albo stałą kwotę z każdej sprzedaży produktu jednorazowego, z kuponem lub bez. Udział
+sumuje się z prowizją partnera, także gdy to ta sama osoba, i dotyczy tylko zakupów po zapisaniu. Opublikuj
+**regulamin twórcy** w **Panel → Program partnerski → Regulamin twórcy**: osoba akceptuje go na stronie **Moje prowizje**
+i dopiero wtedy wypłaty obejmują jej udziały (do tego czasu są wstrzymane). Kto jest partnerem i współtwórcą,
+akceptuje oba regulaminy. Przełącznik programu partnerskiego dotyczy tylko zapisów partnerów i prowizji z kuponów;
+udziały współtwórcy wymagają ustawień programu (okres wstrzymania, progi), ale nie przełącznika. Przy wyłączonym
+przełączniku dług z prowizji partnera, które już wypłaciłeś (np. po zwrocie), nadal jest potrącany. Współtwórca, który
+zgłosi się do programu partnerskiego, czeka na Twoją akceptację jak każdy zgłaszający; jego udziały współtwórcy w tym
+czasie dalej się naliczają, a wypłaty wracają po akceptacji.
 
 Przy instalacji lub aktualizacji przez StackPilot dodaj ten harmonogram jawnie
 na hoście lub w zewnętrznym schedulerze i sprawdź poprawne wywołanie po restarcie
@@ -143,3 +325,21 @@ elementu embeda. Kupujący nadal może go zmienić:
 `POST /api/embed/checkout-session` przyjmuje opcjonalne `couponCode` (litery, cyfry, `_`, `.`, `-`;
 do 64 znaków). Nieprawidłowy lub niemożliwy do użycia kod zwraca `400` z polem `error`, bez
 tworzenia sesji.
+
+## Przerwa techniczna
+
+Przed aktualizacją lub pracami w sklepie możesz włączyć przerwę z panelu albo pliku serwera. Zobacz [źródła, zatrzymywane operacje i zakończenie przerwy](/pl/maintenance/).
+
+## Walidacja formularzy kuponu i współtwórcy
+
+Formularz kuponu pokazuje błędy przy polach, a po próbie zapisu przewija do pierwszego błędu i ustawia na nim fokus. Pusty limit użyć oznacza brak limitu; wpisany limit musi być liczbą całkowitą od 1 do 10 000 000 globalnie lub od 1 do 10 000 na kupującego. Zero pozostaje widoczne i wymaga poprawienia albo usunięcia. Nazwa kuponu może mieć do 200 znaków; długie nazwy na liście są skracane, a pełna nazwa jest dostępna po najechaniu. Ograniczenie adresów e-mail przyjmuje tylko poprawne adresy; błąd pojawia się przed dodaniem adresu do listy. Błędny adres zapisany wcześniej jest oznaczony również na swoim znaczniku; usuń go, aby wyczyścić błąd i zapisać formularz.
+
+Pola współtwórcy sprawdzają osobno e-mail i udział. Udział procentowy musi mieścić się w zakresie 0,01–100%, z najwyżej dwoma miejscami po przecinku. Udział kwotowy musi być dodatni, zachowywać dokładność wybranej waluty i nie przekraczać maksymalnej wartości podanej przy błędnym polu. Błędne pola blokują zapis; komunikaty o stanie konta pojawiają się wyłącznie po odpowiedzi serwera.
+
+## Prawo do zwrotu zamówienia
+
+Zamówienie zachowuje ustawienie zwrotu produktu (czy zwrot jest możliwy i w jakim okresie) z chwili zakupu. Późniejsza zmiana produktu dotyczy tylko nowych zakupów: kupujący zachowują prawo, z którym kupili, a włączenie zwrotów nie otwiera ich dla wcześniejszych zamówień. Zamówienia złożone przed 2026.12.0 nie mają zapisanego ustawienia i stosują bieżące ustawienie produktu.
+
+## Dostęp po zwrotach
+
+Zwrot usuwa tylko okres zwróconego zamówienia. Nadania administratora i ręczne przedłużenia, także bezterminowe, zostają również po powtórzeniu powiadomienia o zwrocie. Niezależne zakupy, darmowy dostęp i wczesny dostęp z innych oczekujących przelewów zachowują własne ważne okresy. Anulowanie przelewu z dostępem od złożenia usuwa jego okres także po późniejszym zakupie; zwrot faktury subskrypcji zachowuje okresy kupione osobno. Zobacz [dostęp z kilku zakupów](/pl/custom-checkout/#dostęp-z-kilku-zakupów) oraz opis, jak liczą się zamówienia, nadania i terminy zapisane przed 2026.12.2.

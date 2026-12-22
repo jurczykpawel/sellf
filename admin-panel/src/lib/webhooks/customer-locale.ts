@@ -1,4 +1,4 @@
-/** Buyer language comes from the event's own record, then the shop default. */
+/** Buyer language comes from the event's own record (for a grant without an order: its license, else the buyer's own), then the shop default. */
 import { z } from 'zod';
 import { defaultLocale, type Locale } from '@/lib/locales';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -16,16 +16,36 @@ export async function resolveCustomerLocale(db: SupabaseClient, saved: unknown):
   return configured.success ? configured.data : defaultLocale;
 }
 
+/** The language saved with an order: its own metadata, else the checkout metadata of its subscription. */
+export async function savedOrderLocale(db: SupabaseClient, order: { metadata?: unknown; subscription_id?: string | null } | null): Promise<Locale | undefined> {
+  const own = customerLocaleSchema.safeParse((order?.metadata as Record<string, unknown> | null | undefined)?.locale);
+  if (own.success) return own.data;
+  if (!order?.subscription_id) return undefined;
+  const { data: sub, error } = await db.from('subscriptions').select('metadata').eq('id', order.subscription_id).maybeSingle();
+  if (error) throw new Error('Subscription language unavailable');
+  const fromSubscription = customerLocaleSchema.safeParse(sub?.metadata?.locale);
+  return fromSubscription.success ? fromSubscription.data : undefined;
+}
+
 export async function orderCustomerLocale(db: SupabaseClient, id: string): Promise<Locale> {
   const { data, error } = await db.from('payment_transactions').select('metadata,subscription_id').eq('id', id).maybeSingle();
   if (error) throw new Error('Order language unavailable');
-  let saved = data?.metadata?.locale;
-  if (!customerLocaleSchema.safeParse(saved).success && data?.subscription_id) {
-    const { data: sub, error: subError } = await db.from('subscriptions').select('metadata').eq('id', data.subscription_id).maybeSingle();
-    if (subError) throw new Error('Subscription language unavailable');
-    saved = sub?.metadata?.locale;
-  }
-  return resolveCustomerLocale(db, saved);
+  return resolveCustomerLocale(db, await savedOrderLocale(db, data));
+}
+
+/**
+ * A grant without an order (manual, API): the language its license was issued in, so access.* and license.*
+ * agree, else the buyer's own (latest order, then account; buyer_mail_locale).
+ */
+async function grantLocale(db: SupabaseClient, accessId: string, email: unknown): Promise<unknown> {
+  const { data: license, error } = await db.from('issued_licenses').select('customer_locale').eq('access_grant_id', accessId)
+    .not('customer_locale', 'is', null).order('issued_at', { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error('Grant language unavailable');
+  if (license?.customer_locale) return license.customer_locale;
+  if (typeof email !== 'string') return undefined;
+  const buyer = await db.rpc('buyer_mail_locale', { p_email: email });
+  if (buyer.error) throw new Error('Buyer language unavailable');
+  return buyer.data;
 }
 
 /** Used once before customization and signing, including committed SQL events. */
@@ -33,7 +53,8 @@ export async function withCustomerLocale(event: string, input: unknown, db: Supa
   if (!input || typeof input !== 'object' || !('customer' in input) || !input.customer || typeof input.customer !== 'object') return input;
   const data = input as Record<string, any>;
   let saved = data.customer.locale;
-  const orderId = data.order?.orderId ?? data.payment?.id ?? data.license?.orderId ?? data.sourceOrder?.id;
+  // sourceOrders lists the newest order first; with several (repeat purchase) it still gives the language.
+  const orderId = data.order?.orderId ?? data.payment?.id ?? data.license?.orderId ?? data.sourceOrder?.id ?? data.sourceOrders?.[0]?.id;
   if (typeof orderId === 'string') {
     saved = await orderCustomerLocale(db, orderId);
   } else if (event.startsWith('license.') && typeof data.license?.order === 'string') {
@@ -56,6 +77,8 @@ export async function withCustomerLocale(event: string, input: unknown, db: Supa
     const { data: sub, error } = await db.from('subscriptions').select('metadata').eq('stripe_subscription_id', data.subscription.stripeSubscriptionId).maybeSingle();
     if (error) throw new Error('Subscription language unavailable');
     saved = sub?.metadata?.locale;
+  } else if (event.startsWith('access.') && typeof data.access?.id === 'string') {
+    saved = saved ?? await grantLocale(db, data.access.id, data.customer.email);
   } else if (event === 'lead.captured' && data.leadId) {
     const { data: lead, error } = await db.from('lead_submissions').select('locale').eq('id', data.leadId).maybeSingle();
     if (error) throw new Error('Lead language unavailable');

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** Premium template key entry: format check and replacement confirmation (W148-6). @see TemplateLicenses.tsx */
+/** Premium template key entry: format check and replacement confirmation. @see TemplateLicenses.tsx */
 import React from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -64,4 +64,13 @@ it('saves a first key for a template without a confirmation step', async () => {
   fireEvent.change(key, { target: { value: keyFor('storefront-b') } });
   fireEvent.submit(key.closest('form')!);
   await waitFor(() => expect(posts()).toHaveLength(1));
+});
+
+it('uses the catalogue names for every premium template in the status list and selector', async () => {
+  setup();
+  await waitFor(() => expect(screen.getByText(pl.templateLicenses.states.valid)).toBeTruthy());
+  for (const label of ['Sklep z główną ofertą', 'Sklep z wyszukiwarką', 'Sklep twórcy']) {
+    expect(screen.getByRole('option', { name: label })).toBeTruthy();
+    expect(screen.getAllByText(label)).toHaveLength(2);
+  }
 });

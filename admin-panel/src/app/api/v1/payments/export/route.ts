@@ -5,7 +5,6 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import {
   handleCorsPreFlight,
   apiError,
@@ -17,21 +16,12 @@ import {
   getApiCorsHeaders,
 } from '@/lib/api';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
-import { paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
+import { parseSearchParam } from '@/lib/api/filters';
+import { applyPaymentDateRange, paymentSearchQuery, VALID_PAYMENT_STATUSES, exportFiltersSchema } from '@/lib/payments/search';
 import { currencyExponent, fromMinorUnits } from '@/lib/currency/minor-units';
 import { resolveCurrentTier } from '@/lib/license/resolve';
 import { hasFeature } from '@/lib/license/features';
 import { buildCsv } from '@/lib/csv/sanitize';
-
-const exportFiltersSchema = z.object({
-  status: z.string().optional(),
-  searchTerm: z.string().max(200).optional(),
-  search: z.string().max(200).optional(),
-  product_id: z.uuid().optional(),
-  date_from: z.string().refine(value => Number.isFinite(Date.parse(value))).optional(),
-  date_to: z.string().refine(value => Number.isFinite(Date.parse(value))).optional(),
-  dateRange: z.string().refine(value => value === 'all' || (/^\d+$/.test(value) && Number(value) > 0 && Number(value) <= 3650)).optional(),
-});
 
 export async function OPTIONS(request: NextRequest) {
   return handleCorsPreFlight(request);
@@ -44,8 +34,8 @@ export async function OPTIONS(request: NextRequest) {
  *
  * Body:
  * - status: 'all' | 'completed' | 'refunded' | 'failed' | 'pending' (default: 'all')
- * - date_from: ISO date string (optional)
- * - date_to: ISO date string (optional)
+ * - date_from / date_to: ISO 8601 date or date-time with Z/offset (paymentDateSchema); anything else is 400
+ *   with error.details.<field>
  * - product_id: UUID (optional)
  * - search / searchTerm: free-text payment search (max 200 characters)
  * - dateRange: lookback in days, or 'all' (optional)
@@ -62,7 +52,9 @@ export async function POST(request: NextRequest) {
     }
 
     const parsed = exportFiltersSchema.safeParse(await parseJsonBody<unknown>(request));
-    if (!parsed.success) return apiError(request, 'INVALID_INPUT', 'Invalid export filters');
+    // Each refused field is named the way GET /payments names an unreadable date: { field: ['invalid'] }.
+    if (!parsed.success) return apiError(request, 'INVALID_INPUT', 'Invalid export filters',
+      Object.fromEntries(parsed.error.issues.map(issue => [String(issue.path[0] ?? 'body'), ['invalid']])));
     const filters = parsed.data;
     if (filters.status && filters.status !== 'all' && ![...VALID_PAYMENT_STATUSES, 'failed'].includes(filters.status)) {
       return apiError(request, 'INVALID_INPUT', 'Invalid payment status');
@@ -84,7 +76,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const search = filters.search ?? filters.searchTerm ?? '';
+    const search = parseSearchParam(filters.search ?? filters.searchTerm);
 
     // Build query for transactions
     let query = paymentSearchQuery(auth.supabase, search)
@@ -103,7 +95,8 @@ export async function POST(request: NextRequest) {
         refund_reason,
         created_at,
         updated_at,
-        products!inner(name, slug)
+        product_name,
+        products(name, slug)
       `)
       .order('created_at', { ascending: false }).order('id', { ascending: false });
 
@@ -112,19 +105,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Apply date range filter
-    if (filters.date_from) {
-      const fromDate = new Date(filters.date_from);
-      if (!isNaN(fromDate.getTime())) {
-        query = query.gte('created_at', fromDate.toISOString());
-      }
-    }
-
-    if (filters.date_to) {
-      const toDate = new Date(filters.date_to);
-      if (!isNaN(toDate.getTime())) {
-        query = query.lte('created_at', toDate.toISOString());
-      }
-    }
+    query = applyPaymentDateRange(query, filters.date_from, filters.date_to);
 
     if (filters.product_id) {
       query = query.eq('product_id', filters.product_id);
@@ -180,7 +161,7 @@ export async function POST(request: NextRequest) {
         transaction.session_id || '',
         transaction.user_id || '',
         transaction.customer_email || '',
-        (product as Record<string, unknown> | null)?.name || '',
+        (product as Record<string, unknown> | null)?.name || transaction.product_name || '',
         (product as Record<string, unknown> | null)?.slug || '',
         money(transaction.amount),
         transaction.currency,

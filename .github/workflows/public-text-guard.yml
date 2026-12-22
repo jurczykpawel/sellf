@@ -1,0 +1,55 @@
+name: Public text guard
+
+# Removes entries of outside authors that contain a secret or describe a vulnerability, and marks
+# doubtful ones for review. A thread with other people's comments is redacted and closed, not deleted.
+# The original is always copied to the private moderation repository first.
+# Rules catch secrets; Jev (TypeSafe) judges the meaning; public_text_guard_jev.py decides.
+# .github/scripts/public_text_guard.py is generated from the maintainer's canonical scanner
+# (`public-text-guard --sync`); do not edit it here.
+#
+# Secrets: PUBLIC_GUARD_TOKEN (fine-grained PAT), PUBLIC_GUARD_PRIVATE_PATTERNS (one regex per line),
+# TYPESAFE_API_KEY.
+# Logs are public: the script never prints entry text or matched fragments.
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  # Base-repository context; only the title and body are read, pull request code is never checked out.
+  pull_request_target:
+    types: [opened, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  discussion:
+    types: [created, edited]
+  discussion_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+# One run per entry at a time, so quick edits do not create two private copies.
+concurrency:
+  group: public-text-guard-${{ github.event.comment.node_id || github.event.discussion.node_id || github.event.issue.node_id || github.event.pull_request.node_id }}
+  cancel-in-progress: false
+
+jobs:
+  moderate:
+    if: ${{ !contains(fromJSON('["jurczykpawel","dependabot[bot]","github-actions[bot]"]'), github.event.comment.user.login || github.event.discussion.user.login || github.event.issue.user.login || github.event.pull_request.user.login) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - run: python3 .github/scripts/public_text_guard_action.py
+        env:
+          PUBLIC_GUARD_TOKEN: ${{ secrets.PUBLIC_GUARD_TOKEN }}
+          PUBLIC_GUARD_PRIVATE_PATTERNS: ${{ secrets.PUBLIC_GUARD_PRIVATE_PATTERNS }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}

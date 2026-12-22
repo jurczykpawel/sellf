@@ -528,6 +528,7 @@ describe('API Keys', () => {
         'payments:refund',
         'webhooks:read',
         'webhooks:write',
+        'integrations:read',
         'integrations:write',
         'refund-requests:read',
         'refund-requests:write',
@@ -538,6 +539,8 @@ describe('API Keys', () => {
         'system:write',
         'licenses:read',
         'licenses:write',
+        'imports:read',
+        'imports:write',
       ];
       expect([...ALL_SCOPES].sort()).toEqual([...migrationSnapshot].sort());
     });

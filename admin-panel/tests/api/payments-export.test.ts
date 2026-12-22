@@ -18,9 +18,9 @@ interface ApiResponse<T> {
 describe('Payments Export API v1', () => {
   let testProductId: string;
   const testTransactionIds: string[] = [];
+  const randomStr = Math.random().toString(36).substring(7);
 
   beforeAll(async () => {
-    const randomStr = Math.random().toString(36).substring(7);
 
     // Create test product
     const { data: product, error: productErr } = await supabase
@@ -135,6 +135,21 @@ describe('Payments Export API v1', () => {
       expect(csv).toContain('Status');
     });
 
+    it('ignores spaces around a pasted search phrase', async () => {
+      const apiKey = await createTestApiKey();
+
+      const response = await fetch(`${API_URL}/api/v1/payments/export`, {
+        method: 'POST',
+        headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ search: `  export-customer1-${randomStr} ` }),
+      });
+
+      expect(response.status).toBe(200);
+      const csv = await response.text();
+      expect(csv).toContain(`export-customer1-${randomStr}@example.com`);
+      expect(csv).not.toContain(`export-customer2-${randomStr}@example.com`);
+    });
+
     it('should filter by status=completed', async () => {
       const apiKey = await createTestApiKey();
 
@@ -239,6 +254,14 @@ describe('Payments Export API v1', () => {
 
       expect(status).toBe(400);
       expect(data.error!.code).toBe('INVALID_INPUT');
+    });
+
+    it('names the unreadable date field like the payment list does', async () => {
+      for (const field of ['date_from', 'date_to'] as const) {
+        const { status, data } = await post<{ error: { code: string; details?: Record<string, string[]> } }>('/api/v1/payments/export', { [field]: 1 });
+        expect(status).toBe(400);
+        expect(data.error).toMatchObject({ code: 'INVALID_INPUT', details: { [field]: ['invalid'] } });
+      }
     });
 
     it('should return empty CSV with headers when no data matches', async () => {

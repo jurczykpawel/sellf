@@ -10,7 +10,7 @@ function read(rel: string): string {
 }
 
 describe('integrations have cross-request cache', () => {
-  const integrationsSource = read('src/lib/actions/integrations.ts');
+  const integrationsSource = read('src/lib/integrations/public-config.ts');
 
   it('getPublicIntegrationsConfig is wrapped in unstable_cache', () => {
     expect(integrationsSource).toMatch(/unstable_cache/);

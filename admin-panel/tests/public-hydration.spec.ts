@@ -3,6 +3,8 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import type { Page } from '@playwright/test';
 import { acceptAllCookies } from './helpers/consent';
+import { deleteCoupons } from './helpers/db-cleanup';
+import { waitForHydration } from './helpers/hydration';
 
 const slug = `public-hydration-${Date.now()}`;
 const email = 'contact@example.com';
@@ -23,7 +25,7 @@ test.beforeAll(async () => {
   const profileProduct = await admin.from('products').insert({
     slug: `${slug}-profile`, name: 'Profile hydration', price: 49, currency: 'PLN', is_active: true,
     checkout_profile: { v: 1, modules: [
-      { id: 'buyer', types: ['person', 'organization'], gus: false, bank_transfer_for: ['organization'] },
+      { id: 'buyer', types: ['person', 'organization'], bank_transfer_for: ['organization'] },
       { id: 'recipient', for: ['organization'] }, { id: 'phone', required: true },
       { id: 'quantity', min: 1, max: 5, mode: 'checkout' },
       { id: 'participants', required: true, prefill_from_buyer: false },
@@ -34,11 +36,7 @@ test.beforeAll(async () => {
   expect(coupon.error).toBeNull(); couponId = coupon.data!.id;
 });
 test.afterAll(async () => {
-  if (couponId) {
-    await admin.from('coupon_reservations').delete().eq('coupon_id', couponId);
-    await admin.from('coupon_redemptions').delete().eq('coupon_id', couponId);
-    await admin.from('coupons').delete().eq('id', couponId);
-  }
+  await deleteCoupons([couponId]);
   if (profileProductId) {
     await admin.from('payment_transactions').delete().eq('product_id', profileProductId);
     const removed = await admin.from('products').delete().eq('id', profileProductId); expect(removed.error).toBeNull();
@@ -91,18 +89,20 @@ for (const locale of ['pl', 'en'] as const) {
       await expect(buyer).toBeEnabled();
       await buyer.selectOption('organization');
       await page.locator('[id="buyer.first_name"]').fill('Jan');
-      await page.locator('[id="buyer.company_name"]').fill('Example workshop');
+      // The organization uses the standard invoice section: manual path for the company.
+      await page.getByRole('button', { name: locale === 'pl' ? 'Nie mam NIP albo firma jest spoza UE' : 'I have no NIP or the company is outside the EU' }).click();
+      await page.locator('#companyName').fill('Example workshop');
       await page.locator('#phone').fill('500100200');
       await page.locator('#checkoutQuantity').fill('2');
-      const recipient = page.getByRole('checkbox', { name: locale === 'pl' ? 'Inny odbiorca' : 'Different recipient' });
+      const recipient = page.getByRole('checkbox', { name: locale === 'pl' ? 'Faktura dla innej placówki (odbiorca)' : 'Invoice for another institution (recipient)' });
       await recipient.check();
-      await page.locator('[id="recipient.city"]').fill('Warszawa');
+      await page.locator('#recipientNip').fill('5260250995');
       await page.locator('[id="participants.0.first_name"]').fill('Ala');
       await expect(page.locator('[id="participants.1.first_name"]')).toBeEnabled();
       await expect(buyer).toHaveValue('organization');
       await expect(page.locator('[id="buyer.first_name"]')).toHaveValue('Jan');
-      await expect(page.locator('[id="buyer.company_name"]')).toHaveValue('Example workshop');
-      await expect(page.locator('[id="recipient.city"]')).toHaveValue('Warszawa');
+      await expect(page.locator('#companyName')).toHaveValue('Example workshop');
+      await expect(page.locator('#recipientNip')).toHaveValue('5260250995');
       await expect(page.locator('[id="participants.0.first_name"]')).toHaveValue('Ala');
       await expect(page.locator('#phone')).toHaveValue('500100200');
       expect(errors).toEqual([]);
@@ -144,10 +144,7 @@ for (const locale of ['pl', 'en'] as const) {
       const response = await page.goto(path, { waitUntil: 'load' });
       expect(response?.status(), path).toBe(200);
       await expect(page.locator('h1').first()).toBeVisible();
-      await page.waitForFunction(() => {
-        const h1 = document.querySelector('h1');
-        return !!h1 && Object.keys(h1).some(key => key.startsWith('__reactFiber$'));
-      });
+      await waitForHydration(page.locator('h1'));
       expect(errors, path).toEqual([]);
       expect(response?.headers()['cache-control'], path).toMatch(/\bno-transform\b/);
       if (path.endsWith(slug)) {

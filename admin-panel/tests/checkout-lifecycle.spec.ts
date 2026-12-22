@@ -19,7 +19,7 @@ const server = createServer(async (request, response) => {
     if (url.pathname === '/api/create-payment-intent') {
       attempts.push(body);
       response.end(JSON.stringify(body.expireOnly ? { success: true } : { clientSecret: 'cs_test_first_secret_value', checkoutSessionId: 'cs_test_first', bindingToken: 'binding-first' }));
-    } else response.end(JSON.stringify(url.pathname === '/api/validate-email' ? { success: true, data: { isValid: true } } : { success: true }));
+    } else response.end(JSON.stringify({ success: true }));
     return;
   }
   response.setHeader('Content-Type', 'text/html');
@@ -33,7 +33,7 @@ test.beforeAll(async () => {
     'next/navigation', '@stripe/react-stripe-js/checkout', '@/lib/actions/checkout', '@/lib/stripe/client',
     '@/contexts/AuthContext', '@/components/providers/config-provider', '@/components/providers/theme-provider',
     '@/hooks/useTracking', '@/hooks/useOrderBumps', '@/hooks/useOto', '@/hooks/useFreeAccess', '@/hooks/useCheckoutRedirect',
-    '@/hooks/useCoupon', '@/lib/orders/transfer-public', '@/hooks/useInvoiceData', '@/components/DemoCheckoutNotice', '@/components/checkout/InvoiceFields', './ProductShowcase',
+    '@/hooks/useCoupon', '@/lib/orders/transfer-public', '@/hooks/useInvoiceData', '@/components/DemoCheckoutNotice', '@/components/checkout/InvoiceSection', './ProductShowcase',
   ];
   // Exact-specifier filter: Bun 1.3.14 drops next-intl's provider from the bundle when onResolve matches every import.
   const mockFilter = `^(${mocks.map(name => name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')})$`;
@@ -78,7 +78,16 @@ for (const locale of ['en', 'pl']) for (const outcome of ['leave', 'redirect', '
       await page.goBack();
       await expect(page.locator('button[type="submit"]')).toBeVisible();
       await expect(page.getByTestId('payment-fields')).toBeVisible();
-      await expect.poll(() => attempts.filter(attempt => !attempt.expireOnly)).toHaveLength(2);
+      // The page opens again with a new attempt. After a declined payment the tab gives the typed address back
+      // (remembered-email.ts), so that attempt is replaced by one that carries it; after leaving nothing was typed.
+      const reopened = () => attempts.filter(attempt => !attempt.expireOnly).slice(1);
+      if (outcome === 'decline') {
+        await expect.poll(() => reopened().at(-1)?.email).toBe('buyer@example.com');
+        expect(reopened().length).toBeLessThanOrEqual(2);
+      } else {
+        await expect.poll(() => reopened()).toHaveLength(1);
+        expect(reopened()[0]).not.toHaveProperty('email');
+      }
     } else {
       expect(attempts.filter(attempt => attempt.expireOnly)).toEqual([]);
       await page.goBack();

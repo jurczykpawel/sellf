@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { ProductStateGuard } from './helpers/product-state';
 import { getStripeCheckoutSession } from './helpers/stripe-checkout';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 /**
  * Order Bump Security Tests
@@ -379,12 +380,7 @@ test.describe('Order Bump with Coupon', () => {
 
   test.afterAll(async () => {
     await productGuard.restore();
-    if (couponExcludeBumps) {
-      await supabaseAdmin.from('coupons').delete().eq('id', couponExcludeBumps.id);
-    }
-    if (couponIncludeBumps) {
-      await supabaseAdmin.from('coupons').delete().eq('id', couponIncludeBumps.id);
-    }
+    await deleteCoupons([couponExcludeBumps?.id, couponIncludeBumps?.id]);
     if (orderBump) {
       await supabaseAdmin.from('order_bumps').delete().eq('id', orderBump.id);
     }

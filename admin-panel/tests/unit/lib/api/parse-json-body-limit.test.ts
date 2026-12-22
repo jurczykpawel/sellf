@@ -55,3 +55,21 @@ describe('parseJsonBody — byte limit', () => {
     await expect(parseJsonBody(req)).rejects.toBeInstanceOf(ApiValidationError);
   });
 });
+
+describe('parseJsonBody — body shape', () => {
+  const req = (body?: string) => new NextRequest('http://localhost/api/v1/test', { method: 'POST', ...(body !== undefined && { body }) });
+
+  it.each(['1000', '[]', '"x"', 'null', 'true'])('rejects %s: every API v1 body is a JSON object', async body => {
+    await expect(parseJsonBody(req(body))).rejects.toBeInstanceOf(ApiValidationError);
+  });
+
+  it('rejects an empty body unless the route allows one', async () => {
+    await expect(parseJsonBody(req(''))).rejects.toBeInstanceOf(ApiValidationError);
+    await expect(parseJsonBody(req(''), { allowEmpty: true })).resolves.toEqual({});
+    await expect(parseJsonBody(req(), { allowEmpty: true })).resolves.toEqual({});
+  });
+
+  it('still rejects malformed JSON when an empty body is allowed', async () => {
+    await expect(parseJsonBody(req('{"amount": 100,}'), { allowEmpty: true })).rejects.toBeInstanceOf(ApiValidationError);
+  });
+});

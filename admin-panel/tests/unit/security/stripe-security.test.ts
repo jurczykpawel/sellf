@@ -43,6 +43,11 @@ const REFUND_ROUTE_SOURCE = readFileSync(
   resolve(__dirname, '../../../src/app/api/admin/payments/refund/route.ts'),
   'utf-8'
 );
+// Every refund entry point delegates to one shared operation.
+const REFUND_OPERATION_SOURCE = readFileSync(
+  resolve(__dirname, '../../../src/lib/refunds/issue.ts'),
+  'utf-8'
+);
 
 // The refund/dispute transaction lookup (payment intent id or session id) was extracted
 // from route.ts into a shared, parameterized helper; the `.maybeSingle()` calls live there now.
@@ -151,12 +156,12 @@ describe('Stripe Integration Security', () => {
         const longName = 'A'.repeat(200);
         const input: PaymentMetadata = {
           first_name: longName,
-          nip: '12345678901234567890123456789', // 29 chars, limit 20
+          nip: '1'.repeat(45), // limit TAX_ID_MAX_LENGTH (40), the one tax id limit
         };
 
         const result = sanitizePaymentMetadata(input);
         expect(result.first_name?.length).toBe(100);
-        expect(result.nip?.length).toBe(20);
+        expect(result.nip?.length).toBe(40);
       });
     });
 
@@ -383,17 +388,22 @@ describe('Stripe Integration Security', () => {
 
   describe('Refund Security', () => {
     describe('Production refund route patterns', () => {
-      it('should verify production refund route checks transaction status', () => {
-        expect(REFUND_ROUTE_SOURCE).toContain('isRefundablePaymentStatus(transaction.status)');
+      it('should verify production refund route uses the shared refund operation', () => {
+        expect(REFUND_ROUTE_SOURCE).toContain("from '@/lib/refunds/issue'");
+        expect(REFUND_ROUTE_SOURCE).toContain('issueRefund(');
       });
 
-      it('should verify production refund route validates amount bounds', () => {
-        expect(REFUND_ROUTE_SOURCE).toContain('refundAmount > maxRefundable');
+      it('should verify the refund operation checks transaction status', () => {
+        expect(REFUND_OPERATION_SOURCE).toContain('isRefundablePaymentStatus(transaction.status)');
       });
 
-      it('should verify production refund route delegates access revocation to shared service', () => {
-        expect(REFUND_ROUTE_SOURCE).toContain('revokeTransactionAccess');
-        expect(REFUND_ROUTE_SOURCE).toContain("from '@/lib/services/access-revocation'");
+      it('should verify the refund operation validates amount bounds', () => {
+        expect(REFUND_OPERATION_SOURCE).toContain('refundAmount > remaining');
+      });
+
+      it('should verify the refund operation delegates access revocation to shared service', () => {
+        expect(REFUND_OPERATION_SOURCE).toContain('revokeTransactionAccess');
+        expect(REFUND_OPERATION_SOURCE).toContain("from '@/lib/services/access-revocation'");
       });
 
       it('should verify production refund route requires admin auth', () => {

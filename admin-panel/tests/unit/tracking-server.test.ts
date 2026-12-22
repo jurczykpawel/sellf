@@ -82,6 +82,7 @@ function createGtmSSConfig(overrides: Record<string, unknown> = {}) {
   return createDefaultConfig({
     gtm_ss_enabled: true,
     gtm_server_container_url: 'https://gtm.example.com',
+    ga4_measurement_id: 'G-TEST123456',
     ...overrides,
   });
 }
@@ -219,6 +220,31 @@ describe('trackServerSideConversion', () => {
     const mod = await import('@/lib/tracking/server');
     return mod.trackServerSideConversion;
   }
+
+  it.each(['none', 'marketing'])('routes the fulfilled order with %s consent in strict mode', async consent => {
+    const { serverPurchaseConversion } = await import('@/lib/services/fulfill-paid-order');
+    const track = await getTrackFn();
+    setupSupabaseMock(createGtmSSConfig({ conversion_tracking_mode: 'strict' }));
+    setupMultiFetchMock([
+      { pattern: 'gtm.example.com', body: {} },
+      { pattern: 'graph.facebook.com', body: { events_received: 1 } },
+    ]);
+    const purchase = serverPurchaseConversion({
+      kind: 'stripe', source: 'stripe_webhook', sessionId: 'cs_test_consent', txId: 'tx', consent,
+      productId: 'course', productName: 'Course', slug: 'course', amount: 1700, currency: 'pln',
+      email: 'test@example.com', baseUrl: 'https://shop.example',
+    });
+    const result = await track(purchase!);
+    if (consent === 'none') {
+      expect(result).toMatchObject({ skipped: true, reason: 'no_consent_strict_mode' });
+      expect(undiciFetch).not.toHaveBeenCalled();
+    } else {
+      expect(result.success).toBe(true);
+      for (const destination of ['gtm_ss', 'fb_capi']) {
+        expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ destination, status: 'success' }));
+      }
+    }
+  });
 
   // ----- Event type filtering -----
 
@@ -398,6 +424,18 @@ describe('trackServerSideConversion', () => {
         skipped: true,
         reason: 'no_consent_strict_mode',
       });
+    });
+
+    it('sends the full event in strict mode when the order carries marketing consent (W465)', async () => {
+      const trackServerSideConversion = await getTrackFn();
+      setupSupabaseMock(createDefaultConfig({ conversion_tracking_mode: 'strict' }));
+      setupFetchMock({ events_received: 1 });
+
+      const result = await trackServerSideConversion({ ...createDefaultTrackingData(), hasConsent: true });
+
+      expect(result.success).toBe(true);
+      const body = JSON.parse(vi.mocked(undiciFetch).mock.calls[0][1]?.body as string);
+      expect(body.data[0].data_processing_options).toBeUndefined();
     });
 
     it('should send under LDU when mode is limited (Purchase)', async () => {
@@ -649,13 +687,13 @@ describe('trackServerSideConversion', () => {
       expect(undiciFetch).toHaveBeenCalledOnce();
 
       const [url, options] = vi.mocked(undiciFetch).mock.calls[0];
-      expect(url).toBe('https://gtm.example.com/mp/collect');
+      const sent = new URL(url as string);
+      expect(sent.origin + sent.pathname).toBe('https://gtm.example.com/g/collect');
       expect(options?.method).toBe('POST');
-
-      const body = JSON.parse(options?.body as string);
-      expect(body.event_name).toBe('Purchase');
-      expect(body.event_id).toBe('evt_gtm_123');
-      expect(body.user_data.em).toEqual([KNOWN_HASH_TEST_EMAIL]);
+      expect(sent.searchParams.get('tid')).toBe('G-TEST123456');
+      expect(sent.searchParams.get('en')).toBe('purchase');
+      expect(sent.searchParams.get('ep.meta_event_id')).toBe('evt_gtm_123');
+      expect(sent.searchParams.get('ep.user_data.email_address')).toBe(KNOWN_HASH_TEST_EMAIL);
     });
 
     it('should strip trailing slash from container URL', async () => {
@@ -669,7 +707,7 @@ describe('trackServerSideConversion', () => {
       await trackServerSideConversion(createDefaultTrackingData());
 
       const [url] = vi.mocked(undiciFetch).mock.calls[0];
-      expect(url).toBe('https://gtm.example.com/mp/collect');
+      expect(String(url).startsWith('https://gtm.example.com/g/collect?')).toBe(true);
     });
 
     it('should send to both GTM SS and FB CAPI when both are configured', async () => {

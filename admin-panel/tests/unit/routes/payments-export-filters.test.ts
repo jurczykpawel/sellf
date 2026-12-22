@@ -8,10 +8,10 @@ vi.mock('@/lib/license/resolve', () => ({ resolveCurrentTier: mocks.tier }));
 import { POST } from '@/app/api/v1/payments/export/route';
 function chain(data: unknown[]) {
   const query = {
-    select: vi.fn(), order: vi.fn(), eq: vi.fn(), gte: vi.fn(), lte: vi.fn(), or: vi.fn(), limit: vi.fn(), range: vi.fn(),
+    select: vi.fn(), order: vi.fn(), eq: vi.fn(), gte: vi.fn(), lt: vi.fn(), lte: vi.fn(), or: vi.fn(), limit: vi.fn(), range: vi.fn(),
     then: (resolve: (result: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve),
   };
-  for (const method of ['select', 'order', 'eq', 'gte', 'lte', 'or', 'limit', 'range'] as const) query[method].mockReturnValue(query);
+  for (const method of ['select', 'order', 'eq', 'gte', 'lt', 'lte', 'or', 'limit', 'range'] as const) query[method].mockReturnValue(query);
   return query;
 }
 function request(body: unknown) {
@@ -45,7 +45,7 @@ describe('payment export filters', () => {
     expect((await POST(request({ product_id, date_from: '2026-01-01', date_to: '2026-02-01' }))).status).toBe(200);
     expect(payments.eq).toHaveBeenCalledWith('product_id', product_id);
     expect(payments.gte).toHaveBeenCalledWith('created_at', '2026-01-01T00:00:00.000Z');
-    expect(payments.lte).toHaveBeenCalledWith('created_at', '2026-02-01T00:00:00.000Z');
+    expect(payments.lt).toHaveBeenCalledWith('created_at', '2026-02-02T00:00:00.000Z');
   });
   it('leaves all rows eligible without filters', async () => {
     expect((await POST(request({}))).status).toBe(200);
@@ -53,7 +53,7 @@ describe('payment export filters', () => {
     expect(payments.or).not.toHaveBeenCalled();
     expect(payments.gte).not.toHaveBeenCalled();
   });
-  it.each([{ searchTerm: 42 }, { searchTerm: 'x'.repeat(201) }, null, { date_from: 'invalid' }])('rejects invalid filters %j before quota', async body => {
+  it.each([{ searchTerm: 42 }, { searchTerm: 'x'.repeat(201) }, null, { date_from: 'invalid' }, { date_to: '1' }])('rejects invalid filters %j before quota', async body => {
     expect((await POST(request(body))).status).toBe(400);
     expect(mocks.rate).not.toHaveBeenCalled();
   });

@@ -4,15 +4,21 @@
  * @see leads/config.ts — shared consent settings validation
  */
 
+import { maxLengthMessage } from '@/lib/validations/messages';
 import { validateLeadSettings } from '@/lib/leads/config';
 import { parseCheckoutProfile } from '@/lib/checkout-modules/profile';
 import { parseVideoUrl, isTrustedVideoPlatform } from '@/lib/videoUtils';
 import { SUPPORTED_CURRENCY_CODES } from '@/lib/constants';
 import { currencyExponent, minimumChargeAmount } from '@/lib/currency/minor-units';
 import { getTrustedDownloadProviders } from '@/lib/trustedDownloadProviders';
+import { BUTTON_LABEL_MAX_LENGTH, FOREIGN_CONFIG_KEY_ERROR, MARKDOWN_MAX_LENGTH, foreignConfigKeys, isHttpsUrl } from '@/lib/content-items';
 import { CHECKOUT_TEMPLATE_SLUGS } from '@/lib/checkout-templates/types';
 import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
+
+/** How a product delivers what was bought; the products_content_delivery_type_check constraint stores the same values. */
+export const CONTENT_DELIVERY_TYPES = ['content', 'redirect'] as const;
+export type ContentDeliveryType = typeof CONTENT_DELIVERY_TYPES[number];
 
 /**
  * Explicit field list for Products API v1 responses.
@@ -22,7 +28,7 @@ import { isRelativeOrHttpUrl } from '@/lib/validations/redirect';
  *
  * @see supabase/migrations/20250101000000_core_schema.sql (products table)
  */
-export const PRODUCT_API_FIELDS = `id, event_mode, allow_repeat_purchase, sessions:product_sessions(id,starts_at,ends_at,timezone,title,venue,online_url,extra_days,capacity,sales_open,sort,tiers:product_price_tiers(id,label,price,seats,sale_ends_at,sort)), name, slug, description, long_description, icon, image_url, thumbnail_url, preview_video_url, preview_video_config, price, currency, features, marketing_fields, layout_template, checkout_template, checkout_profile, custom_checkout_fields, is_active, is_featured, is_listed, is_bundle, available_from, available_until, auto_grant_duration_days, content_delivery_type, content_config, is_refundable, refund_period_days, enable_waitlist, allow_custom_price, custom_price_min, show_price_presets, custom_price_presets, vat_rate, price_includes_vat, vat_exempt, vat_exempt_note, omnibus_exempt, sale_price, sale_price_until, sale_quantity_limit, success_redirect_url, pass_params_to_redirect, product_type, billing_interval, billing_interval_count, recurring_price, trial_days, lead_consent_required, lead_consent_version, lead_consent_text_pl, lead_consent_text_en, embed_enabled, issue_license_on_purchase, license_tier, license_duration_days, created_at, updated_at`;
+export const PRODUCT_API_FIELDS = `id, event_mode, allow_repeat_purchase, sessions:product_sessions(id,starts_at,ends_at,timezone,title,venue,online_url,extra_days,capacity,sales_open,sort,tiers:product_price_tiers(id,label,price,seats,sale_ends_at,sort)), name, slug, description, long_description, icon, image_url, thumbnail_url, preview_video_url, preview_video_config, price, currency, features, marketing_fields, layout_template, checkout_template, checkout_profile, custom_checkout_fields, is_active, is_featured, is_listed, archived_at, is_bundle, available_from, available_until, auto_grant_duration_days, content_delivery_type, content_config, is_refundable, refund_period_days, enable_waitlist, allow_custom_price, custom_price_min, show_price_presets, custom_price_presets, vat_rate, price_includes_vat, vat_exempt, vat_exempt_note, omnibus_exempt, sale_price, sale_price_until, sale_quantity_limit, sale_quantity_sold, success_redirect_url, pass_params_to_redirect, product_type, billing_interval, billing_interval_count, recurring_price, trial_days, lead_consent_required, lead_consent_version, lead_consent_text_pl, lead_consent_text_en, embed_enabled, issue_license_on_purchase, license_tier, license_duration_days, created_at, updated_at`;
 
 /**
  * SECURITY FIX (V13): Escape ILIKE special characters to prevent SQL pattern injection
@@ -175,7 +181,7 @@ export function validateName(name: unknown): ValidationResult {
     if (trimmedName.length === 0) {
       errors.push('Name cannot be empty');
     } else if (trimmedName.length > 200) {
-      errors.push('Name must be less than 200 characters');
+      errors.push(maxLengthMessage('Name', 200));
     }
   }
   
@@ -195,7 +201,7 @@ function validateDescription(description: unknown): ValidationResult {
     const trimmedDescription = description.trim();
 
     if (trimmedDescription.length > 1000) {
-      errors.push('Description must be less than 1000 characters');
+      errors.push(maxLengthMessage('Description', 1000));
     }
   }
   
@@ -219,7 +225,7 @@ export function validatePrice(price: unknown): ValidationResult {
 }
 
 /** Zero-decimal currencies (JPY, KRW, VND...) cannot carry fractional prices: Stripe would charge a different amount than stored. */
-/** Longest license validity a product may declare (100 years); `null` = no expiry. W146 B7. */
+/** Longest license validity a product may declare (100 years); `null` = no expiry. */
 export const MAX_LICENSE_DURATION_DAYS = 36500;
 export function licenseDurationError(days: number | null | undefined): 'license_duration' | null {
   if (days == null) return null;
@@ -260,7 +266,7 @@ function validateIcon(icon: unknown): ValidationResult {
     errors.push('Icon is required');
   } else if (icon.length > 20) {
     // Allow longer length for multi-codepoint emojis (e.g., 🛠️ = 3 chars)
-    errors.push('Icon must be less than 20 characters');
+    errors.push(maxLengthMessage('Icon', 20));
   } else {
     // Check if it's a valid icon: either emoji(s) or alphanumeric icon name
     const isAlphanumericIcon = /^[a-zA-Z0-9-_]+$/.test(icon);
@@ -278,11 +284,9 @@ function validateIcon(icon: unknown): ValidationResult {
 
 function validateContentDeliveryType(type: unknown): ValidationResult {
   const errors: string[] = [];
-  const validTypes = ['content', 'redirect'];
-  
   if (!type || typeof type !== 'string') {
     errors.push('Content delivery type is required');
-  } else if (!validTypes.includes(type)) {
+  } else if (!(CONTENT_DELIVERY_TYPES as readonly string[]).includes(type)) {
     errors.push('Invalid content delivery type');
   }
   
@@ -447,9 +451,9 @@ function validateContentConfig(contentConfig: unknown): ValidationResult {
       const itemType = item.type;
       const itemConfig = item.config as Record<string, unknown> | undefined;
 
-      // URLs must use the key matching their content type.
-      const wrongKey = itemType === 'download_link' ? 'embed_url' : itemType === 'video_embed' ? 'download_url' : null;
-      if (wrongKey && itemConfig?.[wrongKey]) errors.push(`Content item ${index + 1}: URL does not match content type`);
+      for (const key of foreignConfigKeys(itemType, itemConfig ?? {})) {
+        errors.push(`Content item ${index + 1}: "${key}" ${FOREIGN_CONFIG_KEY_ERROR}`);
+      }
 
       // Validate video embed URLs
       if (itemType === 'video_embed') {
@@ -512,6 +516,24 @@ function validateContentConfig(contentConfig: unknown): ValidationResult {
               errors.push(`Content item ${index + 1}: Invalid download URL format`);
             }
           }
+        }
+      }
+
+      else if (itemType === 'external_link') {
+        const url = itemConfig?.url;
+        const label = itemConfig?.button_label;
+        if (typeof url !== 'string' || !isHttpsUrl(url)) {
+          errors.push(`Content item ${index + 1}: Link URL is required and must use HTTPS`);
+        }
+        if (label != null && (typeof label !== 'string' || label.length > BUTTON_LABEL_MAX_LENGTH)) {
+          errors.push(`Content item ${index + 1}: Button label must be a string of ${BUTTON_LABEL_MAX_LENGTH} characters or less`);
+        }
+      }
+
+      else if (itemType === 'markdown_text') {
+        const markdown = itemConfig?.markdown;
+        if (typeof markdown !== 'string' || !markdown.trim() || markdown.length > MARKDOWN_MAX_LENGTH) {
+          errors.push(`Content item ${index + 1}: Text is required and must be ${MARKDOWN_MAX_LENGTH} characters or less`);
         }
       }
     });
@@ -640,7 +662,7 @@ export function validateCreateProduct(data: unknown): ValidationResult {
   errors.push(...validateSubscriptionFields(input).errors);
 
   if (input.checkout_profile != null) {
-    const profile = parseCheckoutProfile(input.checkout_profile, input, true);
+    const profile = parseCheckoutProfile(input.checkout_profile, input);
     if (!profile.success) errors.push(...profile.error.issues.map(i => `checkout_profile: ${i.message}`));
   }
 
@@ -830,7 +852,7 @@ export function validateUpdateProduct(data: unknown): ValidationResult {
   }
 
   if (input.checkout_profile != null) {
-    const profile = parseCheckoutProfile(input.checkout_profile, input, true);
+    const profile = parseCheckoutProfile(input.checkout_profile, input);
     if (!profile.success) errors.push(...profile.error.issues.map(i => `checkout_profile: ${i.message}`));
   }
 

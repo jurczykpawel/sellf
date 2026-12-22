@@ -1,19 +1,24 @@
 /**
  * Apply the stored dispute decision before delivering its durable consumer notification.
- * @see supabase/migrations/20261101035039_payment_dispute_state.sql
+ * @see supabase/migrations/20261110235905_release_2026_11_0_fulfillment_core.sql
  */
 import { buildLicenseRevokeWebhookData } from '@/lib/services/license-revoke-webhook-payload';
 import type { RevokedLicenseRow } from '@/lib/services/license-revoke-webhook-payload';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
+import { recordHeldPaymentDispute } from '@/lib/stripe/payment-reconciliation';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import type Stripe from 'stripe';
 import type { createAdminClient } from '@/lib/supabase/admin';
 
+/**
+ * @param eventCreated Stripe event time (seconds) of `eventDispute`; a dispute recorded on a held payment keeps the
+ *   newest event. Defaults to now for a dispute just retrieved from Stripe.
+ */
 export async function handleChargeDispute(
   eventDispute: Stripe.Dispute, db: ReturnType<typeof createAdminClient>, stripe: Stripe,
-  closed: boolean,
+  closed: boolean, eventCreated: number = Math.floor(Date.now() / 1000),
 ): Promise<{ processed: boolean; message: string }> {
   let dispute = eventDispute.charge ? eventDispute : await stripe.disputes.retrieve(eventDispute.id);
   const chargeId = typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id;
@@ -36,9 +41,22 @@ export async function handleChargeDispute(
   const transaction = await findTransactionByOrderId<{ id: string; order_number: number; product_id: string; session_id: string | null; status: string; refunded_amount: number | null }>(
     db,paymentIntentId,'id, order_number, product_id, session_id, status, refunded_amount',
   );
-  if (!transaction) return pendingPaymentResult(db,stripe,paymentIntentId);
-  if (transaction.status === 'pending') return { processed: false, message: 'Payment awaiting completion' };
-  if (charge.amount_refunded !== (transaction.refunded_amount ?? 0)) {
+  if (!transaction || transaction.status === 'pending') {
+    // Held for the administrator without an order: recorded on its reconciliation record, then acknowledged (W362).
+    if (await recordHeldPaymentDispute(db, paymentIntentId, {
+      id: dispute.id, status: dispute.status, closed: outcomeClosed, amount: dispute.amount,
+      currency: (dispute.currency ?? '').toUpperCase(), reason: dispute.reason, created: new Date(dispute.created * 1000).toISOString(),
+      event_created: new Date(eventCreated * 1000).toISOString(),
+    })) {
+      return { processed: true, message: 'Dispute recorded on a held payment without an order' };
+    }
+    if (transaction) return { processed: false, message: 'Payment awaiting completion' };
+    return pendingPaymentResult(db,stripe,paymentIntentId);
+  }
+  // The refund state decides what a new dispute state suspends; a state already stored (e.g. applied by the
+  // completion of a held payment) changes nothing, so only its notification is sent.
+  if (charge.amount_refunded !== (transaction.refunded_amount ?? 0)
+    && !await isDisputeStateStored(db, dispute.id, transaction.id, dispute.status, outcomeClosed)) {
     return { processed: false, message: 'Refund state awaiting reconciliation' };
   }
   const { data, error } = await db.rpc('apply_payment_dispute', {
@@ -58,27 +76,75 @@ export async function handleChargeDispute(
   const { data: product, error: productError } = await db.from('products')
     .select('id, name, slug').eq('id', transaction.product_id).single();
   if (productError) return { processed: false, message: 'Dispute product unavailable' };
-  const restoredAccess = Array.isArray(details.restoredAccess) ? details.restoredAccess : [];
-  for (const access of restoredAccess as Array<Record<string, unknown>>) {
-    if (!access.guestPurchaseId || access.userId || details.status !== 'won') continue;
-    const productId = String(access.productId);
-    const { data: accessProduct, error: accessProductError } = productId === product?.id
-      ? { data: product, error: null }
-      : await db.from('products').select('id, name, slug').eq('id', productId).single();
-    if (accessProductError) return { processed: false, message: 'Restored product unavailable' };
-    await WebhookService.trigger('access.updated', {
-      customer: payload.customer, product: accessProduct, reason: 'dispute_won',
-      actor: { type: 'system', id: null }, occurredAt: new Date().toISOString(),
-      sourceOrder: { id: payment.id, orderId: payment.id, orderNumber: transaction.order_number },
-      sourceOrders: [{ id: payment.id, orderId: payment.id, orderNumber: transaction.order_number }],
-      accessGrantedAt: access.grantedAt, accessExpiresAt: access.expiresAt,
-      grantSource: 'purchase', accessEndsAt: access.expiresAt,
-      access: { id: access.guestPurchaseId, grantedAt: access.grantedAt, expiresAt: access.expiresAt,
-        statusBefore: 'revoked', statusAfter: 'active', expiredAt: null, revokedAt: null },
-    }, db, productId, `dispute:${dispute.id}:guest:${access.guestPurchaseId}:${productId}`);
+  const productsById = new Map<string, unknown>(product ? [[product.id, product]] : []);
+  const productFor = async (productId: string): Promise<unknown | null> => {
+    if (!productsById.has(productId)) {
+      const { data, error } = await db.from('products').select('id, name, slug').eq('id', productId).single();
+      if (error) return null;
+      productsById.set(productId, data);
+    }
+    return productsById.get(productId);
+  };
+  const order = { id: payment.id, orderId: payment.id, orderNumber: transaction.order_number };
+  /** A guest entitlement has no access record: its guest purchase stands for it, as in access.* of a signed-in buyer. */
+  const guestAccessEvent = (change: GuestAccessChange, accessProduct: unknown) => {
+    const occurredAt = new Date().toISOString();
+    const suspended = change.kind === 'suspended';
+    return {
+      customer: payload.customer, product: accessProduct, reason: suspended ? 'stripe_dispute' : 'dispute_won',
+      ...(suspended ? { revocationReason: 'dispute' } : {}),
+      actor: { type: 'system', id: null }, occurredAt, sourceOrder: order, sourceOrders: [order],
+      accessGrantedAt: change.grantedAt, accessExpiresAt: change.expiresAt, grantSource: 'purchase', accessEndsAt: change.expiresAt,
+      access: { id: change.guestPurchaseId, grantedAt: change.grantedAt, expiresAt: change.expiresAt, updatedAt: occurredAt,
+        statusBefore: suspended ? 'active' : 'revoked', statusAfter: suspended ? 'revoked' : 'active',
+        expiredAt: null, revokedAt: suspended ? occurredAt : null },
+    };
+  };
+  const guestChanges = details.accessRevoked === true
+    ? await suspendedGuestAccess(db, dispute.id) : restoredGuestAccess(details.restoredAccess);
+  if (!guestChanges) return { processed: false, message: 'Suspended guest access unavailable' };
+  for (const change of guestChanges) {
+    const accessProduct = await productFor(change.productId);
+    if (!accessProduct) return { processed: false, message: 'Disputed product unavailable' };
+    await WebhookService.trigger('access.updated', guestAccessEvent(change, accessProduct), db, change.productId,
+      `dispute:${dispute.id}:guest${change.kind === 'suspended' ? '-suspended' : ''}:${change.guestPurchaseId}:${change.productId}`);
   }
   await WebhookService.trigger(outcomeClosed ? 'dispute.closed' : 'dispute.created', {
-    ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
+    ...payload, product: { ...(payload.product as object), ...product }, payment: { ...payment, orderNumber: transaction.order_number, paymentIntentId }, dispute: { ...details, restoredLicenses, stripeChargeId: chargeId },
   },db,transaction.product_id);
   return { processed: true, message: 'Dispute outcome recorded and integrations notified' };
+}
+
+/** True when this dispute is already stored on the order with this status and outcome. Throws on a read error. */
+async function isDisputeStateStored(
+  db: ReturnType<typeof createAdminClient>, disputeId: string, transactionId: string, status: string, closed: boolean,
+): Promise<boolean> {
+  const { data, error } = await db.from('payment_disputes').select('transaction_id, status, closed')
+    .eq('stripe_dispute_id', disputeId).maybeSingle();
+  if (error) throw new Error('Dispute state unavailable');
+  return data?.transaction_id === transactionId && data.status === status && data.closed === closed;
+}
+
+interface GuestAccessChange {
+  kind: 'suspended' | 'restored';
+  guestPurchaseId: string;
+  productId: string;
+  grantedAt: unknown;
+  expiresAt: unknown;
+}
+
+/** Guest entitlements a dispute that ended in the seller's favour gave back (the RPC lists them in restoredAccess). */
+function restoredGuestAccess(restoredAccess: unknown): GuestAccessChange[] {
+  return (Array.isArray(restoredAccess) ? restoredAccess as Array<Record<string, unknown>> : [])
+    .filter(access => access.guestPurchaseId && !access.userId)
+    .map(access => ({ kind: 'restored', guestPurchaseId: String(access.guestPurchaseId), productId: String(access.productId),
+      grantedAt: access.grantedAt, expiresAt: access.expiresAt }));
+}
+
+/** Guest entitlements the dispute suspended (dispute_suspended_guest_access). null = cannot be read. */
+async function suspendedGuestAccess(db: ReturnType<typeof createAdminClient>, disputeId: string): Promise<GuestAccessChange[] | null> {
+  const { data, error } = await db.rpc('dispute_suspended_guest_access', { p_dispute_id: disputeId });
+  if (error) return null;
+  return (data ?? []).map(row => ({ kind: 'suspended', guestPurchaseId: row.guest_purchase_id, productId: row.product_id,
+    grantedAt: row.granted_at, expiresAt: row.expires_at }));
 }

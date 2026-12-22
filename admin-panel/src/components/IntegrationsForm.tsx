@@ -7,6 +7,8 @@ import { IntegrationsInput } from '@/lib/validations/integrations'
 import ConversionTrackingModeField from '@/components/ConversionTrackingModeField'
 import CurrencySettings from '@/components/settings/CurrencySettings'
 import GUSSettings from '@/components/settings/GUSSettings'
+import ConsentModeSettings from '@/components/integrations/ConsentModeSettings'
+import type { DraftError } from '@/lib/consent/external/panel'
 import { toast } from 'sonner'
 
 /**
@@ -17,9 +19,11 @@ export type IntegrationsFormInitialData = IntegrationsInput & { facebook_capi_to
 
 interface IntegrationsFormProps {
   initialData: IntegrationsFormInitialData | null | undefined
+  /** Pro or higher: "Banner from your site" can be chosen and edited. */
+  hasExternalConsent: boolean
 }
 
-export default function IntegrationsForm({ initialData }: IntegrationsFormProps) {
+export default function IntegrationsForm({ initialData, hasExternalConsent }: IntegrationsFormProps) {
   const t = useTranslations('integrations')
   const [formData, setFormData] = useState<IntegrationsInput>(() => {
     const editable: IntegrationsFormInitialData = { ...(initialData ?? {}) }
@@ -31,20 +35,33 @@ export default function IntegrationsForm({ initialData }: IntegrationsFormProps)
   const [dirtyFields, setDirtyFields] = useState<Set<keyof IntegrationsInput>>(new Set())
 
   const [loading, setLoading] = useState(false)
+  const [consentError, setConsentError] = useState<DraftError | null>(null)
   const [activeTab, setActiveTab] = useState<'analytics' | 'marketing' | 'consents' | 'currency' | 'gus'>('analytics')
 
   // --- CONFIG HANDLERS ---
   const handleConfigSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    const external = formData.consent_provider === 'external'
+    if (external && consentError) {
+      setActiveTab('consents')
+      toast.error(t(`consentMode.errors.${consentError.code}`, { value: consentError.value ?? '' }))
+      return
+    }
     setLoading(true)
     try {
       const changedData = Array.from(dirtyFields).reduce<IntegrationsInput>((payload, field) => {
-        payload[field] = formData[field] as never
+        // Going back to the Sellf banner changes only the mode: the stored settings stay (no Pro needed).
+        if (field !== 'external_consent' || external) payload[field] = formData[field] as never
         return payload
       }, {})
       const result = await updateIntegrationsConfig(changedData)
       if (result.error) {
-        toast.error(result.error)
+        const details = 'details' in result ? result.details : undefined
+        const messages = Object.entries(details ?? {}).flatMap(([field, errors]) =>
+          field === 'ga4_measurement_id' ? [t('gtm.ga4MeasurementIdInvalid')] : errors
+        )
+        const summary = details && Object.hasOwn(details, 'ga4_measurement_id') ? '' : result.error
+        toast.error([summary, messages.join(' ')].filter(Boolean).join(': '))
       } else {
         toast.success(t('messages.saveSuccess'))
         if (dirtyFields.has('facebook_capi_token')) {
@@ -277,6 +294,16 @@ export default function IntegrationsForm({ initialData }: IntegrationsFormProps)
                         <span className="text-sm font-medium text-sf-body">{t('gtm.ssEnabled')}</span>
                       </label>
                       <p className="mt-1 text-xs text-sf-muted ml-6">{t('gtm.ssEnabledHelp')}</p>
+                      {formData.gtm_ss_enabled && (
+                        <div className="mt-4 md:w-1/2">
+                          <label className="block text-sm font-medium text-sf-body mb-1" htmlFor="ga4_measurement_id">{t('gtm.ga4MeasurementId')}</label>
+                          <input id="ga4_measurement_id" type="text" placeholder={t('gtm.ga4MeasurementIdPlaceholder')} value={formData.ga4_measurement_id || ''} onChange={(e) => handleChange('ga4_measurement_id', e.target.value)} className="w-full border-2 border-sf-border-medium px-3 py-2 bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent outline-none" />
+                          <p className="mt-1 text-xs text-sf-muted">{t('gtm.ga4MeasurementIdHelp')}</p>
+                          {!formData.ga4_measurement_id && (
+                            <p role="alert" className="mt-2 text-sm text-sf-warning">{t('gtm.ga4MeasurementIdMissing')}</p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -551,10 +578,20 @@ Facebook: 1 konwersja (deduplikacja po event_id)`}
                   </div>
                 </details>
 
-                 <div className="flex items-center h-5 gap-3">
-                    <input id="consent" type="checkbox" checked={formData.cookie_consent_enabled} onChange={(e) => handleChange('cookie_consent_enabled', e.target.checked)} className="w-4 h-4 text-sf-accent rounded" />
-                    <label htmlFor="consent" className="text-sm font-medium text-sf-heading">{t('cookieConsent.requireConsent')}</label>
-                 </div>
+                <ConsentModeSettings
+                  provider={formData.consent_provider === 'external' ? 'external' : 'sellf'}
+                  stored={formData.external_consent}
+                  hasPro={hasExternalConsent}
+                  saved={dirtyFields.size === 0}
+                  onProvider={(provider) => handleChange('consent_provider', provider)}
+                  onSettings={(value, error) => { setConsentError(error); handleChange('external_consent', value) }}
+                  sellfOptions={
+                    <div className="flex items-center h-5 gap-3">
+                      <input id="consent" type="checkbox" checked={formData.cookie_consent_enabled} onChange={(e) => handleChange('cookie_consent_enabled', e.target.checked)} className="w-4 h-4 text-sf-accent rounded" />
+                      <label htmlFor="consent" className="text-sm font-medium text-sf-heading">{t('cookieConsent.requireConsent')}</label>
+                    </div>
+                  }
+                />
 
                  {/* Conversion tracking mode (radio group) */}
                  <ConversionTrackingModeField

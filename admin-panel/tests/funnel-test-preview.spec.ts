@@ -17,6 +17,7 @@
 import { test, expect } from '@playwright/test';
 import { createTestAdmin, loginAsAdmin, supabaseAdmin, setAuthSession } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 test.describe('Admin Funnel Test Preview', () => {
   // run sequentially because data setup is shared
@@ -39,7 +40,6 @@ test.describe('Admin Funnel Test Preview', () => {
   // IDs needed for order bump / coupon setup
   let bumpMainId: string;
   let bumpAddonId: string;
-  let couponProductId: string;
   let orderBumpId: string;
   let couponCode: string;
   let couponId: string;
@@ -118,7 +118,7 @@ test.describe('Admin Funnel Test Preview', () => {
 
     // 3. Product with coupon
     couponProductSlug = `funnel-coupon-${ts}`;
-    const { data: couponProd } = await supabaseAdmin
+    const { error: couponProductError } = await supabaseAdmin
       .from('products')
       .insert({
         name: 'Funnel Test — Coupon',
@@ -132,7 +132,7 @@ test.describe('Admin Funnel Test Preview', () => {
       })
       .select()
       .single();
-    couponProductId = couponProd!.id;
+    expect(couponProductError).toBeNull();
 
     couponCode = `FUNNEL20-${ts}`;
     const { data: couponData } = await supabaseAdmin
@@ -174,9 +174,7 @@ test.describe('Admin Funnel Test Preview', () => {
     if (orderBumpId) {
       await supabaseAdmin.from('order_bumps').delete().eq('id', orderBumpId);
     }
-    if (couponId) {
-      await supabaseAdmin.from('coupons').delete().eq('id', couponId);
-    }
+    await deleteCoupons([couponId]);
     const slugs = [simpleProductSlug, bumpMainSlug, bumpAddonSlug, couponProductSlug, pwywProductSlug];
     for (const slug of slugs) {
       if (slug) {

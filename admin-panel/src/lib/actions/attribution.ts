@@ -1,29 +1,14 @@
 'use server';
 
 /**
- * Admin read of an order's frozen purchase source (payment details "Source" box).
- * @see supabase/migrations/20261103120000_purchase_attribution.sql
+ * Admin attribution rules. The order's purchase source for the payment details is read by
+ * getPaymentDetailSections (src/lib/actions/payment-details.ts).
+ * @see supabase/migrations/20261110235907_release_2026_11_0_attribution_mail_analytics.sql
  */
 
 import { z } from 'zod';
-import { PURCHASE_ATTRIBUTION_COLUMNS, toPurchaseAttributionView } from '@/lib/attribution/report';
 import { withAdminAuth } from '@/lib/actions/admin-auth';
 import type { ActionResponse } from '@/lib/actions/admin-auth';
-import type { PurchaseAttributionView } from '@/lib/attribution/report';
-
-export async function getPurchaseAttribution(transactionId: string): Promise<ActionResponse<PurchaseAttributionView | null>> {
-  if (!z.uuid().safeParse(transactionId).success) return { success: false, error: 'Invalid transaction' };
-  return withAdminAuth(async ({ supabase }) => {
-    // RLS: purchase_attribution is readable only by admins.
-    const { data, error } = await supabase.from('purchase_attribution')
-      .select(PURCHASE_ATTRIBUTION_COLUMNS).eq('transaction_id', transactionId).maybeSingle();
-    if (error) {
-      console.error('[getPurchaseAttribution] Error:', error.message);
-      return { success: false, error: 'Failed to load source' };
-    }
-    return { success: true, data: data ? toPurchaseAttributionView(data as unknown as Parameters<typeof toPurchaseAttributionView>[0]) : null };
-  });
-}
 
 export interface AttributionRuleInput {
   id?: string;

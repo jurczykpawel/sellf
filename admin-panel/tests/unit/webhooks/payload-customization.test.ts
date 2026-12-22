@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { selectDataFields, renderTemplate, buildEndpointBody } from '@/lib/webhooks/payload-customization';
+import { selectDataFields, renderTemplate, buildEndpointBody, validatePayloadFieldSelection, selectableDataKeys } from '@/lib/webhooks/payload-customization';
+import recordedPurchase from '../../fixtures/business-events/card-purchase.json';
 
 describe('selectDataFields', () => {
   const data = { email: 'a@b.com', amount: 10, secret_note: 'x' };
@@ -60,5 +61,38 @@ describe('buildEndpointBody', () => {
       data: { email: 'a@b.com' },
       brand: 'tsa',
     });
+  });
+});
+
+describe('validatePayloadFieldSelection', () => {
+  it('accepts null and top-level data keys of the documented events', () => {
+    expect(validatePayloadFieldSelection(null)).toEqual({ valid: true });
+    expect(validatePayloadFieldSelection(['customer', 'order', 'payment', 'refund'])).toEqual({ valid: true });
+  });
+  it.each([[['customer.email']], [['order', 'nope']], [[]], ['customer'], [[1]]])('rejects %j', (selection) => {
+    const result = validatePayloadFieldSelection(selection);
+    expect(result.valid).toBe(false);
+  });
+  it('names the unsupported entries', () => {
+    const result = validatePayloadFieldSelection(['customer.email', 'order']);
+    expect(result.valid ? '' : result.error).toContain('customer.email');
+  });
+});
+
+describe('selectableDataKeys', () => {
+  it('lists the data keys of the chosen events', () => {
+    expect(selectableDataKeys(['refund.issued'])).toEqual(expect.arrayContaining(['customer', 'product', 'payment', 'refund']));
+    expect(selectableDataKeys(['refund.issued'])).not.toContain('order');
+  });
+  it('covers every key of a recorded purchase.completed payload', () => {
+    expect(selectableDataKeys(['purchase.completed'])).toEqual(expect.arrayContaining(Object.keys(recordedPurchase.payload.data)));
+  });
+});
+
+describe('renderTemplate with dotted paths', () => {
+  it('resolves {{a.b}} from the event data when no flat placeholder has that name', () => {
+    const data = { refund: { amount: 6150, currency: 'PLN' }, payment: { id: 'pay_1' }, customer: { email: 'a@b.com' } };
+    expect(renderTemplate({ refunded: '{{refund.amount}} {{refund.currency}}', who: '{{customer.email}}', none: '{{refund.missing}}', obj: '{{refund}}' }, {}, data))
+      .toEqual({ refunded: '6150 PLN', who: 'a@b.com', none: '', obj: '' });
   });
 });

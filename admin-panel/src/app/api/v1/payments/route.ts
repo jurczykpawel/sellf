@@ -16,8 +16,9 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCursor } from '@/lib/api/pagination';
+import { parseSearchParam } from '@/lib/api/filters';
 import { escapeIlikePattern, validateUUID } from '@/lib/validations/product';
-import { paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
+import { applyPaymentDateRange, paymentDateSchema, paymentSearchQuery, VALID_PAYMENT_STATUSES } from '@/lib/payments/search';
 import { firstRelated } from '@/lib/supabase/relations';
 import { PURCHASE_ATTRIBUTION_COLUMNS, toPurchaseAttributionView } from '@/lib/attribution/report';
 import type { PaymentTransactionLineItem } from '@/types/payment';
@@ -39,9 +40,9 @@ export async function OPTIONS(request: NextRequest) {
  * - product_id: string (filter by product)
  * - email: string (filter by customer email substring)
  * - search: string, max 200 chars (exact order number such as `1300` or `#1300`, or free-text match across customer email,
- *   Stripe session id, Stripe payment intent id, and product name/slug)
- * - date_from: string ISO date (filter from date)
- * - date_to: string ISO date (filter to date)
+ *   Stripe session id, Stripe payment intent id, exact transaction id, and product name/slug)
+ * - date_from: ISO 8601 date or date-time with Z/offset (paymentDateSchema); anything else is 400
+ * - date_to: same format as date_from
  * - sort: string (default '-created_at')
  * - embed: 'attribution' — adds `attribution` (frozen purchase source, @see lib/attribution/report.ts)
  */
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status') || 'all';
     const productId = searchParams.get('product_id');
     const email = searchParams.get('email');
-    const search = searchParams.get('search') || '';
+    const search = parseSearchParam(searchParams.get('search'));
     const dateFrom = searchParams.get('date_from');
     const dateTo = searchParams.get('date_to');
     const sort = searchParams.get('sort') || '-created_at';
@@ -74,6 +75,13 @@ export async function GET(request: NextRequest) {
       return apiError(request, 'INVALID_INPUT', 'Search query must be 200 characters or less');
     }
 
+    // An unreadable date must not widen the list to every payment.
+    for (const [param, value] of [['date_from', dateFrom], ['date_to', dateTo]] as const) {
+      if (value !== null && !paymentDateSchema.safeParse(value).success) {
+        return apiError(request, 'INVALID_INPUT', `Invalid ${param}: use an ISO 8601 date`, { [param]: ['invalid'] });
+      }
+    }
+
     // Build query
     let query = paymentSearchQuery(adminClient, search)
       .select(`
@@ -84,7 +92,8 @@ export async function GET(request: NextRequest) {
         status,
         stripe_payment_intent_id,
         product_id,
-        products!inner(name, slug, custom_checkout_fields, is_bundle),
+        product_name,
+        products(name, slug, custom_checkout_fields, is_bundle),
         user_id,
         session_id,
         metadata,
@@ -92,10 +101,13 @@ export async function GET(request: NextRequest) {
         coupon_redemptions(coupons!coupon_redemptions_coupon_id_fkey(code)),
         custom_field_values,
         order_details,
-        payment_provider,payment_due_at,transfer_details,
-        reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,reopened_at,
+        payment_provider,payment_due_at,transfer_details,subscription_id,
+        transfer_mail_sent_at,reminder_mail_sent_at,cancelled_mail_sent_at,transfer_paid_mail_sent_at,
+        transfer_mail_delivery_unknown,reminder_mail_delivery_unknown,cancelled_mail_delivery_unknown,transfer_paid_mail_delivery_unknown,
+        reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,cancel_note,reopened_at,provider_payment_ref,source_system,source_ref,source_gateway,
         invoices(status,number,view_url,error,attempts),
         refund_id,
+        refund_status,
         refunded_amount,
         refunded_at,
         refund_reason,
@@ -135,19 +147,7 @@ export async function GET(request: NextRequest) {
 
 
     // Filter by date range
-    if (dateFrom) {
-      const fromDate = new Date(dateFrom);
-      if (!isNaN(fromDate.getTime())) {
-        query = query.gte('created_at', fromDate.toISOString());
-      }
-    }
-
-    if (dateTo) {
-      const toDate = new Date(dateTo);
-      if (!isNaN(toDate.getTime())) {
-        query = query.lte('created_at', toDate.toISOString());
-      }
-    }
+    query = applyPaymentDateRange(query, dateFrom, dateTo);
 
     // Sorting
     const isDescending = sort.startsWith('-');
@@ -307,12 +307,22 @@ export async function GET(request: NextRequest) {
         amount: p.amount,
         currency: p.currency,
         status: p.status,
-        payment_provider: p.payment_provider, payment_due_at: p.payment_due_at, transfer_details: p.transfer_details,
-        reminder_at: p.reminder_at, release_at: p.release_at, invoice_hold_at: p.invoice_hold_at, transfer_declared_at: p.transfer_declared_at, transfer_declared_note: p.transfer_declared_note, cancel_reason: p.cancel_reason, reopened_at: p.reopened_at,
+        payment_provider: p.payment_provider, payment_due_at: p.payment_due_at, transfer_details: p.transfer_details, subscription_id: p.subscription_id ?? null,
+        reminder_at: p.reminder_at, release_at: p.release_at, invoice_hold_at: p.invoice_hold_at, transfer_declared_at: p.transfer_declared_at, transfer_declared_note: p.transfer_declared_note, cancel_reason: p.cancel_reason, cancel_note: p.cancel_note ?? null, reopened_at: p.reopened_at, provider_payment_ref: p.provider_payment_ref ?? null,
+        source_system: p.source_system ?? null, source_ref: p.source_ref ?? null, source_gateway: p.source_gateway ?? null,
+        transfer_mail_sent_at: p.transfer_mail_sent_at,
+        reminder_mail_sent_at: p.reminder_mail_sent_at,
+        cancelled_mail_sent_at: p.cancelled_mail_sent_at,
+        transfer_paid_mail_sent_at: p.transfer_paid_mail_sent_at,
+        transfer_mail_delivery_unknown: p.transfer_mail_delivery_unknown,
+        reminder_mail_delivery_unknown: p.reminder_mail_delivery_unknown,
+        cancelled_mail_delivery_unknown: p.cancelled_mail_delivery_unknown,
+        transfer_paid_mail_delivery_unknown: p.transfer_paid_mail_delivery_unknown,
         stripe_payment_intent_id: p.stripe_payment_intent_id,
         product: {
           id: p.product_id,
-          name: productRel?.name,
+          // Purchase-time name once the product was permanently deleted.
+          name: productRel?.name ?? p.product_name,
           slug: productRel?.slug,
           custom_checkout_fields: Array.isArray(productRel?.custom_checkout_fields)
             ? productRel.custom_checkout_fields
@@ -337,6 +347,7 @@ export async function GET(request: NextRequest) {
         refunded_amount: p.refunded_amount ?? 0,
         refund: p.refund_id ? {
           id: p.refund_id,
+          status: p.refund_status,
           amount: p.refunded_amount,
           refunded_at: p.refunded_at,
           reason: p.refund_reason,

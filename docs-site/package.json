@@ -11,8 +11,11 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.41.11",
-    "astro": "7.4.5",
-    "sharp": "^0.35.5"
+    "@astrojs/starlight": "0.43.2",
+    "astro": "7.4.14",
+    "sharp": "^0.35.6"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }

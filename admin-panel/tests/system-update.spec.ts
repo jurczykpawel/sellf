@@ -12,6 +12,7 @@
 import { test, expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { setAuthSession } from './helpers/admin-auth';
+import { openSettingsTab } from './helpers/settings-tabs';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -83,11 +84,11 @@ test.describe('System Update API v1', () => {
       expect(body.error.code).toBe('UNAUTHORIZED');
     });
 
-    test('should return 401 for non-admin user', async ({ page }) => {
+    test('should return 403 for non-admin user', async ({ page }) => {
       await loginAsAdmin(page, regularEmail, regularPassword);
       const response = await page.request.get('/api/v1/system/update-check');
-      // Non-admin users don't have admin_users record, so session auth fails
-      expect(response.status()).toBe(401);
+      // Signed in without an admin_users record: identified, not allowed
+      expect(response.status()).toBe(403);
     });
 
     test('should return update info for admin @J107', async ({ page }) => {
@@ -153,10 +154,10 @@ test.describe('System Update API v1', () => {
       expect(response.status()).toBe(401);
     });
 
-    test('should return 401 for non-admin user', async ({ page }) => {
+    test('should return 403 for non-admin user', async ({ page }) => {
       await loginAsAdmin(page, regularEmail, regularPassword);
       const response = await page.request.post('/api/v1/system/upgrade');
-      expect(response.status()).toBe(401);
+      expect(response.status()).toBe(403);
     });
 
     test('should follow the advertised upgrade capability', async ({ page }) => {
@@ -302,10 +303,7 @@ test.describe('System Update Settings UI', () => {
 
 
   const gotoSystemSettings = async (page: any) => {
-    await page.goto('/dashboard/settings');
-    await page.waitForLoadState('domcontentloaded');
-    await page.getByRole('button', { name: /^System$/i }).click();
-    await page.waitForSelector('text=System Update', { timeout: 10000 });
+    await openSettingsTab(page, /^System$/i, page.locator('text=System Update').first());
   };
 
   test.beforeAll(async () => {

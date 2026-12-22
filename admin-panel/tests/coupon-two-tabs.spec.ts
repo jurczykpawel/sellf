@@ -16,6 +16,7 @@ import { acceptAllCookies } from './helpers/consent';
 import { createTestAdmin } from './helpers/admin-auth';
 import { test } from './helpers/checkout-intent';
 import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './helpers/checkout-settings';
+import { deleteCoupons } from './helpers/db-cleanup';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
@@ -82,15 +83,11 @@ test.afterAll(async ({ browser }) => {
   }
   if (product) {
     const tx = (await db.from('payment_transactions').select('id').eq('product_id', product.id)).data?.map(row => row.id) ?? [];
-    if (coupon) {
-      await db.from('coupon_redemptions').delete().eq('coupon_id', coupon.id);
-      await db.from('coupon_reservations').delete().eq('coupon_id', coupon.id);
-    }
     if (tx.length) await db.from('payment_line_items').delete().in('transaction_id', tx);
     await db.from('guest_purchases').delete().eq('product_id', product.id);
     await db.from('user_product_access').delete().eq('product_id', product.id);
     await db.from('payment_transactions').delete().eq('product_id', product.id);
-    if (coupon) await db.from('coupons').delete().eq('id', coupon.id);
+    await deleteCoupons([coupon?.id]);
     await db.from('products').delete().eq('id', product.id);
   }
   const users = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.filter(user => user.email === email);

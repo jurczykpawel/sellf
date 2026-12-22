@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin, loginAsAdmin } from './helpers/admin-auth';
 import { restoreBaselineTaxMode } from './helpers/tax-mode';
+import { openFormSection } from './helpers/product-form';
 
 // Enforce single worker
 test.describe.configure({ mode: 'serial' });
@@ -119,8 +120,8 @@ test.describe('Authenticated Admin Dashboard', () => {
     // default arrives and validation rejects vat_rate=null.
     await modal.locator('#vat_rate').fill('23');
 
-    // Description lives on step 2 after the redesign — advance and fill it.
-    await modal.getByRole('button', { name: /Dalej|Next/i }).click();
+    // Description lives in the offer section.
+    await openFormSection(page, /Oferta|Offer/);
     await modal.locator('textarea[name="description"]').fill('Description');
 
     // Click Publish to commit
@@ -161,6 +162,11 @@ test.describe('Authenticated Admin Dashboard', () => {
     await wModal.locator('input[type="url"]').fill(webhookUrl);
     await wModal.locator('input[type="checkbox"]').first().check();
     await wModal.locator('button[type="submit"]').click();
+
+    // The full signing secret is shown once after create (W384); close that dialog first.
+    const secretDialog = page.getByRole('dialog', { name: /Webhook signing secret|Sekret podpisu webhooka/i });
+    await secretDialog.getByRole('button', { name: /I saved the secret|Zapisałem sekret/i }).click();
+    await expect(secretDialog).toBeHidden();
 
     // Verify
     await expect(page.locator('table').getByText(webhookUrl).first()).toBeVisible({ timeout: 10000 });

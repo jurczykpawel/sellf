@@ -50,6 +50,8 @@ import * as adminModule from '@/lib/supabase/admin';
 import { WebhookService } from '@/lib/services/webhook-service';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
+import { getStripeInstanceId } from '@/lib/stripe/instance-marker';
+import bookedGuestCheckout from '../../fixtures/stripe/guest-subscription-booked-checkout.json';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -201,8 +203,8 @@ async function seedPendingTx(args: {
   return data.id;
 }
 
-async function createAuthUser(email: string): Promise<string> {
-  const { data, error } = await db!.auth.admin.createUser({ email, email_confirm: true });
+async function createAuthUser(email: string, confirmed = true): Promise<string> {
+  const { data, error } = await db!.auth.admin.createUser({ email, email_confirm: confirmed });
   if (error || !data?.user) throw new Error(`createAuthUser failed: ${error?.message}`);
   createdAuthUserIds.push(data.user.id);
   return data.user.id;
@@ -366,7 +368,7 @@ describe.skipIf(!hasSupabase)('verifyPaymentSession — success-redirect capture
     expect(purchaseCalls()).toHaveLength(0);
   });
 
-  it('subscription mode (logged in) → access granted, scenario=subscription, no one-time RPC/webhook', async () => {
+  it('subscription mode (logged in) waits for a saved receipt without a one-time RPC/webhook', async () => {
     const cs = uniq('cs');
     const email = uniq('reg') + '@example.com';
     createdEmails.push(email);
@@ -379,7 +381,7 @@ describe.skipIf(!hasSupabase)('verifyPaymentSession — success-redirect capture
       },
     });
     const r = await verifyPaymentSession(cs, asUser(userId, email));
-    expect(r.access_granted).toBe(true);
+    expect(r.access_granted).toBe(false);
     expect(r.scenario).toBe('subscription');
     expect(purchaseCalls()).toHaveLength(0);
   });
@@ -467,6 +469,91 @@ describe.skipIf(!hasSupabase)('verifyPaymentIntent — success-redirect capture 
     expect(payload?.order?.taxTotal).toBe(230);
   });
 
+  it('binds the order only to its owner: a caller whose id differs from the order user_id is refused before completion', async () => {
+    const product = await createProduct();
+    const cs = uniq('cs');
+    const pi = uniq('pi');
+    const ownerEmail = uniq('owner') + '@example.com';
+    const otherEmail = uniq('other') + '@example.com';
+    createdEmails.push(ownerEmail, otherEmail);
+    const ownerId = await createAuthUser(ownerEmail);
+    const otherId = await createAuthUser(otherEmail);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email: ownerEmail, pi });
+
+    h.stripe = piShim(cs, {
+      id: pi, receipt_email: ownerEmail,
+      metadata: { product_id: product.id, user_id: ownerId, needs_invoice: 'true', nip: '1234567890', company_name: 'Owner Ltd' },
+    });
+
+    const r = await verifyPaymentIntent(pi, asUser(otherId, otherEmail));
+    expect(r.error).toBe('Session does not belong to current user');
+    expect(r.access_granted).toBeFalsy();
+    expect((await fetchTx(cs))?.status).toBe('pending');
+    expect(await hasAccess(otherId, product.id)).toBe(false);
+    const { data: profile } = await db!.from('profiles').select('tax_id, company_name').eq('id', otherId).maybeSingle();
+    expect(profile?.tax_id ?? null).toBeNull();
+    expect(profile?.company_name ?? null).toBeNull();
+    expect(purchaseCalls()).toHaveLength(0);
+  });
+
+  it('uses the owning Checkout Session user_id when the PaymentIntent carries none', async () => {
+    const product = await createProduct();
+    const cs = uniq('cs');
+    const pi = uniq('pi');
+    const ownerEmail = uniq('owner') + '@example.com';
+    const otherEmail = uniq('other') + '@example.com';
+    createdEmails.push(ownerEmail, otherEmail);
+    const ownerId = await createAuthUser(ownerEmail);
+    const otherId = await createAuthUser(otherEmail);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email: ownerEmail, pi });
+
+    const shim = piShim(cs, { id: pi, receipt_email: ownerEmail, metadata: { product_id: product.id } });
+    (shim.checkout.sessions.list as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: [{ id: cs, amount_subtotal: 1000, metadata: { product_id: product.id, user_id: ownerId } }],
+    });
+    h.stripe = shim;
+
+    const r = await verifyPaymentIntent(pi, asUser(otherId, otherEmail));
+    expect(r.error).toBe('Session does not belong to current user');
+    expect((await fetchTx(cs))?.status).toBe('pending');
+    expect(await hasAccess(otherId, product.id)).toBe(false);
+  });
+
+  it('refuses a caller whose email differs from the buyer email when the order has no user_id', async () => {
+    const product = await createProduct();
+    const cs = uniq('cs');
+    const pi = uniq('pi');
+    const buyerEmail = uniq('buyer') + '@example.com';
+    const otherEmail = uniq('other') + '@example.com';
+    createdEmails.push(buyerEmail, otherEmail);
+    const otherId = await createAuthUser(otherEmail);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email: buyerEmail, pi });
+
+    h.stripe = piShim(cs, { id: pi, receipt_email: buyerEmail, metadata: { product_id: product.id } });
+
+    const r = await verifyPaymentIntent(pi, asUser(otherId, otherEmail));
+    expect(r.error).toBe('Session does not belong to current user');
+    expect((await fetchTx(cs))?.status).toBe('pending');
+    expect(await hasAccess(otherId, product.id)).toBe(false);
+  });
+
+  it('grants the order to the signed-in owner whose id matches the order user_id', async () => {
+    const product = await createProduct();
+    const cs = uniq('cs');
+    const pi = uniq('pi');
+    const ownerEmail = uniq('owner') + '@example.com';
+    createdEmails.push(ownerEmail);
+    const ownerId = await createAuthUser(ownerEmail);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email: ownerEmail, pi });
+
+    h.stripe = piShim(cs, { id: pi, receipt_email: ownerEmail, metadata: { product_id: product.id, user_id: ownerId } });
+
+    const r = await verifyPaymentIntent(pi, asUser(ownerId, ownerEmail));
+    expect(r.error).toBeUndefined();
+    expect(r.access_granted).toBe(true);
+    expect(await hasAccess(ownerId, product.id)).toBe(true);
+  });
+
   it('missing product_id/email → error', async () => {
     h.stripe = makeStripeShim({
       paymentIntent: { id: 'pi_missing', status: 'succeeded', amount: 1000, currency: 'usd', metadata: {} },
@@ -533,16 +620,6 @@ describe.skipIf(!hasSupabase)('verifyPaymentIntent — success-redirect capture 
 // Additional branch coverage: ownership/mismatch guards, email validation, subscription-guest,
 // session-not-found, RPC thrown-error, bump-recovery catch, and the Stripe error tails.
 describe.skipIf(!hasSupabase)('verify-payment — additional branch coverage', () => {
-  function paidSession(cs: string, productId: string, email: string, over: Record<string, unknown> = {}) {
-    return {
-      id: cs, status: 'complete', payment_status: 'paid', mode: 'payment', currency: 'usd',
-      amount_total: 1000, amount_subtotal: 1000, total_details: { amount_tax: 0 },
-      automatic_tax: { enabled: false }, payment_intent: 'pi_x',
-      customer_details: { email }, customer_email: email,
-      metadata: { product_id: productId }, created: 1, expires_at: 2, ...over,
-    };
-  }
-
   it('session not found (Stripe returns null) → not_found', async () => {
     h.stripe = makeStripeShim({ session: null });
     const r = await verifyPaymentSession(uniq('cs'));
@@ -594,6 +671,44 @@ describe.skipIf(!hasSupabase)('verify-payment — additional branch coverage', (
     expect(r.is_guest_purchase).toBe(true);
     expect(r.send_magic_link).toBe(true);
     expect(r.scenario).toBe('subscription_guest');
+  });
+
+  it.each([
+    ['completed', 'magic_link_sent'],
+    ['refunded', 'refunded'],
+    ['disputed', 'disputed'],
+  ] as const)('guest subscription with a booked %s invoice shows %s', async (status, paymentStatus) => {
+    const product = await createProduct({
+      price: 17, currency: 'PLN', product_type: 'subscription',
+      recurring_price: 17, billing_interval: 'month', billing_interval_count: 1,
+    });
+    const email = `${uniq('guest')}@example.com`;
+    const userId = await createAuthUser(email, false);
+    const invoice = `in_${crypto.randomUUID().replaceAll('-', '')}`;
+    const session = {
+      ...bookedGuestCheckout,
+      invoice,
+      customer_details: { email },
+      metadata: { ...bookedGuestCheckout.metadata, product_id: product.id },
+    };
+    const { error } = await db!.from('payment_transactions').insert({
+      session_id: invoice,
+      stripe_invoice_id: invoice,
+      product_id: product.id,
+      user_id: userId,
+      customer_email: email,
+      amount: session.amount_total,
+      currency: session.currency.toUpperCase(),
+      status,
+      fulfillment_pending: false,
+    });
+    expect(error).toBeNull();
+    h.stripe = makeStripeShim({ session });
+
+    const result = await verifyPaymentSession(session.id);
+    expect(result.session_id).toBe(session.id);
+    expect(mapVerifiedPaymentToStatus(result)).toMatchObject({ paymentStatus, accessGranted: false });
+    expect(await hasAccess(userId, product.id)).toBe(false);
   });
 
   it('thrown RPC error (non-uuid product) → Failed to process payment', async () => {
@@ -815,6 +930,66 @@ describe.skipIf(!hasSupabase)('verify-payment — additional branch coverage', (
 });
 
 // ==============================================================================================
+// Shared Stripe account: a payment marked by another Sellf installation is not completed here,
+// exactly as the webhook skips it; this installation's own marker completes as usual.
+describe.skipIf(!hasSupabase)('verify-payment — installation marker', () => {
+  const FOREIGN = 'foreign-fixture-marker';
+  function markedSession(cs: string, pi: string, productId: string, email: string, marker: string) {
+    return {
+      id: cs, status: 'complete', payment_status: 'paid', mode: 'payment', currency: 'usd',
+      amount_total: 1000, amount_subtotal: 1000, total_details: { amount_tax: 0 },
+      automatic_tax: { enabled: false }, payment_intent: pi,
+      customer_details: { email }, customer_email: email,
+      metadata: { product_id: productId, sellf_instance: marker }, created: 1, expires_at: 2,
+    };
+  }
+
+  it('does not complete a Checkout Session that carries another installation\'s marker', async () => {
+    const product = await createProduct();
+    const cs = uniq('cs'); const pi = uniq('pi');
+    const email = uniq('guest') + '@example.com'; createdEmails.push(email);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email, pi });
+    h.stripe = makeStripeShim({ session: markedSession(cs, pi, product.id, email, FOREIGN) });
+
+    const r = await verifyPaymentSession(cs);
+    expect(r.access_granted).toBeFalsy();
+    expect(r.error).toBe('Payment belongs to another installation');
+    expect((await fetchTx(cs))?.status).toBe('pending');
+    expect(purchaseCalls()).toHaveLength(0);
+  });
+
+  it('completes a Checkout Session that carries this installation\'s marker', async () => {
+    const product = await createProduct();
+    const cs = uniq('cs'); const pi = uniq('pi');
+    const email = uniq('guest') + '@example.com'; createdEmails.push(email);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email, pi });
+    h.stripe = makeStripeShim({ session: markedSession(cs, pi, product.id, email, await getStripeInstanceId()) });
+
+    const r = await verifyPaymentSession(cs);
+    expect(r.error).toBeUndefined();
+    expect((await fetchTx(cs))?.status).toBe('completed');
+  });
+
+  it('does not complete a PaymentIntent whose owning session carries another installation\'s marker', async () => {
+    const product = await createProduct();
+    const cs = uniq('cs'); const pi = uniq('pi');
+    const email = uniq('guest') + '@example.com'; createdEmails.push(email);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email, pi });
+    h.stripe = makeStripeShim({
+      paymentIntent: { id: pi, status: 'succeeded', amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: product.id }, created: 1 },
+      sessionsByPI: [{ id: cs, amount_subtotal: 1000, metadata: { product_id: product.id, sellf_instance: FOREIGN } }],
+      session: markedSession(cs, pi, product.id, email, FOREIGN),
+    });
+
+    const r = await verifyPaymentIntent(pi, null);
+    expect(r.access_granted).toBeFalsy();
+    expect(r.error).toBe('Payment belongs to another installation');
+    expect((await fetchTx(cs))?.status).toBe('pending');
+    expect(purchaseCalls()).toHaveLength(0);
+  });
+});
+
+// ==============================================================================================
 // Bundle purchase wiring via the SUCCESS-REDIRECT path (verifyPaymentSession). This path is the
 // SECOND emitter of purchase.completed (the Stripe-webhook handler is the first); both are gated
 // on the same idempotent completion RPC + !already_had_access guard, so whichever wins the race
@@ -924,5 +1099,160 @@ describe.skipIf(!hasSupabase)('paid reconciliation recovery against local DB', (
     } finally { clientSpy.mockRestore(); rpcSpy.mockRestore(); }
     const next = await verifyPaymentSession(cs, asUser(userId, email));
     expect(next.access_granted).toBe(true); expect(next.error).toBeUndefined();
+  });
+});
+
+
+  function paidSession(cs: string, productId: string, email: string, over: Record<string, unknown> = {}) {
+    return {
+      id: cs, status: 'complete', payment_status: 'paid', mode: 'payment', currency: 'usd',
+      amount_total: 1000, amount_subtotal: 1000, total_details: { amount_tax: 0 },
+      automatic_tax: { enabled: false }, payment_intent: 'pi_x',
+      customer_details: { email }, customer_email: email,
+      metadata: { product_id: productId }, created: 1, expires_at: 2, ...over,
+    };
+  }
+
+describe.skipIf(!hasSupabase)('refunded order verification', () => {
+  it.each(['session', 'intent'] as const)('returns a terminal refund for a paid %s without fulfilling it again', async path => {
+    const product = await createProduct();
+    const cs = uniq('cs'); const pi = uniq('pi');
+    const email = uniq('refund') + '@example.com'; createdEmails.push(email);
+    const userId = await createAuthUser(email);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email, pi, userId, status: 'completed' });
+    const { error } = await db!.from('payment_transactions').update({ status: 'refunded', refunded_amount: 1000 }).eq('session_id', cs);
+    expect(error).toBeNull();
+    const recorded = (await import('../../fixtures/stripe/dispute_payment_intent_won.json')).default;
+    const session = paidSession(cs, product.id, email, { payment_intent: pi });
+    h.stripe = makeStripeShim({ session, paymentIntent: { ...recorded, id: pi, status: 'succeeded', amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: product.id } }, sessionsByPI: [session] });
+    const result = path === 'session' ? await verifyPaymentSession(cs, asUser(userId, email)) : await verifyPaymentIntent(pi, asUser(userId, email));
+    expect(result.error).toBeUndefined();
+    expect(result).toMatchObject({ payment_status: 'refunded' });
+    expect(result.access_granted).toBe(false);
+    expect(mapVerifiedPaymentToStatus(result).paymentStatus).toBe('refunded');
+    expect(await hasAccess(userId, product.id)).toBe(false);
+    expect((await fetchTx(cs))?.status).toBe('refunded');
+    expect(purchaseCalls()).toHaveLength(0);
+    expect((await verifyPaymentSession(cs, asUser('different-user', 'different@example.com'))).error).toBe('Session does not belong to current user');
+  });
+
+  it('returns only account recovery fields for another buyer intent', async () => {
+    const recording = (await import('../../fixtures/stripe/dispute_payment_intent_won.json')).default;
+    h.stripe = makeStripeShim({ paymentIntent: { ...recording, id: 'pi_other_buyer', status: 'succeeded', receipt_email: 'buyer-b@example.com', metadata: { product_id: crypto.randomUUID() } }, sessionsByPI: [] });
+    const result = await verifyPaymentIntent('pi_other_buyer', asUser('buyer-a', 'buyer-a@example.com'));
+    expect(result).toMatchObject({ error_code: 'ACCOUNT_MISMATCH', access_granted: false });
+    expect(result.customer_email).toBeUndefined();
+    expect(result.metadata).toBeUndefined();
+  });
+
+  it('a signed-in buyer still claims a completed guest payment through its intent', async () => {
+    const product = await createProduct(), cs = uniq('cs'), pi = uniq('pi'), email = `${uniq('claim')}@example.com`;
+    createdEmails.push(email);
+    const buyer = await createAuthUser(email);
+    const transaction = await seedPendingTx({ sessionId: cs, productId: product.id, email, pi, status: 'completed' });
+    expect((await db!.from('guest_purchases').insert({ product_id: product.id, customer_email: email, session_id: cs, transaction_amount: 1000, transaction_id: transaction })).error).toBeNull();
+    expect(await hasAccess(buyer, product.id)).toBe(false);
+    const recorded = (await import('../../fixtures/stripe/dispute_payment_intent_won.json')).default;
+    const session = paidSession(cs, product.id, email, { payment_intent: pi });
+    h.stripe = makeStripeShim({ session, paymentIntent: { ...recorded, id: pi, status: 'succeeded', amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: product.id } }, sessionsByPI: [session] });
+    const result = await verifyPaymentIntent(pi, asUser(buyer, email));
+    expect(result.access_granted).toBe(true);
+    expect((await db!.from('payment_transactions').select('user_id').eq('session_id', cs).single()).data?.user_id).toBe(buyer);
+    expect(await hasAccess(buyer, product.id)).toBe(true);
+  });
+
+});
+
+describe.skipIf(!hasSupabase)('settled order verification', () => {
+  it.each(['partially_refunded', 'disputed'])('returns the saved %s state without repeating fulfillment', async status => {
+    const product = await createProduct();
+    const cs = uniq('cs'); const pi = uniq('pi');
+    const email = uniq('settled') + '@example.com'; createdEmails.push(email);
+    const userId = await createAuthUser(email);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email, pi, userId, status: 'completed' });
+    expect((await db!.from('payment_transactions').update({ status, refunded_amount: status === 'partially_refunded' ? 100 : 0 }).eq('session_id', cs)).error).toBeNull();
+    if (status === 'partially_refunded') expect((await db!.from('user_product_access').insert({ user_id: userId, product_id: product.id, access_granted_at: new Date().toISOString() })).error).toBeNull();
+    h.stripe = makeStripeShim({ session: paidSession(cs, product.id, email, { payment_intent: pi }) });
+    const result = await verifyPaymentSession(cs, asUser(userId, email));
+    expect(result.error).toBeUndefined();
+    expect(result.payment_status).toBe(status === 'partially_refunded' ? 'paid' : 'disputed');
+    expect(result.access_granted).toBe(status === 'partially_refunded');
+    expect(mapVerifiedPaymentToStatus(result).paymentStatus).toBe(status === 'partially_refunded' ? 'completed' : 'disputed');
+    const recorded = (await import('../../fixtures/stripe/dispute_payment_intent_won.json')).default;
+    const session = paidSession(cs, product.id, email, { payment_intent: pi });
+    h.stripe = makeStripeShim({ session, paymentIntent: { ...recorded, id: pi, status: 'succeeded', amount: 1000, currency: 'usd', receipt_email: email, metadata: { product_id: product.id } }, sessionsByPI: [session] });
+    const intent = await verifyPaymentIntent(pi, asUser(userId, email));
+    expect(intent.error).toBeUndefined();
+    expect(intent.access_granted).toBe(status === 'partially_refunded');
+    expect(mapVerifiedPaymentToStatus(intent).paymentStatus).toBe(status === 'partially_refunded' ? 'completed' : 'disputed');
+
+    expect((await fetchTx(cs))?.status).toBe(status);
+    expect(purchaseCalls()).toHaveLength(0);
+    expect((await verifyPaymentSession(cs, asUser('different-user', 'different@example.com'))).error).toBe('Session does not belong to current user');
+  });
+});
+
+describe.skipIf(!hasSupabase)('paid offer withdrawn before the webhook @J185', () => {
+  it.each(['session', 'intent'] as const)('%s verification completes the saved order and its withdrawn bump', async path => {
+    const recordedSession = (await import('../../fixtures/stripe/checkout_completed_receiver.json')).default.data.object;
+    const recordedIntent = (await import('../../fixtures/stripe/dispute_payment_intent_won.json')).default;
+    const { stripeInstanceMetadata } = await import('@/lib/stripe/instance-marker');
+    const product = await createProduct(), bump = await createBump(product.id);
+    const cs = uniq('cs'), pi = uniq('pi'), email = `${uniq('withdrawn')}@example.com`;
+    createdEmails.push(email);
+    const buyer = await createAuthUser(email);
+    await seedPendingTx({ sessionId: cs, productId: product.id, email, pi, userId: buyer });
+    const metadata = { ...await stripeInstanceMetadata(), product_id: product.id, bump_product_ids: bump.id, user_id: buyer };
+    const session = { ...recordedSession, id: cs, status: 'complete', payment_status: 'paid', mode: 'payment', currency: 'usd', amount_total: 1000, amount_subtotal: 1000, payment_intent: pi, customer_details: { email }, customer_email: email, metadata };
+    const intent = { ...recordedIntent, id: pi, amount: 1000, currency: 'usd', status: 'succeeded', receipt_email: email, metadata };
+    h.stripe = makeStripeShim({ session, paymentIntent: intent, sessionsByPI: [session] });
+    expect((await db!.from('products').update({ is_active: false }).in('id', [product.id, bump.id])).error).toBeNull();
+    const result = path === 'session' ? await verifyPaymentSession(cs, asUser(buyer, email)) : await verifyPaymentIntent(pi, asUser(buyer, email));
+    expect(result.error).toBeUndefined();
+    expect(result.access_granted).toBe(true);
+    expect(await hasAccess(buyer, product.id)).toBe(true);
+    expect(await hasAccess(buyer, bump.id)).toBe(true);
+    expect(purchaseCalls()).toHaveLength(1);
+  });
+});
+
+describe.skipIf(!hasSupabase)('subscription receipt verification @J730', () => {
+  it.each(['open', 'unpaid'])('does not complete a subscription while it is %s', async state => {
+    const recorded = (await import('../../fixtures/stripe/trial-first-mail-checkout.json')).default;
+    h.stripe = makeStripeShim({ session: { ...recorded, id: uniq('cs'), status: state === 'open' ? 'open' : 'complete', payment_status: state === 'unpaid' ? 'unpaid' : 'paid' } });
+    const result = await verifyPaymentSession('cs_not_paid');
+    expect(result.access_granted).toBeUndefined();
+    expect(result.scenario).toBeUndefined();
+    expect(purchaseCalls()).toHaveLength(0);
+  });
+  it.each(['refunded', 'disputed', 'completed', 'partially_refunded'])('uses the saved invoice %s state for both visitors @J730', async status => {
+    const recorded = (await import('../../fixtures/stripe/trial-first-mail-checkout.json')).default;
+    const product = await createProduct({ product_type: 'subscription', price: 0, recurring_price: 10, billing_interval: 'month', billing_interval_count: 1 });
+    const cs = uniq('cs'), invoice = uniq('in'), email = `${uniq('sub-receipt')}@example.com`;
+    createdEmails.push(email);
+    const buyer = await createAuthUser(email);
+    const id = await seedPendingTx({ sessionId: invoice, productId: product.id, email, userId: buyer, status: 'completed' });
+    expect((await db!.from('payment_transactions').update({ status, stripe_invoice_id: invoice, refunded_amount: status === 'refunded' ? 1000 : status === 'partially_refunded' ? 100 : 0 }).eq('id', id)).error).toBeNull();
+    const terminal = status === 'refunded' || status === 'disputed';
+    if (!terminal) expect((await db!.from('user_product_access').insert({ user_id: buyer, product_id: product.id, access_expires_at: new Date(Date.now() + 86400000).toISOString() })).error).toBeNull();
+    for (const expanded of [false, true]) {
+      h.stripe = makeStripeShim({ session: { ...recorded, id: cs, invoice: expanded ? { id: invoice } : invoice, metadata: { product_id: product.id }, customer_details: { email } } });
+      for (const user of [null, asUser(buyer, email)]) {
+        const result = await verifyPaymentSession(cs, user);
+        expect(result).toMatchObject({ session_id: cs, payment_status: terminal ? status : 'paid', access_granted: !terminal });
+        expect(mapVerifiedPaymentToStatus(result).paymentStatus).toBe(terminal ? status : user ? 'completed' : 'magic_link_sent');
+      }
+      const foreign = await verifyPaymentSession(cs, asUser('another', 'other@example.com'));
+      expect(foreign.error).toBe('Session does not belong to current user');
+      expect(foreign.customer_email).toBeUndefined();
+    }
+    expect(purchaseCalls()).toHaveLength(0);
+  });
+  it('waits for subscription fulfillment instead of promising unrecorded access', async () => {
+    const recorded = (await import('../../fixtures/stripe/trial-first-mail-checkout.json')).default;
+    h.stripe = makeStripeShim({ session: { ...recorded, id: uniq('cs'), customer_details: { email: 'waiting@example.com' }, metadata: {} } });
+    const result = await verifyPaymentSession('cs_waiting', asUser('waiting', 'waiting@example.com'));
+    expect(result.access_granted).toBe(false);
+    expect(mapVerifiedPaymentToStatus(result).paymentStatus).toBe('received');
   });
 });

@@ -1,29 +1,28 @@
 /** Event authoring, availability and seeded participant overview. */
 import { test, expect } from '@playwright/test';
 import { setAuthSession, supabaseAdmin } from './helpers/admin-auth';
+import { clickRowMenuItem } from './helpers/product-row';
 import { acceptAllCookies } from './helpers/consent';
+import { openFormSection } from './helpers/product-form';
 import type { Page } from '@playwright/test';
 const name = `Event admin ${Date.now()}`;
 test.describe.configure({ mode: 'serial' });
 test.beforeEach(async ({ page }) => { await acceptAllCookies(page); await setAuthSession(page,'demo@sellf.app','demo123'); await page.goto('/pl/dashboard/products'); });
 const copyName = `Event copy ${Date.now()}`;
 test.afterAll(async () => { await supabaseAdmin.from('products').delete().in('name',[name,copyName]); });
-async function sales(page: Page) {
-  const dialog=page.getByRole('dialog');
-  await dialog.getByRole('button',{name:/Dalej/i}).click();
-  await dialog.getByRole('button',{name:/Dalej/i}).click();
-  await page.locator('[data-step3-group="B"]').getByRole('button').first().click();
+async function schedule(page: Page) {
+  await openFormSection(page,'Terminy i miejsca');
   await expect(page.getByRole('region',{name:'Terminy i ceny'})).toBeVisible();
 }
 async function edit(page: Page, productName: string) {
   const search=page.getByPlaceholder(/Szukaj/i).first(); await search.fill(productName);
   const row=page.locator('tr').filter({hasText:productName});
-  await row.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click(); await sales(page);
+  await row.locator('button[title*="Edytuj"], button[title*="Edit"]').first().click(); await schedule(page);
 }
 test('creates an event with two tiers and previews thirty seats at the early price @J49',async({page})=>{
   await page.getByRole('button',{name:/Dodaj produkt/i}).click();
   await page.locator('#name').fill(name); await page.locator('#price').fill('67'); await page.locator('#currency').selectOption('PLN');
-  await expect(page.locator('#slug')).not.toHaveValue(''); await sales(page);
+  await expect(page.locator('#slug')).not.toHaveValue(''); await schedule(page);
   await page.getByLabel('Tryb wydarzenia',{exact:true}).check(); await page.getByRole('button',{name:'Dodaj termin',exact:true}).click();
   await page.getByLabel('Początek (strefa wydarzenia)',{exact:true}).fill('2099-01-10T10:00');
   await page.getByLabel('Strefa czasowa',{exact:true}).fill('Europe/Warsaw');
@@ -76,9 +75,8 @@ test('duplicates an event product with new sessions and tiers and no reservation
   const source='e3000000-0000-4000-a000-000000000001'; const copySlug=`event-copy-${Date.now()}`;
   const before=await supabaseAdmin.from('products').select('product_sessions(id,starts_at,capacity,product_price_tiers(id,label,price,seats))').eq('id',source).single();
   expect(before.error).toBeNull(); expect(before.data!.product_sessions.length).toBeGreaterThan(0);
-  await page.getByPlaceholder(/Szukaj/i).first().fill('Warsztat automatyzacji');
-  const row=page.locator('tr').filter({hasText:'Warsztat automatyzacji'}).first();
-  await row.locator('button[aria-expanded]').click(); await page.locator('button').filter({hasText:/^Duplikuj$/}).first().click();
+  const original=await supabaseAdmin.from('products').select('name').eq('id',source).single(); expect(original.error).toBeNull();
+  await clickRowMenuItem(page,original.data!.name,/^Duplikuj$/);
   await page.locator('#name').fill(copyName); await page.locator('#slug').fill(copySlug);
   const save=page.getByRole('dialog').getByRole('button',{name:/Publikuj/i}); await expect(save).toBeEnabled(); await save.click();
   await expect(page.getByRole('dialog')).not.toBeVisible();

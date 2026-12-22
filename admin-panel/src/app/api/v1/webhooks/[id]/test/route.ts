@@ -17,6 +17,7 @@ import {
 import { validateUUID } from '@/lib/validations/product';
 import { isValidEventType } from '@/lib/validations/webhook';
 import { WebhookService } from '@/lib/services/webhook-service';
+import { readBodyWithByteLimit } from '@/lib/api/body-limit';
 
 /** `WebhookService.testEndpoint`'s own generic-event fallback — not a subscribable event type. */
 const GENERIC_TEST_EVENT = 'test.event';
@@ -61,10 +62,12 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'NOT_FOUND', 'Webhook not found');
     }
 
-    // Parse optional event type from body
+    // Parse optional event type from body. The read is byte-capped off the stream (a chunked body
+    // declares no Content-Length) and an oversized body propagates to handleApiError as 413.
+    const text = await readBodyWithByteLimit(request);
     let eventType: string | undefined;
     try {
-      const body = await request.json();
+      const body = JSON.parse(text);
       if (body.event_type !== undefined) {
         const isGenericTestEvent = body.event_type === GENERIC_TEST_EVENT;
         if (typeof body.event_type !== 'string' || !(isGenericTestEvent || isValidEventType(body.event_type))) {

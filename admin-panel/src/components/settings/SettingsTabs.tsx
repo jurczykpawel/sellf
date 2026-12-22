@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Store, CreditCard, FileText, Wrench, KeyRound } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import BankTransferSettings from '@/components/settings/BankTransferSettings'
 import InvoicingSettings from '@/components/settings/InvoicingSettings'
+import InvoiceRecipientSettings from '@/components/settings/InvoiceRecipientSettings'
 import ShopSettings from './ShopSettings'
 import BuyerEmailSettings from './BuyerEmailSettings'
 import BrandingSettings from './BrandingSettings'
@@ -19,6 +20,7 @@ import AttributionSettings from './AttributionSettings'
 import LicenseSettings from './LicenseSettings'
 import LicenseKeysSettings from './LicenseKeysSettings'
 import SystemUpdateSettings from './SystemUpdateSettings'
+import MaintenanceSettings from './MaintenanceSettings'
 import SecurityAuditSettings from './SecurityAuditSettings'
 import { useConfig } from '@/components/providers/config-provider'
 import { useAuth } from '@/contexts/AuthContext'
@@ -33,6 +35,8 @@ const TABS = [
   { id: 'system' as TabId,      icon: Wrench,      labelKey: 'tabs.system' },
 ]
 
+const noopSubscribe = () => () => {}
+
 interface SettingsTabsProps {
   siteUrl: string
   initialCheckoutTheme?: string | null
@@ -40,6 +44,7 @@ interface SettingsTabsProps {
 }
 
 export default function SettingsTabs({ siteUrl, initialCheckoutTheme, hasLicenseIssuance }: SettingsTabsProps) {
+  const interactive = useSyncExternalStore(noopSubscribe, () => true, () => false)
   const t = useTranslations('settings')
   const searchParams = useSearchParams()
   // useSearchParams resolves identically on server and client, so the initial tab matches SSR (no hydration mismatch).
@@ -63,6 +68,8 @@ export default function SettingsTabs({ siteUrl, initialCheckoutTheme, hasLicense
           {TABS.map(({ id, icon: Icon, labelKey }) => (
             <button
               key={id}
+              disabled={!interactive}
+              aria-pressed={active === id}
               onClick={() => setActive(id)}
               className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
                 active === id
@@ -84,6 +91,7 @@ export default function SettingsTabs({ siteUrl, initialCheckoutTheme, hasLicense
             <ShopSettings />
             <BuyerEmailSettings />
             <InvoicingSettings />
+            <InvoiceRecipientSettings />
             {role === 'platform_admin' && <BrandingSettings />}
             <CheckoutThemeSettings initialTheme={initialCheckoutTheme} />
           </>
@@ -115,6 +123,7 @@ export default function SettingsTabs({ siteUrl, initialCheckoutTheme, hasLicense
 
         {active === 'system' && (
           <>
+            {role === 'platform_admin' && <MaintenanceSettings />}
             {role === 'platform_admin' && <SystemUpdateSettings />}
             {role === 'platform_admin' && !demoMode && <SecurityAuditSettings />}
           </>

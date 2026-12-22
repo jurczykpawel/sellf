@@ -41,13 +41,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid email format' }, { status: 400 });
     }
 
-    // Signed-in buyers are matched by their account e-mail (the database
-    // function reads it from the session); guests by the e-mail they typed,
-    // looked up server-side after the per-client limit above.
-    const lookupClient = user ? supabase : createAdminClient();
+    // Automatic coupons are bound to an address; only the signed-in owner of that address may receive one.
+    // A guest enters the code they were given, which checkout verifies against the address they pay with.
+    if (!user?.email) return NextResponse.json({ found: false });
 
-    const { data, error } = await lookupClient.rpc('find_auto_apply_coupon', {
-      customer_email_param: user?.email ?? email,
+    // The database function reads the address from the session, not from the request.
+    const { data, error } = await supabase.rpc('find_auto_apply_coupon', {
+      customer_email_param: user.email,
       product_id_param: productId
     });
 
@@ -56,12 +56,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Lookup failed' }, { status: 500 });
     }
 
-    if (data && typeof data === 'object' && 'discount_type' in data && data.discount_type === 'set_price' && 'code' in data && typeof data.code === 'string') {
+    if (data && typeof data === 'object' && 'found' in data && data.found && 'code' in data && typeof data.code === 'string') {
       const admin = createAdminClient();
       const product = await admin.from('products').select('currency').eq('id', productId).single();
       if (product.error || !product.data) return NextResponse.json({ found: false });
       const verified = await admin.rpc('verify_coupon', { code_param: normalizeCouponCode(data.code), product_id_param: productId,
-        customer_email_param: user?.email ?? email, currency_param: product.data.currency });
+        customer_email_param: user.email, currency_param: product.data.currency, reserve_param: false });
       if (verified.error || !verified.data || typeof verified.data !== 'object' || !('valid' in verified.data) || !verified.data.valid) return NextResponse.json({ found: false });
       return NextResponse.json({ ...verified.data, found: true });
     }

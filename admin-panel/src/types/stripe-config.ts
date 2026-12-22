@@ -30,6 +30,8 @@ export interface StripeConfiguration {
 
   // Validation status
   permissions_verified: boolean;
+  /** STRIPE_KEY_PERMISSIONS_VERSION the key was last checked against (null: before 2026.12.2). */
+  permissions_registry_version: string | null;
   last_validated_at: string | null;
   account_id: string | null;
 
@@ -49,7 +51,7 @@ export interface StripeConfiguration {
   is_active: boolean;
 }
 
-export type WebhookRegistrationStatus = 'registered' | 'not_registered';
+export type WebhookRegistrationStatus = 'registered' | 'not_registered' | 'unknown';
 
 export interface WebhookRegistrationInfo {
   status: WebhookRegistrationStatus;
@@ -64,6 +66,8 @@ export type RegisterWebhookResponse = ActionResponse<WebhookRegistrationInfo>;
 export interface CreateStripeConfigInput {
   mode: StripeMode;
   apiKey: string; // Plain text key (will be encrypted before storage)
+  /** Registry ids of the Write permissions the seller ticked (see unconfirmedWritePermissions). */
+  confirmedWrites?: string[];
 }
 
 /**
@@ -99,10 +103,14 @@ export interface ConnectionTestResult {
  * Individual Stripe API permission status
  */
 export interface PermissionStatus {
-  resource: string; // e.g., "charges", "customers", "checkout.sessions"
+  id: string; // registry id, see src/lib/stripe/key-permissions.ts
+  resource: string; // Stripe Dashboard name, e.g. "Checkout Sessions"
+  stripePermission: string; // e.g. "checkout_session" (checked as checkout_session_read)
   operation: 'read' | 'write';
   required: boolean;
   verified: boolean;
+  /** Stripe did not answer the probe (rate limit, network): neither granted nor missing. */
+  checkFailed?: boolean;
   errorMessage?: string;
 }
 
@@ -112,7 +120,14 @@ export interface PermissionStatus {
 export interface PermissionVerificationResult {
   allGranted: boolean;
   permissions: PermissionStatus[];
+  /** Required permissions Stripe refused. */
   missingPermissions: PermissionStatus[];
+  /** Permissions Stripe could not be asked about; checking again may succeed. */
+  uncheckedPermissions: PermissionStatus[];
+  /** Registry ids of required Write permissions the seller has not confirmed (restricted keys only). */
+  unconfirmedWrites: string[];
+  /** Stripe refused the key itself (invalid, revoked or expired): a new key is needed. */
+  keyRejected: boolean;
 }
 
 /**
@@ -139,56 +154,10 @@ export interface WizardState {
   apiKey: string;
   validationStatus: 'idle' | 'validating' | 'success' | 'error';
   validationResult: ValidationResult | null;
+  /** Set when the key is saved: the wizard's last step says when the webhook must be set up again. */
+  webhookAfterSave: WebhookAfterKeyChange | null;
   isDirty: boolean;
 }
-
-/**
- * Required permissions for Sellf Stripe integration
- */
-export const REQUIRED_PERMISSIONS: readonly PermissionStatus[] = [
-  {
-    resource: 'charges',
-    operation: 'write',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'customers',
-    operation: 'write',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'checkout.sessions',
-    operation: 'write',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'payment_intents',
-    operation: 'read',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'webhooks',
-    operation: 'read',
-    required: true,
-    verified: false,
-  },
-  {
-    resource: 'products',
-    operation: 'read',
-    required: false,
-    verified: false,
-  },
-  {
-    resource: 'prices',
-    operation: 'read',
-    required: false,
-    verified: false,
-  },
-] as const;
 
 /**
  * Configuration display info (safe to show in UI)
@@ -227,10 +196,30 @@ export type GetActiveConfigResponse = ActionResponse<StripeConfiguration | null>
 /**
  * Response for saving configuration
  */
-export type SaveConfigResponse = ActionResponse<{
+/**
+ * What happened to the mode's webhook when a new key replaced the old one: kept (same Stripe account),
+ * setup_required (another account: register a webhook there), none (there was no webhook to keep).
+ */
+export type WebhookAfterKeyChange = 'kept' | 'setup_required' | 'none';
+
+export interface SaveConfigResult {
   id: string;
   mode: StripeMode;
-}>;
+  webhook: WebhookAfterKeyChange;
+}
+
+export type SaveConfigResponse = ActionResponse<SaveConfigResult>;
+
+/** Where the running mode's Stripe key comes from (Settings → Payments). */
+export interface StripeKeySourceInfo {
+  activeSource: 'db' | 'env' | 'none';
+  dbConfigured: boolean;
+  envConfigured: boolean;
+  /** The mode's stored key exists but cannot be decrypted (e.g. APP_ENCRYPTION_KEY changed). */
+  dbUnreadable: boolean;
+  /** Set when STRIPE_SECRET_KEY is the active key. */
+  envKey?: { restricted: boolean; needsCheck: boolean };
+}
 
 /**
  * Response for deleting configuration

@@ -51,9 +51,18 @@ export const RETRIABLE_EVENTS: ReadonlySet<string> = new Set<string>([
   // idempotent on session_id + payment_intent_id (migration
   // 20260515180000), so a redelivery is at worst a no-op.
   'checkout.session.completed',
+  // Delayed methods: the earlier checkout.session.completed is unpaid and fulfils nothing.
+  'checkout.session.async_payment_succeeded',
   'checkout.session.expired',
   'payment_intent.succeeded',
 ]);
+
+/**
+ * A redelivered checkout.session.completed / payment_intent.succeeded for an order of the same
+ * payment that is already refunded or disputed: nothing is left to fulfil, so Stripe stops retrying.
+ * @see supabase/migrations/20261118000000_release_2026_12_0.sql (process_stripe_payment_completion_with_bump)
+ */
+export const ORDER_ALREADY_SETTLED = 'Order already refunded or disputed';
 
 // Terminal failures: handler returned processed:false but the cause is a
 // permanent data inconsistency (no point in Stripe retrying). Ack with 200
@@ -80,4 +89,5 @@ export const TERMINAL_FAILURE_REASONS: ReadonlySet<string> = new Set<string>([
   // Ack 200 so the queue drains instead of looping.
   'Missing product_id or customer_email in session',
   'Missing product_id or email in payment intent',
+  ORDER_ALREADY_SETTLED,
 ]);

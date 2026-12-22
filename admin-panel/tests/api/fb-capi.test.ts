@@ -50,7 +50,7 @@ async function postCapi(body: Record<string, unknown>, cookies?: Record<string, 
 function consentCookie(marketingAccepted: boolean) {
   return encodeURIComponent(
     JSON.stringify({
-      categories: ['necessary', 'analytics', 'marketing'],
+      categories: marketingAccepted ? ['necessary', 'analytics', 'marketing'] : ['necessary', 'analytics'],
       services: {
         necessary: [],
         analytics: ['gtm'],

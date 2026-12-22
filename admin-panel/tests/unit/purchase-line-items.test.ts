@@ -4,6 +4,7 @@ import {
   hasMixedRefundPolicies,
   normalizePurchaseLineItems,
   requiresManualRefundReview,
+  withPurchaseRefundPolicy,
   type PurchaseLineItem,
 } from '@/lib/purchases/line-items';
 
@@ -65,5 +66,20 @@ describe('purchase line items', () => {
 
     expect(hasMixedRefundPolicies(normalized)).toBe(true);
     expect(requiresManualRefundReview(normalized)).toBe(true);
+  });
+});
+
+describe('refund policy as of the purchase (QA4 AO-S5)', () => {
+  const product = { name: 'Course', is_refundable: false, refund_period_days: null };
+  const recent = new Date(Date.now() - 3 * 86400000).toISOString();
+
+  it('uses the policy saved with the line, not the current product setting', () => {
+    const item = withPurchaseRefundPolicy({ refund_policy_is_refundable: true, refund_policy_period_days: 14 }, product);
+    expect(item).toMatchObject({ is_refundable: true, refund_period_days: 14, name: 'Course' });
+    expect(getLineItemRefundState({ product: item }, recent, 'completed')).toBe('refundable');
+  });
+
+  it('falls back to the product for a line saved before the snapshot', () => {
+    expect(withPurchaseRefundPolicy({ refund_policy_is_refundable: null, refund_policy_period_days: null }, product)).toBe(product);
   });
 });

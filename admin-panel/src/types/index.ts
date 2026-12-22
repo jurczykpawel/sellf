@@ -1,4 +1,6 @@
 import type { ProductMarketingFields } from '@/lib/validations/product-marketing';
+import type { ContentDeliveryType } from '@/lib/validations/product';
+import type { RefundMethod } from '@/lib/refunds/payment-status';
 
 export interface Product {
   event_mode?: boolean;
@@ -40,6 +42,8 @@ export interface Product {
   is_active: boolean
   is_featured: boolean
   is_listed: boolean
+  /** Set when the product is in the archive (hidden from the store and product lists). */
+  archived_at?: string | null
   // Bundle: when true this product groups other products as components
   is_bundle: boolean
   // Component count for a bundle (populated by the list API only)
@@ -58,7 +62,7 @@ export interface Product {
   // Auto-grant access duration for users
   auto_grant_duration_days?: number | null
   // Content delivery fields (clean implementation)
-  content_delivery_type: 'redirect' | 'content'
+  content_delivery_type: ContentDeliveryType
   content_config: ProductContentConfig
   // Funnel / OTO settings
   success_redirect_url?: string | null
@@ -114,7 +118,7 @@ export interface ProductContentConfig {
 
 export interface ContentItem {
   id: string
-  type: 'video_embed' | 'download_link' | 'hosted_video' | 'hosted_file' // Extensible for future
+  type: 'video_embed' | 'download_link' | 'external_link' | 'markdown_text' | 'hosted_video' | 'hosted_file' // Extensible for future
   title: string
   description?: string
   config: ContentItemConfig
@@ -135,6 +139,11 @@ export interface ContentItemConfig {
   download_url?: string
   file_name?: string
   file_size?: string
+  // For external_link
+  url?: string
+  button_label?: string
+  // For markdown_text
+  markdown?: string
   // For future hosted content
   hosted_file_id?: string
   mime_type?: string
@@ -364,6 +373,16 @@ export interface RefundRequest {
   product_name?: string;
   purchase_date?: string;
   stripe_payment_intent_id?: string;
+  /** stripe = refunded through Stripe on approval; bank_transfer = the seller sends it and confirms. */
+  refund_method?: RefundMethod | null;
+  /** Minor units still refundable on the order. */
+  refundable_amount?: number | null;
+  /** Minor units an approval without an amount returns (the request, at most the refundable rest). */
+  approval_amount?: number | null;
+  /** The order's last refund did not complete (the request went back to pending). */
+  failed_refund_id?: string | null;
+  /** Current status of the order. */
+  payment_status?: string | null;
 }
 
 export interface RefundEligibility {

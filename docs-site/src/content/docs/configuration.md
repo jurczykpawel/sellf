@@ -34,6 +34,168 @@ and checks Mailpit login/free-access emails, Stripe embed return URLs, sitemap a
 metadata. It requires running local Supabase with the 3777 Auth redirect allowlist and
 a test-mode Stripe key; it never resets the database.
 
+## Installation identity
+
+Sellf marks every Stripe object it creates with `metadata.sellf_instance`, so several
+installations can share one Stripe account. Normally leave both variables unset: the
+identifier comes from the database and survives restarts and upgrades.
+
+| Variable | When to set it |
+|----------|----------------|
+| `SELLF_INSTANCE_ID` | A copy restored from a database dump (release rehearsal, local copy of production) that can reach the same Stripe account. Set a unique value (8 to 64 characters: letters, digits, `_`, `-`, e.g. `rehearsal-2026-11-15`) **before the first start**. Never set it on the original. |
+| `SELLF_INSTANCE_ALIASES` | A moved installation whose identifier changed. Comma-separated previous markers (`sellf_instance` seen in Stripe), previous `SELLF_INSTANCE_ID` values or database ids it still owns. Never set it on a rehearsal copy. |
+
+A malformed value stops payments with an error. Details and both migration cases:
+[One Stripe account for several installations](/webhooks/#one-stripe-account-for-several-installations).
+
+When a signed-in buyer starts a new checkout that needs a Stripe customer, Sellf
+checks the saved customer in the configured Stripe account or sandbox. If Stripe
+reports the customer is missing or deleted, or the customer carries another
+installation's marker or another buyer's ID, Sellf creates a replacement for this
+installation and saves it for future checkouts. Existing subscriptions and
+payments keep their original Stripe references. If you change `SELLF_INSTANCE_ID`,
+put the previous marker in `SELLF_INSTANCE_ALIASES`; otherwise customers created
+under the old marker are replaced at their next checkout.
+
+## Stripe restricted key permissions
+
+Use a restricted key (`rk_live_…`, `rk_test_…`) with exactly these permissions. The
+setup wizard (Settings → Payments → Configure Stripe) shows the same list. Write
+includes Read in Stripe. Without a required permission, the feature in the last
+column fails; without a recommended one, Sellf works and you do that step by hand.
+The names below are the row labels in the Stripe Dashboard. Some category headers carry the
+same name as a row inside them (for example Checkout Sessions, Webhook Endpoints); clicking a
+category header sets every permission in that category, so set the individual row instead.
+
+<!-- stripe-key-permissions:start (generated from admin-panel/src/lib/stripe/key-permissions.ts) -->
+| Stripe Dashboard resource | Access | API permission | Level | Used for |
+| --- | --- | --- | --- | --- |
+| Charges | Write | `charge_write` | Required | Payments and refunds (Stripe checks refunds against the Charges permission) |
+| Customers | Write | `customer_write` | Required | Buyer records, buyer address and EU VAT ID for taxes |
+| Checkout Sessions | Write | `checkout_session_write` | Required | Checkout, cart changes and closing abandoned payments |
+| Payment Intents | Write | `payment_intent_write` | Required | Payment status and buyer details saved on the payment |
+| Subscriptions | Write | `subscription_write` | Required | Subscriptions: start, cancel, resume, and cancel after a refund |
+| Invoices | Read | `invoice_read` | Required | Subscription renewals and payments waiting for confirmation |
+| Payment Disputes | Read | `dispute_read` | Required | Payment disputes (chargebacks) |
+| Products | Write | `product_write` | Required | Stripe products for subscriptions |
+| Prices | Write | `price_write` | Required | Subscription prices and price changes |
+| Tax Rates | Write | `tax_rate_write` | Required | VAT rates at checkout |
+| Payment Method Configurations | Read | `payment_method_configurations_read` | Required | Choosing payment methods in Settings → Payments |
+| Webhook Endpoints, Event Destinations | Write | `webhook_write` | Recommended | Automatic webhook setup (without it, add the webhook in Stripe yourself) |
+| Tax Settings, Registrations | Read | `tax_settings_read` | Recommended | Stripe Tax status in Settings (display only) |
+<!-- stripe-key-permissions:end -->
+
+Sellf checks Read access automatically: it reads each resource once (a one-item list,
+nothing is created) and names any permission the key lacks. Stripe can only prove Write
+access by creating objects, so you confirm Write yourself: tick each Write permission you
+set in the list under the key. Sellf treats a restricted key as verified only when every
+Read check passed and every required Write permission is ticked; otherwise it says "Read
+access confirmed. Tick that these are set to Write" and names them. If Stripe rejects the
+key itself (invalid, revoked or expired), the result says so once: create a new key.
+Refunds use the Charges permission
+([Stripe permissions reference](https://docs.stripe.com/keys/permissions-reference)).
+
+**After upgrading to 2026.12.2:** if you use a restricted key, Settings → Payments shows
+"Check your Stripe key permissions" until the key is checked against this list. Earlier
+versions asked for fewer permissions, so a key created then usually lacks Subscriptions,
+Invoices, Payment Disputes, Products, Prices, Tax Rates and Payment Method Configurations, and
+Payment Intents may be Read instead of Write. Tick the Write permissions the key has and
+click **Check permissions again**: Sellf runs the same check as the wizard (Read checked,
+Write as you ticked it) and names what is missing. Add it to the key in the Stripe Dashboard
+and check again. The warning disappears only when Read passes and every required Write
+permission is ticked. Sellf checks only when you click, never when you open the
+page. If Stripe does not answer (rate limit, network), the result says "Could not check —
+try again" and nothing changes. Secret keys (`sk_…`) have every permission and get no
+warning. Whenever a later version changes this list, the warning returns for keys checked
+against the old one.
+
+## Stripe key from the environment
+
+With `STRIPE_SECRET_KEY`, Settings → Payments shows the same state as with a saved key:
+
+- **Webhook**: registered from Settings, or found in Stripe by the shop's address when you added it
+  yourself (the endpoint is enabled and `STRIPE_WEBHOOK_SECRET` is set). "Webhook status unknown"
+  means Stripe did not answer the check.
+- **Restricted key (`rk_`)**: the permission warning appears until you click **Check permissions again**
+  for the current key.
+
+## Changing the Stripe key
+
+Saving a new key in the wizard (Settings → Payments → Configure Stripe) replaces the key of that
+mode (test or live) in one step: there is no moment without an active key, and the change is
+recorded in the audit log.
+
+- **Same Stripe account** (a new or rotated key of the account you already use): the webhook
+  registered from Settings stays. Its signing secret is kept, so webhooks keep passing
+  verification and paid orders keep unlocking access. The wizard's last step says "Webhook kept".
+- **Another Stripe account**: the old account's webhook does not apply to the new one, so the key
+  starts without it and the wizard says "Set up the webhook on the new Stripe account". Click
+  **Create Webhook** in Settings → Stripe Configuration (needs the Webhook Endpoints permission),
+  or add the endpoint in the Stripe Dashboard and set `STRIPE_WEBHOOK_SECRET`. Until then paid
+  orders do not unlock access.
+
+Each mode keeps its own webhook secret: Sellf verifies webhooks with the secret of the mode it
+runs in, so saving a key for the other mode does not affect them.
+
+Sellf runs in the mode of `STRIPE_SECRET_KEY` (`sk_test_`/`rk_test_` = test, `sk_live_`/`rk_live_` =
+live); without that variable, a production build runs live and a development build runs test. A saved
+key always belongs to the mode of its own prefix. Updating from 2026.12.1 moves a webhook registered
+for an env key to that key's mode, so a test key on a production build keeps verifying webhooks.
+
+- **"Set up the webhook" for the same account**: a webhook registered before Sellf stored the account
+  ID is recognised only when the new key can read it in Stripe. A key without the Webhook Endpoints
+  permission cannot, so the wizard asks for setup even on the same account. Click **Create Webhook**
+  once; nothing else breaks.
+- **A saved key that cannot be decrypted** (`APP_ENCRYPTION_KEY` changed or the row is damaged):
+  Settings → Payments shows "The saved Stripe key cannot be decrypted" and the server log shows
+  `STRIPE_DB_KEY_UNREADABLE`. Sellf then uses `STRIPE_SECRET_KEY` if it is set. Enter the key again in
+  the wizard. A webhook secret that cannot be decrypted is not kept: the wizard asks you to set up the
+  webhook.
+- **Two saves at the same moment** (two tabs or two admins): one wins, the other says so and changes
+  nothing. Check which key is active and save again if needed.
+
+## Internal address for the MCP endpoint
+
+`/api/mcp` forwards each tool call to the same server at `/api/v1`, by default
+`http://127.0.0.1:$PORT` (`PORT` defaults to `3000`). Set `SELLF_INTERNAL_URL` only
+when the app does not listen on IPv4 loopback (for example `HOSTNAME=::1` or a sidecar
+setup), e.g. `SELLF_INTERNAL_URL=http://[::1]:3000`. Never point it at another host:
+requests carry the caller's API key.
+
+## Maintenance mode
+
+Both variables belong to the server source of [maintenance mode](/maintenance/), which works
+without the database. Normally leave them unset: the update in **Settings → System** manages the
+file itself.
+
+| Variable | When to set it |
+|----------|----------------|
+| `SELLF_MAINTENANCE` | Docker and other deployments without a file you can reach: `true` (also `1`, `on`, `yes`) pauses the shop until you remove it and restart the app. |
+| `SELLF_MAINTENANCE_FILE` | The maintenance file should live somewhere other than `MAINTENANCE` next to `.env.local`. Absolute, or relative to the installation directory (the one with `.env.local`). Put it in `.env.local`; an environment variable of the process wins over `.env.local`. |
+
+The app and the update script use the same file: the update started from the panel receives the
+path the running app uses and passes it on to the version it starts. A changed value takes effect
+after the app restarts with a fresh environment (for example a Stackpilot update or restart); an
+update from the panel keeps the path the app was running with.
+
+## Product materials
+
+What a buyer gets on the product page after purchase is set in the product form under
+**What the buyer gets → Content Items**. Only people with access to the product receive it.
+
+| Type | What the buyer sees | Fields |
+|------|---------------------|--------|
+| Video Embed | A player | Video URL from a supported platform |
+| Download Link | A **Download** button | HTTPS URL from a trusted storage provider |
+| External link | A button that opens the page in a new tab, for example a meeting, a community group or shared notes | Any HTTPS URL up to 2,048 characters; button label up to 60 characters (default **Open link**) |
+| Text (Markdown) | Formatted text: headings, lists, tables, links. Raw HTML is not rendered | Markdown up to 20,000 characters |
+
+The product form previews the text as the buyer will see it. Through the API and MCP the same
+items are written to `content_config.content_items` with `type` `external_link`
+(`config.url`, `config.button_label`) or `markdown_text` (`config.markdown`).
+After a change of type, saving removes the other types' settings. The API answers 400 to a `config`
+key that belongs to another type; keys that no type uses are stored as sent.
+
 ## Price display
 
 Prices follow the selected page language in the storefront, checkout and admin panel.
@@ -50,6 +212,7 @@ of up to 1,000 products. Only active, listed products whose availability window
 is currently open are included. Unlisted products remain accessible by direct link.
 English URLs use `/p/slug`; Polish URLs use `/pl/p/slug`, with language alternates.
 The sitemap uses each product's last modification date.
+Your `/robots.txt` lists the same sitemap, using your shop address.
 
 Visitors without access see the existing purchase view directly on a listed
 product's `/p/slug` page. Buyers still see their content. Links containing `email`,
@@ -73,6 +236,10 @@ Supabase Auth is a separate service: its direct API must be configured separatel
 for a shared demo installation. `DEMO_MODE` alone does not restrict direct Supabase
 requests. Disable sign-up and configure account-change restrictions there before
 making a shared demo available.
+
+## Temporary connection failures
+
+A temporary network failure or rate-limit response during the browser session check does not sign the buyer or administrator out. Invalid sessions and deleted accounts still require signing in again.
 
 ## Abandoned checkout funnel
 
@@ -101,8 +268,8 @@ the scheduler environment (do not put a real secret in a shared crontab example)
 ```
 
 This is a separate job from `webhook-deliveries-retry`; configure both if you use
-both features. The worker processes paid coupon orders and later refunds; it does
-not send bank transfers. Interrupted leases are recovered by later runs.
+both features. The worker processes paid coupon orders, paid orders of products with a
+co-creator, and later refunds; it does not send bank transfers. Interrupted leases are recovered by later runs.
 
 In **Dashboard → Affiliates → Commission processing**, pending work overdue by more than
 15 minutes triggers a warning. Check the scheduler and its HTTP results first.
@@ -117,6 +284,35 @@ be paid out, even through manual adjustments. Set a finite refund period before
 future sales if commissions should become payable; existing snapshots retain the
 original policy. Test-mode commissions are visible but excluded from real payouts.
 
+**Co-creator share.** In **Product → Sales and settlement → Co-creator share** you give one person (by the e-mail
+of their account) a percentage or fixed amount of every purchase of a one-time product, with or without a coupon.
+It adds up with the partner commission, also when it is the same person, and applies only to purchases made after
+saving. Publish the **creator terms** in **Dashboard → Affiliate program → Creator terms**: the person accepts them on
+**Partner earnings**, and only then do payouts include their co-creator shares (until then they show as held). Someone who
+is both a partner and a co-creator accepts both terms. The partner program switch controls partner sign-ups and coupon
+commissions only; co-creator shares need the program settings (hold days, thresholds) but not the switch. With the
+switch off, debt from partner commissions that were already paid out (for example after a refund) is still deducted.
+A co-creator who applies to the partner program waits for your approval like any other applicant; their co-creator
+shares keep accruing meanwhile, and payouts resume once you approve.
+
 For StackPilot installations and upgrades, add this schedule explicitly to your
 host or external scheduler and verify a successful call after restarting Sellf.
 Deploying the app alone does not install the affiliate scheduler.
+
+## Maintenance mode
+
+Before an update or shop maintenance, enable a break from the panel or a server file. See [sources, paused operations and ending the break](/maintenance/).
+
+## Coupon and co-creator form validation
+
+Coupon forms show errors beside the fields and scroll to and focus the first error on save. An empty usage limit means unlimited; a supplied limit must be a whole number from 1 to 10,000,000 globally or 1 to 10,000 per buyer. Zero stays visible and must be corrected or cleared. Names allow up to 200 characters; long names are shortened in the list, with the full name available on hover. Email restrictions accept valid addresses only; an invalid address is explained before adding it to the list. A saved invalid address is marked on its chip as well; remove it to clear the error and save.
+
+Co-creator fields validate email and share separately. Percentage shares must be 0.01–100% with at most two decimal places. Fixed shares must be positive, use the currency’s precision and stay within the maximum shown next to the invalid field. Invalid fields prevent saving; account-status errors appear only after the server responds.
+
+## Refund right of an order
+
+An order keeps the product's refund setting (refundable or not, and the refund period) from the moment it was placed. Changing the product later applies only to new purchases: buyers keep the right they bought with, and turning refunds on does not open refunds for earlier orders. Orders placed before 2026.12.0 have no saved setting and follow the current product setting.
+
+## Access after refunds
+
+Refunds remove only the refunded order's period. Administrator grants and manual extensions (including unlimited access) remain, also after repeated refund notifications. Independent purchases, free access and placement access from other unpaid transfers keep their own valid periods. Cancelling a placement-access transfer removes its period even after a later purchase; refunding a subscription invoice keeps separately purchased periods. See [access from several purchases](/custom-checkout/#access-from-several-purchases), including how orders, grants and deadlines saved before 2026.12.2 are counted.

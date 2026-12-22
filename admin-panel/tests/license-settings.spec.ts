@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import { setAuthSession } from './helpers/admin-auth';
 import { acceptAllCookies } from './helpers/consent';
+import { openSettingsTab } from './helpers/settings-tabs';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
@@ -27,10 +28,8 @@ test.describe('License Settings', () => {
   }
 
   async function gotoSystemSettings(page: Page): Promise<void> {
-    await page.goto('/pl/dashboard/settings');
     // License management moved to its own "Licencja" tab (out of "System").
-    await page.getByRole('button', { name: /^Licencja$/i }).click();
-    await page.waitForSelector('h2:text-matches("Sellf License|Licencja Sellf", "i")');
+    await openSettingsTab(page, /^Licencja$/i, page.locator('h2:text-matches("Sellf License|Licencja Sellf", "i")'), '/pl/dashboard/settings');
   }
 
   test.beforeAll(async () => {
@@ -93,4 +92,15 @@ test.describe('License Settings', () => {
       return data?.sellf_license;
     }).toBeNull();
   });
+  test('invalid signing key is explained at the field in Polish @J600', async ({ page }) => {
+    await loginAsAdmin(page); await gotoSystemSettings(page);
+    await page.getByRole('button', { name: 'Wgraj klucz', exact: true }).click();
+    const input = page.locator('#license-private-key');
+    await input.fill('not a private key');
+    await page.getByRole('button', { name: 'Zapisz klucz', exact: true }).click();
+    await expect(input).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#license-private-key-error')).toContainText('Wklej klucz prywatny EC P-256');
+    await expect(input).toBeFocused();
+  });
+
 });

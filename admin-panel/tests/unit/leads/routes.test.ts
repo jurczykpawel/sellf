@@ -15,6 +15,7 @@ vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: m.
 import { GET as challenge, OPTIONS as challengeOptions } from '@/app/api/leads/challenge/route';
 import { POST as submit, OPTIONS as submitOptions } from '@/app/api/leads/submit/route';
 import { GET as config } from '@/app/api/products/[id]/playerstack/route';
+import { GET as arrive } from '@/app/[locale]/auth/lead/route';
 import { confirmLead } from '@/lib/leads/server';
 import { DEFAULT_LEAD_CONSENT } from '@/lib/leads/config';
 
@@ -143,6 +144,14 @@ describe('lead submit', () => {
     expect(new URL(m.send.mock.calls[0][0].redirectTo).searchParams.get('redirect_to')).toContain('/auth/lead'); expect(m.trigger).not.toHaveBeenCalled();
     expect((await submit(req(payload()))).status).toBe(400);
   });
+  it.each(['pl', 'en'])('sends a confirmation link whose return path carries the lead language (%s)', async locale => {
+    // A used or expired link must reopen the login page in the lead's language (REG-rc5-A-B1).
+    const r = await submit(req(payload(), origin, 'POST', `/api/leads/submit?locale=${locale}`));
+    expect(r.status).toBe(200);
+    const returnPath = new URL(m.send.mock.calls[0][0].redirectTo).searchParams.get('redirect_to');
+    expect(returnPath).toMatch(new RegExp(`^/${locale}/auth/lead\\?token=[a-f0-9]{64}$`));
+    expect(m.send.mock.calls[0][0].data.locale).toBe(locale);
+  });
   it.each([{ email: 'invalid' }, { altcha: 'invalid' }, { altcha: Buffer.from('null').toString('base64') }, { product: 'missing' }, { marketingConsent: 'true' }])('consumes nonce before rejecting %j', async invalid => {
     expect((await submit(req({ ...payload(), ...invalid }))).status).toBeGreaterThanOrEqual(400);
     expect(rows.lead_nonces).toEqual([]); expect(m.send).not.toHaveBeenCalled();
@@ -181,6 +190,13 @@ describe('lead submit', () => {
   it.each(['rate', 'emailRate'] as const)('returns 429 for %s limit and still consumes nonce', async key => {
     m[key].mockResolvedValue(false); expect((await submit(req(payload()))).status).toBe(429); expect(rows.lead_nonces).toEqual([]);
   });
+  it.each([
+    ['Viewer+promo@gmail.com', 'email:viewer@gmail.com'],
+    ['Viewer+promo@custom.example', 'email:viewer+promo@custom.example'],
+  ])('counts the per-email daily limit for %s against the inbox the address reaches', async (email, bucket) => {
+    await submit(req({ ...payload(), email, marketingConsent: true, consentVersion: '1:pl' }));
+    expect(m.emailRate).toHaveBeenCalledWith('leads_email', 5, 1440, bucket);
+  });
   it('rejects unlisted origins and does not reflect their CORS header', async () => {
     const r = await submit(req(payload(), 'https://other.example')); expect(r.status).toBe(403); expect(r.headers.get('access-control-allow-origin')).toBeNull(); expect(rows.lead_nonces).toEqual([]);
   });
@@ -194,7 +210,7 @@ describe('lead confirmation', () => {
     const pending = rows.lead_submissions[0]; pending.id = 'lead-1'; pending.product = product;
     const secret = new URL(m.send.mock.calls[0][0].redirectTo).searchParams.get('redirect_to')!.split('token=')[1];
     const result = await confirmLead(secret, { id: 'u1', email: 'viewer@example.com' }, {} as never);
-    expect(result.ok).toBe(true); expect(m.grant).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ deferLeadEvent: true }));
+    expect(result.ok).toBe(true); expect(m.grant).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ deferLeadEvent: true, completesSubmission: true }));
     expect(m.trigger).toHaveBeenCalledWith('lead.captured', expect.objectContaining({ marketingConsent: true, consentVersion: '1:en', consentConfirmedAt: '2026-01-01T00:00:00Z', source: 'https://files.example.com/video.mp4' }), expect.anything(), product.id, 'lead:lead-1');
   });
   it.each(['email', 'expiry', 'grant'])('does not confirm after %s rejection', async reason => {
@@ -225,4 +241,13 @@ it.each([
 it('keeps a configured Polish confirmation endpoint in the form language', async () => {
   const response = await config(req(undefined, origin, 'GET', '/api/products/guide/playerstack?locale=pl'), { params: Promise.resolve({ id: 'guide' }) });
   expect((await response.json()).emailGate.webhookUrl).toBe('https://shop.example.com/api/leads/submit?product=guide&locale=pl');
+});
+
+it.each(['pl', 'en'])('lands in the confirmed %s lead language regardless of URL and cookie language', async locale => {
+  await submit(req({ ...payload(), consentVersion: `1:${locale}` }));
+  const pending = rows.lead_submissions[0]; pending.id = 'lead-1'; pending.product = product;
+  const secret = new URL(m.send.mock.calls[0][0].redirectTo).searchParams.get('redirect_to')!.split('token=')[1];
+  m.user.mockResolvedValue({ data: { user: { id: 'u1', email: 'viewer@example.com' } } });
+  const response = await arrive(new Request(`https://shop.example.com/auth/lead?token=${secret}`, { headers: { cookie: `NEXT_LOCALE=${locale === 'pl' ? 'en' : 'pl'}` } }));
+  expect(response.headers.get('location')).toBe(`https://shop.example.com/${locale}/p/guide`);
 });

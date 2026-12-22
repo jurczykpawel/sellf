@@ -4,12 +4,19 @@
  * Provides a consistent interface for webhook endpoint operations.
  */
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback } from 'react';
+import { useLatestRequest } from '@/hooks/useLatestRequest';
 import { WebhookEndpoint } from '@/types/webhooks';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { WEBHOOK_URL_REASONS, type WebhookUrlReason } from '@/lib/validations/webhook';
+import { WEBHOOK_URL_REASONS, type WebhookUrlReason } from '@/lib/webhooks/customization-form';
 import { api, ApiError, isExpectedApiError } from '@/lib/api/client';
+
+/** A refused save, shown in the form (at the URL field when the URL is the reason), not as a toast. */
+export interface WebhookFormError {
+  field?: 'url';
+  message: string;
+}
 
 export function useWebhooks() {
   const t = useTranslations('admin.webhooks');
@@ -17,48 +24,52 @@ export function useWebhooks() {
 
   const errorMessage = (err: ApiError): string => {
     const reason = err.details?.url_reason?.[0];
-    return reason && (WEBHOOK_URL_REASONS as readonly string[]).includes(reason)
-      ? t(`urlErrors.${reason as WebhookUrlReason}`)
-      : err.message;
+    if (reason && (WEBHOOK_URL_REASONS as readonly string[]).includes(reason)) return t(`urlErrors.${reason as WebhookUrlReason}`);
+    return err.details?.payload_field_selection?.length ? t('customization.fieldsInvalid') : err.message;
   };
+  const saveError = (err: unknown): WebhookFormError => err instanceof ApiError
+    ? { ...(err.details?.url_reason?.length ? { field: 'url' as const } : {}), message: errorMessage(err) }
+    : { message: tCommon('error') };
+  const [formError, setFormError] = useState<WebhookFormError | null>(null);
+  // Full signing secret from the create response: shown once, never returned by reads.
+  const [createdSecret, setCreatedSecret] = useState<string | null>(null);
 
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const beginFetch = useLatestRequest();
   const fetchEndpoints = useCallback(async () => {
+    const isCurrent = beginFetch();
     try {
       setLoading(true);
       const { data, truncated } = await api.listAll<WebhookEndpoint>('webhooks');
+      if (!isCurrent()) return;
       if (truncated) {
         console.warn('[useWebhooks] Endpoint list truncated at the safety ceiling; not every endpoint was loaded.');
       }
-      if (mounted.current) setEndpoints(data);
+      setEndpoints(data);
     } catch (err) {
-      if (!mounted.current || isExpectedApiError(err)) return;
+      if (!isCurrent() || isExpectedApiError(err)) return;
       console.error(err);
       toast.error(tCommon('error'));
     } finally {
-      if (mounted.current) setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [tCommon]);
+  }, [tCommon, beginFetch]);
 
   const createEndpoint = async (data: Partial<WebhookEndpoint>) => {
     setSubmitting(true);
+    setFormError(null);
     try {
-      await api.create<WebhookEndpoint>('webhooks', data as Record<string, unknown>);
+      const created = await api.create<WebhookEndpoint>('webhooks', data as Record<string, unknown>);
+      setCreatedSecret(created.secret || null);
       toast.success(t('createSuccess'));
       fetchEndpoints();
       return true;
     } catch (err) {
       if (isExpectedApiError(err)) return false;
-      if (err instanceof ApiError) {
-        toast.error(errorMessage(err));
-      } else {
-        toast.error(tCommon('error'));
-      }
+      setFormError(saveError(err));
       return false;
     } finally {
       setSubmitting(false);
@@ -67,6 +78,7 @@ export function useWebhooks() {
 
   const updateEndpoint = async (id: string, data: Partial<WebhookEndpoint>) => {
     setSubmitting(true);
+    setFormError(null);
     try {
       await api.update<WebhookEndpoint>('webhooks', id, data as Record<string, unknown>);
       toast.success(t('updateSuccess'));
@@ -74,11 +86,7 @@ export function useWebhooks() {
       return true;
     } catch (err) {
       if (isExpectedApiError(err)) return false;
-      if (err instanceof ApiError) {
-        toast.error(errorMessage(err));
-      } else {
-        toast.error(tCommon('error'));
-      }
+      setFormError(saveError(err));
       return false;
     } finally {
       setSubmitting(false);
@@ -88,6 +96,7 @@ export function useWebhooks() {
   const deleteEndpoint = async (id: string) => {
     try {
       await api.delete('webhooks', id);
+      setEndpoints(prev => prev.filter(endpoint => endpoint.id !== id));
       toast.success(tCommon('success'));
       fetchEndpoints();
       return true;
@@ -147,6 +156,10 @@ export function useWebhooks() {
     fetchEndpoints,
     createEndpoint,
     updateEndpoint,
+    formError,
+    clearFormError: () => setFormError(null),
+    createdSecret,
+    clearCreatedSecret: () => setCreatedSecret(null),
     deleteEndpoint,
     setEndpointActive,
     testEndpoint

@@ -14,12 +14,14 @@ const claimPendingFreeGrants = vi.hoisted(() => vi.fn());
 const exchangeCodeForSession = vi.hoisted(() => vi.fn());
 const verifyOtp = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
+const signOut = vi.hoisted(() => vi.fn());
+const validateEmail = vi.hoisted(() => vi.fn(async () => ({ isValid: true })));
 
 vi.mock('@supabase/ssr', () => ({
-  createServerClient: () => ({ auth: { verifyOtp, exchangeCodeForSession, signOut: vi.fn() }, rpc }),
+  createServerClient: () => ({ auth: { verifyOtp, exchangeCodeForSession, signOut }, rpc }),
 }));
 vi.mock('@/lib/services/disposable-email', () => ({
-  DisposableEmailService: { validateEmail: async () => ({ isValid: true }) },
+  DisposableEmailService: { validateEmail },
 }));
 vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/services/pending-free-grants')>();
@@ -27,6 +29,7 @@ vi.mock('@/lib/services/pending-free-grants', async (importOriginal) => {
 });
 
 import { GET } from '@/app/[locale]/auth/callback/route';
+import { boundCallbackRequest } from '../../helpers/device-link';
 import { buildFreeProductMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 
 const USER = {
@@ -36,7 +39,7 @@ const USER = {
 };
 
 function callback(query: string): Promise<Response> {
-  return GET(new NextRequest(`https://shop.example.com/auth/callback?${query}`));
+  return GET(boundCallbackRequest(`https://shop.example.com/auth/callback?${query}`));
 }
 
 describe('auth callback pending free grants', () => {
@@ -54,8 +57,16 @@ describe('auth callback pending free grants', () => {
     rpc.mockResolvedValue({ data: false });
   });
 
+  it.each(['pl', 'en'])('keeps %s for a plain login while preserving the role destination', async locale => {
+    for (const admin of [false, true]) {
+      rpc.mockResolvedValueOnce({ data: admin });
+      const response = await callback(`flow=login&locale=${locale}&type=magiclink&token_hash=pkce_0123456789abcdef`);
+      expect(response.headers.get('location')).toBe(`https://shop.example.com/${locale}/${admin ? 'dashboard' : 'my-products'}`);
+    }
+  });
+
   it('claims pending grants on a plain login and still lands on my-products', async () => {
-    const response = await callback('flow=login&type=magiclink&token_hash=abc');
+    const response = await callback('flow=login&type=magiclink&token_hash=pkce_0123456789abcdef');
 
     expect(claimPendingFreeGrants).toHaveBeenCalledWith(
       expect.objectContaining({ user: USER, skipSlug: undefined }),
@@ -65,20 +76,20 @@ describe('auth callback pending free grants', () => {
 
   it('skips the product the product-access redirect grants itself', async () => {
     const redirectTo = encodeURIComponent('/auth/product-access?product=widget&success_url=x');
-    const response = await callback(`redirect_to=${redirectTo}&type=magiclink&token_hash=abc`);
+    const response = await callback(`redirect_to=${redirectTo}&type=magiclink&token_hash=pkce_0123456789abcdef`);
 
     expect(claimPendingFreeGrants).toHaveBeenCalledWith(expect.objectContaining({ skipSlug: 'widget' }));
     expect(response.headers.get('location')).toContain('/auth/product-access?product=widget');
   });
 
   it.each(['/affiliates/apply', '/pl/affiliates/apply', '/en/affiliates/apply', '/auth/product-access?product=course', '/pl/auth/product-access?product=course', '/en/auth/product-access?product=course&coupon=SAVE'])('retains supported arrival destination %s', async path => {
-    const response = await callback(`redirect_to=${encodeURIComponent(path)}&type=magiclink&token_hash=abc`);
+    const response = await callback(`redirect_to=${encodeURIComponent(path)}&type=magiclink&token_hash=pkce_0123456789abcdef`);
     expect(response.headers.get('location')).toBe(`https://shop.example.com${path}`);
   });
 
   it('keeps the nested success query intact through arrival', async () => {
     const link = new URL(buildFreeProductMagicLinkRedirect({ origin: 'https://shop.example.com', productSlug: 'course', locale: 'pl', successUrl: '/thanks?a=1&b=2' }));
-    const response = await callback(`${link.searchParams.toString()}&type=magiclink&token_hash=abc`);
+    const response = await callback(`${link.searchParams.toString()}&type=magiclink&token_hash=pkce_0123456789abcdef`);
     const destination = new URL(response.headers.get('location')!);
     expect(destination.pathname).toBe('/pl/auth/product-access');
     expect(destination.searchParams.get('success_url')).toBe('/thanks?a=1&b=2');
@@ -86,13 +97,13 @@ describe('auth callback pending free grants', () => {
   });
 
   it.each(['/dashboard', '//elsewhere.test', '/\t/elsewhere.test', '/%09/elsewhere.test', '%2Fpl%2Faffiliates%2Fapply', 'https://shop.example.com/pl/affiliates/apply', '/auth/product-access?product=course&return_url=/dashboard'])('uses the account default for unsupported arrival %j', async path => {
-    const response = await callback(`redirect_to=${encodeURIComponent(path)}&type=magiclink&token_hash=abc`);
+    const response = await callback(`redirect_to=${encodeURIComponent(path)}&type=magiclink&token_hash=pkce_0123456789abcdef`);
     expect(response.headers.get('location')).toBe('https://shop.example.com/my-products');
   });
 
   it('uses the admin default for an unsupported arrival destination', async () => {
     rpc.mockResolvedValueOnce({ data: true });
-    const response = await callback('redirect_to=%2Fother&type=magiclink&token_hash=abc');
+    const response = await callback('redirect_to=%2Fother&type=magiclink&token_hash=pkce_0123456789abcdef');
     expect(response.headers.get('location')).toBe('https://shop.example.com/dashboard');
   });
 
@@ -129,7 +140,7 @@ describe('auth callback pending free grants', () => {
 
   it.each(['', '/en', '/pl'])('retains the complete loginwall destination for email and OAuth with prefix %s', async prefix => {
     const path = `${prefix}/loginwall/protect?id=a1b2c3d4-e5f6-4890-abcd-ef0123456789&redirect=${encodeURIComponent('https://customer.example/course?a=1&b=2')}`;
-    const emailResponse = await callback(`redirect_to=${encodeURIComponent(path)}&type=magiclink&token_hash=abc`);
+    const emailResponse = await callback(`redirect_to=${encodeURIComponent(path)}&type=magiclink&token_hash=pkce_0123456789abcdef`);
     expect(emailResponse.headers.get('location')).toBe(`https://shop.example.com${path}`);
     exchangeCodeForSession.mockResolvedValue({ data: { session: { user: USER } }, error: null });
     const oauthResponse = await GET(new NextRequest('https://shop.example.com/auth/callback?code=local-code', { headers: { cookie: `sf_oauth_redirect=${encodeURIComponent(path)}` } }));
@@ -152,7 +163,7 @@ describe('auth callback pending free grants', () => {
 
   it('identifies a used token as expired instead of a missing browser session', async () => {
     verifyOtp.mockResolvedValueOnce({ data: { session: null }, error: { code: 'otp_expired' } });
-    const response = await callback('type=signup&token_hash=used');
+    const response = await callback('type=signup&token_hash=pkce_used_0123456789');
     expect(response.headers.get('location')).toBe('https://shop.example.com/login?error=magic_link_expired');
   });
 
@@ -165,7 +176,7 @@ describe('auth callback pending free grants', () => {
   it('does not claim when the sign-in failed' , async () => {
     verifyOtp.mockResolvedValueOnce({ data: { session: null }, error: { message: 'expired' } });
 
-    await callback('flow=login&type=magiclink&token_hash=abc');
+    await callback('flow=login&type=magiclink&token_hash=pkce_0123456789abcdef');
 
     expect(claimPendingFreeGrants).not.toHaveBeenCalled();
   });
@@ -188,10 +199,41 @@ describe('demo auth callback', () => {
     vi.stubEnv('DEMO_MODE', 'true');
     vi.stubEnv('SITE_URL', 'https://shop.example.com');
     vi.clearAllMocks();
-    const response = await callback(`type=${type}&token_hash=abc`);
+    const response = await callback(`type=${type}&token_hash=pkce_0123456789abcdef`);
     expect(response.headers.get('location')).toBe('https://shop.example.com/login?error=demo_mode');
     expect(verifyOtp).not.toHaveBeenCalled();
     expect(claimPendingFreeGrants).not.toHaveBeenCalled();
     expect(response.cookies.getAll()).toEqual([]);
+  });
+});
+
+describe('auth error return destination', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('explains a rejected email and retains the supported destination', async () => {
+    vi.stubEnv('DEMO_MODE', 'false'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
+    validateEmail.mockResolvedValueOnce({ isValid: false }); signOut.mockClear(); claimPendingFreeGrants.mockClear();
+    verifyOtp.mockResolvedValueOnce({ data: { session: { user: USER } }, error: null });
+    const target = '/auth/product-access?product=course';
+    const response = await callback(`type=signup&token_hash=pkce_valid_0123456789&redirect_to=${encodeURIComponent(target)}`);
+    const url = new URL(response.headers.get('location')!);
+    expect(url.pathname).toBe('/login'); expect(url.searchParams.get('error')).toBe('disposable_email');
+    expect(url.searchParams.get('redirect_to')).toBe(target);
+    expect(signOut).toHaveBeenCalledOnce(); expect(claimPendingFreeGrants).not.toHaveBeenCalled();
+  });
+  it.each(['', 'type=signup&token_hash=pkce_used_0123456789&'])('keeps the supported destination when a link fails (%s)', async prefix => {
+    vi.stubEnv('DEMO_MODE', 'false'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
+    verifyOtp.mockResolvedValue({ data: { session: null }, error: { code: 'otp_expired' } });
+    const target = '/pl/auth/product-access?product=course';
+    const url = new URL((await callback(`${prefix}redirect_to=${encodeURIComponent(target)}`)).headers.get('location')!);
+    expect(url.pathname).toBe('/pl/login');
+    expect(url.searchParams.get('redirect_to')).toBe(target);
+  });
+  it.each(['https://elsewhere.example/path', '//elsewhere.example/path'])('omits unsupported recovery destination %s', async target => {
+    vi.stubEnv('DEMO_MODE', 'false'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
+    const response = await callback(`redirect_to=${encodeURIComponent(target)}`);
+    const url = new URL(response.headers.get('location')!);
+    expect(url.origin).toBe('https://shop.example.com');
+    expect(url.pathname).toBe('/login');
+    expect(url.searchParams.has('redirect_to')).toBe(false);
   });
 });

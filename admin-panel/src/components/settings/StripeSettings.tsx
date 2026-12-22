@@ -3,13 +3,20 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Shield, ExternalLink, Settings, CheckCircle2, AlertCircle, Info, Copy, Check, Globe } from 'lucide-react'
 import { StripeConfigWizard } from '@/components/stripe/StripeConfigWizard'
-import { listStripeConfigs, getStripeAccountInfo, getStripeKeySource, getWebhookRegistrationInfo, createStripeWebhookEndpoint } from '@/lib/actions/stripe-config'
+import { StripeKeyPermissionReview, toggleConfirmedWrite } from '@/components/stripe/StripeKeyPermissionReview'
+import { listStripeConfigs, getStripeAccountInfo, getStripeKeySource, getWebhookRegistrationInfo, createStripeWebhookEndpoint, recheckStripeKeyPermissions } from '@/lib/actions/stripe-config'
 import { STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS } from '@/lib/constants'
-import type { StripeConfiguration, WebhookRegistrationInfo } from '@/types/stripe-config'
+import { needsStripeKeyRecheck } from '@/lib/stripe/key-permissions'
+import type { PermissionVerificationResult, StripeConfiguration, StripeKeySourceInfo, WebhookRegistrationInfo } from '@/types/stripe-config'
 import { useLocale, useTranslations } from 'next-intl'
 import SourceBadge from '@/components/ui/SourceBadge'
 import { useAuth } from '@/contexts/AuthContext'
 import { formatAdminDate } from '@/lib/timezone';
+
+type PermissionCheckState =
+  | { status: 'checking' }
+  | { status: 'done'; result: PermissionVerificationResult }
+  | { status: 'failed' }
 
 // Session-level cache for Stripe account info — cleared on config change
 let _accountInfoCache: { accountId: string | null; accountName: string | null } | null | undefined = undefined
@@ -20,13 +27,14 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  const { role } = useAuth()
  const [isWizardOpen, setIsWizardOpen] = useState(false)
  const [configs, setConfigs] = useState<StripeConfiguration[]>([])
- const [keySource, setKeySource] = useState<{ activeSource: 'db' | 'env' | 'none'; dbConfigured: boolean; envConfigured: boolean }>({ activeSource: 'none', dbConfigured: false, envConfigured: false })
+ const [keySource, setKeySource] = useState<StripeKeySourceInfo>({ activeSource: 'none', dbConfigured: false, envConfigured: false, dbUnreadable: false })
  const [loading, setLoading] = useState(true)
  const [copied, setCopied] = useState(false)
  const [webhookInfo, setWebhookInfo] = useState<WebhookRegistrationInfo | null>(null)
  const [webhookRegistering, setWebhookRegistering] = useState(false)
  const [webhookError, setWebhookError] = useState<string | null>(null)
  const [accountInfo, setAccountInfo] = useState<{ accountId: string | null; accountName: string | null } | null>(null)
+ const [permissionChecks, setPermissionChecks] = useState<Record<string, PermissionCheckState>>({})
 
  const fetchConfigs = useCallback(async (invalidateAccountCache = false) => {
 
@@ -76,6 +84,17 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
    setTimeout(() => setCopied(false), 2000)
  }
 
+ // Only on the admin's click: opening Settings never calls Stripe for this.
+ const handleRecheckPermissions = async (configId: string, confirmedWrites: string[]) => {
+   setPermissionChecks(prev => ({ ...prev, [configId]: { status: 'checking' } }))
+   const result = await recheckStripeKeyPermissions(configId, confirmedWrites)
+   setPermissionChecks(prev => ({
+     ...prev,
+     [configId]: result.success && result.data ? { status: 'done', result: result.data } : { status: 'failed' },
+   }))
+   if (result.success && result.data && result.data.uncheckedPermissions.length === 0) await fetchConfigs()
+ }
+
  const handleRegisterWebhook = async () => {
    setWebhookRegistering(true)
    setWebhookError(null)
@@ -120,6 +139,23 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  <Shield className="w-8 h-8 text-sf-accent" />
  </div>
 
+ {/* A stored key that cannot be decrypted: Stripe silently uses the env key (or nothing) instead */}
+ {keySource.dbUnreadable && (
+ <div role="alert" data-testid="stripe-key-unreadable" className="mb-6 bg-sf-danger-soft border border-sf-danger/20 p-4">
+ <div className="flex items-start gap-3">
+ <AlertCircle className="w-5 h-5 text-sf-danger mt-0.5 flex-shrink-0" />
+ <div className="flex-1">
+ <p className="text-sm font-medium text-sf-heading mb-1">
+ {t('currentMethod.unreadable.title')}
+ </p>
+ <p className="text-sm text-sf-body">
+ {t(keySource.envConfigured ? 'currentMethod.unreadable.descriptionEnv' : 'currentMethod.unreadable.descriptionNone')}
+ </p>
+ </div>
+ </div>
+ </div>
+ )}
+
  {/* Configuration Method Info Banner */}
  {keySource.activeSource === 'none' && (
  <div className="mb-6 bg-sf-warning-soft border border-sf-warning/20 p-4">
@@ -157,6 +193,14 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  <p className="text-xs text-sf-muted">
  {t('currentMethod.env.alternative')}
  </p>
+ {keySource.envKey?.restricted && (
+ <StripeKeyPermissionCheck
+ needsCheck={keySource.envKey.needsCheck}
+ check={permissionChecks.env}
+ onCheck={confirmedWrites => handleRecheckPermissions('env', confirmedWrites)}
+ t={t}
+ />
+ )}
  </div>
  </div>
  </div>
@@ -196,7 +240,7 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  {t(`mode.${config.mode}`)}
  </span>
  <span className="font-mono text-xs text-sf-body">{config.key_prefix}****{config.key_last_4}</span>
- {config.permissions_verified && (
+ {config.permissions_verified && !needsStripeKeyRecheck(config) && (
  <span className="text-xs text-sf-success flex items-center gap-1">
  <CheckCircle2 className="w-3 h-3" />
  {t('verified')}
@@ -220,6 +264,14 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  </span>
  )}
  </div>
+ {config.key_prefix.startsWith('rk_') && (
+ <StripeKeyPermissionCheck
+ needsCheck={needsStripeKeyRecheck(config)}
+ check={permissionChecks[config.id]}
+ onCheck={confirmedWrites => handleRecheckPermissions(config.id, confirmedWrites)}
+ t={t}
+ />
+ )}
  </div>
  ))}
  </div>
@@ -380,7 +432,7 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
                ) : (
                  <>
                    <AlertCircle className="w-4 h-4 text-sf-warning flex-shrink-0" />
-                   <span className="text-xs text-sf-body">{t('webhook.notRegistered')}</span>
+                   <span className="text-xs text-sf-body">{t(webhookInfo?.status === 'unknown' ? 'webhook.unknown' : 'webhook.notRegistered')}</span>
                  </>
                )}
              </div>
@@ -415,4 +467,50 @@ export default function StripeSettings({ siteUrl }: { siteUrl: string }) {
  )}
  </>
  )
+}
+
+/**
+ * Restricted keys only: a warning when the key was not verified against the current permission
+ * registry (or its last check found gaps), the wizard's permission review (Read result + Write
+ * list to confirm) and the recheck button, which sends the ticked Write permissions.
+ */
+export function StripeKeyPermissionCheck({ needsCheck, check, onCheck, t }: {
+  needsCheck: boolean
+  check: PermissionCheckState | undefined
+  onCheck: (confirmedWrites: string[]) => void
+  t: ReturnType<typeof useTranslations<'settings.stripe'>>
+}) {
+  const [confirmedWrites, setConfirmedWrites] = useState<ReadonlySet<string>>(new Set())
+  const result = check?.status === 'done' ? check.result : null
+  return (
+    <div className="mt-3 space-y-3" data-testid="stripe-key-permission-check">
+      {needsCheck && (
+        <div className="bg-sf-warning-soft border border-sf-warning/20 p-3" role="status">
+          <p className="text-sm font-medium text-sf-heading mb-1 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-sf-warning flex-shrink-0" />
+            {t('permissionCheck.title')}
+          </p>
+          <p className="text-xs text-sf-body">{t('permissionCheck.description')}</p>
+        </div>
+      )}
+      {(needsCheck || result) && (
+        <StripeKeyPermissionReview
+          restricted
+          result={result}
+          confirmedWrites={confirmedWrites}
+          onToggleWrite={id => setConfirmedWrites(prev => toggleConfirmedWrite(prev, id))}
+        />
+      )}
+      {result?.allGranted && <p className="text-xs text-sf-success">{t('permissionCheck.granted')}</p>}
+      {check?.status === 'failed' && <p className="text-xs text-sf-danger">{t('permissionCheck.failed')}</p>}
+      <button
+        type="button"
+        onClick={() => onCheck([...confirmedWrites])}
+        disabled={check?.status === 'checking'}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-sf-border-light text-sf-body text-xs font-medium hover:bg-sf-hover transition-colors disabled:opacity-50"
+      >
+        {check?.status === 'checking' ? t('permissionCheck.checking') : t('permissionCheck.button')}
+      </button>
+    </div>
+  )
 }

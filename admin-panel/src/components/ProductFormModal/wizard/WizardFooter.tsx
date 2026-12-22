@@ -1,13 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/Modal';
 import type { TranslationFunction, ProductFormData } from '../types';
 import { PublishChecklist, getPublishChecklist } from './PublishChecklist';
 
 interface WizardFooterProps {
-  currentStep: number;
-  totalSteps: number;
+  isFirstSection: boolean;
+  isLastSection: boolean;
   isSubmitting: boolean;
   isEditMode: boolean;
   formData: ProductFormData;
@@ -22,6 +22,8 @@ interface WizardFooterProps {
    * insert-time DB fallback runs on update).
    */
   shopConfigLoaded: boolean;
+  /** Saving would erase stored data the form could not read. */
+  saveBlocked: boolean;
   onBack: () => void;
   onContinue: () => void;
   onSubmit: () => void;
@@ -30,21 +32,30 @@ interface WizardFooterProps {
 }
 
 export const WizardFooter: React.FC<WizardFooterProps> = ({
-  currentStep,
-  totalSteps,
+  isFirstSection,
+  isLastSection,
   isSubmitting,
   isEditMode,
   formData,
   priceDisplayValue,
   shopConfigLoaded,
+  saveBlocked,
   onBack,
   onContinue,
   onSubmit,
   onCancel,
   t,
 }) => {
-  const isFirstStep = currentStep === 1;
-  const isLastStep = currentStep === totalSteps;
+  // A refused save re-enables the save button; the browser dropped focus to the page while it was disabled.
+  const submitGroupRef = useRef<HTMLDivElement>(null);
+  const wasSubmitting = useRef(isSubmitting);
+  useEffect(() => {
+    const saveEnded = wasSubmitting.current && !isSubmitting;
+    wasSubmitting.current = isSubmitting;
+    if (!saveEnded || (document.activeElement && document.activeElement !== document.body)) return;
+    submitGroupRef.current?.querySelector('button')?.focus();
+  }, [isSubmitting]);
+
   const checklist = getPublishChecklist(formData, priceDisplayValue, t);
   const missing = checklist.filter((c) => !c.ok);
   const canPublish = isEditMode || missing.length === 0;
@@ -66,7 +77,7 @@ export const WizardFooter: React.FC<WizardFooterProps> = ({
       )}
       <div className="flex items-center justify-between">
         <div>
-          {isFirstStep ? (
+          {isFirstSection ? (
             <Button onClick={onCancel} variant="ghost">
               {t('wizard.cancel')}
             </Button>
@@ -90,16 +101,16 @@ export const WizardFooter: React.FC<WizardFooterProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-3" title={tooltip}>
+        <div ref={submitGroupRef} className="flex items-center gap-3" title={tooltip}>
           <Button
             onClick={onSubmit}
             variant="primary"
-            disabled={isSubmitting || !canPublish || !shopConfigLoaded}
+            disabled={isSubmitting || !canPublish || !shopConfigLoaded || saveBlocked}
             loading={isSubmitting || !shopConfigLoaded}
           >
             {submitLabel}
           </Button>
-          {!isLastStep && (
+          {!isLastSection && (
             <Button
               onClick={onContinue}
               variant="ghost"

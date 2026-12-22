@@ -39,6 +39,7 @@ export const SCOPE_PRESETS = {
     API_SCOPES.ANALYTICS_READ,
     API_SCOPES.PAYMENTS_READ,
     API_SCOPES.WEBHOOKS_READ,
+    API_SCOPES.INTEGRATIONS_READ,
     API_SCOPES.REFUND_REQUESTS_READ,
     API_SCOPES.TEMPLATES_READ,
     API_SCOPES.SYSTEM_READ,
@@ -275,6 +276,7 @@ export function getScopeDescription(scope: ApiScope): string {
     [API_SCOPES.PAYMENTS_REFUND]: 'Issue refunds on payment transactions',
     [API_SCOPES.WEBHOOKS_READ]: 'View webhook configurations',
     [API_SCOPES.WEBHOOKS_WRITE]: 'Manage webhooks',
+    [API_SCOPES.INTEGRATIONS_READ]: 'View integrations configuration',
     [API_SCOPES.INTEGRATIONS_WRITE]: 'Manage integrations configuration',
     [API_SCOPES.REFUND_REQUESTS_READ]: 'View refund requests',
     [API_SCOPES.REFUND_REQUESTS_WRITE]: 'Process refund requests',
@@ -285,6 +287,8 @@ export function getScopeDescription(scope: ApiScope): string {
     [API_SCOPES.SYSTEM_WRITE]: 'Trigger system operations (upgrade)',
     [API_SCOPES.LICENSES_READ]: 'View issued licenses',
     [API_SCOPES.LICENSES_WRITE]: 'Issue and revoke licenses',
+    [API_SCOPES.IMPORTS_READ]: 'View history import batches and their items',
+    [API_SCOPES.IMPORTS_WRITE]: 'Import customers, orders and access from another shop (creates accounts without email)',
   };
 
   return descriptions[scope] || scope;

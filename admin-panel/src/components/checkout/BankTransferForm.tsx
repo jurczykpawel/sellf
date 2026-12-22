@@ -36,11 +36,14 @@ export default function BankTransferForm({ collectTermsOfService, termsAccepted:
     if (!modules.success || !answers.ok) { setError(ct('profile.fixFields')); return; }
     setBusy(true); setError('');
     try {
+      const attribution = await readBrowserAttribution();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, couponCode,
-        customFieldValues: values, termsAccepted: accepted, captchaToken: captcha.token, locale, attribution: readBrowserAttribution(),
+        customFieldValues: values, termsAccepted: accepted, captchaToken: captcha.token, locale, attribution,
       }) });
       const result = await response.json();
+      // Server module errors (422) land in the fields, the same way as in the online payment.
+      if (response.status === 422 && Array.isArray(result.errors)) { onModuleErrors(result.errors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
       if (!response.ok && result.fieldErrors) { setFieldErrors(result.fieldErrors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
       if (!response.ok) { setError(t(response.status === 429 ? 'limit' : 'orderError')); captcha.reset(); setBusy(false); return; }
       router.push(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`);

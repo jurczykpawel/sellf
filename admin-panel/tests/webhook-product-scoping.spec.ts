@@ -8,9 +8,10 @@ import { setAuthSession, createTestAdmin, supabaseAdmin } from './helpers/admin-
 // (sub-Pro) state is exercised by the API integration + unit tests, which can
 // stub the tier; the UI lock cannot be reached while DEMO_MODE forces business.
 
-// Host must resolve in DNS — the webhook URL validator rejects non-resolving
-// hostnames (SSRF guard). example.com resolves; uniqueness lives in the path.
-const URL_PREFIX = 'https://example.com/wh-scope-e2e/';
+// The webhook URL validator requires a host with a public address. The test server answers
+// example.com and its subdomains from tests/helpers/test-dns.cjs, without a network lookup;
+// this subdomain has no public record, so the test also proves that resolver is loaded.
+const URL_PREFIX = 'https://wh-scope-e2e.example.com/wh-scope-e2e/';
 const PRODUCT_PREFIX = 'wh-scope-e2e-';
 
 async function createProduct(name: string): Promise<string> {
@@ -169,7 +170,7 @@ test.describe('Per-product webhook scoping', () => {
     const row = page.locator('tr', { hasText: url });
     await expect(row).toBeVisible({ timeout: 10000 });
     await expect(row.getByText('All products')).toBeVisible();
-    await row.getByRole('button', { name: 'Edit' }).click();
+    await row.getByRole('button', { name: `Edit ${url}`, exact: true }).click();
 
     await expect(page.locator('#webhook-form')).toBeVisible();
     await page.getByRole('button', { name: 'Selected products' }).click();

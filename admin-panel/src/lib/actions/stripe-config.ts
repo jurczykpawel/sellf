@@ -2,13 +2,15 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { encryptSecret } from '@/lib/services/secret-encryption'
 import { requireAdminApi } from '@/lib/auth-server'
 import { withAdminAuth } from '@/lib/actions/admin-auth'
+import { decryptSecret, encryptSecret } from '@/lib/services/secret-encryption'
+import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting'
 import Stripe from 'stripe'
+import { z } from 'zod'
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard'
-import { invalidateStripeCache } from '@/lib/stripe/server'
-import { getDecryptedStripeKeyInternal } from '@/lib/stripe/internal-config'
+import { getStripeMode, invalidateStripeCache, stripeKeyMode } from '@/lib/stripe/server'
+import { ENV_CONFIG_SENTINEL, getDecryptedStripeKeyInternal, getStripeConfigReadability } from '@/lib/stripe/internal-config'
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url'
 import type {
   StripeConfiguration,
@@ -16,8 +18,11 @@ import type {
   StripeKeyPrefix,
   KeyFormatValidationResult,
   PermissionStatus,
+  PermissionVerificationResult,
   ActionResponse,
   SaveConfigResponse,
+  SaveConfigResult,
+  StripeKeySourceInfo,
   DeleteConfigResponse,
   ValidateKeyResponse,
   TestConnectionResponse,
@@ -32,6 +37,12 @@ import {
   getWebhookRegistrationStatus,
 } from '@/lib/stripe/webhook-registration'
 import { STRIPE_API_VERSION } from '@/lib/constants'
+import {
+  STRIPE_KEY_PERMISSIONS,
+  STRIPE_KEY_PERMISSIONS_VERSION,
+  needsStripeKeyRecheck,
+  unconfirmedWritePermissions,
+} from '@/lib/stripe/key-permissions'
 import { revalidatePath } from 'next/cache'
 
 /**
@@ -54,23 +65,10 @@ export async function validateStripeKeyFormat(apiKey: string): Promise<KeyFormat
     errors.push('API key is too short (minimum 30 characters)')
   }
 
-  // Detect prefix and mode
-  let detectedPrefix: StripeKeyPrefix | undefined
-  let detectedMode: StripeMode | undefined
-
-  if (trimmedKey.startsWith('rk_test_')) {
-    detectedPrefix = 'rk_test_'
-    detectedMode = 'test'
-  } else if (trimmedKey.startsWith('rk_live_')) {
-    detectedPrefix = 'rk_live_'
-    detectedMode = 'live'
-  } else if (trimmedKey.startsWith('sk_test_')) {
-    detectedPrefix = 'sk_test_'
-    detectedMode = 'test'
-  } else if (trimmedKey.startsWith('sk_live_')) {
-    detectedPrefix = 'sk_live_'
-    detectedMode = 'live'
-  } else {
+  // Detect prefix and mode (the same rule as the running mode: getStripeMode)
+  const detectedMode: StripeMode | undefined = stripeKeyMode(trimmedKey) ?? undefined
+  const detectedPrefix = detectedMode ? (trimmedKey.slice(0, 8) as StripeKeyPrefix) : undefined
+  if (!detectedMode) {
     errors.push('Invalid key prefix. Must start with rk_test_, rk_live_, sk_test_, or sk_live_')
   }
 
@@ -162,10 +160,77 @@ export async function testStripeKeyConnection(apiKey: string): Promise<TestConne
   }
 }
 
+/** Registry ids the seller ticked; anything else is refused before Stripe is called. */
+const confirmedWritesSchema = z.array(z.string().max(64)).max(50)
+
 /**
- * Verifies that the API key has all required permissions
+ * The one permission check for the wizard and Settings → Payments. Read access is proven with
+ * read probes only (list limit 1 / retrieve settings), never creating anything in Stripe. Write
+ * access cannot be proven that way, so for a restricted key every required Write permission must
+ * be confirmed by the seller (`confirmedWrites`, compared with the current registry here, on the
+ * server). `allGranted` — the only value ever stored as `permissions_verified` — needs both.
+ *
+ * A probe Stripe refuses with a permission error is missing; a refused key (invalid, revoked,
+ * expired) is `keyRejected`, reported once; any other failure (rate limit, network) is unchecked,
+ * so the seller retries instead of changing a key that may be fine.
  */
-export async function verifyStripeKeyPermissions(apiKey: string): Promise<VerifyPermissionsResponse> {
+async function checkStripeKeyPermissions(
+  apiKey: string,
+  confirmedWrites: readonly string[]
+): Promise<PermissionVerificationResult> {
+  const stripe = new Stripe(apiKey, { apiVersion: STRIPE_API_VERSION, typescript: true })
+  const probed = STRIPE_KEY_PERMISSIONS.flatMap(p => (p.readProbe ? [{ ...p, readProbe: p.readProbe }] : []))
+  let keyRejected = false
+  const permissions = await Promise.all(
+    probed.map(async (p): Promise<PermissionStatus> => {
+      const status: PermissionStatus = {
+        id: p.id,
+        resource: p.dashboardName,
+        stripePermission: p.stripePermission,
+        operation: p.access,
+        required: p.level === 'required',
+        verified: false,
+      }
+      try {
+        await p.readProbe(stripe)
+        status.verified = true
+      } catch (error) {
+        if (error instanceof Stripe.errors.StripeAuthenticationError) {
+          keyRejected = true
+        } else if (error instanceof Stripe.errors.StripePermissionError) {
+          status.errorMessage = `Missing Stripe permission ${p.dashboardName} (${p.stripePermission}_read)`
+        } else {
+          status.checkFailed = true
+          status.errorMessage = `Could not check ${p.dashboardName} (${p.stripePermission}_read)`
+        }
+      }
+      return status
+    })
+  )
+  if (keyRejected) {
+    return { allGranted: false, permissions, missingPermissions: [], uncheckedPermissions: [], unconfirmedWrites: [], keyRejected }
+  }
+  const missingPermissions = permissions.filter(p => p.required && !p.verified && !p.checkFailed)
+  const uncheckedPermissions = permissions.filter(p => p.checkFailed)
+  const unconfirmedWrites = unconfirmedWritePermissions(apiKey, confirmedWrites)
+  return {
+    allGranted:
+      missingPermissions.length === 0 && !uncheckedPermissions.some(p => p.required) && unconfirmedWrites.length === 0,
+    permissions,
+    missingPermissions,
+    uncheckedPermissions,
+    unconfirmedWrites,
+    keyRejected,
+  }
+}
+
+/**
+ * Verifies that the API key has all required permissions (Read probed, Write confirmed by the seller)
+ */
+export async function verifyStripeKeyPermissions(
+  apiKey: string,
+  confirmedWrites: readonly string[] = []
+): Promise<VerifyPermissionsResponse> {
   try {
     // Admin-only: prevent using this server as a proxy to validate stolen Stripe keys
     const supabase = await createClient()
@@ -175,159 +240,11 @@ export async function verifyStripeKeyPermissions(apiKey: string): Promise<Verify
     }
     await requireAdminApi(supabase)
 
-    const stripe = new Stripe(apiKey.trim(), {
-      apiVersion: STRIPE_API_VERSION,
-      typescript: true,
-    })
-
-    // Clone required permissions to track verification
-    const permissions: PermissionStatus[] = (
-      [
-        {
-          resource: 'charges',
-          operation: 'write',
-          required: true,
-          verified: false,
-        },
-        {
-          resource: 'customers',
-          operation: 'write',
-          required: true,
-          verified: false,
-        },
-        {
-          resource: 'checkout.sessions',
-          operation: 'write',
-          required: true,
-          verified: false,
-        },
-        {
-          resource: 'payment_intents',
-          operation: 'read',
-          required: true,
-          verified: false,
-        },
-        {
-          resource: 'webhooks',
-          operation: 'read',
-          required: false,
-          verified: false,
-        },
-        {
-          resource: 'products',
-          operation: 'read',
-          required: false,
-          verified: false,
-        },
-        {
-          resource: 'prices',
-          operation: 'read',
-          required: false,
-          verified: false,
-        },
-      ] as const
-    ).map(p => ({ ...p }))
-
-    // Test each permission by attempting a minimal operation
-    // Note: For restricted keys, Stripe will return permission errors if access is denied
-
-    // Test charges (write) - List charges (read-like but requires charges scope)
-    try {
-      await stripe.charges.list({ limit: 1 })
-      const chargesPerm = permissions.find(p => p.resource === 'charges')
-      if (chargesPerm) chargesPerm.verified = true
-    } catch (error) {
-      if (error instanceof Stripe.errors.StripePermissionError) {
-        const chargesPerm = permissions.find(p => p.resource === 'charges')
-        if (chargesPerm) chargesPerm.errorMessage = 'Missing charges permission'
-      }
+    const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
+    if (!confirmed.success) {
+      return { success: false, error: 'Invalid permission confirmation', errorCode: 'INVALID_INPUT' }
     }
-
-    // Test customers (write)
-    try {
-      await stripe.customers.list({ limit: 1 })
-      const customersPerm = permissions.find(p => p.resource === 'customers')
-      if (customersPerm) customersPerm.verified = true
-    } catch (error) {
-      if (error instanceof Stripe.errors.StripePermissionError) {
-        const customersPerm = permissions.find(p => p.resource === 'customers')
-        if (customersPerm) customersPerm.errorMessage = 'Missing customers permission'
-      }
-    }
-
-    // Test checkout.sessions (write)
-    try {
-      await stripe.checkout.sessions.list({ limit: 1 })
-      const sessionsPerm = permissions.find(p => p.resource === 'checkout.sessions')
-      if (sessionsPerm) sessionsPerm.verified = true
-    } catch (error) {
-      if (error instanceof Stripe.errors.StripePermissionError) {
-        const sessionsPerm = permissions.find(p => p.resource === 'checkout.sessions')
-        if (sessionsPerm) sessionsPerm.errorMessage = 'Missing checkout sessions permission'
-      }
-    }
-
-    // Test payment_intents (read)
-    try {
-      await stripe.paymentIntents.list({ limit: 1 })
-      const piPerm = permissions.find(p => p.resource === 'payment_intents')
-      if (piPerm) piPerm.verified = true
-    } catch (error) {
-      if (error instanceof Stripe.errors.StripePermissionError) {
-        const piPerm = permissions.find(p => p.resource === 'payment_intents')
-        if (piPerm) piPerm.errorMessage = 'Missing payment intents permission'
-      }
-    }
-
-    // Test webhooks (read) - Optional
-    try {
-      await stripe.webhookEndpoints.list({ limit: 1 })
-      const webhooksPerm = permissions.find(p => p.resource === 'webhooks')
-      if (webhooksPerm) webhooksPerm.verified = true
-    } catch (error) {
-      // Webhooks permission is optional, so we don't fail on this
-      const webhooksPerm = permissions.find(p => p.resource === 'webhooks')
-      if (webhooksPerm && error instanceof Stripe.errors.StripePermissionError) {
-        webhooksPerm.errorMessage = 'Missing webhooks permission (optional)'
-      }
-    }
-
-    // Test products (read) - Optional
-    try {
-      await stripe.products.list({ limit: 1 })
-      const productsPerm = permissions.find(p => p.resource === 'products')
-      if (productsPerm) productsPerm.verified = true
-    } catch (error) {
-      const productsPerm = permissions.find(p => p.resource === 'products')
-      if (productsPerm && error instanceof Stripe.errors.StripePermissionError) {
-        productsPerm.errorMessage = 'Missing products permission (optional)'
-      }
-    }
-
-    // Test prices (read) - Optional
-    try {
-      await stripe.prices.list({ limit: 1 })
-      const pricesPerm = permissions.find(p => p.resource === 'prices')
-      if (pricesPerm) pricesPerm.verified = true
-    } catch (error) {
-      const pricesPerm = permissions.find(p => p.resource === 'prices')
-      if (pricesPerm && error instanceof Stripe.errors.StripePermissionError) {
-        pricesPerm.errorMessage = 'Missing prices permission (optional)'
-      }
-    }
-
-    // Check if all required permissions are granted
-    const missingPermissions = permissions.filter(p => p.required && !p.verified)
-    const allGranted = missingPermissions.length === 0
-
-    return {
-      success: true,
-      data: {
-        allGranted,
-        permissions,
-        missingPermissions,
-      },
-    }
+    return { success: true, data: await checkStripeKeyPermissions(apiKey.trim(), confirmed.data) }
   } catch (error) {
     console.error('[verifyStripeKeyPermissions] Error:', error)
     return {
@@ -341,7 +258,11 @@ export async function verifyStripeKeyPermissions(apiKey: string): Promise<Verify
 /**
  * Complete validation: format + connection + permissions
  */
-export async function validateStripeKey(apiKey: string, expectedMode?: StripeMode): Promise<ValidateKeyResponse> {
+export async function validateStripeKey(
+  apiKey: string,
+  expectedMode?: StripeMode,
+  confirmedWrites: readonly string[] = []
+): Promise<ValidateKeyResponse> {
   // Step 1: Format validation
   const formatValidation = await validateStripeKeyFormat(apiKey)
 
@@ -392,7 +313,7 @@ export async function validateStripeKey(apiKey: string, expectedMode?: StripeMod
   }
 
   // Step 3: Permission verification
-  const permissionVerification = await verifyStripeKeyPermissions(apiKey)
+  const permissionVerification = await verifyStripeKeyPermissions(apiKey, confirmedWrites)
 
   if (!permissionVerification.success || !permissionVerification.data) {
     return {
@@ -405,6 +326,9 @@ export async function validateStripeKey(apiKey: string, expectedMode?: StripeMod
           allGranted: false,
           permissions: [],
           missingPermissions: [],
+          uncheckedPermissions: [],
+          unconfirmedWrites: [],
+          keyRejected: false,
         },
       },
     }
@@ -422,15 +346,38 @@ export async function validateStripeKey(apiKey: string, expectedMode?: StripeMod
 }
 
 /**
- * Saves a new Stripe configuration to the database (encrypted)
+ * What the mode's active configuration proves about its webhook for a new key: the endpoint the new key
+ * can see in its own Stripe account (same account for rows saved without account_id), and whether the
+ * stored signing secret still decrypts (a secret nobody can decrypt is not carried over).
+ */
+async function webhookCarryEvidence(mode: StripeMode, apiKey: string): Promise<{ seenEndpointId: string | null; secretReadable: boolean }> {
+  const { webhookSecretReadable } = await getStripeConfigReadability(mode)
+  const { data } = await createAdminClient()
+    .from('stripe_configurations')
+    .select('webhook_endpoint_id, account_id')
+    .eq('mode', mode)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (!data?.webhook_endpoint_id || data.account_id) return { seenEndpointId: null, secretReadable: webhookSecretReadable }
+  try {
+    const stripe = new Stripe(apiKey, { apiVersion: STRIPE_API_VERSION })
+    return { seenEndpointId: (await stripe.webhookEndpoints.retrieve(data.webhook_endpoint_id)).id, secretReadable: webhookSecretReadable }
+  } catch {
+    return { seenEndpointId: null, secretReadable: webhookSecretReadable }
+  }
+}
+
+/**
+ * Saves a new Stripe key as the mode's active configuration (encrypted). One RPC replaces the old
+ * row with its audit entry and keeps the webhook when the key belongs to the same Stripe account;
+ * `webhook: 'setup_required'` tells the wizard the new account needs its own webhook.
  */
 export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<SaveConfigResponse> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   // Platform admin only — sellers use Stripe Connect, not raw API keys
-  return withAdminAuth(async () => {
-    const dataClient = createAdminClient();
-    // Validate the key first
-    const validation = await validateStripeKey(input.apiKey, input.mode)
+  return withAdminAuth(async ({ user }) => {
+    const dataClient = createAdminClient()
+    const validation = await validateStripeKey(input.apiKey, input.mode, input.confirmedWrites ?? [])
     if (!validation.success || !validation.data?.isValid) {
       return {
         success: false,
@@ -439,39 +386,23 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
       }
     }
 
-    const formatResult = validation.data.formatValidation
-
-    // Encrypt the API key
-    const encrypted = await encryptSecret(input.apiKey.trim())
-
-    // Extract last 4 characters
-    const keyLast4 = input.apiKey.trim().slice(-4)
-
-    // Deactivate any existing active configurations for this mode
-    await dataClient
-      .from('stripe_configurations')
-      .update({ is_active: false })
-      .eq('mode', input.mode)
-      .eq('is_active', true)
-
-    // Insert new configuration
-    const { data, error } = await dataClient
-      .from('stripe_configurations')
-      .insert({
-        mode: input.mode,
-        encrypted_key: encrypted.encryptedKey,
-        encryption_iv: encrypted.iv,
-        encryption_tag: encrypted.tag,
-        key_last_4: keyLast4,
-        key_prefix: formatResult.detectedPrefix!,
-        permissions_verified: true,
-        last_validated_at: new Date().toISOString(),
-        account_id: validation.data.connectionTest?.accountId || null,
-        expires_at: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(), // 90 days
-        is_active: true,
-      })
-      .select('id, mode')
-      .single()
+    const apiKey = input.apiKey.trim()
+    const encrypted = await encryptSecret(apiKey)
+    const evidence = await webhookCarryEvidence(input.mode, apiKey)
+    const { data, error } = await dataClient.rpc('replace_stripe_configuration', {
+      p_mode: input.mode,
+      p_encrypted_key: encrypted.encryptedKey,
+      p_encryption_iv: encrypted.iv,
+      p_encryption_tag: encrypted.tag,
+      p_key_last_4: apiKey.slice(-4),
+      p_key_prefix: validation.data.formatValidation.detectedPrefix!,
+      p_permissions_verified: validation.data.permissionVerification?.allGranted === true,
+      p_permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
+      p_account_id: validation.data.connectionTest?.accountId || undefined,
+      p_seen_endpoint_id: evidence.seenEndpointId ?? undefined,
+      p_webhook_secret_readable: evidence.secretReadable,
+      p_performed_by: user.id,
+    })
 
     if (error) {
       console.error('Failed to save Stripe configuration:', error)
@@ -482,19 +413,150 @@ export async function saveStripeConfig(input: CreateStripeConfigInput): Promise<
       }
     }
 
+    if ((data as { error?: string } | null)?.error === 'concurrent_save') {
+      return {
+        success: false,
+        error: 'Another save of this Stripe key finished at the same time. Check the key and save again.',
+        errorCode: 'CONCURRENT_SAVE',
+      }
+    }
+
     // Invalidate cached Stripe instance so the new key is used immediately
     invalidateStripeCache()
 
     revalidatePath('/dashboard/settings')
 
-    return {
-      success: true,
-      data: {
-        id: data.id,
-        mode: data.mode as StripeMode,
-      },
-    }
+    return { success: true, data: data as unknown as SaveConfigResult }
   })
+}
+
+/**
+ * The one reading of the running mode's Stripe state, for a stored key and for STRIPE_SECRET_KEY.
+ * With the env key the active row (if any) is the sentinel that holds its webhook registration and
+ * its last permission check. Callers verify the admin first.
+ */
+async function readActiveStripeSource() {
+  const mode = getStripeMode()
+  const envKey = process.env.STRIPE_SECRET_KEY || null
+  const readability = await getStripeConfigReadability(mode)
+  const dbConfigured = readability.configured && readability.keyReadable
+  const activeSource: StripeKeySourceInfo['activeSource'] = dbConfigured ? 'db' : envKey ? 'env' : 'none'
+  const { data: row, error } = await createAdminClient()
+    .from('stripe_configurations')
+    .select('encryption_iv, key_prefix, key_last_4, permissions_verified, permissions_registry_version, webhook_endpoint_id')
+    .eq('mode', mode)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (error) throw new Error(`Failed to read the Stripe configuration: ${error.message}`)
+  return { mode, envKey, activeSource, readability, row }
+}
+
+/** A stored permission check counts only for the env key it was made with. */
+function envKeyStatus(envKey: string, row: Awaited<ReturnType<typeof readActiveStripeSource>>['row']) {
+  const checked = row?.encryption_iv === ENV_CONFIG_SENTINEL && row.key_last_4 === envKey.slice(-4) && row.key_prefix === envKey.slice(0, 8)
+  return {
+    restricted: envKey.startsWith('rk_'),
+    needsCheck: needsStripeKeyRecheck({
+      key_prefix: envKey.slice(0, 8),
+      permissions_verified: checked && row.permissions_verified,
+      permissions_registry_version: checked ? row.permissions_registry_version : null,
+    }),
+  }
+}
+
+/**
+ * Stores the permission check of the env key on its sentinel row, through the audited RPC that
+ * keeps the registered webhook. A row holding a stored (unreadable) key is left alone.
+ */
+async function recheckEnvKey(confirmedWrites: readonly string[], userId: string): Promise<VerifyPermissionsResponse> {
+  const { mode, envKey, activeSource, row } = await readActiveStripeSource()
+  if (activeSource !== 'env' || !envKey || !stripeKeyMode(envKey) || (row && row.encryption_iv !== ENV_CONFIG_SENTINEL)) {
+    return { success: false, error: 'Configuration not found', errorCode: 'NOT_FOUND' }
+  }
+  const result = await checkStripeKeyPermissions(envKey, confirmedWrites)
+  if (result.uncheckedPermissions.length > 0) return { success: true, data: result }
+  const { data, error } = await createAdminClient().rpc('replace_stripe_configuration', {
+    p_mode: mode,
+    p_encrypted_key: ENV_CONFIG_SENTINEL,
+    p_encryption_iv: ENV_CONFIG_SENTINEL,
+    p_encryption_tag: ENV_CONFIG_SENTINEL,
+    p_key_last_4: envKey.slice(-4),
+    p_key_prefix: envKey.slice(0, 8),
+    p_permissions_verified: result.allGranted,
+    p_permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
+    p_seen_endpoint_id: row?.webhook_endpoint_id ?? undefined,
+    p_webhook_secret_readable: true,
+    p_performed_by: userId,
+  })
+  if (error || (data as { error?: string } | null)?.error) {
+    console.error('[recheckStripeKeyPermissions] Save error:', error)
+    return { success: false, error: 'Failed to save the check result', errorCode: 'DATABASE_ERROR' }
+  }
+  return { success: true, data: result }
+}
+
+const configIdSchema = z.string().uuid()
+
+/**
+ * Checks a saved key again with the wizard's check (Settings → Payments, "Check permissions
+ * again"): the same Read probes and the same Write confirmations. Stores the result with the
+ * registry version it was checked against. A check Stripe could not answer changes nothing; a
+ * key Stripe refuses is stored as not verified (it cannot take payments; a new key replaces it).
+ * Called only on the admin's click, never on page load. 'env' checks STRIPE_SECRET_KEY.
+ */
+export async function recheckStripeKeyPermissions(
+  configId: string,
+  confirmedWrites: readonly string[] = []
+): Promise<VerifyPermissionsResponse> {
+  return withAdminAuth(async ({ user }) => {
+    const dataClient = createAdminClient()
+    const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
+    if ((configId !== 'env' && !configIdSchema.safeParse(configId).success) || !confirmed.success) {
+      return { success: false, error: 'Invalid configuration id', errorCode: 'INVALID_INPUT' }
+    }
+    const limit = RATE_LIMITS.STRIPE_KEY_RECHECK
+    if (!(await checkRateLimit(limit.actionType, limit.maxRequests, limit.windowMinutes, user.id))) {
+      return { success: false, error: 'Too many checks. Try again in a few minutes.', errorCode: 'RATE_LIMITED' }
+    }
+
+    if (configId === 'env') return recheckEnvKey(confirmed.data, user.id)
+
+    const { data: config, error: readError } = await dataClient
+      .from('stripe_configurations')
+      .select('id, encrypted_key, encryption_iv, encryption_tag')
+      .eq('id', configId)
+      .eq('is_active', true)
+      .maybeSingle()
+    if (readError) {
+      console.error('[recheckStripeKeyPermissions] Read error:', readError)
+      return { success: false, error: 'Failed to read configuration', errorCode: 'DATABASE_ERROR' }
+    }
+    if (!config || config.encryption_iv === ENV_CONFIG_SENTINEL) {
+      return { success: false, error: 'Configuration not found', errorCode: 'NOT_FOUND' }
+    }
+
+    const apiKey = await decryptSecret({
+      encrypted_key: config.encrypted_key,
+      encryption_iv: config.encryption_iv,
+      encryption_tag: config.encryption_tag,
+    })
+    const result = await checkStripeKeyPermissions(apiKey, confirmed.data)
+    if (result.uncheckedPermissions.length > 0) return { success: true, data: result }
+
+    const { error: updateError } = await dataClient
+      .from('stripe_configurations')
+      .update({
+        permissions_verified: result.allGranted,
+        permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
+        last_validated_at: new Date().toISOString(),
+      })
+      .eq('id', configId)
+    if (updateError) {
+      console.error('[recheckStripeKeyPermissions] Update error:', updateError)
+      return { success: false, error: 'Failed to save the check result', errorCode: 'DATABASE_ERROR' }
+    }
+    return { success: true, data: result }
+  }, { mutating: true })
 }
 
 /**
@@ -532,8 +594,7 @@ export async function getStripeAccountInfo(): Promise<{ accountId: string | null
   try {
     const supabase = await createClient()
     try { await requireAdminApi(supabase) } catch { return null }
-    const mode: StripeMode = process.env.NODE_ENV === 'production' ? 'live' : 'test'
-    const apiKey = await getDecryptedStripeKeyInternal(mode) || process.env.STRIPE_SECRET_KEY
+    const apiKey = await getDecryptedStripeKeyInternal(getStripeMode()) || process.env.STRIPE_SECRET_KEY
     if (!apiKey) return null
 
     const stripe = new Stripe(apiKey, { apiVersion: STRIPE_API_VERSION })
@@ -554,25 +615,19 @@ export async function getStripeAccountInfo(): Promise<{ accountId: string | null
  * Must live here (in a 'use server' file) so process.env is accessible
  * when called from client components.
  */
-export async function getStripeKeySource(): Promise<{ activeSource: 'db' | 'env' | 'none'; dbConfigured: boolean; envConfigured: boolean }> {
+export async function getStripeKeySource(): Promise<StripeKeySourceInfo> {
   const supabase = await createClient()
-  try { await requireAdminApi(supabase) } catch { return { activeSource: 'none', dbConfigured: false, envConfigured: false } }
-  const envConfigured = !!process.env.STRIPE_SECRET_KEY
-  const mode: StripeMode = process.env.NODE_ENV === 'production' ? 'live' : 'test'
-
-  let dbConfigured = false
-  try {
-    const dbKey = await getDecryptedStripeKeyInternal(mode)
-    dbConfigured = !!dbKey
-  } catch {
-    // DB not available — ignore
+  try { await requireAdminApi(supabase) } catch { return { activeSource: 'none', dbConfigured: false, envConfigured: false, dbUnreadable: false } }
+  const { envKey, activeSource, readability, row } = await readActiveStripeSource()
+  // A stored key that cannot be decrypted is replaced by the env key (or by nothing) without it:
+  // Settings shows it instead of keeping it in the server log only.
+  return {
+    activeSource,
+    dbConfigured: activeSource === 'db',
+    envConfigured: envKey !== null,
+    dbUnreadable: readability.configured && !readability.keyReadable,
+    ...(activeSource === 'env' && envKey ? { envKey: envKeyStatus(envKey, row) } : {}),
   }
-
-  let activeSource: 'db' | 'env' | 'none' = 'none'
-  if (dbConfigured) activeSource = 'db'
-  else if (envConfigured) activeSource = 'env'
-
-  return { activeSource, dbConfigured, envConfigured }
 }
 
 /**
@@ -601,28 +656,29 @@ export async function listStripeConfigs(): Promise<ActionResponse<StripeConfigur
 }
 
 /**
- * Returns the webhook registration info for the active Stripe configuration.
- * Used by StripeSettings to show registration status without triggering any mutations.
+ * Returns the webhook registration info for the running mode. A registration made in the panel is
+ * stored; with an env key and none stored, Stripe itself is asked (the endpoint may have been
+ * created in its dashboard or by a deploy script). Never changes anything.
  */
 export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationInfo> {
   try {
     const supabase = await createClient()
     try { await requireAdminApi(supabase) } catch { return { status: 'not_registered', endpointId: null } }
 
-    const { data } = await supabase
-      .from('stripe_configurations')
-      .select('webhook_endpoint_id')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single()
+    const { envKey, activeSource, row } = await readActiveStripeSource()
+    const stored = { status: getWebhookRegistrationStatus(row), endpointId: row?.webhook_endpoint_id ?? null }
+    if (stored.endpointId || activeSource !== 'env' || !envKey) return stored
 
-    return {
-      status: getWebhookRegistrationStatus(data),
-      endpointId: data?.webhook_endpoint_id ?? null,
-    }
-  } catch {
-    return { status: 'not_registered', endpointId: null }
+    const siteUrl = getCanonicalOriginOrNull()
+    // Without a signing secret the events of any endpoint are refused.
+    if (!siteUrl || !process.env.STRIPE_WEBHOOK_SECRET) return stored
+    const stripe = new Stripe(envKey, { apiVersion: STRIPE_API_VERSION, timeout: 15_000 })
+    const { data } = await stripe.webhookEndpoints.list({ limit: 100 })
+    const found = findExistingWebhookEndpoint(data.filter(e => e.status === 'enabled'), `${siteUrl}/api/webhooks/stripe`)
+    return found ? { status: 'registered', endpointId: found.id } : stored
+  } catch (error) {
+    console.error('[getWebhookRegistrationInfo] Error:', error)
+    return { status: 'unknown', endpointId: null }
   }
 }
 
@@ -648,7 +704,8 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
     }
 
     const webhookUrl = `${siteUrl}/api/webhooks/stripe`
-    const mode: StripeMode = process.env.NODE_ENV === 'production' ? 'live' : 'test'
+    // The mode verifyWebhookSignature reads the secret for (lib/stripe/server.ts)
+    const mode = getStripeMode()
     const apiKey = await getDecryptedStripeKeyInternal(mode) || process.env.STRIPE_SECRET_KEY
     if (!apiKey) {
       return { success: false, error: 'Stripe is not configured', errorCode: 'CONFIGURATION_ERROR' }
@@ -679,16 +736,18 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
       update.webhook_signing_tag = encrypted.tag
     }
 
-    // Try to UPDATE existing active row (DB-config installs)
+    // UPDATE this mode's active row (DB-config installs); the other mode's row has its own account
     const { count: activeCount } = await supabase
       .from('stripe_configurations')
       .select('*', { count: 'exact', head: true })
+      .eq('mode', mode)
       .eq('is_active', true)
 
     if (activeCount && activeCount > 0) {
       const { error: dbError } = await supabase
         .from('stripe_configurations')
         .update(update)
+        .eq('mode', mode)
         .eq('is_active', true)
       if (dbError) {
         console.error('[createStripeWebhookEndpoint] DB update failed:', dbError)
@@ -704,9 +763,9 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
         .insert({
           ...update,
           mode,
-          encrypted_key: 'env_config_sentinel',
-          encryption_iv: 'env_config_sentinel',
-          encryption_tag: 'env_config_sentinel',
+          encrypted_key: ENV_CONFIG_SENTINEL,
+          encryption_iv: ENV_CONFIG_SENTINEL,
+          encryption_tag: ENV_CONFIG_SENTINEL,
           key_last_4: envKey.slice(-4) || 'env_',
           key_prefix: envKey.slice(0, 8) || 'env_',
           is_active: true,

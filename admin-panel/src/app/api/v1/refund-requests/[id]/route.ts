@@ -17,11 +17,11 @@ import {
   API_SCOPES,
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
-import { getStripeServer } from '@/lib/stripe/server';
-import { revokeTransactionAccess } from '@/lib/services/access-revocation';
-import { emitRefundIssuedWebhook } from '@/lib/services/refund-webhook-payload';
-import { getPaymentRefundStatus } from '@/lib/refunds/payment-status';
-import { buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
+import { isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { unconfirmedRefundAnswer, unconfirmedRefundError } from '@/lib/refunds/confirmation';
+import { REFUND_REQUEST_STATUSES, approvalRefundAmount, buildRefundApprovalLog, canProcessRefundRequest, remainingRefundableAmount } from '@/lib/refunds/flow';
+import { issueRefund } from '@/lib/refunds/issue';
+import { RATE_LIMITS } from '@/lib/rate-limiting';
 import { accessActor } from '@/lib/services/business-events';
 
 interface RouteParams {
@@ -153,6 +153,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  * Request body:
  * - action: 'approve' | 'reject' (required)
  * - admin_response: string (optional) - Response message to the customer
+ * - amount: integer minor units (optional, approve) - default: the requested amount, at most the refundable rest
+ * - bank_transfer_sent: true (approve of a bank transfer payment) - the money was sent back from the bank
+ * - expected_status: status the caller last saw (optional) - refused with 409 request_not_open when it changed
+ *
+ * @see src/lib/refunds/issue.ts
  */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
@@ -170,9 +175,12 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const body = await parseJsonBody<{
       action?: string;
       admin_response?: string;
+      amount?: unknown;
+      bank_transfer_sent?: unknown;
+      expected_status?: unknown;
     }>(request);
 
-    const { action, admin_response } = body;
+    const { action, admin_response, amount, bank_transfer_sent, expected_status } = body;
 
     // Validate action
     if (!action || !['approve', 'reject'].includes(action)) {
@@ -184,6 +192,16 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       if (typeof admin_response !== 'string' || admin_response.length > 2000) {
         return apiError(request, 'VALIDATION_ERROR', 'admin_response must be a string of 2000 characters or less');
       }
+    }
+    if (amount !== undefined && amount !== null
+      && (typeof amount !== 'number' || !Number.isInteger(amount) || amount <= 0)) {
+      return apiError(request, 'INVALID_INPUT', 'amount must be a positive integer (minor units)');
+    }
+    if (bank_transfer_sent !== undefined && typeof bank_transfer_sent !== 'boolean') {
+      return apiError(request, 'INVALID_INPUT', 'bank_transfer_sent must be a boolean');
+    }
+    if (expected_status !== undefined && !(typeof expected_status === 'string' && (REFUND_REQUEST_STATUSES as readonly string[]).includes(expected_status))) {
+      return apiError(request, 'INVALID_INPUT', `expected_status must be one of: ${REFUND_REQUEST_STATUSES.join(', ')}`);
     }
 
     // Check refund request exists and is pending
@@ -204,18 +222,23 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'NOT_FOUND', 'Refund request not found');
     }
 
+    // Another admin decided the request after the caller read it (e.g. a dialog left open).
+    if (expected_status !== undefined && expected_status !== refundRequest.status) {
+      return apiError(request, 'CONFLICT', `The refund request is now '${refundRequest.status}'.`, { reason: ['request_not_open'] });
+    }
+
     if (!canProcessRefundRequest(refundRequest.status, action as 'approve' | 'reject')) {
       return apiError(
         request,
         'INVALID_INPUT',
-        `Cannot ${action} refund request with status '${refundRequest.status}'.`
+        `Cannot ${action} refund request with status '${refundRequest.status}'.`,
+        { reason: ['request_not_open'] }
       );
     }
 
-    // Get transaction details for Stripe refund
     const { data: transaction, error: txError } = await adminClient
       .from('payment_transactions')
-      .select('id, stripe_payment_intent_id, amount, refunded_amount, currency, user_id, product_id, session_id, status, customer_email')
+      .select('id, stripe_payment_intent_id, payment_provider, amount, refunded_amount, currency, user_id, product_id, session_id, status')
       .eq('id', refundRequest.transaction_id)
       .single();
 
@@ -223,167 +246,17 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Transaction not found');
     }
 
-    // The refund amount always comes from the transaction, never from the request row.
-    const refundAmount = remainingRefundableAmount(transaction);
-    if (action === 'approve' && refundAmount <= 0) {
-      return apiError(request, 'INVALID_INPUT', 'Transaction has no refundable amount left.');
-    }
-
     const adminUserId = authResult.admin.userId;
-
-    // Update refund request status
-    const newStatus = action === 'approve' ? 'approved' : 'rejected';
     const eventActor = { ...accessActor(authResult) };
-    const { error: updateError } = await adminClient.rpc('decide_refund_request', {
-      p_request_id: id, p_status: newStatus, p_admin_id: adminUserId, p_admin_response: admin_response || null, p_actor: eventActor,
-    });
-
-    if (updateError) {
-      console.error('Error updating refund request:', updateError);
-      return apiError(request, 'INTERNAL_ERROR', 'Failed to update refund request');
-    }
-
-    // If approved, process the Stripe refund
-    if (action === 'approve' && transaction.stripe_payment_intent_id) {
-      try {
-        const stripe = await getStripeServer();
-
-        const stripeRefund = await stripe.refunds.create({
-          payment_intent: transaction.stripe_payment_intent_id,
-          amount: refundAmount,
-          reason: 'requested_by_customer',
-          metadata: {
-            refund_request_id: id,
-            refunded_by: adminUserId,
-          },
-        });
-
-        // Update the transaction status. Base totals on the actual Stripe refund amount
-        // (not requested_amount) so the delta passed to computeRefundTax stays consistent
-        // with totalRefunded — matches the other refund paths.
-        const refundDelta = stripeRefund.amount ?? refundAmount;
-        const totalRefunded = (transaction.refunded_amount || 0) + refundDelta;
-        const isFullRefund = totalRefunded >= transaction.amount;
-        const nextStatus = getPaymentRefundStatus(totalRefunded, transaction.amount);
-        const refundedAt = new Date().toISOString();
-        let revocationResult: Awaited<ReturnType<typeof revokeTransactionAccess>> | null = null;
-
-        const { data: updatedRows } = await adminClient
-          .from('payment_transactions')
-          .update({
-            refund_id: stripeRefund.id,
-            refund_status: stripeRefund.status,
-            refunded_amount: totalRefunded,
-            status: nextStatus,
-            refunded_at: refundedAt,
-            refunded_by: adminUserId,
-            refund_reason: admin_response || 'Customer request approved',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', transaction.id)
-          .eq('refunded_amount', transaction.refunded_amount || 0)
-          .select('id');
-
-        // Revoke all product access on full refund (main + bumps, user + guest)
-        if (isFullRefund) {
-          const revocation = await revokeTransactionAccess(adminClient, {
-            transactionId: transaction.id,
-            userId: transaction.user_id,
-            productId: transaction.product_id,
-            sessionId: transaction.session_id,
-          });
-          revocationResult = revocation;
-
-          if (revocation.warnings.length > 0) {
-            console.error('[refund-request] Revocation warnings:', revocation.warnings);
-          }
-        }
-
-        if (!updatedRows || updatedRows.length === 0) {
-          console.error('[refund-request] Optimistic lock failed for transaction:', transaction.id);
-          return jsonResponse(
-            successResponse({
-              id,
-              status: 'approved',
-              message: 'Refund processed in Stripe but database was modified concurrently. Verify transaction status manually.',
-              stripe_refund_created: true,
-              warning: 'concurrent_modification',
-            }),
-            request
-          );
-        }
-
-        await emitRefundIssuedWebhook({
-          supabaseClient: adminClient,
-          transaction,
-          stripeRefundId: stripeRefund.id,
-          refundAmount: refundDelta,
-          refundCurrency: stripeRefund.currency,
-          refundReason: stripeRefund.reason || 'requested_by_customer',
-          refundStatus: stripeRefund.status,
-          previousRefundedAmount: transaction.refunded_amount || 0,
-          totalRefunded,
-          isFullRefund,
-          statusBefore: transaction.status,
-          statusAfter: nextStatus,
-          refundedAt,
-          initiatedByAdminId: adminUserId,
-          refundRequestId: id,
-          source: 'refund_request',
-        });
-
-        console.info('[refund-request] approved', buildRefundApprovalLog({
-          refundRequestId: id,
-          transactionId: transaction.id,
-          paymentIntentId: transaction.stripe_payment_intent_id,
-          productId: transaction.product_id,
-          userId: transaction.user_id,
-          sessionId: transaction.session_id,
-          adminId: adminUserId,
-          currency: transaction.currency,
-          requestedAmount: refundRequest.requested_amount,
-          transactionAmount: transaction.amount,
-          refundedBefore: transaction.refunded_amount || 0,
-          refundedAfter: totalRefunded,
-          isFullRefund,
-          stripeRefundId: stripeRefund.id,
-          stripeRefundStatus: stripeRefund.status,
-          revocation: revocationResult
-            ? {
-                mainProductRevoked: revocationResult.mainProductRevoked,
-                mainGuestPurchaseRevoked: revocationResult.mainGuestRevoked,
-                bumpProductsRevoked: revocationResult.bumpProductsRevoked,
-                warnings: revocationResult.warnings,
-              }
-            : null,
-        }));
-
-        return jsonResponse(
-          successResponse({
-            id,
-            status: 'approved',
-            message: 'Refund processed successfully',
-            stripe_refund_created: true,
-          }),
-          request
-        );
-      } catch (stripeError) {
-        console.error('Stripe refund error:', stripeError);
-
-        // Revert the request status since Stripe failed
-        await adminClient.rpc('decide_refund_request', {
-          p_request_id: id, p_status: 'pending', p_admin_id: adminUserId, p_admin_response: null, p_actor: eventActor,
-        });
-
-        return apiError(
-          request,
-          'INTERNAL_ERROR',
-          'Failed to process refund with Stripe. Request has been reverted to pending.'
-        );
-      }
-    }
 
     if (action === 'reject') {
+      const { error: updateError } = await adminClient.rpc('decide_refund_request', {
+        p_request_id: id, p_status: 'rejected', p_admin_id: adminUserId, p_admin_response: admin_response || null, p_actor: eventActor,
+      });
+      if (updateError) {
+        console.error('Error updating refund request:', updateError);
+        return apiError(request, 'INTERNAL_ERROR', 'Failed to update refund request');
+      }
       console.info('[refund-request] rejected', {
         event: 'refund_request_rejected',
         refund_request_id: id,
@@ -397,16 +270,140 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         transaction_amount: transaction.amount,
         refunded_amount_before: transaction.refunded_amount || 0,
       });
+      return jsonResponse(successResponse({ id, status: 'rejected', message: 'Refund request rejected' }), request);
     }
 
-    // Return success for rejection or approval without Stripe
+    // An approval must be able to return money: approving an unpaid or cancelled order would leave an
+    // "approved" request with nothing refunded (W365).
+    const remaining = remainingRefundableAmount(transaction);
+    if (!isRefundablePaymentStatus(transaction.status) || remaining <= 0) {
+      return apiError(
+        request,
+        'CONFLICT',
+        `Cannot approve a refund for a payment with status '${transaction.status}'.`,
+        { reason: ['payment_not_refundable'] }
+      );
+    }
+    if (typeof amount === 'number' && amount > remaining) {
+      return apiError(request, 'INVALID_INPUT', `amount exceeds the refundable amount (${remaining})`,
+        { reason: ['amount_exceeds_refundable'] });
+    }
+
+    // A bank transfer, or a payment made outside Sellf, is refunded by the seller; Sellf records it once confirmed (W389).
+    const method = refundMethod(transaction);
+    if (method !== 'stripe' && bank_transfer_sent !== true) {
+      const { reason, message } = unconfirmedRefundAnswer(unconfirmedRefundError(method), 'approve with bank_transfer_sent: true');
+      return apiError(request, 'INVALID_INPUT', message, { reason: [reason] });
+    }
+
+    // Stripe: the request is approved first and reopened when no refund was made. A bank transfer
+    // refund approves the request in the same transaction that records it.
+    if (method === 'stripe') {
+      const { error: updateError } = await adminClient.rpc('decide_refund_request', {
+        p_request_id: id, p_status: 'approved', p_admin_id: adminUserId, p_admin_response: admin_response || null, p_actor: eventActor,
+      });
+      if (updateError) {
+        console.error('Error updating refund request:', updateError);
+        return apiError(request, 'INTERNAL_ERROR', 'Failed to update refund request');
+      }
+    }
+
+    // The seller's amount when given; otherwise what the buyer asked for (never more), or the rest.
+    const refundAmount = typeof amount === 'number'
+      ? amount
+      : approvalRefundAmount({ requestedAmount: refundRequest.requested_amount, transactionAmount: transaction.amount, remaining });
+    const result = await issueRefund({
+      db: adminClient,
+      transactionId: transaction.id,
+      amount: refundAmount,
+      reason: 'requested_by_customer',
+      note: admin_response || 'Customer request approved',
+      source: 'refund_request',
+      adminId: adminUserId,
+      actor: eventActor,
+      refundRequestId: id,
+      bankTransferSent: bank_transfer_sent === true,
+      // The panel (signed-in admin) and an API key each keep their own hourly refund limit.
+      limitNewRefunds: authResult.method === 'session' ? RATE_LIMITS.PANEL_REFUND : RATE_LIMITS.ADMIN_REFUND,
+    });
+
+    // The same approval is still refunding through Stripe: it may yet return the money, so the request
+    // stays approved and that first request finishes it.
+    if (!result.ok && result.error === 'request_in_progress') {
+      return apiError(request, 'CONFLICT', 'The refund of this request is still in progress; repeat the request in a moment.',
+        { reason: ['request_in_progress'] });
+    }
+    if (!result.ok) {
+      if (method === 'stripe') {
+        await adminClient.rpc('decide_refund_request', {
+          p_request_id: id, p_status: 'pending', p_admin_id: adminUserId, p_admin_response: null, p_actor: eventActor,
+        });
+      }
+      if (result.error === 'rate_limited') {
+        const limited = apiError(request, 'RATE_LIMITED', 'Too many refunds in the last hour; the request stays pending.', { reason: ['rate_limited'] });
+        limited.headers.set('Retry-After', String(result.retryAfterSeconds ?? RATE_LIMITS.ADMIN_REFUND.windowMinutes * 60));
+        return limited;
+      }
+      // Another refund or decision landed between the checks above and the refund: name what changed.
+      if (result.error === 'exceeds_remaining') {
+        return apiError(request, 'CONFLICT', 'Less is left to refund than when the request was read.', { reason: ['amount_exceeds_refundable'] });
+      }
+      if (result.error === 'request_not_open') {
+        return apiError(request, 'CONFLICT', 'The refund request has already been decided.', { reason: ['request_not_open'] });
+      }
+      if (result.error === 'not_refundable') {
+        return apiError(request, 'CONFLICT', 'The payment cannot be refunded in its current state.', { reason: ['payment_not_refundable'] });
+      }
+      return apiError(
+        request,
+        'INTERNAL_ERROR',
+        method === 'stripe'
+          ? 'Failed to process refund with Stripe. Request has been reverted to pending.'
+          : 'Failed to record the bank transfer refund.'
+      );
+    }
+
+    console.info('[refund-request] approved', buildRefundApprovalLog({
+      refundRequestId: id,
+      transactionId: transaction.id,
+      paymentIntentId: transaction.stripe_payment_intent_id,
+      productId: transaction.product_id,
+      userId: transaction.user_id,
+      sessionId: transaction.session_id,
+      adminId: adminUserId,
+      currency: transaction.currency,
+      requestedAmount: refundRequest.requested_amount,
+      transactionAmount: transaction.amount,
+      refundedBefore: transaction.refunded_amount || 0,
+      refundedAfter: result.totalRefunded,
+      isFullRefund: result.paymentStatus === 'refunded',
+      stripeRefundId: result.method === 'stripe' ? result.refund.id : null,
+      stripeRefundStatus: result.method === 'stripe' ? result.refund.status : null,
+    }));
+
+    if (!result.recorded) {
+      console.error('[refund-request] Optimistic lock failed for transaction:', transaction.id);
+      return jsonResponse(
+        successResponse({
+          id,
+          status: 'approved',
+          message: 'Refund processed in Stripe but database was modified concurrently. Verify transaction status manually.',
+          stripe_refund_created: true,
+          warning: 'concurrent_modification',
+        }),
+        request
+      );
+    }
+
     return jsonResponse(
       successResponse({
         id,
-        status: newStatus,
-        message: action === 'approve'
-          ? 'Refund request approved (no Stripe payment to refund)'
-          : 'Refund request rejected',
+        status: 'approved',
+        message: result.method === 'stripe' ? 'Refund processed successfully' : 'Bank transfer refund recorded',
+        refund_method: result.method,
+        refund_id: result.refund.id,
+        refunded_amount: result.refund.amount,
+        stripe_refund_created: result.method === 'stripe',
       }),
       request
     );

@@ -109,6 +109,35 @@ describe('invoice service with PostgreSQL persistence', () => {
       await client.from('payment_transactions').delete().in('id', ids);
     }
   });
+  it('never invoices an order paid outside Sellf, from the automatic window or on request', async () => {
+    const { data: config } = await client.from('invoicing_config').select('auto_since').single();
+    const original = (await client.from('payment_transactions').select('*').eq('id', id).single()).data!;
+    const [transactionId, batchId] = [crypto.randomUUID(), crypto.randomUUID()];
+    try {
+      expect((await client.from('import_batches').insert({ id: batchId, source_system: 'invoicetest', created_by: crypto.randomUUID() })).error).toBeNull();
+      expect((await client.from('payment_transactions').insert({ ...original, id: transactionId, order_number: undefined,
+        stripe_payment_intent_id: null, session_id: null, payment_provider: 'import', pricing_snapshot_version: 1, status: 'completed',
+        source_system: 'invoicetest', source_ref: transactionId, import_batch_id: batchId,
+        created_at: new Date(Date.parse(config!.auto_since!) + 1000).toISOString() })).error).toBeNull();
+      const lines = (await client.from('payment_line_items').select('*').eq('transaction_id', id)).data!;
+      expect((await client.from('payment_line_items').insert(lines.map(line => ({ ...line, id: crypto.randomUUID(), transaction_id: transactionId })))).error).toBeNull();
+      await retryInvoices();
+      expect(await issueInvoiceForTransaction(transactionId, { client, manual: true })).toEqual({ success: false, error: 'Order is not invoiceable' });
+      expect((await client.from('invoices').select('transaction_id').eq('transaction_id', transactionId)).data).toEqual([]);
+      // An invoice the previous shop issued (brought over with the order) is never marked paid at the provider.
+      expect((await client.from('invoices').insert({ transaction_id: transactionId, provider: 'fakturownia', status: 'issued',
+        external_key: `import-${transactionId}`, provider_domain: 'fixture.fakturownia.pl', provider_invoice_id: `import-${transactionId}`,
+        number: 'FV/IMPORT/1' })).error).toBeNull();
+      await retryInvoices();
+      expect(state.markPaid.mock.calls.filter(([invoiceId]) => invoiceId === `import-${transactionId}`)).toEqual([]);
+      expect((await client.from('invoices').select('payment_synced').eq('transaction_id', transactionId).single()).data).toEqual({ payment_synced: false });
+    } finally {
+      await client.from('invoices').delete().eq('transaction_id', transactionId);
+      await client.from('payment_line_items').delete().eq('transaction_id', transactionId);
+      await client.from('payment_transactions').delete().eq('id', transactionId);
+      await client.from('import_batches').delete().eq('id', batchId);
+    }
+  });
   it('moves the automatic window on reactivation', async () => {
     const first = (await client.from('invoicing_config').select('auto_since').single()).data?.auto_since;
     expect(first).toBeTruthy();

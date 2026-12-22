@@ -6,10 +6,10 @@ Thank you for your interest in contributing to Sellf! This guide will help you g
 
 ### Prerequisites
 
-- [Bun](https://bun.sh/) v1.1+ (runtime & package manager)
+- [Bun](https://bun.sh/) 1.3.14 exactly (runtime & package manager; newer versions rewrite `bun.lock` in a format CI and Docker reject)
 - [Node.js](https://nodejs.org/) v20+ (for some tooling)
 - [Docker](https://www.docker.com/) (for local Supabase)
-- [Supabase CLI](https://supabase.com/docs/guides/cli) v2.45+
+- [Supabase CLI](https://supabase.com/docs/guides/cli) v2.109.1
 
 ### Getting Started
 
@@ -41,7 +41,6 @@ bun test
 ```
 sellf/
   admin-panel/     # Next.js application (main codebase)
-  mcp-server/      # MCP server for AI integrations
   supabase/        # Database migrations and seed data
   scripts/         # Utility scripts
   bruno/           # API collection (Bruno client)

@@ -1,0 +1,156 @@
+# Order placement primitives
+
+`place_order(jsonb,jsonb)` stores a version-1 pricing snapshot and its lines atomically;
+only service_role can call it. Stripe orders start pending; bank transfers start
+awaiting_payment with local tax snapshots and redeem a reserved coupon immediately.
+`cancel_unpaid_order(uuid,text)` cancels unpaid transfers, returns the coupon once,
+and records the reason through `log_admin_action`. The one-time Elements checkout uses the typed `placeOrder` wrapper and shared snapshot
+builder; embedded checkout retains the legacy Stripe path. List prices remain in `total_price`; `discounted_total` stores
+major units after coupon. Guest purchases additionally support `transaction_id`.
+`_order_grant_and_record` shares access grants, bundle components, saved bump durations,
+guest recording, quantity counters and explicit coupon modes. Stripe completion uses
+exact saved pricing for snapshot orders and retains legacy validation otherwise;
+its result reports `pricing_source`. `complete_offline_order(uuid,numeric)` locks an
+awaiting transfer, checks its saved amount and completes it once without consuming
+the coupon again. These helpers are service-only. Confirmed guest claiming joins
+by `transaction_id`, falling back to the session only for legacy guest rows.
+Paid-order fulfillment accepts a Stripe or offline provider context. Stripe callers
+use `fulfillStripeOrder`; offline uses saved line tax and the transaction UUID for
+license orders and delivery, adding `orderId` and `orderNumber` to its payload.
+The affiliate worker uses offline creation time and mode from the transaction.
+Subscription checkout keeps buyer metadata on Stripe when no pending payment row
+exists; one-time checkout still requires its pending row. Dynamic subscription
+intents carry server-written product, user and subscription metadata. Invoice
+completion fills missing order buyer details from the subscription's Checkout
+Session or PaymentIntent, without blocking fulfillment on enrichment errors.
+Only buyer fields are mirrored to subscription metadata for later invoices.
+
+# Product checkout profiles
+
+`products.checkout_profile` is nullable presentation and data collection configuration;
+`lib/checkout-modules` owns its strict versioned grammar and module validation. Product
+mutations validate the complete candidate and GUS availability, and profile changes
+record `product.checkout_profile.update` in audit metadata. Profile submissions use
+`set_payment_order_details` (service role, pending row, quantity checked against the
+main snapshot line). Details merge by key; buyer retains E0 fields, phone and quantity
+use `{v,value}`, and participants use `{v,people}`. Order details are bounded to 64KiB
+for up to 100 participants. Stripe metadata removes personal fields and preserves technical fields and flags.
+Quantity is validated against the saved profile before session creation, included in the
+client session signature and retained in the main snapshot line. Stripe charges each
+whole discounted line once and labels multiple units with `× N`. The profile UI lives
+beside checkout components and uses the existing module values. Completion records
+`order_details.details_missing` when required profile modules were not collected;
+access and payment completion continue normally.
+
+# Guest Checkout to Registered User Flow
+
+1. Guest purchases product → stored in `payment_transactions` with email
+2. `guest_purchases` table links email to purchase
+3. User later registers with the same email and confirms it
+4. `handle_new_user_registration()` claims on confirmed INSERT; `handle_user_email_confirmation()` claims on NULL → confirmed UPDATE
+5. Access granted via `user_product_access` table
+
+This pattern allows purchasing before account creation, critical for conversion optimization. Guest payment metadata migrates before the claim attaches transactions to the account. Subscription-created passwordless accounts remain pending; subscription access is deferred by `defer_subscription_access_until_confirmation()` and restored for active/trialing subscriptions on confirmation.
+
+# Participants added after payment ("add later")
+
+A product whose checkout profile has `participants` with `required: true` and `allow_later: true` lets the buyer
+pay with an empty list. The paid order then awaits participants (`order_awaits_participants`). Cron
+`participants-reminders` (every 15 min) mails the buyer at most twice (`mail_kind=participants_needed`): 24 h after purchase
+(`participants_mail_sent_at`) and, for products with an event session, 2 days before it (`participants_reminder2_sent_at`;
+it supersedes a pending first reminder; dateless products get only the first), via `list_participants_reminders_due`
+(never for orders paid outside Sellf, provider kind `external`),
+with a signed link `/{locale}/order/:id/participants?token=` (`lib/orders/participants-token.ts`, 180 days; the
+signed-in owner needs no token). `POST /api/orders/participants` validates like checkout and calls
+`submit_order_participants`, which stores the list once and commits `order.participants_updated` to `business_events`
+in the same transaction. Sellers see waiting orders in the payments page panel (`list_orders_missing_participants`).
+
+<!-- Moved from AGENTS.md (Z-0032, 2026-12-14); rules unchanged. -->
+
+### Set-price coupons and cart tracking
+
+`set_price` coupons use a currency-matched final unit price for the main line only.
+Shared coupon allocation receives line quantity; bumps retain their price. Saved
+order lines retain list and discounted totals separately. Zero uses existing free
+access. Native checkout emits `add_to_cart` once on entry to payment through the
+existing analytics-consent gate; its payload includes quantity and selected bumps.
+
+### Data Flow Patterns
+
+**Purchase Flow (on the admin panel):**
+1. Buyer visits `/p/[slug]` → clicks Purchase
+2. `/api/create-embedded-checkout` creates a Stripe session
+3. Buyer completes payment in Stripe Embedded Checkout
+4. Stripe webhook → `/api/webhooks/stripe` records the transaction
+5. Guest payments land in `guest_purchases`; authenticated buyers get a row in `user_product_access`
+6. Buyer redirected with `session_id` → `/api/verify-payment` confirms access
+
+**On-site checkout cart changes (W219):** `/api/create-payment-intent` (Checkout Session, `ui_mode: 'elements'`) updates the buyer's open session on a quantity / add-on / coupon / amount change instead of creating another one. Invariant: a paid payment always settles, whatever the order of cart change, Stripe update and payment (W219b). `begin_pending_order_update` stores the new cart as the next row of `checkout_cart_versions` (version 1 = the placed cart) and locks the session (a second update within 60 s → HTTP 409 `CHECKOUT_UPDATE_IN_PROGRESS`, the browser retries); `checkout.sessions.update` replaces `line_items` + metadata (also `payment_intent_data.metadata`) incl. `sellf_cart_version`; `finish_pending_order_update` makes the version the saved order only when Stripe's answer carries that version and the cart's subtotal (then the reservation of a dropped coupon is released). Failure, timeout or unclear answer: every version stays, the old session is expired and a new one created as before. The webhook / verify-payment pass `cart_version_param` (from session metadata) to `process_stripe_payment_completion_with_bump`, which applies that version before the amount checks. A new session (old one expired, row `abandoned`) also when Stripe cannot change it: other email/language/return URL, event seats, subscription, payment in progress. Sessions with another installation's marker are never updated nor expired. Coupons are priced into line amounts, never Stripe discounts. @see `admin-panel/src/lib/stripe/checkout-session-update.ts`.
+
+**Buyer fields outlive a Stripe session (W456):** a new session can arrive at any moment while the buyer types. `CustomPaymentForm` (e-mail, name, consents, invoice, custom fields) is mounted once and never carries a session key; only `StripeFields` (Payment Element and `useCheckoutElements()`) sits in the keyed `CheckoutElementsProvider` passed as `renderInSession`, and reports its state up. A new buyer field goes into the form, never into the provider; messages and expiry reset with `clientSecret`. `useInvoiceData` loads a saved profile only for a signed-in account, so a guest's name field is never locked. @see `admin-panel/tests/checkout-guest-email-typing.spec.ts` (@W456).
+
+**Buyer address check (N1, 2026.12.2):** the server that places or changes the order decides whether the buyer address is accepted: `create-payment-intent` (address known at creation), `update-payment-metadata` (every save before `checkout.confirm()`; `buyerEmailProblem()` in `lib/checkout/buyer-email.ts`, signed-in buyers checked by their account address, 400 `code: "invalid_email"` + `detail`), bank transfer and free orders. The card payment path has no per-address limit; bank transfer orders (`bank_transfer_identity`, 10 per hour per e-mail or NIP) and free orders (the sign-in mail limit, 5 per day per inbox) do. The on-site checkout never calls the public `/api/validate-email`, whose per-address hourly limit only slows address enumeration there. @see `admin-panel/tests/unit/checkout/payment-form-feedback.test.ts` (@N1).
+
+**Cookie consent at Pay:** Both standard and profile orders require a successful [pending consent update](purchase-attribution.md) before Stripe Elements confirmation.
+
+**Embedded Checkout (on a seller's external page):**
+1. Seller pastes the `<script src=".../embed/v1/checkout.js" data-...>` snippet
+2. Loader fetches `/api/embed/checkout-session` for paid products (anonymous, captcha-gated)
+3. Stripe Embedded Checkout renders inline; payment hits the same webhook path
+4. Free products go through `/api/embed/free-access` (captcha + magic link)
+
+### Free checkout field context
+
+Free magic-link requests validate custom answers before email and persist them in service-only `free_grant_contexts`.
+The redirect carries only an opaque request UUID; authenticated lookup is bound to the verified email and product.
+`grant_free_with_context` copies answers into `user_product_access.custom_field_values` before the access event is captured.
+The signer and lead event read that saved snapshot. Other-login pending grants consult the same store even without an auth metadata marker.
+The older marker RPC remains supported for existing links; consumed contexts expire separately from the durable access snapshot.
+Manual license domains follow the product's `_sellf_license_domain` definition; products without that field issue unbound tokens.
+
+## Bundle components: one grant path
+
+`grant_bundle_components(user, bundle, transaction)` is the only code that gives a bundle's components. Callers:
+`grant_product_and_bundle_components` (purchase, bank transfer, guest claim, transfer settlement; with an order it grants
+the order's recorded composition, see `order_granted_components` / `order_bundle_components`),
+`grant_free_product_access_impl` (free claim) and `mutate_access` action `grant` (panel **Grant access** through
+`mutate_access_audited`, `POST /api/v1/users/{id}/access`, `/api/users` single grant). On a purchase and a free claim each component goes through
+`grant_bundle_component_access`: its own `auto_grant_duration_days`, an active component is extended by that period, a
+permanent one stays permanent, `grant_source = 'bundle'`, and the access triggers write its `audit_log` row and
+`access.granted` event in the same transaction. A failed component is logged in `admin_actions`
+(`bundle_component_grant_failure`, written directly so a buyer's claim does not spend their log limit) and does not
+block the others. Claiming a free bundle again gives only the components the buyer is missing (`p_missing_only`, only
+for a bundle access with `grant_source = 'free'`, only when one is missing, within its own limit `bundle_component_retry` of 20 an hour, so a
+component that keeps failing cannot fill `admin_actions` and the retries do not spend the buyer's claim limit; over
+the limit the claim is refused). History import does not expand bundles.
+
+### A bundle granted by hand
+
+`mutate_access` `grant` passes the bundle access id, so each component goes through `grant_manual_bundle_component`:
+it ends at `LEAST(own period from the current end, bundle term)` and never earlier than it already did; with a bundle
+without a term it gets its own period as on purchase. `bundle_manual_components` (bundle access, component access,
+period, `grant_version`) records the source; `access_entitled_end` reads it as a link of the period chain, capped at
+the bundle access as it is now, and `retain_independent_access` leaves this write alone (`sellf.manual_bundle`). So:
+
+- `revoke` of the bundle access deletes the component unless something else gives it (order, subscription, transfer,
+  another bundle, a grant or claim of its own, a hand-set deadline, an open dispute); otherwise only this grant's
+  period is taken back;
+- `update` of the bundle end recomputes the components (`sync_manual_bundle_components`), also back to life: an
+  expired bundle extended brings back a component whose own period, counted from the grant, has not run out;
+- a deadline set by hand on a component afterwards wins over the link; a refund or dispute never removes the link;
+- the composition is the one at grant time; later changes of `bundle_items` do not apply;
+- a subscription-owned component is linked but not changed while the subscription lasts; when it ends (also a
+  subscription started after the grant), the webhook handler calls `release_subscription_bundle_component`: the access
+  leaves the subscription and `recompute_product_access` gives it the later of the bundle term and the paid period,
+  instead of the handler writing the paid deadline or deleting the row;
+- a free claim of a component the buyer holds only through the bundle records it as the buyer's own `add` period
+  (from the claim, the product's period or permanent; the end never shrinks), so a revoke of the bundle leaves it.
+  Only a claim open to anyone now does (`is_free_grantable_now`, no coupon): otherwise it succeeds without a source
+  and the coupon stays unused;
+- every component change writes, beside the access trigger's row (the data, no actor), one `audit_log` entry naming
+  the administrator (`performed_by`) or API key (`new_values.actor`), the same pair as `mutate_access_audited`;
+- routes report components that could not be given as `failed_components` (`failedBundleComponents`), and the panel
+  names them.
+
+Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/unit/bundle-manual-subscription-end.integration.test.ts`,
+`tests/api/bundle-access-grant.test.ts`.

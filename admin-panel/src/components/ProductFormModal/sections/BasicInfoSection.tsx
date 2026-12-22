@@ -74,7 +74,7 @@ export function BasicInfoSection({
             required
           />
           {fieldErrors.name && (
-            <p id="name-error" role="alert" className="mt-1 text-xs text-red-500">
+            <p id="name-error" role="alert" className="mt-1 text-xs text-sf-danger">
               {fieldErrors.name === 'required' ? t('nameRequired', { name: t('productName') }) : productFieldErrorMessage('name', locale)}
             </p>
           )}
@@ -106,7 +106,7 @@ export function BasicInfoSection({
               </span>
             )}
           </div>
-          {fieldErrors.slug && <p id="slug-error" role="alert" className="mt-1 text-xs text-sf-danger">{productFieldErrorMessage('slug', locale)}</p>}
+          {fieldErrors.slug && <p id="slug-error" role="alert" className="mt-1 text-xs text-sf-danger">{productFieldErrorMessage(fieldErrors.slug === 'taken' ? 'slug_taken' : 'slug', locale)}</p>}
           <p className="mt-1 text-xs text-sf-muted">
             {currentDomain ? `${currentDomain}/p/` : 'https://example.com/p/'}
             <strong>{formData.slug || 'product-slug'}</strong>

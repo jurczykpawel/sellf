@@ -1,10 +1,9 @@
 /** Every historical order reference must revoke main and bump licenses together. */
 import { randomUUID, createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { readMigrationSource } from '../../../scripts/migration-source';
 function sql(input: string): void {
   try { execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'], { input, stdio: ['pipe','pipe','pipe'] }); }
   catch (error) { throw new Error((error as {stderr?:Buffer}).stderr?.toString() ?? String(error)); }
@@ -29,7 +28,7 @@ describe('order license revocation', () => {
       DO $$ BEGIN IF EXISTS(SELECT 1 FROM public.issued_licenses WHERE order_id='${ref}' AND revoked_at IS NOT NULL) THEN RAISE EXCEPTION 'partial revoked license'; END IF; END $$;
       ${action==='subscription' ? `SELECT set_config('request.jwt.claims','{"role":"service_role"}',true); SELECT * FROM public.revoke_order_licenses('${main}',ARRAY['in_${stripeRef}'],'subscription_cancelled');` : `UPDATE public.payment_transactions SET status='${action==='cancel'?'cancelled':'refunded'}',refunded_amount=${action==='cancel'?100:1100} WHERE id='${tx}';`}
       DO $$ BEGIN
-        IF (SELECT count(*) FROM public.issued_licenses WHERE order_id='${ref}' AND revoked_at IS NOT NULL AND revocation_reason='${action==='cancel'?'manual':action==='subscription'?'subscription_cancelled':'refund'}')<>2 THEN RAISE EXCEPTION 'full refund left licenses active'; END IF;
+        IF (SELECT count(*) FROM public.issued_licenses WHERE order_id='${ref}' AND revoked_at IS NOT NULL AND revocation_reason='${action==='cancel'?'order_cancelled':action==='subscription'?'subscription_cancelled':'refund'}')<>2 THEN RAISE EXCEPTION 'full refund left licenses active'; END IF;
         IF (SELECT count(*) FROM public.business_events WHERE event_type='license.revoked' AND product_id IN ('${main}','${bump}'))<>2 THEN RAISE EXCEPTION 'missing per-license events'; END IF;
         IF NOT EXISTS(SELECT 1 FROM public.seller_revoked_orders('${seller}','${hash.slice(0,4)}') WHERE order_hash='${hash}') THEN RAISE EXCEPTION 'CRL missing historical hash'; END IF;
         IF EXISTS(SELECT 1 FROM public.issued_licenses WHERE order_id='free_${seller}_${main}' AND revoked_at IS NOT NULL) THEN RAISE EXCEPTION 'unrelated purchase revoked'; END IF;
@@ -46,7 +45,7 @@ describe('order license revocation', () => {
   });
   it('repairs pre-migration refunded main and bump licenses and restricts the order RPC',()=>{
     const tx=randomUUID(),main=randomUUID(),bump=randomUUID(),seller=randomUUID();
-    const migration=readFileSync(path.resolve(import.meta.dirname,'../../../../supabase/migrations/20261110010000_order_license_revocation.sql'),'utf8');
+    const migration=readMigrationSource('20261110010000_order_license_revocation.sql');
     const backfill=migration.slice(migration.indexOf('-- Repair existing full refunds'));
     sql(`BEGIN;
       INSERT INTO auth.users(id,email) VALUES('${seller}','${seller}@example.com');
@@ -70,7 +69,7 @@ describe('order license revocation', () => {
 
   it.each(['backfill', 'refund', 'cancel', 'amount'])('preserves historical revocations without updating their rows on %s', (action) => {
     const tx=randomUUID(), product=randomUUID(), seller=randomUUID();
-    const migration=readFileSync(path.resolve(import.meta.dirname,'../../../../supabase/migrations/20261110010000_order_license_revocation.sql'),'utf8');
+    const migration=readMigrationSource('20261110010000_order_license_revocation.sql');
     const backfill=migration.slice(migration.indexOf('-- Repair existing full refunds'));
     sql(`BEGIN;
       INSERT INTO auth.users(id,email) VALUES('${seller}','${seller}@example.com');
@@ -102,7 +101,7 @@ describe('order license revocation', () => {
           THEN RAISE EXCEPTION 'historical license row changed'; END IF;
         IF EXISTS(SELECT 1 FROM license_updates u JOIN historical_before b USING(id)) THEN RAISE EXCEPTION 'historical update trigger fired'; END IF;
         IF (SELECT count(*) FROM license_updates u JOIN public.issued_licenses l USING(id) WHERE l.seller_id='${seller}')<>2 THEN RAISE EXCEPTION 'expected two required updates'; END IF;
-        IF (SELECT count(*) FROM public.issued_licenses WHERE seller_id='${seller}' AND license_key IN ('active','disputed') AND revoked_at IS NOT NULL AND revoked_by_dispute_id IS NULL AND revocation_reason='${action==='cancel'?'manual':'refund'}')<>2 THEN RAISE EXCEPTION 'required revocations missing'; END IF;
+        IF (SELECT count(*) FROM public.issued_licenses WHERE seller_id='${seller}' AND license_key IN ('active','disputed') AND revoked_at IS NOT NULL AND revoked_by_dispute_id IS NULL AND revocation_reason='${action==='cancel'?'order_cancelled':'refund'}')<>2 THEN RAISE EXCEPTION 'required revocations missing'; END IF;
         IF (SELECT revoked_at FROM public.issued_licenses WHERE seller_id='${seller}' AND license_key='disputed')<>'2026-01-02'::timestamptz THEN RAISE EXCEPTION 'dispute timestamp changed'; END IF;
         IF (SELECT count(*) FROM public.issued_licenses l JOIN public.payment_transactions t ON l.order_id=ANY(public.license_order_references(t)) WHERE t.id='${tx}' AND (t.status IN ('refunded','cancelled') OR (t.amount>0 AND t.refunded_amount>=t.amount)) AND (l.revoked_at IS NULL OR l.revoked_by_dispute_id IS NOT NULL))<>0 THEN RAISE EXCEPTION 'backfill candidates remain'; END IF;
       END $$;
