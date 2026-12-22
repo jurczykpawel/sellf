@@ -2,13 +2,10 @@
 # One line per privilege. Add a line only when these roles need the access, in the same commit as the
 # migration that grants it: anon = every visitor, authenticated = every signed-in buyer.
 # A row policy that admins alone pass reads "( SELECT is_admin() AS is_admin)".
-columns | public.payment_transactions | authenticated | UPDATE | abandoned_at,access_terms,amount,base_amount,base_currency,bundle_components_recorded_at,cancel_note,cancel_reason,cancelled_mail_delivery_unknown,cancelled_mail_sent_at,coupon_id,created_at,currency,custom_field_values,customer_email,expires_at,fulfillment_pending,fx_margin_bps,fx_rate,fx_rate_at,fx_rate_mid,fx_source,id,import_batch_id,invoice_hold_at,livemode,metadata,net_total,order_cancelled_notified_at,order_details,order_invoice_issued_notified_at,order_number,order_overdue_notified_at,order_placed_notified_at,order_reminder_notified_at,order_reopened_notified_at,order_transfer_declared_notified_at,paid_at,participants_completed_at,participants_mail_sent_at,participants_reminder2_sent_at,payment_due_at,payment_provider,pricing_snapshot_version,product_id,product_name,provider_payment_ref,refund_id,refund_policy_is_refundable,refund_policy_period_days,refund_reason,refund_status,refunded_amount,refunded_at,refunded_by,release_at,reminder_at,reminder_mail_delivery_unknown,reminder_mail_sent_at,reopened_at,session_id,settled_via,source_gateway,source_ref,source_system,status,stripe_invoice_id,stripe_payment_intent_id,subscription_id,tax_snapshot_status,tax_total,transfer_declared_at,transfer_declared_note,transfer_details,transfer_mail_delivery_unknown,transfer_mail_sent_at,transfer_paid_mail_attempts,transfer_paid_mail_delivery_unknown,transfer_paid_mail_retry_at,transfer_paid_mail_sent_at,updated_at,user_id
 columns | public.products | anon | SELECT | allow_custom_price,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,license_duration_days,long_description,marketing_fields,name,omnibus_exempt,pass_params_to_redirect,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,success_redirect_url,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate
-columns | public.products | authenticated | INSERT | allow_custom_price,allow_repeat_purchase,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_config,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,embed_enabled,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,lead_consent_required,lead_consent_text_en,lead_consent_text_pl,lead_consent_version,license_duration_days,license_tier,long_description,marketing_fields,name,omnibus_exempt,pass_params_to_redirect,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,stripe_product_id,success_redirect_url,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate,webhook_revision
 columns | public.products | authenticated | SELECT | allow_custom_price,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,license_duration_days,long_description,marketing_fields,name,omnibus_exempt,pass_params_to_redirect,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,success_redirect_url,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate
-columns | public.products | authenticated | UPDATE | allow_custom_price,allow_repeat_purchase,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_config,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,embed_enabled,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,lead_consent_required,lead_consent_text_en,lead_consent_text_pl,lead_consent_version,license_duration_days,license_tier,long_description,marketing_fields,name,omnibus_exempt,pass_params_to_redirect,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,stripe_product_id,success_redirect_url,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate,webhook_revision
-columns | public.shop_config | anon | SELECT | automatic_tax_enabled,checkout_billing_address,checkout_collect_terms,checkout_expires_hours,checkout_theme,contact_email,created_at,default_currency,font_family,foreign_sales_mode,fx_margin_bps,fx_rounding_enabled,id,logo_url,omnibus_enabled,privacy_policy_url,shop_name,stripe_tax_rate_cache,tax_id_collection_enabled,tax_mode,tax_rate,terms_of_service_url,updated_at
-columns | public.shop_config | authenticated | SELECT | automatic_tax_enabled,checkout_billing_address,checkout_collect_terms,checkout_expires_hours,checkout_theme,contact_email,created_at,default_currency,font_family,foreign_sales_mode,fx_margin_bps,fx_rounding_enabled,id,logo_url,omnibus_enabled,privacy_policy_url,shop_name,stripe_tax_rate_cache,tax_id_collection_enabled,tax_mode,tax_rate,terms_of_service_url,updated_at
+columns | public.shop_config | anon | SELECT | automatic_tax_enabled,checkout_billing_address,checkout_collect_terms,checkout_expires_hours,checkout_theme,contact_email,created_at,default_currency,font_family,id,logo_url,omnibus_enabled,privacy_policy_url,shop_name,stripe_tax_rate_cache,tax_id_collection_enabled,tax_mode,tax_rate,terms_of_service_url,updated_at
+columns | public.shop_config | authenticated | SELECT | automatic_tax_enabled,checkout_billing_address,checkout_collect_terms,checkout_expires_hours,checkout_theme,contact_email,created_at,default_currency,font_family,id,logo_url,omnibus_enabled,privacy_policy_url,shop_name,stripe_tax_rate_cache,tax_id_collection_enabled,tax_mode,tax_rate,terms_of_service_url,updated_at
 function | extensions.grant_pg_cron_access() | anon | invoker
 function | extensions.grant_pg_cron_access() | authenticated | invoker
 function | extensions.grant_pg_graphql_access() | anon | invoker
@@ -24,9 +21,6 @@ function | extensions.set_graphql_placeholder() | authenticated | invoker
 function | private.access_date_valid(p jsonb, p_required boolean) | authenticated | invoker
 function | private.access_record_dates_valid(p jsonb) | authenticated | invoker
 function | private.access_terms_dates_valid(p_terms jsonb) | authenticated | invoker
-function | public.admin_update_foreign_sales_settings(p_settings jsonb) | authenticated | definer
-function | public.admin_update_product_sales_mode(p_product_id uuid, p_sales_mode text, p_stripe_tax_code text) | authenticated | definer
-function | public.admin_update_sales_mode_settings(p_default_sales_mode text, p_managed_payments_enabled boolean) | authenticated | definer
 function | public.batch_check_user_product_access(product_slugs_param text[]) | anon | definer
 function | public.batch_check_user_product_access(product_slugs_param text[]) | authenticated | definer
 function | public.check_refund_eligibility(transaction_id_param uuid) | authenticated | definer
@@ -157,8 +151,6 @@ policy | public.purchase_attribution | Admin read | SELECT | PERMISSIVE | authen
 policy | public.rate_limits | Admin-only SELECT on rate_limits | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.refund_requests | Users can view own refund requests | SELECT | PERMISSIVE | authenticated | using ((user_id = ( SELECT auth.uid() AS uid)) OR (customer_email = ( SELECT (auth.jwt() ->> 'email'::text))) OR ( SELECT is_admin() AS is_admin)) | check -
 policy | public.revenue_goals | Admins can manage revenue goals | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
-policy | public.sales_currencies | Public read access to sales_currencies | SELECT | PERMISSIVE | anon,authenticated | using true | check -
-policy | public.sales_currency_countries | Public read access to sales_currency_countries | SELECT | PERMISSIVE | anon,authenticated | using true | check -
 policy | public.seat_reservations | event_reservations_admin | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.seller_embed_settings | seller_embed_settings_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.shop_config | Admins full access to shop_config | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
@@ -224,7 +216,7 @@ table | public.oto_offers | anon | SELECT
 table | public.oto_offers | authenticated | INSERT,SELECT,UPDATE
 table | public.payment_line_items | authenticated | SELECT
 table | public.payment_providers | authenticated | SELECT
-table | public.payment_transactions | authenticated | SELECT
+table | public.payment_transactions | authenticated | SELECT,UPDATE
 table | public.product_categories | anon | SELECT
 table | public.product_categories | authenticated | DELETE,INSERT,SELECT
 table | public.product_offer_config | authenticated | SELECT
@@ -235,14 +227,10 @@ table | public.product_tags | anon | SELECT
 table | public.product_tags | authenticated | SELECT
 table | public.product_variant_groups | anon | SELECT
 table | public.product_variant_groups | authenticated | DELETE,INSERT,SELECT
-table | public.products | authenticated | DELETE
+table | public.products | authenticated | DELETE,INSERT,UPDATE
 table | public.profiles | authenticated | SELECT,UPDATE
 table | public.purchase_attribution | authenticated | SELECT
 table | public.refund_requests | authenticated | SELECT
-table | public.sales_currencies | anon | SELECT
-table | public.sales_currencies | authenticated | SELECT
-table | public.sales_currency_countries | anon | SELECT
-table | public.sales_currency_countries | authenticated | SELECT
 table | public.seat_reservations | authenticated | SELECT
 table | public.seller_embed_settings | authenticated | SELECT
 table | public.storefront_config | authenticated | SELECT
