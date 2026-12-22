@@ -110,3 +110,19 @@ describe('useCoupon automatic coupon', () => {
     expect(autoApplyCalls()).toHaveLength(1);
   });
 });
+
+it('waits for the account before checking a link and localizes rejection', async () => {
+  vi.useFakeTimers();
+  query.value = 'coupon=USED';
+  fetchMock.mockResolvedValue({ json: async () => ({ valid: false, error: 'Already used' }) });
+  const { result, rerender } = renderHook((loading: boolean) => useCoupon({
+    productId: 'p', authLoading: loading, signedIn: !loading, email: loading ? undefined : 'buyer@example.com',
+  }), { initialProps: true });
+  expect(fetchMock).not.toHaveBeenCalled();
+  await act(async () => rerender(false));
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).email).toBe('buyer@example.com');
+  await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(result.current.couponError).toBe('linkCouponRejected');
+  expect(result.current.appliedCoupon).toBeNull();
+});
