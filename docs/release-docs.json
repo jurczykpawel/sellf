@@ -2170,5 +2170,8 @@
   "935fadf5db38991f21f7dcf06c3e7fe3a8b3d55b": [
     "api.md",
     "webhooks.md"
+  ],
+  "ebaf973e12cfb8345b07fa95053652c448b7dedc": [
+    "none — reapplying the same unreleased migration preserves its function definition without changing the API or shop settings"
   ]
 }
