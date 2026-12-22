@@ -5,6 +5,14 @@
 - Admin status is a row in `public.admin_users` (checked via `public.is_admin()`), not a `user_metadata` flag; admin status is cached in session for performance
 - **Restoring an admin manually** (e.g. the last admin was removed by mistake): insert a row for that user as the service role — `INSERT INTO public.admin_users (user_id) VALUES ('<user-uuid>');` via `docker exec -i supabase_db_sellf psql -U postgres` locally, or the Supabase SQL editor / service-role client in production. There is no self-service UI for this by design.
 
+# Account rules on `auth.users`
+
+Triggers in `20261222120000_release_2026_12_6.sql`, tested on the real Auth server by `tests/unit/auth/address-ownership.integration.test.ts` (run it also when the Auth version changes):
+
+- `clear_password_on_first_confirmation`: the first confirmation of an account that was sent a confirmation mail clears `encrypted_password`. Accounts created with `email_confirm: true` keep theirs.
+- `end_sign_ins_on_address_change`: a changed address clears the password and deletes the sessions, passkeys and identities other than `email`. Issued access tokens stay valid until they expire (`jwt_expiry`).
+- `keep_administrator_password`: at commit, a password written by Auth while an earlier session of the account remains is refused. The admin API ends all sessions with the change, so its passwords are kept; SQL and seeds are not checked.
+
 # Deleting a User
 
 **Reverting a history import** (`POST /api/v1/imports/:id/revert`) is the only code path that deletes users: after `revert_import_batch` commits, `deleteImportAccounts` (`src/lib/imports/api.ts`) calls `auth.admin.deleteUser` for the accounts the batch created (`app_metadata.sellf_import.batch`) that never signed in and hold nothing outside the batch (`import_account_retention`: no order, access, admin row, claimed guest purchase, refund request, subscription or its checkout answers, Stripe customer, license, coupon redemption or partner membership), checked again right before each deletion. Others are kept and listed; a failed deletion is listed and retried by repeating the revert.

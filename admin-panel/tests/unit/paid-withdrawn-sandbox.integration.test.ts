@@ -10,6 +10,7 @@ import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { extractMagicLink, waitForEmail } from '../helpers/mailpit';
 import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting';
 import { isStripeTestKey } from '../helpers/stripe-key';
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.9' }) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
 vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
 vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true } }));

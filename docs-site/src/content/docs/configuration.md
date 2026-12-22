@@ -237,6 +237,10 @@ for a shared demo installation. `DEMO_MODE` alone does not restrict direct Supab
 requests. Disable sign-up and configure account-change restrictions there before
 making a shared demo available.
 
+## Passwords and address changes
+
+Buyers sign in with a link. A password works only when an administrator sets it, in the Supabase dashboard or through the Auth admin API; a signed-in account cannot set or change its own. When an address is confirmed for the first time, a password set before that moment is removed. When the address of an account changes, its earlier sessions, password and linked sign-ins (for example GitHub) end and the owner signs in with a new link. If you change the address of an account that uses a password, set the password again afterwards.
+
 ## Temporary connection failures
 
 A temporary network failure or rate-limit response during the browser session check does not sign the buyer or administrator out. Invalid sessions and deleted accounts still require signing in again.

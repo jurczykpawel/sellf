@@ -50,7 +50,9 @@ access and payment completion continue normally.
 4. `handle_new_user_registration()` claims on confirmed INSERT; `handle_user_email_confirmation()` claims on NULL → confirmed UPDATE
 5. Access granted via `user_product_access` table
 
-This pattern allows purchasing before account creation, critical for conversion optimization. Guest payment metadata migrates before the claim attaches transactions to the account. Subscription-created passwordless accounts remain pending; subscription access is deferred by `defer_subscription_access_until_confirmation()` and restored for active/trialing subscriptions on confirmation.
+This pattern allows purchasing before account creation, critical for conversion optimization. Guest payment metadata migrates before the claim attaches transactions to the account. It fills only empty profile fields. Subscription-created passwordless accounts remain pending; subscription access is deferred by `defer_subscription_access_until_confirmation()` and restored for active/trialing subscriptions on confirmation.
+
+**Stripe customer:** `getOrCreateStripeCustomer` gives every guest a new Stripe customer; the search by e-mail serves signed-in buyers without a mapping. `stripe_customers` rows are inserted only when the account has none. A subscription with `metadata.user_id` belongs to that account and uses its address; the Stripe e-mail decides only for guests.
 
 # Participants added after payment ("add later")
 
