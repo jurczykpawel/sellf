@@ -2134,5 +2134,11 @@
   ],
   "004287700c15b1d2f9bbf8dc9fa12d7ef5d9b082": [
     "api.md"
+  ],
+  "fc2cc4fb78886b2e5ae531b5ea802161a7ff6b49": [
+    "buyer-emails.md",
+    "email-setup.md",
+    "bank-transfers.md",
+    "events.md"
   ]
 }
