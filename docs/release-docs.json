@@ -2173,5 +2173,9 @@
   ],
   "ebaf973e12cfb8345b07fa95053652c448b7dedc": [
     "none — reapplying the same unreleased migration preserves its function definition without changing the API or shop settings"
+  ],
+  "69b1017dce8ecaeebde5b54c6b48c2bead20befa": [
+    "api.md",
+    "webhooks.md"
   ]
 }
