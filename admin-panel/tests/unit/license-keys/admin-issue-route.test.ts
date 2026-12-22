@@ -139,12 +139,11 @@ describe('buyer mail on manual issuance', () => {
     expect(res.status).toBe(201);
     expect(mocks.mail).toHaveBeenCalledWith(expect.objectContaining({ data:expect.objectContaining({ license_expires_at:new Date(exp*1000).toISOString(), license_expires_text:expect.stringContaining('grudnia 2026') }) }));
   });
-  it('mails the key by default and clears it from account data, or skips on request', async () => {
+  it('mails the key by default, or skips on request', async () => {
     const res = await POST(request({ productId: PRODUCT, email: 'buyer@example.com', domain: 'shop.example.com' }));
     expect(res.status).toBe(201);
     expect((await res.json()).license.emailSent).toBe(true);
     expect(mocks.mail).toHaveBeenCalledWith(expect.objectContaining({ email: 'buyer@example.com', data: expect.objectContaining({ license_key: 'payload.signature' }) }));
-    expect(mocks.rpc).toHaveBeenCalledWith('prepare_event_mail', { p_email: 'buyer@example.com', p_data: { locale: 'en' } });
     mocks.mail.mockClear();
     const quiet = await POST(request({ productId: PRODUCT, email: 'buyer@example.com', domain: 'shop.example.com', sendEmail: false }));
     expect((await quiet.json()).license.emailSent).toBe(false);

@@ -34,6 +34,7 @@ export interface DeliverMagicLinkInput {
 // so every caller MUST have verified a captcha or a paid Stripe session first.
 export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<MagicLinkResult> {
   let deliveryStarted = false;
+  let clearContent: (() => Promise<void>) | undefined;
   try {
     const client = createAdminClient();
     const redirect = new URL(input.redirectTo);
@@ -45,6 +46,10 @@ export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<Ma
     if (typeof data.purchase_product === 'string') data.purchase_product_subject = toMailSubjectText(data.purchase_product);
     const prepared = await client.rpc('prepare_event_mail', { p_email: input.email, p_data: data });
     if (prepared.error) return { ok: false, code: 'send_failed' };
+    clearContent = async () => {
+      const cleared = await client.rpc('clear_event_mail', { p_id: prepared.data });
+      if (cleared.error) console.error('[magic-link] mail content cleanup failed');
+    };
     deliveryStarted = true;
     const { error } = await client.auth.signInWithOtp({
       email: input.email,
@@ -60,5 +65,8 @@ export async function deliverMagicLink(input: DeliverMagicLinkInput): Promise<Ma
   } catch {
     console.error('[magic-link] send unavailable');
     return { ok: false, code: 'send_failed', ...(deliveryStarted ? { deliveryUnknown: true as const } : {}) };
+  } finally {
+    // The mail is rendered (or refused): its content must not stay in the account.
+    await clearContent?.().catch(() => console.error('[magic-link] mail content cleanup failed'));
   }
 }

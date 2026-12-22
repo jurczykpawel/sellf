@@ -270,6 +270,26 @@ describe('Guest Payment Data Migration', () => {
     }
   });
 
+  it('fills only what the profile does not have yet', async () => {
+    const email = `test-guest-own-${crypto.randomUUID()}@example.com`;
+    const { data: created, error } = await supabaseAdmin.auth.admin.createUser({ email, email_confirm: true });
+    if (error) throw error;
+    const id = created.user.id;
+    try {
+      const own = { full_name: 'Own Name', company_name: 'Own Company', tax_id: '1111111111', city: '' };
+      expect((await supabaseAdmin.from('profiles').update(own).eq('id', id)).error).toBeNull();
+      expect((await supabaseAdmin.from('payment_transactions').insert({ product_id: testProductId, customer_email: email, amount: 100, currency: 'PLN',
+        status: 'completed', session_id: `cs_test_${crypto.randomUUID().replaceAll('-', '')}`,
+        metadata: { full_name: 'Order Name', first_name: 'Order', needs_invoice: 'true', nip: '2222222222', company_name: 'Order Company', address: 'Order Street 1', city: 'Order City' } })).error).toBeNull();
+      expect((await supabaseAdmin.rpc('migrate_guest_payment_data_to_profile', { p_user_id: id })).error).toBeNull();
+      const { data: profile } = await supabaseAdmin.from('profiles').select('*').eq('id', id).single();
+      expect(profile).toMatchObject({ ...own, first_name: 'Order', address_line1: 'Order Street 1', city: 'Order City' });
+    } finally {
+      await supabaseAdmin.from('payment_transactions').delete().eq('customer_email', email);
+      await supabaseAdmin.auth.admin.deleteUser(id);
+    }
+  });
+
   it('should not overwrite profile if no guest payments exist', async () => {
     const TEST_EMAIL_4 = `test-no-payments-${Date.now()}@example.com`;
     let testUserId4: string;

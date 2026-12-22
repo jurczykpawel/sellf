@@ -13,5 +13,4 @@ it('delivers all order keys in one buyer email', async () => {
   ] });
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0][0].data.license_keys).toEqual({ 'First (a)': 'first.signature', 'Second (b)': 'second.signature' });
-  expect(db.rpc).toHaveBeenLastCalledWith('prepare_event_mail', expect.objectContaining({ p_data: { locale: 'en' } }));
 });

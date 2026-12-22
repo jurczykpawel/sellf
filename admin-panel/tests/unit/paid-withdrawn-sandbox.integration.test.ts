@@ -31,7 +31,7 @@ it.skipIf(!canRun)('confirms a real paid intent before its webhook, sends the fi
     await checked(await db.from('products').update({ is_active: false }).eq('id', product.id));
     const verified = await verifyPaymentIntent(payment.id);
     expect(verified.error).toBeUndefined(); expect(verified.is_guest_purchase).toBe(true);
-    expect(await requestMagicLink({ email, productSlug: product.slug, locale: 'pl', flow: 'post_checkout', captchaToken: 'test-boundary' })).toEqual({ ok: true });
+    expect(await requestMagicLink({ paymentRef: payment.id, productSlug: product.slug, locale: 'pl', flow: 'post_checkout', captchaToken: 'test-boundary' })).toEqual({ ok: true });
     const mail = await waitForEmail(email);
     expect(mail.HTML).toContain('Paid sandbox course'); expect(mail.HTML).toContain('20,00');
     const link = new URL(extractMagicLink(mail.HTML!)!);

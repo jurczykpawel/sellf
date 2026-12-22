@@ -137,6 +137,152 @@ $$;
 ALTER FUNCTION private.access_terms_dates_valid(p_terms jsonb) OWNER TO postgres;
 
 --
+-- Name: clear_account_password(); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.clear_account_password() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN NEW.encrypted_password := ''; RETURN NEW; END $$;
+
+
+ALTER FUNCTION private.clear_account_password() OWNER TO postgres;
+
+--
+-- Name: create_email_identity(); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.create_email_identity() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM unnest(private.event_mail_keys()) k WHERE NEW.raw_user_meta_data->k = 'null') THEN
+    INSERT INTO auth.identities(user_id, provider, provider_id, identity_data, last_sign_in_at, created_at, updated_at)
+    VALUES (NEW.id, 'email', NEW.id::text, NEW.raw_user_meta_data, now(), now(), now());
+  END IF;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION private.create_email_identity() OWNER TO postgres;
+
+--
+-- Name: drop_identity_mail_content(); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.drop_identity_mail_content() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  NEW.identity_data := NEW.identity_data - private.event_mail_keys();
+  IF TG_OP = 'INSERT' AND NEW.provider = 'email' THEN
+    -- An account made through the admin API brings its own identity; it replaces the one created above.
+    DELETE FROM auth.identities WHERE provider = 'email' AND provider_id = NEW.provider_id AND xmin = pg_current_xact_id()::xid;
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION private.drop_identity_mail_content() OWNER TO postgres;
+
+--
+-- Name: end_account_sign_ins(); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.end_account_sign_ins() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $_$
+BEGIN
+  NEW.encrypted_password := '';
+  DELETE FROM auth.sessions WHERE user_id = OLD.id;
+  DELETE FROM auth.identities WHERE user_id = OLD.id AND provider <> 'email';
+  -- Passkeys exist only in newer Auth versions.
+  IF to_regclass('auth.webauthn_credentials') IS NOT NULL THEN
+    EXECUTE 'DELETE FROM auth.webauthn_credentials WHERE user_id = $1' USING OLD.id;
+  END IF;
+  RETURN NEW;
+END $_$;
+
+
+ALTER FUNCTION private.end_account_sign_ins() OWNER TO postgres;
+
+--
+-- Name: event_mail_keys(); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.event_mail_keys() RETURNS text[]
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
+    'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received']
+$$;
+
+
+ALTER FUNCTION private.event_mail_keys() OWNER TO postgres;
+
+--
+-- Name: keep_account_mail_content(); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.keep_account_mail_content() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE kept jsonb := private.with_event_mail(NEW.email, NEW.raw_user_meta_data);
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF kept = NEW.raw_user_meta_data OR NOT NEW.raw_user_meta_data ?| private.event_mail_keys() THEN RETURN NEW; END IF;
+    kept := (SELECT jsonb_object_agg(k, NULL::text) FROM unnest(private.event_mail_keys()) k) || kept || jsonb_build_object(
+      'sub', NEW.id::text, 'email', NEW.email, 'email_verified', false, 'phone_verified', false);
+  END IF;
+  NEW.raw_user_meta_data := kept;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION private.keep_account_mail_content() OWNER TO postgres;
+
+--
+-- Name: keep_administrator_password(); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.keep_administrator_password() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM auth.sessions s WHERE s.user_id = NEW.id AND s.xmin <> pg_current_xact_id()::xid)
+    AND EXISTS (SELECT 1 FROM auth.users WHERE id = NEW.id AND encrypted_password = NEW.encrypted_password) THEN
+    RAISE EXCEPTION 'Passwords are set by an administrator' USING ERRCODE = '42501';
+  END IF;
+  RETURN NULL;
+END $$;
+
+
+ALTER FUNCTION private.keep_administrator_password() OWNER TO postgres;
+
+--
+-- Name: with_event_mail(text, jsonb); Type: FUNCTION; Schema: private; Owner: postgres
+--
+
+CREATE FUNCTION private.with_event_mail(p_email text, p_metadata jsonb) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT (coalesce(p_metadata, '{}') - private.event_mail_keys()) || coalesce((SELECT c.data FROM private.event_mail_context c
+    WHERE c.email = lower(p_email) AND c.created_at > now() - interval '10 minutes'), '{}')
+$$;
+
+
+ALTER FUNCTION private.with_event_mail(p_email text, p_metadata jsonb) OWNER TO postgres;
+
+--
 -- Name: _apply_cart_version(uuid, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5381,6 +5527,23 @@ $$;
 
 
 ALTER FUNCTION public.clear_admin_cache() OWNER TO postgres;
+
+--
+-- Name: clear_event_mail(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.clear_event_mail(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE address text;
+BEGIN
+  DELETE FROM private.event_mail_context WHERE id = p_id RETURNING email INTO address;
+  UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data WHERE lower(email) = address;
+END $$;
+
+
+ALTER FUNCTION public.clear_event_mail(p_id uuid) OWNER TO postgres;
 
 --
 -- Name: clear_license_dispute_owner(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11775,70 +11938,18 @@ BEGIN
   LIMIT 1;
 
   IF latest_payment IS NOT NULL THEN
+    -- The order fills what the profile does not have yet; the owner's own values stay.
     UPDATE public.profiles
     SET
-      full_name = CASE
-        WHEN latest_payment.metadata->>'full_name' IS NOT NULL
-          AND latest_payment.metadata->>'full_name' != ''
-        THEN latest_payment.metadata->>'full_name'
-        ELSE full_name
-      END,
-      first_name = CASE
-        WHEN latest_payment.metadata->>'first_name' IS NOT NULL
-          AND latest_payment.metadata->>'first_name' != ''
-        THEN latest_payment.metadata->>'first_name'
-        ELSE first_name
-      END,
-      last_name = CASE
-        WHEN latest_payment.metadata->>'last_name' IS NOT NULL
-          AND latest_payment.metadata->>'last_name' != ''
-        THEN latest_payment.metadata->>'last_name'
-        ELSE last_name
-      END,
-
-      tax_id = CASE
-        WHEN latest_payment.metadata->>'needs_invoice' = 'true'
-          AND latest_payment.metadata->>'nip' IS NOT NULL
-          AND latest_payment.metadata->>'nip' != ''
-        THEN latest_payment.metadata->>'nip'
-        ELSE tax_id
-      END,
-      company_name = CASE
-        WHEN latest_payment.metadata->>'needs_invoice' = 'true'
-          AND latest_payment.metadata->>'company_name' IS NOT NULL
-          AND latest_payment.metadata->>'company_name' != ''
-        THEN latest_payment.metadata->>'company_name'
-        ELSE company_name
-      END,
-      address_line1 = CASE
-        WHEN latest_payment.metadata->>'needs_invoice' = 'true'
-          AND latest_payment.metadata->>'address' IS NOT NULL
-          AND latest_payment.metadata->>'address' != ''
-        THEN latest_payment.metadata->>'address'
-        ELSE address_line1
-      END,
-      city = CASE
-        WHEN latest_payment.metadata->>'needs_invoice' = 'true'
-          AND latest_payment.metadata->>'city' IS NOT NULL
-          AND latest_payment.metadata->>'city' != ''
-        THEN latest_payment.metadata->>'city'
-        ELSE city
-      END,
-      zip_code = CASE
-        WHEN latest_payment.metadata->>'needs_invoice' = 'true'
-          AND latest_payment.metadata->>'postal_code' IS NOT NULL
-          AND latest_payment.metadata->>'postal_code' != ''
-        THEN latest_payment.metadata->>'postal_code'
-        ELSE zip_code
-      END,
-      country = CASE
-        WHEN latest_payment.metadata->>'needs_invoice' = 'true'
-          AND latest_payment.metadata->>'country' IS NOT NULL
-          AND latest_payment.metadata->>'country' != ''
-        THEN latest_payment.metadata->>'country'
-        ELSE country
-      END,
-
+      full_name = COALESCE(NULLIF(full_name, ''), NULLIF(latest_payment.metadata->>'full_name', ''), full_name),
+      first_name = COALESCE(NULLIF(first_name, ''), NULLIF(latest_payment.metadata->>'first_name', ''), first_name),
+      last_name = COALESCE(NULLIF(last_name, ''), NULLIF(latest_payment.metadata->>'last_name', ''), last_name),
+      tax_id = COALESCE(NULLIF(tax_id, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'nip' END, ''), tax_id),
+      company_name = COALESCE(NULLIF(company_name, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'company_name' END, ''), company_name),
+      address_line1 = COALESCE(NULLIF(address_line1, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'address' END, ''), address_line1),
+      city = COALESCE(NULLIF(city, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'city' END, ''), city),
+      zip_code = COALESCE(NULLIF(zip_code, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'postal_code' END, ''), zip_code),
+      country = COALESCE(NULLIF(country, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'country' END, ''), country),
       updated_at = NOW()
     WHERE id = p_user_id;
 
@@ -12674,10 +12785,11 @@ ALTER FUNCTION public.place_order(p_order jsonb, p_lines jsonb) OWNER TO postgre
 -- Name: prepare_event_mail(text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.prepare_event_mail(p_email text, p_data jsonb) RETURNS void
+CREATE FUNCTION public.prepare_event_mail(p_email text, p_data jsonb) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
+DECLARE mail_id uuid;
 BEGIN
   IF length(p_data->>'event_date')>500 OR length(p_data->>'event_online_url')>2048
     OR (p_data->>'event_online_url') !~ '^https://[^[:space:]]+$'
@@ -12705,23 +12817,13 @@ BEGIN
       OR EXISTS (SELECT 1 FROM jsonb_each(p_data->'transfer') e
         WHERE jsonb_typeof(e.value) <> 'string' OR e.key NOT IN ('holder','account','bank','title','amount','due'))))
     THEN RAISE EXCEPTION 'Invalid mail data' USING ERRCODE='22023'; END IF;
-  UPDATE auth.users SET raw_user_meta_data=(coalesce(raw_user_meta_data,'{}')
-    -'event_date'-'event_online_url'-'transfer_text'-'transfer'-'purchase_product'-'purchase_product_subject'-'purchase_addons'-'purchase_amount'-'locale'
-    -'cancel_reason_text'-'license_expires_at'-'license_expires_text'
-    -'access_on_placement'-'mail_kind'-'pay_url'-'release_text'-'participants_url'-'license_keys'-'license_key'-'payment_received')
-    ||jsonb_strip_nulls(jsonb_build_object('event_date',p_data->>'event_date',
-      'event_online_url',p_data->>'event_online_url','transfer_text',p_data->>'transfer_text','transfer',p_data->'transfer',
-      'purchase_product',p_data->>'purchase_product','purchase_product_subject',p_data->>'purchase_product_subject',
-      'purchase_addons',p_data->>'purchase_addons',
-      'purchase_amount',p_data->>'purchase_amount',
-      'access_on_placement',p_data->>'access_on_placement',
-      'mail_kind',p_data->>'mail_kind','pay_url',p_data->>'pay_url','release_text',p_data->>'release_text',
-      'license_keys',p_data->'license_keys','participants_url',p_data->>'participants_url','license_key',p_data->>'license_key',
-      'payment_received',p_data->>'payment_received',
-      'cancel_reason_text',p_data->>'cancel_reason_text','license_expires_at',p_data->>'license_expires_at',
-      'license_expires_text',p_data->>'license_expires_text',
-      'locale',coalesce(p_data->>'locale','en')))
-    WHERE lower(email)=lower(p_email);
+  DELETE FROM private.event_mail_context WHERE created_at < now() - interval '10 minutes';
+  INSERT INTO private.event_mail_context(email, data) VALUES (lower(p_email), (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}')
+    FROM jsonb_each(jsonb_strip_nulls(p_data)) e WHERE e.key = ANY (private.event_mail_keys())))
+  ON CONFLICT (email) DO UPDATE SET id = gen_random_uuid(), data = EXCLUDED.data, created_at = now() RETURNING id INTO mail_id;
+  UPDATE auth.users SET raw_user_meta_data = coalesce(raw_user_meta_data, '{}') || jsonb_build_object('locale', coalesce(p_data->>'locale', 'en'))
+    WHERE lower(email) = lower(p_email);
+  RETURN mail_id;
 END $_$;
 
 
@@ -16692,6 +16794,20 @@ $$;
 ALTER FUNCTION public.webhook_delivery_target(p_id uuid) OWNER TO postgres;
 
 --
+-- Name: event_mail_context; Type: TABLE; Schema: private; Owner: postgres
+--
+
+CREATE TABLE private.event_mail_context (
+    email text NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    data jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+ALTER TABLE private.event_mail_context OWNER TO postgres;
+
+--
 -- Name: admin_actions; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -19208,6 +19324,14 @@ ALTER TABLE public.webhook_endpoint_products OWNER TO postgres;
 --
 
 ALTER TABLE ONLY public.payment_transactions ALTER COLUMN order_number SET DEFAULT nextval('public.payment_order_number_seq'::regclass);
+
+
+--
+-- Name: event_mail_context event_mail_context_pkey; Type: CONSTRAINT; Schema: private; Owner: postgres
+--
+
+ALTER TABLE ONLY private.event_mail_context
+    ADD CONSTRAINT event_mail_context_pkey PRIMARY KEY (email);
 
 
 --
@@ -23961,6 +24085,19 @@ ALTER TABLE ONLY public.webhook_logs
 
 
 --
+-- Name: event_mail_context Service role full access; Type: POLICY; Schema: private; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON private.event_mail_context TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: event_mail_context; Type: ROW SECURITY; Schema: private; Owner: postgres
+--
+
+ALTER TABLE private.event_mail_context ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: payment_line_items Admin can view all line items; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -25816,6 +25953,13 @@ plpgsql | pg_catalog
 supabase_vault | vault
 uuid-ossp | extensions
 -- triggers outside the dumped schemas (table | trigger | enabled: O on, D off, R replica, A always | definition)
+auth.identities | drop_identity_mail_content | O | CREATE TRIGGER drop_identity_mail_content BEFORE INSERT OR UPDATE OF identity_data ON auth.identities FOR EACH ROW EXECUTE FUNCTION private.drop_identity_mail_content()
+auth.users | clear_password_on_first_confirmation | O | CREATE TRIGGER clear_password_on_first_confirmation BEFORE UPDATE OF email_confirmed_at ON auth.users FOR EACH ROW WHEN (((old.email_confirmed_at IS NULL) AND (new.email_confirmed_at IS NOT NULL) AND (old.confirmation_sent_at IS NOT NULL))) EXECUTE FUNCTION private.clear_account_password()
+auth.users | create_email_identity | O | CREATE TRIGGER create_email_identity AFTER INSERT ON auth.users FOR EACH ROW WHEN (((new.raw_app_meta_data ->> 'provider'::text) = 'email'::text)) EXECUTE FUNCTION private.create_email_identity()
+auth.users | end_sign_ins_on_address_change | O | CREATE TRIGGER end_sign_ins_on_address_change BEFORE UPDATE OF email ON auth.users FOR EACH ROW WHEN ((lower((old.email)::text) <> lower((new.email)::text))) EXECUTE FUNCTION private.end_account_sign_ins()
+auth.users | keep_account_mail_content | O | CREATE TRIGGER keep_account_mail_content BEFORE UPDATE OF raw_user_meta_data, confirmation_sent_at ON auth.users FOR EACH ROW WHEN ((new.raw_user_meta_data IS NOT NULL)) EXECUTE FUNCTION private.keep_account_mail_content()
+auth.users | keep_administrator_password | O | CREATE CONSTRAINT TRIGGER keep_administrator_password AFTER UPDATE OF encrypted_password ON auth.users DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((((new.encrypted_password)::text <> ''::text) AND ((new.encrypted_password)::text IS DISTINCT FROM (old.encrypted_password)::text) AND (SESSION_USER = 'supabase_auth_admin'::name))) EXECUTE FUNCTION private.keep_administrator_password()
+auth.users | keep_new_account_mail_content | O | CREATE TRIGGER keep_new_account_mail_content BEFORE INSERT ON auth.users FOR EACH ROW WHEN ((((new.raw_app_meta_data ->> 'provider'::text) = 'email'::text) AND (new.raw_user_meta_data IS NOT NULL))) EXECUTE FUNCTION private.keep_account_mail_content()
 auth.users | on_auth_user_created | O | CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION handle_new_user_registration()
 auth.users | on_auth_user_email_confirmed | O | CREATE TRIGGER on_auth_user_email_confirmed AFTER UPDATE OF email_confirmed_at ON auth.users FOR EACH ROW WHEN (((old.email_confirmed_at IS NULL) AND (new.email_confirmed_at IS NOT NULL))) EXECUTE FUNCTION handle_user_email_confirmation()
 auth.users | prevent_delete_user_with_active_subscription | O | CREATE TRIGGER prevent_delete_user_with_active_subscription BEFORE DELETE ON auth.users FOR EACH ROW EXECUTE FUNCTION prevent_delete_user_with_active_subscription()
@@ -26341,6 +26485,14 @@ function | private.access_record_dates_valid(p jsonb) | service_role | EXECUTE |
 function | private.access_terms_dates_valid(p_terms jsonb) | authenticated | EXECUTE | postgres | -
 function | private.access_terms_dates_valid(p_terms jsonb) | postgres | EXECUTE | postgres | -
 function | private.access_terms_dates_valid(p_terms jsonb) | service_role | EXECUTE | postgres | -
+function | private.clear_account_password() | postgres | EXECUTE | postgres | -
+function | private.create_email_identity() | postgres | EXECUTE | postgres | -
+function | private.drop_identity_mail_content() | postgres | EXECUTE | postgres | -
+function | private.end_account_sign_ins() | postgres | EXECUTE | postgres | -
+function | private.event_mail_keys() | postgres | EXECUTE | postgres | -
+function | private.keep_account_mail_content() | postgres | EXECUTE | postgres | -
+function | private.keep_administrator_password() | postgres | EXECUTE | postgres | -
+function | private.with_event_mail(p_email text, p_metadata jsonb) | postgres | EXECUTE | postgres | -
 function | public._apply_cart_version(p_transaction_id uuid, p_version integer) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | postgres | EXECUTE | postgres | -
 function | public._apply_held_payment_disputes(p_transaction_id uuid, p_payment_ids text[]) | service_role | EXECUTE | postgres | -
@@ -26562,6 +26714,8 @@ function | public.cleanup_rate_limits() | postgres | EXECUTE | postgres | -
 function | public.cleanup_rate_limits() | service_role | EXECUTE | postgres | -
 function | public.clear_admin_cache() | postgres | EXECUTE | postgres | -
 function | public.clear_admin_cache() | service_role | EXECUTE | postgres | -
+function | public.clear_event_mail(p_id uuid) | postgres | EXECUTE | postgres | -
+function | public.clear_event_mail(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public.clear_license_dispute_owner() | postgres | EXECUTE | postgres | -
 function | public.clear_license_revocation_reason() | postgres | EXECUTE | postgres | -
 function | public.clear_outdated_order_notice_state() | postgres | EXECUTE | postgres | -
@@ -27695,6 +27849,13 @@ table | cron.job_run_details | supabase_admin | SELECT | supabase_admin | -
 table | cron.job_run_details | supabase_admin | TRIGGER | supabase_admin | -
 table | cron.job_run_details | supabase_admin | TRUNCATE | supabase_admin | -
 table | cron.job_run_details | supabase_admin | UPDATE | supabase_admin | -
+table | private.event_mail_context | postgres | DELETE | postgres | -
+table | private.event_mail_context | postgres | INSERT | postgres | -
+table | private.event_mail_context | postgres | REFERENCES | postgres | -
+table | private.event_mail_context | postgres | SELECT | postgres | -
+table | private.event_mail_context | postgres | TRIGGER | postgres | -
+table | private.event_mail_context | postgres | TRUNCATE | postgres | -
+table | private.event_mail_context | postgres | UPDATE | postgres | -
 table | public.admin_actions | postgres | DELETE | postgres | -
 table | public.admin_actions | postgres | INSERT | postgres | -
 table | public.admin_actions | postgres | REFERENCES | postgres | -

@@ -6394,6 +6394,7 @@ export type Database = {
       }
       cleanup_rate_limits: { Args: never; Returns: number }
       clear_admin_cache: { Args: never; Returns: undefined }
+      clear_event_mail: { Args: { p_id: string }; Returns: undefined }
       complete_import_batch: {
         Args: { p_actor: string; p_batch: string }
         Returns: Json
@@ -7713,7 +7714,7 @@ export type Database = {
       place_order: { Args: { p_lines: Json; p_order: Json }; Returns: Json }
       prepare_event_mail: {
         Args: { p_data: Json; p_email: string }
-        Returns: undefined
+        Returns: string
       }
       prepare_free_grant: {
         Args: { p_email: string; p_product_id: string; p_values: Json }

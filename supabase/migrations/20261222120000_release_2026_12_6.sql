@@ -1,0 +1,231 @@
+-- Seat holds.
+-- Seat holds are counted per address and network, per network, and per address across networks,
+-- so holds made from one network leave the address free on another.
+CREATE OR REPLACE FUNCTION public.event_hold_limits(p_session_id uuid, p_email text, p_ip text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+WITH max_holds AS (SELECT 3 AS per_email_and_network, 5 AS per_network, 10 AS per_email)
+SELECT count(*) FILTER (WHERE lower(t.customer_email)=lower(p_email) AND t.metadata->>'event_ip' IS NOT DISTINCT FROM p_ip) < (SELECT per_email_and_network FROM max_holds)
+  AND count(*) FILTER (WHERE t.metadata->>'event_ip'=p_ip) < (SELECT per_network FROM max_holds)
+  AND count(*) FILTER (WHERE lower(t.customer_email)=lower(p_email)) < (SELECT per_email FROM max_holds)
+FROM public.seat_reservations r JOIN public.payment_transactions t ON t.id=r.transaction_id
+WHERE r.session_id=p_session_id AND r.status='held' AND (r.expires_at IS NULL OR r.expires_at > now());
+$$;
+REVOKE ALL ON FUNCTION public.event_hold_limits(uuid,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.event_hold_limits(uuid,text,text) TO service_role;
+
+-- Accounts belong to the owner of the mailbox.
+-- The first confirmation of an address starts the account without a password set before it. Accounts an
+-- administrator creates as confirmed never get a confirmation mail and keep theirs.
+CREATE FUNCTION private.clear_account_password() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN NEW.encrypted_password := ''; RETURN NEW; END $$;
+CREATE TRIGGER clear_password_on_first_confirmation BEFORE UPDATE OF email_confirmed_at ON auth.users FOR EACH ROW
+  WHEN (OLD.email_confirmed_at IS NULL AND NEW.email_confirmed_at IS NOT NULL AND OLD.confirmation_sent_at IS NOT NULL)
+  EXECUTE FUNCTION private.clear_account_password();
+
+-- A changed address ends what signed in under the previous one. Runs as the caller (the Auth service owns these tables).
+CREATE FUNCTION private.end_account_sign_ins() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  NEW.encrypted_password := '';
+  DELETE FROM auth.sessions WHERE user_id = OLD.id;
+  DELETE FROM auth.identities WHERE user_id = OLD.id AND provider <> 'email';
+  -- Passkeys exist only in newer Auth versions.
+  IF to_regclass('auth.webauthn_credentials') IS NOT NULL THEN
+    EXECUTE 'DELETE FROM auth.webauthn_credentials WHERE user_id = $1' USING OLD.id;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER end_sign_ins_on_address_change BEFORE UPDATE OF email ON auth.users FOR EACH ROW
+  WHEN (lower(OLD.email) <> lower(NEW.email)) EXECUTE FUNCTION private.end_account_sign_ins();
+
+-- Buyers sign in by link, so only an administrator sets passwords. Auth ends every session when an administrator
+-- sets one and keeps the caller's session when an account changes its own; at commit that tells them apart.
+-- A session started in the same transaction (an opened invitation) is not an earlier one.
+CREATE FUNCTION private.keep_administrator_password() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM auth.sessions s WHERE s.user_id = NEW.id AND s.xmin <> pg_current_xact_id()::xid)
+    AND EXISTS (SELECT 1 FROM auth.users WHERE id = NEW.id AND encrypted_password = NEW.encrypted_password) THEN
+    RAISE EXCEPTION 'Passwords are set by an administrator' USING ERRCODE = '42501';
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER keep_administrator_password AFTER UPDATE OF encrypted_password ON auth.users
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  WHEN (NEW.encrypted_password <> '' AND NEW.encrypted_password IS DISTINCT FROM OLD.encrypted_password AND session_user = 'supabase_auth_admin')
+  EXECUTE FUNCTION private.keep_administrator_password();
+
+-- Order content of account mails.
+-- Auth renders mails from account metadata, which any caller of its public API can send. These keys are the
+-- content the shop writes; an account holds them only while the shop is sending a mail to that address.
+CREATE FUNCTION private.event_mail_keys() RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path = '' AS $$
+  SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
+    'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received']
+$$;
+CREATE TABLE private.event_mail_context (
+  email text PRIMARY KEY, id uuid NOT NULL DEFAULT gen_random_uuid(), data jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE private.event_mail_context ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Service role full access" ON private.event_mail_context FOR ALL TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON private.event_mail_context FROM PUBLIC, anon, authenticated;
+
+CREATE FUNCTION private.with_event_mail(p_email text, p_metadata jsonb) RETURNS jsonb LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT (coalesce(p_metadata, '{}') - private.event_mail_keys()) || coalesce((SELECT c.data FROM private.event_mail_context c
+    WHERE c.email = lower(p_email) AND c.created_at > now() - interval '10 minutes'), '{}')
+$$;
+-- Auth keeps the request's metadata in memory over what a new row stores, and renders the first mail from the request
+-- again while it creates the e-mail identity. So content the shop did not write becomes null in the new row (a null
+-- replaces the value in memory) and the identity is created here; the nulls go when the mail is sent.
+CREATE FUNCTION private.keep_account_mail_content() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE kept jsonb := private.with_event_mail(NEW.email, NEW.raw_user_meta_data);
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF kept = NEW.raw_user_meta_data OR NOT NEW.raw_user_meta_data ?| private.event_mail_keys() THEN RETURN NEW; END IF;
+    kept := (SELECT jsonb_object_agg(k, NULL::text) FROM unnest(private.event_mail_keys()) k) || kept || jsonb_build_object(
+      'sub', NEW.id::text, 'email', NEW.email, 'email_verified', false, 'phone_verified', false);
+  END IF;
+  NEW.raw_user_meta_data := kept;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER keep_new_account_mail_content BEFORE INSERT ON auth.users FOR EACH ROW
+  WHEN (NEW.raw_app_meta_data->>'provider' = 'email' AND NEW.raw_user_meta_data IS NOT NULL) EXECUTE FUNCTION private.keep_account_mail_content();
+CREATE TRIGGER keep_account_mail_content BEFORE UPDATE OF raw_user_meta_data, confirmation_sent_at ON auth.users FOR EACH ROW
+  WHEN (NEW.raw_user_meta_data IS NOT NULL) EXECUTE FUNCTION private.keep_account_mail_content();
+CREATE FUNCTION private.create_email_identity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM unnest(private.event_mail_keys()) k WHERE NEW.raw_user_meta_data->k = 'null') THEN
+    INSERT INTO auth.identities(user_id, provider, provider_id, identity_data, last_sign_in_at, created_at, updated_at)
+    VALUES (NEW.id, 'email', NEW.id::text, NEW.raw_user_meta_data, now(), now(), now());
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER create_email_identity AFTER INSERT ON auth.users FOR EACH ROW
+  WHEN (NEW.raw_app_meta_data->>'provider' = 'email') EXECUTE FUNCTION private.create_email_identity();
+
+CREATE FUNCTION private.drop_identity_mail_content() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  NEW.identity_data := NEW.identity_data - private.event_mail_keys();
+  IF TG_OP = 'INSERT' AND NEW.provider = 'email' THEN
+    -- An account made through the admin API brings its own identity; it replaces the one created above.
+    DELETE FROM auth.identities WHERE provider = 'email' AND provider_id = NEW.provider_id AND xmin = pg_current_xact_id()::xid;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER drop_identity_mail_content BEFORE INSERT OR UPDATE OF identity_data ON auth.identities FOR EACH ROW
+  EXECUTE FUNCTION private.drop_identity_mail_content();
+
+DROP FUNCTION public.prepare_event_mail(text, jsonb);
+CREATE FUNCTION public.prepare_event_mail(p_email text, p_data jsonb) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $_$
+DECLARE mail_id uuid;
+BEGIN
+  IF length(p_data->>'event_date')>500 OR length(p_data->>'event_online_url')>2048
+    OR (p_data->>'event_online_url') !~ '^https://[^[:space:]]+$'
+    OR length(p_data->>'transfer_text')>2000 OR length(p_data->>'purchase_product')>500
+    OR length(p_data->>'purchase_product_subject')>500
+    OR length(p_data->>'purchase_addons')>2000
+    OR length(p_data->>'purchase_amount')>100 OR (p_data->>'locale') NOT IN ('pl','en')
+    OR (p_data->>'mail_kind') NOT IN ('transfer_placed','payment_reminder','order_cancelled','participants_needed')
+    OR length(p_data->>'pay_url')>2048
+    OR (p_data->>'pay_url') !~ '^https?://[^/[:space:]]+/(pl|en)/order/[0-9a-f-]{36}/transfer\?token=[0-9]{1,12}\.[A-Za-z0-9_-]{43}$'
+    OR length(p_data->>'participants_url')>2048
+    OR (p_data->>'participants_url') !~ '^https?://[^/[:space:]]+/(pl|en)/order/[0-9a-f-]{36}/participants\?token=[0-9]{1,12}\.[A-Za-z0-9_-]{43}$'
+    OR (p_data ? 'access_on_placement' AND p_data->>'access_on_placement' NOT IN ('true','false'))
+    OR length(p_data->>'release_text')>500
+    OR length(p_data->>'cancel_reason_text')>2000 OR length(p_data->>'license_expires_text')>100
+    OR length(p_data->>'license_expires_at')>50
+    OR (p_data ? 'license_keys' AND (jsonb_typeof(p_data->'license_keys') <> 'object'
+      OR octet_length((p_data->'license_keys')::text)>65536
+      OR EXISTS (SELECT 1 FROM jsonb_each_text(p_data->'license_keys') e
+        WHERE length(e.key)>500 OR length(e.value)>4096 OR e.value !~ '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$')))
+    OR length(p_data->>'license_key')>4096 OR (p_data->>'license_key') !~ '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
+    OR (p_data ? 'payment_received' AND (p_data->>'payment_received') <> 'true')
+    OR (p_data ? 'transfer' AND (jsonb_typeof(p_data->'transfer') <> 'object'
+      OR octet_length((p_data->'transfer')::text)>2000
+      OR EXISTS (SELECT 1 FROM jsonb_each(p_data->'transfer') e
+        WHERE jsonb_typeof(e.value) <> 'string' OR e.key NOT IN ('holder','account','bank','title','amount','due'))))
+    THEN RAISE EXCEPTION 'Invalid mail data' USING ERRCODE='22023'; END IF;
+  DELETE FROM private.event_mail_context WHERE created_at < now() - interval '10 minutes';
+  INSERT INTO private.event_mail_context(email, data) VALUES (lower(p_email), (SELECT coalesce(jsonb_object_agg(e.key, e.value), '{}')
+    FROM jsonb_each(jsonb_strip_nulls(p_data)) e WHERE e.key = ANY (private.event_mail_keys())))
+  ON CONFLICT (email) DO UPDATE SET id = gen_random_uuid(), data = EXCLUDED.data, created_at = now() RETURNING id INTO mail_id;
+  UPDATE auth.users SET raw_user_meta_data = coalesce(raw_user_meta_data, '{}') || jsonb_build_object('locale', coalesce(p_data->>'locale', 'en'))
+    WHERE lower(email) = lower(p_email);
+  RETURN mail_id;
+END $_$;
+-- After the send: a mail started meanwhile for the same address has its own id and clears itself.
+CREATE FUNCTION public.clear_event_mail(p_id uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE address text;
+BEGIN
+  DELETE FROM private.event_mail_context WHERE id = p_id RETURNING email INTO address;
+  UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data WHERE lower(email) = address;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.prepare_event_mail(text, jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.clear_event_mail(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.prepare_event_mail(text, jsonb), public.clear_event_mail(uuid) TO service_role;
+REVOKE ALL ON FUNCTION private.clear_account_password(), private.end_account_sign_ins(), private.keep_administrator_password(),
+  private.event_mail_keys(), private.with_event_mail(text, jsonb), private.keep_account_mail_content(),
+  private.create_email_identity(), private.drop_identity_mail_content() FROM PUBLIC, anon, authenticated;
+
+-- Content left by earlier mails.
+UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data WHERE raw_user_meta_data ?| private.event_mail_keys();
+UPDATE auth.identities SET identity_data = identity_data WHERE identity_data ?| private.event_mail_keys();
+
+-- Buyer details of a guest order.
+CREATE OR REPLACE FUNCTION public.migrate_guest_payment_data_to_profile(p_user_id uuid) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  user_email_var TEXT;
+  latest_payment RECORD;
+  rows_updated INTEGER := 0;
+  profile_updated BOOLEAN := FALSE;
+BEGIN
+  SELECT email INTO user_email_var
+  FROM auth.users
+  WHERE id = p_user_id AND email_confirmed_at IS NOT NULL;
+
+  IF user_email_var IS NULL THEN
+    RETURN json_build_object(
+      'success', false,
+      'error', 'User not found'
+    );
+  END IF;
+
+  SELECT metadata, created_at
+  INTO latest_payment
+  FROM public.payment_transactions
+  WHERE customer_email = user_email_var
+    AND user_id IS NULL  -- Guest purchases only
+    AND status = 'completed'
+    AND metadata IS NOT NULL
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF latest_payment IS NOT NULL THEN
+    -- The order fills what the profile does not have yet; the owner's own values stay.
+    UPDATE public.profiles
+    SET
+      full_name = COALESCE(NULLIF(full_name, ''), NULLIF(latest_payment.metadata->>'full_name', ''), full_name),
+      first_name = COALESCE(NULLIF(first_name, ''), NULLIF(latest_payment.metadata->>'first_name', ''), first_name),
+      last_name = COALESCE(NULLIF(last_name, ''), NULLIF(latest_payment.metadata->>'last_name', ''), last_name),
+      tax_id = COALESCE(NULLIF(tax_id, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'nip' END, ''), tax_id),
+      company_name = COALESCE(NULLIF(company_name, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'company_name' END, ''), company_name),
+      address_line1 = COALESCE(NULLIF(address_line1, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'address' END, ''), address_line1),
+      city = COALESCE(NULLIF(city, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'city' END, ''), city),
+      zip_code = COALESCE(NULLIF(zip_code, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'postal_code' END, ''), zip_code),
+      country = COALESCE(NULLIF(country, ''), NULLIF(CASE WHEN latest_payment.metadata->>'needs_invoice' = 'true' THEN latest_payment.metadata->>'country' END, ''), country),
+      updated_at = NOW()
+    WHERE id = p_user_id;
+
+    GET DIAGNOSTICS rows_updated = ROW_COUNT;
+    profile_updated := rows_updated > 0;
+  END IF;
+
+  RETURN json_build_object(
+    'success', true,
+    'data_migrated', profile_updated,
+    'payment_date', latest_payment.created_at,
+    'email', user_email_var
+  );
+END;
+$$;

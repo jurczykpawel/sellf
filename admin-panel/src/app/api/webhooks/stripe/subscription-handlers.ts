@@ -135,6 +135,15 @@ async function findOrCreatePasswordlessUser(
   return created.user.id;
 }
 
+/** The account a signed-in checkout was started from; null for a guest or a deleted account. */
+async function signedInBuyer(platformClient: PlatformClient, sub: Stripe.Subscription): Promise<{ id: string; email: string } | null> {
+  const id = sub.metadata?.user_id;
+  if (!id) return null;
+  const { data, error } = await platformClient.auth.admin.getUserById(id);
+  if (error && error.status !== 404) throw new Error('Buyer account unavailable', { cause: error });
+  return data.user?.email ? { id: data.user.id, email: data.user.email } : null;
+}
+
 async function ensureStripeCustomerMapping(
   supabase: AdminClient,
   userId: string,
@@ -146,7 +155,8 @@ async function ensureStripeCustomerMapping(
       stripe_customer_id: stripeCustomerId,
       updated_at: new Date().toISOString(),
     },
-    { onConflict: 'user_id' }
+    // An account keeps the Stripe customer it already has.
+    { onConflict: 'user_id', ignoreDuplicates: true }
   );
   if (!error) return;
   // The Stripe customer is unique per account: it may already belong to another account.
@@ -404,9 +414,11 @@ async function resolveSubscriptionContext(
   // points at a different mailbox (Stripe-side email edit) must not move
   // the subscription to a freshly-materialized user — same rationale as
   // product_id and stripe_price_id pinning above.
-  const userId = existingSub?.user_id
-    ? existingSub.user_id
-    : await findOrCreatePasswordlessUser(platformClient, email);
+  // A signed-in checkout names its account in server-written metadata, so that account and its own
+  // address are used; the Stripe e-mail decides only for guests.
+  const buyer = await signedInBuyer(platformClient, sub);
+  if (buyer && (!existingSub?.user_id || existingSub.user_id === buyer.id)) email = normalizePurchaseEmail(buyer.email);
+  const userId = existingSub?.user_id ?? buyer?.id ?? await findOrCreatePasswordlessUser(platformClient, email);
   if (!userId) return { ok: false, reason: DEMO_MODE_ERROR };
   const stripeCustomerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
   await ensureStripeCustomerMapping(supabase, userId, stripeCustomerId);

@@ -4,10 +4,10 @@
  * Single source of truth for "give me the Stripe customer id for this email/user".
  * Resolution order, fastest-first:
  *   1. Verify or replace the mapping in public.stripe_customers (when userId is known).
- *   2. With no mapping, search by email (handles guests + customers migrated from one-time payments).
+ *   2. For a signed-in buyer with no mapping, search by email (customers migrated from one-time payments).
  *      A match is reused only while no other account holds it — neither via
  *      metadata.sellf_user_id nor via a public.stripe_customers row.
- *   3. Create a fresh Stripe customer
+ *   3. Create a fresh Stripe customer. A guest always gets one: a typed address does not prove who owns it.
  * After resolution, the mapping is persisted to public.stripe_customers when userId is provided.
  *
  * With a userId, `email` must be that account's own email — callers never pass a
@@ -38,8 +38,8 @@ interface GetOrCreateStripeCustomerInput {
  * keeping these characters out at the shape-validation layer means a
  * future regression cannot route them into the search call.
  */
-export const EMAIL_REGEX = /^[^\s@\\():"]+@[^\s@\\():"]+(\.[^\s@\\():"]+)+$/;
-/** RFC 5321 mailbox cap — also keeps the regex above (nested quantifiers) off unbounded input. */
+export const EMAIL_REGEX = /^[^\s@\\():"]+@[^\s@\\():"]+\.[^\s@\\():"]+$/;
+/** RFC 5321 mailbox cap — the length is checked before the regex above. */
 export const MAX_EMAIL_LENGTH = 254;
 
 /**
@@ -57,7 +57,7 @@ export function escapeStripeSearchValue(value: string): string {
 async function isHeldByAnotherAccount(
   db: ReturnType<typeof createAdminClient>,
   customer: Stripe.Customer,
-  userId: string | undefined
+  userId: string
 ): Promise<boolean> {
   const metaOwner = customer.metadata?.sellf_user_id;
   if (metaOwner && metaOwner !== userId) return true;
@@ -106,7 +106,7 @@ export async function getOrCreateStripeCustomer(
   if (userId && mappedId && await verifyMappedCustomer(stripe, mappedId, userId)) return mappedId;
 
   let stripeCustomerId: string | undefined;
-  if (!mappedId) {
+  if (userId && !mappedId) {
     try {
       const search = await stripe.customers.search({
         query: `email:"${escapeStripeSearchValue(email)}"`,
@@ -160,7 +160,7 @@ export async function getOrCreateStripeCustomer(
       .from('stripe_customers')
       .upsert(
         { user_id: userId, stripe_customer_id: stripeCustomerId, updated_at: new Date().toISOString() },
-        { onConflict: 'user_id' }
+        { onConflict: 'user_id', ignoreDuplicates: true }
       );
     if (error) {
       console.error('[getOrCreateStripeCustomer] DB upsert error:', error);

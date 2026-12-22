@@ -195,7 +195,9 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   // flow === 'post_checkout' — the only mail a paying guest gets, so a refusal is retried by cron.
   // A link for a named order uses that order's language, not the language of whoever opened its page.
   const locale = buyer?.locale ?? input.locale;
-  const data = { ...await eventMailForSlug(email, input.productSlug, locale), locale: locale === 'pl' ? 'pl' : 'en' };
+  // Only a named order adds purchase details; a typed address gets the same plain link, answer and timing whether or
+  // not it bought anything.
+  const data = { ...(buyer ? await eventMailForSlug(email, input.productSlug, locale) : {}), locale: locale === 'pl' ? 'pl' : 'en' };
   const redirectTo = buildPostCheckoutMagicLinkRedirect({
     origin,
     productSlug: input.productSlug,
@@ -208,7 +210,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   }
   return sendTrustedMagicLink({
     visitorRequest: true,
-    retry: 'post_checkout',
+    ...(buyer ? { retry: 'post_checkout' as const } : {}),
     ...(input.resend ? { resend: true } : {}),
     data,
     email,

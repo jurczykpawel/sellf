@@ -42,10 +42,9 @@ export type LicenseMailDelivery = 'sent' | 'skipped' | 'pending' | 'failed';
 export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInput): Promise<LicenseMailDelivery> {
   if (isDemoMode()) return 'failed';
   let retryId: string | undefined;
-  let locale: 'pl' | 'en' = input.locale ?? 'en';
   try {
     const account = input.locale || !input.userId ? null : (await db.auth.admin.getUserById(input.userId)).data;
-    locale = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
+    const locale: 'pl' | 'en' = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
     const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
     delete data.purchase_mail_pending;
     // A key re-signed under the same order with a new end is mailed once per end, not once per order.
@@ -86,12 +85,6 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
     console.error('[license-mail] Delivery failed');
     // A claimed mail keeps its queue row, so the retry worker still delivers it.
     return retryId ? 'pending' : 'failed';
-  } finally {
-    if (retryId) {
-      // The key must not linger in account data once the mail was rendered; the buyer's language stays.
-      const cleared = await db.rpc('prepare_event_mail', { p_email: input.email, p_data: { locale } }).then(r => r, () => ({ error: true }));
-      if (cleared.error) console.error('[license-mail] License key cleanup failed');
-    }
   }
 }
 
