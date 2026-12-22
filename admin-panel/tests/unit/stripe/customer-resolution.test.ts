@@ -62,7 +62,7 @@ import { EMAIL_REGEX, getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.mappingByUser = null;
-  mocks.retrieve.mockResolvedValue({ id: 'cus_mapped', metadata: {} });
+  mocks.retrieve.mockResolvedValue({ id: 'cus_mapped', metadata: { sellf_user_id: 'user-a' } });
   mocks.search.mockResolvedValue({ data: [] });
   mocks.create.mockResolvedValue({ id: 'cus_new' });
   mocks.update.mockResolvedValue({});
@@ -78,12 +78,15 @@ describe('getOrCreateStripeCustomer', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
-  it.each(['missing', 'deleted', 'other installation', 'other account'])('replaces a mapped customer that is %s', async (reason) => {
+  it.each(['missing', 'deleted', 'other installation', 'other account', 'without an account'])('replaces a mapped customer that is %s', async (reason) => {
     mocks.mappingByUser = { stripe_customer_id: 'cus_mapped' };
     if (reason === 'missing') mocks.retrieve.mockRejectedValueOnce({ statusCode: 404, code: 'resource_missing' });
     if (reason === 'deleted') mocks.retrieve.mockResolvedValueOnce({ id: 'cus_mapped', deleted: true });
     if (reason === 'other installation') {
-      mocks.retrieve.mockResolvedValueOnce({ id: 'cus_mapped', metadata: { sellf_instance: 'instance-b' } });
+      mocks.retrieve.mockResolvedValueOnce({ id: 'cus_mapped', metadata: { sellf_user_id: 'user-a', sellf_instance: 'instance-b' } });
+    }
+    if (reason === 'without an account') {
+      mocks.retrieve.mockResolvedValueOnce({ id: 'cus_mapped', metadata: {} });
     }
     if (reason === 'other account') {
       mocks.retrieve.mockResolvedValueOnce({ id: 'cus_mapped', metadata: { sellf_user_id: 'user-b' } });

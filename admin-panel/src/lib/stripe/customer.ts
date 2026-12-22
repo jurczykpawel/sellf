@@ -67,8 +67,7 @@ async function verifyMappedCustomer(stripe: Stripe, id: string, userId: string):
     throw error;
   });
   if (!customer || customer.deleted || await isForeignStripeMarker(readStripeInstanceMarker(customer))) return false;
-  const owner = customer.metadata?.sellf_user_id;
-  return !owner || owner === userId;
+  return customer.metadata?.sellf_user_id === userId;
 }
 
 export async function getOrCreateStripeCustomer(
