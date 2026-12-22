@@ -53,7 +53,7 @@ export function CurrencySummary({ buyer, disabled, total, baseTotal }: Props & {
   const money = (amount: number, currency: string, options: Intl.NumberFormatOptions) =>
     new Intl.NumberFormat(locale, { style: 'currency', currency, ...options }).format(amount);
   return (
-    <div className={NOTE} data-testid="buyer-currency-summary">
+    <div className={`${NOTE} mb-4`} data-testid="buyer-currency-summary">
       <strong className="text-sf-heading">{t('paying', { currency: phrase(buyer.currency) })}</strong>{' '}
       {t('rate', {
         unit: money(1, buyer.base, { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
