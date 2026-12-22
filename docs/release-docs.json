@@ -2204,5 +2204,8 @@
   ],
   "775d948e72a3ae9888475a3f015175074b55e448": [
     "invoicing.md"
+  ],
+  "95f2353507cc2037b3f4aacf6c39a63c7414c2f2": [
+    "none — a second Stripe event for one payment is accepted as in released versions; only the unreleased order claim answered it with an error"
   ]
 }
