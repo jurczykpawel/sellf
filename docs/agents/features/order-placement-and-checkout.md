@@ -22,6 +22,15 @@ Paid-order fulfillment accepts a Stripe or offline provider context. Stripe call
 use `fulfillStripeOrder`; offline uses saved line tax and the transaction UUID for
 license orders and delivery, adding `orderId` and `orderNumber` to its payload.
 The affiliate worker uses offline creation time and mode from the transaction.
+**Second event for one payment.** `checkout.session.completed`, `payment_intent.succeeded` and the
+confirmation page arrive almost together. `claim_order_fulfillment` lets one attempt deliver; the others
+get `55P03` and `fulfillPaidOrder` rereads the order every 250 ms for up to 8 s (`CLAIM_WAIT_MS`):
+- the owner closed the order → return without further effects (webhook 200, the page shows the result);
+- the owner failed and released the claim → the waiting attempt claims the order and finishes it;
+- still claimed after 8 s → error: the webhook answers 500 and Stripe redelivers, the page shows `received`
+  and refreshes every three seconds.
+Stripe Checkout holds the buyer's redirect for up to 10 s until `checkout.session.completed` is answered;
+8 s leaves time for the steps before the wait. Any other claim error fails at once.
 Subscription checkout keeps buyer metadata on Stripe when no pending payment row
 exists; one-time checkout still requires its pending row. Dynamic subscription
 intents carry server-written product, user and subscription metadata. Invoice
@@ -194,6 +203,8 @@ in the same transaction. Sellers see waiting orders in the payments page panel (
 
 ### Set-price coupons and cart tracking
 
+On the paid checkout, wait for account lookup before checking a URL coupon. Use the account address for a signed-in buyer. A rejected code stays editable with a localized message and the regular total. Do not substitute an automatic coupon.
+
 `set_price` coupons use a currency-matched final unit price for the main line only.
 Shared coupon allocation receives line quantity; bumps retain their price. Saved
 order lines retain list and discounted totals separately. Zero uses existing free
@@ -215,6 +226,8 @@ existing analytics-consent gate; its payload includes quantity and selected bump
 **Buyer fields outlive a Stripe session (W456):** a new session can arrive at any moment while the buyer types. `CustomPaymentForm` (e-mail, name, consents, invoice, custom fields) is mounted once and never carries a session key; only `StripeFields` (Payment Element and `useCheckoutElements()`) sits in the keyed `CheckoutElementsProvider` passed as `renderInSession`, and reports its state up. A new buyer field goes into the form, never into the provider; messages and expiry reset with `clientSecret`. `useInvoiceData` loads a saved profile only for a signed-in account, so a guest's name field is never locked. @see `admin-panel/tests/checkout-guest-email-typing.spec.ts` (@W456).
 
 **Buyer address check (N1, 2026.12.2):** the server that places or changes the order decides whether the buyer address is accepted: `create-payment-intent` (address known at creation), `update-payment-metadata` (every save before `checkout.confirm()`; `buyerEmailProblem()` in `lib/checkout/buyer-email.ts`, signed-in buyers checked by their account address, 400 `code: "invalid_email"` + `detail`), bank transfer and free orders. The card payment path has no per-address limit; bank transfer orders (`bank_transfer_identity`, 10 per hour per e-mail or NIP) and free orders (the sign-in mail limit, 5 per day per inbox) do. The on-site checkout never calls the public `/api/validate-email`, whose per-address hourly limit only slows address enumeration there. @see `admin-panel/tests/unit/checkout/payment-form-feedback.test.ts` (@N1).
+
+**Cookie consent at Pay:** Both standard and profile orders require a successful [pending consent update](purchase-attribution.md) before Stripe Elements confirmation.
 
 **Embedded Checkout (on a seller's external page):**
 1. Seller pastes the `<script src=".../embed/v1/checkout.js" data-...>` snippet

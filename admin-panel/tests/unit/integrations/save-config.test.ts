@@ -65,6 +65,14 @@ describe('saveIntegrationsConfig', () => {
     expect(m.rpc.mock.calls[0][1].p_values).toEqual({ facebook_capi_token_encrypted: 'e' });
   });
 
+  it('turns an emptied or padded GA4 id into null / the trimmed id before validation', async () => {
+    await saveIntegrationsConfig({ ga4_measurement_id: '' }, actor);
+    expect(m.rpc.mock.calls[0][1].p_values).toEqual({ ga4_measurement_id: null });
+    await saveIntegrationsConfig({ ga4_measurement_id: '  G-ABC123XYZ9 ' }, actor);
+    expect(m.rpc.mock.calls[1][1].p_values).toEqual({ ga4_measurement_id: 'G-ABC123XYZ9' });
+    expect(await saveIntegrationsConfig({ ga4_measurement_id: 'bad id' }, actor)).toMatchObject({ code: 'INVALID_INPUT', details: { ga4_measurement_id: expect.anything() } });
+  });
+
   it('maps failures to safe codes', async () => {
     const save = () => saveIntegrationsConfig({ consent_provider: 'sellf' }, actor);
     for (const [code, expected] of [['FEATURE_REQUIRED', 'FORBIDDEN'], ['INVALID', 'INVALID_INPUT'], ['FORBIDDEN', 'FORBIDDEN']]) {

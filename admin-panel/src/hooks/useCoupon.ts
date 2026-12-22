@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import type { AppliedCoupon } from '@/types/coupon';
 
 interface UseCouponOptions {
+  authLoading?: boolean;
   enabled?: boolean;
   productId: string;
   email?: string;
@@ -35,10 +36,11 @@ interface UseCouponReturn {
   invalidateCoupon: () => void;
 }
 
-export function useCoupon({ productId, email, signedIn = false, isOtoMode, enabled = true }: UseCouponOptions): UseCouponReturn {
+export function useCoupon({ authLoading, productId, email, signedIn = false, isOtoMode, enabled = true }: UseCouponOptions): UseCouponReturn {
   const t = useTranslations('checkout');
   const searchParams = useSearchParams();
 
+  const urlCoupon = enabled && !isOtoMode && searchParams.get('oto') !== '1' ? searchParams.get('coupon') : null;
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const [isVerifyingCoupon, setIsVerifyingCoupon] = useState(false);
@@ -75,7 +77,7 @@ export function useCoupon({ productId, email, signedIn = false, isOtoMode, enabl
         setCouponCode(data.code);
         setShowCouponInput(true);
       } else {
-        setCouponError(data.error || t('invalidCoupon'));
+        setCouponError(code === urlCoupon ? t('linkCouponRejected') : data.error || t('invalidCoupon'));
         setAppliedCoupon(null);
       }
     } catch {
@@ -83,7 +85,7 @@ export function useCoupon({ productId, email, signedIn = false, isOtoMode, enabl
     } finally {
       setIsVerifyingCoupon(false);
     }
-  }, [enabled, productId, email, t]);
+  }, [enabled, productId, email, t, urlCoupon]);
 
   const handleVerifyCoupon = useCallback((code: string, currentEmail?: string) => {
     if (!enabled || !code) return Promise.resolve();
@@ -97,7 +99,7 @@ export function useCoupon({ productId, email, signedIn = false, isOtoMode, enabl
   useEffect(() => {
     let active = true;
     const checkAutoApply = async () => {
-      if (!enabled || !signedIn || !email || appliedCoupon || couponManuallyRemoved) return;
+      if (urlCoupon || !enabled || !signedIn || !email || appliedCoupon || couponManuallyRemoved) return;
       try {
         const res = await fetch('/api/coupons/auto-apply', {
           method: 'POST',
@@ -117,9 +119,8 @@ export function useCoupon({ productId, email, signedIn = false, isOtoMode, enabl
 
     const timer = setTimeout(checkAutoApply, 500);
     return () => { active = false; clearTimeout(timer); };
-  }, [enabled, signedIn, email, productId, appliedCoupon, couponManuallyRemoved, t]);
+  }, [urlCoupon, enabled, signedIn, email, productId, appliedCoupon, couponManuallyRemoved, t]);
 
-  const urlCoupon = enabled && !isOtoMode && searchParams.get('oto') !== '1' ? searchParams.get('coupon') : null;
   const requestedURLCoupon = useRef<string | null>(null);
   if (urlCoupon && urlCoupon !== lastCheckedUrlCoupon) {
     setLastCheckedUrlCoupon(urlCoupon);
@@ -130,15 +131,16 @@ export function useCoupon({ productId, email, signedIn = false, isOtoMode, enabl
     setCouponManuallyRemoved(false);
   }
   useEffect(() => {
-    if (!urlCoupon || requestedURLCoupon.current === urlCoupon) return;
+    if (authLoading || !urlCoupon || requestedURLCoupon.current === urlCoupon) return;
     requestedURLCoupon.current = urlCoupon;
 
     void verifyCouponRequest(urlCoupon);
-  }, [urlCoupon, verifyCouponRequest]);
+  }, [authLoading, urlCoupon, verifyCouponRequest]);
 
   const removeCoupon = useCallback(() => {
     setAppliedCoupon(null);
     setCouponCode('');
+    setCouponError(null);
     setCouponManuallyRemoved(true);
   }, []);
 
@@ -161,7 +163,7 @@ export function useCoupon({ productId, email, signedIn = false, isOtoMode, enabl
 
   return {
     couponCode,
-    setCouponCode,
+    setCouponCode: code => { setCouponCode(code); setCouponError(null); },
     appliedCoupon: enabled ? appliedCoupon : null,
     isVerifyingCoupon: enabled && isVerifyingCoupon,
     showCouponInput: enabled && showCouponInput,

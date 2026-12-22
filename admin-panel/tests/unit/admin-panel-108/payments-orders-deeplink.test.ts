@@ -34,7 +34,7 @@ vi.mock('@/components/admin/PaymentTransactionsTable', () => ({
       !open && createElement('div', {}, 'refresh-state-preserved'));
   },
 }));
-afterEach(() => { cleanup(); page.mockReset(); replace.mockReset(); vi.unstubAllGlobals(); params.value = new URLSearchParams(); });
+afterEach(() => { cleanup(); history.replaceState(null, '', location.pathname); page.mockReset(); replace.mockReset(); vi.unstubAllGlobals(); params.value = new URLSearchParams(); });
 
 const fetchMock = (orders: unknown[], nextCursor: string | null = null) => vi.fn(async (url: string) => ({
   ok: true, json: async () => (String(url).startsWith('/api/admin/orders') ? { orders, nextCursor } : []),
@@ -71,6 +71,8 @@ it('lists all orders with a type filter on the Orders tab @J190', async () => {
   expect(screen.getByText('#1300')).toBeTruthy();
   await act(async () => { fireEvent.change(screen.getByLabelText('typeFilter'), { target: { value: 'lead' } }); });
   expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/admin/orders?type=lead'), expect.anything());
+  await act(async () => { fireEvent.click(screen.getByText('#1300')); });
+  expect(location.search).toContain('order=1300');
 });
 
 it('loads the next page of orders with the cursor @J190', async () => {

@@ -20,7 +20,7 @@
 - One adapter per page; results are never mixed.
 - The embed loader (`/embed/v1/checkout.js`) has the consent mode written into it, so it is cached for 5 minutes only (`max-age=300, stale-while-revalidate=60`). No `s-maxage`: it would turn `stale-while-revalidate` off on the CDN.
 - Whatever records consent waits for the system (`settleExternalConsent`, 3 s from adapter start): events (`trackEvent`), the entry visit and orders (`readBrowserAttribution`). Pass the tracking config where it can run before TrackingProvider's effect.
-- A readable consent cookie beats the browser's declaration.
+- A readable consent cookie beats the browser's declaration. On the native checkout, Pay reads the current decision again. `CustomPaymentForm` sends `settleConsentLevel()` for external banners and `update-payment-metadata` resolves the cookie first. A missing Sellf cookie means `none`. The external-page embed reads the decision when it creates the Stripe session, before Stripe renders its own Pay button.
 - Pasted HTML is stored as a script list only; `src` is https, attributes are allow-listed, `nonce` comes from the request.
 - Banner code and its CSP origins exist only on shop and purchase pages: one allow-list, `isConsentBannerPath()` in `external/page.ts`, serves `<head>` (layout) and CSP (`proxy.ts`). Admin panel, sign-in, buyer account and auth callbacks get nothing; a new public page must be added there on purpose.
 - Payment pages (`isPaymentPath`: checkout, payment status, `/payment/success|error`) are never reloaded on withdrawal.

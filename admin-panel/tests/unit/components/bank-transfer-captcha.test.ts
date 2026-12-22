@@ -24,7 +24,7 @@ it('shows the server 422 module errors in the fields, as the online payment does
   const onModuleErrors = vi.fn();
   render(createElement(BankTransferForm, {
     collectTermsOfService: false, termsAccepted: false, onTermsAcceptedChange: vi.fn(), disabled: false,
-    onModuleErrors, product: { id: 'p', currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }] } } as unknown as Product,
+    moduleErrors: errors, onModuleErrors, product: { id: 'p', currency: 'PLN', checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['person'] }] } } as unknown as Product,
     email: 'buyer@example.com', onEmailChange: vi.fn(),
     moduleValues: { buyer: { type: 'person', first_name: 'Jan', last_name: 'Nowak', email: 'buyer@example.com' } }, sessionId: null, bumpIds: [], fields: [], values: {}, onValuesChange: vi.fn(),
   }));
@@ -36,4 +36,23 @@ it('shows the server 422 module errors in the fields, as the online payment does
   expect((await screen.findByRole('alert')).textContent).toBe('profile.fixFields');
   expect(button.disabled).toBe(false);
   vi.unstubAllGlobals();
+});
+
+it('explains an oversized email and clears the summary on correction', async () => {
+  const props = {
+    collectTermsOfService: false, termsAccepted: false, onTermsAcceptedChange: vi.fn(), disabled: false,
+    onModuleErrors: vi.fn(), product: { id: 'p', currency: 'PLN' } as Product, email: 'a'.repeat(250) + '@example.com', onEmailChange: vi.fn(),
+    moduleValues: {}, sessionId: null, bumpIds: [], fields: [], values: {}, onValuesChange: vi.fn(),
+  };
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 400 })));
+  try {
+    const { rerender } = render(createElement(BankTransferForm, props));
+    const button = screen.getByRole('button') as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    button.click();
+    expect(await screen.findByText('emailTooLong')).toBeTruthy();
+    rerender(createElement(BankTransferForm, { ...props, email: 'buyer@example.com' }));
+    expect(screen.queryByText('profile.fixFields')).toBeNull();
+    expect(screen.queryByText('emailTooLong')).toBeNull();
+  } finally { vi.unstubAllGlobals(); }
 });

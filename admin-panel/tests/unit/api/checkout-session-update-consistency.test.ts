@@ -41,7 +41,7 @@ vi.mock('@/lib/stripe/server', () => {
   const client = {
     checkout: {
       sessions: {
-        create: async (params: { metadata: Record<string, string>; locale: string; line_items: UpdateParams['line_items'] }) => {
+        create: async (params: { metadata: Record<string, string>; locale: string; line_items: NonNullable<UpdateParams['line_items']> }) => {
           const id = `cs_test_fake${++stripe.created}x${Date.now()}`;
           const amount = sum(params.line_items);
           const session: FakeSession = {
@@ -82,6 +82,7 @@ vi.mock('@/lib/stripe/server', () => {
   };
   return { getStripeServer: async () => client };
 });
+vi.mock('@/lib/integrations/public-config', () => ({ getPublicIntegrationsConfig: async () => ({ consent_provider: 'sellf' }) }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: async () => ({ data: { user: null } }) }, rpc: async () => ({ data: null, error: null }) }),
 }));

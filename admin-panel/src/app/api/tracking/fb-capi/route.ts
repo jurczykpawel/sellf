@@ -77,6 +77,7 @@ interface FbCapiConfigRow extends CapiTokenColumns {
   conversion_tracking_mode: string | null;
   gtm_ss_enabled: boolean | null;
   gtm_server_container_url: string | null;
+  ga4_measurement_id: string | null;
   consent_provider?: string | null;
   external_consent?: unknown;
 }
@@ -214,7 +215,7 @@ export async function POST(request: NextRequest) {
     const { data: storedConfig, error: configError } = await supabase
       .from('integrations_config')
       .select(
-        `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url, consent_provider, external_consent`
+        `facebook_pixel_id, ${CAPI_TOKEN_SELECT}, facebook_test_event_code, fb_capi_enabled, conversion_tracking_mode, gtm_ss_enabled, gtm_server_container_url, ga4_measurement_id, consent_provider, external_consent`
       )
       .maybeSingle<FbCapiConfigRow>();
 

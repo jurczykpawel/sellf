@@ -2,7 +2,7 @@
  * Currency model, stage 1 (C1, 2026.12.6): settings and tables of the shop's own currency conversion, the exchange
  * fields of an order and their checks in place_order, the coupon in the base currency and the cart on a frozen rate.
  * A shop with foreign_sales_mode = 'off' places orders exactly as before.
- * @see supabase/migrations/20261221110442_release_2026_12_6.sql ("C1: sales currencies")
+ * @see supabase/migrations/20261222083000_release_2026_12_6.sql ("C1: sales currencies")
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString(
 const FX = { base_currency: 'PLN', base_amount: 10004, fx_rate: 0.2298162, fx_rate_mid: 0.22531, fx_margin_bps: 200,
   fx_source: 'ecb', fx_rate_at: hoursAgo(1) };
 
-const migrationFile = path.resolve(__dirname, '../../../../supabase/migrations/20261221110442_release_2026_12_6.sql');
+const migrationFile = path.resolve(__dirname, '../../../../supabase/migrations/20261222083000_release_2026_12_6.sql');
 /** The currencies the migration seeds (what _seed_sales_currencies() inserts). */
 const seededCurrencies = [...readFileSync(migrationFile, 'utf8').match(/unnest\(ARRAY\[([^\]]+)\]\) AS c/)![1].matchAll(/'([A-Z]{3})'/g)].map(m => m[1]).sort();
 

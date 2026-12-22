@@ -76,7 +76,26 @@ export async function dispatchTrackingEvent(
   ctx: DispatchContext,
   deps: DispatchDeps = {}
 ): Promise<DispatchResult> {
-  const destinations = (deps.destinations ?? ALL_DESTINATIONS).filter((d) => d.isConfigured(config));
+  const all = deps.destinations ?? ALL_DESTINATIONS;
+  const destinations = all.filter((d) => d.isConfigured(config));
+
+  // GTM Server-Side is switched on but cannot be addressed without the shop's GA4 id:
+  // say so in the log instead of silently dropping the event.
+  const missingGa4 =
+    !!(config.gtm_ss_enabled && config.gtm_server_container_url) && !config.ga4_measurement_id &&
+    all.some((d) => d.name === 'gtm_ss');
+  if (missingGa4) {
+    await logTrackingEvent({
+      ...commonAuditFields(event, ctx),
+      status: 'skipped',
+      destination: 'gtm_ss',
+      skipReason: 'gtm_ss_missing_ga4_measurement_id',
+    });
+  }
+
+  if (destinations.length === 0 && missingGa4) {
+    return { anySuccess: false, results: [], skipped: { reason: 'gtm_ss_missing_ga4_measurement_id' } };
+  }
 
   if (destinations.length === 0) {
     await logTrackingEvent({

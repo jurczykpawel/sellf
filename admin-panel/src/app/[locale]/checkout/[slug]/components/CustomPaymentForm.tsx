@@ -9,6 +9,7 @@ import CheckoutProfileFields from '@/components/checkout/CheckoutProfileFields';
 import { formatPrice } from '@/lib/constants';
 import { formatBillingIntervalLabel } from '@/lib/product-pricing-display';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
+import { isExternalConsentMode, settleConsentLevel } from '@/lib/consent/browser';
 import { useTracking } from '@/hooks/useTracking';
 import DemoCheckoutNotice from '@/components/DemoCheckoutNotice';
 import InvoiceSection from '@/components/checkout/InvoiceSection';
@@ -303,6 +304,8 @@ export default function CustomPaymentForm({
           body: JSON.stringify({
             clientSecret,
             bindingToken,
+            // The built-in decision travels in the cookie. Some external banners only expose a browser API.
+            consent: isExternalConsentMode() ? await settleConsentLevel() : undefined,
             productId: product.id,
             email: finalEmail,
             locale,

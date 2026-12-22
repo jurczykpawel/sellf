@@ -112,7 +112,7 @@ describe('Payment transaction snapshots', () => {
       WHERE product_id='${main}' RETURNING metadata->>'note';`)).toBe('checked');
   });
   it('preserves product and order counts, amounts and modes when applying the release again', () => {
-    const release = readFileSync(path.resolve(__dirname, '../../../../supabase/migrations/20261221110442_release_2026_12_6.sql'), 'utf8');
+    const release = readFileSync(path.resolve(__dirname, '../../../../supabase/migrations/20261222083000_release_2026_12_6.sql'), 'utf8');
     const totals = `
       SELECT count(*),sum(price),bool_and(sales_mode='direct') FROM public.products WHERE id IN ('${main}','${extra}');
       SELECT count(*),sum(amount),bool_and(sales_mode IS NULL) FROM public.payment_transactions WHERE product_id='${main}';`;

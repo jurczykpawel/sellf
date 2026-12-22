@@ -363,6 +363,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/api') ||
     pathname === '/embed/v1/checkout.js' ||
     pathname === '/sitemap.xml' ||
+    pathname === '/robots.txt' ||
     pathname.startsWith('/sitemaps/') ||
     pathname.startsWith('/_next') ||
     pathname.startsWith('/payment') ||

@@ -27,7 +27,9 @@ test.beforeAll(async () => {
   original = data;
 });
 test.afterAll(async () => { await admin.cleanup(); });
-test.beforeEach(async () => {
+test.beforeEach(async ({ page }) => {
+  // A release published on GitHub after this build would cover the panel with the update window.
+  await page.route('**/api/v1/system/update-check*', route => route.fulfill({ json: { data: { update_available: false } } }));
   const { error } = await supabaseAdmin.from('integrations_config')
     .update({ consent_provider: 'sellf', external_consent: null, cookie_consent_enabled: false }).eq('id', 1);
   if (error) throw error;
@@ -54,7 +56,12 @@ async function openConsents(page: Page) {
   await tab.click();
 }
 
-const save = (page: Page) => page.getByRole('button', { name: 'Save Config' }).click();
+/** The button reads "Saving..." until the form has taken in the answer; the next change belongs after that. */
+async function save(page: Page) {
+  const button = page.getByRole('button', { name: 'Save Config' });
+  await button.click();
+  await expect(button).toBeEnabled({ timeout: 30000 });
+}
 
 test('saves the pasted banner, detects it live and allows a blocked address', async ({ page }) => {
   test.skip(FREE, 'needs a Pro server');
