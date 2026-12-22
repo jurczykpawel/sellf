@@ -40,7 +40,8 @@ export interface MagicLinkRequestInput {
   customFieldValues?: Record<string, string>;
   /** post_checkout: the buyer clicked "Resend login link" (not the page's automatic send). */
   resend?: boolean;
-  /** Hash of the requesting browser's device cookie; the link then signs that browser in without a click. */
+  /** Hash of the requesting browser's device cookie; the link then signs that browser in without a click.
+   *  A link for a named order ignores it and uses the hash saved with the order. */
   deviceBinding?: string;
 }
 
@@ -119,10 +120,12 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
 
   let redirectTo = input.redirectTo;
   let data = input.data;
+  let grantRequestId: string | undefined;
   if (input.freeGrant) {
     const prepared = await prepareFreeGrantRequest(createAdminClient(), normalizedEmail, input.freeGrant.productSlug, input.freeGrant.customFieldValues);
     if (!prepared.ok) return { ok: false, code: prepared.code, ...(prepared.fieldErrors ? { fieldErrors: prepared.fieldErrors } : {}) };
-    redirectTo = buildFreeProductMagicLinkRedirect({ origin: getSellfBaseUrl(), ...input.freeGrant, grantRequestId: prepared.requestId });
+    grantRequestId = prepared.requestId;
+    redirectTo = buildFreeProductMagicLinkRedirect({ origin: getSellfBaseUrl(), ...input.freeGrant, grantRequestId });
     data = { ...data, purchase_product: prepared.productName };
   }
   const result = await deliverMagicLink({
@@ -134,6 +137,7 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
   });
   // The link reached the buyer: the access link a paid order scheduled for them must not follow (W336).
   if (result.ok && input.retry === 'post_checkout') await markPostCheckoutMailSent(normalizedEmail, redirectTo);
+  if (result.ok && grantRequestId) return { ...result, grantRequestId };
   if (result.ok || !input.retry || (result.code !== 'rate_limited' && result.code !== 'send_failed')) return result;
   return queueAuthMailRetry({ email: normalizedEmail, redirectTo, data, kind: input.retry, code: result.code, reopenSent: input.resend });
 }
@@ -142,8 +146,10 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   if (isDemoMode()) return { ok: false, code: 'demo_mode' };
   if (input.redirectTo !== undefined && !getLoginReturnPath(input.redirectTo)) return { ok: false, code: 'invalid_request' };
   const ipAllowed = await checkRateLimit('magic_link_ip', 5, 15);
-  // Past the IP limit only the link of a named paid order goes on, to the queue: it is the buyer's only mail.
   const namedOrder = input.flow === 'post_checkout' && Boolean(input.paymentRef);
+  // Its own higher limit, before captcha and the payment lookup: room for reloads of the payment page.
+  if (namedOrder && !(await checkRateLimit('magic_link_order_ip', 30, 15))) return { ok: false, code: 'rate_limited' };
+  // Past the IP limit only the link of a named paid order goes on, to the queue: it is the buyer's only mail.
   if (!ipAllowed && !namedOrder) return { ok: false, code: 'rate_limited' };
 
   const captchaResult = await verifyCaptchaToken(input.captchaToken);
@@ -215,6 +221,6 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
     data,
     email,
     redirectTo,
-    deviceBinding: input.deviceBinding,
+    deviceBinding: buyer ? buyer.deviceBinding : input.deviceBinding,
   });
 }

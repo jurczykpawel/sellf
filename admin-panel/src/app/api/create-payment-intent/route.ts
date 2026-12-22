@@ -48,6 +48,7 @@ import { maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { beginPendingOrderUpdate, finishPendingOrderUpdate, placeOrder } from '@/lib/orders/place-order';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 import { ATTRIBUTION_REF_KEY, attributionRequestContext, recordFreeAttribution, storeCheckoutAttribution } from '@/lib/attribution/store';
+import { orderDeviceMetadata } from '@/lib/auth/magic-link/device-binding';
 import { isBelowMinimumCharge } from '@/lib/currency/minor-units';
 import { isStripeAmountTooSmall } from '@/lib/payment/minimum-charge';
 
@@ -432,6 +433,7 @@ export async function POST(request: NextRequest) {
             metadata: {
               locale: checkoutLocale, product_id: subscriptionProduct.id, product_type: 'subscription',
               subscription_id: subscriptionId, ...(user?.id ? { user_id: user.id } : {}),
+              ...orderDeviceMetadata(request),
               [STRIPE_INSTANCE_METADATA_KEY]: await getStripeInstanceId(),
             },
           });
@@ -462,6 +464,7 @@ export async function POST(request: NextRequest) {
         attributionRef,
         instanceId: await getStripeInstanceId(),
       }) as CheckoutSessionCreateParams;
+      subscriptionSessionParams.metadata = { ...subscriptionSessionParams.metadata, ...orderDeviceMetadata(request) };
 
       const checkoutSession = await stripe.checkout.sessions.create(subscriptionSessionParams);
       await storeCheckoutAttribution(dataClient, [attributionRef, checkoutSession.id], attribution, attributionCtx);
@@ -719,6 +722,8 @@ export async function POST(request: NextRequest) {
       is_pwyw: pricing.isPwyw ? 'true' : 'false',
       repurchase: explicitRepurchase ? 'true' : 'false',
       [ATTRIBUTION_REF_KEY]: attributionRef,
+      // The browser placing the order: its payment link signs in without a click.
+      ...orderDeviceMetadata(request),
       // Installation marker, also on the PaymentIntent (@see lib/stripe/instance-marker.ts)
       [STRIPE_INSTANCE_METADATA_KEY]: await getStripeInstanceId(),
     };

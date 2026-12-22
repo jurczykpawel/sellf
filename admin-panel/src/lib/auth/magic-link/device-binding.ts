@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextRequest, NextResponse } from 'next/server';
+import { isSessionWriteAllowed } from '@/lib/security/session-write-guard';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 
 /**
@@ -8,13 +9,12 @@ import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
  * so it cannot use the one-time token (the callback shows a button instead). No `server-only`:
  * `src/proxy.ts` imports this module.
  */
-/** Plain cookie name: plain-HTTP and localhost shops; on HTTPS read only during the transition (until 2026.12.5). */
+/** Plain cookie name: plain-HTTP and localhost shops. */
 export const DEVICE_COOKIE = 'sf_ml_dev';
 /**
  * Name on an HTTPS production shop. `__Host-` makes the browser refuse the cookie unless it is Secure,
  * Path=/ and host-only, so a sister subdomain cannot plant a value under this name and sign a victim
- * into its own account (login CSRF, W461v finding 3). It cannot overwrite the plain name either way,
- * which is why the plain name is ignored once this one exists.
+ * into its own account (login CSRF, W461v finding 3). Such a shop never reads the plain name.
  */
 export const HOST_DEVICE_COOKIE = '__Host-sf_ml_dev';
 export const DEVICE_BINDING_PARAM = 'b';
@@ -57,25 +57,32 @@ function cookieValueFromHeader(header: string | null, name: string): string | un
 }
 
 /**
- * The device cookie values this request may use to open a link. A browser that already held a cookie
- * under the current name is judged by that cookie alone: the plain name can be planted from a sister
- * subdomain, so it never counts next to a `__Host-` cookie (W467v-1). A cookie the proxy created in
- * this very request counts as none. Transition until 2026.12.5: a browser that gets its first `__Host-`
- * cookie in this request may still match the plain name, so a link sent before the update (valid for
- * the OTP lifetime, 1 h by default) opens without a click.
+ * The device cookie this request may use to open a link: the current name only. A cookie the proxy
+ * created in this very request counts as none.
  */
-function heldDeviceCookies(headers: Headers): string[] {
-  const header = headers.get('cookie');
-  const name = currentCookieName();
-  const current = headers.get(MINTED_HEADER) === '1' ? undefined : cookieValueFromHeader(header, name);
-  if (current) return [current];
-  const legacy = name === DEVICE_COOKIE ? undefined : cookieValueFromHeader(header, DEVICE_COOKIE);
-  return legacy ? [legacy] : [];
+function heldDeviceCookie(headers: Headers): string | undefined {
+  if (headers.get(MINTED_HEADER) === '1') return undefined;
+  return cookieValueFromHeader(headers.get('cookie'), currentCookieName());
 }
 
 /** The binding of the browser behind a request (API route or Server Component headers), for routes that send a link. */
 export function deviceBindingFromRequest(headers: Headers): string | undefined {
   return deviceBindingFor(cookieValueFromHeader(headers.get('cookie'), currentCookieName()));
+}
+
+/** Order metadata key: the device hash of the browser that placed the order. */
+export const ORDER_DEVICE_KEY = 'sf_device';
+
+/** The hash saved with an order, so its payment link signs in that browser without a click and no other. */
+export function orderDeviceBinding(metadata: Record<string, unknown> | null | undefined): string | undefined {
+  const saved = metadata?.[ORDER_DEVICE_KEY];
+  return typeof saved === 'string' && BASE64URL_43.test(saved) ? saved : undefined;
+}
+
+/** Metadata for a new order: empty unless the shop's own page sent the request and holds the cookie. */
+export function orderDeviceMetadata(request: Request): Record<string, string> {
+  const binding = isSessionWriteAllowed(request) ? deviceBindingFromRequest(request.headers) : undefined;
+  return binding ? { [ORDER_DEVICE_KEY]: binding } : {};
 }
 
 export type DeviceLinkMatch = 'bound' | 'no_binding' | 'no_cookie' | 'mismatch';
@@ -86,9 +93,9 @@ export type DeviceLinkMatch = 'bound' | 'no_binding' | 'no_cookie' | 'mismatch';
  */
 export function deviceLinkMatch(binding: string | null | undefined, headers: Headers): DeviceLinkMatch {
   if (!binding) return 'no_binding';
-  const held = heldDeviceCookies(headers);
-  if (!held.length) return 'no_cookie';
-  return held.some(value => linkMatchesDevice(binding, value)) ? 'bound' : 'mismatch';
+  const held = heldDeviceCookie(headers);
+  if (!held) return 'no_cookie';
+  return linkMatchesDevice(binding, held) ? 'bound' : 'mismatch';
 }
 
 /**

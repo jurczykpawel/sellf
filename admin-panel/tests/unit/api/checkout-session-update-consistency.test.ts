@@ -110,6 +110,8 @@ import { POST as saveBuyerDetails } from '@/app/api/update-payment-metadata/rout
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { handleCheckoutSessionCompleted } from '@/app/api/webhooks/stripe/onetime-handlers';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { deviceBindingFor } from '@/lib/auth/magic-link/device-binding';
+import { verifyPaymentSession } from '@/lib/payment/verify-payment';
 
 const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const EMAIL = `consistency-${crypto.randomUUID()}@example.com`;
@@ -283,5 +285,24 @@ describe('paid payments settle whatever the order of cart change, Stripe update 
     const paid = pay(open.id);
     expect(await settle(paid)).toMatchObject({ processed: true });
     expect(await savedOrder(open.id)).toMatchObject({ status: 'completed', amount: 20000, custom_field_values: { note: 'Workshop' } });
+  });
+});
+
+describe('an order keeps the browser that placed it, for its payment link', () => {
+  const DEVICE = 'D'.repeat(43);
+
+  it('saves the device hash with the Stripe session and the order, and reads it back from the paid order', async () => {
+    const response = await POST(new NextRequest('http://localhost/api/create-payment-intent', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: getCanonicalOriginOrNull()!, cookie: `sf_ml_dev=${DEVICE}` },
+      body: JSON.stringify({ productId, email: EMAIL, locale: 'en', quantity: 1 }),
+    }));
+    expect(response.status).toBe(200);
+    const id = ((await response.json()) as { checkoutSessionId: string }).checkoutSessionId;
+    const saved = { sf_device: deviceBindingFor(DEVICE) };
+    expect((stripe.sessions.get(id) as FakeSession).metadata).toMatchObject(saved);
+    expect((await db.from('payment_transactions').select('metadata').eq('session_id', id).single()).data!.metadata).toMatchObject(saved);
+    expect(await settle(pay(id))).toMatchObject({ processed: true });
+    // The completed order is read from the database, not from Stripe.
+    expect((await verifyPaymentSession(id, null)).metadata).toMatchObject(saved);
   });
 });

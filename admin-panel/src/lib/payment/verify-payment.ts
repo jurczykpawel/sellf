@@ -15,6 +15,7 @@ import { readCartVersion } from '@/lib/stripe/checkout-session-update';
 import { isOwnStripeMarker, isForeignStripeMarker, readStripeInstanceMarker } from '@/lib/stripe/instance-marker';
 import { redactEmail } from '@/lib/logger';
 import { savedOrderLocale } from '@/lib/webhooks/customer-locale';
+import { ORDER_DEVICE_KEY, orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
 import type Stripe from 'stripe';
 import type { User } from '@supabase/supabase-js';
 
@@ -309,6 +310,11 @@ export function classifyCachedPaymentAuth({
   };
 }
 
+function orderDeviceEntry(metadata: unknown): Record<string, string> {
+  const binding = orderDeviceBinding(metadata as Record<string, unknown> | null);
+  return binding ? { [ORDER_DEVICE_KEY]: binding } : {};
+}
+
 async function getProcessedPaymentFromDatabase(
   sessionId: string,
   serviceClient: AdminClient,
@@ -429,6 +435,7 @@ async function getProcessedPaymentFromDatabase(
       product_id: transaction.product_id,
       // The buyer's checkout language: mail sent from this receipt uses it, whoever opens the page.
       ...(locale ? { locale } : {}),
+      ...orderDeviceEntry(transaction.metadata),
     },
     created: Math.floor(new Date(transaction.created_at).getTime() / 1000),
     access_granted: hasAccess,

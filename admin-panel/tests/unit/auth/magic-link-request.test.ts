@@ -7,7 +7,7 @@ const buyerPolicy = vi.hoisted(() => vi.fn(async (): Promise<boolean | null> => 
 vi.mock('@/lib/auth/magic-link/buyer-email-policy', () => ({ readBuyerEmailPolicy: buyerPolicy }));
 const eventMailForSlug = vi.hoisted(() => vi.fn(async () => ({ purchase_product: 'Course' } as Record<string,string>)));
 vi.mock('@/lib/events/mail', () => ({ eventMailForSlug }));
-const resolvePaymentRefBuyer = vi.hoisted(() => vi.fn(async (): Promise<{ email: string; locale: 'pl' | 'en' } | null> => ({ email: 'paid.buyer@example.com', locale: 'pl' })));
+const resolvePaymentRefBuyer = vi.hoisted(() => vi.fn(async (): Promise<{ email: string; locale: 'pl' | 'en'; deviceBinding?: string } | null> => ({ email: 'paid.buyer@example.com', locale: 'pl' })));
 vi.mock('@/lib/auth/magic-link/payment-ref', () => ({ resolvePaymentRefBuyer }));
 const deliverMagicLink = vi.hoisted(() => vi.fn());
 const verifyCaptchaToken = vi.hoisted(() => vi.fn());
@@ -149,7 +149,7 @@ describe('requestMagicLink', () => {
       successUrl: 'https://seller.example.com/thanks',
     });
 
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, grantRequestId: '00000000-0000-4000-8000-000000000001' });
     expect(deliverMagicLink).toHaveBeenCalledWith(
       expect.objectContaining({
         redirectTo:
@@ -213,7 +213,7 @@ describe('requestMagicLink', () => {
     expect(deliverMagicLink).not.toHaveBeenCalled();
   });
   it('still refuses past the IP limit when the captcha fails or no paid order is named', async () => {
-    checkRateLimit.mockResolvedValue(false);
+    checkRateLimit.mockImplementation(async (action: string) => action !== 'magic_link_ip');
     policyRetry.mockClear();
     verifyCaptchaToken.mockResolvedValueOnce({ success: false });
     expect(await requestMagicLink({ email: undefined, paymentRef: 'cs_test_abc', captchaToken: 'bad', flow: 'post_checkout', productSlug: 'widget' })).toEqual({ ok: false, code: 'rate_limited' });
@@ -257,7 +257,8 @@ describe('requestMagicLink', () => {
     });
 
     it('keeps the binding out of the sent-mail mark and the retry queue, which match mails by address', async () => {
-      await requestMagicLink({ ...PAID_ORDER, productSlug: 'widget', deviceBinding: binding });
+      resolvePaymentRefBuyer.mockResolvedValueOnce({ email: 'paid.buyer@example.com', locale: 'pl', deviceBinding: binding });
+      await requestMagicLink({ ...PAID_ORDER, productSlug: 'widget' });
       expect(deliverMagicLink.mock.calls[0][0].redirectTo).toBe(`${PAID_REDIRECT}&b=${binding}`);
       expect(markPostCheckoutMailSent).toHaveBeenCalledWith('paid.buyer@example.com', PAID_REDIRECT);
 

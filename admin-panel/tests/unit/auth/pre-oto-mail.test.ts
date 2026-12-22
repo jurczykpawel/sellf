@@ -1,5 +1,5 @@
-import { useSupabaseBuyerEmails } from '../../helpers/buyer-email-setting';
-useSupabaseBuyerEmails();
+import { useSupabaseBuyerEmails as enableSupabaseBuyerEmails } from '../../helpers/buyer-email-setting';
+enableSupabaseBuyerEmails();
 /** The first subscription receipt reaches the buyer before the offer redirect. */
 import { createClient } from '@supabase/supabase-js';
 import { expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import recorded from '../../fixtures/stripe/initial-subscription-purchase.json';
 import { waitForEmail } from '../../helpers/mailpit';
 
 const state = vi.hoisted(() => ({ email: '', productId: '', slug: '', sessionId: '' }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers({ cookie: `sf_ml_dev=${'V'.repeat(43)}` }) }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock('@/lib/supabase/server', async () => {
@@ -26,7 +26,7 @@ vi.mock('@/lib/payment/verify-payment', async original => {
     customer_email: state.email, scenario: 'subscription_guest', is_guest_purchase: true,
     send_magic_link: true, requires_login: true, oto_info: { has_oto: true, oto_product_slug: 'next-workshop' },
     // Checkout saves the buyer's language in the session metadata.
-    metadata: { product_id: state.productId, locale: 'pl' },
+    metadata: { product_id: state.productId, locale: 'pl', sf_device: 'o'.repeat(43) },
   }) };
 });
 vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => process.env.SITE_URL }));
@@ -52,6 +52,8 @@ it('includes the paid invoice product and amount in the first pre-offer subscrip
     expect(mail.Subject).toBe('Dziękujemy za zakup: Subscription workshop');
     expect(mail.HTML).toContain('Subscription workshop');
     expect(mail.HTML).toContain('11,00\u00a0zł');
+    // The link is bound to the browser that placed the order, not to the one that opened this page.
+    expect(mail.HTML!.replaceAll('&amp;', '&')).toContain(`&b=${'o'.repeat(43)}&`);
   } finally {
     const user = (await db.auth.admin.listUsers({ perPage: 1000 })).data.users.find(u => u.email === state.email);
     if (user) await db.auth.admin.deleteUser(user.id);

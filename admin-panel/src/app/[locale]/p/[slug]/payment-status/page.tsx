@@ -1,4 +1,3 @@
-import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
@@ -10,7 +9,7 @@ import { buildOtoRedirectUrl, buildSuccessRedirectUrl, hasHideBumpParam } from '
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
-import { deviceBindingFromRequest } from '@/lib/auth/magic-link/device-binding';
+import { orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
 import { buyerOrderLocale } from '@/lib/auth/magic-link/payment-ref';
 import { wasPostCheckoutMailAttempted, wasPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
 import { maskEmail } from '@/lib/utils/mask-email';
@@ -265,7 +264,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       if (paymentStatus === 'magic_link_sent' && customerEmail && !linkAlreadySent && verification) {
         const buyerLocale = await buyerOrderLocale(verification);
         const magicResult = await sendTrustedMagicLink({
-          deviceBinding: deviceBindingFromRequest(await headers()),
+          deviceBinding: orderDeviceBinding(verification.metadata),
           visitorRequest: true,
           retry: 'post_checkout',
           email: customerEmail,
