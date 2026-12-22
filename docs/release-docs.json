@@ -2247,5 +2247,8 @@
   ],
   "b6c17a0f73e4b1b789d9604cec6598bb839832a9": [
     "none — If-None-Match now follows the ETag support already described for the API specification"
+  ],
+  "fd43d8d132a8e0a47f79337d4bad0674d68a592d": [
+    "none — limits the wait for Stripe and keeps the documented rate of invoices without tax"
   ]
 }
