@@ -116,6 +116,12 @@ describe('free product rule', () => {
     expect(await claim((await buyer()).client, priced.slug, await coupon('fixed', 20))).toBe(true);
   });
 
+  it('without a set minimum a fixed coupon has to cover the smallest payment of the currency', async () => {
+    const open = await product({ price: 0, allow_custom_price: true, custom_price_min: null });
+    expect(await claim((await buyer()).client, open.slug, await coupon('fixed', 1))).toBe(false);
+    expect(await claim((await buyer()).client, open.slug, await coupon('fixed', minimumChargeAmount('PLN')))).toBe(true);
+  });
+
   it('an event is not given by a full-discount coupon either', async () => {
     const event = await product({ price: 0, event_mode: true });
     expect(await claim((await buyer()).client, event.slug, await coupon('percentage', 100))).toBe(false);

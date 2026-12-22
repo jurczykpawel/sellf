@@ -407,7 +407,8 @@ BEGIN
         ELSIF v_discount_type = 'percentage' AND v_discount_value >= 100 THEN
             eligible := TRUE;
         ELSIF v_discount_type = 'fixed' AND v_discount_value >= greatest(product_record.price,
-              CASE WHEN product_record.allow_custom_price THEN product_record.custom_price_min ELSE 0 END) THEN
+              CASE WHEN product_record.allow_custom_price
+                THEN coalesce(product_record.custom_price_min, public.currency_minimum_charge(product_record.currency)) ELSE 0 END) THEN
             eligible := TRUE;
         ELSE
             RETURN FALSE;
