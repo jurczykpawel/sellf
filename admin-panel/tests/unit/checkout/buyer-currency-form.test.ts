@@ -23,14 +23,16 @@ vi.mock('@/hooks/useFreeAccess', () => ({ useFreeAccess: () => ({}) }));
 vi.mock('@/hooks/useCheckoutRedirect', () => ({ useCheckoutRedirect: () => ({}) }));
 vi.mock('@/hooks/useInvoiceData', () => ({ useInvoiceData: () => ({ fullName: 'Buyer' }) }));
 vi.mock('@/hooks/useCoupon', () => ({ useCoupon: () => ({ appliedCoupon: state.coupon, isVerifyingCoupon: state.verifying, showCouponInput: false }) }));
+vi.mock('@/lib/orders/transfer-public', () => ({ getTransferAvailability: async () => ({ enabled: true, dueDays: 14, reservationHours: null }) }));
+vi.mock('@/components/checkout/BankTransferForm', () => ({ default: ({ product }: { product: { price: number; currency: string } }) => React.createElement('p', null, `Przelew ${product.price} ${product.currency}`) }));
 vi.mock('@/components/OmnibusPrice', () => ({ default: () => null }));
 vi.mock('@stripe/react-stripe-js/checkout', () => ({ CheckoutElementsProvider: ({ children }: { children: React.ReactNode }) => {
   React.useEffect(() => { state.mounts++; }, []); return children;
 } }));
-vi.mock('@/app/[locale]/checkout/[slug]/components/CustomPaymentForm', () => ({ default: ({ pricing, product, quantityInvalid, onRegisterServerUpdate }: { onRegisterServerUpdate(run: (update: () => Promise<unknown>) => Promise<void>): void; pricing: { totalPayable: number }; product: { currency: string }; quantityInvalid: boolean }) => {
+vi.mock('@/app/[locale]/checkout/[slug]/components/CustomPaymentForm', () => { const Form = ({ pricing, product, quantityInvalid, onRegisterServerUpdate }: { onRegisterServerUpdate(run: (update: () => Promise<unknown>) => Promise<void>): void; pricing: { totalPayable: number }; product: { currency: string }; quantityInvalid: boolean }) => {
   React.useEffect(() => { onRegisterServerUpdate(async update => { await update(); }); }, [onRegisterServerUpdate]);
   return React.createElement('button', { disabled: quantityInvalid }, `Zapłać ${pricing.totalPayable} ${product.currency}`);
-} }));
+}; return { default: Form }; });
 const at = '2026-12-18T15:00:00Z';
 const eur = { base: 'PLN', currency: 'EUR', reason: 'country', country: 'DE', currencies: [{ currency: 'EUR', rate: 0.2298162, rounding: true, rateAt: at }] };
 const product = { id: 'product', slug: 'product', name: 'Kurs', description: '', price: 119.99, sale_price: 99.99, currency: 'PLN', is_active: true };
@@ -111,4 +113,36 @@ it('asks for a new custom amount after a switch', async () => {
 it('sends and renders the same as before without foreign sales', async () => {
   show({}, false); await pay('Zapłać 99.99 PLN');
   expect(offers).toBe(0); expect(calls[0]).not.toHaveProperty('currency'); expect(screen.queryByLabelText('Waluta:')).toBeNull();
+});
+it('keeps bank transfer in the product currency and offers it again after the switch', async () => {
+  show({ checkout_profile: { v: 1, modules: [{ id: 'buyer', types: ['organization'], bank_transfer_for: ['organization'] }] } });
+  await pay('Zapłać 22.99 EUR');
+  expect(text()).toContain('Przelew tradycyjny jest dostępny tylko w złotych.'); expect(screen.queryAllByRole('radio', { name: /przelew/i })).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Przełącz na PLN' }));
+  fireEvent.click(await screen.findByRole('radio', { name: /przelew/i }));
+  await waitFor(() => expect(text()).toContain('Przelew 119.99 PLN'));
+  expect(text()).not.toContain('€'); expect(text()).not.toContain('dostępny tylko');
+});
+const refusedAmount = (body: Record<string, unknown>) => body.currency === 'EUR' ? Response.json({ code: 'INVALID_CUSTOM_AMOUNT', error: 'x' }, { status: 400 }) : opened(body);
+it('reads the rate again and asks for the amount after its minimum moved', async () => {
+  session = refusedAmount;
+  show({ allow_custom_price: true, custom_price_min: 30, sale_price: null });
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Kurs właśnie się zmienił. Wpisz kwotę w euro jeszcze raz.'));
+  await waitFor(() => expect(offers).toBe(2));
+  expect(document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value).toBe(''); expect(calls).toHaveLength(1);
+});
+it('explains the product currency when the new read no longer offers the refused one', async () => {
+  session = refusedAmount;
+  offer = async () => Response.json(offers === 1 ? eur : { ...eur, currency: 'PLN', reason: 'product', country: null, currencies: [] });
+  show({ allow_custom_price: true, custom_price_min: 30, sale_price: null });
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Nie możesz teraz zapłacić w euro, dlatego pokazujemy cenę w złotych'));
+  expect(text()).toContain('30,00 zł'); expect(calls).toHaveLength(1);
+});
+it('sells in the product currency when the currency is not known within four seconds', async () => {
+  const expiry = new AbortController(); const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(expiry.signal);
+  offer = () => new Promise((_, reject) => expiry.signal.addEventListener('abort', () => reject(expiry.signal.reason)));
+  show(); await waitFor(() => expect(offers).toBe(1));
+  expect(timeout).toHaveBeenNthCalledWith(1, 4000); expect(calls).toEqual([]);
+  await act(async () => expiry.abort()); await pay('Zapłać 99.99 PLN');
+  expect(calls[0]).toMatchObject({ currency: 'PLN' }); timeout.mockRestore();
 });

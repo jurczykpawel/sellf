@@ -66,12 +66,13 @@ export function useBuyerCurrency(product: { slug: string; currency: string }, en
   }, [base, currency]);
 
   const refresh = useCallback(async () => {
-    setNotice({ kind: 'amount', currency });
     setChanged(true);
     setOrder(null);
     const data = await read();
+    const offered = data?.currencies.some(item => item.currency === currency);
     setOffer(data);
-    if (!data?.currencies.some(item => item.currency === currency)) setCurrency(base);
+    setNotice({ kind: offered ? 'amount' : 'unavailable', currency });
+    if (!offered) setCurrency(base);
   }, [base, currency, read]);
 
   return {
