@@ -90,7 +90,7 @@ async function open(fields: object) {
   expect(response.status, JSON.stringify(body)).toBe(200);
   const tx = (await db.from('payment_transactions').select('*,payment_line_items(*)')
     .eq('session_id', body.checkoutSessionId).single().throwOnError()).data;
-  return { tx, clientSecret: body.clientSecret, bindingToken: body.bindingToken };
+  return { tx, body, clientSecret: body.clientSecret, bindingToken: body.bindingToken };
 }
 async function coupon(discount_type: string, discount_value: number) {
   const code = 'FX' + crypto.randomUUID().replaceAll('-', '').toUpperCase();
@@ -209,4 +209,47 @@ it('refuses a converted paid price that rounds to zero', async () => {
   expect(response.status).toBe(422);
   expect(await response.json()).toMatchObject({ code: 'AMOUNT_BELOW_MINIMUM' });
   expect(sessions.create).not.toHaveBeenCalled();
+});
+
+it.each(['PLN', 'EUR', 'JPY'])('asks a guest to sign in for a coupon equal to the price in %s', async currency => {
+  const response = await request({ currency, couponCode: await coupon('fixed', 99.99) });
+  expect(response.status).toBe(401);
+  expect(sessions.create).not.toHaveBeenCalled();
+});
+it('returns the saved amounts and rate for a new and an updated session', async () => {
+  const couponCode = await coupon('fixed', 20);
+  const first = await open({ currency: 'EUR', couponCode });
+  const quote = { currency: 'EUR', fxRate: 0.2298162, fxRounding: true, minimumApplied: false };
+  expect(first.body).toMatchObject({ ...quote, amount: 1839, discount: 460, items: [{ productId: main, listAmount: 2299, amount: 1839 }] });
+  expect(Date.parse(first.body.fxRateAt)).toBe(Date.parse(first.tx.fx_rate_at!));
+  expect(first.body).not.toHaveProperty('fxMarginBps');
+  expect(first.tx.metadata).toMatchObject({ coupon_discount: '4.6EUR' });
+  const next = await open({ currency: 'EUR', couponCode, bumpProductIds: [extra], clientSecret: first.clientSecret, bindingToken: first.bindingToken });
+  expect(next.body).toMatchObject({ ...quote, amount: 2539, discount: 460 });
+  expect(next.body.items.map((item: { listAmount: number }) => item.listAmount)).toEqual([2299, 700]);
+  expect(next.body.items.reduce((total: number, item: { amount: number }) => total + item.amount, 0)).toBe(2539);
+});
+it('returns product currency amounts without a rate, including local VAT', async () => {
+  await db.from('products').update({ vat_rate: 23, vat_exempt: false, price_includes_vat: false }).eq('id', main).throwOnError();
+  const { body } = await open({});
+  expect(body).toMatchObject({ currency: 'PLN', amount: 12299, discount: 0, minimumApplied: false, items: [{ productId: main, listAmount: 9999, amount: 9999 }] });
+  expect(body.fxRate).toBeUndefined();
+});
+it('keeps price endings of an open session after the setting changes', async () => {
+  const first = await open({ currency: 'EUR' });
+  await db.from('shop_config').update({ fx_rounding_enabled: false }).eq('id', original.id).throwOnError();
+  const next = await open({ currency: 'EUR', bumpProductIds: [extra], clientSecret: first.clientSecret, bindingToken: first.bindingToken });
+  expect(next.tx).toMatchObject({ id: first.tx.id, amount: 2999 });
+  expect(next.body.fxRounding).toBe(true);
+  expect((await open({ currency: 'EUR' })).tx.amount).toBe(2298);
+});
+it('replaces an open session that has no saved rate with a freshly priced one', async () => {
+  await db.from('products').update({ currency: 'EUR', price: 22.99 }).eq('id', main).throwOnError();
+  const first = await open({});
+  expect(first.tx).toMatchObject({ currency: 'EUR', fx_rate: null });
+  await db.from('products').update({ currency: 'PLN', price: 99.99 }).eq('id', main).throwOnError();
+  const next = await open({ currency: 'EUR', clientSecret: first.clientSecret, bindingToken: first.bindingToken });
+  expect(next.tx.id).not.toBe(first.tx.id);
+  expect(next.tx).toMatchObject({ amount: 2299, fx_rate: 0.2298162 });
+  expect(sessions.expire).toHaveBeenCalledWith(first.tx.session_id);
 });

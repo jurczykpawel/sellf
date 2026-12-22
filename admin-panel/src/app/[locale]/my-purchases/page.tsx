@@ -366,8 +366,8 @@ export default function MyPurchasesPage() {
 
     if (summary.couponDiscount?.kind === 'fixed') {
       return t('discountFixedAmount', {
-        amount: formatPriceLocalized(locale, summary.couponDiscount.value, currency, t('naLabel'), t('invalidPrice')),
-        defaultValue: formatPriceLocalized(locale, summary.couponDiscount.value, currency, t('naLabel'), t('invalidPrice')),
+        amount: formatPriceLocalized(locale, summary.couponDiscount.value, summary.couponDiscount.currencyCode ?? currency, t('naLabel'), t('invalidPrice')),
+        defaultValue: formatPriceLocalized(locale, summary.couponDiscount.value, summary.couponDiscount.currencyCode ?? currency, t('naLabel'), t('invalidPrice')),
       });
     }
 

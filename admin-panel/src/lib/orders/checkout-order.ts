@@ -11,7 +11,8 @@ import type Stripe from 'stripe';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
-import { baseAmount, convertMinimum, convertPrice } from '@/lib/fx/prices';
+import { buyerCoupon, buyerPrice } from '@/lib/fx/buyer';
+import { baseAmount, convertMinimum } from '@/lib/fx/prices';
 import { validateCustomAmount } from '@/lib/payment/custom-amount';
 import type { CheckoutFX } from '@/lib/fx/checkout';
 import { fromMinorUnits, isBelowMinimumCharge, toMinorUnits } from '@/lib/currency/minor-units';
@@ -86,6 +87,10 @@ export interface CheckoutOrderPricing {
   ok: true;
   currency: string;
   fx?: CheckoutFX['quote'] & { base_currency: string; base_amount: number };
+  /** Price endings used with `fx`; frozen with the rate. */
+  fxRounding?: boolean;
+  /** Coupon value as charged (amounts in `currency`). */
+  couponDiscount: string;
   /** What is charged before exclusive VAT, in minor units; also the pending order amount. */
   totalMinor: number;
   specs: CheckoutLineSpec[];
@@ -108,17 +113,32 @@ export function validateCheckoutAmount(amount: unknown, product: CheckoutOrderPr
   });
 }
 
+const payableMinor = (specs: CheckoutLineSpec[]) => specs.reduce((sum, spec) => sum + computeLinePayableMinor(spec), 0);
+
+/** What the checkout page shows for a saved order, in minor units. `amount` includes local VAT; the margin stays private. */
+export function checkoutAmounts(pricing: CheckoutOrderPricing) {
+  return {
+    currency: pricing.currency,
+    amount: payableMinor(pricing.specs),
+    items: pricing.specs.map(spec => ({ productId: spec.productId, listAmount: spec.listAmountMinor, amount: spec.unitAmountMinor })),
+    discount: toMinorUnits(pricing.discountAmount, pricing.currency),
+    minimumApplied: pricing.minimumApplied,
+    ...(pricing.fx ? { fxRate: pricing.fx.fx_rate, fxRateAt: pricing.fx.fx_rate_at, fxRounding: pricing.fxRounding } : {}),
+  };
+}
+export type CheckoutAmounts = ReturnType<typeof checkoutAmounts>;
+
 /** PURE: the cart priced once. The line split must charge exactly the total the buyer was shown. */
 export function priceCheckoutOrder(input: CheckoutOrderInput): CheckoutOrderPricing | CheckoutOrderFailure {
   const { product, quantity, fx } = input;
   const base = product.currency;
   const currency = fx?.currency ?? base;
-  const price = (amount: number, rounding = true) => fx
-    ? fromMinorUnits(convertPrice(toMinorUnits(amount, base), base, currency, fx.quote.fx_rate, rounding && fx.rounding), currency)
-    : amount;
+  const quote = fx && { base, currency, rate: fx.quote.fx_rate, rounding: fx.rounding };
+  const price = (amount: number) => quote ? buyerPrice(amount, quote) : amount;
   const bumps = input.bumps.map(bump => ({ ...bump, price: price(bump.price) }));
-  const coupon = fx && input.coupon && input.coupon.discount_type !== 'percentage'
-    ? { ...input.coupon, discount_value: price(input.coupon.discount_value, input.coupon.discount_type === 'set_price') }
+  const coupon = quote && input.coupon
+    ? buyerCoupon(input.coupon, quote, input.customAmount === undefined ? { id: product.id, price: input.unitPrice, quantity,
+        bumps: input.bumps.map(bump => ({ id: bump.product.id, price: bump.price })) } : undefined)
     : input.coupon;
   if (fx && input.customAmount !== undefined) {
     const valid = validateCheckoutAmount(input.customAmount, product, fx);
@@ -154,12 +174,14 @@ export function priceCheckoutOrder(input: CheckoutOrderInput): CheckoutOrderPric
     accessOverrides: Object.fromEntries(input.bumps.map(bump => [bump.product.id, bump.accessDuration])),
   }).map(snapshot => input.event && snapshot.item_type === 'main_product' ? { ...snapshot, session_id: input.event.sessionId } : snapshot);
   const result: CheckoutOrderPricing = { ok: true, currency, totalMinor, specs, orderLines, isFree: pricing.isFreeWithCoupon, minimumApplied,
+    couponDiscount: coupon ? `${coupon.discount_value}${coupon.discount_type === 'percentage' ? '%' : currency}` : '',
     discountAmount: pricing.discountAmount, basePrice: pricing.basePrice, isPwyw: pricing.isPwyw };
   if (fx) {
     const toBase = (minor: number) => baseAmount(minor, base, currency, fx.quote.fx_rate);
     // SQL stores the payable amount including local exclusive tax, but each discounted line before tax.
-    const charge = specs.reduce((sum, spec) => sum + computeLinePayableMinor(spec), 0);
+    const charge = payableMinor(specs);
     result.fx = { ...fx.quote, base_currency: base, base_amount: toBase(charge) };
+    result.fxRounding = fx.rounding;
     result.orderLines = orderLines.map((snapshot, i) => ({
       ...snapshot, base_discounted_total: fromMinorUnits(toBase(specs[i].unitAmountMinor), base),
     }));
@@ -192,7 +214,7 @@ function sessionMetadata(input: CheckoutOrderInput, pricing: CheckoutOrderPricin
     coupon_code: coupon?.code ?? '',
     coupon_id: coupon?.id ?? '',
     has_coupon: coupon ? 'true' : 'false',
-    coupon_discount: coupon ? `${coupon.discount_value}${coupon.discount_type === 'percentage' ? '%' : product.currency}` : '',
+    coupon_discount: pricing.couponDiscount,
     discount_amount: pricing.discountAmount.toString(),
     custom_amount: pricing.isPwyw ? pricing.basePrice.toString() : '',
     is_pwyw: pricing.isPwyw ? 'true' : 'false',
@@ -321,6 +343,7 @@ export function pendingCheckoutOrder(
     metadata: {
       ...metadata,
       ...(input.event ? { event_ip: input.event.ip } : {}),
+      ...(pricing.fx ? { fx_rounding: pricing.fxRounding } : {}),
       // Full bump list (not subject to Stripe's 500-char metadata limit)
       bump_product_ids_full: input.bumps.map(bump => bump.product.id),
     },
