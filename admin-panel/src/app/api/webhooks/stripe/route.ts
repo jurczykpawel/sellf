@@ -272,8 +272,8 @@ async function processRefundForTransaction(
     if (revocation.warnings.length > 0) {
       console.error('[Stripe Webhook] Revocation warnings after refund:', revocation.warnings);
     }
-    if (transaction.sales_mode === 'managed' && !revocation.success) {
-      return { processed: false, message: 'Managed refund access revocation incomplete' };
+    if (!revocation.success) {
+      return { processed: false, message: 'Full refund access revocation incomplete' };
     }
   }
 

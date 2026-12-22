@@ -127,7 +127,7 @@ async function order(mode: 'managed' | 'direct' | null = 'managed', guest = fals
     id: cs, mode: 'payment', status: 'complete', payment_status: 'paid', payment_intent: pi, amount_total: 50000, currency: 'pln',
     metadata: { sellf_instance: marker, product_id: main }, managed_payments: { enabled: managed }, customer_details: { email },
   });
-  return { id, key, main, pi, cs, email, charge, settle, repeatCheckout, state, rights, refund, dispute, deliveries, audit, buyer, endpoint };
+  return { id, key, main, bump, admin, pi, cs, email, charge, settle, repeatCheckout, state, rights, refund, dispute, deliveries, audit, buyer, endpoint };
 }
 
 it.each(['managed','direct',null] as const)('reports payment fields in both API reads for %s', async mode => {
@@ -317,10 +317,10 @@ it.each(['managed','direct'] as const)('handles an interrupted access revocation
       ? Promise.resolve(new Response('{"message":"temporarily unavailable"}', { status: 400 })) : fetch(input, init) },
   });
   const client = vi.spyOn(adminClients, 'createAdminClient').mockReturnValue(unavailable);
-  await o.refund('full', mode === 'managed' ? 500 : 200);
+  await o.refund('full', 500);
   expect((await o.state()).status).toBe('refunded');
   expect((await db.from('user_product_access').select('id').eq('user_id',o.buyer).eq('product_id',o.main).throwOnError()).data).toHaveLength(1);
-  if (mode === 'managed') expect(o.deliveries()).toEqual([]);
+  expect(o.deliveries()).toEqual([]);
   client.mockRestore();
   await o.refund('full');
   await o.rights(false);
@@ -374,3 +374,104 @@ it.each(['managed','direct'] as const)('accepts a dispute on a pending %s order 
   await o.dispute('won');
   await o.rights(true);
 });
+
+it.each(['main', 'bump', 'component'] as const)(
+  'repairs a full direct refund after a failed revoke of %s',
+  async (target) => {
+    const o = await order('direct');
+    vi.restoreAllMocks(); // Exercise real queue persistence for both deliveries.
+    const component = uuid();
+    const fn = 'fail_' + o.key;
+    cleanup.push(`DROP FUNCTION IF EXISTS public.${fn}() CASCADE;
+    DELETE FROM public.payment_transactions WHERE session_id='${o.cs}';
+    DELETE FROM public.bundle_items WHERE bundle_product_id='${o.main}';
+    DELETE FROM public.products WHERE id='${component}';`);
+    if (target !== 'main') {
+      await db
+        .from('products')
+        .insert({ id: component, name: 'Part', slug: component, price: 10, currency: 'PLN' })
+        .throwOnError();
+      await db.from('products').update({ is_bundle: true }).eq('id', o.main).throwOnError();
+      await db
+        .from('bundle_items')
+        .insert({ bundle_product_id: o.main, component_product_id: component })
+        .throwOnError();
+      await db
+        .from('order_bumps')
+        .insert({ main_product_id: o.main, bump_product_id: o.bump, bump_price: 100, bump_title: 'Extra' })
+        .throwOnError();
+    }
+    const amount = target === 'main' ? 40000 : 50000;
+    const paid = await db
+      .rpc('process_stripe_payment_completion_with_bump', {
+        session_id_param: o.cs,
+        product_id_param: o.main,
+        customer_email_param: o.email,
+        user_id_param: o.buyer,
+        amount_total: amount,
+        currency_param: 'PLN',
+        stripe_payment_intent_id: o.pi,
+        bump_product_ids_param: target === 'main' ? [] : [o.bump],
+      })
+      .throwOnError();
+    expect(paid.data, JSON.stringify(paid.data)).toMatchObject({ success: true });
+    const tx = (await db.from('payment_transactions').select('*').eq('session_id', o.cs).single().throwOnError()).data;
+    await db
+      .from('issued_licenses')
+      .insert({
+        seller_id: o.admin,
+        original_seller_id: o.admin,
+        product_id: o.main,
+        email: o.email,
+        order_id: o.pi,
+        kid: o.key,
+        license_key: 'test-' + o.key,
+      })
+      .throwOnError();
+    const rights = async () =>
+      (
+        await db
+          .from('user_product_access')
+          .select('product_id')
+          .eq('user_id', o.buyer)
+          .or('access_expires_at.is.null,access_expires_at.gt.now')
+          .throwOnError()
+      ).data.map((row) => row.product_id);
+    expect(await rights()).toHaveLength(target === 'main' ? 1 : 3);
+    const blocked = target === 'component' ? component : o[target];
+    const refund = { ...samples.full, amount, id: 're_' + o.key, charge: o.charge.id, payment_intent: o.pi };
+    const charge = { ...o.charge, amount, amount_refunded: amount, refunds: { data: [refund] } };
+    stub.charge.mockResolvedValue(charge);
+    stub.refund.mockResolvedValue(refund);
+    const body = JSON.stringify({
+      type: 'charge.refunded',
+      created: 1797857300,
+      id: 'evt_' + o.key,
+      data: { object: charge },
+    });
+    const deliver = () => POST(new NextRequest('http://localhost/api/webhooks/stripe', { method: 'POST', body }));
+    sql(`CREATE FUNCTION public.${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'temporary failure'; END $$;
+    CREATE TRIGGER ${fn} BEFORE DELETE OR UPDATE ON public.user_product_access FOR EACH ROW
+    WHEN (OLD.user_id='${o.buyer}' AND OLD.product_id='${blocked}') EXECUTE FUNCTION public.${fn}();`);
+    try {
+      expect((await deliver()).status).toBe(500);
+      expect(await rights()).toContain(blocked);
+      expect(
+        (await db.from('payment_transactions').select('status').eq('id', tx.id).single().throwOnError()).data.status,
+      ).toBe('refunded');
+    } finally {
+      sql(`DROP FUNCTION public.${fn}() CASCADE`);
+    }
+    expect((await deliver()).status).toBe(200);
+    expect(await rights()).toEqual([]);
+    expect(
+      (await db.from('issued_licenses').select('revocation_reason').eq('order_id', o.pi).single().throwOnError()).data
+        .revocation_reason,
+    ).toBe('refund');
+    expect(
+      (await db.from('payment_refunds').select('version').eq('transaction_id', tx.id).throwOnError()).data,
+    ).toEqual([{ version: 1 }]);
+    const logs = await db.from('webhook_logs').select('event_type').eq('endpoint_id', o.endpoint).throwOnError();
+    expect(logs.data).toEqual([{ event_type: 'refund.issued' }]);
+  },
+);
