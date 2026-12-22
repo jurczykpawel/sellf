@@ -45,7 +45,7 @@ import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { beginPendingOrderUpdate, finishPendingOrderUpdate } from '@/lib/orders/place-order';
 import {
-  buildCheckoutSessionParams, loadCheckoutBumps, openCheckoutOrder, pendingCheckoutOrder, priceCheckoutOrder, validateCheckoutAmount, verifyCheckoutCoupon,
+  buildCheckoutSessionParams, checkoutAmounts, loadCheckoutBumps, openCheckoutOrder, pendingCheckoutOrder, priceCheckoutOrder, validateCheckoutAmount, verifyCheckoutCoupon,
   type CheckoutOrderCoupon, type CheckoutOrderInput,
 } from '@/lib/orders/checkout-order';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
@@ -502,7 +502,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid checkout session format' }, { status: 400 });
     }
 
-    const reusable = !previousReleased && !product.event_mode
+    let reusable = !previousReleased && !product.event_mode
       ? await findReusableCheckoutSession(await getStripeServer(), {
           currency, salesMode: salesMode(product), clientSecret, bindingToken: previousBindingToken, productId, userId: user?.id ?? null,
           email: finalEmail, locale: checkoutLocale, successUrl: successUrl || '',
@@ -510,6 +510,8 @@ export async function POST(request: NextRequest) {
       : null;
     const fx = convert ? await checkoutFX(dataClient, product.currency, currency, reusable?.id) : null;
     if (convert && !fx) return NextResponse.json(currencyUnavailable, { status: 400 });
+    // An order without a saved rate (e.g. the product currency changed) is replaced at the current price.
+    if (fx && !fx.saved) reusable = null;
 
     // Check before reserving a coupon. The pricing service also checks any replacement quote.
     if (customAmount !== undefined && (!fx || couponCode)) {
@@ -663,6 +665,7 @@ export async function POST(request: NextRequest) {
           expiresInSeconds: Math.max(0, reusable.expires_at - Math.floor(Date.now() / 1000)),
           paymentIntentId: null,
           bindingToken: previousBindingToken,
+          ...checkoutAmounts(pricing),
         });
       }
       checkoutMetadata[ATTRIBUTION_REF_KEY] = attributionRef;
@@ -704,6 +707,7 @@ export async function POST(request: NextRequest) {
       expiresInSeconds: Math.max(0, opened.expiresAt - Math.floor(Date.now() / 1000)),
       paymentIntentId: null,
       bindingToken: opened.bindingToken,
+      ...checkoutAmounts(pricing),
     });
   } catch (error) {
     if (error instanceof ApiPayloadTooLargeError) {

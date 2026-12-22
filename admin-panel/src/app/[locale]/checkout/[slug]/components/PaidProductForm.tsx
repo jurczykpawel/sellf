@@ -37,6 +37,9 @@ import { useFreeAccess } from '@/hooks/useFreeAccess';
 import { useCheckoutRedirect } from '@/hooks/useCheckoutRedirect';
 import { calculatePricing } from '@/hooks/usePricing';
 import { useCartTracking } from '@/hooks/useCartTracking';
+import { useBuyerCurrency } from '@/hooks/useBuyerCurrency';
+import { buyerBumps, buyerCoupon, buyerPrice, buyerProduct } from '@/lib/fx/buyer';
+import { fromMinorUnits } from '@/lib/currency/minor-units';
 import PaymentFormSkeleton from '@/components/checkout/PaymentFormSkeleton';
 import OrderSummary from '@/components/checkout/OrderSummary';
 import CustomCheckoutFieldsForm from '@/components/checkout/CustomCheckoutFieldsForm';
@@ -50,6 +53,7 @@ import type { ExpressCheckoutConfig } from '@/types/payment-config';
 import type { TaxMode } from '@/lib/actions/shop-config';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import type { EventSession } from '@/lib/events/presentation';
+import type { CheckoutAmounts } from '@/lib/orders/checkout-order';
 import type { CheckoutSessionIdentity } from '@/lib/checkout/session-queue';
 import type { BundleComponentSummary } from './BundleContentsPreview';
 import ProductShowcase from './ProductShowcase';
@@ -59,8 +63,9 @@ import AccessGrantedCard from './AccessGrantedCard';
 import OrderBumpList from './OrderBumpList';
 import CouponField from './CouponField';
 import PwywSection from './PwywSection';
+import { CurrencyHint, CurrencySelect, CurrencySummary, TransferNotice } from './BuyerCurrencyControls';
 
-interface CheckoutSessionResponse extends CheckoutSessionIdentity {
+interface CheckoutSessionResponse extends CheckoutSessionIdentity, Partial<CheckoutAmounts> {
   freeAccess?: boolean;
   expiresInSeconds?: number;
   receivedAt?: number;
@@ -80,13 +85,25 @@ interface PaidProductFormProps {
    */
   layoutMode?: 'standalone' | 'embedded';
   afterCheckoutSlot?: React.ReactNode;
+  /** The shop converts prices and this product may be sold in the buyer currency. */
+  buyerCurrency?: boolean;
 }
+
+/** Refusals after which the page returns to the product currency; `true` withdraws every other currency. */
+const CURRENCY_REFUSALS: Record<string, boolean> = { CURRENCY_UNAVAILABLE: false, AMOUNT_BELOW_MINIMUM: false, PRODUCT_CURRENCY_REQUIRED: true };
 
 const noopSubscribe = () => () => {};
 /** How long the browser waits for a checkout session to be created, updated or expired. */
 const SESSION_REQUEST_TIMEOUT_MS = 15_000;
 
-export default function PaidProductForm({ product, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleComponents, layoutMode = 'standalone', afterCheckoutSlot }: PaidProductFormProps) {
+export default function PaidProductForm({ product: baseProduct, paymentMethodOrder, expressCheckoutConfig, taxMode, collectInvoiceRecipient = false, collectTermsOfService, bundleComponents, layoutMode = 'standalone', afterCheckoutSlot, buyerCurrency = false }: PaidProductFormProps) {
+  const buyer = useBuyerCurrency(baseProduct, buyerCurrency);
+  const { base: quoteBase, currency: quoteCurrency, rate: quoteRate, rounding: quoteRounding } = buyer.quote ?? {};
+  const quote = useMemo(() => quoteBase && quoteCurrency && quoteRate
+    ? { base: quoteBase, currency: quoteCurrency, rate: quoteRate, rounding: quoteRounding === true } : null,
+  [quoteBase, quoteCurrency, quoteRate, quoteRounding]);
+  // Everything below shows, tracks and sends this product; bank transfer is the one method kept in the product currency.
+  const product = useMemo(() => buyerProduct(baseProduct, quote), [baseProduct, quote]);
   const t = useTranslations('checkout');
   const locale = useLocale();
   const parsedProfile = storedCheckoutProfileSchema.safeParse(product.checkout_profile);
@@ -264,10 +281,11 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   // A transfer cannot hold an event seat past the session start (same rule as bank_transfer_order).
   const transferProfile = !!transfer?.enabled && !!profile && profileHasTransfer
     && transferFitsSession(product.event_mode ? eventSession?.startsAt : undefined, reservationHours);
-  const transferAllowed = transferProfile && canUseBankTransfer(true, profile, profileForm.buyerType);
+  const transferPossible = transferProfile && canUseBankTransfer(true, profile, profileForm.buyerType);
+  const transferAllowed = transferPossible && !quote && buyer.ready;
   const transferTooLate = transferBlockedBySession(!!transfer?.enabled && !!profile && profileHasTransfer && canUseBankTransfer(true, profile, profileForm.buyerType),
     product.event_mode ? eventSession?.startsAt : undefined, reservationHours);
-  const activeMethod = transferResolved ? availableTransferMethod(method, transferProfile, profile, profileForm.buyerType) : null;
+  const activeMethod = transferResolved ? availableTransferMethod(method, transferProfile && !quote, profile, profileForm.buyerType) : null;
   if (transferResolved && method !== activeMethod) setMethod(activeMethod);
 
   // Custom price state (Pay What You Want)
@@ -285,13 +303,24 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     return product.allow_custom_price && amount !== null && parseCustomAmountInput(amount, product.currency) !== null
       ? amount : getInitialAmount().toString();
   });
+  const [amountCurrency, setAmountCurrency] = useState(baseProduct.currency);
+  if (buyer.ready && buyer.currency !== amountCurrency) {
+    setAmountCurrency(buyer.currency);
+    // The link carries an amount in the product currency. After a switch the buyer types the amount again.
+    const linked = parseCustomAmountInput(searchParams.get('amount') ?? '', baseProduct.currency);
+    // Rounding the conversion must not take a linked amount below the minimum it meets in the product currency.
+    const floor = linked !== null && linked >= (baseProduct.custom_price_min ?? minimumChargeAmount(baseProduct.currency))
+      ? product.custom_price_min ?? minimumChargeAmount(product.currency) : 0;
+    if (product.allow_custom_price) setCustomAmountInput(buyer.changed ? ''
+      : String(linked !== null && quote ? Math.max(buyerPrice(linked, quote), floor) : getInitialAmount()));
+  }
   useEffect(() => {
-    if (!product.allow_custom_price) return;
+    if (!product.allow_custom_price || (quote && !buyer.changed)) return;
     const url = new URL(window.location.href);
-    if (parseCustomAmountInput(customAmountInput, product.currency) === null) url.searchParams.delete('amount');
+    if (quote || parseCustomAmountInput(customAmountInput, product.currency) === null) url.searchParams.delete('amount');
     else url.searchParams.set('amount', customAmountInput);
     if (url.href !== window.location.href) window.history.replaceState(null, '', url);
-  }, [customAmountInput, product.allow_custom_price, product.currency]);
+  }, [customAmountInput, product.allow_custom_price, product.currency, quote, buyer.changed]);
   const parsedAmount = parseCustomAmountInput(customAmountInput, product.currency);
   const customAmount = parsedAmount ?? 0;
 
@@ -331,9 +360,10 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const [customFieldValues, setCustomFieldValues] = useState<CustomFieldValues>({});
   const [customFieldErrors, setCustomFieldErrors] = useState<Record<string, string>>({});
 
-  const availableBumps = orderBumps.filter(
-    ob => product.currency.toLowerCase() === ob.bump_currency.toLowerCase()
+  const baseBumps = orderBumps.filter(
+    ob => baseProduct.currency.toLowerCase() === ob.bump_currency.toLowerCase()
   );
+  const availableBumps = buyerBumps(baseBumps, quote);
 
   const toggleBump = (bumpProductId: string) => {
     setSelectedBumpIds(prev => {
@@ -387,17 +417,22 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     : product.event_mode ? eventSession?.currentTier?.price ?? 0 : getEffectiveUnitPrice(product);
 
   const checkoutTaxMode = activeMethod === 'transfer' ? 'local' : taxMode;
-  const pricing = calculatePricing({
+  const appliedCoupon = coupon.appliedCoupon && quote
+    ? buyerCoupon(coupon.appliedCoupon, quote, product.allow_custom_price ? undefined : {
+        id: product.id, price: getEffectiveUnitPrice(baseProduct), quantity,
+        bumps: baseBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id)).map(bump => ({ id: bump.bump_product_id, price: bump.bump_price })),
+      }) : coupon.appliedCoupon;
+  const priceCart = (currency: string, unitPrice: number, bumps: typeof baseBumps, applied: typeof appliedCoupon) => calculatePricing({
     baseProductId: product.id,
-    productPrice: effectiveUnitPrice * quantity,
+    productPrice: unitPrice * quantity,
     quantity,
-    productCurrency: product.currency,
+    productCurrency: currency,
     productVatRate: product.vat_rate ?? undefined,
     vatExempt: product.vat_exempt,
     taxMode: checkoutTaxMode,
     priceIncludesVat: product.price_includes_vat ?? undefined,
     customAmount: product.allow_custom_price ? customAmount : undefined,
-    bumps: availableBumps.map(bump => ({
+    bumps: bumps.map(bump => ({
       id: bump.bump_product_id,
       price: bump.bump_price,
       selected: selectedBumpIds.has(bump.bump_product_id),
@@ -405,19 +440,20 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       priceIncludesVat: bump.price_includes_vat,
       vatExempt: bump.vat_exempt,
     })),
-    coupon: coupon.appliedCoupon,
+    coupon: applied,
   });
+  const localPricing = priceCart(product.currency, effectiveUnitPrice, availableBumps, appliedCoupon);
 
   // Any coupon that reduces the whole selected checkout total to zero uses the
   // same grant flow as PWYW=0. If selected bumps remain payable, keep Stripe.
-  const isFullDiscountCoupon = !!coupon.appliedCoupon && pricing.isFreeWithCoupon;
+  const isFullDiscountCoupon = !!coupon.appliedCoupon && localPricing.isFreeWithCoupon;
 
   const isFreeAccess = !product.event_mode && (isPwywFree || isFullDiscountCoupon);
   const eventEmailReady = !product.event_mode || isValidEmailFormat(email?.trim() ?? '');
   const commitEventEmail = () => { const value = (formEmail ?? email ?? '').trim(); if (isValidEmailFormat(value)) setEmail(value); };
   // A guest who corrects the address the session was opened with (link or remembered) gets a session for the new one.
   const commitGuestEmail = (value: string) => { const next = value.trim(); if (!user?.email && email && next !== email && isValidEmailFormat(next)) setEmail(next); };
-  const purchaseStarted = transferResolved && activeMethod === 'online' && !isFreeAccess
+  const purchaseStarted = buyer.ready && transferResolved && activeMethod === 'online' && !isFreeAccess
     && eventReady && eventEmailReady && !hasAccess && !authLoading && !isFunnelTest && !coupon.isVerifyingCoupon;
   const stripePromise = config.stripePublishableKey && (purchaseStarted || !!clientSecret) && !isFreeAccess
     ? getStripeClient(config.stripePublishableKey) : null;
@@ -433,8 +469,17 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     customAmount: product.allow_custom_price ? customAmount : null,
     sessionId: product.event_mode ? eventSessionId : undefined,
     repurchase: explicitRepurchase,
+    currency: buyerCurrency ? buyer.currency : undefined,
   });
   const cartReady = !sessionQueuePending && !quantityInvalid && !coupon.isVerifyingCoupon && lastCheckoutSessionSignature === checkoutSessionSignature;
+  // An open converted order is shown with its saved amounts, not with the ones computed here.
+  const order = quote && cartReady && buyer.order?.currency === quote.currency ? buyer.order : null;
+  const pricing = order ? {
+    ...localPricing, minimumApplied: order.minimumApplied,
+    basePrice: fromMinorUnits(order.items[0].listAmount, order.currency),
+    discountAmount: fromMinorUnits(order.discount, order.currency),
+    totalPayable: fromMinorUnits(order.amount, order.currency),
+  } : localPricing;
 
   // Free-access flow (shared by PWYW=0 and full-discount coupons)
   const pwyw = useFreeAccess({
@@ -471,7 +516,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
 
   // Track view_item and begin_checkout on mount
   useEffect(() => {
-    if (trackingFired.current) return;
+    if (!buyer.ready || trackingFired.current) return;
     trackingFired.current = true;
 
     const trackingData = {
@@ -487,7 +532,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
 
     track('view_item', trackingData);
 
-  }, [product, track, effectiveUnitPrice]);
+  }, [product, track, effectiveUnitPrice, buyer.ready]);
 
   useEffect(() => {
     if (!purchaseStarted || checkoutTrackingFired.current) return;
@@ -496,6 +541,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       items: [{ item_id: product.id, item_name: product.name, price: effectiveUnitPrice, quantity: 1 }] });
   }, [purchaseStarted, checkoutVisit, track, effectiveUnitPrice, product]);
 
+  const { setOrder, refuse, refresh } = buyer;
   // One request at a time; superseded responses remain available for replacement.
   useEffect(() => {
     if (departed.current) return;
@@ -534,6 +580,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               customAmount: product.allow_custom_price ? customAmount : undefined,
               customFieldValues: customFieldDefs.length > 0 ? customFieldValues : undefined,
               repurchase: explicitRepurchase,
+              currency: buyerCurrency ? buyer.currency : undefined,
               attribution,
             }),
           });
@@ -550,7 +597,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
             if (product.event_mode && (response.status === 409 || response.status === 429)) {
               throw Object.assign(new Error(eventText(response.status === 429 ? 'holdLimit' : data.error === 'sold_out' ? 'soldOut' : 'priceChanged')), { eventAvailability: true });
             }
-            throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum'), COUPON_OWNED_PRODUCT: t('couponOwnedProduct'), MAINTENANCE: t('shopMaintenance'), [CHECKOUT_UPDATE_IN_PROGRESS]: t('createSessionError') } })), { details: data.details });
+            throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum'), COUPON_OWNED_PRODUCT: t('couponOwnedProduct'), MAINTENANCE: t('shopMaintenance'), [CHECKOUT_UPDATE_IN_PROGRESS]: t('createSessionError') } })), { details: data.details, code: data.code });
           }
           const data = await response.json() as CheckoutSessionResponse;
           return { ...data, receivedAt: performance.now() };
@@ -574,6 +621,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           grantAccess();
           return;
         }
+        setOrder(data.currency && data.items ? data as CheckoutAmounts : null);
         setLastCheckoutSessionSignature(checkoutSessionSignature);
         setClientSecret(data.clientSecret ?? null);
         setCheckoutSessionId(data.checkoutSessionId ?? null);
@@ -586,6 +634,16 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           setClientSecret(null);
           setLastCheckoutSessionSignature(null);
           void refreshEvents();
+          return;
+        }
+        const code = quote && err instanceof Error && 'code' in err ? String(err.code) : '';
+        if (code in CURRENCY_REFUSALS) {
+          refuse(CURRENCY_REFUSALS[code]);
+          return;
+        }
+        if (code === 'INVALID_CUSTOM_AMOUNT') {
+          setCustomAmountInput('');
+          void refresh();
           return;
         }
         if (err instanceof Error && err.message === 'You already have access to this product') {
@@ -610,6 +668,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     eventReady, eventEmailReady, eventSessionId, refreshEvents, eventText, purchaseStarted, hasAccess, error, authLoading,
     product, email, locale, quantity, selectedBumpIds, coupon.appliedCoupon, searchParams, t,
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
+    buyerCurrency, buyer.currency, quote, setOrder, refuse, refresh,
     checkoutSessionSignature, explicitRepurchase, sessionQueue, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
   ]);
 
@@ -626,6 +685,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     ? 'w-full'
     : PANEL_END_CLASSNAME;
 
+  // The choice sits beside the price: in the showcase, or above the form when that shows no price.
+  const pricedInShowcase = layoutMode === 'standalone' && !product.allow_custom_price;
   const renderCheckoutForm = () => (
     <div className={checkoutFormClassName}>
       {/* Funnel Test Banner */}
@@ -636,7 +697,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
         <OtoCountdownBanner
           expiresAt={oto.otoInfo.expires_at}
           discountType={oto.otoInfo.discount_type || 'percentage'}
-          discountValue={oto.otoInfo.discount_value || 0}
+          discountValue={quote && oto.otoInfo.discount_type === 'fixed' ? buyerPrice(oto.otoInfo.discount_value || 0, quote, false) : oto.otoInfo.discount_value || 0}
           currency={product.currency}
           onExpire={oto.handleOtoExpire}
         />
@@ -666,7 +727,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       )}
 
       <fieldset disabled={paymentProcessing}>
-      {(!isSubscription || isPwywSubscription) && (
+      {buyerCurrency && !pricedInShowcase && <div className="mb-4"><CurrencySelect buyer={buyer} disabled={paymentProcessing} /><CurrencyHint buyer={buyer} /></div>}
+      {buyer.ready && (!isSubscription || isPwywSubscription) && (
         <PwywSection
           product={product}
           user={user}
@@ -688,7 +750,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       )}
 
       {/* Order Bumps */}
-      {!isSubscription && !hasAccess && !error && !isFreeAccess && searchParams.get('hide_bump') !== 'true' && (
+      {buyer.ready && !isSubscription && !hasAccess && !error && !isFreeAccess && searchParams.get('hide_bump') !== 'true' && (
         <OrderBumpList
           bumps={availableBumps}
           selectedBumpIds={selectedBumpIds}
@@ -706,12 +768,12 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
 
       {/* Coupon Field — still shown for full-discount coupons so the user can
           review/remove the applied code before confirming free access. */}
-      {!isSubscription && !hasAccess && !error && !isPwywFree && eventReady && (
+      {buyer.ready && !isSubscription && !hasAccess && !error && !isPwywFree && eventReady && (
         <CouponField
           priceIncludesVat={product.price_includes_vat ?? true}
           vatDisplay={getVatDisplay({ taxMode: checkoutTaxMode, vatRate: product.vat_rate, vatExempt: product.vat_exempt, priceIncludesVat: product.price_includes_vat })}
           couponCode={coupon.couponCode}
-          appliedCoupon={coupon.appliedCoupon}
+          appliedCoupon={appliedCoupon}
           noPriceReduction={coupon.appliedCoupon?.discount_type === 'set_price' && pricing.discountAmount === 0}
           minimumApplied={!!coupon.appliedCoupon && pricing.minimumApplied}
           isVerifying={coupon.isVerifyingCoupon}
@@ -753,12 +815,13 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           {profile && !hasAccess && !isFunnelTest && !isFreeAccess && <>
             <CheckoutProfileFields profile={profile} state={profileForm} errors={profileForm.errors} disabled={paymentProcessing} />
             {transferTooLate && <p role="note" className="my-4 text-sm text-sf-muted">{bt('transferTooLate', { hours: reservationHours ?? 0 })}</p>}
+            {transferPossible && quote && <TransferNotice buyer={buyer} disabled={paymentProcessing} />}
             {transferAllowed && <fieldset className="my-4 space-y-3"><legend className="font-semibold">{bt('method')}</legend>
               {activeMethod === null && <p role="status" className="text-sm text-sf-muted">{bt('chooseMethod')}</p>}
               {(['online', 'transfer'] as const).map(value => <label key={value} className="flex items-center gap-2 rounded-lg border border-sf-border p-3"><input type="radio" name="payment-method" value={value} checked={activeMethod === value} disabled={!interactive || paymentProcessing} onChange={() => { setMethod(value); setError(null); }} />{bt(value, { days: transfer?.dueDays ?? 14 })}</label>)}
               {activeMethod === 'transfer' && reservationHours !== null && <p className="text-sm text-sf-muted">{bt('reservationNotice', { hours: reservationHours })}</p>}
             </fieldset>}
-            {activeMethod === 'transfer' && eventReady && <BankTransferForm termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={product} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
+            {activeMethod === 'transfer' && eventReady && <BankTransferForm termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} moduleErrors={profileForm.errors} onModuleErrors={profileForm.setErrors} product={baseProduct} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
           </>}
 
           {/* Missing Config Alert */}
@@ -809,7 +872,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
             </button>
           )}
 
-          {!isFunnelTest && !error && !hasAccess && !isFreeAccess && eventReady && (
+          {!buyer.ready && <PaymentFormSkeleton />}
+          {buyer.ready && !isFunnelTest && !error && !hasAccess && !isFreeAccess && eventReady && (
             <OrderSummary
               productName={quantity > 1 ? `${product.name} × ${quantity}` : product.name}
               currency={product.currency}
@@ -823,12 +887,18 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               taxMode={checkoutTaxMode}
               quantityInvalid={quantityInvalid}
               customAmountError={product.allow_custom_price ? customAmountError : null}
-              appliedCoupon={coupon.appliedCoupon ?? undefined}
+              appliedCoupon={appliedCoupon ?? undefined}
               bumpProducts={availableBumps}
               selectedBumpIds={selectedBumpIds}
               intervalLabel={isSubscription ? formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale) : undefined}
               trialDays={trialDays}
             />
+          )}
+          {quote && buyer.order && clientSecret && !isFunnelTest && !error && !hasAccess && !isFreeAccess && !customAmountError && (
+            <CurrencySummary buyer={buyer} disabled={paymentProcessing} total={pricing.totalPayable}
+              taxAdded={checkoutTaxMode === 'stripe_tax' && [product, ...availableBumps.filter(bump => selectedBumpIds.has(bump.bump_product_id))].some(item => item.price_includes_vat === false)}
+              baseTotal={product.allow_custom_price ? null
+              : priceCart(baseProduct.currency, getEffectiveUnitPrice(baseProduct), baseBumps, coupon.appliedCoupon).totalPayable} />
           )}
           {trialDays && searchParams.get('coupon') && <p role="status" className="my-3 text-sm text-sf-body">{t('trial.unsupportedCoupon')}</p>}
 
@@ -931,7 +1001,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase product={product} taxMode={checkoutTaxMode} bundleComponents={bundleComponents} />
+          <ProductShowcase product={product} taxMode={checkoutTaxMode} bundleComponents={bundleComponents?.map(item => buyerProduct(item, quote))}
+            baseProduct={baseProduct} buyer={buyer} disabled={paymentProcessing} />
           {renderCheckoutForm()}
         </div>
       </div>

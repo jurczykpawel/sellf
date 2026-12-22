@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { createCurrencyService } from '@/lib/services/currencyService';
 import { getDecryptedCurrencyConfigInternal as getDecryptedCurrencyConfig } from '@/lib/integrations/internal-secrets';
 import type { ExchangeRates } from '@/lib/services/currencyService';
@@ -15,7 +16,9 @@ function logFailure(error: unknown): null {
 export async function providerRates(baseCurrency: string): Promise<ExchangeRates | null> {
   const config = await getDecryptedCurrencyConfig().catch(logFailure);
   if (!config) return null;
-  const key = `${config.provider}-${baseCurrency}`;
+  // A corrected key must not wait for the previous key's failure to expire.
+  const account = createHash('sha256').update(config.apiKey ?? '').digest('hex');
+  const key = `${config.provider}-${account}-${baseCurrency}`;
   const cached = cache.get(key);
   if (cached && Date.now() < cached.expiresAt) return cached.rates;
   const active = pending.get(key);

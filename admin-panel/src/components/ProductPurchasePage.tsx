@@ -9,6 +9,7 @@ import { getShopConfig } from '@/lib/actions/shop-config';
 import { getTemplate } from '@/lib/checkout-templates/registry';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { canConvert } from '@/lib/fx/buyer';
 import { readInvoiceRecipientEnabled } from '@/lib/checkout/invoice-recipient-setting';
 import type { Product } from '@/types';
 import type { TaxMode } from '@/lib/actions/shop-config';
@@ -32,6 +33,16 @@ const getBundleComponents = cache(async (bundleProductId: string): Promise<Bundl
     return { ...component, icon: component.icon ?? '📦' };
   });
 });
+
+/** The page is cached for every buyer; the browser reads the currency itself only when this is true. */
+async function sellsInBuyerCurrency(product: Product): Promise<boolean> {
+  if (!canConvert(product)) return false;
+  const db = createAdminClient();
+  const { data: shop } = await db.from('shop_config').select('foreign_sales_mode').single();
+  if (shop?.foreign_sales_mode !== 'convert') return false;
+  const { data } = await db.from('products').select('sales_mode').eq('id', product.id).maybeSingle();
+  return data?.sales_mode !== 'managed';
+}
 
 export default async function ProductPurchasePage({ product }: { product: Product }) {
   const paymentConfig = await getPublicPaymentConfig();
@@ -71,6 +82,7 @@ export default async function ProductPurchasePage({ product }: { product: Produc
       collectTermsOfService={collectTermsOfService}
       collectInvoiceRecipient={collectInvoiceRecipient}
       bundleComponents={bundleComponents}
+      buyerCurrency={await sellsInBuyerCurrency(product)}
     />
   );
 }

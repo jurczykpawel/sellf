@@ -14,6 +14,7 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({
   from: () => ({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), single: async () => ({ data: { id: 'product-1', slug: 'course', success_redirect_url: '/fallback', pass_params_to_redirect: false }, error: null }) }),
 }) }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn(() => ({})) }));
+vi.mock('@/lib/payment/converted-purchase', () => ({ convertedPurchase: async () => undefined }));
 vi.mock('@/lib/payment/verify-payment', () => ({
   verifyPaymentSession: async () => ({ status: 'complete', payment_status: 'paid', customer_email: 'buyer@example.com' }),
   verifyPaymentIntent: vi.fn(),

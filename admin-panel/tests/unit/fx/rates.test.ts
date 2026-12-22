@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
-import { chooseCurrency, rateFor } from '@/lib/fx/rates';
+import { currencyOffer, rateFor } from '@/lib/fx/rates';
 import { getDecryptedCurrencyConfigInternal } from '@/lib/integrations/internal-secrets';
 
 vi.mock('@/lib/integrations/internal-secrets', () => ({
@@ -36,12 +36,12 @@ afterEach(() => {
 
 it('uses cookie, country, then product and skips provider when off', async () => {
   const headers = new Headers({ 'cf-ipcountry': 'DE', 'x-vercel-ip-country': 'US' });
-  expect((await chooseCurrency(shop, 'PLN', 'PLN', headers)).currency).toBe('PLN');
-  expect((await chooseCurrency(shop, 'PLN', 'XYZ', headers)).currency).toBe('EUR');
+  expect((await currencyOffer(shop, 'PLN', 'PLN', headers)).currency).toBe('PLN');
+  expect((await currencyOffer(shop, 'PLN', 'XYZ', headers)).currency).toBe('EUR');
   headers.delete('cf-ipcountry');
-  expect((await chooseCurrency(shop, 'PLN', null, headers)).currency).toBe('PLN');
+  expect((await currencyOffer(shop, 'PLN', null, headers)).currency).toBe('PLN');
   expect(
-    (await chooseCurrency({ ...shop, currencies: [eur], foreign_sales_mode: 'off' }, 'PLN', 'EUR', headers))
+    (await currencyOffer({ ...shop, currencies: [eur], foreign_sales_mode: 'off' }, 'PLN', 'EUR', headers))
       .currency,
   ).toBe('PLN');
   expect(getDecryptedCurrencyConfigInternal).not.toHaveBeenCalled();
@@ -104,5 +104,26 @@ it('shares a silent provider request, aborts within four seconds and remembers t
     server.closeAllConnections();
     server.close();
     await once(server, 'close');
+  }
+});
+
+it('asks the provider again at once after the key is corrected', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const config = vi.mocked(getDecryptedCurrencyConfigInternal);
+  const rates = { result: 'success', base_code: 'NOK', time_last_update_unix: Math.floor(Date.now() / 1000), conversion_rates: { EUR: 0.085 } };
+  const request = vi.fn(async (url: string | URL | Request) =>
+    String(url).includes('/right-key/') ? Response.json(rates) : new Response('', { status: 403 }));
+  vi.stubGlobal('fetch', request);
+  try {
+    config.mockResolvedValue({ provider: 'exchangerate-api', apiKey: 'wrong-key' });
+    expect(await rateFor('NOK', eur, 0)).toBeNull();
+    expect(await rateFor('NOK', eur, 0)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+    config.mockResolvedValue({ provider: 'exchangerate-api', apiKey: 'right-key' });
+    expect(await rateFor('NOK', eur, 0)).toMatchObject({ fx_rate: 0.085 });
+  } finally {
+    config.mockResolvedValue({ provider: 'ecb', apiKey: null });
+    vi.unstubAllGlobals();
+    log.mockRestore();
   }
 });

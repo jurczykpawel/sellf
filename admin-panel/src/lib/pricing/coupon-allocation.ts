@@ -99,7 +99,8 @@ export function allocateCouponDiscount(params: {
       ? eligibleItems.reduce((sum, item) => sum + Math.max(0, item.originalMinor - toMinorUnits(coupon.discount_value, currency) * (item.quantity ?? 1)), 0)
       : coupon.discount_type === 'percentage'
       ? Math.min(
-          eligibleSubtotalMinor,
+          // Only a full percentage gives the order away; rounding must not do it for a lower one.
+          coupon.discount_value < 100 ? eligibleSubtotalMinor - 1 : eligibleSubtotalMinor,
           Math.round(eligibleSubtotalMinor * (coupon.discount_value / 100)),
         )
       : Math.min(eligibleSubtotalMinor, toMinorUnits(coupon.discount_value, currency));

@@ -61,23 +61,40 @@ backoff on failure). Saving the settings invalidates both caches for `shop-confi
 
 ### Buyer currency
 
+The product page is cached for everyone. `ProductPurchasePage` sets `buyerCurrency` only when the shop converts and
+`canConvert` allows the product (one-time, paid, direct, no event); otherwise the page renders and requests as before.
+`hooks/useBuyerCurrency.ts` then reads `GET /api/public/products/:slug/currency` (uncached, rate limited): the currency, its
+reason (saved choice, country, product) and each offered currency with its applied rate, price-endings flag and
+date. Margin and provider stay on the server. The form waits for this answer (4 s, then the product currency),
+converts product, add-ons, bundle and coupon once with `lib/fx/buyer.ts`, the module the server prices with, and
+always sends the currency. The regular price follows a price ending only while the sale is active. The rate note
+promises a final amount unless Stripe Tax adds tax to a net line. The `sellf_currency` cookie is written only by a click on the choice.
+
 `POST /api/create-payment-intent` accepts an optional three-letter `currency` (normalized to uppercase).
 Omitting it or naming the product currency keeps the original checkout, irrespective of country or cookie.
-Only the server resolves a quote. A disabled shop, unavailable currency or missing fresh rate returns
-HTTP 400 `CURRENCY_UNAVAILABLE`. Events, subscriptions, traditional bank transfers and managed products
-require the product currency (400 `PRODUCT_CURRENCY_REQUIRED`). The embedded route does not accept a
-currency yet. Leave `FOREIGN_SALES_UI_ENABLED` off until the product page offers a choice.
+Only the server resolves a quote. The shop currency is always offered at the automatic rate, also without a settings
+row. A disabled shop, unavailable currency or missing fresh rate returns HTTP 400 `CURRENCY_UNAVAILABLE`. Events,
+subscriptions, traditional bank transfers and managed products require the product currency (400
+`PRODUCT_CURRENCY_REQUIRED`). The embedded route does not accept a currency yet.
+
+Both answers (new and updated session) carry `currency`, `amount`, `items`, `discount`, `minimumApplied` and, when
+converted, `fxRate`, `fxRateAt`, `fxRounding`. The page shows these amounts, not its own, once the order is open.
+After `CURRENCY_UNAVAILABLE`, `PRODUCT_CURRENCY_REQUIRED` or `AMOUNT_BELOW_MINIMUM` it returns to the product currency
+with one sentence and a new session; after `INVALID_CUSTOM_AMOUNT` it reads the rates again and asks for the amount.
+The purchase event of the status page takes amount and currency from a converted order (`lib/payment/converted-purchase.ts`).
 
 `priceCheckoutOrder` converts each effective unit price (including sales, bundles, add-ons and set-price
 coupons) before quantity and discount allocation. Verify coupons in the product currency. Convert a
-fixed discount without price endings. PWYW amounts are already in the buyer currency. Round their
+fixed discount without price endings; it covers the cart exactly when it does so in the product currency. A
+percentage below 100 never zeroes the eligible lines, in any currency (`allocateCouponDiscount`). PWYW amounts are already in the buyer currency. Round their
 converted minimum up to a minor unit (400 `INVALID_CUSTOM_AMOUNT`), and apply the Stripe minimum in
 the buyer currency (422 `AMOUNT_BELOW_MINIMUM`). Converted sessions explicitly disable Adaptive Pricing.
 Each base line is its discounted total divided by the applied rate. Compute the order base amount separately
 from the payable charge including local exclusive tax, rounding once in the product currency.
 
 For a bound, reusable session in the same currency, `lib/fx/checkout.ts` reads the pending order's saved
-quote including margin, source and timestamp. `begin_pending_order_update` checks this against the locked
+quote including margin, source and timestamp, and price endings from `metadata.fx_rounding`. A session without a
+saved quote is replaced by a freshly priced one. `begin_pending_order_update` checks this against the locked
 row. Changes to live rates or margins do not affect that cart. A currency change or unsuccessful session
 update requires a new session and a fresh quote checked by `place_order`. Completion requires the saved
 pricing snapshot for a converted payment. A legacy currency mismatch grants no access.

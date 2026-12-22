@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import PaymentStatusView from './components/PaymentStatusView';
 import { verifyPaymentSession, verifyPaymentIntent, OtoInfo, mapVerifiedPaymentToStatus } from '@/lib/payment/verify-payment';
+import { convertedPurchase } from '@/lib/payment/converted-purchase';
 import { buildOtoRedirectUrl, buildSuccessRedirectUrl, hasHideBumpParam } from '@/lib/payment/oto-redirect';
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { purchaseEventMail } from '@/lib/events/mail';
@@ -322,6 +323,9 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     }
   }
 
+  const converted = isSuccessfulPayment && isStripePayment
+    ? await convertedPurchase(createAdminClient(), { sessionId: session_id, paymentIntentId: payment_intent }) : undefined;
+
   return (
     <PaymentStatusView
       product={{ ...product, description: product.description ?? '', icon: product.icon ?? '' }}
@@ -334,6 +338,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
       sessionId={session_id}
       paymentIntentId={payment_intent}
       redirectUrl={finalRedirectUrl}
+      converted={converted}
     />
   );
 }

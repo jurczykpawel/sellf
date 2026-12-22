@@ -5,6 +5,10 @@ description: "Kto pyta kupującego o zgodę: baner Sellf albo baner z Twojej str
 
 Wszystkie ustawienia są w panelu: `/dashboard/integrations`. Nie potrzebujesz zmiennych środowiskowych. Szczegóły techniczne banera Sellf, GTM, Meta Pixela i bazy opisuje [wersja angielska](/cookie-consent/).
 
+## Ciasteczko z wyborem waluty
+
+Gdy działa [sprzedaż za granicę](/pl/foreign-sales/), a kupujący wybierze walutę na stronie produktu, sklep zapisuje ten wybór w ciasteczku `sellf_currency`: sam kod waluty (na przykład `EUR`), `SameSite=Lax`, 180 dni. Zapis następuje dopiero po kliknięciu, nigdy na podstawie rozpoznanego kraju. Ciasteczko nie ma żadnego identyfikatora i służy tylko do zapamiętania wyboru kupującego. Dopisz je do listy ciasteczek w swojej polityce prywatności.
+
 ## Kto pyta o zgodę
 
 Zakładka **Zgody** → *Kto pyta kupującego o zgodę na ciasteczka*. Wybierz jedno, żeby kupujący nie dostał pytania dwa razy.
