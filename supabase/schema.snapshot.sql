@@ -937,7 +937,7 @@ BEGIN
         p.name,
         ob.id as order_bump_id,
         COALESCE(ob.access_duration_days, p.auto_grant_duration_days) as auto_grant_duration_days,
-        COALESCE(ob.bump_price, p.price) as price,
+        public.order_bump_price(ob.bump_price, p.price, p.allow_custom_price, p.custom_price_min) as price,
         p.currency
       FROM unnest(bump_product_ids_param) AS bid(id)
       JOIN public.products p ON p.id = bid.id
@@ -1098,7 +1098,7 @@ BEGIN
           p.name,
           ob.id as order_bump_id,
           ob.access_duration_days as access_duration_override,
-          COALESCE(ob.bump_price, p.price) as price,
+          public.order_bump_price(ob.bump_price, p.price, p.allow_custom_price, p.custom_price_min) as price,
           p.currency
         FROM unnest(bump_ids_found) AS bid(id)
         JOIN public.products p ON p.id = bid.id
@@ -8101,7 +8101,7 @@ BEGIN
     p.name as bump_product_name,
     p.description as bump_product_description,
     p.icon as bump_product_icon,
-    COALESCE(ob.bump_price, p.price) as bump_price,
+    public.order_bump_price(ob.bump_price, p.price, p.allow_custom_price, p.custom_price_min) as bump_price,
     p.price as original_price,
     COALESCE(ob.access_duration_days, p.auto_grant_duration_days) as bump_access_duration,
     p.currency as bump_currency,
@@ -8116,7 +8116,7 @@ BEGIN
   INNER JOIN public.products p ON p.id = ob.bump_product_id
   WHERE ob.main_product_id = product_id_param
     AND ob.is_active = true
-    AND p.is_active = true
+    AND public.order_bump_on_sale(ob.main_product_id, ob.bump_product_id)
   ORDER BY ob.display_order ASC, ob.created_at ASC;
 END;
 $$;
@@ -12712,6 +12712,37 @@ $$;
 
 
 ALTER FUNCTION public.order_awaits_participants(p_order_details jsonb, p_profile jsonb, p_status text) OWNER TO postgres;
+
+--
+-- Name: order_bump_on_sale(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.order_bump_on_sale(p_main_product_id uuid, p_bump_product_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT count(*) = 2 FROM public.products p WHERE p.id IN (p_main_product_id, p_bump_product_id)
+    AND p.is_active AND p.archived_at IS NULL
+    AND (p.available_from IS NULL OR p.available_from <= now())
+    AND (p.available_until IS NULL OR p.available_until >= now());
+$$;
+
+
+ALTER FUNCTION public.order_bump_on_sale(p_main_product_id uuid, p_bump_product_id uuid) OWNER TO postgres;
+
+--
+-- Name: order_bump_price(numeric, numeric, boolean, numeric); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.order_bump_price(p_bump_price numeric, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT coalesce(p_bump_price, CASE WHEN p_allow_custom_price THEN greatest(p_price, p_custom_price_min) ELSE p_price END);
+$$;
+
+
+ALTER FUNCTION public.order_bump_price(p_bump_price numeric, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) OWNER TO postgres;
 
 --
 -- Name: order_granted_components(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -24746,7 +24777,7 @@ CREATE POLICY "Price history is publicly readable" ON public.product_price_histo
 -- Name: order_bumps Public can view active order bumps; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY "Public can view active order bumps" ON public.order_bumps FOR SELECT USING ((is_active = true));
+CREATE POLICY "Public can view active order bumps" ON public.order_bumps FOR SELECT USING ((is_active AND public.order_bump_on_sale(main_product_id, bump_product_id)));
 
 
 --
@@ -27196,6 +27227,12 @@ function | public.order_access_expiry(p_transaction_id uuid, p_user_id uuid, p_p
 function | public.order_access_expiry(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.order_awaits_participants(p_order_details jsonb, p_profile jsonb, p_status text) | postgres | EXECUTE | postgres | -
 function | public.order_awaits_participants(p_order_details jsonb, p_profile jsonb, p_status text) | service_role | EXECUTE | postgres | -
+function | public.order_bump_on_sale(p_main_product_id uuid, p_bump_product_id uuid) | anon | EXECUTE | postgres | -
+function | public.order_bump_on_sale(p_main_product_id uuid, p_bump_product_id uuid) | authenticated | EXECUTE | postgres | -
+function | public.order_bump_on_sale(p_main_product_id uuid, p_bump_product_id uuid) | postgres | EXECUTE | postgres | -
+function | public.order_bump_on_sale(p_main_product_id uuid, p_bump_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.order_bump_price(p_bump_price numeric, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) | postgres | EXECUTE | postgres | -
+function | public.order_bump_price(p_bump_price numeric, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) | service_role | EXECUTE | postgres | -
 function | public.order_granted_components(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
 function | public.order_granted_components(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | anon | EXECUTE | postgres | -

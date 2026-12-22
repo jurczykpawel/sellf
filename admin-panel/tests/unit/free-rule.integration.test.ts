@@ -122,6 +122,47 @@ describe('free product rule', () => {
   });
 });
 
+describe('order bumps', () => {
+  async function bumps(mainId: string, client: SupabaseClient = guest) {
+    const { data, error } = await client.rpc('get_product_order_bumps', { product_id_param: mainId });
+    if (error) throw error;
+    return data as { bump_product_id: string; bump_price: number }[];
+  }
+  async function attach(mainId: string, bumpId: string, bumpPrice: number | null = null) {
+    const { error } = await admin.from('order_bumps').insert({ main_product_id: mainId, bump_product_id: bumpId, bump_title: 'Add', bump_price: bumpPrice });
+    if (error) throw error;
+  }
+
+  it('a pay-what-you-want add-on without a special price costs at least its minimum', async () => {
+    const main = await product({ price: 40 });
+    const tip = await product({ price: 0, allow_custom_price: true, custom_price_min: 5 });
+    const gift = await product({ price: 0, allow_custom_price: true, custom_price_min: 5 });
+    await attach(main.id, tip.id);
+    await attach(main.id, gift.id, 0);
+    const price = Object.fromEntries((await bumps(main.id)).map(b => [b.bump_product_id, b.bump_price]));
+    expect(price).toEqual({ [tip.id]: 5, [gift.id]: 0 });
+  });
+
+  it.each([
+    ['sold from tomorrow', { available_from: new Date(Date.now() + DAY).toISOString() }],
+    ['sold until yesterday', { available_until: new Date(Date.now() - DAY).toISOString() }],
+    ['inactive', { is_active: false }],
+  ])('a guest sees no offer whose product is %s, as the add-on or as the main product', async (_name, hidden) => {
+    const main = await product({ price: 40 });
+    const later = await product({ price: 10, ...hidden });
+    const shown = await product({ price: 10 });
+    await attach(main.id, later.id);
+    await attach(later.id, shown.id);
+    expect(await bumps(main.id)).toEqual([]);
+    expect(await bumps(later.id)).toEqual([]);
+    const rows = await guest.from('order_bumps').select('id').in('main_product_id', [main.id, later.id]);
+    expect(rows.error).toBeNull();
+    expect(rows.data).toEqual([]);
+    const all = await admin.from('order_bumps').select('id').in('main_product_id', [main.id, later.id]);
+    expect(all.data).toHaveLength(2);
+  });
+});
+
 describe('seller minimum on the main order line', () => {
   async function place(p: { id: string }, unitPrice: number, provider: 'stripe' | 'bank_transfer') {
     return admin.rpc('place_order', {

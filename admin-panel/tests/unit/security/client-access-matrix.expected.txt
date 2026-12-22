@@ -68,6 +68,8 @@ function | public.is_admin_cached() | authenticated | definer
 function | public.is_free_product(p_event_mode boolean, p_price numeric, p_allow_custom_price boolean, p_custom_price_min numeric) | authenticated | invoker
 function | public.is_sale_price_active(p_sale_price numeric, p_sale_price_until timestamp with time zone, p_sale_quantity_limit integer, p_sale_quantity_sold integer) | authenticated | invoker
 function | public.my_event_sessions(p_product_id uuid) | authenticated | definer
+function | public.order_bump_on_sale(p_main_product_id uuid, p_bump_product_id uuid) | anon | definer
+function | public.order_bump_on_sale(p_main_product_id uuid, p_bump_product_id uuid) | authenticated | definer
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | anon | definer
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | authenticated | definer
 function | public.pending_free_grant_products() | authenticated | definer
@@ -117,7 +119,7 @@ policy | public.order_bumps | Admins can delete order bumps | DELETE | PERMISSIV
 policy | public.order_bumps | Admins can insert order bumps | INSERT | PERMISSIVE | public | using - | check ( SELECT is_admin() AS is_admin)
 policy | public.order_bumps | Admins can update order bumps | UPDATE | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.order_bumps | Admins can view order bumps | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
-policy | public.order_bumps | Public can view active order bumps | SELECT | PERMISSIVE | public | using (is_active = true) | check -
+policy | public.order_bumps | Public can view active order bumps | SELECT | PERMISSIVE | public | using (is_active AND order_bump_on_sale(main_product_id, bump_product_id)) | check -
 policy | public.order_payment_attempts | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.oto_offers | Admins can manage oto_offers | ALL | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.oto_offers | Public can view active oto_offers | SELECT | PERMISSIVE | anon,authenticated | using (is_active = true) | check -

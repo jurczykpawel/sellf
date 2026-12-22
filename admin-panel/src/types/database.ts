@@ -7740,6 +7740,19 @@ export type Database = {
         Args: { p_order_details: Json; p_profile: Json; p_status: string }
         Returns: boolean
       }
+      order_bump_on_sale: {
+        Args: { p_bump_product_id: string; p_main_product_id: string }
+        Returns: boolean
+      }
+      order_bump_price: {
+        Args: {
+          p_allow_custom_price: boolean
+          p_bump_price: number
+          p_custom_price_min: number
+          p_price: number
+        }
+        Returns: number
+      }
       order_granted_components: {
         Args: { p_transaction_id: string }
         Returns: string[]
