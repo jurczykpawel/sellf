@@ -2179,5 +2179,14 @@
   ],
   "6b852c52022e256f7361c48bedc76f13c3451a27": [
     "none — three template labels in the admin notice match the names in Supabase"
+  ],
+  "81a4c54228d81a7c9813eb081fe5ef7c7f1940f0": [
+    "configuration.md",
+    "quick-start.md",
+    "docker-simple.md",
+    "full-stack.md",
+    "deployment-coolify.md",
+    "deployment-vercel-netlify.md",
+    "deployment-mikrus.md"
   ]
 }
