@@ -1,5 +1,7 @@
 # Traditional Bank Transfers
 
+Placement is counted per e-mail and NIP with `checkIdentityRateLimit()`, right before the order is written (a form that fails a check counts nothing): 10 an hour per identity and network, then 40 an hour per identity; 10 requests per 5 minutes per IP stays on top.
+
 `bank_transfer_config` stores private shop settings; `save_bank_transfer_config` is
 admin-only and audits configuration changes without bank details. Buyer profiles
 opt in through `bank_transfer_for`; products without a profile cannot use transfers.

@@ -11,7 +11,7 @@ import {
   buildPostCheckoutMagicLinkRedirect,
   getLoginReturnPath,
 } from '@/lib/auth/magic-link-redirect';
-import { checkRateLimit } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 
@@ -55,6 +55,8 @@ export interface SendTrustedMagicLinkInput {
   retry?: AuthMailRetryKind;
   /** An explicit resend: a refused link is parked even after an earlier delivery (limits unchanged). */
   resend?: boolean;
+  /** A visitor asked for this mail: it also counts against their network's share of the inbox limit. */
+  visitorRequest?: boolean;
   /** Hash of the requesting browser's device cookie, added to the delivered link only (never to the retry queue). */
   deviceBinding?: string;
 }
@@ -103,7 +105,8 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
   const normalizedEmail = input.email.trim().toLowerCase();
 
   // Address variants that reach the same inbox (+tag, Gmail dots) share one daily limit.
-  const emailAllowed = input.paidTransferAccess || await allowMailToAddress(normalizedEmail);
+  const emailAllowed = input.paidTransferAccess
+    || await allowMailToAddress(normalizedEmail, input.visitorRequest ? await getRateLimitIdentifier() : undefined);
   // Past the per-address limit only a mail for a known purchase waits in the queue (the queue
   // delivers it once the limit allows); anything else is refused.
   const knownPurchase = input.retry === 'license' || (input.retry === 'post_checkout' && Boolean(input.data?.purchase_product));
@@ -161,6 +164,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
 
   if (input.flow === 'login') {
     return sendTrustedMagicLink({
+      visitorRequest: true,
       email,
       redirectTo: buildLoginMagicLinkRedirect(origin, input.redirectTo, input.locale),
       data: { locale: input.locale === 'pl' ? 'pl' : 'en' },
@@ -172,6 +176,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
 
   if (input.flow === 'free_product') {
     return sendTrustedMagicLink({
+      visitorRequest: true,
       freeGrant: { productSlug: input.productSlug, locale: input.locale, couponCode: input.couponCode, successUrl: input.successUrl, customFieldValues: input.customFieldValues },
       email,
       redirectTo: buildFreeProductMagicLinkRedirect({
@@ -202,6 +207,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
     return queueAuthMailRetry({ email: email.trim().toLowerCase(), redirectTo, data, kind: 'post_checkout', code: 'rate_limited', reopenSent: input.resend });
   }
   return sendTrustedMagicLink({
+    visitorRequest: true,
     retry: 'post_checkout',
     ...(input.resend ? { resend: true } : {}),
     data,

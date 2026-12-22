@@ -21,7 +21,7 @@ vi.mock('@/lib/services/free-grant-context', () => ({ prepareFreeGrantRequest })
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({}) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken }));
 vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit, checkRateLimitForIdentifier }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit, checkRateLimitForIdentifier, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/embed/checkout-embed', () => ({
   getSellfBaseUrl: () => 'https://shop.example.com',
 }));
@@ -95,7 +95,7 @@ describe('requestMagicLink', () => {
     expect(result).toMatchObject({ ok: false, code: 'address_rate_limited' });
     expect(checkRateLimitForIdentifier).toHaveBeenCalledWith(
       'magic_link_email',
-      5,
+      20,
       1440,
       'email:buyer@example.com',
     );
@@ -110,7 +110,7 @@ describe('requestMagicLink', () => {
   ])('counts the per-email daily limit for %s against the inbox it reaches', async (email, bucket) => {
     await requestMagicLink({ ...BASE_INPUT, email });
 
-    expect(checkRateLimitForIdentifier).toHaveBeenCalledWith('magic_link_email', 5, 1440, bucket);
+    expect(checkRateLimitForIdentifier).toHaveBeenCalledWith('magic_link_email', 20, 1440, bucket);
     expect(deliverMagicLink).toHaveBeenCalledWith(expect.objectContaining({ email: email.toLowerCase() }));
   });
 
@@ -326,7 +326,7 @@ describe('sendTrustedMagicLink', () => {
     expect(result).toMatchObject({ ok: false, code: 'address_rate_limited' });
     expect(checkRateLimitForIdentifier).toHaveBeenCalledWith(
       'magic_link_email',
-      5,
+      20,
       1440,
       'email:buyer@example.com',
     );

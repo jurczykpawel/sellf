@@ -15,7 +15,7 @@ const m = vi.hoisted(() => ({ emit: vi.fn(), user: vi.fn(), from: vi.fn(), trigg
 vi.mock('@/lib/services/free-access-events', () => ({ emitFreeAccessLead: m.emit }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: m.user }, from: m.from }) }));
 vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: m.trigger } }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
 
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';

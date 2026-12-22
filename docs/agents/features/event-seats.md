@@ -6,6 +6,7 @@ The service-only `event_availability` RPC is the shared availability calculation
 `place_order` locks the selected session, rechecks tier pricing and hold limits, and
 calls the private `_place_order_without_event` within the same transaction. Event
 line snapshots retain the session and tier identifiers, title and start time.
+`event_hold_limits` caps open holds per session: 3 per e-mail and network, 5 per network, 10 per e-mail across networks.
 `_order_grant_and_record` confirms seats through `confirm_event_order`; late payments
 retain fulfillment and record `metadata.oversold` when inventory cannot be reacquired.
 Event authoring replaces `sessions` and nested `tiers` atomically through

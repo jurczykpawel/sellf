@@ -16,7 +16,8 @@ import { issueInvoiceForTransaction } from '@/lib/invoicing/service';
 import { createTransferTokenSigner } from '@/lib/orders/transfer-token';
 import { sendOrderNotice } from '@/lib/orders/transfer-mail';
 import { dispatchTransferEvent } from '@/lib/orders/bank-transfer-service';
-import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
 import { getClientIp } from '@/lib/security/client-ip';
 import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttribution } from '@/lib/attribution/store';
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
@@ -35,6 +36,9 @@ const inputSchema = z.object({
   captchaToken: z.string().min(1).max(16384), customFieldValues: z.record(z.string(), z.string()).optional(),
   attribution: z.record(z.string(), z.unknown()).optional(),
 }).strict();
+/** Orders an hour for one e-mail or NIP (each): per network and across networks. */
+const TRANSFER_IDENTITY_LIMITS = { perNetwork: 10, total: 40 };
+const TRANSFER_IDENTITY_WINDOW_MINUTES = 60;
 const couponSchema = z.object({ valid: z.literal(true), id: z.uuid(), code: z.string(), discount_type: z.enum(['percentage', 'fixed', 'set_price']),
   discount_value: z.number(), exclude_order_bumps: z.boolean(), allowed_product_ids: z.array(z.string()).optional() });
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -70,10 +74,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!buyer || typeof buyer !== 'object' || Array.isArray(buyer)) return fail('Transfer unavailable');
     buyer.email = email;
     if (body.quantity !== undefined && body.quantity !== validation.quantity) return fail('Quantity mismatch');
-    for (const identifier of [email, ...(typeof buyer.nip === 'string' && buyer.nip ? [buyer.nip] : [])]) {
-      const key = createHash('sha256').update(identifier).digest('hex');
-      if (!await checkRateLimitForIdentifier('bank_transfer_identity', 10, 60, key)) return fail('Too many orders', 429);
-    }
     const defs = validateCustomFieldDefinitions(product.custom_checkout_fields ?? []);
     if (!defs.ok) return fail('Invalid checkout configuration', 500);
     const custom = validateCustomFieldValues(defs.value, body.customFieldValues ?? {}, { requireAll: true });
@@ -126,6 +126,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       grantAccessOnPlacement: config.data.bank_transfer_grant_access_on_placement, eventMode: Boolean(product.event_mode),
     }) > ORDER_PAYLOAD_MAX_BYTES) {
       return NextResponse.json({ errors: [{ field: 'moduleValues', code: 'details_too_large' }] }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
+    }
+    // Counted last, so a form that fails a check uses up nobody's allowance.
+    const network = await getRateLimitIdentifier();
+    for (const identifier of [email, ...(typeof buyer.nip === 'string' && buyer.nip ? [buyer.nip] : [])]) {
+      const key = createHash('sha256').update(identifier).digest('hex');
+      if (!await checkIdentityRateLimit('bank_transfer_identity', key, network, TRANSFER_IDENTITY_LIMITS, TRANSFER_IDENTITY_WINDOW_MINUTES)) return fail('Too many orders', 429);
     }
     await storeCheckoutAttribution(db, [attributionRef], body.attribution, await attributionRequestContext(request.headers));
     const placed = await db.rpc('bank_transfer_order', { p_order: order as unknown as Json, p_lines: lines as unknown as Json });

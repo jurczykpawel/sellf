@@ -266,6 +266,7 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
         const buyerLocale = await buyerOrderLocale(verification);
         const magicResult = await sendTrustedMagicLink({
           deviceBinding: deviceBindingFromRequest(await headers()),
+          visitorRequest: true,
           retry: 'post_checkout',
           email: customerEmail,
           data: await purchaseEventMail(customerEmail, product.id, purchaseSessionId, payment_intent, buyerLocale),

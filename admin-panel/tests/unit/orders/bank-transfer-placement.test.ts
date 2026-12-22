@@ -9,7 +9,7 @@ vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: mocks.captcha }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 vi.mock('@/lib/stripe/checkout-config', () => ({ getCheckoutConfig: async () => ({ collect_terms_of_service: mocks.collect }) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: mocks.user } }) } }) }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: mocks.rate, checkRateLimitForIdentifier: mocks.identity }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: mocks.rate, checkRateLimitForIdentifier: mocks.identity, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/orders/bank-transfer-service', () => ({ dispatchTransferEvent: mocks.event }));
 vi.mock('@/lib/events/checkout', () => ({ resolveEventCheckout: vi.fn() }));
 vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true, validateTemporalAvailability: vi.fn() } }));
@@ -60,7 +60,8 @@ describe('public bank transfer endpoint', () => {
       p_lines: [expect.objectContaining({ quantity: 2, unit_price: 100, total_price: 200, vat_rate: 23, tax_behavior: 'exclusive' })],
     }));
     expect((await response.json()).amount).toBe(24600);
-    expect(mocks.identity).toHaveBeenCalledTimes(2);
+    // E-mail and NIP, each counted for the network and in total.
+    expect(mocks.identity).toHaveBeenCalledTimes(4);
   });
   it('schedules automatic invoicing after the response and includes an order link token', async () => {
     const response = await POST(request(body));

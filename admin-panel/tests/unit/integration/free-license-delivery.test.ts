@@ -11,7 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const state = vi.hoisted(() => ({ client: null as unknown as SupabaseClient, adminId: '' }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw Error(`NEXT_REDIRECT:${url}`); } }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => state.client }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/auth-server', () => ({ requireAdminApiWithRequest: async () => ({ user: { id: state.adminId } }) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
 vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));

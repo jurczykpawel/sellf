@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({ client: null as unknown as SupabaseClient }));
 vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
 vi.mock('next/navigation', () => ({ redirect: (url: string) => { throw Error(`NEXT_REDIRECT:${url}`); } }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => state.client }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/tracking', () => ({ trackServerSideConversion: async () => {} }));
 // Only this owned receiver uses the local transport fixture.
 vi.mock('@/lib/validations/webhook', async original => ({

@@ -11,6 +11,8 @@ Add a session with start/end dates, time zone, title, venue, optional additional
 
 Every session needs at least one price tier. For example, offer **30 seats at PLN 47** until a chosen date, followed by **PLN 67** with no tier limit. Tier seats and total session seats are separate limits. Sellf selects the cheapest available tier; reserved seats count against availability for 30 minutes. Schedule `/api/cron?job=seat-reservations-expire` every minute with the existing `CRON_SECRET` so expired reservations return their seats. Enter each tier's label, price, seat limit, optional sale end and unique order.
 
+Seats held for unfinished payments are limited per session: 3 per e-mail address and network, 5 per network and 10 per e-mail address in total.
+
 Save the product, reopen its settings and select **What buyers will see / orders**. The preview uses the same availability calculation as checkout and shows remaining seats at the current price, the next price and the sale deadline. The session overview shows sold, reserved and available seats, and pages of orders with participants. **Export participants CSV** exports confirmed participants and requires the same Sellf license as payment CSV exports.
 
 You can update a purchased session's date or venue. Sessions and tiers referenced by reservations cannot be removed; close sales instead. API v1 product GET responses include `event_mode` and `sessions`, with nested `tiers`. POST/PATCH accepts the same fields. Omit `sessions` to retain it or send a complete replacement list, preserving existing session/tier IDs. Removing referenced entries returns HTTP 409. The MCP product tools support the same input.
