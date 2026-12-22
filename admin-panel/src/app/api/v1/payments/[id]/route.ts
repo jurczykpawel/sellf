@@ -62,7 +62,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const { data: payment, error } = await adminClient
       .from('payment_transactions')
       .select(`
-        id,order_number,sales_mode, tax_liability, presentment_amount, presentment_currency,payment_provider,payment_due_at,subscription_id,transfer_details,order_details,
+        id,order_number,sales_mode, tax_liability, presentment_amount, presentment_currency, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at,payment_provider,payment_due_at,subscription_id,transfer_details,order_details,
         transfer_mail_sent_at,reminder_mail_sent_at,cancelled_mail_sent_at,transfer_paid_mail_sent_at,
         transfer_mail_delivery_unknown,reminder_mail_delivery_unknown,cancelled_mail_delivery_unknown,transfer_paid_mail_delivery_unknown,
         reminder_at,release_at,invoice_hold_at,transfer_declared_at,transfer_declared_note,cancel_reason,cancel_note,reopened_at,provider_payment_ref,source_system,source_ref,source_gateway,

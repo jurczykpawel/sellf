@@ -12,7 +12,7 @@ function setup() {
   let busy = false, saved = false;
   const claim = vi.fn(async () => { if (busy) return false; busy = true; return true; });
   const finish = vi.fn(async () => { saved = true; busy = false; return true; });
-  const provider: InvoiceProvider = { id: 'fakturownia', findByExternalKey: vi.fn(async () => null), issue: vi.fn(async () => issued) };
+  const provider: InvoiceProvider = { id: 'fakturownia', exchangeCurrencies: [], findByExternalKey: vi.fn(async () => null), issue: vi.fn(async () => issued) };
   return { claim, finish, provider, saved: () => saved };
 }
 describe('durable invoice attempts', () => {

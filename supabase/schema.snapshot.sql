@@ -7851,12 +7851,12 @@ BEGIN
   SELECT COALESCE(jsonb_object_agg(currency, total), '{}'::jsonb)
   INTO v_total_revenue_by_currency
   FROM (
-    SELECT pt.currency, SUM(GREATEST(pt.amount - COALESCE(pt.refunded_amount, 0), 0)) as total
+    SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total
     FROM public.payment_transactions pt
     WHERE pt.status IN ('completed', 'partially_refunded')
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
       AND (p_goal_start_date IS NULL OR pt.created_at >= p_goal_start_date)
-    GROUP BY pt.currency
+    GROUP BY 1
   ) sub;
 
   SELECT
@@ -7864,12 +7864,12 @@ BEGIN
     COALESCE(SUM(order_count), 0)::INTEGER
   INTO v_today_revenue_by_currency, v_today_orders
   FROM (
-    SELECT pt.currency, SUM(GREATEST(pt.amount - COALESCE(pt.refunded_amount, 0), 0)) as total, COUNT(*) as order_count
+    SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total, COUNT(*) as order_count
     FROM public.payment_transactions pt
     WHERE pt.status IN ('completed', 'partially_refunded')
       AND pt.created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
       AND (p_product_id IS NULL OR pt.product_id = p_product_id)
-    GROUP BY pt.currency
+    GROUP BY 1
   ) sub;
 
   SELECT pt.created_at INTO v_last_order_at
@@ -7925,8 +7925,8 @@ BEGIN
   sales AS (
     SELECT
       EXTRACT(HOUR FROM pt.created_at AT TIME ZONE v_timezone)::INTEGER AS sale_hour,
-      pt.currency,
-      SUM(GREATEST(pt.amount - COALESCE(pt.refunded_amount, 0), 0)) AS total_amount,
+      coalesce(pt.base_currency, pt.currency) AS currency,
+      SUM(public.report_kept(pt)) AS total_amount,
       COUNT(*) AS total_orders
     FROM public.payment_transactions pt
     WHERE pt.status IN ('completed', 'partially_refunded')
@@ -8188,10 +8188,10 @@ BEGIN
   IF NOT (SELECT public.is_admin()) THEN RAISE EXCEPTION 'Access denied'; END IF;
   IF p_today_start IS NULL OR p_month_start IS NULL THEN RAISE EXCEPTION 'Date boundaries are required'; END IF;
   WITH amounts AS (
-    SELECT upper(currency) AS currency, status, created_at, coalesce(refunded_amount, 0) AS refunded,
-      CASE WHEN status IN ('completed', 'partially_refunded') THEN greatest(amount - coalesce(refunded_amount, 0), 0) ELSE 0 END AS retained,
+    SELECT upper(coalesce(base_currency, currency)) AS currency, status, created_at, public.report_returned(pt) AS refunded,
+      CASE WHEN status IN ('completed', 'partially_refunded') THEN public.report_kept(pt) ELSE 0 END AS retained,
       status IN ('completed', 'partially_refunded') AS paid
-    FROM public.payment_transactions
+    FROM public.payment_transactions pt
   ), currencies AS (
     SELECT currency,
       count(*) FILTER (WHERE paid) AS transactions,
@@ -8345,16 +8345,16 @@ DECLARE result jsonb;
 BEGIN
   IF NOT (SELECT public.is_admin()) THEN RAISE EXCEPTION 'Access denied'; END IF;
   SELECT coalesce(jsonb_agg(to_jsonb(groups)), '[]'::jsonb) INTO result FROM (
-    SELECT product_id, upper(currency) AS currency, status,
+    SELECT product_id, upper(coalesce(base_currency, currency)) AS currency, status,
       date_trunc('day', created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS created_at,
-      sum(CASE WHEN status = 'refunded' THEN 0 ELSE greatest(amount - coalesce(refunded_amount, 0), 0) END) AS amount,
-      sum(coalesce(refunded_amount, 0)) AS refunded_amount, count(*) AS transaction_count
-    FROM public.payment_transactions
+      sum(CASE WHEN status = 'refunded' THEN 0 ELSE public.report_kept(pt) END) AS amount,
+      sum(public.report_returned(pt)) AS refunded_amount, count(*) AS transaction_count
+    FROM public.payment_transactions pt
     WHERE status IN ('completed', 'partially_refunded', 'refunded')
       AND (p_start IS NULL OR created_at >= p_start)
       AND (p_end IS NULL OR created_at <= p_end)
       AND (p_product_id IS NULL OR product_id = p_product_id)
-    GROUP BY product_id, upper(currency), status, date_trunc('day', created_at AT TIME ZONE 'UTC')
+    GROUP BY product_id, upper(coalesce(base_currency, currency)), status, date_trunc('day', created_at AT TIME ZONE 'UTC')
   ) groups;
   RETURN result;
 END;
@@ -8398,8 +8398,8 @@ BEGIN
   FROM (
     SELECT
       TO_CHAR(pt.created_at AT TIME ZONE v_timezone, 'YYYY-MM-DD') AS day,
-      pt.currency,
-      SUM(GREATEST(pt.amount - COALESCE(pt.refunded_amount, 0), 0)) AS total,
+      coalesce(pt.base_currency, pt.currency) AS currency,
+      SUM(public.report_kept(pt)) AS total,
       COUNT(*) AS orders
     FROM public.payment_transactions pt
     WHERE pt.status IN ('completed', 'partially_refunded')
@@ -13083,6 +13083,23 @@ $$;
 ALTER FUNCTION public.owns_product_access(p_product_id uuid, p_include_expired boolean) OWNER TO postgres;
 
 --
+-- Name: payment_base_amount_paid(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.payment_base_amount_paid() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  NEW.base_amount := greatest(sign(NEW.amount), round(NEW.amount / public.currency_minor_factor(NEW.currency)
+    / NEW.fx_rate * public.currency_minor_factor(NEW.base_currency)));
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.payment_base_amount_paid() OWNER TO postgres;
+
+--
 -- Name: payment_line_base_net(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14638,6 +14655,35 @@ END $$;
 
 
 ALTER FUNCTION public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) OWNER TO postgres;
+
+--
+-- Name: report_kept(public.payment_transactions); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.report_kept(tx public.payment_transactions) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT greatest(coalesce(tx.base_amount, tx.amount) - public.report_returned(tx), 0)
+$$;
+
+
+ALTER FUNCTION public.report_kept(tx public.payment_transactions) OWNER TO postgres;
+
+--
+-- Name: report_returned(public.payment_transactions); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.report_returned(tx public.payment_transactions) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE WHEN tx.base_amount IS NULL THEN coalesce(tx.refunded_amount, 0)
+    ELSE coalesce(round(tx.base_amount * coalesce(tx.refunded_amount, 0) / nullif(tx.amount, 0)), 0) END
+$$;
+
+
+ALTER FUNCTION public.report_returned(tx public.payment_transactions) OWNER TO postgres;
 
 --
 -- Name: reset_license_expiry_notice(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -23200,6 +23246,13 @@ CREATE TRIGGER participant_recordings_release AFTER UPDATE OF status ON public.p
 
 
 --
+-- Name: payment_transactions payment_base_amount_paid; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER payment_base_amount_paid BEFORE UPDATE OF status ON public.payment_transactions FOR EACH ROW WHEN (((new.status = 'completed'::text) AND (old.status = ANY (ARRAY['pending'::text, 'abandoned'::text])) AND (new.fx_rate IS NOT NULL))) EXECUTE FUNCTION public.payment_base_amount_paid();
+
+
+--
 -- Name: payment_line_items payment_line_base_net; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -27862,6 +27915,8 @@ function | public.owns_product_access(p_product_id uuid, p_include_expired boole
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | authenticated | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | postgres | EXECUTE | postgres | -
 function | public.owns_product_access(p_product_id uuid, p_include_expired boolean) | service_role | EXECUTE | postgres | -
+function | public.payment_base_amount_paid() | postgres | EXECUTE | postgres | -
+function | public.payment_base_amount_paid() | service_role | EXECUTE | postgres | -
 function | public.payment_line_base_net() | postgres | EXECUTE | postgres | -
 function | public.payment_line_base_net() | service_role | EXECUTE | postgres | -
 function | public.payment_provider_kind(p_provider text) | postgres | EXECUTE | postgres | -
@@ -27957,6 +28012,10 @@ function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_pub
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
 function | public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) | postgres | EXECUTE | postgres | -
 function | public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) | service_role | EXECUTE | postgres | -
+function | public.report_kept(tx payment_transactions) | postgres | EXECUTE | postgres | -
+function | public.report_kept(tx payment_transactions) | service_role | EXECUTE | postgres | -
+function | public.report_returned(tx payment_transactions) | postgres | EXECUTE | postgres | -
+function | public.report_returned(tx payment_transactions) | service_role | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | postgres | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | service_role | EXECUTE | postgres | -
 function | public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) | postgres | EXECUTE | postgres | -

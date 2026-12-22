@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
     // Build query
     let query = paymentSearchQuery(adminClient, search)
       .select(`
-        id,order_number,sales_mode, tax_liability, presentment_amount, presentment_currency,
+        id,order_number,sales_mode, tax_liability, presentment_amount, presentment_currency, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at,
         customer_email,
         amount,
         currency,

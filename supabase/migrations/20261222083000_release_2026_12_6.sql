@@ -1587,3 +1587,248 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.claim_order_fulfillment(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_order_fulfillment(uuid) TO service_role;
+
+-- C5: after payment. The base value of a converted order follows the amount really paid (Stripe Tax may add VAT to
+-- a net price), at the rate frozen on the order, and is written once, by the completion.
+CREATE OR REPLACE FUNCTION public.payment_base_amount_paid() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  NEW.base_amount := greatest(sign(NEW.amount), round(NEW.amount / public.currency_minor_factor(NEW.currency)
+    / NEW.fx_rate * public.currency_minor_factor(NEW.base_currency)));
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.payment_base_amount_paid() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS payment_base_amount_paid ON public.payment_transactions;
+CREATE TRIGGER payment_base_amount_paid BEFORE UPDATE OF status ON public.payment_transactions FOR EACH ROW
+  WHEN (NEW.status = 'completed' AND OLD.status IN ('pending', 'abandoned') AND NEW.fx_rate IS NOT NULL)
+  EXECUTE FUNCTION public.payment_base_amount_paid();
+
+-- What reports count, in the product currency: a converted order by its base value (a refund takes the same share of
+-- it, rounded on the running total, so partial refunds add up), every other order by its own amounts.
+CREATE OR REPLACE FUNCTION public.report_returned(tx public.payment_transactions) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE WHEN tx.base_amount IS NULL THEN coalesce(tx.refunded_amount, 0)
+    ELSE coalesce(round(tx.base_amount * coalesce(tx.refunded_amount, 0) / nullif(tx.amount, 0)), 0) END
+$$;
+CREATE OR REPLACE FUNCTION public.report_kept(tx public.payment_transactions) RETURNS numeric
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT greatest(coalesce(tx.base_amount, tx.amount) - public.report_returned(tx), 0)
+$$;
+REVOKE ALL ON FUNCTION public.report_returned(public.payment_transactions) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.report_kept(public.payment_transactions) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.report_returned(public.payment_transactions) TO service_role;
+GRANT EXECUTE ON FUNCTION public.report_kept(public.payment_transactions) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.get_detailed_revenue_stats(p_product_id uuid DEFAULT NULL::uuid, p_goal_start_date timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_total_revenue_by_currency JSONB;
+  v_today_revenue_by_currency JSONB;
+  v_today_orders INTEGER;
+  v_last_order_at TIMESTAMPTZ;
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT COALESCE(jsonb_object_agg(currency, total), '{}'::jsonb)
+  INTO v_total_revenue_by_currency
+  FROM (
+    SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total
+    FROM public.payment_transactions pt
+    WHERE pt.status IN ('completed', 'partially_refunded')
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+      AND (p_goal_start_date IS NULL OR pt.created_at >= p_goal_start_date)
+    GROUP BY 1
+  ) sub;
+
+  SELECT
+    COALESCE(jsonb_object_agg(currency, total), '{}'::jsonb),
+    COALESCE(SUM(order_count), 0)::INTEGER
+  INTO v_today_revenue_by_currency, v_today_orders
+  FROM (
+    SELECT coalesce(pt.base_currency, pt.currency) AS currency, SUM(public.report_kept(pt)) as total, COUNT(*) as order_count
+    FROM public.payment_transactions pt
+    WHERE pt.status IN ('completed', 'partially_refunded')
+      AND pt.created_at >= (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+    GROUP BY 1
+  ) sub;
+
+  SELECT pt.created_at INTO v_last_order_at
+  FROM public.payment_transactions pt
+  WHERE pt.status IN ('completed', 'partially_refunded')
+    AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+  ORDER BY pt.created_at DESC
+  LIMIT 1;
+
+  RETURN jsonb_build_object(
+    'totalRevenue', v_total_revenue_by_currency,
+    'todayRevenue', v_today_revenue_by_currency,
+    'todayOrders', v_today_orders,
+    'lastOrderAt', v_last_order_at
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_hourly_revenue_stats(p_target_date date DEFAULT CURRENT_DATE, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text) RETURNS TABLE(hour integer, amount_by_currency jsonb, orders integer)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_timezone TEXT;
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT COALESCE(
+    (SELECT tz.name FROM pg_catalog.pg_timezone_names tz WHERE tz.name = p_timezone),
+    'UTC'
+  ) INTO v_timezone;
+
+  RETURN QUERY
+  WITH hours AS (
+    SELECT generate_series(0, 23) AS h
+  ),
+  sales AS (
+    SELECT
+      EXTRACT(HOUR FROM pt.created_at AT TIME ZONE v_timezone)::INTEGER AS sale_hour,
+      coalesce(pt.base_currency, pt.currency) AS currency,
+      SUM(public.report_kept(pt)) AS total_amount,
+      COUNT(*) AS total_orders
+    FROM public.payment_transactions pt
+    WHERE pt.status IN ('completed', 'partially_refunded')
+      AND (pt.created_at AT TIME ZONE v_timezone)::DATE = p_target_date
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+    GROUP BY 1, 2
+  ),
+  aggregated_sales AS (
+    SELECT
+      sale_hour,
+      jsonb_object_agg(currency, total_amount) AS amount_by_currency,
+      SUM(total_orders)::INTEGER AS total_orders
+    FROM sales
+    GROUP BY sale_hour
+  )
+  SELECT
+    hours.h,
+    COALESCE(aggregated_sales.amount_by_currency, '{}'::jsonb),
+    COALESCE(aggregated_sales.total_orders, 0)::INTEGER
+  FROM hours
+  LEFT JOIN aggregated_sales ON hours.h = aggregated_sales.sale_hour
+  ORDER BY hours.h ASC;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_sales_chart_data(p_start_date timestamp with time zone, p_end_date timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid, p_timezone text DEFAULT 'UTC'::text) RETURNS TABLE(date text, amount_by_currency jsonb, orders integer)
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  v_timezone TEXT;
+BEGIN
+  IF NOT ( select public.is_admin() ) THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT COALESCE(
+    (SELECT tz.name FROM pg_catalog.pg_timezone_names tz WHERE tz.name = p_timezone),
+    'UTC'
+  ) INTO v_timezone;
+
+  RETURN QUERY
+  SELECT
+    per_currency.day,
+    COALESCE(jsonb_object_agg(per_currency.currency, per_currency.total), '{}'::jsonb),
+    SUM(per_currency.orders)::INTEGER
+  FROM (
+    SELECT
+      TO_CHAR(pt.created_at AT TIME ZONE v_timezone, 'YYYY-MM-DD') AS day,
+      coalesce(pt.base_currency, pt.currency) AS currency,
+      SUM(public.report_kept(pt)) AS total,
+      COUNT(*) AS orders
+    FROM public.payment_transactions pt
+    WHERE pt.status IN ('completed', 'partially_refunded')
+      AND pt.created_at >= p_start_date
+      AND pt.created_at <= p_end_date
+      AND (p_product_id IS NULL OR pt.product_id = p_product_id)
+    GROUP BY 1, 2
+  ) per_currency
+  GROUP BY per_currency.day
+  ORDER BY per_currency.day ASC;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_payment_summary(p_today_start timestamp with time zone, p_month_start timestamp with time zone) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE result jsonb;
+BEGIN
+  IF NOT (SELECT public.is_admin()) THEN RAISE EXCEPTION 'Access denied'; END IF;
+  IF p_today_start IS NULL OR p_month_start IS NULL THEN RAISE EXCEPTION 'Date boundaries are required'; END IF;
+  WITH amounts AS (
+    SELECT upper(coalesce(base_currency, currency)) AS currency, status, created_at, public.report_returned(pt) AS refunded,
+      CASE WHEN status IN ('completed', 'partially_refunded') THEN public.report_kept(pt) ELSE 0 END AS retained,
+      status IN ('completed', 'partially_refunded') AS paid
+    FROM public.payment_transactions pt
+  ), currencies AS (
+    SELECT currency,
+      count(*) FILTER (WHERE paid) AS transactions,
+      count(*) FILTER (WHERE paid AND created_at >= p_today_start) AS today_transactions,
+      count(*) FILTER (WHERE paid AND created_at >= p_month_start) AS month_transactions,
+      coalesce(sum(retained), 0) AS revenue,
+      coalesce(sum(retained) FILTER (WHERE created_at >= p_today_start), 0) AS today,
+      coalesce(sum(retained) FILTER (WHERE created_at >= p_month_start), 0) AS month,
+      coalesce(sum(refunded) FILTER (WHERE refunded > 0), 0) AS refunds,
+      count(*) FILTER (WHERE status = 'pending') AS pending
+    FROM amounts GROUP BY currency
+  )
+  SELECT jsonb_build_object(
+    'total_transactions', coalesce(sum(transactions), 0),
+    'total_revenue', coalesce(sum(revenue), 0),
+    'today_revenue', coalesce(sum(today), 0),
+    'this_month_revenue', coalesce(sum(month), 0),
+    'refunded_amount', coalesce(sum(refunds), 0),
+    'pending_count', coalesce(sum(pending), 0),
+    'total_revenue_by_currency', coalesce(jsonb_object_agg(currency, revenue) FILTER (WHERE transactions > 0), '{}'::jsonb),
+    'today_revenue_by_currency', coalesce(jsonb_object_agg(currency, today) FILTER (WHERE today_transactions > 0), '{}'::jsonb),
+    'this_month_revenue_by_currency', coalesce(jsonb_object_agg(currency, month) FILTER (WHERE month_transactions > 0), '{}'::jsonb),
+    'refunded_amount_by_currency', coalesce(jsonb_object_agg(currency, refunds) FILTER (WHERE refunds > 0), '{}'::jsonb),
+    'by_currency', coalesce(jsonb_object_agg(currency, jsonb_build_object('total_revenue', revenue, 'transaction_count', transactions)) FILTER (WHERE transactions > 0), '{}'::jsonb)
+  ) INTO result FROM currencies;
+  RETURN result;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_revenue_groups(p_start timestamp with time zone DEFAULT NULL::timestamp with time zone, p_end timestamp with time zone DEFAULT NULL::timestamp with time zone, p_product_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE result jsonb;
+BEGIN
+  IF NOT (SELECT public.is_admin()) THEN RAISE EXCEPTION 'Access denied'; END IF;
+  SELECT coalesce(jsonb_agg(to_jsonb(groups)), '[]'::jsonb) INTO result FROM (
+    SELECT product_id, upper(coalesce(base_currency, currency)) AS currency, status,
+      date_trunc('day', created_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS created_at,
+      sum(CASE WHEN status = 'refunded' THEN 0 ELSE public.report_kept(pt) END) AS amount,
+      sum(public.report_returned(pt)) AS refunded_amount, count(*) AS transaction_count
+    FROM public.payment_transactions pt
+    WHERE status IN ('completed', 'partially_refunded', 'refunded')
+      AND (p_start IS NULL OR created_at >= p_start)
+      AND (p_end IS NULL OR created_at <= p_end)
+      AND (p_product_id IS NULL OR product_id = p_product_id)
+    GROUP BY product_id, upper(coalesce(base_currency, currency)), status, date_trunc('day', created_at AT TIME ZONE 'UTC')
+  ) groups;
+  RETURN result;
+END;
+$$;

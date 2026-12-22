@@ -320,6 +320,13 @@ const paymentResponse = z.looseObject({
   tax_liability: z.enum(['stripe','shop','review']).nullable(),
   presentment_amount: z.number().int().nullable().describe('Buyer amount in minor units, when available.'),
   presentment_currency: z.string().nullable(),
+  base_amount: z.number().int().nullable().describe('Converted orders only: value in the product currency (minor units) at the rate frozen on the order, before refunds. Sum this, not amount.'),
+  base_currency: z.string().nullable(),
+  exchange_rate: z.string().nullable().describe('1 unit of base_currency = exchange_rate units of currency, margin included.'),
+  exchange_rate_mid: z.string().nullable(),
+  exchange_margin_bps: z.number().int().nullable(),
+  exchange_rate_source: z.string().nullable(),
+  exchange_rate_at: z.string().nullable(),
 });
 
 const PAYMENTS: ApiOperation[] = [

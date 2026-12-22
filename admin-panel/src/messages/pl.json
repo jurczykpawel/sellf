@@ -3397,6 +3397,21 @@
       "statusError": "Nie udało się zmienić statusu bumpa"
     },
     "payments": {
+      "exchange": {
+        "title": "Przeliczenie",
+        "paidCurrency": "Waluta zapłaty",
+        "productCurrency": "Waluta produktu",
+        "rate": "Kurs zastosowany",
+        "midAndMargin": "Kurs średni i marża",
+        "source": "Źródło kursu",
+        "rateDate": "Data kursu",
+        "sources": {
+          "ecb": "ECB",
+          "exchangerate-api": "ExchangeRate-API",
+          "fixer": "Fixer",
+          "fixed": "kurs stały"
+        }
+      },
       "event": {
         "purchasedDate": "Termin w chwili zakupu",
         "title": "Wydarzenie",
@@ -3683,6 +3698,7 @@
         "title": "Sesje checkout"
       },
       "refund": {
+        "atOrderRate": "Po kursie zamówienia: {amount}",
         "titleSentence": "Przetwórz zwrot",
         "fullRefundSentence": "Pełny zwrot",
         "amountLabel": "Kwota zwrotu ({currency})",

@@ -257,7 +257,7 @@ export async function buildRefundIssuedPayloadFromTransaction(input: {
   // refund callers unchanged.
   const { data: txTax, error: orderError } = await input.supabaseClient
     .from('payment_transactions')
-    .select('net_total, tax_total, order_number, sales_mode, tax_liability, presentment_amount, presentment_currency, product_name, subscription_id, stripe_invoice_id, payment_provider')
+    .select('net_total, tax_total, order_number, sales_mode, tax_liability, presentment_amount, presentment_currency, product_name, subscription_id, stripe_invoice_id, payment_provider, base_currency, base_amount, fx_rate, fx_rate_mid, fx_margin_bps, fx_source, fx_rate_at')
     .eq('id', input.transaction.id)
     .maybeSingle();
   if (orderError) throw new Error('Refunded order unavailable');

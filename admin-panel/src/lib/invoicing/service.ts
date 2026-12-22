@@ -5,7 +5,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { configuredProvider, readInvoiceConfig } from '@/lib/invoicing/config';
 import { buildInvoiceInput, invoiceDate } from '@/lib/invoicing/input';
 import { PAYMENT_PROVIDERS, providerKind } from '@/lib/payments/providers';
-import type { InvoiceInput, InvoiceProvider, IssueResult } from '@/lib/invoicing/provider';
+import { issueInvoice, type InvoiceInput, type InvoiceProvider, type IssueResult } from '@/lib/invoicing/provider';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export function retryDelayMs(attempts: number): number | null { return attempts >= 5 ? null : 60000 * 2 ** (attempts - 1); }
@@ -52,9 +52,9 @@ export async function issueInvoiceForTransaction(transactionId: string, options:
     if (existing && (existing.provider_domain !== config.domain || (existing.attempts >= 5 && existing.status !== 'issuing'))) return { success: false, error: 'Invoice requires provider review' };
     let input: InvoiceInput | undefined, resolved: InvoiceProvider | null = null;
     const provider: InvoiceProvider = {
-      id: config.provider,
+      id: config.provider, exchangeCurrencies: [],
       findByExternalKey: async key => { resolved = await configuredProvider(config); return resolved ? resolved.findByExternalKey(key) : { success: false, error: 'Invoice provider not configured' }; },
-      issue: async value => resolved ? resolved.issue(value) : { success: false, error: 'Invoice provider not configured' },
+      issue: async value => resolved ? issueInvoice(resolved, value) : { success: false, error: 'Invoice provider not configured' },
     };
     const externalKey = existing?.external_key ?? `${config.instance_id}:${tx.order_number}`;
     const recoveryOnly = Boolean(existing && existing.attempts >= 5);

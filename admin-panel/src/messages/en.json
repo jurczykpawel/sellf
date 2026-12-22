@@ -3397,6 +3397,21 @@
       "statusError": "Failed to toggle bump status"
     },
     "payments": {
+      "exchange": {
+        "title": "Conversion",
+        "paidCurrency": "Paid in",
+        "productCurrency": "Product currency",
+        "rate": "Applied rate",
+        "midAndMargin": "Mid-market rate and margin",
+        "source": "Rate source",
+        "rateDate": "Rate date",
+        "sources": {
+          "ecb": "ECB",
+          "exchangerate-api": "ExchangeRate-API",
+          "fixer": "Fixer",
+          "fixed": "fixed rate"
+        }
+      },
       "event": {
         "purchasedDate": "Date at purchase",
         "title": "Event",
@@ -3683,6 +3698,7 @@
         "title": "Checkout Sessions"
       },
       "refund": {
+        "atOrderRate": "At the order rate: {amount}",
         "titleSentence": "Process refund",
         "fullRefundSentence": "Full refund",
         "amountLabel": "Refund amount ({currency})",

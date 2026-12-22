@@ -8085,6 +8085,18 @@ export type Database = {
         }
         Returns: Json
       }
+      report_kept: {
+        Args: {
+          tx: Database["public"]["Tables"]["payment_transactions"]["Row"]
+        }
+        Returns: number
+      }
+      report_returned: {
+        Args: {
+          tx: Database["public"]["Tables"]["payment_transactions"]["Row"]
+        }
+        Returns: number
+      }
       reset_sale_quantity_sold: {
         Args: { p_performed_by: string; p_product_id: string }
         Returns: number
