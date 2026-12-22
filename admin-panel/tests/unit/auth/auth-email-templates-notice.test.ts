@@ -31,7 +31,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('Auth mail templates of this release', () => {
   it('offers the exact subjects and files Supabase uses locally and the README lists', () => {
-    expect(AUTH_EMAIL_TEMPLATES.map(t => t.file)).toEqual(['confirmation.html', 'magic-link.html']);
+    expect(AUTH_EMAIL_TEMPLATES.map(t => t.file)).toEqual(['confirmation.html', 'magic-link.html', 'email-change.html', 'recovery.html', 'invite.html']);
     for (const template of AUTH_EMAIL_TEMPLATES) {
       const section = configToml.slice(configToml.indexOf(`[auth.email.template.${template.key}]`));
       expect(section.split('\n')[1]).toBe(`subject = '${template.subject}'`);
@@ -57,7 +57,7 @@ describe('Auth mail templates of this release', () => {
     for (const template of AUTH_EMAIL_TEMPLATES) hash.update(readFileSync(join(root, 'supabase/templates', template.file)));
     for (const template of AUTH_EMAIL_TEMPLATES) hash.update(`subject = '${template.subject}'`);
     expect({ version: AUTH_EMAIL_TEMPLATES_VERSION, sha256: hash.digest('hex') }).toEqual({
-      version: '2026.12.0', sha256: '2499c9f17070baba64ffc5d1be3fbbed325d52718be545d010a3a29562d757d9',
+      version: '2026.12.6', sha256: '65297306e5dc237a293af05f9c819becc435cc6985a51bdf77fa67557a60a880',
     });
   });
 

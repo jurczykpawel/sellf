@@ -314,9 +314,10 @@ describe('email link bound to the requesting browser', () => {
       expect(response.status).toBe(200);
     });
 
-    it('counts per client and per signed-in account, and not on the plain button page', async () => {
+    it('counts opens per client and per signed-in account, and names for signed-out visitors separately', async () => {
       await open(emailLink(null));
-      expect(checkRateLimit).not.toHaveBeenCalled();
+      expect(checkRateLimit.mock.calls).toEqual([['auth_callback_name', 20, 15]]);
+      checkRateLimit.mockClear();
       getUser.mockResolvedValue({ data: { user: USER }, error: null });
       await open(emailLink(null));
       expect(checkRateLimit.mock.calls).toEqual([
@@ -350,9 +351,9 @@ describe('email link bound to the requesting browser', () => {
     expect(html).not.toContain('buyer@example.com');
   });
 
-  it('W467d: never reads the link account address without a session', async () => {
-    await open(emailLink(null));
-    expect(getUserById).not.toHaveBeenCalled();
+  it('W467d: never shows the full link account address without a session', async () => {
+    const html = await (await open(emailLink(null))).text();
+    expect(html).not.toContain(USER.email);
   });
 
   it('logs no_cookie for a browser whose cookie the proxy created on this request', async () => {
@@ -409,5 +410,42 @@ describe('email link bound to the requesting browser', () => {
     expect(oauth.status).toBe(307);
     const failed = await open(`${ORIGIN}/auth/callback?error=access_denied&error_code=otp_expired`);
     expect(new URL(failed.headers.get('location')!).searchParams.get('error')).toBe('magic_link_expired');
+  });
+
+  it.each([['en', '/auth/callback'], ['pl', '/pl/auth/callback']])('(%s) names the masked account of the link to a visitor who is not signed in', async (_locale, path) => {
+    const html = await (await open(emailLink(null).replace('/auth/callback', path))).text();
+    expect(html).toContain('b***@e***.com');
+    expect(html).not.toContain(USER.email);
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('looks up no account for a signed-out visitor past the open limit', async () => {
+    checkRateLimit.mockResolvedValue(false);
+    const html = await (await open(emailLink(null))).text();
+    expect(emailLinkAccount).not.toHaveBeenCalled();
+    expect(html).not.toContain('b***@');
+  });
+
+  it.each(['token_hash', 'type'])('refuses a link carrying %s twice, on GET and on the button press', async name => {
+    const extra = name === 'token_hash' ? `token_hash=${'f'.repeat(56)}` : 'type=recovery';
+    const link = emailLink(deviceBindingFor(DEVICE)!).replace('/auth/callback?', `/auth/callback?${extra}&`);
+    const opened = await open(link, DEVICE);
+    expect(recovery(opened)).toMatchObject({ path: '/pl/login', error: 'magic_link_invalid' });
+
+    const body = new URLSearchParams({ token_hash: TOKEN, type: 'magiclink' });
+    body.append(name, name === 'token_hash' ? 'f'.repeat(56) : 'recovery');
+    const pressed = await POST(new NextRequest(`${ORIGIN}/auth/callback`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN }, body: body.toString(),
+    }));
+    expect(recovery(pressed)).toMatchObject({ path: '/login', error: 'magic_link_invalid' });
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('asks for the button on an address change link even when the browser is signed in to that account', async () => {
+    getUser.mockResolvedValue({ data: { user: USER }, error: null });
+    const response = await open(`${ORIGIN}/auth/callback?token_hash=${TOKEN}&type=email_change`);
+    expect(response.status).toBe(200);
+    expect(formFields(await response.text())).toMatchObject({ token_hash: TOKEN, type: 'email_change' });
+    expect(verifyOtp).not.toHaveBeenCalled();
   });
 });

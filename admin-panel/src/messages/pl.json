@@ -1077,7 +1077,10 @@
       "button": "Zaloguj się",
       "description": "Ten krok chroni Twój link przed programami, które sprawdzają pocztę.",
       "signedInAs": "Ta przeglądarka jest zalogowana na konto {email}. Logowanie tutaj przełączy ją na konto, do którego należy ten link.",
-      "signedInAsSwitch": "Ta przeglądarka jest zalogowana na konto {email}. Ten link loguje na konto {linkEmail}."
+      "signedInAsSwitch": "Ta przeglądarka jest zalogowana na konto {email}. Ten link loguje na konto {linkEmail}.",
+      "linkAccount": "Ten link loguje na konto {linkEmail}.",
+      "changePendingTitle": "Potwierdzenie przyjęte",
+      "changePendingDescription": "Został jeszcze jeden krok: otwórz link wysłany na drugi adres e-mail i potwierdź tam. Adres zmieni się po obu potwierdzeniach."
     },
     "magicLinkAddressRateLimit": "Dobowy limit wysyłania linków na ten adres został wykorzystany. Spróbuj ponownie po {time}.",
     "magicLinkRateLimit": "Zbyt wiele prób wysłania linku. Poczekaj 15 minut i spróbuj ponownie. Jeśli limit nadal obowiązuje, spróbuj następnego dnia.",
@@ -1148,7 +1151,10 @@
     "steps": "W Supabase otwórz Authentication → Email Templates. Dla każdego szablonu poniżej wklej treść pliku i temat, potem zapisz.",
     "templates": {
       "confirmation": "Confirm signup",
-      "magic_link": "Magic Link"
+      "magic_link": "Magic Link",
+      "email_change": "Zmiana adresu email",
+      "recovery": "Reset hasła",
+      "invite": "Zaproszenie"
     },
     "openFile": "Otwórz {file}",
     "subjectLabel": "Temat",

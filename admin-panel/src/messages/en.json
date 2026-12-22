@@ -1077,7 +1077,10 @@
       "button": "Sign in",
       "description": "This step protects your link from programs that scan email.",
       "signedInAs": "This browser is signed in as {email}. Signing in here switches it to the account this link belongs to.",
-      "signedInAsSwitch": "This browser is signed in as {email}. This link signs in as {linkEmail}."
+      "signedInAsSwitch": "This browser is signed in as {email}. This link signs in as {linkEmail}.",
+      "linkAccount": "This link signs in as {linkEmail}.",
+      "changePendingTitle": "Confirmation received",
+      "changePendingDescription": "One more step: open the link sent to your other e-mail address and confirm there. The address changes after both confirmations."
     },
     "magicLinkAddressRateLimit": "The daily link email limit for this address has been reached. Try again after {time}.",
     "magicLinkRateLimit": "Too many link requests. Wait 15 minutes and try again. If the limit remains, try again the next day.",
@@ -1148,7 +1151,10 @@
     "steps": "In Supabase open Authentication → Email Templates. For each template below, paste the content of the file and the subject, then save.",
     "templates": {
       "confirmation": "Confirm signup",
-      "magic_link": "Magic Link"
+      "magic_link": "Magic Link",
+      "email_change": "Change email address",
+      "recovery": "Reset password",
+      "invite": "Invite user"
     },
     "openFile": "Open {file}",
     "subjectLabel": "Subject",
