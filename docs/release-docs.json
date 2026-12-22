@@ -2150,5 +2150,8 @@
   ],
   "4ff83b27cf457d74272bde5e50465dbdf10f3955": [
     "configuration.md"
+  ],
+  "ca1ed5656edc82ab94a94b23aa305082bbdd7c3d": [
+    "none — internal check of the saved Stripe customer, no setting or visible step changes"
   ]
 }
