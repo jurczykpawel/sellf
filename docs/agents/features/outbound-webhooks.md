@@ -74,3 +74,5 @@ History import (`import_history_items`) sets the transaction-local `sellf.import
 ### Address check and test sends
 
 `WebhookDispatcher` starts its 5 s clock before `validateWebhookUrlAsync`, so a silent name server fails the attempt (408) instead of holding the queue. The validator logs a private address and never returns it. API keys get one shared reason for name lookup refusals: `urlRefusalFor` (save routes) and `deliveryErrorFor` (test and log routes); administrators see the distinct reasons. `testEndpoint` asks for `webhook-payload-customization` like `trigger()`: without it the plain envelope is sent with `omitCustomHeaders`.
+
+`invoice.payment_failed` delivery identity: invoice id, attempt count and subscription status.

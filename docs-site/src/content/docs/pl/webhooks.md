@@ -885,3 +885,9 @@ Przy zapisie możesz podać najwyżej 20 własnych nagłówków: nazwa do 64 zna
 Każda próba dostawy ma 5 sekund razem ze sprawdzeniem adresu (DNS). Adres wskazujący na nazwę prywatną lub bezużyteczną jest odrzucany; administrator w panelu widzi powód, a klucz API dostaje jeden wspólny: „Hostname could not be resolved to a public address”. Wewnętrzne adresy IP trafiają tylko do logu serwera.
 
 **Wyślij test** stosuje personalizację (pola i własne nagłówki) na tej samej zasadzie licencji co prawdziwe dostawy; bez tej licencji test wysyła zwykłe zdarzenie.
+
+## Nieudane płatności subskrypcji
+
+`invoice.payment_failed` wychodzi przy każdej próbie: o tożsamości wysyłki decydują faktura, `attemptCount` i status
+subskrypcji, więc ponowne dostarczenie tej samej próby przez Stripe daje jedną wysyłkę. Dostęp w Sellf kończy się
+według ustawienia produktu `payment_grace_days`.

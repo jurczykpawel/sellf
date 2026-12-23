@@ -411,3 +411,18 @@ Klucz powstaje z uprawnieniami, które wybierzesz. W panelu musi być zaznaczone
 Przy wąskich kluczach: `GET /products/{id}/deletion-impact` oddaje liczby z `products:write`, a z samym `products:read` tylko `hasHistory`; `GET /products/{id}/offer/config` oddaje `productName` i `productSlug` z `products:read` (albo w sesji panelu).
 
 **Eksporty CSV** (płatności, uczestnicy, lista produktów) zawierają wyłącznie tekst: wartość, która w arkuszu zaczęłaby formułę, także po średniku, tabulatorze lub końcu wiersza w środku, dostaje na początku apostrof.
+
+## Zasady subskrypcji
+
+Wznowić (`POST /api/subscriptions/{id}/resume`) można tylko anulowanie zaplanowane przez kupującego
+(`cancel_scheduled_by_buyer` na liście); zakończenie zaplanowane przez sprzedawcę daje **409**. Subskrypcja gościa
+pojawia się na liście po pierwszej płatności lub próbie.
+
+- **Jeden okres próbny na produkt i kupującego** (to samo konto, e-mail lub klient Stripe). Wracający kupujący płaci od
+  razu, a kasa pokazuje kwotę do zapłaty dziś. Odpowiedź kasy niesie `trialDays` (`null` = bez próby). Próba porzucona
+  przed płatnością się nie liczy. O usuniętych kontach nic nie jest zapamiętywane.
+- **Płacisz cenę z kasy:** kasa otwarta przed zmianą ceny kończy się na starej cenie.
+- **„Zapłać, ile chcesz”:** kwota sięga Twojego minimum i najmniejszej płatności Stripe; nie ma okresu próbnego.
+- **`payment_grace_days`** (0–90, domyślnie 14, osobno dla produktu, także istniejących): ile dni po ostatnim opłaconym
+  okresie działa dostęp, gdy odnowienie jest `past_due` lub `paused`. `0` kończy dostęp przy odrzuconej płatności.
+  Udana płatność przywraca dostęp. Dostęp z innego źródła zostaje.

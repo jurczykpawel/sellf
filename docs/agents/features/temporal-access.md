@@ -99,3 +99,13 @@ An event that only ends a stored subscription (`canceled`, `unpaid`, `incomplete
 account and product whatever the Stripe price, metadata, or customer (also deleted or without an e-mail) now say.
 Tests: `admin-panel/tests/unit/subscription-access/`.
 
+## Unpaid renewals and subscription terms
+
+- `past_due` / `paused`: `applyUnpaidGrace` (subscription handlers) takes the last paid period from paid invoices
+  (`current_period_end` moves forward at the renewal attempt) and calls `apply_subscription_payment_grace`, which stores
+  `subscriptions.unpaid_access_expires_at` = paid end + `products.payment_grace_days` and runs `recompute_product_access`.
+- The trigger `settle_subscription_state` reopens the access on `active`/`trialing` and clears
+  `cancel_scheduled_by_buyer` once no end is scheduled. Only the buyer's cancel route sets that flag.
+- One trial per product and buyer: `eligibleTrialDays` (`src/lib/subscriptions/trial.ts`), at both checkouts and again
+  in `update-payment-metadata` for a guest whose address was unknown at opening (409 `trial_used`).
+- Tests: `tests/unit/subscription-terms/`.
