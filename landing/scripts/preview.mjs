@@ -64,7 +64,7 @@ createServer(async (req, res) => {
       ...(await headers()),
       'Content-Type': mime[extname(path)] || 'application/octet-stream',
     };
-    // Like Pages: without byte ranges a film cannot be rewound or skipped.
+    // Without byte ranges Chrome cannot seek in a film. Cloudflare Pages does not serve them, so films need another host.
     const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '') ?? [];
     if (status === 200 && from && Number(from) < body.length) {
       const end = Math.min(to ? Number(to) : Infinity, body.length - 1);
