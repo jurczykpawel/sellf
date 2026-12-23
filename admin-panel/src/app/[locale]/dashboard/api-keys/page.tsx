@@ -1,5 +1,6 @@
 import ApiKeysPageContent from '@/components/ApiKeysPageContent';
-import { resolveCurrentTier, hasFeature } from '@/lib/license/features';
+import { hasFeature } from '@/lib/license/features';
+import { resolveCurrentTier } from '@/lib/license/resolve';
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {

@@ -1,5 +1,6 @@
 import WebhooksPageContent from '@/components/WebhooksPageContent';
-import { resolveCurrentTier, hasFeature } from '@/lib/license/features';
+import { hasFeature } from '@/lib/license/features';
+import { resolveCurrentTier } from '@/lib/license/resolve';
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {

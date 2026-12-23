@@ -97,7 +97,3 @@ export function getFeaturesForTier(tier: LicenseTier): Feature[] {
 export function getAllFeatures(): Record<Feature, LicenseTier> {
   return { ...FEATURE_TIERS };
 }
-
-// Re-export from resolve.ts for convenience
-export { resolveCurrentTier, checkFeature } from './resolve';
-export type { LicenseResolveOptions } from './resolve';
