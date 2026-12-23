@@ -117,6 +117,8 @@ test('a published post is found by search engines, feed readers and social cards
       [data.headline, data.inLanguage, data.datePublished, data.dateModified, data.image, data.url],
       [titles[lang], lang, '2026-01-02', '2026-01-02', image, url],
     );
+    assert.match(html, /"@type":"BreadcrumbList".*"position":3,"name":"[^"]+","item":"[^"]+\/blog\/gotowy\/"/);
+    assert.match(html, /class="byline"[^>]*>Sellf</);
     const { width, height } = await sharp(site.file(`og/blog/gotowy-${lang}.png`)).metadata();
     assert.deepEqual([width, height], [1200, 630]);
   }

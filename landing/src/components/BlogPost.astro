@@ -34,6 +34,15 @@ const jsonLd = [
     author: { '@type': 'Organization', name: 'Sellf', url: 'https://sellf.app/' },
     publisher: { '@type': 'Organization', name: 'Sellf', url: 'https://sellf.app/' },
   },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { name: 'Sellf', item: `https://sellf.app${home}` },
+      { name: 'Blog', item: `https://sellf.app${blogHome(locale)}` },
+      { name: post.title, item: url },
+    ].map((crumb, i) => ({ '@type': 'ListItem', position: i + 1, ...crumb })),
+  },
 ];
 ---
 
@@ -54,7 +63,7 @@ const jsonLd = [
         <p class="topic">{post.topic}</p>
         <h1>{post.title}</h1>
         <p class="post-lead">{post.description}</p>
-        <PostMeta locale={locale} post={post} />
+        <PostMeta locale={locale} post={post} full />
       </div>
       <Cover cover={post.cover} />
     </header>

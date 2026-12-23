@@ -51,7 +51,12 @@ Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml
 7. Language gate: run every Polish text through `/ghost` and its `harness.md`. No em dashes.
 8. Commands: `bun run new:post -- <slug> "<phrase>"`, write, then `bun run lint && bun run typecheck && bun run test`.
    `bun run check:blog` skips drafts: to check SEO rules, drop `draft: true` locally, run it, restore it.
-9. Keep `draft: true` in both files until the owner approves.
+9. Search and AI answers, checked by hand (the build does not see these):
+   - the first paragraph answers the question in 2–3 sentences, at most 60 words, and reads well on its own;
+   - at least one `##` heading is the buyer's question ("How to …", "Jak …");
+   - type the phrase into a search engine and its suggestions in each language, and use the words buyers use
+     (Polish: "lista mailingowa"); after a later change of substance set `updated`.
+10. Keep `draft: true` in both files until the owner approves.
 
 ## Optional analytics
 

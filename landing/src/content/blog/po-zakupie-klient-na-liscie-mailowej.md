@@ -1,7 +1,7 @@
 ---
-title: "Klient na liście mailowej zaraz po zakupie"
-keyword: "klient na liście mailowej"
-description: "Po zakupie klient na liście mailowej pojawia się sam: webhook Sellfa wysyła adres do n8n albo Make, a te dopisują go do Listmonka. Zobacz, jak."
+title: "Klient na liście mailingowej zaraz po zakupie"
+keyword: "klient na liście mailingowej"
+description: "Po zakupie klient na liście mailingowej pojawia się sam: webhook Sellfa wysyła adres do n8n albo Make, a te dopisują go do Listmonka. Zobacz, jak."
 date: 2026-12-23
 topic: integrations
 cover:
@@ -12,13 +12,13 @@ cover:
 draft: true
 ---
 
-Żeby po zakupie klient na liście mailowej pojawił się bez przepisywania, ustaw w Sellfie webhook na zdarzenie **Zakup zakończony** i przekaż go do n8n albo Make. Stamtąd adres trafia do Listmonka lub innego programu do newslettera. Sam Sellf nie wysyła kampanii mailowych.
+Żeby po zakupie klient na liście mailingowej pojawił się bez przepisywania, ustaw w Sellfie webhook na zdarzenie **Zakup zakończony** i przekaż go do n8n albo Make. Stamtąd adres trafia do Listmonka lub innego programu do newslettera. Sam Sellf nie wysyła kampanii mailowych.
 
 Ola sprzedaje e-book o domowym budżecie za 39 zł. Przy 100 sprzedażach miesięcznie przepisywała ręcznie 100 adresów. Po jednym ustawieniu każdy kupujący ląduje na liście „klienci” od razu po płatności. To przykład, liczba sprzedaży zależy od Ciebie.
 
 Zacznij od licencji. Tworzenie webhooków wymaga darmowej licencji Registered. Po rejestracji wklej klucz w **Ustawienia**, w zakładce **Licencja**, w polu **Klucz licencji**.
 
-## Jak sprawić, by klient na liście mailowej był od razu
+## Jak sprawić, by klient na liście mailingowej był od razu
 
 1. W n8n dodaj węzeł Webhook, który przyjmuje POST, opublikuj workflow i skopiuj adres produkcyjny. W Make tę rolę pełni Custom webhook.
 2. W panelu Sellfa otwórz **Webhooki** i kliknij **Dodaj Endpoint**.

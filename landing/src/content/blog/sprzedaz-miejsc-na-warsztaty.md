@@ -16,7 +16,7 @@ Sprzedaż miejsc na warsztaty ustawisz w Sellfie jako produkt z terminem, pulą 
 
 Ewa prowadzi warsztaty florystyczne na 45 osób. Do tej pory zbierała zgłoszenia w wiadomościach i sama sprawdzała, kto zapłacił. Chce sprzedać 30 miejsc po 47 zł, a następne 15 po 67 zł. Jeśli sprzeda wszystkie, zbierze 30 × 47 zł i 15 × 67 zł, czyli 2415 zł. Przy jednej cenie 47 zł byłoby 2115 zł. To przykład, Twoje pule i ceny mogą być zupełnie inne.
 
-## Sprzedaż miejsc na warsztaty krok po kroku
+## Jak ustawić sprzedaż miejsc na warsztaty
 
 Wydarzenie to produkt jednorazowy. Nie może być subskrypcją, zestawem ani produktem z ceną, którą wybiera kupujący.
 

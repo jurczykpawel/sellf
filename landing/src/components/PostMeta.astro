@@ -1,15 +1,20 @@
 ---
-/** Date and draft mark of a post. */
+/** Date and draft mark of a post; `full` adds the author and the date of the last change. */
 import { blogCopy, formatDate, type Post } from '../blog';
 import type { Locale } from '../content';
 interface Props {
   locale: Locale;
   post: Post;
+  full?: boolean;
 }
-const { locale, post } = Astro.props;
+const { locale, post, full = false } = Astro.props;
+const c = blogCopy[locale];
+const day = (date: Date) => date.toISOString().slice(0, 10);
 ---
 
 <p class="post-meta">
-  <time datetime={post.date.toISOString().slice(0, 10)}>{formatDate(post.date, locale)}</time>
-  {post.draft && <span class="draft">{blogCopy[locale].draft}</span>}
+  {full && <span class="byline">Sellf</span>}
+  <time datetime={day(post.date)}>{formatDate(post.date, locale)}</time>
+  {full && day(post.updated) !== day(post.date) && <span>{c.updated} <time datetime={day(post.updated)}>{formatDate(post.updated, locale)}</time></span>}
+  {post.draft && <span class="draft">{c.draft}</span>}
 </p>
