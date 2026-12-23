@@ -326,6 +326,7 @@
     },
     "customFieldsInvalid": "Please fix the highlighted fields above.",
     "trial": {
+      "payToday": "Pay today: {amount}. The free trial of this product has already been used.",
       "today": "Today",
       "freeDays": "{days, plural, one {# day free} other {# days free}}",
       "after": "After the trial",
@@ -2557,6 +2558,8 @@
           "billingIntervalHelp": "How often the customer is charged. The admin UI supports monthly and yearly billing; API/database remain compatible with Stripe intervals.",
           "trialDays": "Trial period (days)",
           "trialDaysHelp": "Days of free access before the first charge. Leave empty to disable.",
+          "paymentGraceDays": "Access after a failed payment (days)",
+          "paymentGraceDaysHelp": "0 = access ends as soon as the card is declined. A successful payment restores it.",
           "interval": {
             "day": "Day",
             "week": "Week",

@@ -10,8 +10,11 @@ export interface TrialBuyer {
 }
 
 /** The trial length this buyer gets for the product, or null when the first payment is due now. */
-export async function eligibleTrialDays(product: Parameters<typeof getTrialDays>[0] & { id: string }, buyer: TrialBuyer): Promise<number | null> {
-  const days = getTrialDays(product);
+export async function eligibleTrialDays(
+  product: { id: string; product_type?: string | null; trial_days?: number | null; allow_custom_price?: boolean | null },
+  buyer: TrialBuyer,
+): Promise<number | null> {
+  const days = getTrialDays({ product_type: product.product_type as 'subscription' | 'one_time', trial_days: product.trial_days, allow_custom_price: !!product.allow_custom_price });
   if (!days) return null;
   const db = createPlatformClient();
   const users = new Set(buyer.userId ? [buyer.userId] : []);

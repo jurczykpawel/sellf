@@ -108,6 +108,9 @@ interface CustomPaymentFormProps {
   /** The sale price has only `left` units free for this buyer. */
   onSaleUnits?: (left: number) => void;
   onSessionExpired?: () => void;
+  trialDays?: number | null;
+  /** The typed address already had this product's trial. */
+  onTrialUsed?: (email: string) => void;
   onRegisterServerUpdate?: (runner: ServerUpdateRunner | null) => void;
 }
 
@@ -138,6 +141,7 @@ export default function CustomPaymentForm({
   customFieldErrors,
   onCustomFieldErrorsChange,
   onCouponUnavailable, onSaleUnits, onSessionExpired, onRegisterServerUpdate,
+  trialDays: buyerTrialDays, onTrialUsed,
 }: CustomPaymentFormProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
@@ -152,7 +156,7 @@ export default function CustomPaymentForm({
   }, []);
 
   const isSubscription = product.product_type === 'subscription';
-  const trialDays = getTrialDays(product);
+  const trialDays = buyerTrialDays === undefined ? getTrialDays(product) : buyerTrialDays;
   const intervalLabel = isSubscription
     ? formatBillingIntervalLabel(product.billing_interval, product.billing_interval_count, locale)
     : '';
@@ -348,6 +352,11 @@ export default function CustomPaymentForm({
               setErrorMessage(errorBody.error || t('detailsNotSaved'));
             }
             setIsProcessing(false);
+            return;
+          }
+          if (errorBody?.code === 'trial_used' && onTrialUsed) {
+            setIsProcessing(false);
+            onTrialUsed(finalEmail);
             return;
           }
           if (errorBody?.code === 'checkout_session_expired') {
@@ -622,6 +631,9 @@ export default function CustomPaymentForm({
         )}
 
         {/* Submit Button */}
+        {!trialDays && getTrialDays(product) && (
+          <p role="status" className="my-3 text-sm font-semibold text-sf-body">{t('trial.payToday', { amount: formatPrice(totalPayable, product.currency, locale) })}</p>
+        )}
         {trialDays && <TrialTerms days={trialDays} amount={totalPayable} currency={product.currency} intervalLabel={intervalLabel} />}
         <button
           type="submit"

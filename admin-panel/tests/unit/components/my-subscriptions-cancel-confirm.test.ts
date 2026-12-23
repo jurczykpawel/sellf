@@ -16,7 +16,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const fetchMock = vi.fn();
 let cancelled = false;
 const subscription = () => ({ id: 'sub-1', status: 'active', current_period_start: '2026-11-27T00:00:00Z', current_period_end: '2026-12-27T00:00:00Z',
-  cancel_at_period_end: cancelled, canceled_at: null, trial_end: null, stripe_subscription_id: 'sub_x',
+  cancel_at_period_end: cancelled, cancel_scheduled_by_buyer: cancelled, canceled_at: null, trial_end: null, stripe_subscription_id: 'sub_x',
   product: { id: 'p', name: 'Pro plan', slug: 'pro', currency: 'PLN', recurring_price: 30, billing_interval: 'month', billing_interval_count: 1 } });
 beforeEach(() => {
   cancelled = false;

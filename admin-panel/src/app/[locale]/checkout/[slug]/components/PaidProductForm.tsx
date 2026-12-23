@@ -66,6 +66,8 @@ interface CheckoutSessionResponse extends CheckoutSessionIdentity {
   freeAccess?: boolean;
   expiresInSeconds?: number;
   receivedAt?: number;
+  /** Subscriptions: the trial this buyer gets, null when the first payment is due today. */
+  trialDays?: number | null;
 }
 
 interface PaidProductFormProps {
@@ -101,7 +103,9 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     if (parsed !== null) setQuantity(parsed);
   };
   const isSubscription = product.product_type === 'subscription';
-  const trialDays = getTrialDays(product);
+  // The server decides the trial for this buyer; before its first answer the product's setting is shown.
+  const [sessionTrialDays, setSessionTrialDays] = useState<number | null | undefined>(undefined);
+  const trialDays = sessionTrialDays === undefined ? getTrialDays(product) : sessionTrialDays;
   // PWYW subscriptions allow buyers to choose their recurring amount. The
   // existing PwywSection works regardless of one-shot vs recurring — only
   // copy needs to switch to "Monthly amount" via the section's own i18n.
@@ -594,6 +598,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
         return updated;
       },
       apply: data => {
+        setSessionTrialDays(data.trialDays);
         setEventNotice(null);
         setCustomFieldErrors({});
         if (data.freeAccess) {
@@ -934,6 +939,13 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 isGuest={!user}
                 collectTermsOfService={collectTermsOfService}
                 collectInvoiceRecipient={collectInvoiceRecipient}
+                trialDays={trialDays}
+                onTrialUsed={address => {
+                  // A new session for this address shows what is due today before the buyer pays.
+                  setSessionTrialDays(null);
+                  setFormEmail(address);
+                  setEmail(address);
+                }}
                 onSessionExpired={async () => {
                   confirmationPending.current = false;
                   forgetCheckoutSession(product.slug);
@@ -971,7 +983,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase product={pricedProduct} taxMode={checkoutTaxMode} bundleComponents={bundleComponents} />
+          <ProductShowcase trialDays={trialDays} product={pricedProduct} taxMode={checkoutTaxMode} bundleComponents={bundleComponents} />
           {renderCheckoutForm()}
         </div>
       </div>

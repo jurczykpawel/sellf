@@ -3652,6 +3652,7 @@ export type Database = {
           name: string
           omnibus_exempt: boolean
           pass_params_to_redirect: boolean
+          payment_grace_days: number
           preview_video_config: Json
           preview_video_url: string | null
           price: number
@@ -3721,6 +3722,7 @@ export type Database = {
           name: string
           omnibus_exempt?: boolean
           pass_params_to_redirect?: boolean
+          payment_grace_days?: number
           preview_video_config?: Json
           preview_video_url?: string | null
           price?: number
@@ -3790,6 +3792,7 @@ export type Database = {
           name?: string
           omnibus_exempt?: boolean
           pass_params_to_redirect?: boolean
+          payment_grace_days?: number
           preview_video_config?: Json
           preview_video_url?: string | null
           price?: number
@@ -4760,6 +4763,7 @@ export type Database = {
         Row: {
           access_revoked_at: string | null
           cancel_at_period_end: boolean
+          cancel_scheduled_by_buyer: boolean
           canceled_at: string | null
           created_at: string
           current_period_end: string | null
@@ -4779,12 +4783,14 @@ export type Database = {
           stripe_price_id: string | null
           stripe_subscription_id: string
           trial_end: string | null
+          unpaid_access_expires_at: string | null
           updated_at: string
           user_id: string | null
         }
         Insert: {
           access_revoked_at?: string | null
           cancel_at_period_end?: boolean
+          cancel_scheduled_by_buyer?: boolean
           canceled_at?: string | null
           created_at?: string
           current_period_end?: string | null
@@ -4804,12 +4810,14 @@ export type Database = {
           stripe_price_id?: string | null
           stripe_subscription_id: string
           trial_end?: string | null
+          unpaid_access_expires_at?: string | null
           updated_at?: string
           user_id?: string | null
         }
         Update: {
           access_revoked_at?: string | null
           cancel_at_period_end?: boolean
+          cancel_scheduled_by_buyer?: boolean
           canceled_at?: string | null
           created_at?: string
           current_period_end?: string | null
@@ -4829,6 +4837,7 @@ export type Database = {
           stripe_price_id?: string | null
           stripe_subscription_id?: string
           trial_end?: string | null
+          unpaid_access_expires_at?: string | null
           updated_at?: string
           user_id?: string | null
         }
@@ -6287,6 +6296,10 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_subscription_payment_grace: {
+        Args: { p_paid_until: string; p_subscription_id: string }
+        Returns: undefined
+      }
       attach_order_payment_session: {
         Args: { p_attempt: string; p_session_id: string; p_url?: string }
         Returns: undefined
@@ -7195,6 +7208,7 @@ export type Database = {
           name: string
           omnibus_exempt: boolean
           pass_params_to_redirect: boolean
+          payment_grace_days: number
           preview_video_config: Json
           preview_video_url: string | null
           price: number
@@ -7551,6 +7565,7 @@ export type Database = {
           name: string
           omnibus_exempt: boolean
           pass_params_to_redirect: boolean
+          payment_grace_days: number
           preview_video_config: Json
           preview_video_url: string | null
           price: number
@@ -7635,6 +7650,7 @@ export type Database = {
           name: string
           omnibus_exempt: boolean
           pass_params_to_redirect: boolean
+          payment_grace_days: number
           preview_video_config: Json
           preview_video_url: string | null
           price: number
@@ -7731,6 +7747,7 @@ export type Database = {
           name: string
           omnibus_exempt: boolean
           pass_params_to_redirect: boolean
+          payment_grace_days: number
           preview_video_config: Json
           preview_video_url: string | null
           price: number

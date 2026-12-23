@@ -412,7 +412,7 @@ BEGIN
   FOR claim IN SELECT gp.id, gp.product_id, gp.session_id, pt.id as transaction_id,pt.product_id main_product_id
     FROM public.guest_purchases gp LEFT JOIN public.payment_transactions pt ON pt.id=gp.transaction_id
       OR (gp.transaction_id IS NULL AND pt.session_id=gp.session_id)
-    WHERE gp.customer_email=email AND gp.claimed_by_user_id IS NULL
+    WHERE gp.customer_email=email AND gp.claimed_by_user_id IS NULL AND gp.claimed_at IS NULL
       AND (pt.id IS NULL OR (pt.status NOT IN ('refunded','disputed','cancelled')
         AND (pt.amount=0 OR coalesce(pt.refunded_amount,0)<pt.amount))) ORDER BY gp.transaction_id, (gp.product_id = pt.product_id) DESC, gp.id FOR UPDATE OF gp SKIP LOCKED LOOP
     BEGIN
@@ -968,7 +968,7 @@ BEGIN
 
         IF EXISTS (
           SELECT 1 FROM public.guest_purchases
-          WHERE session_id = session_id_param AND claimed_by_user_id IS NULL
+          WHERE session_id = session_id_param AND claimed_by_user_id IS NULL AND claimed_at IS NULL
         ) THEN
           PERFORM public.grant_product_and_bundle_components(current_user_id, product_id_param, NULL, existing_transaction_id);
             PERFORM set_config('sellf.paid_order',existing_transaction_id::text,true);
@@ -1007,7 +1007,7 @@ BEGIN
       END IF;
     END IF;
 
-    IF EXISTS (SELECT 1 FROM public.guest_purchases WHERE session_id = session_id_param AND claimed_by_user_id IS NULL) THEN
+    IF EXISTS (SELECT 1 FROM public.guest_purchases WHERE session_id = session_id_param AND claimed_by_user_id IS NULL AND claimed_at IS NULL) THEN
       RETURN jsonb_build_object(
         'success', true,
         'scenario', 'guest_purchase_new_user_with_bump',
@@ -1592,6 +1592,7 @@ BEGIN
     -- its current end, or the end it had before a dispute that paused it. It never extends it: the
     -- subscription handlers set that end (e.g. only after the e-mail is confirmed).
     SELECT CASE WHEN s.status = 'canceled' THEN s.paid_access_expires_at
+      WHEN s.unpaid_access_expires_at IS NOT NULL THEN s.unpaid_access_expires_at
       WHEN a.access_expires_at IS NULL THEN NULL
       WHEN a.access_expires_at > now() THEN a.access_expires_at
       ELSE (SELECT CASE WHEN count(*) = 0 THEN a.access_expires_at WHEN bool_or(i->>'access_expires_at' IS NULL) THEN NULL
@@ -1600,8 +1601,9 @@ BEGIN
         WHERE ((NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)) OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
           AND coalesce(i->>'subscription_id', s.id::text) = s.id::text) END AS ends FROM public.subscriptions s
     WHERE s.user_id = p_user_id AND s.product_id = p_product_id
-      AND ((s.status IN ('active', 'trialing', 'past_due') AND (a.subscription_id = s.id OR a.subscription_id IS NULL)
+      AND ((s.status IN ('active', 'trialing', 'past_due') AND s.unpaid_access_expires_at IS NULL AND (a.subscription_id = s.id OR a.subscription_id IS NULL)
           AND (s.current_period_end IS NULL OR s.current_period_end > now()))
+        OR (s.status IN ('past_due', 'paused') AND s.unpaid_access_expires_at > now())
         OR (s.status = 'canceled' AND s.paid_access_expires_at > now()))
       AND s.access_revoked_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM public.payment_transactions x WHERE x.subscription_id = s.id
@@ -3806,6 +3808,39 @@ $$;
 ALTER FUNCTION public.apply_shop_vat_defaults() OWNER TO postgres;
 
 --
+-- Name: apply_subscription_payment_grace(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.apply_subscription_payment_grace(p_subscription_id uuid, p_paid_until timestamp with time zone) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE s record; successor uuid;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  UPDATE public.subscriptions x SET unpaid_access_expires_at = p_paid_until + make_interval(days => p.payment_grace_days)
+    FROM public.products p WHERE p.id = x.product_id AND x.id = p_subscription_id AND x.status IN ('past_due', 'paused')
+    RETURNING x.user_id, x.product_id INTO s;
+  IF NOT FOUND THEN RETURN; END IF;
+  PERFORM 1 FROM public.user_product_access
+    WHERE user_id = s.user_id AND product_id = s.product_id AND subscription_id = p_subscription_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT o.id INTO successor FROM public.subscriptions o
+    WHERE o.user_id = s.user_id AND o.product_id = s.product_id AND o.id <> p_subscription_id
+      AND public.subscription_can_open_access(o.id)
+    ORDER BY o.current_period_end DESC NULLS LAST, o.id LIMIT 1;
+  IF successor IS NOT NULL THEN
+    UPDATE public.user_product_access SET subscription_id = successor, access_expires_at = NULL, expiry_notified_at = NULL
+      WHERE user_id = s.user_id AND product_id = s.product_id;
+  ELSE
+    PERFORM public.recompute_product_access(s.user_id, s.product_id);
+  END IF;
+END $$;
+
+
+ALTER FUNCTION public.apply_subscription_payment_grace(p_subscription_id uuid, p_paid_until timestamp with time zone) OWNER TO postgres;
+
+--
 -- Name: attach_order_payment_session(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5217,10 +5252,10 @@ BEGIN
   SELECT email INTO buyer_email FROM auth.users WHERE id=p_user_id AND email_confirmed_at IS NOT NULL;
   -- Orders before guest purchases, as a refund locks them: each status read below is the one stored.
   PERFORM 1 FROM public.payment_transactions t WHERE EXISTS(SELECT 1 FROM public.guest_purchases g
-    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL
+    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL AND g.claimed_at IS NULL
       AND (t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id)))
     ORDER BY t.id FOR UPDATE;
-  FOR purchase IN SELECT * FROM public.guest_purchases WHERE customer_email=buyer_email AND claimed_by_user_id IS NULL
+  FOR purchase IN SELECT * FROM public.guest_purchases WHERE customer_email=buyer_email AND claimed_by_user_id IS NULL AND claimed_at IS NULL
     AND metadata ? '_dispute_access_terms' FOR UPDATE
   LOOP
     IF NOT EXISTS(SELECT 1 FROM jsonb_each(purchase.metadata->'_dispute_access_terms') saved
@@ -5242,7 +5277,7 @@ BEGIN
     OR (NOT EXISTS(SELECT 1 FROM public.payment_transactions o WHERE o.id=g.transaction_id OR (g.transaction_id IS NULL AND o.session_id=g.session_id))
       AND EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=g.product_id AND b.component_product_id=p.id))
     OR EXISTS(SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id=g.transaction_id AND l.product_id=p.id)
-    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL AND NOT g.metadata ? '_dispute_access_terms'
+    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL AND g.claimed_at IS NULL AND NOT g.metadata ? '_dispute_access_terms'
       AND NOT EXISTS(SELECT 1 FROM public.payment_transactions t
         WHERE (t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id))
           AND (t.status IN ('refunded','disputed','cancelled') OR (t.amount>0 AND coalesce(t.refunded_amount,0)>=t.amount)))
@@ -10436,6 +10471,7 @@ CREATE TABLE public.products (
     lead_consent_text_en text DEFAULT 'I want to receive news about new materials and products. I can unsubscribe at any time.'::text NOT NULL,
     webhook_revision bigint DEFAULT 0 NOT NULL,
     archived_at timestamp with time zone,
+    payment_grace_days integer DEFAULT 14 NOT NULL,
     CONSTRAINT check_availability_dates CHECK (((available_from IS NULL) OR (available_until IS NULL) OR (available_from < available_until))),
     CONSTRAINT preview_video_config_is_object CHECK ((jsonb_typeof(preview_video_config) = 'object'::text)),
     CONSTRAINT products_archived_not_active CHECK (((archived_at IS NULL) OR (NOT is_active))),
@@ -10458,6 +10494,7 @@ CREATE TABLE public.products (
     CONSTRAINT products_marketing_shape CHECK (public.product_marketing_valid(marketing_fields)),
     CONSTRAINT products_marketing_size CHECK ((octet_length((marketing_fields)::text) <= 8192)),
     CONSTRAINT products_name_check CHECK ((length(name) <= 255)),
+    CONSTRAINT products_payment_grace_days_check CHECK (((payment_grace_days >= 0) AND (payment_grace_days <= 90))),
     CONSTRAINT products_price_check CHECK ((price >= (0)::numeric)),
     CONSTRAINT products_product_type_check CHECK ((product_type = ANY (ARRAY['one_time'::text, 'subscription'::text]))),
     CONSTRAINT products_recurring_price_check CHECK (((recurring_price IS NULL) OR (recurring_price >= (0)::numeric))),
@@ -10557,6 +10594,13 @@ COMMENT ON COLUMN public.products.stripe_product_id IS 'Stripe Product ID lazily
 --
 
 COMMENT ON COLUMN public.products.vat_exempt IS 'Product sold VAT-exempt ("zwolniony / zw."), distinct from a 0% rate. Carried into the order tax snapshot. Default for new products inherits shop_config.is_vat_exempt.';
+
+
+--
+-- Name: COLUMN products.payment_grace_days; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.products.payment_grace_days IS 'Days of access after the last paid period while a renewal stays unpaid; 0 ends it when the payment fails.';
 
 
 --
@@ -15933,6 +15977,33 @@ $$;
 ALTER FUNCTION public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) OWNER TO postgres;
 
 --
+-- Name: settle_subscription_state(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.settle_subscription_state() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE previous text := current_setting('sellf.access_recompute', true);
+BEGIN
+  IF NOT NEW.cancel_at_period_end THEN NEW.cancel_scheduled_by_buyer := false; END IF;
+  IF NEW.status IN ('active', 'trialing') AND OLD.unpaid_access_expires_at IS NOT NULL THEN
+    NEW.unpaid_access_expires_at := NULL;
+    IF NOT public.subscription_access_blocked(NEW.id) THEN
+      PERFORM set_config('sellf.access_recompute', 'on', true);
+      UPDATE public.user_product_access a SET expiry_notified_at = NULL,
+          access_expires_at = CASE WHEN a.independent_access->>'kind' = 'set' THEN (a.independent_access->>'expiresAt')::timestamptz END
+        WHERE a.subscription_id = NEW.id AND a.access_expires_at IS NOT NULL;
+      PERFORM set_config('sellf.access_recompute', coalesce(previous, ''), true);
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.settle_subscription_state() OWNER TO postgres;
+
+--
 -- Name: settle_transfer_product_access(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -19574,6 +19645,8 @@ CREATE TABLE public.subscriptions (
     product_name text,
     product_summary jsonb,
     access_revoked_at timestamp with time zone,
+    cancel_scheduled_by_buyer boolean DEFAULT false NOT NULL,
+    unpaid_access_expires_at timestamp with time zone,
     CONSTRAINT subscriptions_status_check CHECK ((status = ANY (ARRAY['incomplete'::text, 'incomplete_expired'::text, 'trialing'::text, 'active'::text, 'past_due'::text, 'canceled'::text, 'unpaid'::text, 'paused'::text])))
 );
 
@@ -23443,6 +23516,13 @@ CREATE TRIGGER set_access_grant_source BEFORE INSERT ON public.user_product_acce
 
 
 --
+-- Name: subscriptions settle_subscription_state; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER settle_subscription_state BEFORE UPDATE ON public.subscriptions FOR EACH ROW EXECUTE FUNCTION public.settle_subscription_state();
+
+
+--
 -- Name: payment_transactions snapshot_purchase_attribution; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -27223,6 +27303,8 @@ function | public.apply_payment_dispute(p_transaction_id uuid, p_dispute_id text
 function | public.apply_payment_dispute_before_guest_claim(p_transaction_id uuid, p_dispute_id text, p_status text, p_closed boolean, p_reason text, p_amount integer, p_currency text, p_created timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.apply_shop_vat_defaults() | postgres | EXECUTE | postgres | -
 function | public.apply_shop_vat_defaults() | service_role | EXECUTE | postgres | -
+function | public.apply_subscription_payment_grace(p_subscription_id uuid, p_paid_until timestamp with time zone) | postgres | EXECUTE | postgres | -
+function | public.apply_subscription_payment_grace(p_subscription_id uuid, p_paid_until timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.attach_order_payment_session(p_attempt uuid, p_session_id text, p_url text) | postgres | EXECUTE | postgres | -
 function | public.attach_order_payment_session(p_attempt uuid, p_session_id text, p_url text) | service_role | EXECUTE | postgres | -
 function | public.attribution_text(p jsonb, k text, max_len integer) | postgres | EXECUTE | postgres | -
@@ -27842,6 +27924,8 @@ function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp 
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | postgres | EXECUTE | postgres | -
 function | public.set_webhook_endpoint_scoping(p_endpoint_id uuid, p_mode text, p_product_ids uuid[]) | service_role | EXECUTE | postgres | -
+function | public.settle_subscription_state() | postgres | EXECUTE | postgres | -
+function | public.settle_subscription_state() | service_role | EXECUTE | postgres | -
 function | public.settle_transfer_product_access(p_transaction_id uuid) | postgres | EXECUTE | postgres | -
 function | public.settle_transfer_product_access(p_transaction_id uuid) | service_role | EXECUTE | postgres | -
 function | public.snapshot_event_tier_label() | postgres | EXECUTE | postgres | -

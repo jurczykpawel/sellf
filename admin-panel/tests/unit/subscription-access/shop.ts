@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import {
-  handleInvoicePaid, handleSubscriptionCreated, handleSubscriptionDeleted, handleSubscriptionUpdated,
+  handleInvoicePaid, handleInvoicePaymentFailed, handleSubscriptionCreated, handleSubscriptionDeleted, handleSubscriptionUpdated,
 } from '@/app/api/webhooks/stripe/subscription-handlers';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
@@ -87,7 +87,15 @@ export function plan(s: Shop) {
     if (!done.processed) throw new Error(done.message);
   };
   const api = {
-    state, stripeId: `sub_${key}`,
+    state, stripe, stripeId: `sub_${key}`,
+    /** Stripe could not take the renewal: the subscription is past_due in a period nobody paid for. */
+    async failed(attempt = 1, status = 'past_due', id = `in_failed_${key}`) {
+      state.status = status;
+      await ok(handleInvoicePaymentFailed({
+        id, customer: `cus_${key}`, customer_email: s.email, amount_due: state.amount, currency: 'pln', attempt_count: attempt,
+        parent: { type: 'subscription_details', subscription_details: { subscription: `sub_${key}` } }, lines: { data: [] },
+      } as unknown as Stripe.Invoice, db, db, stripe));
+    },
     rowId: () => sql(`SELECT id FROM public.subscriptions WHERE stripe_subscription_id='sub_${key}'`),
     created: () => ok(handleSubscriptionCreated(snapshot(), db, db, stripe)),
     updated: () => ok(handleSubscriptionUpdated(snapshot(), db, db, stripe)),
@@ -100,7 +108,7 @@ export function plan(s: Shop) {
         id, customer: `cus_${key}`, customer_email: s.email, amount_paid: state.amount, currency: 'pln', status: 'paid',
         billing_reason: 'subscription_cycle', status_transitions: { paid_at: now() },
         parent: { type: 'subscription_details', subscription_details: { subscription: `sub_${key}` } },
-        lines: { data: [{ period: { start: now(), end: state.periodEnd },
+        lines: { data: [{ period: { start: (state.periodEnd as number) - 30 * DAY, end: state.periodEnd },
           parent: { type: 'subscription_item_details', subscription_item_details: { subscription: `sub_${key}`, proration: false } } }] },
         payments: { data: [] },
       } as unknown as Stripe.Invoice;

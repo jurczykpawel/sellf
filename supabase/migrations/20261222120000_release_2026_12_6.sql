@@ -1777,6 +1777,7 @@ BEGIN
     -- its current end, or the end it had before a dispute that paused it. It never extends it: the
     -- subscription handlers set that end (e.g. only after the e-mail is confirmed).
     SELECT CASE WHEN s.status = 'canceled' THEN s.paid_access_expires_at
+      WHEN s.unpaid_access_expires_at IS NOT NULL THEN s.unpaid_access_expires_at
       WHEN a.access_expires_at IS NULL THEN NULL
       WHEN a.access_expires_at > now() THEN a.access_expires_at
       ELSE (SELECT CASE WHEN count(*) = 0 THEN a.access_expires_at WHEN bool_or(i->>'access_expires_at' IS NULL) THEN NULL
@@ -1785,8 +1786,9 @@ BEGIN
         WHERE ((NOT d.closed AND NOT public.dispute_kept_by_seller(d.status)) OR d.stripe_dispute_id = p_dispute_id) AND i->>'id' = a.id::text
           AND coalesce(i->>'subscription_id', s.id::text) = s.id::text) END AS ends FROM public.subscriptions s
     WHERE s.user_id = p_user_id AND s.product_id = p_product_id
-      AND ((s.status IN ('active', 'trialing', 'past_due') AND (a.subscription_id = s.id OR a.subscription_id IS NULL)
+      AND ((s.status IN ('active', 'trialing', 'past_due') AND s.unpaid_access_expires_at IS NULL AND (a.subscription_id = s.id OR a.subscription_id IS NULL)
           AND (s.current_period_end IS NULL OR s.current_period_end > now()))
+        OR (s.status IN ('past_due', 'paused') AND s.unpaid_access_expires_at > now())
         OR (s.status = 'canceled' AND s.paid_access_expires_at > now()))
       AND s.access_revoked_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM public.payment_transactions x WHERE x.subscription_id = s.id
@@ -2399,7 +2401,7 @@ BEGIN
 
         IF EXISTS (
           SELECT 1 FROM public.guest_purchases
-          WHERE session_id = session_id_param AND claimed_by_user_id IS NULL
+          WHERE session_id = session_id_param AND claimed_by_user_id IS NULL AND claimed_at IS NULL
         ) THEN
           PERFORM public.grant_product_and_bundle_components(current_user_id, product_id_param, NULL, existing_transaction_id);
             PERFORM set_config('sellf.paid_order',existing_transaction_id::text,true);
@@ -2438,7 +2440,7 @@ BEGIN
       END IF;
     END IF;
 
-    IF EXISTS (SELECT 1 FROM public.guest_purchases WHERE session_id = session_id_param AND claimed_by_user_id IS NULL) THEN
+    IF EXISTS (SELECT 1 FROM public.guest_purchases WHERE session_id = session_id_param AND claimed_by_user_id IS NULL AND claimed_at IS NULL) THEN
       RETURN jsonb_build_object(
         'success', true,
         'scenario', 'guest_purchase_new_user_with_bump',
@@ -2713,10 +2715,10 @@ BEGIN
   SELECT email INTO buyer_email FROM auth.users WHERE id=p_user_id AND email_confirmed_at IS NOT NULL;
   -- Orders before guest purchases, as a refund locks them: each status read below is the one stored.
   PERFORM 1 FROM public.payment_transactions t WHERE EXISTS(SELECT 1 FROM public.guest_purchases g
-    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL
+    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL AND g.claimed_at IS NULL
       AND (t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id)))
     ORDER BY t.id FOR UPDATE;
-  FOR purchase IN SELECT * FROM public.guest_purchases WHERE customer_email=buyer_email AND claimed_by_user_id IS NULL
+  FOR purchase IN SELECT * FROM public.guest_purchases WHERE customer_email=buyer_email AND claimed_by_user_id IS NULL AND claimed_at IS NULL
     AND metadata ? '_dispute_access_terms' FOR UPDATE
   LOOP
     IF NOT EXISTS(SELECT 1 FROM jsonb_each(purchase.metadata->'_dispute_access_terms') saved
@@ -2738,7 +2740,7 @@ BEGIN
     OR (NOT EXISTS(SELECT 1 FROM public.payment_transactions o WHERE o.id=g.transaction_id OR (g.transaction_id IS NULL AND o.session_id=g.session_id))
       AND EXISTS(SELECT 1 FROM public.bundle_items b WHERE b.bundle_product_id=g.product_id AND b.component_product_id=p.id))
     OR EXISTS(SELECT 1 FROM public.payment_line_items l WHERE l.transaction_id=g.transaction_id AND l.product_id=p.id)
-    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL AND NOT g.metadata ? '_dispute_access_terms'
+    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL AND g.claimed_at IS NULL AND NOT g.metadata ? '_dispute_access_terms'
       AND NOT EXISTS(SELECT 1 FROM public.payment_transactions t
         WHERE (t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id))
           AND (t.status IN ('refunded','disputed','cancelled') OR (t.amount>0 AND coalesce(t.refunded_amount,0)>=t.amount)))
@@ -3658,3 +3660,109 @@ WITH first_admin AS (
 )
 DELETE FROM public.seller_embed_settings s USING planted x WHERE s.seller_id = x.id;
 -- End of product owners.
+
+-- Subscriptions: who scheduled the end, and how long an unpaid renewal keeps access.
+ALTER TABLE public.products ADD COLUMN payment_grace_days integer NOT NULL DEFAULT 14
+  CONSTRAINT products_payment_grace_days_check CHECK (payment_grace_days BETWEEN 0 AND 90);
+COMMENT ON COLUMN public.products.payment_grace_days IS
+  'Days of access after the last paid period while a renewal stays unpaid; 0 ends it when the payment fails.';
+ALTER TABLE public.subscriptions ADD COLUMN cancel_scheduled_by_buyer boolean NOT NULL DEFAULT false,
+  ADD COLUMN unpaid_access_expires_at timestamptz;
+-- Ends already scheduled keep the buyer's Resume button.
+UPDATE public.subscriptions SET cancel_scheduled_by_buyer = true
+  WHERE cancel_at_period_end AND status NOT IN ('canceled', 'incomplete_expired');
+
+-- A renewing subscription has no scheduled end; a paid one has no unpaid deadline.
+CREATE FUNCTION public.settle_subscription_state() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE previous text := current_setting('sellf.access_recompute', true);
+BEGIN
+  IF NOT NEW.cancel_at_period_end THEN NEW.cancel_scheduled_by_buyer := false; END IF;
+  IF NEW.status IN ('active', 'trialing') AND OLD.unpaid_access_expires_at IS NOT NULL THEN
+    NEW.unpaid_access_expires_at := NULL;
+    IF NOT public.subscription_access_blocked(NEW.id) THEN
+      PERFORM set_config('sellf.access_recompute', 'on', true);
+      UPDATE public.user_product_access a SET expiry_notified_at = NULL,
+          access_expires_at = CASE WHEN a.independent_access->>'kind' = 'set' THEN (a.independent_access->>'expiresAt')::timestamptz END
+        WHERE a.subscription_id = NEW.id AND a.access_expires_at IS NOT NULL;
+      PERFORM set_config('sellf.access_recompute', coalesce(previous, ''), true);
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER settle_subscription_state BEFORE UPDATE ON public.subscriptions
+  FOR EACH ROW EXECUTE FUNCTION public.settle_subscription_state();
+
+-- p_paid_until is the end of the last paid period; the product's current setting counts from it.
+CREATE FUNCTION public.apply_subscription_payment_grace(p_subscription_id uuid, p_paid_until timestamptz) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE s record; successor uuid;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  UPDATE public.subscriptions x SET unpaid_access_expires_at = p_paid_until + make_interval(days => p.payment_grace_days)
+    FROM public.products p WHERE p.id = x.product_id AND x.id = p_subscription_id AND x.status IN ('past_due', 'paused')
+    RETURNING x.user_id, x.product_id INTO s;
+  IF NOT FOUND THEN RETURN; END IF;
+  PERFORM 1 FROM public.user_product_access
+    WHERE user_id = s.user_id AND product_id = s.product_id AND subscription_id = p_subscription_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT o.id INTO successor FROM public.subscriptions o
+    WHERE o.user_id = s.user_id AND o.product_id = s.product_id AND o.id <> p_subscription_id
+      AND public.subscription_can_open_access(o.id)
+    ORDER BY o.current_period_end DESC NULLS LAST, o.id LIMIT 1;
+  IF successor IS NOT NULL THEN
+    UPDATE public.user_product_access SET subscription_id = successor, access_expires_at = NULL, expiry_notified_at = NULL
+      WHERE user_id = s.user_id AND product_id = s.product_id;
+  ELSE
+    PERFORM public.recompute_product_access(s.user_id, s.product_id);
+  END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.settle_subscription_state(), public.apply_subscription_payment_grace(uuid, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.apply_subscription_payment_grace(uuid, timestamptz) TO service_role;
+
+-- A guest purchase is claimed once: deleting the account does not make it claimable again.
+CREATE OR REPLACE FUNCTION public._claim_guest_purchases_before_disputes(p_user_id uuid) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    SET statement_timeout TO '30s'
+    AS $$
+DECLARE email text; claim record; bump record; result jsonb; claimed integer:=0;
+BEGIN
+  IF NOT public.check_rate_limit('claim_guest_purchases_for_user',10,3600) THEN
+    RETURN json_build_object('success',false,'error','Rate limit exceeded. Please wait before trying again.'); END IF;
+  SELECT u.email INTO email FROM auth.users u WHERE u.id=p_user_id AND email_confirmed_at IS NOT NULL;
+  IF email IS NULL OR NOT public.validate_email_format(email) THEN RETURN json_build_object('success',false,'error','User not found'); END IF;
+  PERFORM pg_advisory_xact_lock(hashtext(email));
+  FOR claim IN SELECT gp.id, gp.product_id, gp.session_id, pt.id as transaction_id,pt.product_id main_product_id
+    FROM public.guest_purchases gp LEFT JOIN public.payment_transactions pt ON pt.id=gp.transaction_id
+      OR (gp.transaction_id IS NULL AND pt.session_id=gp.session_id)
+    WHERE gp.customer_email=email AND gp.claimed_by_user_id IS NULL AND gp.claimed_at IS NULL
+      AND (pt.id IS NULL OR (pt.status NOT IN ('refunded','disputed','cancelled')
+        AND (pt.amount=0 OR coalesce(pt.refunded_amount,0)<pt.amount))) ORDER BY gp.transaction_id, (gp.product_id = pt.product_id) DESC, gp.id FOR UPDATE OF gp SKIP LOCKED LOOP
+    BEGIN
+      PERFORM set_config('sellf.transfer_order',coalesce(claim.transaction_id::text,''),true);
+      UPDATE public.guest_purchases SET claimed_by_user_id=p_user_id,claimed_at=now() WHERE id=claim.id;
+      result:=public.grant_product_and_bundle_components(p_user_id,claim.product_id,NULL,claim.transaction_id);
+      IF (result->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed'; END IF;
+      claimed:=claimed+1;
+      UPDATE public.payment_transactions SET user_id=p_user_id,updated_at=now()
+        WHERE id=claim.transaction_id AND user_id IS NULL AND lower(customer_email)=lower(email);
+      IF claim.product_id=claim.main_product_id THEN
+        FOR bump IN SELECT product_id,access_duration_override FROM public.payment_line_items
+          WHERE transaction_id=claim.transaction_id AND item_type='order_bump' LOOP
+          PERFORM public.grant_product_and_bundle_components(p_user_id,bump.product_id,bump.access_duration_override,claim.transaction_id);
+          claimed:=claimed+1;
+        END LOOP;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      PERFORM public.log_admin_action('guest_claim_grant_failure','guest_purchases',claim.id::text,
+        jsonb_build_object('user_id',p_user_id,'product_id',claim.product_id,'transaction_id',claim.transaction_id));
+    END;
+    PERFORM set_config('sellf.transfer_order','',true);
+  END LOOP;
+  RETURN json_build_object('success',true,'claimed_count',claimed,'user_email',email);
+END $$;

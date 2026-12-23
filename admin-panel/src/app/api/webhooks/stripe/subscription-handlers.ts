@@ -766,6 +766,11 @@ export async function handleSubscriptionUpdated(
     return { processed: true, message: `Subscription already ended, older update ignored: ${sub.id}` };
   }
 
+  if (subscriptionRowId && isUnpaid(current)
+    && !await applyUnpaidGrace(supabase, stripe, await stripe.subscriptions.retrieve(current.id), subscriptionRowId)) {
+    return { processed: false, message: 'Payment grace unavailable' };
+  }
+
   // Mirror the create-event grant for transitions like incomplete -> active,
   // past_due -> active, or trialing -> active. Without this, the customer
   // is paywalled until the next invoice.paid lands. customer.subscription.updated
@@ -1271,7 +1276,10 @@ export async function handleInvoicePaymentFailed(
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
-  await upsertSubscriptionRow(supabase, ctx, sub);
+  const subscriptionRowId = await upsertSubscriptionRow(supabase, ctx, sub);
+  if (subscriptionRowId && !await applyUnpaidGrace(supabase, stripe, sub, subscriptionRowId)) {
+    return { processed: false, message: 'Payment grace unavailable' };
+  }
 
   const payload = buildInvoicePaymentFailedPayload({
     customer: customerSummary(ctx.userId, ctx.email),
@@ -1321,6 +1329,24 @@ export function extractSubscriptionId(invoice: Stripe.Invoice): string | null {
     return id ? [id] : [];
   }));
   return lineIds.size === 1 ? [...lineIds][0] : null;
+}
+
+const isUnpaid = (sub: Stripe.Subscription) => sub.status === 'past_due' || sub.status === 'paused';
+
+/**
+ * An unpaid renewal keeps access for the product's grace days, counted from the last paid period.
+ * Stripe's live state decides: an older event must not cut a subscription paid meanwhile.
+ */
+async function applyUnpaidGrace(supabase: AdminClient, stripe: Stripe, sub: Stripe.Subscription, rowId: string): Promise<boolean> {
+  if (!isUnpaid(sub)) return true;
+  // Stripe moves the current period forward at the renewal attempt, so paid invoices tell what was paid.
+  const invoices = await stripe.invoices.list({ subscription: sub.id, status: 'paid', limit: 10 });
+  const paidEnds = invoices.data.flatMap(invoice => getPaidInvoicePeriod(invoice, sub.id)?.end ?? []);
+  const paidUntil = paidEnds.length ? new Date(Math.max(...paidEnds) * 1000).toISOString() : periodStart(sub);
+  if (!paidUntil) return true;
+  const { error } = await supabase.rpc('apply_subscription_payment_grace', { p_subscription_id: rowId, p_paid_until: paidUntil });
+  if (error) console.error('[applyUnpaidGrace] error:', error);
+  return !error;
 }
 
 /** Resolve a cancellation deadline only from an invoice whose payment is confirmed. */

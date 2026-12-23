@@ -236,5 +236,9 @@ export function deriveDeliveryReference(event: string, data: unknown): string {
   if (event.startsWith('dispute.') && payload.dispute?.stripeDisputeId) {
     return `${payload.dispute.stripeDisputeId}:${payload.dispute.status}`;
   }
+  // Stripe retries one invoice several times; each attempt is its own event for the receiver.
+  if (event === 'invoice.payment_failed' && payload.invoice?.stripeInvoiceId) {
+    return `${payload.invoice.stripeInvoiceId}:${payload.invoice.attemptCount}:${payload.subscription?.status}`;
+  }
   return deriveOrderId(data);
 }

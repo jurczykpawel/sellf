@@ -996,6 +996,8 @@ describe.skipIf(!canRun)('Subscription webhook handlers (integration)', () => {
     const stripeShimPastDue = {
       ...stripe!,
       subscriptions: { ...stripe!.subscriptions, retrieve: async () => subPastDue },
+      // The paid period comes from the invoices; this fake subscription has none in Stripe.
+      invoices: { list: async () => ({ data: [] }) },
       customers: stripe!.customers,
     } as unknown as Stripe;
     const failed = makeFakeInvoice(sub.id, customer.id, email, {

@@ -97,6 +97,7 @@ export interface Product {
   billing_interval_count?: number | null
   recurring_price?: number | null
   trial_days?: number | null
+  payment_grace_days?: number
   // M:N variant relationship (populated by API when needed)
   variant_groups?: ProductVariantGroup[]
   created_at: string

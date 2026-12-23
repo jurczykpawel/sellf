@@ -24,14 +24,16 @@ interface ProductShowcaseProps {
   taxMode?: TaxMode;
   /** Bundle components when product.is_bundle; renders the "includes" block. */
   bundleComponents?: BundleComponentSummary[];
+  /** The buyer's trial as the checkout answered; the product's setting when not given. */
+  trialDays?: number | null;
 }
 
-export default function ProductShowcase({ product, taxMode, bundleComponents }: ProductShowcaseProps) {
+export default function ProductShowcase({ product, taxMode, bundleComponents, trialDays: buyerTrialDays }: ProductShowcaseProps) {
   const t = useTranslations('checkout');
   const tView = useTranslations('productView');
   const locale = useLocale();
   const isSubscription = product.product_type === 'subscription';
-  const trialDays = getTrialDays(product);
+  const trialDays = buyerTrialDays === undefined ? getTrialDays(product) : buyerTrialDays;
   const recurringPriceDisplay = formatRecurringProductPrice(product, locale);
 
   // Check if sale price is active (considers both time and quantity limits).

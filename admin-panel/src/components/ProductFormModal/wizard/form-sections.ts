@@ -16,6 +16,7 @@ const FIELD_SECTION: Record<string, FormSectionId> = {
   custom_price_min: 'basics',
   custom_price_presets: 'basics',
   trial_days: 'basics',
+  payment_grace_days: 'basics',
   vat_rate: 'basics',
   content_url: 'delivery',
   bundleItemIds: 'delivery',

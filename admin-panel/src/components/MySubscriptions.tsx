@@ -35,6 +35,7 @@ interface SubscriptionRow {
   current_period_start: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  cancel_scheduled_by_buyer: boolean;
   canceled_at: string | null;
   trial_end: string | null;
   stripe_subscription_id: string;
@@ -220,7 +221,7 @@ export default function MySubscriptions() {
                       : t('cancelButton', { defaultValue: 'Cancel' })}
                   </button>
                 )}
-                {row.cancel_at_period_end && row.status !== 'canceled' && (
+                {row.cancel_at_period_end && row.cancel_scheduled_by_buyer && row.status !== 'canceled' && (
                   <button
                     type="button"
                     // Same id as the cancel button: focus lands here when the confirmation closes.

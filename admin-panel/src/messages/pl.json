@@ -326,6 +326,7 @@
     },
     "customFieldsInvalid": "Popraw zaznaczone pola powyżej.",
     "trial": {
+      "payToday": "Płacisz dziś {amount}. Okres próbny tego produktu został już wykorzystany.",
       "today": "Dzisiaj",
       "freeDays": "{days, plural, one {# dzień za darmo} other {# dni za darmo}}",
       "after": "Po okresie próbnym",
@@ -2557,6 +2558,8 @@
           "billingIntervalHelp": "Co ile czasu klient jest obciążany. Panel admina obsługuje miesiąc i rok; API oraz baza pozostają zgodne z okresami Stripe.",
           "trialDays": "Okres próbny (dni)",
           "trialDaysHelp": "Dni darmowego dostępu przed pierwszym pobraniem opłaty. Pozostaw puste, żeby wyłączyć.",
+          "paymentGraceDays": "Dostęp po nieudanej płatności (dni)",
+          "paymentGraceDaysHelp": "0 = dostęp kończy się od razu, gdy karta zostanie odrzucona. Udana płatność przywraca dostęp.",
           "interval": {
             "day": "Dzień",
             "week": "Tydzień",

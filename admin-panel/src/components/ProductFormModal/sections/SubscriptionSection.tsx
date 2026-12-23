@@ -153,6 +153,29 @@ export function SubscriptionSection({ formData, setFormData, t, fieldErrors = {}
               defaultValue: 'Optional. 0 or empty = no trial. Max 730.',
             })}
           </p>
+          <label htmlFor="payment_grace_days" className="mt-4 block text-sm font-medium text-sf-body mb-1">
+            {t('subscription.paymentGraceDays')}
+          </label>
+          <input
+            type="number"
+            id="payment_grace_days"
+            aria-invalid={!!fieldErrors.payment_grace_days}
+            aria-describedby={fieldErrors.payment_grace_days ? 'payment-grace-days-error' : 'payment-grace-days-help'}
+            min="0"
+            max="90"
+            step="1"
+            placeholder="14"
+            value={formData.payment_grace_days ?? ''}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                payment_grace_days: e.target.value === '' ? null : Number(e.target.value),
+              }))
+            }
+            className="w-full px-3 py-2 border-2 border-sf-border-medium bg-sf-input text-sf-heading focus:ring-2 focus:ring-sf-accent focus:border-transparent text-sm"
+          />
+          {fieldErrors.payment_grace_days && <p id="payment-grace-days-error" role="alert" className="text-xs text-sf-danger">{productFieldErrorMessage('payment_grace_days', locale)}</p>}
+          <p id="payment-grace-days-help" className="mt-1 text-xs text-sf-muted">{t('subscription.paymentGraceDaysHelp')}</p>
         </div>
       </div>
     </ModalSection>
