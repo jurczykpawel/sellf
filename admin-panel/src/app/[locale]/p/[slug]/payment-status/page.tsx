@@ -18,6 +18,8 @@ import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { isMaintenanceActive } from '@/lib/maintenance/guard';
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect';
+import { isStripeReference } from '@/lib/payment/stripe-reference';
+import { checkRateLimit } from '@/lib/rate-limiting';
 import { PaymentStatus } from './types';
 
 /** How long after payment an order without a device hash still forwards the buyer's details. */
@@ -50,9 +52,26 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     redirect('/login');
   }
 
-  const verification = session_id
-    ? await verifyPaymentSession(session_id, user)
-    : payment_intent ? await verifyPaymentIntent(payment_intent, user) : null;
+  // Only a well-formed id reaches Stripe, 120 times a minute per address (the page refreshes every 3 s).
+  // Over the limit a paying buyer sees "processing" and the page keeps refreshing, never an error.
+  const validReference = isStripeReference(session_id || payment_intent);
+  if (validReference && !(await checkRateLimit('payment_status_page', 120, 1))) {
+    return (
+      <PaymentStatusView
+        product={{ id: '', name: '', slug: resolvedParams.slug, description: '', icon: '', price: 0, currency: '' }}
+        accessGranted={false}
+        errorMessage=""
+        paymentStatus="processing"
+        autoRefresh
+      />
+    );
+  }
+
+  const verification = isStripePayment && !validReference
+    ? { status: undefined, error: 'Invalid session ID', error_code: 'INVALID_SESSION' as const, metadata: undefined }
+    : session_id
+      ? await verifyPaymentSession(session_id, user)
+      : payment_intent ? await verifyPaymentIntent(payment_intent, user) : null;
   const verifiedProductId = verification && !verification.error && (
     ('payment_status' in verification && verification.status === 'complete' && ['paid', 'refunded', 'disputed', 'no_payment_required'].includes(verification.payment_status ?? '')) || verification.status === 'succeeded'
   ) ? verification.metadata?.product_id : null;

@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { verifyPaymentSession, type PaymentVerificationResult } from '@/lib/payment/verify-payment';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import { isStripeReference } from '@/lib/payment/stripe-reference';
 
 const ANONYMOUS_FIELDS = [
   'session_id',
@@ -46,8 +47,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate session ID format (Stripe checkout session or payment intent)
-    const isValidFormat = /^(cs_(test|live)_|pi_)[a-zA-Z0-9]+$/.test(session_id);
-    if (!isValidFormat) {
+    if (!isStripeReference(session_id)) {
       return NextResponse.json(
         { error: 'Invalid session ID format', error_code: 'INVALID_SESSION' },
         { status: 400 }

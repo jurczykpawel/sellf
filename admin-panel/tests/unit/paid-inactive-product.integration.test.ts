@@ -13,7 +13,7 @@ import PaymentStatusPage from '@/app/[locale]/p/[slug]/payment-status/page';
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 async function checked<T>({ data, error }: { data: T; error: unknown }): Promise<T> { if (error) throw error; return data; }
 it.each(['inactive', 'archived'] as const)('finishes the guest receipt and claim for an %s paid product @J185', async mode => {
-  const id = randomUUID(), email = `inflight-${id}@example.com`, session = `cs_${id.replaceAll('-', '')}`;
+  const id = randomUUID(), email = `inflight-${id}@example.com`, session = `cs_test_${id.replaceAll('-', '')}`;
   const product = (await checked(await db.from('products').insert({ name: 'Paid course', slug: `paid-${id}`, price: 20, currency: 'PLN', is_active: true }).select('id,slug').single()))!;
   let userId: string | undefined;
   try {

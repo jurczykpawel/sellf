@@ -28,16 +28,17 @@ export default function PaymentStatusView({
   paymentIntentId,
   redirectUrl,
   autoSendMagicLink,
+  autoRefresh = false,
 }: PaymentStatusViewProps) {
   const t = useTranslations('paymentStatus');
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState(false);
   const router = useRouter();
   useEffect(() => {
-    if (paymentStatus !== 'received') return;
+    if (paymentStatus !== 'received' && !autoRefresh) return;
     const timer = setInterval(() => router.refresh(), 3000);
     return () => clearInterval(timer);
-  }, [paymentStatus, router]);
+  }, [paymentStatus, autoRefresh, router]);
   const refreshPayment = useCallback(() => router.refresh(), [router]);
   const { track } = useTracking();
   const purchaseTracked = useRef(false);

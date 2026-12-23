@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase/server', async () => {
     return db;
   } };
 });
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
+vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/payment/verify-payment', async original => {
   const actual = await original<typeof import('@/lib/payment/verify-payment')>();
   return { ...actual, verifyPaymentSession: async () => ({
