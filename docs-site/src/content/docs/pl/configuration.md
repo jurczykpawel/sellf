@@ -33,6 +33,8 @@ Buduje z placeholderami, uruchamia na 3777 z prawdziwym runtime, sprawdza Mailpi
 logowanie, darmowy dostęp, embed Stripe, sitemap i metadane. Wymaga działającego
 lokalnego Supabase z allowlistą dla 3777 i testowego klucza Stripe; nie resetuje bazy.
 
+> **Sekrety:** podpowiedź, jak wygenerować wartość, pisz w osobnej linii, nigdy za `NAZWA=`. Aplikacja nie startuje, gdy `CHECKOUT_BINDING_SECRET`, `LOGINWALL_SECRET`, `APP_ENCRYPTION_KEY` albo `CRON_SECRET` zaczyna się od `#`.
+
 ## Administrator
 
 Ustaw `SELLF_ADMIN_EMAIL` na swój adres przed pierwszym logowaniem (zalecane): wtedy tylko ten adres może zostać administratorem. Gdy zmienna jest pusta, administratorem zostaje pierwsze konto z potwierdzonym adresem.

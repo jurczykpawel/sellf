@@ -2298,12 +2298,12 @@
   "d712fcf033d3aa57a1d80489a5179f1679d67739": ["license-integration.md", "pl/license-integration.md"],
   "387914ba456d7abe0085e14ddc240529a5eb026c": ["none — lists serve every page as the API reference already describes"],
   "2395809b67917d2d9df029474e6ac61e1ec69f64": ["none — release pipeline only; the image is published under the same names, after signing"],
-  "14159034a4aa4d419d59381872570df4dfbb53df": ["docker-simple.md", "pm2-vps.md", "deployment-mikrus.md", "ui-upgrades.md", "pl/ui-upgrades.md"],
-  "9745d395475006cdf89bbcfe4564b6c2a32777cf": ["pm2-vps.md", "deployment-mikrus.md", "ui-upgrades.md", "pl/ui-upgrades.md"],
+  "14159034a4aa4d419d59381872570df4dfbb53df": ["docker-simple.md", "pm2-vps.md", "deployment-mikrus.md", "ui-upgrades.md"],
+  "9745d395475006cdf89bbcfe4564b6c2a32777cf": ["pm2-vps.md", "deployment-mikrus.md", "ui-upgrades.md"],
   "50cb97a18e40b15cedefa543a087949c87266b6a": ["none — where the updater keeps its temporary files and how large a download may be; nothing to configure"],
-  "6820ba29d381ac2187312bc69bd9f8f52e0ae126": ["ui-upgrades.md", "pl/ui-upgrades.md"],
-  "d8a723f32df158df04ac7f9c4080eb9836e17d14": ["deployment-vercel-netlify.md", "pl/deployment-vercel-netlify.md"],
+  "6820ba29d381ac2187312bc69bd9f8f52e0ae126": ["ui-upgrades.md"],
+  "d8a723f32df158df04ac7f9c4080eb9836e17d14": ["deployment-vercel-netlify.md"],
   "3a108ea3d7a51913442e04c19c5b265ed9111195": ["none — files of a static page that no part of the app served"],
-  "df017e76a4ca19717ff4e6395bb710dea7ce4f84": ["deployment-mikrus.md"],
+  "df017e76a4ca19717ff4e6395bb710dea7ce4f84": ["configuration.md"],
   "b7eb1e086429275ce4a51cf13204d5bc75cf1f8a": ["none — the check returns the same answer; GitHub is read less often"]
 }

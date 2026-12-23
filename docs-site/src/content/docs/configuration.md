@@ -34,6 +34,8 @@ and checks Mailpit login/free-access emails, Stripe embed return URLs, sitemap a
 metadata. It requires running local Supabase with the 3777 Auth redirect allowlist and
 a test-mode Stripe key; it never resets the database.
 
+> **Secrets:** write a generation hint on its own line, never after `NAME=`. The app does not start when `CHECKOUT_BINDING_SECRET`, `LOGINWALL_SECRET`, `APP_ENCRYPTION_KEY` or `CRON_SECRET` begins with `#`.
+
 ## Administrator
 
 Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): only that address can become the administrator. Without it, the first account with a confirmed address becomes the administrator.
