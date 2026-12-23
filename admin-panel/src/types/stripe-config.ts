@@ -159,15 +159,15 @@ export interface WizardState {
   isDirty: boolean;
 }
 
-/**
- * Configuration display info (safe to show in UI)
- */
 /** A stored Stripe key as the panel receives it: no encrypted values. */
 export type StripeConfigSummary = Pick<
   StripeConfiguration,
   'id' | 'mode' | 'key_prefix' | 'key_last_4' | 'permissions_verified' | 'permissions_registry_version' | 'account_id' | 'created_at' | 'expires_at'
 > & { is_active: boolean };
 
+/**
+ * Configuration display info (safe to show in UI)
+ */
 export interface StripeConfigDisplay {
   id: string;
   mode: StripeMode;

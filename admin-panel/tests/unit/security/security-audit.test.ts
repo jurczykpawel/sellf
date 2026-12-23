@@ -14,6 +14,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock Supabase client before importing the module
 // withAdminAuth calls: supabase.auth.getUser() → supabase.from('admin_users').select().eq().single()
+// The audit reads the address of the admin's own request.
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': '198.51.100.1' }) }));
+
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn().mockResolvedValue({
     auth: {
