@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import Stripe from 'stripe';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { resolveEventCheckout } from '@/lib/events/checkout';
@@ -25,7 +26,6 @@ import { isSafeRedirectUrl } from '@/lib/validations/redirect';
 import { normalizeBumpIds, validateUUID } from '@/lib/validations/product';
 import {
   validateCustomFieldDefinitions,
-  validateCustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
 import {
   ProductValidationService,
@@ -279,7 +279,7 @@ export async function POST(request: NextRequest) {
     // the "required" check so the pending payment_transactions row can be
     // created. Final required check happens at /api/update-payment-metadata
     // (submit-time) before checkout.confirm().
-    const customFieldValuesResult = validateCustomFieldValues(
+    const customFieldValuesResult = validateOrderFieldValues(
       productCustomFieldDefs.value,
       customFieldValues ?? {},
       { requireAll: false },

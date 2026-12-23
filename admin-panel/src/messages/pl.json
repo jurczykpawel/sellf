@@ -320,6 +320,7 @@
       "tooLong": "Maksymalnie {max} znaków.",
       "invalidEmail": "Wpisz poprawny adres e-mail, np. jan@firma.pl.",
       "invalidDomain": "Wpisz poprawną domenę, np. mojafirma.pl (bez ścieżki i spacji; końcówka tylko z liter).",
+      "sharedDomain": "Z tej końcówki korzysta wielu właścicieli. Wpisz własną domenę, np. mojafirma.com.pl.",
       "invalidValue": "Usuń niedozwolone znaki i spróbuj ponownie.",
       "unknownField": "To pole nie należy do tego formularza."
     },
@@ -4379,6 +4380,7 @@
     "issuedLicenses": {
       "showAllLicenses": "Pokaż wszystkie licencje",
       "invalidDomain": "Podaj poprawną domenę, np. example.com.",
+      "sharedDomain": "Z tej końcówki korzysta wielu właścicieli. Podaj domenę jednego właściciela, np. example.com.",
       "searchTooLong": "Wyszukiwanie może mieć maksymalnie 254 znaki.",
       "invalidEmail": "Podaj poprawny adres e-mail, np. jan@example.com.",
       "refresh": "Odśwież listę licencji",

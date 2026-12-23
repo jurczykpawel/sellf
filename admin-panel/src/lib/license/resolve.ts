@@ -1,4 +1,5 @@
-import { domainMatches, normalizeLicenseDomain } from '@/lib/license-keys/domain';
+import { normalizeLicenseDomain } from '@/lib/license-keys/domain';
+import { domainMatches } from '@/lib/license-keys/domain-match';
 import { parseLicenseClaims } from '@/lib/license-keys/format';
 import { verifySellfLicense, type SellfPublicKey } from '@/lib/license-keys/sdk';
 import { createAdminClient } from '@/lib/supabase/admin';

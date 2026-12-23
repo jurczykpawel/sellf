@@ -83,6 +83,7 @@
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "stripe": "^23.2.0",
+    "tldts": "^7.6.10",
     "undici": "^6.29.1",
     "vanilla-cookieconsent": "^3.3.0",
     "zod": "^4.6.7"

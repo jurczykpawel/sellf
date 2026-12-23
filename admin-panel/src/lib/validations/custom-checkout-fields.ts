@@ -77,7 +77,7 @@ export type CustomFieldValues = Record<string, string>;
  * the field. `too_long:<max>` carries the limit. `_` keys are form-wide, not per field.
  */
 export type CustomFieldErrorCode =
-  | 'required' | 'invalid_email' | 'invalid_domain' | 'invalid_value' | 'unknown_field' | `too_long:${number}`;
+  | 'required' | 'invalid_email' | 'invalid_domain' | 'shared_domain' | 'invalid_value' | 'unknown_field' | `too_long:${number}`;
 
 export type DefinitionsResult =
   | { ok: true; value: CustomFieldDefinition[] }

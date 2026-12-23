@@ -1,4 +1,5 @@
 /** Public transfer placement. @see lib/orders/bank-transfer-config.ts */
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { after, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
@@ -28,7 +29,7 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { ProductValidationService } from '@/lib/services/product-validation';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import { validateCustomFieldDefinitions, validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
+import { validateCustomFieldDefinitions } from '@/lib/validations/custom-checkout-fields';
 import type { NextRequest } from 'next/server';
 import type { ValidatedProduct } from '@/lib/services/product-validation';
 import type { Json } from '@/types/database';
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (body.quantity !== undefined && body.quantity !== validation.quantity) return fail('Quantity mismatch');
     const defs = validateCustomFieldDefinitions(product.custom_checkout_fields ?? []);
     if (!defs.ok) return fail('Invalid checkout configuration', 500);
-    const custom = validateCustomFieldValues(defs.value, body.customFieldValues ?? {}, { requireAll: true });
+    const custom = validateOrderFieldValues(defs.value, body.customFieldValues ?? {}, { requireAll: true });
     if (!custom.ok) return NextResponse.json({ error: 'Invalid custom fields', fieldErrors: custom.errors }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
     let price = getEffectiveUnitPrice(product);
     const ip = rateLimitSource(getClientIp(request));

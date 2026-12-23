@@ -160,7 +160,8 @@ export default function IssuedLicensesSettings({ enabled, initialEmail = '', ini
       });
       const body = await response.json();
       if (!response.ok && (body.fieldErrors?.email || body.details?.fieldErrors?.email)) { setEmailError(t('invalidEmail')); return; }
-      if (!response.ok && (body.fieldErrors?.domain || body.details?.fieldErrors?.domain || body.fieldErrors?.[DOMAIN_FIELD])) { setDomainError(t('invalidDomain')); return; }
+      const domainCode = body.fieldErrors?.[DOMAIN_FIELD];
+      if (!response.ok && (body.fieldErrors?.domain || body.details?.fieldErrors?.domain || domainCode)) { setDomainError(t(String(domainCode) === 'shared_domain' ? 'sharedDomain' : 'invalidDomain')); return; }
       if (!response.ok) throw new Error(body.error || 'issue');
       setRevealed((current) => ({ ...current, [body.license.id]: body.license.token }));
       await navigator.clipboard.writeText(body.license.token);

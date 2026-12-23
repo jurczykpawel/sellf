@@ -156,3 +156,14 @@ describe('order size', () => {
     expect(await response.json()).toEqual({ error: 'Order placement failed' });
   });
 });
+
+it('refuses a shared domain ending as the license domain before placing the order', async () => {
+  const fields = product.custom_checkout_fields;
+  try {
+    Object.assign(product, { custom_checkout_fields: [{ id: '_sellf_license_domain', type: 'domain', label: 'Domain', required: true, max_length: 253 }] });
+    const response = await POST(request({ ...body, customFieldValues: { _sellf_license_domain: 'com.pl' } }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).fieldErrors).toEqual({ _sellf_license_domain: 'shared_domain' });
+    expect(mocks.rpc).not.toHaveBeenCalledWith('bank_transfer_order', expect.anything());
+  } finally { product.custom_checkout_fields = fields; }
+});

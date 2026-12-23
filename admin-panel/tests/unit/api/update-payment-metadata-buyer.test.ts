@@ -573,3 +573,11 @@ describe('consent at payment', () => {
     expect(await response.json()).toMatchObject({ success: false });
   });
 });
+
+it('refuses a shared domain ending as the license domain before the payment is confirmed', async () => {
+  mocks.productRead.mockResolvedValue({ data: { currency: 'PLN', custom_checkout_fields: [{ id: '_sellf_license_domain', type: 'domain', label: 'Domain', required: true, max_length: 253 }] }, error: null });
+  mocks.sessionsRetrieve.mockResolvedValue({ status: 'open', metadata: { product_id: PRODUCT_ID } });
+  const response = await POST(makeRequest(SESSION_ID, { customFieldValues: { _sellf_license_domain: 'co.uk' } }));
+  expect(response.status).toBe(400);
+  expect((await response.json()).details).toEqual({ _sellf_license_domain: 'shared_domain' });
+});

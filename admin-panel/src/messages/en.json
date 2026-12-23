@@ -320,6 +320,7 @@
       "tooLong": "Maximum {max} characters.",
       "invalidEmail": "Enter a valid e-mail address, e.g. jane@company.com.",
       "invalidDomain": "Enter a valid domain, e.g. mycompany.com (no path or spaces; the ending must be letters only).",
+      "sharedDomain": "This ending is shared by many owners. Enter your own domain, e.g. mycompany.com.pl.",
       "invalidValue": "Remove unsupported characters and try again.",
       "unknownField": "This field does not belong to this form."
     },
@@ -4379,6 +4380,7 @@
     "issuedLicenses": {
       "showAllLicenses": "Show all licenses",
       "invalidDomain": "Enter a valid domain, e.g. example.com.",
+      "sharedDomain": "Many owners share this ending. Enter a domain one owner holds, e.g. example.com.",
       "searchTooLong": "Search must be at most 254 characters.",
       "invalidEmail": "Enter a valid email address, e.g. jan@example.com.",
       "refresh": "Refresh license list",

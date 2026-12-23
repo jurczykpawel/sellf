@@ -801,3 +801,11 @@ describe('POST /api/create-payment-intent — coupon that the claim did not use'
     expect(mocks.adminRpc.mock.calls.some(([name]) => name === 'grant_product_and_bundle_components')).toBe(false);
   });
 });
+
+it('refuses a shared domain ending as the license domain before a checkout session exists', async () => {
+  mocks.productOverride = { custom_checkout_fields: [{ id: '_sellf_license_domain', type: 'domain', label: 'Domain', required: true, max_length: 253 }] };
+  const response = await POST(makeRequest({ productId: PRODUCT.id, email: 'guest@example.com', customFieldValues: { _sellf_license_domain: 'com.pl' } }));
+  expect(response.status).toBe(400);
+  expect((await response.json()).details).toEqual({ _sellf_license_domain: 'shared_domain' });
+  expect(mocks.sessionsCreate).not.toHaveBeenCalled();
+});

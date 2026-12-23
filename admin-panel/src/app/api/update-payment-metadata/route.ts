@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import { z } from 'zod';
 import { refreshCheckoutConsent } from '@/lib/attribution/store';
 import { validateCheckoutModules } from '@/lib/checkout-modules/validate';
@@ -21,7 +22,6 @@ import { buyerEmailProblem } from '@/lib/checkout/buyer-email';
 import { shouldForwardTaxIdentityToStripe } from '@/lib/checkout/invoice-form-logic';
 import {
   validateCustomFieldDefinitions,
-  validateCustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
 import type { CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
@@ -378,7 +378,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const valuesResult = validateCustomFieldValues(defs.value, customFieldValues ?? {}, {
+      const valuesResult = validateOrderFieldValues(defs.value, customFieldValues ?? {}, {
         requireAll: true,
       });
       if (!valuesResult.ok) {

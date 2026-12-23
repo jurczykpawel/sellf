@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { validateOrderFieldValues } from '@/lib/license-keys/order-field-values';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -11,7 +12,6 @@ import { maintenanceErrorBody } from '@/lib/maintenance/guard';
 import { attributionRequestContext, recordFreeAttribution } from '@/lib/attribution/store';
 import {
   validateCustomFieldDefinitions,
-  validateCustomFieldValues,
 } from '@/lib/validations/custom-checkout-fields';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
@@ -95,7 +95,7 @@ export async function POST(
       if (!definitions.ok) {
         return NextResponse.json({ error: 'Invalid product configuration' }, { status: 400 });
       }
-      const validated = validateCustomFieldValues(definitions.value, customFieldValues, { requireAll: true });
+      const validated = validateOrderFieldValues(definitions.value, customFieldValues, { requireAll: true });
       if (!validated.ok) {
         return NextResponse.json({ error: 'Invalid form values', fieldErrors: validated.errors }, { status: 400 });
       }
