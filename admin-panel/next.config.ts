@@ -6,9 +6,8 @@ import {
   buildBaseSecurityHeaders,
   buildEmbeddableResourceHeaders,
   buildApiSecurityHeaders,
-  buildPublicCacheHeaders,
   EMBEDDABLE_RESOURCE_PATHS,
-  EMBEDDABLE_PUBLIC_CACHE_PATHS,
+  API_NO_STORE_SOURCE,
 } from './src/lib/security/headers';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n.ts');
@@ -170,9 +169,14 @@ const nextConfig: NextConfig = {
         headers: [{ key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate, no-transform' }],
       },
       {
-        // API routes - more restrictive cache + nosniff
+        // API routes - nosniff
         source: '/api/:path*',
-        headers: buildApiSecurityHeaders(),
+        headers: buildApiSecurityHeaders().filter(header => header.key !== 'Cache-Control'),
+      },
+      // API routes - more restrictive cache, except the routes that cache their own successful answers.
+      {
+        source: API_NO_STORE_SOURCE,
+        headers: buildApiSecurityHeaders().filter(header => header.key === 'Cache-Control'),
       },
       ...['/api/v1/templates/:path*', '/api/v1/products/:id/offer/:path*'].map((source) => ({
         source,
@@ -181,10 +185,7 @@ const nextConfig: NextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
         ],
       })),
-      // Signing keys are cacheable; revocations reflect each current status change.
-      { source: '/api/licenses/jwks', headers: buildPublicCacheHeaders() },
-      // The API description is public and identical for every caller (ETag revalidation).
-      { source: '/api/v1/openapi.json', headers: buildPublicCacheHeaders() },
+      // Revocations reflect each current status change.
       { source: '/api/licenses/revoked', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
       // Embeddable cross-domain endpoints — relax CORP only.
       // Listed AFTER /api/:path* so CORP override wins.
@@ -195,13 +196,6 @@ const nextConfig: NextConfig = {
       ...EMBEDDABLE_RESOURCE_PATHS.map((source) => ({
         source,
         headers: buildEmbeddableResourceHeaders(),
-      })),
-      // These embeddable routes also set their own short public
-      // Cache-Control — re-assert it here so it wins over the generic
-      // API no-store rule above (same ordering trick as CORP).
-      ...EMBEDDABLE_PUBLIC_CACHE_PATHS.map((source) => ({
-        source,
-        headers: buildPublicCacheHeaders(),
       })),
     ];
   },

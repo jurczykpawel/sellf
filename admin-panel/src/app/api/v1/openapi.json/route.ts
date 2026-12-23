@@ -3,8 +3,8 @@
  *
  * Public on purpose: it describes operations, scopes and schemas, never data or secrets.
  * The server URL is relative (`/api/v1`), so a forged Host header cannot leak into a
- * cached copy. Built once per process from the operation registry. next.config.ts re-asserts
- * the public Cache-Control over the generic /api no-store rule.
+ * cached copy. Built once per process from the operation registry. The route sets its own
+ * Cache-Control (SELF_CACHED_API_PATHS in lib/security/headers.ts).
  *
  * @see src/lib/api/openapi/operations.ts
  */
@@ -22,7 +22,7 @@ export function OPTIONS(): NextResponse {
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!(await checkRateLimit('openapi_spec', 60, 1))) {
-    return NextResponse.json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { status: 429, headers: { ...CORS, 'Retry-After': '60' } });
+    return NextResponse.json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { status: 429, headers: { ...CORS, 'Retry-After': '60', 'Cache-Control': 'no-store' } });
   }
   const { body, etag } = openApiJson();
   if (request.headers.get('if-none-match') === etag) {

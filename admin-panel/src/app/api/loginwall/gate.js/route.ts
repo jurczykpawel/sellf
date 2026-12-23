@@ -16,12 +16,12 @@ const querySchema = z.object({
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const parsed = querySchema.safeParse({ products: request.nextUrl.searchParams.get('products') });
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+    return NextResponse.json({ error: 'Bad request' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const origin = getCanonicalOriginOrNull();
   if (!origin) {
-    return NextResponse.json({ error: 'Server misconfigured' }, { status: 500 });
+    return NextResponse.json({ error: 'Server misconfigured' }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const limited = await rateLimitGuard('loginwall_gate_js', 60, 1);
