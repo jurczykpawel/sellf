@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getPublicBaseUrl } from '@/lib/utils/canonical-url';
@@ -9,7 +10,7 @@ import { buildOtoRedirectUrl, buildSuccessRedirectUrl, hasHideBumpParam } from '
 import { buildPostCheckoutMagicLinkRedirect } from '@/lib/auth/magic-link-redirect';
 import { purchaseEventMail } from '@/lib/events/mail';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
-import { orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
+import { deviceLinkMatch, orderDeviceBinding } from '@/lib/auth/magic-link/device-binding';
 import { buyerOrderLocale } from '@/lib/auth/magic-link/payment-ref';
 import { wasPostCheckoutMailAttempted, wasPostCheckoutMailSent } from '@/lib/auth/magic-link/retry';
 import { maskEmail } from '@/lib/utils/mask-email';
@@ -18,6 +19,9 @@ import { grantFreeProductAccess } from '@/lib/services/free-product-access';
 import { isMaintenanceActive } from '@/lib/maintenance/guard';
 import { resolveSafeRedirectPath } from '@/lib/validations/redirect';
 import { PaymentStatus } from './types';
+
+/** How long after payment an order without a device hash still forwards the buyer's details. */
+const FIRST_RETURN_MS = 60 * 60 * 1000;
 
 interface PageProps {
   params: Promise<{ locale: string; slug: string }>;
@@ -174,12 +178,22 @@ export default async function PaymentStatusPage({ params, searchParams }: PagePr
     && await wasPostCheckoutMailSent(customerEmail, product.slug, paidAt);
   const isSignedInBuyer = !!user?.email && !!customerEmail && user.email.toLowerCase() === customerEmail.toLowerCase();
   const maskShownEmail = !isSignedInBuyer && !!customerEmail;
-  // Only the genuine first return forwards the buyer's address and name into the offer or thank-you
-  // URL; once a link for this purchase was attempted in any state (sent, queued, refused), a visitor
-  // who is not the signed-in buyer may be replaying the URL.
-  const forwardBuyerDetails = isSignedInBuyer || (!!customerEmail && !(paidAt
-    ? await wasPostCheckoutMailAttempted(customerEmail, product.slug, paidAt)
-    : true));
+  // The buyer's address and name go on to the offer or thank-you URL only in the buyer's own browser:
+  // signed in, or holding the device cookie saved with the order. An order without that hash (embed on a
+  // seller's page, older orders) forwards on the first return, within 60 minutes of payment: once a link
+  // for this purchase was attempted in any state (sent, queued, refused), a visitor may be replaying the URL.
+  const orderColumn = session_id ? 'session_id' : 'stripe_payment_intent_id';
+  const { data: order } = isStripePayment && customerEmail && !isSignedInBuyer
+    ? await createAdminClient().from('payment_transactions').select('created_at')
+      .eq(orderColumn, session_id ?? payment_intent!).limit(1).maybeSingle()
+    : { data: null };
+  const orderedAt = order?.created_at ? new Date(order.created_at) : paidAt;
+  const binding = orderDeviceBinding(verification?.metadata);
+  const isFirstReturn = async () => !!paidAt && !!orderedAt && Date.now() - orderedAt.getTime() <= FIRST_RETURN_MS
+    && !(await wasPostCheckoutMailAttempted(customerEmail, product.slug, paidAt));
+  const forwardBuyerDetails = isSignedInBuyer || (!!customerEmail && (binding
+    ? deviceLinkMatch(binding, await headers()) === 'bound'
+    : await isFirstReturn()));
   const forwardedEmail = forwardBuyerDetails ? customerEmail || undefined : undefined;
 
   // Calculate Funnel/OTO Redirect URL.
