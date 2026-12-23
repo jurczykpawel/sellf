@@ -13,6 +13,12 @@ draft: true
 
 To add buyers to your email list without retyping, set up a Sellf webhook for the **Purchase Completed** event and send it to n8n or Make. From there the address goes to Listmonk or another newsletter tool. Sellf itself does not send email campaigns.
 
+<figure class="film">
+<player-stack src="/assets/blog/po-zakupie-klient-na-liscie-mailowej/film-en.mp4" poster="/assets/blog/po-zakupie-klient-na-liscie-mailowej/film-en.webp" title="Buyers on your email list with Sellf"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/po-zakupie-klient-na-liscie-mailowej/film-en.webp" src="/assets/blog/po-zakupie-klient-na-liscie-mailowej/film-en.mp4"></video></noscript>
+<figcaption>From adding the webhook to a successful purchase delivery, with a sample n8n address and sample data.</figcaption>
+</figure>
+
 Ola sells a household budget e-book for $12. At 100 sales a month she was copying 100 addresses by hand. After one setup every buyer lands on the “customers” list right after paying. This is an example, and your sales depend on you.
 
 Start with the licence. Creating webhooks requires the free Registered licence. After registering, paste the key in **Settings**, on the **License** tab, in the **License Key** field.
@@ -22,8 +28,15 @@ Start with the licence. Creating webhooks requires the free Registered licence. 
 1. In n8n add a Webhook node that accepts POST, publish the workflow and copy the production URL. In Make, a Custom webhook does this job.
 2. In the Sellf admin panel open **Webhooks** and click **Add Endpoint**.
 3. Paste the address into **Endpoint URL** and, under **Events**, select **Purchase Completed**.
+
+   <figure><img src="/assets/blog/po-zakupie-klient-na-liscie-mailowej/en/krok-1-endpoint.webp" alt="New webhook: the n8n address and the Purchase Completed event selected" width="931" height="2182" loading="lazy" class="phone"></figure>
+
 4. Click **Create**. Copy the signing secret right away, because Sellf shows it in full only once.
 5. Click **Send Test**, pick the **Purchase Completed** event and check in the **Executions** tab in n8n that the data arrived.
+
+   <figure><img src="/assets/blog/po-zakupie-klient-na-liscie-mailowej/en/krok-2-test.webp" alt="Webhook test window with the Purchase Completed event" width="941" height="1618" loading="lazy" class="phone"></figure>
+
+   <figure><img src="/assets/blog/po-zakupie-klient-na-liscie-mailowej/en/krok-3-dostawa.webp" alt="Webhook logs with a successful Purchase Completed delivery" width="895" height="586" loading="lazy" class="phone"></figure>
 
 In n8n the buyer’s address is in `body.data.customer.email` and the product name is in `body.data.product.name`. The next step is an HTTP Request node that sends Listmonk `POST /api/subscribers` with `email`, `name`, `status: "enabled"` and `lists` with your list number. It signs in with an API user token from Listmonk. If the buyer gave no name, put the address into `name`.
 

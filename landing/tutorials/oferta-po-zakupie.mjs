@@ -58,7 +58,7 @@ export default {
         // The tabs sit right above this section, so its margin comes from the section itself.
         const section = r.page.locator('#oto-redirect-product').locator('xpath=ancestor::div[h4][1]');
         await section.evaluate((el) => (el.style.padding = '16px'));
-        await r.shot(this.shot.name, [section], 0);
+        await r.shot(this.shot.name, [section], 0, 440);
         await section.evaluate((el) => (el.style.padding = ''));
         const save = r.page.getByRole('button', { name: m('admin.products.form.updateProduct') });
         const act = async () => {
@@ -83,7 +83,7 @@ export default {
         const pay = new RegExp(`^${m('checkout.payButton').split(' ')[0]}`);
         await r.buy(slugs.course, { locale, pay, offer: countdown });
         await r.look(countdown);
-        await r.shot(this.shot.name, [countdown, r.page.getByPlaceholder('you@example.com')]);
+        await r.shot(this.shot.name, [countdown, r.page.getByPlaceholder('you@example.com')], 12, 440);
       },
     },
     {

@@ -5,8 +5,9 @@ import { waitForHydration } from '../../../admin-panel/tests/helpers/hydration.t
 // Narrow enough to stay readable when the film is played on a phone.
 export const viewport = { width: 800, height: 450 };
 export const scale = 2.4;
-// The dev badge, toasts and the narrow-screen tab bar would cover what the step is about.
-const hidden = 'nextjs-portal,[data-sonner-toaster],nav.fixed.bottom-0{display:none!important}';
+// The dev badge, toasts and the narrow-screen tab bar would cover what the step is about;
+// the conversion badge quotes a figure that has no source.
+const hidden = 'nextjs-portal,[data-sonner-toaster],nav.fixed.bottom-0,[data-testid="conversion-badge"]{display:none!important}';
 
 export function recorder(page, { shotsDir, db }) {
   let events = [];
@@ -17,6 +18,9 @@ export function recorder(page, { shotsDir, db }) {
     await page.evaluate(() => {
       for (const frame of document.querySelectorAll('iframe[src*="elements-inner-easel"]'))
         frame.style.setProperty('visibility', 'hidden', 'important');
+      // A developer's note where a configured shop shows its captcha.
+      for (const note of document.querySelectorAll('div.text-xs'))
+        if (note.textContent.trim() === 'No captcha provider configured') note.style.display = 'none';
     });
   }
   async function settle(ms = 500) {
@@ -38,6 +42,7 @@ export function recorder(page, { shotsDir, db }) {
 
   return {
     page,
+    db,
     /** A guest pays with the Stripe test card; resolves on the page the shop sends the buyer to. */
     async buy(slug, { locale, pay, offer }) {
       await page.goto(`/${locale}/p/${slug}`, { timeout: 180_000 });
@@ -61,10 +66,18 @@ export function recorder(page, { shotsDir, db }) {
     /** Cut to another address; `ready` is what has to be on it. */
     async go(path, ready) {
       await page.goto(path, { timeout: 180_000 });
+      await this.arrive(ready);
+    },
+    /** The same cut when something else led to the page, a link from a mail for one. */
+    async arrive(ready) {
       await ready.first().waitFor({ state: 'visible', timeout: 120_000 });
       await waitForHydration(ready);
       await settle(900);
-      await ready.first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      // From the top when that shows the element, so the first frame (the cover) keeps the whole heading.
+      await ready.first().evaluate((el) => {
+        window.scrollTo(0, 0);
+        if (el.getBoundingClientRect().bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      });
       await page.waitForTimeout(300);
       await tidy();
       events.push({ after: await screen() });
@@ -97,16 +110,17 @@ export function recorder(page, { shotsDir, db }) {
         events.push({ after: await screen(), box, typing: true });
       }
     },
-    /** A picture for the text: the rectangle around all `targets` with a margin of `pad`, on a screen tall enough for a whole dialog. */
-    async shot(name, targets, pad = 16) {
-      await page.setViewportSize({ width: viewport.width, height: 1800 });
+    /** A picture for the text: the rectangle around all `targets` with a margin of `pad`, on a screen tall enough for a whole dialog.
+     *  A narrow `width` stacks the fields, so the text stays readable on a phone. */
+    async shot(name, targets, pad = 16, width = viewport.width) {
+      await page.setViewportSize({ width, height: 1800 });
       await targets[0].first().scrollIntoViewIfNeeded();
       await page.waitForTimeout(500);
       await tidy();
       const boxes = await Promise.all(targets.map((target) => target.first().boundingBox()));
       const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - pad);
       const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - pad);
-      const clip = { x, y, width: Math.min(viewport.width, Math.max(...boxes.map((b) => b.x + b.width)) + pad) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) + pad - y };
+      const clip = { x, y, width: Math.min(width, Math.max(...boxes.map((b) => b.x + b.width)) + pad) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) + pad - y };
       const png = await page.screenshot({ clip, animations: 'disabled' });
       await sharp(png).resize({ width: 1440, withoutEnlargement: true }).webp({ quality: 86 }).toFile(`${shotsDir}/${name}.webp`);
       await page.setViewportSize(viewport);

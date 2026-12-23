@@ -66,6 +66,9 @@ export function startStack() {
 export const resetData = () => supabase('db', 'reset');
 
 export async function startApp(env) {
+  // A panel left on the port would answer the health check and then vanish in the middle of a film.
+  if (await fetch(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(5000) }).then(() => true, () => false))
+    throw new Error(`Port ${appPort} is taken, stop the other panel first`);
   const log = openSync(`${work}/app.log`, 'w');
   const app = spawn('node_modules/.bin/next', ['dev', '--turbopack', '-p', String(appPort)], {
     cwd: adminPanel,

@@ -37,7 +37,7 @@ Create both products in Sellf first: the course and the review session. The sess
 4. Set **Discount Type** to **Percentage (%)** and **Discount Value** to 25.
 5. In **Offer Duration** enter, say, 15 minutes. You can pick anything from 1 to 1440 minutes, so up to a day.
 
-   <figure><img src="/assets/blog/oferta-po-zakupie/en/krok-1-po-zakupie.webp" alt="After Purchase section: the review session with a 25% discount for 15 minutes" width="1440" height="1760" loading="lazy"></figure>
+   <figure><img src="/assets/blog/oferta-po-zakupie/en/krok-1-po-zakupie.webp" alt="After Purchase section: the review session with a 25% discount for 15 minutes" width="864" height="2362" loading="lazy" class="phone"></figure>
 
 6. Click **Update Product**.
 
@@ -45,7 +45,7 @@ Create both products in Sellf first: the course and the review session. The sess
 
 After paying for the course the buyer lands on the checkout of the review session. The email is already filled in, and the discount and a countdown sit above the form. The discount code is already applied, so there is nothing to copy. In the example the price is $45 instead of $60. It is a separate payment, so the buyer confirms it again.
 
-<figure><img src="/assets/blog/oferta-po-zakupie/en/krok-2-licznik.webp" alt="Review session checkout after buying the course, with a discount and a countdown" width="1440" height="962" loading="lazy"></figure>
+<figure><img src="/assets/blog/oferta-po-zakupie/en/krok-2-licznik.webp" alt="Review session checkout after buying the course, with a discount and a countdown" width="955" height="1308" loading="lazy" class="phone"></figure>
 
 ## What to watch out for
 

@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { scale, viewport } from './record.mjs';
 
-const model = 'gemini-3.1-flash-tts-preview';
+// Each model has its own daily limit; TTS_MODEL picks another one when the default's is used up.
+const model = process.env.TTS_MODEL ?? 'gemini-3.1-flash-tts-preview';
 const voice = 'Charon';
 const rate = 24000;
 const fps = 25;
@@ -16,6 +17,9 @@ SCENE
 Showing a friend across a desk how to set up their online shop.
 DIRECTOR'S NOTES
 Calm, brisk conversational pace, about 170 words per minute. Read amounts and button names clearly.`;
+// Gemini 3.8 reads the whole text aloud, so its direction goes beside the transcript.
+const style = 'warm, confident narrator of a short product tutorial, calm brisk pace';
+const partOf = (text, prompt) => (model.startsWith('gemini-3.8') ? { text, speech_metadata: { style } } : { text: prompt });
 const languages = { pl: 'native neutral Polish', en: 'clear natural English' };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -32,7 +36,7 @@ export async function speak(text, locale, cacheDir) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts: [partOf(text, prompt)] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
       }),
       signal: AbortSignal.timeout(180_000),
@@ -40,7 +44,9 @@ export async function speak(text, locale, cacheDir) {
     const body = response.ok ? await response.json() : null;
     const data = body?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
     if (data) {
-      const pcm = Buffer.from(data, 'base64');
+      // Some models answer with a WAV file: keep what follows its `data` chunk header.
+      const audio = Buffer.from(data, 'base64');
+      const pcm = audio.subarray(0, 4).toString() === 'RIFF' ? audio.subarray(audio.indexOf('data') + 8) : audio;
       writeFileSync(`${file}.pcm`, pcm);
       writeFileSync(`${file}.json`, JSON.stringify(body.usageMetadata));
       return { pcm, usage: body.usageMetadata };

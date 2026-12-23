@@ -15,6 +15,12 @@ draft: true
 
 Maile przed premierą zbierzesz, gdy dasz coś wartego adresu: darmowy rozdział kursu. W Sellfie to zwykły produkt z ceną 0 zł. Kto go chce, podaje adres, klika link w wiadomości i od razu ma dostęp, a Ty wiesz, do kogo napisać w dniu otwarcia sprzedaży.
 
+<figure class="film">
+<player-stack src="/assets/blog/maile-przed-premiera/film-pl.mp4" poster="/assets/blog/maile-przed-premiera/film-pl.webp" title="Darmowy rozdział w Sellfie"></player-stack>
+<noscript><video controls preload="none" poster="/assets/blog/maile-przed-premiera/film-pl.webp" src="/assets/blog/maile-przed-premiera/film-pl.mp4"></video></noscript>
+<figcaption>Od ceny zero złotych do rozdziału otwartego z linku w wiadomości, na przykładowych danych.</figcaption>
+</figure>
+
 ## Darmowy rozdział kursu to najlepsza zachęta
 
 Lista oczekujących z samym hasłem „zapisz się” obiecuje niewiele. Rozdział, checklista albo nagranie z jednej lekcji pokazuje, jak uczysz. Osoba, która go przeczyta i wróci po więcej, jest znacznie bliżej zakupu niż ktoś, kto tylko zostawił adres przy okazji.
@@ -23,18 +29,22 @@ Wybierz materiał, który rozwiązuje jeden mały problem w całości. Kurs o fo
 
 ## Jak zebrać maile przed premierą w Sellfie
 
-1. Dodaj nowy produkt i ustaw cenę 0. Na liście produktów zobaczysz przy nim „Free”.
+1. Dodaj nowy produkt i wybierz scenariusz **Darmowy materiał**, czyli produkt za 0 zł. Na liście produktów zobaczysz przy nim „Darmowy”.
+
+   <figure><img src="/assets/blog/maile-przed-premiera/pl/krok-1-cena.webp" alt="Wybór „Co sprzedajesz?” ze scenariuszem Darmowy materiał" width="869" height="1325" loading="lazy" class="phone"></figure>
+
 2. Wgraj treść rozdziału albo link, który ma dostać zapisana osoba.
+
+   <figure><img src="/assets/blog/maile-przed-premiera/pl/krok-2-tresc.webp" alt="Treść rozdziału w sekcji Co dostaje klient" width="910" height="480" loading="lazy" class="phone"></figure>
+
 3. Jeśli dostęp ma wygasnąć po kilku dniach, wpisz domyślny czas dostępu. Puste pole oznacza dostęp bez terminu.
 4. Włącz produkt i udostępnij link do jego strony.
 
 Na stronie produktu odwiedzający wpisuje adres e-mail i dostaje magiczny link. Nie wymyśla hasła. Dostęp przyznaje dopiero kliknięcie w wiadomości, więc na liście masz adresy, które działają. Formularz chroni przed botami zabezpieczenie captcha.
 
-<figure class="film">
-<player-stack src="/assets/blog/maile-przed-premiera/film-test.mp4" poster="/assets/blog/maile-przed-premiera/film-test.webp" title="Film testowy: kadry z panelu Sellfa"></player-stack>
-<noscript><video controls preload="none" poster="/assets/blog/maile-przed-premiera/film-test.webp" src="/assets/blog/maile-przed-premiera/film-test.mp4"></video></noscript>
-<figcaption>Film testowy bez dźwięku, złożony z trzech zrzutów Sellfa. Sprawdza działanie odtwarzacza i zostanie zastąpiony nagraniem konfiguracji.</figcaption>
-</figure>
+<figure><img src="/assets/blog/maile-przed-premiera/pl/krok-3-formularz.webp" alt="Strona darmowego rozdziału z polem adresu i przyciskiem magicznego linku" width="898" height="826" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/maile-przed-premiera/pl/krok-4-rozdzial.webp" alt="Otwarty darmowy rozdział po wejściu z linku" width="1046" height="422" loading="lazy" class="phone"></figure>
 
 ## Formularz może stać na Twojej stronie
 
