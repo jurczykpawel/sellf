@@ -876,7 +876,7 @@ Formularz wymaga co najmniej jednego zdarzenia i przyjmuje opis do 500 znaków. 
 
 Nazwa własnego nagłówka musi być [tokenem HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (bez spacji, dwukropków i znaków spoza ASCII), a wartość mieścić się w jednym wierszu nagłówka HTTP. Nagłówki transportowe (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) i `X-Sellf-*` są zastrzeżone bez względu na wielkość liter. Panel i API v1 odrzucają błędne wpisy przed zapisem. Możesz używać `Authorization` i nagłówków takich jak `X-Tenant`; ich wartości pozostają dostępne wyłącznie do zapisu. Tam umieszczaj dane logowania: adres endpointu z nazwą użytkownika lub hasłem (`https://user:pass@…`) jest odrzucany przy zapisie z **400** `INVALID_INPUT` i `error.details.url_reason: ["credentials_in_url"]` (endpointy zapisane wcześniej nadal dostają zdarzenia), a spacje wokół adresu są usuwane.
 
-Panel logów endpointu i widok dostaw pokazują czytelne dane zdarzenia przez `GET /api/v1/webhooks/logs`. Klucze licencji, tokeny kupującego oraz linki do płatności i uczestników są zastępowane przez `[REDACTED]`, także w starszych logach. Gdy zapisanych danych nie da się odczytać, payload ma wartość `null`. Dostęp przez sesję wymaga administratora, a klucz API zakresu `webhooks:read`. Maskowanie dotyczy widoku logów. Podpisana dostawa zawiera dane określone w konfiguracji endpointu.
+Panel logów endpointu i widok dostaw pokazują czytelne dane zdarzenia przez `GET /api/v1/webhooks/logs`. Klucze licencji, tokeny kupującego, linki do płatności i listy uczestników, linki do wydarzeń online (`event_online_url`) oraz linki do faktur (`viewUrl`, `hostedInvoiceUrl`, `invoicePdfUrl`) są szyfrowane i zastępowane przez `[REDACTED]`, także w starszych logach. Tak samo działa pole dodatkowe, którego wzór sięga po którąś z tych wartości, np. `{{order.payUrl}}`. Gdy zapisanych danych nie da się odczytać, payload ma wartość `null`. Dostęp przez sesję wymaga administratora, a klucz API zakresu `webhooks:read`; `payload` i `response_body` mają wartość `null`, gdy klucz nie ma też `users:read` albo `payments:read`. Maskowanie dotyczy widoku logów. Podpisana dostawa zawiera dane określone w konfiguracji endpointu.
 
 Przy zapisie możesz podać najwyżej 20 własnych nagłówków: nazwa do 64 znaków, wartość do 2048 znaków. Nazwy muszą być unikalne bez względu na wielkość liter (`Authorization` i `authorization` to duplikat). Panel pokazuje błąd przy polach nagłówków; API v1 POST/PATCH zwraca `INVALID_INPUT` ze szczegółem `custom_headers`. Limity obowiązują wyłącznie przy zapisie nowych wartości nagłówków. Wcześniej zapisane konfiguracje nadal są używane do dostaw; edycja innych pól bez przesłania `custom_headers` zachowuje je bez ponownej walidacji.
 
@@ -891,3 +891,14 @@ Każda próba dostawy ma 5 sekund razem ze sprawdzeniem adresu (DNS). Adres wska
 `invoice.payment_failed` wychodzi przy każdej próbie: o tożsamości wysyłki decydują faktura, `attemptCount` i status
 subskrypcji, więc ponowne dostarczenie tej samej próby przez Stripe daje jedną wysyłkę. Dostęp w Sellf kończy się
 według ustawienia produktu `payment_grace_days`.
+
+## Zmiana adresu, limity i zakres produktów
+
+- **Własne nagłówki są przypisane do adresu.** `PATCH`, który zmienia `url` (także samą ścieżkę) webhooka z zapisanymi nagłówkami, musi podać `custom_headers` od nowa albo `custom_headers: null`, żeby je usunąć (usunięcie nie wymaga licencji Pro). Inaczej zwraca `400 INVALID_INPUT` z `details.custom_headers: ["required_on_url_change"]`.
+- Sklep mieści najwyżej 50 webhooków; kolejny dostaje `409`.
+- Webhook ograniczony do wybranych produktów dostaje tylko zdarzenia tych produktów. Zdarzenia bez produktu trafiają do webhooków dla wszystkich produktów. Zdarzenia całego sklepu (`payout.reserved`, `payout.paid`, `payout.cancelled`, `import.completed`) docierają do każdego zasubskrybowanego webhooka.
+- Archiwizować można tylko dostawy `failed` i `permanently_failed`.
+
+## Zapisy na listę oczekujących i niepotwierdzone adresy
+
+`waitlist.signup` wychodzi przy każdym zapisie. `data.customer.emailConfirmed` ma wartość `true` tylko wtedy, gdy zalogowany kupujący zapisuje adres swojego konta. Każdy może wpisać dowolny adres, więc decyduje Twoja automatyzacja: przy `false` najpierw wyślij prośbę o potwierdzenie (double opt-in) i dodaj adres do listy dopiero po kliknięciu, a przy `true` dodaj go od razu. W n8n lub Make to jeden warunek na `data.customer.emailConfirmed` za wyzwalaczem webhooka. Tam też usuwaj powtórzone zapisy.

@@ -247,8 +247,8 @@ Each API key has a `scopes` array that controls what it can access.
 | `analytics:read` | View analytics and reports (aggregates only) |
 | `payments:read` | View payment transactions and export them as CSV |
 | `payments:write` | Add order notes, book and cancel bank transfers, set co-creator shares (together with `products:write`) |
-| `webhooks:read` | View webhook configurations |
-| `webhooks:write` | Manage webhooks (create, update, delete, test) |
+| `webhooks:read` | View webhook configuration and delivery status (delivery bodies also need `users:read` or `payments:read`) |
+| `webhooks:write` | Manage webhooks (create, update, delete, test), which send buyer data to the address you set |
 | `integrations:read` | Read tracking and consent integrations (no secrets) |
 | `integrations:write` | Manage tracking and consent integrations. Setting `umami_script_url`, `umami_website_id`, `gtm_container_id`, `gtm_server_container_url`, `facebook_pixel_id`, `ga4_measurement_id`, `google_ads_conversion_id` or `external_consent` needs a key with full access |
 | `refund-requests:read` | View refund requests |

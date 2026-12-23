@@ -163,6 +163,8 @@ Taki klucz nie zapisze też produktu, którego przekierowanie po zakupie prowadz
 | Uprawnienie | Na co pozwala |
 |-------------|---------------|
 | `payments:write` | Notatki do zamówień, księgowanie i anulowanie przelewów, udział współtwórcy (razem z `products:write`) |
+| `webhooks:read` | Podgląd konfiguracji webhooków i statusu dostaw (treść dostaw wymaga też `users:read` lub `payments:read`) |
+| `webhooks:write` | Zarządzanie webhookami, które wysyłają dane kupujących pod wskazany adres |
 
 `PATCH /payments/{id}` dopisuje Twoje `metadata` do zamówienia. Nazwy używane przez sklep są odrzucane (**400**, z ich listą): `locale`, `email`, `user_id`, `product_id`, pola kuponu, dodatków, faktury, sporu i wydarzenia oraz każda nazwa zaczynająca się od `_`, `sf_` lub `sellf_`. Całość mieści się w 32 KB (zamówienie już większe przyjmuje zmianę, która go nie powiększa). Dziennik audytu zapisuje klucz i nazwy zmienionych pól, bez wartości.
 

@@ -1107,7 +1107,7 @@ The form requires at least one event and allows up to 500 characters in the desc
 
 Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110.html#section-5.6.2) (no spaces, colons or non-ASCII characters); values must fit one HTTP header line. Transport headers (`Host`, `Content-Type`, `Content-Length`, `Content-Encoding`, `Connection`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`) and `X-Sellf-*` are reserved, regardless of case. Both the dashboard and API v1 reject invalid entries before saving. `Authorization` and headers such as `X-Tenant` are supported; values remain write-only. Put credentials there: an endpoint URL with a user name or password (`https://user:pass@…`) is refused on save with **400** `INVALID_INPUT` and `error.details.url_reason: ["credentials_in_url"]` (endpoints saved earlier keep receiving events), and spaces around the URL are removed.
 
-The endpoint log drawer and delivery dashboard show readable event data through `GET /api/v1/webhooks/logs`. License keys, buyer tokens and payment/participant links are replaced with `[REDACTED]`, including in older logs. A stored payload that cannot be decoded appears as `null`. Session access requires an administrator. API keys require `webhooks:read`. Redaction applies to the log view. Signed deliveries use the endpoint’s configured payload.
+The endpoint log drawer and delivery dashboard show readable event data through `GET /api/v1/webhooks/logs`. License keys, buyer tokens, payment and participant links, online event links (`event_online_url`) and invoice links (`viewUrl`, `hostedInvoiceUrl`, `invoicePdfUrl`) are encrypted and replaced with `[REDACTED]`, including in older logs. The same applies to an extra field whose template reaches for one of them, such as `{{order.payUrl}}`. A stored payload that cannot be decoded appears as `null`. Session access requires an administrator. API keys require `webhooks:read`; `payload` and `response_body` are `null` unless the key also has `users:read` or `payments:read`. Redaction applies to the log view. Signed deliveries use the endpoint’s configured payload.
 
 When saving custom headers, provide at most 20 headers: names up to 64 characters and values up to 2048 characters. Names must be unique regardless of case (`Authorization` and `authorization` are duplicates). The dashboard shows an error beside the header fields; API v1 POST/PATCH returns `INVALID_INPUT` with a `custom_headers` detail. These limits apply only when writing new header values. Previously saved configurations continue to be used for deliveries; editing other fields without sending `custom_headers` preserves them without revalidation.
 
@@ -1122,3 +1122,14 @@ Each delivery attempt has 5 seconds, including the check of the address (DNS). A
 `invoice.payment_failed` is sent for every attempt: the delivery identity is the invoice, `attemptCount` and the
 subscription status, so a Stripe redelivery of the same attempt is sent once. Access in Sellf ends according to the
 product's `payment_grace_days`.
+
+## Address changes, limits and product scope
+
+- **Custom headers belong to the address.** A `PATCH` that changes `url` (also only the path) of a webhook with stored headers must send `custom_headers` again, or `custom_headers: null` to remove them (no Pro license needed to remove). Otherwise it returns `400 INVALID_INPUT` with `details.custom_headers: ["required_on_url_change"]`.
+- A shop holds at most 50 webhooks; the next one is refused with `409`.
+- A webhook limited to selected products receives events of those products only. Events without a product go to webhooks for all products. Shop-wide events (`payout.reserved`, `payout.paid`, `payout.cancelled`, `import.completed`) reach every subscribed webhook.
+- Only `failed` and `permanently_failed` deliveries can be archived.
+
+## Waitlist signups and unconfirmed addresses
+
+`waitlist.signup` is sent on every signup. `data.customer.emailConfirmed` is `true` only when a signed-in buyer saves the address of their own account. Anyone can type any address, so let your automation decide: when `emailConfirmed` is `false`, first send a confirmation request (double opt-in) and add the address to your mailing list only after the click; when it is `true`, add it directly. In n8n or Make this is one condition on `data.customer.emailConfirmed` after the webhook trigger. Deduplicate repeated signups there too.
