@@ -3294,7 +3294,7 @@ BEGIN
   RETURN jsonb_build_object('batch_id', batch.id, 'dry_run', p_dry_run, 'results', results, 'counts', counts);
 END $$;
 
-REVOKE ALL ON FUNCTION public.import_history_items(uuid, jsonb, boolean, jsonb, uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.import_history_items(uuid, jsonb, boolean, jsonb, uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.import_history_items(uuid, jsonb, boolean, jsonb, uuid, uuid) TO service_role;
 
 -- Order notes: merged under the row lock, with the audit entry in the same transaction. At most 32 KB,
@@ -3327,5 +3327,5 @@ BEGIN
   RETURN jsonb_build_object('id', p_transaction_id, 'metadata', merged, 'updated_at', stamp);
 END $$;
 
-REVOKE ALL ON FUNCTION public.merge_order_metadata(uuid, jsonb, uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.merge_order_metadata(uuid, jsonb, uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.merge_order_metadata(uuid, jsonb, uuid, uuid) TO service_role;
