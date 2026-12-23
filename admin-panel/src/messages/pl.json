@@ -3091,6 +3091,8 @@
       "createError": "Nie udało się utworzyć klucza API",
       "revokeSuccess": "Klucz API unieważniony pomyślnie",
       "revokeError": "Nie udało się unieważnić klucza API",
+      "scopesRequired": "Zaznacz co najmniej jedno uprawnienie",
+      "rotateOldKeyActive": "Stary klucz nadal działa. Unieważnij go na liście.",
       "rotateSuccess": "Klucz API zrotowany pomyślnie",
       "rotateError": "Nie udało się zrotować klucza API",
       "copied": "Skopiowano do schowka",

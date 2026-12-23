@@ -105,6 +105,9 @@ export default function ApiKeyFormModal({
     setShowAdvanced((initialData?.rate_limit_per_minute ?? 60) !== 60);
   }
 
+  const [emptySubmit, setEmptySubmit] = useState(false);
+  const scopesMissing = emptySubmit && formData.scopes.length === 0;
+
   const toggleScope = (scope: string) => {
     if (scope === WILDCARD_SCOPE) {
       setFormData(prev => ({
@@ -136,9 +139,13 @@ export default function ApiKeyFormModal({
       nameRef.current?.focus();
       return;
     }
+    if (!isEditMode && !scopesLocked && formData.scopes.length === 0) {
+      setEmptySubmit(true);
+      return;
+    }
     const submitData: ApiKeyFormData = {
       name: formData.name,
-      scopes: formData.scopes.length > 0 ? formData.scopes : [WILDCARD_SCOPE],
+      scopes: formData.scopes,
     };
     if (formData.rate_limit_per_minute && formData.rate_limit_per_minute !== 60) {
       submitData.rate_limit_per_minute = formData.rate_limit_per_minute;
@@ -258,6 +265,7 @@ export default function ApiKeyFormModal({
                       </label>
                     ))}
                   </div>
+                  {scopesMissing && <p role="alert" className="mt-1 text-sm text-sf-danger">{t('scopesRequired')}</p>}
                 </div>
               </>
             )

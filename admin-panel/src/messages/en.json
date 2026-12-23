@@ -3091,6 +3091,8 @@
       "createError": "Failed to create API key",
       "revokeSuccess": "API key revoked successfully",
       "revokeError": "Failed to revoke API key",
+      "scopesRequired": "Select at least one permission",
+      "rotateOldKeyActive": "The old key still works. Revoke it in the list.",
       "rotateSuccess": "API key rotated successfully",
       "rotateError": "Failed to rotate API key",
       "copied": "Copied to clipboard",
