@@ -151,6 +151,7 @@ describe('createSubscriptionWithDynamicPrice', () => {
     const stripe = {
       subscriptions: {
         create: async () => ({ id: 'sub_no_pi', latest_invoice: { id: 'in_x' } }),
+        cancel: async () => ({ id: 'sub_no_pi' }),
       },
     } as unknown as import('stripe').default;
     await expect(

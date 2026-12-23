@@ -18,6 +18,7 @@ import { verifyCheckoutBinding } from '@/lib/security/checkout-binding';
 import { getCheckoutConfig } from '@/lib/stripe/checkout-config';
 import { applyBuyerTaxIdentityToCustomer } from '@/lib/stripe/buyer-tax-identity';
 import { shouldShowTosCheckbox } from '@/lib/checkout/tos-display';
+import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { buyerEmailProblem } from '@/lib/checkout/buyer-email';
 import { shouldForwardTaxIdentityToStripe } from '@/lib/checkout/invoice-form-logic';
 import {
@@ -251,6 +252,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (productIdFromStripe !== productId) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    // A guest's session may have been opened before the address was known; the trial is one per buyer.
+    if (isSubscription && stripeMetadata.trial_days && !await eligibleTrialDays(
+      { id: productId, product_type: 'subscription', allow_custom_price: false, trial_days: Number(stripeMetadata.trial_days) },
+      { userId: sessionUserId, email: sessionUser?.email ?? email, stripeCustomerId: stripeTaxCustomerId },
+    )) {
+      return NextResponse.json({ success: false, error: 'The free trial of this product has already been used', code: 'trial_used' }, { status: 409 });
+    }
     let profileProduct: { checkout_profile: unknown; currency: string; sale_quantity_limit?: number | null } | null = null;
     if (!isSubscription) {
       const { data, error } = await createAdminClient().from('products')

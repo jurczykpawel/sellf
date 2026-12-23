@@ -130,6 +130,8 @@ export async function createSubscriptionWithDynamicPrice(
     }
   }
 
+  // Nothing can pay it, so it does not stay open in Stripe.
+  await input.stripe.subscriptions.cancel(subscription.id);
   console.error(
     '[createSubscriptionWithDynamicPrice] could not resolve client_secret. subscription shape:',
     JSON.stringify({ id: subscription.id, latest_invoice: invoice }),

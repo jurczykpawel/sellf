@@ -15,6 +15,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { calculatePricing, toStripeCents } from '@/hooks/usePricing';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import { minimumChargeAmount, toMinorUnits } from '@/lib/currency/minor-units';
+import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { belowSellerMinimum, validateCustomAmount } from '@/lib/payment/custom-amount';
 import { getStripeServer } from '@/lib/stripe/server';
 import { expireBoundCheckoutSession } from '@/lib/stripe/checkout-expiration';
@@ -407,6 +409,11 @@ export async function POST(request: NextRequest) {
         if (!v.ok) {
           return NextResponse.json({ error: v.error }, { status: 400 });
         }
+        // The seller's minimum may sit below the smallest amount Stripe charges.
+        const smallest = minimumChargeAmount(product.currency);
+        if (toMinorUnits(customAmount as number, product.currency) < toMinorUnits(smallest, product.currency)) {
+          return NextResponse.json({ error: `Amount must be at least ${smallest} ${product.currency}`, code: 'AMOUNT_BELOW_MINIMUM' }, { status: 400 });
+        }
         if (!customerId) {
           return NextResponse.json(
             { error: 'Email is required for recurring support' },
@@ -461,6 +468,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ clientSecret, subscriptionId, bindingToken });
       }
 
+      const trialDays = await eligibleTrialDays(subscriptionProduct, { userId: user?.id, email: finalEmail, stripeCustomerId: customerId });
+      subscriptionProduct.trial_days = trialDays;
       const stripePriceId = await getOrCreateStripePriceForProduct(stripe, subscriptionProduct);
       const returnUrl = buildCheckoutReturnUrl({ origin: getCanonicalOrigin(request), productId: subscriptionProduct.id, productSlug: subscriptionProduct.slug, locale: checkoutLocale, successUrl });
       const subscriptionSessionParams = buildSubscriptionSessionConfig({
@@ -492,6 +501,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         clientSecret: checkoutSession.client_secret,
         checkoutSessionId: checkoutSession.id,
+        trialDays,
       expiresInSeconds: Math.max(0, checkoutSession.expires_at - Math.floor(Date.now() / 1000)),
         bindingToken: signCheckoutBinding({
           stripeObjectId: checkoutSession.id,

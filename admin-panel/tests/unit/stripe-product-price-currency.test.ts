@@ -80,8 +80,10 @@ function makeStripePrice(overrides: Partial<Stripe.Price> = {}) {
 describe('Stripe subscription price currency', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    supabaseMocks.eq.mockResolvedValue({ error: null });
-    supabaseMocks.update.mockReturnValue({ eq: supabaseMocks.eq });
+    // The id is stored only over the value read before, and the stored row comes back.
+    const stored = { eq: supabaseMocks.eq, is: () => stored, select: async () => ({ data: [{ id: 'prod_currency_test' }], error: null }) };
+    supabaseMocks.eq.mockReturnValue(stored);
+    supabaseMocks.update.mockReturnValue(stored);
     supabaseMocks.from.mockReturnValue({ update: supabaseMocks.update });
   });
 

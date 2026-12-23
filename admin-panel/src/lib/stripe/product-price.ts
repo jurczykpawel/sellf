@@ -83,10 +83,9 @@ export async function getOrCreateStripePriceForProduct(
         );
       }
     } catch (err) {
-      console.warn(
-        '[getOrCreateStripePriceForProduct] could not retrieve persisted price, will recreate:',
-        err
-      );
+      // Only a price Stripe does not have is replaced; any other failure keeps the stored one.
+      if ((err as { code?: string })?.code !== 'resource_missing') throw err;
+      console.warn('[getOrCreateStripePriceForProduct] persisted price is gone, will recreate:', err);
     }
   }
 
@@ -108,14 +107,19 @@ export async function getOrCreateStripePriceForProduct(
     metadata: { sellf_product_id: product.id },
   });
 
-  const { error } = await supabase
-    .from('products')
-    .update({ stripe_price_id: created.id })
-    .eq('id', product.id);
+  // Stored only over the value this call read: a checkout opened meanwhile keeps the price it stored.
+  const update = supabase.from('products').update({ stripe_price_id: created.id }).eq('id', product.id);
+  const { data: saved, error } = await (product.stripe_price_id
+    ? update.eq('stripe_price_id', product.stripe_price_id) : update.is('stripe_price_id', null)).select('id');
   if (error) {
     console.error('[getOrCreateStripePriceForProduct] persist error:', error);
     throw new Error(`Could not persist stripe_price_id: ${error.message}`);
   }
 
-  return created.id;
+  if (saved.length) return created.id;
+
+  await stripe.prices.update(created.id, { active: false });
+  const current = await supabase.from('products').select('stripe_price_id').eq('id', product.id).single();
+  if (current.error || !current.data.stripe_price_id) throw new Error('Could not persist stripe_price_id');
+  return current.data.stripe_price_id;
 }

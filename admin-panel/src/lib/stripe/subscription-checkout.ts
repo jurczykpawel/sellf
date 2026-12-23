@@ -76,6 +76,8 @@ export function buildSubscriptionSessionConfig(
       product_slug: product.slug,
       ...(input.locale === 'pl' || input.locale === 'en' ? { locale: input.locale } : {}),
       product_type: 'subscription',
+      // Read back when the buyer pays: a session opened without an address is checked again then.
+      ...(product.trial_days && product.trial_days > 0 ? { trial_days: String(product.trial_days) } : {}),
       ...(input.attributionRef ? { sf_attr_ref: input.attributionRef } : {}),
       user_id: userId || null,
       [STRIPE_INSTANCE_METADATA_KEY]: input.instanceId,

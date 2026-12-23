@@ -24,6 +24,7 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { normalizeBumpIds } from '@/lib/validations/product';
 import { getOrCreateStripeCustomer } from '@/lib/stripe/customer';
 import { buildSubscriptionSessionConfig } from '@/lib/stripe/subscription-checkout';
+import { eligibleTrialDays } from '@/lib/subscriptions/trial';
 import { getOrCreateStripePriceForProduct } from '@/lib/stripe/product-price';
 import { stripeInstanceMetadata, getStripeInstanceId } from '@/lib/stripe/instance-marker';
 import { applyTosConsent } from '@/lib/stripe/tos-consent';
@@ -163,7 +164,7 @@ export class CheckoutService {
   /**
    * Create Stripe checkout session
    */
-  async createStripeSession(options: CheckoutSessionOptions): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
+  async createStripeSession(options: CheckoutSessionOptions): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean; trialDays?: number | null }> {
     options = { ...options, email: options.email ? normalizePurchaseEmail(options.email) : options.email };
     if (requiresStandardCheckout(options.product.checkout_profile, options.product)) {
       throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, 'This product requires the standard checkout. Open the product page to continue.', 422, 'STANDARD_CHECKOUT_REQUIRED');
@@ -387,7 +388,7 @@ export class CheckoutService {
    */
   private async createSubscriptionStripeSession(
     options: CheckoutSessionOptions
-  ): Promise<{ clientSecret: string; sessionId: string }> {
+  ): Promise<{ clientSecret: string; sessionId: string; trialDays: number | null }> {
     const { product, returnUrl, email, userId } = options;
     const customerEmail = email?.trim();
     if (!customerEmail) {
@@ -413,10 +414,11 @@ export class CheckoutService {
     // durable Stripe Price binding (created lazily, persisted on
     // products.stripe_price_id). Webhook handlers verify sub.items.data[0].price.id
     // against this id to prove product identity.
+    const trialDays = await eligibleTrialDays(product, { userId, email: customerEmail, stripeCustomerId: customerId });
     const stripePriceId = await getOrCreateStripePriceForProduct(this.stripe, product);
 
     const sessionConfig = buildSubscriptionSessionConfig({
-      product,
+      product: { ...product, trial_days: trialDays },
       customerId,
       stripePriceId,
       returnUrl,
@@ -441,6 +443,7 @@ export class CheckoutService {
     return {
       clientSecret: session.client_secret,
       sessionId: session.id,
+      trialDays,
     };
   }
 
@@ -452,7 +455,7 @@ export class CheckoutService {
     returnUrl: string,
     userId?: string,
     options?: Pick<CheckoutSessionOptions, 'embedSessionId' | 'locale' | 'attributionRef'>
-  ): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean }> {
+  ): Promise<{ clientSecret: string; sessionId: string; minimumApplied?: boolean; trialDays?: number | null }> {
     // Initialize service
     await this.initialize();
 

@@ -381,7 +381,9 @@ async function resolveSubscriptionContext(
   // buyer-chosen amounts also accepts ad-hoc prices on its own Stripe Product.
   const isCustomAmountPrice =
     fetched.binding.allow_custom_price && subPriceId !== product.stripe_price_id;
-  if (!existingSub && !isCustomAmountPrice) {
+  // A price this shop made for this product: the checkout was opened while it applied.
+  const ownPrice = (itemPrice(sub) as { metadata?: Record<string, string> } | undefined)?.metadata?.sellf_product_id === productId;
+  if (!existingSub && !ownPrice && !isCustomAmountPrice) {
     if (product.stripe_price_id && product.stripe_price_id !== subPriceId) {
       console.error(
         '[resolveSubscriptionContext] price_id_mismatch | sub=%s | sub_price=%s | product=%s | product_price=%s',
@@ -401,7 +403,7 @@ async function resolveSubscriptionContext(
   // place, the historical pricing terms are immutable — comparing them
   // against the current (mutable) product would reject legitimate
   // subsequent webhooks for subscriptions whose product has since been edited.
-  if (!existingSub) {
+  if (!existingSub && !ownPrice) {
     const priceCheck = isCustomAmountPrice
       ? validateCustomStripePriceMatchesProduct(sub, product, fetched.binding)
       : validateStripePriceMatchesProduct(sub, product);
@@ -452,9 +454,9 @@ async function upsertSubscriptionRow(
         stripe_subscription_id: sub.id,
         product_summary: {
           id: ctx.product.id, name: ctx.product.name, slug: ctx.product.slug,
-          currency: ctx.product.currency,
+          currency: itemPrice(sub)?.currency?.toUpperCase() ?? ctx.product.currency,
           recurring_price: itemPrice(sub)?.unit_amount != null
-            ? fromMinorUnits(itemPrice(sub)!.unit_amount!, ctx.product.currency) : ctx.product.recurring_price ?? null,
+            ? fromMinorUnits(itemPrice(sub)!.unit_amount!, itemPrice(sub)!.currency ?? ctx.product.currency) : ctx.product.recurring_price ?? null,
           billing_interval: ctx.product.billing_interval ?? null,
           billing_interval_count: ctx.product.billing_interval_count ?? null,
         },
