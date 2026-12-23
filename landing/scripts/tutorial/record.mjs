@@ -1,0 +1,120 @@
+/** Drives the real panel and keeps what the film is made of: the screen before and after every action. */
+import sharp from 'sharp';
+import { waitForHydration } from '../../../admin-panel/tests/helpers/hydration.ts';
+
+// Narrow enough to stay readable when the film is played on a phone.
+export const viewport = { width: 800, height: 450 };
+export const scale = 2.4;
+// The dev badge, toasts and the narrow-screen tab bar would cover what the step is about.
+const hidden = 'nextjs-portal,[data-sonner-toaster],nav.fixed.bottom-0{display:none!important}';
+
+export function recorder(page, { shotsDir, db }) {
+  let events = [];
+
+  async function tidy() {
+    await page.addStyleTag({ content: hidden });
+    // Stripe's test-mode badge styles itself inline, so a stylesheet cannot hide it.
+    await page.evaluate(() => {
+      for (const frame of document.querySelectorAll('iframe[src*="elements-inner-easel"]'))
+        frame.style.setProperty('visibility', 'hidden', 'important');
+    });
+  }
+  async function settle(ms = 500) {
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(ms);
+    await tidy();
+  }
+  const screen = async () => {
+    await tidy();
+    const png = await page.screenshot({ animations: 'disabled', caret: 'initial' });
+    return sharp(png).removeAlpha().raw().toBuffer();
+  };
+  async function aim(target) {
+    await target.first().waitFor({ state: 'visible', timeout: 60_000 });
+    await target.first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.waitForTimeout(250);
+    return target.first().boundingBox();
+  }
+
+  return {
+    page,
+    /** A guest pays with the Stripe test card; resolves on the page the shop sends the buyer to. */
+    async buy(slug, { locale, pay, offer }) {
+      await page.goto(`/${locale}/p/${slug}`, { timeout: 180_000 });
+      const email = page.getByPlaceholder('you@example.com').first();
+      await waitForHydration(email);
+      await email.fill('anna@example.com');
+      await page.getByPlaceholder(/Kowalski|Doe|Smith/).fill('Anna Nowak');
+      const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
+      await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 60_000 });
+      await card.locator('input[name="expiry"]').fill('12/34');
+      await card.locator('input[name="cvc"]').fill('123');
+      await page.getByRole('button', { name: pay }).click();
+      await offer.waitFor({ state: 'visible', timeout: 120_000 });
+      await settle(900);
+    },
+    async productId(slug) {
+      const { data, error } = await db.from('products').select('id').eq('slug', slug).single();
+      if (error) throw error;
+      return data.id;
+    },
+    /** Cut to another address; `ready` is what has to be on it. */
+    async go(path, ready) {
+      await page.goto(path, { timeout: 180_000 });
+      await ready.first().waitFor({ state: 'visible', timeout: 120_000 });
+      await waitForHydration(ready);
+      await settle(900);
+      await ready.first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.waitForTimeout(300);
+      await tidy();
+      events.push({ after: await screen() });
+    },
+    /** Camera on an element, no click. */
+    async look(target) {
+      const box = await aim(target);
+      events.push({ after: await screen(), box });
+    },
+    /** The cursor travels to the element and `act` happens under it; `wide` pulls the camera back afterwards. */
+    async click(target, { act = () => target.first().click(), wide = false } = {}) {
+      const box = await aim(target);
+      const before = await screen();
+      await act();
+      await settle();
+      events.push({ before, after: await screen(), box, click: true, wide });
+    },
+    async select(target, value) {
+      await this.click(target, { act: () => target.first().selectOption(value) });
+    },
+    async type(target, text) {
+      const act = async () => {
+        await target.first().click();
+        await target.first().fill('');
+      };
+      await this.click(target, { act });
+      const box = await target.first().boundingBox();
+      for (let part = 1; part <= 4; part++) {
+        await target.first().fill(text.slice(0, Math.ceil((text.length * part) / 4)));
+        events.push({ after: await screen(), box, typing: true });
+      }
+    },
+    /** A picture for the text: the rectangle around all `targets`, on a screen tall enough for a whole dialog. */
+    async shot(name, ...targets) {
+      await page.setViewportSize({ width: viewport.width, height: 1800 });
+      await targets[0].first().scrollIntoViewIfNeeded();
+      await page.waitForTimeout(500);
+      await tidy();
+      const boxes = await Promise.all(targets.map((target) => target.first().boundingBox()));
+      const x = Math.min(...boxes.map((b) => b.x));
+      const y = Math.min(...boxes.map((b) => b.y));
+      const clip = { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
+      const png = await page.screenshot({ clip, animations: 'disabled' });
+      await sharp(png).resize({ width: 1440, withoutEnlargement: true }).webp({ quality: 86 }).toFile(`${shotsDir}/${name}.webp`);
+      await page.setViewportSize(viewport);
+    },
+    take() {
+      const step = events;
+      events = [];
+      return step;
+    },
+  };
+}

@@ -16,7 +16,8 @@
     "build:drafts": "BLOG_DRAFTS=true astro build --outDir artifacts/drafts-dist && PUBLISH_DIR=../artifacts/drafts-dist/ node scripts/publishing.mjs",
     "preview:drafts": "PREVIEW_DIR=artifacts/drafts-dist node scripts/preview.mjs",
     "new:post": "node scripts/new-post.mjs",
-    "check:blog": "node scripts/check-blog.mjs"
+    "check:blog": "node scripts/check-blog.mjs",
+    "tutorial": "bun scripts/tutorial.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.3",
