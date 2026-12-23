@@ -13286,8 +13286,13 @@ DECLARE result uuid;
 BEGIN
  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.products WHERE id=p_product_id AND is_active) THEN RAISE EXCEPTION 'Product unavailable'; END IF;
+ -- Requests of one address are written one at a time, so the limit holds under concurrent calls.
+ PERFORM pg_advisory_xact_lock(hashtextextended('free_grant:'||lower(trim(p_email)), 0));
  DELETE FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND expires_at<now();
- IF (SELECT count(DISTINCT product_id) FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL)>=20 AND NOT EXISTS(SELECT 1 FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND product_id=p_product_id AND claimed_at IS NULL) THEN RAISE EXCEPTION 'Too many pending products'; END IF;
+ -- At most twenty products wait: beside the one asked for now, the nineteen asked for most recently stay.
+ DELETE FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL AND product_id IN (
+   SELECT product_id FROM public.free_grant_contexts WHERE email=lower(trim(p_email)) AND claimed_at IS NULL AND product_id<>p_product_id
+   GROUP BY product_id ORDER BY max(created_at) DESC, product_id OFFSET 19);
  INSERT INTO public.free_grant_contexts(email,product_id,custom_field_values) VALUES(lower(trim(p_email)),p_product_id,p_values) RETURNING id INTO result;
  RETURN result;
 END $$;
