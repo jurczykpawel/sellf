@@ -1352,7 +1352,7 @@ dialog h2 {
   background:
     radial-gradient(circle at 78% 100%, rgb(103 232 176 / 0.2), transparent 50%),
     radial-gradient(circle at 20% 0%, rgb(56 189 248 / 0.3), transparent 60%),
-    rgb(10 22 40 / 0.96) !important;
+    #0a1628 !important;
 }
 .film .playerstack-cta > * {
   margin-block: 0 !important;
@@ -1384,6 +1384,16 @@ dialog h2 {
 .film :is(.playerstack-cta-button, .playerstack-cta-replay):hover {
   transform: translateY(-2px);
   border-color: #38bdf8 !important;
+}
+/* On a phone the film is about 190px high: both steps fit in one row. */
+@container (max-width: 420px) {
+  .film .playerstack-cta {
+    padding: 12px !important;
+  }
+  .film :is(.playerstack-cta-button, .playerstack-cta-replay) {
+    padding: 12px 14px !important;
+    font-size: 0.875rem;
+  }
 }
 /* The Tailwind reset takes the padding away from the player controls. */
 .film media-control-bar > * {
