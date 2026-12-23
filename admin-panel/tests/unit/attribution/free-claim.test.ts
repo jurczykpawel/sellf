@@ -33,7 +33,7 @@ import { GET } from '@/app/[locale]/auth/product-access/route';
 const signUp = async (grantRequestId: string | undefined, source: string) => {
   requestMagicLink.mockResolvedValueOnce({ ok: true, ...(grantRequestId ? { grantRequestId } : {}) });
   const response = await POST(new Request('http://localhost/api/auth/magic-link', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: `sellf_consent_v3=${encodeURIComponent(JSON.stringify({ categories: ['marketing'] }))}` },
     body: JSON.stringify({ email: 'ania@example.com', captchaToken: 't', flow: 'free_product', productSlug: 'guide',
       attribution: { v: 1, consent: 'marketing', mode: 'url', last: { source } } }),
   }));

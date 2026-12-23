@@ -178,13 +178,19 @@ describe('POST /api/tracking/fb-capi', () => {
     expect(options.hasConsent).toBe(false);
   });
 
-  it('still honors an explicit has_consent: true with no consent cookie', async () => {
+  it('Sellf banner: has_consent: true without the banner cookie counts as no consent', async () => {
     await POST(makeRequest({
       origin: SITE_URL,
       body: { event_name: 'ViewContent', event_id: 'evt-explicit-true', has_consent: true },
     }));
     const [, , options] = dispatchMock.mock.calls[0];
-    expect(options.hasConsent).toBe(true);
+    expect(options.hasConsent).toBe(false);
+  });
+
+  it("seller's consent system: has_consent: true counts when the server reads no cookie", async () => {
+    configMaybeSingle.mockResolvedValue({ data: { consent_provider: 'external', external_consent: { adapter: 'tcf', snippet: [] } }, error: null });
+    await POST(makeRequest({ origin: SITE_URL, body: { event_name: 'ViewContent', event_id: 'evt-external', has_consent: true } }));
+    expect(dispatchMock.mock.calls[0][2].hasConsent).toBe(true);
   });
 
   it('still honors an explicit has_consent: false with no consent cookie', async () => {

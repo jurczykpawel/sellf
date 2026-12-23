@@ -22,10 +22,15 @@ type Db = Pick<SupabaseClient<Database>, 'rpc'>;
 /** Metadata key linking an order (Stripe metadata / payment_transactions.metadata) to its pending attribution. */
 export const ATTRIBUTION_REF_KEY = 'sf_attr_ref';
 
-export async function attributionRequestContext(headers: Headers): Promise<AttributionRequestContext> {
-  const config = await getPublicIntegrationsConfig().catch(() => null);
+/**
+ * `page: 'seller'` is the embed on a seller's own site: the shop's banner cookie is not sent there, so
+ * the level declared by `window.sellfAttributionConsent` counts. On the shop's own pages the server decides.
+ */
+export async function attributionRequestContext(headers: Headers, page: 'shop' | 'seller' = 'shop'): Promise<AttributionRequestContext> {
+  const config = await getPublicIntegrationsConfig().catch(() => null) as ConsentModeConfig | null;
+  const cookie = headers.get('cookie');
   return {
-    trustedConsent: trustedRequestConsent(config as ConsentModeConfig | null, headers.get('cookie')),
+    trustedConsent: trustedRequestConsent(config, cookie) ?? (page === 'shop' && config?.consent_provider !== 'external' ? 'none' : null),
     userAgent: headers.get('user-agent'),
     country: headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country'),
   };
@@ -58,9 +63,7 @@ export async function refreshCheckoutConsent(
   declared: unknown,
 ): Promise<boolean> {
   const config: ConsentModeConfig | null = await getPublicIntegrationsConfig();
-  const consent = config
-    ? resolveRequestConsent(config, headers.get('cookie'), config.consent_provider === 'external' ? declared : undefined)
-    : 'none';
+  const consent = config ? resolveRequestConsent(config, headers.get('cookie'), declared) : 'none';
   const refs = [stripeObjectId, metadata[ATTRIBUTION_REF_KEY], metadata.subscription_id].filter(Boolean);
   const { data, error } = await db.rpc('refresh_checkout_consent', {
     p_refs: refs,

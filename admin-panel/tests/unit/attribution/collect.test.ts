@@ -73,7 +73,7 @@ describe('collectAttribution', () => {
     });
     const link = decorateCheckoutUrl('https://pay.example/checkout/course', seller.payload);
     expect(new URL(link).searchParams.get(ATTRIBUTION_HANDOFF_PARAM)).toBeTruthy();
-    const checkout = collectAttribution({ href: link, referrer: 'https://blog.example/post', now: T0 + 60_000, consent: 'none', stored: null });
+    const checkout = collectAttribution({ href: link, referrer: 'https://blog.example/post', now: T0 + 60_000, consent: 'analytics', stored: null });
     expect(checkout.payload).toMatchObject({ mode: 'stored', first: { source: 'newsletter' }, last: { source: 'newsletter', campaign: 'n1' }, sessions_count: 1 });
   });
 });

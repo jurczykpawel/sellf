@@ -229,7 +229,7 @@ export async function POST(request: Request) {
       { embedSessionId, attributionRef: embedSessionId, locale: parsed.value.locale },
     );
     await storeCheckoutAttribution(adminClient, [embedSessionId, session.sessionId], parsed.value.attribution,
-      await attributionRequestContext(request.headers));
+      await attributionRequestContext(request.headers, 'seller'));
 
     await logEmbedCheckoutEvent(adminClient, {
       productId: product.id,

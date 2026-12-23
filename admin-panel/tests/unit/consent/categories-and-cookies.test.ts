@@ -50,8 +50,7 @@ describe('request consent (cookie wins over the browser declaration)', () => {
     const cookie = `sellf_consent_v3=${enc({ categories: ['necessary', 'marketing'], services: { marketing: [] } })}`;
     expect(trustedRequestConsent({ consent_provider: 'sellf' }, cookie)).toBe('marketing');
     expect(resolveRequestConsent(null, cookie, 'none')).toBe('marketing');
-    expect(resolveRequestConsent(null, '', 'analytics')).toBe('analytics');
-    expect(resolveRequestConsent(null, '', 'bogus')).toBe('none');
+    expect(resolveRequestConsent(null, '', 'analytics')).toBe('none');
   });
   it('external mode: TrackStack cookie named in its config; Sellf banner cookie ignored', () => {
     const config = ext({ trackstack: { cookie: { name: 'tsa_consent' } } });
@@ -61,6 +60,7 @@ describe('request consent (cookie wins over the browser declaration)', () => {
   });
   it('external mode without a readable cookie keeps the declaration', () => {
     expect(resolveRequestConsent(ext({ adapter: 'tcf' }), 'x=1', 'marketing')).toBe('marketing');
+    expect(resolveRequestConsent(ext({ adapter: 'tcf' }), 'x=1', 'bogus')).toBe('none');
   });
 });
 

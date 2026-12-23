@@ -34,8 +34,8 @@ describe('storeCheckoutAttribution', () => {
 
   it('reads device and country from the request, preferring the CDN country header', async () => {
     const headers = new Headers({ 'user-agent': 'UA', 'cf-ipcountry': 'de', 'x-vercel-ip-country': 'FR' });
-    expect(await attributionRequestContext(headers)).toEqual({ userAgent: 'UA', country: 'de', trustedConsent: null });
-    expect(await attributionRequestContext(new Headers({ 'x-vercel-ip-country': 'FR' }))).toEqual({ userAgent: null, country: 'FR', trustedConsent: null });
+    expect(await attributionRequestContext(headers)).toEqual({ userAgent: 'UA', country: 'de', trustedConsent: 'none' });
+    expect(await attributionRequestContext(new Headers({ 'x-vercel-ip-country': 'FR' }))).toEqual({ userAgent: null, country: 'FR', trustedConsent: 'none' });
   });
 
   it('trusts the Sellf banner cookie of the request; external mode without a readable cookie trusts nothing', async () => {
