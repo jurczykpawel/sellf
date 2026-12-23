@@ -91,7 +91,9 @@ async function checkRateLimitUpstash(
     }));
   }
 
-  const { success, reset } = await upstash.ratelimiters.get(key)!.limit(identifier);
+  const { success, reset, reason } = await upstash.ratelimiters.get(key)!.limit(identifier);
+  // A timed-out check answers success without counting: the database counts it instead.
+  if (reason === 'timeout') return checkRateLimitDatabase(actionType, maxRequests, windowMinutes, identifier);
   return { allowed: success, retryAfterSeconds: Math.max(1, Math.ceil((reset - Date.now()) / 1000)) };
 }
 
@@ -155,12 +157,17 @@ export async function takeRateLimitSlot(
   return takeSlot(actionType, maxRequests, windowMinutes, identifier);
 }
 
+/** Requests with no client address (`fp:` identifiers) together: this many times the per-caller limit. */
+const NO_ADDRESS_FACTOR = 20;
+
 async function takeSlot(actionType: string, maxRequests: number, windowMinutes: number, identifier: string): Promise<RateLimitSlot> {
   try {
     // Use Upstash if configured, otherwise the database
-    return getUpstashClient()
-      ? await checkRateLimitUpstash(actionType, maxRequests, windowMinutes, identifier)
-      : await checkRateLimitDatabase(actionType, maxRequests, windowMinutes, identifier);
+    const check = getUpstashClient() ? checkRateLimitUpstash : checkRateLimitDatabase;
+    const slot = await check(actionType, maxRequests, windowMinutes, identifier);
+    // A fingerprint is made of headers the caller chooses, so production also bounds them all together.
+    if (!slot.allowed || !identifier.startsWith('fp:') || process.env.NODE_ENV !== 'production') return slot;
+    return await check(actionType, maxRequests * NO_ADDRESS_FACTOR, windowMinutes, 'no-address');
   } catch (error) {
     console.error('Rate limit check exception:', error);
     return { allowed: false, retryAfterSeconds: windowMinutes * 60 };
