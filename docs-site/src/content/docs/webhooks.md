@@ -816,7 +816,7 @@ for a pending grant they are not assigned yet. A `null` expiry on a granted enti
 
 Every transfer `order.*` event additionally carries in `data.order`: `status`, `payUrl` (signed link to the order
 page: status, transfer details and an "I have sent the transfer" button, valid until `payUrlExpiresAt`),
-`reservation` (`timed` — time-limited hold, `invoice` — invoice issued, awaiting payment without expiry, `none`),
+`reservation` (`timed` — time-limited hold, `invoice` — invoice issued, awaiting payment without expiry (an event seat with an automatic invoice is `timed` until the payment term), `none`),
 `reminderAt`, `releaseAt`, `invoiceHoldAt`, `transferDeclaredAt`, `transferDeclaredNote`, `cancelReason`,
 `cancelReasonText`, `reopenedAt`; `data.customer.locale` is the buyer language (`pl`/`en`). Integrators use these fields to issue
 their own proforma, invoice or mail (n8n, Listmonk). Each event is delivered once per order.
@@ -826,7 +826,7 @@ their own proforma, invoice or mail (n8n, Listmonk). Each event is delivered onc
 | `order.placed` | A transfer order is placed. | Confirmation with `payUrl`; `releaseAt` is the event reservation deadline. |
 | `order.payment_reminder` | `reminderAt` (default 24 h) passed without payment or invoice. | Reminder "pay by `releaseAt`" with the link. |
 | `order.transfer_declared` | The buyer clicked "I have sent the transfer" (once). | Check the bank statement; `releaseAt` is already extended (default 72 h). A declaration at or after the reservation deadline does not extend it: `releaseAt` stays at the deadline (`releaseAt <= transferDeclaredAt`) and the order is cancelled on time. If the order was already cancelled when the event is sent (the cron ran in between, or the event was delivered by recovery), `releaseAt` is `null` and lateness cannot be read from the payload — treat a declaration on a cancelled order as late. |
-| `order.invoice_issued` | An invoice was issued for the unpaid order (in Sellf or via `POST /api/v1/payments/:id/invoice-issued`). | Status "invoice issued, awaiting payment": `reservation = invoice`, `releaseAt = null`, no expiry. |
+| `order.invoice_issued` | An invoice was issued for the unpaid order (in Sellf or via `POST /api/v1/payments/:id/invoice-issued`). | Status "invoice issued, awaiting payment". An event seat with an automatic invoice: `reservation = timed`, `releaseAt` = the payment term. Otherwise `reservation = invoice`, `releaseAt = null`, no expiry. |
 | `order.cancelled` | Cancellation: `cancelReason = payment_window_expired` (automatic after `releaseAt`) or `admin` with the administrator's text in `cancelReasonText`. `reservation = none`, `reminderAt`/`releaseAt` are `null`. `customer.userId` matches `seats.released`. | Tell the buyer, correct the invoice; `lateTransferPolicy = admin_decision`: the buyer can no longer pay the order (`payUrl` shows it as cancelled), only an administrator can accept a late transfer. |
 | `order.overdue` | The due date of an order without a timed hold passed. | Dunning. |
 | `order.reopened` | An administrator accepted a transfer that arrived after cancellation (order price, even over the seat limit). | Match the payment: `previousStatus = cancelled`; `purchase.completed` follows. |

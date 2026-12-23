@@ -2331,5 +2331,6 @@
   "5c68c5dfa5bcac21674777cf8775ae4b91feedfc": ["api.md"],
   "543c55247a7676dd341588091494d5155a1f6274": ["api.md", "webhooks.md"],
   "57003a8db7d8ba5d87a537767d68adaddb4d6118": ["api.md"],
-  "61ec89443f6383817217a75596cd3da2f99a2074": ["api.md"]
+  "61ec89443f6383817217a75596cd3da2f99a2074": ["api.md"],
+  "b513723addf11e824462e686d4c6c07c7d012b30": ["bank-transfers.md", "webhooks.md", "api.md"]
 }

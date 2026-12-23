@@ -571,7 +571,7 @@ list `{ currency, amount }`, and each of `recent_redemptions` carries its `curre
 A refund (full or partial, in Stripe or by bank transfer) and a lost dispute do **not** give a coupon use back:
 `current_usage_count` and the order's redemption stay, so `usage_limit_global` and `usage_limit_per_user` count the
 refunded order as a use. Only cancelling or releasing an unpaid order (for example a bank transfer that never
-arrived) frees its use. To let a buyer use the coupon again, raise the limit with `PATCH /coupons/{id}`.
+arrived), or the end of its payment term, frees its use. To let a buyer use the coupon again, raise the limit with `PATCH /coupons/{id}`.
 
 ### Payments
 

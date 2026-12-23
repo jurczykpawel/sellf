@@ -268,7 +268,7 @@ z zamówienia i kończy jego subskrypcję (gdy to już zrobione, nic się nie zm
 **Zwrot a użycie kuponu.** Zwrot (pełny lub częściowy, w Stripe albo przelewem) ani przegrany spór **nie** oddają
 użycia kuponu: `current_usage_count` i realizacja kuponu w zamówieniu zostają, więc `usage_limit_global`
 i `usage_limit_per_user` liczą zwrócone zamówienie jako użycie. Użycie zwalnia tylko anulowanie albo zwolnienie
-nieopłaconego zamówienia (np. przelewu, który nie dotarł). Żeby kupujący mógł znów użyć kuponu, podnieś limit
+nieopłaconego zamówienia (np. przelewu, który nie dotarł) albo upływ jego terminu płatności. Żeby kupujący mógł znów użyć kuponu, podnieś limit
 przez `PATCH /coupons/{id}`.
 
 **Zamówienie opłacone przelewem.** Odeślij pieniądze ze swojego banku i wywołaj endpoint z `bank_transfer_sent: true`

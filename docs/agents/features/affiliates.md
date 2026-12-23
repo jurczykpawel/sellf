@@ -6,7 +6,8 @@ checkout metadata changes. The affiliate tables are `affiliate_programs`,
 `affiliate_rules`, `affiliate_coupon_bindings`, `affiliate_commissions`,
 `affiliate_ledger`, `affiliate_payouts`, `affiliate_payout_allocations`, `affiliate_work`,
 `affiliate_cocreator_rules` and `affiliate_creator_terms`. Program versions and membership events preserve accounting history;
-the ledger and commission snapshots are immutable. Never use audit-log retention as
+the ledger and commission snapshots are immutable. A commission's `paid_at` and `eligible_at` count from `payment_transactions.paid_at` (a transfer matures from the
+booked payment, not from the order), else from the coupon redemption. Never use audit-log retention as
 an accounting source. Affiliate projections exclude buyer data.
 
 Redemption/payment triggers enqueue `sync(payment_id)` transactionally. The worker
