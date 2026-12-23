@@ -13,6 +13,11 @@ function requestDeclaresBody(request: Request): boolean {
   return BODY_METHODS.has(request.method);
 }
 
+/** Whether the body's media type is `application/json` exactly (parameters allowed). */
+export function isJsonContentType(request: Request): boolean {
+  return (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() === 'application/json';
+}
+
 /**
  * Decide whether a cookie-session, state-changing request may proceed.
  *
@@ -38,10 +43,5 @@ export function isSessionWriteAllowed(request: Request): boolean {
     return false;
   }
 
-  if (requestDeclaresBody(request)) {
-    const mediaType = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (mediaType !== 'application/json') return false;
-  }
-
-  return true;
+  return !requestDeclaresBody(request) || isJsonContentType(request);
 }

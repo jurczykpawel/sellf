@@ -15,7 +15,9 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/services/webhook-service', () => ({
   WebhookService: { trigger: vi.fn().mockResolvedValue(undefined) },
 }));
+vi.mock('@/lib/security/identity-rate-limit', () => ({ checkIdentityRateLimit: async () => true }));
 vi.mock('@/lib/rate-limiting', () => ({
+  getRateLimitIdentifier: async () => 'ip:203.0.113.7',
   checkRateLimit: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('@/lib/captcha/verify', () => ({

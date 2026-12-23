@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/rate-limiting';
 import { verifyPaymentSession, type PaymentVerificationResult } from '@/lib/payment/verify-payment';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
+import { isJsonContentType } from '@/lib/security/session-write-guard';
 import { isStripeReference } from '@/lib/payment/stripe-reference';
 
 const ANONYMOUS_FIELDS = [
@@ -29,8 +30,7 @@ function pickAnonymousFields(result: PaymentVerificationResult): Partial<Payment
 export async function POST(request: NextRequest) {
   try {
     // Reject non-JSON Content-Type to prevent blind CSRF via text/plain simple requests
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
+    if (!isJsonContentType(request)) {
       return NextResponse.json(
         { error: 'Content-Type must be application/json' },
         { status: 415 }
