@@ -2267,5 +2267,14 @@
   "ba035c4ddc21b98d56bdf064e88c70113a9c9829": ["none — internal cache write; taxes are calculated as before"],
   "fcacecc45b1717c9156bb6c2b5631ec223c71644": ["none — the same answers from the system API, read without blocking"],
   "3ef4715b7bdc613e7c7049c13c15c06c31f196c9": ["none — external product images were already loaded directly by the browser"],
-  "542b23cae30393c90ac23195342b19a93e74e190": ["none — same accepted text and published schema as before"]
+  "542b23cae30393c90ac23195342b19a93e74e190": ["none — same accepted text and published schema as before"],
+  "3dc721abdf639bb12c79ce4f29a5a85e4a6dd341": ["playerstack-leads.md", "pl/playerstack-leads.md"],
+  "3fe0d3658701e752a764ef2ebfbb5b32b0d9a231": ["playerstack-leads.md", "pl/playerstack-leads.md"],
+  "34d91e17a6b15521ce0b4738861485711e6969de": ["api.md", "pl/api.md"],
+  "cbb82d359fcffac13d5632bf93c98024ea7b812e": ["none — the form behaves as before until 30 checks a minute"],
+  "ed2c0ee59fb8d8caac03d0a92bb2c2b662c5d382": ["none — the widget token is accepted as before"],
+  "a78a976cefa5ed5ff174a232285c62257c4e4a75": ["configuration.md", "pl/configuration.md"],
+  "a500b548da232bfed507c89c4b7c66f308e97d7c": ["configuration.md", "pl/configuration.md"],
+  "22146270573916dd265e529e6d2fd9939208136e": ["configuration.md", "pl/configuration.md"],
+  "a20d2a106f518116a35103c5985fb32c4867c232": ["configuration.md", "pl/configuration.md"]
 }
