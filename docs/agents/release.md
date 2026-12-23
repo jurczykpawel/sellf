@@ -28,6 +28,8 @@ to the next footer such as `Co-Authored-By:`), New features (`feat`), Fixes (`fi
 Dependencies (`chore(deps)`), Maintenance. Only the Highlights are written by hand (replace the
 marker); `bun run release:notes --check /tmp/release-notes.md` must pass before `gh release create`.
 
+**Refresh the disposable e-mail domain list** before a release: copy `domains.json` of a newer commit of `github.com/unkn0w/disposable-email-domain-list` to `admin-panel/src/lib/services/disposable-email-domains.json`, review the diff and write the commit into the `.LICENSE` file beside it.
+
 **Before creating a release, always run tests:**
 
 - run admin-panel/scripts/run-stripe-live-e2e.sh before every release
