@@ -281,7 +281,7 @@ async function recordStripeRefund(
   const refunded = refund.amount ?? refundAmount;
   const totalRefunded = alreadyRefunded + refunded;
   const isFullRefund = totalRefunded >= transaction.amount;
-  const nextStatus = getOrderStatusAfterRefund(transaction.status, totalRefunded, transaction.amount);
+  const nextStatus = await getOrderStatusAfterRefund(input.db, transaction, totalRefunded, transaction.amount);
   const refundedAt = new Date().toISOString();
 
   // Optimistic lock: the charge.refunded webhook or a concurrent refund may have recorded it already.

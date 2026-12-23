@@ -1,4 +1,6 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { providerKind } from '@/lib/payments/providers';
+import type { Database } from '@/types/database';
 
 /** Shared payment states used by refund processing and remaining-balance controls. */
 export const REFUNDABLE_PAYMENT_STATUSES = ['completed', 'partially_refunded'] as const;
@@ -14,11 +16,19 @@ export function getPaymentRefundStatus(refundedAmount: number, amount: number): 
 
 /**
  * The order status a refund leaves. A dispute stays on the order until Stripe decides it, unless the whole
- * amount went back.
+ * amount went back. A full refund that later fails or is canceled returns the order to the dispute still open
+ * on it, which the status `refunded` no longer says. Both writers of a refund use this.
  */
-export function getOrderStatusAfterRefund(currentStatus: string, refundedAmount: number, amount: number) {
+export async function getOrderStatusAfterRefund(
+  db: SupabaseClient<Database>, order: { id: string; status: string }, refundedAmount: number, amount: number,
+) {
   const next = getPaymentRefundStatus(refundedAmount, amount);
-  return currentStatus === 'disputed' && next !== 'refunded' ? 'disputed' : next;
+  if (next === 'refunded') return next;
+  if (order.status !== 'refunded') return order.status === 'disputed' ? 'disputed' : next;
+  const { count, error } = await db.from('payment_disputes').select('stripe_dispute_id', { count: 'exact', head: true })
+    .eq('transaction_id', order.id).eq('closed', false);
+  if (error) throw new Error('Dispute state unavailable');
+  return count ? 'disputed' : next;
 }
 
 /**

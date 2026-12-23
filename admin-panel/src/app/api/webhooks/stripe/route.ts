@@ -188,7 +188,7 @@ async function processRefundForTransaction(
   // Determine if this is a full or partial refund
   const isFullRefund = charge.amount_refunded >= charge.amount;
   const previousRefundedAmount = transaction.refunded_amount || 0;
-  const nextStatus = getOrderStatusAfterRefund(transaction.status, charge.amount_refunded, charge.amount);
+  const nextStatus = await getOrderStatusAfterRefund(supabase, transaction, charge.amount_refunded, charge.amount);
   const refundedAt = new Date().toISOString();
   let latestRefund = eventRefund ?? charge.refunds?.data
     ?.filter((refund) => refund.created <= eventCreated)
