@@ -39,3 +39,7 @@ Odpowiedź nie zawiera linków online ani danych uczestników. Odśwież ją prz
 **Omnibus:** Sellf traktuje rosnące progi wydarzeń jako harmonogram cen i nie pokazuje dla nich porównania z najniższą ceną z 30 dni. To decyzja do potwierdzenia przez sprzedawcę dla jego oferty i właściwych wymagań.
 
 Na własnym serwerze zaktualizuj szablon magic linka z `admin-panel/public/auth-email-templates/magic-link.html`, aby mail dostępu pokazywał termin i link online. Własne szablony wymagają opcjonalnych pól danych `event_date` i `event_online_url`.
+
+## Limit nieopłaconych miejsc
+
+Jeden adres e-mail i jedna sieć mogą trzymać najwyżej tyle nieopłaconych miejsc na termin, ile wynosi największe zamówienie, na jakie pozwalasz (maksimum modułu ilości), i nie mniej niż pięć. Dotyczy to też nieopłaconych przelewów. Jeśli pozwalasz na 20 miejsc, firma zamówi 20 naraz; drugie nieopłacone zamówienie na 20 z tej samej sieci poczeka, aż pierwsze zostanie opłacone albo wygaśnie.

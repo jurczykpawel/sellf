@@ -174,3 +174,14 @@ the bundle access as it is now, and `retain_independent_access` leaves this writ
 
 Tests: `tests/unit/bundle-manual-grant.integration.test.ts`, `tests/unit/bundle-manual-subscription-end.integration.test.ts`,
 `tests/api/bundle-access-grant.test.ts`.
+
+## Holds of a payment session (2026.12.6)
+
+`coupon_reservations` rows with a `session_id` hold one coupon use and/or `sale_quantity` units for one Checkout Session
+(rows without one are the per-address reservations of `verify_coupon`). `hold_checkout_session` is the only writer:
+`session_id NULL` checks, a session id stores or renews. "Pay" (`update-payment-metadata`) holds; the embed holds when the
+session opens; opening the on-site checkout and the transfer form only check (`reserve_param: false`). Limited sessions
+expire after 60 minutes. A trigger releases on `abandoned`/`cancelled` and on a coupon change. Unpaid transfers count as
+taken units (`sale_units_left`), checked at placement by the `check_transfer_sale_units` trigger. Orders carry
+`metadata.checkout_holds`; paid without a hold after the limit, they are held for the seller (`recordHeldPayment`).
+`payment_transactions.held_coupon_id` / `held_sale_quantity` remember what was held. Tests: `tests/unit/holds/`.

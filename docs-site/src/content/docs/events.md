@@ -39,3 +39,7 @@ The public response contains neither online links nor participant data. Refresh 
 **Omnibus:** Sellf treats rising event tiers as a planned price schedule and does not present a 30-day lowest-price comparison for events. This is a seller decision to confirm for their offer and applicable requirements.
 
 Self-hosters should update the magic-link template from `admin-panel/public/auth-email-templates/magic-link.html` to display event dates and online links in access emails. Existing custom templates need the optional `event_date` and `event_online_url` data fields.
+
+## Unpaid seat limits
+
+One e-mail address, and one network, can hold at most as many unpaid seats of a session as the largest order you allow (the quantity module maximum), and at least five. This includes unpaid bank transfers. If you allow 20 seats, a company can order 20 at once; a second unpaid order of 20 from the same network waits until the first is paid or expires.

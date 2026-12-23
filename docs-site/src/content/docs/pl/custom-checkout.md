@@ -166,3 +166,11 @@ Gdy aktualizacja koszyka trwa lub czeka w kolejce, przycisk płatności jest wy�
 Wygaszanie poprzedniej sesji ma także limit 15 sekund. Jeśli żądanie wygaszenia nie odpowie w tym czasie lub zakończy się błędem, formularz pokazuje błąd utworzenia sesji i kończy oczekiwanie w kolejce; płatność pozostaje niedostępna zgodnie z obsługą błędu aktualizacji koszyka. Sprzątanie po opuszczeniu strony nie pokazuje błędu.
 
 Jeśli żaden produkt wskazany przez bramkę elementów nie jest widoczny dla odwiedzającego, bramka pokazuje ogólną stronę błędu z linkiem powrotu do sklepu. Widok jest taki sam dla nieznanych i niedostępnych produktów. Nie wykonuje przekierowania na niezweryfikowaną stronę; przy prawidłowym powrocie nadal obowiązują lista dozwolonych domen i podpis tokenu.
+
+## Kupony i promocje z limitem
+
+Kupon z limitem użyć i cenę promocyjną z limitem sztuk trzyma jedna sesja płatności od kliknięcia **Zapłać**. Samo otwarcie kasy tylko je sprawdza. Kasa osadzona (embed) nie ma tego kroku, więc trzyma je od otwarcia. Rezerwacja trwa tyle co sesja; sesję z kuponem z limitem łącznym albo z ceną promocyjną z limitem sztuk można opłacić przez 60 minut. Zamknięcie sesji albo usunięcie kuponu zwalnia rezerwację od razu. Jedna sieć może trzymać najwyżej pięć użyć jednego kuponu naraz.
+
+Kupujący, który chce więcej sztuk, niż zostało w cenie promocyjnej, widzi ich liczbę. Gdy nie zostało nic, kasa pokazuje cenę regularną przed płatnością. Nieopłacone przelewy liczą się jako zajęte sztuki do zapłaty albo anulowania. Gdy kupon się skończył, kupujący dowiaduje się o tym przed zapłatą. Płatność potwierdzona bezpośrednio w Stripe bez rezerwacji, po wyczerpaniu limitu, nie daje dostępu i czeka na Twoją decyzję w **Płatnościach**.
+
+Po pięciu odrzuconych próbach dla jednego kodu albo 30 odrzuconych kodach w godzinę z jednej sieci kasa na pewien czas przestaje sprawdzać kody tego odwiedzającego. Każdy odrzucony kod dostaje tę samą odpowiedź.

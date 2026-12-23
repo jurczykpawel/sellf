@@ -109,6 +109,14 @@ Cart changes made while the card fields are loading wait for the payment form to
 
 A server-confirmed receipt follows the configured success URL even if the browser's session check is temporarily unavailable.
 
+## Limited coupons and limited sale prices
+
+A coupon with a use limit and a sale price with a unit limit are held by one payment session when the buyer clicks **Pay**. Opening a checkout only checks them. The embedded checkout has no such step, so it holds them when it opens. A hold lasts as long as the session; a session with a coupon that has a total limit, or with a limited sale price, stays payable for 60 minutes. Closing the session or removing the coupon frees the hold at once. One network can hold at most five uses of a coupon at a time.
+
+A buyer who asks for more units than are left at the sale price sees how many are left. When none are left, the checkout shows the regular price before payment. Unpaid bank transfers count as taken units until they are paid or cancelled. When a coupon is used up, the buyer is told before paying. A payment confirmed directly in Stripe without a hold, after the limit ran out, gives no access and waits for your decision in **Payments**.
+
+After five rejected attempts for one code, or 30 rejected codes in an hour from one network, the checkout stops checking codes for that visitor for a while. Every rejected code gets the same answer.
+
 ## Checkout recovery and validation
 
 While checkout initializes, its disabled button is accompanied by a loading message. If payment methods cannot be loaded, the disabled payment button is accompanied by a message asking the buyer to refresh the page. Missing required terms consent shows a persistent message, and the browser focuses the first invalid control. Accepting the terms clears that message.
