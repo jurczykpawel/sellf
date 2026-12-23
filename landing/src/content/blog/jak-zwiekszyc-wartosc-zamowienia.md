@@ -1,7 +1,7 @@
 ---
 title: "Jak zwiększyć wartość zamówienia w Sellfie"
 keyword: "zwiększyć wartość zamówienia"
-description: "Dodatek w koszyku i oferta po zakupie pomagają zwiększyć wartość zamówienia bez nowego ruchu. Zobacz przykład z kwotami i ustawienie w Sellfie."
+description: "Dodatek w koszyku pomaga zwiększyć wartość zamówienia bez nowego ruchu. Przykład z kwotami i ustawienie order bumpa w Sellfie krok po kroku."
 date: 2026-12-23
 topic: funnels
 cover:
@@ -12,12 +12,12 @@ cover:
 draft: true
 ---
 
-Żeby zwiększyć wartość zamówienia bez nowego ruchu, pokaż kupującemu drugi produkt w momencie, w którym już płaci. W Sellfie masz na to dwa miejsca: dodatek w koszyku i ofertę po zakupie z rabatem, który działa przez ograniczony czas.
+Żeby zwiększyć wartość zamówienia bez nowego ruchu, pokaż kupującemu drugi produkt w momencie, w którym już płaci. W Sellfie robisz to dodatkiem w koszyku: klient dolicza go jednym kliknięciem i płaci za wszystko razem.
 
 <figure class="film">
-<player-stack src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.mp4" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.webp" title="Dodatek w koszyku i oferta po zakupie w Sellfie"></player-stack>
+<player-stack src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.mp4" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.webp" title="Dodatek w koszyku w Sellfie"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.webp" src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.mp4"></video></noscript>
-<figcaption>Od panelu do koszyka kupującego: dodatek w koszyku i oferta po zakupie, na przykładowych danych.</figcaption>
+<figcaption>Od pytania o drugi produkt do koszyka kupującego: dodatek w koszyku, na przykładowych danych.</figcaption>
 </figure>
 
 Weźmy przykład. Marta sprzedaje kurs zdjęć produktowych za 99 zł i ma gotowy zestaw szablonów ustawień za 79 zł. W koszyku kursu dokłada je za 49 zł. Jeśli dodatek weźmie co piąty kupujący, to przy 100 zamówieniach daje 20 × 49 zł, czyli 980 zł więcej. To przykład do przeliczenia na własnych liczbach, a odsetek u Ciebie może być inny.
@@ -37,33 +37,22 @@ Najpierw dodaj w Sellfie oba produkty: kurs i szablony. Muszą mieć tę samą w
 
    <figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-2-formularz.webp" alt="Formularz dodatku: kurs, szablony, tytuł, opis i cena specjalna 49 zł" width="1440" height="2689" loading="lazy"></figure>
 
+## Co kupujący zobaczy w koszyku
+
 Kupujący zobaczy w koszyku kursu sekcję „Dodaj do zamówienia” z Twoim tytułem i ceną. Jeśli dałeś niższą cenę niż regularna, zobaczy też przekreśloną starą cenę i oszczędność. Jedno kliknięcie „Dodaj” dolicza szablony do tej samej płatności.
 
 <figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-3-koszyk.webp" alt="Koszyk kursu z dodanymi szablonami w sekcji Dodaj do zamówienia" width="1440" height="374" loading="lazy"></figure>
 
-## Oferta po zakupie z licznikiem
-
-Druga propozycja może się pojawić po płatności. Marta ma też konsultację zdjęć za 200 zł i chce ją dać świeżym kursantom o 25% taniej, czyli za 150 zł. Gdyby skorzystało 5 osób na 100, wyjdzie 750 zł. To znów przykład. Razem z dodatkiem z koszyka byłoby to 1730 zł więcej przy tych samych 100 zamówieniach.
-
-1. Otwórz edycję kursu i sekcję **Sprzedaż i rozliczenia**.
-2. W części **Po zakupie (Lejki i OTO)** wybierz w polu **Przekieruj do produktu** konsultację.
-3. Włącz **Dodaj zniżkę czasową**.
-4. Ustaw **Typ zniżki** na **Procentowa (%)**, **Wartość zniżki** na 25 i **Czas trwania oferty**, na przykład 15 minut.
-
-   <figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-4-po-zakupie.webp" alt="Sekcja Po zakupie: konsultacja ze zniżką 25% przez 15 minut" width="1440" height="1760" loading="lazy"></figure>
-
-5. Kliknij **Aktualizuj produkt**.
-
-Po zapłaceniu za kurs kupujący trafia do koszyka konsultacji. Adres e-mail ma już wpisany, a nad formularzem widzi rabat i odliczanie. To osobna płatność, więc potwierdza ją jeszcze raz. Kurs ma już kupiony niezależnie od tego, co zrobi dalej.
-
-<figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-5-licznik.webp" alt="Koszyk konsultacji po zakupie kursu, z rabatem i odliczaniem" width="1440" height="962" loading="lazy"></figure>
+Po płatności kupujący ma dostęp do kursu i do szablonów. Nie każdy zaznaczy dodatek, ale po zapłaceniu możesz pokazać jeszcze jedną propozycję. Przeczytaj, [co zaproponować klientowi zaraz po płatności](/blog/oferta-po-zakupie/).
 
 ## Na co uważać
 
-Dodatek nie pokazuje się w koszyku subskrypcji. Ofertę po zakupie Sellf pomija, gdy kupujący ma już ten drugi produkt. Rabat z licznikiem jest przypisany do adresu e-mail kupującego i po upływie czasu przestaje działać.
+Dodatek nie pokazuje się w koszyku subskrypcji. Nie pojawi się też, gdy ma inną walutę niż produkt główny. Przy zmianie ceny sprawdź tytuł dodatku, bo kwota wpisana w tytule sama się nie zaktualizuje.
 
 Liczby z przykładu traktuj jak formularz do wypełnienia: liczba zamówień w miesiącu, razy część kupujących, którzy wezmą dodatek, razy jego cena. Po kilku tygodniach wstaw tam własny wynik i zdecyduj, czy zostawić ten produkt, czy spróbować innego.
 
+W przykładzie dodatek kosztuje mniej więcej połowę tego, co kurs. Przy takiej różnicy łatwiej go dorzucić, niż gdyby kosztował tyle samo co kurs albo więcej. Jeśli po kilku tygodniach nikt go nie zaznacza, sprawdź po kolei trzy rzeczy: czy pasuje do kursu, czy tytuł mówi, co kupujący dostanie, i czy cena nie jest za wysoka. Zmieniaj jedną naraz, bo inaczej nie dowiesz się, co pomogło.
+
 Dobieraj drugi produkt do pierwszego. Szablony do kursu o zdjęciach mają sens od razu. Przypadkowy e-book z innej dziedziny tylko rozprasza w chwili płacenia. Na początek ustaw jeden dodatek, zrób zakup testowy i sprawdź, co dokładnie widzi klient.
 
-Zobacz [dodatki i lejki w funkcjach Sellfa](/#feature-funnels) albo [ofertę po zakupie](/#feature-oto).
+Zobacz [dodatki i lejki w funkcjach Sellfa](/#feature-funnels).
