@@ -24,7 +24,7 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { formatBillingIntervalLabel, getVatDisplay } from '@/lib/product-pricing-display';
 import { createCheckoutSessionQueue } from '@/lib/checkout/session-queue';
-import { forgetCheckoutSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
+import { closeRememberedCheckoutSession, forgetCheckoutSession, ownCheckoutSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
 import { getStripeClient } from '@/lib/stripe/client';
 import { TWO_COLUMN_ROW_CLASSNAME, PANEL_END_CLASSNAME } from '@/lib/two-column-layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -175,7 +175,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async identity => {
     // Dynamic recurring support uses a PaymentIntent rather than a Checkout Session.
     if (!identity.clientSecret?.startsWith('cs_')) return;
-    forgetCheckoutSession(product.slug);
+    closeRememberedCheckoutSession(product.slug);
     try {
       const response = await fetch('/api/create-payment-intent', {
         signal: AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
@@ -359,6 +359,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     email,
     signedIn: Boolean(user),
     isOtoMode: searchParams.get('oto') === '1',
+    ownSession: () => ownCheckoutSession(product.slug),
   });
 
   // OTO logic — funnel test OTO slug fetch is absorbed inside the hook
@@ -525,8 +526,11 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           const attribution = await readBrowserAttribution();
           // One wait covers the retries too: Stripe Elements bounds the whole server update.
           const signal = AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS);
-          // A page that comes back has no session in memory: the one this tab remembered continues.
-          let prior = previous ?? readRememberedCheckoutSession(product.slug, user?.id ?? null) ?? null;
+          // A page that comes back has no session in memory: the one this tab remembered continues,
+          // unless the page closed it on the way out; then it is only named as the buyer's own.
+          const remembered = previous ? undefined : readRememberedCheckoutSession(product.slug, user?.id ?? null);
+          const own = remembered?.closed ? { clientSecret: remembered.clientSecret, bindingToken: remembered.bindingToken } : undefined;
+          let prior = previous ?? (own ? null : remembered) ?? null;
           const send = () => fetch('/api/create-payment-intent', {
             signal,
             method: 'POST',
@@ -538,6 +542,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               sessionId: product.event_mode ? eventSessionId : undefined,
               clientSecret: prior?.clientSecret,
               bindingToken: prior?.bindingToken ?? undefined,
+              ownSession: own,
               email: email?.trim() || undefined,
               bumpProductIds: selectedBumpIds.size > 0 ? Array.from(selectedBumpIds) : undefined,
               couponCode: coupon.appliedCoupon?.code,

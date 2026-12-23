@@ -184,9 +184,11 @@ holds; the embed holds when the session opens and first takes over the buyer's o
 network, product; the old session is expired first, a paid one keeps its hold); opening the on-site checkout and the transfer
 form only check, with the session bound to that checkout excluded (also in `verify_coupon(p_session_id)`). The hold takes
 the order row lock first, as the payment completion does. The page keeps `clientSecret` + `bindingToken` per product in
-session storage (`lib/checkout/remembered-session.ts`), forgets it whenever it expires the session itself, and reopens once
-without it when the server refuses it. Sessions with a code that has a total or per-person limit, or a
-limited sale, expire after 60 minutes; the five-per-network cap applies to codes with a total limit. A trigger releases on
+session storage (`lib/checkout/remembered-session.ts`). When the page expires the session itself it marks the pair
+closed: it is then only named (`ownSession` to `create-payment-intent`, the pair to `coupons/verify`) so the buyer's own
+hold is free for them, never continued. A pair the server refuses is forgotten and the checkout reopens once without it.
+Sessions with a code that has a total limit, or a limited sale, expire after 60 minutes. A per-person limit alone keeps
+the session; its hold ends after at most 60 minutes, and completion counts the person's redemptions again; the five-per-network cap applies to codes with a total limit. A trigger releases on
 `abandoned`/`cancelled` and on a coupon change; a successful completion deletes the hold. Unpaid transfers count as
 taken units (`sale_units_left`), checked at placement by the `check_transfer_sale_units` trigger. Orders carry
 `metadata.checkout_holds`; paid without a hold after the limit, they are held for the seller (`recordHeldPayment`).

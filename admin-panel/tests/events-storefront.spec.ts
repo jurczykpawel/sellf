@@ -29,8 +29,12 @@ async function open(page: Page, path = 'checkout', query = '') {
   await page.goto(`/pl/${path}/${product.slug}?email=event-buyer%40example.com${query}`);
   await expect(page.getByTestId('event-sessions')).toBeVisible();
 }
+/** Holds seats as other buyers: one order per five, each from its own address and network. */
 async function hold(quantity: number) {
-  return checked(await db.rpc('place_order', { p_order: { product_id: product.id, currency: 'PLN', customer_email: `${randomUUID()}@example.com`, session_id: `cs_test_${randomUUID().replaceAll('-','')}` }, p_lines: [{ product_id: product.id, item_type: 'main_product', product_name: 'Workshop', quantity, unit_price: 47, total_price: 47*quantity, discounted_total: 47*quantity, currency: 'PLN', session_id: session }] }));
+  for (let left = quantity; left > 0; left -= 5) await holdOrder(Math.min(left, 5));
+}
+async function holdOrder(quantity: number) {
+  return checked(await db.rpc('place_order', { p_order: { product_id: product.id, currency: 'PLN', customer_email: `${randomUUID()}@example.com`, session_id: `cs_test_${randomUUID().replaceAll('-','')}`, metadata: { event_ip: `seed-${randomUUID()}` } }, p_lines: [{ product_id: product.id, item_type: 'main_product', product_name: 'Workshop', quantity, unit_price: 47, total_price: 47*quantity, discounted_total: 47*quantity, currency: 'PLN', session_id: session }] }));
 }
 test('(a) product and checkout show promotional tier, timezone and hold at 47', async ({ page }) => {
   await acceptAllCookies(page); await page.goto(`/pl/p/${product.slug}`);

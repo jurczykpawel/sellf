@@ -2,8 +2,9 @@
 import './mocks';
 import { spawn } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
+import { NextRequest } from 'next/server';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
-import { complete, coupon, db, embed, holds, mail, network, openCheckout, pay, product, sessions, visitor } from '../../helpers/shop-checkout';
+import { ORIGIN, complete, coupon, db, embed, holds, mail, network, openCheckout, pay, product, sessions, visitor } from '../../helpers/shop-checkout';
 
 const quantity = { v: 1, modules: [{ id: 'quantity', min: 1, max: 10, mode: 'checkout' }] };
 const onSale = (limit: number, values: Record<string, unknown> = {}) => product({ sale_price: 60, sale_quantity_limit: limit, ...values });
@@ -18,6 +19,23 @@ async function coded(values: Record<string, unknown> = {}) {
 }
 
 describe('reloading the same checkout', () => {
+  it('accepts the code at the storefront check and at opening while the left session is still held', async () => {
+    const { course, code } = await coded();
+    const base = { productId: course.id, couponCode: code.code, email: mail('left') };
+    const opened = await openCheckout(base);
+    expect((await pay(opened, course.id, base.email)).status).toBe(200);
+    const { POST } = await import('@/app/api/coupons/verify/route');
+    const verify = async (own: Record<string, unknown>) => (await POST(new NextRequest(`${ORIGIN}/api/coupons/verify`, { method: 'POST',
+      headers: { 'content-type': 'application/json', origin: ORIGIN, 'x-forwarded-for': visitor.ip },
+      body: JSON.stringify({ code: code.code, productId: course.id, email: base.email, ...own }) }))).json();
+    expect((await verify(bound(opened))).valid).toBe(true);
+    expect((await verify({})).valid).toBe(false);
+    const again = await openCheckout({ ...base, ownSession: bound(opened) });
+    expect(again.status).toBe(200);
+    expect(again.body.checkoutSessionId).not.toBe(opened.body.checkoutSessionId);
+    expect(amount(again)).toBe(amount(opened));
+  });
+
   it('keeps the code of a buyer who reloads after "Pay" and pays again', async () => {
     const { course, code } = await coded();
     const base = { productId: course.id, couponCode: code.code, email: mail('card') };
@@ -111,10 +129,52 @@ describe('what a hold takes', () => {
     }
   });
 
-  it('ends a session with a per-person code within 60 minutes', async () => {
-    const { course, code } = await coded({ usage_limit_global: null });
-    const opened = await openCheckout({ productId: course.id, couponCode: code.code, email: mail('hour') });
-    expect(minutesLeft(opened.body.checkoutSessionId)).toBeLessThanOrEqual(60);
+  const perPerson = () => coded({ usage_limit_global: null });
+  const expireHold = (sessionId: string) => db.from('coupon_reservations').update({ expires_at: new Date(Date.now() - 60_000).toISOString() }).eq('session_id', sessionId).throwOnError();
+
+  it('keeps the session and holds a per-person code for at most 60 minutes', async () => {
+    const { course, code } = await perPerson();
+    const base = { productId: course.id, email: mail('card') };
+    const opened = await openCheckout(base);
+    const withCode = await openCheckout({ ...base, couponCode: code.code, ...bound(opened) });
+    expect(withCode.body.checkoutSessionId).toBe(opened.body.checkoutSessionId);
+    expect((await pay(withCode, course.id, base.email)).status).toBe(200);
+    const [hold] = await holds('coupon_id', code.id);
+    expect((new Date(hold.expires_at).getTime() - Date.now()) / 60_000).toBeLessThanOrEqual(60);
+    expect(minutesLeft(opened.body.checkoutSessionId)).toBeGreaterThan(60);
+  });
+
+  it('frees a left per-person code once its hold expired', async () => {
+    const { course, code } = await perPerson();
+    const base = { productId: course.id, couponCode: code.code, email: mail('other') };
+    const left = await openCheckout(base);
+    expect((await pay(left, course.id, base.email)).status).toBe(200);
+    await expireHold(left.body.checkoutSessionId);
+    visitor.ip = network();
+    const next = await openCheckout(base);
+    expect(next.status).toBe(200);
+    expect((await pay(next, course.id, base.email)).status).toBe(200);
+  });
+
+  it('holds the second payment of one buyer whose first hold expired', async () => {
+    const { course, code } = await perPerson();
+    const base = { productId: course.id, couponCode: code.code, email: mail('twice') };
+    const first = await openCheckout(base);
+    expect((await pay(first, course.id, base.email)).status).toBe(200);
+    await expireHold(first.body.checkoutSessionId);
+    const second = await openCheckout(base);
+    expect((await pay(second, course.id, base.email)).status).toBe(200);
+    expect((await complete(first.body.checkoutSessionId, base.email)).success).toBe(true);
+    expect(await complete(second.body.checkoutSessionId, base.email)).toMatchObject({ success: false, reconciliation_reason: 'coupon_not_redeemed' });
+  });
+
+  it('completes a late payment normally when nobody used the code meanwhile', async () => {
+    const { course, code } = await perPerson();
+    const base = { productId: course.id, couponCode: code.code, email: mail('late') };
+    const opened = await openCheckout(base);
+    expect((await pay(opened, course.id, base.email)).status).toBe(200);
+    await expireHold(opened.body.checkoutSessionId);
+    expect((await complete(opened.body.checkoutSessionId, base.email)).success).toBe(true);
   });
 
   it('locks the order before the code, as the payment does', async () => {

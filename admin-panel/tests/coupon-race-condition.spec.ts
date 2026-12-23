@@ -82,9 +82,8 @@ test.describe('Coupon Race Condition Security', () => {
   });
 
   test('SECURITY: Prevent race condition in coupon usage limit', async ({ request }) => {
-    // This test demonstrates the TOCTOU vulnerability:
-    // Two concurrent requests can both verify the coupon successfully
-    // and both proceed to use it, exceeding the usage_limit_global
+    // Concurrent buyers may all verify and open a checkout; only one of them may get through "Pay"
+    // with a coupon limited to one use.
 
     const verifyAndUseCoupon = async (email: string) => {
       // Step 1: Verify coupon
@@ -114,14 +113,21 @@ test.describe('Coupon Race Condition Security', () => {
         }
       });
 
-      return checkoutResponse.ok()
+      if (!checkoutResponse.ok()) return { success: false, reason: await checkoutResponse.text() };
+
+      // Step 3: "Pay" holds the use; opening a checkout holds nothing.
+      const { clientSecret, bindingToken } = await checkoutResponse.json();
+      const payResponse = await request.post('/api/update-payment-metadata', {
+        data: { clientSecret, bindingToken, productId, email, firstName: 'Race', lastName: 'Buyer', termsAccepted: true }
+      });
+
+      return payResponse.ok()
         ? { success: true }
-        : { success: false, reason: await checkoutResponse.text() };
+        : { success: false, reason: await payResponse.text() };
     };
 
     // Launch 10 concurrent requests with different emails
-    // EXPECTED BEHAVIOR: Only 1 should succeed (usage_limit_global = 1)
-    // With reservation system: Only 1 verify should succeed
+    // EXPECTED BEHAVIOR: exactly the limit (usage_limit_global = 1) gets through "Pay"
 
     const results = await Promise.all([
       verifyAndUseCoupon('user1@example.com'),
@@ -147,7 +153,7 @@ test.describe('Coupon Race Condition Security', () => {
 
     // CRITICAL: Should be at most 1 success
     // If > 1, race condition vulnerability exists
-    expect(successCount).toBeLessThanOrEqual(1);
+    expect(successCount).toBe(1);
 
     // Verify remaining requests were properly rejected
     expect(failureCount).toBeGreaterThanOrEqual(9);

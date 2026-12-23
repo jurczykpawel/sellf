@@ -24,7 +24,7 @@ SELECT count(*) FILTER (WHERE same_email AND same_network) < 3
   AND coalesce(sum(quantity) FILTER (WHERE same_network), 0) + p_seats <= (SELECT seats FROM largest)
 FROM held;
 $$;
-REVOKE ALL ON FUNCTION public.event_hold_limits(uuid,text,text,integer,uuid) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.event_hold_limits(uuid,text,text,integer,uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.event_hold_limits(uuid,text,text,integer,uuid) TO service_role;
 
 -- Accounts belong to the owner of the mailbox.
@@ -1184,6 +1184,7 @@ CREATE FUNCTION public.hold_checkout_session(p_session_id text, p_product_id uui
   p_unit_price numeric, p_currency text, p_email text, p_source text, p_expires_at timestamptz, p_store boolean DEFAULT true)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE units integer := 0; units_left integer; coupon jsonb; limited boolean := false; clean_email text := nullif(lower(btrim(p_email)), '');
+  expires timestamptz := p_expires_at;
 BEGIN
   -- Same lock order as the payment completion: the order first, then the sale and the code.
   IF p_store THEN PERFORM 1 FROM public.payment_transactions WHERE session_id=p_session_id FOR UPDATE; END IF;
@@ -1205,7 +1206,12 @@ BEGIN
           WHERE r.coupon_id=p_coupon_id AND r.source=p_source AND r.expires_at>now() AND r.session_id IS DISTINCT FROM p_session_id) >= 5) THEN
       RETURN jsonb_build_object('ok', false, 'reason', 'coupon');
     END IF;
-    limited := limited OR EXISTS (SELECT 1 FROM public.coupons WHERE id=p_coupon_id AND (usage_limit_global IS NOT NULL OR usage_limit_per_user IS NOT NULL));
+    IF EXISTS (SELECT 1 FROM public.coupons WHERE id=p_coupon_id AND usage_limit_global IS NOT NULL) THEN
+      limited := true;
+    ELSIF units=0 THEN
+      -- A per-person limit alone keeps the session as it is; the hold ends within an hour.
+      expires := LEAST(p_expires_at, now() + interval '60 minutes');
+    END IF;
   END IF;
   IF p_session_id IS NOT NULL AND p_store THEN
     DELETE FROM public.coupon_reservations WHERE product_id=p_product_id AND expires_at<now();
@@ -1213,7 +1219,7 @@ BEGIN
       DELETE FROM public.coupon_reservations WHERE session_id=p_session_id;
     ELSE
       INSERT INTO public.coupon_reservations(session_id, coupon_id, product_id, sale_quantity, customer_email, source, expires_at)
-      VALUES (p_session_id, p_coupon_id, p_product_id, units, clean_email, p_source, p_expires_at)
+      VALUES (p_session_id, p_coupon_id, p_product_id, units, clean_email, p_source, expires)
       ON CONFLICT (session_id) DO UPDATE SET coupon_id=EXCLUDED.coupon_id, product_id=EXCLUDED.product_id,
         sale_quantity=EXCLUDED.sale_quantity, customer_email=EXCLUDED.customer_email, source=EXCLUDED.source,
         expires_at=EXCLUDED.expires_at, reserved_at=now();
@@ -1352,7 +1358,7 @@ BEGIN
   );
 END;
 $_$;
-REVOKE ALL ON FUNCTION public._reserve_coupon(uuid,uuid,text,text,boolean,text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public._reserve_coupon(uuid,uuid,text,text,boolean,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._reserve_coupon(uuid,uuid,text,text,boolean,text) TO service_role;
 REVOKE ALL ON FUNCTION public.sale_units_left(uuid,text,uuid), public.hold_checkout_session(text,uuid,uuid,integer,numeric,text,text,text,timestamptz,boolean),
   public._release_checkout_hold(), public._check_transfer_sale_units() FROM PUBLIC, anon, authenticated;
@@ -1396,7 +1402,7 @@ BEGIN
   RETURN public._reserve_coupon(coupon_record.id, product_id_param, customer_email_param, currency_param, reserve_param, p_session_id);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.verify_coupon(text,uuid,text,text,boolean,text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.verify_coupon(text,uuid,text,text,boolean,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_coupon(text,uuid,text,text,boolean,text) TO service_role;
 
 CREATE OR REPLACE FUNCTION public._redeem_coupon_for_order(coupon_id_param uuid, current_user_id uuid, existing_user_id uuid, customer_email_param text, transaction_id_var uuid) RETURNS void
@@ -1544,8 +1550,18 @@ BEGIN
       IF coalesce(product.sale_quantity_sold,0) + line.quantity > product.sale_quantity_limit
         OR public.sale_units_left(product.id, tx.session_id) < line.quantity THEN reason := 'price_changed'; END IF;
     END IF;
-    IF coupon_id_param IS NOT NULL AND tx.held_coupon_id IS DISTINCT FROM coupon_id_param THEN
-      SELECT * INTO code FROM public.coupons WHERE id=coupon_id_param FOR UPDATE;
+    IF coupon_id_param IS NOT NULL THEN SELECT * INTO code FROM public.coupons WHERE id=coupon_id_param FOR UPDATE; END IF;
+    -- A hold under a per-person limit alone can end before its session does, so real uses are counted again.
+    IF tx.held_coupon_id = coupon_id_param AND code.usage_limit_global IS NULL THEN
+      IF (SELECT count(*) FROM public.coupon_redemptions r WHERE r.coupon_id=code.id AND r.customer_email=lower(btrim(customer_email_param)))
+        >= code.usage_limit_per_user THEN reason := 'coupon_not_redeemed';
+      ELSE
+        -- Within the limit: the use is recorded as this session's, also past the end of its hold.
+        INSERT INTO public.coupon_reservations(session_id, coupon_id, product_id, expires_at)
+        VALUES (tx.session_id, code.id, line.product_id, now() + interval '1 minute')
+        ON CONFLICT (session_id) DO UPDATE SET expires_at=EXCLUDED.expires_at;
+      END IF;
+    ELSIF coupon_id_param IS NOT NULL AND tx.held_coupon_id IS DISTINCT FROM coupon_id_param THEN
       IF code.current_usage_count + (SELECT count(*) FROM public.coupon_reservations r WHERE r.coupon_id=code.id AND r.expires_at>now()
             AND r.session_id IS DISTINCT FROM tx.session_id) >= code.usage_limit_global
         OR (SELECT count(*) FROM public.coupon_redemptions r WHERE r.coupon_id=code.id AND r.customer_email=lower(btrim(customer_email_param)))

@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
       sessionId: eventSessionId,
       clientSecret,
       bindingToken: previousBindingToken,
+      ownSession,
       expireOnly,
       email,
       firstName,
@@ -240,7 +241,9 @@ export async function POST(request: NextRequest) {
 
     const eventIp = rateLimitSource(getClientIp(request));
     // The buyer's own session behind this checkout: what it holds is free for them.
-    const ownSessionId = boundCheckoutSessionId(clientSecret, previousBindingToken, { userId: user?.id ?? null, productId });
+    // A page that came back names a session it closed: recognised as their own, never continued.
+    const ownSessionId = boundCheckoutSessionId(clientSecret ?? ownSession?.clientSecret,
+      previousBindingToken ?? ownSession?.bindingToken, { userId: user?.id ?? null, productId });
     const eventCheckout = product.event_mode ? await resolveEventCheckout(dataClient, {
       productId, sessionId: eventSessionId, email: finalEmail, ip: eventIp, quantity,
       replacing: ownSessionId,
