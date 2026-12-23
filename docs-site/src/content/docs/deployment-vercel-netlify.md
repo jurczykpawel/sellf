@@ -114,7 +114,7 @@ Request limits and blocks count the visitor's IP address. Set `CLIENT_IP_HEADER`
 | Behind Cloudflare | `cf-connecting-ip` |
 | nginx that sets `X-Real-IP` | `x-real-ip` |
 
-Without the variable the last `X-Forwarded-For` entry is used, then `X-Real-IP`.
+Without the variable the last `X-Forwarded-For` entry is used, then `X-Real-IP`. When no address arrives, visitors are told apart by their browser headers, all of them together have a limit 20 times higher, and the security audit shows a warning.
 
 > **Warning:** behind Cloudflare the server has to accept traffic from Cloudflare only. Anyone who reaches it directly can write `cf-connecting-ip` themselves.
 

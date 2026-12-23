@@ -119,7 +119,7 @@ Limity i blokady żądań liczą adres IP odwiedzającego. Wpisz w `CLIENT_IP_HE
 | Za Cloudflare | `cf-connecting-ip` |
 | nginx ustawiający `X-Real-IP` | `x-real-ip` |
 
-Bez zmiennej liczy się ostatni wpis `X-Forwarded-For`, a potem `X-Real-IP`.
+Bez zmiennej liczy się ostatni wpis `X-Forwarded-For`, a potem `X-Real-IP`. Gdy adres nie przychodzi, odwiedzających rozróżniają nagłówki przeglądarki, wszyscy razem mają limit 20 razy wyższy, a audyt bezpieczeństwa pokazuje ostrzeżenie.
 
 > **Uwaga:** serwer za Cloudflare ma przyjmować ruch tylko od Cloudflare. Kto dotrze do niego bezpośrednio, sam wpisze `cf-connecting-ip`.
 

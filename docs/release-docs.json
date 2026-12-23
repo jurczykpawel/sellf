@@ -2276,5 +2276,13 @@
   "a78a976cefa5ed5ff174a232285c62257c4e4a75": ["configuration.md", "pl/configuration.md"],
   "a500b548da232bfed507c89c4b7c66f308e97d7c": ["configuration.md", "pl/configuration.md"],
   "22146270573916dd265e529e6d2fd9939208136e": ["configuration.md", "pl/configuration.md"],
-  "a20d2a106f518116a35103c5985fb32c4867c232": ["configuration.md", "pl/configuration.md"]
+  "a20d2a106f518116a35103c5985fb32c4867c232": ["configuration.md", "pl/configuration.md"],
+  "762eb0ce35ee3a3c4fad7019c342a0a402abe670": ["deployment-vercel-netlify.md", "pl/deployment-vercel-netlify.md"],
+  "a52edf33f5ae5a64748e59a0ac97f8bfbfb68d2c": ["deployment-vercel-netlify.md", "pl/deployment-vercel-netlify.md"],
+  "152ec20cc54d639e50e0a62312e9aa9afc0f9656": ["purchase-attribution.md", "pl/purchase-attribution.md"],
+  "cb71ab9a9dfb6722a00ec2149d118a57e11884ff": ["none — genuine Stripe events are processed as before"],
+  "6791262433d314a019c65c589d9a02c6501652a1": ["custom-checkout.md", "pl/custom-checkout.md"],
+  "5c12ab7e92191a2d0a41d1db422ec986fac85ee6": ["none — progress is saved and tutorials are remembered as before; only the row and save ceilings are new"],
+  "347c37ab9e2984089edb104c999c9a252b45e71f": ["none — visitors get the same responses; only the number of log rows is bounded"],
+  "ef7d2f608316fc73634d778ea36f484e250e9a60": ["configuration.md", "pl/configuration.md"]
 }
