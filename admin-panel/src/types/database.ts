@@ -1460,28 +1460,37 @@ export type Database = {
       }
       coupon_reservations: {
         Row: {
-          coupon_id: string
-          customer_email: string
+          coupon_id: string | null
+          customer_email: string | null
           expires_at: string
           id: string
+          product_id: string | null
           reserved_at: string
+          sale_quantity: number
           session_id: string | null
+          source: string | null
         }
         Insert: {
-          coupon_id: string
-          customer_email: string
+          coupon_id?: string | null
+          customer_email?: string | null
           expires_at: string
           id?: string
+          product_id?: string | null
           reserved_at?: string
+          sale_quantity?: number
           session_id?: string | null
+          source?: string | null
         }
         Update: {
-          coupon_id?: string
-          customer_email?: string
+          coupon_id?: string | null
+          customer_email?: string | null
           expires_at?: string
           id?: string
+          product_id?: string | null
           reserved_at?: string
+          sale_quantity?: number
           session_id?: string | null
+          source?: string | null
         }
         Relationships: [
           {
@@ -1489,6 +1498,13 @@ export type Database = {
             columns: ["coupon_id"]
             isOneToOne: false
             referencedRelation: "coupons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coupon_reservations_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
             referencedColumns: ["id"]
           },
         ]
@@ -2911,6 +2927,8 @@ export type Database = {
           customer_email: string
           expires_at: string | null
           fulfillment_pending: boolean
+          held_coupon_id: string | null
+          held_sale_quantity: number
           id: string
           import_batch_id: string | null
           invoice_hold_at: string | null
@@ -2988,6 +3006,8 @@ export type Database = {
           customer_email: string
           expires_at?: string | null
           fulfillment_pending?: boolean
+          held_coupon_id?: string | null
+          held_sale_quantity?: number
           id?: string
           import_batch_id?: string | null
           invoice_hold_at?: string | null
@@ -3065,6 +3085,8 @@ export type Database = {
           customer_email?: string
           expires_at?: string | null
           fulfillment_pending?: boolean
+          held_coupon_id?: string | null
+          held_sale_quantity?: number
           id?: string
           import_batch_id?: string | null
           invoice_hold_at?: string | null
@@ -5567,6 +5589,23 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: Json
       }
+      _complete_stripe_payment_with_holds: {
+        Args: {
+          allow_inactive_product_param?: boolean
+          amount_subtotal_param?: number
+          amount_total: number
+          bump_product_ids_param?: string[]
+          cart_version_param?: number
+          coupon_id_param?: string
+          currency_param: string
+          customer_email_param: string
+          product_id_param: string
+          session_id_param: string
+          stripe_payment_intent_id?: string
+          user_id_param?: string
+        }
+        Returns: Json
+      }
       _event_line_seats: {
         Args: {
           p_at: string
@@ -5644,6 +5683,7 @@ export type Database = {
           coupon_id_param: string
           currency_param: string
           customer_email_param: string
+          p_session_id?: string
           product_id_param: string
           reserve_param?: boolean
         }
@@ -6620,7 +6660,13 @@ export type Database = {
         Returns: Json
       }
       event_hold_limits: {
-        Args: { p_email: string; p_ip: string; p_session_id: string }
+        Args: {
+          p_email: string
+          p_exclude_transaction?: string
+          p_ip: string
+          p_seats?: number
+          p_session_id: string
+        }
         Returns: boolean
       }
       event_mail_access: {
@@ -6990,6 +7036,20 @@ export type Database = {
           product_id_param: string
           transaction_id_param?: string
           user_id_param: string
+        }
+        Returns: Json
+      }
+      hold_checkout_session: {
+        Args: {
+          p_coupon_id: string
+          p_currency: string
+          p_email: string
+          p_expires_at: string
+          p_product_id: string
+          p_quantity: number
+          p_session_id: string
+          p_source: string
+          p_unit_price: number
         }
         Returns: Json
       }
@@ -8041,6 +8101,14 @@ export type Database = {
         }
         Returns: boolean
       }
+      sale_units_left: {
+        Args: {
+          p_product_id: string
+          p_session_id?: string
+          p_transaction_id?: string
+        }
+        Returns: number
+      }
       save_attribution_config: {
         Args: { p_retention_days: number; p_rules: Json }
         Returns: Json
@@ -8143,6 +8211,8 @@ export type Database = {
           customer_email: string
           expires_at: string | null
           fulfillment_pending: boolean
+          held_coupon_id: string | null
+          held_sale_quantity: number
           id: string
           import_batch_id: string | null
           invoice_hold_at: string | null

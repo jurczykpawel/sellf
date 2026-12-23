@@ -1,17 +1,31 @@
 -- Seat holds.
--- Seat holds are counted per address and network, per network, and per address across networks,
--- so holds made from one network leave the address free on another.
-CREATE OR REPLACE FUNCTION public.event_hold_limits(p_session_id uuid, p_email text, p_ip text)
+-- Unpaid seats are limited by their number per address and per network: the largest order the seller
+-- allows, at least five. No network address counts as one shared network. Order counts stay as well.
+DROP FUNCTION public.event_hold_limits(uuid,text,text);
+CREATE FUNCTION public.event_hold_limits(p_session_id uuid, p_email text, p_ip text, p_seats integer DEFAULT 1,
+  p_exclude_transaction uuid DEFAULT NULL)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
-WITH max_holds AS (SELECT 3 AS per_email_and_network, 5 AS per_network, 10 AS per_email)
-SELECT count(*) FILTER (WHERE lower(t.customer_email)=lower(p_email) AND t.metadata->>'event_ip' IS NOT DISTINCT FROM p_ip) < (SELECT per_email_and_network FROM max_holds)
-  AND count(*) FILTER (WHERE t.metadata->>'event_ip'=p_ip) < (SELECT per_network FROM max_holds)
-  AND count(*) FILTER (WHERE lower(t.customer_email)=lower(p_email)) < (SELECT per_email FROM max_holds)
-FROM public.seat_reservations r JOIN public.payment_transactions t ON t.id=r.transaction_id
-WHERE r.session_id=p_session_id AND r.status='held' AND (r.expires_at IS NULL OR r.expires_at > now());
+WITH largest AS (
+  SELECT greatest(5, coalesce((SELECT (module->>'max')::integer FROM public.product_sessions s
+    JOIN public.products p ON p.id=s.product_id
+    CROSS JOIN LATERAL jsonb_array_elements(p.checkout_profile->'modules') module
+    WHERE s.id=p_session_id AND module->>'id'='quantity'), 1)) AS seats
+), held AS (
+  SELECT r.quantity, lower(t.customer_email)=lower(p_email) AS same_email,
+    coalesce(t.metadata->>'event_ip','')=coalesce(p_ip,'') AS same_network
+  FROM public.seat_reservations r JOIN public.payment_transactions t ON t.id=r.transaction_id
+  WHERE r.session_id=p_session_id AND r.status='held' AND (r.expires_at IS NULL OR r.expires_at > now())
+    AND t.id IS DISTINCT FROM p_exclude_transaction
+)
+SELECT count(*) FILTER (WHERE same_email AND same_network) < 3
+  AND count(*) FILTER (WHERE same_network) < 5
+  AND count(*) FILTER (WHERE same_email) < 10
+  AND coalesce(sum(quantity) FILTER (WHERE same_email), 0) + p_seats <= (SELECT seats FROM largest)
+  AND coalesce(sum(quantity) FILTER (WHERE same_network), 0) + p_seats <= (SELECT seats FROM largest)
+FROM held;
 $$;
-REVOKE ALL ON FUNCTION public.event_hold_limits(uuid,text,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.event_hold_limits(uuid,text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.event_hold_limits(uuid,text,text,integer,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.event_hold_limits(uuid,text,text,integer,uuid) TO service_role;
 
 -- Accounts belong to the owner of the mailbox.
 -- The first confirmation of an address starts the account without a password set before it. Accounts an
@@ -511,7 +525,7 @@ BEGIN
          WHERE id = v_coupon_id;
         DELETE FROM public.coupon_reservations
          WHERE coupon_id = v_coupon_id
-           AND customer_email = v_user_email;
+           AND customer_email = v_user_email AND session_id IS NULL;
     END IF;
     RETURN TRUE;
 END;
@@ -1135,3 +1149,370 @@ BEGIN
   END;
 END;
 $_$;
+
+-- Payment session holds.
+-- A use of a limited coupon and units of a limited sale price are held by one payment session, from
+-- "Pay" (or from opening, for the embed) until that session ends. Rows without a session are the
+-- short per-address reservations of verify_coupon.
+ALTER TABLE public.coupon_reservations DROP CONSTRAINT coupon_reservations_coupon_id_customer_email_key,
+  ALTER COLUMN coupon_id DROP NOT NULL, ALTER COLUMN customer_email DROP NOT NULL,
+  ADD COLUMN product_id uuid REFERENCES public.products(id) ON DELETE CASCADE,
+  ADD COLUMN sale_quantity integer NOT NULL DEFAULT 0, ADD COLUMN source text;
+CREATE UNIQUE INDEX coupon_reservations_email_key ON public.coupon_reservations (coupon_id, customer_email) WHERE session_id IS NULL;
+CREATE UNIQUE INDEX coupon_reservations_session_key ON public.coupon_reservations (session_id);
+CREATE INDEX coupon_reservations_product_idx ON public.coupon_reservations (product_id);
+-- What the order's session held, kept after the hold ends.
+ALTER TABLE public.payment_transactions ADD COLUMN held_coupon_id uuid, ADD COLUMN held_sale_quantity integer NOT NULL DEFAULT 0;
+
+-- Sale units still free for this session or order: the limit less sold units, units held by other
+-- sessions and units in unpaid transfers. NULL = no unit limit applies.
+CREATE FUNCTION public.sale_units_left(p_product_id uuid, p_session_id text DEFAULT NULL, p_transaction_id uuid DEFAULT NULL)
+RETURNS integer LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+SELECT greatest(0, p.sale_quantity_limit - coalesce(p.sale_quantity_sold, 0)
+  - coalesce((SELECT sum(r.sale_quantity) FROM public.coupon_reservations r WHERE r.product_id=p.id AND r.expires_at>now()
+      AND (p_session_id IS NULL OR r.session_id IS DISTINCT FROM p_session_id)), 0)
+  - coalesce((SELECT sum(li.quantity) FROM public.payment_transactions t JOIN public.payment_line_items li ON li.transaction_id=t.id
+      WHERE t.status='awaiting_payment' AND t.id IS DISTINCT FROM p_transaction_id AND li.product_id=p.id
+        AND li.item_type='main_product' AND li.unit_price=p.sale_price), 0))::integer
+FROM public.products p WHERE p.id=p_product_id AND p.sale_quantity_limit IS NOT NULL
+  AND public.is_sale_price_active(p.sale_price, p.sale_price_until, p.sale_quantity_limit, p.sale_quantity_sold);
+$$;
+
+-- Without a session id this only checks. With one it stores or renews the hold of that session.
+CREATE FUNCTION public.hold_checkout_session(p_session_id text, p_product_id uuid, p_coupon_id uuid, p_quantity integer,
+  p_unit_price numeric, p_currency text, p_email text, p_source text, p_expires_at timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE units integer := 0; units_left integer; coupon jsonb; limited boolean := false; clean_email text := nullif(lower(btrim(p_email)), '');
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.products WHERE id=p_product_id AND NOT coalesce(event_mode,false)
+      AND sale_price=p_unit_price AND sale_quantity_limit IS NOT NULL) THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||p_product_id::text, 0));
+    units_left := public.sale_units_left(p_product_id, p_session_id);
+    IF units_left IS NOT NULL THEN
+      IF units_left < p_quantity THEN RETURN jsonb_build_object('ok', false, 'reason', 'sale', 'left', units_left); END IF;
+      units := p_quantity; limited := true;
+    END IF;
+  END IF;
+  IF p_coupon_id IS NOT NULL THEN
+    coupon := public._reserve_coupon(p_coupon_id, p_product_id, clean_email, p_currency, false, p_session_id);
+    IF NOT coalesce((coupon->>'valid')::boolean, false) OR (p_session_id IS NOT NULL AND (SELECT count(*) FROM public.coupon_reservations r
+        WHERE r.coupon_id=p_coupon_id AND r.source=p_source AND r.expires_at>now() AND r.session_id IS DISTINCT FROM p_session_id) >= 5) THEN
+      RETURN jsonb_build_object('ok', false, 'reason', 'coupon');
+    END IF;
+    limited := limited OR EXISTS (SELECT 1 FROM public.coupons WHERE id=p_coupon_id AND usage_limit_global IS NOT NULL);
+  END IF;
+  IF p_session_id IS NOT NULL THEN
+    DELETE FROM public.coupon_reservations WHERE product_id=p_product_id AND expires_at<now();
+    IF p_coupon_id IS NULL AND units=0 THEN
+      DELETE FROM public.coupon_reservations WHERE session_id=p_session_id;
+    ELSE
+      INSERT INTO public.coupon_reservations(session_id, coupon_id, product_id, sale_quantity, customer_email, source, expires_at)
+      VALUES (p_session_id, p_coupon_id, p_product_id, units, clean_email, p_source, p_expires_at)
+      ON CONFLICT (session_id) DO UPDATE SET coupon_id=EXCLUDED.coupon_id, product_id=EXCLUDED.product_id,
+        sale_quantity=EXCLUDED.sale_quantity, customer_email=EXCLUDED.customer_email, source=EXCLUDED.source,
+        expires_at=EXCLUDED.expires_at, reserved_at=now();
+    END IF;
+    UPDATE public.payment_transactions SET held_coupon_id=p_coupon_id, held_sale_quantity=units WHERE session_id=p_session_id;
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'limited', limited);
+END $$;
+
+-- A closed session, or a cart that changed its coupon, holds nothing.
+CREATE FUNCTION public._release_checkout_hold() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  DELETE FROM public.coupon_reservations WHERE session_id=NEW.session_id;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER release_checkout_hold AFTER UPDATE OF status, coupon_id ON public.payment_transactions FOR EACH ROW
+  WHEN ((NEW.status IN ('abandoned','cancelled') AND OLD.status IS DISTINCT FROM NEW.status) OR OLD.coupon_id IS DISTINCT FROM NEW.coupon_id)
+  EXECUTE FUNCTION public._release_checkout_hold();
+
+-- A transfer order takes sale units when it is placed.
+CREATE FUNCTION public._check_transfer_sale_units() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE units_left integer;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.payment_transactions t JOIN public.products p ON p.id=NEW.product_id
+      WHERE t.id=NEW.transaction_id AND t.payment_provider='bank_transfer' AND NOT coalesce(p.event_mode,false)
+        AND p.sale_price=NEW.unit_price AND p.sale_quantity_limit IS NOT NULL) THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||NEW.product_id::text, 0));
+    units_left := public.sale_units_left(NEW.product_id, NULL, NEW.transaction_id);
+    IF units_left < NEW.quantity THEN
+      RAISE EXCEPTION 'sale_units_unavailable' USING ERRCODE='P0409', DETAIL=units_left::text;
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER check_transfer_sale_units AFTER INSERT ON public.payment_line_items FOR EACH ROW
+  WHEN (NEW.item_type='main_product') EXECUTE FUNCTION public._check_transfer_sale_units();
+
+-- Uses held by other sessions count against both limits.
+DROP FUNCTION public._reserve_coupon(uuid,uuid,text,text,boolean);
+CREATE FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean DEFAULT true, p_session_id text DEFAULT NULL) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = ''
+    AS $_$
+DECLARE
+  coupon_record RECORD;
+  user_usage_count INTEGER; reserved_count INTEGER; available_slots INTEGER;
+  existing_reservation_id UUID;
+  clean_email TEXT;
+BEGIN
+  IF customer_email_param IS NOT NULL THEN
+    clean_email := lower(trim(customer_email_param));
+    IF clean_email ~ '[^[:print:]]' THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Invalid email format');
+    END IF;
+    IF clean_email = '' OR clean_email !~ '^[^@]+@[^@]+\.[^@]+$' THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Invalid email');
+    END IF;
+  ELSE
+    clean_email := NULL;
+  END IF;
+  SELECT * INTO coupon_record
+  FROM public.coupons
+  WHERE id = coupon_id_param
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('valid', false, 'error', 'Invalid code');
+  END IF;
+  DELETE FROM public.coupon_reservations
+  WHERE coupon_id = coupon_id_param AND expires_at < NOW();
+  IF coupon_record.discount_type IN ('fixed', 'set_price') AND coupon_record.currency IS NOT NULL AND upper(coupon_record.currency) != upper(currency_param) THEN
+    RETURN jsonb_build_object('valid', false, 'error', 'Code invalid for this currency');
+  END IF;
+  IF jsonb_array_length(coupon_record.allowed_product_ids) > 0 THEN
+    IF NOT (coupon_record.allowed_product_ids @> to_jsonb(product_id_param)) THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Code not valid for this product');
+    END IF;
+  END IF;
+  IF jsonb_array_length(coupon_record.allowed_emails) > 0 THEN
+    IF clean_email IS NULL OR NOT (coupon_record.allowed_emails @> to_jsonb(clean_email)) THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Code not authorized for this email');
+    END IF;
+  END IF;
+  IF clean_email IS NOT NULL THEN
+    SELECT COUNT(*) INTO user_usage_count
+    FROM public.coupon_redemptions
+    WHERE coupon_id = coupon_record.id AND customer_email = clean_email;
+    user_usage_count := user_usage_count + (SELECT COUNT(*) FROM public.coupon_reservations
+      WHERE coupon_id = coupon_record.id AND customer_email = clean_email AND expires_at > NOW()
+        AND session_id IS NOT NULL AND session_id IS DISTINCT FROM p_session_id);
+    IF user_usage_count >= coupon_record.usage_limit_per_user THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'You have already used this code');
+    END IF;
+  END IF;
+  IF clean_email IS NOT NULL AND p_session_id IS NULL THEN
+    SELECT id INTO existing_reservation_id
+    FROM public.coupon_reservations
+    WHERE coupon_id = coupon_record.id
+      AND customer_email = clean_email
+      AND session_id IS NULL
+      AND expires_at > NOW();
+    IF existing_reservation_id IS NOT NULL THEN
+      RETURN jsonb_build_object(
+        'valid', true, 'id', coupon_record.id,
+        'code', coupon_record.code, 'discount_type', coupon_record.discount_type,
+        'discount_value', coupon_record.discount_value, 'exclude_order_bumps', coupon_record.exclude_order_bumps,
+        'allowed_product_ids', coupon_record.allowed_product_ids, 'already_reserved', true,
+        'reservation_id', existing_reservation_id
+      );
+    END IF;
+  END IF;
+  IF coupon_record.usage_limit_global IS NOT NULL THEN
+    SELECT COUNT(*) INTO reserved_count
+    FROM public.coupon_reservations
+    WHERE coupon_id = coupon_record.id AND expires_at > NOW()
+      AND (p_session_id IS NULL OR session_id IS DISTINCT FROM p_session_id);
+    available_slots := coupon_record.usage_limit_global
+                     - coupon_record.current_usage_count
+                     - reserved_count;
+    IF available_slots <= 0 THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Code usage limit reached');
+    END IF;
+  END IF;
+  IF clean_email IS NOT NULL AND reserve_param THEN
+    INSERT INTO public.coupon_reservations (coupon_id, customer_email, expires_at)
+    VALUES (coupon_record.id, clean_email, NOW() + INTERVAL '15 minutes')
+    ON CONFLICT (coupon_id, customer_email) WHERE session_id IS NULL DO UPDATE
+    SET expires_at = NOW() + INTERVAL '15 minutes',
+        reserved_at = NOW();
+  END IF;
+  RETURN jsonb_build_object(
+    'valid', true, 'id', coupon_record.id,
+    'code', coupon_record.code, 'discount_type', coupon_record.discount_type,
+    'discount_value', coupon_record.discount_value, 'exclude_order_bumps', coupon_record.exclude_order_bumps,
+    'allowed_product_ids', coupon_record.allowed_product_ids, 'reserved', reserve_param,
+    'expires_in_minutes', CASE WHEN reserve_param THEN 15 END
+  );
+END;
+$_$;
+REVOKE ALL ON FUNCTION public._reserve_coupon(uuid,uuid,text,text,boolean,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._reserve_coupon(uuid,uuid,text,text,boolean,text) TO service_role;
+REVOKE ALL ON FUNCTION public.sale_units_left(uuid,text,uuid), public.hold_checkout_session(text,uuid,uuid,integer,numeric,text,text,text,timestamptz),
+  public._release_checkout_hold(), public._check_transfer_sale_units() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sale_units_left(uuid,text,uuid), public.hold_checkout_session(text,uuid,uuid,integer,numeric,text,text,text,timestamptz) TO service_role;
+
+CREATE OR REPLACE FUNCTION public._redeem_coupon_for_order(coupon_id_param uuid, current_user_id uuid, existing_user_id uuid, customer_email_param text, transaction_id_var uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  reservation jsonb;
+  coupon_error text;
+  hold_id uuid;
+BEGIN
+    IF coupon_id_param IS NOT NULL THEN
+      SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id = transaction_id_var;
+      PERFORM 1 FROM public.coupons WHERE id = coupon_id_param FOR UPDATE;
+      -- The hold of this session, or the short reservation of this address.
+      SELECT id INTO hold_id FROM public.coupon_reservations
+        WHERE coupon_id = coupon_id_param AND expires_at > now()
+          AND (session_id = tx.session_id OR (session_id IS NULL AND customer_email = customer_email_param))
+        ORDER BY (session_id IS NULL) LIMIT 1;
+      IF hold_id IS NULL THEN
+        reservation := public._reserve_coupon(coupon_id_param, tx.product_id, customer_email_param, tx.currency, false);
+        IF NOT coalesce((reservation->>'valid')::boolean, false) THEN
+          coupon_error := left(coalesce(reservation->>'error', 'Coupon is not available for this order'), 200);
+        END IF;
+      END IF;
+      IF coupon_error IS NULL THEN
+        DELETE FROM public.coupon_reservations WHERE id = hold_id;
+        UPDATE public.coupons
+        SET current_usage_count = COALESCE(current_usage_count, 0) + 1
+        WHERE id = coupon_id_param
+          AND (tx.payment_provider = 'stripe' OR is_active = true)
+          AND (usage_limit_global IS NULL OR COALESCE(current_usage_count, 0) < usage_limit_global);
+        IF NOT FOUND THEN coupon_error := 'Code usage limit reached'; END IF;
+      END IF;
+      IF coupon_error IS NOT NULL THEN
+        IF tx.payment_provider <> 'stripe' THEN RAISE EXCEPTION 'Coupon is not available: %', coupon_error; END IF;
+        UPDATE public.payment_transactions
+          SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('coupon_not_redeemed', coupon_error)
+          WHERE id = tx.id;
+        PERFORM public._record_payment_reconciliation(tx.id, 'coupon_not_redeemed',
+          jsonb_build_object('coupon_error', coupon_error, 'coupon_id', coupon_id_param));
+        RETURN;
+      END IF;
+
+      INSERT INTO public.coupon_redemptions (
+        coupon_id, user_id, customer_email, transaction_id, discount_amount
+      ) VALUES (
+        coupon_id_param,
+        COALESCE(current_user_id, existing_user_id),
+        customer_email_param,
+        transaction_id_var,
+        public._order_coupon_discount(transaction_id_var)
+      );
+    END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.place_order(p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = ''
+    AS $$
+DECLARE
+  event boolean; sid uuid; selected jsonb; tier jsonb; main jsonb; result jsonb;
+  deadline timestamptz; q integer; txid uuid;
+BEGIN
+  SELECT event_mode INTO event FROM public.products WHERE id=(p_order->>'product_id')::uuid FOR SHARE;
+  IF NOT coalesce(event,false) THEN RETURN public._place_order_without_event(p_order,p_lines); END IF;
+  SELECT value INTO main FROM jsonb_array_elements(p_lines) WHERE value->>'item_type'='main_product';
+  sid := (main->>'session_id')::uuid; q := (main->>'quantity')::integer;
+  IF sid IS NULL OR q IS NULL OR q NOT BETWEEN 1 AND 100 OR coalesce(p_order->>'customer_email','')='' THEN
+    RAISE EXCEPTION 'Invalid event order' USING ERRCODE='22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(sid::text, 0));
+  IF NOT public.event_hold_limits(sid,p_order->>'customer_email',p_order->'metadata'->>'event_ip',q) THEN
+    RAISE EXCEPTION 'event_hold_limit' USING ERRCODE='P0429';
+  END IF;
+  SELECT value INTO selected FROM jsonb_array_elements(public.event_availability((p_order->>'product_id')::uuid))
+    WHERE value->>'id'=sid::text;
+  tier := selected->'current_tier';
+  IF tier IS NULL OR tier='null'::jsonb OR (selected->>'remaining')::integer < q
+    OR (tier->>'seats_left')::integer < q THEN RAISE EXCEPTION 'sold_out' USING ERRCODE='P0409'; END IF;
+  IF (main->>'unit_price')::numeric IS DISTINCT FROM (tier->>'price')::numeric THEN
+    RAISE EXCEPTION 'event_price_changed' USING ERRCODE='P0409';
+  END IF;
+  deadline := coalesce((p_order->>'expires_at')::timestamptz, now()+interval '30 minutes');
+  IF deadline <= now() OR deadline > now()+interval '31 minutes' THEN RAISE EXCEPTION 'Invalid event expiry'; END IF;
+  IF p_order->>'payment_provider'='bank_transfer' THEN deadline:=NULL; END IF;
+  p_order := jsonb_set(p_order,'{expires_at}',coalesce(to_jsonb(deadline),'null'::jsonb));
+  result := public._place_order_without_event(p_order,p_lines); txid := (result->>'transaction_id')::uuid;
+  UPDATE public.payment_line_items SET session_id=sid, tier_id=(tier->>'id')::uuid,
+    session_label=selected->>'title', session_starts_at=(selected->>'starts_at')::timestamptz
+    WHERE transaction_id=txid AND item_type='main_product';
+  INSERT INTO public.seat_reservations(session_id,tier_id,transaction_id,quantity,status,expires_at)
+    VALUES (sid,(tier->>'id')::uuid,txid,q,'held',deadline);
+  RETURN result;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.finish_pending_order_update(p_session_id text, p_version integer, p_confirmed boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  ver public.checkout_cart_versions%ROWTYPE;
+BEGIN
+  SELECT * INTO tx FROM public.payment_transactions WHERE session_id = p_session_id FOR UPDATE;
+  IF FOUND THEN
+    SELECT * INTO ver FROM public.checkout_cart_versions WHERE transaction_id = tx.id AND version = p_version;
+  END IF;
+  IF ver.transaction_id IS NULL OR ver.state <> 'updating' THEN
+    RETURN jsonb_build_object('success', false, 'error', 'update_not_in_progress');
+  END IF;
+  IF NOT coalesce(p_confirmed, false) OR tx.status <> 'pending' THEN
+    UPDATE public.checkout_cart_versions SET state = 'unconfirmed' WHERE transaction_id = tx.id AND version = p_version;
+    RETURN jsonb_build_object('success', false, 'error', 'update_not_confirmed');
+  END IF;
+  PERFORM public._apply_cart_version(tx.id, p_version);
+  UPDATE public.checkout_cart_versions SET state = 'applied' WHERE transaction_id = tx.id AND version = p_version;
+  RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'version', p_version);
+END;
+$$;
+
+-- An order of a checkout that holds at "Pay", paid without a hold after the limit ran out, waits for
+-- the seller: nothing is granted and the webhook records the payment.
+ALTER FUNCTION public.process_stripe_payment_completion_with_bump(text,uuid,text,numeric,text,text,uuid,uuid[],uuid,numeric,boolean,integer) RENAME TO _complete_stripe_payment_with_holds;
+CREATE FUNCTION public.process_stripe_payment_completion_with_bump(session_id_param text, product_id_param uuid, customer_email_param text, amount_total numeric, currency_param text,
+  stripe_payment_intent_id text DEFAULT NULL, user_id_param uuid DEFAULT NULL, bump_product_ids_param uuid[] DEFAULT NULL,
+  coupon_id_param uuid DEFAULT NULL, amount_subtotal_param numeric DEFAULT NULL, allow_inactive_product_param boolean DEFAULT false,
+  cart_version_param integer DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE tx public.payment_transactions%ROWTYPE; code public.coupons%ROWTYPE; line public.payment_line_items%ROWTYPE;
+  product public.products%ROWTYPE; reason text;
+BEGIN
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext(coalesce(stripe_payment_intent_id, session_id_param)));
+  SELECT * INTO tx FROM public.payment_transactions t
+    WHERE t.session_id=session_id_param AND t.status IN ('pending','abandoned') AND t.metadata ? 'checkout_holds' FOR UPDATE;
+  IF tx.id IS NOT NULL THEN
+    SELECT * INTO line FROM public.payment_line_items WHERE transaction_id=tx.id AND item_type='main_product';
+    SELECT * INTO product FROM public.products WHERE id=line.product_id;
+    IF product.sale_price=line.unit_price AND product.sale_quantity_limit IS NOT NULL AND NOT coalesce(product.event_mode,false)
+      AND tx.held_sale_quantity < line.quantity THEN
+      PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||product.id::text, 0));
+      -- Sold out leaves no active sale price, so sold units are compared here as well.
+      IF coalesce(product.sale_quantity_sold,0) + line.quantity > product.sale_quantity_limit
+        OR public.sale_units_left(product.id, tx.session_id) < line.quantity THEN reason := 'price_changed'; END IF;
+    END IF;
+    IF coupon_id_param IS NOT NULL AND tx.held_coupon_id IS DISTINCT FROM coupon_id_param THEN
+      SELECT * INTO code FROM public.coupons WHERE id=coupon_id_param FOR UPDATE;
+      IF code.current_usage_count + (SELECT count(*) FROM public.coupon_reservations r WHERE r.coupon_id=code.id AND r.expires_at>now()
+            AND r.session_id IS DISTINCT FROM tx.session_id) >= code.usage_limit_global
+        OR (SELECT count(*) FROM public.coupon_redemptions r WHERE r.coupon_id=code.id AND r.customer_email=lower(btrim(customer_email_param)))
+          + (SELECT count(*) FROM public.coupon_reservations r WHERE r.coupon_id=code.id AND r.expires_at>now()
+            AND r.customer_email=lower(btrim(customer_email_param)) AND r.session_id IS DISTINCT FROM tx.session_id) >= code.usage_limit_per_user
+      THEN reason := 'coupon_not_redeemed'; END IF;
+    END IF;
+    IF reason IS NOT NULL THEN
+      RETURN jsonb_build_object('success', false, 'error', 'Paid amount needs review', 'error_kind', 'data', 'reconciliation_reason', reason);
+    END IF;
+  END IF;
+  RETURN public._complete_stripe_payment_with_holds(session_id_param, product_id_param, customer_email_param, amount_total, currency_param, stripe_payment_intent_id,
+    user_id_param, bump_product_ids_param, coupon_id_param, amount_subtotal_param, allow_inactive_product_param, cart_version_param);
+END $$;
+REVOKE ALL ON FUNCTION public.process_stripe_payment_completion_with_bump(text,uuid,text,numeric,text,text,uuid,uuid[],uuid,numeric,boolean,integer),
+  public._complete_stripe_payment_with_holds(text,uuid,text,numeric,text,text,uuid,uuid[],uuid,numeric,boolean,integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.process_stripe_payment_completion_with_bump(text,uuid,text,numeric,text,text,uuid,uuid[],uuid,numeric,boolean,integer) TO service_role;

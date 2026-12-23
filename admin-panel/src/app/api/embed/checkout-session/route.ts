@@ -15,7 +15,7 @@ import {
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { checkRateLimit } from '@/lib/rate-limiting';
-import { COUPON_REJECTED_CODE, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
+import { COUPON_REJECTED_CODE, couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { getCaptchaConfig } from '@/lib/captcha/config';
 import { CheckoutError, CheckoutErrorType } from '@/types/checkout';
 import { CheckoutService } from '@/lib/services/checkout';
@@ -202,6 +202,11 @@ export async function POST(request: Request) {
       origin,
       allowedOrigins,
     );
+  }
+
+  if (parsed.value.couponCode && await couponBudgetSpent(parsed.value.couponCode)) {
+    await logEmbedCheckoutEvent(adminClient, { productId: product.id, productSlug: product.slug, origin, email: parsed.value.email, action: 'paid_checkout', status: 'rate_limited' });
+    return embedJson({ error: 'Too many requests' }, 429, origin, allowedOrigins);
   }
 
   try {

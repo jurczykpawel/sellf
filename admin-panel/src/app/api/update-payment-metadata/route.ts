@@ -6,7 +6,9 @@ import { ORDER_DETAILS_TOO_LARGE_SQLSTATE } from '@/lib/checkout-modules/order-d
 import { annotateViesStatus } from '@/lib/validation/vies';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 import { getStripeServer } from '@/lib/stripe/server';
-import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
+import { checkRateLimit, checkRateLimitForIdentifier, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { holdCheckout, saleUnitsRefusal } from '@/lib/checkout/holds';
+import { couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { isAllowedOrigin } from '@/lib/security/origin-match';
@@ -182,6 +184,7 @@ export async function POST(request: NextRequest) {
     let stripeMetadata: Record<string, string> = {};
     let productIdFromStripe: string | null = null;
     let isSubscription = false;
+    let sessionExpiresAt: number | null = null;
     let stripeTaxCustomerId: string | null = null;
 
     const tooManyRequests = () =>
@@ -224,6 +227,7 @@ export async function POST(request: NextRequest) {
       if (limited) return limited;
 
       stripeMetadata = session.metadata ?? {};
+      sessionExpiresAt = session.expires_at;
       stripeTaxCustomerId = typeof session.customer === 'string' ? session.customer : session.customer?.id ?? null;
     } else {
       const pi = await stripe.paymentIntents.retrieve(stripeObjectId);
@@ -247,10 +251,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (productIdFromStripe !== productId) return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
-    let profileProduct: { checkout_profile: unknown; currency: string } | null = null;
+    let profileProduct: { checkout_profile: unknown; currency: string; sale_quantity_limit?: number | null } | null = null;
     if (!isSubscription) {
       const { data, error } = await createAdminClient().from('products')
-        .select('checkout_profile, currency').eq('id', productId).single();
+        .select('checkout_profile, currency, sale_quantity_limit').eq('id', productId).single();
       if (error || !data) return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
       profileProduct = data;
     }
@@ -295,26 +299,38 @@ export async function POST(request: NextRequest) {
         },
       };
     }
-    if (!isSubscription && stripeMetadata.coupon_id) {
-      const buyerEmail = z.email().max(254).safeParse(
-        typeof (sessionUser?.email ?? email ?? stripeMetadata.email) === 'string'
-          ? (sessionUser?.email ?? email ?? stripeMetadata.email).trim().toLowerCase() : '',
-      );
-      if (!buyerEmail.success) return NextResponse.json({ success: false, error: 'Valid email is required' }, { status: 400 });
-      const { data: reservation, error } = await createAdminClient().rpc('verify_coupon', {
-        code_param: stripeMetadata.coupon_code,
-        product_id_param: productId,
-        customer_email_param: buyerEmail.data,
-        currency_param: profileProduct!.currency,
-      });
-      if (error) {
-        console.error('[update-payment-metadata] Coupon reservation check failed:', error.message);
-        return NextResponse.json({ success: false, error: 'Could not verify the discount code' }, { status: 503 });
+    // "Pay" holds the limited code and sale units for this session, until the session ends.
+    if (!isSubscription && (stripeMetadata.coupon_id || profileProduct!.sale_quantity_limit != null)) {
+      let buyerEmail: string | null = null;
+      if (stripeMetadata.coupon_id) {
+        const parsed = z.email().max(254).safeParse(
+          typeof (sessionUser?.email ?? email ?? stripeMetadata.email) === 'string'
+            ? (sessionUser?.email ?? email ?? stripeMetadata.email).trim().toLowerCase() : '',
+        );
+        if (!parsed.success) return NextResponse.json({ success: false, error: 'Valid email is required' }, { status: 400 });
+        buyerEmail = parsed.data;
+        if (await couponBudgetSpent(stripeMetadata.coupon_code, { checkout: true })) return tooManyRequests();
       }
-      // The code was used up meanwhile (e.g. paid in another tab). The client drops it and
-      // re-prices the checkout, so the buyer sees the new total before paying.
-      if (!reservation || typeof reservation !== 'object' || Array.isArray(reservation)
-        || reservation.valid !== true || reservation.id !== stripeMetadata.coupon_id) {
+      const admin = createAdminClient();
+      const { data: line, error: lineError } = await admin.from('payment_line_items')
+        .select('quantity, unit_price, payment_transactions!inner(session_id)')
+        .eq('payment_transactions.session_id', stripeObjectId).eq('item_type', 'main_product').maybeSingle();
+      let hold;
+      try {
+        if (lineError) throw new Error(lineError.message);
+        hold = await holdCheckout(admin, {
+          sessionId: isCheckoutSession ? stripeObjectId : null, productId, couponId: stripeMetadata.coupon_id || null,
+          quantity: line?.quantity ?? 1, unitPrice: line?.unit_price ?? 0, currency: profileProduct!.currency,
+          email: buyerEmail ?? (stripeMetadata.email || null), source: await getRateLimitIdentifier(), expiresAt: sessionExpiresAt,
+        });
+      } catch (error) {
+        console.error('[update-payment-metadata] Checkout hold failed:', error instanceof Error ? error.message : error);
+        return NextResponse.json({ success: false, error: 'Could not verify the price of this order' }, { status: 503 });
+      }
+      // Used up meanwhile. The client re-prices the checkout, so the buyer sees the new total before paying.
+      if (!hold.ok && hold.reason === 'sale') return NextResponse.json({ success: false, ...saleUnitsRefusal(hold.left ?? 0) }, { status: 409 });
+      if (!hold.ok) {
+        await recordRejectedCouponAttempt(stripeMetadata.coupon_code, { checkout: true });
         return NextResponse.json(
           { success: false, error: 'Discount code is no longer available', code: 'coupon_unavailable' },
           { status: 409 },

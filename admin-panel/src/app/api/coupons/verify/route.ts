@@ -3,7 +3,7 @@ import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limiting';
-import { recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
+import { couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-limited-response';
 import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
@@ -41,6 +41,8 @@ export async function POST(request: NextRequest) {
     const perSource = await checkRateLimit('coupon_verify', 30, 60);
     if (!perSource) return TOO_MANY();
 
+    if (await couponBudgetSpent(normalisedCode)) return TOO_MANY();
+
     const supabase = await createClient();
 
     const { data: product, error: productError } = await supabase
@@ -53,7 +55,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
-    // A storefront check holds no slot of a limited code; creating the payment session does.
+    // A storefront check holds no use of a limited code; "Pay" does.
     const { data, error } = await createAdminClient().rpc('verify_coupon', {
       code_param: normalisedCode,
       product_id_param: productId,

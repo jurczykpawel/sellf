@@ -2,7 +2,9 @@ import { belowSellerMinimum } from '@/lib/payment/custom-amount';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { normalizePurchaseEmail } from '@/lib/checkout/normalize-email';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
-import { COUPON_REJECTED_CODE } from '@/lib/coupons/rejection-limit';
+import { COUPON_REJECTED_CODE, COUPON_REJECTED_MESSAGE } from '@/lib/coupons/rejection-limit';
+import { holdCheckout, saleUnitsRefusal, LIMITED_SESSION_SECONDS, SALE_UNITS_CODE } from '@/lib/checkout/holds';
+import { getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient, createPlatformClient } from '@/lib/supabase/admin';
 import { getStripeServer } from '@/lib/stripe/server';
@@ -191,6 +193,23 @@ export class CheckoutService {
         pricedMainProduct = { ...pricedMainProduct, price: getEffectiveUnitPrice(pricedMainProduct) };
       }
 
+      // A limited code or sale: checked before pricing, held for the session once it exists.
+      const hold = (sessionId: string | null, expiresAt: number | null, source: string | null) => holdCheckout(createAdminClient(), {
+        sessionId, expiresAt, source, productId: options.product.id, couponId: coupon?.id ?? null, quantity: 1,
+        unitPrice: pricedMainProduct.price, currency: options.product.currency, email: options.email || null,
+      });
+      const onLimitedSale = options.product.sale_quantity_limit != null && !customAmount && pricedMainProduct.price === options.product.sale_price;
+      let limited = false;
+      if (coupon || onLimitedSale) {
+        let check = await hold(null, null, null);
+        if (!check.ok && check.reason === 'sale') {
+          pricedMainProduct = { ...pricedMainProduct, price: options.product.price };
+          check = await hold(null, null, null);
+        }
+        if (!check.ok) throw new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, COUPON_REJECTED_MESSAGE, HTTP_STATUS.BAD_REQUEST, COUPON_REJECTED_CODE);
+        limited = check.limited;
+      }
+
       // Resolve checkout config: DB > env var > default
       const checkoutConfig = await getCheckoutConfig();
 
@@ -293,7 +312,7 @@ export class CheckoutService {
           ...instanceMetadata,
         },
         payment_intent_data: { metadata: instanceMetadata },
-        expires_at: Math.floor(Date.now() / 1000) + (checkoutConfig.expires_hours * 60 * 60),
+        expires_at: Math.floor(Date.now() / 1000) + (limited ? LIMITED_SESSION_SECONDS : checkoutConfig.expires_hours * 60 * 60),
         automatic_tax: checkoutConfig.automatic_tax,
         tax_id_collection: checkoutConfig.tax_id_collection,
         billing_address_collection: checkoutConfig.billing_address_collection,
@@ -327,6 +346,16 @@ export class CheckoutService {
           CHECKOUT_ERRORS.STRIPE_SESSION_FAILED,
           HTTP_STATUS.INTERNAL_SERVER_ERROR
         );
+      }
+      // The embed has no "Pay" step on our side: the session holds from the start.
+      if (limited) {
+        const held = await hold(session.id, session.expires_at, await getRateLimitIdentifier());
+        if (!held.ok) {
+          await this.stripe.checkout.sessions.expire(session.id);
+          throw held.reason === 'sale'
+            ? new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, saleUnitsRefusal(held.left ?? 0).error, 409, SALE_UNITS_CODE)
+            : new CheckoutError(CheckoutErrorType.VALIDATION_ERROR, COUPON_REJECTED_MESSAGE, HTTP_STATUS.BAD_REQUEST, COUPON_REJECTED_CODE);
+        }
       }
       return {
         clientSecret: session.client_secret,
@@ -522,6 +551,7 @@ export class CheckoutService {
           product_id_param: product.id,
           customer_email_param: request.email || undefined,
           currency_param: product.currency,
+          reserve_param: false,
         });
 
         const vResult = vRaw as {
@@ -557,7 +587,7 @@ export class CheckoutService {
           // Don't silently ignore invalid coupon — user expects a discount
           throw new CheckoutError(
             CheckoutErrorType.VALIDATION_ERROR,
-            vResult?.error || 'Coupon code is no longer valid. Please remove it and try again.',
+            COUPON_REJECTED_MESSAGE,
             HTTP_STATUS.BAD_REQUEST,
             COUPON_REJECTED_CODE,
           );

@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { normalizeCouponCode } from '@/lib/coupons/normalize-code';
 import { resolveEventCheckout } from '@/lib/events/checkout';
-import { getClientIp } from '@/lib/security/client-ip';
+import { getClientIp, rateLimitSource } from '@/lib/security/client-ip';
+import { holdCheckout, saleUnitsRefusal, LIMITED_SESSION_SECONDS } from '@/lib/checkout/holds';
+import { COUPON_REJECTED_MESSAGE, couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
+import { COUPON_RATE_WINDOW_SECONDS, rateLimitedResponse } from '@/lib/api/rate-limited-response';
 import { storedCheckoutProfileSchema } from '@/lib/checkout-modules/profile';
 import { valueSchema as quantitySchema } from '@/lib/checkout-modules/quantity';
 import { buildCheckoutReturnUrl } from '@/lib/checkout/return-url';
@@ -113,6 +116,7 @@ export async function POST(request: NextRequest) {
       locale,
       quantity = 1,
       customAmount,  // Pay What You Want
+      saleSoldOut,   // The buyer accepts the regular price after the sale units ran out
       customFieldValues, // Phase 3a: buyer-typed values for product.custom_checkout_fields
       repurchase: rawRepurchase,
       attribution, // Purchase source collected by the checkout page (untrusted labels; normalized server-side)
@@ -234,7 +238,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid order quantity' }, { status: 400 });
     }
 
-    const eventIp = getClientIp(request);
+    const eventIp = rateLimitSource(getClientIp(request));
     const eventCheckout = product.event_mode ? await resolveEventCheckout(dataClient, {
       productId, sessionId: eventSessionId, email: finalEmail, ip: eventIp, quantity,
       replacing: boundCheckoutSessionId(clientSecret, previousBindingToken, { userId: user?.id ?? null, productId }),
@@ -562,11 +566,13 @@ export async function POST(request: NextRequest) {
     // - Race condition prevention with reservations
     let appliedCoupon = null;
     if (couponCode) {
+      if (await couponBudgetSpent(couponCode, { checkout: true })) return rateLimitedResponse(COUPON_RATE_WINDOW_SECONDS);
       const { data: couponRaw, error: couponError } = await dataClient.rpc('verify_coupon', {
         code_param: normalizeCouponCode(couponCode),
         product_id_param: productId,
         customer_email_param: finalEmail || null,
         currency_param: product.currency,
+        reserve_param: false,
       });
       const couponResult = couponRaw as {
         valid: boolean;
@@ -597,18 +603,35 @@ export async function POST(request: NextRequest) {
       } else {
         // SECURITY: Don't silently ignore invalid coupon - user expects discount!
         // This prevents charging full price when user thought they had a discount
-        return NextResponse.json(
-          { error: couponResult?.error || 'Coupon code is no longer valid. Please remove it and try again.' },
-          { status: 400 }
-        );
+        if (!await recordRejectedCouponAttempt(couponCode, { checkout: true })) return rateLimitedResponse(COUPON_RATE_WINDOW_SECONDS);
+        return NextResponse.json({ error: COUPON_REJECTED_MESSAGE }, { status: 400 });
       }
+    }
+
+    // A limited code or sale is only checked here; "Pay" holds it. Such a session is payable for an hour.
+    let unitPrice: number = eventCheckout?.success ? eventCheckout.price : getEffectiveUnitPrice(product);
+    const onLimitedSale = () => !product.event_mode && customAmount === undefined
+      && product.sale_quantity_limit != null && unitPrice === product.sale_price;
+    let limited = false;
+    if (appliedCoupon || onLimitedSale()) {
+      const check = () => holdCheckout(dataClient, { sessionId: null, productId, couponId: appliedCoupon?.id ?? null, quantity,
+        unitPrice, currency: product.currency, email: finalEmail, source: null, expiresAt: null });
+      let hold = await check();
+      if (!hold.ok && hold.left === 0 && saleSoldOut === true) {
+        unitPrice = product.price;
+        hold = await check();
+      }
+      if (!hold.ok) {
+        return NextResponse.json(hold.reason === 'sale' ? saleUnitsRefusal(hold.left ?? 0) : { error: COUPON_REJECTED_MESSAGE }, { status: hold.reason === 'sale' ? 409 : 400 });
+      }
+      limited = hold.limited;
     }
 
     // 6. Calculate pricing using centralized function (multi-bump aware)
     const pricing = calculatePricing({
       baseProductId: product.id,
       // Charge the active sale price (Omnibus) when running; coupon stacks on top.
-      productPrice: (eventCheckout?.success ? eventCheckout.price : getEffectiveUnitPrice(product)) * quantity,
+      productPrice: unitPrice * quantity,
       productCurrency: product.currency,
       quantity,
       customAmount,
@@ -906,6 +929,8 @@ export async function POST(request: NextRequest) {
       metadata: {
         ...checkoutMetadata,
         ...(product.event_mode ? { event_ip: eventIp } : {}),
+        // A checkout that holds at "Pay": paid without a hold after the limit, it waits for the seller.
+        checkout_holds: true,
         // Full bump list (not subject to Stripe's 500-char metadata limit)
         bump_product_ids_full: bumpIds,
       },
@@ -925,7 +950,8 @@ export async function POST(request: NextRequest) {
           email: finalEmail, locale: checkoutLocale, successUrl: successUrl || '',
         })
       : null;
-    if (reusable) {
+    // A session that stays payable for longer than a limited hold may last is replaced.
+    if (reusable && !(limited && reusable.expires_at - Date.now() / 1000 > LIMITED_SESSION_SECONDS)) {
       // The first visit keeps its purchase source (@see lib/attribution/store.ts).
       checkoutMetadata[ATTRIBUTION_REF_KEY] = reusable.metadata?.[ATTRIBUTION_REF_KEY] || attributionRef;
       const start = await beginPendingOrderUpdate(dataClient, pendingOrder(reusable), orderLines);
@@ -964,7 +990,9 @@ export async function POST(request: NextRequest) {
       delete checkoutSessionParams.customer_email; // Stripe rejects customer + customer_email together
     }
 
-    if (product.event_mode) checkoutSessionParams.expires_at = Math.floor(Date.now() / 1000) + 1800;
+    if (product.event_mode || limited) {
+      checkoutSessionParams.expires_at = Math.floor(Date.now() / 1000) + (product.event_mode ? 1800 : LIMITED_SESSION_SECONDS);
+    }
     const checkoutSession = await stripe.checkout.sessions.create(checkoutSessionParams);
     // Stored before the pending order row: the snapshot trigger reads it when the order is paid.
     await storeCheckoutAttribution(dataClient, [attributionRef, checkoutSession.id], attribution, attributionCtx);

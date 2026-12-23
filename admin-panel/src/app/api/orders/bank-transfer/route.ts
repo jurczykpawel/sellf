@@ -19,7 +19,9 @@ import { sendOrderNotice } from '@/lib/orders/transfer-mail';
 import { dispatchTransferEvent } from '@/lib/orders/bank-transfer-service';
 import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
-import { getClientIp } from '@/lib/security/client-ip';
+import { getClientIp, rateLimitSource } from '@/lib/security/client-ip';
+import { holdCheckout, saleUnitsRefusal, SALE_UNITS_CODE } from '@/lib/checkout/holds';
+import { couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { ATTRIBUTION_REF_KEY, attributionRequestContext, storeCheckoutAttribution } from '@/lib/attribution/store';
 import { buildCheckoutLineSpecs, buildOrderSnapshotLines } from '@/lib/services/checkout-line-items';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
@@ -35,7 +37,7 @@ const inputSchema = z.object({
   sessionId: z.uuid().optional(), bumpProductIds: z.array(z.uuid()).max(20).default([]), couponCode: z.string().trim().max(100).optional(),
   moduleValues: z.record(z.string(), z.unknown()), termsAccepted: z.boolean().optional(), locale: z.enum(['pl', 'en']).default('en'),
   captchaToken: z.string().min(1).max(16384), customFieldValues: z.record(z.string(), z.string()).optional(),
-  attribution: z.record(z.string(), z.unknown()).optional(),
+  attribution: z.record(z.string(), z.unknown()).optional(), saleSoldOut: z.boolean().optional(),
 }).strict();
 /** Orders an hour for one e-mail or NIP (each): per network and across networks. */
 const TRANSFER_IDENTITY_LIMITS = { perNetwork: 10, total: 40 };
@@ -80,11 +82,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const custom = validateCustomFieldValues(defs.value, body.customFieldValues ?? {}, { requireAll: true });
     if (!custom.ok) return NextResponse.json({ error: 'Invalid custom fields', fieldErrors: custom.errors }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
     let price = getEffectiveUnitPrice(product);
-    const ip = getClientIp(request);
+    const ip = rateLimitSource(getClientIp(request));
     if (product.event_mode) {
       const event = await resolveEventCheckout(db, { productId: product.id, sessionId: body.sessionId, email, ip, quantity: validation.quantity, replacing: null });
       if (!event.success) return fail(event.error, event.status);
       price = event.price;
+    }
+    // The buyer accepted the regular price after the sale units ran out; the database counts the units at placement.
+    if (body.saleSoldOut && !product.event_mode && product.sale_quantity_limit != null && price === product.sale_price) {
+      const units = await holdCheckout(db, { sessionId: null, productId: product.id, couponId: null, quantity: validation.quantity,
+        unitPrice: price, currency: product.currency, email, source: null, expiresAt: null });
+      if (!units.ok && units.left === 0) price = product.price;
     }
     const lowPrice = product.event_mode ? null : belowSellerMinimum(price, product);
     if (lowPrice) return fail(lowPrice);
@@ -106,10 +114,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     let coupon = null;
     if (body.couponCode) {
+      if (await couponBudgetSpent(body.couponCode)) return fail('Too many attempts', 429);
       const verified = await db.rpc('verify_coupon', { code_param: normalizeCouponCode(body.couponCode), product_id_param: product.id,
-        customer_email_param: email, currency_param: product.currency });
+        customer_email_param: email, currency_param: product.currency, reserve_param: false });
       const value = couponSchema.safeParse(verified.data);
-      if (verified.error || !value.success) return fail('Invalid coupon');
+      if (verified.error || !value.success) {
+        if (!verified.error && !await recordRejectedCouponAttempt(body.couponCode)) return fail('Too many attempts', 429);
+        return fail('Invalid coupon');
+      }
       coupon = value.data;
     }
     const { specs, isFree } = buildCheckoutLineSpecs({ main: toProduct(product), mainPrice: price,
@@ -138,6 +150,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     await storeCheckoutAttribution(db, [attributionRef], body.attribution, await attributionRequestContext(request.headers));
     const placed = await db.rpc('bank_transfer_order', { p_order: order as unknown as Json, p_lines: lines as unknown as Json });
+    if (placed.error?.message === SALE_UNITS_CODE) {
+      return NextResponse.json(saleUnitsRefusal(Number(placed.error.details)), { status: 409, headers: { 'Cache-Control': 'no-store' } });
+    }
     if (placed.error) return fail(placed.error.code === 'P0429' ? 'Unpaid order limit reached' : 'Order placement failed', placed.error.code === 'P0429' ? 429 : placed.error.code === 'P0409' ? 409 : 400);
     const result = placed.data as { transaction_id: string; order_number: number; amount: number; currency: string; dueAt: string; releaseAt: string | null; transfer: Json };
     after(async () => {

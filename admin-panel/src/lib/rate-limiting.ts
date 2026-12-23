@@ -177,6 +177,22 @@ export async function checkRateLimit(
   return (await takeRateLimitSlot(actionType, maxRequests, windowMinutes, userId)).allowed;
 }
 
+/** Whether `identifier` has an attempt left in the current window; takes none. */
+export async function hasRateLimitSlot(actionType: string, maxRequests: number, windowMinutes: number, identifier: string): Promise<boolean> {
+  const isTestMode = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+  if (isTestMode && process.env.RATE_LIMIT_TEST_MODE !== 'true') return true;
+  if (getUpstashClient()) {
+    const limiter = new Ratelimit({ redis: getUpstashClient()!.redis, limiter: Ratelimit.slidingWindow(maxRequests, `${windowMinutes} m`), prefix: `ratelimit:${actionType}` });
+    return (await limiter.getRemaining(identifier)).remaining > 0;
+  }
+  const windowSeconds = windowMinutes * 60;
+  const windowStart = new Date(Math.floor(Date.now() / 1000 / windowSeconds) * windowSeconds * 1000).toISOString();
+  const { data, error } = await createPlatformClient().from('application_rate_limits').select('call_count')
+    .eq('identifier', identifier).eq('action_type', actionType).eq('window_start', windowStart).maybeSingle();
+  if (error) console.error('Rate limit read error:', error);
+  return !error && (data?.call_count ?? 0) < maxRequests;
+}
+
 export async function checkRateLimitForIdentifier(
   actionType: string,
   maxRequests: number,
