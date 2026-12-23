@@ -35,6 +35,7 @@ const mime = {
   '.png': 'image/png',
   '.avif': 'image/avif',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml',
@@ -59,10 +60,19 @@ createServer(async (req, res) => {
       status = 404;
       path = '/404.html';
     }
-    res.writeHead(status, {
+    const type = {
       ...(await headers()),
       'Content-Type': mime[extname(path)] || 'application/octet-stream',
-    });
+    };
+    // Like Pages: without byte ranges a film cannot be rewound or skipped.
+    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '') ?? [];
+    if (status === 200 && from && Number(from) < body.length) {
+      const end = Math.min(to ? Number(to) : Infinity, body.length - 1);
+      res.writeHead(206, { ...type, 'Content-Range': `bytes ${from}-${end}/${body.length}` });
+      res.end(body.subarray(Number(from), end + 1));
+      return;
+    }
+    res.writeHead(status, type);
     res.end(body);
   } catch {
     res.writeHead(400);

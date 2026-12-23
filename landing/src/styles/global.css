@@ -1313,6 +1313,13 @@ dialog h2 {
   aspect-ratio: 16 / 9;
   background: #0a1628;
 }
+/* The frame belongs to the player; a second one on the video leaves black strips at its sides. */
+.film player-stack video {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
 .film media-controller {
   --media-primary-color: #fff;
   --media-secondary-color: rgb(10 22 40 / 0.88);
