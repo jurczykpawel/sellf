@@ -24,6 +24,7 @@ import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { formatBillingIntervalLabel, getVatDisplay } from '@/lib/product-pricing-display';
 import { createCheckoutSessionQueue } from '@/lib/checkout/session-queue';
+import { forgetCheckoutSession, readRememberedCheckoutSession, rememberCheckoutSession } from '@/lib/checkout/remembered-session';
 import { getStripeClient } from '@/lib/stripe/client';
 import { TWO_COLUMN_ROW_CLASSNAME, PANEL_END_CLASSNAME } from '@/lib/two-column-layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -174,6 +175,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const [sessionQueue] = useState(() => createCheckoutSessionQueue<CheckoutSessionResponse>(async identity => {
     // Dynamic recurring support uses a PaymentIntent rather than a Checkout Session.
     if (!identity.clientSecret?.startsWith('cs_')) return;
+    forgetCheckoutSession(product.slug);
     try {
       const response = await fetch('/api/create-payment-intent', {
         signal: AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS),
@@ -523,6 +525,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           const attribution = await readBrowserAttribution();
           // One wait covers the retries too: Stripe Elements bounds the whole server update.
           const signal = AbortSignal.timeout(SESSION_REQUEST_TIMEOUT_MS);
+          // A page that comes back has no session in memory: the one this tab remembered continues.
+          let prior = previous ?? readRememberedCheckoutSession(product.slug, user?.id ?? null) ?? null;
           const send = () => fetch('/api/create-payment-intent', {
             signal,
             method: 'POST',
@@ -532,8 +536,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               locale,
               quantity,
               sessionId: product.event_mode ? eventSessionId : undefined,
-              clientSecret: previous?.clientSecret,
-              bindingToken: previous?.bindingToken ?? undefined,
+              clientSecret: prior?.clientSecret,
+              bindingToken: prior?.bindingToken ?? undefined,
               email: email?.trim() || undefined,
               bumpProductIds: selectedBumpIds.size > 0 ? Array.from(selectedBumpIds) : undefined,
               couponCode: coupon.appliedCoupon?.code,
@@ -553,6 +557,12 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
             await new Promise(resolve => setTimeout(resolve, 500 * attempt));
             response = await send();
           }
+          // A remembered session the server no longer takes is dropped and the checkout opens once without it.
+          if (!previous && prior && [400, 403, 404, 503].includes(response.status)) {
+            forgetCheckoutSession(product.slug);
+            prior = null;
+            response = await send();
+          }
           if (!response.ok) {
             const data = await response.json().catch(() => ({}));
             if (data.code === SALE_UNITS_CODE) throw Object.assign(new Error(data.error), { saleLeft: data.left as number });
@@ -562,6 +572,8 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
             throw Object.assign(new Error(getCheckoutRequestError(response.status, data.error, t('createSessionError'), t('requestRateLimit'), { code: data.code, messages: { AMOUNT_BELOW_MINIMUM: t('amountBelowMinimum'), COUPON_OWNED_PRODUCT: t('couponOwnedProduct'), MAINTENANCE: t('shopMaintenance'), [CHECKOUT_UPDATE_IN_PROGRESS]: t('createSessionError') } })), { details: data.details });
           }
           const data = await response.json() as CheckoutSessionResponse;
+          if (data.freeAccess) forgetCheckoutSession(product.slug);
+          else rememberCheckoutSession(product.slug, user?.id ?? null, data);
           return { ...data, receivedAt: performance.now() };
         };
         const runner = previous?.clientSecret === clientSecret ? serverUpdate.current : null;
@@ -626,6 +638,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     product, email, locale, quantity, selectedBumpIds, coupon.appliedCoupon, searchParams, t,
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
     saleSoldOut, saleTooMany, checkoutSessionSignature, explicitRepurchase, sessionQueue, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
+    user?.id,
   ]);
 
   const handleSignOutAndCheckout = async () => {
@@ -918,6 +931,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 collectInvoiceRecipient={collectInvoiceRecipient}
                 onSessionExpired={async () => {
                   confirmationPending.current = false;
+                  forgetCheckoutSession(product.slug);
                   setPaymentProcessing(false);
                   await sessionQueue.update(null);
                   if (product.event_mode) await refreshEvents();
