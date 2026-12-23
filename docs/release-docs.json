@@ -2341,5 +2341,11 @@
   "0a5a7ee81b6768761e6ba3ef73cc232d85826454": ["none — the settings forms show the same fields as before"],
   "7ab10d422204d8e4cb3b83678f7781ac4cd8a914": ["none — the panel saves and shows integration settings as before"],
   "1fc33add9b6911415ec4bb7bad080403becabf32": ["license-integration.md"],
-  "43fc7923a8fac0b512d638ac6cdc080d4f68111a": ["api.md"]
+  "43fc7923a8fac0b512d638ac6cdc080d4f68111a": ["api.md"],
+  "814038e87bd1104aa61b13466e8fdd9b98f9359c": ["license-integration.md"],
+  "13c4250cdf481d0cafdde84bf8aaf6f3584c90b5": ["license-integration.md"],
+  "b1ba7f17bc6058b95214d33c933700e64fdffc4a": ["license-integration.md", "webhooks.md"],
+  "2c4f67a97eb4a81d5ec28a9f25ca38e017964728": ["webhooks.md", "api.md"],
+  "19ef6a89723e3fa6ba075c14d36bc6d4cdf59828": ["license-integration.md"],
+  "09661e225b8211cebed91e44af6fd5b05ac2eb4f": ["license-integration.md"]
 }
