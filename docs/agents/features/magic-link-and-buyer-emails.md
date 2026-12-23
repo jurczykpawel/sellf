@@ -60,6 +60,6 @@ E2E: the setting is one row shared by every Playwright worker. Specs never save/
 - Email change, recovery and invite templates link to `{{ .SiteURL }}/auth/callback?token_hash=…&type=…`. An `email_change` link always needs the button, also in a signed-in browser; the first of two confirmations renders `renderChangePendingPage()`.
 - A guest free-signup source is stored under the grant request id in the mailed link (`free:<slug>:<id>`).
 - `lib/actions/admin-auth.ts` is `server-only`, never `'use server'`.
-- `validateEmailAction` (browser forms) takes a slot of `validate_email` (30 a minute); server code calls `DisposableEmailService` directly. The domain list is a file of the release.
+- `validateEmailAction` (browser forms) takes a slot of the limit of `/api/validate-email` (30 a minute); server code calls `DisposableEmailService` directly. The domain list is a file of the release.
 - At most 20 pending free products per address: `prepare_free_grant` drops the least recently requested; a link whose request was dropped leads to the product page.
 - Waitlist signups: `waitlist_email` 5 per address + network and 20 per address a day; the account address is used only for `isSessionWriteAllowed()` requests.
