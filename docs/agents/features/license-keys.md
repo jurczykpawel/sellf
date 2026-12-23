@@ -79,3 +79,14 @@ All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` /
   revocations remain revoked. The CRL is uncached; consumers refresh their bucket on a status
   notification and verify the original token signature and expiry. CRL order-level manual
   revocations also prevent a dispute from unblocking another license on the same order.
+
+**License domain.** A new key cannot be bound to a suffix many owners share (`com.pl`, `co.uk`, `vercel.app`;
+Public Suffix List with its private section, `tldts`, server code only, because `domain.ts` also reaches the
+buyer's browser). The check runs before payment; a paid order saved before the rule still gets its license.
+`domainMatches` accepts only the exact address for a license already bound to such a suffix.
+
+**Free claims.** Removing access with `revoke_license` also revokes `free_<user>_<product>`. A claim made after
+that revocation (the access row is younger than `revoked_at`) gets a new license bound to the new grant
+(`access_<id>`, `license_requested = true`); a license revoked on its own, with the access kept, stays revoked.
+An ended subscription stays on the list after its product is deleted (`product_id IS NOT DISTINCT FROM`).
+Tests: `tests/unit/license-revocation/`.

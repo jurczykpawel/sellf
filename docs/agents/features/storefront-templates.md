@@ -180,6 +180,8 @@ fallbacks use the same bounded initial loaders. Public content renders during au
 initialization; only empty-shop onboarding depends on the resolved admin session.
 
 Template credentials are separate from presentation snapshots in `template_credentials`.
+Replacing a key whose state is `valid` takes `templates:activate` (checked in `save_template_credential`, under the
+row lock); adding or replacing any other key takes `templates:write`.
 The server-only `template-credentials.ts` repository reuses issued template principals,
 independent READ/WRITE scopes and APP_ENCRYPTION_KEY encryption. Its service-only
 `save_template_credential` RPC rechecks the actor/key and writes the credential plus

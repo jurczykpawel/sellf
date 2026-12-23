@@ -51,7 +51,7 @@ Open the product, go to the **License key** section and enable **Issue a license
 
 Note the product **slug**. Every key contains it, and your application should accept only keys for its own slug.
 
-To bind a license to the buyer's website, add the **License domain** field in the product's **Custom fields** section (**Add license domain**). The buyer types the domain at checkout and the key covers that domain and all its subdomains.
+To bind a license to the buyer's website, add the **License domain** field in the product's **Custom fields** section (**Add license domain**). The buyer types the domain at checkout and the key covers that domain and all its subdomains. A suffix that many owners share, such as `com.pl`, `co.uk` or `vercel.app`, is refused with an error at the field (from 2026.12.6); `mycompany.com.pl` or `myshop.vercel.app` are accepted. A key issued earlier for such a suffix covers only that exact address in Sellf; the sample code below does not know the list, so check for it yourself if you sold such keys.
 
 ### 3. How the key reaches the buyer
 
@@ -406,7 +406,8 @@ A key keeps a valid signature forever, so Sellf publishes a list of revoked orde
 - a full refund or order cancellation (partial refunds keep the license); when Stripe later fails or cancels that refund, the license is restored (`license.restored`),
 - a chargeback (dispute) or a bank inquiry; a won dispute or an inquiry closed without a chargeback can restore the license, unless it was revoked independently, for example after a full refund or a manual decision by the seller,
 - manual revocation in **Licenses** or `DELETE /api/v1/licenses/{id}`,
-- a subscription that ended unpaid, or whose paid period ended after cancellation.
+- a subscription that ended unpaid, or whose paid period ended after cancellation (also after the product was deleted),
+- removing access with its license, including access claimed for free (from 2026.12.6). When the buyer claims the product again, Sellf issues and emails a new key.
 
 **One license of an order with several licenses.** A key carries the order, not the single license, so revoking one license of such an order also disables the other licenses of that order. The panel warns you and shows how many other licenses are affected before you confirm.
 

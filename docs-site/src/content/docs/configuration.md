@@ -355,3 +355,7 @@ A free product request is always accepted; the 20 products asked for most recent
 ## Demo mode and Stripe keys
 
 With `DEMO_MODE=true` the panel checks no Stripe key and refreshes no payment method list from Stripe: the demo admin login is public. In a shop, the connection test and the permission check of the key wizard run at most 20 times in 10 minutes for each administrator.
+
+## Your Sellf license
+
+From 2026.12.6 Sellf also checks its own license against the issuer's revocation list, in the background and at most once an hour. It sends only the first 4 characters of a hash of the license order. A revoked license (for example after a refund) stops unlocking paid features and **Settings → License** says so; a valid key in `SELLF_LICENSE_KEY` still works. When the issuer cannot be reached, the last known result stays, and a license never checked keeps working.

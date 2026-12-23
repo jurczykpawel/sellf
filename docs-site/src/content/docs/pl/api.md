@@ -317,6 +317,10 @@ Z uprawnieniem `payments:write`: `POST /payments/{id}/mark-paid` (zaksięgowanie
 
 `GET /payments` i `GET /payments/{id}` zwracają też `subscription_id` (identyfikator subskrypcji w Sellf, do której należy zamówienie, w innym wypadku `null`), `cancel_note` (powód podany przez administratora przy anulowaniu zamówienia na przelew, w innym wypadku `null`) i `provider_payment_ref` (numer płatności u operatora płatności, np. identyfikator transakcji Tpay zamówienia przeniesionego z poprzedniego sklepu, w innym wypadku `null`; widoczny też w szczegółach zamówienia w panelu).
 
+## Zakresy szablonów
+
+Szablony witryny używają `templates:read`, `templates:write` (szkice i dodanie klucza szablonu) oraz `templates:activate` (publikacja, przywracanie i od 2026.12.6 podmiana klucza szablonu, który teraz działa; bez tego zakresu odpowiedź to `403`).
+
 ## Licencje (Pro)
 
 Pole `tier` w liście i szczegółach licencji pochodzi z zapisanego tokenu wystawionej licencji. Zachowuje wartość z chwili wystawienia także po zmianie poziomu produktu lub jego trwałym usunięciu; brak poziomu w licencji daje `null`. Lista nie zwraca tokenów; odczyt jednej licencji je zawiera.
@@ -348,7 +352,7 @@ Licencje samego Sellfa wydaje w ten sam sposób instancja TSA, osobny generator 
 
 Wydanie i cofnięcie klucza wymaga dodatkowo `licenses:write`. Bez tego zakresu zmienia się sam dostęp, a `license_warning` wyjaśnia pominięcie licencji. Błąd wystawienia albo mail, którego nie udało się ani wysłać, ani odłożyć do ponowienia, zwraca `LICENSE_ISSUANCE_FAILED` wraz z zapisanym dostępem. Ponowienie POST kontynuuje to samo nadanie i klucz.
 
-`DELETE /users/{id}/access?product_id={uuid}` i `DELETE /users/{id}/access/{accessId}` przyjmują `revoke_license=true|false` (domyślnie `true`). Cofają tylko licencję z tego nadania; klucze z zakupu zostają. `false` świadomie zachowuje klucz. Zwykłe powodzenie to 204; brak zakresu licencji zwraca 200 z `license_warning`.
+`DELETE /users/{id}/access?product_id={uuid}` i `DELETE /users/{id}/access/{accessId}` przyjmują `revoke_license=true|false` (domyślnie `true`). Cofają tylko licencję z tego nadania albo licencję darmowego odbioru tego produktu (od 2026.12.6); klucze z zakupu zostają. `false` świadomie zachowuje klucz. Zwykłe powodzenie to 204; brak zakresu licencji zwraca 200 z `license_warning`.
 
 ### Walidacja słowników i analityki
 

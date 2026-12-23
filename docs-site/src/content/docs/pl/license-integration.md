@@ -51,7 +51,7 @@ Otwórz produkt, przejdź do sekcji **Klucz licencyjny** i włącz **Wystaw kluc
 
 Zapisz sobie **slug** produktu. Jest w każdym kluczu, a aplikacja powinna przyjmować tylko klucze z własnym slugiem.
 
-Jeśli licencja ma działać tylko na stronie kupującego, dodaj w sekcji **Pola dodatkowe** produktu pole **Dodaj domenę licencji**. Kupujący wpisze domenę przy zakupie, a klucz obejmie tę domenę i wszystkie jej subdomeny.
+Jeśli licencja ma działać tylko na stronie kupującego, dodaj w sekcji **Pola dodatkowe** produktu pole **Dodaj domenę licencji**. Kupujący wpisze domenę przy zakupie, a klucz obejmie tę domenę i wszystkie jej subdomeny. Końcówka wspólna dla wielu właścicieli, taka jak `com.pl`, `co.uk` czy `vercel.app`, jest odrzucana z błędem przy polu (od 2026.12.6); `mojafirma.com.pl` i `mojsklep.vercel.app` przechodzą. Klucz wystawiony wcześniej na taką końcówkę obejmuje w Sellfie tylko dokładnie ten adres; przykładowy kod poniżej nie zna tej listy, więc jeśli sprzedałeś takie klucze, sprawdź to sam.
 
 ### 3. Jak klucz trafia do kupującego
 
@@ -407,6 +407,7 @@ Podpis klucza nigdy nie wygasa sam z siebie, dlatego Sellf publikuje listę cofn
 - chargebacku (sporze) albo zapytaniu banku; wygrany spór lub zapytanie zamknięte bez chargebacku może przywrócić licencję, jeśli nie została cofnięta z innego powodu, na przykład po pełnym zwrocie albo ręcznej decyzji sprzedawcy,
 - ręcznym cofnięciu w zakładce **Licencje** albo przez `DELETE /api/v1/licenses/{id}`,
 - zakończeniu subskrypcji bez zapłaty albo po upływie opłaconego okresu po jej anulowaniu.
+- odebraniu dostępu razem z licencją, także dostępu odebranego za darmo (od 2026.12.6). Gdy kupujący odbierze produkt ponownie, Sellf wystawi i wyśle nowy klucz.
 
 **Jedna licencja z zamówienia z kilkoma licencjami.** Klucz niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie jednej licencji takiego zamówienia wyłącza też pozostałe licencje tego zamówienia. Panel ostrzega o tym i przed potwierdzeniem pokazuje, ile innych licencji to dotknie.
 

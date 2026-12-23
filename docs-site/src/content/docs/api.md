@@ -252,6 +252,8 @@ Each API key has a `scopes` array that controls what it can access.
 | `imports:write` | Import customers, orders and access from another shop (creates accounts without email) |
 | `*` | Full access to all resources |
 
+Storefront templates use `templates:read`, `templates:write` (drafts and adding a template key) and `templates:activate` (publish, restore and, from 2026.12.6, replacing a template key that currently works; without it the request answers `403`).
+
 Keys created before 2026.12.2 keep the scopes they were created with, so a full-access key from before does not get `imports:read` or `imports:write`: create a new key with them. A history import creates accounts and revenue, so it is never granted by accident.
 
 ### Write implies read
@@ -527,7 +529,7 @@ PUT /api/v1/products/{id}/cocreator
 
 Issuing or revoking a key additionally requires `licenses:write`. Without that scope only access changes, and `license_warning` explains the skipped license operation. Issuance failure, or an email that could not be sent nor queued, returns `LICENSE_ISSUANCE_FAILED` with the saved access; repeating POST continues the same grant and key.
 
-`DELETE /users/{id}/access?product_id={uuid}` and `DELETE /users/{id}/access/{accessId}` accept `revoke_license=true|false` (default `true`). Only the license from that grant is revoked; purchased keys remain. Set `false` to keep the key. Normal success returns 204; a skipped revocation due to scope returns 200 with `license_warning`.
+`DELETE /users/{id}/access?product_id={uuid}` and `DELETE /users/{id}/access/{accessId}` accept `revoke_license=true|false` (default `true`). Only the license from that grant is revoked, or the one issued for a free claim of that product (from 2026.12.6); purchased keys remain. Set `false` to keep the key. Normal success returns 204; a skipped revocation due to scope returns 200 with `license_warning`.
 
 
 ### Coupons
