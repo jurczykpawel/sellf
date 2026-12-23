@@ -87,7 +87,7 @@ Migration checklist:
 - [ ] Service role checks use `(select auth.role())` not current_setting (see Security Rules #3)
 - [ ] SECURITY DEFINER functions have `SET search_path = ''` (see Security Rules #4)
 - [ ] INSERT policies validate ownership, never `WITH CHECK (true)` (see Security Rules #6)
-- [ ] Functions defined BEFORE policies that reference them (see Security Rules #8)
+- [ ] Functions defined BEFORE policies that reference them (see Security Rules #7)
 - [ ] Utility functions: REVOKE EXECUTE from anon/authenticated (see Security Rules #7)
 - [ ] Every new function: REVOKE, then GRANT the roles that call it (also from a policy, CHECK or trigger; see Security Rules #8)
 - [ ] Test policies with different user roles

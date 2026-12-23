@@ -4,7 +4,7 @@ Progress, log and lock files live in `/run/sellf` (root; `/tmp` without a writab
 `~/.sellf-upgrade` (0700, home of the account database) for another user; `upgrade-paths.ts`
 resolves the same directory. Downloads are limited by the bytes written (`ulimit -f`): archive
 1 GiB, manifests and signatures 64 KB, the latest-release page 1 MiB. The app is started by
-`start_app` (block `app-start`), for the new and the restored code: `HOSTNAME` from `.env.local`,
+`start_app()` (block `app-start`), for the new and the restored code: `HOSTNAME` from `.env.local`,
 else `127.0.0.1` when `SITE_URL/api/health` answered 200 before the update and answers after it,
 else the previous address (`${HOSTNAME:-::}` of the shell) with a warning.
 
