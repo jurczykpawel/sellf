@@ -52,8 +52,8 @@ export default {
     },
     {
       say: {
-        pl: 'W panelu widzisz zamówienie z pełną kwotą. Sellf nie potrąca z niej prowizji. Płacisz opłatę Stripe za kartę i serwer, na którym stoi sklep.',
-        en: 'In the panel you see the order with the full amount. Sellf takes no commission from it. You pay Stripe for the card and for the server your store runs on.',
+        pl: 'W panelu widzisz zamówienie z pełną kwotą. Sellf nie potrąca z niej prowizji. Osobno płacisz Stripe za obsługę karty i kilka dolarów miesięcznie za serwer.',
+        en: 'In the panel you see the order with the full amount. Sellf takes no commission from it. Stripe charges its card fee, and you rent a small server for a few dollars a month.',
       },
       shot: { name: 'krok-1-zamowienie', alt: { pl: 'Zamówienie w panelu Sellfa z kwotą 79 zł', en: 'An order in the Sellf panel with the amount of $20' } },
       async run(r, { locale }) {
