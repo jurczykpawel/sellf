@@ -63,3 +63,8 @@ export function externalSettings(config: ConsentModeConfig | null | undefined): 
   const parsed = externalConsentSchema.safeParse(config.external_consent);
   return parsed.success ? parsed.data : null;
 }
+
+/** Footer link name (`landing.footer.*`): a seller's banner refers to it as "Cookie settings". */
+export function cookieLinkKey(config: ConsentModeConfig | null | undefined): 'cookieSettings' | 'cookiePreferences' {
+  return externalSettings(config) ? 'cookieSettings' : 'cookiePreferences';
+}

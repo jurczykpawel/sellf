@@ -3,7 +3,7 @@
 /** Shared consent access for storefront and buyer footers. @see TrackingProvider.tsx */
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { externalSettings } from '@/lib/consent/external/settings';
+import { cookieLinkKey, externalSettings } from '@/lib/consent/external/settings';
 import { hasExternalPreferences, onExternalConsent, openExternalPreferences } from '@/lib/consent/external';
 import { cookieConsentReady } from '@/lib/tracking/consent-ready';
 import { useTrackingConfig } from '@/components/providers/tracking-config-provider';
@@ -30,7 +30,7 @@ export default function CookiePreferences({ locale }: { locale: string }) {
   const external = Boolean(externalSettings(config));
   const externalAvailable = useExternalPreferences(external);
   if (external ? !externalAvailable : !config?.cookie_consent_enabled) return null;
-  const label = (locale === 'pl' ? pl : en).landing.footer.cookiePreferences;
+  const label = (locale === 'pl' ? pl : en).landing.footer[cookieLinkKey(config)];
   return <button type="button" className="print:hidden mt-2 cursor-pointer text-xs text-sf-muted underline underline-offset-2 hover:text-sf-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sf-accent"
     onClick={async () => {
       if (external) { openExternalPreferences(); return; }
