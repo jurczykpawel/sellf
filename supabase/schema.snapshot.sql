@@ -16918,6 +16918,10 @@ BEGIN
     RAISE EXCEPTION 'Authentication required';
   END IF;
 
+  IF NOT public.check_rate_limit('update_video_progress', 600, 60) THEN
+    RAISE EXCEPTION 'Rate limit exceeded';
+  END IF;
+
   IF video_id_param IS NULL OR length(video_id_param) = 0 OR length(video_id_param) > 200 THEN
     RAISE EXCEPTION 'Invalid video id';
   END IF;
@@ -16929,6 +16933,16 @@ BEGIN
       AND (upa.access_expires_at IS NULL OR upa.access_expires_at > NOW())
   ) THEN
     RAISE EXCEPTION 'No access to this product';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.video_progress vp
+    WHERE vp.user_id = current_user_id AND vp.product_id = product_id_param AND vp.video_id = video_id_param
+  ) AND (
+    SELECT count(*) FROM public.video_progress vp
+    WHERE vp.user_id = current_user_id AND vp.product_id = product_id_param
+  ) >= 1000 THEN
+    RAISE EXCEPTION 'Too many videos for this product';
   END IF;
 
   INSERT INTO public.video_progress (
@@ -25669,13 +25683,6 @@ CREATE POLICY "Users read own tutorial progress" ON public.tutorial_progress FOR
 
 
 --
--- Name: tutorial_progress Users record own tutorial progress; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Users record own tutorial progress" ON public.tutorial_progress FOR INSERT TO authenticated WITH CHECK ((user_id = ( SELECT auth.uid() AS uid)));
-
-
---
 -- Name: coupon_redemptions Users view own redemptions; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -29775,7 +29782,6 @@ table | public.transfer_refunds | service_role | SELECT | postgres | -
 table | public.transfer_refunds | service_role | TRIGGER | postgres | -
 table | public.transfer_refunds | service_role | TRUNCATE | postgres | -
 table | public.transfer_refunds | service_role | UPDATE | postgres | -
-table | public.tutorial_progress | authenticated | INSERT | postgres | -
 table | public.tutorial_progress | authenticated | SELECT | postgres | -
 table | public.tutorial_progress | postgres | DELETE | postgres | -
 table | public.tutorial_progress | postgres | INSERT | postgres | -

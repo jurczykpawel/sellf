@@ -169,7 +169,6 @@ policy | public.subscriptions | Users read own subscriptions | SELECT | PERMISSI
 policy | public.tags | Admins full access for tags | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.tags | Public read access for tags | SELECT | PERMISSIVE | public | using true | check -
 policy | public.tutorial_progress | Users read own tutorial progress | SELECT | PERMISSIVE | authenticated | using (user_id = ( SELECT auth.uid() AS uid)) | check -
-policy | public.tutorial_progress | Users record own tutorial progress | INSERT | PERMISSIVE | authenticated | using - | check (user_id = ( SELECT auth.uid() AS uid))
 policy | public.user_product_access | Allow admin users to delete access | DELETE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.user_product_access | Allow admin users to update access | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.user_product_access | Allow users to read their own product access | SELECT | PERMISSIVE | public | using ((( SELECT auth.uid() AS uid) = user_id) OR ( SELECT is_admin() AS is_admin)) | check -
@@ -246,7 +245,6 @@ table | public.stripe_customers | authenticated | SELECT
 table | public.subscriptions | authenticated | SELECT
 table | public.tags | anon | SELECT
 table | public.tags | authenticated | SELECT
-table | public.tutorial_progress | authenticated | INSERT,SELECT
 table | public.user_product_access | authenticated | SELECT
 table | public.variant_groups | anon | SELECT
 table | public.variant_groups | authenticated | DELETE,INSERT,SELECT,UPDATE

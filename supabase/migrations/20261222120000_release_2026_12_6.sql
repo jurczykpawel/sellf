@@ -3419,3 +3419,77 @@ BEGIN
  INSERT INTO public.free_grant_contexts(email,product_id,custom_field_values) VALUES(lower(trim(p_email)),p_product_id,p_values) RETURNING id INTO result;
  RETURN result;
 END $$;
+
+-- =============================================================================
+-- Video and tutorial progress: bounded rows
+-- =============================================================================
+
+-- 600 saves a minute per user (a player saving every second in five tabs uses half) and at most
+-- 1000 different videos per user and product.
+CREATE OR REPLACE FUNCTION public.update_video_progress(product_id_param uuid, video_id_param text, position_param integer, duration_param integer DEFAULT NULL::integer, completed_param boolean DEFAULT false) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  current_user_id UUID := auth.uid();
+  progress_record RECORD;
+BEGIN
+  IF current_user_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  IF NOT public.check_rate_limit('update_video_progress', 600, 60) THEN
+    RAISE EXCEPTION 'Rate limit exceeded';
+  END IF;
+
+  IF video_id_param IS NULL OR length(video_id_param) = 0 OR length(video_id_param) > 200 THEN
+    RAISE EXCEPTION 'Invalid video id';
+  END IF;
+
+  IF NOT (select public.is_admin()) AND NOT EXISTS (
+    SELECT 1 FROM public.user_product_access upa
+    WHERE upa.user_id = current_user_id
+      AND upa.product_id = product_id_param
+      AND (upa.access_expires_at IS NULL OR upa.access_expires_at > NOW())
+  ) THEN
+    RAISE EXCEPTION 'No access to this product';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.video_progress vp
+    WHERE vp.user_id = current_user_id AND vp.product_id = product_id_param AND vp.video_id = video_id_param
+  ) AND (
+    SELECT count(*) FROM public.video_progress vp
+    WHERE vp.user_id = current_user_id AND vp.product_id = product_id_param
+  ) >= 1000 THEN
+    RAISE EXCEPTION 'Too many videos for this product';
+  END IF;
+
+  INSERT INTO public.video_progress (
+    user_id, product_id, video_id, last_position_seconds,
+    max_position_seconds, video_duration_seconds, is_completed
+  ) VALUES (
+    current_user_id, product_id_param, video_id_param, position_param,
+    position_param, duration_param, completed_param
+  )
+  ON CONFLICT (user_id, product_id, video_id) DO UPDATE SET
+    last_position_seconds = position_param,
+    max_position_seconds = GREATEST(video_progress.max_position_seconds, position_param),
+    video_duration_seconds = COALESCE(duration_param, video_progress.video_duration_seconds),
+    is_completed = video_progress.is_completed OR completed_param,
+    view_count = video_progress.view_count + CASE WHEN position_param = 0 THEN 1 ELSE 0 END,
+    updated_at = NOW()
+  RETURNING * INTO progress_record;
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'id', progress_record.id,
+    'last_position', progress_record.last_position_seconds,
+    'is_completed', progress_record.is_completed
+  );
+END;
+$$;
+
+-- Tutorial progress is written by the server action, which knows the tutorial ids.
+REVOKE INSERT ON public.tutorial_progress FROM authenticated;
+DROP POLICY IF EXISTS "Users record own tutorial progress" ON public.tutorial_progress;
