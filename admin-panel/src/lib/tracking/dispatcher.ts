@@ -71,14 +71,23 @@ function commonAuditFields(event: TrackingEvent, ctx: DispatchContext) {
   };
 }
 
+const META_COOKIE = /^fb\.\d\.\d+\.[A-Za-z0-9_.-]{1,500}$/;
+const metaCookie = (value: string | undefined) => (value && META_COOKIE.test(value) ? value : undefined);
+
 export async function dispatchTrackingEvent(
   input: TrackingEvent,
   config: DestinationConfig,
   ctx: DispatchContext,
   deps: DispatchDeps = {}
 ): Promise<DispatchResult> {
-  // One place for every caller: destinations and the log get the address without buyer data.
-  const event = { ...input, eventSourceUrl: trackedUrl(input.eventSourceUrl) };
+  // One place for every caller: destinations and the log get the address without buyer data, and only
+  // Meta cookies in Meta's own format leave (they are joined into the GTM server's Cookie header).
+  const { fbp, fbc } = input.userData;
+  const event = {
+    ...input,
+    eventSourceUrl: trackedUrl(input.eventSourceUrl),
+    userData: { ...input.userData, fbp: metaCookie(fbp), fbc: metaCookie(fbc) },
+  };
   const all = deps.destinations ?? ALL_DESTINATIONS;
   const destinations = all.filter((d) => d.isConfigured(config));
 
