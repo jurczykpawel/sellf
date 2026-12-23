@@ -1,6 +1,8 @@
 /** A disputed event order keeps its seat until Stripe decides; meanwhile it gives no link and no CSV row. */
 import { randomUUID } from 'node:crypto';
-import { account, administrator, db, fakeStripe, h, product, sql } from '../refund-state/shop';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { account, administrator, db, deliver, fakeStripe, h, product, sql } from '../refund-state/shop';
 import { dispute, fullCardRefund } from './kit';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { participantRows } from '@/lib/events/presentation';
@@ -92,5 +94,65 @@ describe('an event order with a dispute', () => {
     expect(await seller(date.id)).toEqual({ shown: ['confirmed'], csv: 1 });
     expect(links(user, made.product)).toEqual(['first']);
     expect(await left(made.product, date.id)).toBe(0);
+  });
+});
+
+const reservation = (orderId: string) => sql(`SELECT status FROM public.seat_reservations WHERE transaction_id='${orderId}';`);
+
+/** The whole amount goes back, then Stripe reports that it did not. */
+async function refundThatFails(stripe: ReturnType<typeof fakeStripe>, pi: string) {
+  const made = stripe.refund(pi, 10000);
+  expect(await deliver('charge.refunded', stripe.charge(pi))).toBe(200);
+  return async () => { made.status = 'failed'; expect(await deliver('refund.failed', made)).toBe(200); };
+}
+
+describe('a seat released by a refund', () => {
+  it('is confirmed again, with its link, when the full refund fails', async () => {
+    const { user, made, date, stripe, order } = await bought();
+    const fail = await refundThatFails(stripe, order.pi);
+    expect(reservation(order.id)).toBe('released');
+    await fail();
+    expect(reservation(order.id)).toBe('confirmed');
+    expect(await left(made.product, date.id)).toBe(0);
+    expect(links(user, made.product)).toEqual(['first']);
+  });
+
+  it('is confirmed again when the dispute on the order is won after the failed refund', async () => {
+    const { user, made, stripe, order } = await bought();
+    await dispute(stripe, order.pi, 'needs_response');
+    await (await refundThatFails(stripe, order.pi))();
+    expect(reservation(order.id)).toBe('released');
+    await dispute(stripe, order.pi, 'won');
+    expect(reservation(order.id)).toBe('confirmed');
+    expect(links(user, made.product)).toEqual(['first']);
+  });
+
+  it('sold to someone else meanwhile stays theirs and the order is marked oversold', async () => {
+    const { made, date, stripe, order } = await bought();
+    const fail = await refundThatFails(stripe, order.pi);
+    const email = `side-${randomUUID()}@example.com`;
+    const other = seat(await account(email), email, made.product, date);
+    await fail();
+    expect([reservation(order.id), reservation(other.id)]).toEqual(['released', 'confirmed']);
+    expect(sql(`SELECT metadata->>'oversold' FROM public.payment_transactions WHERE id='${order.id}';`)).toBe('true');
+  });
+});
+
+describe('seats of disputes lost before the upgrade', () => {
+  it('are released for sessions not started yet, and only those', async () => {
+    const migration = readFileSync(resolve(__dirname, '../../../../supabase/migrations/20261222120000_release_2026_12_6.sql'), 'utf8');
+    const backfill = /-- Seats of disputes lost before this release\.\n[^;]*?(UPDATE public\.seat_reservations[^;]+;)/.exec(migration)?.[1] ?? '';
+    const lost = async (status: 'lost' | 'open', starts: string) => {
+      const made = await bought();
+      sql(`UPDATE public.product_sessions SET starts_at='${starts}' WHERE id='${made.date.id}';
+        UPDATE public.payment_transactions SET status='disputed' WHERE id='${made.order.id}';
+        INSERT INTO public.payment_disputes(stripe_dispute_id,transaction_id,status,previous_payment_status,suspended_at,closed)
+          VALUES('dp_${made.order.pi}','${made.order.id}','${status === 'lost' ? 'lost' : 'needs_response'}','completed',now(),${status === 'lost'});`);
+      return made.order.id;
+    };
+    const ids = [await lost('lost', '2099-06-01'), await lost('lost', '2020-06-01'), await lost('open', '2099-06-01')];
+    const after = sql(`BEGIN; ${backfill}
+      SELECT ${ids.map(id => `(SELECT status FROM public.seat_reservations WHERE transaction_id='${id}')`).join(`||','||`)}; ROLLBACK;`);
+    expect(after).toBe('released,confirmed,confirmed');
   });
 });

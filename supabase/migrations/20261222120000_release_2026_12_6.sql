@@ -2822,7 +2822,7 @@ BEGIN
 END $$;
 
 -- A disputed order keeps its seat until the dispute is decided, without its join link. A dispute the seller
--- does not keep releases the seat like a full refund.
+-- does not keep releases the seat like a full refund; one the seller keeps takes the seat again.
 CREATE OR REPLACE FUNCTION public.my_event_sessions(p_product_id uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
@@ -2863,6 +2863,10 @@ BEGIN
       WHERE transaction_id=p_transaction_id AND status IN ('held','confirmed');
   END IF;
   IF result IS NULL OR NOT public.dispute_kept_by_seller(p_status) THEN RETURN result; END IF;
+  -- A refund that did not go through may have left the seat released; a repeated event reads the order as it is now.
+  IF EXISTS(SELECT 1 FROM public.payment_transactions WHERE id=p_transaction_id AND status IN ('completed','partially_refunded')) THEN
+    PERFORM public.confirm_event_order(p_transaction_id);
+  END IF;
   SELECT array_agg((value->>'guestPurchaseId')::uuid) INTO guest_ids
     FROM jsonb_array_elements(result->'dispute'->'restoredAccess') WHERE value->>'guestPurchaseId' IS NOT NULL;
   IF guest_ids IS NULL THEN RETURN result; END IF;
@@ -3111,3 +3115,124 @@ BEGIN
   WHERE a.payout_id=p.id AND c.payment_id=pid AND a.released_at IS NULL);
  RETURN NEW;
 END $$;
+
+-- A full refund that did not go through gives the event seat back with the access.
+CREATE OR REPLACE FUNCTION public.restore_order_after_failed_refund(p_transaction_id uuid, p_after_own_revocation boolean DEFAULT false, p_refund_id text DEFAULT NULL::text, p_refund_request_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  t public.payment_transactions; r public.payment_refunds; failed_refund public.payment_refunds;
+  previous_order text := current_setting('sellf.paid_order', true);
+  product_set uuid[]; before jsonb; product uuid; prior jsonb;
+  claimant uuid; restored_access integer := 0; restored_licenses integer := 0; guest_restored boolean := false;
+  reopened integer := 0;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO t FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('restored', false, 'reason', 'not_found'); END IF;
+  -- The request approved for the refund this delivery reports promised the money back; with that refund
+  -- failed it awaits a new decision, whichever refund of the order came last. Once per failed refund, so a
+  -- later delivery leaves a renewed decision of the seller in place.
+  IF p_refund_request_id IS NOT NULL AND p_refund_id IS NOT NULL THEN
+    SELECT * INTO failed_refund FROM public.payment_refunds
+      WHERE stripe_refund_id = p_refund_id AND transaction_id = t.id FOR UPDATE;
+    IF FOUND AND failed_refund.status IN ('failed', 'canceled') AND failed_refund.request_reopened_at IS NULL THEN
+      UPDATE public.refund_requests SET status = 'pending', admin_id = NULL, admin_response = NULL, processed_at = NULL,
+        updated_at = now() WHERE id = p_refund_request_id AND transaction_id = t.id AND status = 'approved';
+      GET DIAGNOSTICS reopened = ROW_COUNT;
+      UPDATE public.payment_refunds SET request_reopened_at = now() WHERE stripe_refund_id = failed_refund.stripe_refund_id;
+    END IF;
+  END IF;
+  IF t.status NOT IN ('completed', 'partially_refunded') OR t.amount <= 0 OR coalesce(t.refunded_amount, 0) >= t.amount
+    OR t.refund_status IS NULL OR t.refund_status NOT IN ('failed', 'canceled') THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'refund_not_failed', 'requestsReopened', reopened);
+  END IF;
+  SELECT * INTO r FROM public.payment_refunds WHERE stripe_refund_id = t.refund_id AND transaction_id = t.id FOR UPDATE;
+  IF r.stripe_refund_id IS NULL OR r.status NOT IN ('failed', 'canceled') OR r.amount + coalesce(t.refunded_amount, 0) < t.amount THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'partial_refund', 'requestsReopened', reopened);
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = t.id AND NOT public.dispute_kept_by_seller(d.status)) THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'disputed', 'requestsReopened', reopened);
+  END IF;
+  IF t.subscription_id IS NOT NULL THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'subscription', 'requestsReopened', reopened);
+  END IF;
+  -- Once per failed refund: what the seller decides after that restore stays. Only the delivery that
+  -- revoked the order itself after the restore (a concurrent succeeded read) undoes its own revocation.
+  IF r.restored_at IS NOT NULL AND NOT coalesce(p_after_own_revocation, false) THEN
+    RETURN jsonb_build_object('restored', false, 'reason', 'already_restored', 'requestsReopened', reopened);
+  END IF;
+  UPDATE public.payment_refunds SET restored_at = now() WHERE stripe_refund_id = r.stripe_refund_id;
+
+  -- Licenses the refund revoked (a manual or dispute revocation keeps its own reason and stays).
+  UPDATE public.issued_licenses l SET revoked_at = NULL
+    WHERE l.order_id = ANY(public.license_order_references(t)) AND l.revoked_at IS NOT NULL
+      AND l.revocation_reason = 'refund' AND l.revoked_by_dispute_id IS NULL;
+  GET DIAGNOSTICS restored_licenses = ROW_COUNT;
+
+  PERFORM set_config('sellf.paid_order', t.id::text, true);
+  PERFORM set_config('sellf.restoring_order', t.id::text, true);
+  IF t.user_id IS NOT NULL THEN
+    SELECT array_agg(DISTINCT id) INTO product_set FROM (
+      SELECT t.product_id AS id
+      UNION SELECT l.product_id FROM public.payment_line_items l WHERE l.transaction_id = t.id AND l.item_type = 'order_bump'
+      UNION SELECT public.order_granted_components(t.id)
+    ) products WHERE id IS NOT NULL;
+    SELECT coalesce(jsonb_object_agg(a.product_id::text, jsonb_build_object('expiresAt', a.access_expires_at)), '{}')
+      INTO before FROM public.user_product_access a WHERE a.user_id = t.user_id AND a.product_id = ANY(product_set);
+    IF t.product_id IS NOT NULL THEN
+      PERFORM public.grant_product_and_bundle_components(t.user_id, t.product_id, NULL, t.id);
+    END IF;
+    FOR product IN
+      SELECT l.product_id FROM public.payment_line_items l
+      WHERE l.transaction_id = t.id AND l.item_type = 'order_bump' AND l.product_id IS NOT NULL
+        AND l.product_id IS DISTINCT FROM t.product_id ORDER BY l.product_id
+    LOOP
+      PERFORM public.grant_product_and_bundle_components(t.user_id, product, (
+        SELECT l.access_duration_override FROM public.payment_line_items l
+        WHERE l.transaction_id = t.id AND l.product_id = product AND l.item_type = 'order_bump' LIMIT 1), t.id);
+    END LOOP;
+    -- The grants above recreate removed access rows; the order keeps its saved term and the end is recomputed
+    -- from what stands (this order again among them), for every product the order holds a term for.
+    FOR product IN SELECT p FROM unnest(coalesce(product_set, '{}')) p
+      UNION SELECT split_part(k, ':', 2)::uuid FROM jsonb_object_keys(t.access_terms) k WHERE split_part(k, ':', 1) = t.user_id::text
+      ORDER BY 1
+    LOOP
+      prior := before -> product::text;
+      IF EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = t.user_id AND a.product_id = product) THEN
+        PERFORM public.record_order_access_term(t.user_id, product, NULL);
+        PERFORM public.recompute_product_access(t.user_id, product);
+        IF prior IS NULL AND product = ANY(coalesce(product_set, '{}')) THEN restored_access := restored_access + 1; END IF;
+      END IF;
+    END LOOP;
+  ELSIF t.product_id IS NOT NULL AND t.customer_email IS NOT NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM public.guest_purchases g WHERE g.transaction_id = t.id
+      OR (t.session_id IS NOT NULL AND g.session_id = t.session_id AND g.product_id = t.product_id)) THEN
+      INSERT INTO public.guest_purchases(customer_email, product_id, transaction_amount, session_id, transaction_id, created_at)
+        VALUES (t.customer_email, t.product_id, t.amount, t.session_id, t.id, coalesce(t.paid_at, t.created_at));
+      guest_restored := true;
+    END IF;
+    SELECT u.id INTO claimant FROM auth.users u
+      WHERE lower(u.email) = lower(t.customer_email) AND u.email_confirmed_at IS NOT NULL ORDER BY u.created_at LIMIT 1;
+    IF claimant IS NOT NULL THEN PERFORM public.claim_guest_purchases_for_user(claimant); END IF;
+  END IF;
+  PERFORM set_config('sellf.paid_order', coalesce(previous_order, ''), true);
+  PERFORM set_config('sellf.restoring_order', '', true);
+  -- The money stays with the seller: the seat the refund released is taken again, or the order is marked oversold.
+  PERFORM public.confirm_event_order(t.id);
+
+  RETURN jsonb_build_object('restored', restored_access > 0 OR restored_licenses > 0 OR guest_restored,
+    'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored, 'requestsReopened', reopened);
+END $$;
+
+-- Seats of disputes lost before this release.
+-- Only sessions not started yet, since new disputes release their seats when they close.
+UPDATE public.seat_reservations r SET status='released', released_at=now()
+  FROM public.payment_transactions t, public.product_sessions s
+  WHERE t.id=r.transaction_id AND s.id=r.session_id AND s.starts_at>now() AND t.status='disputed'
+    AND r.status IN ('held','confirmed')
+    AND EXISTS (SELECT 1 FROM public.payment_disputes d
+      WHERE d.transaction_id=t.id AND d.closed AND NOT public.dispute_kept_by_seller(d.status));

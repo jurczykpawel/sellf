@@ -4,7 +4,7 @@ import { account, administrator, fakeStripe, sql } from '../refund-state/shop';
 import { accessEnd, bundle, grantByHand, groupOrder, fullCardRefund, transferRefund } from './kit';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-const until = '2027-03-01';
+const until = '2099-03-01';
 beforeAll(async () => { await administrator(); });
 
 describe.each(['component', 'bundle'] as const)('a bundle held by hand, bought and refunded (%s id first)', first => {

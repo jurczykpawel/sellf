@@ -16,8 +16,8 @@ export function getPaymentRefundStatus(refundedAmount: number, amount: number): 
 
 /**
  * The order status a refund leaves. A dispute stays on the order until Stripe decides it, unless the whole
- * amount went back. A full refund that later fails or is canceled returns the order to the dispute still open
- * on it, which the status `refunded` no longer says. Both writers of a refund use this.
+ * amount went back. A full refund that later fails or is canceled returns the order to a dispute the seller
+ * did not keep, open or lost, which the status `refunded` no longer says. Both writers of a refund use this.
  */
 export async function getOrderStatusAfterRefund(
   db: SupabaseClient<Database>, order: { id: string; status: string }, refundedAmount: number, amount: number,
@@ -25,10 +25,10 @@ export async function getOrderStatusAfterRefund(
   const next = getPaymentRefundStatus(refundedAmount, amount);
   if (next === 'refunded') return next;
   if (order.status !== 'refunded') return order.status === 'disputed' ? 'disputed' : next;
-  const { count, error } = await db.from('payment_disputes').select('stripe_dispute_id', { count: 'exact', head: true })
-    .eq('transaction_id', order.id).eq('closed', false);
+  const { data, error } = await db.from('payment_disputes').select('status').eq('transaction_id', order.id);
   if (error) throw new Error('Dispute state unavailable');
-  return count ? 'disputed' : next;
+  // The statuses `dispute_kept_by_seller` accepts.
+  return data?.some(dispute => !['won', 'warning_closed'].includes(dispute.status)) ? 'disputed' : next;
 }
 
 /**

@@ -3540,6 +3540,10 @@ BEGIN
       WHERE transaction_id=p_transaction_id AND status IN ('held','confirmed');
   END IF;
   IF result IS NULL OR NOT public.dispute_kept_by_seller(p_status) THEN RETURN result; END IF;
+  -- A refund that did not go through may have left the seat released; a repeated event reads the order as it is now.
+  IF EXISTS(SELECT 1 FROM public.payment_transactions WHERE id=p_transaction_id AND status IN ('completed','partially_refunded')) THEN
+    PERFORM public.confirm_event_order(p_transaction_id);
+  END IF;
   SELECT array_agg((value->>'guestPurchaseId')::uuid) INTO guest_ids
     FROM jsonb_array_elements(result->'dispute'->'restoredAccess') WHERE value->>'guestPurchaseId' IS NOT NULL;
   IF guest_ids IS NULL THEN RETURN result; END IF;
@@ -14778,6 +14782,8 @@ BEGIN
   END IF;
   PERFORM set_config('sellf.paid_order', coalesce(previous_order, ''), true);
   PERFORM set_config('sellf.restoring_order', '', true);
+  -- The money stays with the seller: the seat the refund released is taken again, or the order is marked oversold.
+  PERFORM public.confirm_event_order(t.id);
 
   RETURN jsonb_build_object('restored', restored_access > 0 OR restored_licenses > 0 OR guest_restored,
     'access', restored_access, 'licenses', restored_licenses, 'guestPurchase', guest_restored, 'requestsReopened', reopened);
