@@ -5,9 +5,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
 
 import { hasFeature, type Feature, type LicenseTier } from './features';
+import { isPlatformOrderRevoked, platformJwksUrl } from './platform-revocation';
 
-const PLATFORM_SELLER_ID = '83789f79-bdd7-4918-af1f-e56325fa5070';
-const DEFAULT_PLATFORM_JWKS_URL = `https://sellf.techskills.academy/api/licenses/jwks?seller=${PLATFORM_SELLER_ID}`;
 const JWKS_TTL_MS = 5 * 60 * 1000;
 const JWKS_FALLBACK_TTL_MS = 60 * 1000;
 
@@ -29,7 +28,7 @@ export type PlatformLicenseVerification =
     }
   | {
       valid: false;
-      reason: 'malformed' | 'signature' | 'expired' | 'domain' | 'product' | 'tier' | 'keys';
+      reason: 'malformed' | 'signature' | 'expired' | 'domain' | 'product' | 'tier' | 'keys' | 'revoked';
       tier: null;
       domain: string | null;
       expiry: number | null;
@@ -80,7 +79,7 @@ async function loadPlatformKeys(): Promise<SellfPublicKey[]> {
     return fallback;
   };
   try {
-    const response = await fetch(process.env.SELLF_PLATFORM_JWKS_URL ?? DEFAULT_PLATFORM_JWKS_URL, {
+    const response = await fetch(platformJwksUrl(), {
       headers: { accept: 'application/json' },
       redirect: 'error',
       signal: AbortSignal.timeout(5_000),
@@ -136,6 +135,9 @@ export async function verifyPlatformLicenseToken(
   if (!tier) return { valid: false, reason: 'tier', tier: null, domain, expiry };
   if (!domain || !domainMatches(domain, platformDomain)) {
     return { valid: false, reason: 'domain', tier: null, domain, expiry };
+  }
+  if (isPlatformOrderRevoked(verified.claims.order)) {
+    return { valid: false, reason: 'revoked', tier: null, domain, expiry };
   }
   return { valid: true, tier, domain, expiry };
 }

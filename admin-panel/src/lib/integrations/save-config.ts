@@ -6,6 +6,8 @@ import type { AdapterId, ExternalConsentSettings } from '@/lib/consent/external/
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard'
 import { capiTokenUpdateColumns } from '@/lib/integrations/capi-token'
 import { normalizeLicenseDomain } from '@/lib/license-keys/domain'
+import { parseLicenseClaims } from '@/lib/license-keys/format'
+import { refreshPlatformRevocation } from '@/lib/license/platform-revocation'
 import { checkFeature } from '@/lib/license/features'
 import { verifyPlatformLicenseToken } from '@/lib/license/resolve'
 import { createPlatformClient } from '@/lib/supabase/admin'
@@ -35,8 +37,15 @@ export async function saveIntegrationsConfig(
 
   if (values.sellf_license) {
     const domain = normalizeLicenseDomain(getCanonicalOriginOrNull())
-    const license = domain ? await verifyPlatformLicenseToken(values.sellf_license, domain) : null
-    if (!license?.valid) return invalid({ sellf_license: ['License validation failed'] })
+    const verify = async () => domain ? verifyPlatformLicenseToken(values.sellf_license!, domain) : null
+    let license = await verify()
+    const order = parseLicenseClaims(values.sellf_license)?.order
+    // A save is the one moment the answer must be current: the seller may have just restored it.
+    if (order && (license?.valid || license?.reason === 'revoked')) {
+      await refreshPlatformRevocation(order, { force: true })
+      license = await verify()
+    }
+    if (!license?.valid) return invalid({ sellf_license: [license?.reason === 'revoked' ? 'This license has been revoked' : 'License validation failed'] })
   }
 
   const { facebook_capi_token: capiToken, ...rest } = values

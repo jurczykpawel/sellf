@@ -203,6 +203,7 @@ function EnvLicenseStatusCard({ status, t }: { status: EnvLicenseStatus; t: Lice
  invalid_product: 'envInvalidFormat',
  invalid_tier: 'envInvalidFormat',
  keys_unavailable: 'envInvalidSignature',
+ revoked: 'envInvalidRevoked',
  no_platform_domain: 'envNoPlatformDomain',
  not_configured: 'envConfiguredDescription',
  };
@@ -240,6 +241,7 @@ const DETAIL_REASON_KEY: Record<EnvLicenseStatus['reason'], string | null> = {
  invalid_product: 'reasonProduct',
  invalid_tier: 'reasonTier',
  keys_unavailable: 'reasonKeys',
+ revoked: 'reasonRevoked',
  no_platform_domain: 'reasonNoPlatformDomain',
  not_configured: null,
 };

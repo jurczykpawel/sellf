@@ -13,6 +13,7 @@ export type EnvLicenseStatusReason =
   | 'invalid_product'
   | 'invalid_tier'
   | 'keys_unavailable'
+  | 'revoked'
   | 'valid';
 
 export interface EnvLicenseStatus {
@@ -89,6 +90,7 @@ export async function getEnvLicenseStatus(
     product: 'invalid_product',
     tier: 'invalid_tier',
     keys: 'keys_unavailable',
+    revoked: 'revoked',
   } as const;
   return {
     configured: true,
