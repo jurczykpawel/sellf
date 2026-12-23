@@ -3636,3 +3636,25 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE UPDATE ON SEQ
 ALTER POLICY "Public read access for variant_groups" ON public.variant_groups USING (is_active);
 ALTER POLICY "Public read access for product_variant_groups" ON public.product_variant_groups
   USING (EXISTS (SELECT 1 FROM public.variant_groups g WHERE g.id = group_id AND g.is_active));
+
+-- ===========================================================================
+-- Ownership repair.
+-- ===========================================================================
+-- Product owners.
+-- An earlier backfill took the seller from account metadata, which the account itself writes. Only that case
+-- is repaired: not an administrator, self-declared, and without a license key (a former administrator keeps
+-- the products its issued licenses are signed for).
+WITH first_admin AS (
+  SELECT user_id FROM public.admin_users ORDER BY created_at, user_id LIMIT 1
+), planted AS (
+  SELECT u.id FROM auth.users u
+  WHERE lower(u.raw_user_meta_data->>'is_admin') IN ('true', 't', 'yes', 'y', 'on', '1')
+    AND NOT EXISTS (SELECT 1 FROM public.admin_users a WHERE a.user_id = u.id)
+    AND NOT EXISTS (SELECT 1 FROM public.seller_license_keys k WHERE u.id IN (k.seller_id, k.original_seller_id))
+    AND EXISTS (SELECT 1 FROM public.products p WHERE p.seller_id = u.id)
+    AND EXISTS (SELECT 1 FROM first_admin)
+), moved AS (
+  UPDATE public.products p SET seller_id = f.user_id FROM first_admin f, planted x WHERE p.seller_id = x.id
+)
+DELETE FROM public.seller_embed_settings s USING planted x WHERE s.seller_id = x.id;
+-- End of product owners.
