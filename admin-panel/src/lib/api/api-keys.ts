@@ -293,7 +293,7 @@ export function getScopeDescription(scope: ApiScope): string {
     [API_SCOPES.REFUND_REQUESTS_READ]: 'View refund requests',
     [API_SCOPES.REFUND_REQUESTS_WRITE]: 'Process refund requests',
     [API_SCOPES.TEMPLATES_READ]: 'View template configuration',
-    [API_SCOPES.TEMPLATES_WRITE]: 'Edit template drafts',
+    [API_SCOPES.TEMPLATES_WRITE]: 'Edit template drafts and add template keys (replacing a working key also needs templates:activate)',
     [API_SCOPES.TEMPLATES_ACTIVATE]: 'Publish and restore templates',
     [API_SCOPES.SYSTEM_READ]: 'View system configuration',
     [API_SCOPES.SYSTEM_WRITE]: 'Trigger system operations (upgrade)',

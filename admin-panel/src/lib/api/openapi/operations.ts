@@ -263,7 +263,7 @@ const TEMPLATES: ApiOperation[] = [
   template('get_template_licenses', 'GET', 'licenses', 'Status of private template license keys', { scope: S.TEMPLATES_READ, response: z.object({ statuses: z.array(templateLicenseStatusSchema) }) }),
   template('save_template_license', 'POST', 'licenses', 'Save a private template license key', {
     scope: S.TEMPLATES_WRITE, body: templateCredentialInputSchema, response: templateLicenseStatusSchema,
-    description: 'Saving a key does not grant activation rights by itself; the key is verified separately.', mcpExclude: true,
+    description: 'Saving a key does not grant activation rights by itself; the key is verified separately. Replacing a key whose state is valid also needs templates:activate (403 otherwise).', mcpExclude: true,
   }),
 ];
 

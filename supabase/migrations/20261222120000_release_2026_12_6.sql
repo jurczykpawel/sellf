@@ -3493,3 +3493,46 @@ $$;
 -- Tutorial progress is written by the server action, which knows the tutorial ids.
 REVOKE INSERT ON public.tutorial_progress FROM authenticated;
 DROP POLICY IF EXISTS "Users record own tutorial progress" ON public.tutorial_progress;
+
+-- Replacing a working template key takes templates:activate.
+CREATE OR REPLACE FUNCTION public.save_template_credential(template_id text, encrypted_key text, encryption_iv text, encryption_tag text, actor_user_id uuid DEFAULT NULL::uuid, actor_method text DEFAULT NULL::text, actor_api_key_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE owner_id uuid; key_record public.api_keys%ROWTYPE; may_replace boolean := true;
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RETURN jsonb_build_object('success',false,'code','FORBIDDEN'); END IF;
+  SELECT id INTO owner_id FROM public.admin_users WHERE user_id=actor_user_id FOR SHARE;
+  IF owner_id IS NULL OR actor_method IS NULL OR actor_method NOT IN ('session','api_key') OR
+    (actor_method='session' AND actor_api_key_id IS NOT NULL) THEN
+    RETURN jsonb_build_object('success',false,'code','FORBIDDEN');
+  END IF;
+  IF actor_method='api_key' THEN
+    SELECT * INTO key_record FROM public.api_keys WHERE id=actor_api_key_id FOR SHARE;
+    IF NOT FOUND OR key_record.admin_user_id IS DISTINCT FROM owner_id OR key_record.revoked_at IS NOT NULL OR
+      (NOT key_record.is_active AND (key_record.rotation_grace_until IS NULL OR key_record.rotation_grace_until<=clock_timestamp())) OR
+      (key_record.expires_at IS NOT NULL AND key_record.expires_at<=clock_timestamp()) OR
+      NOT (key_record.scopes @> '["templates:write"]'::jsonb) THEN
+      RETURN jsonb_build_object('success',false,'code','FORBIDDEN');
+    END IF;
+    may_replace := key_record.scopes @> '["templates:activate"]'::jsonb;
+  END IF;
+  IF template_id IS NULL OR template_id NOT IN ('storefront-a','storefront-b','storefront-c') OR
+    encrypted_key IS NULL OR encryption_iv IS NULL OR encryption_tag IS NULL THEN
+    RETURN jsonb_build_object('success',false,'code','INVALID');
+  END IF;
+  INSERT INTO public.template_credentials AS stored(template_id,encrypted_key,encryption_iv,encryption_tag,state,verified_at)
+    VALUES(template_id,encrypted_key,encryption_iv,encryption_tag,'unknown',NULL)
+    ON CONFLICT ON CONSTRAINT template_credentials_pkey DO UPDATE SET encrypted_key=EXCLUDED.encrypted_key,
+      encryption_iv=EXCLUDED.encryption_iv,encryption_tag=EXCLUDED.encryption_tag,state='unknown',verified_at=NULL,updated_at=clock_timestamp()
+    -- A working key feeds the public shop: the row is locked here, so its state cannot change underneath.
+    WHERE stored.state IS DISTINCT FROM 'valid' OR may_replace;
+  IF NOT FOUND THEN RETURN jsonb_build_object('success',false,'code','ACTIVATE_REQUIRED'); END IF;
+  INSERT INTO public.audit_log(table_name,operation,user_id,performed_by,new_values)
+    VALUES('template_credentials','UPDATE',actor_user_id,actor_user_id,jsonb_build_object(
+      'templateId',template_id,'state','unknown','scope','templates:write','actor_method',actor_method,'actor_api_key_id',actor_api_key_id));
+  RETURN jsonb_build_object('success',true,'status',jsonb_build_object('templateId',template_id,'state','unknown','verifiedAt',NULL));
+EXCEPTION WHEN OTHERS THEN
+  RETURN jsonb_build_object('success',false,'code','UNAVAILABLE');
+END;
+$$;
