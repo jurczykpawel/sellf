@@ -5,7 +5,7 @@ description: "Lemon Squeezy shuts down on 31 March 2027. Compare Stripe Managed 
 topic: products
 cover:
   product: "A Lemon Squeezy store"
-  price: "until 31.03.2027"
+  price: "31 March 2027"
   button: "Move your sales"
   result: "A step-by-step move plan"
 draft: true
