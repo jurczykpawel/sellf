@@ -253,7 +253,7 @@ class ApiClient {
    * GET request for single resource
    */
   async get<T>(resource: string, id: string): Promise<T> {
-    const response = await request(`${this.baseUrl}/${resource}/${id}`, {
+    const response = await request(`${this.baseUrl}/${resource}/${encodeURIComponent(id)}`, {
       method: 'GET',
       credentials: 'include',
       headers: {
@@ -370,7 +370,7 @@ class ApiClient {
     id: string,
     data: Record<string, unknown>
   ): Promise<T> {
-    const response = await request(`${this.baseUrl}/${resource}/${id}`, {
+    const response = await request(`${this.baseUrl}/${resource}/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       credentials: 'include',
       headers: {
@@ -409,7 +409,7 @@ class ApiClient {
    * DELETE request
    */
   async delete(resource: string, id: string): Promise<void> {
-    const response = await request(`${this.baseUrl}/${resource}/${id}`, {
+    const response = await request(`${this.baseUrl}/${resource}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       credentials: 'include',
       headers: {
