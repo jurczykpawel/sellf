@@ -245,6 +245,7 @@ table | public.stripe_customers | authenticated | SELECT
 table | public.subscriptions | authenticated | SELECT
 table | public.tags | anon | SELECT
 table | public.tags | authenticated | SELECT
+table | public.tutorial_progress | authenticated | SELECT
 table | public.user_product_access | authenticated | SELECT
 table | public.variant_groups | anon | SELECT
 table | public.variant_groups | authenticated | DELETE,INSERT,SELECT,UPDATE
