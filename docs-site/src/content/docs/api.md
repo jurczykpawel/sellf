@@ -858,6 +858,20 @@ To prefill a code, for example from a seller or affiliate link, add `data-coupon
 | POST | `/api/subscriptions/{id}/cancel` | Session | Cancel at period end |
 | POST | `/api/subscriptions/{id}/resume` | Session | Resume before the current period ends |
 
+Resume works only for a cancellation the buyer scheduled (`cancel_scheduled_by_buyer` in the list); an end
+scheduled by the seller answers **409**. A guest's subscription appears in the list after its first payment or trial.
+
+### Subscription terms
+
+- **One trial per product and buyer** (same account, e-mail or Stripe customer). A returning buyer pays at once and
+  the checkout shows the amount due today. The checkout reply carries `trialDays` (`null` = no trial). An attempt
+  abandoned before payment does not count. Deleted accounts are not remembered.
+- **Price shown is the price paid:** a checkout opened before a price change still completes on the old price.
+- **Pay what you want:** the amount reaches both your minimum and the smallest Stripe payment; there is no trial.
+- **`payment_grace_days`** (0–90, default 14, per product, existing products included): days of access after the last
+  paid period while a renewal is `past_due` or `paused`. `0` ends access when the payment fails. A successful payment
+  restores it. Access from another source stays.
+
 ### Stripe Webhook
 
 | Method | Path | Auth | Description |
