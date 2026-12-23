@@ -169,23 +169,51 @@ export async function getSellerLicenseInfo(): Promise<ActionResponse<SellerLicen
 export interface RetiredLicenseKey {
   kid: string
   createdAt: string
-  /** Licenses signed with this key that are neither revoked nor expired. */
+  revoked: boolean
+  /** Licenses still signed with this key that are neither revoked nor expired. */
   validLicenses: number
+  /** How many licenses got a new key so far; null while no new ones were asked for. */
+  reissue: { done: number; total: number } | null
 }
 
-/** Retired (not revoked) signing keys of the seller. Needs no license: revoking them protects buyers. */
+/** Signing keys the seller no longer signs with, revoked ones included. Needs no license: revoking them protects buyers. */
 export async function getRetiredLicenseKeys(): Promise<ActionResponse<RetiredLicenseKey[]>> {
   return withAdminAuth(async ({ user }) => {
     const admin = createAdminClient()
-    const { data, error } = await admin.from('seller_license_keys').select('kid, created_at')
-      .eq('seller_id', user.id).eq('is_active', false).is('revoked_at', null).order('created_at', { ascending: false })
-    const counts = await Promise.all((data ?? []).map(key => admin.from('issued_licenses').select('id', { count: 'exact', head: true })
-      .eq('original_seller_id', user.id).eq('kid', key.kid).is('revoked_at', null).or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)))
-    if (error || counts.some(result => result.error)) {
-      console.error('[getRetiredLicenseKeys]', error ?? counts.find(result => result.error)?.error)
+    const { data, error } = await admin.from('seller_license_keys').select('kid, created_at, revoked_at, reissue_requested_at')
+      .eq('seller_id', user.id).eq('is_active', false).order('created_at', { ascending: false })
+    const now = new Date().toISOString()
+    const counts = await Promise.all((data ?? []).map(key => Promise.all([
+      admin.from('issued_licenses').select('id', { count: 'exact', head: true })
+        .eq('original_seller_id', user.id).eq('kid', key.kid).is('revoked_at', null).or(`expires_at.is.null,expires_at.gt.${now}`),
+      admin.from('license_reissues').select('id, issued_licenses!inner(id)', { count: 'exact', head: true })
+        .eq('issued_licenses.original_seller_id', user.id).eq('previous_kid', key.kid),
+    ])))
+    const failed = error ?? counts.flat().find(result => result.error)?.error
+    if (failed || !data) {
+      console.error('[getRetiredLicenseKeys]', failed)
       return { success: false, error: 'Failed to load license keys', errorCode: 'DATABASE_ERROR' }
     }
-    return { success: true, data: data.map((key, i) => ({ kid: key.kid, createdAt: key.created_at, validLicenses: counts[i].count ?? 0 })) }
+    return { success: true, data: data.map((key, i) => {
+      const [valid, done] = counts[i].map(result => result.count ?? 0)
+      return { kid: key.kid, createdAt: key.created_at, revoked: key.revoked_at !== null, validLicenses: valid,
+        reissue: key.reissue_requested_at ? { done, total: done + valid } : null }
+    }) }
+  })
+}
+
+/** New licenses for the holders of a key revoked without them. Allowed without a Pro license. */
+export async function requestLicenseReissue(kid: string): Promise<ActionResponse> {
+  if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
+  return withAdminAuth(async ({ user }) => {
+    const { data, error } = await createAdminClient().rpc('request_license_reissue', { p_seller_id: user.id, p_kid: kid })
+    if (error) {
+      console.error('[requestLicenseReissue]', error)
+      return { success: false, error: 'Failed to send new licenses', errorCode: 'DATABASE_ERROR' }
+    }
+    if (!data) return { success: false, error: 'No revoked key to send new licenses for', errorCode: 'NOT_FOUND' }
+    revalidatePath('/[locale]/dashboard/settings', 'page')
+    return { success: true }
   })
 }
 

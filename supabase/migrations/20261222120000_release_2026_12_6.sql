@@ -4048,6 +4048,21 @@ END $$;
 REVOKE ALL ON FUNCTION public.revoke_seller_license_key(uuid, text, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.revoke_seller_license_key(uuid, text, boolean) TO service_role;
 
+-- "Send new licenses" for a key revoked without it.
+CREATE FUNCTION public.request_license_reissue(p_seller_id uuid, p_kid text) RETURNS boolean
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  UPDATE public.seller_license_keys SET reissue_requested_at = now()
+    WHERE seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NOT NULL AND reissue_requested_at IS NULL;
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+  VALUES ('seller_license_keys', 'UPDATE', p_seller_id, p_seller_id,
+    jsonb_build_object('action', 'license_key.reissue_requested', 'kid', p_kid));
+  RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION public.request_license_reissue(uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.request_license_reissue(uuid, text) TO service_role;
+
 CREATE OR REPLACE FUNCTION public.seller_license_public_keys(seller uuid) RETURNS TABLE(kid text, public_key text, alg text, status text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT k.kid, k.public_key, k.alg,

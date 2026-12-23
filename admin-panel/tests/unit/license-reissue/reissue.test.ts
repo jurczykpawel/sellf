@@ -134,7 +134,7 @@ describe('signing in the background', () => {
 
   it('is closed to buyers and visitors', async () => {
     expect(sql(`SELECT count(*) FROM information_schema.role_table_grants WHERE table_name='license_reissues' AND grantee IN ('anon','authenticated','PUBLIC');`)).toBe('0');
-    for (const fn of ['reissue_license', 'licenses_due_reissue']) {
+    for (const fn of ['reissue_license', 'licenses_due_reissue', 'request_license_reissue']) {
       expect(sql(`SELECT bool_or(has_function_privilege(r, p.oid, 'EXECUTE')) FROM pg_proc p, unnest(ARRAY['anon','authenticated']) r WHERE p.proname='${fn}';`)).toBe('f');
     }
   });

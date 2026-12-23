@@ -8172,6 +8172,10 @@ export type Database = {
         }
         Returns: Json
       }
+      request_license_reissue: {
+        Args: { p_kid: string; p_seller_id: string }
+        Returns: boolean
+      }
       reset_sale_quantity_sold: {
         Args: { p_performed_by: string; p_product_id: string }
         Returns: number

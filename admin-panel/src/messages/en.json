@@ -4567,7 +4567,13 @@
         "cancel": "Cancel",
         "success": "Key revoked",
         "error": "The key was not revoked",
-        "loadError": "Failed to load retired keys"
+        "loadError": "Failed to load retired keys",
+        "revoked": "Revoked",
+        "progress": "New licenses: {done} of {total}",
+        "send": "Send new licenses",
+        "sendNew": "Send buyers new licenses ({count})",
+        "sendSuccess": "New licenses will be sent within a few minutes",
+        "sendError": "New licenses were not requested"
       },
       "title": "License signing key",
       "subtitle": "Sign the license keys your products issue on purchase",

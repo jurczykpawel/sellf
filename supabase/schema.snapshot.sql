@@ -14792,6 +14792,27 @@ END $$;
 ALTER FUNCTION public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) OWNER TO postgres;
 
 --
+-- Name: request_license_reissue(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.request_license_reissue(p_seller_id uuid, p_kid text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  UPDATE public.seller_license_keys SET reissue_requested_at = now()
+    WHERE seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NOT NULL AND reissue_requested_at IS NULL;
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+  VALUES ('seller_license_keys', 'UPDATE', p_seller_id, p_seller_id,
+    jsonb_build_object('action', 'license_key.reissue_requested', 'kid', p_kid));
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION public.request_license_reissue(p_seller_id uuid, p_kid text) OWNER TO postgres;
+
+--
 -- Name: reset_license_expiry_notice(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -28112,6 +28133,8 @@ function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_pub
 function | public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) | service_role | EXECUTE | postgres | -
 function | public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) | postgres | EXECUTE | postgres | -
 function | public.replace_stripe_configuration(p_mode text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_key_last_4 text, p_key_prefix text, p_permissions_verified boolean, p_permissions_registry_version text, p_performed_by uuid, p_webhook_secret_readable boolean, p_account_id text, p_seen_endpoint_id text) | service_role | EXECUTE | postgres | -
+function | public.request_license_reissue(p_seller_id uuid, p_kid text) | postgres | EXECUTE | postgres | -
+function | public.request_license_reissue(p_seller_id uuid, p_kid text) | service_role | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | postgres | EXECUTE | postgres | -
 function | public.reset_license_expiry_notice() | service_role | EXECUTE | postgres | -
 function | public.reset_sale_quantity_sold(p_product_id uuid, p_performed_by uuid) | postgres | EXECUTE | postgres | -

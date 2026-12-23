@@ -4567,7 +4567,13 @@
         "cancel": "Anuluj",
         "success": "Klucz unieważniony",
         "error": "Klucz nie został unieważniony",
-        "loadError": "Nie udało się wczytać wycofanych kluczy"
+        "loadError": "Nie udało się wczytać wycofanych kluczy",
+        "revoked": "Unieważniony",
+        "progress": "Nowe licencje: {done} z {total}",
+        "send": "Wyślij nowe licencje",
+        "sendNew": "Wyślij kupującym nowe licencje ({count})",
+        "sendSuccess": "Nowe licencje wyjdą w ciągu kilku minut",
+        "sendError": "Nie udało się zlecić nowych licencji"
       },
       "title": "Klucz podpisujący licencje",
       "subtitle": "Podpisuj klucze licencyjne wystawiane przy zakupie",

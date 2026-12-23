@@ -49,7 +49,7 @@ describe('revoking a signing key', () => {
     expect((await published()).map(key => key.kid)).not.toContain(leaked.kid);
     for (const token of old) expect(await verifies(token)).toBe(false);
     expect(await verifies(fresh)).toBe(true);
-    expect((await getRetiredLicenseKeys()).data!.map(key => key.kid)).not.toContain(leaked.kid);
+    expect((await getRetiredLicenseKeys()).data!.find(key => key.kid === leaked.kid)).toMatchObject({ revoked: true, reissue: null });
     const audit = sql(`SELECT new_values FROM public.audit_log WHERE table_name='seller_license_keys' AND performed_by='${admin.userId}' AND new_values->>'kid'='${leaked.kid}';`);
     expect(JSON.parse(audit)).toMatchObject({ kid: leaked.kid, licenses: 3 });
   });
