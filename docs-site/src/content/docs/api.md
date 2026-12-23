@@ -238,7 +238,7 @@ Each API key has a `scopes` array that controls what it can access.
 | `coupons:write` | Create, update, delete coupons |
 | `analytics:read` | View analytics and reports (aggregates only) |
 | `payments:read` | View payment transactions and export them as CSV |
-| `payments:write` | Update payment metadata |
+| `payments:write` | Add order notes, book and cancel bank transfers, set co-creator shares (together with `products:write`) |
 | `webhooks:read` | View webhook configurations |
 | `webhooks:write` | Manage webhooks (create, update, delete, test) |
 | `integrations:read` | Read tracking and consent integrations (no secrets) |
@@ -257,6 +257,19 @@ Keys created before 2026.12.2 keep the scopes they were created with, so a full-
 ### Write implies read
 
 A key with `products:write` automatically has `products:read` permission. You don't need to include both.
+
+### Buyer data
+
+Buyer e-mails and order ids need `users:read` or `payments:read` (the write scopes include them). Without one of these the fields stay in the response as `null`:
+
+| Endpoint | Fields |
+|----------|--------|
+| `GET /coupons/{id}/stats` | `recent_redemptions[].customer_email`, `recent_redemptions[].transaction_id` |
+| `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `name`, `allowed_emails`, `source_transaction_id` of one-time-offer coupons (`is_oto_coupon: true`). `search` then matches names, and `sort=name` lists, only the coupons you created |
+| `GET /imports/{id}` | `revert_blockers[].email` is left out |
+| `GET /products/{id}/cocreator` | `cocreator.email` |
+
+Such a key also cannot save a product whose thank-you redirect goes to another site with `pass_params_to_redirect` on: changing either field to that result returns **403**.
 
 ### Presets
 
@@ -423,8 +436,8 @@ All endpoints are prefixed with `/api/v1`. Every endpoint also supports `OPTIONS
 | PUT | `/products/{id}/oto` | `products:write` | Set one-time offer |
 | DELETE | `/products/{id}/oto` | `products:write` | Remove one-time offer |
 | GET | `/products/{id}/cocreator` | `products:read` | Read the co-creator and their share |
-| PUT | `/products/{id}/cocreator` | `products:write` | Assign a co-creator or change the share |
-| DELETE | `/products/{id}/cocreator` | `products:write` | Remove the co-creator from future purchases |
+| PUT | `/products/{id}/cocreator` | `products:write` + `payments:write` | Assign a co-creator or change the share |
+| DELETE | `/products/{id}/cocreator` | `products:write` + `payments:write` | Remove the co-creator from future purchases |
 
 ### Deleting products and the archive
 
@@ -564,6 +577,8 @@ arrived) frees its use. To let a buyer use the coupon again, raise the limit wit
 | POST | `/payments/{id}/cancel` | `payments:write` | Cancel an unpaid bank transfer order (`reason`) |
 | POST | `/payments/{id}/invoice-issued` | `payments:write` | Mark an invoice issued outside Sellf (the order no longer expires) |
 | GET | `/payments/{id}/late-transfer-preview` | `payments:read` | Facts before accepting a transfer that arrived after cancellation: price then and today, seats in the session and price tier, `oversold`, coupon state ([Bank transfers](/bank-transfers/)) |
+
+`PATCH /payments/{id}` merges your `metadata` into the order. Names the shop uses are refused with **400** and listed in the message: `locale`, `email`, `user_id`, `product_id`, coupon, bump, invoice-address, dispute and event fields, and every name starting with `_`, `sf_` or `sellf_`. The merged metadata holds at most 32 KB (an order already larger takes a change that does not grow it). The audit log records the key and the changed names, not the values.
 
 `GET /payments` and `GET /payments/{id}` also return `subscription_id` (the id of the Sellf subscription the order belongs to, otherwise `null`), `cancel_note` (the reason the administrator gave when cancelling a bank transfer order, otherwise `null`) and `provider_payment_ref` (the payment's number at its payment operator, for example the Tpay transaction id of an order brought over from a previous shop, otherwise `null`; also shown in the order details in the panel). An order brought over by a [history import](/import-history/) also
 has `source_system`, `source_ref` and `source_gateway` (the previous shop, the order's number there and the gateway

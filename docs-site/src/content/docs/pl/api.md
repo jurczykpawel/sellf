@@ -146,6 +146,25 @@ Istniejący aktywny pakiet ze składnikiem już w archiwum nadal można kupić �
 Webhooki: archiwizacja i przywrócenie wysyłają `product.updated` (`changedFields` zawiera `archivedAt`; archiwizacja aktywnego
 produktu wysyła też `product.unpublished`). Trwałe usunięcie wysyła dokładnie jedno `product.deleted`.
 
+## Uprawnienia i dane kupujących
+
+E-maile kupujących i identyfikatory zamówień wymagają `users:read` albo `payments:read` (uprawnienia zapisu je obejmują). Bez nich pola zostają w odpowiedzi jako `null`:
+
+| Endpoint | Pola |
+|----------|------|
+| `GET /coupons/{id}/stats` | `recent_redemptions[].customer_email`, `recent_redemptions[].transaction_id` |
+| `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `name`, `allowed_emails`, `source_transaction_id` kuponów z ofert jednorazowych (`is_oto_coupon: true`). `search` szuka wtedy po nazwie, a `sort=name` listuje, tylko kupony założone przez Ciebie |
+| `GET /imports/{id}` | `revert_blockers[].email` nie jest zwracane |
+| `GET /products/{id}/cocreator` | `cocreator.email` |
+
+Taki klucz nie zapisze też produktu, którego przekierowanie po zakupie prowadzi poza sklep przy włączonym `pass_params_to_redirect`: zmiana któregokolwiek z tych pól na taki wynik zwraca **403**.
+
+| Uprawnienie | Na co pozwala |
+|-------------|---------------|
+| `payments:write` | Notatki do zamówień, księgowanie i anulowanie przelewów, udział współtwórcy (razem z `products:write`) |
+
+`PATCH /payments/{id}` dopisuje Twoje `metadata` do zamówienia. Nazwy używane przez sklep są odrzucane (**400**, z ich listą): `locale`, `email`, `user_id`, `product_id`, pola kuponu, dodatków, faktury, sporu i wydarzenia oraz każda nazwa zaczynająca się od `_`, `sf_` lub `sellf_`. Całość mieści się w 32 KB (zamówienie już większe przyjmuje zmianę, która go nie powiększa). Dziennik audytu zapisuje klucz i nazwy zmienionych pól, bez wartości.
+
 ## Udział współtwórcy
 
 Współtwórca to jedna osoba, która dostaje stały udział w każdej sprzedaży produktu **jednorazowego**, z kuponem
@@ -155,8 +174,8 @@ także gdy partner i współtwórca to ta sama osoba (20% + 10% = 30%).
 | Metoda | Ścieżka | Zakres | Co robi |
 |---|---|---|---|
 | GET | `/products/{id}/cocreator` | `products:read` | Odczyt współtwórcy i jego udziału |
-| PUT | `/products/{id}/cocreator` | `products:write` | Przypisanie współtwórcy albo zmiana udziału |
-| DELETE | `/products/{id}/cocreator` | `products:write` | Usunięcie współtwórcy dla przyszłych zakupów |
+| PUT | `/products/{id}/cocreator` | `products:write` + `payments:write` | Przypisanie współtwórcy albo zmiana udziału |
+| DELETE | `/products/{id}/cocreator` | `products:write` + `payments:write` | Usunięcie współtwórcy dla przyszłych zakupów |
 
 ```http
 PUT /api/v1/products/{id}/cocreator
