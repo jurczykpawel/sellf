@@ -2266,5 +2266,6 @@
   "09da3697e0e7b48acb9627ebdb30c1758a30035b": ["configuration.md", "pl/configuration.md"],
   "ba035c4ddc21b98d56bdf064e88c70113a9c9829": ["none — internal cache write; taxes are calculated as before"],
   "fcacecc45b1717c9156bb6c2b5631ec223c71644": ["none — the same answers from the system API, read without blocking"],
-  "3ef4715b7bdc613e7c7049c13c15c06c31f196c9": ["none — external product images were already loaded directly by the browser"]
+  "3ef4715b7bdc613e7c7049c13c15c06c31f196c9": ["none — external product images were already loaded directly by the browser"],
+  "542b23cae30393c90ac23195342b19a93e74e190": ["none — same accepted text and published schema as before"]
 }
