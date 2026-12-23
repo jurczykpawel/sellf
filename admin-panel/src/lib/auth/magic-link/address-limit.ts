@@ -8,6 +8,7 @@
 import 'server-only';
 
 import { canonicalizeEmailForBucket, withoutPlusTag } from '@/lib/security/email-canonical';
+import { checkRateLimitForIdentifier } from '@/lib/rate-limiting';
 import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
 
 export const ADDRESS_MAIL_WINDOW_MINUTES = 1440;
@@ -16,6 +17,11 @@ export const ADDRESS_MAIL_LIMITS = { perNetwork: 5, total: 20 };
 /** Counts one mail to `email`; false when the visitor's network or the inbox reached its daily maximum. */
 export function allowMailToAddress(email: string, network?: string): Promise<boolean> {
   return checkIdentityRateLimit('magic_link_email', `email:${canonicalizeEmailForBucket(email)}`, network, ADDRESS_MAIL_LIMITS, ADDRESS_MAIL_WINDOW_MINUTES, `email:${withoutPlusTag(email)}`);
+}
+
+/** Mails about an order (bank transfer, participants) have their own daily total per inbox, apart from sign-in links. */
+export function allowOrderMailToAddress(email: string): Promise<boolean> {
+  return checkRateLimitForIdentifier('order_mail', ADDRESS_MAIL_LIMITS.total, ADDRESS_MAIL_WINDOW_MINUTES, `email:${withoutPlusTag(email)}`);
 }
 
 export function addressMailRetryAfterSeconds(): number {

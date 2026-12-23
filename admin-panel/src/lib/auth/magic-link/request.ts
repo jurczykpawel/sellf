@@ -15,7 +15,7 @@ import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { prepareFreeGrantRequest } from '@/lib/services/free-grant-context';
 
-import { allowMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
+import { allowMailToAddress, allowOrderMailToAddress, addressMailRetryAfterSeconds } from './address-limit';
 import { readBuyerEmailPolicy } from './buyer-email-policy';
 import { deliverMagicLink } from './deliver';
 import { withDeviceBinding } from './device-binding';
@@ -56,6 +56,8 @@ export interface SendTrustedMagicLinkInput {
   retry?: AuthMailRetryKind;
   /** An explicit resend: a refused link is parked even after an earlier delivery (limits unchanged). */
   resend?: boolean;
+  /** A mail about an order: counted apart from sign-in links. */
+  orderMail?: true;
   /** A visitor asked for this mail: it also counts against their network's share of the inbox limit. */
   visitorRequest?: boolean;
   /** Hash of the requesting browser's device cookie, added to the delivered link only (never to the retry queue). */
@@ -107,7 +109,8 @@ export async function sendTrustedMagicLink(input: SendTrustedMagicLinkInput): Pr
 
   // Address variants that reach the same inbox (+tag, Gmail dots) share one daily limit.
   const emailAllowed = input.paidTransferAccess
-    || await allowMailToAddress(normalizedEmail, input.visitorRequest ? await getRateLimitIdentifier() : undefined);
+    || (input.orderMail ? await allowOrderMailToAddress(normalizedEmail)
+      : await allowMailToAddress(normalizedEmail, input.visitorRequest ? await getRateLimitIdentifier() : undefined));
   // Past the per-address limit only a mail for a known purchase waits in the queue (the queue
   // delivers it once the limit allows); anything else is refused.
   const knownPurchase = input.retry === 'license' || (input.retry === 'post_checkout' && Boolean(input.data?.purchase_product));

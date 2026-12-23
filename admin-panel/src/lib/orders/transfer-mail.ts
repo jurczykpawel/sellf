@@ -63,7 +63,7 @@ export async function sendOrderNotice(db: SupabaseClient<Database>, id: string, 
     query = previous ? query.eq(spec.column, previous).eq(spec.state, true) : query.is(spec.column, null);
     const claim = await query.select('id,transfer_paid_mail_attempts').maybeSingle();
     if (claim.error || !claim.data) return { sent: false, outcome: 'skipped' };
-    const result = await sendTrustedMagicLink({ transactionalOnly: !!tx.user_id || (notice !== 'paid' && !(notice === 'placed' && meta?.access_on_placement === true)), email: tx.customer_email,
+    const result = await sendTrustedMagicLink({ orderMail: true, transactionalOnly: !!tx.user_id || (notice !== 'paid' && !(notice === 'placed' && meta?.access_on_placement === true)), email: tx.customer_email,
       ...(notice === 'paid' && !tx.user_id ? { paidTransferAccess: true } : {}),
       redirectTo: buildPostCheckoutMagicLinkRedirect({ origin: base, productSlug: product.slug, locale, sessionId: undefined, paymentIntentId: undefined }), data });
     if (!result.ok && !result.deliveryUnknown && notice === 'paid') {

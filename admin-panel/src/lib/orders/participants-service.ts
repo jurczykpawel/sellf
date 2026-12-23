@@ -50,7 +50,7 @@ export async function sendParticipantsNotice(db: Db, id: string, stage: 1 | 2 = 
       order: { orderId: tx.id, orderNumber: tx.order_number, amount: tx.amount, currency: tx.currency, status: tx.status },
       orderDetails: tx.order_details, reminder: { stage, participantsUrl },
     }, db, tx.product_id, `participants:${tx.id}:${stage}`);
-    const result = await sendTrustedMagicLink({ transactionalOnly: true, email: tx.customer_email,
+    const result = await sendTrustedMagicLink({ orderMail: true, transactionalOnly: true, email: tx.customer_email,
       redirectTo: buildPostCheckoutMagicLinkRedirect({ origin: base, productSlug: product.slug, locale, sessionId: undefined, paymentIntentId: undefined }),
       data: { locale, mail_kind: 'participants_needed', purchase_product: product.name,
         purchase_amount: formatPrice(fromMinorUnits(tx.amount, tx.currency), tx.currency, locale),
