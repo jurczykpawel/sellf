@@ -1,0 +1,108 @@
+/**
+ * Removing access that was claimed for free takes its license with it; bought licenses stay.
+ * REQUIRES: Supabase running locally.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { NextRequest } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { getTestDatabaseContainer } from '../../helpers/database-container';
+import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
+import { issueLicense } from '@/lib/license-keys/issue';
+import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
+import { DELETE, GET } from '@/app/api/users/[id]/access/route';
+
+const caller = vi.hoisted(() => ({ admin: '', scopes: [] as string[] }));
+vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({}) }));
+vi.mock('@/lib/auth-server', () => ({ requireAdminApi: async () => ({ user: { id: caller.admin } }) }));
+vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), authenticate: async () => ({
+  method: 'api_key', admin: { userId: caller.admin }, apiKey: { id: caller.admin }, scopes: caller.scopes,
+  supabase: (await import('@/lib/supabase/admin')).createAdminClient() }) }));
+
+const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+const sql = (statement: string) => execFileSync('docker', ['exec', '-i', getTestDatabaseContainer(), 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt'],
+  { input: statement, encoding: 'utf8' }).trim();
+const users: string[] = [], products: string[] = [];
+async function account() {
+  const created = await db.auth.admin.createUser({ email: `p8a-free-${randomUUID()}@example.com`, email_confirm: true });
+  if (created.error) throw created.error;
+  users.push(created.data.user.id);
+  return created.data.user;
+}
+
+beforeAll(async () => {
+  caller.admin = (await account()).id;
+  sql(`INSERT INTO public.admin_users(user_id) VALUES('${caller.admin}') ON CONFLICT DO NOTHING;`);
+  await storeSellerKey(db, { sellerId: caller.admin, ...generateSellerKeypair(), custody: 'managed' });
+});
+afterAll(async () => {
+  const ids = products.map(id => `'${id}'`).join(',');
+  sql(`DELETE FROM public.issued_licenses WHERE product_id IN (${ids}); DELETE FROM public.products WHERE id IN (${ids});
+    DELETE FROM public.seller_license_keys WHERE original_seller_id='${caller.admin}';`);
+  for (const id of users) await db.auth.admin.deleteUser(id);
+});
+
+/** A buyer holding a product claimed for free, with the license that claim issues and a bought one. */
+async function claimed() {
+  const product = randomUUID(); products.push(product);
+  sql(`INSERT INTO public.products(id,name,slug,price,currency,seller_id,issue_license_on_purchase) VALUES('${product}','Free claim','p8a-${product}',0,'PLN','${caller.admin}',true);`);
+  const buyer = await account();
+  sql(`INSERT INTO public.user_product_access(user_id,product_id) VALUES('${buyer.id}','${product}');`);
+  const orders = { free: `free_${buyer.id}_${product}`, bought: `pi_${randomUUID()}` };
+  for (const orderId of Object.values(orders)) {
+    const license = await issueLicense(db, { productId: product, email: buyer.email!, userId: buyer.id, orderId });
+    expect(license).toBeTruthy();
+  }
+  return { buyer: buyer.id, product, ...orders };
+}
+type Claim = Awaited<ReturnType<typeof claimed>>;
+const revoked = (order: string) => sql(`SELECT revoked_at IS NOT NULL FROM public.issued_licenses WHERE order_id='${order}';`) === 't';
+const listed = (order: string) => {
+  const hash = createHash('sha256').update(order).digest('hex');
+  return sql(`SELECT count(*) FROM public.seller_revoked_orders('${caller.admin}','${hash}');`) === '1';
+};
+const events = (c: Claim) => Number(sql(`SELECT count(*) FROM public.business_events WHERE event_type='license.revoked' AND product_id='${c.product}';`));
+const context = (c: Claim) => ({ params: Promise.resolve({ id: c.buyer }) });
+const panelRemove = (c: Claim, revokeLicense: boolean) =>
+  DELETE(new NextRequest(`http://localhost/api/users/${c.buyer}/access?product_id=${c.product}&revoke_license=${revokeLicense}`, { method: 'DELETE' }), context(c));
+const apiRemove = (c: Claim, ...scopes: string[]) => {
+  caller.scopes = scopes;
+  return revokeUserAccess(new NextRequest(`http://localhost/api/v1/users/${c.buyer}/access?product_id=${c.product}`, { method: 'DELETE' }), c.buyer);
+};
+
+describe('removing free access', () => {
+  it('revokes the free license with it, lists it and announces it; the bought one stays', async () => {
+    const c = await claimed();
+    expect((await panelRemove(c, true)).status).toBe(200);
+    expect([revoked(c.free), listed(c.free), events(c)]).toEqual([true, true, 1]);
+    expect(revoked(c.bought)).toBe(false);
+  });
+
+  it('keeps the license when the administrator unticks revoking it', async () => {
+    const c = await claimed();
+    expect((await panelRemove(c, false)).status).toBe(200);
+    expect(revoked(c.free)).toBe(false);
+  });
+
+  it('offers the panel the same choice as for a manual grant', async () => {
+    const c = await claimed();
+    const response = await GET(new NextRequest(`http://localhost/api/users/${c.buyer}/access`), context(c));
+    expect((await response.json()).access).toEqual([expect.objectContaining({ product_id: c.product, has_grant_license: true })]);
+  });
+
+  it('warns an API key without licenses:write that the license stays', async () => {
+    const c = await claimed();
+    const response = await apiRemove(c, 'users:write');
+    expect(await response.json()).toMatchObject({ data: { access_revoked: true, license_warning: 'License retained: licenses:write scope required' } });
+    expect(revoked(c.free)).toBe(false);
+  });
+
+  it('revokes it for an API key with licenses:write', async () => {
+    const c = await claimed();
+    expect((await apiRemove(c, 'users:write', 'licenses:write')).status).toBe(204);
+    expect(revoked(c.free)).toBe(true);
+  });
+});

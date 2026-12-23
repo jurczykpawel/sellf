@@ -1,6 +1,7 @@
 /** Free-product lead delivery shared by authenticated and magic-link grants. @see free-product-access.ts */
 import { resolveCustomerLocale } from '@/lib/webhooks/customer-locale';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
+import { freeClaimOrderId } from '@/lib/license-keys/access';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { sendLicenseMail } from '@/lib/license-keys/license-mail';
 import { WebhookService } from '@/lib/services/webhook-service';
@@ -24,7 +25,7 @@ export async function emitFreeAccessLead(adminClient: SupabaseClient, { product,
       locale = await resolveCustomerLocale(adminClient, account.data.user?.user_metadata?.locale);
     }
     const savedValues = (access.custom_field_values ?? customFieldValues) as Record<string, string> | undefined;
-    const orderId = `free_${user.id}_${product.id}`;
+    const orderId = freeClaimOrderId(user.id, product.id);
     const license = await issueLicense(adminClient, {
       productId: product.id, email: user.email, userId: user.id, orderId, locale,
       ...(savedValues !== undefined ? { customFieldValues: savedValues } : {}),

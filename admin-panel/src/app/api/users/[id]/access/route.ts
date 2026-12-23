@@ -12,7 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { licenseMailKey } from '@/lib/license-keys/license-mail';
-import { accessLicenseSchema, grantAccessConflict, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
+import { accessLicenseSchema, freeClaimOrderId, grantAccessConflict, grantLicenseWasRevoked, issueAccessLicense, updateGrantAccess } from '@/lib/license-keys/access';
 import { mutateAccessAudited } from '@/lib/services/business-events';
 import { failedBundleComponents } from '@/lib/services/bundle-access';
 import { createClient } from '@/lib/supabase/server';
@@ -86,9 +86,13 @@ export async function GET(
     }).map(license => license.access_grant_id));
     const requested = new Set((pending.data ?? []).filter(access => access.license_requested).map(access => access.id));
     const linked = new Set((licenses.data ?? []).map(license => license.access_grant_id));
+    const claimOrders = (userAccess ?? []).flatMap(access => access.product_id ? [freeClaimOrderId(userId, access.product_id)] : []);
+    const claims = claimOrders.length ? await adminClient.from('issued_licenses').select('order_id').in('order_id', claimOrders).is('revoked_at', null) : { data: [], error: null };
+    if (claims.error) return NextResponse.json({ error: 'Failed to fetch access licenses' }, { status: 500 });
+    const claimed = new Set((claims.data ?? []).map(license => license.order_id));
     return NextResponse.json({
       user_id: userId,
-      access: (userAccess ?? []).map(access => ({ ...access, has_grant_license: linked.has(access.id), license_pending: requested.has(access.id ?? '') && !sent.has(access.id) }))
+      access: (userAccess ?? []).map(access => ({ ...access, has_grant_license: linked.has(access.id) || claimed.has(freeClaimOrderId(userId, access.product_id ?? '')), license_pending: requested.has(access.id ?? '') && !sent.has(access.id) }))
     });
   } catch (error) {
     console.error('Error in GET /api/users/[id]/access:', error);

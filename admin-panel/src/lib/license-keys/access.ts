@@ -20,6 +20,9 @@ export const accessLicenseSchema = z.object({
   revoke_license: z.boolean().default(true),
   license: licenseRequestSchema.pick({ domain: true, customFieldValues: true, locale: true }).optional(),
 });
+/** The order id of the license a free claim issues; it has no link to the access row. */
+export const freeClaimOrderId = (userId: string, productId: string): string => `free_${userId}_${productId}`;
+
 export function canManageAccessLicense(scopes: string[]): boolean {
   return hasScope(scopes, API_SCOPES.LICENSES_WRITE);
 }
