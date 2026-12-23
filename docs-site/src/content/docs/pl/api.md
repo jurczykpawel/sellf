@@ -403,3 +403,11 @@ Obsługiwane pola: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabl
 `POST /api/waitlist/signup` przyjmuje `application/json` (inny typ treści dostaje 415). Żądanie zalogowanej osoby bez
 pola `email` używa adresu konta i przechodzi tylko ze stron samego sklepu (inaczej 403). Jeden adres przechodzi 5 razy
 na dobę z jednej sieci i łącznie 20 razy na dobę (potem 429).
+
+## Uprawnienia kluczy API i eksport CSV
+
+Klucz powstaje z uprawnieniami, które wybierzesz. W panelu musi być zaznaczone co najmniej jedno; przez API pusta lista `scopes` jest odrzucana kodem 400, a brak pola daje pełny dostęp. Gdy rotacja nie zdoła wyłączyć starego klucza, panel mówi, że nadal działa: unieważnij go na liście.
+
+Przy wąskich kluczach: `GET /products/{id}/deletion-impact` oddaje liczby z `products:write`, a z samym `products:read` tylko `hasHistory`; `GET /products/{id}/offer/config` oddaje `productName` i `productSlug` z `products:read` (albo w sesji panelu).
+
+**Eksporty CSV** (płatności, uczestnicy, lista produktów) zawierają wyłącznie tekst: wartość, która w arkuszu zaczęłaby formułę, także po średniku, tabulatorze lub końcu wiersza w środku, dostaje na początku apostrof.

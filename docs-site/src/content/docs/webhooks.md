@@ -1110,3 +1110,9 @@ Custom header names must be [HTTP tokens](https://www.rfc-editor.org/rfc/rfc9110
 The endpoint log drawer and delivery dashboard show readable event data through `GET /api/v1/webhooks/logs`. License keys, buyer tokens and payment/participant links are replaced with `[REDACTED]`, including in older logs. A stored payload that cannot be decoded appears as `null`. Session access requires an administrator. API keys require `webhooks:read`. Redaction applies to the log view. Signed deliveries use the endpoint’s configured payload.
 
 When saving custom headers, provide at most 20 headers: names up to 64 characters and values up to 2048 characters. Names must be unique regardless of case (`Authorization` and `authorization` are duplicates). The dashboard shows an error beside the header fields; API v1 POST/PATCH returns `INVALID_INPUT` with a `custom_headers` detail. These limits apply only when writing new header values. Previously saved configurations continue to be used for deliveries; editing other fields without sending `custom_headers` preserves them without revalidation.
+
+### Endpoint address checks and test sends
+
+Each delivery attempt has 5 seconds, including the check of the address (DNS). An address that resolves to a private or unusable name is refused; a panel administrator sees why, an API key gets one shared reason, “Hostname could not be resolved to a public address”. Internal IP addresses appear only in the server log.
+
+**Send test** applies payload customization (fields and custom headers) under the same license rule as real deliveries; without that license the test sends the plain event.

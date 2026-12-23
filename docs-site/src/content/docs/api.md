@@ -222,6 +222,14 @@ Response (key shown only once):
 
 ---
 
+### Choosing permissions
+
+A key is created with the permissions you choose. In the panel at least one box must be checked; over the API an empty `scopes` list is refused with 400, and omitting the field gives full access. If a rotation cannot deactivate the old key, the panel says that it still works: revoke it in the list.
+
+With narrow keys: `GET /products/{id}/deletion-impact` returns the counts with `products:write`, and only `hasHistory` with `products:read`; `GET /products/{id}/offer/config` returns `productName` and `productSlug` with `products:read` (or a panel session).
+
+**CSV exports** (payments, participants, the product list) hold text only: a value that would start a spreadsheet formula, also after a semicolon, tab or line break inside it, gets a leading apostrophe.
+
 ## Scopes & Permissions
 
 Each API key has a `scopes` array that controls what it can access.

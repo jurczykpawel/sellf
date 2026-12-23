@@ -879,3 +879,9 @@ Nazwa własnego nagłówka musi być [tokenem HTTP](https://www.rfc-editor.org/r
 Panel logów endpointu i widok dostaw pokazują czytelne dane zdarzenia przez `GET /api/v1/webhooks/logs`. Klucze licencji, tokeny kupującego oraz linki do płatności i uczestników są zastępowane przez `[REDACTED]`, także w starszych logach. Gdy zapisanych danych nie da się odczytać, payload ma wartość `null`. Dostęp przez sesję wymaga administratora, a klucz API zakresu `webhooks:read`. Maskowanie dotyczy widoku logów. Podpisana dostawa zawiera dane określone w konfiguracji endpointu.
 
 Przy zapisie możesz podać najwyżej 20 własnych nagłówków: nazwa do 64 znaków, wartość do 2048 znaków. Nazwy muszą być unikalne bez względu na wielkość liter (`Authorization` i `authorization` to duplikat). Panel pokazuje błąd przy polach nagłówków; API v1 POST/PATCH zwraca `INVALID_INPUT` ze szczegółem `custom_headers`. Limity obowiązują wyłącznie przy zapisie nowych wartości nagłówków. Wcześniej zapisane konfiguracje nadal są używane do dostaw; edycja innych pól bez przesłania `custom_headers` zachowuje je bez ponownej walidacji.
+
+## Sprawdzanie adresu i wysyłka próbna
+
+Każda próba dostawy ma 5 sekund razem ze sprawdzeniem adresu (DNS). Adres wskazujący na nazwę prywatną lub bezużyteczną jest odrzucany; administrator w panelu widzi powód, a klucz API dostaje jeden wspólny: „Hostname could not be resolved to a public address”. Wewnętrzne adresy IP trafiają tylko do logu serwera.
+
+**Wyślij test** stosuje personalizację (pola i własne nagłówki) na tej samej zasadzie licencji co prawdziwe dostawy; bez tej licencji test wysyła zwykłe zdarzenie.
