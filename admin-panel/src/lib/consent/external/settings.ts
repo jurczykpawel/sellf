@@ -29,8 +29,23 @@ export const snippetScriptSchema = z.object({
   inline: z.string().max(8192).optional(),
 }).strict().refine(s => Boolean(s.src) !== Boolean(s.inline), 'a script has either src or inline code');
 
+const BARE_ORIGIN = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/;
 /** A bare https origin: what the panel adds when the browser blocked an address the banner needs. */
-const origin = z.string().max(253).regex(/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/, 'an https:// origin without a path');
+const origin = z.string().max(253).regex(BARE_ORIGIN, 'an https:// origin without a path');
+
+/**
+ * The origin of an https address as it may stand in the CSP header, or null. A URL parser accepts
+ * `;`, `,` and `*` in a host name; in the header they would start another directive or a wildcard.
+ */
+export function cspOrigin(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const { origin: found } = new URL(value);
+    return BARE_ORIGIN.test(found) ? found : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Settings as saved and as rendered: the TrackStack config is checked with the rules of visitor-prefs.js. */
 export const externalConsentFields = z.object({
