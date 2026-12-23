@@ -27,7 +27,7 @@ One post is two files with the same name: `src/content/blog/<slug>.md` (Polish) 
    - `date` (Polish file, `YYYY-MM-DD`); add `updated` after a later change, so the sitemap and feed say so;
    - `topic`: `funnels`, `products` or `integrations`, the same in both files (a new topic is one line in `blog-validation.mjs`);
    - `cover`: `product`, `price`, `field` (optional), `button`, `result`. The cover and the share image are drawn from these texts, so keep them short. No graphics needed;
-   - `filmEnd` (optional): `title`, `cta`, `url` of the card after the film, for this post only. The shared card is `film` in `src/blog.ts`.
+   - `filmEnd` (optional), for this post only: `title` and `cta` reword the sign-up form after the film; `url` (with `title`, `cta`) shows a button instead, e.g. `url: https://demo.sellf.app`. The shared texts are `film` and `form` in `src/blog.ts`.
 3. Write the text in Markdown: a first paragraph of 2–3 sentences and at most 60 words, at least 300 words, two `##` headings, the phrase in the first 40 words and in a heading that is the buyer’s question, and one link to the offer (`/#pricing`, `/#features`; in English `/en/#…`).
 4. Pictures and films go to `public/assets/blog/<slug>/`. A picture needs alt text. A film uses the self-hosted player; copy the `<figure class="film">` block of an existing post and give it a `poster`. Its look and labels come from `BlogPost.astro`, the same for every film.
 5. Preview the draft: `bun run build:drafts && bun run preview:drafts`, then open `http://127.0.0.1:4404/blog/`. `bun run dev` shows drafts too.
@@ -38,6 +38,10 @@ One post is two files with the same name: `src/content/blog/<slug>.md` (Polish) 
 After the build `scripts/publishing.mjs` reads every post page without JavaScript and fails on a missing `h1`, canonical, hreflang, `BlogPosting`, `BreadcrumbList`, `VideoObject` (posts with a film), visible author and date or `robots` value, on a published post absent from the sitemap, RSS or `llms.txt`, and on a `robots.txt` that shuts out search and answer bots.
 
 Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml`, to `llms.txt`, and draws its 1200×630 share image (`dist/og/blog/<slug>-<lang>.png`). Drafts appear in none of these, and their films and pictures stay out of `dist`.
+
+## Sign-up form after a film
+
+Set both build variables and every film ends with an e-mail form instead of the demo button: `PUBLIC_LEADS_SHOP_URL` (the Sellf shop, HTTPS) and `PUBLIC_LEADS_PRODUCT` (slug of a free product with embed enabled). The build lets the page call only that shop. In the shop, add `https://sellf.app` to the embed origins and give the product the consent version `1` and the two consent texts of `form.consent` in `src/blog.ts`, word for word.
 
 ## From a feature to a post
 

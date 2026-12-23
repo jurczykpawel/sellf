@@ -1,6 +1,7 @@
 /** Posts of one language. The Polish file owns the date; drafts show only in dev and in build:drafts. */
 import { getCollection, type CollectionEntry } from 'astro:content';
 import { topics } from '../blog-validation.mjs';
+import { leadsShop } from '../leads.mjs';
 import type { Locale } from './content';
 
 export interface Post {
@@ -45,6 +46,8 @@ export async function postsFor(locale: Locale): Promise<Post[]> {
     })
     .sort((a, b) => b.date.valueOf() - a.date.valueOf());
 }
+/** Sign-up form after every film; without both shop settings the film ends with the demo button. */
+export const filmShop = leadsShop(process.env);
 export const formatDate = (date: Date, locale: Locale) =>
   date.toLocaleDateString(locale === 'pl' ? 'pl-PL' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -61,6 +64,18 @@ export const blogCopy = {
     draft: 'Szkic, niewidoczny na stronie',
     updated: 'Aktualizacja:',
     film: { play: 'Odtwórz film', title: 'Wypróbuj to w Sellfie', cta: 'Otwórz demo', replay: 'Obejrzyj ponownie' },
+    form: {
+      privacy: 'Wyślemy Ci link do darmowego PDF. Administrator danych: Paweł Jurczyk.',
+      privacyLink: 'Polityka prywatności',
+      // The same words and version as in the shop's product: the shop records them as the proof of consent.
+      consent: { text: 'Chcę dostawać maile o nowych wpisach na blogu Sellfa. Mogę wypisać się w każdej chwili.', version: '1:pl' },
+      messages: {
+        title: 'Pierwsza sprzedaż w 10 krokach', submit: 'Wyślij mi PDF', emailLabel: 'Adres e-mail', placeholder: 'twoj@email.com',
+        verifying: 'Sprawdzam…', solving: 'Sprawdzam…', submitting: 'Wysyłam…', success: 'Sprawdź skrzynkę i kliknij link w mailu.',
+        invalidEmail: 'Wpisz poprawny adres e-mail.', rejected: 'Nie przyjęliśmy zgłoszenia. Spróbuj ponownie albo pomiń.',
+        rateLimit: 'Za dużo prób. Spróbuj później albo pomiń.', networkError: 'Nie udało się wysłać. Spróbuj ponownie albo pomiń.', dismiss: 'Pomiń',
+      },
+    },
     next: 'Sprzedawaj na własnych zasadach',
     nextText: 'Sellf działa na Twoim serwerze i nie pobiera prowizji od sprzedaży. Sprawdź, która licencja pasuje do Twojego sklepu.',
     nextCta: 'Zobacz licencje i ceny',
@@ -77,6 +92,17 @@ export const blogCopy = {
     draft: 'Draft, not on the live site',
     updated: 'Updated:',
     film: { play: 'Play the film', title: 'Try it in Sellf', cta: 'Open the demo', replay: 'Watch again' },
+    form: {
+      privacy: 'We will email you a link to the free PDF. Data controller: Paweł Jurczyk.',
+      privacyLink: 'Privacy policy',
+      consent: { text: 'Email me about new posts on the Sellf blog. I can unsubscribe at any time.', version: '1:en' },
+      messages: {
+        title: 'Your first sale in 10 steps', submit: 'Send me the PDF', emailLabel: 'Email address', placeholder: 'you@example.com',
+        verifying: 'Checking…', solving: 'Checking…', submitting: 'Sending…', success: 'Check your inbox and click the link in the email.',
+        invalidEmail: 'Enter a valid email address.', rejected: 'We could not accept this. Try again or skip.',
+        rateLimit: 'Too many attempts. Try later or skip.', networkError: 'We could not send it. Try again or skip.', dismiss: 'Skip',
+      },
+    },
     next: 'Sell on your own terms',
     nextText: 'Sellf runs on your server and takes no commission on sales. Check which licence fits your shop.',
     nextCta: 'See licences and pricing',

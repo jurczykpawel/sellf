@@ -15,7 +15,7 @@ const blog = defineCollection({
     updated: z.coerce.date().optional(),
     topic: z.enum(Object.keys(topics) as (keyof typeof topics)[]),
     cover: z.strictObject({ product: text, price: text, field: text.optional(), button: text, result: text }),
-    /** The card after the film; a missing field keeps the shared one from blog.ts. */
+    /** What ends the film: `title` and `cta` reword the sign-up form, `url` puts a button there instead. */
     filmEnd: z.strictObject({ title: text.optional(), cta: text.optional(), url: z.url({ protocol: /^https$/ }).optional() }).optional(),
     draft: z.boolean().optional(),
   }),

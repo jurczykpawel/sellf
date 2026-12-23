@@ -26,7 +26,7 @@ function post(slug, lang, head) {
 function build(posts, env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'landing-'));
   made.push(dir);
-  for (const name of ['src', 'public', 'scripts', 'astro.config.mjs', 'blog-validation.mjs', 'package.json', 'tsconfig.json'])
+  for (const name of ['src', 'public', 'scripts', 'astro.config.mjs', 'blog-validation.mjs', 'leads.mjs', 'package.json', 'tsconfig.json'])
     fs.cpSync(path.join(root, name), path.join(dir, name), { recursive: true });
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'));
   // The shared node_modules/.astro would mix fixture posts with the real ones.
@@ -41,7 +41,7 @@ function build(posts, env = {}) {
     fs.writeFileSync(path.join(dir, `public/assets/blog/${slug}/film.mp4`), Buffer.from('6d766864' + '00'.repeat(12) + '000003e800002ee0', 'hex')); // mvhd: 12 s
   }
   for (const args of [['scripts/check-blog.mjs'], ['node_modules/astro/bin/astro.mjs', 'build'], ['scripts/publishing.mjs']]) {
-    const run = spawnSync(process.execPath, args, { cwd: dir, env: { ...process.env, BLOG_DRAFTS: '', ...env }, encoding: 'utf8' });
+    const run = spawnSync(process.execPath, args, { cwd: dir, env: { ...process.env, BLOG_DRAFTS: '', PUBLIC_LEADS_SHOP_URL: '', PUBLIC_LEADS_PRODUCT: '', ...env }, encoding: 'utf8' });
     assert.equal(run.status, 0, `${args.join(' ')}\n${run.stdout}\n${run.stderr}`);
   }
   const file = (name) => path.join(dir, 'dist', name);
@@ -146,6 +146,52 @@ test('a post sets its own change date and film ending', () => {
   assert.match(site.read('blog/gotowy/index.html'), /"dateModified":"2026-03-05"/);
   const film = /data-film="([^"]*)"/.exec(site.read('blog/gotowy/index.html'))[1].replaceAll('&quot;', '"').replaceAll('&#34;', '"');
   assert.match(film, /"title":"Lista","button":{"label":"Pobierz","url":"https:\/\/sellf\.app\/lista"/, 'a post can have its own film ending');
+});
+
+const shop = { PUBLIC_LEADS_SHOP_URL: 'https://shop.example/', PUBLIC_LEADS_PRODUCT: 'pierwsza-sprzedaz' };
+const filmOf = (site, page) => JSON.parse(/data-film="([^"]*)"/.exec(site.read(`${page}/index.html`))[1].replace(/&quot;|&#34;/g, '"').replace(/&#38;|&amp;/g, '&'));
+const connect = (site) => /connect-src ([^;]*);/.exec(site.read('_headers'))[1].trim();
+
+test('one setting puts the sign-up form after every film, in both languages', () => {
+  const site = build({ gotowy: {}, drugi: {} }, shop);
+  for (const [prefix, lang, title] of [['', 'pl', /Pierwsza sprzedaż/], ['en/', 'en', /first sale/]])
+    for (const slug of ['gotowy', 'drugi']) {
+      const { emailGate: gate, ctaEnd } = filmOf(site, `${prefix}blog/${slug}`);
+      assert.equal(ctaEnd.enabled, false, 'the form takes the place of the card');
+      assert.deepEqual([gate.enabled, gate.at, gate.product, gate.altchaFormat, gate.remember], [true, 'after', 'pierwsza-sprzedaz', 'base64', false]);
+      assert.equal(gate.challengeUrl, 'https://shop.example/api/leads/challenge?product=pierwsza-sprzedaz');
+      assert.equal(gate.webhookUrl, `https://shop.example/api/leads/submit?product=pierwsza-sprzedaz&locale=${lang}`);
+      assert.match(gate.messages.title, title);
+      assert.equal(gate.privacy.href, `/${prefix}privacy/`);
+      assert.deepEqual([gate.marketingConsent.required, gate.marketingConsent.version], [false, `1:${lang}`]);
+    }
+  assert.equal(connect(site), "'self' https://shop.example");
+});
+
+test('a post words the form its own way or keeps the demo button', () => {
+  const site = build({ gotowy: { filmEnd: { title: 'Lista dla kursu', cta: 'Chcę listę' } }, drugi: { filmEnd: { url: 'https://demo.sellf.app' } } }, shop);
+  const own = filmOf(site, 'blog/gotowy').emailGate.messages;
+  assert.deepEqual([own.title, own.submit], ['Lista dla kursu', 'Chcę listę']);
+  const demo = filmOf(site, 'blog/drugi');
+  assert.equal(demo.emailGate, undefined);
+  assert.deepEqual([demo.ctaEnd.enabled, demo.ctaEnd.button.url], [true, 'https://demo.sellf.app']);
+});
+
+test('without both shop settings the film ends with the demo button and the page calls no shop', () => {
+  for (const env of [{}, { PUBLIC_LEADS_SHOP_URL: shop.PUBLIC_LEADS_SHOP_URL }, { PUBLIC_LEADS_PRODUCT: shop.PUBLIC_LEADS_PRODUCT }]) {
+    const site = build({ gotowy: {} }, env);
+    const film = filmOf(site, 'blog/gotowy');
+    assert.equal(film.emailGate, undefined);
+    assert.equal(film.ctaEnd.button.url, 'https://demo.sellf.app');
+    assert.equal(connect(site), "'self'");
+  }
+});
+
+test('a shop address without HTTPS stops the build', async () => {
+  const { leadsShop } = await import('../leads.mjs');
+  assert.throws(() => leadsShop({ ...shop, PUBLIC_LEADS_SHOP_URL: 'http://shop.example' }), /HTTPS/);
+  assert.throws(() => leadsShop({ ...shop, PUBLIC_LEADS_PRODUCT: 'a b' }), /PUBLIC_LEADS_PRODUCT/);
+  assert.equal(leadsShop({ ...shop, PUBLIC_LEADS_SHOP_URL: 'http://127.0.0.1:3000' }).shop, 'http://127.0.0.1:3000');
 });
 
 test('a built page or publishing file with a gap is reported', () => {

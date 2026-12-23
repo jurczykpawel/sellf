@@ -1400,6 +1400,56 @@ dialog h2 {
     font-size: 0.875rem;
   }
 }
+/* The sign-up form after the film needs more height than the film has on a phone. */
+.film player-stack:has(.playerstack-email-gate) {
+  aspect-ratio: auto;
+  height: max(400px, 56.25cqi);
+}
+.film .playerstack-email-gate {
+  background: #0a1628 !important;
+  padding: 16px !important;
+}
+.film .playerstack-email-gate form {
+  gap: 10px !important;
+}
+.film .playerstack-email-gate :is(p, label) {
+  margin: 0 !important;
+  font-size: 0.8125rem !important;
+  line-height: 1.45;
+}
+.film .playerstack-email-gate h3 {
+  font: 700 clamp(1.25rem, 4cqi, 1.75rem) / 1.2 Geist, 'Geist fallback', Arial, sans-serif !important;
+}
+.film .playerstack-email-gate a {
+  text-decoration: underline;
+}
+.film .playerstack-email-gate button {
+  padding: 10px 16px !important;
+}
+.film .playerstack-email-gate button[type='button'] {
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+.film .playerstack-email-gate-status:empty {
+  display: none;
+}
+/* After a sent form the player keeps only the answer: it has to be read, not found under the bar. */
+.film player-stack .playerstack-email-gate-status:not(form *) {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: 24px;
+  background: #0a1628;
+  color: #fff;
+  font: 700 1.25rem / 1.35 Geist, 'Geist fallback', Arial, sans-serif !important;
+  text-align: center;
+  opacity: 1 !important;
+}
 /* The Tailwind reset takes the padding away from the player controls. */
 .film media-control-bar > * {
   padding: 10px;

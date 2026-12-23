@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile, readdir, mkdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { leadsShop } from '../leads.mjs';
 import { allPosts, pageProblems, publishedPosts, robotsProblems, topics } from '../blog-validation.mjs';
 const dist = new URL(process.env.PUBLISH_DIR || '../dist/', import.meta.url);
 const enabled = process.env.PUBLIC_ANALYTICS_ENABLED === 'true';
@@ -29,6 +30,7 @@ if (enabled && gtm) {
     .filter(Boolean))
     sources.add(origin(source));
 }
+const shop = leadsShop(process.env)?.shop ?? '';
 const hashes = new Set();
 const blogMedia = new Set();
 async function inspect(dir) {
@@ -56,7 +58,7 @@ for (const name of await readdir(new URL('assets/blog/', dist), { recursive: tru
   if (!blogMedia.has(file.slice(fileURLToPath(dist).length))) await rm(file);
 }
 const extra = [...sources].join(' ');
-const policy = `default-src 'self'; script-src 'self' ${[...hashes].join(' ')} ${extra}; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${extra}; font-src 'self'; connect-src 'self' ${extra}; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests`;
+const policy = `default-src 'self'; script-src 'self' ${[...hashes].join(' ')} ${extra}; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${extra}; font-src 'self'; connect-src 'self' ${[...sources, shop].join(' ')}; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests`;
 if (policy.length + 27 > 2000)
   throw new Error('Too many analytics origins for a Pages header');
 await writeFile(

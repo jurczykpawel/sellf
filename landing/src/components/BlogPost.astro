@@ -5,7 +5,7 @@ import { render } from 'astro:content';
 import Layout from './Layout.astro';
 import Cover from './Cover.astro';
 import PostMeta from './PostMeta.astro';
-import { blogCopy, blogHome, type Post } from '../blog';
+import { blogCopy, blogHome, filmShop, type Post } from '../blog';
 import { links, type Locale } from '../content';
 interface Props {
   locale: Locale;
@@ -16,13 +16,28 @@ const c = blogCopy[locale];
 const home = locale === 'pl' ? '/' : '/en/';
 const { Content } = await render(post.entry);
 const player = post.entry.body?.includes('<player-stack');
-/** Every film plays the same way and ends with a step to the demo, unless the post sets `filmEnd`. */
-const end = { title: c.film.title, cta: c.film.cta, url: links.demo, ...post.entry.data.filmEnd };
+/** Every film plays the same way and ends with the sign-up form; `filmEnd` with a `url` keeps a button instead. */
+const own = post.entry.data.filmEnd;
+const form = filmShop && !own?.url ? filmShop : undefined;
+const end = { title: c.film.title, cta: c.film.cta, url: links.demo, ...own };
+const emailGate = form && {
+  enabled: true,
+  at: 'after',
+  product: form.product,
+  remember: false,
+  altchaFormat: 'base64',
+  challengeUrl: `${form.shop}/api/leads/challenge?product=${form.product}`,
+  webhookUrl: `${form.shop}/api/leads/submit?product=${form.product}&locale=${locale}`,
+  privacy: { text: c.form.privacy, linkText: c.form.privacyLink, href: `${home}privacy/` },
+  marketingConsent: { ...c.form.consent, required: false },
+  messages: { ...c.form.messages, ...(own?.title && { title: own.title }), ...(own?.cta && { submit: own.cta }) },
+};
 const film = {
   preload: 'none',
   brandedThumb: { enabled: true, playLabel: c.film.play },
+  emailGate,
   ctaEnd: {
-    enabled: true,
+    enabled: !emailGate,
     title: end.title,
     button: { label: end.cta, url: end.url, utm: `utm_source=blog&utm_medium=film&utm_campaign=${post.slug}` },
     showReplay: true,
