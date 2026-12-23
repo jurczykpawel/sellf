@@ -2230,5 +2230,9 @@
   "c8fcd2916ea9e7b11974050326d55034d58f0ae1": ["events.md"],
   "fb390f8d0b2dda593301689a49023efcabe787b5": ["api.md"],
   "0b40e46d31d36d7ae52ccb4b9b2cf2301164d067": ["api.md"],
-  "9985a03dd9fd39e16b4ded121423e2f12ea1980b": ["events.md", "api.md"]
+  "9985a03dd9fd39e16b4ded121423e2f12ea1980b": ["events.md", "api.md"],
+  "f7cd9d8ba2eb10f203cdb2079e25ca747b9cefd8": ["api.md", "pl/api.md"],
+  "66cb7ec25503d1dcb38f9549a81bae8c1ed83527": ["api.md", "pl/api.md"],
+  "d0f975fa645152d00617031b7b2e83ed08725330": ["api.md", "pl/api.md"],
+  "b8fe48c5a637805d061fbdf64a978847dbd74eb4": ["api.md", "pl/api.md"]
 }
