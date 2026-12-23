@@ -5,6 +5,14 @@ description: "Kto pyta kupującego o zgodę: baner Sellf albo baner z Twojej str
 
 Wszystkie ustawienia są w panelu: `/dashboard/integrations`. Nie potrzebujesz zmiennych środowiskowych. Szczegóły techniczne banera Sellf, GTM, Meta Pixela i bazy opisuje [wersja angielska](/cookie-consent/).
 
+**Strony bez śledzenia.** Panel i strony zamówienia (`/order/…`, których adres otwiera zamówienie) nie ładują Umami, GTM ani Meta Pixel.
+
+**Adres, który dostają statystyki.** Umami, konwersje z serwera (Meta, GTM Server-Side) i dziennik zdarzeń dostają adres strony tylko z parametrami `utm_*` i kliknięć reklam (`gclid`, `gbraid`, `wbraid`, `fbclid`, `ttclid`, `twclid`, `li_fat_id`, `msclkid`). Numery zamówień, e-maile i imiona zostają w sklepie, więc lejki po UTM działają jak dotąd. GTM i Meta Pixel w przeglądarce same czytają adres.
+
+**Dane kupującego po płatności.** Strona po zakupie dopisuje e-mail i imię kupującego do adresu oferty lub strony podziękowania zalogowanemu kupującemu i w przeglądarce, która złożyła zamówienie. Zamówienia bez tego śladu (osadzony koszyk na Twojej stronie, starsze zamówienia) dostają je przy pierwszym powrocie, do 60 minut od zapłaty.
+
+**Zdarzenia zakupu.** `Purchase` z przeglądarki bierze kwotę, walutę i produkt z zapisanego zamówienia i wychodzi raz na zamówienie. Konwersje z serwera mają ten sam numer zdarzenia, więc Meta liczy je raz. Dziennik zdarzeń trzyma 90 dni.
+
 ## Kto pyta o zgodę
 
 Zakładka **Zgody** → *Kto pyta kupującego o zgodę na ciasteczka*. Wybierz jedno, żeby kupujący nie dostał pytania dwa razy.
@@ -56,6 +64,7 @@ Gdy serwer może przeczytać ciasteczko zgody, wygrywa ono z tym, co przeglądar
 - Koszyk Stripe osadzony na Twojej stronie odczytuje decyzję z Twojego banera przy tworzeniu sesji płatności. Późniejsza zmiana decyzji nie aktualizuje tej sesji.
 - Po przełączeniu trybu zgód koszyk osadzony na Twoich stronach przejmuje zmianę w ciągu około 6 minut. Jeśli masz własny CDN, ustaw, żeby zachowywał `Cache-Control` pliku `/embed/v1/checkout.js` (Cloudflare: Browser Cache TTL „Respect Existing Headers”), inaczej stary skrypt zostaje tak długo, jak ma ustawione CDN.
 - Umami bez zmian. Konwersje z serwera zostają w Sellf.
+- Adresy skryptów banera, serwerów sGTM i Umami muszą mieć zwykłą nazwę hosta (litery, cyfry, `-`, `.`); zapis odmawia innych.
 
 ## Content Security Policy
 

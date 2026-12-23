@@ -15,6 +15,14 @@ Sellf ships with a built-in cookie consent system powered by [vanilla-cookiecons
 
 **Umami exception.** Umami runs in cookieless mode (no client cookies, anonymous visitor hashing). Under ePrivacy Art. 5(3) + GDPR recital 30, purely anonymous analytics that store nothing on the device are exempt from consent. Sellf therefore loads the Umami script unconditionally and it is **not** listed in the consent banner.
 
+**Pages without tracking.** The panel and the order pages (`/order/…`, whose address opens the order) load no Umami, GTM or Meta Pixel.
+
+**The address analytics receive.** Umami, server-side conversions (Meta, GTM Server-Side) and the tracking log get the page address with `utm_*` and ad click parameters only (`gclid`, `gbraid`, `wbraid`, `fbclid`, `ttclid`, `twclid`, `li_fat_id`, `msclkid`). Order references, e-mails and names stay in the shop, so UTM funnels work as before. GTM and Meta Pixel in the browser read the address themselves.
+
+**Buyer details after payment.** The page after payment adds the buyer's e-mail and name to the offer or thank-you address for the signed-in buyer and in the browser that placed the order. Orders without that mark (embed checkout on your page, older orders) get them on the first return, within 60 minutes of payment.
+
+**Purchase events.** A browser `Purchase` takes its amount, currency and product from the stored order and is sent once per order. Server-side conversions use the same event id, so Meta counts them once. The tracking log keeps 90 days.
+
 ## Table of Contents
 
 - [Who asks for consent](#who-asks-for-consent)
@@ -91,6 +99,7 @@ Where the server can read the consent cookie, the cookie wins over what the brow
 - Stripe Embedded Checkout on your own page reads your banner when it creates the payment session. Later changes to consent do not update that session.
 - After you switch the consent mode, the embed on your pages follows within about 6 minutes. With your own CDN, let it keep the `Cache-Control` of `/embed/v1/checkout.js` (Cloudflare: Browser Cache TTL "Respect Existing Headers"), otherwise the old script stays for as long as the CDN is set to.
 - Umami is unaffected. Server-side conversions stay in Sellf (see below).
+- Addresses of your banner scripts, sGTM servers and the Umami server need a plain host name (letters, digits, `-`, `.`); saving refuses others.
 
 ### Content Security Policy
 

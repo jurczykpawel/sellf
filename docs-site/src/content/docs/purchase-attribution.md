@@ -45,6 +45,12 @@ The collector runs inside the existing scripts — the embed checkout loader
 your page to the Sellf checkout on another domain carry the source in the `sf_a` parameter, so
 UTM tags are not lost between domains.
 
+The link carries the source, never the consent: anyone can write a link. The consent level is the
+one known on the checkout page. The first visit, the visit count and the ad click id from the link
+are kept only when the buyer has given consent for that level there. On Sellf's own pages with the
+Sellf banner, no banner answer means `none`; with your own consent system, what it reports counts;
+with the embed checkout on your page, `window.sellfAttributionConsent` counts, as before.
+
 Tag your links consistently, e.g. `utm_source=listmonk&utm_medium=email&utm_campaign=mail-05&utm_content=cta-1`
 or `utm_source=facebook&utm_medium=paid_social`.
 

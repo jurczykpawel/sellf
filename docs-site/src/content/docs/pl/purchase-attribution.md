@@ -42,6 +42,12 @@ Skrypt działa w istniejących skryptach: loaderze koszyka (`/embed/v1/checkout.
 treści (`gate.js`); nic dodatkowego nie wklejasz. Linki z Twojej strony do koszyka Sellf na innej
 domenie niosą źródło w parametrze `sf_a`, więc UTM nie ginie między domenami.
 
+Link przenosi źródło, nigdy zgodę: link może napisać każdy. Poziom zgody to ten, który zna strona
+koszyka. Pierwsza wizyta, liczba wizyt i identyfikator kliknięcia z linku zapisują się tylko wtedy,
+gdy kupujący dał tam zgodę na dany poziom. Na stronach Sellf z banerem Sellf brak odpowiedzi na baner
+to `none`; przy Twoim systemie zgód liczy się to, co on zgłasza; w osadzonym koszyku na Twojej
+stronie liczy się `window.sellfAttributionConsent`, jak dotąd.
+
 Oznaczaj linki spójnie, np. `utm_source=listmonk&utm_medium=email&utm_campaign=mail-05&utm_content=cta-1`
 albo `utm_source=facebook&utm_medium=paid_social`.
 

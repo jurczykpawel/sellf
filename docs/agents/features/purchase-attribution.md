@@ -27,6 +27,11 @@ marketing. With `none`, it also clears `first`, `sessions_count` and `first_seen
 and setting `mode` to `url` when `last` exists or `none` otherwise. Increasing consent does not
 restore cleared data. A failed write or no matching row
 stops confirmation. Stripe Embedded Checkout on a seller's page captures consent at session creation.
+Consent never travels in `sf_a`: the collector uses the level of its own page and keeps the link's
+first touch, session count and click id only at that level. `attributionRequestContext(headers)` returns
+`none` on the shop's own pages when the Sellf banner has no cookie; the two embed routes pass `'seller'`
+so the page's declaration counts.
+
 Orders paid outside Sellf (provider kind `external`, history import) get no automatic attribution row; the
 history import writes the previous shop's source explicitly (same payload as `checkout_attribution`) through
 `insert_purchase_attribution(…, p_created_at => placed_at)`, so it counts in the month of the purchase.

@@ -2244,5 +2244,12 @@
   "01f29dc9294b2bae84f723de01bf040d0e957d4c": ["webhooks.md", "pl/webhooks.md"],
   "a89b4dbb178744663c0dbd12f042eacdc536d634": ["webhooks.md", "pl/webhooks.md"],
   "ebf13452078f7c76f8d0a74a8becf3e785ff98eb": ["webhooks.md", "pl/webhooks.md"],
-  "cc4d0190757788ea10eadd77e7e35804eade166a": ["webhooks.md", "pl/webhooks.md"]
+  "cc4d0190757788ea10eadd77e7e35804eade166a": ["webhooks.md", "pl/webhooks.md"],
+  "bc23a595a4cf4e45c7fbde2bd7512feaf6c2beab": ["cookie-consent.md", "pl/cookie-consent.md"],
+  "fcadf933e2c2a67b11b55174180af1f50e671968": ["cookie-consent.md", "pl/cookie-consent.md"],
+  "f291204241f761122d0e73305abc6f36793cf32e": ["cookie-consent.md", "pl/cookie-consent.md"],
+  "be816f6d42b758d0b0fa4339699b6ea88aa739d9": ["purchase-attribution.md", "pl/purchase-attribution.md"],
+  "1e962db4af9b90719f1b35c5d4e7b52aa56e2211": ["cookie-consent.md", "pl/cookie-consent.md"],
+  "8f4143a940bb3fd7f44d40010df53b462efa4cac": ["cookie-consent.md", "pl/cookie-consent.md"],
+  "f311d757e83296fa70fc1580c7786521d18bc27a": ["cookie-consent.md", "pl/cookie-consent.md"]
 }
