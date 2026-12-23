@@ -14258,8 +14258,15 @@ BEGIN
     FOR claim IN SELECT product_id,claimed_by_user_id FROM public.guest_purchases
       WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id ORDER BY id FOR UPDATE LOOP
       IF claim.claimed_by_user_id IS NOT NULL THEN
-        FOR product IN SELECT claim.product_id UNION SELECT component_product_id FROM public.bundle_items
-          WHERE bundle_product_id=claim.product_id ORDER BY 1 LOOP
+        FOR product IN SELECT held.id FROM (
+            SELECT claim.product_id
+            UNION SELECT component_product_id FROM public.order_bundle_components
+              WHERE transaction_id=NEW.id AND bundle_product_id=claim.product_id
+            UNION SELECT component_product_id FROM public.bundle_items
+              WHERE bundle_product_id=claim.product_id AND NEW.bundle_components_recorded_at IS NULL
+            UNION SELECT split_part(k,':',2)::uuid FROM jsonb_object_keys(NEW.access_terms) k
+              WHERE split_part(k,':',1)=claim.claimed_by_user_id::text
+          ) held(id) LEFT JOIN public.products p ON p.id=held.id ORDER BY p.is_bundle DESC NULLS LAST, held.id LOOP
           PERFORM public.revoke_order_product_access(NEW.id, claim.claimed_by_user_id, product);
         END LOOP;
       END IF;
@@ -14344,13 +14351,13 @@ BEGIN
         WHERE transaction_id = NEW.id AND claimed_by_user_id IS NOT NULL
       ORDER BY 1
     LOOP
-      FOR product IN
+      FOR product IN SELECT held.id FROM (
         SELECT NEW.product_id WHERE NEW.product_id IS NOT NULL
         UNION SELECT product_id FROM public.payment_line_items WHERE transaction_id = NEW.id
         UNION SELECT public.order_granted_components(NEW.id)
         UNION SELECT a.product_id FROM public.user_product_access a WHERE a.user_id = buyer
           AND (a.transfer_transaction_id = NEW.id OR OLD.access_terms ? (buyer::text || ':' || a.product_id::text))
-        ORDER BY 1
+        ) held(id) LEFT JOIN public.products p ON p.id = held.id ORDER BY p.is_bundle DESC NULLS LAST, held.id
       LOOP
         IF NEW.status = 'refunded' OR OLD.access_terms ? (buyer::text || ':' || product::text)
           OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = buyer

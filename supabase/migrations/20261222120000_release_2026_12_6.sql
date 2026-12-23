@@ -2749,3 +2749,74 @@ BEGIN
   PERFORM public.claim_paid_subscription_access(p_user_id);
   RETURN result;
 END $$;
+
+-- Refunds and disputes of bundles, group orders, event seats and partner commissions.
+-- A bundle is recomputed before its components, which ask for its state.
+CREATE OR REPLACE FUNCTION public.release_transfer_access() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE buyer uuid; product uuid;
+BEGIN
+  IF NOT coalesce(public.payment_provider_kind(NEW.payment_provider) IN ('offline', 'external'), false) THEN RETURN NEW; END IF;
+  IF (NEW.status = 'cancelled' AND OLD.status = 'awaiting_payment')
+    OR (NEW.status = 'refunded' AND NEW.status IS DISTINCT FROM OLD.status) THEN
+    IF NEW.status = 'refunded' OR OLD.access_terms <> '{}'::jsonb
+      OR EXISTS (SELECT 1 FROM public.user_product_access WHERE transfer_transaction_id = NEW.id) THEN
+    FOR buyer IN
+      SELECT NEW.user_id WHERE NEW.user_id IS NOT NULL
+      UNION SELECT claimed_by_user_id FROM public.guest_purchases
+        WHERE transaction_id = NEW.id AND claimed_by_user_id IS NOT NULL
+      ORDER BY 1
+    LOOP
+      FOR product IN SELECT held.id FROM (
+        SELECT NEW.product_id WHERE NEW.product_id IS NOT NULL
+        UNION SELECT product_id FROM public.payment_line_items WHERE transaction_id = NEW.id
+        UNION SELECT public.order_granted_components(NEW.id)
+        UNION SELECT a.product_id FROM public.user_product_access a WHERE a.user_id = buyer
+          AND (a.transfer_transaction_id = NEW.id OR OLD.access_terms ? (buyer::text || ':' || a.product_id::text))
+        ) held(id) LEFT JOIN public.products p ON p.id = held.id ORDER BY p.is_bundle DESC NULLS LAST, held.id
+      LOOP
+        IF NEW.status = 'refunded' OR OLD.access_terms ? (buyer::text || ':' || product::text)
+          OR EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.user_id = buyer
+            AND a.product_id = product AND a.transfer_transaction_id = NEW.id) THEN
+          PERFORM public.revoke_order_product_access(NEW.id, buyer, product);
+        END IF;
+      END LOOP;
+    END LOOP;
+    END IF;
+    DELETE FROM public.guest_purchases WHERE transaction_id = NEW.id;
+  END IF;
+  RETURN NEW;
+END $$;
+
+-- A participant loses what the order gave: the composition it recorded and the terms it saved, not the
+-- bundle as it is now. An order without a recorded composition follows the current one.
+CREATE OR REPLACE FUNCTION public.release_participant_recordings() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE claim record; product uuid;
+BEGIN
+  IF NEW.payment_provider='bank_transfer' AND coalesce((NEW.metadata->>'access_on_placement')::boolean,false) THEN RETURN NEW; END IF;
+  IF NEW.status IN ('refunded','cancelled') AND NEW.status IS DISTINCT FROM OLD.status THEN
+    FOR claim IN SELECT product_id,claimed_by_user_id FROM public.guest_purchases
+      WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id ORDER BY id FOR UPDATE LOOP
+      IF claim.claimed_by_user_id IS NOT NULL THEN
+        FOR product IN SELECT held.id FROM (
+            SELECT claim.product_id
+            UNION SELECT component_product_id FROM public.order_bundle_components
+              WHERE transaction_id=NEW.id AND bundle_product_id=claim.product_id
+            UNION SELECT component_product_id FROM public.bundle_items
+              WHERE bundle_product_id=claim.product_id AND NEW.bundle_components_recorded_at IS NULL
+            UNION SELECT split_part(k,':',2)::uuid FROM jsonb_object_keys(NEW.access_terms) k
+              WHERE split_part(k,':',1)=claim.claimed_by_user_id::text
+          ) held(id) LEFT JOIN public.products p ON p.id=held.id ORDER BY p.is_bundle DESC NULLS LAST, held.id LOOP
+          PERFORM public.revoke_order_product_access(NEW.id, claim.claimed_by_user_id, product);
+        END LOOP;
+      END IF;
+    END LOOP;
+    DELETE FROM public.guest_purchases WHERE transaction_id=NEW.id AND session_id IS NULL AND product_id<>NEW.product_id;
+  END IF;
+  RETURN NEW;
+END $$;
