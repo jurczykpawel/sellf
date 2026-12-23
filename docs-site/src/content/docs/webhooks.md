@@ -272,6 +272,14 @@ refund webhooks reconcile the refund ledger. Disputes still suspend access immed
 Subscriptions ending **unpaid** (`unpaid` or `incomplete_expired`) retain `access.revoked` /
 `license.revoked` with `revocationReason: "expired"`.
 
+A subscription's end takes away only what that subscription gave: access from another running subscription, a separate
+purchase, a bundle or an administrator stays. These ending events apply to the stored buyer also when the price was
+changed in Stripe or the Stripe customer was deleted.
+
+When you revoke access by hand (panel or API), the running subscription no longer gives it back: renewals,
+cancel and resume leave it revoked until you grant access again. A subscription bought later works normally.
+The subscription itself keeps billing in Stripe, so cancel it there if the buyer should stop paying.
+
 ### `refund.issued` — refund + credit-note VAT
 
 `payment.orderNumber` is the Sellf order number for the refunded payment (`null` when
@@ -385,6 +393,9 @@ cancelled or disputed order of the same e-mail does not count), and when the ord
 before the dispute (fully refunded or cancelled). A bank inquiry (`warning_needs_response`, `warning_under_review`)
 suspends the access like a dispute; when it ends without a chargeback, `dispute.closed` carries `status: "warning_closed"`,
 the money stays with you and everything below that applies to `won` applies to it too (since 2026.12.2; earlier versions kept the access suspended).
+`prevented` counts as a closed dispute you lost, and `appeal_needs_response` / `appeal_under_review` as an open one.
+A subscription with a disputed or fully refunded payment opens no new access, also when the buyer confirms their
+e-mail; a won dispute opens it. A restored license of a cancelled subscription ends with its paid period.
 An inquiry that becomes a chargeback keeps the access suspended until the chargeback is decided. After `won` or `warning_closed`, the payment returns to its
 previous state (`completed` or `partially_refunded`) and access retains its original
 expiry. `accessRestored: true` means an entitlement actually returned; a full refund,

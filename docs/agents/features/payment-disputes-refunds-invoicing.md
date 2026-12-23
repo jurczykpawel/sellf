@@ -16,6 +16,11 @@ seller: `won`, or `warning_closed` (a bank inquiry Stripe closed without a charg
 final: a later event of the same dispute is ignored, a new dispute of the order suspends access again. Every SQL rule calls it (pinned by `dispute-inquiry.integration.test.ts`), so below and in
 temporal-access.md "won" means both. TypeScript reads the recorded payload (`accessRevoked`, `restoredAccess`), not the status;
 `reason` stays `dispute_won` for both and `dispute.status` tells them apart.
+`prevented` is a closed dispute lost by the seller; `appeal_needs_response` and `appeal_under_review` are open
+disputes (https://docs.stripe.com/api/disputes/object). An unknown status is refused.
+A win of a subscription payment also opens access that never opened because of the dispute (e-mail confirmed while it
+was open), unless the dispute saved a grant for that product, so a removal by hand stays. A restored license of a
+cancelled subscription ends no later than its paid period.
 A win restores access only from what still stands; full refunds, manual deletion, an administrator's
 later deadline and ended subscription rights take precedence.
 Restored guest purchases carry their original product terms into the normal claim

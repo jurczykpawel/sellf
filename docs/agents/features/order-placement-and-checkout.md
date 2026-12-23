@@ -160,9 +160,8 @@ the bundle access as it is now, and `retain_independent_access` leaves this writ
 - a deadline set by hand on a component afterwards wins over the link; a refund or dispute never removes the link;
 - the composition is the one at grant time; later changes of `bundle_items` do not apply;
 - a subscription-owned component is linked but not changed while the subscription lasts; when it ends (also a
-  subscription started after the grant), the webhook handler calls `release_subscription_bundle_component`: the access
-  leaves the subscription and `recompute_product_access` gives it the later of the bundle term and the paid period,
-  instead of the handler writing the paid deadline or deleting the row;
+  subscription started after the grant), `release_subscription_access` (see temporal-access.md) takes the access off
+  the subscription and `recompute_product_access` gives it the later of the bundle term and the paid period;
 - a free claim of a component the buyer holds only through the bundle records it as the buyer's own `add` period
   (from the claim, the product's period or permanent; the end never shrinks), so a revoke of the bundle leaves it.
   Only a claim open to anyone now does (`is_free_grantable_now`, no coupon): otherwise it succeeds without a source

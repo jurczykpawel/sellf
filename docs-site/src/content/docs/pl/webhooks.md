@@ -245,6 +245,14 @@ rejestr zwrotów aktualizują webhooki Stripe. Spór nadal zawiesza dostęp od r
 Subskrypcje zakończone **bez zapłaty** (`unpaid` albo `incomplete_expired`) zachowują
 `access.revoked` / `license.revoked` z `revocationReason: "expired"`.
 
+Koniec subskrypcji zabiera tylko to, co dała ta subskrypcja: dostęp z innej trwającej subskrypcji, osobnego zakupu,
+zestawu albo od administratora zostaje. Zdarzenia kończące działają na zapisanego kupującego także po zmianie ceny
+w Stripe i po usunięciu klienta w Stripe.
+
+Gdy odbierzesz dostęp ręcznie (panel albo API), trwająca subskrypcja już go nie przywraca: odnowienie, anulowanie
+i wznowienie zostawiają go odebranym, dopóki nie nadasz dostępu ponownie. Subskrypcja kupiona później działa
+normalnie. Sama subskrypcja nadal pobiera opłaty w Stripe, więc anuluj ją tam, jeśli kupujący ma przestać płacić.
+
 ## Spory płatnicze
 
 Podpisane `dispute.created` i `dispute.closed` działają dla wszystkich produktów,
@@ -267,7 +275,12 @@ anulowane lub sporne zamówienie z tego samego adresu e-mail się nie liczy), a 
 już przed sporem nie dawało dostępu (było w całości zwrócone albo anulowane). Zapytanie banku
 (`warning_needs_response`, `warning_under_review`) zawiesza dostęp tak jak spór; gdy kończy się bez chargebacku, `dispute.closed`
 ma `status: "warning_closed"`, pieniądze zostają u Ciebie i dotyczy go wszystko, co niżej opisano dla `won`
-(od 2026.12.2; wcześniejsze wersje zostawiały dostęp zawieszony). Zapytanie, które przeszło w chargeback, zostawia dostęp
+(od 2026.12.2; wcześniejsze wersje zostawiały dostęp zawieszony).
+`prevented` liczy się jako zamknięty spór przegrany przez Ciebie, a `appeal_needs_response` i
+`appeal_under_review` jako spór otwarty. Subskrypcja ze sporną albo w całości zwróconą płatnością nie otwiera nowego
+dostępu, także po potwierdzeniu adresu e-mail; wygrany spór go otwiera. Przywrócona licencja anulowanej subskrypcji
+kończy się razem z opłaconym okresem.
+Zapytanie, które przeszło w chargeback, zostawia dostęp
 zawieszony do rozstrzygnięcia chargebacku. Po `won` albo `warning_closed` płatność wraca do wcześniejszego
 stanu (`completed` lub `partially_refunded`), a uprawnienie wraca z zachowanym terminem.
 `accessRestored: true` oznacza rzeczywiście przywrócony dostęp; pełny zwrot,

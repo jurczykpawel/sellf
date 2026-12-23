@@ -2219,5 +2219,8 @@
   "72662af8c4428cd0d81e2d308986e0036e78773e": ["custom-checkout.md", "events.md"],
   "c8bba5a1e04eee5bd2a439469fd1ea99ddf685a2": ["custom-checkout.md"],
   "5a3e66b5763aac62bd735017c089e0730d6c123a": ["none — a lost request no longer leaves the previous payment session open; the documented hold behaviour is unchanged"],
-  "8927d161a99edfa35f48eb852015339097b8c361": ["events.md"]
+  "8927d161a99edfa35f48eb852015339097b8c361": ["events.md"],
+  "f914fe62b09781a5cba2d7e071cfef39dddb5df7": ["none — the payment status page now books a subscription payment like the webhook already did; documented behaviour is unchanged"],
+  "f0d35af8cfbb7fc57a34279b772c63a4ccd0c16e": ["webhooks.md"],
+  "a869a65f1d63955673b6fd5ebf46962722cabc33": ["webhooks.md"]
 }

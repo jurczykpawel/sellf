@@ -76,3 +76,25 @@ Orders without a matching row use the date/duration fallback in EN/PL `custom-ch
 Grant wrappers preserve the requested unlimited independent grant in a scoped `sellf.independent_permanent` context; finite grants that add no days to permanent paid access create no extra period. New independent grants store their own grantedAt, so later paid grants cannot move the component-period start. Order terms also capture actually granted bundle-add-on components, and revocation includes saved buyer/product keys or transfer-owned rows. Reopening a cancelled transfer clears obsolete terms before its new paid grant.
 
 Imported access (`grant_source = 'import'`) keeps its source dates; `zz_mark_imported_expiry_notified` (BEFORE INSERT only) sets `expiry_notified_at` when the end date is already past, so the expiry job never announces a historical expiry. The import RPC only inserts grants, never updates existing ones (`access_exists` conflict). A later purchase and its refund or dispute remove only that purchase's period: an imported 30-day order stays 30 days, an imported access without an end stays without one (`import-access-terms.integration.test.ts`).
+
+## Access from a subscription
+
+`subscription_can_open_access(id)` is the only rule for opening access: status `active` or `trialing` and not
+`subscription_access_blocked(id)` (revoked by hand, or a payment refunded in full, `disputed`, or under a dispute
+the seller has not won; a partial refund does not block). It is asked by the event handlers (through the trigger
+`keep_refunded_subscription_access_ended`, which refuses a new link to a blocked subscription), by the choice of a
+second subscription when one ends, and by `handle_user_email_confirmation`.
+
+The end of a subscription is one call, `release_subscription_access(access_id, subscription_id, paid_until)`:
+another subscription that can open access takes the row over; otherwise, when `access_entitled_end` finds another
+source that lasts longer than the paid period, the row leaves the subscription and is recomputed; otherwise the row
+ends at `paid_until`, or is deleted when there is no paid period.
+
+`mutate_access('revoke')` sets `subscriptions.access_revoked_at` on the account's running subscriptions of that
+product and on cancelled ones with a paid period left. A grant by hand clears it. A subscription bought afterwards is
+not marked. Stripe keeps billing: revoking access does not cancel the subscription.
+
+An event that only ends a stored subscription (`canceled`, `unpaid`, `incomplete_expired`) applies to the stored
+account and product whatever the Stripe price, metadata, or customer (also deleted or without an e-mail) now say.
+Tests: `admin-panel/tests/unit/subscription-access/`.
+
