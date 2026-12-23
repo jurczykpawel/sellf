@@ -2,7 +2,7 @@ import 'server-only';
 
 import { eventMailForSlug } from '@/lib/events/mail';
 import { isDemoMode } from '@/lib/demo-guard';
-import { validateEmailAction } from '@/lib/actions/validate-email';
+import { DisposableEmailService } from '@/lib/services/disposable-email';
 import { verifyCaptchaToken } from '@/lib/captcha/verify';
 import { getSellfBaseUrl } from '@/lib/embed/checkout-embed';
 import {
@@ -163,7 +163,7 @@ export async function requestMagicLink(input: MagicLinkRequestInput): Promise<Ma
   const email = buyer?.email ?? input.email;
   if (!email) return { ok: false, code: 'invalid_request' };
 
-  const emailValidation = await validateEmailAction(email);
+  const emailValidation = await DisposableEmailService.validateEmail(email).catch(() => ({ isValid: false }));
   if (!emailValidation.isValid) return { ok: false, code: 'invalid_email' };
 
   const origin = getSellfBaseUrl();

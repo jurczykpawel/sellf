@@ -13,7 +13,7 @@ const deliverMagicLink = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/auth/magic-link/deliver', () => ({ deliverMagicLink }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, checkRateLimitForIdentifier: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }), isDisposableEmail: async () => false } }));
 const eventMailForSlug = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/events/mail', () => ({ eventMailForSlug }));
 vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => 'https://shop.example.com' }));

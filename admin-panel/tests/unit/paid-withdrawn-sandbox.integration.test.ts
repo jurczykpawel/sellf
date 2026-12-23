@@ -12,7 +12,7 @@ import { useSupabaseBuyerEmails } from '../helpers/buyer-email-setting';
 import { isStripeTestKey } from '../helpers/stripe-key';
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': '203.0.113.9' }) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }), isDisposableEmail: async () => false } }));
 vi.mock('@/lib/services/product-validation', () => ({ ProductValidationService: { validateEmail: async () => true } }));
 // Like the other sandbox suites: runs only with a Stripe test key and a local database (W356).
 const canRun = isStripeTestKey(process.env.STRIPE_SECRET_KEY)

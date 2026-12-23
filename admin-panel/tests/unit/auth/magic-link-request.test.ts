@@ -11,7 +11,7 @@ const resolvePaymentRefBuyer = vi.hoisted(() => vi.fn(async (): Promise<{ email:
 vi.mock('@/lib/auth/magic-link/payment-ref', () => ({ resolvePaymentRefBuyer }));
 const deliverMagicLink = vi.hoisted(() => vi.fn());
 const verifyCaptchaToken = vi.hoisted(() => vi.fn());
-const validateEmailAction = vi.hoisted(() => vi.fn());
+const validateEmail = vi.hoisted(() => vi.fn());
 const checkRateLimit = vi.hoisted(() => vi.fn());
 const checkRateLimitForIdentifier = vi.hoisted(() => vi.fn());
 const prepareFreeGrantRequest = vi.hoisted(() => vi.fn());
@@ -20,7 +20,7 @@ vi.mock('@/lib/auth/magic-link/deliver', () => ({ deliverMagicLink }));
 vi.mock('@/lib/services/free-grant-context', () => ({ prepareFreeGrantRequest }));
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({}) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail } }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit, checkRateLimitForIdentifier, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/embed/checkout-embed', () => ({
   getSellfBaseUrl: () => 'https://shop.example.com',
@@ -47,7 +47,7 @@ describe('requestMagicLink', () => {
     markPostCheckoutMailSent.mockClear();
     resolvePaymentRefBuyer.mockClear();
     verifyCaptchaToken.mockReset();
-    validateEmailAction.mockReset();
+    validateEmail.mockReset();
     checkRateLimit.mockReset();
     checkRateLimitForIdentifier.mockReset();
     prepareFreeGrantRequest.mockReset();
@@ -55,7 +55,7 @@ describe('requestMagicLink', () => {
 
     deliverMagicLink.mockResolvedValue({ ok: true });
     verifyCaptchaToken.mockResolvedValue({ success: true });
-    validateEmailAction.mockResolvedValue({ isValid: true, isDisposable: false });
+    validateEmail.mockResolvedValue({ isValid: true, isDisposable: false });
     checkRateLimit.mockResolvedValue(true);
     checkRateLimitForIdentifier.mockResolvedValue(true);
   });
@@ -81,7 +81,7 @@ describe('requestMagicLink', () => {
   });
 
   it('returns invalid_email and never calls deliver when the email is invalid', async () => {
-    validateEmailAction.mockResolvedValueOnce({ isValid: false, isDisposable: false });
+    validateEmail.mockResolvedValueOnce({ isValid: false, isDisposable: false });
 
     const result = await requestMagicLink(BASE_INPUT);
 
@@ -392,7 +392,7 @@ describe('demo magic links', () => {
       .toEqual({ ok: false, code: 'demo_mode' });
     expect(checkRateLimit).not.toHaveBeenCalled();
     expect(verifyCaptchaToken).not.toHaveBeenCalled();
-    expect(validateEmailAction).not.toHaveBeenCalled();
+    expect(validateEmail).not.toHaveBeenCalled();
     expect(deliverMagicLink).not.toHaveBeenCalled();
     expect(prepareFreeGrantRequest).not.toHaveBeenCalled();
   });
@@ -408,7 +408,7 @@ describe('demo magic links', () => {
 it.each(['pl', 'en'])('passes %s to login email data', async locale => {
   vi.stubEnv('DEMO_MODE', 'false');
   checkRateLimit.mockResolvedValue(true); checkRateLimitForIdentifier.mockResolvedValue(true);
-  verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmailAction.mockResolvedValue({ isValid: true });
+  verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmail.mockResolvedValue({ isValid: true });
   deliverMagicLink.mockResolvedValue({ ok: true });
   await requestMagicLink({ ...BASE_INPUT, locale });
   expect(deliverMagicLink).toHaveBeenLastCalledWith(expect.objectContaining({ data: { locale } }));
@@ -436,7 +436,7 @@ it('waits for purchase fulfillment before issuing the first sign-in link', async
   eventMailForSlug.mockResolvedValueOnce({purchase_mail_pending:'true'});
   deliverMagicLink.mockClear();
   checkRateLimit.mockResolvedValue(true); checkRateLimitForIdentifier.mockResolvedValue(true);
-  verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmailAction.mockResolvedValue({ isValid: true });
+  verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmail.mockResolvedValue({ isValid: true });
   // The page says the link follows within a minute, not that it was sent (QA3-G U2 follow-up).
   expect(await requestMagicLink({ ...PAID_ORDER, productSlug: 'course' })).toEqual({ ok: true, deferred: true });
   expect(deliverMagicLink).not.toHaveBeenCalled();
@@ -448,7 +448,7 @@ describe('post-payment link past the daily per-address limit @J292', () => {
     policyRetry.mockClear(); deliverMagicLink.mockClear();
     checkRateLimit.mockResolvedValue(true);
     checkRateLimitForIdentifier.mockImplementation(async (action: string) => action !== 'magic_link_email');
-    verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmailAction.mockResolvedValue({ isValid: true });
+    verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmail.mockResolvedValue({ isValid: true });
   });
   afterEach(() => vi.unstubAllEnvs());
 
@@ -468,7 +468,7 @@ describe('post-payment link past the daily per-address limit @J292', () => {
 it('identifies the daily address allowance independently from the IP limit', async () => {
   vi.stubEnv('DEMO_MODE', 'false');
   checkRateLimit.mockResolvedValue(true); checkRateLimitForIdentifier.mockResolvedValue(false);
-  verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmailAction.mockResolvedValue({ isValid: true });
+  verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmail.mockResolvedValue({ isValid: true });
   expect(await requestMagicLink({ ...BASE_INPUT, locale: 'pl' })).toMatchObject({ ok: false, code: 'address_rate_limited', retryAfterSeconds: expect.any(Number) });
   vi.unstubAllEnvs();
 });
@@ -476,7 +476,7 @@ it('identifies the daily address allowance independently from the IP limit', asy
 it.each(['pl', 'en'])('keeps %s in the plain login callback', async locale => {
   vi.stubEnv('DEMO_MODE', 'false');
   checkRateLimit.mockResolvedValue(true); checkRateLimitForIdentifier.mockResolvedValue(true);
-  verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmailAction.mockResolvedValue({ isValid: true });
+  verifyCaptchaToken.mockResolvedValue({ success: true }); validateEmail.mockResolvedValue({ isValid: true });
   deliverMagicLink.mockResolvedValue({ ok: true });
   await requestMagicLink({ ...BASE_INPUT, locale });
   expect(new URL(deliverMagicLink.mock.calls.at(-1)![0].redirectTo).searchParams.get('locale')).toBe(locale);

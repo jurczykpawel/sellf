@@ -14,7 +14,7 @@ vi.mock('@/lib/auth/magic-link/retry', () => ({ queueAuthMailRetry: vi.fn(), mar
 vi.mock('@/lib/auth/magic-link/address-limit', () => ({ allowMailToAddress: async () => true, addressMailRetryAfterSeconds: () => 1 }));
 vi.mock('@/lib/events/mail', () => ({ eventMailForSlug: async () => ({}) }));
 vi.mock('@/lib/captcha/verify', () => ({ verifyCaptchaToken: async () => ({ success: true }) }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () => ({ isValid: true }) }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: async () => ({ isValid: true }), isDisposableEmail: async () => false } }));
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/embed/checkout-embed', () => ({ getSellfBaseUrl: () => 'https://shop.example.com' }));
 

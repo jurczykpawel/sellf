@@ -9,7 +9,7 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { g
 vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: m.rate, getRateLimitIdentifier: async () => 'ip:203.0.113.7' }));
 vi.mock('@/lib/security/identity-rate-limit', () => ({ checkIdentityRateLimit: m.emailRate }));
 vi.mock('@/lib/auth/magic-link/request', () => ({ sendTrustedMagicLink: m.send }));
-vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: m.validate }));
+vi.mock('@/lib/services/disposable-email', () => ({ DisposableEmailService: { validateEmail: m.validate } }));
 vi.mock('@/lib/services/free-access-events', () => ({ emitFreeAccessLead: async (client: unknown, _input: unknown, lead: { data: unknown }) => { await m.trigger('lead.captured', lead.data, client, product.id, 'lead:lead-1'); return true; } }));
 vi.mock('@/lib/services/free-product-access', () => ({ grantFreeProductAccess: m.grant }));
 vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: m.trigger } }));
