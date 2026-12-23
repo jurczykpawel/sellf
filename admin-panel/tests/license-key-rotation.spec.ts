@@ -80,10 +80,12 @@ test('seller changes the signing key; the old key stays published as retired and
     await page.goto(`/${locale}/dashboard/settings?tab=license`);
     const row = page.getByTestId('retired-license-keys').locator(`li[data-kid="${first.kid}"]`);
     await expect(row).toContainText(count, { timeout: 30000 });
-    await page.getByTestId('retired-license-keys').screenshot({ path: test.info().outputPath(`retired-keys-${locale}.png`) });
+    // The key card above the list has loaded, so the list no longer moves.
+    await expect(page.getByText(second.kid, { exact: true })).toBeVisible({ timeout: 30000 });
+    await page.getByTestId('retired-license-keys').screenshot({ path: test.info().outputPath(`retired-keys-${locale}.png`), animations: 'disabled' });
     await row.getByRole('button', { name: revoke, exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText(first.kid);
-    await page.screenshot({ path: test.info().outputPath(`revoke-confirm-${locale}.png`) });
+    await page.screenshot({ path: test.info().outputPath(`revoke-confirm-${locale}.png`), animations: 'disabled' });
     if (locale === 'pl') await page.getByRole('dialog').getByRole('button', { name: cancel }).click();
   }
   await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click();
