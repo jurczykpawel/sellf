@@ -12,7 +12,7 @@ import pl from '@/messages/pl.json';
 import LicenseKeysSettings from '@/components/settings/LicenseKeysSettings';
 
 const m = vi.hoisted(() => ({ info: vi.fn(), generate: vi.fn(), upload: vi.fn() }));
-vi.mock('@/lib/actions/license-config', () => ({ getSellerLicenseInfo: m.info, generateSellerLicenseKey: m.generate, uploadSellerLicenseKey: m.upload }));
+vi.mock('@/lib/actions/license-config', () => ({ getSellerLicenseInfo: m.info, generateSellerLicenseKey: m.generate, uploadSellerLicenseKey: m.upload, getRetiredLicenseKeys: async () => ({ success: true, data: [] }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const show = async () => {

@@ -12,6 +12,7 @@ import {
   publicFromPrivate,
   storeSellerKey,
   loadActivePublicKeyInfo,
+  RevokedSigningKeyError,
 } from '@/lib/license-keys/keys'
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url'
 
@@ -130,6 +131,9 @@ export async function uploadSellerLicenseKey(
       revalidatePath('/[locale]/dashboard/settings', 'page')
       return { success: true, data: { kid } }
     } catch (error) {
+      if (error instanceof RevokedSigningKeyError) {
+        return { success: false, error: 'This key was revoked and cannot be used again', errorCode: 'KEY_REVOKED' }
+      }
       console.error('[uploadSellerLicenseKey]', error)
       return { success: false, error: 'Failed to save license key', errorCode: 'STORE_FAILED' }
     }
@@ -159,5 +163,47 @@ export async function getSellerLicenseInfo(): Promise<ActionResponse<SellerLicen
       console.error('[getSellerLicenseInfo]', error)
       return { success: false, error: 'Failed to load license info', errorCode: 'DATABASE_ERROR' }
     }
+  })
+}
+
+export interface RetiredLicenseKey {
+  kid: string
+  createdAt: string
+  /** Licenses signed with this key that are neither revoked nor expired. */
+  validLicenses: number
+}
+
+/** Retired (not revoked) signing keys of the seller. Needs no license: revoking them protects buyers. */
+export async function getRetiredLicenseKeys(): Promise<ActionResponse<RetiredLicenseKey[]>> {
+  return withAdminAuth(async ({ user }) => {
+    const admin = createAdminClient()
+    const { data, error } = await admin.from('seller_license_keys').select('kid, created_at')
+      .eq('seller_id', user.id).eq('is_active', false).is('revoked_at', null).order('created_at', { ascending: false })
+    const counts = await Promise.all((data ?? []).map(key => admin.from('issued_licenses').select('id', { count: 'exact', head: true })
+      .eq('original_seller_id', user.id).eq('kid', key.kid).is('revoked_at', null).or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)))
+    if (error || counts.some(result => result.error)) {
+      console.error('[getRetiredLicenseKeys]', error ?? counts.find(result => result.error)?.error)
+      return { success: false, error: 'Failed to load license keys', errorCode: 'DATABASE_ERROR' }
+    }
+    return { success: true, data: data.map((key, i) => ({ kid: key.kid, createdAt: key.created_at, validLicenses: counts[i].count ?? 0 })) }
+  })
+}
+
+/**
+ * Removes a retired key from the public key list for good, so licenses signed with it stop verifying.
+ * The database refuses the key that signs now and writes the audit entry. Allowed without a Pro license.
+ */
+export async function revokeSellerLicenseKey(kid: string): Promise<ActionResponse<{ licenses: number }>> {
+  if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
+  return withAdminAuth(async ({ user }) => {
+    const { data, error } = await createAdminClient().rpc('revoke_seller_license_key', { p_seller_id: user.id, p_kid: kid })
+    const result = data as { success: boolean; code?: string; licenses?: number } | null
+    if (error || !result) {
+      console.error('[revokeSellerLicenseKey]', error)
+      return { success: false, error: 'Failed to revoke the key', errorCode: 'DATABASE_ERROR' }
+    }
+    if (!result.success) return { success: false, error: 'The key was not revoked', errorCode: result.code === 'ACTIVE' ? 'KEY_ACTIVE' : 'NOT_FOUND' }
+    revalidatePath('/[locale]/dashboard/settings', 'page')
+    return { success: true, data: { licenses: result.licenses ?? 0 } }
   })
 }

@@ -19,6 +19,7 @@ vi.mock('@/lib/license-keys/keys', () => ({
   publicFromPrivate: vi.fn(),
   storeSellerKey: vi.fn(),
   loadActivePublicKeyInfo: vi.fn(),
+  RevokedSigningKeyError: class extends Error {},
 }));
 
 vi.mock('@/lib/license/resolve', () => ({

@@ -11,6 +11,7 @@ import {
   type SellerLicenseInfo,
 } from '@/lib/actions/license-config';
 import LicenseHowToUseModal from './LicenseHowToUseModal';
+import RetiredLicenseKeys from './RetiredLicenseKeys';
 
 interface LicenseKeysSettingsProps {
   hasLicenseIssuance?: boolean;
@@ -77,8 +78,8 @@ export default function LicenseKeysSettings({ hasLicenseIssuance = true }: Licen
         setPrivateKeyPem('');
         setShowUpload(false);
         await load();
-      } else if (res.errorCode === 'INVALID_KEY' || res.errorCode === 'INVALID_INPUT') {
-        setPrivateKeyError(t('invalidPrivateKey'));
+      } else if (res.errorCode === 'INVALID_KEY' || res.errorCode === 'INVALID_INPUT' || res.errorCode === 'KEY_REVOKED') {
+        setPrivateKeyError(t(res.errorCode === 'KEY_REVOKED' ? 'keyRevoked' : 'invalidPrivateKey'));
         privateKeyInput.current?.focus();
       } else {
         toast.error(res.error || t('actionError'));
@@ -231,6 +232,7 @@ export default function LicenseKeysSettings({ hasLicenseIssuance = true }: Licen
           </div>
           </>
           )}
+          <RetiredLicenseKeys refreshKey={info?.kid ?? null} />
         </div>
       </div>
 

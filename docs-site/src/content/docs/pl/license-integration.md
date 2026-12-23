@@ -39,7 +39,15 @@ Gdy klucz już istnieje, **Wygeneruj klucz** najpierw prosi o potwierdzenie, bo 
 
 Zmiana klucza i wycofanie poprzedniego są zapisywane w jednej transakcji. Weryfikator powinien zachować obsługę kluczy `retired` i odświeżyć listę JWKS, gdy pojawi się nieznany `kid`. To planowa wymiana klucza.
 
-Zmiana klucza nie pomoże, jeśli ktoś ukradł Twój klucz prywatny: stary klucz dalej potwierdza licencje. Unieważnienia wykradzionego klucza Sellf jeszcze nie ma.
+Sama zmiana klucza nie pomoże, jeśli ktoś ukradł Twój klucz prywatny: stary klucz dalej potwierdza licencje, dopóki go nie unieważnisz (od 2026.12.6).
+
+**Gdy klucz prywatny wyciekł,** zrób po kolei:
+
+1. **Utwórz nowy klucz** (**Wygeneruj klucz** albo **Wgraj klucz**). Klucza, który właśnie podpisuje, nie można unieważnić.
+2. **Unieważnij stary klucz** w sekcji **Wycofane klucze** pod aktualnym. Lista pokazuje, ile ważnych licencji podpisał każdy klucz. Unieważniony klucz znika spod adresu JWKS, licencje nim podpisane przestają działać i nie można go wgrać ponownie. Tego nie da się cofnąć. Działa także bez licencji Pro.
+3. **Wystaw nowe licencje** kupującym, których licencje były podpisane starym kluczem.
+
+Aplikacja, która pobiera adres JWKS, zauważy zmianę przy następnym odświeżeniu (adres jest buforowany przez 5 minut). Aplikacja z kluczami publicznymi zapisanymi na stałe w kodzie musi usunąć unieważniony klucz sama, w aktualizacji.
 :::
 
 ### 2. Włącz licencje w produkcie

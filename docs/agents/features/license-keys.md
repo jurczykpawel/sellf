@@ -22,8 +22,14 @@ then every retired key, so licenses signed before the change keep verifying offl
 active key signs. Each JWKS entry is a standard EC P-256 JWK (`kty`, `crv`, `x`, `y`, `kid`,
 `alg: ES256`, `use: sig`) plus `pem` (same key, SPKI PEM — used by `sdk.ts` and the docs' verifiers)
 and `status` (`active` | `retired`). The token itself is not a JWS (DER signature over the base64url
-payload), so JOSE JWT verifiers do not apply. Cancelling a leaked key (and re-signing live
-licenses) is not built yet — a retired key still verifies.
+payload), so JOSE JWT verifiers do not apply.
+
+**Revoking a leaked key:** `revokeSellerLicenseKey` → service-role-only `revoke_seller_license_key()`, under the
+same per-seller lock as a key change. It takes a retired key only (the signing key is replaced first), sets
+`revoked_at` and writes `audit_log` in one transaction. A revoked key is left out of `seller_license_public_keys`
+(JWKS), and `replace_seller_license_key` refuses to save it again (`PT410` → `KEY_REVOKED`). No Pro license is
+needed; demo mode refuses. `issued_licenses` rows are not changed, so the shop still shows them as issued;
+re-issuing them is not built yet. Panel: `RetiredLicenseKeys.tsx`. Tests: `tests/unit/integration-secrets/`.
 
 **Custody (both supported):** `managed` — Sellf generates the keypair; `byok` — the
 seller uploads their own private key. Private keys are encrypted at rest with
@@ -45,7 +51,7 @@ are revoked together; partial refunds keep them active. The issuance trigger ser
 transaction and records delayed fulfillment as already revoked. Free grants retain their
 `free_<user>_<product>` reference and have no payment transaction. A manual grant whose end changes
 re-signs (later end, same order) or replaces (earlier end, next order) its license; `updateGrantAccess` mails the
-new key after the commit, a re-signed one once per new end (`sendLicenseMail({ renewed })` keys it `order@exp`). On **subscription end**
+new key after the commit (for an API key without `licenses:write` it changes the access only, `keepLicense`), a re-signed one once per new end (`sendLicenseMail({ renewed })` keys it `order@exp`). On **subscription end**
 (`customer.subscription.deleted` revokes the licenses of the subscription's invoices; a cancellation
 at period end keeps them valid until then; a subscription ending `unpaid`/`incomplete_expired` revokes them as `expired`) and **manually** via `DELETE /api/admin/licenses/:id`.
 All flip `revoked_at` and record `issued_licenses.revocation_reason` (`refund` / `manual` / `order_cancelled` /

@@ -4551,6 +4551,22 @@
       "system": "System"
     },
     "licenseKeys": {
+      "keyRevoked": "Ten klucz został unieważniony i nie można go użyć ponownie. Wygeneruj albo wgraj inny klucz.",
+      "retired": {
+        "title": "Wycofane klucze",
+        "hint": "Nie podpisują już nowych licencji, ale nadal potwierdzają starsze. Unieważnij klucz, jeśli jego klucz prywatny wyciekł.",
+        "added": "dodany {date}",
+        "licenses": "{count, plural, one {# ważna licencja} few {# ważne licencje} many {# ważnych licencji} other {# ważnej licencji}}",
+        "revoke": "Unieważnij",
+        "confirmTitle": "Unieważnić klucz {kid}?",
+        "confirmStops": "{count, plural, =0 {Żadna ważna licencja nie jest podpisana tym kluczem.} one {Przestanie działać # licencja podpisana tym kluczem.} few {Przestaną działać # licencje podpisane tym kluczem.} many {Przestanie działać # licencji podpisanych tym kluczem.} other {Przestanie działać # licencji podpisanych tym kluczem.}}",
+        "confirmFinal": "Tego nie da się cofnąć. Kupującym, których to dotyczy, trzeba wystawić nowe licencje.",
+        "confirm": "Unieważnij klucz",
+        "cancel": "Anuluj",
+        "success": "Klucz unieważniony",
+        "error": "Klucz nie został unieważniony",
+        "loadError": "Nie udało się wczytać wycofanych kluczy"
+      },
       "title": "Klucz podpisujący licencje",
       "subtitle": "Podpisuj klucze licencyjne wystawiane przy zakupie",
       "description": "Klienci weryfikują klucze offline przy użyciu Twojego klucza publicznego. Klucz prywatny pozostaje tajny — nigdy nie opuszcza serwera.",
@@ -4604,7 +4620,7 @@
         "copyCode": "Kopiuj",
         "rotationTitle": "Zmiana klucza",
         "rotationBody": "Po wygenerowaniu lub wgraniu nowego klucza to on podpisuje nowe licencje. Poprzedni klucz jest wycofany, nie unieważniony: Adres JWKS dalej go publikuje ze statusem \"retired\", więc licencje nim podpisane dalej przechodzą weryfikację. Weryfikator wybiera klucz po kid i nie wymaga zmian.",
-        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym.",
+        "rotationFix": "Zmiana klucza nie unieważnia starego. Jeśli Twój klucz prywatny wyciekł, sam nowy klucz nie zablokuje licencji podpisanych starym: unieważnij też stary klucz w sekcji Wycofane klucze, a potem wystaw nowe licencje.",
         "close": "Zamknij"
       },
       "proRequired": "Podpisywanie licencji wymaga licencji Pro.",

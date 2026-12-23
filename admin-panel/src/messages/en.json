@@ -4551,6 +4551,22 @@
       "system": "System"
     },
     "licenseKeys": {
+      "keyRevoked": "This key was revoked, so it cannot be used again. Generate or upload a different key.",
+      "retired": {
+        "title": "Retired keys",
+        "hint": "They no longer sign new licenses but still verify older ones. Revoke a key if its private key has leaked.",
+        "added": "added {date}",
+        "licenses": "{count, plural, one {# valid license} other {# valid licenses}}",
+        "revoke": "Revoke",
+        "confirmTitle": "Revoke key {kid}?",
+        "confirmStops": "{count, plural, =0 {No valid license is signed with this key.} one {# license signed with this key stops working.} other {# licenses signed with this key stop working.}}",
+        "confirmFinal": "This cannot be undone. Buyers of the affected licenses need new ones.",
+        "confirm": "Revoke key",
+        "cancel": "Cancel",
+        "success": "Key revoked",
+        "error": "The key was not revoked",
+        "loadError": "Failed to load retired keys"
+      },
       "title": "License signing key",
       "subtitle": "Sign the license keys your products issue on purchase",
       "description": "Customers verify these keys offline using your public key. Keep the private key secret — it never leaves the server.",
@@ -4604,7 +4620,7 @@
         "copyCode": "Copy",
         "rotationTitle": "Changing the key",
         "rotationBody": "Generating or uploading a new key makes it the key that signs new licenses. The previous key is retired, not cancelled: the JWKS URL keeps publishing it with status \"retired\", so licenses it signed keep verifying. Your verifier picks the key by kid and needs no change.",
-        "rotationFix": "A key change does not cancel the old key. If your private key has leaked, a new key alone does not stop licenses signed with the old one.",
+        "rotationFix": "A key change does not cancel the old key. If your private key has leaked, a new key alone does not stop licenses signed with the old one: also revoke the old key under Retired keys, then issue new licenses.",
         "close": "Close"
       },
       "proRequired": "License key signing requires a Pro license.",

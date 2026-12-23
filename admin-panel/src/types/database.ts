@@ -4332,6 +4332,7 @@ export type Database = {
           kid: string
           original_seller_id: string
           public_key: string
+          revoked_at: string | null
           seller_id: string | null
         }
         Insert: {
@@ -4346,6 +4347,7 @@ export type Database = {
           kid: string
           original_seller_id: string
           public_key: string
+          revoked_at?: string | null
           seller_id?: string | null
         }
         Update: {
@@ -4360,6 +4362,7 @@ export type Database = {
           kid?: string
           original_seller_id?: string
           public_key?: string
+          revoked_at?: string | null
           seller_id?: string | null
         }
         Relationships: [
@@ -8141,6 +8144,10 @@ export type Database = {
           p_user_id: string
         }
         Returns: boolean
+      }
+      revoke_seller_license_key: {
+        Args: { p_kid: string; p_seller_id: string }
+        Returns: Json
       }
       rotate_webhook_secret: {
         Args: {

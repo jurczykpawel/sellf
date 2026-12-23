@@ -4017,3 +4017,76 @@ CREATE POLICY "Service role full access" ON public.stripe_configurations FOR ALL
 REVOKE ALL ON public.integrations_config FROM anon, authenticated;
 DROP POLICY "Admins manage config" ON public.integrations_config;
 CREATE POLICY "Service role full access" ON public.integrations_config FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+-- ===== Revoking a license signing key =====
+ALTER TABLE public.seller_license_keys ADD COLUMN revoked_at timestamptz,
+  ADD CONSTRAINT seller_license_keys_revoked_not_active CHECK (revoked_at IS NULL OR NOT is_active);
+
+CREATE FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text) RETURNS jsonb
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  target public.seller_license_keys%ROWTYPE;
+  affected integer;
+BEGIN
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('seller_license_keys:' || p_seller_id::text, 0));
+  SELECT * INTO target FROM public.seller_license_keys WHERE seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NULL;
+  IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'code', 'NOT_FOUND'); END IF;
+  -- The signing key is replaced first, so the shop is never left without one.
+  IF target.is_active THEN RETURN jsonb_build_object('success', false, 'code', 'ACTIVE'); END IF;
+  SELECT count(*) INTO affected FROM public.issued_licenses
+    WHERE original_seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
+  UPDATE public.seller_license_keys SET revoked_at = now() WHERE id = target.id;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+  VALUES ('seller_license_keys', 'UPDATE', p_seller_id, p_seller_id,
+    jsonb_build_object('action', 'license_key.revoked', 'kid', p_kid, 'licenses', affected));
+  RETURN jsonb_build_object('success', true, 'licenses', affected);
+END $$;
+REVOKE ALL ON FUNCTION public.revoke_seller_license_key(uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.revoke_seller_license_key(uuid, text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.seller_license_public_keys(seller uuid) RETURNS TABLE(kid text, public_key text, alg text, status text)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT k.kid, k.public_key, k.alg,
+         CASE WHEN k.is_active THEN 'active' ELSE 'retired' END
+  FROM public.seller_license_keys k
+  WHERE k.original_seller_id = seller AND k.revoked_at IS NULL
+  ORDER BY k.is_active DESC, k.created_at DESC, k.kid;
+$$;
+
+CREATE OR REPLACE FUNCTION public.replace_seller_license_key(p_seller_id uuid, p_kid text, p_public_key text, p_encrypted_key text, p_encryption_iv text, p_encryption_tag text, p_custody text) RETURNS text
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF p_seller_id IS NULL OR coalesce(p_kid, '') = '' OR coalesce(p_public_key, '') = ''
+     OR coalesce(p_encrypted_key, '') = '' OR coalesce(p_encryption_iv, '') = ''
+     OR coalesce(p_encryption_tag, '') = '' THEN
+    RAISE EXCEPTION 'replace_seller_license_key: missing key data' USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('seller_license_keys:' || p_seller_id::text, 0));
+
+  IF EXISTS (SELECT 1 FROM public.seller_license_keys WHERE seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'replace_seller_license_key: this key was revoked' USING ERRCODE = 'PT410';
+  END IF;
+
+  UPDATE public.seller_license_keys
+     SET is_active = false
+   WHERE seller_id = p_seller_id
+     AND is_active = true
+     AND kid <> p_kid;
+
+  INSERT INTO public.seller_license_keys
+    (seller_id, original_seller_id, kid, public_key, encrypted_key, encryption_iv, encryption_tag, custody, is_active)
+  VALUES
+    (p_seller_id, p_seller_id, p_kid, p_public_key, p_encrypted_key, p_encryption_iv, p_encryption_tag, p_custody, true)
+  ON CONFLICT (seller_id, kid) DO UPDATE
+    SET public_key = EXCLUDED.public_key,
+        encrypted_key = EXCLUDED.encrypted_key,
+        encryption_iv = EXCLUDED.encryption_iv,
+        encryption_tag = EXCLUDED.encryption_tag,
+        custody = EXCLUDED.custody,
+        is_active = true;
+
+  RETURN p_kid;
+END $$;

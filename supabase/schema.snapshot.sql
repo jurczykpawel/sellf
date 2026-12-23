@@ -14657,6 +14657,10 @@ BEGIN
 
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('seller_license_keys:' || p_seller_id::text, 0));
 
+  IF EXISTS (SELECT 1 FROM public.seller_license_keys WHERE seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'replace_seller_license_key: this key was revoked' USING ERRCODE = 'PT410';
+  END IF;
+
   UPDATE public.seller_license_keys
      SET is_active = false
    WHERE seller_id = p_seller_id
@@ -15301,6 +15305,35 @@ END $$;
 ALTER FUNCTION public.revoke_order_product_access(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) OWNER TO postgres;
 
 --
+-- Name: revoke_seller_license_key(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  target public.seller_license_keys%ROWTYPE;
+  affected integer;
+BEGIN
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('seller_license_keys:' || p_seller_id::text, 0));
+  SELECT * INTO target FROM public.seller_license_keys WHERE seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NULL;
+  IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'code', 'NOT_FOUND'); END IF;
+  -- The signing key is replaced first, so the shop is never left without one.
+  IF target.is_active THEN RETURN jsonb_build_object('success', false, 'code', 'ACTIVE'); END IF;
+  SELECT count(*) INTO affected FROM public.issued_licenses
+    WHERE original_seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
+  UPDATE public.seller_license_keys SET revoked_at = now() WHERE id = target.id;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+  VALUES ('seller_license_keys', 'UPDATE', p_seller_id, p_seller_id,
+    jsonb_build_object('action', 'license_key.revoked', 'kid', p_kid, 'licenses', affected));
+  RETURN jsonb_build_object('success', true, 'licenses', affected);
+END $$;
+
+
+ALTER FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text) OWNER TO postgres;
+
+--
 -- Name: revoke_terminal_order_licenses(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15645,7 +15678,7 @@ CREATE FUNCTION public.seller_license_public_keys(seller uuid) RETURNS TABLE(kid
   SELECT k.kid, k.public_key, k.alg,
          CASE WHEN k.is_active THEN 'active' ELSE 'retired' END
   FROM public.seller_license_keys k
-  WHERE k.original_seller_id = seller
+  WHERE k.original_seller_id = seller AND k.revoked_at IS NULL
   ORDER BY k.is_active DESC, k.created_at DESC, k.kid;
 $$;
 
@@ -19447,7 +19480,9 @@ CREATE TABLE public.seller_license_keys (
     is_active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     original_seller_id uuid NOT NULL,
-    CONSTRAINT seller_license_keys_custody_check CHECK ((custody = ANY (ARRAY['managed'::text, 'byok'::text])))
+    revoked_at timestamp with time zone,
+    CONSTRAINT seller_license_keys_custody_check CHECK ((custody = ANY (ARRAY['managed'::text, 'byok'::text]))),
+    CONSTRAINT seller_license_keys_revoked_not_active CHECK (((revoked_at IS NULL) OR (NOT is_active)))
 );
 
 
@@ -27974,6 +28009,8 @@ function | public.revoke_order_licenses(p_product_id uuid, p_order_ids text[], p
 function | public.revoke_order_licenses(p_product_id uuid, p_order_ids text[], p_reason text) | service_role | EXECUTE | postgres | -
 function | public.revoke_order_product_access(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.revoke_order_product_access(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
+function | public.revoke_seller_license_key(p_seller_id uuid, p_kid text) | postgres | EXECUTE | postgres | -
+function | public.revoke_seller_license_key(p_seller_id uuid, p_kid text) | service_role | EXECUTE | postgres | -
 function | public.revoke_terminal_order_licenses() | postgres | EXECUTE | postgres | -
 function | public.rotate_webhook_secret(p_endpoint_id uuid, p_secret text, p_actor_id uuid, p_api_key_id uuid) | postgres | EXECUTE | postgres | -
 function | public.rotate_webhook_secret(p_endpoint_id uuid, p_secret text, p_actor_id uuid, p_api_key_id uuid) | service_role | EXECUTE | postgres | -

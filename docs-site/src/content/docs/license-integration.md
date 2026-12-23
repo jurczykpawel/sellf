@@ -39,7 +39,15 @@ When a key already exists, **Generate key** asks for confirmation first, because
 
 Saving the new key and retiring the previous one happen in one transaction. A verifier should keep accepting `retired` keys and refresh JWKS when it encounters an unknown `kid`. This is a planned signing-key change.
 
-A changed key does not help if someone has stolen your private key: the old key keeps verifying licenses. Sellf does not yet offer cancelling a leaked key.
+A changed key alone does not help if someone has stolen your private key: the old key keeps verifying licenses until you revoke it (from 2026.12.6).
+
+**If your private key has leaked,** do these in order:
+
+1. **Make a new key** (**Generate key** or **Upload key**). The signing key cannot be revoked while it is the current one.
+2. **Revoke the old key** in **Retired keys** under the current key. The list shows how many valid licenses each key signed. A revoked key leaves the JWKS URL, licenses signed with it stop verifying, and it cannot be uploaded again. This cannot be undone. It works without a Pro license.
+3. **Issue new licenses** to the buyers whose licenses were signed with the old key.
+
+An application that downloads the JWKS URL picks up the change at its next refresh (the URL is cached for 5 minutes). An application with the public keys written into its code must remove the revoked key itself, in an update.
 :::
 
 ### 2. Turn on licenses for a product
