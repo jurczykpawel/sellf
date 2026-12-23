@@ -1,5 +1,3 @@
-import { useSupabaseBuyerEmails } from '../../helpers/buyer-email-setting';
-useSupabaseBuyerEmails();
 /**
  * The page after payment hands the buyer's e-mail and name to the offer or thank-you address only in
  * the buyer's own browser: signed in, or holding the device cookie saved with the order. An order

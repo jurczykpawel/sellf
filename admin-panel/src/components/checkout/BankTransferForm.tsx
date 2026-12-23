@@ -49,7 +49,7 @@ export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTerm
       if (result.code === SALE_UNITS_CODE) { onSaleUnits(result.left); captcha.reset(); setBusy(false); return; }
       if (!response.ok) { setError(t(response.status === 429 ? 'limit' : 'orderError')); captcha.reset(); setBusy(false); return; }
       // A full load: GTM and Pixel started on the checkout stay in memory across a client-side navigation.
-      window.location.assign(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`);
+      window.location.assign(new URL(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`, window.location.origin));
     } catch { setError(t('orderError')); captcha.reset(); setBusy(false); }
   }
   return <form onSubmit={submit} className="space-y-4 mt-4">

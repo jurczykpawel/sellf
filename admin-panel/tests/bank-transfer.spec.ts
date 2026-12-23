@@ -214,6 +214,27 @@ test('(d) cancel requires a reason, returns event seat and access, and offers ma
   await expect(invoice.getByRole('button', { name: 'Oznacz jako skorygowaną' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('cancelled.png'), fullPage: true });
 });
+test('the order page opened by the transfer form sends nothing to any tracking tool, with everything accepted', async ({ page }) => {
+  test.setTimeout(120000);
+  const ids = { gtm_container_id: 'GTM-ORDERS1', facebook_pixel_id: '123456789012345', umami_website_id: '11111111-1111-4111-8111-111111111111', umami_script_url: 'https://umami-orders.example/script.js' };
+  const saved = await checked(await db.from('integrations_config').select(Object.keys(ids).join(',') + ',cookie_consent_enabled,fb_capi_enabled').eq('id', 1).single());
+  await checked(await db.from('integrations_config').update({ ...ids, cookie_consent_enabled: true, fb_capi_enabled: true }).eq('id', 1).select());
+  const tracking = /googletagmanager\.com|facebook\.(net|com)|umami-orders\.example|\/api\/tracking\//;
+  const fromCheckout: string[] = [], fromOrder: string[] = [];
+  await page.route(/googletagmanager\.com|facebook\.(net|com)|umami-orders\.example|\/api\/tracking\//, route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+  page.on('request', request => { if (tracking.test(request.url())) (new URL(page.url()).pathname.includes('/order/') ? fromOrder : fromCheckout).push(request.url()); });
+  try {
+    await place(page, `untracked-${randomUUID()}@example.com`);
+    await page.waitForLoadState('networkidle');
+    expect(fromCheckout.length).toBeGreaterThan(0);
+    expect(fromOrder).toEqual([]);
+    await page.goto(`/order/${randomUUID()}/participants?token=x`);
+    await page.waitForLoadState('networkidle');
+    expect(fromOrder).toEqual([]);
+  } finally {
+    await checked(await db.from('integrations_config').update(saved as never).eq('id', 1).select());
+  }
+});
 test('(e) missing and invalid captcha cannot place an order', async ({ request }) => {
   expect((await (await request.get('/api/runtime-config')).json()).captcha.provider).toBe('altcha');
   const body = { productId: product.id, email: 'no-captcha@example.com', moduleValues: {}, termsAccepted: true };
