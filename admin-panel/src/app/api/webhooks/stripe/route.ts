@@ -319,19 +319,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Failed verifications are counted per network, apart from the limit of genuine events.
+  // Failed verifications are counted per network, apart from the limit of genuine events. A network
+  // that used them up can be shared with Stripe, so its signatures are still checked: with a lower body
+  // ceiling, and a refusal is neither logged nor counted. An unreadable counter counts as used up.
   const source = await getRateLimitIdentifier();
-  if (!(await hasRateLimitSlot('stripe_webhook_invalid', 30, 1, source))) {
-    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
-  }
+  const failuresUsedUp = !(await hasRateLimitSlot('stripe_webhook_invalid', 30, 1, source).catch(() => false));
+  const refused = () => NextResponse.json({ error: 'Too many requests' }, { status: 429 });
 
   // SECURITY: Get raw body for signature verification
   // The body must not be parsed/modified before verification
   let body: string;
   try {
-    body = await readBodyWithByteLimit(request, STRIPE_WEBHOOK_MAX_BODY_BYTES);
+    body = await readBodyWithByteLimit(request, failuresUsedUp ? 512 * 1024 : STRIPE_WEBHOOK_MAX_BODY_BYTES);
   } catch (err) {
     if (err instanceof ApiPayloadTooLargeError) {
+      if (failuresUsedUp) return refused();
       return NextResponse.json({ error: 'Request body too large' }, { status: 413 });
     }
     throw err;
@@ -344,6 +346,7 @@ export async function POST(request: NextRequest) {
   try {
     event = await verifyWebhookSignature(body, signature);
   } catch (err) {
+    if (failuresUsedUp) return refused();
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[Stripe Webhook] Signature verification failed:', message);
     await checkRateLimitForIdentifier('stripe_webhook_invalid', 30, 1, source);

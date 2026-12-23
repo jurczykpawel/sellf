@@ -45,16 +45,35 @@ describe('Stripe webhook', () => {
     expect(incoming.bodyUsed).toBe(false);
   });
 
-  it('refuses a network after thirty failed signatures, without reading the body or logging', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const exhaust = async () => {
     for (let i = 0; i < 30; i++) expect((await POST(request(event, signed(event, 'whsec_wrong')))).status).toBe(400);
+  };
+
+  it('refuses the 31st failed signature of a network without logging', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await exhaust();
     log.mockClear();
-    const incoming = request(event, signed(event, 'whsec_wrong'));
-    expect((await POST(incoming)).status).toBe(429);
-    expect(incoming.bodyUsed).toBe(false);
+    expect((await POST(request(event, signed(event, 'whsec_wrong')))).status).toBe(429);
     expect(log).not.toHaveBeenCalled();
     log.mockRestore();
-    sender.ip = '10.255.255.254';
+  }, 30_000);
+
+  it('still processes a genuine event of a network whose failures are used up', async () => {
+    await exhaust();
     expect((await POST(request(event, signed(event)))).status).toBe(200);
+  }, 30_000);
+
+  it('reads at most 512 KB once the failures are used up', async () => {
+    await exhaust();
+    let sent = 0;
+    const body = new ReadableStream({ pull(controller) {
+      sent += 64 * 1024;
+      controller.enqueue(new Uint8Array(64 * 1024));
+      if (sent >= 5 * 1024 * 1024) controller.close();
+    } });
+    sender.signature = 't=1,v1=abc';
+    const incoming = new NextRequest('http://localhost/api/webhooks/stripe', { method: 'POST', body, duplex: 'half', headers: { 'stripe-signature': 't=1,v1=abc' } } as never);
+    expect((await POST(incoming)).status).toBe(429);
+    expect(sent).toBeLessThan(1024 * 1024);
   }, 30_000);
 });
