@@ -69,9 +69,10 @@ class DatabaseReset(unittest.TestCase):
         self.addCleanup(self.environment.stop)
 
     def test_stops_the_matching_writer_before_reset_and_restores_it_before_readiness(self):
-        calls = []
+        calls, cli_environments = [], []
         def run(command, **kwargs):
             calls.append(command)
+            if command[0] == '/fixture/supabase': cli_environments.append(kwargs.get('env', os.environ))
             if command[:2] == ['docker', 'inspect']: return subprocess.CompletedProcess(command, 0, 'true\n', '')
             if command[0] == '/fixture/supabase' and command[1] == 'status': return subprocess.CompletedProcess(command, 0, '{"API_URL":"http://127.0.0.1:55321","SERVICE_ROLE_KEY":"fixture-key"}', '')
             return subprocess.CompletedProcess(command, 0, '', '')
@@ -83,6 +84,9 @@ class DatabaseReset(unittest.TestCase):
         self.assertLess(stop, reset)
         self.assertLess(reset, resume)
         self.assertLess(resume, calls.index(['ready']))
+        # The npm launcher runs whatever the variable names, so handing it on makes it call itself.
+        self.assertEqual(len(cli_environments), 2)
+        self.assertFalse(any('SUPABASE_CLI_BINARY_OVERRIDE' in env for env in cli_environments))
 
     def test_restores_the_writer_and_preserves_the_reset_error(self):
         calls = []
