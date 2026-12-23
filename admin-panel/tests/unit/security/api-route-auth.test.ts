@@ -115,6 +115,7 @@ const PUBLIC_ROUTES = new Set([
   'licenses/jwks/route.ts',                   // Seller license public keys — public keys only, rate-limited
   'v1/openapi.json/route.ts',                 // OpenAPI description of API v1 — no data or secrets, rate-limited
   'licenses/revoked/route.ts',                // Seller revocation list — public, rate-limited
+  'licenses/exchange/route.ts',               // Replaced license key for the current one — the old token is the credential, rate-limited
   'loginwall/gate.js/route.ts',               // Element gating runtime script — per-product, rate-limited, no secrets
 ]);
 
