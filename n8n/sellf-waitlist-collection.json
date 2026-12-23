@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 420,
-        "content": "## Collect Sellf waitlist signups into a Listmonk list\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - can show a waitlist form on a product page before launch. Every signup emits a signed `waitlist.signup` webhook; this workflow verifies the `X-Sellf-Signature` HMAC header, acknowledges immediately and subscribes the person to a [Listmonk](https://listmonk.app) list, with the product name and id stored as queryable attributes - so at launch you can email exactly the people who asked for that product. Fully self-hosted end to end.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In Listmonk create an API user (**Admin → Settings → Users**) and note the target list's id.\n3. Fill in **Configuration (EDIT ME)**: the webhook secret, Listmonk URL and list id. On **Add to Listmonk** select a Header Auth credential: Name `Authorization`, Value `token <api user>:<api token>`.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate and enable the waitlist on a Sellf product.\n\n### Customization tips\nListmonk's double opt-in confirmation replaces a custom \"thanks for joining\" email - flip `preconfirm_subscriptions` to `true` in **Add to Listmonk** if you don't want it. Prefer MailerLite or Mailchimp? Swap the last node; everything else stays.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
+        "content": "## Collect Sellf waitlist signups into a Listmonk list\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - can show a waitlist form on a product page before launch. Every signup emits a signed `waitlist.signup` webhook; this workflow verifies the `X-Sellf-Signature` HMAC header, acknowledges immediately and subscribes the person to a [Listmonk](https://listmonk.app) list, with the product name and id stored as queryable attributes - so at launch you can email exactly the people who asked for that product. Fully self-hosted end to end.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In Listmonk create an API user (**Admin → Settings → Users**) and note the target list's id.\n3. Fill in **Configuration (EDIT ME)**: the webhook secret, Listmonk URL and list id. The list must be **double opt-in** (otherwise the run fails; `allowSingleOptIn: true` turns this off). On **Get Listmonk List** and **Add to Listmonk** select a Header Auth credential: Name `Authorization`, Value `token <api user>:<api token>`.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate and enable the waitlist on a Sellf product.\n\n### Customization tips\nListmonk's double opt-in confirmation replaces a custom \"thanks for joining\" email - flip `preconfirm_subscriptions` to `true` in **Add to Listmonk** if you don't want it. Prefer MailerLite or Mailchimp? Swap the last node; everything else stays.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
       }
     },
     {
@@ -130,6 +130,12 @@
               "name": "listmonkListId",
               "value": 1,
               "type": "number"
+            },
+            {
+              "id": "a7",
+              "name": "allowSingleOptIn",
+              "value": false,
+              "type": "boolean"
             }
           ]
         },
@@ -138,7 +144,7 @@
           "stripBinary": false
         }
       },
-      "notes": "Keys live in an n8n Header Auth credential (nodes: Add to Listmonk): Name Authorization, Value token <api user>:<api token>."
+      "notes": "Keys live in an n8n Header Auth credential (nodes: Get Listmonk List, Add to Listmonk): Name Authorization, Value token <api user>:<api token>."
     },
     {
       "id": "verify-1",
@@ -307,7 +313,7 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth"
       },
-      "notes": "statusCode 200 = subscribed, 409 = already on the list (safe). Double opt-in stays on - Listmonk sends the confirmation email."
+      "notes": "statusCode 200 = subscribed, 409 = already on the list (safe). On a double opt-in list Listmonk sends the confirmation email."
     },
     {
       "parameters": {
@@ -327,6 +333,39 @@
         580
       ],
       "notes": "Runs each delivery once. Resending it from Sellf does nothing: if a later step failed, open the failed run in n8n and click Retry."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuration (EDIT ME)').item.json.listmonkUrl }}/api/lists/{{ $('Configuration (EDIT ME)').item.json.listmonkListId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "6b42bb00-2e7f-527a-a89d-4c05d5f6cbd0",
+      "name": "Get Listmonk List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        580
+      ],
+      "notes": "Same credential as Add to Listmonk."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Anyone can type any address into the form: only a double opt-in list asks its owner to confirm.\nconst config = $('Configuration (EDIT ME)').first().json;\nconst optin = $('Get Listmonk List').first().json.data?.optin;\nif (optin !== 'double' && config.allowSingleOptIn !== true) {\n  throw new Error(`Listmonk list ${config.listmonkListId} is not double opt-in. Set Optin to \"Double opt-in\" on the list in Listmonk (or set allowSingleOptIn to true), then add this signup there: Retry reuses the list settings read by this run.`);\n}\nreturn $('Extract Signup').all();"
+      },
+      "id": "0ba1bb65-b2ea-5ca9-b230-d797f8aab9f5",
+      "name": "Require Double Opt-in",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1250,
+        580
+      ]
     }
   ],
   "connections": {
@@ -407,7 +446,7 @@
       "main": [
         [
           {
-            "node": "Add to Listmonk",
+            "node": "Get Listmonk List",
             "type": "main",
             "index": 0
           }
@@ -419,6 +458,28 @@
         [
           {
             "node": "Is Waitlist Signup?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Listmonk List": {
+      "main": [
+        [
+          {
+            "node": "Require Double Opt-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require Double Opt-in": {
+      "main": [
+        [
+          {
+            "node": "Add to Listmonk",
             "type": "main",
             "index": 0
           }

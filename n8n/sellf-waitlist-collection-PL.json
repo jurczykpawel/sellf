@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 420,
-        "content": "## Zbieraj zapisy na waitlistę Sellfa do listy w Listmonku\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - potrafi pokazać formularz waitlisty na stronie produktu przed premierą. Każdy zapis emituje podpisany webhook `waitlist.signup`; ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, odpowiada od razu i zapisuje osobę na listę [Listmonka](https://listmonk.app) z nazwą i id produktu w atrybutach - więc na premierę mailujesz dokładnie do tych, którzy o ten produkt prosili. W pełni self-hosted od początku do końca.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Listmonku utwórz użytkownika API (**Admin → Settings → Users**) i zanotuj id listy docelowej.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Listmonka i id listy. W **Add to Listmonk** wybierz poświadczenie Header Auth: Name `Authorization`, Value `token <użytkownik API>:<token API>`.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n; aktywuj i włącz waitlistę na produkcie Sellfa.\n\n### Możliwości modyfikacji\nDouble opt-in Listmonka zastępuje osobny mail \"dzięki za zapis\" - przełącz `preconfirm_subscriptions` na `true` w **Add to Listmonk**, jeśli go nie chcesz. Wolisz MailerLite albo Mailchimpa? Podmień ostatni node.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
+        "content": "## Zbieraj zapisy na waitlistę Sellfa do listy w Listmonku\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - potrafi pokazać formularz waitlisty na stronie produktu przed premierą. Każdy zapis emituje podpisany webhook `waitlist.signup`; ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, odpowiada od razu i zapisuje osobę na listę [Listmonka](https://listmonk.app) z nazwą i id produktu w atrybutach - więc na premierę mailujesz dokładnie do tych, którzy o ten produkt prosili. W pełni self-hosted od początku do końca.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Listmonku utwórz użytkownika API (**Admin → Settings → Users**) i zanotuj id listy docelowej.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Listmonka i id listy. Lista musi mieć **double opt-in** (inaczej bieg kończy się błędem; `allowSingleOptIn: true` to wyłącza). W **Get Listmonk List** i **Add to Listmonk** wybierz poświadczenie Header Auth: Name `Authorization`, Value `token <użytkownik API>:<token API>`.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n; aktywuj i włącz waitlistę na produkcie Sellfa.\n\n### Możliwości modyfikacji\nDouble opt-in Listmonka zastępuje osobny mail \"dzięki za zapis\" - przełącz `preconfirm_subscriptions` na `true` w **Add to Listmonk**, jeśli go nie chcesz. Wolisz MailerLite albo Mailchimpa? Podmień ostatni node.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -130,6 +130,12 @@
               "name": "listmonkListId",
               "value": 1,
               "type": "number"
+            },
+            {
+              "id": "a7",
+              "name": "allowSingleOptIn",
+              "value": false,
+              "type": "boolean"
             }
           ]
         },
@@ -138,7 +144,7 @@
           "stripBinary": false
         }
       },
-      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Add to Listmonk): Name Authorization, Value token <użytkownik API>:<token API>."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Get Listmonk List, Add to Listmonk): Name Authorization, Value token <użytkownik API>:<token API>."
     },
     {
       "id": "verify-1",
@@ -307,7 +313,7 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth"
       },
-      "notes": "statusCode 200 = subscribed, 409 = already on the list (safe). Double opt-in stays on - Listmonk sends the confirmation email."
+      "notes": "statusCode 200 = subscribed, 409 = already on the list (safe). On a double opt-in list Listmonk sends the confirmation email."
     },
     {
       "parameters": {
@@ -327,6 +333,39 @@
         580
       ],
       "notes": "Każda dostawa działa raz. Ponowne wysłanie z Sellfa nic nie zrobi: gdy dalszy krok się nie uda, otwórz nieudany bieg w n8n i kliknij Retry."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Configuration (EDIT ME)').item.json.listmonkUrl }}/api/lists/{{ $('Configuration (EDIT ME)').item.json.listmonkListId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "6b42bb00-2e7f-527a-a89d-4c05d5f6cbd0",
+      "name": "Get Listmonk List",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        580
+      ],
+      "notes": "To samo poświadczenie co w Add to Listmonk."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Anyone can type any address into the form: only a double opt-in list asks its owner to confirm.\nconst config = $('Configuration (EDIT ME)').first().json;\nconst optin = $('Get Listmonk List').first().json.data?.optin;\nif (optin !== 'double' && config.allowSingleOptIn !== true) {\n  throw new Error(`Listmonk list ${config.listmonkListId} is not double opt-in. Set Optin to \"Double opt-in\" on the list in Listmonk (or set allowSingleOptIn to true), then add this signup there: Retry reuses the list settings read by this run.`);\n}\nreturn $('Extract Signup').all();"
+      },
+      "id": "0ba1bb65-b2ea-5ca9-b230-d797f8aab9f5",
+      "name": "Require Double Opt-in",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1250,
+        580
+      ]
     }
   ],
   "connections": {
@@ -407,7 +446,7 @@
       "main": [
         [
           {
-            "node": "Add to Listmonk",
+            "node": "Get Listmonk List",
             "type": "main",
             "index": 0
           }
@@ -419,6 +458,28 @@
         [
           {
             "node": "Is Waitlist Signup?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Listmonk List": {
+      "main": [
+        [
+          {
+            "node": "Require Double Opt-in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require Double Opt-in": {
+      "main": [
+        [
+          {
+            "node": "Add to Listmonk",
             "type": "main",
             "index": 0
           }

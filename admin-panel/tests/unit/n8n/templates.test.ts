@@ -36,7 +36,7 @@ function scope(refs: Record<string, any>, input: any[]) {
   const $ = (name: string) => {
     if (!(name in refs)) throw new Error(`unexpected reference to "${name}"`);
     const item = { json: refs[name] };
-    return { first: () => item, item, isExecuted: refs[name] !== undefined };
+    return { first: () => item, all: () => [item], item, isExecuted: refs[name] !== undefined };
   };
   return { $, $input: { first: () => input[0], all: () => input }, $json: input[0]?.json };
 }
@@ -47,7 +47,7 @@ function runCode(t: Template, name: string, refs: Record<string, any> = {}, inpu
 /** Evaluate an n8n `={{ … }}` parameter. */
 function evaluate(value: string, refs: Record<string, any> = {}, json: any = {}): string {
   const s = scope(refs, [{ json }]);
-  return value.replace(/^=/, '').replace(/\{\{([\s\S]*)\}\}/, (_, code) =>
+  return value.replace(/^=/, '').replace(/\{\{([\s\S]*?)\}\}/g, (_, code) =>
     new Function('$', '$json', `return (${code});`)(s.$, s.$json));
 }
 
@@ -308,5 +308,33 @@ describe.each(FILES.filter((f) => has(load(f), 'Send Thank-you Email') && has(lo
   it('passes a created invoice and a purchase without one', () => {
     expect(() => check({ id: 7 })).not.toThrow();
     expect(() => check(undefined)).not.toThrow();
+  });
+});
+
+describe.each(FILES.filter((f) => f.startsWith('sellf-waitlist-collection')))('%s: the list confirms every address', (file) => {
+  const t = load(file);
+  const gate = (optin: string | undefined, allowSingleOptIn = false) => runCode(t, 'Require Double Opt-in', {
+    'Get Listmonk List': { data: { optin } },
+    'Configuration (EDIT ME)': { allowSingleOptIn, listmonkListId: 3 },
+    'Extract Signup': { email: 'ala@example.com' },
+  });
+
+  it('reads the list with the subscriber credential before adding the signup', () => {
+    expect(next(t, 'Extract Signup')).toEqual(['Get Listmonk List']);
+    expect(next(t, 'Get Listmonk List')).toEqual(['Require Double Opt-in']);
+    expect(next(t, 'Require Double Opt-in')).toEqual(['Add to Listmonk']);
+    const list = node(t, 'Get Listmonk List').parameters;
+    expect(list).toMatchObject({ method: 'GET', genericAuthType: 'httpHeaderAuth' });
+    expect(evaluate(list.url, { 'Configuration (EDIT ME)': { listmonkUrl: 'https://l.example', listmonkListId: 3 } })).toContain('/api/lists/3');
+    expect(config(t).allowSingleOptIn).toBe(false);
+  });
+
+  it.each(['single', undefined])('stops on a list with optin %s and says what to change', (optin) => {
+    expect(() => gate(optin)).toThrow(/list 3.*double opt-in/i);
+  });
+
+  it('passes the signup on for a double opt-in list, or when the seller allows single opt-in', () => {
+    expect(gate('double')[0].json.email).toBe('ala@example.com');
+    expect(gate('single', true)[0].json.email).toBe('ala@example.com');
   });
 });
