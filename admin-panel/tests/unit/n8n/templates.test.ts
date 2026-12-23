@@ -62,11 +62,12 @@ function delivery(body: object, secret = SECRET, ageSeconds = 10) {
     item: { json: { headers: { 'x-sellf-signature': `t=${t},v1=${v1}` } }, binary: { data: { data: Buffer.from(raw).toString('base64') } } },
   };
 }
-const verify = (t: Template, secret: string, signedWith = secret) => {
-  const sent = delivery({ id: 'd-1', event: 'purchase.completed' }, signedWith);
+const verify = (t: Template, secret: string, body: object = { id: 'd-1', event: 'purchase.completed' }) => {
+  const sent = delivery(body, secret);
   const [out] = runCode(t, 'Verify Signature', { 'Configuration (EDIT ME)': { webhookSecret: secret } }, [sent.item]);
   return { ...out.json, sent };
 };
+const verifyBody = (t: Template, body: object) => verify(t, SECRET, body);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -84,5 +85,45 @@ describe.each(WEBHOOK_FILES)('%s: only the endpoint signing secret opens the web
   it('accepts a request signed with the real secret 10 seconds ago', () => {
     expect(verify(t, SECRET).valid).toBe(true);
     expect(next(t, 'Signature Valid?', 0)).toEqual(['Respond OK']);
+  });
+});
+
+describe('both languages of a template', () => {
+  it.each(FILES.filter((f) => !f.endsWith('-PL.json')))('%s: the Polish copy differs only in the notes', (file) => {
+    const logic = (name: string) => {
+      const t = load(name);
+      return { ...t, name: '', nodes: t.nodes.filter((n) => !n.type.endsWith('.stickyNote')).map(({ notes: _notes, ...n }) => n) };
+    };
+    expect(logic(file.replace('.json', '-PL.json'))).toEqual(logic(file));
+  });
+});
+
+describe.each(WEBHOOK_FILES)('%s: one delivery runs once', (file) => {
+  const t = load(file);
+  const key = (body: object) => {
+    const verified = verifyBody(t, body);
+    return { verified, value: evaluate(node(t, 'Skip Repeated Deliveries').parameters.dedupeValue, { 'Verify Signature': verified }) };
+  };
+
+  it('checks every delivery against earlier runs right after answering 200', () => {
+    expect(next(t, 'Respond OK')).toEqual(['Skip Repeated Deliveries']);
+    expect(next(t, 'Skip Repeated Deliveries')).toHaveLength(1);
+    const skip = node(t, 'Skip Repeated Deliveries');
+    expect(skip).toMatchObject({ type: 'n8n-nodes-base.removeDuplicates', typeVersion: 2 });
+    expect(skip.parameters).toMatchObject({
+      operation: 'removeItemsSeenInPreviousExecutions',
+      logic: 'removeItemsWithAlreadySeenKeyValues',
+      options: { scope: 'node' },
+    });
+  });
+
+  it('keys on the signed delivery id, so a re-signed retry is the same delivery', () => {
+    expect(key({ id: 'd-1' }).value).toBe('d-1');
+    expect(key({ id: 'd-2' }).value).toBe('d-2');
+  });
+
+  it('keys a delivery without an id on the verified signature', () => {
+    const { verified, value } = key({ event: 'test' });
+    expect(value).toBe(verified.sent.v1);
   });
 });
