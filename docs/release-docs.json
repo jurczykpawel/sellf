@@ -2122,5 +2122,8 @@
   ],
   "34517cf180cd133ff6a62ee7d06b025cdde44b82": [
     "none — follow-up of the consent-at-payment fix; behaviour already documented in purchase-attribution.md"
+  ],
+  "e180c6cc09c78a68c046e0d7b15050750117707a": [
+    "cookie-consent.md"
   ]
 }
