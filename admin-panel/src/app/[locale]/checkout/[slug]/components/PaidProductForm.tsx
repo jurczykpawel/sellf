@@ -195,6 +195,20 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     }
   }, setSessionQueuePending));
 
+  // The current session is closed and forgotten, and the queue opens another one.
+  const restartSession = async () => {
+    confirmationPending.current = false;
+    forgetCheckoutSession(product.slug);
+    setPaymentProcessing(false);
+    await sessionQueue.update(null);
+    if (product.event_mode) await refreshEvents();
+    setClientSecret(null);
+    setBindingToken(null);
+    setCheckoutSessionId(null);
+    setLastCheckoutSessionSignature(null);
+    setCheckoutVisit(value => value + 1);
+  };
+
   useEffect(() => {
     const handlePageHide = () => {
       departed.current = true;
@@ -940,24 +954,14 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 collectTermsOfService={collectTermsOfService}
                 collectInvoiceRecipient={collectInvoiceRecipient}
                 trialDays={trialDays}
-                onTrialUsed={address => {
-                  // A new session for this address shows what is due today before the buyer pays.
+                onTrialUsed={async address => {
                   setSessionTrialDays(null);
                   setFormEmail(address);
                   setEmail(address);
+                  // Also for an unchanged address (the trial was used in another tab): a new session, never this one.
+                  await restartSession();
                 }}
-                onSessionExpired={async () => {
-                  confirmationPending.current = false;
-                  forgetCheckoutSession(product.slug);
-                  setPaymentProcessing(false);
-                  await sessionQueue.update(null);
-                  if (product.event_mode) await refreshEvents();
-                  setClientSecret(null);
-                  setBindingToken(null);
-                  setCheckoutSessionId(null);
-                  setLastCheckoutSessionSignature(null);
-                  setCheckoutVisit(value => value + 1);
-                }}
+                onSessionExpired={restartSession}
                 onCouponUnavailable={coupon.invalidateCoupon}
                 onSaleUnits={setSaleLeft}
               />
