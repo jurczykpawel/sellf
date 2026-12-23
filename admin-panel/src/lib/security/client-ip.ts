@@ -11,12 +11,13 @@ export function extractTrustedClientIp(headers: HeadersLike): string | null {
   if (process.env.TRUSTED_PROXY !== 'true') return null;
 
   const named = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
-  for (const name of named ? [named] : ['x-forwarded-for', 'x-real-ip']) {
-    const last = headers.get(name)?.split(',').map((s) => s.trim()).filter(Boolean).pop();
-    if (last && isIP(last)) return last;
-  }
+  const lastOf = (name: string) => headers.get(name)?.split(',').map((s) => s.trim()).filter(Boolean).pop();
+  // A present X-Forwarded-For decides alone: a client can add its own X-Real-IP.
+  const value = named ? lastOf(named) : lastOf('x-forwarded-for') ?? lastOf('x-real-ip');
+  // Some proxies add the port: 1.2.3.4:5678, [2001:db8::1]:443.
+  const address = value?.replace(/^\[(.*)\](:\d+)?$|^([\d.]+):\d+$/, (_, v6, _port, v4) => v6 ?? v4);
 
-  return null;
+  return address && isIP(address) ? address : null;
 }
 
 /**

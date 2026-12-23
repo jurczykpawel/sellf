@@ -47,6 +47,15 @@ describe('client address', () => {
     expect(address({ 'x-nf-client-connection-ip': 'garbage' })).toBeNull();
   });
 
+  it('lets a present X-Forwarded-For decide alone', () => {
+    expect(address({ 'x-forwarded-for': 'garbage', 'x-real-ip': '9.9.9.9' })).toBeNull();
+  });
+
+  it('cuts the port off before reading the address', () => {
+    expect(address({ 'x-forwarded-for': '1.2.3.4:5678' })).toBe('1.2.3.4');
+    expect(address({ 'x-forwarded-for': '[2001:db8::1]:443' })).toBe('2001:db8::1');
+  });
+
   it('counts each NAT64 client by its own IPv4 address', () => {
     expect(rateLimitSource('64:ff9b::0102:0304')).toBe('1.2.3.4');
     expect(rateLimitSource('64:ff9b::5.6.7.8')).toBe('5.6.7.8');
