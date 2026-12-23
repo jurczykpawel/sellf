@@ -2306,5 +2306,12 @@
   "3a108ea3d7a51913442e04c19c5b265ed9111195": ["none — files of a static page that no part of the app served"],
   "df017e76a4ca19717ff4e6395bb710dea7ce4f84": ["configuration.md"],
   "b7eb1e086429275ce4a51cf13204d5bc75cf1f8a": ["none — the check returns the same answer; GitHub is read less often"],
-  "800b07f2810d20739768d639d83cf9629b9bcc13": ["ui-upgrades.md"]
+  "800b07f2810d20739768d639d83cf9629b9bcc13": ["ui-upgrades.md"],
+  "f4ec008605478507f2c921bb44e02da39dec8eef": ["none — a repository check for new migrations; nothing changes in a shop"],
+  "989eaeb2c3491e890b47db565b1982f1c1ebe582": ["none — where the demo reset script keeps the time of its last alert; nothing to configure"],
+  "8ac6f4bcc7c036599d9483fb171d120c64aac5b9": ["configuration.md"],
+  "9b634f6fcc5fea8c269846ab2c6b751d24a73605": ["none — default database permissions; the shop calls the same functions as before"],
+  "274f9dcf14156d3e26f3202b4c267078db4010ea": ["none — removes unused database rights; a switched-off variant group is no longer readable outside the panel, as the switch already says"],
+  "ab61bf4973e9f89e91b0b9be8a001814b689ced0": ["none — a one-time repair of the product owner column on upgrade; nothing to configure"],
+  "787ea98442079788ff9763d64ae6ba2515abf0c5": ["configuration.md"]
 }
