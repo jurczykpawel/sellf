@@ -5203,7 +5203,7 @@ CREATE TABLE public.business_events (
     last_error text,
     abandoned_at timestamp with time zone,
     CONSTRAINT business_events_attempts_check CHECK ((attempts >= 0)),
-    CONSTRAINT business_events_event_type_check CHECK ((event_type = ANY (ARRAY['access.granted'::text, 'access.updated'::text, 'access.revoked'::text, 'access.expired'::text, 'order.abandoned'::text, 'seats.held'::text, 'seats.confirmed'::text, 'seats.released'::text, 'license.revoked'::text, 'license.restored'::text, 'invoicing.issued'::text, 'invoicing.failed'::text, 'invoicing.corrected'::text, 'commission.accrued'::text, 'commission.reversed'::text, 'payout.reserved'::text, 'payout.paid'::text, 'payout.cancelled'::text, 'refund.requested'::text, 'refund.request_approved'::text, 'refund.request_rejected'::text, 'refund.request_cancelled'::text, 'product.published'::text, 'product.unpublished'::text, 'product.price_changed'::text, 'product.sold_out'::text, 'license.issued'::text, 'license.expired'::text, 'order.participants_updated'::text, 'subscription.renewal_upcoming'::text, 'license.updated'::text, 'product.created'::text, 'product.updated'::text, 'product.deleted'::text, 'refund.issued'::text, 'import.completed'::text]))),
+    CONSTRAINT business_events_event_type_check CHECK ((event_type = ANY (ARRAY['access.granted'::text, 'access.updated'::text, 'access.revoked'::text, 'access.expired'::text, 'order.abandoned'::text, 'seats.held'::text, 'seats.confirmed'::text, 'seats.released'::text, 'license.revoked'::text, 'license.restored'::text, 'invoicing.issued'::text, 'invoicing.failed'::text, 'invoicing.corrected'::text, 'commission.accrued'::text, 'commission.reversed'::text, 'payout.reserved'::text, 'payout.paid'::text, 'payout.cancelled'::text, 'refund.requested'::text, 'refund.request_approved'::text, 'refund.request_rejected'::text, 'refund.request_cancelled'::text, 'product.published'::text, 'product.unpublished'::text, 'product.price_changed'::text, 'product.sold_out'::text, 'license.issued'::text, 'license.expired'::text, 'order.participants_updated'::text, 'subscription.renewal_upcoming'::text, 'license.updated'::text, 'product.created'::text, 'product.updated'::text, 'product.deleted'::text, 'refund.issued'::text, 'import.completed'::text, 'license.reissued'::text]))),
     CONSTRAINT business_events_last_error_check CHECK (((last_error IS NULL) OR (length(last_error) <= 200)))
 );
 
@@ -14367,6 +14367,41 @@ END $$;
 ALTER FUNCTION public.refuse_access_from_ended_subscription() OWNER TO postgres;
 
 --
+-- Name: reissue_license(uuid, text, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.reissue_license(p_license_id uuid, p_previous_token text, p_license_key text, p_kid text, p_token_sha256 text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  seller uuid;
+  previous_kid text;
+  saved public.issued_licenses%ROWTYPE;
+BEGIN
+  SELECT original_seller_id INTO seller FROM public.issued_licenses WHERE id = p_license_id;
+  -- The lock of key changes and revocations, so the signing key cannot be revoked meanwhile.
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('seller_license_keys:' || seller::text, 0));
+  SELECT kid INTO previous_kid FROM public.issued_licenses
+    WHERE id = p_license_id AND license_key = p_previous_token AND revoked_at IS NULL
+      AND (expires_at IS NULL OR expires_at > now())
+    FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.seller_license_keys
+      WHERE original_seller_id = seller AND kid = p_kid AND revoked_at IS NULL) THEN
+    RETURN false;
+  END IF;
+  UPDATE public.issued_licenses SET license_key = p_license_key, kid = p_kid WHERE id = p_license_id RETURNING * INTO saved;
+  INSERT INTO public.license_reissues (license_id, previous_kid, old_token_sha256) VALUES (p_license_id, previous_kid, p_token_sha256);
+  INSERT INTO public.business_events (event_type, product_id, payload)
+    VALUES ('license.reissued', saved.product_id,
+      jsonb_build_object('licenseRow', public.license_event_snapshot(saved), 'previousKid', previous_kid));
+  RETURN true;
+END $$;
+
+
+ALTER FUNCTION public.reissue_license(p_license_id uuid, p_previous_token text, p_license_key text, p_kid text, p_token_sha256 text) OWNER TO postgres;
+
+--
 -- Name: release_event_order(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -18524,6 +18559,23 @@ CREATE TABLE public.license_mail_receipts (
 ALTER TABLE public.license_mail_receipts OWNER TO postgres;
 
 --
+-- Name: license_reissues; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.license_reissues (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    license_id uuid NOT NULL,
+    previous_kid text NOT NULL,
+    old_token_sha256 text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    mailed_at timestamp with time zone,
+    CONSTRAINT license_reissues_old_token_sha256_check CHECK ((old_token_sha256 ~ '^[a-f0-9]{64}$'::text))
+);
+
+
+ALTER TABLE public.license_reissues OWNER TO postgres;
+
+--
 -- Name: maintenance_mode; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -20655,6 +20707,22 @@ ALTER TABLE ONLY public.license_mail_receipts
 
 
 --
+-- Name: license_reissues license_reissues_old_token_sha256_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.license_reissues
+    ADD CONSTRAINT license_reissues_old_token_sha256_key UNIQUE (old_token_sha256);
+
+
+--
+-- Name: license_reissues license_reissues_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.license_reissues
+    ADD CONSTRAINT license_reissues_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: maintenance_mode maintenance_mode_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -22620,6 +22688,20 @@ CREATE INDEX lead_submissions_product_idx ON public.lead_submissions USING btree
 
 
 --
+-- Name: license_reissues_license_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX license_reissues_license_idx ON public.license_reissues USING btree (license_id);
+
+
+--
+-- Name: license_reissues_unmailed_idx; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX license_reissues_unmailed_idx ON public.license_reissues USING btree (created_at) WHERE (mailed_at IS NULL);
+
+
+--
 -- Name: maintenance_mode_changed_by_idx; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -24310,6 +24392,14 @@ ALTER TABLE ONLY public.lead_submissions
 
 
 --
+-- Name: license_reissues license_reissues_license_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.license_reissues
+    ADD CONSTRAINT license_reissues_license_id_fkey FOREIGN KEY (license_id) REFERENCES public.issued_licenses(id) ON DELETE CASCADE;
+
+
+--
 -- Name: maintenance_mode maintenance_mode_changed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -25632,6 +25722,13 @@ CREATE POLICY "Service role full access" ON public.license_mail_receipts TO serv
 
 
 --
+-- Name: license_reissues Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.license_reissues TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: order_payment_attempts Service role full access; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -26368,6 +26465,12 @@ CREATE POLICY lead_submissions_service ON public.lead_submissions TO service_rol
 --
 
 ALTER TABLE public.license_mail_receipts ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: license_reissues; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.license_reissues ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: maintenance_mode; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -27986,6 +28089,8 @@ function | public.refresh_checkout_consent(p_refs text[], p_consent text) | post
 function | public.refresh_checkout_consent(p_refs text[], p_consent text) | service_role | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | postgres | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | service_role | EXECUTE | postgres | -
+function | public.reissue_license(p_license_id uuid, p_previous_token text, p_license_key text, p_kid text, p_token_sha256 text) | postgres | EXECUTE | postgres | -
+function | public.reissue_license(p_license_id uuid, p_previous_token text, p_license_key text, p_kid text, p_token_sha256 text) | service_role | EXECUTE | postgres | -
 function | public.release_event_order() | postgres | EXECUTE | postgres | -
 function | public.release_event_order() | service_role | EXECUTE | postgres | -
 function | public.release_overdue_transfer_coupons(p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -29372,6 +29477,20 @@ table | public.license_mail_receipts | service_role | SELECT | postgres | -
 table | public.license_mail_receipts | service_role | TRIGGER | postgres | -
 table | public.license_mail_receipts | service_role | TRUNCATE | postgres | -
 table | public.license_mail_receipts | service_role | UPDATE | postgres | -
+table | public.license_reissues | postgres | DELETE | postgres | -
+table | public.license_reissues | postgres | INSERT | postgres | -
+table | public.license_reissues | postgres | REFERENCES | postgres | -
+table | public.license_reissues | postgres | SELECT | postgres | -
+table | public.license_reissues | postgres | TRIGGER | postgres | -
+table | public.license_reissues | postgres | TRUNCATE | postgres | -
+table | public.license_reissues | postgres | UPDATE | postgres | -
+table | public.license_reissues | service_role | DELETE | postgres | -
+table | public.license_reissues | service_role | INSERT | postgres | -
+table | public.license_reissues | service_role | REFERENCES | postgres | -
+table | public.license_reissues | service_role | SELECT | postgres | -
+table | public.license_reissues | service_role | TRIGGER | postgres | -
+table | public.license_reissues | service_role | TRUNCATE | postgres | -
+table | public.license_reissues | service_role | UPDATE | postgres | -
 table | public.maintenance_mode | authenticated | SELECT | postgres | -
 table | public.maintenance_mode | postgres | DELETE | postgres | -
 table | public.maintenance_mode | postgres | INSERT | postgres | -
@@ -30461,6 +30580,7 @@ issued_licenses | 0
 lead_nonces | 0
 lead_submissions | 0
 license_mail_receipts | 0
+license_reissues | 0
 maintenance_mode | 1
 order_bumps | 0
 order_bundle_components | 0

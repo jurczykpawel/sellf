@@ -2310,6 +2310,41 @@ export type Database = {
         }
         Relationships: []
       }
+      license_reissues: {
+        Row: {
+          created_at: string
+          id: string
+          license_id: string
+          mailed_at: string | null
+          old_token_sha256: string
+          previous_kid: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          license_id: string
+          mailed_at?: string | null
+          old_token_sha256: string
+          previous_kid: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          license_id?: string
+          mailed_at?: string | null
+          old_token_sha256?: string
+          previous_kid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "license_reissues_license_id_fkey"
+            columns: ["license_id"]
+            isOneToOne: false
+            referencedRelation: "issued_licenses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       maintenance_mode: {
         Row: {
           changed_at: string
@@ -8068,6 +8103,16 @@ export type Database = {
       refresh_checkout_consent: {
         Args: { p_consent: string; p_refs: string[] }
         Returns: number
+      }
+      reissue_license: {
+        Args: {
+          p_kid: string
+          p_license_id: string
+          p_license_key: string
+          p_previous_token: string
+          p_token_sha256: string
+        }
+        Returns: boolean
       }
       release_overdue_transfer_coupons: {
         Args: { p_now: string }

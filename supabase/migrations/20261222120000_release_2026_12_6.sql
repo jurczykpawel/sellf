@@ -4108,3 +4108,61 @@ CREATE FUNCTION public.licenses_due_reissue(p_limit integer) RETURNS SETOF publi
 $$;
 REVOKE ALL ON FUNCTION public.licenses_due_reissue(integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.licenses_due_reissue(integer) TO service_role;
+
+-- The tokens a license had before, as hashes: an application holding one gets the current key in exchange.
+CREATE TABLE public.license_reissues (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  license_id uuid NOT NULL REFERENCES public.issued_licenses(id) ON DELETE CASCADE,
+  previous_kid text NOT NULL,
+  old_token_sha256 text NOT NULL UNIQUE CHECK (old_token_sha256 ~ '^[a-f0-9]{64}$'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  -- Set when the mail with the new key is taken over by the mail channel.
+  mailed_at timestamptz
+);
+CREATE INDEX license_reissues_license_idx ON public.license_reissues (license_id);
+CREATE INDEX license_reissues_unmailed_idx ON public.license_reissues (created_at) WHERE mailed_at IS NULL;
+ALTER TABLE public.license_reissues ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Service role full access" ON public.license_reissues FOR ALL TO service_role USING (true) WITH CHECK (true);
+REVOKE ALL ON public.license_reissues FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.license_reissues TO service_role;
+
+ALTER TABLE public.business_events
+  DROP CONSTRAINT business_events_event_type_check,
+  ADD CONSTRAINT business_events_event_type_check CHECK (event_type = ANY (ARRAY[
+    'access.granted', 'access.updated', 'access.revoked', 'access.expired', 'order.abandoned', 'seats.held',
+    'seats.confirmed', 'seats.released', 'license.revoked', 'license.restored', 'invoicing.issued', 'invoicing.failed',
+    'invoicing.corrected', 'commission.accrued', 'commission.reversed', 'payout.reserved', 'payout.paid',
+    'payout.cancelled', 'refund.requested', 'refund.request_approved', 'refund.request_rejected',
+    'refund.request_cancelled', 'product.published', 'product.unpublished', 'product.price_changed',
+    'product.sold_out', 'license.issued', 'license.expired', 'order.participants_updated',
+    'subscription.renewal_upcoming', 'license.updated', 'product.created', 'product.updated', 'product.deleted',
+    'refund.issued', 'import.completed', 'license.reissued']));
+
+-- Saves the newly signed token of one license, only while the license still holds the previous one and is valid.
+CREATE FUNCTION public.reissue_license(p_license_id uuid, p_previous_token text, p_license_key text, p_kid text, p_token_sha256 text)
+  RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  seller uuid;
+  previous_kid text;
+  saved public.issued_licenses%ROWTYPE;
+BEGIN
+  SELECT original_seller_id INTO seller FROM public.issued_licenses WHERE id = p_license_id;
+  -- The lock of key changes and revocations, so the signing key cannot be revoked meanwhile.
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('seller_license_keys:' || seller::text, 0));
+  SELECT kid INTO previous_kid FROM public.issued_licenses
+    WHERE id = p_license_id AND license_key = p_previous_token AND revoked_at IS NULL
+      AND (expires_at IS NULL OR expires_at > now())
+    FOR UPDATE;
+  IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.seller_license_keys
+      WHERE original_seller_id = seller AND kid = p_kid AND revoked_at IS NULL) THEN
+    RETURN false;
+  END IF;
+  UPDATE public.issued_licenses SET license_key = p_license_key, kid = p_kid WHERE id = p_license_id RETURNING * INTO saved;
+  INSERT INTO public.license_reissues (license_id, previous_kid, old_token_sha256) VALUES (p_license_id, previous_kid, p_token_sha256);
+  INSERT INTO public.business_events (event_type, product_id, payload)
+    VALUES ('license.reissued', saved.product_id,
+      jsonb_build_object('licenseRow', public.license_event_snapshot(saved), 'previousKid', previous_kid));
+  RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION public.reissue_license(uuid, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reissue_license(uuid, text, text, text, text) TO service_role;
