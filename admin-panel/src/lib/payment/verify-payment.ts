@@ -894,6 +894,18 @@ export async function verifyPaymentIntent(
             return { payment_intent_id: paymentIntent.id, status: paymentIntent.status, access_granted: false, error_code: 'ACCOUNT_MISMATCH', error: 'Session does not belong to current user' };
           }
 
+          // A subscription payment is booked from its invoice only (as in the webhook).
+          if (paymentIntent.metadata?.product_type === 'subscription' || ownerSession?.mode === 'subscription') {
+            const { data: booked } = await serviceClient.from('payment_transactions')
+              .select('session_id').eq('stripe_payment_intent_id', paymentIntent.id).maybeSingle();
+            const receipt = booked?.session_id
+              ? await getProcessedPaymentFromDatabase(booked.session_id, serviceClient, user) : null;
+            if (receipt) return { ...receipt, payment_intent_id: paymentIntent.id, status: paymentIntent.status,
+              scenario: user ? 'subscription' : 'subscription_guest' };
+            return { ...baseResponse, access_granted: false,
+              ...(user ? { scenario: 'subscription' } : { is_guest_purchase: true, send_magic_link: true, requires_login: true, scenario: 'subscription_guest' }) };
+          }
+
           const settled = await getProcessedPaymentFromDatabase(canonicalSessionId, serviceClient, user, true);
           if (settled) return { ...settled, payment_intent_id: paymentIntent.id, status: paymentIntent.status };
 
