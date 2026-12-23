@@ -11,7 +11,8 @@ import { ApiPayloadTooLargeError, readJsonBody } from '@/lib/api/body-limit';
 import { sendTrustedMagicLink } from '@/lib/auth/magic-link/request';
 import { validateEmailAction } from '@/lib/actions/validate-email';
 import { buildEmbedCorsHeaders, getSellfBaseUrl, loadAllowedOriginsForProduct } from '@/lib/embed/checkout-embed';
-import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
 import { canonicalizeEmailForBucket } from '@/lib/security/email-canonical';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { emitFreeAccessLead } from '@/lib/services/free-access-events';
@@ -57,8 +58,14 @@ function available(product: Awaited<ReturnType<typeof context>>['product']): boo
     && (!product.available_from || Date.parse(product.available_from) <= Date.now())
     && (!product.available_until || Date.parse(product.available_until) > Date.now());
 }
+/** Every lead endpoint takes this slot first, so a refused request reads nothing from the database. */
+function withinRequestLimit(): Promise<boolean> {
+  return checkRateLimit('leads_request', 120, 1);
+}
+const tooMany = (request: Request, origins: string[] = []) => reply(request, origins, 429, { error: 'Too many requests' });
 export async function leadOptions(request: Request, product?: string): Promise<NextResponse> {
   try {
+    if (!await withinRequestLimit()) return tooMany(request);
     const { origins } = await context(product ?? new URL(request.url).searchParams.get('product'));
     return reply(request, origins, allowed(request, origins) ? 204 : 403, { error: 'Forbidden' });
   } catch { return reply(request, [], 503, { error: 'Unavailable' }); }
@@ -66,6 +73,7 @@ export async function leadOptions(request: Request, product?: string): Promise<N
 export async function leadChallenge(request: Request): Promise<NextResponse> {
   let origins: string[] = [];
   try {
+    if (!await withinRequestLimit()) return tooMany(request);
     const id = new URL(request.url).searchParams.get('product');
     const ctx = await context(id); origins = ctx.origins;
     if (!allowed(request, origins)) return reply(request, origins, 403, { error: 'Forbidden' });
@@ -84,6 +92,7 @@ export async function leadChallenge(request: Request): Promise<NextResponse> {
 export async function leadSubmit(request: Request): Promise<NextResponse> {
   let origins: string[] = [];
   try {
+    if (!await withinRequestLimit()) return tooMany(request);
     const raw = await readJsonBody<Record<string, unknown>>(request, 16_384);
     // A new submission: refused during maintenance before anything is consumed or recorded.
     if (await isMaintenanceActive()) {
@@ -109,7 +118,7 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
     const consent = consentForLocale(ctx.product, locale);
     if ((!body.product || consent.required) && body.marketingConsent !== true) return reply(request, origins, 400, { error: 'Marketing consent required' });
     if (body.marketingConsent && body.consentVersion !== consent.version) return reply(request, origins, 400, { error: 'Invalid consent version' });
-    if (!await checkRateLimit('leads_submit', 5, 5) || !await checkRateLimitForIdentifier('leads_email', 5, 1440, `email:${canonicalizeEmailForBucket(body.email)}`)) return reply(request, origins, 429, { error: 'Too many requests' });
+    if (!await checkRateLimit('leads_submit', 5, 5)) return tooMany(request, origins);
     const solution = typeof body.altcha === 'string' ? body.altcha : Buffer.from(JSON.stringify(body.altcha)).toString('base64');
     let validProof = false;
     try {
@@ -118,6 +127,8 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
       validProof = !!hmacKey && proof?.signature === stored.signature && await verifySolution(solution, hmacKey);
     } catch { validProof = false; }
     if (!validProof) return reply(request, origins, 400, { error: 'Invalid verification' });
+    // Counted only past the proof, per network first, so an address keeps its own allowance.
+    if (!await checkIdentityRateLimit('leads_email', `email:${canonicalizeEmailForBucket(body.email)}`, await getRateLimitIdentifier(), { perNetwork: 5, total: 20 }, 1440)) return tooMany(request, origins);
     if (!(await validateEmailAction(body.email)).isValid) return reply(request, origins, 400, { error: 'Invalid email' });
     const confirmation = secret();
     const { error } = await client.from('lead_submissions').insert({
@@ -140,6 +151,7 @@ export async function leadSubmit(request: Request): Promise<NextResponse> {
 export async function playerstackConfig(request: Request, id: string): Promise<NextResponse> {
   let origins: string[] = [];
   try {
+    if (!await withinRequestLimit()) return tooMany(request);
     const ctx = await context(id); origins = ctx.origins;
     if (!allowed(request, origins)) return reply(request, origins, 403, { error: 'Forbidden' });
     if (!await checkRateLimit('leads_config', 60, 1)) return reply(request, origins, 429, { error: 'Too many requests' });
