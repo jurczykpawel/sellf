@@ -192,7 +192,7 @@ export async function POST(request: NextRequest) {
       if (order && orderId) {
         value = fromMinorUnits(order.amount, order.currency);
         currency = order.currency.toUpperCase();
-        contentIds = [order.product_id];
+        contentIds = order.product_id ? [order.product_id] : [];
         contentName = (Array.isArray(order.products) ? order.products[0] : order.products)?.name;
         // The same id as the webhook's event, so Meta counts the two once.
         eventId = generatePurchaseEventId(orderId);
