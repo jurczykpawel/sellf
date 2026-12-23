@@ -84,8 +84,11 @@ function linksOf(body) {
   });
 }
 const isOffer = (local) => local === '/' || offerAnchors.some((id) => local === `/#${id}`);
+/** Films and pictures of a post; `pl/` and `-pl.` mark the language of the interface shown, so they match their twins. */
 const mediaOf = (body) =>
-  [...body.matchAll(/\s(?:src|data-poster|poster)="([^"]+)"|!\[[^\]]*\]\(([^)\s]+)/g)].map((m) => m[1] ?? m[2]).sort();
+  [...body.matchAll(/\s(?:src|data-poster|poster)="([^"]+)"|!\[[^\]]*\]\(([^)\s]+)/g)]
+    .map((m) => (m[1] ?? m[2]).replace(new RegExp(`([/-])(${locales.join('|')})(?=[/.])`, 'g'), '$1*'))
+    .sort();
 
 /** What a post file must contain whatever its language. */
 function seoProblems(post, code, slugs) {

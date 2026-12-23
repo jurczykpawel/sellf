@@ -58,6 +58,16 @@ Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml
      (Polish: "lista mailingowa"); after a later change of substance set `updated`.
 10. Keep `draft: true` in both files until the owner approves.
 
+### Film and pictures of a post
+
+Order: scenario → recording → pictures in the text. Write `tutorials/<slug>.mjs` (sample data, then per step: what to click, the sentence in PL and EN, optionally `shot` with alt texts), then:
+
+```sh
+GEMINI_API_KEY=… bun run tutorial -- <slug> [pl|en]
+```
+
+It starts a throwaway Supabase stack (`sellf-film`) and the panel from `../admin-panel`, and writes `film-<lang>.mp4`, its poster and `<lang>/*.webp` to `public/assets/blog/<slug>/`, then prints the `<img>` tags. The two `.mp4` files are ignored by git, so they do not grow the public history: deploy from a folder that has them. Needs Docker, ffmpeg, `bun install` in both folders and Stripe test keys in `admin-panel/.env.local`.
+
 ## Optional analytics
 
 Defaults: disabled, no external analytics requests, no consent banner. Copy `.env.example` to `.env` and set build-time variables only after choosing the landing's measurement accounts. Preview hosts and localhost cannot send events even when configured. Umami is the primary optional tool; GTM is separately optional and requires marketing consent. No identifiers are embedded in source.

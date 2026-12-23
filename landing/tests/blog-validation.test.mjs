@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blogProblems, offerAnchors } from '../blog-validation.mjs';
 import { newPost } from '../scripts/new-post.mjs';
-import { make, filler } from './post-fixture.mjs';
+import { make, filler, text } from './post-fixture.mjs';
 
 function problems(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blog-test-'));
@@ -48,6 +48,10 @@ for (const [name, pl, en, expected] of [
 ])
   test(`rule: ${name}`, () => assert.match(problems(pair(pl, en)), expected));
 
+// A film or a screenshot shows the interface in the reader's language: `film-pl.mp4`, `pl/krok-1.webp`.
+const media = (lang, name) => ({ body: `![Panel](/assets/blog/wpis/${lang}/${name}.webp) ![Film](/assets/blog/wpis/film-${lang}.webp)\n${text(lang)}` });
+test('each language may show its own pictures of the same things', () => assert.equal(problems(pair(media('pl', 'krok'), media('en', 'krok'))), ''));
+test('different pictures in the translation are refused', () => assert.match(problems(pair(media('pl', 'krok'), media('en', 'inny'))), /inne obrazy/));
 test('new:post creates a pair of drafts and refuses to overwrite', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blog-new-'));
   try {
