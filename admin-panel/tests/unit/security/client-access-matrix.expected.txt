@@ -28,7 +28,6 @@ function | public.check_user_product_access(product_slug_param text) | anon | de
 function | public.check_user_product_access(product_slug_param text) | authenticated | definer
 function | public.check_waitlist_config() | authenticated | definer
 function | public.create_refund_request(transaction_id_param uuid, reason_param text) | authenticated | definer
-function | public.currency_minor_factor(currency_code text) | anon | invoker
 function | public.currency_minor_factor(currency_code text) | authenticated | invoker
 function | public.decide_guest_details(p_confirm boolean) | authenticated | definer
 function | public.find_auto_apply_coupon(customer_email_param text, product_id_param uuid) | authenticated | definer
@@ -75,8 +74,6 @@ function | public.owns_product_access(p_product_id uuid, p_include_expired boole
 function | public.pending_free_grant_products() | authenticated | definer
 function | public.process_refund_request(request_id_param uuid, action_param text, admin_response_param text) | authenticated | definer
 function | public.product_marketing_valid(instance jsonb) | authenticated | definer
-function | public.purchase_attribution_immutable() | anon | invoker
-function | public.purchase_attribution_immutable() | authenticated | invoker
 function | public.save_attribution_config(p_retention_days integer, p_rules jsonb) | authenticated | definer
 function | public.set_revenue_goal(p_goal_amount bigint, p_start_date timestamp with time zone, p_product_id uuid) | authenticated | definer
 function | public.take_guest_details_screen() | authenticated | definer

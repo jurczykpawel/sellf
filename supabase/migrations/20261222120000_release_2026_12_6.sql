@@ -3609,3 +3609,16 @@ CREATE OR REPLACE FUNCTION public.seller_revoked_orders(seller uuid, hash_prefix
       WHERE t.product_id IS NOT DISTINCT FROM l.product_id AND t.stripe_invoice_id=l.order_id AND s.status='canceled')))
     AND hash_prefix ~ '^[0-9a-f]{1,64}$' AND h.order_hash LIKE hash_prefix||'%';
 $_$;
+
+-- ===========================================================================
+-- Database defaults: closed until granted.
+-- ===========================================================================
+-- A new function has no EXECUTE for PUBLIC. A per-schema revoke cannot remove the built-in default, so this
+-- one is global. Every later function needs a GRANT for the roles that call it, also from a CHECK or a trigger.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
+
+-- coupons_set_price_whole and the whole-amount triggers run as the writing role.
+GRANT EXECUTE ON FUNCTION public.currency_minor_factor(text) TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.currency_minor_factor(text) FROM PUBLIC;
+-- A trigger function needs no EXECUTE to fire.
+REVOKE EXECUTE ON FUNCTION public.purchase_attribution_immutable() FROM PUBLIC;

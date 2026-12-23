@@ -89,6 +89,7 @@ Migration checklist:
 - [ ] INSERT policies validate ownership, never `WITH CHECK (true)` (see Security Rules #6)
 - [ ] Functions defined BEFORE policies that reference them (see Security Rules #8)
 - [ ] Utility functions: REVOKE EXECUTE from anon/authenticated (see Security Rules #7)
+- [ ] Every new function: REVOKE, then GRANT the roles that call it (also from a policy, CHECK or trigger; see Security Rules #8)
 - [ ] Test policies with different user roles
 - [ ] Add indexes for foreign keys and frequently queried columns
 - [ ] Validate all constraints and checks

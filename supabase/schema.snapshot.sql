@@ -26824,6 +26824,7 @@ column | public.shop_config.terms_of_service_url | anon | SELECT | postgres | -
 column | public.shop_config.terms_of_service_url | authenticated | SELECT | postgres | -
 column | public.shop_config.updated_at | anon | SELECT | postgres | -
 column | public.shop_config.updated_at | authenticated | SELECT | postgres | -
+default privileges | for postgres in all schemas on functions | postgres | EXECUTE | postgres | -
 default privileges | for postgres in public on functions | postgres | EXECUTE | postgres | -
 default privileges | for postgres in public on functions | service_role | EXECUTE | postgres | -
 default privileges | for postgres in public on sequences | anon | UPDATE | postgres | -
@@ -27415,8 +27416,8 @@ function | public.create_refund_request(transaction_id_param uuid, reason_param 
 function | public.create_refund_request(transaction_id_param uuid, reason_param text) | service_role | EXECUTE | postgres | -
 function | public.currency_minimum_charge(currency_code text) | postgres | EXECUTE | postgres | -
 function | public.currency_minimum_charge(currency_code text) | service_role | EXECUTE | postgres | -
+function | public.currency_minor_factor(currency_code text) | authenticated | EXECUTE | postgres | -
 function | public.currency_minor_factor(currency_code text) | postgres | EXECUTE | postgres | -
-function | public.currency_minor_factor(currency_code text) | PUBLIC | EXECUTE | postgres | -
 function | public.currency_minor_factor(currency_code text) | service_role | EXECUTE | postgres | -
 function | public.decide_guest_details(p_confirm boolean) | authenticated | EXECUTE | postgres | -
 function | public.decide_guest_details(p_confirm boolean) | postgres | EXECUTE | postgres | -
@@ -27760,7 +27761,6 @@ function | public.protect_payment_method_config_created_at() | service_role | EX
 function | public.public_event_availability(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.public_event_availability(p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.purchase_attribution_immutable() | postgres | EXECUTE | postgres | -
-function | public.purchase_attribution_immutable() | PUBLIC | EXECUTE | postgres | -
 function | public.purchase_attribution_immutable() | service_role | EXECUTE | postgres | -
 function | public.purge_attribution_click_ids() | postgres | EXECUTE | postgres | -
 function | public.purge_attribution_click_ids() | service_role | EXECUTE | postgres | -

@@ -154,7 +154,7 @@ bun run tttt       # = cd .. && npx supabase db reset && cd admin-panel && playw
   functions use `SET search_path = ''`; admin checks `(select public.is_admin())`; service-role checks
   `(select auth.role())`; verify admin (`requireAdminApi()`) before `createAdminClient()`; validate input
   with Zod on client and server; public endpoints are rate limited; `fetch()` to user URLs uses
-  `redirect: 'error'`; env vars throw when missing. Full rules #1–#13, rate-limiting layers, checklist:
+  `redirect: 'error'`; env vars throw when missing. Full rules #1–#14, rate-limiting layers, checklist:
   [docs/agents/security-rules.md](docs/agents/security-rules.md).
 - **Magic links** go only through `requestMagicLink()` / `sendTrustedMagicLink()`; `signInWithOtp` lives only in
   `deliver.ts` (ESLint enforces it): [features/magic-link-and-buyer-emails.md](docs/agents/features/magic-link-and-buyer-emails.md).

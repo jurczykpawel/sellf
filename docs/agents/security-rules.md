@@ -210,14 +210,26 @@ REVOKE EXECUTE ON FUNCTION public.clone_schema FROM anon, authenticated, PUBLIC;
 GRANT EXECUTE ON FUNCTION public.clone_schema TO service_role;
 ```
 
-#### 8. Function/policy ordering in migrations
+#### 8. Functions are closed until granted
+
+The database owner's functions get no EXECUTE for PUBLIC, and `anon` gets no UPDATE on new sequences. Give
+every new function an explicit GRANT to the roles that call it, including a function used in a policy, CHECK,
+column default or invoker trigger (it runs as the writing role). Still write the REVOKE: `lint:migrations`
+requires `REVOKE … FROM PUBLIC` (plus `anon`, `authenticated` unless granted) in the file that creates a
+function for the first time or drops and creates it.
+
+On the public demo, `demo_reset_data()` adds restrictive policies that refuse the demo administrator's writes
+on every table with an administrator policy, and revokes the administrator functions that write. A new
+SECURITY DEFINER function that writes for an administrator goes on that REVOKE list.
+
+#### 9. Function/policy ordering in migrations
 
 If a migration defines a function AND policies that reference it, the function
 MUST be defined BEFORE the policies. PostgreSQL executes statements sequentially.
 
 ### TypeScript / API Routes
 
-#### 9. Admin client: use createAdminClient(), never raw createClient with service key
+#### 10. Admin client: use createAdminClient(), never raw createClient with service key
 
 ```typescript
 // WRONG:
@@ -228,12 +240,12 @@ import { createAdminClient } from '@/lib/supabase/admin';
 const supabase = createAdminClient();
 ```
 
-#### 10. Schema validation: validate schema names before creating Supabase clients
+#### 11. Schema validation: validate schema names before creating Supabase clients
 
 Any function that creates a Supabase client with a dynamic schema MUST validate
 the schema name with `isValidSellerSchema()`.
 
-#### 11. Rate limiting: use client IP for anonymous users, never shared bucket
+#### 12. Rate limiting: use client IP for anonymous users, never shared bucket
 
 ```typescript
 // WRONG:
@@ -243,7 +255,7 @@ const identifier = userId || 'anonymous';
 const identifier = userId || request.headers.get('x-forwarded-for') || 'unknown';
 ```
 
-#### 12. External HTTP requests: block redirects for SSRF protection
+#### 13. External HTTP requests: block redirects for SSRF protection
 
 Any `fetch()` to user-supplied URLs MUST use `redirect: 'error'`.
 
@@ -255,7 +267,7 @@ const response = await fetch(webhookUrl, {
 });
 ```
 
-#### 13. Environment variables: throw on missing, never fallback to dummy values
+#### 14. Environment variables: throw on missing, never fallback to dummy values
 
 ```typescript
 // WRONG:
