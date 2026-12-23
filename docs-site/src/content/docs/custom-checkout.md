@@ -32,6 +32,26 @@ Profiles support the default checkout template and one-time products. Subscripti
 pay-what-you-want products, bundles and OTO are unsupported. Products issuing licenses cannot
 use quantities above one. Invalid combinations are rejected when saving.
 
+## Free products, pay what you want and order add-ons
+
+A product is free when it is not an event and either costs 0 without custom pricing, or is pay-what-you-want
+with a minimum of 0. Only such products can be claimed without payment: on the product page, by a PlayerStack
+lead form (price 0) and in embedded checkout (price 0). A fixed-amount coupon gives a product free when it covers
+both the price and the minimum.
+
+- A pay-what-you-want product is never sold below its minimum (without one: the smallest card payment of the
+  currency), also when the request carries no amount. A tip jar with price 0 and minimum 5 sells from 5.
+- Embedded checkout does not sell events or a pay-what-you-want product whose price is below the minimum. It
+  answers `422 STANDARD_CHECKOUT_REQUIRED` with the product page address.
+- An add-on without a special price costs the higher of its price and minimum. A special price you type,
+  including 0, is used as it is.
+- Visitors see an add-on only while both products are active, not archived and inside their sale window.
+- A link from an e-mail gives new free access only with the request saved by the free form. A visitor who opens
+  the address without it lands on the product page and claims there. A redirect product gives its address only
+  while access is active.
+- A product with required form fields is claimed only after they are filled. An account can try 20 coupon codes
+  an hour on free claims.
+
 ## Company lookup
 
 Set the GUS key once in **Settings → Integrations**. With the integration enabled,

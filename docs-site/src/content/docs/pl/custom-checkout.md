@@ -33,6 +33,25 @@ Profil obsługuje domyślny szablon koszyka i produkty jednorazowe. Subskrypcje,
 płatność własną kwotą, zestawy i OTO nie są obsługiwane. Produkt wydający licencje nie może
 mieć ilości większej od jednego. Nieprawidłowe kombinacje są odrzucane przy zapisie.
 
+## Darmowe produkty, „zapłać, ile chcesz” i dodatki do zamówienia
+
+Produkt jest darmowy, gdy nie jest wydarzeniem i albo kosztuje 0 bez własnej kwoty, albo jest „zapłać, ile
+chcesz” z minimum 0. Tylko taki produkt można odebrać bez płatności: na stronie produktu, przez formularz leadów
+PlayerStack (cena 0) i w embedzie (cena 0). Kupon kwotowy daje produkt za darmo, gdy pokrywa i cenę, i minimum.
+
+- Produkt „zapłać, ile chcesz” nie jest sprzedawany poniżej minimum (bez minimum: najmniejsza płatność kartą w
+  walucie), także gdy zapytanie nie niesie kwoty. Napiwek z ceną 0 i minimum 5 sprzedaje się od 5.
+- Embed nie sprzedaje wydarzeń ani produktu „zapłać, ile chcesz” z ceną poniżej minimum. Odpowiada
+  `422 STANDARD_CHECKOUT_REQUIRED` z adresem strony produktu.
+- Dodatek bez ceny specjalnej kosztuje więcej z dwóch: cenę lub minimum. Wpisana cena specjalna, także 0,
+  obowiązuje bez zmian.
+- Odwiedzający widzą dodatek tylko wtedy, gdy oba produkty są aktywne, poza archiwum i w okresie sprzedaży.
+- Link z e-maila daje nowy darmowy dostęp tylko z prośbą zapisaną przez darmowy formularz. Kto otworzy adres bez
+  niej, trafia na stronę produktu i odbiera go tam. Produkt z przekierowaniem podaje adres tylko przy czynnym
+  dostępie.
+- Produkt z wymaganymi polami formularza można odebrać dopiero po ich wypełnieniu. Konto ma 20 prób kuponu na
+  godzinę przy darmowym odbiorze.
+
 ## Pobieranie danych firmy
 
 Klucz GUS ustawiasz raz w **Ustawienia → Integracje**. Przy włączonej integracji dane

@@ -110,6 +110,24 @@ The signer and lead event read that saved snapshot. Other-login pending grants c
 The older marker RPC remains supported for existing links; consumed contexts expire separately from the durable access snapshot.
 Manual license domains follow the product's `_sellf_license_domain` definition; products without that field issue unbound tokens.
 
+## Free products, seller minimum and claims
+
+- **Free:** `public.is_free_product` / `isFreeProduct()` (not an event; price 0 without custom pricing, or custom
+  pricing with minimum 0). Used by the claim RPC, `is_free_claimable_product`, the `user_product_access` insert
+  policy, embed routes and lead forms (the last two also require price 0). Fixed coupons must cover
+  `greatest(price, minimum)`.
+- **Minimum:** `belowSellerMinimum()` (card checkout, embed service, bank transfer) and `_price_order_lines` for
+  the main line; without `custom_price_min` it is `currency_minimum_charge` (SQL twin of `minimumChargeAmount`).
+  An order already placed pays its saved price.
+- **Add-ons:** price `order_bump_price` (in `get_product_order_bumps` and payment completion); visibility
+  `order_bump_on_sale` (function and the public `order_bumps` policy).
+- **Claim RPC:** required form fields need the account's `free_grant_contexts` row; coupon attempts 20/hour;
+  with a coupon it answers TRUE only when the coupon was used.
+- **Links:** `/auth/product-access` grants only with `free_grant`; `payment-status` without a payment never
+  grants. External sign-in saves the request in `/auth/callback` only when the free form set `sf_free_claim`.
+
+Tests: `tests/unit/free-rule.integration.test.ts`, `tests/free-and-minimum.spec.ts`.
+
 ## Bundle components: one grant path
 
 `grant_bundle_components(user, bundle, transaction)` is the only code that gives a bundle's components. Callers:
