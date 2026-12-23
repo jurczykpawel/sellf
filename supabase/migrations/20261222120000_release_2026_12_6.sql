@@ -2122,7 +2122,7 @@ BEGIN
       AND (p_status<>'pending' OR (status='approved' AND processed_at=p_decided_at))
     RETURNING *;
 END $$;
-REVOKE ALL ON FUNCTION public.decide_refund_request(uuid, text, uuid, text, jsonb, text, timestamp with time zone) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.decide_refund_request(uuid, text, uuid, text, jsonb, text, timestamp with time zone) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.decide_refund_request(uuid, text, uuid, text, jsonb, text, timestamp with time zone) TO service_role;
 
 -- Recorded refunds: the database says when the hourly limit applies.
@@ -2212,7 +2212,7 @@ BEGIN
   RETURN jsonb_build_object('success', true, 'replayed', false, 'refundId', refund.id, 'amount', v_amount,
     'currency', refund.currency, 'status', next_status, 'statusBefore', t.status, 'totalRefunded', total, 'refundedAt', v_at);
 END $$;
-REVOKE ALL ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid, text, boolean, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid, text, boolean, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid, text, boolean, text, text) TO service_role;
 
 -- A refund of a payment held without an order.
@@ -2231,7 +2231,7 @@ BEGIN
   RETURN FOUND;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.record_held_payment_refund(text, integer, boolean) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.record_held_payment_refund(text, integer, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_held_payment_refund(text, integer, boolean) TO service_role;
 
 CREATE OR REPLACE FUNCTION public._process_stripe_payment_completion_with_bump_impl(session_id_param text, product_id_param uuid, customer_email_param text, amount_total numeric, currency_param text, stripe_payment_intent_id text DEFAULT NULL::text, user_id_param uuid DEFAULT NULL::uuid, bump_product_ids_param uuid[] DEFAULT NULL::uuid[], coupon_id_param uuid DEFAULT NULL::uuid, amount_subtotal_param numeric DEFAULT NULL::numeric, allow_inactive_product_param boolean DEFAULT false) RETURNS jsonb
