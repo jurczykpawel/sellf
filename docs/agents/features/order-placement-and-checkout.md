@@ -186,7 +186,7 @@ form only check, with the session bound to that checkout excluded (also in `veri
 the order row lock first, as the payment completion does. The page keeps `clientSecret` + `bindingToken` per product in
 session storage (`lib/checkout/remembered-session.ts`). When the page expires the session itself it marks the pair
 closed: it is then only named (`ownSession` to `create-payment-intent`, the pair to `coupons/verify`) so the buyer's own
-hold is free for them, never continued. A pair the server refuses is forgotten and the checkout reopens once without it.
+hold is free for them, never continued; `create-payment-intent` also expires it before it creates the new session, for a page whose last request was lost (a paid or bank-pending session stays). A pair the server refuses is forgotten and the checkout reopens once without it.
 Sessions with a code that has a total limit, or a limited sale, expire after 60 minutes. A per-person limit alone keeps
 the session; its hold ends after at most 60 minutes, and completion counts the person's redemptions again; the five-per-network cap applies to codes with a total limit. A trigger releases on
 `abandoned`/`cancelled` and on a coupon change; a successful completion deletes the hold. Unpaid transfers count as

@@ -18,6 +18,7 @@ type Session = { id: string; client_secret: string; status: string; mode: string
 export const sessions = new Map<string, Session>();
 const subtotal = (items: Array<{ quantity?: number; price_data?: { unit_amount?: number } }>) => items.reduce((sum, i) => sum + (i.price_data?.unit_amount ?? 0) * (i.quantity ?? 1), 0);
 export const stripe = {
+  paymentIntents: { retrieve: async (id: string) => ({ id, status: 'requires_action' }) },
   checkout: { sessions: {
     create: async (params: any) => {
       const id = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`;

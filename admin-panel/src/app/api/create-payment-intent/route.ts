@@ -984,6 +984,12 @@ export async function POST(request: NextRequest) {
     }
     const released = await releasePreviousSession();
     if (released) return released;
+    // The session the page named as closed may still be open (its request on the way out was lost).
+    // Its hold would refuse this buyer at "Pay"; a paid session or one waiting for the bank stays.
+    if (!clientSecret && ownSessionId) {
+      const closed = await expireBoundCheckoutSession(stripe, dataClient, ownSession);
+      if (!closed.success) console.error('[create-payment-intent] Left session stays open:', closed.error);
+    }
 
     // stripe_tax + on-site (Elements): the session is otherwise a guest-by-email checkout with
     // no Customer. Attach a Customer NOW so that update-payment-metadata can later set the

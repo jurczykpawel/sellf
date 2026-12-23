@@ -47,6 +47,43 @@ describe('reloading the same checkout', () => {
     expect(await holds('coupon_id', code.id)).toHaveLength(1);
   });
 
+  // The request a page sends on its way out never arrives: the session it names is closed by the server.
+  const leftAfterPay = async (course: { id: string }, base: Record<string, unknown> & { email: string }) => {
+    const opened = await openCheckout(base);
+    expect((await pay(opened, course.id, base.email)).status).toBe(200);
+    return opened;
+  };
+
+  it('closes the left session, so the buyer pays with their own code again', async () => {
+    const { course, code } = await coded();
+    const base = { productId: course.id, couponCode: code.code, email: mail('lost') };
+    const left = await leftAfterPay(course, base);
+    const again = await openCheckout({ ...base, ownSession: bound(left) });
+    expect((await pay(again, course.id, base.email)).status).toBe(200);
+    expect(sessions.get(left.body.checkoutSessionId)!.status).toBe('expired');
+    expect((await holds('coupon_id', code.id)).map(hold => hold.session_id)).toEqual([again.body.checkoutSessionId]);
+  });
+
+  it('gives the last sale unit back to the buyer of a left session', async () => {
+    visitor.ip = network();
+    const course = await onSale(1);
+    const base = { productId: course.id, email: mail('lostunit') };
+    const left = await leftAfterPay(course, base);
+    const again = await openCheckout({ ...base, ownSession: bound(left) });
+    expect(amount(again)).toBe(6000);
+    expect((await pay(again, course.id, base.email)).status).toBe(200);
+  });
+
+  it('leaves a session that waits for the bank, with its hold', async () => {
+    const { course, code } = await coded();
+    const base = { productId: course.id, couponCode: code.code, email: mail('bank') };
+    const left = await leftAfterPay(course, base);
+    Object.assign(sessions.get(left.body.checkoutSessionId)!, { payment_intent: 'pi_waiting' });
+    expect((await openCheckout({ ...base, ownSession: bound(left) })).status).toBe(200);
+    expect(sessions.get(left.body.checkoutSessionId)!.status).toBe('open');
+    expect((await holds('coupon_id', code.id)).map(hold => hold.session_id)).toEqual([left.body.checkoutSessionId]);
+  });
+
   it('keeps the sale price of the last unit', async () => {
     visitor.ip = network();
     const course = await onSale(1);
