@@ -105,16 +105,7 @@ export async function POST(request: NextRequest) {
     // Rate limiting: 30 requests per minute per IP
     const rateLimitOk = await checkRateLimit('fb_capi', 30, 1);
     if (!rateLimitOk) {
-      logTrackingEvent({
-        eventName: 'unknown',
-        eventId: 'rate_limited',
-        source: 'client_proxy',
-        status: 'failed',
-        errorMessage: 'Rate limited',
-      }).catch((err) => {
-        console.warn('[fb-capi] Non-critical error:', err);
-      });
-
+      // No log row: refused requests must not grow the log at the caller's own rate.
       return NextResponse.json(
         { error: 'Too many tracking requests. Please try again later.' },
         { status: 429 }

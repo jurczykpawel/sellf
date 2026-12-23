@@ -3329,3 +3329,21 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION public.merge_order_metadata(uuid, jsonb, uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.merge_order_metadata(uuid, jsonb, uuid, uuid) TO service_role;
+
+-- The tracking log keeps 90 days.
+CREATE FUNCTION public.purge_tracking_logs() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  removed integer;
+BEGIN
+  DELETE FROM public.tracking_logs WHERE created_at < now() - interval '90 days';
+  GET DIAGNOSTICS removed = ROW_COUNT;
+  RETURN removed;
+END $$;
+
+REVOKE EXECUTE ON FUNCTION public.purge_tracking_logs() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.purge_tracking_logs() TO service_role;
+
+SELECT cron.schedule('tracking-logs-retention', '41 3 * * *', $$SELECT public.purge_tracking_logs()$$);

@@ -7910,6 +7910,7 @@ export type Database = {
         Returns: Json
       }
       purge_attribution_click_ids: { Args: never; Returns: number }
+      purge_tracking_logs: { Args: never; Returns: number }
       queue_auth_mail_retry: {
         Args: {
           p_data: Json

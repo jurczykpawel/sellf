@@ -11,9 +11,11 @@
  * Every write stores ciphertext and clears the plaintext column. A row that
  * still holds only the plaintext value is upgraded in place the first time the
  * server reads it (tracking send, or the boot-time pass in instrumentation.ts).
- * The upgrade is a compare-and-swap: it only replaces the exact plaintext value
- * it read, so it can never overwrite a token saved in the meantime, and the
- * plaintext is cleared only by the same UPDATE that writes the ciphertext.
+ * The upgrade only touches a row that holds plaintext and no ciphertext. Every
+ * save from the panel writes ciphertext, so it can never overwrite a token saved
+ * in the meantime. The token itself stays out of the filter (a filter is part of
+ * the request address), and the plaintext is cleared only by the same UPDATE that
+ * writes the ciphertext.
  *
  * The admin UI never receives the token: `redactCapiToken` replaces all token
  * columns with a `facebook_capi_token_set` flag.
@@ -100,7 +102,7 @@ export async function upgradeLegacyCapiToken(
       .from('integrations_config')
       .update(columns)
       .eq('id', 1)
-      .eq('facebook_capi_token', plaintext)
+      .not('facebook_capi_token', 'is', null)
       .is('facebook_capi_token_encrypted', null)
       .select('id');
     if (error) {

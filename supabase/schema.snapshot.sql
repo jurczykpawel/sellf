@@ -13668,6 +13668,25 @@ END $$;
 ALTER FUNCTION public.purge_attribution_click_ids() OWNER TO postgres;
 
 --
+-- Name: purge_tracking_logs(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.purge_tracking_logs() RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  removed integer;
+BEGIN
+  DELETE FROM public.tracking_logs WHERE created_at < now() - interval '90 days';
+  GET DIAGNOSTICS removed = ROW_COUNT;
+  RETURN removed;
+END $$;
+
+
+ALTER FUNCTION public.purge_tracking_logs() OWNER TO postgres;
+
+--
 -- Name: queue_auth_mail_retry(text, text, jsonb, text, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -27728,6 +27747,8 @@ function | public.purchase_attribution_immutable() | PUBLIC | EXECUTE | postgres
 function | public.purchase_attribution_immutable() | service_role | EXECUTE | postgres | -
 function | public.purge_attribution_click_ids() | postgres | EXECUTE | postgres | -
 function | public.purge_attribution_click_ids() | service_role | EXECUTE | postgres | -
+function | public.purge_tracking_logs() | postgres | EXECUTE | postgres | -
+function | public.purge_tracking_logs() | service_role | EXECUTE | postgres | -
 function | public.queue_auth_mail_retry(p_email text, p_redirect_to text, p_data jsonb, p_kind text, p_error text, p_reopen_sent boolean) | postgres | EXECUTE | postgres | -
 function | public.queue_auth_mail_retry(p_email text, p_redirect_to text, p_data jsonb, p_kind text, p_error text, p_reopen_sent boolean) | service_role | EXECUTE | postgres | -
 function | public.queue_pending_free_grant(p_email text, p_product_slug text) | postgres | EXECUTE | postgres | -
@@ -30204,6 +30225,7 @@ cleanup-rate-limits | 0 * * * * | t | postgres | postgres | localhost | 5432 | S
 free-grant-context-cleanup | 17 * * * * | t | postgres | postgres | localhost | 5432 | DELETE FROM public.free_grant_contexts WHERE expires_at<now() OR claimed_at<now()-interval '1 day'
 mark-expired-pending-payments | */15 * * * * | t | postgres | postgres | localhost | 5432 | SELECT public.mark_expired_pending_payments();
 purchase-attribution-retention | 23 * * * * | t | postgres | postgres | localhost | 5432 | SELECT public.purge_attribution_click_ids()
+tracking-logs-retention | 41 3 * * * | t | postgres | postgres | localhost | 5432 | SELECT public.purge_tracking_logs()
 -- rows inserted by migrations, per public table (table | rows); content may hold random ids, counts do not
 admin_actions | 0
 admin_users | 0
