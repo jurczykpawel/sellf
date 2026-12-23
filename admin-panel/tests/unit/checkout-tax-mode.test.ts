@@ -5,6 +5,12 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(),
 }))
 
+// The holds of limited codes and sales live in the database; these products exist only here.
+vi.mock('@/lib/checkout/holds', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/checkout/holds')>(),
+  holdCheckout: async () => ({ ok: true, limited: false }),
+}))
+
 vi.mock('@/lib/stripe/server', () => ({
   getStripeServer: vi.fn(),
 }))

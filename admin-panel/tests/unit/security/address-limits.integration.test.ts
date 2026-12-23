@@ -190,7 +190,7 @@ describe('bank transfer orders per address, NIP and network', () => {
 
   it('does not count forms that fail the checks', async () => {
     const email = address('typo'), nip = ownNip(), first = network(), second = network();
-    for (let i = 0; i < 11; i++) expect(await order(i < 6 ? first : second, email, nip, { couponCode: 'SL1-NO-SUCH-CODE' })).toBe(400);
+    for (let i = 0; i < 11; i++) expect(await order(i < 6 ? first : second, email, nip, { couponCode: `SL1-NO-SUCH-${i}` })).toBe(400);
     expect(await order(first, email, nip)).toBe(200);
   });
 });

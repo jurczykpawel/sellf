@@ -11,10 +11,16 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
 
+// Taking over an earlier embed session is tested on the real database in tests/unit/holds.
+vi.mock('@/lib/checkout/holds', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/checkout/holds')>(),
+  takeOverHolds: vi.fn(async () => undefined),
+}));
 vi.mock('@/lib/rate-limiting', () => ({
   checkRateLimit: mocks.checkRateLimit,
   checkRateLimitForIdentifier: mocks.checkRateLimitForIdentifier,
   getRateLimitIdentifier: vi.fn().mockResolvedValue('ip:203.0.113.9'),
+  hasRateLimitSlot: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock('@/lib/services/checkout', () => ({

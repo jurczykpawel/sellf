@@ -97,7 +97,17 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: vi.fn(() => ({ from: adminQuery, rpc: mocks.adminRpc })),
 }));
 
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: vi.fn().mockResolvedValue(true) }));
+// The holds themselves are tested on the real database in tests/unit/holds.
+vi.mock('@/lib/checkout/holds', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/checkout/holds')>(),
+  holdCheckout: vi.fn(async () => ({ ok: true, limited: false })),
+}));
+vi.mock('@/lib/rate-limiting', () => ({
+  checkRateLimit: vi.fn().mockResolvedValue(true),
+  checkRateLimitForIdentifier: vi.fn().mockResolvedValue(true),
+  hasRateLimitSlot: vi.fn().mockResolvedValue(true),
+  getRateLimitIdentifier: vi.fn().mockResolvedValue('ip:203.0.113.9'),
+}));
 vi.mock('@/lib/telemetry/identity', () => ({ readInstanceId: vi.fn(async () => 'route-test-installation') }));
 
 vi.mock('@/lib/services/product-validation', async (importOriginal) => {
