@@ -25,7 +25,7 @@ export { API_SCOPES, ALL_SCOPES, FULL_ACCESS_SCOPES, WILDCARD_SCOPE, scopeToI18n
 export type { ApiScope, WildcardScope };
 
 // Key format: sf_{env}_{random}
-// Example: sf_live_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6
+// Example: sf_live_a1b2c3d4...
 const KEY_PREFIX_LIVE = 'sf_live_';
 const KEY_PREFIX_TEST = 'sf_test_';
 const KEY_RANDOM_LENGTH = 32; // 32 bytes = 64 hex characters

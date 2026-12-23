@@ -101,6 +101,9 @@ jobs:
         # Remove once a fixed picomatch ships.
         run: bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm --ignore=GHSA-fc5q-39xc-vjpf
 
+      - name: Scan tracked files for keys
+        run: python3 .github/scripts/scan_tracked_secrets.py
+
       - name: Scan for leaked secrets
         uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
@@ -186,6 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --no-checkout git@github.com:jurczykpawel/playerstack.git /tmp/playerstack
+          ssh-add -D
           cd /tmp/playerstack
           git checkout --detach "$PLAYERSTACK_SHA"
           echo "checked out: $(git rev-parse HEAD)"

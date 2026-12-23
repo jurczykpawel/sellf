@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'node:os';
 import path from 'path';
+import { parse } from 'yaml';
 import { PINNED_SUPABASE_CLI } from '@/../scripts/schema-snapshot';
 
 const WORKFLOWS_DIR = path.resolve(__dirname, '../../../../.github/workflows');
@@ -271,5 +272,35 @@ describe('release version inputs', () => {
       expect(shell).toContain('$RELEASE_TAG');
       expect(shell).toContain('$INPUT_VERSION');
     }
+  });
+});
+
+describe('a key is in a job only while it is used', () => {
+  const deployDocs = parse(readFileSync(path.join(WORKFLOWS_DIR, 'deploy-docs.yml'), 'utf8'));
+
+  it('removes the playerstack key right after the clone, before any dependency code', () => {
+    const job = jobSource('verify-playerstack-bundle');
+    expect(job).toMatch(/git clone [^\n]+playerstack\.git \/tmp\/playerstack\n\s+ssh-add -D\n/);
+    expect(job.indexOf('ssh-add -D')).toBeLessThan(job.indexOf('bun install'));
+  });
+
+  it('builds the docs without the Cloudflare token', () => {
+    expect(JSON.stringify(deployDocs.jobs.build)).not.toContain('secrets.');
+    expect(JSON.stringify(deployDocs.jobs.build)).toContain('npm run build');
+  });
+
+  it('publishes the built docs in a job that runs no repository or npm command', () => {
+    const { deploy } = deployDocs.jobs;
+    expect(deploy.needs).toBe('build');
+    expect(deploy.steps.map((step: { uses?: string }) => step.uses?.split('@')[0])).toEqual([
+      'actions/download-artifact', 'cloudflare/wrangler-action',
+    ]);
+    expect(unpinnedThirdPartyActions(readFileSync(path.join(WORKFLOWS_DIR, 'deploy-docs.yml'), 'utf8'))).toEqual([]);
+  });
+});
+
+describe('build-release.yml scans tracked files for keys', () => {
+  it('runs the public text scanner over the repository in the test job', () => {
+    expect(jobSource('test')).toContain('run: python3 .github/scripts/scan_tracked_secrets.py');
   });
 });
