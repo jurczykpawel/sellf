@@ -105,50 +105,7 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '2mb',
     },
   },
-  images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'i.ibb.co',
-        port: '',
-        pathname: '/**',
-      },
-      // YouTube video thumbnails (used by VideoPlayer / PlayerThumbnail)
-      {
-        protocol: 'https',
-        hostname: 'img.youtube.com',
-        port: '',
-        pathname: '/vi/**',
-      },
-      // Vimeo video thumbnails
-      {
-        protocol: 'https',
-        hostname: 'vumbnail.com',
-        port: '',
-        pathname: '/**',
-      },
-      // Wistia video thumbnails
-      {
-        protocol: 'https',
-        hostname: 'embed-ssl.wistia.com',
-        port: '',
-        pathname: '/**',
-      },
-      {
-        protocol: 'https',
-        hostname: 'fast.wistia.com',
-        port: '',
-        pathname: '/**',
-      },
-      // Placeholder images for development/testing
-      {
-        protocol: 'https',
-        hostname: 'placehold.co',
-        port: '',
-        pathname: '/**',
-      },
-    ],
-  },
+  // No `images.remotePatterns`: the optimizer handles only the app's own files; external images are `unoptimized`.
   env: {
     ...loadStripeEnvConfig(),
     NEXT_PUBLIC_APP_VERSION: JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf-8')).version,
