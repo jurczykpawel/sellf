@@ -29,7 +29,17 @@ const writes: Record<string, string> = {
   attribution: `PERFORM public.save_attribution_config(1, '[]'::jsonb)`,
   goal: `PERFORM public.set_revenue_goal(1, now())`,
   refund: `PERFORM public.process_refund_request(gen_random_uuid(), 'approve', 'x')`,
+  keyAdd: `INSERT INTO public.api_keys(name, key_prefix, key_hash, admin_user_id)
+    VALUES ('visitor', 'sf_live_visi', 'visitor-hash', (SELECT id FROM public.admin_users WHERE user_id = auth.uid()))`,
+  keyRemove: `DELETE FROM public.api_keys WHERE name = 'kept'`,
 };
+
+/** Tables with an administrator write policy that lack one of the three demo_no_admin_* policies. */
+const UNGUARDED = `(SELECT coalesce(string_agg(tablename, ','), '') FROM (SELECT DISTINCT tablename FROM pg_policies p
+  WHERE schemaname = 'public' AND cmd <> 'SELECT' AND permissive = 'PERMISSIVE' AND roles && '{authenticated,public}'::name[]
+    AND concat(qual, with_check) ~ 'is_admin|admin_users'
+    AND (SELECT count(*) FROM pg_policies d WHERE d.schemaname = 'public' AND d.tablename = p.tablename
+      AND d.permissive = 'RESTRICTIVE' AND d.policyname LIKE 'demo_no_admin_%') <> 3) t)`;
 const names = Object.keys(writes);
 /** Every default attribution rule as one JSON text. */
 const DEFAULT_RULES = `(SELECT json_agg(json_build_array(priority, channel, field, operator, value, is_active) ORDER BY priority)::text
@@ -44,7 +54,7 @@ function runSql<T>(sql: string): T {
 }
 
 describe('the demo database after a reset', () => {
-  let result: { admin: Record<string, string>; reads: Record<string, number>; buyer: string; rules: unknown };
+  let result: { admin: Record<string, string>; reads: Record<string, number>; buyer: string; rules: unknown; unguarded: string };
 
   beforeAll(() => {
     result = runSql(`LOAD 'safeupdate';
@@ -60,6 +70,8 @@ describe('the demo database after a reset', () => {
       INSERT INTO public.attribution_channel_rules(priority, channel, field, operator, value, is_default)
         VALUES (1, 'visitor', 'source', 'equals', 'visitor', true);
       SELECT public.demo_reset_data();
+      INSERT INTO public.api_keys(name, key_prefix, key_hash, admin_user_id)
+        VALUES ('kept', 'sf_live_kept', 'h', (SELECT id FROM public.admin_users WHERE user_id = '${ADMIN}'));
       ${as(ADMIN)}
       ${names.map(name => attempt(name, writes[name])).join('\n')}
       SELECT set_config('demo.read_products', (SELECT count(*) FROM public.products)::text, true);
@@ -74,6 +86,7 @@ describe('the demo database after a reset', () => {
         'admin', ${collect(names)},
         'reads', ${collect(['read_products', 'read_orders', 'read_config', 'read_stats'])},
         'buyer', current_setting('demo.buyer', true),
+        'unguarded', ${UNGUARDED},
         'rules', (SELECT json_build_object('total', count(*), 'defaults', count(*) FILTER (WHERE is_default),
           'visitor', count(*) FILTER (WHERE channel = 'visitor'),
           'asInstalled', ${DEFAULT_RULES} = current_setting('demo.installed')) FROM public.attribution_channel_rules));
@@ -83,7 +96,12 @@ describe('the demo database after a reset', () => {
   it('refuses every write of the demo administrator, directly and through administrator functions', () => {
     expect(result.admin).toEqual({
       config: '0', webhook: '42501', products: '0', rules: '0', attribution: '42501', goal: '42501', refund: '42501',
+      keyAdd: '42501', keyRemove: '0',
     });
+  });
+
+  it('leaves no table with an administrator write policy unguarded', () => {
+    expect(result.unguarded).toBe('');
   });
 
   it('lets the demo administrator read the panel and a customer claim a free product', () => {

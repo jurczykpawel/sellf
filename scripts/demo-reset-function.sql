@@ -97,7 +97,7 @@ BEGIN
   -- The panel refuses changes in demo mode; the database does too, for requests that skip the panel.
   -- Restrictive: on top of every administrator policy. Reads, checkout and the service role are not affected.
   FOR r IN (SELECT DISTINCT tablename FROM pg_catalog.pg_policies WHERE schemaname = 'public'
-            AND concat(qual, with_check) ~ 'is_admin') LOOP
+            AND concat(qual, with_check) ~ 'is_admin|admin_users') LOOP
     EXECUTE format('DROP POLICY IF EXISTS demo_no_admin_insert ON public.%I', r.tablename);
     EXECUTE format('DROP POLICY IF EXISTS demo_no_admin_update ON public.%I', r.tablename);
     EXECUTE format('DROP POLICY IF EXISTS demo_no_admin_delete ON public.%I', r.tablename);
