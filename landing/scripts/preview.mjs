@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
+import { partial } from '../functions/assets/blog/[[path]].js';
 const root = resolve(process.env.PREVIEW_DIR || 'dist');
 const port = Number(process.env.PORT || 4404);
 async function headers() {
@@ -64,16 +65,9 @@ createServer(async (req, res) => {
       ...(await headers()),
       'Content-Type': mime[extname(path)] || 'application/octet-stream',
     };
-    // Without byte ranges Chrome cannot seek in a film. Cloudflare Pages does not serve them, so films need another host.
-    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '') ?? [];
-    if (status === 200 && from && Number(from) < body.length) {
-      const end = Math.min(to ? Number(to) : Infinity, body.length - 1);
-      res.writeHead(206, { ...type, 'Content-Range': `bytes ${from}-${end}/${body.length}` });
-      res.end(body.subarray(Number(from), end + 1));
-      return;
-    }
-    res.writeHead(status, type);
-    res.end(body);
+    const reply = await partial(new Request(url, { headers: { Range: req.headers.range ?? '' } }), new Response(body, { status, headers: type }));
+    res.writeHead(reply.status, Object.fromEntries(reply.headers));
+    res.end(Buffer.from(await reply.arrayBuffer()));
   } catch {
     res.writeHead(400);
     res.end();

@@ -99,7 +99,7 @@ bun run test:consent
 
 ## Future hosting
 
-Cloudflare Pages: root directory `landing`, install `bun install --frozen-lockfile`, build `bun run build`, output `dist`. The generated `_headers` sets CSP, HSTS, framing restrictions, content-type/referrer/permissions policies and immutable caching for fingerprinted assets. Pages preview hosts receive `noindex`; `X-Sellf-Build` uses `CF_PAGES_COMMIT_SHA`. Plain local preview defaults to `local`.
+Cloudflare Pages: root directory `landing`, install `bun install --frozen-lockfile`, build `bun run build`, output `dist`. The generated `_headers` sets CSP, HSTS, framing restrictions, content-type/referrer/permissions policies and immutable caching for fingerprinted assets. Pages preview hosts receive `noindex`; `X-Sellf-Build` uses `CF_PAGES_COMMIT_SHA`. Plain local preview defaults to `local`. `functions/assets/blog/[[path]].js` answers byte ranges for films, which Pages does not do; without it Chrome cannot seek. Deploy from `landing/` so that Pages picks it up. It counts towards the free 100,000 function requests a day.
 
 This change does not deploy the site, change DNS, add redirects or remove the application's `/about` route. Domain cutover and old-URL redirects must be coordinated separately. Do not enable a general redirect from `demo.sellf.app/` to this site: the demo CTA must still open the application.
 

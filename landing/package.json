@@ -7,7 +7,7 @@
     "build": "node scripts/check-blog.mjs && astro build && node scripts/publishing.mjs",
     "preview": "node scripts/preview.mjs",
     "typecheck": "astro check",
-    "lint": "eslint src scripts tests",
+    "lint": "eslint src scripts tests functions",
     "pretest": "bun run build",
     "test": "node --test tests/*.test.mjs tests/*.test.ts",
     "format:check": "prettier --check .",
