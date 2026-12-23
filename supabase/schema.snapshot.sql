@@ -1391,16 +1391,10 @@ CREATE FUNCTION public._reopen_cancelled_transfer(p_id uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE tx public.payment_transactions%ROWTYPE;
 BEGIN
-  SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id=p_id;
-  IF tx.coupon_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id) THEN
-    INSERT INTO public.coupon_redemptions(coupon_id,user_id,customer_email,transaction_id,discount_amount)
-      VALUES(tx.coupon_id,tx.user_id,tx.customer_email,tx.id,public._order_coupon_discount(tx.id));
-    UPDATE public.coupons SET current_usage_count=coalesce(current_usage_count,0)+1 WHERE id=tx.coupon_id;
-  END IF;
+  PERFORM public._restore_coupon_redemption(p_id);
   UPDATE public.payment_transactions SET status='awaiting_payment',cancel_reason=NULL,access_terms='{}'::jsonb,
-    metadata=coalesce(metadata,'{}')||'{"access_on_placement":false}'::jsonb WHERE id=tx.id;
+    metadata=coalesce(metadata,'{}')||'{"access_on_placement":false}'::jsonb WHERE id=p_id;
 END $$;
 
 
@@ -1512,6 +1506,27 @@ $_$;
 
 
 ALTER FUNCTION public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text) OWNER TO postgres;
+
+--
+-- Name: _restore_coupon_redemption(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public._restore_coupon_redemption(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx public.payment_transactions%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id=p_id;
+  IF tx.coupon_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id) THEN
+    INSERT INTO public.coupon_redemptions(coupon_id,user_id,customer_email,transaction_id,discount_amount)
+      VALUES(tx.coupon_id,tx.user_id,tx.customer_email,tx.id,public._order_coupon_discount(tx.id));
+    UPDATE public.coupons SET current_usage_count=coalesce(current_usage_count,0)+1 WHERE id=tx.coupon_id;
+  END IF;
+END $$;
+
+
+ALTER FUNCTION public._restore_coupon_redemption(p_id uuid) OWNER TO postgres;
 
 --
 -- Name: _supersede_order_payment_attempts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -2237,6 +2252,7 @@ BEGIN
    WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.enabled
     AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
   IF NOT waiting AND NOT net_missing THEN
+   paid:=coalesce(pt.paid_at,red.redeemed_at);
    -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
    FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
     CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
@@ -2250,10 +2266,10 @@ BEGIN
     base:=li.net_amount;
     earned:=CASE WHEN self_match THEN 0 WHEN rule.percentage_bps IS NOT NULL THEN round(base::numeric*rule.percentage_bps/10000)::bigint ELSE least(base,rule.fixed_minor) END;
     mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
-     red.redeemed_at+greatest(prog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+prog.buffer_days ELSE 0 END)*interval '1 day' END;
+     paid+greatest(prog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+prog.buffer_days ELSE 0 END)*interval '1 day' END;
     INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,rule_id,binding_id,livemode,session_created_at,paid_at,
      currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
-    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,red.redeemed_at,upper(li.currency),base,earned,self_match,
+    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,paid,upper(li.currency),base,earned,self_match,
      li.is_refundable,li.refund_period_days,prog.hold_days,prog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
     PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
     IF earned>0 THEN
@@ -2294,7 +2310,7 @@ BEGIN
      WHERE payment_id=p_payment;
     RETURN false;
    END IF;
-   paid:=coalesce(red.redeemed_at,pt.paid_at,pt.created_at);
+   paid:=coalesce(pt.paid_at,red.redeemed_at,pt.created_at);
    -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
    FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
     CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
@@ -3972,7 +3988,7 @@ CREATE FUNCTION public.bank_transfer_order(p_order jsonb, p_lines jsonb) RETURNS
     AS $$
 DECLARE cfg public.bank_transfer_config%ROWTYPE; result jsonb; txid uuid; buyer_type text;
   email text:=lower(btrim(p_order->>'customer_email')); profile jsonb; transfer jsonb; person record;
-  is_event boolean; starts timestamptz; remind timestamptz; release timestamptz; due timestamptz;
+  is_event boolean; net text:=coalesce(p_order->'metadata'->>'event_ip',''); member uuid; open record; starts timestamptz; remind timestamptz; release timestamptz; due timestamptz;
 BEGIN
   SELECT * INTO STRICT cfg FROM public.bank_transfer_config WHERE id;
   SELECT checkout_profile,event_mode INTO profile,is_event FROM public.products WHERE id=(p_order->>'product_id')::uuid AND is_active
@@ -3993,8 +4009,19 @@ BEGIN
     IF starts IS NOT NULL AND starts<=release THEN RAISE EXCEPTION 'Transfer unavailable' USING ERRCODE='22023'; END IF;
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended(email,1));
-  IF (SELECT count(*) FROM public.payment_transactions WHERE payment_provider='bank_transfer' AND status='awaiting_payment'
-    AND lower(customer_email)=email)>=cfg.bank_transfer_max_unpaid_per_email THEN RAISE EXCEPTION 'unpaid_limit' USING ERRCODE='P0429'; END IF;
+  -- Anyone can type an address: a guest is limited per address and network, a confirmed account by its own orders.
+  -- An order past its payment term no longer counts.
+  SELECT u.id INTO member FROM auth.users u WHERE u.id=(p_order->>'user_id')::uuid AND u.email_confirmed_at IS NOT NULL
+    AND lower(u.email)=lower(btrim(p_order->>'customer_email'));
+  SELECT count(*) FILTER (WHERE t.user_id=member) AS own,
+      count(*) FILTER (WHERE lower(t.customer_email)=email AND coalesce(t.metadata->>'event_ip','')=net) AS near,
+      count(*) FILTER (WHERE lower(t.customer_email)=email) AS total INTO open
+    FROM public.payment_transactions t WHERE t.payment_provider='bank_transfer' AND t.status='awaiting_payment'
+      AND (t.payment_due_at IS NULL OR t.payment_due_at>now()) AND (lower(t.customer_email)=email OR t.user_id=member);
+  IF (CASE WHEN member IS NOT NULL THEN open.own>=cfg.bank_transfer_max_unpaid_per_email
+      ELSE open.near>=cfg.bank_transfer_max_unpaid_per_email OR open.total>=greatest(3*cfg.bank_transfer_max_unpaid_per_email,10) END) THEN
+    RAISE EXCEPTION 'unpaid_limit' USING ERRCODE='P0429';
+  END IF;
   p_order:=p_order||jsonb_build_object('payment_provider','bank_transfer','customer_email',email,'session_id',NULL,'stripe_payment_intent_id',NULL,
     'metadata',coalesce(p_order->'metadata','{}')||jsonb_build_object('access_on_placement',cfg.bank_transfer_grant_access_on_placement));
   result:=public.place_order(p_order,p_lines); txid:=(result->>'transaction_id')::uuid;
@@ -5959,6 +5986,7 @@ BEGIN
     RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'already_had_access', true,
       'pricing_source', 'snapshot', 'message', 'Payment already processed (idempotent)');
   END IF;
+  PERFORM public._restore_coupon_redemption(tx.id);
   SELECT id INTO existing_buyer FROM auth.users
     WHERE email = tx.customer_email AND email_confirmed_at IS NOT NULL;
   SELECT id INTO buyer FROM auth.users WHERE id = tx.user_id AND email_confirmed_at IS NOT NULL;
@@ -10899,6 +10927,10 @@ CREATE FUNCTION public.invoice_holds_transfer() RETURNS trigger
     SET search_path TO ''
     AS $$
 BEGIN
+  -- A timed seat reservation lasts until the payment term once the invoice is issued.
+  UPDATE public.payment_transactions SET invoice_hold_at=now(),release_at=greatest(release_at,payment_due_at),reminder_at=NULL,updated_at=now()
+    WHERE id=NEW.transaction_id AND payment_provider='bank_transfer' AND status='awaiting_payment' AND invoice_hold_at IS NULL
+      AND release_at IS NOT NULL;
   PERFORM public.hold_transfer_for_invoice(NEW.transaction_id,now());
   RETURN NEW;
 END $$;
@@ -14315,6 +14347,34 @@ END $$;
 ALTER FUNCTION public.release_event_order() OWNER TO postgres;
 
 --
+-- Name: release_overdue_transfer_coupons(timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.release_overdue_transfer_coupons(p_now timestamp with time zone) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx record; returned integer:=0;
+BEGIN
+  IF p_now IS NULL THEN RAISE EXCEPTION 'Time required' USING ERRCODE='22023'; END IF;
+  FOR tx IN SELECT t.id,t.coupon_id FROM public.payment_transactions t
+    WHERE t.payment_provider='bank_transfer' AND t.status='awaiting_payment' AND t.payment_due_at<=p_now
+      AND EXISTS(SELECT 1 FROM public.coupon_redemptions r WHERE r.transaction_id=t.id)
+    ORDER BY t.id FOR UPDATE OF t SKIP LOCKED LOOP
+    DELETE FROM public.coupon_redemptions WHERE transaction_id=tx.id;
+    CONTINUE WHEN NOT FOUND;
+    UPDATE public.coupons SET current_usage_count=greatest(0,current_usage_count-1) WHERE id=tx.coupon_id;
+    INSERT INTO public.audit_log(table_name,operation,new_values) VALUES('payment_transactions','UPDATE',
+      jsonb_build_object('action','order.coupon_returned','transaction_id',tx.id,'coupon_id',tx.coupon_id));
+    returned:=returned+1;
+  END LOOP;
+  RETURN returned;
+END $$;
+
+
+ALTER FUNCTION public.release_overdue_transfer_coupons(p_now timestamp with time zone) OWNER TO postgres;
+
+--
 -- Name: release_participant_recordings(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14459,10 +14519,10 @@ BEGIN
   IF p_now IS NULL THEN RAISE EXCEPTION 'Time required' USING ERRCODE='22023'; END IF;
   SELECT * INTO tx FROM public.payment_transactions WHERE id=p_id FOR UPDATE;
   IF NOT FOUND OR tx.payment_provider<>'bank_transfer' OR tx.status<>'awaiting_payment' OR tx.release_at IS NULL
-    OR tx.release_at>p_now OR tx.invoice_hold_at IS NOT NULL
+    OR tx.release_at>p_now
     OR (p_now<tx.release_at+interval '30 minutes'
       AND EXISTS(SELECT 1 FROM public.order_payment_attempts a WHERE a.transaction_id=tx.id AND a.status IN ('opening','open') AND a.expires_at>p_now))
-    OR EXISTS(SELECT 1 FROM public.invoices i WHERE i.transaction_id=tx.id AND i.status IN ('issuing','issued','corrected')) THEN
+    OR EXISTS(SELECT 1 FROM public.invoices i WHERE i.transaction_id=tx.id AND i.status='issuing') THEN
     RETURN jsonb_build_object('success',true,'released',false);
   END IF;
   FOR redeemed IN DELETE FROM public.coupon_redemptions WHERE transaction_id=tx.id RETURNING coupon_id LOOP
@@ -14474,7 +14534,8 @@ BEGIN
   sessions:=public._supersede_order_payment_attempts(tx.id);
   INSERT INTO public.audit_log(table_name,operation,new_values) VALUES('payment_transactions','UPDATE',
     jsonb_build_object('action','order.released','transaction_id',tx.id,'release_at',tx.release_at,'coupon_id',tx.coupon_id,'expire_sessions',sessions));
-  RETURN jsonb_build_object('success',true,'released',true,'transaction_id',tx.id,'expire_sessions',sessions);
+  RETURN jsonb_build_object('success',true,'released',true,'transaction_id',tx.id,'expire_sessions',sessions,
+    'invoice_correction_required',EXISTS(SELECT 1 FROM public.invoices i WHERE i.transaction_id=tx.id AND i.status='issued'));
 END $$;
 
 
@@ -17743,7 +17804,7 @@ CREATE TABLE public.bank_transfer_config (
     bank_name text DEFAULT ''::text NOT NULL,
     bank_transfer_title_template text DEFAULT 'Zamówienie {order_number}'::text NOT NULL,
     bank_transfer_due_days integer DEFAULT 14 NOT NULL,
-    bank_transfer_grant_access_on_placement boolean DEFAULT true NOT NULL,
+    bank_transfer_grant_access_on_placement boolean DEFAULT false NOT NULL,
     bank_transfer_max_unpaid_per_email integer DEFAULT 3 NOT NULL,
     reservation_enabled boolean DEFAULT true NOT NULL,
     reservation_reminder_hours integer DEFAULT 24 NOT NULL,
@@ -27216,6 +27277,8 @@ function | public._reopen_cancelled_transfer(p_id uuid) | postgres | EXECUTE | p
 function | public._reopen_cancelled_transfer(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text) | postgres | EXECUTE | postgres | -
 function | public._reserve_coupon(coupon_id_param uuid, product_id_param uuid, customer_email_param text, currency_param text, reserve_param boolean, p_session_id text) | service_role | EXECUTE | postgres | -
+function | public._restore_coupon_redemption(p_id uuid) | postgres | EXECUTE | postgres | -
+function | public._restore_coupon_redemption(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | postgres | EXECUTE | postgres | -
 function | public._supersede_order_payment_attempts(p_id uuid) | service_role | EXECUTE | postgres | -
 function | public.access_entitled_end(p_user_id uuid, p_product_id uuid, p_dispute_id text) | postgres | EXECUTE | postgres | -
@@ -27833,6 +27896,8 @@ function | public.refuse_access_from_ended_subscription() | postgres | EXECUTE |
 function | public.refuse_access_from_ended_subscription() | service_role | EXECUTE | postgres | -
 function | public.release_event_order() | postgres | EXECUTE | postgres | -
 function | public.release_event_order() | service_role | EXECUTE | postgres | -
+function | public.release_overdue_transfer_coupons(p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
+function | public.release_overdue_transfer_coupons(p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.release_participant_recordings() | postgres | EXECUTE | postgres | -
 function | public.release_participant_recordings() | service_role | EXECUTE | postgres | -
 function | public.release_subscription_access(p_access_id uuid, p_subscription_id uuid, p_paid_until timestamp with time zone) | postgres | EXECUTE | postgres | -

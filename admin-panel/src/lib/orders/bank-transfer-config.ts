@@ -20,9 +20,9 @@ export const bankTransferConfigSchema = z.object({
   bank_name: text.default(''),
   bank_transfer_title_template: text.refine(v => v.includes('{order_number}'), { message: 'template' }).default('Zamówienie {order_number}'),
   bank_transfer_due_days: hours(1, 60, 14),
-  bank_transfer_grant_access_on_placement: z.boolean().default(true),
+  bank_transfer_grant_access_on_placement: z.boolean().default(false),
   bank_transfer_max_unpaid_per_email: hours(1, 100, 3),
-  // Timed reservation of event seats for unpaid transfers (no effect once an invoice is issued).
+  // Timed reservation of event seats for unpaid transfers (an automatic invoice extends it to the payment term).
   reservation_enabled: z.boolean().default(true),
   reservation_reminder_hours: hours(1, 168, 24),
   reservation_release_hours: hours(2, 336, 48),

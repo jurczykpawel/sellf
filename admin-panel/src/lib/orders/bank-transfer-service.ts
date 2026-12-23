@@ -45,7 +45,7 @@ function lifecycle(tx: Tx, locale: 'pl' | 'en') {
   const cancelled = tx.status === 'cancelled';
   return {
     payUrl: link.url, payUrlExpiresAt: link.expiresAt, paymentDeadline: transferDeadline(tx),
-    reservation: cancelled ? 'none' : tx.invoice_hold_at ? 'invoice' : tx.release_at ? 'timed' : 'none',
+    reservation: cancelled ? 'none' : tx.release_at ? 'timed' : tx.invoice_hold_at ? 'invoice' : 'none',
     reminderAt: cancelled ? null : tx.reminder_at, releaseAt: cancelled ? null : tx.release_at, invoiceHoldAt: tx.invoice_hold_at,
     transferDeclaredAt: tx.transfer_declared_at, transferDeclaredNote: tx.transfer_declared_note,
     cancelReason: tx.cancel_reason, cancelReasonText: cancelled ? tx.cancel_note ?? null : null, reopenedAt: tx.reopened_at,
@@ -140,6 +140,9 @@ export async function runTransferJob(db: SupabaseClient<Database>, job: 'bank-tr
     try { await action(); processed++; } catch { console.error('[runTransferJob] Order failed:', id); errors++; }
   };
   if (job === 'transfer-reservations') {
+    // A failed coupon return is one error of the run; reminders, seats and notifications go on.
+    const coupons = await db.rpc('release_overdue_transfer_coupons', { p_now: new Date().toISOString() });
+    if (coupons.error) { console.error('[runTransferJob] Coupon release failed'); errors++; }
     await runReservations(db, run);
   } else if (job === 'bank-transfer-overdue') {
     const { data, error } = await db.from('payment_transactions').select('id').eq('payment_provider', 'bank_transfer')

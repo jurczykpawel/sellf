@@ -159,7 +159,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     after(async () => {
       await issueInvoiceForTransaction(result.transaction_id, { client: db });
       await sendOrderNotice(db, result.transaction_id, 'placed');
-      // An issued invoice holds the order without expiry (DB trigger); announce it, the reservation job recovers failures.
+      // An issued invoice keeps a seat until the payment term (DB trigger); announce it, the reservation job recovers failures.
       try { await dispatchTransferEvent(db, result.transaction_id, 'order.invoice_issued'); } catch { console.error('[bank-transfer] Invoice event awaiting recovery:', result.transaction_id); }
     });
     try { await dispatchTransferEvent(db, result.transaction_id, 'order.placed'); }

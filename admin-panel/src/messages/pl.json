@@ -2852,7 +2852,7 @@
         "order_overdue": "Minął termin płatności zamówienia przelewem tradycyjnym. Zamówienie pozostaje nieopłacone.",
         "order_payment_reminder": "Minął czas przypomnienia o nieopłaconym zamówieniu przelewem. Zawiera link do zamówienia i czas zwolnienia rezerwacji.",
         "order_transfer_declared": "Kupujący zgłosił wysłanie przelewu (przed terminem rezerwacja jest przedłużana, po terminie nie). Sprawdź wyciąg.",
-        "order_invoice_issued": "Dla nieopłaconego zamówienia przelewem wystawiono fakturę; zamówienie czeka na płatność bez terminu wygaśnięcia, do zapłaty lub anulowania.",
+        "order_invoice_issued": "Dla nieopłaconego zamówienia przelewem wystawiono fakturę. Miejsce z automatyczną fakturą czeka do terminu płatności; pozostałe zamówienia z fakturą czekają do zapłaty lub anulowania.",
         "order_reopened": "Administrator przyjął przelew, który doszedł po anulowaniu; zamówienie zrealizowano po cenie z zamówienia.",
         "order_participants_needed": "Kupujący nie uzupełnił uczestników. Zawiera osobisty link i etap przypomnienia.",
         "order_participants_updated": "Kupujący uzupełnił listę uczestników po zapłacie (produkty z opcją „uzupełnię później”). Zawiera zamówienie, ilość i pełną listę; wysyłane raz na zamówienie.",
@@ -6849,12 +6849,12 @@
       "bank_transfer_title_template": "Szablon tytułu przelewu",
       "bank_transfer_due_days": "Termin płatności (dni)",
       "bank_transfer_max_unpaid_per_email": "Limit nieopłaconych zamówień na e-mail",
-      "reservation_enabled": "Rezerwuj miejsca wydarzeń na ograniczony czas (nieopłacone przelewy bez faktury)",
+      "reservation_enabled": "Rezerwuj miejsca wydarzeń na ograniczony czas (nieopłacone przelewy)",
       "reservation_reminder_hours": "Przypomnienie o płatności po (godzin)",
       "reservation_release_hours": "Zwolnienie miejsca i ceny po (godzin)",
       "declared_hold_hours": "Przedłużenie po „Wysłałem przelew” (godzin)",
-      "reservationHelp": "Dotyczy wydarzeń. Po wystawieniu faktury zamówienie czeka na płatność bez terminu; zwalnia je tylko anulowanie (potem wystaw korektę). O przelewie, który dojdzie po zwolnieniu, decydujesz w Płatnościach.",
-      "reservationNotice": "Miejsce jest zarezerwowane przez {hours} h od złożenia zamówienia. Bez wpłaty lub faktury zamówienie zostanie potem anulowane.",
+      "reservationHelp": "Dotyczy wydarzeń. Faktura wystawiona automatycznie trzyma miejsce do terminu płatności, potem zamówienie jest anulowane (wystaw korektę). Faktura oznaczona przez Ciebie nie ma terminu. O przelewie, który dojdzie po zwolnieniu, decydujesz w Płatnościach.",
+      "reservationNotice": "Miejsce jest zarezerwowane przez {hours} h od złożenia zamówienia. Bez wpłaty lub faktury zamówienie zostanie potem anulowane; z fakturą miejsce czeka do terminu płatności.",
       "quickPayHelp": "Wolisz zapłacić teraz kartą lub inną metodą online? Zamówienie zostanie potwierdzone od razu.",
       "quickPayButton": "Zapłać online {amount}",
       "quickPayAmountChanged": "Kwota się zmieniła. Sprawdź nową kwotę i kliknij ponownie, aby zapłacić.",
@@ -6872,6 +6872,10 @@
       "declaredLate": "Daliśmy znać sprzedawcy. Jeśli przelew dojdzie po anulowaniu, sprzedawca może go przyjąć.",
       "declaredAfterDeadline": "po terminie rezerwacji",
       "lifecycle": "Rezerwacja",
+      "accessAfterPayment": "Dostęp otrzymasz po zaksięgowaniu wpłaty.",
+      "invoiceHoldTimedAdmin": "Faktura wystawiona, czeka na płatność do terminu",
+      "grantAccessHelp": "Po włączeniu kupujący dostaje produkt przed zapłatą.",
+      "maxUnpaidHelp": "Liczony dla adresu e-mail i sieci razem: łącznie na jeden adres mieści się trzy razy tyle (nie mniej niż 10). Zalogowanemu kupującemu z potwierdzonym adresem liczą się tylko zamówienia z jego konta. Zamówienia po terminie płatności się nie liczą.",
       "invoiceHoldAdmin": "Faktura wystawiona, czeka na płatność (bez wygasania)",
       "releaseAt": "Automatyczne zwolnienie {date}",
       "reminderAt": "przypomnienie {date}",
@@ -7168,7 +7172,7 @@
         },
         "reservation": {
           "title": "Rezerwacja miejsc",
-          "body": "Dla wydarzeń nieopłacone zamówienie trzyma miejsce i cenę przez ustalony czas. Po przypomnieniu miejsce wraca do sprzedaży. Po wystawieniu faktury zamówienie czeka bez terminu."
+          "body": "Dla wydarzeń nieopłacone zamówienie trzyma miejsce i cenę przez ustalony czas. Po przypomnieniu miejsce wraca do sprzedaży. Z automatyczną fakturą czeka do terminu płatności."
         },
         "save": {
           "title": "Zapisz ustawienia",
@@ -7202,7 +7206,7 @@
         },
         "invoice": {
           "title": "Faktura wystawiona",
-          "body": "Po wystawieniu faktury zamówienie czeka na płatność bez terminu. Zwolni je dopiero anulowanie, po którym wystawiasz korektę."
+          "body": "Automatyczna faktura trzyma miejsce na wydarzeniu do terminu płatności, potem zamówienie jest anulowane. Faktura oznaczona przez Ciebie nie ma terminu: zwalnia ją tylko anulowanie. Po anulowaniu wystawiasz korektę."
         }
       }
     },

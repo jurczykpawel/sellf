@@ -99,14 +99,14 @@ BEGIN
   ASSERT (SELECT count(*) FROM public.audit_log WHERE new_values->>'action'='order.reopened' AND new_values->>'transaction_id'=o::text)=1;
   ASSERT (SELECT (new_values->>'oversold_confirmed')::boolean FROM public.audit_log WHERE new_values->>'action'='order.reopened' AND new_values->>'transaction_id'=o::text), 'confirmation audited';
 
-  -- (5) issued invoice = held without expiry; only cancellation releases
+  -- (5) issued invoice = seat held until the payment term
   lines80:=jsonb_build_array(jsonb_build_object('product_id',p,'item_type','main_product','quantity',1,'unit_price',80,'total_price',80,'discounted_total',80,'currency','PLN','session_id',sid));
   tx:=public.bank_transfer_order(input||'{"customer_email":"invoice@example.com"}',lines80);
   o2:=(tx->>'transaction_id')::uuid;
   INSERT INTO public.invoices(transaction_id,provider,provider_domain,external_key,status) VALUES(o2,'fakturownia','x.fakturownia.pl','sql:'||o2,'issued');
   SELECT * INTO row FROM public.payment_transactions WHERE id=o2;
-  ASSERT row.invoice_hold_at IS NOT NULL AND row.release_at IS NULL AND row.reminder_at IS NULL, 'invoice clears the timer';
-  ASSERT (public.release_unpaid_transfer(o2,t0+interval '10 years')->>'released')::boolean=false, 'invoice never expires';
+  ASSERT row.invoice_hold_at IS NOT NULL AND row.release_at=row.payment_due_at AND row.reminder_at IS NULL, 'invoice holds until the term';
+  ASSERT (public.release_unpaid_transfer(o2,row.payment_due_at-interval '1 minute')->>'released')::boolean=false, 'held before the term';
   ASSERT (SELECT status FROM public.seat_reservations WHERE transaction_id=o2)='held';
   r:=public.admin_bank_transfer_order(o2,'cancel',NULL,NULL,'Rezygnacja',admin_id);
   ASSERT (r->>'success')::boolean AND (r->>'invoice_correction_required')::boolean, 'cancel flags correction';

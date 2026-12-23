@@ -2971,6 +2971,7 @@ BEGIN
    WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.enabled
     AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
   IF NOT waiting AND NOT net_missing THEN
+   paid:=coalesce(pt.paid_at,red.redeemed_at);
    -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
    FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
     CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
@@ -2984,10 +2985,10 @@ BEGIN
     base:=li.net_amount;
     earned:=CASE WHEN self_match THEN 0 WHEN rule.percentage_bps IS NOT NULL THEN round(base::numeric*rule.percentage_bps/10000)::bigint ELSE least(base,rule.fixed_minor) END;
     mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
-     red.redeemed_at+greatest(prog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+prog.buffer_days ELSE 0 END)*interval '1 day' END;
+     paid+greatest(prog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+prog.buffer_days ELSE 0 END)*interval '1 day' END;
     INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,rule_id,binding_id,livemode,session_created_at,paid_at,
      currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
-    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,red.redeemed_at,upper(li.currency),base,earned,self_match,
+    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,paid,upper(li.currency),base,earned,self_match,
      li.is_refundable,li.refund_period_days,prog.hold_days,prog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
     PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
     IF earned>0 THEN
@@ -3028,7 +3029,7 @@ BEGIN
      WHERE payment_id=p_payment;
     RETURN false;
    END IF;
-   paid:=coalesce(red.redeemed_at,pt.paid_at,pt.created_at);
+   paid:=coalesce(pt.paid_at,red.redeemed_at,pt.created_at);
    -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
    FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
     CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
@@ -3766,3 +3767,198 @@ BEGIN
   END LOOP;
   RETURN json_build_object('success',true,'claimed_count',claimed,'user_email',email);
 END $$;
+
+-- ===== Unpaid bank-transfer orders =====
+-- Records the order's coupon use when it is not recorded: the order price was promised, so no limit applies.
+CREATE FUNCTION public._restore_coupon_redemption(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx public.payment_transactions%ROWTYPE;
+BEGIN
+  SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id=p_id;
+  IF tx.coupon_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.coupon_redemptions WHERE transaction_id=tx.id) THEN
+    INSERT INTO public.coupon_redemptions(coupon_id,user_id,customer_email,transaction_id,discount_amount)
+      VALUES(tx.coupon_id,tx.user_id,tx.customer_email,tx.id,public._order_coupon_discount(tx.id));
+    UPDATE public.coupons SET current_usage_count=coalesce(current_usage_count,0)+1 WHERE id=tx.coupon_id;
+  END IF;
+END $$;
+REVOKE ALL ON FUNCTION public._restore_coupon_redemption(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public._restore_coupon_redemption(uuid) TO service_role;
+
+-- After the payment term the coupon use goes back to the pool; the order stays open at its amount.
+CREATE FUNCTION public.release_overdue_transfer_coupons(p_now timestamptz) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx record; returned integer:=0;
+BEGIN
+  IF p_now IS NULL THEN RAISE EXCEPTION 'Time required' USING ERRCODE='22023'; END IF;
+  FOR tx IN SELECT t.id,t.coupon_id FROM public.payment_transactions t
+    WHERE t.payment_provider='bank_transfer' AND t.status='awaiting_payment' AND t.payment_due_at<=p_now
+      AND EXISTS(SELECT 1 FROM public.coupon_redemptions r WHERE r.transaction_id=t.id)
+    ORDER BY t.id FOR UPDATE OF t SKIP LOCKED LOOP
+    DELETE FROM public.coupon_redemptions WHERE transaction_id=tx.id;
+    CONTINUE WHEN NOT FOUND;
+    UPDATE public.coupons SET current_usage_count=greatest(0,current_usage_count-1) WHERE id=tx.coupon_id;
+    INSERT INTO public.audit_log(table_name,operation,new_values) VALUES('payment_transactions','UPDATE',
+      jsonb_build_object('action','order.coupon_returned','transaction_id',tx.id,'coupon_id',tx.coupon_id));
+    returned:=returned+1;
+  END LOOP;
+  RETURN returned;
+END $$;
+REVOKE ALL ON FUNCTION public.release_overdue_transfer_coupons(timestamptz) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.release_overdue_transfer_coupons(timestamptz) TO service_role;
+
+CREATE OR REPLACE FUNCTION public._reopen_cancelled_transfer(p_id uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  PERFORM public._restore_coupon_redemption(p_id);
+  UPDATE public.payment_transactions SET status='awaiting_payment',cancel_reason=NULL,access_terms='{}'::jsonb,
+    metadata=coalesce(metadata,'{}')||'{"access_on_placement":false}'::jsonb WHERE id=p_id;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.complete_offline_order(p_transaction_id uuid, p_paid_minor numeric) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  tx public.payment_transactions%ROWTYPE;
+  buyer uuid;
+  existing_buyer uuid;
+  result jsonb;
+BEGIN
+  SELECT * INTO tx FROM public.payment_transactions WHERE id = p_transaction_id FOR UPDATE;
+  IF tx.id IS NULL OR tx.payment_provider = 'stripe' OR tx.pricing_snapshot_version IS NULL
+    OR tx.status NOT IN ('awaiting_payment','completed') OR p_paid_minor IS DISTINCT FROM tx.amount THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Order details do not match', 'error_kind', 'data');
+  END IF;
+  IF tx.status = 'completed' THEN
+    RETURN jsonb_build_object('success', true, 'transaction_id', tx.id, 'already_had_access', true,
+      'pricing_source', 'snapshot', 'message', 'Payment already processed (idempotent)');
+  END IF;
+  PERFORM public._restore_coupon_redemption(tx.id);
+  SELECT id INTO existing_buyer FROM auth.users
+    WHERE email = tx.customer_email AND email_confirmed_at IS NOT NULL;
+  SELECT id INTO buyer FROM auth.users WHERE id = tx.user_id AND email_confirmed_at IS NOT NULL;
+  buyer := coalesce(buyer, existing_buyer);
+  UPDATE public.payment_transactions SET status = 'completed', fulfillment_pending = true,
+    user_id = buyer, updated_at = now() WHERE id = tx.id;
+  result := public._order_grant_and_record(tx.id, buyer, existing_buyer, tx.user_id,
+    tx.coupon_id, 'already_redeemed');
+  RETURN result || jsonb_build_object('transaction_id', tx.id, 'pricing_source', 'snapshot');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.invoice_holds_transfer() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  -- A timed seat reservation lasts until the payment term once the invoice is issued.
+  UPDATE public.payment_transactions SET invoice_hold_at=now(),release_at=greatest(release_at,payment_due_at),reminder_at=NULL,updated_at=now()
+    WHERE id=NEW.transaction_id AND payment_provider='bank_transfer' AND status='awaiting_payment' AND invoice_hold_at IS NULL
+      AND release_at IS NOT NULL;
+  PERFORM public.hold_transfer_for_invoice(NEW.transaction_id,now());
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.release_unpaid_transfer(p_id uuid, p_now timestamp with time zone) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE tx public.payment_transactions%ROWTYPE; redeemed uuid; sessions jsonb;
+BEGIN
+  IF p_now IS NULL THEN RAISE EXCEPTION 'Time required' USING ERRCODE='22023'; END IF;
+  SELECT * INTO tx FROM public.payment_transactions WHERE id=p_id FOR UPDATE;
+  IF NOT FOUND OR tx.payment_provider<>'bank_transfer' OR tx.status<>'awaiting_payment' OR tx.release_at IS NULL
+    OR tx.release_at>p_now
+    OR (p_now<tx.release_at+interval '30 minutes'
+      AND EXISTS(SELECT 1 FROM public.order_payment_attempts a WHERE a.transaction_id=tx.id AND a.status IN ('opening','open') AND a.expires_at>p_now))
+    OR EXISTS(SELECT 1 FROM public.invoices i WHERE i.transaction_id=tx.id AND i.status='issuing') THEN
+    RETURN jsonb_build_object('success',true,'released',false);
+  END IF;
+  FOR redeemed IN DELETE FROM public.coupon_redemptions WHERE transaction_id=tx.id RETURNING coupon_id LOOP
+    UPDATE public.coupons SET current_usage_count=greatest(0,current_usage_count-1) WHERE id=redeemed;
+  END LOOP;
+  PERFORM set_config('sellf.event_context',jsonb_build_object('actor',jsonb_build_object('type','system','id',NULL),'reason','payment_window_expired')::text,true);
+  UPDATE public.payment_transactions SET status='cancelled',cancel_reason='payment_window_expired',updated_at=now() WHERE id=tx.id;
+  PERFORM set_config('sellf.event_context','',true);
+  sessions:=public._supersede_order_payment_attempts(tx.id);
+  INSERT INTO public.audit_log(table_name,operation,new_values) VALUES('payment_transactions','UPDATE',
+    jsonb_build_object('action','order.released','transaction_id',tx.id,'release_at',tx.release_at,'coupon_id',tx.coupon_id,'expire_sessions',sessions));
+  RETURN jsonb_build_object('success',true,'released',true,'transaction_id',tx.id,'expire_sessions',sessions,
+    'invoice_correction_required',EXISTS(SELECT 1 FROM public.invoices i WHERE i.transaction_id=tx.id AND i.status='issued'));
+END $$;
+
+CREATE OR REPLACE FUNCTION public.bank_transfer_order(p_order jsonb, p_lines jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE cfg public.bank_transfer_config%ROWTYPE; result jsonb; txid uuid; buyer_type text;
+  email text:=lower(btrim(p_order->>'customer_email')); profile jsonb; transfer jsonb; person record;
+  is_event boolean; net text:=coalesce(p_order->'metadata'->>'event_ip',''); member uuid; open record; starts timestamptz; remind timestamptz; release timestamptz; due timestamptz;
+BEGIN
+  SELECT * INTO STRICT cfg FROM public.bank_transfer_config WHERE id;
+  SELECT checkout_profile,event_mode INTO profile,is_event FROM public.products WHERE id=(p_order->>'product_id')::uuid AND is_active
+    AND product_type='one_time' AND NOT is_bundle AND NOT allow_custom_price FOR SHARE;
+  buyer_type:=p_order->'order_details'->'buyer'->>'type';
+  IF NOT cfg.bank_transfer_enabled OR profile IS NULL OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(profile->'modules') m
+    WHERE m->>'id'='buyer' AND m->'bank_transfer_for' ? buyer_type AND m->'types' ? buyer_type)
+    OR NOT public.validate_email_format(email) OR (p_order->'terms_required' IS DISTINCT FROM 'false'::jsonb
+      AND (p_order->'order_details'->'buyer'->>'terms_accepted') IS DISTINCT FROM 'true') THEN
+    RAISE EXCEPTION 'Transfer unavailable' USING ERRCODE='22023';
+  END IF;
+  IF coalesce(is_event,false) AND cfg.reservation_enabled THEN
+    remind:=now()+make_interval(hours=>cfg.reservation_reminder_hours);
+    release:=now()+make_interval(hours=>cfg.reservation_release_hours);
+    SELECT s.starts_at INTO starts FROM jsonb_array_elements(p_lines) l
+      JOIN public.product_sessions s ON s.id=(l->>'session_id')::uuid WHERE l->>'item_type'='main_product';
+    -- A transfer cannot hold a seat past the start of the session; the buyer pays online instead.
+    IF starts IS NOT NULL AND starts<=release THEN RAISE EXCEPTION 'Transfer unavailable' USING ERRCODE='22023'; END IF;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(email,1));
+  -- Anyone can type an address: a guest is limited per address and network, a confirmed account by its own orders.
+  -- An order past its payment term no longer counts.
+  SELECT u.id INTO member FROM auth.users u WHERE u.id=(p_order->>'user_id')::uuid AND u.email_confirmed_at IS NOT NULL
+    AND lower(u.email)=lower(btrim(p_order->>'customer_email'));
+  SELECT count(*) FILTER (WHERE t.user_id=member) AS own,
+      count(*) FILTER (WHERE lower(t.customer_email)=email AND coalesce(t.metadata->>'event_ip','')=net) AS near,
+      count(*) FILTER (WHERE lower(t.customer_email)=email) AS total INTO open
+    FROM public.payment_transactions t WHERE t.payment_provider='bank_transfer' AND t.status='awaiting_payment'
+      AND (t.payment_due_at IS NULL OR t.payment_due_at>now()) AND (lower(t.customer_email)=email OR t.user_id=member);
+  IF (CASE WHEN member IS NOT NULL THEN open.own>=cfg.bank_transfer_max_unpaid_per_email
+      ELSE open.near>=cfg.bank_transfer_max_unpaid_per_email OR open.total>=greatest(3*cfg.bank_transfer_max_unpaid_per_email,10) END) THEN
+    RAISE EXCEPTION 'unpaid_limit' USING ERRCODE='P0429';
+  END IF;
+  p_order:=p_order||jsonb_build_object('payment_provider','bank_transfer','customer_email',email,'session_id',NULL,'stripe_payment_intent_id',NULL,
+    'metadata',coalesce(p_order->'metadata','{}')||jsonb_build_object('access_on_placement',cfg.bank_transfer_grant_access_on_placement));
+  result:=public.place_order(p_order,p_lines); txid:=(result->>'transaction_id')::uuid;
+  transfer:=jsonb_build_object('holder',cfg.bank_account_holder,'account',cfg.bank_account_number,'bank',cfg.bank_name,
+    'title',replace(cfg.bank_transfer_title_template,'{order_number}',result->>'order_number'));
+  -- The payment term (invoice deadline) stays the seller's due days; the timed reservation is separate.
+  due:=now()+make_interval(days=>cfg.bank_transfer_due_days);
+  UPDATE public.payment_transactions SET payment_due_at=due,reminder_at=remind,release_at=release,transfer_details=transfer WHERE id=txid;
+  IF cfg.bank_transfer_grant_access_on_placement THEN
+    INSERT INTO public.guest_purchases(customer_email,product_id,transaction_amount,transaction_id)
+      SELECT email,product_id,0,txid FROM public.payment_line_items WHERE transaction_id=txid ON CONFLICT DO NOTHING;
+    INSERT INTO public.guest_purchases(customer_email,product_id,transaction_amount,transaction_id)
+      SELECT DISTINCT lower(btrim(p->>'email')),li.product_id,0,txid
+      FROM jsonb_array_elements(coalesce(p_order->'order_details'->'participants'->'people','[]')) p
+      CROSS JOIN public.payment_line_items li WHERE li.transaction_id=txid AND li.item_type='order_bump'
+      AND public.validate_email_format(lower(btrim(p->>'email'))) ON CONFLICT DO NOTHING;
+    FOR person IN SELECT DISTINCT u.id FROM auth.users u JOIN public.guest_purchases gp ON gp.customer_email=lower(u.email)
+      WHERE gp.transaction_id=txid AND u.email_confirmed_at IS NOT NULL LOOP
+      PERFORM public.claim_guest_purchases_for_user(person.id);
+    END LOOP;
+  END IF;
+  RETURN result||jsonb_build_object('currency',p_order->>'currency','dueAt',due,'reminderAt',remind,'releaseAt',release,'transfer',transfer);
+END $$;
+
+-- Access comes after the payment unless the seller turns immediate access on; placed orders keep their promise.
+ALTER TABLE public.bank_transfer_config ALTER COLUMN bank_transfer_grant_access_on_placement SET DEFAULT false;
+UPDATE public.bank_transfer_config SET bank_transfer_grant_access_on_placement=false;
+INSERT INTO public.audit_log(table_name,operation,new_values) SELECT 'bank_transfer_config','UPDATE',
+  jsonb_build_object('action','bank_transfer.access_after_payment') FROM public.bank_transfer_config WHERE bank_transfer_enabled;

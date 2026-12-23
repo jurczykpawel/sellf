@@ -5701,6 +5701,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _restore_coupon_redemption: { Args: { p_id: string }; Returns: undefined }
       _supersede_order_payment_attempts: {
         Args: { p_id: string }
         Returns: Json
@@ -8029,6 +8030,10 @@ export type Database = {
       }
       refresh_checkout_consent: {
         Args: { p_consent: string; p_refs: string[] }
+        Returns: number
+      }
+      release_overdue_transfer_coupons: {
+        Args: { p_now: string }
         Returns: number
       }
       release_subscription_access: {

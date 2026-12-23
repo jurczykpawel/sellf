@@ -52,7 +52,7 @@ async function partner(kind: 'referral' | 'cocreator') {
 function sale(of: Awaited<ReturnType<typeof partner>>) {
   const id = randomUUID(), pi = `pi_${id.replaceAll('-', '')}`;
   sql(`INSERT INTO public.payment_transactions(id,product_id,customer_email,session_id,stripe_payment_intent_id,amount,currency,status,pricing_snapshot_version,paid_at)
-      VALUES('${id}','${of.item}','side-${id}@example.com','cs_test_${pi}','${pi}',10000,'PLN','completed',1,now());
+      VALUES('${id}','${of.item}','side-${id}@example.com','cs_test_${pi}','${pi}',10000,'PLN','completed',1,now()-interval '90 days');
     INSERT INTO public.payment_line_items(transaction_id,product_id,item_type,quantity,unit_price,total_price,currency,product_name,net_amount)
       VALUES('${id}','${of.item}','main_product',1,100,100,'PLN','Side commission',10000);
     ${of.kind === 'referral' ? `INSERT INTO public.coupon_redemptions(coupon_id,transaction_id,customer_email,discount_amount,redeemed_at) VALUES('${of.coupon}','${id}','side-${id}@example.com',10,now()-interval '90 days');` : ''}`);

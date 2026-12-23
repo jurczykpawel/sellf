@@ -263,7 +263,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     if (!profileHasTransfer) return;
     let active = true;
     getTransferAvailability().then(value => { if (active) setTransfer(value); })
-      .catch(() => { if (active) setTransfer({ enabled: false, dueDays: 14, reservationHours: null }); });
+      .catch(() => { if (active) setTransfer({ enabled: false, dueDays: 14, reservationHours: null, accessOnPlacement: false }); });
     return () => { active = false; };
   }, [profileHasTransfer]);
   const transferResolved = !profileHasTransfer || transfer !== null;
@@ -798,6 +798,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               {activeMethod === null && <p role="status" className="text-sm text-sf-muted">{bt('chooseMethod')}</p>}
               {(['online', 'transfer'] as const).map(value => <label key={value} className="flex items-center gap-2 rounded-lg border border-sf-border p-3"><input type="radio" name="payment-method" value={value} checked={activeMethod === value} disabled={!interactive || paymentProcessing} onChange={() => { setMethod(value); setError(null); }} />{bt(value, { days: transfer?.dueDays ?? 14 })}</label>)}
               {activeMethod === 'transfer' && reservationHours !== null && <p className="text-sm text-sf-muted">{bt('reservationNotice', { hours: reservationHours })}</p>}
+              {activeMethod === 'transfer' && !transfer?.accessOnPlacement && <p className="text-sm text-sf-muted">{bt('accessAfterPayment')}</p>}
             </fieldset>}
             {activeMethod === 'transfer' && eventReady && <BankTransferForm onSaleUnits={setSaleLeft} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} onModuleErrors={profileForm.setErrors} product={product} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
           </>}

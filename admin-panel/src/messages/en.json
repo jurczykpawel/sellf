@@ -2852,7 +2852,7 @@
         "order_overdue": "The payment deadline for a bank transfer order passed. The order remains unpaid.",
         "order_payment_reminder": "The reminder time of an unpaid bank transfer order passed. Includes the pay link and the release time.",
         "order_transfer_declared": "The buyer declared the bank transfer was sent (before the deadline the reservation is extended, after it it is not). Check the bank statement.",
-        "order_invoice_issued": "An invoice was issued for an unpaid transfer order; the order is held without expiry until payment or cancellation.",
+        "order_invoice_issued": "An invoice was issued for an unpaid transfer order. A seat with an automatic invoice is held until the payment term; other invoiced orders wait until payment or cancellation.",
         "order_reopened": "An administrator accepted a transfer received after cancellation; the order is completed at its original price.",
         "order_participants_needed": "The buyer has not provided participants. Includes the personal link and reminder stage.",
         "order_participants_updated": "The buyer added the participant list after payment (products with \"add later\"). Includes the order, quantity and the full list; sent once per order.",
@@ -6849,12 +6849,12 @@
       "bank_transfer_title_template": "Transfer title template",
       "bank_transfer_due_days": "Payment deadline (days)",
       "bank_transfer_max_unpaid_per_email": "Unpaid order limit per email",
-      "reservation_enabled": "Reserve event seats for a limited time (unpaid transfers without an invoice)",
+      "reservation_enabled": "Reserve event seats for a limited time (unpaid transfers)",
       "reservation_reminder_hours": "Payment reminder after (hours)",
       "reservation_release_hours": "Release the seat and price after (hours)",
       "declared_hold_hours": "Extension after \"I have sent the transfer\" (hours)",
-      "reservationHelp": "Applies to events. Once an invoice is issued the order waits for payment without expiry; only cancellation releases it (then issue a correction). A transfer arriving after release is your decision in Payments.",
-      "reservationNotice": "The seat is reserved for {hours} h from placing the order. Without payment or an invoice the order is then cancelled.",
+      "reservationHelp": "Applies to events. An automatically issued invoice keeps the seat until the payment term, then the order is cancelled (issue a correction). An invoice you mark yourself has no expiry. A transfer arriving after release is your decision in Payments.",
+      "reservationNotice": "The seat is reserved for {hours} h from placing the order. Without payment or an invoice the order is then cancelled; with an invoice it is reserved until the payment term.",
       "quickPayHelp": "Prefer to pay now by card or another online method? The order is confirmed immediately.",
       "quickPayButton": "Pay online {amount}",
       "quickPayAmountChanged": "The amount has changed. Check the new amount and click again to pay.",
@@ -6872,6 +6872,10 @@
       "declaredLate": "We have let the seller know. If the transfer arrives after the cancellation, the seller can accept it.",
       "declaredAfterDeadline": "after the reservation deadline",
       "lifecycle": "Reservation",
+      "accessAfterPayment": "You get access once your payment is booked.",
+      "invoiceHoldTimedAdmin": "Invoice issued, awaiting payment until the payment term",
+      "grantAccessHelp": "When on, the buyer gets the product before paying.",
+      "maxUnpaidHelp": "Counted per e-mail address and network: one address may hold three times this number in total (at least 10). A signed-in buyer with a confirmed address is counted by the orders of their own account. Orders past their payment term are not counted.",
       "invoiceHoldAdmin": "Invoice issued, awaiting payment (no expiry)",
       "releaseAt": "Released automatically on {date}",
       "reminderAt": "reminder {date}",
@@ -7168,7 +7172,7 @@
         },
         "reservation": {
           "title": "Seat reservation",
-          "body": "For events an unpaid order holds its seat and price for a set time. After the reminder the seat goes back on sale. Once an invoice is issued the order waits without a deadline."
+          "body": "For events an unpaid order holds its seat and price for a set time. After the reminder the seat goes back on sale. With an automatic invoice it is held until the payment term."
         },
         "save": {
           "title": "Save settings",
@@ -7202,7 +7206,7 @@
         },
         "invoice": {
           "title": "Invoice issued",
-          "body": "After an invoice is issued the order waits for payment without a deadline. Only cancelling releases it, and then you issue a correction."
+          "body": "An automatic invoice keeps an event seat until the payment term, then the order is cancelled. An invoice you mark yourself has no deadline: only cancelling releases it. After a cancellation you issue a correction."
         }
       }
     },
