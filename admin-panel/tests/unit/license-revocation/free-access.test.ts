@@ -11,9 +11,13 @@ import { getTestDatabaseContainer } from '../../helpers/database-container';
 import { generateSellerKeypair, storeSellerKey } from '@/lib/license-keys/keys';
 import { issueLicense } from '@/lib/license-keys/issue';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
+import { emitFreeAccessLead } from '@/lib/services/free-access-events';
 import { DELETE, GET } from '@/app/api/users/[id]/access/route';
 
 const caller = vi.hoisted(() => ({ admin: '', scopes: [] as string[] }));
+const sent = vi.hoisted(() => ({ mails: [] as string[], webhooks: [] as string[] }));
+vi.mock('@/lib/license-keys/license-mail', () => ({ sendLicenseMail: async (_: unknown, mail: { token: string }) => { sent.mails.push(mail.token); return 'sent'; } }));
+vi.mock('@/lib/services/webhook-service', () => ({ WebhookService: { trigger: async (_: string, payload: { license?: { token: string } }) => { sent.webhooks.push(payload.license?.token ?? ''); } } }));
 vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({}) }));
@@ -104,5 +108,47 @@ describe('removing free access', () => {
     const c = await claimed();
     expect((await apiRemove(c, 'users:write', 'licenses:write')).status).toBe(204);
     expect(revoked(c.free)).toBe(true);
+  });
+});
+
+/** The buyer claims the same free product (again); returns the license token the mail and the webhook carry. */
+async function claim(c: Claim) {
+  sql(`INSERT INTO public.user_product_access(user_id,product_id) VALUES('${c.buyer}','${c.product}') ON CONFLICT DO NOTHING;`);
+  sent.mails.length = sent.webhooks.length = 0;
+  const email = (await db.auth.admin.getUserById(c.buyer)).data.user!.email!;
+  expect(await emitFreeAccessLead(db, { product: { id: c.product }, user: { id: c.buyer, email } } as Parameters<typeof emitFreeAccessLead>[1])).toBe(true);
+  expect(sent.webhooks).toEqual(sent.mails);
+  return sent.mails[0];
+}
+const license = (token: string) => sql(`SELECT order_id||' '||(revoked_at IS NULL) FROM public.issued_licenses WHERE license_key='${token}';`).split(' ');
+
+describe('claiming a free product again', () => {
+  it('gives a working license after access and license were removed, revocable like the first', async () => {
+    const c = await claimed();
+    const first = await claim(c);
+    expect((await panelRemove(c, true)).status).toBe(200);
+
+    const second = await claim(c);
+    expect(second).not.toBe(first);
+    const [order, working] = license(second);
+    expect([working, listed(order), listed(c.free)]).toEqual(['true', false, true]);
+    expect(await claim(c)).toBe(second);
+
+    expect((await panelRemove(c, true)).status).toBe(200);
+    expect([license(second)[1], listed(order)]).toEqual(['false', true]);
+    expect(license(await claim(c))[1]).toBe('true');
+  });
+
+  it('sends the same license when a claim is repeated', async () => {
+    const c = await claimed();
+    expect(await claim(c)).toBe(await claim(c));
+    expect(sql(`SELECT count(*) FROM public.issued_licenses WHERE product_id='${c.product}';`)).toBe('2');
+  });
+
+  it('keeps a license revoked on its own revoked while the access stays', async () => {
+    const c = await claimed();
+    const first = await claim(c);
+    sql(`UPDATE public.issued_licenses SET revoked_at=now() WHERE order_id='${c.free}';`);
+    expect(await claim(c)).toBe(first);
   });
 });

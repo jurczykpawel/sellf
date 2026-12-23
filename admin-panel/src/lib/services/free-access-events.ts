@@ -15,7 +15,7 @@ export async function emitFreeAccessLead(adminClient: SupabaseClient, { product,
       console.error('[free-access] Product details unavailable');
       return false;
     }
-    const { data: access, error: accessError } = await adminClient.from('user_product_access').select('access_granted_at,access_expires_at,custom_field_values').eq('user_id', user.id).eq('product_id', product.id).single();
+    const { data: access, error: accessError } = await adminClient.from('user_product_access').select('id,access_granted_at,access_expires_at,custom_field_values').eq('user_id', user.id).eq('product_id', product.id).single();
     if (accessError || !access) {
       console.error('[free-access] Access details unavailable');
       return false;
@@ -25,9 +25,19 @@ export async function emitFreeAccessLead(adminClient: SupabaseClient, { product,
       locale = await resolveCustomerLocale(adminClient, account.data.user?.user_metadata?.locale);
     }
     const savedValues = (access.custom_field_values ?? customFieldValues) as Record<string, string> | undefined;
-    const orderId = freeClaimOrderId(user.id, product.id);
+    let orderId = freeClaimOrderId(user.id, product.id);
+    // Claimed again after access and license were taken away: the new grant gets a license of its own.
+    const { data: earlier, error: earlierError } = await adminClient.from('issued_licenses').select('revoked_at').eq('order_id', orderId).eq('product_id', product.id).maybeSingle();
+    if (earlierError) console.error('[free-access] Earlier license unavailable');
+    let accessGrantId: string | undefined;
+    if (earlier?.revoked_at && Date.parse(access.access_granted_at) > Date.parse(earlier.revoked_at)) {
+      const requested = await adminClient.from('user_product_access').update({ license_requested: true }).eq('id', access.id);
+      if (requested.error) console.error('[free-access] License request unavailable');
+      accessGrantId = access.id;
+      orderId = `access_${access.id}`;
+    }
     const license = await issueLicense(adminClient, {
-      productId: product.id, email: user.email, userId: user.id, orderId, locale,
+      productId: product.id, email: user.email, userId: user.id, orderId, locale, accessGrantId,
       ...(savedValues !== undefined ? { customFieldValues: savedValues } : {}),
     }).catch(() => { console.error('[free-access] License issuance failed'); return null; });
     if (license && (!lead || lead.sendMail)) await sendLicenseMail(adminClient, { userId: user.id, email: user.email, productSlug: details.slug, productName: details.name, token: license.token, locale });
