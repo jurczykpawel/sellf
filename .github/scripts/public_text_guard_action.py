@@ -4,8 +4,11 @@ Logs of a public repository are public: never print entry text or matched fragme
 """
 import json
 import os
+import re
 import sys
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import public_text_guard_jev as jev
@@ -17,6 +20,8 @@ LABEL = "needs-review"
 TEXT_LIMIT = 70000  # above GitHub's own 65536 characters per body
 REDACTED_TITLE = "Removed submission"
 PLACEHOLDER = "_Removed automatically: it looked like it contained sensitive data or a vulnerability description._"
+RUNS_PER_HOUR = 20  # per author; above it only the rules apply
+WINDOW = 3600  # seconds: how far back runs are counted and the sweep reads
 
 
 def api(method, path, token, payload=None):
@@ -51,22 +56,34 @@ def entry_of(name, event):
             "parent_node_id": parent.get("node_id")}
 
 
-def save(call, token, repo, entry, verdict):
+def literal(text):
+    """`text` as a code block it cannot close: no run of five tildes is left in it."""
+    return "~~~~~\n" + re.sub("~~~~(?=~)", "~~~~ ", text) + "\n~~~~~\n"
+
+
+def save(call, token, repo, entry, verdict, once=False):
+    """Copy the entry to the moderation repository; with `once`, not the same text twice."""
     if not call("GET", f"/repos/{MODERATION_REPO}", token).get("private"):
         raise RuntimeError("the moderation repository is not private")
-    existing = next((issue["number"] for issue in
+    existing = next((issue for issue in
                      call("GET", f"/repos/{MODERATION_REPO}/issues?state=all&per_page=100", token)
                      if (issue.get("body") or "").split("\n")[1:2] == [f"Link: {entry['url']}"]), None)
-    original = entry["body"].replace("~~~~~", "~ ~~~~")
-    text = (f"Author: `{entry['author']}`\nLink: {entry['url']}\nTitle: `{entry['title']}`\n\n"
-            f"Findings:\n```\n{verdict}\n```\n\nOriginal:\n\n~~~~~\n{original}\n~~~~~\n")
-    parts = [text[start:start + 65000] for start in range(0, len(text), 65000)]
+    body = entry["body"]
+    originals = [literal(body[start:start + 45000]) for start in range(0, max(len(body), 1), 45000)]
+    number = existing and existing["number"]
+    if once and existing:
+        stored = [existing] + call("GET", f"/repos/{MODERATION_REPO}/issues/{number}/comments?per_page=100", token)
+        if all(any((item.get("body") or "").endswith(part) for item in stored) for part in originals):
+            return
+    header = (f"Author: `{entry['author']}`\nLink: {entry['url']}\nTitle:\n{literal(entry['title'])}\n"
+              f"Findings:\n```\n{verdict[:8000]}\n```\n\n")
+    parts = [(header if index == 0 else "") + "Original:\n\n" + part for index, part in enumerate(originals)]
     if existing is None:  # one moderation issue per entry; later edits become its comments
-        existing = call("POST", f"/repos/{MODERATION_REPO}/issues", token,
-                        {"title": f"[{repo}] {entry['kind']} by {entry['author']}",
-                         "body": parts.pop(0)})["number"]
+        number = call("POST", f"/repos/{MODERATION_REPO}/issues", token,
+                      {"title": f"[{repo}] {entry['kind']} by {entry['author']}",
+                       "body": parts.pop(0)})["number"]
     for part in parts:
-        call("POST", f"/repos/{MODERATION_REPO}/issues/{existing}/comments", token, {"body": part})
+        call("POST", f"/repos/{MODERATION_REPO}/issues/{number}/comments", token, {"body": part})
 
 
 def has_foreign_comments(call, token, repo, entry):
@@ -106,15 +123,18 @@ def remove(call, token, repo, entry):
         call("DELETE", f"/repos/{repo}/issues/comments/{entry['id']}", token)
     elif kind == "review_comment":
         call("DELETE", f"/repos/{repo}/pulls/comments/{entry['id']}", token)
-    elif kind == "pr":
-        redact(call, token, repo, kind, entry["number"])
-    elif kind in ("issue", "discussion") and has_foreign_comments(call, token, repo, entry):
-        if kind == "issue":
-            redact(call, token, repo, kind, entry["number"])
-        else:
+    elif kind == "commit_comment":
+        call("DELETE", f"/repos/{repo}/comments/{entry['id']}", token)
+    elif kind == "review":
+        call("PUT", f"/repos/{repo}/pulls/{entry['number']}/reviews/{entry['id']}", token, {"body": PLACEHOLDER})
+        print("::warning::review body was replaced; clear its edit history by hand")
+        return True
+    elif kind == "pr" or kind in ("issue", "discussion") and has_foreign_comments(call, token, repo, entry):
+        if kind == "discussion":
             redact_discussion(call, token, repo, entry)
-        print(f"::warning::{kind} has other people's comments: redacted and closed instead of deleted; "
-              "clear its edit history by hand")
+        else:
+            redact(call, token, repo, kind, entry["number"])
+        print(f"::warning::{kind} was redacted and closed instead of deleted; clear its edit history by hand")
         return True
     elif kind == "issue":
         try:
@@ -135,7 +155,9 @@ def notify(call, token, repo, entry, kept=False):
                "contained sensitive data or a vulnerability description. Please report vulnerabilities "
                f"privately: https://github.com/{repo}/security/advisories/new . "
                "A maintainer will review it in case this was a false alarm.")
-    if entry["kind"] in ("comment", "review_comment", "pr") or (kept and entry["kind"] == "issue"):
+    if entry["kind"] == "commit_comment":
+        call("POST", f"/repos/{repo}/commits/{entry['commit']}/comments", token, {"body": message})
+    elif entry["kind"] in ("comment", "review_comment", "pr", "review") or (kept and entry["kind"] == "issue"):
         call("POST", f"/repos/{repo}/issues/{entry['number']}/comments", token, {"body": message})
     elif entry["kind"] == "discussion_comment" or kept:
         graphql(call, "mutation($id:ID!,$body:String!){addDiscussionComment(input:{discussionId:$id,body:$body})"
@@ -157,6 +179,8 @@ def label_discussion(call, token, repo, node_id):
 
 
 def label(call, env, repo, entry):
+    if entry["kind"] == "commit_comment":  # there is no thread to label
+        return True
     try:
         if entry["kind"].startswith("discussion"):  # no REST labels; a comment is labelled on its thread
             node_id = entry["node_id"] if entry["kind"] == "discussion" else entry["parent_node_id"]
@@ -190,30 +214,70 @@ def judge(entry, hits, env, ask):
         return None, True
 
 
+def since():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - WINDOW))
+
+
+def busy(call, env):
+    """Whether this run's author started more runs in the last hour than allowed. Unknown counts as no."""
+    actor = env.get("GITHUB_ACTOR", "")
+    if not actor or actor in TRUSTED:
+        return False
+    query = urllib.parse.urlencode({"actor": actor, "created": ">=" + since(), "per_page": 1})
+    try:
+        found = call("GET", f"/repos/{env['GITHUB_REPOSITORY']}/actions/workflows/public-text-guard.yml/runs?{query}",
+                     env.get("GITHUB_TOKEN", ""))
+        return found["total_count"] > RUNS_PER_HOUR
+    except Exception as error:
+        print(f"::warning::could not count the author's runs ({describe(error)})")
+        return False
+
+
+def own_address(hit, author):
+    """An e-mail address that carries the author's own login."""
+    local, _, domain = hit[2].lower().partition("@")
+    return hit[1] == "email" and author.lower() in [local, *domain.split(".")[:-1]]
+
+
 def moderate(name, event, env, call=api, ask=jev.ask):
     """Return the process exit code."""
-    entry = entry_of(name, event)
+    return handle(entry_of(name, event), env, call, ask, lambda: busy(call, env))
+
+
+def handle(entry, env, call, ask, limited, once=False):
     if entry["author"] in TRUSTED or entry["body"] == PLACEHOLDER and entry["title"] in ("", REDACTED_TITLE):
         return 0
     entry["title"] = entry["title"][:1000]
     text = (entry["title"] + "\n" + entry["body"])[:TEXT_LIMIT]
-    hits = scan(text)
+    hits = [hit for hit in scan(text) if not own_address(hit, entry["author"])]
+    repo, token = env["GITHUB_REPOSITORY"], env.get("PUBLIC_GUARD_TOKEN", "")
+    if not any(category == "secret" for category, _, _ in hits) and limited():
+        print("::warning::the author is over the hourly limit; only the rules apply")
+        if any(category == "possible-secret" for category, _, _ in hits):
+            return 0 if label(call, env, repo, entry) else 1
+        return 0
     answers, failed = judge({**entry, "body": entry["body"][:TEXT_LIMIT]}, hits, env, ask)
     action = jev.decide(hits, answers, failed)
     if action == "keep":
         return 0
+    # A private pattern as the only reason must look from outside like no hit at all.
+    quiet = action == "review" and jev.decide(
+        [hit for hit in hits if not hit[1].startswith("private-")], answers, failed) == "keep"
     verdict = f"action: {action}\n" + (report(hits) if hits else "no rule hits")
     verdict += "\n" + ("jev: " + ", ".join(f"{k}={v:.2f}" for k, v in answers.items()) if answers
                        else "jev: failed" if failed else "jev: not asked")
-    repo, token = env["GITHUB_REPOSITORY"], env.get("PUBLIC_GUARD_TOKEN", "")
     try:
         if not token:
             raise RuntimeError("PUBLIC_GUARD_TOKEN is not available")
-        save(call, token, repo, entry, verdict)
+        save(call, token, repo, entry, verdict, once)
     except Exception as error:
+        if quiet:
+            return 0
         print(f"::error::{entry['kind']} flagged but the private copy failed ({describe(error)}); nothing removed")
         label(call, env, repo, entry)
         return 1
+    if quiet:
+        return 0
     if action == "review":
         print(f"{entry['kind']} saved privately for review")
         return 0 if label(call, env, repo, entry) else 1
@@ -229,6 +293,58 @@ def moderate(name, event, env, call=api, ask=jev.ask):
     return 0
 
 
+def pages(call, path, token):
+    page = 1
+    while True:
+        found = call("GET", f"{path}per_page=100&page={page}", token)
+        yield from found
+        if len(found) < 100:
+            return
+        page += 1
+
+
+def recent(call, repo, token, start):
+    """Reviews, review comments and commit comments changed since `start`."""
+    def entry(kind, item, login, url, body, **extra):
+        return {"kind": kind, "author": login, "url": url, "title": "", "body": body or "",
+                "node_id": item.get("node_id") or item["id"], **extra}
+
+    for kind, path in (("review_comment", f"/repos/{repo}/pulls/comments?since={start}&"),
+                       ("commit_comment", f"/repos/{repo}/comments?")):  # this list has no `since`
+        for item in pages(call, path, token):
+            if item["updated_at"] >= start:
+                number = int(item["pull_request_url"].rsplit("/", 1)[1]) if kind == "review_comment" else None
+                yield entry(kind, item, (item.get("user") or {}).get("login", "ghost"), item["html_url"],
+                            item["body"], id=item["id"], number=number, commit=item.get("commit_id"))
+    owner, name = repo.split("/")
+    query = ("query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(first:50,"
+             "orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number reviews(last:50){nodes{fullDatabaseId id "
+             "body url updatedAt author{__typename login}}}}}}}")
+    found = graphql(call, query, token, owner=owner, name=name)
+    for pull in found["data"]["repository"]["pullRequests"]["nodes"]:
+        for item in pull["reviews"]["nodes"]:
+            if item["updatedAt"] >= start:
+                author = item["author"] or {"login": "ghost", "__typename": "User"}
+                login = author["login"] + ("[bot]" if author["__typename"] == "Bot" else "")
+                yield entry("review", item, login, item["url"], item["body"],
+                            id=item["fullDatabaseId"], number=pull["number"])
+
+
+def sweep(env, call=api, ask=jev.ask):
+    """Moderate the entries no event can bring here with the secrets."""
+    code, seen = 0, {}
+    try:
+        for entry in recent(call, env["GITHUB_REPOSITORY"], env.get("GITHUB_TOKEN", ""), since()):
+            if not entry["body"]:
+                continue
+            count = seen[entry["author"]] = seen.get(entry["author"], 0) + 1
+            code = max(code, handle(entry, env, call, ask, lambda: count > RUNS_PER_HOUR, once=True))
+    except Exception as error:
+        print(f"::error::the sweep stopped ({describe(error)})")
+        return 1
+    return code
+
+
 def describe(error):
     if isinstance(error, urllib.error.HTTPError):
         return f"HTTP {error.code}"
@@ -236,5 +352,7 @@ def describe(error):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["sweep"]:
+        sys.exit(sweep(os.environ))
     with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
         sys.exit(moderate(os.environ["GITHUB_EVENT_NAME"], json.load(handle), os.environ))

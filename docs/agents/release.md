@@ -71,11 +71,36 @@ release audit remains required.
 
 Triggered by: `release created` event or `workflow_dispatch`.
 
-Steps: `dependabot-gate` → `test` (version files agree with the tag, typecheck, lint, audits, secret scan) and
+Steps: `dependabot-gate` → `test` (version files agree with the tag, typecheck, lint, audits, key scan of tracked files, secret scan) and
 `migrations` (`lint:migrations --release` against the previous tag, `schema:check`) → `build` (archive and unsigned manifests) and `docker` (image and unsigned manifest).
 `sign-build` and `sign-image` sign artifacts in the release environment; separate
 `publish-build` and `publish-image` jobs verify and publish them. A failing migration
 gate stops both artifacts.
+
+`.github/scripts/scan_tracked_secrets.py` reads every tracked file with the rules of the public text guard
+(category `secret` only) and fails on a match, naming the file and the rule. A test value goes on its
+`ALLOWED` list as (path, rule). `verify-playerstack-bundle` removes the deploy key from the SSH agent
+right after the clone. `deploy-docs.yml` builds in a job without secrets and publishes the artifact
+from a second job that has the Cloudflare token and runs no repository or docs-site code.
+
+# Public text guard
+
+`public-text-guard.yml` moderates issues, comments, pull request texts, review comments and discussions
+as they arrive; `public-text-guard-sweep.yml` reads reviews, review comments and commit comments of the
+last hour every 30 minutes. Both run `.github/scripts/public_text_guard_action.py`.
+
+- A redacted thread (pull request, review body, issue or discussion with other people's comments) gets
+  `needs-review`: clear its edit history by hand.
+- A match of a private pattern as the only finding leaves a private copy and nothing public. A failed
+  copy is then silent too: look for it in the moderation repository.
+- Three or more different e-mail or public IP addresses in one entry go to review.
+- Above 20 runs of one author in an hour (entries per author in a sweep) only the rules apply: keys are
+  still removed, a possible secret is labelled, nothing is sent to Jev.
+- A commit comment cannot be labelled; a doubtful one is only copied.
+- `PUBLIC_GUARD_TOKEN` needs write access to the public repository's issues, pull requests, discussions
+  and contents (deleting commit comments).
+- `.github/scripts/public_text_guard.py` is a copy of the maintainer's scanner: edit the original, then
+  `public-text-guard --sync`.
 
 The tar.gz contains: `.next/` (with `standalone/admin-panel/server.js`), `package.json`, `public/`, `supabase/migrations/`, `supabase/templates/`.
 
