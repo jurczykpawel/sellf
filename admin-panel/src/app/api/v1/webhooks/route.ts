@@ -21,6 +21,7 @@ import {
 } from '@/lib/api';
 import {
   validateWebhookUrlForSave,
+  urlRefusalFor,
   validateEventTypes,
   validateProductFilter,
   validateCustomPayloadFields,
@@ -205,7 +206,8 @@ export async function POST(request: NextRequest) {
     // Validate URL (SSRF protection — sync hostname checks + DNS resolution)
     const urlValidation = await validateWebhookUrlForSave(url);
     if (!urlValidation.valid) {
-      return apiError(request, 'INVALID_INPUT', urlValidation.error || 'Invalid webhook URL', urlValidation.reason ? { url_reason: [urlValidation.reason] } : undefined);
+      const refusal = urlRefusalFor(urlValidation, auth.method);
+      return apiError(request, 'INVALID_INPUT', refusal.error || 'Invalid webhook URL', refusal.reason ? { url_reason: [refusal.reason] } : undefined);
     }
 
     // Validate events

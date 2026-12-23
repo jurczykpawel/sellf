@@ -144,10 +144,32 @@ export async function validateWebhookUrlAsync(
 
   const blocked = addresses.find((addr) => isPrivateOrReservedIp(addr));
   if (blocked) {
-    return reject('resolves_private', `Hostname resolves to a private/reserved address (${blocked})`);
+    console.warn('[validateWebhookUrl] Refused private/reserved address:', hostname, blocked);
+    return reject('resolves_private', 'Hostname resolves to a private/reserved address');
   }
 
   return { valid: true };
+}
+
+/** Answers that would tell an API key which internal names exist. */
+const NAME_LOOKUP_ERRORS: Partial<Record<WebhookUrlReason, string>> = {
+  unresolvable: 'Hostname could not be resolved',
+  no_dns_records: 'Hostname has no A/AAAA records',
+  resolves_private: 'Hostname resolves to a private/reserved address',
+};
+const SHARED_LOOKUP_ERROR = 'Hostname could not be resolved to a public address';
+
+/** A refused address as one caller may see it: a panel administrator gets the reason, an API key a shared one. */
+export function urlRefusalFor(refusal: WebhookUrlValidation, method: 'session' | 'api_key'): WebhookUrlValidation {
+  return method === 'api_key' && refusal.reason && NAME_LOOKUP_ERRORS[refusal.reason]
+    ? reject('unresolvable', SHARED_LOOKUP_ERROR) : refusal;
+}
+
+/** The same rule for a delivery error, also one stored by an earlier version with the address in it. */
+export function deliveryErrorFor<T extends string | null | undefined>(message: T, method: 'session' | 'api_key'): T | string {
+  if (method !== 'api_key' || !message) return message;
+  const lookup = Object.values(NAME_LOOKUP_ERRORS).some(text => message.startsWith(`Webhook URL rejected: ${text}`));
+  return lookup ? `Webhook URL rejected: ${SHARED_LOOKUP_ERROR}` : message;
 }
 
 /**

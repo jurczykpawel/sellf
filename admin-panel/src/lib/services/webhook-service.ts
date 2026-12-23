@@ -117,7 +117,9 @@ export class WebhookService {
       endpoint.custom_headers_encrypted != null ||
       endpoint.custom_payload_fields != null ||
       endpoint.payload_field_selection != null;
-    const body: unknown = isCustomized
+    // The license rule of trigger().
+    const licensed = !isCustomized || await checkFeature('webhook-payload-customization', { dataClient: supabase });
+    const body: unknown = isCustomized && licensed
       ? buildEndpointBody(
           { event: eventType, timestamp, data: (mockData ?? {}) as Record<string, unknown> },
           endpoint,
@@ -130,7 +132,7 @@ export class WebhookService {
     const queue = new SupabaseWebhookQueue(supabase);
     const delivery = await queue.enqueue({ endpointId, eventType, payload, deliveryId: id, deliveryKey: null, maxAttempts: 1 });
     if (!delivery) throw new Error('Test delivery unavailable');
-    const result = await WebhookDispatcher.dispatch(endpoint, eventType, payload, { attemptCount: 1, deliveryId: id, client: supabase });
+    const result = await WebhookDispatcher.dispatch(endpoint, eventType, payload, { attemptCount: 1, deliveryId: id, client: supabase, omitCustomHeaders: !licensed });
     if (result.ok) await queue.markDelivered(id, result);
     else await queue.markPermanentlyFailed(id, result);
     return { success: result.ok, status: result.httpStatus, error: result.errorMessage };

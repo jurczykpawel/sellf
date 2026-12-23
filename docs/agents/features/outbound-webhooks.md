@@ -70,3 +70,7 @@ writes are silent. Product routing is saved before cascading deletes; the worker
 internal routing metadata before signed delivery. See docs-site webhooks PL/EN.
 
 History import (`import_history_items`) sets the transaction-local `sellf.import_batch`; while it is set, `access_business_event` captures nothing, so imported grants emit no `access.granted`/`access.revoked` webhooks. Imported orders are inserted already settled, so no order event fires either. Exception: an account the API creates for an e-mail with an earlier guest purchase claims it through `on_auth_user_created` (outside `sellf.import_batch`), which sends `access.granted` for that purchase. `complete_import_batch` records one `import.completed` per batch (deduplication key `import.completed:<batch>`, `product_id` NULL, actor = the completing admin via `sellf.event_context`); `revert_import_batch` deletes the batch's access with `sellf.import_batch` set, so it sends no `access.revoked`, and never withdraws an earlier `import.completed`.
+
+### Address check and test sends
+
+`WebhookDispatcher` starts its 5 s clock before `validateWebhookUrlAsync`, so a silent name server fails the attempt (408) instead of holding the queue. The validator logs a private address and never returns it. API keys get one shared reason for name lookup refusals: `urlRefusalFor` (save routes) and `deliveryErrorFor` (test and log routes); administrators see the distinct reasons. `testEndpoint` asks for `webhook-payload-customization` like `trigger()`: without it the plain envelope is sent with `omitCustomHeaders`.

@@ -24,6 +24,7 @@ import {
 import { validateUUID } from '@/lib/validations/product';
 import {
   validateWebhookUrlForSave,
+  urlRefusalFor,
   validateEventTypes,
   validateProductFilter,
   validateCustomPayloadFields,
@@ -165,7 +166,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       const url = typeof body.url === 'string' ? body.url.trim() : body.url;
       const urlValidation = await validateWebhookUrlForSave(url);
       if (!urlValidation.valid) {
-        return apiError(request, 'INVALID_INPUT', urlValidation.error || 'Invalid webhook URL', urlValidation.reason ? { url_reason: [urlValidation.reason] } : undefined);
+        const refusal = urlRefusalFor(urlValidation, auth.method);
+        return apiError(request, 'INVALID_INPUT', refusal.error || 'Invalid webhook URL', refusal.reason ? { url_reason: [refusal.reason] } : undefined);
       }
       updates.url = url;
     }
