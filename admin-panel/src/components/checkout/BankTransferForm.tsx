@@ -1,7 +1,6 @@
 'use client';
 /** Offline submission shares the checkout module and custom-field contracts. @see api/orders/bank-transfer */
 import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import CaptchaWidget from '@/components/captcha/CaptchaWidget';
@@ -23,7 +22,6 @@ export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTerm
   bumpIds: string[]; couponCode?: string; fields: CustomFieldDefinition[]; values: CustomFieldValues; onValuesChange(value: CustomFieldValues): void;
 }) {
   const t = useTranslations('bankTransfer'), ct = useTranslations('checkout'), locale = useLocale(), captcha = useCaptcha();
-  const router = useRouter();
   const showTos = shouldShowTosCheckbox(collectTermsOfService, isGuest);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   useEffect(() => { onProcessingChange?.(busy); }, [busy, onProcessingChange]);
@@ -50,7 +48,8 @@ export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTerm
       if (!response.ok && result.fieldErrors) { setFieldErrors(result.fieldErrors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
       if (result.code === SALE_UNITS_CODE) { onSaleUnits(result.left); captcha.reset(); setBusy(false); return; }
       if (!response.ok) { setError(t(response.status === 429 ? 'limit' : 'orderError')); captcha.reset(); setBusy(false); return; }
-      router.push(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`);
+      // A full load: GTM and Pixel started on the checkout stay in memory across a client-side navigation.
+      window.location.assign(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`);
     } catch { setError(t('orderError')); captcha.reset(); setBusy(false); }
   }
   return <form onSubmit={submit} className="space-y-4 mt-4">

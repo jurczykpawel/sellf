@@ -5,12 +5,11 @@
  * is unit-testable without rendering a client component.
  */
 
-/**
- * True for admin-panel routes, where analytics must never fire (self-traffic,
- * privacy of admin actions, and a misconfigured server-side GTM URL stalling
- * page loads). Matches any path segment under `/dashboard` regardless of the
- * `/{locale}` prefix (e.g. `/pl/dashboard/products`).
- */
-export function isAdminTrackingPath(pathname: string | null | undefined): boolean {
-  return pathname?.includes('/dashboard') ?? false
+/** The panel (self-traffic, admin actions) and order pages (the address opens the order). */
+const UNTRACKED_SECTIONS = ['dashboard', 'admin', 'order'];
+
+/** True where no tracking tool may load or fire. Compares the first path segment, after an optional locale. */
+export function isUntrackedPath(pathname: string | null | undefined): boolean {
+  const [first = ''] = (pathname ?? '').replace(/^\/(en|pl)(?=\/|$)/, '').split('/').filter(Boolean)
+  return UNTRACKED_SECTIONS.includes(first)
 }
