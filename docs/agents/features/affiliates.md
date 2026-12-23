@@ -54,3 +54,5 @@ matching commissions enter balances, reservations and CSV. Each payout retains i
 including after an instance mode change. Test and live reservations remain independent. Unlimited-refund snapshots have no payout release path,
 including through manual adjustments. CSV is a private same-origin download with audit;
 it never marks a payout paid. Mark-paid requires external bank/document references.
+
+`getApplicationProgram` returns only `enabled: false` plus the caller's own `applicationStatus` for a switched-off program (no terms). Payout choices carry the member's e-mail (`lib/affiliates/member-emails.ts`) and `PayoutPanel` shows e-mail and code in the picker and above the amount.
