@@ -178,11 +178,13 @@ grep -x "version=${V#v}" sellf-build.manifest                        # signed ve
 
 # Docker image signing
 
-The `docker` job pushes `ghcr.io/<owner>/sellf` and exposes the pushed image's digest as a job
-output. The `latest` tag only moves on a real `release` event (`type=raw,value=latest,enable=${{
-github.event_name == 'release' }}`), never on a `workflow_dispatch` re-run of an old tag, and the
-same strict version gate as the tarball manifest runs before login/push, so a malformed or
-mismatched tag never reaches GHCR.
+The `docker` job runs only on the release tag, pushes `ghcr.io/<owner>/sellf` by digest without
+any tag and exposes that digest as a job output. The same strict version gate as the tarball
+manifest runs before login/push. `publish-image` names the image after the signature is verified
+(`docker buildx imagetools create` on the digest of the signed manifest): the version always,
+`<year>.<month>` for a stable release, `latest` only for a stable `release` event. Both sign jobs
+refuse a stable version whose commit is not in the history of `main`; `-rc.N` tags come from
+release branches and skip that check.
 
 The Docker job writes `sellf-image.manifest` from the verified pushed digest.
 `sign-image` (`needs: [build, docker]`) downloads that manifest on a fresh runner with
@@ -200,9 +202,9 @@ Line 2 is `image=`, never `sha256=` — that keeps this format disjoint from `se
 (line 2 `sha256=`), so a signed tarball manifest can never be replayed as an image manifest or vice
 versa. Signing uses OpenSSL Ed25519 over the exact manifest bytes, as for the tarball.
 Publication uses `admin-panel/scripts/ci/sign-manifest.sh verify` with the public key
-embedded in `upgrade.sh`. The release environment may initially read the repository-level
-secret; after environment protection is configured, move it into that environment and
-verify an RC before deleting the repository-level copy. No signing job executes repository
+embedded in `upgrade.sh`. `RELEASE_SIGNING_KEY` exists only as a secret of the `release`
+environment, and only a repository administrator creates, moves or deletes `v*` tags.
+No signing job executes repository
 scripts or installs dependencies.
 
 If the `docker` job fails, image signing and publication are skipped: the tarball release stays valid for PM2

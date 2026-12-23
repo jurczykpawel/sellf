@@ -86,7 +86,6 @@ describe('build-release.yml docker job hardening', () => {
   const dockerJobStart = buildRelease.indexOf('\n  docker:\n');
   const signImageJobStart = buildRelease.indexOf('\n  sign-image:\n');
   const dockerJob = buildRelease.slice(dockerJobStart, signImageJobStart === -1 ? undefined : signImageJobStart);
-  const signImageJob = signImageJobStart === -1 ? '' : buildRelease.slice(signImageJobStart);
 
   it('exposes the pushed image digest and version as job outputs', () => {
     expect(dockerJob).toContain('id: build');
@@ -104,10 +103,6 @@ describe('build-release.yml docker job hardening', () => {
     expect(validateIdx).toBeLessThan(loginIdx);
     expect(validateIdx).toBeLessThan(pushIdx);
     expect(dockerJob).toContain('PACKAGE_VERSION="$(node -p "require(\'./admin-panel/package.json\').version")"');
-  });
-
-  it('only pushes the latest tag on a real release event, never on a manual re-run', () => {
-    expect(dockerJob).toContain("type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease && !contains(steps.version.outputs.VERSION, '-rc.') }}");
   });
 
   it('pins every third-party action to a full commit SHA', () => {
@@ -222,23 +217,9 @@ describe('release candidates stay in the explicit channel', () => {
     expect(buildRelease).toContain("github.event.release.prerelease == true");
     expect(buildRelease).toContain('"$PRERELEASE" != true');
   });
-  it.each([
-    ['v2026.11.1', 'false', true],
-    ['v2026.11.1', 'true', false],
-    ['v2026.11.1-rc.1', 'true', false],
-    ['v2026.11.1-rc.1', 'false', false],
-  ])('month alias for %s with prerelease=%s is %s', (version, prerelease, expected) => {
-    const line = buildRelease.split('\n').find(line => line.includes('pattern={{major}}.{{minor}}'))!;
-    const expression = line.match(/enable=\$\{\{ (.*?) \}\}/)![1];
-    const enabled = new Function('steps', 'contains', `return (${expression});`)(
-      { version: { outputs: { VERSION: version, PRERELEASE: prerelease } } },
-      (value: string, part: string) => value.includes(part),
-    );
-    expect(enabled).toBe(expected);
-  });
-  it('turns off implicit latest and stable aliases for rc images', () => {
+  // Which names each release gets is run for real in release-server.test.ts (publish-image).
+  it('turns off implicit latest aliases of the image metadata', () => {
     expect(buildRelease).toContain('latest=false');
-    expect(buildRelease).toContain("enable=${{ steps.version.outputs.PRERELEASE != 'true' && !contains(steps.version.outputs.VERSION, '-rc.') }}");
   });
 });
 

@@ -12,6 +12,13 @@ interface Step { uses?: string; run?: string; env?: Record<string, string>; with
 interface Job { environment?: string; needs?: string[]; permissions?: Record<string, string>; steps: Step[] }
 const jobs: Record<string, Job> = workflow.jobs;
 
+// The sign jobs ask GitHub whether a stable commit is on main; answer for them.
+const ghStub = mkdtempSync(path.join(tmpdir(), 'sellf-gh-stub-'));
+writeFileSync(path.join(ghStub, 'gh'), '#!/bin/bash\necho identical\n', { mode: 0o755 });
+process.env.PATH = `${ghStub}:${process.env.PATH}`;
+process.env.GITHUB_REPOSITORY = 'jurczykpawel/sellf';
+process.env.GITHUB_SHA = 'a'.repeat(40);
+
 describe('release signing stages', () => {
   it('keeps the signing key only in protected jobs without source checkout or package tools', () => {
     const signers = Object.entries(jobs).filter(([, job]) => JSON.stringify(job).includes('secrets.RELEASE_SIGNING_KEY'));
@@ -39,7 +46,7 @@ describe('release signing stages', () => {
       const publish = jobs[`publish-${kind}`];
       expect(publish).toBeDefined();
       expect(publish.needs).toContain(`sign-${kind}`);
-      expect(publish.permissions).toEqual({ contents: 'write' });
+      expect(publish.permissions).toEqual({ contents: 'write', ...(kind === 'image' ? { packages: 'write' } : {}) });
       const verify = publish.steps.findIndex(step => step.run?.includes('sign-manifest.sh verify'));
       const upload = publish.steps.findIndex(step => step.run?.includes('gh release upload') || step.uses?.startsWith('softprops/'));
       expect(verify).toBeGreaterThan(-1);
