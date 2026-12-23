@@ -7049,6 +7049,7 @@ export type Database = {
           p_quantity: number
           p_session_id: string
           p_source: string
+          p_store?: boolean
           p_unit_price: number
         }
         Returns: Json
@@ -8461,6 +8462,7 @@ export type Database = {
           code_param: string
           currency_param?: string
           customer_email_param?: string
+          p_session_id?: string
           product_id_param: string
           reserve_param?: boolean
         }

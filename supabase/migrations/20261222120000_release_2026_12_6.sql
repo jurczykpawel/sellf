@@ -1178,12 +1178,15 @@ FROM public.products p WHERE p.id=p_product_id AND p.sale_quantity_limit IS NOT 
   AND public.is_sale_price_active(p.sale_price, p.sale_price_until, p.sale_quantity_limit, p.sale_quantity_sold);
 $$;
 
--- Without a session id this only checks. With one it stores or renews the hold of that session.
+-- With a session id the holds of that session never count against it. It stores or renews the hold
+-- only when p_store; otherwise it just checks.
 CREATE FUNCTION public.hold_checkout_session(p_session_id text, p_product_id uuid, p_coupon_id uuid, p_quantity integer,
-  p_unit_price numeric, p_currency text, p_email text, p_source text, p_expires_at timestamptz)
+  p_unit_price numeric, p_currency text, p_email text, p_source text, p_expires_at timestamptz, p_store boolean DEFAULT true)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE units integer := 0; units_left integer; coupon jsonb; limited boolean := false; clean_email text := nullif(lower(btrim(p_email)), '');
 BEGIN
+  -- Same lock order as the payment completion: the order first, then the sale and the code.
+  IF p_store THEN PERFORM 1 FROM public.payment_transactions WHERE session_id=p_session_id FOR UPDATE; END IF;
   IF EXISTS (SELECT 1 FROM public.products WHERE id=p_product_id AND NOT coalesce(event_mode,false)
       AND sale_price=p_unit_price AND sale_quantity_limit IS NOT NULL) THEN
     PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sale:'||p_product_id::text, 0));
@@ -1195,13 +1198,16 @@ BEGIN
   END IF;
   IF p_coupon_id IS NOT NULL THEN
     coupon := public._reserve_coupon(p_coupon_id, p_product_id, clean_email, p_currency, false, p_session_id);
-    IF NOT coalesce((coupon->>'valid')::boolean, false) OR (p_session_id IS NOT NULL AND (SELECT count(*) FROM public.coupon_reservations r
-        WHERE r.coupon_id=p_coupon_id AND r.source=p_source AND r.expires_at>now() AND r.session_id IS DISTINCT FROM p_session_id) >= 5) THEN
+    -- One network holds at most five uses of a code with a total limit.
+    IF NOT coalesce((coupon->>'valid')::boolean, false) OR (p_session_id IS NOT NULL
+        AND EXISTS (SELECT 1 FROM public.coupons WHERE id=p_coupon_id AND usage_limit_global IS NOT NULL)
+        AND (SELECT count(*) FROM public.coupon_reservations r
+          WHERE r.coupon_id=p_coupon_id AND r.source=p_source AND r.expires_at>now() AND r.session_id IS DISTINCT FROM p_session_id) >= 5) THEN
       RETURN jsonb_build_object('ok', false, 'reason', 'coupon');
     END IF;
-    limited := limited OR EXISTS (SELECT 1 FROM public.coupons WHERE id=p_coupon_id AND usage_limit_global IS NOT NULL);
+    limited := limited OR EXISTS (SELECT 1 FROM public.coupons WHERE id=p_coupon_id AND (usage_limit_global IS NOT NULL OR usage_limit_per_user IS NOT NULL));
   END IF;
-  IF p_session_id IS NOT NULL THEN
+  IF p_session_id IS NOT NULL AND p_store THEN
     DELETE FROM public.coupon_reservations WHERE product_id=p_product_id AND expires_at<now();
     IF p_coupon_id IS NULL AND units=0 THEN
       DELETE FROM public.coupon_reservations WHERE session_id=p_session_id;
@@ -1348,9 +1354,50 @@ END;
 $_$;
 REVOKE ALL ON FUNCTION public._reserve_coupon(uuid,uuid,text,text,boolean,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._reserve_coupon(uuid,uuid,text,text,boolean,text) TO service_role;
-REVOKE ALL ON FUNCTION public.sale_units_left(uuid,text,uuid), public.hold_checkout_session(text,uuid,uuid,integer,numeric,text,text,text,timestamptz),
+REVOKE ALL ON FUNCTION public.sale_units_left(uuid,text,uuid), public.hold_checkout_session(text,uuid,uuid,integer,numeric,text,text,text,timestamptz,boolean),
   public._release_checkout_hold(), public._check_transfer_sale_units() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.sale_units_left(uuid,text,uuid), public.hold_checkout_session(text,uuid,uuid,integer,numeric,text,text,text,timestamptz) TO service_role;
+GRANT EXECUTE ON FUNCTION public.sale_units_left(uuid,text,uuid), public.hold_checkout_session(text,uuid,uuid,integer,numeric,text,text,text,timestamptz,boolean) TO service_role;
+
+-- A check for a checkout that already has a session does not count that session's own hold.
+DROP FUNCTION public.verify_coupon(text,uuid,text,text,boolean);
+CREATE FUNCTION public.verify_coupon(code_param text, product_id_param uuid, customer_email_param text DEFAULT NULL::text, currency_param text DEFAULT 'USD'::text, reserve_param boolean DEFAULT true, p_session_id text DEFAULT NULL) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  coupon_record public.coupons%ROWTYPE;
+  clean_email text := lower(trim(customer_email_param));
+BEGIN
+  IF code_param IS NOT NULL AND length(code_param) > 0 THEN
+    IF NOT public.check_rate_limit(
+      'verify_coupon', 5, 60,
+      'code:' || lower(left(code_param, 80)) || ':' ||
+        COALESCE((select auth.uid())::text, clean_email, 'anonymous')
+    ) THEN
+      RETURN jsonb_build_object('valid', false, 'error', 'Too many attempts. Please try again later.');
+    END IF;
+  END IF;
+  IF NOT public.check_rate_limit('verify_coupon', 100, 60) THEN
+    RETURN jsonb_build_object('valid', false, 'error', 'Too many attempts. Please try again later.');
+  END IF;
+  SELECT * INTO coupon_record
+  FROM public.coupons
+  WHERE code = code_param AND is_active = true
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('valid', false, 'error', 'Invalid code');
+  END IF;
+  IF coupon_record.expires_at IS NOT NULL AND coupon_record.expires_at < NOW() THEN
+    RETURN jsonb_build_object('valid', false, 'error', 'Code expired');
+  END IF;
+  IF coupon_record.starts_at > NOW() THEN
+    RETURN jsonb_build_object('valid', false, 'error', 'Code not active yet');
+  END IF;
+  RETURN public._reserve_coupon(coupon_record.id, product_id_param, customer_email_param, currency_param, reserve_param, p_session_id);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.verify_coupon(text,uuid,text,text,boolean,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.verify_coupon(text,uuid,text,text,boolean,text) TO service_role;
 
 CREATE OR REPLACE FUNCTION public._redeem_coupon_for_order(coupon_id_param uuid, current_user_id uuid, existing_user_id uuid, customer_email_param text, transaction_id_var uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -1482,7 +1529,7 @@ CREATE FUNCTION public.process_stripe_payment_completion_with_bump(session_id_pa
   cart_version_param integer DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE tx public.payment_transactions%ROWTYPE; code public.coupons%ROWTYPE; line public.payment_line_items%ROWTYPE;
-  product public.products%ROWTYPE; reason text;
+  product public.products%ROWTYPE; reason text; result jsonb;
 BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext(coalesce(stripe_payment_intent_id, session_id_param)));
   SELECT * INTO tx FROM public.payment_transactions t
@@ -1510,8 +1557,11 @@ BEGIN
       RETURN jsonb_build_object('success', false, 'error', 'Paid amount needs review', 'error_kind', 'data', 'reconciliation_reason', reason);
     END IF;
   END IF;
-  RETURN public._complete_stripe_payment_with_holds(session_id_param, product_id_param, customer_email_param, amount_total, currency_param, stripe_payment_intent_id,
+  result := public._complete_stripe_payment_with_holds(session_id_param, product_id_param, customer_email_param, amount_total, currency_param, stripe_payment_intent_id,
     user_id_param, bump_product_ids_param, coupon_id_param, amount_subtotal_param, allow_inactive_product_param, cart_version_param);
+  -- The paid units and use are counted as sold now, so the hold ends in the same transaction.
+  IF (result->>'success')::boolean THEN DELETE FROM public.coupon_reservations WHERE session_id=session_id_param; END IF;
+  RETURN result;
 END $$;
 REVOKE ALL ON FUNCTION public.process_stripe_payment_completion_with_bump(text,uuid,text,numeric,text,text,uuid,uuid[],uuid,numeric,boolean,integer),
   public._complete_stripe_payment_with_holds(text,uuid,text,numeric,text,text,uuid,uuid[],uuid,numeric,boolean,integer) FROM PUBLIC, anon, authenticated;

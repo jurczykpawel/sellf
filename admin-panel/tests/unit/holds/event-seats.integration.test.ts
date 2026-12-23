@@ -7,7 +7,7 @@ async function event(maxQuantity: number) {
   const course = await product({ event_mode: true, checkout_profile: maxQuantity > 1 ? { v: 1, modules: [{ id: 'quantity', min: 1, max: maxQuantity, mode: 'checkout' }] } : null });
   const session = (await db.from('product_sessions').insert({ product_id: course.id, starts_at: new Date(Date.now() + 30 * 86400_000).toISOString(), capacity: 500 }).select().single()).data!;
   await db.from('product_price_tiers').insert({ session_id: session.id, price: 100, sort: 0 }).throwOnError();
-  return (quantity: number, email = mail('seat')) => openCheckout({ productId: course.id, sessionId: session.id, email, quantity });
+  return (quantity: number, email = mail('seat'), extra: Record<string, unknown> = {}) => openCheckout({ productId: course.id, sessionId: session.id, email, quantity, ...extra });
 }
 
 describe('unpaid seats', () => {
@@ -61,5 +61,12 @@ describe('unpaid seats', () => {
     const first = await openCheckout({ ...base, quantity: 20 });
     expect((await orderOf(first.body.checkoutSessionId)).metadata.event_ip).toBe('2001:db8:aaaa:bbbb::/64');
     expect((await openCheckout({ ...base, quantity: 19, clientSecret: first.body.clientSecret, bindingToken: first.body.bindingToken })).status).toBe(200);
+  });
+
+  it('opens a new checkout for a buyer who reloads the largest order', async () => {
+    const order = await event(20), email = mail('again');
+    visitor.ip = network();
+    const first = await order(20, email);
+    expect((await order(20, email, { clientSecret: first.body.clientSecret, bindingToken: first.body.bindingToken })).status).toBe(200);
   });
 });

@@ -239,9 +239,11 @@ export async function POST(request: NextRequest) {
     }
 
     const eventIp = rateLimitSource(getClientIp(request));
+    // The buyer's own session behind this checkout: what it holds is free for them.
+    const ownSessionId = boundCheckoutSessionId(clientSecret, previousBindingToken, { userId: user?.id ?? null, productId });
     const eventCheckout = product.event_mode ? await resolveEventCheckout(dataClient, {
       productId, sessionId: eventSessionId, email: finalEmail, ip: eventIp, quantity,
-      replacing: boundCheckoutSessionId(clientSecret, previousBindingToken, { userId: user?.id ?? null, productId }),
+      replacing: ownSessionId,
     }) : null;
     if (eventCheckout && !eventCheckout.success) {
       return NextResponse.json({ error: eventCheckout.error }, { status: eventCheckout.status });
@@ -573,6 +575,7 @@ export async function POST(request: NextRequest) {
         customer_email_param: finalEmail || null,
         currency_param: product.currency,
         reserve_param: false,
+        p_session_id: ownSessionId ?? undefined,
       });
       const couponResult = couponRaw as {
         valid: boolean;
@@ -614,7 +617,7 @@ export async function POST(request: NextRequest) {
       && product.sale_quantity_limit != null && unitPrice === product.sale_price;
     let limited = false;
     if (appliedCoupon || onLimitedSale()) {
-      const check = () => holdCheckout(dataClient, { sessionId: null, productId, couponId: appliedCoupon?.id ?? null, quantity,
+      const check = () => holdCheckout(dataClient, { sessionId: ownSessionId, store: false, productId, couponId: appliedCoupon?.id ?? null, quantity,
         unitPrice, currency: product.currency, email: finalEmail, source: null, expiresAt: null });
       let hold = await check();
       if (!hold.ok && hold.left === 0 && saleSoldOut === true) {

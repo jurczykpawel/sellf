@@ -14,7 +14,9 @@ import {
 } from '@/lib/embed/checkout-embed';
 import { requiresStandardCheckout } from '@/lib/checkout-modules/profile';
 import { belowSellerMinimum } from '@/lib/payment/custom-amount';
-import { checkRateLimit } from '@/lib/rate-limiting';
+import { checkRateLimit, getRateLimitIdentifier } from '@/lib/rate-limiting';
+import { takeOverHolds } from '@/lib/checkout/holds';
+import { getStripeServer } from '@/lib/stripe/server';
 import { COUPON_REJECTED_CODE, couponBudgetSpent, recordRejectedCouponAttempt } from '@/lib/coupons/rejection-limit';
 import { getCaptchaConfig } from '@/lib/captcha/config';
 import { CheckoutError, CheckoutErrorType } from '@/types/checkout';
@@ -210,6 +212,10 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (parsed.value.email) {
+      const stripe = await getStripeServer();
+      if (stripe) await takeOverHolds(stripe, adminClient, { productId: product.id, email: parsed.value.email, source: await getRateLimitIdentifier() });
+    }
     const checkout = new CheckoutService();
     const embedSessionId = randomUUID();
     const session = await checkout.createCheckoutSession(

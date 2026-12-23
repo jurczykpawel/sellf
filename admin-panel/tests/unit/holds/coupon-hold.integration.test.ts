@@ -36,7 +36,8 @@ describe('coupon hold of a payment session', () => {
     const { open } = await setup();
     const first = await open(), second = await open();
     const order = await orderOf(second.body.checkoutSessionId);
-    const { checkout_holds: _, ...metadata } = order.metadata;
+    const metadata = { ...order.metadata };
+    delete metadata.checkout_holds;
     await db.from('payment_transactions').update({ metadata }).eq('id', order.id);
     await complete(first.body.checkoutSessionId, mail('a'));
     expect((await complete(second.body.checkoutSessionId, mail('b'))).success).toBe(true);
