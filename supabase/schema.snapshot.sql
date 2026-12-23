@@ -6414,10 +6414,10 @@ COMMENT ON TABLE public.refund_requests IS 'Customer-initiated refund requests t
 
 
 --
--- Name: decide_refund_request(uuid, text, uuid, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: decide_refund_request(uuid, text, uuid, text, jsonb, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb) RETURNS SETOF public.refund_requests
+CREATE FUNCTION public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb, p_expected_status text, p_decided_at timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS SETOF public.refund_requests
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
@@ -6428,11 +6428,14 @@ BEGIN
     admin_id=CASE WHEN p_status='pending' THEN NULL ELSE p_admin_id END,
     admin_response=CASE WHEN p_status='pending' THEN NULL ELSE p_admin_response END,
     processed_at=CASE WHEN p_status='pending' THEN NULL ELSE now() END, updated_at=now()
-    WHERE id=p_request_id RETURNING *;
+    WHERE id=p_request_id AND status=p_expected_status
+      -- Only the approval that was made is undone.
+      AND (p_status<>'pending' OR (status='approved' AND processed_at=p_decided_at))
+    RETURNING *;
 END $$;
 
 
-ALTER FUNCTION public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb) OWNER TO postgres;
+ALTER FUNCTION public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb, p_expected_status text, p_decided_at timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: declare_transfer(uuid, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14071,17 +14074,17 @@ $$;
 ALTER FUNCTION public.record_template_credential_status(template_id text, expected_key text, expected_iv text, expected_tag text, verification_state text, checked_at timestamp with time zone) OWNER TO postgres;
 
 --
--- Name: record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: record_transfer_refund(uuid, uuid, jsonb, text, text, integer, integer, text, uuid, text, boolean, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer DEFAULT NULL::integer, p_window_seconds integer DEFAULT NULL::integer, p_note text DEFAULT NULL::text, p_refund_request_id uuid DEFAULT NULL::uuid, p_reason text DEFAULT NULL::text) RETURNS jsonb
+CREATE FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer DEFAULT NULL::integer, p_window_seconds integer DEFAULT NULL::integer, p_note text DEFAULT NULL::text, p_refund_request_id uuid DEFAULT NULL::uuid, p_reason text DEFAULT NULL::text, p_has_slot boolean DEFAULT false, p_request_status text DEFAULT NULL::text, p_response text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
 DECLARE
   t public.payment_transactions; prior public.transfer_refunds; refund public.transfer_refunds;
   remaining numeric; refundable_before numeric; total numeric; next_status text; v_at timestamptz := now();
-  note text := coalesce(nullif(btrim(p_note), ''), p_reason); v_amount integer; v_kind text;
+  note text := coalesce(nullif(btrim(p_note), ''), p_reason); v_amount integer; v_kind text; request_status text;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501'; END IF;
   IF p_admin_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = p_admin_id) THEN
@@ -14122,10 +14125,14 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'exceeds_remaining', 'remaining', remaining);
   END IF;
   IF p_refund_request_id IS NOT NULL THEN
-    PERFORM 1 FROM public.refund_requests q
-      WHERE q.id = p_refund_request_id AND q.transaction_id = t.id AND q.status IN ('pending', 'rejected') FOR UPDATE;
+    SELECT q.status INTO request_status FROM public.refund_requests q
+      WHERE q.id = p_refund_request_id AND q.transaction_id = t.id AND q.status IN ('pending', 'rejected')
+        AND q.status = coalesce(p_request_status, q.status) FOR UPDATE;
     IF NOT FOUND THEN RETURN jsonb_build_object('success', false, 'error', 'request_not_open'); END IF;
   END IF;
+
+  -- The hourly limit counts new refunds only, so the caller takes its slot after this answer.
+  IF p_has_slot IS NOT TRUE THEN RETURN jsonb_build_object('success', false, 'error', 'limit_required'); END IF;
 
   total := refundable_before + v_amount;
   next_status := CASE WHEN total >= t.amount THEN 'refunded' ELSE 'partially_refunded' END;
@@ -14136,7 +14143,8 @@ BEGIN
   UPDATE public.payment_transactions SET status = next_status, refunded_amount = total, refunded_at = v_at,
     refunded_by = p_admin_id, refund_reason = note, updated_at = now() WHERE id = t.id;
   IF p_refund_request_id IS NOT NULL THEN
-    PERFORM public.decide_refund_request(p_refund_request_id, 'approved', p_admin_id, note, p_actor);
+    PERFORM public.decide_refund_request(p_refund_request_id, 'approved', p_admin_id,
+      coalesce(p_response, note), p_actor, request_status);
   END IF;
   INSERT INTO public.audit_log(table_name, operation, performed_by, old_values, new_values)
     VALUES ('payment_transactions', 'UPDATE', p_admin_id,
@@ -14156,7 +14164,7 @@ BEGIN
 END $$;
 
 
-ALTER FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) OWNER TO postgres;
+ALTER FUNCTION public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text, p_has_slot boolean, p_request_status text, p_response text) OWNER TO postgres;
 
 --
 -- Name: refresh_checkout_consent(text[], text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -27311,8 +27319,8 @@ function | public.currency_minor_factor(currency_code text) | service_role | EXE
 function | public.decide_guest_details(p_confirm boolean) | authenticated | EXECUTE | postgres | -
 function | public.decide_guest_details(p_confirm boolean) | postgres | EXECUTE | postgres | -
 function | public.decide_guest_details(p_confirm boolean) | service_role | EXECUTE | postgres | -
-function | public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb) | postgres | EXECUTE | postgres | -
-function | public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb) | service_role | EXECUTE | postgres | -
+function | public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb, p_expected_status text, p_decided_at timestamp with time zone) | postgres | EXECUTE | postgres | -
+function | public.decide_refund_request(p_request_id uuid, p_status text, p_admin_id uuid, p_admin_response text, p_actor jsonb, p_expected_status text, p_decided_at timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.declare_transfer(p_id uuid, p_note text, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.declare_transfer(p_id uuid, p_note text, p_now timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.defer_subscription_access_until_confirmation() | postgres | EXECUTE | postgres | -
@@ -27682,8 +27690,8 @@ function | public.record_order_payment_refund(p_attempt uuid, p_refund_id text) 
 function | public.record_order_payment_refund(p_attempt uuid, p_refund_id text) | service_role | EXECUTE | postgres | -
 function | public.record_template_credential_status(template_id text, expected_key text, expected_iv text, expected_tag text, verification_state text, checked_at timestamp with time zone) | postgres | EXECUTE | postgres | -
 function | public.record_template_credential_status(template_id text, expected_key text, expected_iv text, expected_tag text, verification_state text, checked_at timestamp with time zone) | service_role | EXECUTE | postgres | -
-function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) | postgres | EXECUTE | postgres | -
-function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text) | service_role | EXECUTE | postgres | -
+function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text, p_has_slot boolean, p_request_status text, p_response text) | postgres | EXECUTE | postgres | -
+function | public.record_transfer_refund(p_transaction_id uuid, p_admin_id uuid, p_actor jsonb, p_source text, p_request_tag text, p_amount integer, p_window_seconds integer, p_note text, p_refund_request_id uuid, p_reason text, p_has_slot boolean, p_request_status text, p_response text) | service_role | EXECUTE | postgres | -
 function | public.refresh_checkout_consent(p_refs text[], p_consent text) | postgres | EXECUTE | postgres | -
 function | public.refresh_checkout_consent(p_refs text[], p_consent text) | service_role | EXECUTE | postgres | -
 function | public.refuse_access_from_ended_subscription() | postgres | EXECUTE | postgres | -

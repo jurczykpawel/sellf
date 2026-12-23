@@ -6580,6 +6580,8 @@ export type Database = {
           p_actor: Json
           p_admin_id: string
           p_admin_response: string
+          p_decided_at?: string
+          p_expected_status: string
           p_request_id: string
           p_status: string
         }
@@ -7984,10 +7986,13 @@ export type Database = {
           p_actor: Json
           p_admin_id: string
           p_amount?: number
+          p_has_slot?: boolean
           p_note?: string
           p_reason?: string
           p_refund_request_id?: string
+          p_request_status?: string
           p_request_tag: string
+          p_response?: string
           p_source: string
           p_transaction_id: string
           p_window_seconds?: number

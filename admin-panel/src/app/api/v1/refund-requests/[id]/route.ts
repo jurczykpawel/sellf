@@ -249,14 +249,20 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const adminUserId = authResult.admin.userId;
     const eventActor = { ...accessActor(authResult) };
 
+    // Decides the request only while it still has the status read above.
+    const decide = (status: 'approved' | 'rejected') => adminClient.rpc('decide_refund_request', {
+      p_request_id: id, p_status: status, p_admin_id: adminUserId, p_admin_response: admin_response || null, p_actor: eventActor,
+      p_expected_status: refundRequest.status!,
+    });
+    const alreadyDecided = () => apiError(request, 'CONFLICT', 'The refund request has already been decided.', { reason: ['request_not_open'] });
+
     if (action === 'reject') {
-      const { error: updateError } = await adminClient.rpc('decide_refund_request', {
-        p_request_id: id, p_status: 'rejected', p_admin_id: adminUserId, p_admin_response: admin_response || null, p_actor: eventActor,
-      });
+      const { data: decided, error: updateError } = await decide('rejected');
       if (updateError) {
         console.error('Error updating refund request:', updateError);
         return apiError(request, 'INTERNAL_ERROR', 'Failed to update refund request');
       }
+      if (!decided?.length) return alreadyDecided();
       console.info('[refund-request] rejected', {
         event: 'refund_request_rejected',
         refund_request_id: id,
@@ -298,14 +304,15 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     // Stripe: the request is approved first and reopened when no refund was made. A bank transfer
     // refund approves the request in the same transaction that records it.
+    let decidedAt: string | null = null;
     if (method === 'stripe') {
-      const { error: updateError } = await adminClient.rpc('decide_refund_request', {
-        p_request_id: id, p_status: 'approved', p_admin_id: adminUserId, p_admin_response: admin_response || null, p_actor: eventActor,
-      });
+      const { data: decided, error: updateError } = await decide('approved');
       if (updateError) {
         console.error('Error updating refund request:', updateError);
         return apiError(request, 'INTERNAL_ERROR', 'Failed to update refund request');
       }
+      if (!decided?.length) return alreadyDecided();
+      decidedAt = decided[0].processed_at;
     }
 
     // The seller's amount when given; otherwise what the buyer asked for (never more), or the rest.
@@ -322,6 +329,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       adminId: adminUserId,
       actor: eventActor,
       refundRequestId: id,
+      refundRequestStatus: refundRequest.status!,
       bankTransferSent: bank_transfer_sent === true,
       // The panel (signed-in admin) and an API key each keep their own hourly refund limit.
       limitNewRefunds: authResult.method === 'session' ? RATE_LIMITS.PANEL_REFUND : RATE_LIMITS.ADMIN_REFUND,
@@ -334,9 +342,14 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         { reason: ['request_in_progress'] });
     }
     if (!result.ok) {
+      if (result.refundExists) {
+        return apiError(request, 'CONFLICT', 'This request already has a refund; it stays approved.', { reason: ['request_not_open'] });
+      }
       if (method === 'stripe') {
+        // Undoes this approval only: no refund was made for it.
         await adminClient.rpc('decide_refund_request', {
-          p_request_id: id, p_status: 'pending', p_admin_id: adminUserId, p_admin_response: null, p_actor: eventActor,
+          p_request_id: id, p_status: 'pending', p_admin_id: adminUserId, p_admin_response: '', p_actor: eventActor,
+          p_expected_status: 'approved', p_decided_at: decidedAt!,
         });
       }
       if (result.error === 'rate_limited') {
@@ -348,9 +361,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       if (result.error === 'exceeds_remaining') {
         return apiError(request, 'CONFLICT', 'Less is left to refund than when the request was read.', { reason: ['amount_exceeds_refundable'] });
       }
-      if (result.error === 'request_not_open') {
-        return apiError(request, 'CONFLICT', 'The refund request has already been decided.', { reason: ['request_not_open'] });
-      }
+      if (result.error === 'request_not_open') return alreadyDecided();
       if (result.error === 'not_refundable') {
         return apiError(request, 'CONFLICT', 'The payment cannot be refunded in its current state.', { reason: ['payment_not_refundable'] });
       }
