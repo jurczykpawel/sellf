@@ -621,7 +621,7 @@ Listing logs supports filters `status=pending_retry|permanently_failed|all_faile
 
 ## n8n templates
 
-The ready-made workflows in the repository's `n8n/` folder accept a delivery only with your endpoint's signing secret and run each delivery once, so a retry or replay from Sellf does nothing there. If a step in n8n fails, open the failed run in n8n and click **Retry**; a rejected invoice has to be issued in your accounting service. API keys go into n8n Header Auth credentials. To get these rules in a workflow you imported earlier, import the template again (n8n 1.64.0 or newer); `n8n/README.md` lists the settings to redo.
+The ready-made workflows in the repository's `n8n/` folder accept a delivery only with your endpoint's signing secret and run each delivery once, so a retry or replay from Sellf does nothing there. If a step in n8n fails, open the failed run in n8n and click **Retry**; **Retry** sends a refused invoice request again. An invoice the service accepted without creating it, or with wrong buyer data, has to be issued in your accounting service. API keys go into n8n Header Auth credentials. To get these rules in a workflow you imported earlier, import the template again (n8n 1.64.0 or newer); `n8n/README.md` lists the settings to redo.
 
 ## Business events abandoned before delivery
 

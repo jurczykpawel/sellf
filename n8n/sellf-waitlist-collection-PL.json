@@ -366,6 +366,20 @@
         1250,
         580
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 409 means the address is already on the list. Any other refusal ends the run as failed, so it is saved.\nconst response = $('Add to Listmonk').first().json;\nif ((response.statusCode < 200 || response.statusCode > 299) && response.statusCode !== 409) {\n  throw new Error(`Listmonk did not add ${$('Extract Signup').first().json.email}: HTTP ${response.statusCode} ${JSON.stringify(response.body).slice(0, 300)}. Add this address in Listmonk by hand: Retry does not send it again.`);\n}\nreturn $input.all();"
+      },
+      "id": "be7be636-8861-5c47-8f6e-4ed933041931",
+      "name": "Check Listmonk Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        400
+      ],
+      "notes": "Błąd Listmonka kończy bieg błędem z adresem do dodania ręcznie."
     }
   ],
   "connections": {
@@ -480,6 +494,17 @@
         [
           {
             "node": "Add to Listmonk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Listmonk": {
+      "main": [
+        [
+          {
+            "node": "Check Listmonk Response",
             "type": "main",
             "index": 0
           }

@@ -295,19 +295,56 @@ describe.each(FILES.filter((f) => has(load(f), 'Log Error')))('%s: a rejected in
   });
 });
 
-describe.each(FILES.filter((f) => has(load(f), 'Send Thank-you Email') && has(load(f), 'Create Fakturownia Invoice')))('%s: a rejected invoice stays visible', (file) => {
+describe.each(FILES.filter((f) => f.startsWith('sellf-purchase-invoice-delivery')))('%s: Retry sends what failed, and only that', (file) => {
   const t = load(file);
-  const check = (invoice: object | undefined) =>
-    runCode(t, 'Fail Rejected Invoice', { 'Create Fakturownia Invoice': invoice }, [{ json: { sent: true } }]);
 
-  it('sends the thank-you email, then fails the run when Fakturownia returned no invoice', () => {
-    expect(next(t, 'Send Thank-you Email')).toEqual(['Fail Rejected Invoice']);
-    expect(() => check({ code: 'error', message: 'bad token' })).toThrow(/bad token/);
+  it('sends the thank-you email first and the invoice on its own branch', () => {
+    expect(next(t, 'Extract Purchase Data')).toEqual(['Send Thank-you Email', 'Needs Invoice?']);
+    // n8n runs branches from the top of the canvas down.
+    const y = (name: string) => (node(t, name).position as number[])[1];
+    expect(y('Send Thank-you Email')).toBeLessThan(y('Needs Invoice?'));
+    expect(next(t, 'Send Thank-you Email')).toEqual([]);
+    expect(next(t, 'Needs Invoice?', 1)).toEqual([]);
+    expect(next(t, 'Create Fakturownia Invoice')).toEqual(['Fail Rejected Invoice']);
   });
 
-  it('passes a created invoice and a purchase without one', () => {
+  it('fails the run on an accepted answer without an invoice', () => {
+    const check = (invoice: object) => runCode(t, 'Fail Rejected Invoice', {}, [{ json: invoice }]);
+    expect(() => check({ code: 'error', message: 'no number' })).toThrow(/no number/);
     expect(() => check({ id: 7 })).not.toThrow();
-    expect(() => check(undefined)).not.toThrow();
+  });
+});
+
+const SENDS = ['Create Fakturownia Invoice', 'Send to wFirma', 'Send to iFirma'];
+describe.each(FILES.filter((f) => SENDS.some((name) => has(load(f), name))))('%s: a refused invoice request', (file) => {
+  it('fails at the node that sends it, so Retry sends it again', () => {
+    const send = load(file).nodes.find((n) => SENDS.includes(n.name))!;
+    expect(send.parameters.options.response?.response?.neverError ?? false).toBe(false);
+    expect(send.onError).toBeUndefined();
+  });
+});
+
+describe.each([['sellf-waitlist-collection', 'Extract Signup'], ['sellf-lead-nurture', 'Extract Lead']]
+  .flatMap(([base, source]) => [[`${base}.json`, source], [`${base}-PL.json`, source]]))('%s: a signup Listmonk refused stays visible', (file, source) => {
+  const t = load(file);
+  const check = (statusCode: number) => runCode(t, 'Check Listmonk Response', {
+    'Add to Listmonk': { statusCode, body: { message: 'permission denied' } },
+    [source]: { email: 'ala@example.com' },
+  });
+
+  it('fails the run with the address to add', () => {
+    expect(() => check(403)).toThrow(/ala@example\.com.*403.*permission denied/s);
+    expect(() => check(500)).toThrow(/ala@example\.com/);
+  });
+
+  it('passes an added address and one already on the list', () => {
+    expect(() => check(200)).not.toThrow();
+    expect(() => check(409)).not.toThrow();
+  });
+
+  it('checks after the last step, so the follow-up email still goes out', () => {
+    const last = has(t, 'Send Follow-up Email') ? 'Send Follow-up Email' : 'Add to Listmonk';
+    expect(next(t, last)).toEqual(['Check Listmonk Response']);
   });
 });
 

@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 460,
-        "content": "## Wysyłaj mail z podziękowaniem i fakturą za każdy zakup w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature` i dzieli kupujących na dwie ścieżki: B2B (żądanie faktury + NIP) najpierw dostaje fakturę VAT w Fakturowni, potem mail z podziękowaniem; konsument dostaje mail od razu. Jeden workflow domyka cały moment po zakupie: potwierdzenie, podsumowanie i papierologię.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Fakturowni weź nazwę konta (subdomenę) i token API.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, konto Fakturowni, VAT i adres nadawcy. W **Create Fakturownia Invoice** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <token API Fakturowni>`.\n4. Podłącz SMTP w **Send Thank-you Email** i przepisz treść po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nUżywasz iFirmy albo wFirmy? Weź odpowiedni szablon Sellfa i wstaw jego parę build/send zamiast node'a Fakturowni. Sellf sam dostarcza produkt - ten mail to Twoje osobiste podziękowanie, nie delivery.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
+        "content": "## Wysyłaj mail z podziękowaniem i fakturą za każdy zakup w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature` i dzieli kupujących na dwie ścieżki: każdy dostaje mail z podziękowaniem od razu, a B2B (żądanie faktury + NIP) także fakturę VAT w Fakturowni. Gdy Fakturownia odrzuci żądanie, **Retry** wysyła samą fakturę, bez drugiego maila. Jeden workflow domyka cały moment po zakupie: potwierdzenie, podsumowanie i papierologię.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Fakturowni weź nazwę konta (subdomenę) i token API.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, konto Fakturowni, VAT i adres nadawcy. W **Create Fakturownia Invoice** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <token API Fakturowni>`.\n4. Podłącz SMTP w **Send Thank-you Email** i przepisz treść po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nUżywasz iFirmy albo wFirmy? Weź odpowiedni szablon Sellfa i wstaw jego parę build/send zamiast node'a Fakturowni. Sellf sam dostarcza produkt - ten mail to Twoje osobiste podziękowanie, nie delivery.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -62,7 +62,7 @@
         "color": 7,
         "width": 1120,
         "height": 540,
-        "content": "## Faktura i podziękowanie\nB2B najpierw dostaje fakturę; każdy dostaje mail z podziękowaniem."
+        "content": "## Faktura i podziękowanie\nKażdy dostaje mail z podziękowaniem, potem B2B dostaje fakturę."
       }
     },
     {
@@ -327,7 +327,7 @@
       "typeVersion": 2,
       "position": [
         1700,
-        240
+        400
       ],
       "parameters": {
         "jsCode": "const config = $('Configuration (EDIT ME)').first().json;\nconst d = $input.first().json;\nconst today = new Date().toISOString().split('T')[0];\n\nconst buyerName = d.invoiceCompany\n  || ((d.firstName || '') + ' ' + (d.lastName || '')).trim()\n  || d.email;\n\nconst invoice = {\n  invoice: {\n    kind: 'vat',\n    number: null,\n    sell_date: today,\n    issue_date: today,\n    payment_to: today,\n    payment_type: 'card',\n    status: 'paid',\n    currency: d.currency || 'PLN',\n    buyer_name: buyerName,\n    buyer_tax_no: d.invoiceNip,\n    buyer_street: d.invoiceAddress || '',\n    buyer_city: d.invoiceCity || '',\n    buyer_post_code: d.invoicePostalCode || '',\n    buyer_country: d.invoiceCountry || 'PL',\n    buyer_email: d.email,\n    positions: [{\n      name: d.productName,\n      quantity: 1,\n      total_price_gross: d.amount,\n      tax: Number(config.vatRate)\n    }]\n  }\n};\n\nreturn [{ json: {\n  _url: `https://${config.fakturowniaAccount}.fakturownia.pl/invoices.json`,\n  _body: JSON.stringify(invoice),\n} }];"
@@ -340,7 +340,7 @@
       "typeVersion": 4.2,
       "position": [
         2000,
-        240
+        400
       ],
       "parameters": {
         "method": "POST",
@@ -360,8 +360,7 @@
         "options": {
           "response": {
             "response": {
-              "fullResponse": false,
-              "neverError": true
+              "fullResponse": false
             }
           },
           "timeout": 30000
@@ -369,7 +368,7 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth"
       },
-      "notes": "Token idzie w poświadczeniu Header Auth. neverError: błędy kończą bieg jako nieudany po obsłużeniu odpowiedzi."
+      "notes": "Token idzie w poświadczeniu Header Auth. Odrzucone żądanie kończy bieg błędem na tym węźle: usuń przyczynę (np. token) i kliknij Retry, które wyśle je ponownie."
     },
     {
       "id": "email-1",
@@ -377,8 +376,8 @@
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
       "position": [
-        2300,
-        400
+        1400,
+        160
       ],
       "parameters": {
         "fromEmail": "={{ $('Configuration (EDIT ME)').item.json.fromEmail }}",
@@ -411,17 +410,17 @@
     },
     {
       "parameters": {
-        "jsCode": "// The buyer already has the thank-you email. A run that could not create the invoice ends as failed, so it is saved.\nconst invoice = $('Create Fakturownia Invoice');\nif (invoice.isExecuted && !invoice.first().json.id) {\n  throw new Error(`Invoice not created: ${JSON.stringify(invoice.first().json).slice(0, 500)}`);\n}\nreturn $input.all();"
+        "jsCode": "// A refused request already failed the sending node. This is an accepted one that returned no invoice.\nconst invoice = $input.first().json;\nif (!invoice.id) throw new Error(`Invoice not created: ${JSON.stringify(invoice).slice(0, 500)}`);\nreturn $input.all();"
       },
       "id": "635aee53-255f-5716-85a7-e9438e8f6858",
       "name": "Fail Rejected Invoice",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2600,
+        2300,
         400
       ],
-      "notes": "Retry nie wysyła faktury ponownie: po usunięciu przyczyny wystaw ją ręcznie."
+      "notes": "Odpowiedź 2xx bez faktury. Retry nie wysyła jej ponownie: wystaw fakturę ręcznie."
     }
   ],
   "connections": {
@@ -502,6 +501,11 @@
       "main": [
         [
           {
+            "node": "Send Thank-you Email",
+            "type": "main",
+            "index": 0
+          },
+          {
             "node": "Needs Invoice?",
             "type": "main",
             "index": 0
@@ -514,13 +518,6 @@
         [
           {
             "node": "Build Fakturownia Payload",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Send Thank-you Email",
             "type": "main",
             "index": 0
           }
@@ -542,7 +539,7 @@
       "main": [
         [
           {
-            "node": "Send Thank-you Email",
+            "node": "Fail Rejected Invoice",
             "type": "main",
             "index": 0
           }
@@ -554,17 +551,6 @@
         [
           {
             "node": "Is Purchase?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send Thank-you Email": {
-      "main": [
-        [
-          {
-            "node": "Fail Rejected Invoice",
             "type": "main",
             "index": 0
           }

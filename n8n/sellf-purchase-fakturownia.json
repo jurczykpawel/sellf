@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Create a Fakturownia VAT invoice for every B2B Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header, keeps only purchases where the buyer requested an invoice and provided a NIP (Polish tax id), maps the order to a Fakturownia VAT invoice marked as paid by card, and creates it via the Fakturownia API. Success and failure both land in dedicated end nodes, so a failed invoice never goes unnoticed.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In Fakturownia grab your account name (the subdomain) and API token (Settings → API).\n3. Fill in **Configuration (EDIT ME)**: webhook secret, Fakturownia account, VAT rate. On **Create Fakturownia Invoice** select a Header Auth credential: Name `Authorization`, Value `Bearer <Fakturownia API token>`.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nFakturownia can auto-email the invoice to the buyer - enable it in your account settings, or add an HTTP node calling the send endpoint after **Extract Invoice Result**. Wire **Log Error** to Slack or email.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
+        "content": "## Create a Fakturownia VAT invoice for every B2B Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header, keeps only purchases where the buyer requested an invoice and provided a NIP (Polish tax id), maps the order to a Fakturownia VAT invoice marked as paid by card, and creates it via the Fakturownia API. A refused request fails the run at the sending node, and **Retry** sends it again; an accepted request without an invoice number ends in **Log Error** and is issued by hand.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In Fakturownia grab your account name (the subdomain) and API token (Settings → API).\n3. Fill in **Configuration (EDIT ME)**: webhook secret, Fakturownia account, VAT rate. On **Create Fakturownia Invoice** select a Header Auth credential: Name `Authorization`, Value `Bearer <Fakturownia API token>`.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nFakturownia can auto-email the invoice to the buyer - enable it in your account settings, or add an HTTP node calling the send endpoint after **Extract Invoice Result**. Set an Error Workflow in n8n to hear about failed runs.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
       }
     },
     {
@@ -78,7 +78,7 @@
         "color": 7,
         "width": 820,
         "height": 540,
-        "content": "## Send & Log Result\nCreates the invoice and records the result - or the error, so nothing fails silently."
+        "content": "## Send & Log Result\nCreates the invoice and records the result - a refused request fails the run."
       }
     },
     {
@@ -369,8 +369,7 @@
         "options": {
           "response": {
             "response": {
-              "fullResponse": false,
-              "neverError": true
+              "fullResponse": false
             }
           },
           "timeout": 30000
@@ -378,7 +377,7 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth"
       },
-      "notes": "The token travels in the Header Auth credential. neverError: a rejected invoice is handled further on and ends the run as failed."
+      "notes": "The token travels in the Header Auth credential. A refused request fails the run at this node: fix the cause (e.g. the token) and click Retry, which sends it again."
     },
     {
       "id": "if-success",
@@ -481,7 +480,7 @@
         },
         "options": {}
       },
-      "notes": "Connect to Slack, email or a sheet so a failed invoice never goes unnoticed."
+      "notes": "Accepted requests that returned no invoice land here. For refused requests (non-2xx) set an Error Workflow in n8n."
     },
     {
       "parameters": {
@@ -514,7 +513,7 @@
         2900,
         560
       ],
-      "notes": "Saves the run as failed. Retry does not send the invoice again: fix the cause, then issue it by hand."
+      "notes": "An accepted request that returned no invoice. Retry does not send it again: fix the cause, then issue it by hand."
     }
   ],
   "connections": {

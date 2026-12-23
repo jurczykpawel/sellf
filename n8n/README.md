@@ -56,10 +56,17 @@ failed runs, and the data of a failed run holds these secrets too.
 Each webhook workflow runs a delivery once: `Skip Repeated Deliveries` keeps the signed delivery id of
 earlier runs (up to 10,000). Sending the same delivery again from Sellf (retry or replay) is answered
 with 200 and does nothing. When a step in n8n fails, open the failed run in n8n and click **Retry**:
-it continues from the node that failed, with the data that run already had. Two cases need your hand:
+it continues from the node that failed, with the data that run already had. A credential you fixed in
+the meantime is used.
 
-- **Rejected invoice.** The request was already sent, so Retry does not send it again. Fix the cause and
-  issue the invoice in your accounting service.
+- **Refused invoice request** (wrong token, rejected data, service down): the sending node fails, and
+  Retry sends the same invoice again. The thank-you email is not sent a second time. When the data itself
+  is wrong (e.g. the buyer's tax id), issue the invoice in your accounting service.
+- **Accepted request without an invoice** (2xx with no invoice number; iFirma answers a rejection this
+  way): the run ends in `Log Error` or `Fail Rejected Invoice`, and you issue the invoice by hand. For
+  refused requests set an n8n Error Workflow, because they do not reach `Log Error`.
+- **Listmonk refused the address** (any status other than 2xx and 409): the run fails and names the
+  address. Add it in Listmonk; Retry does not send it again.
 - **Waitlist stopped on a single opt-in list.** Retry reuses the list settings read by that run. Change
   the list, then add the address in Listmonk.
 

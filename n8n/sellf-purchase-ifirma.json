@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Create an iFirma VAT invoice for every B2B Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header, keeps only purchases where the buyer requested an invoice and provided a NIP (Polish tax id), builds an iFirma `fakturavat` payload marked as already paid, signs the request with iFirma's HMAC-SHA1 scheme and creates the invoice. Success and failure both land in dedicated end nodes, so a failed invoice never goes unnoticed.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In iFirma grab your login and the **invoice API key** (hex) from Settings → API.\n3. Fill in **Configuration (EDIT ME)**: webhook secret, iFirma login + key, VAT rate.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nChange the VAT rate or payment terms in **Configuration** / **Build iFirma Payload**. Wire **Log Error** to Slack or email. Selling on WooCommerce too? The same skeleton works - swap the extract step.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
+        "content": "## Create an iFirma VAT invoice for every B2B Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header, keeps only purchases where the buyer requested an invoice and provided a NIP (Polish tax id), builds an iFirma `fakturavat` payload marked as already paid, signs the request with iFirma's HMAC-SHA1 scheme and creates the invoice. A refused request fails the run at the sending node, and **Retry** sends it again; an accepted request without an invoice number ends in **Log Error** and is issued by hand.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In iFirma grab your login and the **invoice API key** (hex) from Settings → API.\n3. Fill in **Configuration (EDIT ME)**: webhook secret, iFirma login + key, VAT rate.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nChange the VAT rate or payment terms in **Configuration** / **Build iFirma Payload**. Set an Error Workflow in n8n to hear about failed runs. Selling on WooCommerce too? The same skeleton works - swap the extract step.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
       }
     },
     {
@@ -78,7 +78,7 @@
         "color": 7,
         "width": 820,
         "height": 540,
-        "content": "## Send & Log Result\nCreates the invoice and records the result - or the error, so nothing fails silently."
+        "content": "## Send & Log Result\nCreates the invoice and records the result - a refused request fails the run."
       }
     },
     {
@@ -385,13 +385,13 @@
         "options": {
           "response": {
             "response": {
-              "fullResponse": false,
-              "neverError": true
+              "fullResponse": false
             }
           },
           "timeout": 30000
         }
-      }
+      },
+      "notes": "A refused request fails the run at this node: fix the cause (e.g. the token) and click Retry, which sends it again."
     },
     {
       "id": "if-success",
@@ -494,7 +494,7 @@
         },
         "options": {}
       },
-      "notes": "Connect to Slack, email or a sheet so a failed invoice never goes unnoticed."
+      "notes": "Accepted requests that returned no invoice land here. For refused requests (non-2xx) set an Error Workflow in n8n."
     },
     {
       "parameters": {
@@ -527,7 +527,7 @@
         2900,
         560
       ],
-      "notes": "Saves the run as failed. Retry does not send the invoice again: fix the cause, then issue it by hand."
+      "notes": "An accepted request that returned no invoice. Retry does not send it again: fix the cause, then issue it by hand."
     }
   ],
   "connections": {

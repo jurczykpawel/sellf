@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Wystawiaj fakturę VAT w iFirmie za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, buduje payload `fakturavat` iFirmy oznaczony jako opłacony, podpisuje żądanie schematem HMAC-SHA1 iFirmy i wystawia fakturę. Sukces i błąd lądują w osobnych nodach końcowych - nieudana faktura nigdy nie przechodzi niezauważona.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W iFirmie weź login i **klucz API faktura** (hex) z Ustawienia → API.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, login + klucz iFirmy, stawkę VAT.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nStawka VAT i termin płatności w **Configuration** / **Build iFirma Payload**. Podepnij **Log Error** do Slacka albo maila. Sprzedajesz też na WooCommerce? Ten sam szkielet zadziała - podmień krok ekstrakcji.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
+        "content": "## Wystawiaj fakturę VAT w iFirmie za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, buduje payload `fakturavat` iFirmy oznaczony jako opłacony, podpisuje żądanie schematem HMAC-SHA1 iFirmy i wystawia fakturę. Odrzucone żądanie kończy bieg błędem na węźle wysyłającym i **Retry** wysyła je ponownie; odpowiedź bez numeru faktury trafia do **Log Error** i taką fakturę wystawiasz ręcznie.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W iFirmie weź login i **klucz API faktura** (hex) z Ustawienia → API.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, login + klucz iFirmy, stawkę VAT.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nStawka VAT i termin płatności w **Configuration** / **Build iFirma Payload**. O nieudanych biegach powiadomi Cię Error Workflow w n8n. Sprzedajesz też na WooCommerce? Ten sam szkielet zadziała - podmień krok ekstrakcji.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -78,7 +78,7 @@
         "color": 7,
         "width": 820,
         "height": 540,
-        "content": "## Wysyłka i log wyniku\nTworzy fakturę i zapisuje wynik - albo błąd, żeby nic nie padło po cichu."
+        "content": "## Wysyłka i log wyniku\nTworzy fakturę i zapisuje wynik; odrzucone żądanie kończy bieg błędem."
       }
     },
     {
@@ -385,13 +385,13 @@
         "options": {
           "response": {
             "response": {
-              "fullResponse": false,
-              "neverError": true
+              "fullResponse": false
             }
           },
           "timeout": 30000
         }
-      }
+      },
+      "notes": "Odrzucone żądanie kończy bieg błędem na tym węźle: usuń przyczynę (np. token) i kliknij Retry, które wyśle je ponownie."
     },
     {
       "id": "if-success",
@@ -494,7 +494,7 @@
         },
         "options": {}
       },
-      "notes": "Connect to Slack, email or a sheet so a failed invoice never goes unnoticed."
+      "notes": "Tu trafia odpowiedź 2xx bez faktury. O odrzuconych żądaniach (status spoza 2xx) powiadomi Cię Error Workflow w n8n."
     },
     {
       "parameters": {
@@ -527,7 +527,7 @@
         2900,
         560
       ],
-      "notes": "Zapisuje bieg jako nieudany. Retry nie wysyła faktury ponownie: po usunięciu przyczyny wystaw ją ręcznie."
+      "notes": "Odpowiedź 2xx bez faktury. Retry nie wysyła jej ponownie: po usunięciu przyczyny wystaw fakturę ręcznie."
     }
   ],
   "connections": {
