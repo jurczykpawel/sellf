@@ -67,10 +67,10 @@ export async function OPTIONS(request: NextRequest) {
   return handleCorsPreFlight(request);
 }
 
-function unknownUpstreamResponse(currentVersion: string, checkError: UpdateFailure): UpdateCheckData {
+async function unknownUpstreamResponse(currentVersion: string, checkError: UpdateFailure): Promise<UpdateCheckData> {
   return {
     check_error: checkError,
-    upgrade: getUpgradeCapability(),
+    upgrade: await getUpgradeCapability(),
     current_version: currentVersion,
     started_at: PROCESS_STARTED_AT,
     latest_version: currentVersion,
@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
     // Return cached data if fresh
     if (!force && releaseCache && Date.now() - releaseCache.fetchedAt < CACHE_TTL_MS) {
       const updater = refreshUpdaterCompatibility(releaseCache.data.updater);
-      const cached = { ...releaseCache.data, ...(updater ? { updater } : {}), upgrade: withUpdaterCompatibility(getUpgradeCapability(), updater), current_version: currentVersion, started_at: PROCESS_STARTED_AT };
+      const cached = { ...releaseCache.data, ...(updater ? { updater } : {}), upgrade: withUpdaterCompatibility(await getUpgradeCapability(), updater), current_version: currentVersion, started_at: PROCESS_STARTED_AT };
       cached.update_available = isNewerVersion(currentVersion, cached.latest_version);
       return withNoStore(jsonResponse(successResponse(cached), request));
     }
@@ -102,14 +102,14 @@ export async function GET(request: NextRequest) {
         ? await fetchOverrideMetadata(process.env.SELLF_UPDATE_CHECK_URL)
         : await fetchOfficialMetadata();
     } catch (error) {
-      return withNoStore(jsonResponse(successResponse(unknownUpstreamResponse(currentVersion, toUpdateFailure(error))), request));
+      return withNoStore(jsonResponse(successResponse(await unknownUpstreamResponse(currentVersion, toUpdateFailure(error))), request));
     }
     const latestVersion = release.tag.replace(/^v/, '');
     const releaseNotes = release.notes;
     const publishedAt = release.publishedAt;
     const releaseUrl = release.url;
 
-    const capability = getUpgradeCapability();
+    const capability = await getUpgradeCapability();
     // Manual runtimes follow their own deployment procedure.
     const updater = capability.mode === 'in-place' ? await getUpdaterCompatibility(release.tag) : undefined;
     const data: UpdateCheckData = {

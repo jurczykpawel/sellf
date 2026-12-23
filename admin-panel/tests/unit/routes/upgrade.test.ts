@@ -8,7 +8,7 @@ const { ADMIN_USER_ID } = vi.hoisted(() => ({ ADMIN_USER_ID: '6f1c2a4e-8b0d-4c3e
 vi.mock('@/lib/system/updater-compatibility', () => ({ checkLatestUpdaterCompatibility: vi.fn().mockResolvedValue({ version: 2, min_updater_version: 1, compatible: true }) }));
 vi.mock('child_process', () => ({ spawn: vi.fn(() => ({ once: vi.fn((event, callback) => { if (event === 'exit') callback(0); }) })) }));
 vi.mock('@/lib/system/upgrade-runtime-server', () => ({
-  getUpgradeCapability: vi.fn(() => ({ runtime: 'pm2', mode: 'in-place' })),
+  getUpgradeCapability: vi.fn(async () => ({ runtime: 'pm2', mode: 'in-place' })),
   findUpgradeScript: () => '/install/scripts/upgrade.sh', getUpgradeInstallDir: () => '/install/admin-panel',
 }));
 vi.mock('fs', () => ({ existsSync: vi.fn((p: string) => p.endsWith('upgrade.sh')), openSync: vi.fn(() => 3), closeSync: vi.fn(), readFileSync: vi.fn(() => { throw new Error('missing'); }) }));
@@ -104,7 +104,7 @@ describe('maintenance file of the update @J655', () => {
 
 describe('upgrade runtime API', () => {
   it.each(['docker', 'compose', 'coolify', 'vercel', 'netlify', 'systemd', 'manual', 'pm2'] as const)('declines a manual %s runtime before launch', async runtime => {
-    vi.mocked(getUpgradeCapability).mockReturnValueOnce({ runtime, mode: 'manual' });
+    vi.mocked(getUpgradeCapability).mockResolvedValueOnce({ runtime, mode: 'manual' });
     const response = await POST(new NextRequest('http://localhost/api/v1/system/upgrade', { method: 'POST' }));
     expect(response.status).toBe(409);
     expect((await response.json()).error.code).toBe('MANUAL_UPGRADE_REQUIRED');
