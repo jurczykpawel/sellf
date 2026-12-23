@@ -336,6 +336,14 @@ na listę cofniętych, więc stary klucz przestaje działać, gdy weryfikator od
 z krótszym terminem i kolejnym zamówieniem nadania (`access_<nadanie>.<n>`) przychodzi jako
 `license.issued` z nowym `licenseKey`.
 
+## `license.reissued` — Pro
+
+Przychodzi raz dla każdej licencji podpisanej od nowa po tym, jak sprzedawca unieważnił jej klucz
+podpisujący i wybrał wysyłkę nowych licencji. Dane jak w `license.updated`, z `licenseKey` (nowy klucz
+do przekazania, dokładany przy wysyłce) i `previousKid`, czyli identyfikatorem unieważnionego klucza.
+Stary klucz nie przechodzi już weryfikacji. Przy wyłączonych mailach do kupujących przekaż nowy klucz
+z tego webhooka.
+
 ## `license.revoked` / `license.restored` — Pro
 
 Pełny zwrot, anulowanie zamówienia i chargeback cofają wszystkie licencje zamówienia, także dodatków order bump i składników zestawu. Każda cofnięta licencja ma własne zdarzenie `license.revoked`. Dotyczy to również quick-pay i przelewów rozliczonych offline. Częściowy zwrot pozostawia licencje aktywne. Podpisane wartości `license.order` i ich hashe w CRL pozostają bez zmian.

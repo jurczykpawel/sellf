@@ -652,7 +652,7 @@ Supported fields: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enable
 
 `consent_provider` is `sellf` (the built-in banner) or `external` (the banner from your site). `external_consent` holds its settings: `adapter` (`auto` or a system name), `snippet` (the banner code pasted as a string, saved as a list of scripts, or that list as read), and optional `mapping`, `origins` (extra `https://` origins your banner needs; together with TrackStack `sgtmOrigins` and `umami.src` at most 10) and `trackstack`. Unknown fields are rejected. Switching to `external` or changing its settings needs Pro (403); going back to `sellf` is always allowed, and a running external banner keeps working without Pro. The `PATCH` answer lists `changed_fields` and `detected_consent_adapter`.
 
-Supported outgoing event types include purchases, leads, waitlist signups, `refund.issued`, `refund.updated`, `dispute.created`, `dispute.closed`, `license.issued`, `license.revoked`, `license.restored`, `license.expired` (all Pro; `license.updated` reserved), subscription lifecycle events, and invoice payment events.
+Supported outgoing event types include purchases, leads, waitlist signups, `refund.issued`, `refund.updated`, `dispute.created`, `dispute.closed`, `license.issued`, `license.revoked`, `license.restored`, `license.expired`, `license.updated`, `license.reissued` (all Pro), subscription lifecycle events, and invoice payment events.
 
 ### Analytics
 

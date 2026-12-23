@@ -109,6 +109,30 @@ retired key verify exactly like tokens signed with the active key: select the ke
 do not reject a token because its key is retired. Treat `status` as information only; a missing
 `status` (older Sellf versions) means the key is published and valid.
 
+Revoked key: when the seller's private key leaked, the seller revokes it and it leaves this list, so
+tokens signed with it stop verifying (`unknown_key`). The seller may send buyers new keys; see
+"Exchanging a replaced key" below.
+
+### Exchanging a replaced key
+
+```
+POST https://your-sellf.example/api/licenses/exchange
+Content-Type: application/json
+
+{ "license_key": "<the token the application holds>" }
+```
+
+- `200 {"license_key": "<current token>"}`: save it and verify it like any other token. Same
+  claims, new `kid` and signature.
+- `404 {"error":"Not found"}`: nothing to exchange (the token was never replaced, or the license is
+  unknown, revoked or expired). New keys are signed in the background, so ask again later.
+- `400` missing `license_key`, `413` body over 8 KB, `429` above 10 requests per minute per network
+  (`Retry-After`). `Cache-Control: no-store`. No authentication: the whole old token is the credential.
+
+When to call: the token gives `unknown_key`, you refreshed the key list once and it is still unknown.
+Then try the exchange at most once an hour. An application that ships with a fixed, saved key list
+keeps accepting the old token until it refreshes that list.
+
 Caching: cache keys for at least 5 minutes. Keep the last good copy and use it when Sellf is
 unreachable. Do not fetch on every license check. Before replacing the cache, validate the
 response: an object whose `keys` is an array of `{kid: string, alg: string, pem: string}`;
@@ -172,7 +196,7 @@ input: token, expectedProduct, instanceDomain (optional)
 2. claims = JSON.parse(base64url_decode(payload)). Must be an object with v === 1,
    string kid/product/order, number iat, exp number or null. Else MALFORMED.
 3. key = keys.find(k => k.kid === claims.kid). None: refresh keys once (rate-limited), retry;
-   still none: UNKNOWN_KEY.
+   still none: UNKNOWN_KEY (then try the exchange of section 3, at most once an hour).
 4. ECDSA-P256-SHA256 verify(key.pem, data = ASCII payload, sig = DER(base64url_decode(signature))).
    False or error: SIGNATURE.
 5. If claims.exp !== null and claims.exp < now_unix_seconds: EXPIRED.
@@ -265,10 +289,10 @@ inside a distributed application.
 
 - Do: verify signature, `exp`, `product` (and `domain` when present) locally; cache keys and
   revocation buckets and validate responses before replacing them; refresh keys once on an unknown
-  `kid`; re-check periodically (on start and every few hours) rather than on every request;
+  `kid`, then try the key exchange at most once an hour and save the new token; re-check periodically (on start and every few hours) rather than on every request;
   decide cold-start and fail-open/closed behavior explicitly.
 - Do not: call Sellf on every check; store or request the seller's private key; trust claims
-  without a valid signature; ignore `exp`; send the full order hash or the token to Sellf;
+  without a valid signature; ignore `exp`; send the full order hash or the token to Sellf (the key exchange is the one call that sends the token);
   log tokens; clear known revocations before a successful refresh.
 - Test with a key pair generated locally (EC P-256), signing `base64url(JSON)` with SHA-256 and
   DER output; cover valid, expired, modified payload, other key, unknown kid then rotation,

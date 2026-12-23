@@ -28,8 +28,25 @@ payload), so JOSE JWT verifiers do not apply.
 same per-seller lock as a key change. It takes a retired key only (the signing key is replaced first), sets
 `revoked_at` and writes `audit_log` in one transaction. A revoked key is left out of `seller_license_public_keys`
 (JWKS), and `replace_seller_license_key` refuses to save it again (`PT410` → `KEY_REVOKED`). No Pro license is
-needed; demo mode refuses. `issued_licenses` rows are not changed, so the shop still shows them as issued;
-re-issuing them is not built yet. Panel: `RetiredLicenseKeys.tsx`. Tests: `tests/unit/integration-secrets/`.
+needed; demo mode refuses. The revocation itself does not change `issued_licenses` rows.
+Panel: `RetiredLicenseKeys.tsx`. Tests: `tests/unit/integration-secrets/`.
+
+**New licenses after a revocation** (`reissue_requested_at` on the key: the checkbox of the revoke window,
+default on, or `request_license_reissue()` later; both write `audit_log`). Invariants:
+- The work list is a query (`licenses_due_reissue`), not a queue: licenses of such a key that are neither revoked
+  nor expired, of a seller with an active key. A restart continues; a license restored by a won dispute joins it.
+- `runLicenseReissue` (`license-keys/reissue.ts`, every minute in production, 25 per batch, no Pro license
+  needed) signs the same claims with the new `kid`. `reissue_license()` saves it only while the row still holds
+  the old token and is valid, under the seller's key lock, and records in one transaction the SHA-256 of the
+  old token (`license_reissues`, service role only) and the `license.reissued` event (+ `previousKid`; the new
+  key is added at delivery).
+- The mail goes through `sendLicenseMail({ replaced })`, keyed by order, product and `kid`; `mailed_at` is set
+  once the mail channel took it (sent, queued or left to the webhook), otherwise the next run repeats it.
+  `.Data.license_replaced` adds the "previous key stopped working" sentence to both templates.
+- `POST /api/licenses/exchange` `{license_key}` returns the current key for the hash of a replaced token.
+  The whole token is the credential (the holder of a leaked key can sign the same claims, not reproduce the
+  token). Every refusal is the same 404; 10/min per network, 8 KB, `no-store`, the token is never logged.
+- A planned key change (no revocation) signs nothing again. Tests: `tests/unit/license-reissue/`.
 
 **Custody (both supported):** `managed` — Sellf generates the keypair; `byok` — the
 seller uploads their own private key. Private keys are encrypted at rest with

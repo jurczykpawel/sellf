@@ -45,7 +45,7 @@ Sama zmiana klucza nie pomoże, jeśli ktoś ukradł Twój klucz prywatny: stary
 
 1. **Utwórz nowy klucz** (**Wygeneruj klucz** albo **Wgraj klucz**). Klucza, który właśnie podpisuje, nie można unieważnić.
 2. **Unieważnij stary klucz** w sekcji **Wycofane klucze** pod aktualnym. Lista pokazuje, ile ważnych licencji podpisał każdy klucz. Unieważniony klucz znika spod adresu JWKS, licencje nim podpisane przestają działać i nie można go wgrać ponownie. Tego nie da się cofnąć. Działa także bez licencji Pro.
-3. **Wystaw nowe licencje** kupującym, których licencje były podpisane starym kluczem.
+3. **Wyślij nowe licencje.** W oknie unieważnienia pole **Wyślij kupującym nowe licencje** jest domyślnie zaznaczone. Sellf w ciągu kilku minut podpisuje każdą ważną licencję od nowa aktualnym kluczem (ten sam produkt, kupujący, termin i domena; cofnięte i wygasłe nic nie dostają), pokazuje nowy klucz na koncie kupującego, wysyła go mailem, gdy maile do kupujących są włączone, i wysyła webhook [`license.reissued`](/pl/webhooks/) (Pro). Lista kluczy pokazuje postęp. Gdy odznaczysz pole, przy unieważnionym kluczu zostaje przycisk **Wyślij nowe licencje**. Aplikacja może też [sama wymienić stary klucz](/llms/license-integration.md). Na Supabase Cloud wgraj ponownie szablony maili `confirmation.html` i `magic-link.html`, żeby mail mówił, że poprzedni klucz przestał działać.
 
 Aplikacja, która pobiera adres JWKS, zauważy zmianę przy następnym odświeżeniu (adres jest buforowany przez 5 minut). Aplikacja z kluczami publicznymi zapisanymi na stałe w kodzie musi usunąć unieważniony klucz sama, w aktualizacji.
 :::
@@ -177,9 +177,11 @@ const SELLF_URL = process.env.SELLF_URL ?? 'https://your-sellf.example';
 const SELLF_SELLER_ID = process.env.SELLF_SELLER_ID ?? '';
 const CACHE_MS = 5 * 60_000;
 const FORCED_REFRESH_MS = 60_000;
+const EXCHANGE_MS = 60 * 60_000;
 
 let keyCache: { keys: SellfPublicKey[]; at: number } | null = null;
 let lastForcedRefresh = 0;
+let lastExchange = 0;
 const trustedKeys: SellfPublicKey[] = [];
 
 function isPublicKey(k: unknown): k is SellfPublicKey {
@@ -208,6 +210,26 @@ export async function getPublicKeys(opts: { force?: boolean } = {}): Promise<Sel
     }
   }
   return [...(keyCache?.keys ?? []), ...trustedKeys];
+}
+
+/**
+ * Sprzedawca unieważnił klucz, którym podpisano tę licencję (wyciekł), i mógł wystawić nową.
+ * Zwraca nowy klucz licencyjny albo null. Wywołuj tylko przy `unknown_key`; pyta najwyżej raz na godzinę.
+ * Zapisz zwrócony klucz w miejsce starego.
+ */
+export async function exchangeLicenseKey(token: string): Promise<string | null> {
+  if (Date.now() - lastExchange < EXCHANGE_MS) return null;
+  lastExchange = Date.now();
+  try {
+    const res = await fetch(`${SELLF_URL}/api/licenses/exchange`, {
+      method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ license_key: token.trim() }),
+    });
+    const body = res.ok ? ((await res.json()) as { license_key?: unknown }) : null;
+    return typeof body?.license_key === 'string' ? body.license_key : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -285,7 +307,7 @@ export async function checkLicense(token: string, expect: { product: string; dom
 Użycie:
 
 ```ts
-import { addTrustedKeys, checkLicense, handleLicenseWebhook } from './sellf-license';
+import { addTrustedKeys, checkLicense, exchangeLicenseKey, handleLicenseWebhook } from './sellf-license';
 
 // Opcjonalnie przy starcie: klucze zapisane przy wcześniejszym uruchomieniu, żeby restart w czasie awarii Sellfa działał.
 addTrustedKeys(loadSavedKeys());
@@ -296,6 +318,10 @@ if (result.valid) {
   enablePlan(result.claims.tier); // e.g. "pro"
 } else if (result.reason === 'keys_unavailable') {
   keepPreviousDecision(); // pierwszy start przy niedostępnym Sellfie: Twoja decyzja (zobacz FAQ)
+} else if (result.reason === 'unknown_key') {
+  const replacement = await exchangeLicenseKey(licenseKeyFromSettings); // at most once an hour
+  if (replacement) saveLicenseKey(replacement); // potem sprawdź nowy klucz
+  else showLicenseError(result.reason);
 } else {
   showLicenseError(result.reason); // zobacz „Typowe problemy” niżej
 }
@@ -312,6 +338,7 @@ Co kod robi oprócz sprawdzenia podpisu:
 
 - **Nowy klucz podpisujący.** Klucz licencyjny z nieznanym `kid` sprawia, że kod jeszcze raz pobiera listę kluczy (najwyżej raz na minutę), zanim go odrzuci. Licencje podpisane tuż po zmianie klucza działają od razu.
 - **Błędne odpowiedzi.** Odpowiedź bez oczekiwanego kształtu (`keys` z polami `kid`/`alg`/`pem`, `order_hashes` ze skrótami z 64 znaków hex) traktowana jest jak awaria: zostaje ostatnia dobra kopia.
+- **Unieważniony klucz podpisujący.** `unknown_key` po takim odświeżeniu może oznaczać, że sprzedawca unieważnił klucz, który wyciekł. `exchangeLicenseKey` pyta Sellfa o nowy klucz licencyjny (najwyżej raz na godzinę); zapisz go i sprawdź jeszcze raz. Aplikacja z listą kluczy zapisaną na stałe (`addTrustedKeys`) uznaje stary klucz do chwili odświeżenia tej listy.
 - **Restart.** Zapamiętane dane są tylko w pamięci procesu. Żeby restart w czasie awarii Sellfa nie przeszkadzał, zapisz ostatnią listę kluczy (jest publiczna, więc wystarczy zwykły plik) i wczytuj ją przy starcie przez `addTrustedKeys`.
 
 Wbudowane w przeglądarkę Web Crypto oczekuje innego zapisu podpisu (surowe `r||s`) niż ten, którego używa Sellf (DER). Weryfikuj na serwerze albo w Node, nie w JavaScripcie w przeglądarce.
@@ -445,7 +472,7 @@ Zapytanie bez `prefix` kończy się odpowiedzią `400`. `crlUrl`, które Sellf p
 | Wynik | Najczęstsza przyczyna | Co zrobić |
 |---|---|---|
 | `malformed` | Klucz skopiowany z dodatkowym tekstem, ucięty albo to nie jest klucz z Sellfa | Poproś kupującego o ponowne skopiowanie całego klucza; usuń spacje |
-| `unknown_key` | Zły `SELLF_SELLER_ID` albo klucz pochodzi z innego sklepu | Sprawdź adres JWKS w **Ustawienia → Licencja** |
+| `unknown_key` | Zły `SELLF_SELLER_ID`, klucz z innego sklepu albo sprzedawca unieważnił klucz podpisujący | Sprawdź adres JWKS w **Ustawienia → Licencja**; wymień klucz (`exchangeLicenseKey`) |
 | `keys_unavailable` | Pierwszy start, brak zapisanych kluczy i Sellf niedostępny | Zapisuj listę kluczy i wczytuj ją przez `addTrustedKeys`; zdecyduj, co aplikacja robi w tym czasie |
 | `signature` | Klucz został zmieniony albo podpisał go inny sklep | Wystaw nowy klucz; sprawdź `SELLF_URL` |
 | `expired` | Minęła data `exp` | Kupujący przedłuża licencję albo kupuje ponownie |
@@ -498,6 +525,9 @@ Build:
    "product" == SELLF_PRODUCT_SLUG and, if present, "domain" (subdomains allowed). The instance
    domain comes from this app's trusted configuration; a domain-bound key is rejected when it is
    not configured. On an unknown "kid", refresh the key list once (rate-limited) before rejecting.
+2b. Revoked signing key: when a "kid" is still unknown after that refresh, POST the saved token as
+   {"license_key": "..."} to {SELLF_URL}/api/licenses/exchange, at most once an hour. On 200 save the
+   returned "license_key" in place of the old one and verify it; on any other answer keep the old state.
 3. Revocation: SHA-256 of the "order" claim, send only the first 4 hex chars to
    GET {SELLF_URL}/api/licenses/revoked?seller={SELLF_SELLER_ID}&prefix=<4 hex>, revoked if the
    full hash is in "order_hashes".
@@ -521,7 +551,7 @@ Do not:
 - ask for, store or generate the seller's private signing key;
 - trust any claim before the signature is verified, or skip the "exp" check;
 - use a Sellf API key in this application;
-- send the token or the full order hash to Sellf, or write tokens to logs;
+- send the full order hash to Sellf, send the token anywhere but to the key exchange, or write tokens to logs;
 - clear the known revocation state before a successful refresh.
 
 Test it with automated tests that need no network: generate an EC P-256 key pair in the test,

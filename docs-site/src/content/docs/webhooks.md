@@ -451,6 +451,13 @@ CRL, so the old key stops working once your verifier refreshes the CRL) and a ne
 shorter expiry and the next order of the grant (`access_<grant>.<n>`) is issued (`license.issued`
 with the new `licenseKey`).
 
+### `license.reissued` — Pro
+
+Sent once for every license signed again after the seller revoked its signing key and chose to send
+new licenses. The data is that of `license.updated`, with `licenseKey` (the new key to deliver, added at
+delivery time) and `previousKid`, the ID of the revoked key. The old key no longer verifies. With buyer
+emails off, deliver the new key from this webhook.
+
 ### `license.revoked` / `license.restored` — Pro
 
 Full refunds, order cancellations and chargebacks revoke every license of the order, including order bumps and bundle components. Each changed license produces its own `license.revoked` event. Quick-pay and offline transfer orders use the same rule. Partial refunds keep licenses active. Historical signed `license.order` claims and CRL hashes stay unchanged.
