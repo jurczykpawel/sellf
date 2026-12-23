@@ -56,14 +56,14 @@ Gdy kupujący przechodzi do płatności, Sellf rezerwuje mu miejsce na 30 minut.
 
 ## Na co uważać
 
-Na serwerze ustaw zadanie cron, które co minutę zwalnia wygasłe rezerwacje. Jest opisane w dokumentacji wydarzeń i bez niego porzucone płatności mogą dłużej blokować miejsca.
+Przed startem przejdź krótką instrukcję z [dokumentacji wydarzeń](https://docs.sellf.app/pl/events/). Dzięki niej miejsce z porzuconego koszyka samo wróci do sprzedaży.
 
 Jeśli jedna osoba ma kupić kilka miejsc naraz, włącz w sekcji **Dane w koszyku** moduły **Ilość** i **Uczestnicy**. Kupujący wpisze wtedy dane każdego, kto przyjdzie.
 
-Terminu, który ma już rezerwacje, nie usuniesz. Możesz zmienić jego datę i miejsce albo zamknąć sprzedaż, odznaczając **Sprzedaż otwarta**. Eksport uczestników do CSV wymaga darmowej licencji Registered.
+Terminu, na który ktoś już się zapisał, nie usuniesz. Możesz zmienić jego datę i miejsce albo zamknąć sprzedaż, odznaczając **Sprzedaż otwarta**. Listę uczestników pobierzesz jako plik do arkusza, gdy dodasz darmową licencję Registered.
 
-Przed otwarciem sprzedaży zrób próbny zakup i przeczytaj mail z dostępem. Na własnym serwerze trzeba zaktualizować szablon magic linka, żeby pokazywał termin i link online.
+Przed otwarciem sprzedaży kup jedno miejsce na próbę. Sprawdź, czy w mailu jest termin i link online. Jeśli ich brakuje, ta sama instrukcja mówi, jak je dodać.
 
-Przy rosnących progach Sellf nie pokazuje porównania z najniższą ceną z 30 dni, bo traktuje je jako harmonogram cen. Sprawdź, czy to pasuje do Twojej oferty i przepisów, które Cię dotyczą.
+Gdy cena rośnie z kolejnymi miejscami, Sellf nie pokazuje obok niej najniższej ceny z 30 dni. Sprawdź, czy to pasuje do Twojej oferty i przepisów, które Cię dotyczą.
 
 Zobacz [wydarzenia w funkcjach Sellfa](/#feature-events) i [licencje Sellfa](/#pricing).

@@ -51,7 +51,7 @@ You do not have to send anyone to the shop. Sellf gives you a snippet to paste o
 
 ## What happens to the address you collect
 
-The person finds the chapter in their Sellf account. Sellf itself does not send email campaigns. After the address is confirmed it can send a `lead.captured` webhook with the address and the product name, and your tool (Listmonk, n8n or Make) adds the person to the list and sends the pre-launch sequence. Creating webhooks requires the free Registered licence.
+The person finds the chapter in their Sellf account. Sellf itself does not send email campaigns, but once the address is confirmed it can pass it to n8n or Make, and they add the person to the list in your newsletter tool. You need the free Registered licence for that. The post on [adding buyers to your email list](/en/blog/po-zakupie-klient-na-liscie-mailowej/) shows the setup step by step.
 
 Ask for marketing consent separately and in plain words. Consent decides what you may send, and a sign-up for a chapter does not replace it.
 

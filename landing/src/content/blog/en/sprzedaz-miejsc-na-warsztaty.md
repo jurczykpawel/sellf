@@ -55,14 +55,14 @@ When a buyer goes to payment, Sellf holds a seat for 30 minutes. Holds lower the
 
 ## What to watch out for
 
-Set up a cron job on your server that releases expired holds every minute. The events documentation describes it, and without it abandoned payments may block seats for longer.
+Before you start, follow the short instructions in the [events documentation](https://docs.sellf.app/events/). A seat from an abandoned checkout then goes back on sale by itself.
 
 If one person should be able to buy several seats, turn on the **Quantity** and **Participants** modules in the **Checkout details** section. The buyer then enters the details of everyone who will attend.
 
-You cannot delete a session that already has reservations. You can change its date and venue, or stop sales by unchecking **Sales open**. Exporting participants to CSV requires the free Registered licence.
+You cannot delete a session that someone has already booked. You can change its date and venue, or stop sales by unchecking **Sales open**. You can download the participants as a spreadsheet file once you add the free Registered licence.
 
-Before you open sales, make a test purchase and read the access email. On your own server you need to update the magic link template so that it shows the date and the online link.
+Before you open sales, buy one seat as a test. Check that the email shows the date and the online link. If they are missing, the same instructions explain how to add them.
 
-With rising tiers Sellf shows no comparison with the lowest price of the last 30 days, because it treats them as a price schedule. Check that this fits your offer and the rules that apply to you.
+When the price rises with each batch of seats, Sellf does not show the lowest price of the last 30 days next to it. Check that this fits your offer and the rules that apply to you.
 
 See [events among Sellf features](/en/#feature-events) and [Sellf licences](/en/#pricing).

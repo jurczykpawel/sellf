@@ -49,7 +49,7 @@ Przychód to 9900 zł, a płacą standardowymi kartami z Europy. Sellf ze Stripe
 2. Wybierz miejsce i zacznij najpóźniej w połowie stycznia 2027. Przenosiny do Managed Payments trwają 4–8 tygodni, w tym 14 dni wypowiedzenia dla subskrybentów.
 3. Załóż produkty w nowym miejscu i ustaw dostawę plików. Jak to wygląda w Sellfie, opisuje [sprzedaż e-booków na własnej stronie](/blog/sprzedaz-plikow-i-ebookow/).
 4. Zrób zakup testowy, potem podmień przyciski na swojej stronie.
-5. Przenieś historię. W Sellfie robi to agent AI albo skrypt przez API (w panelu nie ma wgrywania pliku), z kluczem API z darmowej licencji Registered.
+5. Przenieś historię. W Sellfie robi to za Ciebie agent AI, którego [łączysz ze sklepem](https://docs.sellf.app/pl/connect-ai-agent/). W panelu nie ma wgrywania pliku. Potrzebujesz darmowej licencji Registered.
 
    <figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/pl/krok-1-zamowienia.webp" alt="Zaimportowane zamówienia z numerem ze starego sklepu" width="828" height="466" loading="lazy"></figure>
 

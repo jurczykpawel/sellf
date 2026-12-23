@@ -48,7 +48,7 @@ Revenue is $2,900, paid with US cards on a US Stripe account at 2.9% + 30¢ ([St
 2. Pick a destination and start by mid-January 2027. A move to Managed Payments takes 4–8 weeks, including a 14-day notice to subscribers.
 3. Create the products in the new place and set up file delivery. The Sellf way is described in [selling ebooks on your own website](/en/blog/sprzedaz-plikow-i-ebookow/).
 4. Make a test purchase, then swap the buttons on your site.
-5. Bring the history over. In Sellf an AI agent or a script does it through the API (there is no file upload in the panel), with an API key from the free Registered license.
+5. Bring the history over. In Sellf an AI agent [that you connect to your shop](https://docs.sellf.app/connect-ai-agent/) does it for you. There is no file upload in the panel. You need the free Registered licence.
 
    <figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/en/krok-1-zamowienia.webp" alt="Imported orders with the number from the old store" width="710" height="466" loading="lazy"></figure>
 

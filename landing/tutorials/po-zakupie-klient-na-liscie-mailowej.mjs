@@ -67,16 +67,11 @@ export default {
         pl: 'Teraz klika Wyślij Test, wybiera Zakup zakończony i wysyła przykładowe dane.',
         en: 'Then she clicks Send Test, picks Purchase Completed and sends sample data.',
       },
-      shot: {
-        name: 'krok-2-test',
-        alt: { pl: 'Okno testu webhooka ze zdarzeniem Zakup zakończony', en: 'Webhook test window with the Purchase Completed event' },
-      },
       async run(r, { m }) {
         await r.click(r.page.getByRole('button', { name: label(m, 'admin.webhooks.testLabel') }), { wide: true });
         const event = dialog(r).locator('select');
         await r.select(event, 'purchase.completed');
         const send = dialog(r).getByRole('button', { name: m('admin.webhooks.testModal.sendTest') });
-        await r.shot(this.shot.name, [dialog(r).getByText(m('admin.webhooks.testModal.selectInstruction')), event, send], 16, 440);
         const act = async () => {
           await send.click();
           await dialog(r).waitFor({ state: 'detached', timeout: 60_000 });

@@ -52,7 +52,7 @@ Nie musisz wysyłać nikogo do sklepu. Sellf daje fragment kodu do wklejenia na 
 
 ## Co dzieje się z zebranym adresem
 
-Osoba zapisana widzi rozdział na swoim koncie w Sellfie. Sam Sellf nie wysyła kampanii mailowych. Po potwierdzeniu adresu może za to wysłać webhook `lead.captured` z adresem i nazwą produktu, a Twoje narzędzie (Listmonk, n8n albo Make) dopisze osobę do listy i wyśle serię przed premierą. Tworzenie webhooków wymaga darmowej licencji Registered.
+Osoba zapisana widzi rozdział na swoim koncie w Sellfie. Sam Sellf nie wysyła kampanii mailowych, ale po potwierdzeniu adresu może przekazać go do n8n albo Make, a one dopiszą osobę do listy w Twoim programie do newslettera. Potrzebujesz do tego darmowej licencji Registered. Ustawienie krok po kroku pokazuje wpis [klient na liście mailingowej zaraz po zakupie](/blog/po-zakupie-klient-na-liscie-mailowej/).
 
 Zgodę na wiadomości marketingowe zbieraj osobno i jasno. O tym, co wolno wysłać, decyduje zgoda, a sam zapis po rozdział jej nie zastępuje.
 
