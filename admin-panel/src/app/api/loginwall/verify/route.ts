@@ -98,7 +98,14 @@ export async function OPTIONS(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const limited = await rateLimitGuard('loginwall_verify', 120, 1);
+  // The signature is checked first: a signed-in buyer's token is limited per buyer, so a seller's server
+  // that asks for all its buyers is not one caller. Everything else shares a budget per network.
+  const secret = process.env.LOGINWALL_SECRET;
+  const tokenStr = bearer(request);
+  const verified = tokenStr && secret ? verifyGateToken(tokenStr, { secret }) : { valid: false as const, reason: 'malformed' as const };
+  const limited = verified.valid && verified.auth
+    ? await rateLimitGuard('loginwall_verify', 120, 1, verified.uid)
+    : await rateLimitGuard('loginwall_verify_invalid', 120, 1);
   if (limited) return limited;
 
   let body: unknown;
@@ -131,13 +138,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const origin = request.headers.get('origin');
   const { product, reflected } = await resolveAllowedOrigin(slug, origin);
 
-  const secret = process.env.LOGINWALL_SECRET;
   if (!secret) {
     return NextResponse.json({ error: 'Server misconfigured' }, { status: 500, headers: corsHeaders(reflected) });
   }
-
-  const tokenStr = bearer(request);
-  const verified = tokenStr ? verifyGateToken(tokenStr, { secret }) : { valid: false as const, reason: 'malformed' as const };
 
   // The token authenticates identity (uid) for the products it was issued for;
   // ownership is re-checked live, so a revoked or expired grant is denied

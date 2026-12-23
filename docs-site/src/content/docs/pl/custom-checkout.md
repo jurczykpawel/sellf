@@ -159,6 +159,10 @@ Wyszukiwanie katalogu przyjmuje najwyżej 100 znaków Unicode po usunięciu skra
 
 Dialog prośby o zwrot utrzymuje fokus w środku, zamyka się klawiszem Escape i oddaje fokus przyciskowi, który go otworzył.
 
+## Sprawdzanie tokenu bramki na Twoim serwerze
+
+Twój serwer wysyła token bramki odwiedzającego do `POST /api/loginwall/verify` i działa tylko po `{"access": true}`. Limit to 120 sprawdzeń na minutę dla każdego zalogowanego kupującego, więc jeden serwer może pytać o wszystkich swoich kupujących. Żądania bez ważnego tokenu zalogowanej osoby dzielą 120 na minutę na sieć. Odpowiedź `429` oznacza, że sprawdzenia nie było: oddaj odwiedzającemu `503` („spróbuj za chwilę”), a nie odmowę. Przykłady w oknie ze snippetem bramki tak robią; wcześniej skopiowany kod zaktualizuj.
+
 ## Aktualizacja koszyka przed płatnością
 
 Gdy aktualizacja koszyka trwa lub czeka w kolejce, przycisk płatności jest wyłączony, a koszyk informuje o ustalaniu kwoty. Dotyczy to także zmiany ilości i natychmiastowego powrotu do poprzedniej wartości. Jeśli serwer wykryje zmianę ilości podczas zatwierdzania, koszyk prosi kupującego o sprawdzenie zamówienia przed ponowną próbą płatności.

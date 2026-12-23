@@ -141,6 +141,10 @@ Closing a sale window (`available_until`) prevents new purchases; buyers with va
 
 In the product list, **Escape** closes the **More actions** menu and returns focus to its button, including when an action inside the menu has focus. If the product stays in the results when the list refreshes, focus stays on its button. If the product disappears from the results, the menu closes. Focus moves to the results area if it was on the menu or its button.
 
+## Checking a gate token on your server
+
+Your server sends the visitor's gate token to `POST /api/loginwall/verify` and acts only on `{"access": true}`. The limit is 120 checks a minute for each signed-in buyer, so one server can ask for all its buyers. Requests without a valid signed-in token share 120 a minute for each network. A `429` answer means the check was not made: answer your visitor with `503` ("try again in a moment"), not with a refusal. The examples in the gate snippet window do this; update a copy made earlier.
+
 ## Access from several purchases
 
 A full refund removes only the entitlement from that order. The buyer keeps the product while another qualifying purchase, paid bank transfer, bundle, order bump or active subscription still grants it. Refunding the last qualifying order removes the corresponding access.
