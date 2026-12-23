@@ -589,6 +589,8 @@ describe('Cross-cutting: no privilege escalation vectors', () => {
 
     for (const file of files) {
       if (file === 'admin-auth.ts') continue; // admin-auth legitimately uses createAdminClient
+      // Any signed-in user: writes only registry tutorial ids under the session's user id (progress-limits test).
+      if (file === 'tutorial-progress.ts') continue;
       const source = readFileSync(join(actionsDir, file), 'utf-8');
 
       const importsAdminClient = /createAdminClient/.test(source);

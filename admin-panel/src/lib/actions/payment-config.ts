@@ -83,9 +83,6 @@ const UpdatePaymentConfigSchema = z.object({
   enable_apple_pay: z.boolean().optional(),
   enable_google_pay: z.boolean().optional(),
   enable_link: z.boolean().optional(),
-
-  // Metadata
-  last_modified_by: z.string().optional(),
 }).refine(
   (data) => {
     // If stripe_preset mode, stripe_pmc_id must be provided
@@ -205,7 +202,7 @@ export async function updatePaymentMethodConfig(
 ): Promise<PaymentConfigActionResult<PaymentMethodConfig>> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
 
-  return withAdminClient(async ({ dataClient }) => {
+  return withAdminClient(async ({ user, dataClient }) => {
     // Validate input
     const validation = UpdatePaymentConfigSchema.safeParse(input);
     if (!validation.success) {
@@ -281,10 +278,8 @@ export async function updatePaymentMethodConfig(
     if (validatedInput.enable_link !== undefined) {
       updateData.enable_link = validatedInput.enable_link;
     }
-    // Metadata
-    if (validatedInput.last_modified_by) {
-      updateData.last_modified_by = validatedInput.last_modified_by;
-    }
+    // Metadata: the editor is the signed-in administrator, never a value from the request
+    updateData.last_modified_by = user.id;
 
     // Update database
     const { data, error } = await dataClient
@@ -364,7 +359,8 @@ export async function getStripePaymentMethodConfigsCached(
     // Check if cache is fresh (within TTL)
     const cacheAge = lastSync ? now.getTime() - lastSync.getTime() : Infinity;
     const cacheTTL = CACHE_TTL_HOURS * 60 * 60 * 1000; // Convert hours to milliseconds
-    const isCacheFresh = !forceRefresh && lastSync && cacheAge < cacheTTL;
+    // The demo never calls Stripe on a visitor's demand.
+    const isCacheFresh = !(forceRefresh && !isDemoMode()) && lastSync && cacheAge < cacheTTL;
 
     if (isCacheFresh && config.available_payment_methods) {
       return {
@@ -439,7 +435,7 @@ export async function refreshStripePaymentMethodConfigs(): Promise<
     return {
       success: true,
     };
-  });
+  }, { mutating: true });
 }
 
 // =============================================================================
@@ -457,11 +453,12 @@ export async function refreshStripePaymentMethodConfigs(): Promise<
 export async function resetToRecommendedConfig(): Promise<PaymentConfigActionResult<PaymentMethodConfig>> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
 
-  return withAdminClient(async ({ dataClient }) => {
+  return withAdminClient(async ({ user, dataClient }) => {
     const { data, error } = await dataClient
       .from('payment_method_config')
       .update({
         ...RECOMMENDED_CONFIG,
+        last_modified_by: user.id,
         updated_at: new Date().toISOString(),
       })
       .eq('id', 1)

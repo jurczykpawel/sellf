@@ -13,7 +13,7 @@ import { getStripeMode, invalidateStripeCache, stripeKeyMode } from '@/lib/strip
 import { ENV_CONFIG_SENTINEL, getDecryptedStripeKeyInternal, getStripeConfigReadability } from '@/lib/stripe/internal-config'
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url'
 import type {
-  StripeConfiguration,
+  StripeConfigSummary,
   StripeMode,
   StripeKeyPrefix,
   KeyFormatValidationResult,
@@ -89,6 +89,8 @@ export async function validateStripeKeyFormat(apiKey: string): Promise<KeyFormat
  * Tests connection to Stripe API and retrieves account info
  */
 export async function testStripeKeyConnection(apiKey: string): Promise<TestConnectionResponse> {
+  // The demo admin login is public, so the demo checks no key for anybody.
+  if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   try {
     // Admin-only: prevent using this server as a proxy to validate stolen Stripe keys
     const supabase = await createClient()
@@ -97,6 +99,9 @@ export async function testStripeKeyConnection(apiKey: string): Promise<TestConne
       return { success: false, error: 'Unauthorized', errorCode: 'UNAUTHORIZED' }
     }
     await requireAdminApi(supabase)
+    if (!(await checkRateLimit('stripe_key_test', 20, 10, user.id))) {
+      return { success: false, error: 'Too many checks. Try again in a few minutes.', errorCode: 'RATE_LIMITED' }
+    }
 
     // Validate format first
     const formatValidation = await validateStripeKeyFormat(apiKey)
@@ -231,6 +236,7 @@ export async function verifyStripeKeyPermissions(
   apiKey: string,
   confirmedWrites: readonly string[] = []
 ): Promise<VerifyPermissionsResponse> {
+  if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   try {
     // Admin-only: prevent using this server as a proxy to validate stolen Stripe keys
     const supabase = await createClient()
@@ -239,6 +245,9 @@ export async function verifyStripeKeyPermissions(
       return { success: false, error: 'Unauthorized' }
     }
     await requireAdminApi(supabase)
+    if (!(await checkRateLimit('stripe_key_verify', 20, 10, user.id))) {
+      return { success: false, error: 'Too many checks. Try again in a few minutes.', errorCode: 'RATE_LIMITED' }
+    }
 
     const confirmed = confirmedWritesSchema.safeParse(confirmedWrites)
     if (!confirmed.success) {
@@ -263,6 +272,7 @@ export async function validateStripeKey(
   expectedMode?: StripeMode,
   confirmedWrites: readonly string[] = []
 ): Promise<ValidateKeyResponse> {
+  if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   // Step 1: Format validation
   const formatValidation = await validateStripeKeyFormat(apiKey)
 
@@ -566,6 +576,9 @@ export async function deleteStripeConfig(id: string): Promise<DeleteConfigRespon
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   // Platform admin only — sellers cannot delete Stripe configurations
   return withAdminAuth(async () => {
+    if (!configIdSchema.safeParse(id).success) {
+      return { success: false, error: 'Invalid configuration id', errorCode: 'INVALID_INPUT' }
+    }
     const dataClient = createAdminClient();
     const { error } = await dataClient.from('stripe_configurations').delete().eq('id', id)
 
@@ -577,6 +590,9 @@ export async function deleteStripeConfig(id: string): Promise<DeleteConfigRespon
         errorCode: 'DATABASE_ERROR',
       }
     }
+
+    // The next payment must not use the client built from the deleted key.
+    invalidateStripeCache()
 
     revalidatePath('/dashboard/settings')
 
@@ -633,13 +649,14 @@ export async function getStripeKeySource(): Promise<StripeKeySourceInfo> {
 /**
  * Lists all Stripe configurations (active and inactive)
  */
-export async function listStripeConfigs(): Promise<ActionResponse<StripeConfiguration[]>> {
+export async function listStripeConfigs(): Promise<ActionResponse<StripeConfigSummary[]>> {
   // Platform admin only — sellers don't manage platform Stripe keys
   return withAdminAuth(async () => {
     const dataClient = createAdminClient();
     const { data, error } = await dataClient
       .from('stripe_configurations')
-      .select('*')
+      // Only what the panel shows: the encrypted key and webhook secret stay on the server.
+      .select('id, mode, is_active, key_prefix, key_last_4, permissions_verified, permissions_registry_version, account_id, created_at, expires_at')
       .order('created_at', { ascending: false })
 
     if (error) {
@@ -651,7 +668,7 @@ export async function listStripeConfigs(): Promise<ActionResponse<StripeConfigur
       }
     }
 
-    return { success: true, data: data as StripeConfiguration[] }
+    return { success: true, data: data as StripeConfigSummary[] }
   })
 }
 

@@ -378,3 +378,7 @@ przyjmują domeny po przecinku. `DISPOSABLE_EMAIL_CACHE_TTL` nie jest już czyta
 Linki logowania są limitowane do 5 na dobę na skrzynkę i sieć oraz 20 na dobę na skrzynkę. Domeny będące aliasami dostawcy
 to jedna skrzynka, a suma dobowa pomija `+tag`. Maile o zamówieniach z przelewem i uczestnikach mają własną sumę 20 na dobę.
 Prośba o darmowy produkt jest zawsze przyjmowana; na link logowania czeka 20 produktów, o które proszono ostatnio.
+
+## Tryb demo i klucze Stripe
+
+Przy `DEMO_MODE=true` panel nie sprawdza żadnego klucza Stripe i nie odświeża ze Stripe listy metod płatności: login administratora demo jest publiczny. W sklepie test połączenia i sprawdzenie uprawnień w kreatorze klucza działają najwyżej 20 razy na 10 minut dla każdego administratora.

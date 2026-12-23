@@ -351,3 +351,7 @@ take comma-separated domains. `DISPOSABLE_EMAIL_CACHE_TTL` is no longer read and
 Sign-in mails are limited to 5 a day per mailbox and network and 20 a day per mailbox. Provider alias domains count as one
 mailbox, and the daily total ignores a `+tag`. Mails about bank transfer orders and participants have their own total of 20 a day.
 A free product request is always accepted; the 20 products asked for most recently wait for the sign-in link.
+
+## Demo mode and Stripe keys
+
+With `DEMO_MODE=true` the panel checks no Stripe key and refreshes no payment method list from Stripe: the demo admin login is public. In a shop, the connection test and the permission check of the key wizard run at most 20 times in 10 minutes for each administrator.
