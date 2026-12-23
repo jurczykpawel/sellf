@@ -7952,6 +7952,10 @@ export type Database = {
         Args: { p_dispute: Json; p_payment_id: string }
         Returns: boolean
       }
+      record_held_payment_refund: {
+        Args: { p_full: boolean; p_payment_id: string; p_refunded: number }
+        Returns: boolean
+      }
       record_invoice_correction: {
         Args: { p_actor: string; p_transaction: string }
         Returns: boolean

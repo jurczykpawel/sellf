@@ -3399,6 +3399,7 @@
         "openOrder": "Open order #{number}", "decision": "Decision", "markResolved": "Mark as decided", "markResolvedOrder": "Mark as decided: order #{number}", "markResolvedPayment": "Mark as decided: payment {payment}", "productDeleted": "Product deleted", "allResolved": "Every payment awaiting a decision is decided", "resolveFailed": "Could not mark the payment as decided. Try again.",
         "dispute": "Dispute: {status}, {amount}, reason: {reason}, opened {date}",
         "disputeStatuses": { "warning_needs_response": "inquiry, needs response", "warning_under_review": "inquiry under review", "warning_closed": "inquiry closed", "needs_response": "needs response", "under_review": "under review", "won": "won", "lost": "lost", "prevented": "prevented", "appeal_needs_response": "appeal, needs response", "appeal_under_review": "appeal under review" },
+        "refunded": "Returned: {amount}",
         "disputeOpen": "Dispute open: decide after it closes in Stripe"
       },
       "missingParticipants": {

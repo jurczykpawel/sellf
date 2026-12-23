@@ -122,7 +122,7 @@ async function handleChargeRefunded(
   if (!transaction || transaction.status === 'pending') {
     // A payment held for reconciliation (or for a deleted product) has no completed order and never will by itself.
     const fullyRefunded = currentCharge.refunded || currentCharge.amount_refunded >= currentCharge.amount;
-    const resolved = await resolveRefundedPaymentWithoutOrder(supabase, paymentIntentId, fullyRefunded);
+    const resolved = await resolveRefundedPaymentWithoutOrder(supabase, paymentIntentId, currentCharge.amount_refunded, fullyRefunded);
     if (resolved) return resolved;
     if (transaction) return { processed: false, message: 'Payment awaiting completion' };
     return pendingPaymentResult(supabase, stripe, paymentIntentId);

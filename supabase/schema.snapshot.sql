@@ -884,12 +884,15 @@ BEGIN
     current_user_id := NULL;
   END IF;
 
-  -- A held payment fully refunded in Stripe (record resolved as refunded, no order) is never completed later, e.g.
+  -- A held payment refunded in Stripe, in part or in full (amount on its record, no order) is never completed later, e.g.
   -- on a manual redelivery or buyer verification after the price was restored: the refund was acknowledged, so no
   -- later refund event would revoke the access. The held reason is returned, so the webhook acknowledges it.
+  PERFORM 1 FROM public.admin_actions WHERE action = 'stripe_payment_needs_reconciliation'
+    AND target_id IN (session_id_param, pi_param) ORDER BY id FOR UPDATE;
   SELECT details->>'reason' INTO held_refunded_reason FROM public.admin_actions
     WHERE action = 'stripe_payment_needs_reconciliation' AND target_id IN (session_id_param, pi_param)
-      AND details->>'resolution' = 'refunded' AND details->>'order_number' IS NULL
+      AND (details->>'resolution' = 'refunded' OR coalesce((details->>'refunded_amount')::numeric, 0) > 0)
+      AND details->>'order_number' IS NULL
       AND details->>'reason' <> 'product_deleted'
     LIMIT 1;
   IF held_refunded_reason IS NOT NULL THEN
@@ -13859,6 +13862,29 @@ $$;
 
 
 ALTER FUNCTION public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb) OWNER TO postgres;
+
+--
+-- Name: record_held_payment_refund(text, integer, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_held_payment_refund(p_payment_id text, p_refunded integer, p_full boolean) RETURNS boolean
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  -- One statement on the locked row: the order check and the write see the same record.
+  UPDATE public.admin_actions
+    SET details = details || jsonb_build_object('refunded_amount', p_refunded)
+      || CASE WHEN p_full AND details->>'resolution' IS DISTINCT FROM 'refunded'
+           THEN jsonb_build_object('resolution', 'refunded', 'resolved_at', now()) ELSE '{}'::jsonb END
+    WHERE action = 'stripe_payment_needs_reconciliation' AND target_id = p_payment_id AND details->>'order_number' IS NULL;
+  RETURN FOUND;
+END;
+$$;
+
+
+ALTER FUNCTION public.record_held_payment_refund(p_payment_id text, p_refunded integer, p_full boolean) OWNER TO postgres;
 
 --
 -- Name: record_invoice_correction(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -27642,6 +27668,8 @@ function | public.record_free_attribution_from_ref(p_product uuid, p_user uuid, 
 function | public.record_free_attribution_from_ref(p_product uuid, p_user uuid, p_ref text) | service_role | EXECUTE | postgres | -
 function | public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb) | postgres | EXECUTE | postgres | -
 function | public.record_held_payment_dispute(p_payment_id text, p_dispute jsonb) | service_role | EXECUTE | postgres | -
+function | public.record_held_payment_refund(p_payment_id text, p_refunded integer, p_full boolean) | postgres | EXECUTE | postgres | -
+function | public.record_held_payment_refund(p_payment_id text, p_refunded integer, p_full boolean) | service_role | EXECUTE | postgres | -
 function | public.record_invoice_correction(p_transaction uuid, p_actor uuid) | postgres | EXECUTE | postgres | -
 function | public.record_invoice_correction(p_transaction uuid, p_actor uuid) | service_role | EXECUTE | postgres | -
 function | public.record_order_access_term(p_user_id uuid, p_product_id uuid, p_duration integer) | postgres | EXECUTE | postgres | -
