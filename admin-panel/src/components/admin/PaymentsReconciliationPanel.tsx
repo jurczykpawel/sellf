@@ -14,7 +14,7 @@ const REASON_LABELS = {
 } as const satisfies Record<PaymentReconciliationReason, string>;
 /** Stripe dispute statuses with a label; any other status is shown as Stripe names it. */
 const DISPUTE_STATUSES: ReadonlySet<string> = new Set(['warning_needs_response', 'warning_under_review', 'warning_closed',
-  'needs_response', 'under_review', 'won', 'lost', 'prevented']);
+  'needs_response', 'under_review', 'won', 'lost', 'prevented', 'appeal_needs_response', 'appeal_under_review']);
 
 export default function PaymentsReconciliationPanel() {
   const t = useTranslations('admin.payments.reconciliation');
