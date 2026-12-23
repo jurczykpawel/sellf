@@ -2222,5 +2222,8 @@
   "8927d161a99edfa35f48eb852015339097b8c361": ["events.md"],
   "f914fe62b09781a5cba2d7e071cfef39dddb5df7": ["none — the payment status page now books a subscription payment like the webhook already did; documented behaviour is unchanged"],
   "f0d35af8cfbb7fc57a34279b772c63a4ccd0c16e": ["webhooks.md"],
-  "a869a65f1d63955673b6fd5ebf46962722cabc33": ["webhooks.md"]
+  "a869a65f1d63955673b6fd5ebf46962722cabc33": ["webhooks.md"],
+  "da3168cc466eaf3195de1c5541d51d08fbd5c25d": ["api.md"],
+  "0b5c976a4e1c8726f34bf4e72ee7935a2331abb3": ["api.md"],
+  "3a3bbd06d223cdcdfb395dae1c766053221d1132": ["api.md"]
 }
