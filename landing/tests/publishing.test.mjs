@@ -138,11 +138,14 @@ test('a published post is found by search engines, feed readers and social cards
   assert.ok(!site.has('assets/blog/szkic/film.mp4'));
 });
 
-test('a change date moves the sitemap, the feed and the structured data', () => {
-  const site = build({ gotowy: { updated: '2026-03-05' } });
+test('a post sets its own change date and film ending', () => {
+  const filmEnd = { title: 'Lista', cta: 'Pobierz', url: 'https://sellf.app/lista' };
+  const site = build({ gotowy: { updated: '2026-03-05', filmEnd } });
   assert.equal(site.read('sitemap.xml').match(/<lastmod>2026-03-05<\/lastmod>/g).length, 4);
   assert.match(site.read('blog/rss.xml'), /<lastBuildDate>Thu, 05 Mar 2026 /);
   assert.match(site.read('blog/gotowy/index.html'), /"dateModified":"2026-03-05"/);
+  const film = /data-film="([^"]*)"/.exec(site.read('blog/gotowy/index.html'))[1].replaceAll('&quot;', '"').replaceAll('&#34;', '"');
+  assert.match(film, /"title":"Lista","button":{"label":"Pobierz","url":"https:\/\/sellf\.app\/lista"/, 'a post can have its own film ending');
 });
 
 test('a built page or publishing file with a gap is reported', () => {

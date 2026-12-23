@@ -16,14 +16,15 @@ const c = blogCopy[locale];
 const home = locale === 'pl' ? '/' : '/en/';
 const { Content } = await render(post.entry);
 const player = post.entry.body?.includes('<player-stack');
-/** Every film of the blog plays the same way and ends with the same step: the demo. */
+/** Every film plays the same way and ends with a step to the demo, unless the post sets `filmEnd`. */
+const end = { title: c.film.title, cta: c.film.cta, url: links.demo, ...post.entry.data.filmEnd };
 const film = {
   preload: 'none',
   brandedThumb: { enabled: true, playLabel: c.film.play },
   ctaEnd: {
     enabled: true,
-    title: c.film.title,
-    button: { label: c.film.cta, url: links.demo, utm: `utm_source=blog&utm_medium=film&utm_campaign=${post.slug}` },
+    title: end.title,
+    button: { label: end.cta, url: end.url, utm: `utm_source=blog&utm_medium=film&utm_campaign=${post.slug}` },
     showReplay: true,
     replayLabel: c.film.replay,
   },
