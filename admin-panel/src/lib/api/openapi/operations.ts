@@ -146,7 +146,7 @@ const templateRead = z.object({
   validation: validationResultSchema, unusedSlots: z.array(z.string()), effectiveTokens: z.array(z.object({}).loose()),
 });
 const offerRead = z.object({
-  productId: uuid, productName: z.string(), productSlug: z.string(), revision: revisionSchema,
+  productId: uuid, productName: z.string().optional().describe('Only with products:read or a session'), productSlug: z.string().optional().describe('Only with products:read or a session'), revision: revisionSchema,
   draft: offerConfigSchema.nullable(), published: offerConfigSchema.nullable(), validation: validationResultSchema,
 });
 const historyResult = z.object({ history: z.array(z.object({ revision: revisionSchema }).loose()) });
@@ -207,7 +207,8 @@ const PRODUCTS: ApiOperation[] = [
   },
   {
     operationId: 'get_product_deletion_impact', method: 'GET', path: '/products/{id}/deletion-impact', tag: 'Products', scope: S.PRODUCTS_READ,
-    summary: 'What deleting a product would affect', response: ProductDeletionImpactDTO,
+    summary: 'What deleting a product would affect', description: 'The counts need products:write. A key with products:read alone gets hasHistory only.',
+    response: z.union([ProductDeletionImpactDTO, ProductDeletionImpactDTO.pick({ hasHistory: true })]),
   },
   {
     operationId: 'restore_product', method: 'POST', path: '/products/{id}/restore', tag: 'Products', scope: S.PRODUCTS_WRITE, noBody: true,
