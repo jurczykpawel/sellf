@@ -9,30 +9,37 @@ import { z } from 'zod';
 
 // ===== SCHEMA =====
 
+/** What a theme file saved earlier may hold. */
 const cssColorPattern = /^(#[0-9a-fA-F]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)|[a-z]+)$/;
 
-const colorSchema = z.string().regex(cssColorPattern, 'Invalid CSS color value');
+function isParseable(color: string): boolean {
+  try { parseColor(color); return true; } catch { return false; }
+}
+
+/** A theme being saved takes the colours the derived shades can be computed from. */
+const colorSchema = z.string().refine(isParseable, 'Invalid CSS color value');
 const cssValueSchema = z.string().min(1).max(200);
 
-export const themeColorsSchema = z.object({
-  accent: colorSchema,
-  'accent-hover': colorSchema,
-  'accent-soft': colorSchema,
-  'accent-med': colorSchema.optional(),
-  'accent-glow': colorSchema.optional(),
-  'bg-deep': colorSchema,
-  'bg-base': colorSchema.optional(),
-  'bg-raised': colorSchema.optional(),
-  'bg-float': colorSchema.optional(),
-  'text-heading': colorSchema,
-  'text-body': colorSchema.optional(),
-  'text-muted': colorSchema.optional(),
-  border: colorSchema.optional(),
-  'border-accent': colorSchema.optional(),
-  success: colorSchema.optional(),
-  warning: colorSchema.optional(),
-  danger: colorSchema.optional(),
+const colorsOf = (color: z.ZodType<string>) => z.object({
+  accent: color,
+  'accent-hover': color,
+  'accent-soft': color,
+  'accent-med': color.optional(),
+  'accent-glow': color.optional(),
+  'bg-deep': color,
+  'bg-base': color.optional(),
+  'bg-raised': color.optional(),
+  'bg-float': color.optional(),
+  'text-heading': color,
+  'text-body': color.optional(),
+  'text-muted': color.optional(),
+  border: color.optional(),
+  'border-accent': color.optional(),
+  success: color.optional(),
+  warning: color.optional(),
+  danger: color.optional(),
 });
+export const themeColorsSchema = colorsOf(colorSchema);
 
 export const themeTypographySchema = z.object({
   'font-family': cssValueSchema.optional(),
@@ -51,15 +58,18 @@ export const themeShapesSchema = z.object({
   'shadow-accent': cssValueSchema.optional(),
 });
 
-export const themeConfigSchema = z.object({
+const configOf = (colors: typeof themeColorsSchema) => z.object({
   name: z.string().min(1).max(100),
   version: z.string().optional().default('1.0'),
   author: z.string().max(100).optional(),
-  colors: themeColorsSchema,
-  'colors-light': themeColorsSchema.partial().optional(),
+  colors,
+  'colors-light': colors.partial().optional(),
   typography: themeTypographySchema.optional(),
   shapes: themeShapesSchema.optional(),
 });
+export const themeConfigSchema = configOf(themeColorsSchema);
+/** Reading keeps a theme saved earlier; themeToCSS leaves out the shades it cannot compute. */
+export const storedThemeSchema = configOf(colorsOf(z.string().regex(cssColorPattern)));
 
 // ===== TYPES =====
 
@@ -161,14 +171,14 @@ export function themeToCSS(theme: ThemeConfig, isDark: boolean): Record<string, 
 
   for (const key of ['accent', 'danger', 'warning', 'success'] as const) {
     const raw = colors[key];
-    if (!raw) continue;
+    if (!raw || !isParseable(raw)) continue;
 
     const backgrounds = [colors['bg-raised'], colors['bg-base'], colors['bg-deep']].filter(
-      (c): c is string => Boolean(c)
+      (c): c is string => !!c && isParseable(c)
     );
     if (raised) {
       const softTint = key === 'accent' ? colors['accent-soft'] : softTints[key];
-      if (softTint) {
+      if (softTint && isParseable(softTint) && isParseable(raised)) {
         const badgeBg = compositeOver(parseColor(softTint), resolveOpaque(raised));
         backgrounds.push(`rgb(${badgeBg.r}, ${badgeBg.g}, ${badgeBg.b})`);
       }
@@ -187,7 +197,7 @@ export function themeToCSS(theme: ThemeConfig, isDark: boolean): Record<string, 
   // the ~300 call sites that currently hardcode `text-white` without editing each one.
   for (const key of ['accent', 'danger', 'warning', 'success'] as const) {
     const raw = colors[key];
-    if (!raw) continue;
+    if (!raw || !isParseable(raw)) continue;
     vars[`--sf-${key}-fg`] = pickReadableForeground(raw).color;
   }
 

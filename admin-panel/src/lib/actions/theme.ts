@@ -9,7 +9,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import { revalidatePath } from 'next/cache';
-import { themeConfigSchema, THEME_PRESETS, getPresetById } from '@/lib/themes';
+import { themeConfigSchema, storedThemeSchema, THEME_PRESETS, getPresetById } from '@/lib/themes';
 import { withAdminClient } from '@/lib/actions/admin-auth';
 import { checkFeature } from '@/lib/license/resolve';
 import { isDemoMode, DEMO_MODE_ERROR } from '@/lib/demo-guard';
@@ -25,7 +25,7 @@ export async function getActiveTheme(): Promise<ThemeConfig | null> {
   try {
     const raw = await fs.readFile(ACTIVE_THEME_PATH, 'utf-8');
     const parsed = JSON.parse(raw);
-    const result = themeConfigSchema.safeParse(parsed);
+    const result = storedThemeSchema.safeParse(parsed);
     if (!result.success) {
       console.error('[getActiveTheme] Invalid theme file:', result.error.message);
       return null;
