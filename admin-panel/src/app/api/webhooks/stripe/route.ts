@@ -32,7 +32,7 @@ import { emitRefundIssuedWebhook, refundInitiatorFromStripe } from '@/lib/servic
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
 import { getOrderStatusAfterRefund, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
-import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
+import { checkRateLimit, checkRateLimitForIdentifier, getRateLimitIdentifier, hasRateLimitSlot, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
 import { findTransactionByOrderId } from '@/lib/services/transaction-lookup';
@@ -307,6 +307,24 @@ async function processRefundForTransaction(
 export async function POST(request: NextRequest) {
   let event: Stripe.Event;
 
+  // What Stripe cannot have sent is turned away before the body is read.
+  const headersList = await headers();
+  const signature = headersList.get('stripe-signature');
+
+  if (!signature || !/(^|,)t=/.test(signature) || !/(^|,)v1=/.test(signature)) {
+    console.error('[Stripe Webhook] Missing or malformed stripe-signature header');
+    return NextResponse.json(
+      { error: 'Missing signature' },
+      { status: 400 }
+    );
+  }
+
+  // Failed verifications are counted per network, apart from the limit of genuine events.
+  const source = await getRateLimitIdentifier();
+  if (!(await hasRateLimitSlot('stripe_webhook_invalid', 30, 1, source))) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+  }
+
   // SECURITY: Get raw body for signature verification
   // The body must not be parsed/modified before verification
   let body: string;
@@ -319,18 +337,6 @@ export async function POST(request: NextRequest) {
     throw err;
   }
 
-  // Get Stripe signature header
-  const headersList = await headers();
-  const signature = headersList.get('stripe-signature');
-
-  if (!signature) {
-    console.error('[Stripe Webhook] Missing stripe-signature header');
-    return NextResponse.json(
-      { error: 'Missing signature' },
-      { status: 400 }
-    );
-  }
-
   // SECURITY: Verify webhook signature BEFORE rate limiting.
   // Rate limiting after signature verification ensures only legitimate Stripe requests
   // consume rate limit quota — unauthenticated flood attempts are rejected first (400),
@@ -340,6 +346,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[Stripe Webhook] Signature verification failed:', message);
+    await checkRateLimitForIdentifier('stripe_webhook_invalid', 30, 1, source);
     return NextResponse.json(
       { error: 'Invalid signature' },
       { status: 400 }

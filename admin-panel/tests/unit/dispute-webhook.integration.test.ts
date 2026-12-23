@@ -18,7 +18,7 @@ const mock = vi.hoisted(() => ({ stripe: {} as Record<string, unknown>, signatur
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => mock.stripe,
   verifyWebhookSignature: async (body: string, signature: string) => new Stripe('sk_test_fixture').webhooks.constructEvent(body,signature,'whsec_fixture') }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'stripe-signature': mock.signature }) }));
-vi.mock('@/lib/rate-limiting', () => ({ checkRateLimit: async () => true, RATE_LIMITS: { STRIPE_WEBHOOK: {} } }));
+vi.mock('@/lib/rate-limiting', () => ({ hasRateLimitSlot: async () => true, getRateLimitIdentifier: async () => 'ip:203.0.113.7', checkRateLimitForIdentifier: async () => true, checkRateLimit: async () => true, RATE_LIMITS: { STRIPE_WEBHOOK: {} } }));
 vi.mock('@/lib/validations/webhook', async original => ({ ...await original<typeof import('@/lib/validations/webhook')>(), validateWebhookUrlAsync: async () => ({ valid: true }) }));
 vi.mock('undici', async original => ({ ...await original<typeof import('undici')>(), fetch: async (_url: string, init: { body: string; headers: Record<string,string> }) => {
   mock.deliveries.push({ body: init.body, headers: init.headers });return new Response('{}',{ status: 200 });
