@@ -32,6 +32,9 @@ list (`tests/unit/lib/mcp/tool-names-in-docs.test.ts`).
 A route that checks two scopes declares `scope` and `extraScope` (`x-extra-scope` in the document; MCP
 offers the tool only to a key with both).
 
+`POST /api/mcp` reads its body with `readJsonBody` (1 MB) and refuses a batch of more than 20 messages before
+the SDK transport sees it (`tests/unit/request-load/mcp-batch.test.ts`).
+
 ## What a narrow key may see and change
 
 - Buyer e-mails and order ids need `canReadBuyers(scopes)` (`users:read` or `payments:read`); otherwise the

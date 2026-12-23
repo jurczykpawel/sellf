@@ -500,6 +500,8 @@ An endpoint can send only some sections of `data` and add extra top-level fields
   path reads a text or number from `data` directly, for example `{{refund.amount}}` or
   `{{customer.locale}}`. A placeholder without a value becomes an empty string.
 
+Size limits for extra fields, checked when they are saved: a JSON object of at most **16 KB**, **50 fields**, **5 levels** of nesting and **100** `{{…}}` placeholders. The error names the limit. Endpoints saved earlier keep delivering, and editing their other settings does not recheck the fields.
+
 ### Headers
 
 | Header | Notes |

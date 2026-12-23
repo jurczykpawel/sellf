@@ -27,6 +27,8 @@ In all examples replace `https://sellf.example.com` with your Sellf origin and `
 
 `/api/mcp` lists one tool per allowed operation. With a full-scope key that is about 100 tools and roughly 190 KB of definitions, which crowds a chat model's context. **`/api/mcp?mode=compact`** exposes just two tools instead: `search_operations` (find operations by words; returns their input schemas) and `call_operation` (`{"operationId": "...", "params": {...}}`). Use compact mode for broad keys and chat clients; a narrowly scoped key works well in the default mode.
 
+One request to `/api/mcp` carries at most **20 JSON-RPC messages** and **1 MB**. A larger batch is refused with HTTP 400 (code `-32600`) before any tool runs; a larger body gets HTTP 413. Single calls and small batches work as before.
+
 ## Claude Code
 
 ```sh

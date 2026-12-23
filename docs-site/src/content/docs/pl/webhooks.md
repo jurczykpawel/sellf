@@ -381,6 +381,8 @@ Endpoint może wysyłać tylko wybrane sekcje `data` i dodawać własne pola naj
   z `data`, na przykład `{{refund.amount}}` albo `{{customer.locale}}`. Podstawienie bez wartości daje
   pusty tekst.
 
+Limity dodatkowych pól, sprawdzane przy ich zapisie: obiekt JSON do **16 KB**, **50 pól**, **5 poziomów** zagnieżdżenia i **100** wystąpień `{{…}}`. Błąd mówi, który limit przekroczono. Wcześniej zapisane endpointy działają dalej, a zmiana innych ich ustawień nie sprawdza pól ponownie.
+
 ## Szablony n8n
 
 Gotowe workflowy z katalogu `n8n/` przyjmują dostawę tylko z sekretem Twojego endpointu i wykonują każdą dostawę raz, więc ponowienie lub Replay z Sellfa nic w nich nie zrobi. Gdy krok w n8n się nie uda, otwórz nieudany bieg w n8n i kliknij **Retry**; **Retry** wysyła ponownie odrzucone żądanie faktury. Fakturę przyjętą bez wystawienia albo z błędnymi danymi kupującego wystaw w programie księgowym. Klucze API trafiają do poświadczeń n8n Header Auth. Aby te zasady działały w zaimportowanym wcześniej workflow, zaimportuj szablon ponownie (n8n 1.64.0 lub nowszy); `n8n/README.md` wymienia ustawienia do uzupełnienia.
