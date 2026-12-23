@@ -1,3 +1,4 @@
+import { verifyAdminAccess } from '@/lib/auth-server';
 import WebhooksPageContent from '@/components/WebhooksPageContent';
 import { hasFeature } from '@/lib/license/features';
 import { resolveCurrentTier } from '@/lib/license/resolve';
@@ -8,6 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default async function WebhooksPage() {
+  await verifyAdminAccess();
   const tier = await resolveCurrentTier();
   const scopingLocked = !hasFeature(tier, 'webhook-product-scoping');
   const customizationLocked = !hasFeature(tier, 'webhook-payload-customization');

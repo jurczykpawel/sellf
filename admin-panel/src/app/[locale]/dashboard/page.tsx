@@ -1,3 +1,4 @@
+import { verifyAdminAccess } from '@/lib/auth-server';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getOverdueTransferCount } from '@/lib/orders/bank-transfer-actions';
@@ -7,6 +8,7 @@ import DashboardContent from '@/components/dashboard/DashboardContent';
 import { createClient } from '@/lib/supabase/server';
 
 export default async function DashboardPage() {
+  await verifyAdminAccess();
   const supabase = await createClient();
   
   // Fetch failed webhooks count server-side for initial render
