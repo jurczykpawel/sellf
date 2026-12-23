@@ -3359,7 +3359,7 @@ CREATE OR REPLACE FUNCTION private.event_mail_keys() RETURNS text[]
     AS $$
   SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
     'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
-    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent']
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent','license_replaced']
 $$;
 
 CREATE OR REPLACE FUNCTION public.prepare_event_mail(p_email text, p_data jsonb) RETURNS uuid
@@ -3389,6 +3389,7 @@ BEGIN
         WHERE length(e.key)>500 OR length(e.value)>4096 OR e.value !~ '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$')))
     OR length(p_data->>'license_key')>4096 OR (p_data->>'license_key') !~ '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$'
     OR (p_data ? 'payment_received' AND (p_data->>'payment_received') <> 'true')
+    OR (p_data ? 'license_replaced' AND (p_data->>'license_replaced') <> 'true')
     OR (p_data ? 'transfer' AND (jsonb_typeof(p_data->'transfer') <> 'object'
       OR octet_length((p_data->'transfer')::text)>2000
       OR EXISTS (SELECT 1 FROM jsonb_each(p_data->'transfer') e

@@ -46,7 +46,7 @@ Nazwę w temacie bierze z `.Data.purchase_product_subject`: Supabase Auth zamien
 z `.Data.purchase_product`. Temat bez `purchase_product_subject` (np. starszy temat albo dane sprzed 2026.12.0) wraca do `.Data.purchase_product`.
 Dane do przelewu przychodzą jako obiekt `.Data.transfer` (`holder`, `account` w grupach po cztery cyfry, `bank`, `title`, `amount`, `due`) i są
 rysowane jako tabela; klucz licencyjny jako `.Data.license_key`, a komplet kluczy koszyka jako mapę nazwa → klucz w `.Data.license_keys`; potwierdzenie wpłaty jako `.Data.payment_received`.
-Termin licencji przychodzi jako `.Data.license_expires_at` (ISO) i `.Data.license_expires_text` (tekst daty w języku kupującego).
+`.Data.license_replaced` oznacza nowy klucz w miejsce unieważnionego. Termin licencji przychodzi jako `.Data.license_expires_at` (ISO) i `.Data.license_expires_text` (tekst daty w języku kupującego).
 Anulowanie pokazuje `.Data.cancel_reason_text` z notatki sprzedawcy. `prepare_event_mail` usuwa te pola przed kolejnym mailem.
 
 **Wdrożenie (krok obowiązkowy po aktualizacji 2026.10.7+):** wgraj do projektu Supabase oba pliki HTML

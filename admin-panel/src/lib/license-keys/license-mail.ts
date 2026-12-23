@@ -14,7 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * `landing`: where the mail's sign-in link leads. `product` (default) suits a license that comes with
  * product access; `account` suits a license issued on its own, whose buyer has no access to open.
  */
-interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en'; renewed?: boolean }
+interface LicenseMailInput { userId: string | null; email: string; productSlug: string; landing?: 'product' | 'account'; productName: string; token: string; keys?: Record<string, string>; mailData?: Record<string, string>; locale?: 'pl' | 'en'; renewed?: boolean; replaced?: boolean }
 
 export function licenseMailKey(email: string, order: string): string {
   return createHash('sha256').update(JSON.stringify([email.trim().toLowerCase(), order])).digest('hex');
@@ -45,11 +45,14 @@ export async function sendLicenseMail(db: SupabaseClient, input: LicenseMailInpu
   try {
     const account = input.locale || !input.userId ? null : (await db.auth.admin.getUserById(input.userId)).data;
     const locale: 'pl' | 'en' = input.locale ?? (account?.user?.user_metadata?.locale === 'pl' ? 'pl' : 'en');
-    const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}) };
+    const data: Record<string, string | Record<string, string>> = { ...separateLicenseLink(input.mailData).data, ...licenseExpiryMailData(input, locale), locale, purchase_product: input.productName, license_key: input.token, ...(input.keys ? { license_keys: input.keys } : {}), ...(input.replaced ? { license_replaced: 'true' } : {}) };
     delete data.purchase_mail_pending;
     // A key re-signed under the same order with a new end is mailed once per end, not once per order.
     const claims = parseLicenseClaims(input.token);
-    const mailKey = licenseMailKey(input.email, input.renewed && claims ? `${claims.order}@${claims.exp ?? 'none'}` : claims?.order ?? input.token);
+    // A key that replaces a revoked one is mailed once per license and signing key: licenses of one order share its id.
+    const identity = input.replaced && claims ? `${claims.order}@${claims.product}@${claims.kid}`
+      : input.renewed && claims ? `${claims.order}@${claims.exp ?? 'none'}` : claims?.order ?? input.token;
+    const mailKey = licenseMailKey(input.email, identity);
     const redirect = new URL(input.landing === 'account'
       ? buildLoginMagicLinkRedirect(getSellfBaseUrl(), undefined, locale)
       : buildPostCheckoutMagicLinkRedirect({ origin: getSellfBaseUrl(), productSlug: input.productSlug, locale, sessionId: undefined, paymentIntentId: undefined }));

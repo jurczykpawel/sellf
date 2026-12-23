@@ -7,6 +7,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { parseLicenseClaims, signLicense } from '@/lib/license-keys/format';
 import { loadActiveSellerKey } from '@/lib/license-keys/keys';
+import { sendLicenseMail } from '@/lib/license-keys/license-mail';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 const BATCH = 25;
@@ -37,10 +38,40 @@ async function signDueLicenses(db: ReturnType<typeof createAdminClient>): Promis
   }
 }
 
+/**
+ * Mails the current key of every license signed again that the mail channel has not taken over yet. A mail
+ * queued for later or left to the webhook (buyer emails off) counts as taken over.
+ */
+async function mailNewKeys(db: ReturnType<typeof createAdminClient>): Promise<void> {
+  const { data, error } = await db.from('license_reissues')
+    .select('id, issued_licenses!inner(email, user_id, license_key, customer_locale, access_grant_id, issuance_source, product_name, products(slug, name))')
+    .is('mailed_at', null).is('issued_licenses.revoked_at', null)
+    .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`, { referencedTable: 'issued_licenses' })
+    .order('created_at').limit(BATCH);
+  if (error) throw new Error('New license mails unavailable');
+  for (const { id, issued_licenses: license } of data) {
+    if (license.email) {
+      const slug = license.products?.slug ?? parseLicenseClaims(license.license_key)?.product ?? '';
+      const locale = license.customer_locale;
+      const delivery = await sendLicenseMail(db, {
+        userId: license.user_id, email: license.email, token: license.license_key, productSlug: slug, replaced: true,
+        productName: (license.products?.name ?? license.product_name ?? slug).slice(0, 500),
+        // A license issued on its own has no product page to open.
+        landing: license.products && (license.access_grant_id || license.issuance_source === 'purchase') ? 'product' : 'account',
+        ...(locale === 'pl' || locale === 'en' ? { locale } : {}),
+      });
+      if (delivery === 'failed') continue;
+    }
+    const saved = await db.from('license_reissues').update({ mailed_at: new Date().toISOString() }).eq('id', id);
+    if (saved.error) console.error('[license-reissue] Mail state not saved:', id);
+  }
+}
+
 /** One cycle; never throws. */
 export async function runLicenseReissue(db = createAdminClient()): Promise<void> {
   try {
     await signDueLicenses(db);
+    await mailNewKeys(db);
   } catch {
     console.error('[license-reissue] Cycle unavailable');
   }
