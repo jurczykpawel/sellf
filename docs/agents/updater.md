@@ -1,5 +1,13 @@
 ## Updater and upgrade runner (how a release is applied)
 
+Progress, log and lock files live in `/run/sellf` (root; `/tmp` without a writable `/run`) or in
+`~/.sellf-upgrade` (0700, home of the account database) for another user; `upgrade-paths.ts`
+resolves the same directory. Downloads are limited by the bytes written (`ulimit -f`): archive
+1 GiB, manifests and signatures 64 KB, the latest-release page 1 MiB. The app is started by
+`start_app` (block `app-start`), for the new and the restored code: `HOSTNAME` from `.env.local`,
+else `127.0.0.1` when `SITE_URL/api/health` answered 200 before the update and answers after it,
+else the previous address (`${HOSTNAME:-::}` of the shell) with a warning.
+
 The version-2 updater verifies and extracts the release, then `exec`s the
 `# sellf-upgrade-stage2:1` entry in the downloaded `scripts/upgrade.sh` with the
 same token, installation, log/progress paths and inherited flock descriptor 200.

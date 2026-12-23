@@ -796,6 +796,69 @@ read_env_value() {
   ' "$INSTALL_DIR/.env.local" "$1" 2>>"$LOG_FILE"
 }
 
+# app-start:start
+# Sellf is served through a reverse proxy, so it listens on 127.0.0.1. HOSTNAME
+# from .env.local wins (bash sets HOSTNAME to the machine name, which does not
+# count). Some proxies connect from outside this address (an IPv6 address, a
+# proxy in Docker): when SITE_URL answered before the update and not on
+# loopback, the previous address is used again, so the shop stays reachable.
+public_health() {
+  local url
+  url=$(read_env_value SITE_URL || true)
+  [ -n "$url" ] || url=$(read_env_value NEXT_PUBLIC_SITE_URL || true)
+  [ -n "$url" ] || return 1
+  [ "$(curl -sL --max-time 10 -o /dev/null -w '%{http_code}' "${url%/}/api/health" 2>/dev/null || true)" = 200 ]
+}
+
+# Call while the installed version is still running.
+remember_public_address() {
+  APP_OPERATOR_HOSTNAME=$(read_env_value HOSTNAME || true)
+  PUBLIC_WAS_UP=false
+  if [ -z "$APP_OPERATOR_HOSTNAME" ] && public_health; then PUBLIC_WAS_UP=true; fi
+}
+
+# pm2_launch <address> <server.js in the current directory> <port>
+pm2_launch() {
+  APP_BIND="$1"
+  PORT="$3" HOSTNAME="$1" "$PM2_BIN" start "$2" --name "$PM2_NAME" \
+    --max-memory-restart "${SELLF_PM2_MAX_MEMORY:-512M}" \
+    --node-args="--max-old-space-size=${SELLF_NODE_MAX_OLD_SPACE:-400}" >> "$LOG_FILE" 2>&1
+}
+
+# retry <attempts> <command...>
+retry() {
+  local attempts="$1" i
+  shift
+  for ((i = 0; i < attempts; i++)); do
+    if "$@" > /dev/null 2>&1; then return 0; fi
+    sleep "${HEALTH_WAIT_SECONDS:-5}"
+  done
+  return 1
+}
+
+# start_app <server.js> <port>: 0 healthy, 1 not healthy, 2 PM2 did not start it.
+start_app() {
+  local previous="${HOSTNAME:-::}" bind="${APP_OPERATOR_HOSTNAME:-}"
+  if [ -z "$bind" ]; then
+    if [ "${PUBLIC_WAS_UP:-false}" = true ]; then
+      bind=127.0.0.1
+    else
+      bind="$previous"
+      log "WARNING: SITE_URL did not answer before the update; the application keeps listening on $previous. Set HOSTNAME=127.0.0.1 in .env.local when the reverse proxy runs on this server."
+    fi
+  fi
+  pm2_launch "$bind" "$1" "$2" || return 2
+  sleep "${HEALTH_WAIT_SECONDS:-5}"
+  retry 12 curl -sf "http://localhost:$2/api/health" || return 1
+  if [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$bind" = 127.0.0.1 ] && ! retry 3 public_health; then
+    log "WARNING: SITE_URL does not answer with the application on 127.0.0.1; it listens on $previous again. Restrict port $2 with a firewall, or set HOSTNAME in .env.local."
+    "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+    pm2_launch "$previous" "$1" "$2" || return 2
+    retry 12 curl -sf "http://localhost:$2/api/health" || return 1
+  fi
+}
+# app-start:end
+
 # Read Supabase connection info from .env.local
 if ! SUPABASE_URL=$(read_env_value SUPABASE_URL) || ! SERVICE_KEY=$(read_env_value SUPABASE_SERVICE_ROLE_KEY); then
   preflight_stop "Could not read $INSTALL_DIR/.env.local with Node. Database untouched."
@@ -965,6 +1028,7 @@ maintenance_on_exit() {
   fi
 }
 # maintenance-file:end
+remember_public_address
 maintenance_begin
 trap 'maintenance_on_exit; rm -rf "${TMP_DIR:-}"; rm -f "${LOCK_FILE:-}"' EXIT
 
@@ -1162,9 +1226,9 @@ rollback_code() {
     old_port=3333
   fi
   cd "$(dirname "$old_server")" || return 1
-  PORT="$old_port" HOSTNAME="${HOSTNAME:-::}" "$PM2_BIN" start "$(basename "$old_server")" --name "$PM2_NAME" \
-    --max-memory-restart "${SELLF_PM2_MAX_MEMORY:-512M}" \
-    --node-args="--max-old-space-size=${SELLF_NODE_MAX_OLD_SPACE:-400}" >> "$LOG_FILE" 2>&1 || return 1
+  local started=0
+  start_app "$(basename "$old_server")" "$old_port" || started=$?
+  [ "$started" -ne 2 ] || return 1
   "$PM2_BIN" save >> "$LOG_FILE" 2>&1 || true
   log "Previous code restored; database migrations were not reversed"
 }
@@ -1432,23 +1496,8 @@ cd "$(dirname "$SERVER_JS")"
 # Load .env.local into shell so PM2 captures actual values.
 # dotenv in server.js won't override vars already set by PM2, so we pre-load them here.
 load_pm2_environment
-MEM_LIMIT="${SELLF_PM2_MAX_MEMORY:-512M}"
-OLD_SPACE="${SELLF_NODE_MAX_OLD_SPACE:-400}"
-# ::: loopback only — app runs behind Caddy, never exposed directly
-PORT="${PORT}" HOSTNAME="${HOSTNAME:-::}" "$PM2_BIN" start "$(basename "$SERVER_JS")" --name "$PM2_NAME" \
-  --max-memory-restart "${MEM_LIMIT}" \
-  --node-args="--max-old-space-size=${OLD_SPACE}" >> "$LOG_FILE" 2>&1
-
-# Wait for app to start and verify
-sleep 5
 HEALTH_OK=false
-for i in $(seq 1 12); do
-  if curl -sf "http://localhost:${PORT}/api/health" > /dev/null 2>&1; then
-    HEALTH_OK=true
-    break
-  fi
-  sleep 5
-done
+if start_app "$(basename "$SERVER_JS")" "$PORT"; then HEALTH_OK=true; fi
 
 if [ "$HEALTH_OK" = "true" ]; then
   MAINTENANCE_SUCCEEDED=true
@@ -1470,20 +1519,20 @@ fi
 
 # firewall-check:start — extracted verbatim by tests/unit/scripts/upgrade-firewall-check.test.ts
 # ===== FIREWALL CHECK =====
-# Sellf binds to HOSTNAME=:: — a dual-stack socket that accepts both IPv6
-# and (via the kernel's IPv4-mapped addresses, on by default) IPv4 traffic.
+# Off loopback the port can be reached directly (:: is a dual-stack socket that
+# accepts IPv6 and, via IPv4-mapped addresses, IPv4).
 # Warn if EITHER iptables (v4) or ip6tables (v6) INPUT policy is not DROP —
 # checking only one stack leaves the other one silently open.
 # The check only warns: `|| true` keeps a missing policy line or a failing
 # iptables (no permission, nftables-only, container) from ending the script
 # under pipefail before the cleanup below.
-if command -v ip6tables >/dev/null 2>&1; then
+if [ "${APP_BIND:-}" != 127.0.0.1 ] && command -v ip6tables >/dev/null 2>&1; then
   FW_POLICY_V6=$(ip6tables -S INPUT 2>/dev/null | grep '^-P INPUT' | awk '{print $3}' || true)
   if [ "$FW_POLICY_V6" != "DROP" ]; then
     log "WARN: ip6tables INPUT policy = ${FW_POLICY_V6:-UNKNOWN}. Port ${PORT} may be exposed directly over IPv6. Run: ./local/setup-firewall.sh <ssh_alias>"
   fi
 fi
-if command -v iptables >/dev/null 2>&1; then
+if [ "${APP_BIND:-}" != 127.0.0.1 ] && command -v iptables >/dev/null 2>&1; then
   FW_POLICY_V4=$(iptables -S INPUT 2>/dev/null | grep '^-P INPUT' | awk '{print $3}' || true)
   if [ "$FW_POLICY_V4" != "DROP" ]; then
     log "WARN: iptables INPUT policy = ${FW_POLICY_V4:-UNKNOWN}. Port ${PORT} may be exposed directly over IPv4. Run: ./local/setup-firewall.sh <ssh_alias>"

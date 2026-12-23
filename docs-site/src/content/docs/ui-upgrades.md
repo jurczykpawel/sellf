@@ -57,10 +57,10 @@ Node. Supabase is a separate service, including in the full-stack deployment.
 | Runtime | Application update |
 | --- | --- |
 | StackPilot standalone PM2 | Use the UI when it offers the update action. The signed updater applies migrations through the service-role RPC, replaces the persisted build, restarts PM2 and saves its configuration. |
-| Plain PM2 from source | Check out the release; `cd admin-panel`; `bun install --frozen-lockfile`; `bun run build`; `pm2 reload ecosystem.config.js` (single process: `pm2 restart ecosystem.config.js`). Use your existing ecosystem file. |
+| Plain PM2 from source | `scripts/deploy.sh` (latest stable release, or pass a tag): frozen lockfile, build, PM2 reload with your `ecosystem.config.js`. |
 | systemd only | Build the release as above, then `sudo systemctl restart <your-sellf-service>` using your unit's working directory and service name. |
 | `docker run` | Pull `ghcr.io/jurczykpawel/sellf:<version>` and recreate the container with the new image, preserving environment, ports and networks. Restart alone retains the old image. |
-| Compose: docker-simple / full-stack | Set `SELLF_VERSION=<version>` in `.env`; `docker compose pull sellf`; `docker compose up -d --force-recreate sellf`. |
+| Compose: docker-simple / full-stack | Set `SELLF_IMAGE` to the line printed by `scripts/verify-image.sh <version>` (or `SELLF_VERSION=<version>`, without the signature check); `docker compose pull sellf`; `docker compose up -d --force-recreate sellf`. |
 | Coolify | Set the image tag, or the release commit for a Dockerfile build, and Redeploy. For a Compose resource, set `SELLF_VERSION` and redeploy the resource. |
 | Vercel | Deploy the release source with the existing project environment; wait for Ready and promote to production. |
 | Netlify | Deploy the release source with the existing site environment; wait for Published. |
@@ -69,6 +69,15 @@ After deploying, use Check for updates to verify the running version. The UI
 verifies the live version after an in-place restart and retains script failures.
 An unavailable launcher is returned as a failed API request, not an accepted
 update. Inspect the instance upgrade log when an in-place update fails.
+
+## Which address the application listens on
+
+From the update that follows installing 2026.12.6, the updater starts the app on `127.0.0.1`,
+behind your reverse proxy. A `HOSTNAME` line in `.env.local` always wins. When `SITE_URL` answered
+before the update but not with the app on `127.0.0.1` (a proxy that connects from outside, for
+example over IPv6 or from a Docker network), the updater uses the previous address again, writes a
+warning to the update log and finishes successfully. It does the same when `SITE_URL` did not
+answer before the update.
 
 ## Two-stage standalone updater
 
