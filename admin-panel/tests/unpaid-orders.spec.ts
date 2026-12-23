@@ -11,6 +11,7 @@ import { MAILPIT_URL } from './helpers/mailpit';
 import { signTransferToken } from '@/lib/orders/transfer-token';
 import { readBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 import type { APIRequestContext, Page } from '@playwright/test';
+import { transferPlacement } from './helpers/transfer-placement';
 
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.SUPABASE_URL ?? '')) throw new Error('Requires a local disposable Supabase stack');
 test.describe.configure({ mode: 'serial' });
@@ -82,9 +83,9 @@ async function placeInCheckout(page: Page) {
   await page.getByLabel('Email', { exact: true }).fill(buyer);
   const terms = page.getByRole('checkbox', { name: /Zgadzam/ }); if (await terms.count()) await terms.check();
   const submit = page.getByRole('button', { name: 'Zamawiam z obowiązkiem zapłaty' }); await expect(submit).toBeEnabled({ timeout: 30000 });
-  const responsePromise = page.waitForResponse('**/api/orders/bank-transfer'); await submit.click();
-  const response = await responsePromise; expect(response.status()).toBe(200);
-  return response.json() as Promise<{ orderId: string; releaseAt: string; dueAt: string }>;
+  const { status, body } = await transferPlacement<{ orderId: string; releaseAt: string; dueAt: string }>(page, () => submit.click());
+  expect(status).toBe(200);
+  return body;
 }
 
 test('a placed event transfer reserves the seat for 48 h and the 24 h reminder reaches buyer and integrator with a working pay link @J180', async ({ page, request }) => {
@@ -250,7 +251,7 @@ test('admin accepts the late transfer at the order price although the promo seat
   expect((await cron(request)).ok()).toBe(true); expect(await webhook('order.reopened', orderId)).toHaveLength(1);
 });
 
-test('an issued invoice holds the order with no expiry; a regular product is never released @J183', async ({ request }) => {
+test('an automatic invoice holds the seat until the payment term; a regular product is never released @J183', async ({ request }) => {
   test.setTimeout(90000);
   await checked(await db.from('product_sessions').update({ capacity: 10 }).eq('id', sessionId).select());
   // The 100 PLN promo seat is taken, so the next tier applies.
@@ -258,13 +259,16 @@ test('an issued invoice holds the order with no expiry; a regular product is nev
   await checked(await db.from('invoices').insert({ transaction_id: invoiced, provider: 'fakturownia', provider_domain: 'fixture.fakturownia.pl', external_key: `e2e:${invoiced}`, status: 'issued' }).select());
   expect((await cron(request)).ok()).toBe(true);
   const held = await webhook('order.invoice_issued', invoiced);
-  expect(held).toHaveLength(1); expect(held[0].data.order).toMatchObject({ reservation: 'invoice', releaseAt: null, status: 'awaiting_payment' });
+  const term = await checked(await db.from('payment_transactions').select('payment_due_at,release_at').eq('id', invoiced).single());
+  expect(term.release_at).toBe(term.payment_due_at);
+  expect(held).toHaveLength(1); expect(held[0].data.order).toMatchObject({ reservation: 'timed', status: 'awaiting_payment' });
   const course = await placeViaRpc(plain.id, `unpaid-plain-${randomUUID()}@example.com`);
   expect((await checked(await db.from('payment_transactions').select('release_at,reminder_at').eq('id', course).single()))).toEqual({ release_at: null, reminder_at: null });
   await checked(await db.from('payment_transactions').update({ payment_due_at: '2000-01-01T00:00:00Z' }).in('id', [invoiced, course]).select());
+  await checked(await db.from('payment_transactions').update({ release_at: '2000-01-01T00:00:00Z' }).eq('id', invoiced).select());
   expect((await cron(request)).ok()).toBe(true);
   const states = await checked(await db.from('payment_transactions').select('id,status').in('id', [invoiced, course]));
-  expect(states.every(s => s.status === 'awaiting_payment')).toBe(true);
+  expect(Object.fromEntries(states.map(s => [s.id, s.status]))).toEqual({ [invoiced]: 'cancelled', [course]: 'awaiting_payment' });
   expect(await webhook('order.payment_reminder', course)).toHaveLength(0);
   await db.from('invoices').delete().eq('transaction_id', invoiced);
 });

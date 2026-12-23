@@ -12,6 +12,7 @@ import { readCheckoutTerms, setCheckoutTerms, restoreCheckoutTerms } from './hel
 import { restoreBaselineTaxMode } from './helpers/tax-mode';
 import { MAILPIT_URL } from './helpers/mailpit';
 import type { Locator, Page } from '@playwright/test';
+import { transferPlacement } from './helpers/transfer-placement';
 let product: { id: string; slug: string }, sessionId: string, endpointId: string, orderId: string, unpaidId: string;
 let bankConfig: unknown, invoiceConfig: unknown, shop: { id: string; tax_mode: string | null };
 const email = `transfer-${randomUUID()}@example.com`, cancelledEmail = `cancel-${randomUUID()}@example.com`;
@@ -91,9 +92,9 @@ async function place(page: Page, buyerEmail: string) {
   await page.locator('#nip').fill('5260250274');
   for (const [id, value] of Object.entries({ companyName: 'Testowa firma', address: 'Prosta 1', postalCode: '00-001', city: 'Warszawa' })) await page.locator(`#${id}`).fill(value);
   await expect(submit).toBeEnabled({ timeout: 30000 });
-  const responsePromise = page.waitForResponse('**/api/orders/bank-transfer'); await submit.click();
-  const response = await responsePromise; expect(response.status()).toBe(200);
-  const order = await response.json(); expect(order.amount).toBe(12300); ids.push(order.orderId);
+  const { status, body: order } = await transferPlacement<{ orderId: string; orderNumber: number; amount: number }>(page, () => submit.click());
+  expect(status).toBe(200);
+  expect(order.amount).toBe(12300); ids.push(order.orderId);
   await expect(page).toHaveURL(new RegExp(`/order/${order.orderId}/transfer\\?token=`));
   await expect(page.getByRole('heading', { name: `Dziękujemy za zamówienie nr ${order.orderNumber}` })).toBeVisible();
   await expect(page.getByText('PL61 1090 1014 0000 0712 1981 2874')).toBeVisible();
