@@ -160,6 +160,7 @@ afterAll(() => {
   const ids = [...products].map(id => `'${id}'`).join(',');
   sql(`DELETE FROM public.payment_transactions WHERE product_id IN (${ids});
     DELETE FROM public.admin_actions WHERE details->>'product_id' IN (${ids});
+    DELETE FROM public.bundle_items WHERE bundle_product_id IN (${ids});
     DELETE FROM public.products WHERE id IN (${ids});`);
 });
 export function product(name: string, extra: { bundle?: boolean } = {}): string {
