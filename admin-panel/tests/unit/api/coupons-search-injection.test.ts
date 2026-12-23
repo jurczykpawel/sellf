@@ -40,7 +40,7 @@ function makeRecordingSupabase(orCalls: string[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.orCalls = [];
-  mocks.authenticate.mockResolvedValue({ supabase: makeRecordingSupabase(mocks.orCalls) });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], supabase: makeRecordingSupabase(mocks.orCalls) });
 });
 
 describe('GET /api/v1/coupons — search filter injection', () => {

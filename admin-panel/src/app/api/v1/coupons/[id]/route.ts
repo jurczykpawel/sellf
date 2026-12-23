@@ -21,6 +21,7 @@ import {
 } from '@/lib/api';
 import { validateUUID } from '@/lib/validations/product';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
+import { couponForCaller } from '@/lib/coupons/buyer-fields';
 import { couponValueError } from '@/lib/coupons/validate-value';
 
 interface RouteParams {
@@ -38,7 +39,7 @@ export async function OPTIONS(request: NextRequest) {
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    const { supabase } = await authenticate(request, [API_SCOPES.COUPONS_READ]);
+    const { supabase, scopes } = await authenticate(request, [API_SCOPES.COUPONS_READ]);
     const { id } = await params;
 
     // Validate ID format
@@ -83,7 +84,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch coupon');
     }
 
-    return jsonResponse(successResponse(coupon), request);
+    return jsonResponse(successResponse(couponForCaller(coupon, scopes)), request);
   } catch (error) {
     return handleApiError(error, request);
   }
@@ -112,7 +113,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
-    const { supabase } = await authenticate(request, [API_SCOPES.COUPONS_WRITE]);
+    const { supabase, scopes } = await authenticate(request, [API_SCOPES.COUPONS_WRITE]);
     const { id } = await params;
 
     // Validate ID format
@@ -324,7 +325,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to update coupon');
     }
 
-    return jsonResponse(successResponse(updatedCoupon), request);
+    return jsonResponse(successResponse(couponForCaller(updatedCoupon, scopes)), request);
   } catch (error) {
     return handleApiError(error, request);
   }

@@ -68,7 +68,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     return rpcError(401, 'Unauthorized: invalid or inactive API key');
   }
 
-  const allowed = allOperations().filter((op) => scopeAllows(scopes, op.scope));
+  const allowed = allOperations().filter((op) => scopeAllows(scopes, op.scope) && (!op.extraScope || scopeAllows(scopes, op.extraScope)));
   const byName = new Map(allowed.map((op) => [op.name, op]));
   const compact = request.nextUrl.searchParams.get('mode') === 'compact';
   const forwarded = new Headers();

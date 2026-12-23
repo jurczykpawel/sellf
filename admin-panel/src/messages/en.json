@@ -3144,7 +3144,7 @@
         "couponsWrite": "Create, update, delete coupons",
         "analyticsRead": "View analytics data",
         "paymentsRead": "View payment transactions",
-        "paymentsWrite": "Update payment metadata",
+        "paymentsWrite": "Add order notes, book and cancel bank transfers, set co-creator shares",
         "paymentsRefund": "Issue refunds on payment transactions",
         "webhooksRead": "View webhook configurations",
         "webhooksWrite": "Manage webhooks",

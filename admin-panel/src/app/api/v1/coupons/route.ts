@@ -21,6 +21,8 @@ import { parseLimit, applyCursorToQuery, createPaginationResponse, validateCurso
 import { escapeIlikePattern, validateUUID } from '@/lib/validations/product';
 import { parseSearchParam, quoteForPostgrestOr } from '@/lib/api/filters';
 import { isValidEmailFormat } from '@/lib/validations/email-format';
+import { canReadBuyers } from '@/lib/api/api-keys';
+import { couponForCaller } from '@/lib/coupons/buyer-fields';
 import { couponValueError } from '@/lib/coupons/validate-value';
 
 const COUPON_API_FIELDS = `
@@ -53,7 +55,7 @@ export async function OPTIONS(request: NextRequest) {
  */
 export async function GET(request: NextRequest) {
   try {
-    const { supabase } = await authenticate(request, [API_SCOPES.COUPONS_READ]);
+    const { supabase, scopes } = await authenticate(request, [API_SCOPES.COUPONS_READ]);
     const { searchParams } = request.nextUrl;
 
     // Parse params
@@ -112,7 +114,8 @@ export async function GET(request: NextRequest) {
     // (mirrors the hardened products/tags list endpoints).
     if (search) {
       const searchPattern = quoteForPostgrestOr(`%${escapeIlikePattern(search)}%`);
-      query = query.or(`code.ilike.${searchPattern},name.ilike.${searchPattern}`);
+      const byName = `name.ilike.${searchPattern}`;
+      query = query.or(`code.ilike.${searchPattern},${canReadBuyers(scopes) ? byName : `and(is_oto_coupon.is.false,${byName})`}`);
     }
 
     // Sorting
@@ -125,6 +128,9 @@ export async function GET(request: NextRequest) {
     }
 
     const orderDirection = isDescending ? 'desc' : 'asc';
+
+    // The page cursor carries the name it stopped at.
+    if (sortField === 'name' && !canReadBuyers(scopes)) query = query.eq('is_oto_coupon', false);
 
     // Apply cursor pagination
     query = applyCursorToQuery(query, cursor, sortField, orderDirection);
@@ -149,7 +155,7 @@ export async function GET(request: NextRequest) {
       cursor
     );
 
-    return jsonResponse(successResponse(items, pagination), request);
+    return jsonResponse(successResponse((items as unknown as { is_oto_coupon: boolean }[]).map(c => couponForCaller(c, scopes)), pagination), request);
   } catch (error) {
     return handleApiError(error, request);
   }
@@ -178,7 +184,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const { supabase } = await authenticate(request, [API_SCOPES.COUPONS_WRITE]);
+    const { supabase, scopes } = await authenticate(request, [API_SCOPES.COUPONS_WRITE]);
 
     const body = await parseJsonBody<{
       code?: string;
@@ -325,7 +331,7 @@ export async function POST(request: NextRequest) {
       return apiError(request, 'INTERNAL_ERROR', 'Failed to create coupon');
     }
 
-    return jsonResponse(successResponse(newCoupon), request, 201);
+    return jsonResponse(successResponse(couponForCaller(newCoupon, scopes)), request, 201);
   } catch (error) {
     return handleApiError(error, request);
   }

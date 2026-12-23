@@ -146,6 +146,11 @@ export function hasScope(keyScopes: string[], requiredScope: ApiScope): boolean 
   return false;
 }
 
+/** Buyer data (e-mails, order ids) needs users:read or payments:read; write implies read. */
+export function canReadBuyers(scopes: string[]): boolean {
+  return hasScope(scopes, API_SCOPES.USERS_READ) || hasScope(scopes, API_SCOPES.PAYMENTS_READ);
+}
+
 /**
  * Expand an input scope list, resolving the wildcard marker to the full
  * concrete scope snapshot of THIS version. Returns a new array of valid
@@ -273,7 +278,7 @@ export function getScopeDescription(scope: ApiScope): string {
     [API_SCOPES.COUPONS_WRITE]: 'Create, update, delete coupons',
     [API_SCOPES.ANALYTICS_READ]: 'View analytics and reports',
     [API_SCOPES.PAYMENTS_READ]: 'View payment transactions',
-    [API_SCOPES.PAYMENTS_WRITE]: 'Update payment metadata',
+    [API_SCOPES.PAYMENTS_WRITE]: 'Add order notes, book and cancel bank transfers, set co-creator shares',
     [API_SCOPES.PAYMENTS_REFUND]: 'Issue refunds on payment transactions',
     [API_SCOPES.WEBHOOKS_READ]: 'View webhook configurations',
     [API_SCOPES.WEBHOOKS_WRITE]: 'Manage webhooks',

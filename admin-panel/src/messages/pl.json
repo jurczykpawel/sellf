@@ -3144,7 +3144,7 @@
         "couponsWrite": "Tworzenie, aktualizacja i usuwanie kuponów",
         "analyticsRead": "Przeglądanie danych analitycznych",
         "paymentsRead": "Przeglądanie transakcji płatniczych",
-        "paymentsWrite": "Aktualizacja metadanych płatności",
+        "paymentsWrite": "Notatki do zamówień, księgowanie i anulowanie przelewów, udział współtwórcy",
         "paymentsRefund": "Realizacja zwrotów dla transakcji płatniczych",
         "webhooksRead": "Przeglądanie konfiguracji webhooków",
         "webhooksWrite": "Zarządzanie webhookami",
