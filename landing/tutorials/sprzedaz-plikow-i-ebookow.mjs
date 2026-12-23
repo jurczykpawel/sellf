@@ -32,8 +32,8 @@ export default {
     },
     {
       say: {
-        pl: 'Plik trzymasz na swoim dysku w chmurze. Dodaj link do pobrania, wpisz tytuł i wklej adres. Potem zaktualizuj produkt.',
-        en: 'The file stays on your cloud drive. Add a download link, type a title and paste the address. Then update the product.',
+        pl: 'Dodaj link do pobrania, wpisz tytuł i wklej adres swojego pliku. Potem zaktualizuj produkt.',
+        en: 'Add a download link, type a title and paste the address of your file. Then update the product.',
       },
       shot: {
         name: 'krok-1-plik',

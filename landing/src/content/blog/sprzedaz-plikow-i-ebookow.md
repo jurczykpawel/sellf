@@ -1,7 +1,7 @@
 ---
 title: "Sprzedaż ebooków na własnej stronie krok po kroku"
 keyword: "sprzedaż ebooków"
-description: "Sprzedaż ebooków na własnej stronie z dostępem po płatności: gdzie leży plik, co widzi klient i ile zostaje po opłacie Stripe od e-booka za 49 zł."
+description: "Sprzedaż ebooków na własnej stronie krok po kroku: jak dodać plik, co klient widzi zaraz po płatności i ile zostaje Ci z jednego e-booka za 49 zł."
 date: 2026-12-23
 topic: products
 cover:
@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Sprzedaż ebooków na własnej stronie działa tak: dajesz klientowi przycisk zakupu, a po płatności produkt z przyciskiem **Pobierz** otwiera się na jego e-mail. W Sellfie plik zostaje na Twoim dysku w chmurze, a w produkcie wklejasz do niego link. Płatność idzie na Twoje konto Stripe.
+Sprzedaż ebooków na własnej stronie działa tak: klient klika przycisk zakupu, płaci i od razu dostaje swój e-book. W Sellfie ustawiasz to raz: dodajesz produkt, wpisujesz cenę i wklejasz link do pliku. Pieniądze trafiają na Twoje konto Stripe.
 
 <figure class="film">
 <player-stack src="/assets/blog/sprzedaz-plikow-i-ebookow/film-pl.mp4" poster="/assets/blog/sprzedaz-plikow-i-ebookow/film-pl.webp" title="Sprzedaż e-booka w Sellfie"></player-stack>
@@ -22,9 +22,9 @@ Sprzedaż ebooków na własnej stronie działa tak: dajesz klientowi przycisk za
 
 ## Jak wygląda sprzedaż ebooków na własnej stronie?
 
-Potrzebujesz trzech rzeczy: pliku, strony z opisem i koszyka z płatnością. Sellf daje stronę produktu i koszyk. Możesz wysłać klientów prosto na tę stronę albo osadzić koszyk na swojej. Sellfa stawiasz na własnych kontach w chmurze albo na serwerze VPS, więc ktoś musi go uruchomić i aktualizować.
+Potrzebujesz trzech rzeczy: pliku, strony z opisem i koszyka z płatnością. Sellf daje stronę produktu i koszyk. Możesz wysłać klientów prosto na tę stronę albo osadzić koszyk na swojej.
 
-Gdzie leży plik? Nie w Sellfie. Wgrywasz go na przykład na Google Drive, Dropbox, OneDrive albo Cloudflare R2 i kopiujesz adres HTTPS. Potem:
+Wrzuć plik tam, gdzie zwykle trzymasz dokumenty, na przykład na Google Drive albo Dropbox. Włącz dostęp dla każdego, kto ma link, i skopiuj ten link. Potem:
 
 1. Dodaj produkt i ustaw cenę.
 2. W sekcji **Co dostaje klient** kliknij **Dodaj element treści**.
@@ -40,7 +40,7 @@ Kto kupuje bez konta, dostaje na podany e-mail link logowania. Po kliknięciu ot
 
 <figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/pl/krok-2-pobierz.webp" alt="Strona kupionego e-booka z przyciskiem Pobierz" width="859" height="187" loading="lazy"></figure>
 
-Maile z linkiem logowania wysyła usługa logowania (Supabase), więc przed startem ustaw w niej pocztę i sprawdź, czy wiadomość dochodzi.
+Przed startem kup e-booka na próbę i sprawdź, czy mail z linkiem dochodzi.
 
 ## Ile zostaje z e-booka za 49 zł
 
@@ -50,11 +50,11 @@ Przykład: Ola sprzedaje e-book z szablonami za 49 zł. Sellf nie pobiera prowiz
 - zostaje: 47,26 zł z jednej sprzedaży,
 - przy 100 sprzedażach: 4726,50 zł.
 
-BLIK i inne karty mają swoje stawki. Do tego dochodzi koszt hostingu, który na start może być zerowy. VAT, faktury i forma działalności to sprawa sprzedawcy, więc ustal je przed pierwszą sprzedażą.
+BLIK i inne karty mają swoje stawki. Sellfa instalujesz u siebie, na start także na darmowym hostingu. VAT, faktury i forma działalności to sprawa sprzedawcy, więc ustal je przed pierwszą sprzedażą.
 
 ## Na co uważać
 
-Sellf pokazuje link dopiero osobie z dostępem do produktu. Kupujący może jednak skopiować adres i przesłać go dalej, bo sam plik leży u dostawcy. Sellf nie znakuje PDF-ów i nie liczy pobrań. Jeśli to dla Ciebie ważne, wybierz narzędzie, które to robi.
+Link do pliku widzi w Sellfie tylko ten, kto kupił. Kupujący może go jednak przesłać znajomemu, tak samo jak pobrany PDF. Jeśli chcesz podpisywać każdy egzemplarz nazwiskiem kupującego, potrzebujesz do tego osobnego narzędzia.
 
 Zastanawiasz się, co jeszcze dołożyć do e-booka? Na przykład zestaw szablonów jako tańszy dodatek w koszyku. Zobacz, [jak zwiększyć wartość zamówienia drugim produktem](/blog/jak-zwiekszyc-wartosc-zamowienia/).
 

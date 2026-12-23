@@ -1,7 +1,7 @@
 ---
 title: "How to sell ebooks on your own website, simply"
 keyword: "sell ebooks on your own website"
-description: "How to sell an ebook from your own site with access after payment: where the file lives, what the buyer sees and what is left after Stripe fees."
+description: "How to sell an ebook from your own site step by step: how to add the file, what the buyer sees right after paying and how much of the price you keep."
 topic: products
 cover:
   product: "PDF e-book"
@@ -11,7 +11,7 @@ cover:
 draft: true
 ---
 
-To sell ebooks on your own website you give the reader a buy button, and after payment the product with a **Download** button opens for their email. In Sellf the file stays on your cloud drive and you paste a link to it into the product. The money goes to your own Stripe account.
+To sell ebooks on your own website you give readers a buy button; they pay and get the e-book right away. In Sellf you set this up once: add a product, type the price and paste a link to the file. The money goes to your own Stripe account.
 
 <figure class="film">
 <player-stack src="/assets/blog/sprzedaz-plikow-i-ebookow/film-en.mp4" poster="/assets/blog/sprzedaz-plikow-i-ebookow/film-en.webp" title="Selling an e-book with Sellf"></player-stack>
@@ -21,9 +21,9 @@ To sell ebooks on your own website you give the reader a buy button, and after p
 
 ## How do you sell ebooks on your own website?
 
-You need three things: the file, a page that describes it and a checkout. Sellf gives you the product page and the checkout. You can send readers straight to that page or embed the checkout on your own. You run Sellf on your own cloud accounts or a VPS, so somebody has to set it up and keep it updated.
+You need three things: the file, a page that describes it and a checkout. Sellf gives you the product page and the checkout. You can send readers straight to that page or embed the checkout on your own.
 
-Where does the file live? Not in Sellf. Upload it to Google Drive, Dropbox, OneDrive or Cloudflare R2, for example, and copy its HTTPS address. Then:
+Put the file where you usually keep documents, such as Google Drive or Dropbox. Turn on access for anyone with the link and copy that link. Then:
 
 1. Add a product and set the price.
 2. In **What the buyer gets**, click **Add Content Item**.
@@ -39,7 +39,7 @@ A buyer without an account gets a sign-in link at the email they typed. One clic
 
 <figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/en/krok-2-pobierz.webp" alt="The purchased e-book page with a Download button" width="859" height="187" loading="lazy"></figure>
 
-The sign-in emails are sent by the authentication service (Supabase), so set up its email sending before launch and check that the message arrives.
+Before launch, buy the e-book yourself and check that the email with the link arrives.
 
 ## What is left from a $19 e-book
 
@@ -49,11 +49,11 @@ Example: Olivia sells a template e-book for $19. Sellf takes no commission on th
 - left: $18.15 from one sale,
 - after 100 sales: $1,814.90.
 
-Other countries and foreign cards have their own rates. Add hosting, which can be free at the start. Sales tax, VAT, invoices and your business registration are the seller’s job, so settle them before the first sale.
+Other countries and foreign cards have their own rates. You install Sellf yourself, and free hosting is enough to start. Sales tax, VAT, invoices and your business registration are the seller’s job, so settle them before the first sale.
 
 ## What to watch out for
 
-Sellf shows the link only to someone with access to the product. The buyer can still copy the address and pass it on, because the file itself sits with your storage provider. Sellf does not stamp PDFs or count downloads. If that matters to you, choose a tool that does.
+In Sellf only buyers see the link to the file. A buyer can still send it to a friend, just like the downloaded PDF. If you want each copy stamped with the buyer’s name, you need a separate tool for that.
 
 Wondering what else to offer with the e-book? A set of templates as a cheaper add-on works as an example. Read [how to add a second product at checkout](/en/blog/jak-zwiekszyc-wartosc-zamowienia/).
 
