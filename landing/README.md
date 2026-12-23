@@ -40,7 +40,7 @@ Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml
 
 ## From a feature to a post
 
-1. Pick a feature that answers a buyer's question ("how do I sell X"). One post, one question; the file name is the Polish search phrase.
+1. Pick a feature that answers a buyer's question ("how do I sell X"). One post, one question; the file name is the Polish search phrase. Two questions make two posts that link to each other where the reader asks the next one, as `jak-zwiekszyc-wartosc-zamowienia` (a second product before payment) and `oferta-po-zakupie` (an offer right after it) do.
 2. Check the behaviour on `main` in `../admin-panel/src/` and `../docs-site/src/content/docs/`. Note `file:line` for every claim about Sellf.
 3. Check the licence in `../admin-panel/src/lib/license/features.ts`. State a Registered or Pro requirement before the first step that needs it.
 4. Copy panel labels exactly from `../admin-panel/src/messages/{pl,en}.json`, and confirm a component renders the control. Set labels in bold, so the steps can be scanned.
@@ -64,7 +64,7 @@ Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml
 Order: scenario → recording → pictures in the text. Write `tutorials/<slug>.mjs` (sample data, then per step: what to click, the sentence in PL and EN, optionally `shot` with alt texts), then:
 
 ```sh
-GEMINI_API_KEY=… bun run tutorial -- <slug> [pl|en]
+GEMINI_API_KEY=… bun run tutorial -- <slug> [pl|en]   # e.g. oferta-po-zakupie
 ```
 
 It starts a throwaway Supabase stack (`sellf-film`) and the panel from `../admin-panel`, and writes `film-<lang>.mp4`, its poster and `<lang>/*.webp` to `public/assets/blog/<slug>/`, then prints the `<img>` tags. The two `.mp4` files are ignored by git, so they do not grow the public history: deploy from a folder that has them. Needs Docker, ffmpeg, `bun install` in both folders and Stripe test keys in `admin-panel/.env.local`.
