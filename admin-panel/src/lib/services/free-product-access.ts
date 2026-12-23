@@ -101,22 +101,14 @@ export async function grantFreeProductAccess(
     } else {
       const context = await userClient.rpc('free_grant_context', { p_product_id: product.id, p_request_id: contextId });
       const saved = Array.isArray(context.data) ? context.data[0] : null;
-      if (context.error) return { alreadyHadAccess: false, accessGranted: false, otoInfo: null, error: 'Checkout request unavailable' };
-      // A linked request that newer ones pushed out leaves only its saved answers behind: the grant goes on without
-      // them. A request that still exists (expired, claimed or another address's) is refused.
-      let dropped = false;
-      if (contextId && !saved) {
-        const row = await adminClient.from('free_grant_contexts').select('id').eq('id', contextId).maybeSingle();
-        if (row.error || row.data) return { alreadyHadAccess: false, accessGranted: false, otoInfo: null, error: 'Checkout request unavailable' };
-        dropped = true;
-      }
-      const fields = dropped ? null : await validateFreeGrantFields(adminClient, product.slug, saved?.custom_field_values ?? {});
-      if (fields && (!fields.ok || fields.productId !== product.id)) return { alreadyHadAccess: false, accessGranted: false, otoInfo: null, error: 'Invalid checkout fields' };
-      contextId = saved?.request_id; customFieldValues = fields?.ok ? fields.values : {};
+      if (context.error || (contextId && !saved)) return { alreadyHadAccess: false, accessGranted: false, otoInfo: null, error: 'Checkout request unavailable' };
+      const fields = await validateFreeGrantFields(adminClient, product.slug, saved?.custom_field_values ?? {});
+      if (!fields.ok || fields.productId !== product.id) return { alreadyHadAccess: false, accessGranted: false, otoInfo: null, error: 'Invalid checkout fields' };
+      contextId = saved?.request_id; customFieldValues = fields.values;
       if (!contextId && completesSubmission) {
         // Record the verified submission as a saved request (service role only), so the database,
         // which refuses NEW free grants during maintenance, completes it like any saved request.
-        const recorded = await adminClient.rpc('prepare_free_grant', { p_email: user.email.trim().toLowerCase(), p_product_id: product.id, p_values: customFieldValues });
+        const recorded = await adminClient.rpc('prepare_free_grant', { p_email: user.email.trim().toLowerCase(), p_product_id: product.id, p_values: fields.values });
         if (recorded.error || !recorded.data) return { alreadyHadAccess: false, accessGranted: false, otoInfo: null, error: 'Checkout request unavailable' };
         contextId = recorded.data as string;
       }

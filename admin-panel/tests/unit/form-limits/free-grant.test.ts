@@ -1,9 +1,12 @@
 /** Pending free-product requests of one address: the newest twenty stay. @see prepare_free_grant */
 import { db, network, address, product, remember, signedIn, SITE } from './helpers';
+import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
 const client = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => client.current }));
 import { GET } from '@/app/[locale]/auth/product-access/route';
+import { POST as grantAccess } from '@/app/api/public/products/[slug]/grant-access/route';
 
 const items: Array<{ id: string; slug: string }> = [];
 beforeAll(async () => { for (let i = 0; i < 22; i++) items.push(await product()); });
@@ -35,7 +38,16 @@ describe('pending free products', () => {
     expect((await pending(email)).size).toBe(20);
   });
 
-  it('grants the free product from a link whose request was dropped', async () => {
+  const access = async (userId: string, productId: string) =>
+    (await db.from('user_product_access').select('product_id').eq('user_id', userId).eq('product_id', productId)).data!;
+  /** Where the sign-in link's route sends the signed-in buyer. */
+  const follow = async (slug: string, requestId: string) => {
+    const thrown = await GET(new Request(`${SITE}/auth/product-access?product=${slug}&free_grant=${requestId}`)).catch((e: unknown) => e);
+    return String((thrown as { digest?: string }).digest).split(';')[2];
+  };
+  const claim = (slug: string) => grantAccess(new NextRequest(`${SITE}/api/public/products/${slug}/grant-access`, { method: 'POST' }), { params: Promise.resolve({ slug }) });
+
+  it('sends the link of a dropped request to the product page, where one claim grants it', async () => {
     network();
     const email = remember(address('free-link'));
     const user = await signedIn(email);
@@ -43,8 +55,17 @@ describe('pending free products', () => {
     const dropped = (await prepare(email, items[0].id)).data as string;
     for (const item of items.slice(1, 21)) await prepare(email, item.id);
     expect((await db.from('free_grant_contexts').select('id').eq('id', dropped)).data).toEqual([]);
-    await GET(new Request(`${SITE}/auth/product-access?product=${items[0].slug}&free_grant=${dropped}`)).catch(() => undefined);
-    const access = await db.from('user_product_access').select('product_id').eq('user_id', user.id).eq('product_id', items[0].id);
-    expect(access.data).toHaveLength(1);
+    expect(await follow(items[0].slug, dropped)).toBe(`/p/${items[0].slug}`);
+    expect(await access(user.id, items[0].id)).toEqual([]);
+    expect((await claim(items[0].slug)).status).toBe(200);
+    expect(await access(user.id, items[0].id)).toHaveLength(1);
+  });
+
+  it('grants nothing for a made-up request', async () => {
+    network();
+    const user = await signedIn(remember(address('free-made-up')));
+    client.current = user.client;
+    expect(await follow(items[0].slug, randomUUID())).toBe(`/p/${items[0].slug}`);
+    expect(await access(user.id, items[0].id)).toEqual([]);
   });
 });
