@@ -13,6 +13,8 @@ import { readJsonBody, ApiPayloadTooLargeError } from '@/lib/api/body-limit';
 
 export async function POST(request: NextRequest) {
   try {
+    const { user } = await requireAdminApiWithRequest(request);
+
     // CSV export requires at least Registered Free license
     const tier = await resolveCurrentTier();
     if (!hasFeature(tier, 'csv-export')) {
@@ -21,8 +23,6 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
-
-    const { user } = await requireAdminApiWithRequest(request);
 
     // Use admin client for public data (FK embedding requires correct schema)
     const supabase = createAdminClient();
