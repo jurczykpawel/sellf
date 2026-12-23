@@ -2340,5 +2340,6 @@
   "1bdb0515905a32417de5d0ab77ace16dbde70267": ["api.md"],
   "0a5a7ee81b6768761e6ba3ef73cc232d85826454": ["none — the settings forms show the same fields as before"],
   "7ab10d422204d8e4cb3b83678f7781ac4cd8a914": ["none — the panel saves and shows integration settings as before"],
-  "1fc33add9b6911415ec4bb7bad080403becabf32": ["license-integration.md"]
+  "1fc33add9b6911415ec4bb7bad080403becabf32": ["license-integration.md"],
+  "43fc7923a8fac0b512d638ac6cdc080d4f68111a": ["api.md"]
 }
