@@ -244,15 +244,10 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
   }, [externalKey, isUntracked, gtm_container_id, facebook_pixel_id, gtmBaseUrl, nonce])
 
   useEffect(() => {
-    if (!config || !cookie_consent_enabled || externalKey || initialisedRef.current) return
-    // Admin dashboard does not need tracking — and vanilla-cookieconsent v3
-    // attaches DOM nodes under <body> that collide with React reconciliation
-    // when /dashboard pages re-render after a server action
-    // (Uncaught NotFoundError: insertBefore / removeChild → global-error
-    // boundary). Tracking still runs on the public storefront where it
-    // matters; admin panel skips it.
-    if (typeof window !== 'undefined' && isUntrackedPath(window.location.pathname)) return
-
+    if (!config || isUntracked || !cookie_consent_enabled || externalKey || initialisedRef.current) return
+    // The banner never starts on untracked paths (order pages, panel). On the panel vanilla-cookieconsent
+    // v3 nodes under <body> would also collide with React reconciliation after a server action. It starts
+    // on the first tracked path, also after a client-side navigation.
     let cancelled = false
 
     ;(async () => {
@@ -477,7 +472,7 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
     return () => {
       cancelled = true
     }
-  }, [config, cookie_consent_enabled, externalKey, consent_logging_enabled, gtm_container_id, facebook_pixel_id, umami_website_id])
+  }, [config, isUntracked, cookie_consent_enabled, externalKey, consent_logging_enabled, gtm_container_id, facebook_pixel_id, umami_website_id])
 
   // Umami runs with auto-tracking DISABLED (`data-auto-track="false"` below) so
   // its persistent SPA runtime can't silently count admin-panel navigations
