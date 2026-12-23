@@ -8,7 +8,10 @@
  * @see /app/api/legal/generate/route.ts — caller
  */
 
+import { readBodyWithByteLimit } from '@/lib/api/body-limit';
 import type { LegalCompany, LegalFlags } from './types';
+
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 export async function renderDocument(
   baseUrl: string,
@@ -30,12 +33,16 @@ export async function renderDocument(
   if (!res.ok) {
     let errors: unknown;
     try {
-      errors = (await res.json()).errors;
+      errors = JSON.parse(await readBodyWithByteLimit(res, MAX_RESPONSE_BYTES)).errors;
     } catch {
       // noop — response body may not be JSON
     }
     return { ok: false, status: res.status, errors };
   }
 
-  return { ok: true, html: await res.text() };
+  try {
+    return { ok: true, html: await readBodyWithByteLimit(res, MAX_RESPONSE_BYTES) };
+  } catch {
+    return { ok: false, status: res.status }; // over the size limit or cut off
+  }
 }
