@@ -399,6 +399,8 @@
     "verifying": "...",
     "invalidCoupon": "Nieprawidłowy kod kuponu",
     "verifyError": "Nie udało się zweryfikować kuponu",
+    "saleUnitsLeft": "{count, plural, one {W tej cenie została # sztuka} few {W tej cenie zostały # sztuki} many {W tej cenie zostało # sztuk} other {W tej cenie zostało # sztuki}}",
+    "saleSoldOut": "Sztuki w cenie promocyjnej się skończyły. Cena została zaktualizowana — sprawdź nową kwotę przed zapłatą.",
     "couponNoLongerAvailable": "Ten kod rabatowy nie jest już dostępny (został już wykorzystany). Cena została zaktualizowana — sprawdź nową kwotę przed zapłatą.",
     "couponRateLimited": "Zbyt wiele prób. Spróbuj ponownie najpóźniej za {minutes} min.",
     "couponNoReduction": "Kupon nie obniża ceny",

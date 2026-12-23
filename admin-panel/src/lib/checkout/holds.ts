@@ -6,8 +6,10 @@
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database';
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 
-export const SALE_UNITS_CODE = 'sale_units_unavailable';
+export { SALE_UNITS_CODE };
+
 /** How long a session stays payable when it uses a limited code or a limited sale. */
 export const LIMITED_SESSION_SECONDS = 3600;
 

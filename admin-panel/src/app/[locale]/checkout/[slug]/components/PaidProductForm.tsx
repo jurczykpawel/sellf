@@ -21,6 +21,7 @@ import { minimumChargeAmount } from '@/lib/currency/minor-units';
 import { signOutAndRedirectToCheckout } from '@/lib/actions/checkout';
 import { validateCustomFieldValues } from '@/lib/validations/custom-checkout-fields';
 import { getEffectiveUnitPrice } from '@/lib/services/omnibus';
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { formatBillingIntervalLabel, getVatDisplay } from '@/lib/product-pricing-display';
 import { createCheckoutSessionQueue } from '@/lib/checkout/session-queue';
 import { getStripeClient } from '@/lib/stripe/client';
@@ -378,12 +379,15 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     getFunnelTestOtoSlug: oto.getFunnelTestOtoSlug,
   });
 
+  const [saleLeft, setSaleLeft] = useState<number | null>(null);
+  const pricedProduct = saleLeft === 0 ? { ...product, sale_price: null } : product;
+
   // Effective unit price: active sale price (Omnibus) when running, else regular
   // price. Single source shared with the server charge + DB validation so the
   // cart total, the "Pay" button and the actual charge can never diverge.
   const effectiveUnitPrice = isSubscription
     ? product.recurring_price ?? 0
-    : product.event_mode ? eventSession?.currentTier?.price ?? 0 : getEffectiveUnitPrice(product);
+    : product.event_mode ? eventSession?.currentTier?.price ?? 0 : getEffectiveUnitPrice(pricedProduct);
 
   const checkoutTaxMode = activeMethod === 'transfer' ? 'local' : taxMode;
   const pricing = calculatePricing({
@@ -421,7 +425,11 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   const stripePromise = config.stripePublishableKey && (purchaseStarted || !!clientSecret) && !isFreeAccess
     ? getStripeClient(config.stripePublishableKey) : null;
 
+  // The server refused the sale price: `saleLeft` units are free for this buyer.
+  const saleSoldOut = saleLeft === 0;
+  const saleTooMany = saleLeft !== null && saleLeft > 0 && quantity > saleLeft;
   const checkoutSessionSignature = JSON.stringify({
+    saleSoldOut, saleTooMany,
     locale,
     quantity,
     productId: product.id,
@@ -502,7 +510,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
       sessionQueue.pause();
       return;
     }
-    if (eventNotice?.key === checkoutSessionSignature || !eventEmailReady || quantityInvalid || !eventReady || !purchaseStarted || hasAccess || error || authLoading || isFunnelTest || isFreeAccess ||
+    if (eventNotice?.key === checkoutSessionSignature || !eventEmailReady || quantityInvalid || !eventReady || !purchaseStarted || hasAccess || error || authLoading || isFunnelTest || isFreeAccess || saleTooMany ||
       !!customAmountError) {
       sessionQueue.update(null);
       return;
@@ -532,6 +540,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               successUrl: searchParams.get('success_url') || undefined,
               customAmount: product.allow_custom_price ? customAmount : undefined,
               customFieldValues: customFieldDefs.length > 0 ? customFieldValues : undefined,
+              saleSoldOut: saleSoldOut || undefined,
               repurchase: explicitRepurchase,
               attribution,
             }),
@@ -546,6 +555,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
           }
           if (!response.ok) {
             const data = await response.json().catch(() => ({}));
+            if (data.code === SALE_UNITS_CODE) throw Object.assign(new Error(data.error), { saleLeft: data.left as number });
             if (product.event_mode && (response.status === 409 || response.status === 429)) {
               throw Object.assign(new Error(eventText(response.status === 429 ? 'holdLimit' : data.error === 'sold_out' ? 'soldOut' : 'priceChanged')), { eventAvailability: true });
             }
@@ -580,6 +590,12 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
         setSessionDeadline(data.expiresInSeconds === undefined ? undefined : (data.receivedAt ?? performance.now()) + data.expiresInSeconds * 1000);
       },
       fail: err => {
+        if (err instanceof Error && 'saleLeft' in err) {
+          setSaleLeft(err.saleLeft as number);
+          setClientSecret(null);
+          setLastCheckoutSessionSignature(null);
+          return;
+        }
         if (err instanceof Error && 'eventAvailability' in err) {
           setEventNotice({ key: checkoutSessionSignature, message: err.message });
           setClientSecret(null);
@@ -609,7 +625,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     eventReady, eventEmailReady, eventSessionId, refreshEvents, eventText, purchaseStarted, hasAccess, error, authLoading,
     product, email, locale, quantity, selectedBumpIds, coupon.appliedCoupon, searchParams, t,
     customAmount, customAmountError, isFunnelTest, isFreeAccess, grantAccess,
-    checkoutSessionSignature, explicitRepurchase, sessionQueue, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
+    saleSoldOut, saleTooMany, checkoutSessionSignature, explicitRepurchase, sessionQueue, customFieldDefs, customFieldValues, clientSecret, serverUpdateSession,
   ]);
 
   const handleSignOutAndCheckout = async () => {
@@ -757,7 +773,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
               {(['online', 'transfer'] as const).map(value => <label key={value} className="flex items-center gap-2 rounded-lg border border-sf-border p-3"><input type="radio" name="payment-method" value={value} checked={activeMethod === value} disabled={!interactive || paymentProcessing} onChange={() => { setMethod(value); setError(null); }} />{bt(value, { days: transfer?.dueDays ?? 14 })}</label>)}
               {activeMethod === 'transfer' && reservationHours !== null && <p className="text-sm text-sf-muted">{bt('reservationNotice', { hours: reservationHours })}</p>}
             </fieldset>}
-            {activeMethod === 'transfer' && eventReady && <BankTransferForm termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} onModuleErrors={profileForm.setErrors} product={product} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
+            {activeMethod === 'transfer' && eventReady && <BankTransferForm onSaleUnits={setSaleLeft} saleSoldOut={saleSoldOut} termsAccepted={termsAccepted} onTermsAcceptedChange={setTermsAccepted} onProcessingChange={setPaymentProcessing} collectTermsOfService={collectTermsOfService} isGuest={!user} disabled={quantityInvalid} onModuleErrors={profileForm.setErrors} product={product} email={user?.email ?? formEmail ?? email ?? ''} lockedEmail={!!user?.email} onEmailChange={value => { setFormEmail(value); setEmail(value); }} moduleValues={profileForm.values} sessionId={eventSessionId} bumpIds={Array.from(selectedBumpIds)} couponCode={coupon.appliedCoupon?.code} fields={customFieldDefs} values={customFieldValues} onValuesChange={setCustomFieldValues} />}
           </>}
 
           {/* Missing Config Alert */}
@@ -777,6 +793,11 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
             </div>
           )}
 
+          {(saleSoldOut || saleTooMany) && (
+            <p role="alert" data-testid="sale-units-notice" className="mb-4 text-sm font-medium text-sf-danger">
+              {saleSoldOut ? t('saleSoldOut') : t('saleUnitsLeft', { count: saleLeft ?? 0 })}
+            </p>
+          )}
           {error && (
             <div className="mb-4 p-6 bg-sf-danger-soft border border-sf-danger/20 rounded-xl backdrop-blur-sm">
               <div className="flex items-center">
@@ -907,6 +928,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                   setCheckoutVisit(value => value + 1);
                 }}
                 onCouponUnavailable={coupon.invalidateCoupon}
+                onSaleUnits={setSaleLeft}
               />
             </div>
           )}
@@ -930,7 +952,7 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     <div className="flex justify-center items-start min-h-screen bg-gradient-to-br from-sf-deep to-sf-raised p-4 lg:p-8">
       <div className="w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 bg-sf-base border border-sf-border shadow-[var(--sf-shadow-accent)] backdrop-blur-md rounded-2xl">
         <div className={TWO_COLUMN_ROW_CLASSNAME}>
-          <ProductShowcase product={product} taxMode={checkoutTaxMode} bundleComponents={bundleComponents} />
+          <ProductShowcase product={pricedProduct} taxMode={checkoutTaxMode} bundleComponents={bundleComponents} />
           {renderCheckoutForm()}
         </div>
       </div>

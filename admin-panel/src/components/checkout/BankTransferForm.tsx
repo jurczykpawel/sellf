@@ -1,5 +1,6 @@
 'use client';
 /** Offline submission shares the checkout module and custom-field contracts. @see api/orders/bank-transfer */
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -13,7 +14,8 @@ import { readBrowserAttribution } from '@/lib/attribution/browser';
 import type { FieldError } from '@/lib/checkout-modules/registry';
 import type { Product } from '@/types';
 import type { CustomFieldDefinition, CustomFieldValues } from '@/lib/validations/custom-checkout-fields';
-export default function BankTransferForm({ collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, couponCode, fields, values, onValuesChange }: {
+export default function BankTransferForm({ onSaleUnits, saleSoldOut, collectTermsOfService, termsAccepted: accepted, onTermsAcceptedChange: setAccepted, onProcessingChange, isGuest = true, disabled, onModuleErrors, product, email, lockedEmail, onEmailChange, moduleValues, sessionId, bumpIds, couponCode, fields, values, onValuesChange }: {
+  onSaleUnits(left: number): void; saleSoldOut: boolean;
   collectTermsOfService: boolean; isGuest?: boolean;
   termsAccepted: boolean; onTermsAcceptedChange(value: boolean): void; onProcessingChange?(value: boolean): void;
   disabled: boolean; onModuleErrors(errors: FieldError[]): void;
@@ -38,6 +40,7 @@ export default function BankTransferForm({ collectTermsOfService, termsAccepted:
     try {
       const attribution = await readBrowserAttribution();
       const response = await fetch('/api/orders/bank-transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        saleSoldOut: saleSoldOut || undefined,
         productId: product.id, email, moduleValues, sessionId: sessionId ?? undefined, bumpProductIds: bumpIds, couponCode,
         customFieldValues: values, termsAccepted: accepted, captchaToken: captcha.token, locale, attribution,
       }) });
@@ -45,6 +48,7 @@ export default function BankTransferForm({ collectTermsOfService, termsAccepted:
       // Server module errors (422) land in the fields, the same way as in the online payment.
       if (response.status === 422 && Array.isArray(result.errors)) { onModuleErrors(result.errors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
       if (!response.ok && result.fieldErrors) { setFieldErrors(result.fieldErrors); setError(ct('profile.fixFields')); captcha.reset(); setBusy(false); return; }
+      if (result.code === SALE_UNITS_CODE) { onSaleUnits(result.left); captcha.reset(); setBusy(false); return; }
       if (!response.ok) { setError(t(response.status === 429 ? 'limit' : 'orderError')); captcha.reset(); setBusy(false); return; }
       router.push(`${locale === 'pl' ? '/pl' : ''}/order/${encodeURIComponent(result.orderId)}/transfer?token=${encodeURIComponent(result.token)}`);
     } catch { setError(t('orderError')); captcha.reset(); setBusy(false); }

@@ -399,6 +399,8 @@
     "verifying": "...",
     "invalidCoupon": "Invalid coupon code",
     "verifyError": "Failed to verify coupon",
+    "saleUnitsLeft": "{count, plural, one {Only # unit left at this price} other {Only # units left at this price}}",
+    "saleSoldOut": "The units at the sale price have run out. The price has been updated — check the new total before paying.",
     "couponNoLongerAvailable": "This discount code is no longer available (it has already been used). The price has been updated — check the new total before paying.",
     "couponRateLimited": "Too many attempts. Try again in up to {minutes} minutes.",
     "couponNoReduction": "Coupon does not lower the price",

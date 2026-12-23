@@ -1,5 +1,6 @@
 'use client';
 
+import { SALE_UNITS_CODE } from '@/lib/checkout/sale-units';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { PaymentElement, useCheckoutElements } from '@stripe/react-stripe-js/checkout';
@@ -104,6 +105,8 @@ interface CustomPaymentFormProps {
   onCustomFieldErrorsChange?: (errors: Record<string, string>) => void;
   /** The applied discount code was used up before payment; the parent drops it and re-prices. */
   onCouponUnavailable?: () => void;
+  /** The sale price has only `left` units free for this buyer. */
+  onSaleUnits?: (left: number) => void;
   onSessionExpired?: () => void;
   onRegisterServerUpdate?: (runner: ServerUpdateRunner | null) => void;
 }
@@ -134,7 +137,7 @@ export default function CustomPaymentForm({
   onCustomFieldValuesChange,
   customFieldErrors,
   onCustomFieldErrorsChange,
-  onCouponUnavailable, onSessionExpired, onRegisterServerUpdate,
+  onCouponUnavailable, onSaleUnits, onSessionExpired, onRegisterServerUpdate,
 }: CustomPaymentFormProps) {
   const t = useTranslations('checkout');
   const locale = useLocale();
@@ -356,6 +359,11 @@ export default function CustomPaymentForm({
             // The checkout re-prices without the code; the buyer confirms the new total.
             setIsProcessing(false);
             onCouponUnavailable();
+            return;
+          }
+          if (errorBody?.code === SALE_UNITS_CODE && onSaleUnits) {
+            setIsProcessing(false);
+            onSaleUnits((errorBody as unknown as { left: number }).left);
             return;
           }
           console.error('[CustomPaymentForm] Failed to update payment metadata');
