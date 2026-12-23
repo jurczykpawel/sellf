@@ -85,18 +85,17 @@ export async function POST(request: Request) {
   }
 
   if (parsed.value.honeypot) {
-    // Always log the hit so operators can see ongoing abuse, even after
-    // the bucket is exhausted. The response is identical on both paths
-    // to avoid leaking rate-limit state to bots.
-    await logEmbedFreeAccessEvent(adminClient, {
-      productId: product?.id ?? null,
-      productSlug: parsed.value.productSlug,
-      origin,
-      email: parsed.value.email,
-      status: 'bot_filtered',
-    });
-
-    await checkRateLimit('embed_free_access_honeypot', 20, 300);
+    // Bot hits are logged up to the network's limit, so a script cannot grow the log without end.
+    // The response is identical on both paths to avoid leaking rate-limit state to bots.
+    if (await checkRateLimit('embed_free_access_honeypot', 20, 300)) {
+      await logEmbedFreeAccessEvent(adminClient, {
+        productId: product?.id ?? null,
+        productSlug: parsed.value.productSlug,
+        origin,
+        email: parsed.value.email,
+        status: 'bot_filtered',
+      });
+    }
 
     return embedJson(
       {

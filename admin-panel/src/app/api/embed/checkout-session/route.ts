@@ -99,14 +99,17 @@ export async function POST(request: Request) {
   // covers everyone behind a NAT.
   const rateLimitOk = await checkRateLimit('embed_checkout_session', 30, 5);
   if (!rateLimitOk) {
-    await logEmbedCheckoutEvent(adminClient, {
-      productId: null,
-      productSlug: parsed.value.productSlug,
-      origin,
-      email: parsed.value.email,
-      action: 'paid_checkout',
-      status: 'rate_limited',
-    });
+    // One log row per network in five minutes, however many attempts are refused.
+    if (await checkRateLimit('embed_checkout_limited_log', 1, 5)) {
+      await logEmbedCheckoutEvent(adminClient, {
+        productId: null,
+        productSlug: parsed.value.productSlug,
+        origin,
+        email: parsed.value.email,
+        action: 'paid_checkout',
+        status: 'rate_limited',
+      });
+    }
     return embedJson({ error: 'Too many requests' }, 429, origin, allowedOrigins);
   }
 
