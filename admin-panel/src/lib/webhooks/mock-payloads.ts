@@ -129,7 +129,8 @@ export const WEBHOOK_MOCK_PAYLOADS: Record<string, any> = {
   'waitlist.signup': {
     customer: {
       locale: 'en',
-      email: 'interested@example.com'
+      email: 'interested@example.com',
+      emailConfirmed: false
     },
     product: {
       id: 'prod_upcoming_123',

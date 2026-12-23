@@ -119,6 +119,8 @@ export async function POST(request: Request) {
     await WebhookService.trigger('waitlist.signup', {
       customer: {
         email,
+        // Confirmed only for the signed-in account's own address; the seller's automation decides the rest.
+        emailConfirmed: email.toLowerCase() === user?.email?.toLowerCase(),
         ...(body.locale === 'pl' || body.locale === 'en' ? { locale: body.locale } : {}),
       },
       product: {

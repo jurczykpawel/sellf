@@ -71,10 +71,10 @@ const SELa = { id: 'sel-a', url: 'https://b', secret: 's2', product_filter_mode:
 const SELb = { id: 'sel-b', url: 'https://c', secret: 's3', product_filter_mode: 'selected' as const };
 
 describe('fetchEligibleEndpoints', () => {
-  it('returns all matching endpoints and skips the junction when no product context', async () => {
+  it('returns only all-mode endpoints and skips the junction without a product', async () => {
     const { client, captured } = makeClient([ALL, SELa], []);
     const result = await fetchEligibleEndpoints(client, 'access.expired', undefined);
-    expect(result.map((e) => e.id).sort()).toEqual(['all1', 'sel-a']);
+    expect(result.map((e) => e.id)).toEqual(['all1']);
     expect(captured.junctionQueried).toBe(false);
   });
 
