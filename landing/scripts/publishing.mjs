@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile, readdir, mkdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { publishedPosts, topics } from '../blog-validation.mjs';
+import { allPosts, pageProblems, publishedPosts, robotsProblems, topics } from '../blog-validation.mjs';
 const dist = new URL(process.env.PUBLISH_DIR || '../dist/', import.meta.url);
 const enabled = process.env.PUBLIC_ANALYTICS_ENABLED === 'true';
 const gtm = process.env.PUBLIC_GTM_ID || '';
@@ -100,7 +100,8 @@ await sharp(new URL('../public/favicon.svg', import.meta.url).pathname)
   .resize(180, 180)
   .png()
   .toFile(new URL('apple-touch-icon.png', dist).pathname);
-const posts = publishedPosts(fileURLToPath(new URL('../src/content/blog/', import.meta.url)));
+const content = fileURLToPath(new URL('../src/content/blog/', import.meta.url));
+const posts = publishedPosts(content);
 const site = 'https://sellf.app/';
 const home = (lang) => (lang === 'pl' ? '' : `${lang}/`);
 const postUrl = ({ lang, slug }) => `${site}${home(lang)}blog/${slug}/`;
@@ -192,3 +193,20 @@ for (const post of posts)
   await sharp(Buffer.from(card(post)))
     .png()
     .toFile(fileURLToPath(new URL(`og/blog/${post.slug}-${post.lang}.png`, dist)));
+
+// Read back the build as a crawler gets it; a draft has no page in the live one.
+const built = (name) => readFile(new URL(name, dist), 'utf8').catch(() => '');
+const gaps = robotsProblems(await built('robots.txt'));
+for (const post of allPosts(content)) {
+  const prefix = home(post.lang);
+  const html = await built(`${prefix}blog/${post.slug}/index.html`);
+  if (!html) {
+    if (!post.draft) gaps.push(`${prefix}blog/${post.slug}/index.html: brak pliku strony`);
+    continue;
+  }
+  gaps.push(...pageProblems(post, { html, sitemap: await built('sitemap.xml'), rss: await built(`${prefix}blog/rss.xml`), llms: await built('llms.txt') }));
+}
+if (gaps.length) {
+  console.error(`Zbudowany blog ma braki (${gaps.length}):\n- ${gaps.join('\n- ')}`);
+  process.exit(1);
+}

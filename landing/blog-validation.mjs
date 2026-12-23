@@ -29,6 +29,13 @@ export const rules = {
   lead: 40, // the main phrase has to stand in the first words of the text
   minWords: 300,
   minHeadings: 2,
+  leadWords: 60, // the first paragraph is the answer a search engine or an assistant quotes
+  leadSentences: [2, 3],
+  question: {
+    pl: /^(jak|jaki|jaka|jakie|ile|czy|co|kiedy|gdzie|dlaczego|czemu|który|która|które|kto|skąd|po co)(?!\p{L})/iu,
+    en: /^(how|what|why|when|where|which|who|can|do|does|is|are|should)(?!\p{L})/iu,
+  },
+  bots: ['Googlebot', 'OAI-SearchBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot'],
   translation: [0.6, 1.7],
   vagueLinks: /^(tutaj|tu|kliknij|więcej|czytaj więcej|here|click here|more|read more)$/i,
 };
@@ -49,6 +56,8 @@ const plain = (md) =>
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^#+\s.*$/gm, ' ')
     .replace(/[*_`>#]/g, '');
+// A full stop ends a sentence before a capital or a digit, unless it closes an abbreviation.
+const sentenceEnd = /(?<!(?<!\p{L})(?:np|m\.in|tzw|ok|e\.g|i\.e))[.!?…]+["”’)]*\s+(?=["„“(]?[\p{Lu}\p{N}])/u;
 const attr = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`, 'i').exec(tag)?.[1];
 const fileOf = (code, slug) => `src/content/blog/${code === defaultLocale ? '' : `${code}/`}${slug}.md`;
 
@@ -91,7 +100,7 @@ const mediaOf = (body) =>
     .sort();
 
 /** What a post file must contain whatever its language. */
-function seoProblems(post, code, slugs) {
+function seoProblems(post, code, slugs, published) {
   const { data, body } = post;
   const out = [];
   const tag = `${data.title ?? ''}${rules.suffix}`.length;
@@ -106,6 +115,13 @@ function seoProblems(post, code, slugs) {
     if (!headings.some((h) => mentions(data.keyword, h))) out.push(`fraza „${data.keyword}” nie występuje w żadnym nagłówku ##`);
   }
   if (headings.length < rules.minHeadings) out.push(`tylko ${headings.length} nagłówków ##, ma być co najmniej ${rules.minHeadings}`);
+  const lead = body.replace(/<!--[\s\S]*?-->/g, '').split(/\n\s*\n/).map((block) => plain(block).trim()).find(Boolean) ?? '';
+  const leadWords = lead.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  if (leadWords > rules.leadWords) out.push(`pierwszy akapit ma ${leadWords} słów, ma mieć do ${rules.leadWords}: to odpowiedź, którą cytuje wyszukiwarka i asystent AI`);
+  const sentences = lead.split(sentenceEnd).filter(Boolean).length;
+  if (sentences < rules.leadSentences[0] || sentences > rules.leadSentences[1]) out.push(`pierwszy akapit ma ${sentences} zdań, ma mieć ${rules.leadSentences.join('–')}`);
+  if (!headings.some((h) => rules.question[code].test(h) || h.trim().endsWith('?')))
+    out.push(`żaden nagłówek ## nie jest pytaniem klienta (np. „${code === defaultLocale ? 'Jak' : 'How to'} …”)`);
   const count = words(plain(body)).length;
   if (count < rules.minWords) out.push(`${count} słów, ma być co najmniej ${rules.minWords}`);
   if (!Object.hasOwn(topics, data.topic ?? '')) out.push(`brak tematu: pole topic ma mieć jedną z wartości ${Object.keys(topics).join(', ')}`);
@@ -119,13 +135,16 @@ function seoProblems(post, code, slugs) {
   for (const m of body.matchAll(/!\[([^\]]*)\]\(([^)\s]+)/g)) if (!m[1].trim()) out.push(`obraz ${m[2]} bez opisu alt`);
   const links = linksOf(body);
   for (const { text, href } of links) if (rules.vagueLinks.test(text.trim())) out.push(`link do ${href} ma tekst „${text.trim()}”: opisz, dokąd prowadzi`);
+  const draftLinks = new Set();
   for (const { href, local } of links.filter((l) => l.internal)) {
     if (code !== defaultLocale && !href.startsWith(`/${code}/`)) out.push(`link ${href} bez prefiksu języka /${code}/ (czytelnik wyląduje w innej wersji)`);
     if (code === defaultLocale && locales.some((c) => c !== code && href.startsWith(`/${c}/`))) out.push(`link ${href} prowadzi do innej wersji językowej`);
-    const post = /^\/blog\/(?:([^/#]+)\/)?(?:#.*)?$/.exec(local);
-    const known = isOffer(local) || local.startsWith('/privacy/') || (post && (!post[1] || slugs.has(post[1])));
+    const linked = /^\/blog\/(?:([^/#]+)\/)?(?:#.*)?$/.exec(local);
+    const known = isOffer(local) || local.startsWith('/privacy/') || (linked && (!linked[1] || slugs.has(linked[1])));
     if (!known) out.push(`link ${href} prowadzi do miejsca, którego nie ma na stronie`);
+    else if (!post.draft && linked?.[1] && !published.has(linked[1])) draftLinks.add(href);
   }
+  for (const href of draftLinks) out.push(`link ${href} prowadzi do szkicu: na stronie byłby 404`);
   if (!links.some((l) => l.internal && isOffer(l.local))) out.push('żadnego linku do oferty (/ albo /#pricing, /#features …): wpis ma prowadzić kupującego dalej');
   return out;
 }
@@ -151,43 +170,111 @@ const isDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') && !Number.isNa
 /** The Polish file owns the date; `updated` marks a later change and may differ per language. */
 const changed = (post, original) => post.data.updated ?? original.data.updated ?? original.data.date;
 
-/** Posts that are out, newest first: what the sitemap, feeds, llms.txt and share images are built from. */
-export function publishedPosts(dir) {
+const isReady = (posts, slug) => locales.every((code) => posts[code][slug] && !posts[code][slug].draft);
+
+/** Every post in every language it has; `draft` means it is not out. */
+export function allPosts(dir) {
   const posts = readPosts(dir);
-  return Object.entries(posts[defaultLocale])
-    .filter(([slug]) => locales.every((code) => posts[code][slug] && !posts[code][slug].draft))
-    .flatMap(([slug, original]) =>
-      locales.map((lang) => {
+  return Object.entries(posts[defaultLocale]).flatMap(([slug, original]) =>
+    locales
+      .filter((lang) => posts[lang][slug])
+      .map((lang) => {
         const post = posts[lang][slug];
-        return { ...post.data, slug, lang, date: original.data.date, updated: changed(post, original) };
+        return { ...post.data, slug, lang, draft: !isReady(posts, slug), date: original.data.date, updated: changed(post, original) };
       }),
-    )
-    .sort((a, b) => b.date.localeCompare(a.date));
+  );
 }
+
+/** Posts that are out, newest first: what the sitemap, feeds, llms.txt and share images are built from. */
+export const publishedPosts = (dir) => allPosts(dir).filter((p) => !p.draft).sort((a, b) => b.date.localeCompare(a.date));
 
 /** Every problem of the blog in `dir`, one line each, starting with the file to open. */
 export function blogProblems(dir) {
   const posts = readPosts(dir);
   const out = [];
   const slugs = new Set(Object.values(posts).flatMap((bySlug) => Object.keys(bySlug)));
+  const published = new Set([...slugs].filter((slug) => isReady(posts, slug)));
+  const seen = new Map();
   for (const slug of [...slugs].sort()) {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) out.push(`src/content/blog: nazwa pliku ${slug}.md to adres strony; tylko małe litery bez polskich znaków, cyfry i myślniki`);
     const by = Object.fromEntries(locales.map((code) => [code, posts[code][slug]]));
     if (!by[defaultLocale]) out.push(`${Object.values(by).find(Boolean).file}: brak polskiego oryginału (${slug}.md)`);
-    // One version cannot go out alone; a post that is a draft everywhere is work in progress.
+    // Drafts meet the same rules, because the owner reads them. Versions go out together.
     const ready = locales.filter((code) => by[code] && !by[code].draft);
-    if (ready.length && ready.length < locales.length) {
-      for (const code of locales.filter((c) => !ready.includes(c)))
-        out.push(`${fileOf(code, slug)}: wpis „${slug}” jest gotowy w ${ready.join(', ')}, a w ${code} ${by[code] ? 'ma draft: true' : 'brakuje pliku'}; wypuszczamy wszystkie wersje naraz`);
+    const held = ready.length ? locales.filter((c) => !ready.includes(c)) : locales.filter((c) => !by[c] && by[defaultLocale]);
+    for (const code of held) {
+      out.push(`${fileOf(code, slug)}: wpis „${slug}” jest ${ready.length ? `gotowy w ${ready.join(', ')}` : 'szkicem'}, a w ${code} ${by[code] ? 'ma draft: true' : 'brakuje pliku'}; wypuszczamy wszystkie wersje naraz`);
     }
-    for (const code of ready) {
-      const problems = seoProblems(by[code], code, slugs);
-      const { date, updated } = by[code].data;
-      if (code === defaultLocale && !isDay(date)) problems.push('brak daty publikacji: pole date w formacie RRRR-MM-DD');
-      if (updated !== undefined && !isDay(updated)) problems.push('pole updated (data zmiany) ma mieć format RRRR-MM-DD');
-      if (code !== defaultLocale && by[defaultLocale]) problems.push(...twinProblems(by[defaultLocale], by[code]));
-      out.push(...problems.map((m) => `${by[code].file}: ${m}`));
+    for (const [code, post] of Object.entries(by).filter(([, found]) => found)) {
+      const problems = seoProblems(post, code, slugs, published);
+      const { date, updated } = post.data;
+      if (!post.draft && code === defaultLocale && !isDay(date)) problems.push('brak daty publikacji: pole date w formacie RRRR-MM-DD');
+      if (!post.draft && updated !== undefined && !isDay(updated)) problems.push('pole updated (data zmiany) ma mieć format RRRR-MM-DD');
+      if (code !== defaultLocale && by[defaultLocale]) problems.push(...twinProblems(by[defaultLocale], post));
+      for (const [field, label] of [['title', 'tytuł'], ['description', 'opis'], ['keyword', 'fraza']]) {
+        const value = post.data[field];
+        const key = `${code} ${field} ${String(value).trim().toLowerCase()}`;
+        if (value && seen.has(key)) problems.push(`${label} „${value}” jest już we wpisie ${seen.get(key)}`);
+        else seen.set(key, post.file);
+      }
+      out.push(...problems.map((m) => `${post.file}: ${m}`));
     }
   }
   return out;
+}
+
+/** What a crawler that runs no JavaScript misses on a built post page and in the publishing files. */
+export function pageProblems(post, { html, sitemap, rss, llms }) {
+  const prefix = post.lang === defaultLocale ? '' : `${post.lang}/`;
+  const path = `blog/${post.slug}/`;
+  const url = `https://sellf.app/${prefix}${path}`;
+  const page = `${prefix}${path}index.html`;
+  const out = [];
+  const need = (ok, gap, file = page) => ok || out.push(`${file}: ${gap}`);
+  const h1 = html.match(/<h1[\s>]/g)?.length ?? 0;
+  need(h1 === 1, `${h1} nagłówków h1, ma być jeden`);
+  need(html.includes(`rel="canonical" href="${url}"`), `brak canonical na ${url}`);
+  for (const code of [...locales, 'x-default']) {
+    const href = `https://sellf.app/${locales.includes(code) && code !== defaultLocale ? `${code}/` : ''}${path}`;
+    need(new RegExp(`hreflang="${code}"\\s+href="${href}"`).test(html), `brak hreflang ${code} na ${href}`);
+  }
+  const data = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => JSON.parse(m[1]));
+  const byType = (type) => data.filter((d) => d['@type'] === type);
+  const posting = byType('BlogPosting')[0];
+  need(posting, 'brak BlogPosting w danych strukturalnych');
+  if (posting) {
+    const { headline, author, publisher, datePublished, dateModified, inLanguage, image } = posting;
+    for (const [name, ok] of Object.entries({
+      headline: headline === post.title,
+      'author z adresem': author?.name && author.url,
+      publisher: publisher?.name,
+      datePublished: post.draft ? datePublished : datePublished === post.date,
+      dateModified: post.draft ? dateModified : dateModified === post.updated,
+      inLanguage: inLanguage === post.lang,
+      image,
+    }))
+      need(ok, `BlogPosting: brak albo zły ${name}`);
+    need(author?.name && html.includes(`class="byline">${author.name}<`), 'brak widocznego autora zgodnego z danymi');
+    for (const day of [datePublished, dateModified]) need(html.includes(`<time datetime="${day}"`), `brak widocznej daty ${day} zgodnej z danymi`);
+  }
+  need(byType('BreadcrumbList').length, 'brak BreadcrumbList w danych strukturalnych');
+  const films = html.match(/<player-stack\b/g)?.length ?? 0;
+  const videos = byType('VideoObject');
+  need(videos.length === films, `${films} filmów, a ${videos.length} VideoObject w danych strukturalnych`);
+  for (const video of videos)
+    for (const name of ['name', 'description', 'thumbnailUrl', 'uploadDate', 'contentUrl'])
+      need(video[name] && (!name.endsWith('Url') || video[name].startsWith('https://sellf.app/')), `VideoObject: brak albo zły ${name}`);
+  need(html.includes(`name="robots" content="${post.draft ? 'noindex' : 'index, follow'}"`), `robots ma być ${post.draft ? 'noindex (szkic)' : 'index, follow'}`);
+  if (post.draft) return out;
+  const entry = sitemap.split('<url>').find((part) => part.startsWith(`<loc>${url}</loc>`));
+  need(entry?.includes('<lastmod>'), `brak ${url} z lastmod`, 'sitemap.xml');
+  need(rss.includes(`<link>${url}</link>`), `brak ${url}`, `${prefix}blog/rss.xml`);
+  need(llms.includes(`](${url})`), `brak ${url}`, 'llms.txt');
+  return out;
+}
+
+/** Search and answer bots that robots.txt shuts out. A group naming the bot wins over `*`. */
+export function robotsProblems(text) {
+  const named = (name) => text.split(/\n\s*\n/).find((group) => group.toLowerCase().split('\n').includes(`user-agent: ${name.toLowerCase()}`));
+  return rules.bots.filter((bot) => /^disallow:\s*\/\s*$/im.test(named(bot) ?? named('*') ?? '')).map((bot) => `robots.txt: ${bot} ma zakaz wejścia na stronę`);
 }

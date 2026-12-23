@@ -27,12 +27,14 @@ One post is two files with the same name: `src/content/blog/<slug>.md` (Polish) 
    - `date` (Polish file, `YYYY-MM-DD`); add `updated` after a later change, so the sitemap and feed say so;
    - `topic`: `funnels`, `products` or `integrations`, the same in both files (a new topic is one line in `blog-validation.mjs`);
    - `cover`: `product`, `price`, `field` (optional), `button`, `result`. The cover and the share image are drawn from these texts, so keep them short. No graphics needed.
-3. Write the text in Markdown: at least 300 words, two `##` headings, the phrase in the first 40 words and in a heading, and one link to the offer (`/#pricing`, `/#features`; in English `/en/#…`).
+3. Write the text in Markdown: a first paragraph of 2–3 sentences and at most 60 words, at least 300 words, two `##` headings with one of them a buyer’s question, the phrase in the first 40 words and in a heading, and one link to the offer (`/#pricing`, `/#features`; in English `/en/#…`).
 4. Pictures and films go to `public/assets/blog/<slug>/`. A picture needs alt text. A film uses the self-hosted player; copy the `<figure class="film">` block of an existing post and give it a `poster`. Its look, labels and the closing call to action come from `BlogPost.astro`, the same for every film.
 5. Preview the draft: `bun run build:drafts && bun run preview:drafts`, then open `http://127.0.0.1:4404/blog/`. `bun run dev` shows drafts too.
 6. Publish: remove `draft: true` from **both** files in the same change. Run `bun run build && bun run preview` to see the result.
 
-`bun run check:blog` (the build runs it first) stops on a post that is ready in one language only, on a missing or wrong field, on length limits and on links to places the site does not have. Each message names the file to open.
+`bun run check:blog` (`build` and `build:drafts` run it first) holds drafts to the same rules as ready posts. It stops on a missing language version, a missing or wrong field, length limits, a title, description or phrase used by another post, a link to a place the site does not have and a published post linking a draft. Each message names the file to open. `bun run dev` does not check, so write there.
+
+After the build `scripts/publishing.mjs` reads every post page without JavaScript and fails on a missing `h1`, canonical, hreflang, `BlogPosting`, `BreadcrumbList`, `VideoObject` (posts with a film), visible author and date or `robots` value, on a published post absent from the sitemap, RSS or `llms.txt`, and on a `robots.txt` that shuts out search and answer bots.
 
 Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml`, to `llms.txt`, and draws its 1200×630 share image (`dist/og/blog/<slug>-<lang>.png`). Drafts appear in none of these, and their films and pictures stay out of `dist`.
 
@@ -49,13 +51,12 @@ Publishing adds the post to the sitemap, to `/blog/rss.xml` or `/en/blog/rss.xml
    - a link to the offer (`/#feature-…`, `/#pricing`).
 6. English is a full text for a seller outside Poland: amounts in `$`, same headings and links.
 7. Language gate: run every Polish text through `/ghost` and its `harness.md`. No em dashes.
-8. Commands: `bun run new:post -- <slug> "<phrase>"`, write, then `bun run lint && bun run typecheck && bun run test`.
-   `bun run check:blog` skips drafts: to check SEO rules, drop `draft: true` locally, run it, restore it.
-9. Search and AI answers, checked by hand (the build does not see these):
-   - the first paragraph answers the question in 2–3 sentences, at most 60 words, and reads well on its own;
-   - at least one `##` heading is the buyer's question ("How to …", "Jak …");
-   - type the phrase into a search engine and its suggestions in each language, and use the words buyers use
-     (Polish: "lista mailingowa"); after a later change of substance set `updated`.
+8. Commands: `bun run new:post -- <slug> "<phrase>"`, write with `bun run dev`, then `bun run lint && bun run typecheck && bun run test`
+   and `bun run build:drafts`. Drafts are checked like ready posts.
+9. Search and AI answers. The build measures the lengths, the question heading and the page data; check by hand:
+   - the first paragraph really answers the buyer's question and reads well on its own;
+   - the question heading is how buyers ask: type the phrase into a search engine and its suggestions in each
+     language (Polish: "lista mailingowa"); after a later change of substance set `updated`.
 10. Keep `draft: true` in both files until the owner approves.
 
 ### Film and pictures of a post
