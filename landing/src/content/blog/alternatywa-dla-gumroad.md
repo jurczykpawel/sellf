@@ -1,7 +1,7 @@
 ---
-title: "Gumroad prowizja a Sellf: co wychodzi taniej?"
-keyword: "gumroad prowizja"
-description: "Gumroad prowizja i opłata za kartę przy 50 sprzedażach po 79 zł w porównaniu z Sellfem: Stripe, serwer, VAT i próg, od którego Sellf się opłaca."
+title: "Prowizja Gumroad a Sellf: co wychodzi taniej?"
+keyword: "prowizja Gumroad"
+description: "Prowizja Gumroad i opłata za kartę przy 50 sprzedażach po 79 zł w porównaniu z Sellfem: Stripe, serwer, VAT i próg, od którego Sellf się opłaca."
 date: 2026-12-23
 topic: products
 cover:
@@ -12,7 +12,7 @@ cover:
 draft: true
 ---
 
-Gumroad prowizja przy sprzedaży z Twojego linku to 10% i 0,50 $, a osobno płacisz jeszcze za obsługę karty. Przy 50 sprzedażach po 79 zł to około 676 zł miesięcznie. Sellf ze Stripe i serwerem kosztuje w tym samym przykładzie około 134 zł.
+Prowizja Gumroad przy sprzedaży z Twojego linku to 10% i 0,50 $, a osobno płacisz za obsługę karty. Przy 50 sprzedażach po 79 zł to około 676 zł miesięcznie. Sellf ze Stripe i serwerem kosztuje w tym samym przykładzie około 134 zł.
 
 <figure class="film">
 <player-stack src="/assets/blog/alternatywa-dla-gumroad/film-pl.mp4" poster="/assets/blog/alternatywa-dla-gumroad/film-pl.webp" title="Sprzedaż za 79 zł w Sellfie"></player-stack>
@@ -20,7 +20,7 @@ Gumroad prowizja przy sprzedaży z Twojego linku to 10% i 0,50 $, a osobno płac
 <figcaption>Zakup za 79 zł i zamówienie z pełną kwotą w panelu Sellfa, na wymyślonych danych.</figcaption>
 </figure>
 
-## Gumroad prowizja a Sellf: co wychodzi taniej przy 50 sprzedażach?
+## Prowizja Gumroad a Sellf: co wychodzi taniej przy 50 sprzedażach?
 
 Przykład: Ola sprzedaje e-book z szablonami za 79 zł, 50 razy w miesiącu, przez własne linki. To 3950 zł przychodu. Cenniki sprawdzone 23.12.2026: [Gumroad](https://gumroad.com/pricing), [opłaty Gumroad w pomocy](https://gumroad.com/help/article/66-gumroads-fees), [Stripe](https://stripe.com/en-pl/pricing) i [serwer DigitalOcean](https://www.digitalocean.com/pricing/droplets).
 
@@ -53,7 +53,7 @@ Jeśli liczysz na ruch z katalogu, nie chcesz zajmować się podatkami albo sprz
 
 Dodajesz produkt, wpisujesz cenę i wklejasz link do pliku. Klient płaci kartą, a w panelu widzisz zamówienie z pełną kwotą.
 
-<figure><img src="/assets/blog/alternatywa-dla-gumroad/pl/krok-1-zamowienie.webp" alt="Zamówienie w panelu Sellfa z kwotą 79 zł" width="828" height="200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-gumroad/pl/krok-1-zamowienie.webp" alt="Zamówienie w panelu Sellfa z kwotą 79 zł" width="670" height="144" loading="lazy" class="phone"></figure>
 
 Sellfa instalujesz u siebie i sam go aktualizujesz, więc dolicz na to czas albo osobę, która to zrobi. Klientów i zamówienia z Gumroad można przenieść do Sellfa agentem AI, co wymaga darmowej licencji Registered. Subskrypcji import nie przenosi, więc te zakłada się od nowa.
 

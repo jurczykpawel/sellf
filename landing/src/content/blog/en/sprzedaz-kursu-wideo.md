@@ -29,7 +29,7 @@ Sellf plays videos from YouTube, Vimeo, Wistia, Twitch and Bunny Stream (an HLS 
 2. Under **What the buyer gets**, click **Add Content Item**.
 3. **Video Embed** is already selected. Type the lesson title and paste the video address.
 
-   <figure><img src="/assets/blog/sprzedaz-kursu-wideo/en/krok-1-lekcja.webp" alt="A content item of the product: lesson title and video address" width="816" height="418" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/sprzedaz-kursu-wideo/en/krok-1-lekcja.webp" alt="A content item of the product: lesson title and video address" width="816" height="420" loading="lazy" class="phone"></figure>
 
 4. Repeat it for each lesson, save the product and make a test purchase.
 
@@ -37,7 +37,7 @@ Sellf plays videos from YouTube, Vimeo, Wistia, Twitch and Bunny Stream (an HLS 
 
 A buyer without an account gets a sign-in link by email. Once signed in, they see the lessons one under another on the product page, each with a title and a player. The purchase also stays under **My Products**. In the shop, only people who bought see the materials.
 
-<figure><img src="/assets/blog/sprzedaz-kursu-wideo/en/krok-2-kursant.webp" alt="The purchased course with a lesson in the player" width="859" height="700" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-kursu-wideo/en/krok-2-kursant.webp" alt="The purchased course with a lesson in the player" width="859" height="619" loading="lazy" class="phone"></figure>
 
 An unlisted YouTube video also opens for anyone who gets its address. If that matters to you, choose a service that lets you limit playback to your own site.
 

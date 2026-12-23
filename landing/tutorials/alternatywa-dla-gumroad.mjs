@@ -18,8 +18,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Sprzedajesz e-booka za siedemdziesiąt dziewięć złotych, pięćdziesiąt razy w miesiącu. Ile bierze platforma? W Sellfie dodajesz produkt i ustawiasz tę cenę.',
-        en: 'You sell an e-book for twenty dollars, fifty times a month. How much does the platform take? In Sellf you add the product and set that price.',
+        pl: 'Sprzedajesz e-booka za siedemdziesiąt dziewięć złotych, pięćdziesiąt razy w miesiącu. Ile z tego bierze platforma? W Sellfie dodajesz produkt, ustawiasz tę cenę i wklejasz link do swojego pliku.',
+        en: 'You sell an e-book for twenty dollars, fifty times a month. How much of that does the platform take? In Sellf you add the product, set that price and paste the link to your file.',
       },
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
@@ -29,11 +29,21 @@ export default {
     },
     {
       say: {
-        pl: 'Klientka płaci kartą na stronie produktu, a pieniądze idą na Twoje konto Stripe.',
-        en: 'The buyer pays by card on the product page, and the money goes to your Stripe account.',
+        pl: 'Klientka widzi Twoją stronę produktu: nazwę, cenę i miejsce na e-mail. Nie musi zakładać konta przed zakupem.',
+        en: 'The buyer sees your product page: the name, the price and a field for their email. They need no account before buying.',
+      },
+      async run(r, { locale }) {
+        await r.page.context().clearCookies({ name: /^sb-/ });
+        await r.go(`/${locale}/p/${slug}`, r.page.getByPlaceholder('you@example.com'));
+        await r.look(r.page.getByPlaceholder('you@example.com').first());
+      },
+    },
+    {
+      say: {
+        pl: 'Płaci kartą, a pieniądze idą na Twoje konto Stripe. Na e-mail dostaje link, którym wraca po swój plik.',
+        en: 'They pay by card, and the money goes to your Stripe account. They get a link by email to come back for the file.',
       },
       async run(r, { locale, m, signIn }) {
-        await r.page.context().clearCookies({ name: /^sb-/ });
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
         await r.buy(slug, { locale, pay: new RegExp(`^${m('checkout.payButton').split(' ')[0]}`), offer: sent });
         await r.look(sent.locator('..'));
@@ -42,16 +52,20 @@ export default {
     },
     {
       say: {
-        pl: 'W panelu widzisz zamówienie z pełną kwotą. Sellf nie potrąca prowizji, opłatę za płatność bierze Stripe.',
-        en: 'In the panel you see the order with the full amount. Sellf takes no commission, Stripe charges the payment fee.',
+        pl: 'W panelu widzisz zamówienie z pełną kwotą. Sellf nie potrąca z niej prowizji. Płacisz opłatę Stripe za kartę i serwer, na którym stoi sklep.',
+        en: 'In the panel you see the order with the full amount. Sellf takes no commission from it. You pay Stripe for the card and for the server your store runs on.',
       },
       shot: { name: 'krok-1-zamowienie', alt: { pl: 'Zamówienie w panelu Sellfa z kwotą 79 zł', en: 'An order in the Sellf panel with the amount of $20' } },
-      async run(r, { locale, data }) {
-        const product = r.page.locator('tbody').getByText(data.name).first();
-        await r.go(`/${locale}/dashboard/payments`, product);
-        const row = product.locator('xpath=ancestor::tr[1]');
+      async run(r, { locale }) {
+        // The visit in step 2 left an unpaid attempt; the film is about the paid order only.
+        const { error } = await r.db.from('payment_transactions').delete().eq('customer_email', 'pending@sellf.app');
+        if (error) throw error;
+        const customer = r.page.locator('tbody').getByText('anna@example.com').first();
+        await r.go(`/${locale}/dashboard/payments`, customer);
+        const row = customer.locator('xpath=ancestor::tr[1]');
         await r.look(row);
-        // Only the product and the amount: the whole table is too small to read on a phone.
+        await r.look(row.locator('td').nth(2));
+        // Only the buyer and the amount: the whole table is too small to read on a phone.
         await r.page.addStyleTag({ content: 'table{width:360px!important;min-width:0!important}td:nth-child(1),td:nth-child(n+4){display:none!important}td{padding:12px 8px!important;white-space:normal!important}' });
         await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
         const boxes = await Promise.all((await row.locator('td:visible').all()).map((cell) => cell.boundingBox()));

@@ -30,7 +30,7 @@ Sellf odtwarza filmy z YouTube, Vimeo, Wistia, Twitcha i Bunny Stream (adres pli
 2. W sekcji **Co dostaje klient** kliknij **Dodaj element treści**.
 3. Rodzaj **Wideo osadzone** jest już wybrany. Wpisz tytuł lekcji i wklej adres filmu.
 
-   <figure><img src="/assets/blog/sprzedaz-kursu-wideo/pl/krok-1-lekcja.webp" alt="Element treści w produkcie: tytuł lekcji i adres filmu" width="816" height="418" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/sprzedaz-kursu-wideo/pl/krok-1-lekcja.webp" alt="Element treści w produkcie: tytuł lekcji i adres filmu" width="816" height="420" loading="lazy" class="phone"></figure>
 
 4. Powtórz to dla każdej lekcji, zapisz produkt i zrób zakup testowy.
 
@@ -38,7 +38,7 @@ Sellf odtwarza filmy z YouTube, Vimeo, Wistia, Twitcha i Bunny Stream (adres pli
 
 Kto kupuje bez konta, dostaje na e-mail link logowania. Po zalogowaniu widzi na stronie produktu lekcje jedna pod drugą, każdą z tytułem i odtwarzaczem. Zakup zostaje też w zakładce **Moje produkty**. Materiały w sklepie widzi tylko ten, kto kupił.
 
-<figure><img src="/assets/blog/sprzedaz-kursu-wideo/pl/krok-2-kursant.webp" alt="Kupiony kurs z lekcją w odtwarzaczu" width="859" height="700" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/sprzedaz-kursu-wideo/pl/krok-2-kursant.webp" alt="Kupiony kurs z lekcją w odtwarzaczu" width="859" height="619" loading="lazy" class="phone"></figure>
 
 Film niepubliczny na YouTube obejrzy też każdy, kto dostanie jego adres. Jeśli to dla Ciebie ważne, wybierz usługę, która pozwala ograniczyć odtwarzanie do Twojej strony.
 

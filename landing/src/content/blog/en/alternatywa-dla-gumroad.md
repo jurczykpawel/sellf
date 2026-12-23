@@ -51,7 +51,7 @@ If you count on marketplace traffic, do not want to deal with tax or sell only n
 
 You add a product, set the price and paste a link to the file. The buyer pays by card and you see the order with the full amount in the panel.
 
-<figure><img src="/assets/blog/alternatywa-dla-gumroad/en/krok-1-zamowienie.webp" alt="An order in the Sellf panel with the amount of $20" width="828" height="200" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-gumroad/en/krok-1-zamowienie.webp" alt="An order in the Sellf panel with the amount of $20" width="552" height="144" loading="lazy" class="phone"></figure>
 
 You install Sellf yourself and keep it up to date, so count the time for that, or someone who will do it. Customers and orders from Gumroad can be moved into Sellf by an AI agent, which needs the free Registered licence. Subscriptions are not imported, so those have to be started again.
 
