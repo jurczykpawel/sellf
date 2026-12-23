@@ -9,13 +9,14 @@ import { NextRequest } from 'next/server';
 import { afterAll, vi } from 'vitest';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
 
-const hoisted = vi.hoisted(() => ({ sessionUser: null as { id: string; email: string } | null, headers: {} as Record<string, string> }));
+const hoisted = vi.hoisted(() => ({ sessionUser: null as { id: string; email: string } | null, headers: {} as Record<string, string>, client: null as unknown }));
 export const session = hoisted;
 vi.mock('next/headers', () => ({ headers: async () => new Headers(hoisted.headers), cookies: async () => ({ get: () => undefined, getAll: () => [], set: () => {} }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn }));
 vi.mock('@/lib/supabase/server', async () => {
   const { createAdminClient } = await import('@/lib/supabase/admin');
   return { createClient: async () => {
+    if (hoisted.client) return hoisted.client;
     const client = createAdminClient();
     return { from: client.from.bind(client), rpc: client.rpc.bind(client),
       auth: { getUser: async () => ({ data: { user: hoisted.sessionUser }, error: null }) } };

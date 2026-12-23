@@ -5,11 +5,12 @@ import { getOverdueTransferCount } from '@/lib/orders/bank-transfer-actions';
 import { isAuthEmailTemplatesNoticeNeeded } from '@/lib/actions/auth-email-templates';
 import AuthEmailTemplatesNotice from '@/components/dashboard/AuthEmailTemplatesNotice';
 import DashboardContent from '@/components/dashboard/DashboardContent';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 export default async function DashboardPage() {
   await verifyAdminAccess();
-  const supabase = await createClient();
+  // Webhook tables are readable by the server only; the administrator was checked above.
+  const supabase = createAdminClient();
   
   // Fetch failed webhooks count server-side for initial render
   let failedCount = 0;

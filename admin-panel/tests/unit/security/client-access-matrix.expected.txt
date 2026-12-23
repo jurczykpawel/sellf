@@ -158,7 +158,6 @@ policy | public.shop_config | Admins full access to shop_config | ALL | PERMISSI
 policy | public.shop_config | Public read access to shop_config | SELECT | PERMISSIVE | public | using true | check -
 policy | public.storefront_config | config_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.storefront_config_history | history_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
-policy | public.stripe_configurations | Admins full access to stripe_configurations | ALL | PERMISSIVE | public | using (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)) | check (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text))
 policy | public.stripe_customers | Users read own stripe_customer mapping | SELECT | PERMISSIVE | authenticated | using ((( SELECT auth.uid() AS uid) = user_id) OR ( SELECT is_admin() AS is_admin)) | check -
 policy | public.subscriptions | Users read own subscriptions | SELECT | PERMISSIVE | authenticated | using ((( SELECT auth.uid() AS uid) = user_id) OR ( SELECT is_admin() AS is_admin)) | check -
 policy | public.tags | Admins full access for tags | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
@@ -177,10 +176,6 @@ policy | public.video_progress | Admins can view all video progress | SELECT | P
 policy | public.video_progress | Users can insert own video progress | INSERT | PERMISSIVE | public | using - | check (( SELECT auth.uid() AS uid) = user_id)
 policy | public.video_progress | Users can update own video progress | UPDATE | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = user_id) | check -
 policy | public.video_progress | Users can view own video progress | SELECT | PERMISSIVE | public | using (( SELECT auth.uid() AS uid) = user_id) | check -
-policy | public.webhook_endpoint_products | Admins can manage webhook endpoint products | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
-policy | public.webhook_endpoints | Admins can manage webhook endpoints | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
-policy | public.webhook_logs | Admins can update webhook logs | UPDATE | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
-policy | public.webhook_logs | Admins can view webhook logs | SELECT | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.webhook_logs | Service role can delete webhook logs | DELETE | PERMISSIVE | public | using (( SELECT auth.role() AS role) = 'service_role'::text) | check -
 policy | public.webhook_logs | Service role can insert webhook logs | INSERT | PERMISSIVE | public | using - | check (( SELECT auth.role() AS role) = 'service_role'::text)
 realtime | public.payment_transactions
@@ -234,7 +229,6 @@ table | public.seat_reservations | authenticated | SELECT
 table | public.seller_embed_settings | authenticated | SELECT
 table | public.storefront_config | authenticated | SELECT
 table | public.storefront_config_history | authenticated | SELECT
-table | public.stripe_configurations | authenticated | DELETE,INSERT,SELECT,UPDATE
 table | public.stripe_customers | authenticated | SELECT
 table | public.subscriptions | authenticated | SELECT
 table | public.tags | anon | SELECT
@@ -245,6 +239,3 @@ table | public.variant_groups | anon | SELECT
 table | public.variant_groups | authenticated | DELETE,INSERT,SELECT,UPDATE
 table | public.video_events | authenticated | SELECT
 table | public.video_progress | authenticated | SELECT
-table | public.webhook_endpoint_products | authenticated | DELETE,INSERT,SELECT,UPDATE
-table | public.webhook_endpoints | authenticated | DELETE,INSERT,SELECT,UPDATE
-table | public.webhook_logs | authenticated | SELECT,UPDATE

@@ -33,8 +33,6 @@ import { findDeniedEventFeature } from '@/lib/webhooks/event-feature-gate';
 import { validateEndpointProducts, setEndpointScoping, getEndpointProductIdsMap } from '@/lib/webhooks/endpoint-products';
 import { encryptHeaderMap, decryptHeaderMap } from '@/lib/webhooks/custom-headers';
 
-const WEBHOOK_ENDPOINT_QUOTA = 50;
-
 const WEBHOOKS_FEATURE = 'webhooks' as const;
 const WEBHOOKS_FEATURE_DENIED =
   'Creating webhooks requires a free Registered license (or higher).';
@@ -187,7 +185,10 @@ export async function POST(request: NextRequest) {
     }>(request);
 
     const { events, description, is_active = true, product_filter_mode, product_ids } = body;
-    const url = typeof body.url === 'string' ? body.url.trim() : body.url;
+    if (body.url !== undefined && typeof body.url !== 'string') {
+      return apiError(request, 'INVALID_INPUT', 'URL must be a string');
+    }
+    const url = body.url?.trim();
     const { custom_headers, custom_payload_fields, payload_field_selection } = body as {
       custom_headers?: Record<string, string>;
       custom_payload_fields?: Record<string, unknown>;
@@ -268,23 +269,6 @@ export async function POST(request: NextRequest) {
       return apiError(request, 'INVALID_INPUT', 'Description must be 500 characters or less');
     }
 
-    // Per-tenant quota — prevents an API key from filling the endpoints table
-    // and starving the WebhookService dispatcher with thousands of subscribers.
-    const { count: existing, error: countError } = await adminClient
-      .from('webhook_endpoints')
-      .select('id', { count: 'exact', head: true });
-    if (countError) {
-      console.error('Error counting webhook endpoints:', countError);
-      return apiError(request, 'INTERNAL_ERROR', 'Failed to validate webhook quota');
-    }
-    if ((existing ?? 0) >= WEBHOOK_ENDPOINT_QUOTA) {
-      return apiError(
-        request,
-        'CONFLICT',
-        `Webhook endpoint quota reached (${WEBHOOK_ENDPOINT_QUOTA}). Delete unused endpoints before creating a new one.`,
-      );
-    }
-
     // The readable secret is returned once below; only its encrypted form is stored.
     const secret = generateWebhookSecret();
     let storedSecret: string;
@@ -314,6 +298,10 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error('Error creating webhook:', error);
+      // The database keeps the number of endpoints (enforce_webhook_endpoint_quota) and names the limit.
+      if (error.code === 'PT409') {
+        return apiError(request, 'CONFLICT', `Webhook endpoint quota reached (${error.details}). Delete unused endpoints before creating a new one.`);
+      }
       if (error.code === '23505') {
         return apiError(request, 'ALREADY_EXISTS', 'A webhook with this URL already exists');
       }

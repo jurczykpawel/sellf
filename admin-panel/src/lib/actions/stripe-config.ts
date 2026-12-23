@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import type { Database } from '@/types/database'
 import { requireAdminApi } from '@/lib/auth-server'
 import { withAdminAuth } from '@/lib/actions/admin-auth'
 import { decryptSecret, encryptSecret } from '@/lib/services/secret-encryption'
@@ -744,7 +745,7 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
     const signingSecret = created.secret
 
     // Persist to DB
-    const update: Record<string, string | null> = { webhook_endpoint_id: endpointId }
+    const update: Database['public']['Tables']['stripe_configurations']['Update'] = { webhook_endpoint_id: endpointId }
 
     if (signingSecret) {
       const encrypted = await encryptSecret(signingSecret)
@@ -754,14 +755,15 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
     }
 
     // UPDATE this mode's active row (DB-config installs); the other mode's row has its own account
-    const { count: activeCount } = await supabase
+    const db = createAdminClient()
+    const { count: activeCount } = await db
       .from('stripe_configurations')
       .select('*', { count: 'exact', head: true })
       .eq('mode', mode)
       .eq('is_active', true)
 
     if (activeCount && activeCount > 0) {
-      const { error: dbError } = await supabase
+      const { error: dbError } = await db
         .from('stripe_configurations')
         .update(update)
         .eq('mode', mode)
@@ -775,7 +777,7 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
       // Sentinel uses placeholder encryption fields that intentionally fail decryption so
       // getDecryptedStripeKeyInternal returns null → dbConfigured stays false → activeSource stays 'env'.
       const envKey = process.env.STRIPE_SECRET_KEY ?? ''
-      const { error: dbError } = await supabase
+      const { error: dbError } = await db
         .from('stripe_configurations')
         .insert({
           ...update,

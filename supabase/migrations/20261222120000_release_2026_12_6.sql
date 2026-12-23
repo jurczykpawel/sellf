@@ -3962,3 +3962,53 @@ ALTER TABLE public.bank_transfer_config ALTER COLUMN bank_transfer_grant_access_
 UPDATE public.bank_transfer_config SET bank_transfer_grant_access_on_placement=false;
 INSERT INTO public.audit_log(table_name,operation,new_values) SELECT 'bank_transfer_config','UPDATE',
   jsonb_build_object('action','bank_transfer.access_after_payment') FROM public.bank_transfer_config WHERE bank_transfer_enabled;
+
+-- ---------------------------------------------------------------------------
+-- Webhooks: what the database keeps
+-- ---------------------------------------------------------------------------
+
+-- Stored custom headers belong to the address they were given for. A new address keeps only headers
+-- written in the same statement (a new ciphertext always differs from the previous one).
+CREATE OR REPLACE FUNCTION public.stamp_webhook_url() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN NEW.url_changed_at := clock_timestamp();
+  ELSIF NEW.url IS DISTINCT FROM OLD.url THEN
+    NEW.url_changed_at := clock_timestamp();
+    IF NEW.custom_headers_encrypted IS NOT DISTINCT FROM OLD.custom_headers_encrypted THEN
+      NEW.custom_headers_encrypted := NULL;
+    END IF;
+  ELSE NEW.url_changed_at := OLD.url_changed_at;
+  END IF;
+  RETURN NEW;
+END $$;
+
+-- The number of webhook endpoints has a limit, held also under simultaneous inserts.
+CREATE FUNCTION public.enforce_webhook_endpoint_quota() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE quota constant int := 50;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('webhook_endpoints_quota'));
+  IF (SELECT count(*) FROM public.webhook_endpoints) >= quota THEN
+    RAISE EXCEPTION 'Webhook endpoint quota reached' USING ERRCODE = 'PT409', DETAIL = quota::text;
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.enforce_webhook_endpoint_quota() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_webhook_endpoint_quota() TO service_role;
+CREATE TRIGGER enforce_webhook_endpoint_quota BEFORE INSERT ON public.webhook_endpoints
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_webhook_endpoint_quota();
+
+-- Tables that hold secrets are read and written by the server only.
+REVOKE ALL ON public.webhook_endpoints, public.webhook_logs, public.webhook_endpoint_products,
+  public.stripe_configurations FROM anon, authenticated;
+DROP POLICY "Admins can manage webhook endpoints" ON public.webhook_endpoints;
+DROP POLICY "Admins can manage webhook endpoint products" ON public.webhook_endpoint_products;
+DROP POLICY "Admins can view webhook logs" ON public.webhook_logs;
+DROP POLICY "Admins can update webhook logs" ON public.webhook_logs;
+DROP POLICY "Admins full access to stripe_configurations" ON public.stripe_configurations;
+CREATE POLICY "Service role full access" ON public.webhook_endpoints FOR ALL TO service_role USING (true) WITH CHECK (true);
+CREATE POLICY "Service role full access" ON public.webhook_endpoint_products FOR ALL TO service_role USING (true) WITH CHECK (true);
+CREATE POLICY "Service role can update webhook logs" ON public.webhook_logs FOR UPDATE TO service_role USING (true) WITH CHECK (true);
+CREATE POLICY "Service role can view webhook logs" ON public.webhook_logs FOR SELECT TO service_role USING (true);
+CREATE POLICY "Service role full access" ON public.stripe_configurations FOR ALL TO service_role USING (true) WITH CHECK (true);

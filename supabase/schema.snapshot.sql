@@ -6740,6 +6740,26 @@ COMMENT ON FUNCTION public.enforce_product_type_immutable_after_sale() IS 'BEFOR
 
 
 --
+-- Name: enforce_webhook_endpoint_quota(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.enforce_webhook_endpoint_quota() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE quota constant int := 50;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('webhook_endpoints_quota'));
+  IF (SELECT count(*) FROM public.webhook_endpoints) >= quota THEN
+    RAISE EXCEPTION 'Webhook endpoint quota reached' USING ERRCODE = 'PT409', DETAIL = quota::text;
+  END IF;
+  RETURN NEW;
+END $$;
+
+
+ALTER FUNCTION public.enforce_webhook_endpoint_quota() OWNER TO postgres;
+
+--
 -- Name: enforce_whole_amounts_coupon(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -16379,7 +16399,11 @@ CREATE FUNCTION public.stamp_webhook_url() RETURNS trigger
     AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN NEW.url_changed_at := clock_timestamp();
-  ELSIF NEW.url IS DISTINCT FROM OLD.url THEN NEW.url_changed_at := clock_timestamp();
+  ELSIF NEW.url IS DISTINCT FROM OLD.url THEN
+    NEW.url_changed_at := clock_timestamp();
+    IF NEW.custom_headers_encrypted IS NOT DISTINCT FROM OLD.custom_headers_encrypted THEN
+      NEW.custom_headers_encrypted := NULL;
+    END IF;
   ELSE NEW.url_changed_at := OLD.url_changed_at;
   END IF;
   RETURN NEW;
@@ -23227,6 +23251,13 @@ CREATE TRIGGER enforce_product_type_immutable_after_sale BEFORE UPDATE OF produc
 
 
 --
+-- Name: webhook_endpoints enforce_webhook_endpoint_quota; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER enforce_webhook_endpoint_quota BEFORE INSERT ON public.webhook_endpoints FOR EACH ROW EXECUTE FUNCTION public.enforce_webhook_endpoint_quota();
+
+
+--
 -- Name: payment_transactions event_order_release; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -25036,20 +25067,6 @@ CREATE POLICY "Admins can manage revenue goals" ON public.revenue_goals USING ((
 
 
 --
--- Name: webhook_endpoint_products Admins can manage webhook endpoint products; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admins can manage webhook endpoint products" ON public.webhook_endpoint_products USING (( SELECT public.is_admin() AS is_admin));
-
-
---
--- Name: webhook_endpoints Admins can manage webhook endpoints; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admins can manage webhook endpoints" ON public.webhook_endpoints USING (( SELECT public.is_admin() AS is_admin));
-
-
---
 -- Name: order_bumps Admins can update order bumps; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -25061,13 +25078,6 @@ CREATE POLICY "Admins can update order bumps" ON public.order_bumps FOR UPDATE U
 --
 
 CREATE POLICY "Admins can update payment transactions for refunds" ON public.payment_transactions FOR UPDATE TO authenticated USING (( SELECT public.is_admin() AS is_admin));
-
-
---
--- Name: webhook_logs Admins can update webhook logs; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admins can update webhook logs" ON public.webhook_logs FOR UPDATE USING (( SELECT public.is_admin() AS is_admin));
 
 
 --
@@ -25096,13 +25106,6 @@ CREATE POLICY "Admins can view all video progress" ON public.video_progress FOR 
 --
 
 CREATE POLICY "Admins can view order bumps" ON public.order_bumps FOR SELECT USING (( SELECT public.is_admin() AS is_admin));
-
-
---
--- Name: webhook_logs Admins can view webhook logs; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admins can view webhook logs" ON public.webhook_logs FOR SELECT USING (( SELECT public.is_admin() AS is_admin));
 
 
 --
@@ -25173,13 +25176,6 @@ CREATE POLICY "Admins full access reservations" ON public.coupon_reservations TO
 --
 
 CREATE POLICY "Admins full access to shop_config" ON public.shop_config TO authenticated USING (( SELECT public.is_admin() AS is_admin)) WITH CHECK (( SELECT public.is_admin() AS is_admin));
-
-
---
--- Name: stripe_configurations Admins full access to stripe_configurations; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admins full access to stripe_configurations" ON public.stripe_configurations USING ((( SELECT public.is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text))) WITH CHECK ((( SELECT public.is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)));
 
 
 --
@@ -25488,6 +25484,20 @@ CREATE POLICY "Service role can update guest purchases" ON public.guest_purchase
 
 
 --
+-- Name: webhook_logs Service role can update webhook logs; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role can update webhook logs" ON public.webhook_logs FOR UPDATE TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: webhook_logs Service role can view webhook logs; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role can view webhook logs" ON public.webhook_logs FOR SELECT TO service_role USING (true);
+
+
+--
 -- Name: attribution_channel_rules Service role full access; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -25593,10 +25603,31 @@ CREATE POLICY "Service role full access" ON public.seller_license_keys TO servic
 
 
 --
+-- Name: stripe_configurations Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.stripe_configurations TO service_role USING (true) WITH CHECK (true);
+
+
+--
 -- Name: tutorial_progress Service role full access; Type: POLICY; Schema: public; Owner: postgres
 --
 
 CREATE POLICY "Service role full access" ON public.tutorial_progress TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: webhook_endpoint_products Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.webhook_endpoint_products TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: webhook_endpoints Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.webhook_endpoints TO service_role USING (true) WITH CHECK (true);
 
 
 --
@@ -27535,6 +27566,8 @@ function | public.end_refunded_subscription() | postgres | EXECUTE | postgres | 
 function | public.end_refunded_subscription_access() | postgres | EXECUTE | postgres | -
 function | public.enforce_product_type_immutable_after_sale() | postgres | EXECUTE | postgres | -
 function | public.enforce_product_type_immutable_after_sale() | service_role | EXECUTE | postgres | -
+function | public.enforce_webhook_endpoint_quota() | postgres | EXECUTE | postgres | -
+function | public.enforce_webhook_endpoint_quota() | service_role | EXECUTE | postgres | -
 function | public.enforce_whole_amounts_coupon() | postgres | EXECUTE | postgres | -
 function | public.enforce_whole_amounts_coupon() | service_role | EXECUTE | postgres | -
 function | public.enforce_whole_amounts_order_bump() | postgres | EXECUTE | postgres | -
@@ -29754,10 +29787,6 @@ table | public.storefront_config_history | postgres | TRUNCATE | postgres | -
 table | public.storefront_config_history | postgres | UPDATE | postgres | -
 table | public.storefront_config_history | service_role | INSERT | postgres | -
 table | public.storefront_config_history | service_role | SELECT | postgres | -
-table | public.stripe_configurations | authenticated | DELETE | postgres | -
-table | public.stripe_configurations | authenticated | INSERT | postgres | -
-table | public.stripe_configurations | authenticated | SELECT | postgres | -
-table | public.stripe_configurations | authenticated | UPDATE | postgres | -
 table | public.stripe_configurations | postgres | DELETE | postgres | -
 table | public.stripe_configurations | postgres | INSERT | postgres | -
 table | public.stripe_configurations | postgres | REFERENCES | postgres | -
@@ -29961,10 +29990,6 @@ table | public.video_progress | service_role | SELECT | postgres | -
 table | public.video_progress | service_role | TRIGGER | postgres | -
 table | public.video_progress | service_role | TRUNCATE | postgres | -
 table | public.video_progress | service_role | UPDATE | postgres | -
-table | public.webhook_endpoint_products | authenticated | DELETE | postgres | -
-table | public.webhook_endpoint_products | authenticated | INSERT | postgres | -
-table | public.webhook_endpoint_products | authenticated | SELECT | postgres | -
-table | public.webhook_endpoint_products | authenticated | UPDATE | postgres | -
 table | public.webhook_endpoint_products | postgres | DELETE | postgres | -
 table | public.webhook_endpoint_products | postgres | INSERT | postgres | -
 table | public.webhook_endpoint_products | postgres | REFERENCES | postgres | -
@@ -29979,10 +30004,6 @@ table | public.webhook_endpoint_products | service_role | SELECT | postgres | -
 table | public.webhook_endpoint_products | service_role | TRIGGER | postgres | -
 table | public.webhook_endpoint_products | service_role | TRUNCATE | postgres | -
 table | public.webhook_endpoint_products | service_role | UPDATE | postgres | -
-table | public.webhook_endpoints | authenticated | DELETE | postgres | -
-table | public.webhook_endpoints | authenticated | INSERT | postgres | -
-table | public.webhook_endpoints | authenticated | SELECT | postgres | -
-table | public.webhook_endpoints | authenticated | UPDATE | postgres | -
 table | public.webhook_endpoints | postgres | DELETE | postgres | -
 table | public.webhook_endpoints | postgres | INSERT | postgres | -
 table | public.webhook_endpoints | postgres | REFERENCES | postgres | -
@@ -29997,8 +30018,6 @@ table | public.webhook_endpoints | service_role | SELECT | postgres | -
 table | public.webhook_endpoints | service_role | TRIGGER | postgres | -
 table | public.webhook_endpoints | service_role | TRUNCATE | postgres | -
 table | public.webhook_endpoints | service_role | UPDATE | postgres | -
-table | public.webhook_logs | authenticated | SELECT | postgres | -
-table | public.webhook_logs | authenticated | UPDATE | postgres | -
 table | public.webhook_logs | postgres | DELETE | postgres | -
 table | public.webhook_logs | postgres | INSERT | postgres | -
 table | public.webhook_logs | postgres | REFERENCES | postgres | -
