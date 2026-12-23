@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
 import { NextRequest } from 'next/server';
-import { afterEach, vi } from 'vitest';
+import { afterAll, afterEach, vi } from 'vitest';
 import recordedCharge from '../../fixtures/stripe/charge_full_current.json';
 import recordedRefund from '../../fixtures/stripe/refund_failed_current.json';
 import { getTestDatabaseContainer } from '../../helpers/database-container';
@@ -153,8 +153,18 @@ export async function administrator(): Promise<string> {
   sql(`INSERT INTO public.admin_users(user_id) VALUES('${id}') ON CONFLICT DO NOTHING;`);
   return h.admin = id;
 }
+const products = new Set<string>();
+// Orders left behind would count in the shop-wide statistics other tests read.
+afterAll(() => {
+  if (!products.size) return;
+  const ids = [...products].map(id => `'${id}'`).join(',');
+  sql(`DELETE FROM public.payment_transactions WHERE product_id IN (${ids});
+    DELETE FROM public.admin_actions WHERE details->>'product_id' IN (${ids});
+    DELETE FROM public.products WHERE id IN (${ids});`);
+});
 export function product(name: string, extra: { bundle?: boolean } = {}): string {
   const id = randomUUID();
+  products.add(id);
   sql(`INSERT INTO public.products(id,name,slug,price,currency,is_refundable,is_bundle) VALUES('${id}','${name}','rs-${id}',100,'PLN',true,${!!extra.bundle});`);
   return id;
 }
