@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Monitoruj nieudane dostawy webhooków Sellfa i ponawiaj je automatycznie\n\n### Jak to działa\nWebhooki padają po cichu - odbiorca leżał minutę i Twoja automatyzacja faktur/CRM bezgłośnie przegapiła sprzedaż. Co godzinę ten workflow listuje endpointy webhooków [Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych, ściąga logi nieudanych dostaw każdego z nich, alarmuje Cię na Telegramie (endpoint + nieudane eventy) i od razu kolejkuje retry do pięciu dostaw na endpoint przez API Sellfa. Samonaprawiająca się hydraulika dla wszystkiego, co zbudowałeś na webhookach.\n\n### Konfiguracja\n1. W adminie Sellfa utwórz klucz API (**Settings → API keys**).\n2. Uzupełnij **Configuration (EDIT ME)**: adres Sellfa, klucz API i id czatu Telegrama.\n3. Podłącz credentials bota Telegrama w **Alert on Telegram**.\n4. Aktywuj.\n\n### Możliwości modyfikacji\nPodnieś limit ponowień w **Split Log IDs** (domyślnie 5 na endpoint na przebieg). Nie chcesz auto-retry? Skasuj gałąź retry i zostaw same alerty. Telegram → Slack/Discord przez HTTP z incoming webhookiem."
+        "content": "## Monitoruj nieudane dostawy webhooków Sellfa i ponawiaj je automatycznie\n\n### Jak to działa\nWebhooki padają po cichu - odbiorca leżał minutę i Twoja automatyzacja faktur/CRM bezgłośnie przegapiła sprzedaż. Co godzinę ten workflow listuje endpointy webhooków [Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych, ściąga logi nieudanych dostaw każdego z nich, alarmuje Cię na Telegramie (endpoint + nieudane eventy) i od razu kolejkuje retry do pięciu dostaw na endpoint przez API Sellfa. Samonaprawiająca się hydraulika dla wszystkiego, co zbudowałeś na webhookach.\n\n### Konfiguracja\n1. W adminie Sellfa utwórz klucz API (**Settings → API keys**).\n2. Uzupełnij **Configuration (EDIT ME)**: adres Sellfa i id czatu Telegrama. W **Get Failed Logs** i **Retry Failed Delivery** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <klucz API>`.\n3. Podłącz credentials bota Telegrama w **Alert on Telegram**.\n4. Aktywuj.\n\n### Możliwości modyfikacji\nPodnieś limit ponowień w **Split Log IDs** (domyślnie 5 na endpoint na przebieg). Nie chcesz auto-retry? Skasuj gałąź retry i zostaw same alerty. Telegram → Slack/Discord przez HTTP z incoming webhookiem."
       }
     },
     {
@@ -88,12 +88,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "telegramChatId",
               "value": "your-telegram-chat-id",
@@ -106,7 +100,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey from Sellf admin -> Settings -> API keys."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Get Failed Logs, Retry Failed Delivery): Name Authorization, Value Bearer <klucz API>."
     },
     {
       "id": "http-2",
@@ -120,18 +114,11 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/webhooks/logs?status=failed&limit=50",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "notes": "One call lists failed deliveries across all endpoints."
     },
@@ -195,18 +182,11 @@
       "parameters": {
         "method": "POST",
         "url": "={{ $json.retryUrl }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "notes": "Queues the delivery for a fresh attempt through Sellf's own retry pipeline."
     }

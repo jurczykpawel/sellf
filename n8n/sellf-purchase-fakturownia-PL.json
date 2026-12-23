@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Wystawiaj fakturę VAT w Fakturowni za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, mapuje zamówienie na fakturę VAT Fakturowni oznaczoną jako opłaconą kartą i wystawia ją przez API. Sukces i błąd lądują w osobnych nodach końcowych - nieudana faktura nigdy nie przechodzi niezauważona.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Fakturowni weź nazwę konta (subdomenę) i token API (Ustawienia → API).\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, konto + token Fakturowni, stawkę VAT.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nFakturownia umie sama wysłać fakturę mailem do kupującego - włącz w ustawieniach konta albo dołóż HTTP node z endpointem wysyłki za **Extract Invoice Result**. Podepnij **Log Error** do Slacka albo maila."
+        "content": "## Wystawiaj fakturę VAT w Fakturowni za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, mapuje zamówienie na fakturę VAT Fakturowni oznaczoną jako opłaconą kartą i wystawia ją przez API. Sukces i błąd lądują w osobnych nodach końcowych - nieudana faktura nigdy nie przechodzi niezauważona.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Fakturowni weź nazwę konta (subdomenę) i token API (Ustawienia → API).\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, konto Fakturowni, stawkę VAT. W **Create Fakturownia Invoice** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <token API Fakturowni>`.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nFakturownia umie sama wysłać fakturę mailem do kupującego - włącz w ustawieniach konta albo dołóż HTTP node z endpointem wysyłki za **Extract Invoice Result**. Podepnij **Log Error** do Slacka albo maila.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -142,12 +142,6 @@
               "type": "string"
             },
             {
-              "id": "a3",
-              "name": "fakturowniaApiToken",
-              "value": "paste-your-fakturownia-api-token",
-              "type": "string"
-            },
-            {
               "id": "a4",
               "name": "vatRate",
               "value": 23,
@@ -160,7 +154,7 @@
           "stripBinary": false
         }
       },
-      "notes": "fakturowniaAccount = the subdomain of your Fakturownia panel (ACCOUNT.fakturownia.pl). webhookSecret from Sellf admin -> Settings -> Webhooks."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Create Fakturownia Invoice): Name Authorization, Value Bearer <token API Fakturowni>."
     },
     {
       "id": "verify-1",
@@ -345,7 +339,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const config = $('Configuration (EDIT ME)').first().json;\nconst d = $input.first().json;\nconst today = new Date().toISOString().split('T')[0];\n\nconst buyerName = d.invoiceCompany\n  || ((d.firstName || '') + ' ' + (d.lastName || '')).trim()\n  || d.email;\n\nconst invoice = {\n  api_token: config.fakturowniaApiToken,\n  invoice: {\n    kind: 'vat',\n    number: null,\n    sell_date: today,\n    issue_date: today,\n    payment_to: today,\n    payment_type: 'card',\n    status: 'paid',\n    currency: d.currency || 'PLN',\n    buyer_name: buyerName,\n    buyer_tax_no: d.invoiceNip,\n    buyer_street: d.invoiceAddress || '',\n    buyer_city: d.invoiceCity || '',\n    buyer_post_code: d.invoicePostalCode || '',\n    buyer_country: d.invoiceCountry || 'PL',\n    buyer_email: d.email,\n    positions: [{\n      name: d.productName,\n      quantity: 1,\n      total_price_gross: d.amount,\n      tax: Number(config.vatRate)\n    }]\n  }\n};\n\nreturn [{ json: {\n  _url: `https://${config.fakturowniaAccount}.fakturownia.pl/invoices.json`,\n  _body: JSON.stringify(invoice),\n} }];"
+        "jsCode": "const config = $('Configuration (EDIT ME)').first().json;\nconst d = $input.first().json;\nconst today = new Date().toISOString().split('T')[0];\n\nconst buyerName = d.invoiceCompany\n  || ((d.firstName || '') + ' ' + (d.lastName || '')).trim()\n  || d.email;\n\nconst invoice = {\n  invoice: {\n    kind: 'vat',\n    number: null,\n    sell_date: today,\n    issue_date: today,\n    payment_to: today,\n    payment_type: 'card',\n    status: 'paid',\n    currency: d.currency || 'PLN',\n    buyer_name: buyerName,\n    buyer_tax_no: d.invoiceNip,\n    buyer_street: d.invoiceAddress || '',\n    buyer_city: d.invoiceCity || '',\n    buyer_post_code: d.invoicePostalCode || '',\n    buyer_country: d.invoiceCountry || 'PL',\n    buyer_email: d.email,\n    positions: [{\n      name: d.productName,\n      quantity: 1,\n      total_price_gross: d.amount,\n      tax: Number(config.vatRate)\n    }]\n  }\n};\n\nreturn [{ json: {\n  _url: `https://${config.fakturowniaAccount}.fakturownia.pl/invoices.json`,\n  _body: JSON.stringify(invoice),\n} }];"
       }
     },
     {
@@ -380,9 +374,11 @@
             }
           },
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
-      "notes": "The api_token travels in the body - Fakturownia's scheme. neverError: failures land in Log Error instead of killing the run."
+      "notes": "Token idzie w poświadczeniu Header Auth. neverError: błędy kończą bieg jako nieudany po obsłużeniu odpowiedzi."
     },
     {
       "id": "if-success",
@@ -505,6 +501,20 @@
         580
       ],
       "notes": "Każda dostawa działa raz. Ponowne wysłanie z Sellfa nic nie zrobi: gdy dalszy krok się nie uda, otwórz nieudany bieg w n8n i kliknij Retry."
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Invoice not created: ' + $json.error }}"
+      },
+      "id": "3717f4ea-ce6b-579c-95f0-4cd9eeb5db68",
+      "name": "Stop on Rejected Invoice",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        560
+      ],
+      "notes": "Zapisuje bieg jako nieudany. Retry nie wysyła faktury ponownie: po usunięciu przyczyny wystaw ją ręcznie."
     }
   ],
   "connections": {
@@ -653,10 +663,23 @@
           }
         ]
       ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Stop on Rejected Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

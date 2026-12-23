@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Create a wFirma invoice for every B2B Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header, keeps only purchases where the buyer requested an invoice and provided a NIP (Polish tax id), converts the gross amount to net for your VAT rate, maps the order to a wFirma invoice marked as paid and creates it via the wFirma API. Success and failure both land in dedicated end nodes, so a failed invoice never goes unnoticed.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In wFirma create an API token (Settings → API).\n3. Fill in **Configuration (EDIT ME)**: webhook secret, wFirma API token, VAT rate.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nChange the VAT rate in **Configuration** (the net conversion follows automatically). Wire **Log Error** to Slack or email so a failed invoice pings you immediately."
+        "content": "## Create a wFirma invoice for every B2B Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header, keeps only purchases where the buyer requested an invoice and provided a NIP (Polish tax id), converts the gross amount to net for your VAT rate, maps the order to a wFirma invoice marked as paid and creates it via the wFirma API. Success and failure both land in dedicated end nodes, so a failed invoice never goes unnoticed.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In wFirma create an API token (Settings → API).\n3. Fill in **Configuration (EDIT ME)**: webhook secret, VAT rate. On **Send to wFirma** select a Header Auth credential: Name `Authorization`, Value `Bearer <wFirma API token>`.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nChange the VAT rate in **Configuration** (the net conversion follows automatically). Wire **Log Error** to Slack or email so a failed invoice pings you immediately.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
       }
     },
     {
@@ -136,12 +136,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "wfirmaApiToken",
-              "value": "paste-your-wfirma-api-token",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "vatRate",
               "value": 23,
@@ -154,7 +148,7 @@
           "stripBinary": false
         }
       },
-      "notes": "wfirmaApiToken from wFirma -> Settings -> API. webhookSecret from Sellf admin -> Settings -> Webhooks."
+      "notes": "Keys live in an n8n Header Auth credential (nodes: Send to wFirma): Name Authorization, Value Bearer <wFirma API token>."
     },
     {
       "id": "verify-1",
@@ -358,10 +352,6 @@
         "headerParameters": {
           "parameters": [
             {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.wfirmaApiToken }}"
-            },
-            {
               "name": "Content-Type",
               "value": "application/json"
             },
@@ -382,7 +372,9 @@
             }
           },
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -506,6 +498,20 @@
         580
       ],
       "notes": "Runs each delivery once. Resending it from Sellf does nothing: if a later step failed, open the failed run in n8n and click Retry."
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Invoice not created: ' + $json.error }}"
+      },
+      "id": "5fb78121-9710-59f8-ae6e-100b7ee825e6",
+      "name": "Stop on Rejected Invoice",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        560
+      ],
+      "notes": "Saves the run as failed. Retry does not send the invoice again: fix the cause, then issue it by hand."
     }
   ],
   "connections": {
@@ -654,10 +660,23 @@
           }
         ]
       ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Stop on Rejected Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

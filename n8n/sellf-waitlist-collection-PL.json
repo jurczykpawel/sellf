@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 420,
-        "content": "## Zbieraj zapisy na waitlistę Sellfa do listy w Listmonku\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - potrafi pokazać formularz waitlisty na stronie produktu przed premierą. Każdy zapis emituje podpisany webhook `waitlist.signup`; ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, odpowiada od razu i zapisuje osobę na listę [Listmonka](https://listmonk.app) z nazwą i id produktu w atrybutach - więc na premierę mailujesz dokładnie do tych, którzy o ten produkt prosili. W pełni self-hosted od początku do końca.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Listmonku utwórz użytkownika API (**Admin → Settings → Users**) i zanotuj id listy docelowej.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Listmonka, użytkownika API, token i id listy.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n; aktywuj i włącz waitlistę na produkcie Sellfa.\n\n### Możliwości modyfikacji\nDouble opt-in Listmonka zastępuje osobny mail \"dzięki za zapis\" - przełącz `preconfirm_subscriptions` na `true` w **Add to Listmonk**, jeśli go nie chcesz. Wolisz MailerLite albo Mailchimpa? Podmień ostatni node."
+        "content": "## Zbieraj zapisy na waitlistę Sellfa do listy w Listmonku\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - potrafi pokazać formularz waitlisty na stronie produktu przed premierą. Każdy zapis emituje podpisany webhook `waitlist.signup`; ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, odpowiada od razu i zapisuje osobę na listę [Listmonka](https://listmonk.app) z nazwą i id produktu w atrybutach - więc na premierę mailujesz dokładnie do tych, którzy o ten produkt prosili. W pełni self-hosted od początku do końca.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W Listmonku utwórz użytkownika API (**Admin → Settings → Users**) i zanotuj id listy docelowej.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Listmonka i id listy. W **Add to Listmonk** wybierz poświadczenie Header Auth: Name `Authorization`, Value `token <użytkownik API>:<token API>`.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n; aktywuj i włącz waitlistę na produkcie Sellfa.\n\n### Możliwości modyfikacji\nDouble opt-in Listmonka zastępuje osobny mail \"dzięki za zapis\" - przełącz `preconfirm_subscriptions` na `true` w **Add to Listmonk**, jeśli go nie chcesz. Wolisz MailerLite albo Mailchimpa? Podmień ostatni node.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -126,18 +126,6 @@
               "type": "string"
             },
             {
-              "id": "a3",
-              "name": "listmonkUser",
-              "value": "api-user-name",
-              "type": "string"
-            },
-            {
-              "id": "a4",
-              "name": "listmonkToken",
-              "value": "paste-the-api-user-token",
-              "type": "string"
-            },
-            {
               "id": "a5",
               "name": "listmonkListId",
               "value": 1,
@@ -150,7 +138,7 @@
           "stripBinary": false
         }
       },
-      "notes": "webhookSecret from Sellf admin -> Settings -> Webhooks. listmonkUser/listmonkToken = an API user from Listmonk -> Admin -> Settings -> Users."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Add to Listmonk): Name Authorization, Value token <użytkownik API>:<token API>."
     },
     {
       "id": "verify-1",
@@ -299,10 +287,6 @@
         "headerParameters": {
           "parameters": [
             {
-              "name": "Authorization",
-              "value": "={{ 'token ' + $('Configuration (EDIT ME)').item.json.listmonkUser + ':' + $('Configuration (EDIT ME)').item.json.listmonkToken }}"
-            },
-            {
               "name": "Content-Type",
               "value": "application/json"
             }
@@ -319,7 +303,9 @@
             }
           },
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "notes": "statusCode 200 = subscribed, 409 = already on the list (safe). Double opt-in stays on - Listmonk sends the confirmation email."
     },
@@ -441,7 +427,9 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

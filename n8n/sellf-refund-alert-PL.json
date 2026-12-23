@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 400,
-        "content": "## Alert na Telegramie o oczekujących zwrotach w Sellfie\n\n### Jak to działa\nCo 15 minut ten workflow pyta REST API [Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych o wnioski o zwrot ze statusem `pending`. Jeśli jakieś są, dostajesz jedną wiadomość z listą - klient, produkt, kwota - i przypomnieniem, żeby obsłużyć je w panelu. Brak oczekujących = brak wiadomości: cisza znaczy czysto. Czas reakcji na zwrot to sygnał zaufania (a w UE także zegar prawny) - to trzyma go krótko.\n\n### Konfiguracja\n1. W adminie Sellfa utwórz klucz API (**Settings → API keys**).\n2. Uzupełnij **Configuration (EDIT ME)**: adres Sellfa, klucz API i id czatu Telegrama.\n3. Podłącz credentials bota Telegrama w **Send to Telegram**.\n4. Aktywuj.\n\n### Możliwości modyfikacji\nZmień interwał w **Every 15 Minutes** (dla małych sklepów co godzinę wystarczy). Dołóż filtr kwoty w **Format Alert** albo podmień Telegrama na Slacka/Discorda przez HTTP z incoming webhookiem."
+        "content": "## Alert na Telegramie o oczekujących zwrotach w Sellfie\n\n### Jak to działa\nCo 15 minut ten workflow pyta REST API [Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych o wnioski o zwrot ze statusem `pending`. Jeśli jakieś są, dostajesz jedną wiadomość z listą - klient, produkt, kwota - i przypomnieniem, żeby obsłużyć je w panelu. Brak oczekujących = brak wiadomości: cisza znaczy czysto. Czas reakcji na zwrot to sygnał zaufania (a w UE także zegar prawny) - to trzyma go krótko.\n\n### Konfiguracja\n1. W adminie Sellfa utwórz klucz API (**Settings → API keys**).\n2. Uzupełnij **Configuration (EDIT ME)**: adres Sellfa i id czatu Telegrama. W **Get Pending Refunds** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <klucz API>`.\n3. Podłącz credentials bota Telegrama w **Send to Telegram**.\n4. Aktywuj.\n\n### Możliwości modyfikacji\nZmień interwał w **Every 15 Minutes** (dla małych sklepów co godzinę wystarczy). Dołóż filtr kwoty w **Format Alert** albo podmień Telegrama na Slacka/Discorda przez HTTP z incoming webhookiem."
       }
     },
     {
@@ -88,12 +88,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "telegramChatId",
               "value": "your-telegram-chat-id",
@@ -106,7 +100,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey from Sellf admin -> Settings -> API keys."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Get Pending Refunds): Name Authorization, Value Bearer <klucz API>."
     },
     {
       "id": "http-1",
@@ -120,18 +114,11 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/refund-requests?status=pending",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {

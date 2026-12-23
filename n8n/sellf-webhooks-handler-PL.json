@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 420,
-        "content": "## Kieruj wszystkie webhooki Sellfa do własnych automatyzacji (starter)\n\n### Jak to działa\nWorkflow, od którego warto zacząć: [Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - podpisuje każdą dostawę webhooka nagłówkiem HMAC `X-Sellf-Signature`. Ten starter weryfikuje podpis (styl Stripe, ochrona przed replay, świadomy rotacji sekretu), odpowiada od razu i kieruje każdy typ eventu - `purchase.completed`, `lead.captured`, `waitlist.signup`, `access.expired`, `refund.issued` plus tor `other` na całą resztę - do osobnej gałęzi-placeholdera. Podmień placeholdery na swoją logikę i masz zweryfikowany, przyszłościowy hub integracji Sellfa.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa (node **Sellf Webhook**) i skopiuj signing secret.\n2. Wklej sekret w **Configuration (EDIT ME)**.\n3. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n4. Użyj przycisku **Send test** przy endpoincie w Sellfie - dostawa wyląduje na gałęzi `other`, dowodząc działania całej rury.\n\n### Możliwości modyfikacji\nPodmieniaj placeholdery na realne nody albo kasuj niepotrzebne tory. Eventy subskrypcyjne (`subscription.*`, `invoice.*`) przychodzą na `other` - dołóż reguły Switcha, gdy zaczniesz sprzedawać subskrypcje."
+        "content": "## Kieruj wszystkie webhooki Sellfa do własnych automatyzacji (starter)\n\n### Jak to działa\nWorkflow, od którego warto zacząć: [Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - podpisuje każdą dostawę webhooka nagłówkiem HMAC `X-Sellf-Signature`. Ten starter weryfikuje podpis (styl Stripe, ochrona przed replay, świadomy rotacji sekretu), odpowiada od razu i kieruje każdy typ eventu - `purchase.completed`, `lead.captured`, `waitlist.signup`, `access.expired`, `refund.issued` plus tor `other` na całą resztę - do osobnej gałęzi-placeholdera. Podmień placeholdery na swoją logikę i masz zweryfikowany, przyszłościowy hub integracji Sellfa.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa (node **Sellf Webhook**) i skopiuj signing secret.\n2. Wklej sekret w **Configuration (EDIT ME)**.\n3. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n4. Użyj przycisku **Send test** przy endpoincie w Sellfie - dostawa wyląduje na gałęzi `other`, dowodząc działania całej rury.\n\n### Możliwości modyfikacji\nPodmieniaj placeholdery na realne nody albo kasuj niepotrzebne tory. Eventy subskrypcyjne (`subscription.*`, `invoice.*`) przychodzą na `other` - dołóż reguły Switcha, gdy zaczniesz sprzedawać subskrypcje.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -533,7 +533,9 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

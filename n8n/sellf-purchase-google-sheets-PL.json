@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 420,
-        "content": "## Loguj każdą sprzedaż Sellfa do arkusza Google\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature` (styl Stripe, ochrona przed replay), odpowiada od razu i dopisuje jeden porządny wiersz na sprzedaż: data, klient, produkt, kwota, bump, kupon, id Stripe. Powtórzona dostawa jest pomijana, więc nie powstaje drugi wiersz.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa (node **Sellf Webhook**) i skopiuj signing secret.\n2. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, URL arkusza i nazwę zakładki.\n3. Utwórz wiersz nagłówkowy: `date | time | email | name | product | product_id | amount | currency | bump | coupon | guest | stripe_session | payment_intent`.\n4. Podłącz konto Google w **Append Sale Row**.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nDołóż kolumny w **Format Row Data** (payload niesie też dane fakturowe i custom fields). Podmień Sheets na Airtable, Baserow albo bazę danych."
+        "content": "## Loguj każdą sprzedaż Sellfa do arkusza Google\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature` (styl Stripe, ochrona przed replay), odpowiada od razu i dopisuje jeden porządny wiersz na sprzedaż: data, klient, produkt, kwota, bump, kupon, id Stripe. Powtórzona dostawa jest pomijana, więc nie powstaje drugi wiersz.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa (node **Sellf Webhook**) i skopiuj signing secret.\n2. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, URL arkusza i nazwę zakładki.\n3. Utwórz wiersz nagłówkowy: `date | time | email | name | product | product_id | amount | currency | bump | coupon | guest | stripe_session | payment_intent`.\n4. Podłącz konto Google w **Append Sale Row**.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nDołóż kolumny w **Format Row Data** (payload niesie też dane fakturowe i custom fields). Podmień Sheets na Airtable, Baserow albo bazę danych.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -424,7 +424,9 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

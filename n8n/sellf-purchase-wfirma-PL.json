@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Wystawiaj fakturę w wFirmie za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, przelicza brutto na netto dla Twojej stawki VAT, mapuje zamówienie na fakturę wFirmy oznaczoną jako opłaconą i wystawia ją przez API. Sukces i błąd lądują w osobnych nodach końcowych - nieudana faktura nigdy nie przechodzi niezauważona.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W wFirmie utwórz token API (Ustawienia → API).\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, token wFirmy, stawkę VAT.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nZmień stawkę VAT w **Configuration** (przeliczenie netto pójdzie samo). Podepnij **Log Error** do Slacka albo maila, żeby nieudana faktura pingowała od razu."
+        "content": "## Wystawiaj fakturę w wFirmie za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, przelicza brutto na netto dla Twojej stawki VAT, mapuje zamówienie na fakturę wFirmy oznaczoną jako opłaconą i wystawia ją przez API. Sukces i błąd lądują w osobnych nodach końcowych - nieudana faktura nigdy nie przechodzi niezauważona.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W wFirmie utwórz token API (Ustawienia → API).\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, stawkę VAT. W **Send to wFirma** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <token API wFirmy>`.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nZmień stawkę VAT w **Configuration** (przeliczenie netto pójdzie samo). Podepnij **Log Error** do Slacka albo maila, żeby nieudana faktura pingowała od razu.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -136,12 +136,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "wfirmaApiToken",
-              "value": "paste-your-wfirma-api-token",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "vatRate",
               "value": 23,
@@ -154,7 +148,7 @@
           "stripBinary": false
         }
       },
-      "notes": "wfirmaApiToken from wFirma -> Settings -> API. webhookSecret from Sellf admin -> Settings -> Webhooks."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Send to wFirma): Name Authorization, Value Bearer <token API wFirmy>."
     },
     {
       "id": "verify-1",
@@ -358,10 +352,6 @@
         "headerParameters": {
           "parameters": [
             {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.wfirmaApiToken }}"
-            },
-            {
               "name": "Content-Type",
               "value": "application/json"
             },
@@ -382,7 +372,9 @@
             }
           },
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -506,6 +498,20 @@
         580
       ],
       "notes": "Każda dostawa działa raz. Ponowne wysłanie z Sellfa nic nie zrobi: gdy dalszy krok się nie uda, otwórz nieudany bieg w n8n i kliknij Retry."
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Invoice not created: ' + $json.error }}"
+      },
+      "id": "5fb78121-9710-59f8-ae6e-100b7ee825e6",
+      "name": "Stop on Rejected Invoice",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        560
+      ],
+      "notes": "Zapisuje bieg jako nieudany. Retry nie wysyła faktury ponownie: po usunięciu przyczyny wystaw ją ręcznie."
     }
   ],
   "connections": {
@@ -654,10 +660,23 @@
           }
         ]
       ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Stop on Rejected Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

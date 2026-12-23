@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Monitor failed Sellf webhook deliveries and auto-retry them\n\n### How it works\nWebhooks fail quietly - a receiver was down for a minute and your invoice/CRM automation silently missed a sale. Every hour this workflow lists your [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products webhook endpoints, pulls each one's failed delivery logs, alerts you on Telegram with the endpoint and the failed events, and immediately queues a retry for up to five failed deliveries per endpoint through the Sellf API. Self-healing plumbing for everything else you've built on Sellf webhooks.\n\n### Setup\n1. In Sellf admin create an API key (**Settings → API keys**) with the webhooks scopes.\n2. Fill in **Configuration (EDIT ME)**: your Sellf URL, the API key and your Telegram chat id.\n3. Connect your Telegram bot credentials on **Alert on Telegram**.\n4. Activate.\n\n### Customization tips\nRaise the retry cap in **Split Log IDs** (5 per endpoint per run by default). Don't want auto-retries? Delete the retry branch and keep the alerts. Swap Telegram for Slack/Discord via an incoming-webhook HTTP node."
+        "content": "## Monitor failed Sellf webhook deliveries and auto-retry them\n\n### How it works\nWebhooks fail quietly - a receiver was down for a minute and your invoice/CRM automation silently missed a sale. Every hour this workflow lists your [Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products webhook endpoints, pulls each one's failed delivery logs, alerts you on Telegram with the endpoint and the failed events, and immediately queues a retry for up to five failed deliveries per endpoint through the Sellf API. Self-healing plumbing for everything else you've built on Sellf webhooks.\n\n### Setup\n1. In Sellf admin create an API key (**Settings → API keys**) with the webhooks scopes.\n2. Fill in **Configuration (EDIT ME)**: your Sellf URL and your Telegram chat id. On **Get Failed Logs** and **Retry Failed Delivery** select a Header Auth credential: Name `Authorization`, Value `Bearer <API key>`.\n3. Connect your Telegram bot credentials on **Alert on Telegram**.\n4. Activate.\n\n### Customization tips\nRaise the retry cap in **Split Log IDs** (5 per endpoint per run by default). Don't want auto-retries? Delete the retry branch and keep the alerts. Swap Telegram for Slack/Discord via an incoming-webhook HTTP node."
       }
     },
     {
@@ -88,12 +88,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "telegramChatId",
               "value": "your-telegram-chat-id",
@@ -106,7 +100,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey from Sellf admin -> Settings -> API keys."
+      "notes": "Keys live in an n8n Header Auth credential (nodes: Get Failed Logs, Retry Failed Delivery): Name Authorization, Value Bearer <API key>."
     },
     {
       "id": "http-2",
@@ -120,18 +114,11 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/webhooks/logs?status=failed&limit=50",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "notes": "One call lists failed deliveries across all endpoints."
     },
@@ -195,18 +182,11 @@
       "parameters": {
         "method": "POST",
         "url": "={{ $json.retryUrl }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "notes": "Queues the delivery for a fresh attempt through Sellf's own retry pipeline."
     }

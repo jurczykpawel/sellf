@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 400,
-        "content": "## Dzienny raport sprzedaży Sellfa na Telegramie\n\n### Jak to działa\nCodziennie o 9:00 ten workflow ściąga liczby Twojego sklepu z REST API [Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych: dzisiejszy przychód i zamówienia, aktywni użytkownicy i produkty, plus top 5 produktów po przychodzie - skleja to w jedną czytelną wiadomość i wysyła na Twój czat Telegrama. Codzienny puls sklepu bez otwierania panelu.\n\n### Konfiguracja\n1. W adminie Sellfa utwórz klucz API (**Settings → API keys**).\n2. Uzupełnij **Configuration (EDIT ME)**: adres Sellfa, klucz API i id czatu Telegrama.\n3. Podłącz credentials bota Telegrama w **Send to Telegram** (bot przez @BotFather, dodaj go do czatu).\n4. Dostosuj godzinę w **Every Day at 9:00** i aktywuj.\n\n### Możliwości modyfikacji\nRozbuduj **Format Report** o zwroty, konwersje albo delty tydzień-do-tygodnia - masz do dyspozycji wszystko, co zwracają endpointy analytics. Wolisz Slacka albo Discorda? Podmień node Telegrama na HTTP z incoming webhookiem."
+        "content": "## Dzienny raport sprzedaży Sellfa na Telegramie\n\n### Jak to działa\nCodziennie o 9:00 ten workflow ściąga liczby Twojego sklepu z REST API [Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych: dzisiejszy przychód i zamówienia, aktywni użytkownicy i produkty, plus top 5 produktów po przychodzie - skleja to w jedną czytelną wiadomość i wysyła na Twój czat Telegrama. Codzienny puls sklepu bez otwierania panelu.\n\n### Konfiguracja\n1. W adminie Sellfa utwórz klucz API (**Settings → API keys**) ze scope odczytu analityki.\n2. Uzupełnij **Configuration (EDIT ME)**: adres Sellfa i id czatu Telegrama. W **Get Dashboard Stats** i **Get Top Products** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <klucz API>`.\n3. Podłącz credentials bota Telegrama w **Send to Telegram** (bot przez @BotFather, dodaj go do czatu).\n4. Dostosuj godzinę w **Every Day at 9:00** i aktywuj.\n\n### Możliwości modyfikacji\nRozbuduj **Format Report** o zwroty, konwersje albo delty tydzień-do-tygodnia - masz do dyspozycji wszystko, co zwracają endpointy analytics. Wolisz Slacka albo Discorda? Podmień node Telegrama na HTTP z incoming webhookiem."
       }
     },
     {
@@ -88,12 +88,6 @@
               "type": "string"
             },
             {
-              "id": "a2",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a3",
               "name": "telegramChatId",
               "value": "your-telegram-chat-id",
@@ -106,7 +100,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey from Sellf admin -> Settings -> API keys. telegramChatId: message @userinfobot on Telegram to find yours."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Get Dashboard Stats, Get Top Products): Name Authorization, Value Bearer <klucz API>."
     },
     {
       "id": "http-1",
@@ -120,18 +114,11 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/analytics/dashboard",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {
@@ -146,18 +133,11 @@
       "parameters": {
         "method": "GET",
         "url": "={{ $('Configuration (EDIT ME)').item.json.sellfUrl }}/api/v1/analytics/top-products?period=day&sort_by=revenue&limit=5",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            }
-          ]
-        },
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       }
     },
     {

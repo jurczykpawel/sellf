@@ -261,3 +261,52 @@ describe.each(FILES.filter((f) => has(load(f), 'Create Win-back Coupon')))('%s: 
     expect(text).toContain('2027-01-06');
   });
 });
+
+const STORED_KEYS = /^(apiKey|wfirmaApiToken|fakturowniaApiToken|listmonkUser|listmonkToken)$/;
+const HEADER_AUTH_APIS = /\/api\/v1\/|\/api\/(subscribers|lists)|wfirma\.pl|_url/;
+
+describe.each(FILES)('%s: keys stay out of the workflow data', (file) => {
+  const t = load(file);
+
+  it('keeps no API key in Configuration or in any expression', () => {
+    expect(Object.keys(config(t)).filter((k) => STORED_KEYS.test(k))).toEqual([]);
+    expect(readFileSync(path.join(DIR, file), 'utf8')).not.toMatch(/item\.json\.(apiKey|wfirmaApiToken|fakturowniaApiToken|listmonkUser|listmonkToken)|config\.(apiKey|fakturowniaApiToken)/);
+  });
+
+  it('sends API keys through a Header Auth credential', () => {
+    const calls = t.nodes.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && n.name !== 'Send to iFirma' && HEADER_AUTH_APIS.test(n.parameters.url));
+    for (const call of calls) {
+      expect(call.parameters, call.name).toMatchObject({ authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' });
+      expect(call.parameters.headerParameters?.parameters.map((h: any) => h.name) ?? []).not.toContain('Authorization');
+    }
+  });
+
+  it('saves failed runs only, when Configuration or a Code node holds a secret', () => {
+    if (!Object.keys(config(t)).some((k) => k === 'webhookSecret' || k === 'ifirmaApiKey')) return;
+    expect(t.settings).toMatchObject({ saveDataSuccessExecution: 'none', saveDataErrorExecution: 'all' });
+  });
+});
+
+describe.each(FILES.filter((f) => has(load(f), 'Log Error')))('%s: a rejected invoice stays visible', (file) => {
+  it('ends the run as failed after logging the error', () => {
+    const t = load(file);
+    const [stop] = next(t, 'Log Error');
+    expect(node(t, stop).type).toBe('n8n-nodes-base.stopAndError');
+  });
+});
+
+describe.each(FILES.filter((f) => has(load(f), 'Send Thank-you Email') && has(load(f), 'Create Fakturownia Invoice')))('%s: a rejected invoice stays visible', (file) => {
+  const t = load(file);
+  const check = (invoice: object | undefined) =>
+    runCode(t, 'Fail Rejected Invoice', { 'Create Fakturownia Invoice': invoice }, [{ json: { sent: true } }]);
+
+  it('sends the thank-you email, then fails the run when Fakturownia returned no invoice', () => {
+    expect(next(t, 'Send Thank-you Email')).toEqual(['Fail Rejected Invoice']);
+    expect(() => check({ code: 'error', message: 'bad token' })).toThrow(/bad token/);
+  });
+
+  it('passes a created invoice and a purchase without one', () => {
+    expect(() => check({ id: 7 })).not.toThrow();
+    expect(() => check(undefined)).not.toThrow();
+  });
+});

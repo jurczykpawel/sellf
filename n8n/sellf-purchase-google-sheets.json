@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 420,
-        "content": "## Log every Sellf sale to a Google Sheets ledger\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header (Stripe-style, replay-protected), acknowledges immediately, and appends one tidy row per sale to your Google Sheet: date, customer, product, amount, bump, coupon, Stripe ids. A repeated delivery is skipped, so it never adds a second row.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL (the **Sellf Webhook** node) and copy the signing secret.\n2. Fill in **Configuration (EDIT ME)**: the webhook secret, your Google Sheet URL and tab name.\n3. Create a header row in the tab: `date | time | email | name | product | product_id | amount | currency | bump | coupon | guest | stripe_session | payment_intent`.\n4. Connect your Google account on **Append Sale Row**.\n5. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nAdd columns in **Format Row Data** (the full webhook payload also carries invoice data and custom fields). Swap Google Sheets for Airtable, Baserow or a database node - everything up to that node stays the same."
+        "content": "## Log every Sellf sale to a Google Sheets ledger\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header (Stripe-style, replay-protected), acknowledges immediately, and appends one tidy row per sale to your Google Sheet: date, customer, product, amount, bump, coupon, Stripe ids. A repeated delivery is skipped, so it never adds a second row.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL (the **Sellf Webhook** node) and copy the signing secret.\n2. Fill in **Configuration (EDIT ME)**: the webhook secret, your Google Sheet URL and tab name.\n3. Create a header row in the tab: `date | time | email | name | product | product_id | amount | currency | bump | coupon | guest | stripe_session | payment_intent`.\n4. Connect your Google account on **Append Sale Row**.\n5. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nAdd columns in **Format Row Data** (the full webhook payload also carries invoice data and custom fields). Swap Google Sheets for Airtable, Baserow or a database node - everything up to that node stays the same.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
       }
     },
     {
@@ -424,7 +424,9 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

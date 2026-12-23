@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Wystawiaj fakturę VAT w iFirmie za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, buduje payload `fakturavat` iFirmy oznaczony jako opłacony, podpisuje żądanie schematem HMAC-SHA1 iFirmy i wystawia fakturę. Sukces i błąd lądują w osobnych nodach końcowych - nieudana faktura nigdy nie przechodzi niezauważona.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W iFirmie weź login i **klucz API faktura** (hex) z Ustawienia → API.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, login + klucz iFirmy, stawkę VAT.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nStawka VAT i termin płatności w **Configuration** / **Build iFirma Payload**. Podepnij **Log Error** do Slacka albo maila. Sprzedajesz też na WooCommerce? Ten sam szkielet zadziała - podmień krok ekstrakcji."
+        "content": "## Wystawiaj fakturę VAT w iFirmie za każdy zakup B2B w Sellfie\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - wysyła podpisany webhook `purchase.completed` dla każdego opłaconego zamówienia. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, przepuszcza tylko zakupy z żądaniem faktury i NIP-em, buduje payload `fakturavat` iFirmy oznaczony jako opłacony, podpisuje żądanie schematem HMAC-SHA1 iFirmy i wystawia fakturę. Sukces i błąd lądują w osobnych nodach końcowych - nieudana faktura nigdy nie przechodzi niezauważona.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. W iFirmie weź login i **klucz API faktura** (hex) z Ustawienia → API.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, login + klucz iFirmy, stawkę VAT.\n4. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj.\n\n### Możliwości modyfikacji\nStawka VAT i termin płatności w **Configuration** / **Build iFirma Payload**. Podepnij **Log Error** do Slacka albo maila. Sprzedajesz też na WooCommerce? Ten sam szkielet zadziała - podmień krok ekstrakcji.\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -514,6 +514,20 @@
         580
       ],
       "notes": "Każda dostawa działa raz. Ponowne wysłanie z Sellfa nic nie zrobi: gdy dalszy krok się nie uda, otwórz nieudany bieg w n8n i kliknij Retry."
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Invoice not created: ' + $json.error }}"
+      },
+      "id": "16a5e7e4-171d-5ab2-9a06-dd3863fa7c21",
+      "name": "Stop on Rejected Invoice",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        560
+      ],
+      "notes": "Zapisuje bieg jako nieudany. Retry nie wysyła faktury ponownie: po usunięciu przyczyny wystaw ją ręcznie."
     }
   ],
   "connections": {
@@ -662,10 +676,23 @@
           }
         ]
       ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Stop on Rejected Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

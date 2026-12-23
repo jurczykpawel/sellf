@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Create an iFirma VAT invoice for every B2B Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header, keeps only purchases where the buyer requested an invoice and provided a NIP (Polish tax id), builds an iFirma `fakturavat` payload marked as already paid, signs the request with iFirma's HMAC-SHA1 scheme and creates the invoice. Success and failure both land in dedicated end nodes, so a failed invoice never goes unnoticed.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In iFirma grab your login and the **invoice API key** (hex) from Settings → API.\n3. Fill in **Configuration (EDIT ME)**: webhook secret, iFirma login + key, VAT rate.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nChange the VAT rate or payment terms in **Configuration** / **Build iFirma Payload**. Wire **Log Error** to Slack or email. Selling on WooCommerce too? The same skeleton works - swap the extract step."
+        "content": "## Create an iFirma VAT invoice for every B2B Sellf purchase\n\n### How it works\n[Sellf](https://github.com/jurczykpawel/sellf) - a self-hosted checkout platform for digital products - sends a signed `purchase.completed` webhook for every paid order. This workflow verifies the `X-Sellf-Signature` HMAC header, keeps only purchases where the buyer requested an invoice and provided a NIP (Polish tax id), builds an iFirma `fakturavat` payload marked as already paid, signs the request with iFirma's HMAC-SHA1 scheme and creates the invoice. Success and failure both land in dedicated end nodes, so a failed invoice never goes unnoticed.\n\n### Setup\n1. In Sellf admin open **Settings → Webhooks**, add an endpoint with this workflow's Production URL and copy the signing secret.\n2. In iFirma grab your login and the **invoice API key** (hex) from Settings → API.\n3. Fill in **Configuration (EDIT ME)**: webhook secret, iFirma login + key, VAT rate.\n4. See the red note on **Verify Signature** for one required n8n environment setting, then activate.\n\n### Customization tips\nChange the VAT rate or payment terms in **Configuration** / **Build iFirma Payload**. Wire **Log Error** to Slack or email. Selling on WooCommerce too? The same skeleton works - swap the extract step.\n\n**Before you share an export:** remove the secrets from **Configuration (EDIT ME)**. Failed runs, which n8n saves for Retry, hold them too."
       }
     },
     {
@@ -514,6 +514,20 @@
         580
       ],
       "notes": "Runs each delivery once. Resending it from Sellf does nothing: if a later step failed, open the failed run in n8n and click Retry."
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'Invoice not created: ' + $json.error }}"
+      },
+      "id": "16a5e7e4-171d-5ab2-9a06-dd3863fa7c21",
+      "name": "Stop on Rejected Invoice",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        560
+      ],
+      "notes": "Saves the run as failed. Retry does not send the invoice again: fix the cause, then issue it by hand."
     }
   ],
   "connections": {
@@ -662,10 +676,23 @@
           }
         ]
       ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Stop on Rejected Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {

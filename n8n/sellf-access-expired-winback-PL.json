@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Odzyskuj klientów Sellfa, gdy wygasa im dostęp do produktu\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - emituje podpisany webhook `access.expired`, gdy kończy się czasowy dostęp klienta do produktu. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, wysyła życzliwe powiadomienie mailem, czeka dwa dni, po czym tworzy osobisty kupon win-back 20% przez API Sellfa i wysyła go mailem - zamieniając wygaśnięcia w odnowienia zamiast cichego churnu.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. Utwórz klucz API (**Settings → API keys**) ze scope zapisu kuponów.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Sellfa, klucz API, procent rabatu i adres nadawcy.\n4. Podłącz SMTP w obu node'ach mailowych i przepisz treści po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj. Działa z produktami używającymi `auto_grant_duration_days`.\n\n### Możliwości modyfikacji\nOdstęp i rabat w **Configuration**. Personalizuj maile - payload niesie klienta i produkt. Termin kuponu ustawia `couponValidDays` (domyślnie 14 dni)."
+        "content": "## Odzyskuj klientów Sellfa, gdy wygasa im dostęp do produktu\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - emituje podpisany webhook `access.expired`, gdy kończy się czasowy dostęp klienta do produktu. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, wysyła życzliwe powiadomienie mailem, czeka dwa dni, po czym tworzy osobisty kupon win-back 20% przez API Sellfa i wysyła go mailem - zamieniając wygaśnięcia w odnowienia zamiast cichego churnu.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. Utwórz klucz API (**Settings → API keys**) ze scope zapisu kuponów.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Sellfa, procent rabatu i adres nadawcy. W **Create Win-back Coupon** wybierz poświadczenie Header Auth: Name `Authorization`, Value `Bearer <klucz API>`.\n4. Podłącz SMTP w obu node'ach mailowych i przepisz treści po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj. Działa z produktami używającymi `auto_grant_duration_days`.\n\n### Możliwości modyfikacji\nOdstęp i rabat w **Configuration**. Personalizuj maile - payload niesie klienta i produkt. Termin kuponu ustawia `couponValidDays` (domyślnie 14 dni).\n\n**Zanim udostępnisz eksport:** usuń sekrety z **Configuration (EDIT ME)**. Zawierają je też nieudane biegi, które n8n zapisuje na potrzeby Retry."
       }
     },
     {
@@ -126,12 +126,6 @@
               "type": "string"
             },
             {
-              "id": "a3",
-              "name": "apiKey",
-              "value": "paste-your-sellf-api-key",
-              "type": "string"
-            },
-            {
               "id": "a4",
               "name": "discountPercent",
               "value": 20,
@@ -156,7 +150,7 @@
           "stripBinary": false
         }
       },
-      "notes": "apiKey needs the coupons write scope (Sellf admin -> Settings -> API keys)."
+      "notes": "Klucze są w poświadczeniu n8n Header Auth (węzły: Create Win-back Coupon): Name Authorization, Value Bearer <klucz API>. Klucz potrzebuje scope zapisu kuponów."
     },
     {
       "id": "verify-1",
@@ -338,10 +332,6 @@
         "headerParameters": {
           "parameters": [
             {
-              "name": "Authorization",
-              "value": "={{ 'Bearer ' + $('Configuration (EDIT ME)').item.json.apiKey }}"
-            },
-            {
               "name": "Content-Type",
               "value": "application/json"
             }
@@ -352,7 +342,9 @@
         "jsonBody": "={{ (() => { const d = $('Extract Expiry Data').item.json; const c = $('Configuration (EDIT ME)').item.json; const code = d.couponCode; const pid = d.productId; const isUuid = typeof pid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pid); return JSON.stringify({ code, name: 'Win-back ' + code, discount_type: 'percentage', discount_value: Number(c.discountPercent), allowed_emails: [d.email.trim().toLowerCase()], usage_limit_global: 1, expires_at: new Date(Date.now() + Number(c.couponValidDays) * 86400000).toISOString(), ...(isUuid ? { allowed_product_ids: [pid] } : {}) }); })() }}",
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "notes": "Kupon procentowy dla adresu kupującego: jedno użycie, ważny couponValidDays dni, ograniczony do wygasłego produktu, gdy jego id to UUID."
     },
@@ -525,7 +517,9 @@
     }
   },
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
   },
   "pinData": {},
   "meta": {
