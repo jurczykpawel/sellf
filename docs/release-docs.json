@@ -2327,5 +2327,9 @@
   "0fe96668786c391509b60e9a85fa3344874964e3": ["api.md"],
   "86d593c1d1e2d4e5a0a8125da5404ec56e5ef0cf": ["none — a stored icon or colour no longer breaks a page; the theme editor refuses colour names it cannot derive shades from"],
   "3004b13ff64db9ec9457a0f4cb12ad543754a4e4": ["api.md"],
-  "c6f7467c523c1f55423ef890ba401bde52cdc96c": ["webhooks.md"]
+  "c6f7467c523c1f55423ef890ba401bde52cdc96c": ["webhooks.md"],
+  "5c68c5dfa5bcac21674777cf8775ae4b91feedfc": ["api.md"],
+  "543c55247a7676dd341588091494d5155a1f6274": ["api.md", "webhooks.md"],
+  "57003a8db7d8ba5d87a537767d68adaddb4d6118": ["api.md"],
+  "61ec89443f6383817217a75596cd3da2f99a2074": ["api.md"]
 }
