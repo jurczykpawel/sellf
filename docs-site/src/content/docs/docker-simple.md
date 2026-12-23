@@ -94,8 +94,15 @@ Set `SELLF_ADMIN_EMAIL` to your address before the first sign-in (recommended): 
 
 ### 6. Start Docker
 
+Check the release signature first. `scripts/verify-image.sh` downloads the image manifest of the
+release, verifies it with the key in this repository and prints the image address with its digest.
+It prints nothing when the signature does not match (releases from 2026.12.6).
+
 ```bash
-docker compose up -d
+git checkout v2026.12.6      # the release you install
+IMAGE_LINE="$(scripts/verify-image.sh 2026.12.6)" \
+  && sed -i '/^SELLF_IMAGE=/d' .env && echo "$IMAGE_LINE" >> .env \
+  && docker compose up -d
 docker compose logs -f
 docker compose ps
 ```
@@ -174,11 +181,11 @@ curl https://your-domain.com/api/runtime-config
 ```bash
 cd /opt/sellf
 
-# Back up the DB and check out the target release first.
-# Apply its new migrations as in Step 3, before starting the new container.
-# Set SELLF_VERSION in .env, then:
-docker compose pull sellf
-docker compose up -d --force-recreate sellf
+# Back up the DB and check out the target release first (git fetch --tags; git checkout vX.Y.Z).
+# Apply its new migrations as in Step 3, before starting the new container. Then:
+IMAGE_LINE="$(scripts/verify-image.sh X.Y.Z)" \
+  && sed -i '/^SELLF_IMAGE=/d' .env && echo "$IMAGE_LINE" >> .env \
+  && docker compose pull sellf && docker compose up -d --force-recreate sellf
 
 # Check logs and the running version in Settings → System:
 docker compose logs -f
@@ -254,7 +261,7 @@ Check before starting:
 - **Simplest Docker path** — no build step, pulls a signed, published image
 - **Lightweight** — only 1 container
 - **Cheap** — minimal resources
-- **Easy to update** — `docker compose pull && docker compose up -d`
+- **Easy to update** — verify the new release, pull, recreate
 - **Supabase Cloud** — automatic backups and monitoring
 
 ## Other Deployment Options

@@ -209,7 +209,7 @@ If you see `ℹ️ Upstash Redis not configured - using database fallback (this 
 
 ## ⚙️ Part 3: PM2 Configuration (Optimized for Mikrus)
 
-The repository includes a pre-configured `ecosystem.config.js` optimized for different Mikrus plans.
+Create `ecosystem.config.js` in the repository root, using the version for your Mikrus plan.
 
 ### For Mikrus 2.0 (512MB - 1 core)
 
@@ -222,7 +222,7 @@ module.exports = {
       name: 'sellf-admin',
       cwd: './admin-panel',
       script: 'node_modules/next/dist/bin/next',
-      args: 'start',
+      args: 'start -H 127.0.0.1',   // reachable only through nginx
 
       // SINGLE INSTANCE MODE (1 core VPS)
       instances: 1,
@@ -268,7 +268,7 @@ module.exports = {
       name: 'sellf-admin',
       cwd: './admin-panel',
       script: 'node_modules/next/dist/bin/next',
-      args: 'start',
+      args: 'start -H 127.0.0.1',   // reachable only through nginx
 
       // CLUSTER MODE - Use all CPU cores
       instances: 'max',  // Auto-detect cores (2-4 instances)
@@ -378,7 +378,10 @@ pm2 save
 
 ---
 
-## 🌐 Part 5: Nginx Reverse Proxy (Optional but Recommended)
+## 🌐 Part 5: Nginx Reverse Proxy (Required)
+
+The app listens on `127.0.0.1` only, and `TRUSTED_PROXY=true` means it takes the visitor address
+from the proxy. Without a proxy in front, the shop is not reachable.
 
 ### Step 1: Install Nginx
 
@@ -400,6 +403,7 @@ limit_req_zone $binary_remote_addr zone=app:10m rate=10r/s;
 
 server {
     listen 80;
+    listen [::]:80;   # mikr.us domains reach the server over IPv6
     server_name yourdomain.com www.yourdomain.com;
 
     # Rate limiting
@@ -424,7 +428,12 @@ server {
 
     # Health check endpoint
     location /api/health {
+        limit_req zone=app burst=20 nodelay;
         proxy_pass http://localhost:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
         access_log off;
     }
 }
@@ -449,47 +458,58 @@ sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com
 
 ## 🔄 Part 6: Deployment & Updates
 
-### Zero-Downtime Deployment Script
+### Signed release archive (recommended, no build on the server)
 
-Use the included `scripts/deploy.sh`:
+Use this instead of Parts 2–4 on a new server.
 
 ```bash
-#!/bin/bash
-set -e
-
-echo "🚀 Deploying Sellf..."
-
-# Pull latest changes
-git pull origin main
-
-# Install dependencies
-cd admin-panel
-npm ci
-
-# Build
-npm run build
-
-# Reload PM2 (zero-downtime)
-cd ..
-pm2 reload ecosystem.config.js
-
-# Verify
-pm2 status
-
-echo "✅ Deployment complete!"
+V=v2026.12.6                        # the release you want
+(
+  set -e
+  cd "$(mktemp -d)"
+  for f in sellf-build.tar.gz sellf-build.v2.manifest sellf-build.v2.manifest.sig; do
+    curl -fsSLO "https://github.com/jurczykpawel/sellf/releases/download/$V/$f"
+  done
+  curl -fsSLO https://raw.githubusercontent.com/jurczykpawel/sellf/main/admin-panel/scripts/release-signing-key.pub.pem
+  openssl pkeyutl -verify -pubin -inkey release-signing-key.pub.pem -rawin \
+    -in sellf-build.v2.manifest -sigfile sellf-build.v2.manifest.sig
+  grep -qx "sha256=$(sha256sum sellf-build.tar.gz | awk '{print $1}')" sellf-build.v2.manifest
+  grep -qx "version=${V#v}" sellf-build.v2.manifest
+  mkdir -p ~/sellf/admin-panel
+  tar -xzf sellf-build.tar.gz -C ~/sellf/admin-panel
+)
 ```
 
-**Usage:**
+Nothing is extracted when the signature or the checksum does not match. Then create
+`~/sellf/admin-panel/.env.local` (start from `.env.example` in that directory; set `PORT=3000`
+and `TRUSTED_PROXY=true`), apply the release's migrations, and start the app behind your
+reverse proxy:
 
 ```bash
-chmod +x scripts/deploy.sh
-./scripts/deploy.sh
+cd ~/sellf/admin-panel
+cp .env.local .next/standalone/admin-panel/
+set -a; . ./.env.local; set +a
+cd .next/standalone/admin-panel
+PORT=3000 HOSTNAME=127.0.0.1 pm2 start server.js --name sellf
+pm2 save
 ```
 
-**For Mikrus 2.0 (single instance)**, use `pm2 restart` instead of `reload`:
+**Update** such an installation with the signed updater (or the update button in the panel). It
+checks the signature itself, applies the migrations and restarts PM2:
 
 ```bash
-pm2 restart ecosystem.config.js
+bash ~/sellf/admin-panel/scripts/upgrade.sh "$(cat /proc/sys/kernel/random/uuid)" ~/sellf/admin-panel
+```
+
+### From source (Parts 2–4 above)
+
+Installations **built from source** update with `scripts/deploy.sh`. It checks out the latest
+stable release tag (or the tag you pass), installs with a frozen lockfile, builds and reloads PM2.
+Apply the release's migrations first.
+
+```bash
+./scripts/deploy.sh               # latest stable release
+./scripts/deploy.sh v2026.12.6    # a given release
 ```
 
 ---
