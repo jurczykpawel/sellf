@@ -23,10 +23,13 @@ Two layers, each responsible for different callers:
   can tell storefront visitors apart. Keys: `user:<id>` for signed-in users, otherwise the client IP
   from `extractTrustedClientIp()` (forwarded headers are trusted only with `TRUSTED_PROXY=true`, which
   production requires). **Where the address comes from:** with `CLIENT_IP_HEADER` set, only that header;
-  without it the last `X-Forwarded-For` entry, then `X-Real-IP`. A value that is not an IP address counts
+  without it the last `X-Forwarded-For` entry; `X-Real-IP`
+  only when there is no `X-Forwarded-For`. A port is cut off. A value that is not an IP address counts
   as no address. `rateLimitSource()` counts IPv6 per /64 and a NAT64 address as its IPv4. With no address
   the key is a header fingerprint (`fp:`), and production also counts all `fp:` requests of an action in
-  one shared limit 20 times higher. A timed-out Upstash answer is counted by the database. Routes that call database functions for anonymous visitors apply their limits
+  one shared limit 20 times higher. A timed-out Upstash answer (also when reading a limit) is counted by the database.
+  The Stripe webhook verifies the signature even after a network used up its 30 failures a minute (body up to
+  512 KB), because that network can be shared with Stripe. Routes that call database functions for anonymous visitors apply their limits
   here and then call the function with the service client.
 - **Database (`check_rate_limit()` inside SECURITY DEFINER functions)** — guards direct PostgREST RPC use:
   - no request JWT (triggers fired by the auth server, cron) or `service_role` → not counted

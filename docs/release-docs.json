@@ -2284,5 +2284,8 @@
   "6791262433d314a019c65c589d9a02c6501652a1": ["custom-checkout.md", "pl/custom-checkout.md"],
   "5c12ab7e92191a2d0a41d1db422ec986fac85ee6": ["none — progress is saved and tutorials are remembered as before; only the row and save ceilings are new"],
   "347c37ab9e2984089edb104c999c9a252b45e71f": ["none — visitors get the same responses; only the number of log rows is bounded"],
-  "ef7d2f608316fc73634d778ea36f484e250e9a60": ["configuration.md", "pl/configuration.md"]
+  "ef7d2f608316fc73634d778ea36f484e250e9a60": ["configuration.md", "pl/configuration.md"],
+  "4bbbc5794be2b4d06d55a361a4f35348ab7e749a": ["none — genuine Stripe events are processed as before"],
+  "9fc0e3a666f45812a16ee2ba88294d5439956000": ["none — limits answer as before while Upstash responds"],
+  "c41dfec4fd02c9e3a173c7d1451c96bf121c4d2e": ["deployment-vercel-netlify.md", "pl/deployment-vercel-netlify.md"]
 }
