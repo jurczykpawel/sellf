@@ -15,10 +15,12 @@ export async function checkIdentityRateLimit(
   network: string | undefined,
   limits: { perNetwork: number; total: number },
   windowMinutes: number,
+  /** Where the total is wider than the pair: several identities share it. */
+  totalIdentity: string = identity,
 ): Promise<boolean> {
   if (network) {
     const pair = createHash('sha256').update(`${identity}|${network}`).digest('hex');
     if (!await checkRateLimitForIdentifier(`${actionType}_ip`, limits.perNetwork, windowMinutes, pair)) return false;
   }
-  return checkRateLimitForIdentifier(actionType, limits.total, windowMinutes, identity);
+  return checkRateLimitForIdentifier(actionType, limits.total, windowMinutes, totalIdentity);
 }

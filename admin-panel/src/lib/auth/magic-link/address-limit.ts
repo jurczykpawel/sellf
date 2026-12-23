@@ -1,13 +1,13 @@
 /**
  * Daily limit of sign-in mails per inbox and network, with a higher total per inbox (address variants
- * a provider delivers to one inbox share both). Mails a visitor asks for count against the pair and
+ * a provider delivers to one inbox share both; the total also ignores a `+tag` at any domain). Mails a visitor asks for count against the pair and
  * the total; the shop's own mails and deliveries from the retry queue count against the total.
  * @see src/lib/auth/magic-link/request.ts
  * @see src/lib/auth/magic-link/retry.ts
  */
 import 'server-only';
 
-import { canonicalizeEmailForBucket } from '@/lib/security/email-canonical';
+import { canonicalizeEmailForBucket, withoutPlusTag } from '@/lib/security/email-canonical';
 import { checkIdentityRateLimit } from '@/lib/security/identity-rate-limit';
 
 export const ADDRESS_MAIL_WINDOW_MINUTES = 1440;
@@ -15,7 +15,7 @@ export const ADDRESS_MAIL_LIMITS = { perNetwork: 5, total: 20 };
 
 /** Counts one mail to `email`; false when the visitor's network or the inbox reached its daily maximum. */
 export function allowMailToAddress(email: string, network?: string): Promise<boolean> {
-  return checkIdentityRateLimit('magic_link_email', `email:${canonicalizeEmailForBucket(email)}`, network, ADDRESS_MAIL_LIMITS, ADDRESS_MAIL_WINDOW_MINUTES);
+  return checkIdentityRateLimit('magic_link_email', `email:${canonicalizeEmailForBucket(email)}`, network, ADDRESS_MAIL_LIMITS, ADDRESS_MAIL_WINDOW_MINUTES, `email:${withoutPlusTag(email)}`);
 }
 
 export function addressMailRetryAfterSeconds(): number {
