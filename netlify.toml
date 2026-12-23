@@ -3,6 +3,15 @@
   command = "bun run build"
   publish = ".next"
 
+# Only the production context builds. A preview runs the code of a pull request or
+# branch with the site's variables, so keep the secrets scoped to Production too:
+# a pull request can change this file.
+[context.deploy-preview]
+  command = "echo 'Sellf builds only the production context: a preview would run unreviewed code with the shop secrets.'; exit 1"
+
+[context.branch-deploy]
+  command = "echo 'Sellf builds only the production context: a branch deploy would run unreviewed code with the shop secrets.'; exit 1"
+
 [[plugins]]
   package = "@netlify/plugin-nextjs"
 

@@ -109,6 +109,15 @@ Zostaniesz poproszony o autoryzację platformy w swoim GitHubie, wybór nazwy pr
 | `APP_ENCRYPTION_KEY` | z Kroku 1 |
 | `LOGINWALL_SECRET` | z Kroku 1 |
 
+### Netlify: sekrety tylko w produkcji
+
+Deploy preview i deploy z gałęzi uruchamiają kod, którego nikt jeszcze nie sprawdził.
+`netlify.toml` zatrzymuje oba przed budowaniem aplikacji, ale pull request może zmienić ten plik,
+więc właściwą ochroną są zmienne: w **Site configuration → Environment variables** ustaw
+`SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `APP_ENCRYPTION_KEY`, `CHECKOUT_BINDING_SECRET`
+i `LOGINWALL_SECRET` tylko dla kontekstu **Production**, a politykę niezaufanych deployów zostaw
+na **Require approval**.
+
 ### Adres klienta
 
 Limity i blokady żądań liczą adres IP odwiedzającego. Wpisz w `CLIENT_IP_HEADER` nagłówek, który ustawia Twoja platforma albo pośrednik:

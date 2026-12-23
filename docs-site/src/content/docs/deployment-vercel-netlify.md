@@ -104,6 +104,15 @@ You'll be asked to authorize the platform on your GitHub, choose a project name,
 | `APP_ENCRYPTION_KEY` | from Step 1 |
 | `LOGINWALL_SECRET` | from Step 1 |
 
+### Netlify: secrets only in Production
+
+A deploy preview or branch deploy runs code that nobody reviewed yet. `netlify.toml` makes both
+stop before building the app, but a pull request can change that file, so the variables are the
+real protection: in **Site configuration → Environment variables** give `SUPABASE_SERVICE_ROLE_KEY`,
+`STRIPE_SECRET_KEY`, `APP_ENCRYPTION_KEY`, `CHECKOUT_BINDING_SECRET` and `LOGINWALL_SECRET`
+a value for the **Production** context only, and leave the untrusted deploys policy on
+**Require approval**.
+
 ### Client address
 
 Request limits and blocks count the visitor's IP address. Set `CLIENT_IP_HEADER` to the header your platform or proxy sets:
