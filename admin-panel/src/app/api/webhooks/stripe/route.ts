@@ -323,7 +323,7 @@ export async function POST(request: NextRequest) {
   // that used them up can be shared with Stripe, so its signatures are still checked: with a lower body
   // ceiling, and a refusal is neither logged nor counted. An unreadable counter counts as used up.
   const source = await getRateLimitIdentifier();
-  const failuresUsedUp = !(await hasRateLimitSlot('stripe_webhook_invalid', 30, 1, source).catch(() => false));
+  const failuresUsedUp = await hasRateLimitSlot('stripe_webhook_invalid', 30, 1, source).then((free) => !free, () => true);
   const refused = () => NextResponse.json({ error: 'Too many requests' }, { status: 429 });
 
   // SECURITY: Get raw body for signature verification
