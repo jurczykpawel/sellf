@@ -157,6 +157,8 @@ NEXT_PUBLIC_SITE_URL=https://yourdomain.com
 # Runtime
 NODE_ENV=production
 TRUSTED_PROXY=true
+# Behind Cloudflare: CLIENT_IP_HEADER=cf-connecting-ip, and accept traffic from Cloudflare only,
+# otherwise anyone who reaches the server directly writes that header themselves.
 
 # Auto-generated secrets — see admin-panel/.env.example for the exact
 # openssl commands and what each one protects

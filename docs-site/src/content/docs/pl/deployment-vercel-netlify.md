@@ -105,8 +105,23 @@ Zostaniesz poproszony o autoryzację platformy w swoim GitHubie, wybór nazwy pr
 | `SITE_URL` | **najlepsze zgadnięcie** na razie: `https://<twoja-nazwa-projektu>.vercel.app` albo `.netlify.app` — naprawisz później jeśli źle |
 | `CHECKOUT_BINDING_SECRET` | z Kroku 1 |
 | `TRUSTED_PROXY` | dosłownie `true` |
+| `CLIENT_IP_HEADER` | na Netlify: `x-nf-client-connection-ip` |
 | `APP_ENCRYPTION_KEY` | z Kroku 1 |
 | `LOGINWALL_SECRET` | z Kroku 1 |
+
+### Adres klienta
+
+Limity i blokady żądań liczą adres IP odwiedzającego. Wpisz w `CLIENT_IP_HEADER` nagłówek, który ustawia Twoja platforma albo pośrednik:
+
+| Hosting | `CLIENT_IP_HEADER` |
+|---|---|
+| Netlify | `x-nf-client-connection-ip` |
+| Za Cloudflare | `cf-connecting-ip` |
+| nginx ustawiający `X-Real-IP` | `x-real-ip` |
+
+Bez zmiennej liczy się ostatni wpis `X-Forwarded-For`, a potem `X-Real-IP`.
+
+> **Uwaga:** serwer za Cloudflare ma przyjmować ruch tylko od Cloudflare. Kto dotrze do niego bezpośrednio, sam wpisze `cf-connecting-ip`.
 
 Kliknij **Deploy**. Build trwa 3-5 minut.
 

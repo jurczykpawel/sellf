@@ -100,8 +100,23 @@ You'll be asked to authorize the platform on your GitHub, choose a project name,
 | `SITE_URL` | **best guess** for now: `https://<your-project-name>.vercel.app` or `.netlify.app` — fix later if wrong |
 | `CHECKOUT_BINDING_SECRET` | from Step 1 |
 | `TRUSTED_PROXY` | literally `true` |
+| `CLIENT_IP_HEADER` | on Netlify: `x-nf-client-connection-ip` |
 | `APP_ENCRYPTION_KEY` | from Step 1 |
 | `LOGINWALL_SECRET` | from Step 1 |
+
+### Client address
+
+Request limits and blocks count the visitor's IP address. Set `CLIENT_IP_HEADER` to the header your platform or proxy sets:
+
+| Hosting | `CLIENT_IP_HEADER` |
+|---|---|
+| Netlify | `x-nf-client-connection-ip` |
+| Behind Cloudflare | `cf-connecting-ip` |
+| nginx that sets `X-Real-IP` | `x-real-ip` |
+
+Without the variable the last `X-Forwarded-For` entry is used, then `X-Real-IP`.
+
+> **Warning:** behind Cloudflare the server has to accept traffic from Cloudflare only. Anyone who reaches it directly can write `cf-connecting-ip` themselves.
 
 Click **Deploy**. Build takes 3–5 minutes.
 

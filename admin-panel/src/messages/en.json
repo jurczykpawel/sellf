@@ -6077,6 +6077,8 @@
       "trustedProxyMessage2": "TRUSTED_PROXY=true — the app reads the trusted client IP from the last X-Forwarded-For hop, so rate limits target real callers instead of a shared \"unknown\" bucket.",
       "trustedProxyMessage3": "TRUSTED_PROXY is not \"true\" in production. Rate limiting falls back to a shared \"unknown\" identifier for every request behind the proxy — one abusive client can trip the global limit and block everyone else, and per-IP throttles do not apply. Production boot is also supposed to refuse this state (see startup-assertions.ts); if the app is running, the guard is bypassed.",
       "trustedProxyFix": "Add TRUSTED_PROXY=true to .env.local on every instance that sits behind Caddy / nginx / Cloudflare. Only set it when a reverse proxy is in front of Node — exposing Node directly to the internet with this flag lets clients spoof X-Forwarded-For.",
+      "trustedProxyNoAddress": "The server does not see client addresses: this request carried none, so visitors are told apart only by their browser headers.",
+      "trustedProxyNoAddressFix": "Make your proxy send X-Forwarded-For or X-Real-IP, or set CLIENT_IP_HEADER to the header it uses for the client address.",
       "trustedProxySteps1": "Confirm the deploy is reached only via the reverse proxy (Caddy/nginx/Cloudflare) and never directly on the Node port.",
       "trustedProxySteps2": "SSH into the server and edit the .env.local for the instance.",
       "trustedProxySteps3": "Add: TRUSTED_PROXY=true",

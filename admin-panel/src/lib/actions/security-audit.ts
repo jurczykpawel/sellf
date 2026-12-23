@@ -9,6 +9,8 @@
  */
 
 import { createTranslator } from 'next-intl';
+import { headers } from 'next/headers';
+import { extractTrustedClientIp } from '@/lib/security/client-ip';
 import en from '@/messages/en.json';
 import pl from '@/messages/pl.json';
 import { getRuntimeSupabaseUrl, getRuntimeSupabaseAnonKey } from '@/lib/config/runtime-env';
@@ -648,6 +650,16 @@ async function checkTrustedProxy(t: AuditMessageFactory): Promise<RawSecurityChe
       name: t('trustedProxyName'),
       status: 'pass',
       message: t('trustedProxyMessage'),
+    };
+  }
+
+  if (trusted && !extractTrustedClientIp(await headers())) {
+    return {
+      id: 'trusted-proxy',
+      name: t('trustedProxyName'),
+      status: 'warn',
+      message: t('trustedProxyNoAddress'),
+      fix: t('trustedProxyNoAddressFix'),
     };
   }
 

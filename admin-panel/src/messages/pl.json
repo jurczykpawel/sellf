@@ -6077,6 +6077,8 @@
       "trustedProxyMessage2": "TRUSTED_PROXY=true — aplikacja odczytuje zaufany adres IP z ostatniego elementu X-Forwarded-For. Limity dotyczą konkretnych klientów zamiast wspólnej grupy \"unknown\".",
       "trustedProxyMessage3": "TRUSTED_PROXY nie ma wartości \"true\" w produkcji. Wszystkie żądania za proxy trafiają do wspólnej grupy \"unknown\" — jeden klient może wyczerpać limit dla wszystkich, a limity na adres IP nie działają. Kontrola przy uruchomieniu (startup-assertions.ts) powinna odrzucić taką konfigurację; działająca aplikacja oznacza jej pominięcie.",
       "trustedProxyFix": "Dodaj TRUSTED_PROXY=true do .env.local każdej instancji działającej za Caddy / nginx / Cloudflare. Ustawiaj tę wartość tylko za reverse proxy — przy bezpośrednim dostępie do Node klient mógłby sfałszować X-Forwarded-For.",
+      "trustedProxyNoAddress": "Serwer nie widzi adresów klientów: to żądanie nie niosło żadnego, więc odwiedzających rozróżniają tylko nagłówki przeglądarki.",
+      "trustedProxyNoAddressFix": "Ustaw w pośredniku nagłówek X-Forwarded-For lub X-Real-IP albo wpisz w CLIENT_IP_HEADER nazwę nagłówka, w którym przekazuje adres klienta.",
       "trustedProxySteps1": "Sprawdź, czy instalacja jest dostępna wyłącznie przez reverse proxy (Caddy/nginx/Cloudflare), bez bezpośredniego dostępu do portu Node.",
       "trustedProxySteps2": "Połącz się z serwerem przez SSH i otwórz .env.local właściwej instancji.",
       "trustedProxySteps3": "Dodaj: TRUSTED_PROXY=true",

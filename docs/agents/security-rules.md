@@ -22,7 +22,11 @@ Two layers, each responsible for different callers:
 - **Application (`src/lib/rate-limiting.ts`, `check_application_rate_limit`)** — the only layer that
   can tell storefront visitors apart. Keys: `user:<id>` for signed-in users, otherwise the client IP
   from `extractTrustedClientIp()` (forwarded headers are trusted only with `TRUSTED_PROXY=true`, which
-  production requires). Routes that call database functions for anonymous visitors apply their limits
+  production requires). **Where the address comes from:** with `CLIENT_IP_HEADER` set, only that header;
+  without it the last `X-Forwarded-For` entry, then `X-Real-IP`. A value that is not an IP address counts
+  as no address. `rateLimitSource()` counts IPv6 per /64 and a NAT64 address as its IPv4. With no address
+  the key is a header fingerprint (`fp:`), and production also counts all `fp:` requests of an action in
+  one shared limit 20 times higher. A timed-out Upstash answer is counted by the database. Routes that call database functions for anonymous visitors apply their limits
   here and then call the function with the service client.
 - **Database (`check_rate_limit()` inside SECURITY DEFINER functions)** — guards direct PostgREST RPC use:
   - no request JWT (triggers fired by the auth server, cron) or `service_role` → not counted

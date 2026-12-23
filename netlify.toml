@@ -15,5 +15,6 @@
   SITE_URL = "Your site URL (best guess for first deploy, e.g. https://your-site.netlify.app — fix later if wrong)."
   CHECKOUT_BINDING_SECRET = "REQUIRED. HMAC secret binding Stripe sessions to (user, product). App refuses to boot without it. Generate locally: openssl rand -base64 32"
   TRUSTED_PROXY = "REQUIRED. Set literally to true. Netlify is a reverse proxy; without this the app refuses to start in production."
+  CLIENT_IP_HEADER = "Set to x-nf-client-connection-ip: the header in which Netlify passes the visitor address."
   APP_ENCRYPTION_KEY = "REQUIRED. Encrypts Stripe/GUS API keys stored in the admin panel. Generate locally: openssl rand -base64 32"
   LOGINWALL_SECRET = "REQUIRED if you use the login wall content gating snippet. Generate locally: openssl rand -hex 32"
