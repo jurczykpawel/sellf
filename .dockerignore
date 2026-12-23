@@ -35,8 +35,6 @@ docker-compose*.yml
 # Large unnecessary directories
 templates/
 examples/
-themes/
-layouts/
 bruno/
 docs/
 priv/

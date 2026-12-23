@@ -45,9 +45,6 @@ Contextual purchase links continue to redirect to the non-indexed checkout.
 
 ```
 sellf/
-├── index.html                     # Main landing page
-├── themes/                        # CSS themes (dark.css, light.css)
-├── layouts/                       # Layout templates
 ├── supabase/
 │   ├── config.toml                # Supabase local dev config
 │   ├── migrations/                # SQL migrations (timestamped)
