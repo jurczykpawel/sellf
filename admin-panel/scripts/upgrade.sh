@@ -1229,6 +1229,12 @@ rollback_code() {
   local started=0
   start_app "$(basename "$old_server")" "$old_port" || started=$?
   [ "$started" -ne 2 ] || return 1
+  # A restored shop must come back: one too slow to confirm on loopback gets the previous address.
+  if [ "$started" -eq 1 ] && [ -z "${APP_OPERATOR_HOSTNAME:-}" ] && [ "$APP_BIND" = 127.0.0.1 ]; then
+    log "WARNING: The restored version did not answer on 127.0.0.1 in time; it listens on ${HOSTNAME:-::} again."
+    "$PM2_BIN" delete "$PM2_NAME" >> "$LOG_FILE" 2>&1 || true
+    pm2_launch "${HOSTNAME:-::}" "$(basename "$old_server")" "$old_port" || return 1
+  fi
   "$PM2_BIN" save >> "$LOG_FILE" 2>&1 || true
   log "Previous code restored; database migrations were not reversed"
 }

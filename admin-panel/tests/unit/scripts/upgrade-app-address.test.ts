@@ -4,7 +4,7 @@
  * @see scripts/upgrade.sh (app-start block)
  */
 import { execFile } from 'child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import http from 'http';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -23,7 +23,7 @@ const FAKE_PM2 = `#!/bin/bash
 case "$1" in
   start)
     echo "$HOSTNAME" >> "$DIR/binds"
-    "$NODE_BIN" -e 'require("http").createServer((q,s)=>s.end("ok")).listen(+process.env.PORT, process.env.HOSTNAME)' >/dev/null 2>&1 &
+    "$NODE_BIN" -e 'setTimeout(()=>require("http").createServer((q,s)=>s.end("ok")).listen(+process.env.PORT, process.env.HOSTNAME), +process.env.START_DELAY_MS||0)' >/dev/null 2>&1 &
     echo $! > "$DIR/pid"; sleep 1 ;;
   delete) [ -f "$DIR/pid" ] && kill "$(cat "$DIR/pid")" 2>/dev/null; rm -f "$DIR/pid"; sleep 0.3 ;;
 esac
@@ -34,7 +34,7 @@ const listen = (server: http.Server, host: string) =>
   new Promise<number>((done) => server.listen(0, host, () => done((server.address() as { port: number }).port)));
 
 /** upstream: where the fake proxy connects, null when the public address is down. */
-async function update(upstream: string | null, envLines: string[] = []) {
+async function update(upstream: string | null, envLines: string[] = [], restore?: { startsAfterMs: number }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-bind-'));
   const spare = http.createServer();
   const port = await listen(spare, '::');
@@ -45,17 +45,28 @@ async function update(upstream: string | null, envLines: string[] = []) {
       .on('error', () => res.writeHead(502).end());
   });
   const proxyPort = await listen(proxy, '127.0.0.1');
-  writeFileSync(path.join(dir, '.env.local'), [`SITE_URL=http://127.0.0.1:${proxyPort}`, ...envLines, ''].join('\n'));
+  writeFileSync(path.join(dir, '.env.local'), [`SITE_URL=http://127.0.0.1:${proxyPort}`, `PORT=${port}`, ...envLines, ''].join('\n'));
   writeFileSync(path.join(dir, 'pm2'), FAKE_PM2, { mode: 0o755 });
+  // The failed-update path runs the real rollback_code on a backup of the installed version.
+  mkdirSync(path.join(dir, 'backup/.next/standalone'), { recursive: true });
+  writeFileSync(path.join(dir, 'backup/.next/standalone/server.js'), '');
+  copyFileSync(path.join(dir, '.env.local'), path.join(dir, 'backup/.env.local'));
+  const step = restore
+    ? `BACKUP_DIR="$DIR/backup" TMP_DIR="$DIR"
+${block('load_pm2_environment() {', 'write_progress "migrating"')}
+export START_DELAY_MS=${restore.startsAfterMs}
+status=0; rollback_code || status=$?
+sleep ${Math.ceil(restore.startsAfterMs / 1000)}`
+    : `status=0; start_app server.js ${port} || status=$?`;
   writeFileSync(path.join(dir, 'harness.sh'), `set -euo pipefail
 log() { echo "$*" >> "$DIR/log"; }
-INSTALL_DIR="$DIR" PM2_BIN="$DIR/pm2" PM2_NAME=shop LOG_FILE="$DIR/log"
+INSTALL_DIR="$DIR" NODE_BIN="$NODE_BIN" PM2_BIN="$DIR/pm2" PM2_NAME=shop LOG_FILE="$DIR/log"
 ${block('read_env_value() {', '# Read Supabase connection info')}
 ${block('# app-start:start', '# app-start:end')}
 HOSTNAME=:: PORT=${port} "$PM2_BIN" start old.js
 remember_public_address
 "$PM2_BIN" delete shop
-status=0; start_app server.js ${port} || status=$?
+${step}
 echo "$status $APP_BIND"
 curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${proxyPort}/api/health" || true
 `);
@@ -96,6 +107,21 @@ describe('upgrade.sh application address', () => {
     expect(run.result).toBe('0 ::');
     expect(run.log).toContain('WARNING');
   });
+
+  it('brings a slow restored version back on the previous address', async () => {
+    const run = await update('::1', [], { startsAfterMs: 4000 });
+    expect(run.result).toBe('0 ::');
+    expect(run.publicStatus).toBe('200');
+    expect(run.log).toContain('WARNING: The restored version did not answer');
+  }, 30_000);
+
+  it('leaves a restored version that answers at once on loopback', async () => {
+    expect((await update('127.0.0.1', [], { startsAfterMs: 0 })).result).toBe('0 127.0.0.1');
+  });
+
+  it('restores on HOSTNAME from .env.local', async () => {
+    expect((await update('127.0.0.1', ['HOSTNAME=::'], { startsAfterMs: 4000 })).result).toBe('0 ::');
+  }, 30_000);
 
   it('starts both the new and the restored code through the same rule', () => {
     expect(source.match(/"\$PM2_BIN" start /g)).toHaveLength(1);

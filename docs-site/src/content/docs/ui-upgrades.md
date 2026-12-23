@@ -72,12 +72,13 @@ update. Inspect the instance upgrade log when an in-place update fails.
 
 ## Which address the application listens on
 
-From the update that follows installing 2026.12.6, the updater starts the app on `127.0.0.1`,
+From the update to 2026.12.6 on, the updater starts the app on `127.0.0.1`,
 behind your reverse proxy. A `HOSTNAME` line in `.env.local` always wins. When `SITE_URL` answered
 before the update but not with the app on `127.0.0.1` (a proxy that connects from outside, for
 example over IPv6 or from a Docker network), the updater uses the previous address again, writes a
 warning to the update log and finishes successfully. It does the same when `SITE_URL` did not
-answer before the update.
+answer before the update. A restored previous version that does not answer on `127.0.0.1` within a
+minute after a failed update is also started on the previous address.
 
 ## Two-stage standalone updater
 
