@@ -190,7 +190,13 @@ export async function hasRateLimitSlot(actionType: string, maxRequests: number, 
   if (isTestMode && process.env.RATE_LIMIT_TEST_MODE !== 'true') return true;
   if (getUpstashClient()) {
     const limiter = new Ratelimit({ redis: getUpstashClient()!.redis, limiter: Ratelimit.slidingWindow(maxRequests, `${windowMinutes} m`), prefix: `ratelimit:${actionType}` });
-    return (await limiter.getRemaining(identifier)).remaining > 0;
+    // getRemaining has no timeout of its own: after the 5 s that .limit() waits, the database answers.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const answer = await Promise.race([
+      limiter.getRemaining(identifier),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 5000); }),
+    ]).finally(() => clearTimeout(timer));
+    if (answer) return answer.remaining > 0;
   }
   const windowSeconds = windowMinutes * 60;
   const windowStart = new Date(Math.floor(Date.now() / 1000 / windowSeconds) * windowSeconds * 1000).toISOString();
