@@ -51,10 +51,10 @@ Przychód to 9900 zł, a płacą standardowymi kartami z Europy. Sellf ze Stripe
 4. Zrób zakup testowy, potem podmień przyciski na swojej stronie.
 5. Przenieś historię. W Sellfie robi to agent AI albo skrypt przez API (w panelu nie ma wgrywania pliku), z kluczem API z darmowej licencji Registered.
 
-   <figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/pl/krok-1-zamowienia.webp" alt="Zaimportowane zamówienia z numerem ze starego sklepu" width="1440" height="900" loading="lazy"></figure>
+   <figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/pl/krok-1-zamowienia.webp" alt="Zaimportowane zamówienia z numerem ze starego sklepu" width="828" height="466" loading="lazy"></figure>
 
 6. Sprawdź kilka kont i powiedz klientom, że logują się tym samym e-mailem. Sellf nie wysyła im maili przy imporcie.
 
-<figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/pl/krok-2-klientka.webp" alt="Konto klientki z kursem po imporcie" width="1440" height="900" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/pl/krok-2-klientka.webp" alt="Konto klientki z kursem po imporcie" width="893" height="1003" loading="lazy"></figure>
 
 Wybierasz własny sklep? Zobacz, [co Sellf daje za darmo i w Pro](/#pricing).

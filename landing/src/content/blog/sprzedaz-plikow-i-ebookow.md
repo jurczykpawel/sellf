@@ -30,7 +30,7 @@ Gdzie leży plik? Nie w Sellfie. Wgrywasz go na przykład na Google Drive, Dropb
 2. W sekcji **Co dostaje klient** kliknij **Dodaj element treści**.
 3. Wybierz rodzaj **Link do pobrania**, wpisz tytuł i wklej adres pliku.
 
-   <figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/pl/krok-1-plik.webp" alt="Element treści w produkcie: link do pobrania z tytułem i adresem pliku" width="1440" height="900" loading="lazy"></figure>
+   <figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/pl/krok-1-plik.webp" alt="Element treści w produkcie: link do pobrania z tytułem i adresem pliku" width="816" height="418" loading="lazy"></figure>
 
 4. Zapisz produkt i zrób zakup testowy.
 
@@ -38,7 +38,7 @@ Gdzie leży plik? Nie w Sellfie. Wgrywasz go na przykład na Google Drive, Dropb
 
 Kto kupuje bez konta, dostaje na podany e-mail link logowania. Po kliknięciu otwiera stronę produktu i pobiera plik. Kto jest już zalogowany, ma produkt od razu. Zakup zostaje też w zakładce **Moje produkty**, więc klient nie szuka starej wiadomości z załącznikiem.
 
-<figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/pl/krok-2-pobierz.webp" alt="Strona kupionego e-booka z przyciskiem Pobierz" width="1440" height="900" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/pl/krok-2-pobierz.webp" alt="Strona kupionego e-booka z przyciskiem Pobierz" width="859" height="187" loading="lazy"></figure>
 
 Maile z linkiem logowania wysyła usługa logowania (Supabase), więc przed startem ustaw w niej pocztę i sprawdź, czy wiadomość dochodzi.
 

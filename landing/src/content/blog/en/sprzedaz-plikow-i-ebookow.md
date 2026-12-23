@@ -29,7 +29,7 @@ Where does the file live? Not in Sellf. Upload it to Google Drive, Dropbox, OneD
 2. In **What the buyer gets**, click **Add Content Item**.
 3. Choose **Download Link**, type a title and paste the file address.
 
-   <figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/en/krok-1-plik.webp" alt="Content item of a product: a download link with a title and a file address" width="1440" height="900" loading="lazy"></figure>
+   <figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/en/krok-1-plik.webp" alt="Content item of a product: a download link with a title and a file address" width="816" height="418" loading="lazy"></figure>
 
 4. Save the product and make a test purchase.
 
@@ -37,7 +37,7 @@ Where does the file live? Not in Sellf. Upload it to Google Drive, Dropbox, OneD
 
 A buyer without an account gets a sign-in link at the email they typed. One click opens the product page, where they download the file. A signed-in buyer has the product right away. The purchase also stays under **My Products**, so nobody has to dig for an old attachment.
 
-<figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/en/krok-2-pobierz.webp" alt="The purchased e-book page with a Download button" width="1440" height="900" loading="lazy"></figure>
+<figure><img src="/assets/blog/sprzedaz-plikow-i-ebookow/en/krok-2-pobierz.webp" alt="The purchased e-book page with a Download button" width="859" height="187" loading="lazy"></figure>
 
 The sign-in emails are sent by the authentication service (Supabase), so set up its email sending before launch and check that the message arrives.
 

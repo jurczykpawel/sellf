@@ -1,4 +1,7 @@
 /** Film and pictures of the post: selling an e-book (a download link on the product, then what the buyer gets). */
+import { resolve } from 'node:path';
+import sharp from 'sharp';
+
 const slug = 'ebook';
 const buyer = 'anna@example.com';
 const link = 'https://drive.google.com/file/d/1aB2c3D4e5/view';
@@ -17,8 +20,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Masz e-booka w PDF. Jak go sprzedać, żeby klient dostał plik po zapłacie? Otwórz produkt, a w nim Co dostaje klient.',
-        en: 'You have a PDF e-book. How do you sell it, so the buyer gets the file after paying? Edit the product and open What the buyer gets.',
+        pl: 'Masz e-booka w PDF i własną stronę. Jak go sprzedać, żeby klient dostał plik od razu po zapłacie? Otwórz produkt, a w nim Co dostaje klient.',
+        en: 'You have a PDF e-book and your own website. How do you sell it, so the buyer gets the file right after paying? Edit the product and open What the buyer gets.',
       },
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
@@ -36,17 +39,16 @@ export default {
         name: 'krok-1-plik',
         alt: { pl: 'Element treści w produkcie: link do pobrania', en: 'Content item of a product: a download link' },
       },
-      async run(r, { data, m }) {
+      async run(r, { locale, data, m }) {
         await r.click(r.page.getByRole('button', { name: m('admin.products.form.addContentItem') }));
         const type = r.page.getByRole('combobox', { name: m('admin.products.form.contentType') });
         await r.select(type, 'download_link');
-        const row = type.locator('..');
         const title = r.page.getByPlaceholder(m('admin.products.form.title'), { exact: true }).last();
         await r.type(title, data.item);
         const url = r.page.locator('#content_url_0');
         await r.type(url, link);
         await url.blur();
-        await r.shot(this.shot.name, [row, url], 12);
+        await shootStacked(r, this.shot.name, type.locator('..'), locale);
         const save = r.page.getByRole('button', { name: m('admin.products.form.updateProduct') });
         const act = async () => {
           await save.click();
@@ -57,8 +59,8 @@ export default {
     },
     {
       say: {
-        pl: 'Klientka płaci kartą na stronie produktu i dostaje na e-mail link logowania.',
-        en: 'The buyer pays by card on the product page and gets a sign-in link by email.',
+        pl: 'Klientka płaci kartą na stronie produktu. Pieniądze idą na Twoje konto Stripe, a ona dostaje na e-mail link logowania.',
+        en: 'The buyer pays by card on the product page. The money goes to your Stripe account, and they get a sign-in link by email.',
       },
       async run(r, { locale, m }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
@@ -70,24 +72,52 @@ export default {
     },
     {
       say: {
-        pl: 'Po zalogowaniu widzi swój produkt z przyciskiem Pobierz.',
-        en: 'Once signed in, they see the product with a Download button.',
+        pl: 'Po zalogowaniu widzi swojego e-booka z przyciskiem Pobierz. Zakup zostaje też w zakładce Moje produkty.',
+        en: 'Once signed in, they see the e-book with a Download button. The purchase also stays under My Products.',
       },
       shot: {
         name: 'krok-2-pobierz',
         alt: { pl: 'Strona kupionego e-booka z przyciskiem Pobierz', en: 'The purchased e-book page with a Download button' },
       },
-      async run(r, { locale, data, m }) {
+      async run(r, { locale, m }) {
         await signInBuyer(r, buyer);
         const download = r.page.getByText(m('digitalContent.download'), { exact: true });
         await r.go(`/${locale}/p/${slug}`, download);
         const card = download.locator('xpath=ancestor::div[contains(@class,"rounded")][1]');
         await r.look(card);
-        await r.shot(this.shot.name, [r.page.getByText(data.item, { exact: true }).first(), card]);
+        // A phone-wide window: the card and its button stay large in the text.
+        const size = r.page.viewportSize();
+        await r.page.setViewportSize({ width: 390, height: 800 });
+        await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await r.page.waitForTimeout(500);
+        await save(card, this.shot.name, locale);
+        await r.page.setViewportSize(size);
       },
     },
   ],
 };
+
+/** The material's row stacked like on a phone: as one line it is a strip too small to read in the text. */
+async function shootStacked(r, name, row, locale) {
+  // A taller window, so the whole stacked row fits the dialog's scroll area.
+  const size = r.page.viewportSize();
+  await r.page.setViewportSize({ width: size.width, height: 1400 });
+  const style = await row.evaluate((el) => {
+    const before = el.style.cssText;
+    el.style.cssText = 'display:flex;flex-direction:column;align-items:stretch;gap:8px;width:340px;padding:12px';
+    // Centred, so the dialog's sticky footer does not cover the last field.
+    el.scrollIntoView({ block: 'center' });
+    return before;
+  });
+  await save(row, name, locale);
+  await row.evaluate((el, css) => (el.style.cssText = css), style);
+  await r.page.setViewportSize(size);
+}
+
+async function save(target, name, locale) {
+  const png = await target.screenshot({ animations: 'disabled' });
+  await sharp(png).webp({ quality: 86 }).toFile(resolve(import.meta.dirname, `../public/assets/blog/sprzedaz-plikow-i-ebookow/${locale}/${name}.webp`));
+}
 
 /** The buyer's account has no password; the film gives it one instead of opening the mail. */
 async function signInBuyer(r, email) {

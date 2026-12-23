@@ -50,10 +50,10 @@ Revenue is $2,900, paid with US cards on a US Stripe account at 2.9% + 30¢ ([St
 4. Make a test purchase, then swap the buttons on your site.
 5. Bring the history over. In Sellf an AI agent or a script does it through the API (there is no file upload in the panel), with an API key from the free Registered license.
 
-   <figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/en/krok-1-zamowienia.webp" alt="Imported orders with the number from the old store" width="1440" height="900" loading="lazy"></figure>
+   <figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/en/krok-1-zamowienia.webp" alt="Imported orders with the number from the old store" width="710" height="466" loading="lazy"></figure>
 
 6. Check a few accounts and tell buyers to sign in with the same email. Sellf sends them no mail during the import.
 
-<figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/en/krok-2-klientka.webp" alt="A buyer’s account with the course after the import" width="1440" height="900" loading="lazy"></figure>
+<figure><img src="/assets/blog/alternatywa-dla-lemon-squeezy/en/krok-2-klientka.webp" alt="A buyer’s account with the course after the import" width="893" height="1003" loading="lazy"></figure>
 
 Choosing your own store? See [what Sellf gives you free and in Pro](/en/#pricing).

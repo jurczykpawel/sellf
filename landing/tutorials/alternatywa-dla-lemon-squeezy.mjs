@@ -1,5 +1,7 @@
 /** Film and pictures of the post: sales history after the move (imported over the API, then seller and buyer views). */
 import { createHash, randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import sharp from 'sharp';
 
 const key = `sf_test_${randomBytes(32).toString('hex')}`;
 const buyer = 'anna@example.com';
@@ -25,8 +27,8 @@ export default {
   steps: [
     {
       say: {
-        pl: 'Przenosisz sklep z Lemon Squeezy. Co z dawnymi klientami? Najpierw załóż w Sellfie te same produkty.',
-        en: 'You are moving your store off Lemon Squeezy. What about past buyers? First, create the same products in Sellf.',
+        pl: 'Przenosisz sklep z Lemon Squeezy. Co z klientami, którzy już u Ciebie kupili? Najpierw załóż w Sellfie te same produkty, z tymi samymi cenami.',
+        en: 'You are moving your store off Lemon Squeezy. What about the customers who already bought from you? First, create the same products in Sellf, at the same prices.',
       },
       async run(r, { locale, data, m }) {
         const edit = r.page.getByRole('button', { name: m('admin.products.editLabel').replace('{name}', data.name) });
@@ -36,8 +38,8 @@ export default {
     },
     {
       say: {
-        pl: 'Potem agent albo skrypt przenosi historię przez API. Zamówienia są w Płatnościach, z numerem ze starego sklepu.',
-        en: 'Then an agent or a script imports the history through the API. The orders show up in Payments, with their old numbers.',
+        pl: 'Potem agent albo skrypt przenosi historię przez API. Zamówienia pojawiają się w Płatnościach, z dawnym numerem i kwotą. Kupujący nie dostają przy tym maili.',
+        en: 'Then an agent or a script imports the history through the API. The orders show up in Payments, with their old numbers and amounts. Buyers get no email about it.',
       },
       shot: {
         name: 'krok-1-zamowienia',
@@ -48,14 +50,25 @@ export default {
         const origin = r.page.getByTestId('import-origin');
         await r.go(`/${locale}/dashboard/payments`, origin);
         await r.look(origin.first().locator('xpath=ancestor::tbody[1]'));
-        const cells = origin.locator('xpath=ancestor::td[1]');
-        await r.shot(this.shot.name, [cells.first(), cells.last(), cells.first().locator('xpath=following-sibling::td[2]')], 8);
+        // Only the number with its origin and the amount: the whole table is too small to read on a phone.
+        await r.page.addStyleTag({
+          content: 'table{width:360px!important;min-width:0!important}td:nth-child(2),td:nth-child(n+4){display:none!important}td{padding:12px 8px!important}',
+        });
+        const body = origin.first().locator('xpath=ancestor::tbody[1]');
+        await body.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        const boxes = await Promise.all((await body.locator('td:visible').all()).map((cell) => cell.boundingBox()));
+        const x = Math.min(...boxes.map((b) => b.x));
+        const y = Math.min(...boxes.map((b) => b.y));
+        const clip = { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
+        const png = await r.page.screenshot({ clip, animations: 'disabled' });
+        const file = `../public/assets/blog/alternatywa-dla-lemon-squeezy/${locale}/${this.shot.name}.webp`;
+        await sharp(png).webp({ quality: 86 }).toFile(resolve(import.meta.dirname, file));
       },
     },
     {
       say: {
-        pl: 'Klientka loguje się tym samym e-mailem i widzi swój kurs. Subskrypcji import nie przenosi.',
-        en: 'The buyer signs in with the same email and finds the course. Subscriptions are not imported.',
+        pl: 'Klientka loguje się tym samym adresem e-mail i widzi swój kurs, gotowy do otwarcia. Subskrypcji import nie przenosi, więc te trzeba założyć od nowa.',
+        en: 'The buyer signs in with the same email address and finds the course, ready to open. Subscriptions are not imported, so those have to be started again.',
       },
       shot: {
         name: 'krok-2-klientka',
