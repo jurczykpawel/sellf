@@ -6801,7 +6801,6 @@ WITH largest AS (
 SELECT count(*) FILTER (WHERE same_email AND same_network) < 3
   AND count(*) FILTER (WHERE same_network) < 5
   AND count(*) FILTER (WHERE same_email) < 10
-  AND coalesce(sum(quantity) FILTER (WHERE same_email), 0) + p_seats <= (SELECT seats FROM largest)
   AND coalesce(sum(quantity) FILTER (WHERE same_network), 0) + p_seats <= (SELECT seats FROM largest)
 FROM held;
 $$;

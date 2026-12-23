@@ -42,4 +42,4 @@ Self-hosters should update the magic-link template from `admin-panel/public/auth
 
 ## Unpaid seat limits
 
-One e-mail address, and one network, can hold at most as many unpaid seats of a session as the largest order you allow (the quantity module maximum), and at least five. This includes unpaid bank transfers. If you allow 20 seats, a company can order 20 at once; a second unpaid order of 20 from the same network waits until the first is paid or expires.
+One network can hold at most as many unpaid seats of a session as the largest order you allow (the quantity module maximum), and at least five. This includes unpaid bank transfers. An e-mail address is limited by the number of unpaid orders above, not by seats, because anyone can type any address. If you allow 20 seats, a company can order 20 at once; a second unpaid order of 20 from the same network waits until the first is paid or expires.

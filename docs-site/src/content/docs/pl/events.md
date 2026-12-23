@@ -42,4 +42,4 @@ Na własnym serwerze zaktualizuj szablon magic linka z `admin-panel/public/auth-
 
 ## Limit nieopłaconych miejsc
 
-Jeden adres e-mail i jedna sieć mogą trzymać najwyżej tyle nieopłaconych miejsc na termin, ile wynosi największe zamówienie, na jakie pozwalasz (maksimum modułu ilości), i nie mniej niż pięć. Dotyczy to też nieopłaconych przelewów. Jeśli pozwalasz na 20 miejsc, firma zamówi 20 naraz; drugie nieopłacone zamówienie na 20 z tej samej sieci poczeka, aż pierwsze zostanie opłacone albo wygaśnie.
+Jedna sieć może trzymać najwyżej tyle nieopłaconych miejsc na termin, ile wynosi największe zamówienie, na jakie pozwalasz (maksimum modułu ilości), i nie mniej niż pięć. Dotyczy to też nieopłaconych przelewów. Dla adresu e-mail liczy się liczba nieopłaconych zamówień, a nie miejsc, bo dowolna osoba może wpisać dowolny adres. Jeśli pozwalasz na 20 miejsc, firma zamówi 20 naraz; drugie nieopłacone zamówienie na 20 z tej samej sieci poczeka, aż pierwsze zostanie opłacone albo wygaśnie.

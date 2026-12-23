@@ -40,7 +40,7 @@ export async function holdCheckout(db: SupabaseClient<Database>, input: {
  * product. The previous session is expired first; one Stripe will not expire (paid or being paid)
  * keeps its hold.
  */
-export async function takeOverHolds(stripe: Pick<Stripe, 'checkout'>, db: SupabaseClient<Database>,
+export async function takeOverHolds(stripe: Stripe, db: SupabaseClient<Database>,
   input: { productId: string; email: string; source: string }) {
   const { data, error } = await db.from('coupon_reservations').select('session_id')
     .eq('product_id', input.productId).eq('customer_email', input.email.trim().toLowerCase()).eq('source', input.source)

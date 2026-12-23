@@ -20,12 +20,12 @@ describe('unpaid seats', () => {
     expect((await order(20)).status).toBe(200);
   });
 
-  it('counts the seats of one e-mail across networks', async () => {
+  it('leaves an address free on another network after a stranger held the largest order on it', async () => {
     const order = await event(20), email = mail('one');
     visitor.ip = network();
     expect((await order(20, email)).status).toBe(200);
     visitor.ip = network();
-    expect((await order(1, email)).status).toBe(429);
+    expect((await order(1, email)).status).toBe(200);
   });
 
   it('keeps five buyers of one office, one seat each', async () => {

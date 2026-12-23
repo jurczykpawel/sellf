@@ -1,6 +1,7 @@
 -- Seat holds.
--- Unpaid seats are limited by their number per address and per network: the largest order the seller
--- allows, at least five. No network address counts as one shared network. Order counts stay as well.
+-- Unpaid seats of one network are limited by their number: the largest order the seller allows, at
+-- least five. No network address counts as one shared network. An address is typed by anyone, so it
+-- is limited only by order counts, which stay as they were.
 DROP FUNCTION public.event_hold_limits(uuid,text,text);
 CREATE FUNCTION public.event_hold_limits(p_session_id uuid, p_email text, p_ip text, p_seats integer DEFAULT 1,
   p_exclude_transaction uuid DEFAULT NULL)
@@ -20,7 +21,6 @@ WITH largest AS (
 SELECT count(*) FILTER (WHERE same_email AND same_network) < 3
   AND count(*) FILTER (WHERE same_network) < 5
   AND count(*) FILTER (WHERE same_email) < 10
-  AND coalesce(sum(quantity) FILTER (WHERE same_email), 0) + p_seats <= (SELECT seats FROM largest)
   AND coalesce(sum(quantity) FILTER (WHERE same_network), 0) + p_seats <= (SELECT seats FROM largest)
 FROM held;
 $$;

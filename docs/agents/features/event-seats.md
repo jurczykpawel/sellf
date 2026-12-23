@@ -28,6 +28,7 @@ remove participant recording claims and the access granted from them.
 Schedule `/api/cron?job=seat-reservations-expire` every minute with the existing
 `CRON_SECRET` bearer credential. Event Stripe sessions and holds share a 30-minute expiry.
 
-`event_hold_limits(session, email, network, seats, exclude)` also limits the number of unpaid seats per address and per
-network (largest order the quantity module allows, at least 5); the network is `rateLimitSource` (IPv6 /64, also in
+`event_hold_limits(session, email, network, seats, exclude)` also limits the number of unpaid seats per network (largest
+order the quantity module allows, at least 5). An address is typed by anyone, so it is limited by order counts only,
+never by seats. The network is `rateLimitSource` (IPv6 /64, also in
 `metadata.event_ip`), and no address is one shared network.
