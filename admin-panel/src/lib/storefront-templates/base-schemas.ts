@@ -7,7 +7,8 @@ export const templateIdSchema = z.enum(['default', 'd']);
 export const idSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export const revisionSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const densitySchema = z.enum(['comfortable', 'compact']);
-const text = (max: number) => z.string().max(max).regex(/^(?![\s\S]*<[^>]*>)[\s\S]*$/);
+// No HTML tags: after the first `<` there is no `>`. Linear time on any input.
+const text = (max: number) => z.string().max(max).regex(/^[^<]*(?:<[^>]*)?$/);
 const literals = <T extends number>(values: readonly T[]) => z.union(values.map(value => z.literal(value)));
 const unique = <T extends z.ZodType>(schema: T, max: number) => z.array(schema).max(max).refine(items => new Set(items).size === items.length, 'Values must be distinct').meta({ uniqueItems: true });
 const colorsSchema = z.strictObject({
