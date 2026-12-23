@@ -120,8 +120,9 @@ function seoProblems(post, code, slugs, published) {
   if (leadWords > rules.leadWords) out.push(`pierwszy akapit ma ${leadWords} słów, ma mieć do ${rules.leadWords}: to odpowiedź, którą cytuje wyszukiwarka i asystent AI`);
   const sentences = lead.split(sentenceEnd).filter(Boolean).length;
   if (sentences < rules.leadSentences[0] || sentences > rules.leadSentences[1]) out.push(`pierwszy akapit ma ${sentences} zdań, ma mieć ${rules.leadSentences.join('–')}`);
-  if (!headings.some((h) => rules.question[code].test(h) || h.trim().endsWith('?')))
-    out.push(`żaden nagłówek ## nie jest pytaniem klienta (np. „${code === defaultLocale ? 'Jak' : 'How to'} …”)`);
+  // With the phrase in it, so a standing "What to watch out for" does not count as the buyer's question.
+  if (!headings.some((h) => mentions(data.keyword ?? '', h) && (rules.question[code].test(h) || h.trim().endsWith('?'))))
+    out.push(`żaden nagłówek ## z frazą nie jest pytaniem klienta (np. „${code === defaultLocale ? 'Jak' : 'How to'} …”)`);
   const count = words(plain(body)).length;
   if (count < rules.minWords) out.push(`${count} słów, ma być co najmniej ${rules.minWords}`);
   if (!Object.hasOwn(topics, data.topic ?? '')) out.push(`brak tematu: pole topic ma mieć jedną z wartości ${Object.keys(topics).join(', ')}`);

@@ -21,7 +21,7 @@ To increase average order value without new traffic, offer a second product at t
 
 Take an example. Marta sells a product photography course for $29 and has a set of editing presets for $25. On the course checkout she adds them for $15. If one buyer in five takes the add-on, 100 orders bring 20 × $15, which is $300 more. Treat this as an example and run it with your own numbers, because your share may differ.
 
-## Increase average order value with an order bump
+## How to increase average order value with an order bump
 
 Create both products in Sellf first: the course and the presets. They need the same currency. Then:
 
