@@ -211,6 +211,17 @@ przed 2026.12.2 ten przypadek wyglądał jak nieudany zwrot. Sellf zapisuje zwro
 Ciało każdego żądania API to obiekt JSON. Endpointy, które czytają ciało, na inne ciało (sama liczba, tablica,
 tekst, `null`) odpowiadają `400`, tak jak na niepoprawny JSON, i niczego nie zmieniają.
 
+**Spory, logowanie i decyzje w tej samej chwili** (od 2026.12.6). Zwrot częściowy, nieudany albo anulowany zapisany na
+spornym zamówieniu zostawia status `disputed` do rozstrzygnięcia sporu w Stripe; zwrot całej kwoty daje `refunded`.
+Zwrot całości kończy dostęp tego, kto ma w tej chwili zamówienie, także gościa, który właśnie loguje się pierwszy raz.
+Prośba o zwrot dostaje jedną decyzję: drugie zatwierdzenie albo odrzucenie wysłane w tym samym czasie dostaje `409`
+`request_not_open`. Prośba zachowuje całe `admin_response` (do 2000 znaków), zamówienie jego pierwsze 1000.
+
+**Płatności czekające na Twoją decyzję.** Zwrot płatności bez zamówienia jest dopisywany do jej wpisu i widoczny jako
+zwrócona kwota. Po każdym zwrocie taka płatność nie jest już kończona automatycznie: zwrot całości usuwa ją z listy,
+po częściowym zostaje do oznaczenia jako rozstrzygnięta. Zwrot albo spór płatności online za przelew, który dotrze
+przed zapisaniem płatności, dostaje błąd, więc Stripe dostarczy go ponownie.
+
 **Powtórzone żądania zwrotu.** `POST /payments/{id}/refund` przyjmuje nagłówek `Idempotency-Key` (1–255 drukowalnych
 znaków ASCII). Klucz należy do klucza API, który go wysyła: inny klucz API z tym samym nagłówkiem wykona własny zwrot.
 Żądanie powtórzone z tym samym kluczem, np. po przekroczeniu czasu po stronie klienta, dostaje w odpowiedzi zwrot

@@ -43,11 +43,21 @@ observations and retain notification progress. Outgoing `refund.issued` is uniqu
 per refund ID; later transitions use `refund.updated` with `previousStatus` and
 `statusVersion`. Webhook queue delivery keys deduplicate endpoint/refund/version.
 Partial refunds persist `partially_refunded`; remaining refunds stay available.
+Both writers of a Stripe refund take the status from `getOrderStatusAfterRefund` (`disputed` stays unless the whole
+amount went back) and compare the status they read, so a concurrent dispute forces a retry.
+`revokeTransactionAccess` reads the accounts itself, after the status is stored (`payment_transactions.user_id` and
+`claimed_by_user_id` of the order's guest purchases), and removes guest purchases last;
+`claim_guest_purchases_for_user` locks the orders before the guest purchases, so a claim sees the stored status.
+`decide_refund_request` changes a request only while it has `p_expected_status`; the reopening after a failed Stripe
+call names its own approval (`p_decided_at`) and is skipped when a refund of the request exists (`refundExists`).
+`issueRefund` shortens the order note to `REFUND_NOTE_MAX_LENGTH`; the request keeps the whole answer.
+A payment held without an order is refunded by `record_held_payment_refund` (locked row, only without an order:
+amount, and `resolution: refunded` when full); the completion RPC locks that record and refuses after any refund.
 Every refund entry point passes `limitNewRefunds`: API keys (`/api/v1/payments/{id}/refund`, API-key
 approval of `/api/v1/refund-requests/{id}`) `RATE_LIMITS.ADMIN_REFUND` (10/h per admin); an admin's session (`processRefund`,
 `/api/admin/payments/refund`, session approval of a refund request) `RATE_LIMITS.PANEL_REFUND` (50/h per admin, separate bucket). `issueRefund` takes a slot
-(`takeRateLimitSlot`) only right before a new Stripe refund or a transfer refund
-`record_transfer_refund` would record (no prior `transfer_refunds` row for the request tag); `rate_limited` → 429 + `Retry-After`
+(`takeRateLimitSlot`) only right before a new Stripe refund, or when
+`record_transfer_refund` called without `p_has_slot` answers `limit_required` (a new refund), and then calls it again; `rate_limited` → 429 + `Retry-After`
 (panel: `retryAfterMinutes`, an approval stays `pending`).
 Two simultaneous requests with one Stripe idempotency key: the second sees Stripe's `Idempotent-Replayed` answer and the
 order already holding that `refund_id` → replay; Stripe `idempotency_key_in_use` → `request_in_progress` (409). Every replay of a full refund (tag found in Stripe, or

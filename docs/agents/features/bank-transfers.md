@@ -45,5 +45,7 @@ idempotency `sellf-quickpay-<attempt>`); an open attempt blocks release. The Str
 `metadata.sellf_payment_attempt` to `handleQuickPayEvent`; completion keeps `payment_provider='bank_transfer'`,
 sets `settled_via='stripe'` and the PaymentIntent (refunds reconcile as for card orders). A payment arriving after
 an admin mark-paid becomes `duplicate` and is refunded automatically (`sellf-dup-refund-<attempt>`).
+A refund or dispute of a pay-link payment that is not stored yet (`pendingPaymentResult`: our marker and an attempt
+that is not `completed`/`duplicate`) is answered with 500, so Stripe redelivers it after the completion.
 `transfer_mail_sent_at` records successful delivery for `fulfillment-resume`. Sellf does not send its own transactional emails: Auth magic
 links remain the email channel, and sellers may send messages from `order.placed`.
