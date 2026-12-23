@@ -1,3 +1,4 @@
+import { buildCsv } from '@/lib/csv/sanitize';
 import { Product } from '@/types';
 
 /**
@@ -20,24 +21,19 @@ export function exportProductsToCsv(products: Product[], filename = 'products.cs
     'Icon'
   ];
 
-  // Convert the products to CSV rows
   const rows = products.map(product => [
     product.id,
-    `"${product.name.replace(/"/g, '""')}"`, // Escape quotes in the name
+    product.name,
     product.slug,
-    `"${product.description.replace(/"/g, '""')}"`, // Escape quotes in the description
-    product.price.toString(),
+    product.description,
+    product.price,
     product.is_active ? 'Active' : 'Inactive',
     new Date(product.created_at).toISOString().split('T')[0], // Format date as YYYY-MM-DD
     product.updated_at ? new Date(product.updated_at).toISOString().split('T')[0] : '',
     product.icon || ''
   ]);
 
-  // Join the headers and rows to create the CSV content
-  const csv = [
-    headers.join(','),
-    ...rows.map(row => row.join(','))
-  ].join('\n');
+  const csv = buildCsv(headers, rows);
 
   // Create a blob from the CSV content
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
