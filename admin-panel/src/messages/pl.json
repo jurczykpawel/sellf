@@ -1624,6 +1624,7 @@
     "accessGrantedStatus": "Dostęp przyznany",
     "accessExpiredStatusLabel": "Dostęp wygasł",
     "redirectingToProductPage": "Przekierowanie do strony produktu...",
+    "contentBusy": "Dużo odsłon w krótkim czasie. Odczekaj minutę i odśwież stronę.",
     "accessDeniedOrExpired": "Odmowa dostępu lub wygasł",
     "failedToLoadContent": "Nie udało się załadować zawartości",
     "loadingTimeoutTitle": "Ładowanie trwa dłużej niż oczekiwano",

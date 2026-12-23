@@ -1624,6 +1624,7 @@
     "accessGrantedStatus": "Access Granted",
     "accessExpiredStatusLabel": "Access Expired",
     "redirectingToProductPage": "Redirecting to product page...",
+    "contentBusy": "Many views in a short time. Wait a minute and refresh the page.",
     "accessDeniedOrExpired": "Access denied or expired",
     "failedToLoadContent": "Failed to load content",
     "loadingTimeoutTitle": "Loading is taking longer than expected",
