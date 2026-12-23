@@ -5,8 +5,8 @@ import type { Database } from '@/types/database';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export async function enrichBuyerWebhook(event: string, input: unknown, db: SupabaseClient<Database>): Promise<unknown> {
-  // The key valid now: issued, or re-signed when a grant's access end changed.
-  if (event === 'license.issued' || event === 'license.updated') {
+  // The key valid now: issued, re-signed on a new access end, or signed again after a key revocation.
+  if (event === 'license.issued' || event === 'license.updated' || event === 'license.reissued') {
     const data = input as { license?: { id?: string; orderId?: string | null; order?: string }; customer?: object };
     if (!data?.license?.id) throw new Error('License notification identity unavailable');
     const { data: row, error } = await db.from('issued_licenses').select('license_key,order_id').eq('id', data.license.id).single();

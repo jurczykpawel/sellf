@@ -238,6 +238,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'import.completed',
   // Other accepted event names
   'license.updated',
+  'license.reissued',
   'payment.completed',
   'payment.refunded',
   'payment.failed',
