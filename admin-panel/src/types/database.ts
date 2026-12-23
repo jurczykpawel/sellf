@@ -7265,7 +7265,6 @@ export type Database = {
         Returns: undefined
       }
       is_admin: { Args: { user_id_param?: string }; Returns: boolean }
-      is_admin_cached: { Args: never; Returns: boolean }
       is_free_claimable_product: {
         Args: { p_product_id: string }
         Returns: boolean

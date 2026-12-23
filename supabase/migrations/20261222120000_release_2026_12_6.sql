@@ -3622,3 +3622,17 @@ GRANT EXECUTE ON FUNCTION public.currency_minor_factor(text) TO authenticated, s
 REVOKE EXECUTE ON FUNCTION public.currency_minor_factor(text) FROM PUBLIC;
 -- A trigger function needs no EXECUTE to fire.
 REVOKE EXECUTE ON FUNCTION public.purchase_attribution_immutable() FROM PUBLIC;
+
+-- ===========================================================================
+-- Unused privileges.
+-- ===========================================================================
+-- The cached administrator check outlived its request on a pooled connection and has no caller.
+DROP FUNCTION public.is_admin_cached();
+
+REVOKE UPDATE ON SEQUENCE public.affiliate_creator_terms_id_seq FROM anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE UPDATE ON SEQUENCES FROM anon;
+
+-- A switched-off variant group is for administrators only (their own policies stay).
+ALTER POLICY "Public read access for variant_groups" ON public.variant_groups USING (is_active);
+ALTER POLICY "Public read access for product_variant_groups" ON public.product_variant_groups
+  USING (EXISTS (SELECT 1 FROM public.variant_groups g WHERE g.id = group_id AND g.is_active));

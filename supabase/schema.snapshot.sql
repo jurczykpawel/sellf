@@ -10903,56 +10903,6 @@ $$;
 ALTER FUNCTION public.is_admin(user_id_param uuid) OWNER TO postgres;
 
 --
--- Name: is_admin_cached(); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.is_admin_cached() RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-DECLARE
-    current_user_id UUID;
-    user_is_admin BOOLEAN;
-    cache_key TEXT;
-BEGIN
-    -- Get current authenticated user
-    current_user_id := (SELECT auth.uid());
-    IF current_user_id IS NULL THEN
-        RETURN FALSE;
-    END IF;
-    
-    -- Create session-specific cache key
-    cache_key := 'app.user_is_admin_' || replace(current_user_id::TEXT, '-', '_');
-    
-    -- Try to get from session cache first
-    BEGIN
-        user_is_admin := current_setting(cache_key, true)::boolean;
-        IF user_is_admin IS NOT NULL THEN
-            RETURN user_is_admin;
-        END IF;
-    EXCEPTION 
-        WHEN OTHERS THEN
-            -- Cache miss, continue to DB lookup
-            NULL;
-    END;
-    
-    -- Check admin status from database
-    SELECT EXISTS(
-        SELECT 1 FROM public.admin_users 
-        WHERE user_id = current_user_id
-    ) INTO user_is_admin;
-    
-    -- Set session cache (expires with session)
-    PERFORM set_config(cache_key, user_is_admin::TEXT, false);
-    
-    RETURN user_is_admin;
-END;
-$$;
-
-
-ALTER FUNCTION public.is_admin_cached() OWNER TO postgres;
-
---
 -- Name: is_free_claimable_product(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -25293,7 +25243,9 @@ CREATE POLICY "Public read access for product_tags" ON public.product_tags FOR S
 -- Name: product_variant_groups Public read access for product_variant_groups; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY "Public read access for product_variant_groups" ON public.product_variant_groups FOR SELECT USING (true);
+CREATE POLICY "Public read access for product_variant_groups" ON public.product_variant_groups FOR SELECT USING ((EXISTS ( SELECT 1
+   FROM public.variant_groups g
+  WHERE ((g.id = product_variant_groups.group_id) AND g.is_active))));
 
 
 --
@@ -25307,7 +25259,7 @@ CREATE POLICY "Public read access for tags" ON public.tags FOR SELECT USING (tru
 -- Name: variant_groups Public read access for variant_groups; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY "Public read access for variant_groups" ON public.variant_groups FOR SELECT USING (true);
+CREATE POLICY "Public read access for variant_groups" ON public.variant_groups FOR SELECT USING (is_active);
 
 
 --
@@ -26827,7 +26779,6 @@ column | public.shop_config.updated_at | authenticated | SELECT | postgres | -
 default privileges | for postgres in all schemas on functions | postgres | EXECUTE | postgres | -
 default privileges | for postgres in public on functions | postgres | EXECUTE | postgres | -
 default privileges | for postgres in public on functions | service_role | EXECUTE | postgres | -
-default privileges | for postgres in public on sequences | anon | UPDATE | postgres | -
 default privileges | for postgres in public on sequences | authenticated | UPDATE | postgres | -
 default privileges | for postgres in public on sequences | authenticated | USAGE | postgres | -
 default privileges | for postgres in public on sequences | postgres | SELECT | postgres | -
@@ -27619,10 +27570,6 @@ function | public.is_admin(user_id_param uuid) | anon | EXECUTE | postgres | -
 function | public.is_admin(user_id_param uuid) | authenticated | EXECUTE | postgres | -
 function | public.is_admin(user_id_param uuid) | postgres | EXECUTE | postgres | -
 function | public.is_admin(user_id_param uuid) | service_role | EXECUTE | postgres | -
-function | public.is_admin_cached() | anon | EXECUTE | postgres | -
-function | public.is_admin_cached() | authenticated | EXECUTE | postgres | -
-function | public.is_admin_cached() | postgres | EXECUTE | postgres | -
-function | public.is_admin_cached() | service_role | EXECUTE | postgres | -
 function | public.is_free_claimable_product(p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.is_free_claimable_product(p_product_id uuid) | service_role | EXECUTE | postgres | -
 function | public.is_free_grantable_now(p_product_type text, p_available_from timestamp with time zone, p_available_until timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -28035,7 +27982,6 @@ sequence | cron.runid_seq | PUBLIC | SELECT | supabase_admin | -
 sequence | cron.runid_seq | supabase_admin | SELECT | supabase_admin | -
 sequence | cron.runid_seq | supabase_admin | UPDATE | supabase_admin | -
 sequence | cron.runid_seq | supabase_admin | USAGE | supabase_admin | -
-sequence | public.affiliate_creator_terms_id_seq | anon | UPDATE | postgres | -
 sequence | public.affiliate_creator_terms_id_seq | authenticated | UPDATE | postgres | -
 sequence | public.affiliate_creator_terms_id_seq | authenticated | USAGE | postgres | -
 sequence | public.affiliate_creator_terms_id_seq | postgres | SELECT | postgres | -
