@@ -2336,5 +2336,9 @@
   "d4440bab67370704bb82bedc6d00dd8619343717": ["webhooks.md", "api.md"],
   "b9225b4fa5c7e32ca33b535e376e220d35299eb6": ["webhooks.md", "api.md"],
   "051eb8071be1e0752bf90f6f1a3e462738fb0d2c": ["webhooks.md", "api.md"],
-  "1ea8b2a983fd3a742c9b30ce731d9faf3a053529": ["webhooks.md", "api.md"]
+  "1ea8b2a983fd3a742c9b30ce731d9faf3a053529": ["webhooks.md", "api.md"],
+  "1bdb0515905a32417de5d0ab77ace16dbde70267": ["api.md"],
+  "0a5a7ee81b6768761e6ba3ef73cc232d85826454": ["none — the settings forms show the same fields as before"],
+  "7ab10d422204d8e4cb3b83678f7781ac4cd8a914": ["none — the panel saves and shows integration settings as before"],
+  "1fc33add9b6911415ec4bb7bad080403becabf32": ["license-integration.md"]
 }
