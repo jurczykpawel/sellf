@@ -368,3 +368,13 @@ Limity na minutę, do których zwykły kupujący nie dochodzi:
 - **Sklep z filtrami** (`/` i `/store` z wyszukiwaniem, kategorią, ceną lub formatem): 60 odsłon z jednego adresu, potem sklep bez filtrów.
 - **Strona kupionego produktu:** 60 odsłon na kupującego z treścią w stronie; potem treść dociąga przeglądarka.
 - **Mapa strony:** czytana raz na minutę, więc nowy produkt pojawia się w niej najpóźniej po minucie.
+
+## Adresy e-mail i limity maili
+
+Jednorazowe domeny e-mail są odrzucane według listy dostarczanej z każdym wydaniem, bez połączeń z usługami zewnętrznymi.
+`DISPOSABLE_EMAIL_FILTER_ENABLED=false` wyłącza sprawdzanie; `DISPOSABLE_EMAIL_WHITELIST` i `DISPOSABLE_EMAIL_BLACKLIST`
+przyjmują domeny po przecinku. `DISPOSABLE_EMAIL_CACHE_TTL` nie jest już czytane i można je usunąć.
+
+Linki logowania są limitowane do 5 na dobę na skrzynkę i sieć oraz 20 na dobę na skrzynkę. Domeny będące aliasami dostawcy
+to jedna skrzynka, a suma dobowa pomija `+tag`. Maile o zamówieniach z przelewem i uczestnikach mają własną sumę 20 na dobę.
+Prośba o darmowy produkt jest zawsze przyjmowana; na link logowania czeka 20 produktów, o które proszono ostatnio.

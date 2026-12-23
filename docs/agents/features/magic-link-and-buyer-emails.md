@@ -32,7 +32,7 @@ Why: mail scanners (Microsoft Safe Links: headless Chrome with JavaScript) open 
 
 ### Sign-in mail limits
 
-`address-limit.ts` counts sign-in mails through `checkIdentityRateLimit()` (`src/lib/security/identity-rate-limit.ts`): first the inbox + network pair (5 a day), then the inbox (20 a day); a mail the pair refuses leaves the total untouched. A caller whose request came from a visitor passes `visitorRequest: true` (sign-in and free forms, payment page, lead forms); order mails, participant reminders, license mails and the retry queue count only against the total. The network is `getRateLimitIdentifier()`. Code `address_rate_limited`, retry time and parking of purchase mails are the same for both buckets. Tests: `tests/unit/security/address-limits*.test.ts`.
+`address-limit.ts` counts sign-in mails through `checkIdentityRateLimit()` (`src/lib/security/identity-rate-limit.ts`): first the inbox + network pair (5 a day), then the inbox (20 a day); a mail the pair refuses leaves the total untouched. A caller whose request came from a visitor passes `visitorRequest: true` (sign-in and free forms, payment page, lead forms); order mails, participant reminders, license mails and the retry queue count only against the total. The network is `getRateLimitIdentifier()`. Alias domains of one provider are one mailbox (`email-canonical.ts`); the total also ignores a `+tag` at any domain. Bank transfer and participant mails (`orderMail`) count only in `order_mail` (20 a day). Code `address_rate_limited`, retry time and parking of purchase mails are the same for both buckets. Tests: `tests/unit/security/address-limits*.test.ts`.
 
 ### Magic-Link Delivery Gate
 
@@ -60,4 +60,6 @@ E2E: the setting is one row shared by every Playwright worker. Specs never save/
 - Email change, recovery and invite templates link to `{{ .SiteURL }}/auth/callback?token_hash=…&type=…`. An `email_change` link always needs the button, also in a signed-in browser; the first of two confirmations renders `renderChangePendingPage()`.
 - A guest free-signup source is stored under the grant request id in the mailed link (`free:<slug>:<id>`).
 - `lib/actions/admin-auth.ts` is `server-only`, never `'use server'`.
-
+- `validateEmailAction` (browser forms) takes a slot of `validate_email` (30 a minute); server code calls `DisposableEmailService` directly. The domain list is a file of the release.
+- At most 20 pending free products per address: `prepare_free_grant` drops the least recently requested; a link whose request was dropped leads to the product page.
+- Waitlist signups: `waitlist_email` 5 per address + network and 20 per address a day; the account address is used only for `isSessionWriteAllowed()` requests.

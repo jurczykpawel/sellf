@@ -393,3 +393,9 @@ Obsługiwane pola: `gtm_container_id`, `gtm_server_container_url`, `gtm_ss_enabl
 `facebook_capi_token` jest tylko do zapisu: trafia do bazy zaszyfrowany, a `GET` podaje `facebook_capi_token_set`. Pominięte pole zachowuje token, `null` go usuwa.
 
 `consent_provider` to `sellf` (wbudowany baner) albo `external` („Baner z Twojej strony”). `external_consent` to jego ustawienia: `adapter` (`auto` albo nazwa systemu), `snippet` (kod banera wklejony jako tekst, zapisywany jako lista skryptów, albo ta lista z odczytu) oraz opcjonalnie `mapping`, `origins` (dodatkowe adresy `https://` potrzebne banerowi; razem z `sgtmOrigins` i `umami.src` TrackStacka najwyżej 10) i `trackstack`. Nieznane pola są odrzucane. Przejście na `external` i zmiana ustawień wymagają Pro (403); powrót na `sellf` jest zawsze dostępny, a działający baner zewnętrzny działa dalej bez Pro. Odpowiedź `PATCH` zawiera `changed_fields` i `detected_consent_adapter`.
+
+### Lista oczekujących
+
+`POST /api/waitlist/signup` przyjmuje `application/json` (inny typ treści dostaje 415). Żądanie zalogowanej osoby bez
+pola `email` używa adresu konta i przechodzi tylko ze stron samego sklepu (inaczej 403). Jeden adres przechodzi 5 razy
+na dobę z jednej sieci i łącznie 20 razy na dobę (potem 429).

@@ -341,3 +341,13 @@ Limits per minute that an ordinary buyer does not reach:
 - **Filtered storefront** (`/` and `/store` with search, category, price or format): 60 views per address, then the unfiltered shop.
 - **Page of a purchased product:** 60 views per buyer with the content in the page; after that the browser fetches the content itself.
 - **Sitemap index:** read once a minute, so a new product appears there within a minute.
+
+## E-mail addresses and mail limits
+
+Disposable e-mail domains are refused with a list that ships with each release, so no request goes to an outside service.
+`DISPOSABLE_EMAIL_FILTER_ENABLED=false` turns the check off; `DISPOSABLE_EMAIL_WHITELIST` and `DISPOSABLE_EMAIL_BLACKLIST`
+take comma-separated domains. `DISPOSABLE_EMAIL_CACHE_TTL` is no longer read and can be removed.
+
+Sign-in mails are limited to 5 a day per mailbox and network and 20 a day per mailbox. Provider alias domains count as one
+mailbox, and the daily total ignores a `+tag`. Mails about bank transfer orders and participants have their own total of 20 a day.
+A free product request is always accepted; the 20 products asked for most recently wait for the sign-in link.

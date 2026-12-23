@@ -862,6 +862,10 @@ Subscribe the Stripe endpoint to the events listed by `STRIPE_WEBHOOK_EVENTS` in
 |--------|------|------|-------------|
 | POST | `/api/waitlist/signup` | Public or session | Capture waitlist signups and dispatch `waitlist.signup` outgoing webhooks |
 
+The body is `application/json` (other media types get 415). A signed-in request without `email` uses the account
+address and is accepted only from the shop's own pages (403 otherwise). One address is accepted 5 times a day from one
+network and 20 times a day in total (429 after that).
+
 
 ## PlayerStack leads
 

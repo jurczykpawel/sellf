@@ -51,6 +51,16 @@ Sam zapis na listę pomija `product` w obu żądaniach i wymaga zgody. Używa li
 originów instancji i domyślnej treści PL/EN z wersją `1:pl` / `1:en` z pliku
 `src/lib/leads/config.ts`.
 
+## Limity i zgoda w mailu
+
+Wszystkie trasy leadów, także `OPTIONS`, przyjmują 120 żądań na minutę z jednej sieci, potem odpowiadają 429.
+Wyzwanie (30 na minutę), zgłoszenie (5 na 5 minut) i konfiguracja (60 na minutę) mają też własne limity.
+Adres e-mail liczy się dopiero przy zgłoszeniu z poprawnym rozwiązaniem ALTCHA: 5 na dobę z jednej sieci, łącznie 20 na dobę.
+
+Gdy widz zaznaczy zgodę, mail pokazuje zdanie „Klikając link, potwierdzasz też zgodę:” i treść zgody w jego języku.
+Kliknięcie linku ją potwierdza. Sklep na Supabase Cloud wgrywa ponownie szablony `magic-link.html` i `confirmation.html`,
+żeby ją pokazać (zobacz [Konfigurację e-maili](/pl/email-setup/)).
+
 ## Integracja z PlayerStack
 
 ### Zaufany origin Sellf (PlayerStack od 90b5f28)
