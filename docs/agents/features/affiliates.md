@@ -30,7 +30,10 @@ person a fixed share of a one-time product (`affiliate_cocreator_rules`, append-
 Rules: the share is ADDED to a partner commission on the same line (also for the same person: 20% + 10% = 30%);
 percent of the line net or a fixed amount (capped at the net); subscriptions never; the rule in force at the
 checkout session time decides, so assignments never apply to earlier purchases; refunds and disputes reverse it
-through the same correction loop. The person needs an account (assignment by e-mail via
+through the same correction loop. A `partially_refunded` order is a paid order for both kinds. When the refunded
+amount grew since the last sync and the ledger of a commission (manual adjustments included) holds more than the
+commission of the money kept, the sync adds a negative `manual_adjustment` (key `refund:<commission>:<generation>`);
+an adjustment made after the refund stays. The person needs an account (assignment by e-mail via
 `affiliate_cocreator_set`; a non-empty `display_name` that differs from the saved one renames the membership,
 `version+1`, membership event and `affiliate_audit` old/new in the same call); a person who never applied gets a membership with `is_partner=false` (no partner
 terms, cannot own coupons; applying later upgrades the same row to `is_partner=true, status='pending'` for the seller to

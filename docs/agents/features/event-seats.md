@@ -18,13 +18,20 @@ matching the signed-in buyer or participant with current product access. Event w
 lines include session and tier labels from immutable order snapshots. Access mail
 checks current account or unclaimed guest entitlement; `prepare_event_mail` updates
 only optional event metadata used by Auth templates and clears it for later mail.
-Transaction status changes release seats on abandonment, cancellation and full refund.
+Transaction status changes release seats on abandonment, cancellation and full refund. An open dispute keeps the
+seat: `my_event_sessions` leaves out the link of a `disputed` order, `event_session_admin` returns `order_status`,
+the panel shows the seat as in dispute and the CSV skips it. A dispute closed in a way the seller does not keep
+(`dispute_kept_by_seller` false) releases the seat in `apply_payment_dispute`. When the money stays with the seller
+(a failed full refund in `restore_order_after_failed_refund`, a won dispute that returns the order to paid),
+`confirm_event_order` takes the seat again or marks the order oversold.
 Public session presentation is served by `/api/public/products/[slug]/availability`
 with live per-IP limits and seller-origin CORS. Catalogue event pricing is refreshed
 outside presentation caches. Participant recording claims use `guest_purchases`
 with a transaction reference and null Stripe session; claiming participant access
 never assigns the buyer transaction to the participant. Full refunds and cancellation
-remove participant recording claims and the access granted from them.
+remove participant recording claims and the access granted from them: the claimed product, the composition the order
+recorded (`order_bundle_components`; an order without one follows the current bundle) and the participant's keys in
+`access_terms`, bundles first.
 Schedule `/api/cron?job=seat-reservations-expire` every minute with the existing
 `CRON_SECRET` bearer credential. Event Stripe sessions and holds share a 30-minute expiry.
 

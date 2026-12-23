@@ -177,6 +177,8 @@ PUT /api/v1/products/{id}/cocreator
   `terms_accepted`). Udziały współtwórcy wypłacamy dopiero po akceptacji **regulaminu twórcy**
   (Panel → Program partnerski → Regulamin twórcy; osoba akceptuje go na stronie swoich prowizji).
 - Webhooki `commission.accrued` / `commission.reversed` mają `commission.kind` (`referral` albo `cocreator`).
+- Prowizje partnerów i współtwórców po **częściowym zwrocie** liczą się od kwoty, która została (od 2026.12.6).
+  Późniejszy zwrot cofa też ręczną korektę, która zostawiałaby więcej niż ta prowizja; korekta zrobiona po zwrocie zostaje.
 
 ## Kupony „ustal cenę”
 
@@ -210,6 +212,11 @@ przed 2026.12.2 ten przypadek wyglądał jak nieudany zwrot. Sellf zapisuje zwro
 
 Ciało każdego żądania API to obiekt JSON. Endpointy, które czytają ciało, na inne ciało (sama liczba, tablica,
 tekst, `null`) odpowiadają `400`, tak jak na niepoprawny JSON, i niczego nie zmieniają.
+
+**Zestawy i zamówienia grupowe po zwrocie** (od 2026.12.6). Zwrot całości przelicza zestaw przed jego składnikami, więc
+okres nadany przez Ciebie ręcznie zostaje dla obu. Uczestnicy zamówienia grupowego tracą produkty, które dało im
+zamówienie, także składniki, które od tego czasu usunięto z zestawu; to, co kupili sami, zostaje. Gdy zwrot całości
+później się nie powiedzie albo zostanie cofnięty, a zamówienie ma spór, którego nie wygrałeś (otwarty lub przegrany), wraca do `disputed`.
 
 **Spory, logowanie i decyzje w tej samej chwili** (od 2026.12.6). Zwrot częściowy, nieudany albo anulowany zapisany na
 spornym zamówieniu zostawia status `disputed` do rozstrzygnięcia sporu w Stripe; zwrot całej kwoty daje `refunded`.

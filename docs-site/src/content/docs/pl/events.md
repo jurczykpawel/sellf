@@ -15,6 +15,14 @@ Liczba miejsc zarezerwowanych na czas niedokończonej płatności jest ograniczo
 
 Zapisz produkt, otwórz ponownie ustawienia i wybierz **Co zobaczy kupujący / zamówienia**. Podgląd korzysta z tego samego wyliczenia dostępności co checkout i pokazuje liczbę miejsc w bieżącej cenie, następną cenę i termin zakończenia sprzedaży. Widok terminu zawiera sprzedane, zarezerwowane i wolne miejsca oraz stronicowaną listę zamówień z uczestnikami. **Eksport uczestników CSV** obejmuje potwierdzonych uczestników i wymaga tej samej licencji Sellf co eksport płatności.
 
+## Zwroty i spory
+
+Zwrot całości zwalnia miejsce; uczestnicy zamówienia grupowego tracą to, co dało im zamówienie, także składniki, które od tego czasu usunięto z zestawu. Częściowy zwrot niczego w wydarzeniu nie zmienia.
+
+Dopóki spór jest otwarty, miejsce pozostaje zajęte, a lista zamówień oznacza je jako **W sporze**; kupujący nie widzi linku z tego zamówienia, a CSV je pomija. Po wygranej wszystko wraca do stanu sprzed sporu. Po przegranej miejsce wraca do sprzedaży.
+
+Gdy zwrot całości nie dojdzie do skutku i pieniądze zostają u Ciebie, miejsce kupującego jest znów potwierdzone; jeśli w międzyczasie ktoś je kupił, zamówienie dostaje oznaczenie nadsprzedaży. Aktualizacja do 2026.12.6 zwalnia miejsca z przegranych już sporów na terminy, które się jeszcze nie zaczęły.
+
 Możesz zmienić datę i miejsce kupionego terminu. Terminów i progów powiązanych z rezerwacjami nie można usuwać; zamknij ich sprzedaż. API v1 zwraca `event_mode` i `sessions` z tablicami `tiers`. POST/PATCH obsługuje te same pola. Pominięcie `sessions` zachowuje terminy; przesłanie tablicy zastępuje całą listę. Zachowaj istniejące identyfikatory terminów i progów. Usunięcie powiązanych wpisów zwraca HTTP 409. Narzędzia produktowe MCP przyjmują ten sam format.
 
 Pozycje produktu i bumpów w `purchase.completed` zawierają dla wydarzeń `sessionId`, `sessionStartsAt`, `sessionLabel`, `tierId` i `tierLabel`. Data i etykiety pochodzą ze snapshotu zamówienia. Webhook nie zawiera linków online.

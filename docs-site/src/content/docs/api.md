@@ -492,6 +492,8 @@ PUT /api/v1/products/{id}/cocreator
   `terms_accepted`). Co-creator shares are paid out only after the person accepts the **creator terms**
   (Dashboard → Affiliate program → Creator terms; the person accepts them on their earnings page).
 - `commission.accrued` / `commission.reversed` webhooks carry `commission.kind` (`referral` or `cocreator`).
+- Partner and co-creator commissions after a **partial refund** follow the money kept (since 2026.12.6). A later refund
+  also takes back a manual correction that would leave more than that commission; a correction made after the refund stays.
 
 ### Users & Access
 
@@ -675,6 +677,11 @@ ISO 4217 code in upper case (`PLN`) for Stripe and bank transfer refunds alike, 
 A payment that is already refunded in full answers `400 INVALID_INPUT` with `details.reason = ["already_refunded"]`
 and refunds nothing, also when it was refunded directly in Stripe (for example in the Stripe Dashboard) before Sellf
 recorded it; before 2026.12.2 that case answered as a failed refund. Sellf records the Stripe refund when its `charge.refunded` webhook arrives.
+
+**Bundles and group orders after a refund** (since 2026.12.6). A full refund recomputes a bundle before its components,
+so a period you gave by hand stays for both. Participants of a group order lose the products the order gave them, also
+components you have since removed from the bundle; what they bought themselves stays. If a full refund later fails or is
+canceled while the order has a dispute you have not won (open or lost), the order returns to `disputed`.
 
 **Disputes, sign-ins and simultaneous decisions** (since 2026.12.6). A partial, failed or canceled refund recorded on a
 disputed order keeps the status `disputed` until Stripe decides the dispute; a refund of the whole amount makes it

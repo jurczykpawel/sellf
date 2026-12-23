@@ -42,7 +42,8 @@ the whole deadline now count it each (60 + 60), the owner's choice of the simple
 no `access_expires_at`. After every refund, cancellation,
 dispute event and the restore of a refund Stripe failed (`restore_order_after_failed_refund`: the order keeps
 its saved term and `grantVersion`, `sellf.restoring_order`) the access end is recomputed from scratch from the
-current state (`recompute_product_access`, the only writer of a recomputed end; grants and manual changes
+current state (`recompute_product_access`, the only writer of a recomputed end; a transfer refund and a participant's refund
+recompute bundles before their components, which ask for the bundle's state; grants and manual changes
 write their own end and are recorded as terms or markers), never from earlier saved terms:
 - standing orders (`standing_access_orders`: paid or placed with access, not fully refunded, no dispute
   other than one `dispute_kept_by_seller` accepts: won or a closed inquiry) with `own` terms on this access row (`accessId`; revoking an access ends the part of

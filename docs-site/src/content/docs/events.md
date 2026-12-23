@@ -15,6 +15,14 @@ Seats held for unfinished payments are limited per session: 3 per e-mail address
 
 Save the product, reopen its settings and select **What buyers will see / orders**. The preview uses the same availability calculation as checkout and shows remaining seats at the current price, the next price and the sale deadline. The session overview shows sold, reserved and available seats, and pages of orders with participants. **Export participants CSV** exports confirmed participants and requires the same Sellf license as payment CSV exports.
 
+## Refunds and disputes
+
+A full refund releases the seat; participants of a group order lose what the order gave them, including bundle components you have since removed from the bundle. A partial refund changes nothing for the event.
+
+While a dispute is open the seat stays taken and the order list marks it **In dispute**; the buyer does not see the join link of that order and the CSV leaves it out. If you win, everything is as before. If you lose, the seat returns to sale.
+
+If a full refund does not go through and the money stays with you, the buyer's seat is confirmed again; when it has been sold meanwhile, the order is marked as oversold. The upgrade to 2026.12.6 releases the seats of already lost disputes on sessions that have not started.
+
 You can update a purchased session's date or venue. Sessions and tiers referenced by reservations cannot be removed; close sales instead. API v1 product GET responses include `event_mode` and `sessions`, with nested `tiers`. POST/PATCH accepts the same fields. Omit `sessions` to retain it or send a complete replacement list, preserving existing session/tier IDs. Removing referenced entries returns HTTP 409. The MCP product tools support the same input.
 
 The `purchase.completed` product and bump entries include `sessionId`, `sessionStartsAt`, `sessionLabel`, `tierId` and `tierLabel` for event lines only. Date and labels are order snapshots. Online links are excluded from this webhook.
