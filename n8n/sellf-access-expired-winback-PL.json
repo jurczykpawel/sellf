@@ -14,7 +14,7 @@
         "color": 1,
         "width": 700,
         "height": 440,
-        "content": "## Odzyskuj klientów Sellfa, gdy wygasa im dostęp do produktu\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - emituje podpisany webhook `access.expired`, gdy kończy się czasowy dostęp klienta do produktu. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, wysyła życzliwe powiadomienie mailem, czeka dwa dni, po czym tworzy osobisty kupon win-back 20% przez API Sellfa i wysyła go mailem - zamieniając wygaśnięcia w odnowienia zamiast cichego churnu.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. Utwórz klucz API (**Settings → API keys**) ze scope zapisu kuponów.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Sellfa, klucz API, procent rabatu i adres nadawcy.\n4. Podłącz SMTP w obu node'ach mailowych i przepisz treści po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj. Działa z produktami używającymi `auto_grant_duration_days`.\n\n### Możliwości modyfikacji\nOdstęp i rabat w **Configuration**. Personalizuj maile - payload niesie klienta i produkt. Dołóż datę ważności kuponu w **Create Win-back Coupon** dla większej pilności."
+        "content": "## Odzyskuj klientów Sellfa, gdy wygasa im dostęp do produktu\n\n### Jak to działa\n[Sellf](https://github.com/jurczykpawel/sellf) - self-hostowana platforma checkout dla produktów cyfrowych - emituje podpisany webhook `access.expired`, gdy kończy się czasowy dostęp klienta do produktu. Ten workflow weryfikuje nagłówek HMAC `X-Sellf-Signature`, wysyła życzliwe powiadomienie mailem, czeka dwa dni, po czym tworzy osobisty kupon win-back 20% przez API Sellfa i wysyła go mailem - zamieniając wygaśnięcia w odnowienia zamiast cichego churnu.\n\n### Konfiguracja\n1. W adminie Sellfa otwórz **Settings → Webhooks**, dodaj endpoint z adresem Production URL tego workflowa i skopiuj signing secret.\n2. Utwórz klucz API (**Settings → API keys**) ze scope zapisu kuponów.\n3. Uzupełnij **Configuration (EDIT ME)**: sekret webhooka, adres Sellfa, klucz API, procent rabatu i adres nadawcy.\n4. Podłącz SMTP w obu node'ach mailowych i przepisz treści po swojemu.\n5. Czerwona notka przy **Verify Signature** opisuje jedno wymagane ustawienie n8n, potem aktywuj. Działa z produktami używającymi `auto_grant_duration_days`.\n\n### Możliwości modyfikacji\nOdstęp i rabat w **Configuration**. Personalizuj maile - payload niesie klienta i produkt. Termin kuponu ustawia `couponValidDays` (domyślnie 14 dni)."
       }
     },
     {
@@ -135,6 +135,12 @@
               "id": "a4",
               "name": "discountPercent",
               "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "a6",
+              "name": "couponValidDays",
+              "value": 14,
               "type": "number"
             },
             {
@@ -280,7 +286,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const body = $input.first().json.body;\nconst d = body.data;\n\nconst email = (d.customer && d.customer.email) || d.email;\nif (!email) throw new Error('access.expired payload has no email');\n\nreturn [{ json: {\n  email,\n  firstName: (d.customer && d.customer.firstName) || '',\n  productName: (d.product && d.product.name) || 'your product',\n  productId: (d.product && d.product.id) || null,\n} }];"
+        "jsCode": "const crypto = require('crypto');\nconst body = $input.first().json.body;\nconst d = body.data;\n\nconst email = (d.customer && d.customer.email) || d.email;\nif (!email) throw new Error('access.expired payload has no email');\n\nreturn [{ json: {\n  // Made once per delivery: a retried step sends the same code, which Sellf accepts only once.\n  couponCode: 'BACK-' + crypto.randomBytes(5).toString('hex').toUpperCase(),\n  email,\n  firstName: (d.customer && d.customer.firstName) || '',\n  productName: (d.product && d.product.name) || 'your product',\n  productId: (d.product && d.product.id) || null,\n} }];"
       }
     },
     {
@@ -343,12 +349,12 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ (() => { const code = 'BACK-' + Math.random().toString(36).slice(2, 8).toUpperCase(); const pid = $('Extract Expiry Data').item.json.productId; const isUuid = typeof pid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pid); return JSON.stringify({ code, name: 'Win-back ' + code, discount_type: 'percentage', discount_value: Number($('Configuration (EDIT ME)').item.json.discountPercent), ...(isUuid ? { allowed_product_ids: [pid] } : {}) }); })() }}",
+        "jsonBody": "={{ (() => { const d = $('Extract Expiry Data').item.json; const c = $('Configuration (EDIT ME)').item.json; const code = d.couponCode; const pid = d.productId; const isUuid = typeof pid === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pid); return JSON.stringify({ code, name: 'Win-back ' + code, discount_type: 'percentage', discount_value: Number(c.discountPercent), allowed_emails: [d.email.trim().toLowerCase()], usage_limit_global: 1, expires_at: new Date(Date.now() + Number(c.couponValidDays) * 86400000).toISOString(), ...(isUuid ? { allowed_product_ids: [pid] } : {}) }); })() }}",
         "options": {
           "timeout": 30000
         }
       },
-      "notes": "Mints a one-off percentage coupon via the Sellf API, scoped to the expired product when its id is a real product UUID."
+      "notes": "Kupon procentowy dla adresu kupującego: jedno użycie, ważny couponValidDays dni, ograniczony do wygasłego produktu, gdy jego id to UUID."
     },
     {
       "id": "email-2",
@@ -363,7 +369,7 @@
         "fromEmail": "={{ $('Configuration (EDIT ME)').item.json.fromEmail }}",
         "toEmail": "={{ $('Extract Expiry Data').item.json.email }}",
         "subject": "={{ 'A little something to come back to ' + $('Extract Expiry Data').item.json.productName }}",
-        "text": "={{ 'Hi ' + ($('Extract Expiry Data').item.json.firstName || 'there') + ',\\n\\nHere is a personal ' + $('Configuration (EDIT ME)').item.json.discountPercent + '% discount to renew your access to ' + $('Extract Expiry Data').item.json.productName + ':\\n\\n    ' + ($json.data ? $json.data.code : $json.code) + '\\n\\nUse it at checkout whenever you are ready.\\n' }}",
+        "text": "={{ 'Hi ' + ($('Extract Expiry Data').item.json.firstName || 'there') + ',\\n\\nHere is a personal ' + $('Configuration (EDIT ME)').item.json.discountPercent + '% discount to renew your access to ' + $('Extract Expiry Data').item.json.productName + ':\\n\\n    ' + ($json.data ? $json.data.code : $json.code) + '\\n\\nUse it at checkout with this email address. It works once, until ' + String($json.data ? $json.data.expires_at : $json.expires_at).slice(0, 10) + '.\\n' }}",
         "options": {}
       },
       "notes": "Connect SMTP credentials. The coupon code comes straight from the previous node's response."

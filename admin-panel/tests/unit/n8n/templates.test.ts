@@ -228,3 +228,36 @@ describe.each(FILES.filter((f) => has(load(f), 'Format Alert')))('%s: refund req
     expect(message).toMatch(/\+\d+/);
   });
 });
+
+describe.each(FILES.filter((f) => has(load(f), 'Create Win-back Coupon')))('%s: the win-back coupon is personal', (file) => {
+  const t = load(file);
+  const settings = config(t);
+  const expired = () => runCode(t, 'Extract Expiry Data', {}, [{ json: { body: { data: { customer: { email: ' Ala@Example.com ' }, product: { id: '0b7a2c54-5f7e-4f0a-9d55-6a2b1b0f3c11', name: 'Course' } } } } }])[0].json;
+  const request = (data: object) => JSON.parse(evaluate(node(t, 'Create Win-back Coupon').parameters.jsonBody, {
+    'Extract Expiry Data': data, 'Configuration (EDIT ME)': settings,
+  }));
+
+  it('works for the buyer address only, once, for couponValidDays days (14 by default)', () => {
+    expect(settings.couponValidDays).toBe(14);
+    const body = request(expired());
+    expect(body).toMatchObject({ allowed_emails: ['ala@example.com'], usage_limit_global: 1 });
+    const days = (Date.parse(body.expires_at) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(13.99);
+    expect(days).toBeLessThanOrEqual(14);
+  });
+
+  it('creates the code once per delivery, so retrying a step cannot mint a second coupon', () => {
+    const data = expired();
+    expect(data.couponCode).toMatch(/^BACK-[0-9A-F]{10}$/);
+    expect(request(data).code).toBe(data.couponCode);
+    expect(request(data).code).toBe(data.couponCode);
+    expect(expired().couponCode).not.toBe(data.couponCode);
+  });
+
+  it('tells the buyer the last day', () => {
+    const text = evaluate(node(t, 'Send Win-back Email').parameters.text,
+      { 'Extract Expiry Data': expired(), 'Configuration (EDIT ME)': settings },
+      { success: true, data: { code: 'BACK-1', expires_at: '2027-01-06T12:00:00+00:00' } });
+    expect(text).toContain('2027-01-06');
+  });
+});
