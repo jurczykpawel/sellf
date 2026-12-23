@@ -61,7 +61,7 @@ Order: scenario → recording → pictures in the text. Write `tutorials/<slug>.
 GEMINI_API_KEY=… bun run tutorial -- <slug> [pl|en]
 ```
 
-It starts a throwaway Supabase stack (`sellf-film`) and the panel from `../admin-panel`, and writes `film-<lang>.mp4`, its poster and `<lang>/*.webp` to `public/assets/blog/<slug>/`, then prints the `<img>` tags. Needs Docker, ffmpeg, `bun install` in both folders and Stripe test keys in `admin-panel/.env.local`.
+It starts a throwaway Supabase stack (`sellf-film`) and the panel from `../admin-panel`, and writes `film-<lang>.mp4`, its poster and `<lang>/*.webp` to `public/assets/blog/<slug>/`, then prints the `<img>` tags. The two `.mp4` files are ignored by git, so they do not grow the public history: deploy from a folder that has them. Needs Docker, ffmpeg, `bun install` in both folders and Stripe test keys in `admin-panel/.env.local`.
 
 ## Optional analytics
 
