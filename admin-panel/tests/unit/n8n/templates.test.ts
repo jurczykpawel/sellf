@@ -180,7 +180,7 @@ const TELEGRAM = FILES.filter((f) => load(f).nodes.some((n) => n.type === 'n8n-n
 const format = (t: Template, data: Record<string, any>) => {
   if (has(t, 'Format Alert')) return runCode(t, 'Format Alert', {}, [{ json: data }]);
   if (has(t, 'Format Report')) return runCode(t, 'Format Report', { 'Get Dashboard Stats': data.stats, 'Get Top Products': data.top }, []);
-  return runCode(t, 'Check for Failures', { 'Configuration (EDIT ME)': { sellfUrl: 'https://shop.example/' } }, [{ json: { data: data.logs } }]);
+  return runCode(t, 'Check for Failures', { 'Configuration (EDIT ME)': { sellfUrl: 'https://shop.example/' } }, data.logs.map((json: object) => ({ json })));
 };
 const textOf = (t: Template, out: any[]) =>
   evaluate(t.nodes.find((n) => n.type === 'n8n-nodes-base.telegram')!.parameters.text, {}, out[0].json);
@@ -336,5 +336,34 @@ describe.each(FILES.filter((f) => f.startsWith('sellf-waitlist-collection')))('%
   it('passes the signup on for a double opt-in list, or when the seller allows single opt-in', () => {
     expect(gate('double')[0].json.email).toBe('ala@example.com');
     expect(gate('single', true)[0].json.email).toBe('ala@example.com');
+  });
+});
+
+describe.each(FILES.filter((f) => f.startsWith('sellf-failed-webhooks-monitor')))('%s: alerts on deliveries that failed for good', (file) => {
+  const t = load(file);
+
+  it('asks for permanently failed deliveries and leaves replaying to the panel', () => {
+    expect(node(t, 'Get Failed Logs').parameters.url).toContain('status=permanently_failed');
+    expect(t.nodes.filter((n) => n.type === 'n8n-nodes-base.httpRequest')).toHaveLength(1);
+    expect(has(t, 'Split Log IDs') || has(t, 'Retry Failed Delivery')).toBe(false);
+  });
+
+  it('reports each delivery once, by log id, before grouping', () => {
+    expect(next(t, 'Get Failed Logs')).toEqual(['Split Out Logs']);
+    expect(node(t, 'Split Out Logs').parameters.fieldToSplitOut).toBe('data');
+    expect(next(t, 'Split Out Logs')).toEqual(['Skip Reported Deliveries']);
+    expect(node(t, 'Skip Reported Deliveries').parameters).toMatchObject({
+      operation: 'removeItemsSeenInPreviousExecutions', dedupeValue: '={{ $json.id }}',
+    });
+    expect(next(t, 'Skip Reported Deliveries')).toEqual(['Check for Failures']);
+    expect(next(t, 'Check for Failures')).toEqual(['Alert on Telegram']);
+  });
+
+  it('groups by endpoint and shows where to press Replay', () => {
+    const out = runCode(t, 'Check for Failures', { 'Configuration (EDIT ME)': { sellfUrl: 'https://shop.example/' } },
+      ['a', 'a', 'b'].map((endpoint_id, i) => ({ json: { id: `l-${i}`, endpoint_id, event_type: 'purchase.completed' } })));
+    expect(out.map((o) => o.json.failedCount)).toEqual([2, 1]);
+    expect(out[0].json.alertMessage).toContain('https://shop.example/dashboard/webhooks/deliveries');
+    expect(out[0].json.alertMessage).toContain('Replay');
   });
 });
