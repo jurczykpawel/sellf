@@ -195,20 +195,6 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
     }
   }, setSessionQueuePending));
 
-  // The current session is closed and forgotten, and the queue opens another one.
-  const restartSession = async () => {
-    confirmationPending.current = false;
-    forgetCheckoutSession(product.slug);
-    setPaymentProcessing(false);
-    await sessionQueue.update(null);
-    if (product.event_mode) await refreshEvents();
-    setClientSecret(null);
-    setBindingToken(null);
-    setCheckoutSessionId(null);
-    setLastCheckoutSessionSignature(null);
-    setCheckoutVisit(value => value + 1);
-  };
-
   useEffect(() => {
     const handlePageHide = () => {
       departed.current = true;
@@ -449,7 +435,10 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
   // The server refused the sale price: `saleLeft` units are free for this buyer.
   const saleSoldOut = saleLeft === 0;
   const saleTooMany = saleLeft !== null && saleLeft > 0 && quantity > saleLeft;
+  // Counts refusals of a used trial: the next session is a new one also for an unchanged address.
+  const [trialRefusals, setTrialRefusals] = useState(0);
   const checkoutSessionSignature = JSON.stringify({
+    trialRefusals,
     saleSoldOut, saleTooMany,
     locale,
     quantity,
@@ -954,14 +943,25 @@ export default function PaidProductForm({ product, paymentMethodOrder, expressCh
                 collectTermsOfService={collectTermsOfService}
                 collectInvoiceRecipient={collectInvoiceRecipient}
                 trialDays={trialDays}
-                onTrialUsed={async address => {
+                onTrialUsed={address => {
+                  // A new session for this address shows what is due today before the buyer pays.
                   setSessionTrialDays(null);
+                  setTrialRefusals(count => count + 1);
                   setFormEmail(address);
                   setEmail(address);
-                  // Also for an unchanged address (the trial was used in another tab): a new session, never this one.
-                  await restartSession();
                 }}
-                onSessionExpired={restartSession}
+                onSessionExpired={async () => {
+                  confirmationPending.current = false;
+                  forgetCheckoutSession(product.slug);
+                  setPaymentProcessing(false);
+                  await sessionQueue.update(null);
+                  if (product.event_mode) await refreshEvents();
+                  setClientSecret(null);
+                  setBindingToken(null);
+                  setCheckoutSessionId(null);
+                  setLastCheckoutSessionSignature(null);
+                  setCheckoutVisit(value => value + 1);
+                }}
                 onCouponUnavailable={coupon.invalidateCoupon}
                 onSaleUnits={setSaleLeft}
               />
