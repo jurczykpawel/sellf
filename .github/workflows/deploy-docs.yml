@@ -21,6 +21,8 @@ concurrency:
 
 jobs:
   deploy:
+    # A manual run from another branch must not publish to docs.sellf.app.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:

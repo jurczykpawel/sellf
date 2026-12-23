@@ -12,7 +12,7 @@
  */
 
 import { createInterface, type Interface } from 'readline';
-import { writeFileSync, existsSync, readFileSync } from 'fs';
+import { chmodSync, writeFileSync, existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { execFile } from 'child_process';
 import { randomBytes } from 'crypto';
@@ -358,7 +358,8 @@ async function main() {
     process.exit(0);
   }
 
-  writeFileSync(envPath, envContent);
+  writeFileSync(envPath, envContent, { mode: 0o600 });
+  chmodSync(envPath, 0o600); // the mode above applies only to a new file
   console.log(`\n✅ Configuration saved to ${envPath}`);
 
   console.log(await applyAuthSettings(token, selectedProject.id)
