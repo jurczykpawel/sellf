@@ -2252,5 +2252,19 @@
   "1e962db4af9b90719f1b35c5d4e7b52aa56e2211": ["cookie-consent.md", "pl/cookie-consent.md"],
   "8f4143a940bb3fd7f44d40010df53b462efa4cac": ["cookie-consent.md", "pl/cookie-consent.md"],
   "f311d757e83296fa70fc1580c7786521d18bc27a": ["cookie-consent.md", "pl/cookie-consent.md"],
-  "14812fe5404c866f23e6171b0eda899115ea3359": ["cookie-consent.md", "pl/cookie-consent.md"]
+  "14812fe5404c866f23e6171b0eda899115ea3359": ["cookie-consent.md", "pl/cookie-consent.md"],
+  "f995c815e86cf7f145e4bb0c8892e8bd1ce3fed6": ["connect-ai-agent.md", "pl/connect-ai-agent.md"],
+  "83c7ff7d0cf8c079ce5b194482cd2c6b9702116f": ["api.md", "pl/api.md"],
+  "f71e5dc92535909944bc4aa489d05bf75c6719cb": ["none — same accepted text, only the check is faster"],
+  "d38be1fe3904a60ad7361d7defc5cb614ff10c1d": ["webhooks.md", "pl/webhooks.md"],
+  "63f2c65a9e9c6926c0d3c708e866e2660548bdd7": ["none — generation answers as before for documents of ordinary size"],
+  "dc5b6d71837bf60de3414ccdf7a60f8f9909d036": ["none — error answers are no longer marked cacheable; successful answers are unchanged"],
+  "b72240d2bdb017a64d02a83348b041e4480326b2": ["configuration.md", "pl/configuration.md"],
+  "af46b2c21854f3b60f4a7c69300ea555a846761c": ["configuration.md", "pl/configuration.md"],
+  "1c8ac27ef029cf5ee348e1eb4914d5160e254608": ["configuration.md", "pl/configuration.md"],
+  "1e30db3af0a897fff77094216e8b5128079a2061": ["none — the same images, drawn once per process"],
+  "09da3697e0e7b48acb9627ebdb30c1758a30035b": ["configuration.md", "pl/configuration.md"],
+  "ba035c4ddc21b98d56bdf064e88c70113a9c9829": ["none — internal cache write; taxes are calculated as before"],
+  "fcacecc45b1717c9156bb6c2b5631ec223c71644": ["none — the same answers from the system API, read without blocking"],
+  "3ef4715b7bdc613e7c7049c13c15c06c31f196c9": ["none — external product images were already loaded directly by the browser"]
 }

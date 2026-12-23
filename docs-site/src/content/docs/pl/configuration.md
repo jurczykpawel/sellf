@@ -359,3 +359,12 @@ Zamówienie zachowuje ustawienie zwrotu produktu (czy zwrot jest możliwy i w ja
 ## Dostęp po zwrotach
 
 Zwrot usuwa tylko okres zwróconego zamówienia. Nadania administratora i ręczne przedłużenia, także bezterminowe, zostają również po powtórzeniu powiadomienia o zwrocie. Niezależne zakupy, darmowy dostęp i wczesny dostęp z innych oczekujących przelewów zachowują własne ważne okresy. Anulowanie przelewu z dostępem od złożenia usuwa jego okres także po późniejszym zakupie; zwrot faktury subskrypcji zachowuje okresy kupione osobno. Zobacz [dostęp z kilku zakupów](/pl/custom-checkout/#dostęp-z-kilku-zakupów) oraz opis, jak liczą się zamówienia, nadania i terminy zapisane przed 2026.12.2.
+
+## Limity zapytań na stronach publicznych
+
+Limity na minutę, do których zwykły kupujący nie dochodzi:
+
+- **Strona po płatności:** 120 wejść z jednego adresu. Powyżej strona pokazuje „przetwarzanie” i dalej się odświeża. Adres bez poprawnego numeru sesji lub płatności Stripe pokazuje „nieprawidłową sesję”.
+- **Sklep z filtrami** (`/` i `/store` z wyszukiwaniem, kategorią, ceną lub formatem): 60 odsłon z jednego adresu, potem sklep bez filtrów.
+- **Strona kupionego produktu:** 60 odsłon na kupującego z treścią w stronie; potem treść dociąga przeglądarka.
+- **Mapa strony:** czytana raz na minutę, więc nowy produkt pojawia się w niej najpóźniej po minucie.

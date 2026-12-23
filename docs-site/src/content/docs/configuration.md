@@ -332,3 +332,12 @@ An order keeps the product's refund setting (refundable or not, and the refund p
 ## Access after refunds
 
 Refunds remove only the refunded order's period. Administrator grants and manual extensions (including unlimited access) remain, also after repeated refund notifications. Independent purchases, free access and placement access from other unpaid transfers keep their own valid periods. Cancelling a placement-access transfer removes its period even after a later purchase; refunding a subscription invoice keeps separately purchased periods. See [access from several purchases](/custom-checkout/#access-from-several-purchases), including how orders, grants and deadlines saved before 2026.12.2 are counted.
+
+## Request limits of public pages
+
+Limits per minute that an ordinary buyer does not reach:
+
+- **Return page after payment:** 120 entries per address. Past that the page shows “processing” and keeps refreshing. An address that is not a Stripe session or payment id shows “invalid session”.
+- **Filtered storefront** (`/` and `/store` with search, category, price or format): 60 views per address, then the unfiltered shop.
+- **Page of a purchased product:** 60 views per buyer with the content in the page; after that the browser fetches the content itself.
+- **Sitemap index:** read once a minute, so a new product appears there within a minute.
