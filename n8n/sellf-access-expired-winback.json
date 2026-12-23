@@ -297,7 +297,8 @@
         "toEmail": "={{ $json.email }}",
         "subject": "={{ 'Your access to ' + $json.productName + ' has expired' }}",
         "text": "={{ 'Hi ' + ($json.firstName || 'there') + ',\\n\\nYour access to ' + $json.productName + ' just expired. If you were in the middle of something - no worries, your progress is safe.\\n\\nKeep an eye on your inbox, something nice is coming your way.\\n' }}",
-        "options": {}
+        "options": {},
+        "emailFormat": "text"
       },
       "notes": "Connect SMTP credentials. Keep it friendly - the coupon comes in the next email."
     },
@@ -362,7 +363,8 @@
         "toEmail": "={{ $('Extract Expiry Data').item.json.email }}",
         "subject": "={{ 'A little something to come back to ' + $('Extract Expiry Data').item.json.productName }}",
         "text": "={{ 'Hi ' + ($('Extract Expiry Data').item.json.firstName || 'there') + ',\\n\\nHere is a personal ' + $('Configuration (EDIT ME)').item.json.discountPercent + '% discount to renew your access to ' + $('Extract Expiry Data').item.json.productName + ':\\n\\n    ' + ($json.data ? $json.data.code : $json.code) + '\\n\\nUse it at checkout with this email address. It works once, until ' + String($json.data ? $json.data.expires_at : $json.expires_at).slice(0, 10) + '.\\n' }}",
-        "options": {}
+        "options": {},
+        "emailFormat": "text"
       },
       "notes": "Connect SMTP credentials. The coupon code comes straight from the previous node's response."
     },

@@ -344,7 +344,8 @@
         "toEmail": "={{ $('Extract Lead').item.json.email }}",
         "subject": "={{ 'How is ' + ($('Extract Lead').item.json.productName || 'the freebie') + ' working for you?' }}",
         "text": "={{ 'Hi ' + ($('Extract Lead').item.json.firstName || 'there') + ',\\n\\nA few days ago you grabbed ' + ($('Extract Lead').item.json.productName || 'one of my free resources') + ' - I hope it is already useful.\\n\\nIf anything is unclear, just hit reply. And if you want to go deeper, check what else I have for you.\\n\\nTalk soon!' }}",
-        "options": {}
+        "options": {},
+        "emailFormat": "text"
       },
       "notes": "Connect SMTP credentials and make this email yours - the default copy is a starting point."
     },

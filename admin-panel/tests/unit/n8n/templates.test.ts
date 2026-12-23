@@ -367,3 +367,13 @@ describe.each(FILES.filter((f) => f.startsWith('sellf-failed-webhooks-monitor'))
     expect(out[0].json.alertMessage).toContain('Replay');
   });
 });
+
+describe.each(FILES.filter((f) => load(f).nodes.some((n) => n.type === 'n8n-nodes-base.emailSend')))('%s: emails have a body', (file) => {
+  it('sends the field the node is told to read', () => {
+    for (const mail of load(file).nodes.filter((n) => n.type === 'n8n-nodes-base.emailSend')) {
+      // Without emailFormat the node sends HTML and ignores `text`.
+      const format = mail.parameters.emailFormat ?? 'html';
+      expect(mail.parameters[format], mail.name).toBeTruthy();
+    }
+  });
+});
