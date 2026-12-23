@@ -6,7 +6,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 
-export const ORIGIN = 'http://localhost:3777';
+// The routes accept the app's own origin only, so follow the address the run is configured with.
+export const ORIGIN = process.env.SITE_URL || 'http://localhost:3777';
 export const run = crypto.randomUUID().slice(0, 8);
 export const visitor = { ip: '10.0.0.1' };
 export const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });

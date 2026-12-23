@@ -225,7 +225,7 @@ describe('POST /api/embed/checkout-session', () => {
 
     // Same rule as /api/coupons/verify (W148-11): a valid code re-sent on every embed load
     // never spends the per-code budget; only rejected codes do.
-    it('creates the session for a valid code even when the per-code budget is spent @J311', async () => {
+    it('spends no attempt on a valid code @J311', async () => {
       mocks.checkRateLimitForIdentifier.mockResolvedValue(false);
 
       const response = await POST(

@@ -23,5 +23,5 @@ vi.mock('@/lib/actions/validate-email', () => ({ validateEmailAction: async () =
 vi.mock('@/lib/orders/transfer-mail', () => ({ sendOrderNotice: async () => ({ sent: false }) }));
 vi.mock('@/lib/orders/bank-transfer-service', () => ({ dispatchTransferEvent: async () => undefined }));
 vi.mock('next/server', async importOriginal => ({ ...await importOriginal<typeof import('next/server')>(), after: () => undefined }));
-process.env.SELLF_EMBED_ALLOWED_ORIGINS = 'http://localhost:3777';
+process.env.SELLF_EMBED_ALLOWED_ORIGINS = process.env.SITE_URL || 'http://localhost:3777';
 process.env.TRUSTED_PROXY = 'true';
