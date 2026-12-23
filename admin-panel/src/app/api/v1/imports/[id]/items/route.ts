@@ -73,7 +73,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 
 export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
-    await authenticate(request, [API_SCOPES.IMPORTS_WRITE]);
+    const auth = await authenticate(request, [API_SCOPES.IMPORTS_WRITE]);
     const { id } = await params;
     if (!validateUUID(id).isValid) return apiError(request, 'INVALID_INPUT', 'Invalid import batch ID');
     const dryRunParam = request.nextUrl.searchParams.get('dry_run');
@@ -97,7 +97,8 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const created = dryRun ? new Set<string>() : await ensureImportAccounts(admin, accounts, batch.data);
     const missing = dryRun ? await findMissingAccounts(admin, accounts) : new Set<string>();
 
-    const { data, error } = await callImportHistoryItems(admin, { batch: id, items: prepared.items, rejections: prepared.rejections, dryRun });
+    const { data, error } = await callImportHistoryItems(admin, { batch: id, items: prepared.items, rejections: prepared.rejections, dryRun,
+      actor: auth.admin.userId, apiKeyId: auth.method === 'api_key' ? auth.apiKey.id : undefined });
     if (error || !data) {
       if (error?.message.includes('batch_not_found')) return apiError(request, 'NOT_FOUND', 'Import batch not found');
       if (error?.message.includes('batch_not_open')) return apiError(request, 'CONFLICT', 'The import batch is not open', { reason: ['batch_not_open'] });

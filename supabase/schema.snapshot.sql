@@ -10138,10 +10138,10 @@ END $_$;
 ALTER FUNCTION public.import_history_item(p_batch public.import_batches, p_item jsonb, p_rejected text) OWNER TO postgres;
 
 --
--- Name: import_history_items(uuid, jsonb, boolean, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: import_history_items(uuid, jsonb, boolean, jsonb, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean DEFAULT false, p_rejections jsonb DEFAULT NULL::jsonb) RETURNS jsonb
+CREATE FUNCTION public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean DEFAULT false, p_rejections jsonb DEFAULT NULL::jsonb, p_actor uuid DEFAULT NULL::uuid, p_api_key_id uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -10188,14 +10188,14 @@ BEGIN
   INTO counts FROM jsonb_array_elements(results) r;
   IF NOT p_dry_run THEN
     INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
-    VALUES ('import_batches', 'UPDATE', batch.created_by, batch.created_by,
-      jsonb_build_object('action', 'import_batch_items', 'batch_id', batch.id, 'counts', counts));
+    VALUES ('import_batches', 'UPDATE', coalesce(p_actor, batch.created_by), coalesce(p_actor, batch.created_by),
+      jsonb_build_object('action', 'import_batch_items', 'batch_id', batch.id, 'counts', counts, 'api_key_id', p_api_key_id));
   END IF;
   RETURN jsonb_build_object('batch_id', batch.id, 'dry_run', p_dry_run, 'results', results, 'counts', counts);
 END $$;
 
 
-ALTER FUNCTION public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean, p_rejections jsonb) OWNER TO postgres;
+ALTER FUNCTION public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean, p_rejections jsonb, p_actor uuid, p_api_key_id uuid) OWNER TO postgres;
 
 --
 -- Name: import_history_order(public.import_batches, jsonb, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12285,6 +12285,41 @@ END $$;
 
 
 ALTER FUNCTION public.mark_post_checkout_mail_sent(p_email text, p_redirects text[]) OWNER TO postgres;
+
+--
+-- Name: merge_order_metadata(uuid, jsonb, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.merge_order_metadata(p_transaction_id uuid, p_patch jsonb, p_actor uuid, p_api_key_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  old jsonb;
+  merged jsonb;
+  stamp timestamp with time zone;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_actor IS NULL OR jsonb_typeof(p_patch) IS DISTINCT FROM 'object' THEN
+    RAISE EXCEPTION 'metadata_invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT coalesce(t.metadata, '{}'::jsonb) INTO old FROM public.payment_transactions t WHERE t.id = p_transaction_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  merged := old || p_patch;
+  IF octet_length(merged::text) > greatest(32768, octet_length(old::text)) THEN
+    RAISE EXCEPTION 'metadata_too_large' USING ERRCODE = '22023';
+  END IF;
+  UPDATE public.payment_transactions SET metadata = merged, updated_at = now() WHERE id = p_transaction_id RETURNING updated_at INTO stamp;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+  VALUES ('payment_transactions', 'UPDATE', p_actor, p_actor, jsonb_build_object('action', 'order_notes', 'payment_id', p_transaction_id,
+    'api_key_id', p_api_key_id, 'keys', (SELECT jsonb_agg(k) FROM jsonb_object_keys(p_patch) k)));
+  RETURN jsonb_build_object('id', p_transaction_id, 'metadata', merged, 'updated_at', stamp);
+END $$;
+
+
+ALTER FUNCTION public.merge_order_metadata(p_transaction_id uuid, p_patch jsonb, p_actor uuid, p_api_key_id uuid) OWNER TO postgres;
 
 --
 -- Name: migrate_guest_payment_data_to_profile(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -27524,8 +27559,8 @@ function | public.import_batch_report(p_batch uuid) | service_role | EXECUTE | p
 function | public.import_history_access(p_item jsonb, p_user uuid) | postgres | EXECUTE | postgres | -
 function | public.import_history_customer(p_batch import_batches, p_item jsonb, p_user uuid) | postgres | EXECUTE | postgres | -
 function | public.import_history_item(p_batch import_batches, p_item jsonb, p_rejected text) | postgres | EXECUTE | postgres | -
-function | public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean, p_rejections jsonb) | postgres | EXECUTE | postgres | -
-function | public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean, p_rejections jsonb) | service_role | EXECUTE | postgres | -
+function | public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean, p_rejections jsonb, p_actor uuid, p_api_key_id uuid) | postgres | EXECUTE | postgres | -
+function | public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean, p_rejections jsonb, p_actor uuid, p_api_key_id uuid) | service_role | EXECUTE | postgres | -
 function | public.import_history_order(p_batch import_batches, p_item jsonb, p_user uuid) | postgres | EXECUTE | postgres | -
 function | public.import_product(p_ref text) | postgres | EXECUTE | postgres | -
 function | public.import_revert_blockers(p_batch uuid) | postgres | EXECUTE | postgres | -
@@ -27606,6 +27641,8 @@ function | public.mark_imported_access_expiry_notified() | postgres | EXECUTE | 
 function | public.mark_imported_access_expiry_notified() | service_role | EXECUTE | postgres | -
 function | public.mark_post_checkout_mail_sent(p_email text, p_redirects text[]) | postgres | EXECUTE | postgres | -
 function | public.mark_post_checkout_mail_sent(p_email text, p_redirects text[]) | service_role | EXECUTE | postgres | -
+function | public.merge_order_metadata(p_transaction_id uuid, p_patch jsonb, p_actor uuid, p_api_key_id uuid) | postgres | EXECUTE | postgres | -
+function | public.merge_order_metadata(p_transaction_id uuid, p_patch jsonb, p_actor uuid, p_api_key_id uuid) | service_role | EXECUTE | postgres | -
 function | public.migrate_guest_payment_data_to_profile(p_user_id uuid) | postgres | EXECUTE | postgres | -
 function | public.migrate_guest_payment_data_to_profile(p_user_id uuid) | service_role | EXECUTE | postgres | -
 function | public.migrate_guest_purchases(p_user_id uuid, p_email text) | postgres | EXECUTE | postgres | -

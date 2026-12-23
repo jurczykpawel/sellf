@@ -7132,6 +7132,8 @@ export type Database = {
       }
       import_history_items: {
         Args: {
+          p_actor?: string
+          p_api_key_id?: string
           p_batch: string
           p_dry_run?: boolean
           p_items: Json
@@ -7380,6 +7382,15 @@ export type Database = {
       mark_post_checkout_mail_sent: {
         Args: { p_email: string; p_redirects: string[] }
         Returns: undefined
+      }
+      merge_order_metadata: {
+        Args: {
+          p_actor: string
+          p_api_key_id?: string
+          p_patch: Json
+          p_transaction_id: string
+        }
+        Returns: Json
       }
       migrate_guest_payment_data_to_profile: {
         Args: { p_user_id: string }

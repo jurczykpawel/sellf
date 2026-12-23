@@ -3236,3 +3236,96 @@ UPDATE public.seat_reservations r SET status='released', released_at=now()
     AND r.status IN ('held','confirmed')
     AND EXISTS (SELECT 1 FROM public.payment_disputes d
       WHERE d.transaction_id=t.id AND d.closed AND NOT public.dispute_kept_by_seller(d.status));
+
+-- ===== API keys: order notes and the import audit =====
+
+-- The import audit names the administrator and the key that added the items.
+DROP FUNCTION public.import_history_items(uuid, jsonb, boolean, jsonb);
+CREATE FUNCTION public.import_history_items(p_batch uuid, p_items jsonb, p_dry_run boolean DEFAULT false, p_rejections jsonb DEFAULT NULL::jsonb, p_actor uuid DEFAULT NULL::uuid, p_api_key_id uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  batch public.import_batches;
+  item jsonb;
+  pos bigint;
+  results jsonb := '[]';
+  by_pos jsonb := '{}';
+  counts jsonb;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF jsonb_typeof(p_items) IS DISTINCT FROM 'array' OR jsonb_array_length(p_items) NOT BETWEEN 1 AND 100 THEN
+    RAISE EXCEPTION 'items_invalid' USING ERRCODE = '22023';
+  END IF;
+  IF p_rejections IS NOT NULL AND (jsonb_typeof(p_rejections) <> 'array' OR jsonb_array_length(p_rejections) <> jsonb_array_length(p_items)
+      OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_rejections) r WHERE jsonb_typeof(r) NOT IN ('string', 'null'))) THEN
+    RAISE EXCEPTION 'items_invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT b.* INTO batch FROM public.import_batches b WHERE b.id = p_batch FOR UPDATE;
+  IF batch.id IS NULL THEN RAISE EXCEPTION 'batch_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF batch.status <> 'open' THEN RAISE EXCEPTION 'batch_not_open' USING ERRCODE = '55000'; END IF;
+  PERFORM set_config('sellf.import_batch', p_batch::text, true);
+  BEGIN
+    -- Customers first, so an order in the same batch is stored with the customer's language; results keep the input order.
+    FOR item, pos IN SELECT value, ordinality FROM jsonb_array_elements(p_items) WITH ORDINALITY
+        ORDER BY (value->>'kind') IS DISTINCT FROM 'customer', ordinality LOOP
+      by_pos := by_pos || jsonb_build_object(pos::text, public.import_history_item(batch, item, p_rejections->>(pos::integer - 1)));
+    END LOOP;
+    results := (SELECT jsonb_agg(by_pos->(n::text) ORDER BY n) FROM generate_series(1, jsonb_array_length(p_items)) n);
+    IF p_dry_run THEN RAISE EXCEPTION 'dry run' USING ERRCODE = 'SFDRY'; END IF;
+  EXCEPTION WHEN SQLSTATE 'SFDRY' THEN
+    -- Nothing created in a dry run exists, so it has no id or number.
+    results := (SELECT jsonb_agg(CASE WHEN r->>'outcome' = 'created' THEN r || '{"target_id":null}'::jsonb
+        || CASE WHEN r ? 'order_number' THEN '{"order_number":null}'::jsonb ELSE '{}'::jsonb END ELSE r END ORDER BY n)
+      FROM jsonb_array_elements(results) WITH ORDINALITY AS x(r, n));
+  END;
+  PERFORM set_config('sellf.import_batch', '', true);
+  SELECT jsonb_build_object('created', count(*) FILTER (WHERE r->>'outcome' = 'created'),
+    'unchanged', count(*) FILTER (WHERE r->>'outcome' = 'unchanged'), 'conflict', count(*) FILTER (WHERE r->>'outcome' = 'conflict'),
+    'invalid', count(*) FILTER (WHERE r->>'outcome' = 'invalid'))
+  INTO counts FROM jsonb_array_elements(results) r;
+  IF NOT p_dry_run THEN
+    INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+    VALUES ('import_batches', 'UPDATE', coalesce(p_actor, batch.created_by), coalesce(p_actor, batch.created_by),
+      jsonb_build_object('action', 'import_batch_items', 'batch_id', batch.id, 'counts', counts, 'api_key_id', p_api_key_id));
+  END IF;
+  RETURN jsonb_build_object('batch_id', batch.id, 'dry_run', p_dry_run, 'results', results, 'counts', counts);
+END $$;
+
+REVOKE ALL ON FUNCTION public.import_history_items(uuid, jsonb, boolean, jsonb, uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.import_history_items(uuid, jsonb, boolean, jsonb, uuid, uuid) TO service_role;
+
+-- Order notes: merged under the row lock, with the audit entry in the same transaction. At most 32 KB,
+-- an order already larger takes a change that does not grow it. The caller refuses the shop's own keys.
+CREATE FUNCTION public.merge_order_metadata(p_transaction_id uuid, p_patch jsonb, p_actor uuid, p_api_key_id uuid DEFAULT NULL) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  old jsonb;
+  merged jsonb;
+  stamp timestamp with time zone;
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_actor IS NULL OR jsonb_typeof(p_patch) IS DISTINCT FROM 'object' THEN
+    RAISE EXCEPTION 'metadata_invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT coalesce(t.metadata, '{}'::jsonb) INTO old FROM public.payment_transactions t WHERE t.id = p_transaction_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  merged := old || p_patch;
+  IF octet_length(merged::text) > greatest(32768, octet_length(old::text)) THEN
+    RAISE EXCEPTION 'metadata_too_large' USING ERRCODE = '22023';
+  END IF;
+  UPDATE public.payment_transactions SET metadata = merged, updated_at = now() WHERE id = p_transaction_id RETURNING updated_at INTO stamp;
+  INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
+  VALUES ('payment_transactions', 'UPDATE', p_actor, p_actor, jsonb_build_object('action', 'order_notes', 'payment_id', p_transaction_id,
+    'api_key_id', p_api_key_id, 'keys', (SELECT jsonb_agg(k) FROM jsonb_object_keys(p_patch) k)));
+  RETURN jsonb_build_object('id', p_transaction_id, 'metadata', merged, 'updated_at', stamp);
+END $$;
+
+REVOKE ALL ON FUNCTION public.merge_order_metadata(uuid, jsonb, uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.merge_order_metadata(uuid, jsonb, uuid, uuid) TO service_role;
