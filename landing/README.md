@@ -28,7 +28,7 @@ One post is two files with the same name: `src/content/blog/<slug>.md` (Polish) 
    - `topic`: `funnels`, `products` or `integrations`, the same in both files (a new topic is one line in `blog-validation.mjs`);
    - `cover`: `product`, `price`, `field` (optional), `button`, `result`. The cover and the share image are drawn from these texts, so keep them short. No graphics needed.
 3. Write the text in Markdown: at least 300 words, two `##` headings, the phrase in the first 40 words and in a heading, and one link to the offer (`/#pricing`, `/#features`; in English `/en/#…`).
-4. Pictures and films go to `public/assets/blog/<slug>/`. A picture needs alt text. A film uses the self-hosted player; copy the `<figure class="film">` block of an existing post and give it a `poster`.
+4. Pictures and films go to `public/assets/blog/<slug>/`. A picture needs alt text. A film uses the self-hosted player; copy the `<figure class="film">` block of an existing post and give it a `poster`. Its look, labels and the closing call to action come from `BlogPost.astro`, the same for every film.
 5. Preview the draft: `bun run build:drafts && bun run preview:drafts`, then open `http://127.0.0.1:4404/blog/`. `bun run dev` shows drafts too.
 6. Publish: remove `draft: true` from **both** files in the same change. Run `bun run build && bun run preview` to see the result.
 

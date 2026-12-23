@@ -5,7 +5,7 @@ import Layout from './Layout.astro';
 import Cover from './Cover.astro';
 import PostMeta from './PostMeta.astro';
 import { blogCopy, blogHome, type Post } from '../blog';
-import type { Locale } from '../content';
+import { links, type Locale } from '../content';
 interface Props {
   locale: Locale;
   post: Post;
@@ -15,6 +15,18 @@ const c = blogCopy[locale];
 const home = locale === 'pl' ? '/' : '/en/';
 const { Content } = await render(post.entry);
 const player = post.entry.body?.includes('<player-stack');
+/** Every film of the blog plays the same way and ends with the same step: the demo. */
+const film = {
+  preload: 'none',
+  brandedThumb: { enabled: true, playLabel: c.film.play },
+  ctaEnd: {
+    enabled: true,
+    title: c.film.title,
+    button: { label: c.film.cta, url: links.demo, utm: `utm_source=blog&utm_medium=film&utm_campaign=${post.slug}` },
+    showReplay: true,
+    replayLabel: c.film.replay,
+  },
+};
 const url = `https://sellf.app${post.url}`;
 // A draft has no share image of its own: publishing.mjs draws them only for posts that are out.
 const image = post.draft ? undefined : `https://sellf.app/og/blog/${post.slug}-${locale}.png`;
@@ -67,7 +79,7 @@ const jsonLd = [
       </div>
       <Cover cover={post.cover} />
     </header>
-    <div class="post-body">
+    <div class="post-body" data-film={player ? JSON.stringify(film) : undefined}>
       <div class="container prose"><Content /></div>
     </div>
     <aside class="tinted post-next">
@@ -85,9 +97,11 @@ const jsonLd = [
       <>
         {/* PlayerStack reads only absolute addresses; this runs before the deferred player upgrades the element. */}
         <script is:inline>
-          for (const el of document.querySelectorAll('player-stack'))
+          for (const el of document.querySelectorAll('player-stack')) {
+            el.dataset.config = el.closest('[data-film]').dataset.film;
             for (const name of ['src', 'poster'])
               el.setAttribute(name, new URL(el.getAttribute(name), location.href).href);
+          }
         </script>
         <script is:inline src="/vendor/playerstack/627286e/playerstack.min.js" defer />
       </>

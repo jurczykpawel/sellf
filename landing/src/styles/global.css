@@ -1319,6 +1319,65 @@ dialog h2 {
   --media-control-hover-background: #15263e;
   --media-range-bar-color: #38bdf8;
 }
+/* `!important` wins over the inline styles PlayerStack puts on its overlays. */
+.film {
+  container-type: inline-size;
+}
+.film player-stack {
+  box-shadow: 0 24px 60px -28px color-mix(in srgb, #38bdf8 55%, transparent);
+}
+.film .playerstack-thumb-play {
+  width: clamp(60px, 13cqi, 88px) !important;
+  height: clamp(60px, 13cqi, 88px) !important;
+  background: linear-gradient(145deg, #0284c7, #006b9f) !important;
+  box-shadow:
+    0 0 0 8px rgb(56 189 248 / 0.22),
+    0 14px 34px rgb(10 22 40 / 0.45) !important;
+}
+.film .playerstack-thumb-play:hover {
+  transform: scale(1.06);
+}
+.film .playerstack-cta {
+  flex-flow: row wrap !important;
+  justify-content: center !important;
+  align-content: center;
+  gap: clamp(10px, 2.4cqi, 16px) !important;
+  background:
+    radial-gradient(circle at 78% 100%, rgb(103 232 176 / 0.2), transparent 50%),
+    radial-gradient(circle at 20% 0%, rgb(56 189 248 / 0.3), transparent 60%),
+    rgb(10 22 40 / 0.96) !important;
+}
+.film .playerstack-cta > * {
+  margin-block: 0 !important;
+}
+.film .playerstack-cta-title {
+  flex: 0 0 100%;
+  margin-bottom: clamp(4px, 2cqi, 16px) !important;
+  font: 700 clamp(1.4rem, 6cqi, 2.6rem) / 1.1 Geist, 'Geist fallback', Arial, sans-serif !important;
+  letter-spacing: -0.03em;
+}
+.film .playerstack-cta-title::before {
+  content: '';
+  display: block;
+  width: 40px;
+  height: 3px;
+  margin: 0 auto clamp(12px, 3cqi, 22px);
+  background: #38bdf8;
+}
+.film :is(.playerstack-cta-button, .playerstack-cta-replay) {
+  padding: 11px 22px !important;
+  border: 1px solid #344962 !important;
+  border-radius: 999px !important;
+  font: 650 0.95rem / 1.4 'DM Sans', 'DM Sans fallback', Arial, sans-serif;
+  transition: transform 0.2s ease;
+}
+.film .playerstack-cta-button {
+  border-color: #006b9f !important;
+}
+.film :is(.playerstack-cta-button, .playerstack-cta-replay):hover {
+  transform: translateY(-2px);
+  border-color: #38bdf8 !important;
+}
 /* The Tailwind reset takes the padding away from the player controls. */
 .film media-control-bar > * {
   padding: 10px;

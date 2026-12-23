@@ -14,7 +14,7 @@ draft: true
 To increase average order value without new traffic, offer a second product at the moment the buyer is already paying. Sellf gives you two places for it: an order bump on the checkout page and a post-purchase offer with a discount that lasts a limited time.
 
 <figure class="film">
-<player-stack src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-en.mp4" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-en.webp" title="An order bump and a post-purchase offer in Sellf" data-config='{"preload":"none","brandedThumb":{"enabled":true,"playLabel":"Play the film"}}'></player-stack>
+<player-stack src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-en.mp4" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-en.webp" title="An order bump and a post-purchase offer in Sellf"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-en.webp" src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-en.mp4"></video></noscript>
 <figcaption>From the admin panel to the buyer’s checkout: an order bump and a post-purchase offer, with sample data.</figcaption>
 </figure>

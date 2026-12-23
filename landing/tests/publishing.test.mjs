@@ -15,7 +15,7 @@ after(() => made.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true 
 
 const titles = { pl: 'Jak zebrać maile przed premierą & długo po niej', en: 'How to collect emails before your launch & after' };
 function post(slug, lang, head) {
-  const body = `${text(lang)}\n<video src="/assets/blog/${slug}/film.mp4"></video>\n`;
+  const body = `${text(lang)}\n<player-stack src="/assets/blog/${slug}/film.mp4"></player-stack>\n`;
   return make(lang, { head: { title: titles[lang], ...head }, body });
 }
 
@@ -119,6 +119,7 @@ test('a published post is found by search engines, feed readers and social cards
     );
     assert.match(html, /"@type":"BreadcrumbList".*"position":3,"name":"[^"]+","item":"[^"]+\/blog\/gotowy\/"/);
     assert.match(html, /class="byline"[^>]*>Sellf</);
+    assert.match(html, /data-film="[^"]*ctaEnd[^"]*https:\/\/demo\.sellf\.app/, 'a film ends with a step to the demo');
     const { width, height } = await sharp(site.file(`og/blog/gotowy-${lang}.png`)).metadata();
     assert.deepEqual([width, height], [1200, 630]);
   }

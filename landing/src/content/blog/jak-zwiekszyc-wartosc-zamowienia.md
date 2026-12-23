@@ -15,7 +15,7 @@ draft: true
 Żeby zwiększyć wartość zamówienia bez nowego ruchu, pokaż kupującemu drugi produkt w momencie, w którym już płaci. W Sellfie masz na to dwa miejsca: dodatek w koszyku i ofertę po zakupie z rabatem, który działa przez ograniczony czas.
 
 <figure class="film">
-<player-stack src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.mp4" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.webp" title="Dodatek w koszyku i oferta po zakupie w Sellfie" data-config='{"preload":"none","brandedThumb":{"enabled":true,"playLabel":"Odtwórz film"}}'></player-stack>
+<player-stack src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.mp4" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.webp" title="Dodatek w koszyku i oferta po zakupie w Sellfie"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.webp" src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/film-pl.mp4"></video></noscript>
 <figcaption>Od panelu do koszyka kupującego: dodatek w koszyku i oferta po zakupie, na przykładowych danych.</figcaption>
 </figure>

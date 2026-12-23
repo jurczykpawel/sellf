@@ -31,7 +31,7 @@ Wybierz materiał, który rozwiązuje jeden mały problem w całości. Kurs o fo
 Na stronie produktu odwiedzający wpisuje adres e-mail i dostaje magiczny link. Nie wymyśla hasła. Dostęp przyznaje dopiero kliknięcie w wiadomości, więc na liście masz adresy, które działają. Formularz chroni przed botami zabezpieczenie captcha.
 
 <figure class="film">
-<player-stack src="/assets/blog/maile-przed-premiera/film-test.mp4" poster="/assets/blog/maile-przed-premiera/film-test.webp" title="Film testowy: kadry z panelu Sellfa" data-config='{"preload":"none","brandedThumb":{"enabled":true,"playLabel":"Odtwórz film"}}'></player-stack>
+<player-stack src="/assets/blog/maile-przed-premiera/film-test.mp4" poster="/assets/blog/maile-przed-premiera/film-test.webp" title="Film testowy: kadry z panelu Sellfa"></player-stack>
 <noscript><video controls preload="none" poster="/assets/blog/maile-przed-premiera/film-test.webp" src="/assets/blog/maile-przed-premiera/film-test.mp4"></video></noscript>
 <figcaption>Film testowy bez dźwięku, złożony z trzech zrzutów Sellfa. Sprawdza działanie odtwarzacza i zostanie zastąpiony nagraniem konfiguracji.</figcaption>
 </figure>
