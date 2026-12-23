@@ -12436,7 +12436,8 @@ BEGIN
     FOR a IN SELECT * FROM public.user_product_access WHERE user_id = p_user_id
       AND (id = p_access_id OR (p_access_id IS NULL AND product_id = p_product_id)) FOR UPDATE LOOP
       IF coalesce((p_values->>'revoke_license')::boolean, false) THEN
-        PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text]
+        -- A free claim issues under its own order id, without a link to the access row.
+        PERFORM public.revoke_order_licenses(a.product_id, ARRAY['access_' || a.id::text, 'free_' || a.user_id::text || '_' || a.product_id::text]
           || ARRAY(SELECT l.order_id FROM public.issued_licenses l WHERE l.access_grant_id = a.id AND l.revoked_at IS NULL), 'manual');
       END IF;
     END LOOP;
@@ -15403,7 +15404,7 @@ CREATE FUNCTION public.save_template_credential(template_id text, encrypted_key 
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE owner_id uuid; key_record public.api_keys%ROWTYPE;
+DECLARE owner_id uuid; key_record public.api_keys%ROWTYPE; may_replace boolean := true;
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RETURN jsonb_build_object('success',false,'code','FORBIDDEN'); END IF;
   SELECT id INTO owner_id FROM public.admin_users WHERE user_id=actor_user_id FOR SHARE;
@@ -15419,6 +15420,7 @@ BEGIN
       NOT (key_record.scopes @> '["templates:write"]'::jsonb) THEN
       RETURN jsonb_build_object('success',false,'code','FORBIDDEN');
     END IF;
+    may_replace := key_record.scopes @> '["templates:activate"]'::jsonb;
   END IF;
   IF template_id IS NULL OR template_id NOT IN ('storefront-a','storefront-b','storefront-c') OR
     encrypted_key IS NULL OR encryption_iv IS NULL OR encryption_tag IS NULL THEN
@@ -15427,7 +15429,10 @@ BEGIN
   INSERT INTO public.template_credentials AS stored(template_id,encrypted_key,encryption_iv,encryption_tag,state,verified_at)
     VALUES(template_id,encrypted_key,encryption_iv,encryption_tag,'unknown',NULL)
     ON CONFLICT ON CONSTRAINT template_credentials_pkey DO UPDATE SET encrypted_key=EXCLUDED.encrypted_key,
-      encryption_iv=EXCLUDED.encryption_iv,encryption_tag=EXCLUDED.encryption_tag,state='unknown',verified_at=NULL,updated_at=clock_timestamp();
+      encryption_iv=EXCLUDED.encryption_iv,encryption_tag=EXCLUDED.encryption_tag,state='unknown',verified_at=NULL,updated_at=clock_timestamp()
+    -- A working key feeds the public shop: the row is locked here, so its state cannot change underneath.
+    WHERE stored.state IS DISTINCT FROM 'valid' OR may_replace;
+  IF NOT FOUND THEN RETURN jsonb_build_object('success',false,'code','ACTIVATE_REQUIRED'); END IF;
   INSERT INTO public.audit_log(table_name,operation,user_id,performed_by,new_values)
     VALUES('template_credentials','UPDATE',actor_user_id,actor_user_id,jsonb_build_object(
       'templateId',template_id,'state','unknown','scope','templates:write','actor_method',actor_method,'actor_api_key_id',actor_api_key_id));
@@ -15593,7 +15598,7 @@ CREATE FUNCTION public.seller_revoked_orders(seller uuid, hash_prefix text) RETU
   ) h WHERE l.original_seller_id=seller
     AND (l.revoked_at IS NOT NULL OR (l.expires_at<=now() AND EXISTS(
       SELECT 1 FROM public.payment_transactions t JOIN public.subscriptions s ON s.id=t.subscription_id
-      WHERE t.product_id=l.product_id AND t.stripe_invoice_id=l.order_id AND s.status='canceled')))
+      WHERE t.product_id IS NOT DISTINCT FROM l.product_id AND t.stripe_invoice_id=l.order_id AND s.status='canceled')))
     AND hash_prefix ~ '^[0-9a-f]{1,64}$' AND h.order_hash LIKE hash_prefix||'%';
 $_$;
 
