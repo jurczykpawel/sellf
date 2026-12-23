@@ -89,7 +89,7 @@ beforeEach(() => {
     return query;
   });
   mocks.rpc.mockImplementation(() => ({ ...(from('products') as object), then: (resolve: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(resolve) }));
-  mocks.authenticate.mockResolvedValue({ supabase: { from, rpc: mocks.rpc }, admin: { userId: id } });
+  mocks.authenticate.mockResolvedValue({ supabase: { from, rpc: mocks.rpc }, scopes: ['users:read'], admin: { userId: id } });
 });
 
 function expectConforms(pathKey: string, method: string, status: number, body: unknown): void {

@@ -94,7 +94,7 @@ beforeEach(() => {
     writes.push(args.product_data); row = { ...row, ...args.product_data };
     return from('products');
   });
-  mocks.authenticate.mockResolvedValue({ supabase: { from, rpc: mocks.rpc }, admin: { userId: id } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], supabase: { from, rpc: mocks.rpc }, admin: { userId: id } });
 });
 
 describe('product metadata routes', () => {

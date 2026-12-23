@@ -249,6 +249,14 @@ export function buildSuccessRedirectUrl(params: SuccessRedirectParams): SuccessR
   }
 }
 
+/** Whether the thank-you redirect of this product hands the buyer's details to another site. */
+export function forwardsBuyerDataOutside(product: { success_redirect_url?: unknown; pass_params_to_redirect?: unknown }): boolean {
+  if (!product.pass_params_to_redirect || typeof product.success_redirect_url !== 'string' || !product.success_redirect_url) return false;
+  const baseUrl = getPublicBaseUrl();
+  const { url } = buildSuccessRedirectUrl({ targetUrl: product.success_redirect_url, baseUrl, passParams: true });
+  return new URL(url, baseUrl).origin !== new URL(baseUrl).origin;
+}
+
 /**
  * Checks if a URL string contains hide_bump=true
  */

@@ -38,7 +38,7 @@ beforeEach(() => {
 const apiKeyId = 'a1340000-0000-4000-a000-0000000000aa';
 describe.each(['session', 'api_key'])('%s product mutations', (method) => {
   beforeEach(() => {
-    mocks.authenticate.mockResolvedValue({ method, apiKey: { id: apiKeyId }, admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+    mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], method, apiKey: { id: apiKeyId }, admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   });
 
   it.each(['INSERT', 'UPDATE', 'DELETE'])('uses the authenticated actor and atomic RPC for %s', async (operation) => {
@@ -97,7 +97,7 @@ describe.each(['session', 'api_key'])('%s product mutations', (method) => {
 });
 
 it('replaces nested event sessions in the same audited product transaction', async () => {
-  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   const sessions = [{ starts_at: '2099-01-01T00:00:00Z', tiers: [{ price: 47, seats: 30, sort: 0 }] }];
   const response = await PATCH(new NextRequest('http://localhost/api/v1/products/'+product.id, { method: 'PATCH', body: JSON.stringify({ sessions }) }), context);
   expect(response.status).toBe(200);
@@ -109,7 +109,7 @@ it.each([
   [{ currency: 'JPY' }, { currency: 'USD', custom_price_min: 0, custom_price_presets: [5, 10, 25] }],
   [{ custom_price_presets: [10, 20, 30] }, { currency: 'JPY', custom_price_min: 100, custom_price_presets: [100, 200, 300] }],
 ])('rejects a partial preset policy change using saved values (%j)', async (patch, stored) => {
-  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   const implementation = mocks.from.getMockImplementation()!;
   mocks.from.mockImplementation((...args) => {
     const query = implementation(...args);
@@ -125,7 +125,7 @@ it.each([
 });
 
 it('accepts partial presets in the saved currency when they meet its minimum', async () => {
-  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   const implementation = mocks.from.getMockImplementation()!;
   mocks.from.mockImplementation((...args) => {
     const query = implementation(...args);
@@ -138,7 +138,7 @@ it('accepts partial presets in the saved currency when they meet its minimum', a
 
 const savedComponent = 'aaaaaaaa-0000-4000-a000-000000000009';
 function archivedBundle() {
-  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   const implementation = mocks.from.getMockImplementation()!;
   mocks.from.mockImplementation((table: string) => {
     const query = implementation(table);
@@ -173,7 +173,7 @@ it('lets the panel save other fields of an archived bundle when the composition 
 });
 
 it('a bundle archived after the pre-check leaves no field, relation or composition written (W343r P2)', async () => {
-  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   const implementation = mocks.from.getMockImplementation()!;
   mocks.from.mockImplementation((...args) => {
     const query = implementation(...args);
@@ -192,7 +192,7 @@ it('a bundle archived after the pre-check leaves no field, relation or compositi
 });
 
 it('a composition-only PATCH refused for an archived bundle writes no categories or tags (W343r2 P4)', async () => {
-  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   const implementation = mocks.from.getMockImplementation()!;
   mocks.from.mockImplementation((...args) => {
     const query = implementation(...args);
@@ -210,7 +210,7 @@ it('a composition-only PATCH refused for an archived bundle writes no categories
 });
 
 it('activating an archived product answers 409 with a code the panel can word', async () => {
-  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   const failure = { data: null, error: { code: '23514', message: 'new row violates check constraint "products_archived_not_active"' } };
   mocks.rpc.mockReturnValue({ select: () => ({ single: async () => failure }), then: (resolve: (value: unknown) => unknown) => Promise.resolve(failure).then(resolve) });
   const response = await PATCH(new NextRequest('http://localhost/api/v1/products/'+product.id, { method: 'PATCH', body: JSON.stringify({ is_active: true }) }), context);
@@ -219,7 +219,7 @@ it('activating an archived product answers 409 with a code the panel can word', 
 });
 
 it('refuses to restore a bundle with archived components and names them for the panel', async () => {
-  mocks.authenticate.mockResolvedValue({ admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+  mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '2BP01', message: 'Restore the archived bundle components first: Course A, Course B', details: 'Course A, Course B' } });
   const response = await RESTORE(new NextRequest(`http://localhost/api/v1/products/${product.id}/restore`, { method: 'POST' }), context);
   expect(response.status).toBe(409);
@@ -230,7 +230,7 @@ it('refuses to restore a bundle with archived components and names them for the 
 
 describe('relation field errors', () => {
   beforeEach(() => {
-    mocks.authenticate.mockResolvedValue({ method: 'session', admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+    mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], method: 'session', admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   });
   const component = 'aaaaaaaa-0000-4000-a000-000000000002';
 
@@ -253,7 +253,7 @@ describe('relation field errors', () => {
 
 describe('refusals the panel words in its own language', () => {
   beforeEach(() => {
-    mocks.authenticate.mockResolvedValue({ method: 'session', admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
+    mocks.authenticate.mockResolvedValue({ scopes: ['users:read'], method: 'session', admin: { userId: actor }, supabase: { from: mocks.from, rpc: mocks.rpc } });
   });
   const failRpc = (error: { code: string; message: string }) => mocks.rpc.mockReturnValue({ select: () => ({ single: async () => ({ data: null, error }) }) });
 
