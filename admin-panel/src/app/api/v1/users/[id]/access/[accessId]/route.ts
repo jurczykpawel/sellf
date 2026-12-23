@@ -8,7 +8,7 @@
 
 import { NextRequest } from 'next/server';
 import { revokeUserAccess } from '@/lib/license-keys/revoke-access';
-import { canManageAccessLicense, grantAccessConflict, grantLicenseEndsElsewhere, updateGrantAccess } from '@/lib/license-keys/access';
+import { canManageAccessLicense, grantAccessConflict, grantLicenseChange, updateGrantAccess } from '@/lib/license-keys/access';
 import { accessActor } from '@/lib/services/business-events';
 import {
   handleCorsPreFlight,
@@ -165,7 +165,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     // The license follows the access only for a key that may manage licenses.
     const keepLicense = !canManageAccessLicense(auth.scopes);
-    const licenseKept = keepLicense && await grantLicenseEndsElsewhere(adminClient, accessId, updateData.access_expires_at as string | null);
+    const licenseKept = keepLicense && await grantLicenseChange(adminClient, accessId, updateData.access_expires_at as string | null) !== null;
 
     // Update access; the license the grant carries follows the new end in the same transaction.
     const { error: updateError } = await updateGrantAccess(adminClient, {

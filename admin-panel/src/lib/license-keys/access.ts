@@ -83,12 +83,10 @@ export function grantAccessConflict(error: { code?: string } | null | undefined)
 interface GrantLicenseRenewal { id: string; previous_key: string; license_key: string; kid: string; expires_at: string | null; order_id?: string }
 
 /**
- * The grant's active license signed to end with the access (same issue time and claims; the product's
- * validity counted from issuance still caps it). A later end re-signs it under the same order. An earlier
- * end replaces it under the next order identity, so the old key, which still verifies offline until its
- * own end, goes on the revocation list. Null when it has no active license or already ends then.
+ * The grant's active license and the end it should carry for this access end (same issue time; the product's
+ * validity counted from issuance still caps it). Null when it has no active license or already ends then.
  */
-async function renewGrantLicense(admin: AdminClient, accessId: string, accessExpiresAt: string | null): Promise<GrantLicenseRenewal | null | typeof LICENSE_SIGNING_KEY_MISSING> {
+export async function grantLicenseChange(admin: AdminClient, accessId: string, accessExpiresAt: string | null) {
   const { data: license, error } = await admin.from('issued_licenses').select('id,license_key,expires_at,seller_id,products(license_duration_days)')
     .eq('access_grant_id', accessId).is('revoked_at', null).maybeSingle();
   if (error) throw new Error('Access license unavailable');
@@ -98,6 +96,18 @@ async function renewGrantLicense(admin: AdminClient, accessId: string, accessExp
   const exp = licenseExpiry(claims.iat, license.products?.license_duration_days ?? null, accessExpiresAt);
   const expiresAt = exp === null ? null : new Date(exp * 1000).toISOString();
   if (exp === claims.exp && (license.expires_at === null ? expiresAt === null : expiresAt !== null && Date.parse(license.expires_at) === Date.parse(expiresAt))) return null;
+  return { license, claims, exp, expiresAt };
+}
+
+/**
+ * The grant's active license signed to end with the access (other claims kept). A later end re-signs it under
+ * the same order. An earlier end replaces it under the next order identity, so the old key, which still
+ * verifies offline until its own end, goes on the revocation list. Null when there is nothing to change.
+ */
+async function renewGrantLicense(admin: AdminClient, accessId: string, accessExpiresAt: string | null): Promise<GrantLicenseRenewal | null | typeof LICENSE_SIGNING_KEY_MISSING> {
+  const change = await grantLicenseChange(admin, accessId, accessExpiresAt);
+  if (!change) return null;
+  const { license, claims, exp, expiresAt } = change;
   const key = license.seller_id ? await loadActiveSellerKey(admin, license.seller_id) : null;
   if (!key) return LICENSE_SIGNING_KEY_MISSING;
   const shortened = exp !== null && (claims.exp === null || exp < claims.exp);
@@ -105,14 +115,6 @@ async function renewGrantLicense(admin: AdminClient, accessId: string, accessExp
   if (order && 'error' in order) throw new Error(order.error);
   const signed = { ...claims, kid: key.kid, exp, ...(order ? { order: order.orderId } : {}) };
   return { id: license.id, previous_key: license.license_key, license_key: signLicense(signed, key.privateKeyPem), kid: key.kid, expires_at: expiresAt, ...(order ? { order_id: order.orderId } : {}) };
-}
-
-/** True when the grant has an active license whose end is not `accessExpiresAt` (whole seconds, as signed). */
-export async function grantLicenseEndsElsewhere(admin: AdminClient, accessId: string, accessExpiresAt: string | null): Promise<boolean> {
-  const { data, error } = await admin.from('issued_licenses').select('expires_at').eq('access_grant_id', accessId).is('revoked_at', null).maybeSingle();
-  if (error) throw new Error('Access license unavailable');
-  const second = (end: string | null) => end === null ? null : Math.floor(Date.parse(end) / 1000);
-  return data !== null && second(data.expires_at) !== second(accessExpiresAt);
 }
 
 /**
