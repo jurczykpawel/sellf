@@ -92,7 +92,7 @@ describe('both languages of a template', () => {
   it.each(FILES.filter((f) => !f.endsWith('-PL.json')))('%s: the Polish copy differs only in the notes', (file) => {
     const logic = (name: string) => {
       const t = load(name);
-      return { ...t, name: '', nodes: t.nodes.filter((n) => !n.type.endsWith('.stickyNote')).map(({ notes: _notes, ...n }) => n) };
+      return { ...t, name: '', nodes: t.nodes.filter((n) => !n.type.endsWith('.stickyNote')).map((n) => ({ ...n, notes: undefined })) };
     };
     expect(logic(file.replace('.json', '-PL.json'))).toEqual(logic(file));
   });

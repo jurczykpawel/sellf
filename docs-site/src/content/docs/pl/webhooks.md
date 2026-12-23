@@ -381,6 +381,10 @@ Endpoint może wysyłać tylko wybrane sekcje `data` i dodawać własne pola naj
   z `data`, na przykład `{{refund.amount}}` albo `{{customer.locale}}`. Podstawienie bez wartości daje
   pusty tekst.
 
+## Szablony n8n
+
+Gotowe workflowy z katalogu `n8n/` przyjmują dostawę tylko z sekretem Twojego endpointu i wykonują każdą dostawę raz, więc ponowienie lub Replay z Sellfa nic w nich nie zrobi. Gdy krok w n8n się nie uda, otwórz nieudany bieg w n8n i kliknij **Retry**; odrzuconą fakturę wystaw w programie księgowym. Klucze API trafiają do poświadczeń n8n Header Auth. Aby te zasady działały w zaimportowanym wcześniej workflow, zaimportuj szablon ponownie (n8n 1.64.0 lub nowszy); `n8n/README.md` wymienia ustawienia do uzupełnienia.
+
 ## Automatyczne ponowienia
 
 Sellf zapisuje dostawę przed pierwszą próbą i wysyła ją od razu. Dotyczy to również

@@ -619,6 +619,10 @@ Changing an endpoint URL records the change time and closes scheduled deliveries
 
 Listing logs supports filters `status=pending_retry|permanently_failed|all_failed` in addition to the existing `success|failed|archived|retried|all` values. `all_failed` is the union `failed + pending_retry + permanently_failed`.
 
+## n8n templates
+
+The ready-made workflows in the repository's `n8n/` folder accept a delivery only with your endpoint's signing secret and run each delivery once, so a retry or replay from Sellf does nothing there. If a step in n8n fails, open the failed run in n8n and click **Retry**; a rejected invoice has to be issued in your accounting service. API keys go into n8n Header Auth credentials. To get these rules in a workflow you imported earlier, import the template again (n8n 1.64.0 or newer); `n8n/README.md` lists the settings to redo.
+
 ## Business events abandoned before delivery
 
 Order, access, license and catalogue changes are first captured in a business event queue and
