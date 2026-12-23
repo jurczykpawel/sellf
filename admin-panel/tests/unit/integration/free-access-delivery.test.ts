@@ -107,7 +107,10 @@ it.each(['magic-link', 'signed-in', 'pending', 'lead-confirmation', 'lead-no-con
     expect(await confirmLead(token, user, state.client)).toEqual({ ok: true, productSlug: slug, locale: 'pl' });
     expect(await confirmLead(token, user, state.client)).toEqual({ ok: true, productSlug: slug, locale: 'pl' });
   } else if (flow === 'magic-link') {
-    await expect(productAccess(new Request(`${process.env.SITE_URL}/pl/auth/product-access?product=${slug}`))).rejects.toThrow('NEXT_REDIRECT');
+    // The mailed link carries the request the free form saved.
+    const saved = await db.rpc('prepare_free_grant', { p_email: email, p_product_id: productId, p_values: {} });
+    expect(saved.error).toBeNull();
+    await expect(productAccess(new Request(`${process.env.SITE_URL}/pl/auth/product-access?product=${slug}&free_grant=${saved.data}`))).rejects.toThrow('NEXT_REDIRECT');
   } else if (flow === 'pending') {
     expect(await claimPendingFreeGrants({ userClient: state.client, user })).toBe(1);
   } else {

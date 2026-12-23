@@ -56,10 +56,10 @@ describe('source of a guest free signup', () => {
     expect(recorded).toEqual([expect.objectContaining({ consent: 'marketing', last: expect.objectContaining({ source: 'anias-newsletter' }) })]);
   });
 
-  it('keeps no source for a link without a request id', async () => {
+  it('grants nothing and records no source for a link without a request id', async () => {
     await signUp(undefined, 'planted');
     expect(pending.size).toBe(0);
     await follow();
-    expect(recorded).toEqual([null]);
+    expect(recorded).toEqual([]);
   });
 });
