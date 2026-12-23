@@ -6780,7 +6780,7 @@
     "sold": "Sprzedane",
     "held": "Zarezerwowane",
     "remaining": "Wolne",
-    "reservationStatus": { "held": "Zarezerwowane", "confirmed": "Potwierdzone", "released": "Zwolnione" },
+    "reservationStatus": { "held": "Zarezerwowane", "confirmed": "Potwierdzone", "released": "Zwolnione", "disputed": "W sporze" },
     "seatsLeft": "{count, plural, one {Zostało # miejsce} few {Zostały # miejsca} many {Zostało # miejsc} other {Zostało # miejsca}} w tej cenie",
     "until": "Ta cena do",
     "next": "Potem",

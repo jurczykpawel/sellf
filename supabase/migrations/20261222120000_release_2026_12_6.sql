@@ -2820,3 +2820,70 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+
+-- A disputed order keeps its seat until the dispute is decided, without its join link. A dispute the seller
+-- does not keep releases the seat like a full refund.
+CREATE OR REPLACE FUNCTION public.my_event_sessions(p_product_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.check_rate_limit('my_event_sessions',1000,3600) THEN RETURN '[]'::jsonb; END IF;
+  RETURN (SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object('id',s.id,'starts_at',s.starts_at,'timezone',s.timezone,'title',s.title,'online_url',s.online_url)), '[]')
+    FROM public.product_sessions s JOIN public.seat_reservations r ON r.session_id=s.id
+    JOIN public.payment_transactions t ON t.id=r.transaction_id
+    WHERE (r.status='confirmed' OR (r.status='held' AND r.expires_at IS NULL AND t.status='awaiting_payment' AND t.metadata->>'access_on_placement'='true'))
+    AND t.status<>'disputed' AND s.product_id=p_product_id AND EXISTS (SELECT 1 FROM public.user_product_access a WHERE a.product_id=p_product_id AND a.user_id=auth.uid() AND (a.access_expires_at IS NULL OR a.access_expires_at>now()))
+    AND (t.user_id=auth.uid() OR lower(t.customer_email)=(SELECT lower(email) FROM auth.users WHERE id=auth.uid())
+      OR EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(t.order_details->'participants'->'people','[]')) p WHERE lower(p->>'email')=(SELECT lower(email) FROM auth.users WHERE id=auth.uid()))));
+END $$;
+
+CREATE OR REPLACE FUNCTION public.event_session_admin(p_session_id uuid, p_offset integer DEFAULT 0) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+SELECT jsonb_build_object('availability', (SELECT a FROM jsonb_array_elements(public.event_availability(s.product_id)) a WHERE a->>'id'=s.id::text),
+  'sold', (SELECT coalesce(sum(quantity),0) FROM public.seat_reservations WHERE session_id=s.id AND status='confirmed'),
+  'held', (SELECT coalesce(sum(quantity),0) FROM public.seat_reservations WHERE session_id=s.id AND status='held' AND (expires_at IS NULL OR expires_at>now())),
+  'orders', (SELECT coalesce(jsonb_agg(q),'[]') FROM (SELECT r.transaction_id,r.status,t.status AS order_status,t.customer_email,t.order_details
+    FROM public.seat_reservations r JOIN public.payment_transactions t ON t.id=r.transaction_id WHERE r.session_id=s.id
+    ORDER BY r.created_at,r.id LIMIT 100 OFFSET greatest(0,p_offset)) q)) FROM public.product_sessions s WHERE s.id=p_session_id;
+$$;
+
+CREATE OR REPLACE FUNCTION public.apply_payment_dispute(p_transaction_id uuid, p_dispute_id text, p_status text, p_closed boolean, p_reason text, p_amount integer, p_currency text, p_created timestamp with time zone) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE result jsonb; claim json; buyer uuid; guest_ids uuid[]; item jsonb; restored jsonb:='[]';
+BEGIN
+  IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  result:=public.apply_payment_dispute_before_guest_claim(p_transaction_id,p_dispute_id,p_status,p_closed,p_reason,p_amount,p_currency,p_created);
+  IF result IS NOT NULL AND p_closed AND NOT public.dispute_kept_by_seller(p_status) THEN
+    UPDATE public.seat_reservations SET status='released',released_at=now()
+      WHERE transaction_id=p_transaction_id AND status IN ('held','confirmed');
+  END IF;
+  IF result IS NULL OR NOT public.dispute_kept_by_seller(p_status) THEN RETURN result; END IF;
+  SELECT array_agg((value->>'guestPurchaseId')::uuid) INTO guest_ids
+    FROM jsonb_array_elements(result->'dispute'->'restoredAccess') WHERE value->>'guestPurchaseId' IS NOT NULL;
+  IF guest_ids IS NULL THEN RETURN result; END IF;
+  SELECT u.id INTO buyer FROM auth.users u JOIN public.payment_transactions t ON lower(u.email)=lower(t.customer_email)
+    WHERE t.id=p_transaction_id AND u.email_confirmed_at IS NOT NULL;
+  IF buyer IS NULL OR NOT EXISTS(SELECT 1 FROM public.guest_purchases g WHERE g.id=ANY(guest_ids)
+    AND g.claimed_by_user_id IS NULL AND g.customer_email=(SELECT email FROM auth.users WHERE id=buyer)) THEN RETURN result; END IF;
+  claim:=public.claim_guest_purchases_for_user(buyer);
+  IF (claim->>'success')::boolean IS DISTINCT FROM true OR EXISTS(SELECT 1 FROM public.guest_purchases g
+    WHERE g.id=ANY(guest_ids) AND g.claimed_by_user_id IS NULL) THEN
+    RAISE EXCEPTION 'Restored purchase claim pending' USING ERRCODE='40001';
+  END IF;
+  FOR item IN SELECT value FROM jsonb_array_elements(result->'dispute'->'restoredAccess') LOOP
+    IF item->>'guestPurchaseId' IS NOT NULL AND EXISTS(SELECT 1 FROM public.guest_purchases g
+      WHERE g.id=(item->>'guestPurchaseId')::uuid AND g.claimed_by_user_id=buyer) THEN
+      item:=item||jsonb_build_object('userId',buyer);
+    END IF;
+    restored:=restored||jsonb_build_array(item);
+  END LOOP;
+  result:=jsonb_set(result,'{dispute,restoredAccess}',restored);
+  result:=jsonb_set(result,'{customer,userId}',to_jsonb(buyer));
+  UPDATE public.payment_disputes SET payload=result WHERE stripe_dispute_id=p_dispute_id;
+  RETURN result;
+END $$;

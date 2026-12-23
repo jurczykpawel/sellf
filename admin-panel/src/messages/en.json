@@ -6780,7 +6780,7 @@
     "sold": "Sold",
     "held": "Reserved",
     "remaining": "Available",
-    "reservationStatus": { "held": "Reserved", "confirmed": "Confirmed", "released": "Released" },
+    "reservationStatus": { "held": "Reserved", "confirmed": "Confirmed", "released": "Released", "disputed": "In dispute" },
     "seatsLeft": "{count, plural, one {# seat} other {# seats}} left at this price",
     "until": "This price until",
     "next": "Then",
