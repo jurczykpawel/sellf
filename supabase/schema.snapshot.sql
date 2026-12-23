@@ -11731,6 +11731,25 @@ $$;
 ALTER FUNCTION public.license_order_references(p_order public.payment_transactions) OWNER TO postgres;
 
 --
+-- Name: licenses_due_reissue(integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.licenses_due_reissue(p_limit integer) RETURNS SETOF public.issued_licenses
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT l.* FROM public.issued_licenses l
+    JOIN public.seller_license_keys k ON k.original_seller_id = l.original_seller_id AND k.kid = l.kid
+  WHERE k.reissue_requested_at IS NOT NULL AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())
+    AND EXISTS (SELECT 1 FROM public.seller_license_keys a WHERE a.seller_id = l.original_seller_id AND a.is_active)
+  -- Random, so a license that cannot be signed does not hold back the others.
+  ORDER BY random() LIMIT p_limit;
+$$;
+
+
+ALTER FUNCTION public.licenses_due_reissue(p_limit integer) OWNER TO postgres;
+
+--
 -- Name: list_orders_missing_participants(boolean, integer); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -15305,10 +15324,10 @@ END $$;
 ALTER FUNCTION public.revoke_order_product_access(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) OWNER TO postgres;
 
 --
--- Name: revoke_seller_license_key(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: revoke_seller_license_key(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text) RETURNS jsonb
+CREATE FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text, p_reissue boolean DEFAULT false) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -15323,15 +15342,16 @@ BEGIN
   IF target.is_active THEN RETURN jsonb_build_object('success', false, 'code', 'ACTIVE'); END IF;
   SELECT count(*) INTO affected FROM public.issued_licenses
     WHERE original_seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
-  UPDATE public.seller_license_keys SET revoked_at = now() WHERE id = target.id;
+  UPDATE public.seller_license_keys SET revoked_at = now(), reissue_requested_at = CASE WHEN p_reissue THEN now() END
+    WHERE id = target.id;
   INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
   VALUES ('seller_license_keys', 'UPDATE', p_seller_id, p_seller_id,
-    jsonb_build_object('action', 'license_key.revoked', 'kid', p_kid, 'licenses', affected));
+    jsonb_build_object('action', 'license_key.revoked', 'kid', p_kid, 'licenses', affected, 'reissue', p_reissue));
   RETURN jsonb_build_object('success', true, 'licenses', affected);
 END $$;
 
 
-ALTER FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text) OWNER TO postgres;
+ALTER FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text, p_reissue boolean) OWNER TO postgres;
 
 --
 -- Name: revoke_terminal_order_licenses(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -19481,7 +19501,9 @@ CREATE TABLE public.seller_license_keys (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     original_seller_id uuid NOT NULL,
     revoked_at timestamp with time zone,
+    reissue_requested_at timestamp with time zone,
     CONSTRAINT seller_license_keys_custody_check CHECK ((custody = ANY (ARRAY['managed'::text, 'byok'::text]))),
+    CONSTRAINT seller_license_keys_reissue_after_revoke CHECK (((reissue_requested_at IS NULL) OR (revoked_at IS NOT NULL))),
     CONSTRAINT seller_license_keys_revoked_not_active CHECK (((revoked_at IS NULL) OR (NOT is_active)))
 );
 
@@ -27814,6 +27836,8 @@ function | public.license_event_snapshot(p_license issued_licenses) | postgres |
 function | public.license_mail_is_current(p_email text, p_keys jsonb) | postgres | EXECUTE | postgres | -
 function | public.license_mail_is_current(p_email text, p_keys jsonb) | service_role | EXECUTE | postgres | -
 function | public.license_order_references(p_order payment_transactions) | postgres | EXECUTE | postgres | -
+function | public.licenses_due_reissue(p_limit integer) | postgres | EXECUTE | postgres | -
+function | public.licenses_due_reissue(p_limit integer) | service_role | EXECUTE | postgres | -
 function | public.list_orders_missing_participants(p_unsent_only boolean, p_limit integer) | postgres | EXECUTE | postgres | -
 function | public.list_orders_missing_participants(p_unsent_only boolean, p_limit integer) | service_role | EXECUTE | postgres | -
 function | public.list_participants_reminders_due(p_now timestamp with time zone, p_limit integer) | postgres | EXECUTE | postgres | -
@@ -28009,8 +28033,8 @@ function | public.revoke_order_licenses(p_product_id uuid, p_order_ids text[], p
 function | public.revoke_order_licenses(p_product_id uuid, p_order_ids text[], p_reason text) | service_role | EXECUTE | postgres | -
 function | public.revoke_order_product_access(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | postgres | EXECUTE | postgres | -
 function | public.revoke_order_product_access(p_transaction_id uuid, p_user_id uuid, p_product_id uuid) | service_role | EXECUTE | postgres | -
-function | public.revoke_seller_license_key(p_seller_id uuid, p_kid text) | postgres | EXECUTE | postgres | -
-function | public.revoke_seller_license_key(p_seller_id uuid, p_kid text) | service_role | EXECUTE | postgres | -
+function | public.revoke_seller_license_key(p_seller_id uuid, p_kid text, p_reissue boolean) | postgres | EXECUTE | postgres | -
+function | public.revoke_seller_license_key(p_seller_id uuid, p_kid text, p_reissue boolean) | service_role | EXECUTE | postgres | -
 function | public.revoke_terminal_order_licenses() | postgres | EXECUTE | postgres | -
 function | public.rotate_webhook_secret(p_endpoint_id uuid, p_secret text, p_actor_id uuid, p_api_key_id uuid) | postgres | EXECUTE | postgres | -
 function | public.rotate_webhook_secret(p_endpoint_id uuid, p_secret text, p_actor_id uuid, p_api_key_id uuid) | service_role | EXECUTE | postgres | -

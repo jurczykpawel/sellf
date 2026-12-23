@@ -192,11 +192,12 @@ export async function getRetiredLicenseKeys(): Promise<ActionResponse<RetiredLic
 /**
  * Removes a retired key from the public key list for good, so licenses signed with it stop verifying.
  * The database refuses the key that signs now and writes the audit entry. Allowed without a Pro license.
+ * `reissue`: the holders of its valid licenses get new ones (license-keys/reissue.ts).
  */
-export async function revokeSellerLicenseKey(kid: string): Promise<ActionResponse<{ licenses: number }>> {
+export async function revokeSellerLicenseKey(kid: string, reissue = false): Promise<ActionResponse<{ licenses: number }>> {
   if (isDemoMode()) return { success: false, error: DEMO_MODE_ERROR, errorCode: 'DEMO_MODE' }
   return withAdminAuth(async ({ user }) => {
-    const { data, error } = await createAdminClient().rpc('revoke_seller_license_key', { p_seller_id: user.id, p_kid: kid })
+    const { data, error } = await createAdminClient().rpc('revoke_seller_license_key', { p_seller_id: user.id, p_kid: kid, p_reissue: reissue === true })
     const result = data as { success: boolean; code?: string; licenses?: number } | null
     if (error || !result) {
       console.error('[revokeSellerLicenseKey]', error)

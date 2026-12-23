@@ -4332,6 +4332,7 @@ export type Database = {
           kid: string
           original_seller_id: string
           public_key: string
+          reissue_requested_at: string | null
           revoked_at: string | null
           seller_id: string | null
         }
@@ -4347,6 +4348,7 @@ export type Database = {
           kid: string
           original_seller_id: string
           public_key: string
+          reissue_requested_at?: string | null
           revoked_at?: string | null
           seller_id?: string | null
         }
@@ -4362,6 +4364,7 @@ export type Database = {
           kid?: string
           original_seller_id?: string
           public_key?: string
+          reissue_requested_at?: string | null
           revoked_at?: string | null
           seller_id?: string | null
         }
@@ -7352,6 +7355,37 @@ export type Database = {
         }
         Returns: string[]
       }
+      licenses_due_reissue: {
+        Args: { p_limit: number }
+        Returns: {
+          access_grant_id: string | null
+          customer_locale: string | null
+          email: string | null
+          expires_at: string | null
+          expiry_notified_at: string | null
+          id: string
+          issuance_source: string
+          issued_at: string
+          kid: string
+          license_domain: string | null
+          license_key: string
+          order_id: string
+          original_seller_id: string
+          product_id: string | null
+          product_name: string | null
+          revocation_reason: string | null
+          revoked_at: string | null
+          revoked_by_dispute_id: string | null
+          seller_id: string | null
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "issued_licenses"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       list_orders_missing_participants: {
         Args: { p_limit?: number; p_unsent_only?: boolean }
         Returns: {
@@ -8146,7 +8180,7 @@ export type Database = {
         Returns: boolean
       }
       revoke_seller_license_key: {
-        Args: { p_kid: string; p_seller_id: string }
+        Args: { p_kid: string; p_reissue?: boolean; p_seller_id: string }
         Returns: Json
       }
       rotate_webhook_secret: {

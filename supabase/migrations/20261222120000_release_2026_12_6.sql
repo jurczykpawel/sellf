@@ -4020,9 +4020,11 @@ CREATE POLICY "Service role full access" ON public.integrations_config FOR ALL T
 
 -- ===== Revoking a license signing key =====
 ALTER TABLE public.seller_license_keys ADD COLUMN revoked_at timestamptz,
-  ADD CONSTRAINT seller_license_keys_revoked_not_active CHECK (revoked_at IS NULL OR NOT is_active);
+  ADD COLUMN reissue_requested_at timestamptz,
+  ADD CONSTRAINT seller_license_keys_revoked_not_active CHECK (revoked_at IS NULL OR NOT is_active),
+  ADD CONSTRAINT seller_license_keys_reissue_after_revoke CHECK (reissue_requested_at IS NULL OR revoked_at IS NOT NULL);
 
-CREATE FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text) RETURNS jsonb
+CREATE FUNCTION public.revoke_seller_license_key(p_seller_id uuid, p_kid text, p_reissue boolean DEFAULT false) RETURNS jsonb
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   target public.seller_license_keys%ROWTYPE;
@@ -4035,14 +4037,15 @@ BEGIN
   IF target.is_active THEN RETURN jsonb_build_object('success', false, 'code', 'ACTIVE'); END IF;
   SELECT count(*) INTO affected FROM public.issued_licenses
     WHERE original_seller_id = p_seller_id AND kid = p_kid AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
-  UPDATE public.seller_license_keys SET revoked_at = now() WHERE id = target.id;
+  UPDATE public.seller_license_keys SET revoked_at = now(), reissue_requested_at = CASE WHEN p_reissue THEN now() END
+    WHERE id = target.id;
   INSERT INTO public.audit_log(table_name, operation, performed_by, user_id, new_values)
   VALUES ('seller_license_keys', 'UPDATE', p_seller_id, p_seller_id,
-    jsonb_build_object('action', 'license_key.revoked', 'kid', p_kid, 'licenses', affected));
+    jsonb_build_object('action', 'license_key.revoked', 'kid', p_kid, 'licenses', affected, 'reissue', p_reissue));
   RETURN jsonb_build_object('success', true, 'licenses', affected);
 END $$;
-REVOKE ALL ON FUNCTION public.revoke_seller_license_key(uuid, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.revoke_seller_license_key(uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION public.revoke_seller_license_key(uuid, text, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.revoke_seller_license_key(uuid, text, boolean) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.seller_license_public_keys(seller uuid) RETURNS TABLE(kid text, public_key text, alg text, status text)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -4090,3 +4093,18 @@ BEGIN
 
   RETURN p_kid;
 END $$;
+
+-- ===== New licenses after a revoked signing key =====
+-- The list of licenses to sign again is this query, not a queue: the work goes on after a restart and a license
+-- restored later (a won dispute) joins it. A seller without a signing key waits.
+CREATE FUNCTION public.licenses_due_reissue(p_limit integer) RETURNS SETOF public.issued_licenses
+  LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT l.* FROM public.issued_licenses l
+    JOIN public.seller_license_keys k ON k.original_seller_id = l.original_seller_id AND k.kid = l.kid
+  WHERE k.reissue_requested_at IS NOT NULL AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())
+    AND EXISTS (SELECT 1 FROM public.seller_license_keys a WHERE a.seller_id = l.original_seller_id AND a.is_active)
+  -- Random, so a license that cannot be signed does not hold back the others.
+  ORDER BY random() LIMIT p_limit;
+$$;
+REVOKE ALL ON FUNCTION public.licenses_due_reissue(integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.licenses_due_reissue(integer) TO service_role;
