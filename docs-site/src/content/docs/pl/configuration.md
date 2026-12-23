@@ -253,9 +253,14 @@ ograniczenie demo po polsku i angielsku.
 
 Sellf nie udostępnia endpointów resetu hasła, zmiany hasła/e-maila ani rejestracji
 hasłem. Supabase Auth jest osobną usługą: jej bezpośrednie API wymaga odrębnej
-konfiguracji dla współdzielonego demo. Samo `DEMO_MODE` nie ogranicza bezpośrednich
-żądań do Supabase. Przed udostępnieniem demo wyłącz tam rejestrację i skonfiguruj
-ograniczenia zmian konta.
+konfiguracji dla współdzielonego demo. Przed udostępnieniem demo wyłącz tam
+rejestrację i skonfiguruj ograniczenia zmian konta.
+
+`DEMO_MODE` ogranicza panel, a nie bazę danych. W bazie demo zastosuj
+`scripts/demo-reset-function.sql` i uruchom reset (`scripts/demo-reset.sh`): od
+pierwszego resetu baza również odmawia zmian administratora demo wysyłanych wprost do
+niej, a czytanie, checkout i darmowe produkty działają jak dotąd. Po każdej
+aktualizacji demo zastosuj plik ponownie.
 
 ## Hasła i zmiana adresu
 

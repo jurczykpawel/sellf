@@ -247,9 +247,14 @@ available. Login and checkout forms explain the demo restriction in English and 
 
 Sellf has no password reset, password/email change, or password sign-up endpoint.
 Supabase Auth is a separate service: its direct API must be configured separately
-for a shared demo installation. `DEMO_MODE` alone does not restrict direct Supabase
-requests. Disable sign-up and configure account-change restrictions there before
-making a shared demo available.
+for a shared demo installation. Disable sign-up and configure account-change
+restrictions there before making a shared demo available.
+
+`DEMO_MODE` restricts the panel, not the database. On a demo database, apply
+`scripts/demo-reset-function.sql` and run the reset (`scripts/demo-reset.sh`): from the
+first reset the database also refuses the demo administrator's changes sent to it
+directly, while reading, checkout and free products keep working. Apply the file again
+after every update of the demo.
 
 ## Passwords and address changes
 
