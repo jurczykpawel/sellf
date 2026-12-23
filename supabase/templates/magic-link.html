@@ -81,6 +81,8 @@
               {{ if and .Data.license_key .Data.license_expires_text }}<p style="color: #ffffff;">{{ if eq .Data.locale "en" }}License valid until{{ else }}Licencja ważna do{{ end }}: {{ .Data.license_expires_text }}</p>{{ end }}
               {{ if .Data.event_date }}<p style="color: #ffffff;">{{ .Data.event_date }}</p>{{ end }}
               {{ if .Data.event_online_url }}<p><a style="color: #2090D0;" href="{{ .Data.event_online_url }}">{{ if eq .Data.locale "en" }}Join online{{ else }}Dołącz online{{ end }}</a></p>{{ end }}
+              {{ if .Data.lead_consent }}<p style="margin: 0 0 8px 0; color: #94a3b8; font-size: 14px;">{{ if eq .Data.locale "en" }}By clicking the link you also confirm this consent:{{ else }}Klikając link, potwierdzasz też zgodę:{{ end }}</p>
+              <p style="margin: 0 0 24px 0; color: #ffffff; font-size: 14px; line-height: 1.6;">{{ .Data.lead_consent }}</p>{{ end }}
               {{ if not (eq .Data.mail_kind "order_cancelled") }}
               <!-- Button -->
               <table role="presentation" style="width: 100%; border-collapse: collapse;">

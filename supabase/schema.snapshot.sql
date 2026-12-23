@@ -220,7 +220,7 @@ CREATE FUNCTION private.event_mail_keys() RETURNS text[]
     AS $$
   SELECT ARRAY['event_date','event_online_url','transfer_text','transfer','purchase_product','purchase_product_subject',
     'purchase_addons','purchase_amount','cancel_reason_text','license_expires_at','license_expires_text','access_on_placement',
-    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received']
+    'mail_kind','pay_url','release_text','participants_url','license_keys','license_key','payment_received','lead_consent']
 $$;
 
 
@@ -13248,7 +13248,7 @@ BEGIN
     OR length(p_data->>'participants_url')>2048
     OR (p_data->>'participants_url') !~ '^https?://[^/[:space:]]+/(pl|en)/order/[0-9a-f-]{36}/participants\?token=[0-9]{1,12}\.[A-Za-z0-9_-]{43}$'
     OR (p_data ? 'access_on_placement' AND p_data->>'access_on_placement' NOT IN ('true','false'))
-    OR length(p_data->>'release_text')>500
+    OR length(p_data->>'release_text')>500 OR length(p_data->>'lead_consent')>500
     OR length(p_data->>'cancel_reason_text')>2000 OR length(p_data->>'license_expires_text')>100
     OR length(p_data->>'license_expires_at')>50
     OR (p_data ? 'license_keys' AND (jsonb_typeof(p_data->'license_keys') <> 'object'
