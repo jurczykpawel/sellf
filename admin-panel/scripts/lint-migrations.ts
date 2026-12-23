@@ -1,9 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Migration lint: every CREATE FUNCTION targeting public or public
- * must have a matching REVOKE EXECUTE … FROM PUBLIC, anon, authenticated
- * in the same migration file. Catches the class of issue where a fresh
- * DROP + CREATE OR REPLACE silently restores default PUBLIC EXECUTE.
+ * Migration lint: every function a migration creates for the first time, or drops and creates anew, needs a
+ * matching REVOKE EXECUTE … FROM PUBLIC (and anon, authenticated unless granted) in the same file.
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -19,19 +17,15 @@ import {
   resolveReleaseBase,
 } from './migration-order';
 
-const SCHEMAS = new Set(['public', 'public']);
-const CREATE_FUNCTION_RE =
-  /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:(\w+)\.)?(\w+)\s*\(/gi;
-const DROP_FUNCTION_RE =
-  /DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?(?:(\w+)\.)?(\w+)/gi;
-const REVOKE_RE =
-  /REVOKE\s+EXECUTE\s+ON\s+FUNCTION\s+(?:(\w+)\.)?(\w+)/gi;
+// CREATE, DROP and RENAME of functions, in the order a file runs them.
+const FUNCTION_STATEMENT_RE =
+  /\b(CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION|DROP\s+FUNCTION(?:\s+IF\s+EXISTS)?)\s+([\w".]+)|\bALTER\s+FUNCTION\s+([\w".]+)\s*\([^)]*\)\s*RENAME\s+TO\s+([\w"]+)/gi;
+// REVOKE EXECUTE|ALL ON FUNCTION <list> FROM <roles>; and the same GRANT … TO.
+const PRIVILEGE_RE =
+  /\b(REVOKE|GRANT)\s+(?:EXECUTE|ALL(?:\s+PRIVILEGES)?)\s+ON\s+FUNCTION\s+([^;]+?)\s+(?:FROM|TO)\s+([^;']+)/gi;
 
-// 20260302000000_restrict_rpc_function_access.sql installs the catch-all
-// REVOKE on public + public and ALTER DEFAULT PRIVILEGES so any later
-// migration's CREATE FUNCTION inherits the deny. Migrations dated at or
-// before that timestamp are covered by the catch-all and do not need an
-// inline REVOKE block.
+// 20260302000000_restrict_rpc_function_access.sql revoked every function that
+// existed then; migrations up to it need no inline REVOKE.
 const ENFORCE_FROM_TIMESTAMP = '20260302000001';
 
 const ALLOW_LIST = new Set<string>([
@@ -39,21 +33,17 @@ const ALLOW_LIST = new Set<string>([
   // now — extend only with code review.
 ]);
 
-// Pre-existing migrations that DROP + CREATE OR REPLACE without an inline
-// REVOKE. Tracked here so the lint surfaces them for backfill but does not
-// fail CI for code that pre-dates the rule. New migrations MUST include
-// matching REVOKE — do not extend this set.
-const KNOWN_DROP_RECREATE_MIGRATIONS = new Set<string>([
+// Released migrations that create a function without the REVOKE. They are never
+// edited; new migrations MUST include it — do not extend this set.
+const KNOWN_MISSING_REVOKE_MIGRATIONS = new Set<string>([
   '20260306170242_add_rate_limit_to_grant_free_access.sql',
   '20260306180000_variant_group_pwyw_icon_fields.sql',
   '20260306190000_variant_groups_is_active.sql',
   '20260310175058_multi_order_bumps.sql',
-  '20260310180000_proxy_functions.sql',
-  '20260315222348_guest_purchase_advisory_lock.sql',
-  '20260318120000_remove_custom_scripts_from_public_config.sql',
-  '20260416120000_fix_existing_user_guest_checkout.sql',
-  '20260508165000_fix_pwyw_line_item_amount.sql',
-  '20260515110000_funnel_downsell_and_attribution.sql',
+  '20260625000000_product_bundles.sql',
+  '20261110235900_release_2026_11_0_storefront_core.sql',
+  '20261110235903_release_2026_11_0_orders_events.sql',
+  '20261110235906_release_2026_11_0_fulfillment_orders.sql',
 ]);
 
 export interface LintMissing {
@@ -130,43 +120,50 @@ export function lintSqlForPgJsonschema(sql: string): string[] {
   return [...stripSqlComments(sql).matchAll(/\bCREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?"?pg_jsonschema"?\b|\bjsonb_matches_schema\b/gi)].map(match => match[0]);
 }
 
-export function lintSqlForMissingRevoke(_file: string, sql: string): LintMissing[] {
-  // CREATE OR REPLACE FUNCTION without a prior DROP preserves existing grants
-  // (which the catch-all in 20260302 set to REVOKE'd). Only the DROP+CREATE
-  // pattern resets grants and therefore needs an inline REVOKE.
+/** `"public"."Name"(…)` → `public.name`; an unqualified name is in public. */
+function functionName(reference: string): string {
+  const name = reference.replace(/"/g, '').trim().toLowerCase();
+  return name.includes('.') ? name : `public.${name}`;
+}
+
+/**
+ * Functions of `public` that this file creates for the first time (not in `existing`, the functions of the
+ * earlier migrations) or drops and creates anew, without closing them: the REVOKE must name PUBLIC, and anon
+ * and authenticated unless the file grants them. `existing` is updated to the state after this file.
+ */
+export function lintSqlForMissingRevoke(_file: string, sql: string, existing = new Set<string>()): LintMissing[] {
+  const code = stripSqlComments(sql);
   const dropped = new Set<string>();
-  for (const m of sql.matchAll(DROP_FUNCTION_RE)) {
-    const schema = (m[1] ?? 'public').toLowerCase();
-    if (!SCHEMAS.has(schema)) continue;
-    const name = m[2];
-    if (!name) continue;
-    dropped.add(`${schema}.${name}`);
+  const fresh = new Set<string>();
+  for (const [, verb, reference, renamed, newName] of code.matchAll(FUNCTION_STATEMENT_RE)) {
+    if (renamed) {
+      existing.add(functionName(`${functionName(renamed).split('.')[0]}.${newName}`));
+    } else if (/^DROP/i.test(verb)) {
+      dropped.add(functionName(reference));
+    } else {
+      const name = functionName(reference);
+      if (name.startsWith('public.') && (dropped.has(name) || !existing.has(name))) fresh.add(name);
+      existing.add(name);
+    }
   }
 
-  const created = new Map<string, string>();
-  for (const m of sql.matchAll(CREATE_FUNCTION_RE)) {
-    const schema = (m[1] ?? 'public').toLowerCase();
-    if (!SCHEMAS.has(schema)) continue;
-    const name = m[2];
-    if (!name) continue;
-    if (!dropped.has(`${schema}.${name}`)) continue;
-    created.set(`${schema}.${name}`, schema);
+  const closed = new Map<string, Set<string>>();
+  for (const [, , list, roles] of code.matchAll(PRIVILEGE_RE)) {
+    const named = roles.toLowerCase().replace(/"/g, '').match(/\w+/g) ?? [];
+    // Argument lists first, so their commas do not split the function list.
+    for (const reference of list.replace(/\([^()]*(?:\([^()]*\))?[^()]*\)/g, '').split(',')) {
+      const name = functionName(reference);
+      closed.set(name, new Set([...(closed.get(name) ?? []), ...named]));
+    }
   }
+  const revokesPublic = new Set([...code.matchAll(PRIVILEGE_RE)]
+    .filter(([, verb, , roles]) => verb.toUpperCase() === 'REVOKE' && /\bpublic\b/i.test(roles))
+    .flatMap(([, , list]) => list.replace(/\([^()]*(?:\([^()]*\))?[^()]*\)/g, '').split(',').map(functionName)));
 
-  const revoked = new Set<string>();
-  for (const m of sql.matchAll(REVOKE_RE)) {
-    const schema = (m[1] ?? 'public').toLowerCase();
-    const name = m[2];
-    revoked.add(`${schema}.${name}`);
-  }
-
-  const missing: LintMissing[] = [];
-  for (const [qualified, schema] of created) {
-    if (revoked.has(qualified)) continue;
-    if (ALLOW_LIST.has(qualified)) continue;
-    missing.push({ qualified, schema });
-  }
-  return missing;
+  return [...fresh]
+    .filter((name) => !ALLOW_LIST.has(name))
+    .filter((name) => !revokesPublic.has(name) || !['anon', 'authenticated'].every((role) => closed.get(name)!.has(role)))
+    .map((qualified) => ({ qualified, schema: qualified.split('.')[0] }));
 }
 
 function migrationTimestamp(filename: string): string | null {
@@ -186,7 +183,8 @@ const RELEASE_MIGRATION_LIMIT = 8;
 function main() {
   const scriptDir = dirname(fileURLToPath(import.meta.url));
   const migrationsDir = resolve(scriptDir, '../../supabase/migrations');
-  const files = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql'));
+  const files = readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
+  const functions = new Set<string>();
   let failures = 0;
   let skipped = 0;
   let knownDebt = 0;
@@ -199,13 +197,14 @@ function main() {
     }
     const ts = migrationTimestamp(file);
     if (!ts || ts < ENFORCE_FROM_TIMESTAMP) {
+      lintSqlForMissingRevoke(file, sql, functions);
       skipped++;
       continue;
     }
-    const missing = lintSqlForMissingRevoke(file, sql);
+    const missing = lintSqlForMissingRevoke(file, sql, functions);
     if (missing.length > 0) {
       const list = missing.map((m) => m.qualified).join(', ');
-      if (KNOWN_DROP_RECREATE_MIGRATIONS.has(file)) {
+      if (KNOWN_MISSING_REVOKE_MIGRATIONS.has(file)) {
         knownDebt++;
         console.warn(`⚠ ${file}: missing REVOKE EXECUTE for ${list} (known debt)`);
       } else {

@@ -8,11 +8,11 @@ import {
 } from '@/../scripts/lint-migrations';
 
 describe('lintSqlForMissingRevoke', () => {
-  it('ignores plain CREATE OR REPLACE (grants preserved or covered by default privileges)', () => {
+  it('ignores CREATE OR REPLACE of a function an earlier migration created (grants preserved)', () => {
     const sql = `
       CREATE OR REPLACE FUNCTION public.foo() RETURNS void AS $$ BEGIN NULL; END; $$ LANGUAGE plpgsql;
     `;
-    expect(lintSqlForMissingRevoke('test.sql', sql)).toHaveLength(0);
+    expect(lintSqlForMissingRevoke('test.sql', sql, new Set(['public.foo']))).toHaveLength(0);
   });
 
   it('flags DROP + CREATE in public without REVOKE', () => {
@@ -143,5 +143,41 @@ describe('D-057 extension dependency guard', () => {
   });
   it('ignores comments and accepts the internal validator', () => {
     expect(lintSqlForPgJsonschema('-- CREATE EXTENSION pg_jsonschema;\n/* jsonb_matches_schema */ SELECT public.jsonschema_subset_matches(schema, config);')).toEqual([]);
+  });
+});
+
+describe('a function a migration creates for the first time is closed in the same file', () => {
+  const create = (name: string) => `CREATE OR REPLACE FUNCTION public.${name}() RETURNS void LANGUAGE sql AS 'SELECT';\n`;
+  const lint = (sql: string, earlier: string[] = []) =>
+    lintSqlForMissingRevoke('test.sql', sql, new Set(earlier)).map((m) => m.qualified);
+
+  it('names a new function without a REVOKE', () => {
+    expect(lint(create('fresh'))).toEqual(['public.fresh']);
+  });
+
+  it('leaves a replaced function of an earlier migration as it is', () => {
+    expect(lint(create('known'), ['public.known'])).toEqual([]);
+  });
+
+  it.each([
+    ['a commented-out REVOKE', '-- REVOKE EXECUTE ON FUNCTION public.fresh() FROM PUBLIC, anon, authenticated;'],
+    ['a REVOKE in a block comment', '/* REVOKE ALL ON FUNCTION public.fresh() FROM PUBLIC, anon, authenticated; */'],
+    ['a REVOKE that leaves PUBLIC', 'REVOKE EXECUTE ON FUNCTION public.fresh() FROM anon, authenticated;'],
+    ['a REVOKE of another function', 'REVOKE EXECUTE ON FUNCTION public.other() FROM PUBLIC, anon, authenticated;'],
+    ['a REVOKE that keeps authenticated open without a grant', 'REVOKE EXECUTE ON FUNCTION public.fresh() FROM PUBLIC, anon;'],
+  ])('does not accept %s', (_case, revoke) => {
+    expect(lint(create('fresh') + revoke)).toEqual(['public.fresh']);
+  });
+
+  it.each([
+    ['a full REVOKE', 'REVOKE ALL ON FUNCTION public.fresh() FROM PUBLIC, anon, authenticated;'],
+    ['a REVOKE with a GRANT of the roles that keep it', 'REVOKE EXECUTE ON FUNCTION "public"."Fresh"() FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION public.fresh() TO anon, authenticated;'],
+    ['a list of functions', 'REVOKE ALL ON FUNCTION public.other(uuid, text), public.fresh() FROM public, anon, authenticated;'],
+  ])('accepts %s', (_case, revoke) => {
+    expect(lint(create('fresh') + revoke)).toEqual([]);
+  });
+
+  it('asks again when a file drops the function and creates it anew', () => {
+    expect(lint(`DROP FUNCTION public.known();\n${create('known')}`, ['public.known'])).toEqual(['public.known']);
   });
 });
