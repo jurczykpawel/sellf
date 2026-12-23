@@ -3594,3 +3594,18 @@ BEGIN
   IF bundled IS NOT NULL THEN PERFORM public.sync_manual_bundle_components(p_user_id, bundled, p_action, p_actor); END IF;
   PERFORM set_config('sellf.grant_source', coalesce(previous, ''), true);
 END $$;
+
+-- An ended subscription stays listed after its product is deleted.
+CREATE OR REPLACE FUNCTION public.seller_revoked_orders(seller uuid, hash_prefix text) RETURNS TABLE(order_hash text)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+  SELECT h.order_hash FROM public.issued_licenses l
+  CROSS JOIN LATERAL (
+    SELECT encode(extensions.digest(convert_to(l.order_id,'UTF8'),'sha256'),'hex') AS order_hash
+  ) h WHERE l.original_seller_id=seller
+    AND (l.revoked_at IS NOT NULL OR (l.expires_at<=now() AND EXISTS(
+      SELECT 1 FROM public.payment_transactions t JOIN public.subscriptions s ON s.id=t.subscription_id
+      WHERE t.product_id IS NOT DISTINCT FROM l.product_id AND t.stripe_invoice_id=l.order_id AND s.status='canceled')))
+    AND hash_prefix ~ '^[0-9a-f]{1,64}$' AND h.order_hash LIKE hash_prefix||'%';
+$_$;
