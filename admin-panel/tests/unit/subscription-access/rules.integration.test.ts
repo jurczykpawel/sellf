@@ -1,13 +1,16 @@
 /** One rule in the database decides what a subscription gives: when it opens access, what its end takes away. */
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import type Stripe from 'stripe';
+import { handleChargeDispute } from '@/app/api/webhooks/stripe/dispute-handlers';
 import { mapVerifiedPaymentToStatus, verifyPaymentIntent } from '@/lib/payment/verify-payment';
-import { access, cleanup, confirm, dispute, grant, plan, refund, revoke, sellsLicenses, shop, sql, type Shop } from './shop';
+import { WebhookService } from '@/lib/services/webhook-service';
+import { access, cleanup, confirm, dispute, grant, plan, refund, revoke, sellsLicenses, shop, sql, db, type Shop } from './shop';
 
 vi.mock('@/lib/license/resolve', () => ({ checkFeature: async () => true }));
-const intent = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+const intent = vi.hoisted(() => ({ current: null as Record<string, unknown> | null, sessions: [] as Record<string, unknown>[] }));
 vi.mock('@/lib/stripe/server', () => ({ getStripeServer: async () => ({
   paymentIntents: { retrieve: async () => intent.current },
-  checkout: { sessions: { list: async () => ({ data: [] }) } },
+  checkout: { sessions: { list: async () => ({ data: intent.sessions }) } },
 }) }));
 
 afterAll(cleanup);
@@ -196,6 +199,24 @@ describe('dispute statuses', () => {
   });
 });
 
+describe('a prevented dispute reported as not yet closed', () => {
+  it('is stored as lost by the seller, suspends access and reports dispute.closed', async () => {
+    const s = shop();
+    const { invoice } = await running(s);
+    const paymentIntent = `pi_${s.product.replaceAll('-', '')}`;
+    sql(`UPDATE public.payment_transactions SET stripe_payment_intent_id='${paymentIntent}' WHERE stripe_invoice_id='${invoice}'`);
+    const stripe = { charges: { retrieve: async () => ({ payment_intent: paymentIntent, amount_refunded: 0 }) } } as unknown as Stripe;
+    const trigger = vi.spyOn(WebhookService, 'trigger');
+    const handled = await handleChargeDispute({ id: du(invoice), charge: 'ch_1', status: 'prevented', amount: 4900, currency: 'pln',
+      reason: 'fraudulent', created: Math.floor(Date.now() / 1000) } as unknown as Stripe.Dispute, db, stripe, false);
+    expect(handled.processed, handled.message).toBe(true);
+    expect(sql(`SELECT closed FROM public.payment_disputes WHERE stripe_dispute_id='${du(invoice)}'`)).toBe('t');
+    expect(access(s)).toBe('0');
+    expect(trigger.mock.calls.map(call => call[0])).toContain('dispute.closed');
+    trigger.mockRestore();
+  });
+});
+
 describe('a license after a dispute on a cancelled subscription', () => {
   const licenses = (s: Shop) => sql(`SELECT count(*) || ':' || count(*) FILTER (WHERE expires_at IS NULL OR expires_at > now()+interval '31 days')
     FROM public.issued_licenses WHERE product_id='${s.product}'`);
@@ -225,5 +246,17 @@ describe('the first payment of a subscription is booked from its invoice only', 
     const result = await verifyPaymentIntent(intent.current.id as string, null);
     expect(sql(`SELECT count(*) FROM public.payment_transactions WHERE product_id='${s.product}'`)).toBe('0');
     expect(mapVerifiedPaymentToStatus(result).paymentStatus).toBe('magic_link_sent');
+  });
+
+  it('knows a subscription payment by its checkout session when the payment does not say so', async () => {
+    const s = shop(false);
+    sql(`UPDATE public.products SET allow_custom_price=true, custom_price_min=5 WHERE id='${s.product}'`);
+    const key = s.product.replaceAll('-', '');
+    intent.current = { id: `pi_${key}`, status: 'succeeded', amount: 4900, currency: 'pln',
+      created: Math.floor(Date.now() / 1000), receipt_email: s.email, metadata: { product_id: s.product } };
+    intent.sessions = [{ id: `cs_test_${key}`, mode: 'subscription', metadata: {} }];
+    await verifyPaymentIntent(intent.current.id as string, null);
+    intent.sessions = [];
+    expect(sql(`SELECT count(*) FROM public.payment_transactions WHERE product_id='${s.product}'`)).toBe('0');
   });
 });
