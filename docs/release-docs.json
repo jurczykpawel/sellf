@@ -2313,5 +2313,7 @@
   "9b634f6fcc5fea8c269846ab2c6b751d24a73605": ["none — default database permissions; the shop calls the same functions as before"],
   "274f9dcf14156d3e26f3202b4c267078db4010ea": ["none — removes unused database rights; a switched-off variant group is no longer readable outside the panel, as the switch already says"],
   "ab61bf4973e9f89e91b0b9be8a001814b689ced0": ["none — a one-time repair of the product owner column on upgrade; nothing to configure"],
-  "787ea98442079788ff9763d64ae6ba2515abf0c5": ["configuration.md"]
+  "787ea98442079788ff9763d64ae6ba2515abf0c5": ["configuration.md"],
+  "1f7bf7c0d6bc92deb85fc625f2b694e67ef9efec": ["none — repository release and docs publishing jobs; nothing changes in a shop"],
+  "48c3ae1fe2d478495c7897ae4aface6f16a3151d": ["none — moderation of the project's public GitHub repository; nothing changes in a shop"]
 }
