@@ -174,11 +174,16 @@ export class WebhookDispatcher {
           durationMs: Date.now() - startTime,
         };
       }
+      const known = transportFailure(error);
+      const cause = (error as Error & { cause?: { message?: string; code?: string } }).cause;
+      if (!known) console.error('[webhooks] Delivery failed:', error.message, cause?.message ?? '');
       return {
         ok: false,
         httpStatus: 0,
         responseBody: null,
-        errorMessage: transportFailure(error) ?? (hasBuyerPayload(event, payload) ? 'Delivery unavailable' : error.message),
+        // Any other error text may name the address or repeat the body.
+        errorMessage: known ?? (hasBuyerPayload(event, payload) ? 'Delivery unavailable'
+          : `The connection to the endpoint failed${cause?.code ? ` (${cause.code})` : ''}.`),
         durationMs: Date.now() - startTime,
       };
     }

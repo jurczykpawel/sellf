@@ -50,21 +50,21 @@ export async function maskedWebhookSecret(stored: string | null | undefined): Pr
 
 /**
  * Encrypts every secret still stored readable, keeping its value, so receivers keep
- * verifying with the secret they have. Each row is a compare-and-swap on the value
- * read, so a secret rotated meanwhile is never overwritten and parallel starts are
+ * verifying with the secret they have. Each row is written only while unchanged since
+ * the read and still readable, so a secret rotated meanwhile is never overwritten and parallel starts are
  * harmless. Returns the number of rows converted; never throws (a row that fails
  * stays as it is and is retried in the next cycle).
  */
 export async function encryptStoredWebhookSecrets(client: Pick<SupabaseClient, 'from'>): Promise<number> {
   try {
     const { data, error } = await client.from('webhook_endpoints')
-      .select('id, secret').not('secret', 'like', `${ENCRYPTED_PREFIX}%`);
+      .select('id, secret, updated_at').not('secret', 'like', `${ENCRYPTED_PREFIX}%`);
     if (error) throw new Error(error.message);
     let converted = 0;
-    for (const row of (data ?? []) as Array<{ id: string; secret: string }>) {
+    for (const row of (data ?? []) as Array<{ id: string; secret: string; updated_at: string }>) {
       const { data: updated, error: updateError } = await client.from('webhook_endpoints')
         .update({ secret: await encryptWebhookSecret(row.secret) })
-        .eq('id', row.id).eq('secret', row.secret)
+        .eq('id', row.id).eq('updated_at', row.updated_at).not('secret', 'like', `${ENCRYPTED_PREFIX}%`)
         .select('id');
       if (updateError) throw new Error(updateError.message);
       converted += updated?.length ?? 0;
