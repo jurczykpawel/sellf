@@ -29,10 +29,14 @@ export const ATTRIBUTION_REF_KEY = 'sf_attr_ref';
 export async function attributionRequestContext(headers: Headers, page: 'shop' | 'seller' = 'shop'): Promise<AttributionRequestContext> {
   const config = await getPublicIntegrationsConfig().catch(() => null) as ConsentModeConfig | null;
   const cookie = headers.get('cookie');
+  // With a named client address header, cf-ipcountry counts only when that header is Cloudflare's.
+  const named = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
+  const cloudflare = named === 'cf-connecting-ip';
+  const cfCountry = !named || cloudflare ? headers.get('cf-ipcountry') : null;
   return {
     trustedConsent: trustedRequestConsent(config, cookie) ?? (page === 'shop' && config?.consent_provider !== 'external' ? 'none' : null),
     userAgent: headers.get('user-agent'),
-    country: headers.get('cf-ipcountry') ?? headers.get('x-vercel-ip-country'),
+    country: cloudflare ? cfCountry : cfCountry ?? headers.get('x-vercel-ip-country'),
   };
 }
 
