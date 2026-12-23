@@ -21,6 +21,7 @@ interface CursorData {
   value: string;      // Value at cursor position
   id: string;         // ID for tie-breaking
   direction: 'asc' | 'desc';
+  isNull?: boolean;   // The row at the cursor has no value in the ordering field
 }
 
 /**
@@ -42,6 +43,8 @@ const ALLOWED_CURSOR_FIELDS = new Set([
   'amount', 'customer_email',
   // Coupons
   'code', 'current_usage_count',
+  // Licenses
+  'issued_at',
 ]);
 
 const CURSOR_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -153,6 +156,7 @@ export function createPaginationResponse<T extends Record<string, unknown>>(
         value: String(fieldValue ?? ''),
         id: String(idValue),
         direction: orderDirection,
+        ...(fieldValue === null ? { isNull: true } : {}),
       });
     }
   }
@@ -207,21 +211,14 @@ export function applyCursorToQuery(
   // https://docs.postgrest.org/en/stable/references/api/url_grammar.html#reserved-characters
   const value = quoteForPostgrestOr(cursorData.value);
 
-  // Apply cursor filter using compound comparison
-  // For timestamps, we need special handling
-  if (orderDirection === 'desc') {
-    // Get items before cursor (older items for desc)
-    query = query.or(
-      `${orderField}.lt.${value},` +
-      `and(${orderField}.eq.${value},${idField}.lt.${cursorData.id})`
-    );
-  } else {
-    // Get items after cursor (newer items for asc)
-    query = query.or(
-      `${orderField}.gt.${value},` +
-      `and(${orderField}.eq.${value},${idField}.gt.${cursorData.id})`
-    );
-  }
+  // Rows after the cursor. Postgres puts NULLs first when descending and last when ascending.
+  const ascending = orderDirection === 'asc';
+  const op = ascending ? 'gt' : 'lt';
+  const tie = `${idField}.${op}.${cursorData.id}`;
+  const after = cursorData.isNull
+    ? [`and(${orderField}.is.null,${tie})`, ...(ascending ? [] : [`${orderField}.not.is.null`])]
+    : [`${orderField}.${op}.${value}`, `and(${orderField}.eq.${value},${tie})`, ...(ascending ? [`${orderField}.is.null`] : [])];
+  query = query.or(after.join(','));
 
   return query;
 }
