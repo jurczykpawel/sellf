@@ -2217,5 +2217,6 @@
   "4e45999062a0b5ee4bf6f4bc6087954497281d98": ["custom-checkout.md", "events.md"],
   "2305da7db47ab340eb1657ba8ef58038d9e3bd96": ["custom-checkout.md", "events.md"],
   "72662af8c4428cd0d81e2d308986e0036e78773e": ["custom-checkout.md", "events.md"],
-  "c8bba5a1e04eee5bd2a439469fd1ea99ddf685a2": ["custom-checkout.md"]
+  "c8bba5a1e04eee5bd2a439469fd1ea99ddf685a2": ["custom-checkout.md"],
+  "5a3e66b5763aac62bd735017c089e0730d6c123a": ["none — a lost request no longer leaves the previous payment session open; the documented hold behaviour is unchanged"]
 }
