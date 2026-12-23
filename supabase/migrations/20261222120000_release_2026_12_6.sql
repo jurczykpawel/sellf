@@ -4012,3 +4012,8 @@ CREATE POLICY "Service role full access" ON public.webhook_endpoint_products FOR
 CREATE POLICY "Service role can update webhook logs" ON public.webhook_logs FOR UPDATE TO service_role USING (true) WITH CHECK (true);
 CREATE POLICY "Service role can view webhook logs" ON public.webhook_logs FOR SELECT TO service_role USING (true);
 CREATE POLICY "Service role full access" ON public.stripe_configurations FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+-- ===== Integration settings are server-only =====
+REVOKE ALL ON public.integrations_config FROM anon, authenticated;
+DROP POLICY "Admins manage config" ON public.integrations_config;
+CREATE POLICY "Service role full access" ON public.integrations_config FOR ALL TO service_role USING (true) WITH CHECK (true);

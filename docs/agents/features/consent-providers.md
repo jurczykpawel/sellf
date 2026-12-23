@@ -41,6 +41,8 @@
 
 `tests/unit/consent/`, `tests/unit/attribution/browser-external-entry.test.ts`, `tests/consent-external.spec.ts` (stand-ins in `tests/fixtures/fake-cmp/`, foreign origin), `tests/consent-panel.spec.ts` (its no-Pro case needs a server without `E2E_MODE`, see the file header), `tests/api/integrations-consent.test.ts`, `supabase/tests/integrations-config.sql`.
 
-## Not covered
+## Access to the row
 
-`integrations_config` keeps `UPDATE` for `authenticated` admins (RLS policy "Admins manage config"): the currency and GUS actions still write it with the user's client. A direct PostgREST write can therefore skip the Pro gate and `audit_log`; render re-validates the settings, so it grants nothing new. Planned for 2026.12.5 (`priv/BACKLOG-FUNKCJI.md`).
+`integrations_config` is server-only: `anon` and `authenticated` hold no privileges (2026.12.6). The panel
+reads and writes it with the service client after checking the administrator, and `getIntegrationsConfig`
+sends the browser the form's fields only (`BROWSER_FIELDS`, derived from `EDITABLE_INTEGRATION_FIELDS`).

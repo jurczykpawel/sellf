@@ -25179,13 +25179,6 @@ CREATE POLICY "Admins full access to shop_config" ON public.shop_config TO authe
 
 
 --
--- Name: integrations_config Admins manage config; Type: POLICY; Schema: public; Owner: postgres
---
-
-CREATE POLICY "Admins manage config" ON public.integrations_config USING ((( SELECT public.is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text))) WITH CHECK ((( SELECT public.is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)));
-
-
---
 -- Name: consent_logs Admins view logs; Type: POLICY; Schema: public; Owner: postgres
 --
 
@@ -25558,6 +25551,13 @@ CREATE POLICY "Service role full access" ON public.import_batches TO service_rol
 --
 
 CREATE POLICY "Service role full access" ON public.import_items TO service_role USING (true) WITH CHECK (true);
+
+
+--
+-- Name: integrations_config Service role full access; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY "Service role full access" ON public.integrations_config TO service_role USING (true) WITH CHECK (true);
 
 
 --
@@ -29212,10 +29212,6 @@ table | public.import_items | service_role | SELECT | postgres | -
 table | public.import_items | service_role | TRIGGER | postgres | -
 table | public.import_items | service_role | TRUNCATE | postgres | -
 table | public.import_items | service_role | UPDATE | postgres | -
-table | public.integrations_config | authenticated | DELETE | postgres | -
-table | public.integrations_config | authenticated | INSERT | postgres | -
-table | public.integrations_config | authenticated | SELECT | postgres | -
-table | public.integrations_config | authenticated | UPDATE | postgres | -
 table | public.integrations_config | postgres | DELETE | postgres | -
 table | public.integrations_config | postgres | INSERT | postgres | -
 table | public.integrations_config | postgres | REFERENCES | postgres | -

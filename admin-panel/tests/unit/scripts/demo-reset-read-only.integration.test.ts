@@ -76,7 +76,6 @@ describe('the demo database after a reset', () => {
       ${names.map(name => attempt(name, writes[name])).join('\n')}
       SELECT set_config('demo.read_products', (SELECT count(*) FROM public.products)::text, true);
       SELECT set_config('demo.read_orders', (SELECT count(*) FROM public.payment_transactions)::text, true);
-      SELECT set_config('demo.read_config', (SELECT count(*) FROM public.integrations_config)::text, true);
       SELECT set_config('demo.read_stats', (public.get_dashboard_stats() IS NOT NULL)::int::text, true);
       RESET ROLE; SET ROLE postgres;
       ${as(BUYER)}
@@ -84,7 +83,7 @@ describe('the demo database after a reset', () => {
       RESET ROLE; SET ROLE postgres;
       SELECT json_build_object(
         'admin', ${collect(names)},
-        'reads', ${collect(['read_products', 'read_orders', 'read_config', 'read_stats'])},
+        'reads', ${collect(['read_products', 'read_orders', 'read_stats'])},
         'buyer', current_setting('demo.buyer', true),
         'unguarded', ${UNGUARDED},
         'rules', (SELECT json_build_object('total', count(*), 'defaults', count(*) FILTER (WHERE is_default),
@@ -95,7 +94,7 @@ describe('the demo database after a reset', () => {
 
   it('refuses every write of the demo administrator, directly and through administrator functions', () => {
     expect(result.admin).toEqual({
-      config: '0', webhook: '42501', products: '0', rules: '0', attribution: '42501', goal: '42501', refund: '42501',
+      config: '42501', webhook: '42501', products: '0', rules: '0', attribution: '42501', goal: '42501', refund: '42501',
       keyAdd: '42501', keyRemove: '0',
     });
   });
@@ -107,7 +106,7 @@ describe('the demo database after a reset', () => {
   it('lets the demo administrator read the panel and a customer claim a free product', () => {
     expect(Number(result.reads.read_products)).toBe(18);
     expect(Number(result.reads.read_orders)).toBe(83);
-    expect(result.reads).toMatchObject({ read_config: '1', read_stats: '1' });
+    expect(result.reads).toMatchObject({ read_stats: '1' });
     expect(result.buyer).toBe('1');
   });
 
@@ -123,9 +122,9 @@ describe('a shop that is not the demo', () => {
         VALUES ('00000000-0000-0000-0000-000000000000', '11111111-2222-4333-a444-555555555555', 'authenticated', 'authenticated', 'owner@demo-ro-shop.test');
       INSERT INTO public.admin_users(user_id) VALUES ('11111111-2222-4333-a444-555555555555');
       ${as('11111111-2222-4333-a444-555555555555')}
-      ${attempt('config', writes.config)}
+      ${attempt('goal', writes.goal)}
       RESET ROLE; SET ROLE postgres;
-      SELECT json_build_object('saved', current_setting('demo.config', true),
+      SELECT json_build_object('saved', current_setting('demo.goal', true),
         'policies', (SELECT count(*) FROM pg_policies WHERE permissive = 'RESTRICTIVE' AND policyname LIKE 'demo%'));
       ROLLBACK;`);
     expect(result).toEqual({ saved: '1', policies: 0 });

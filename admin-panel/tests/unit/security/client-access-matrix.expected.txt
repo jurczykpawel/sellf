@@ -107,7 +107,6 @@ policy | public.embed_checkout_log | embed_checkout_log_admin_all | ALL | PERMIS
 policy | public.guest_purchases | Combined SELECT policy for guest purchases | SELECT | PERMISSIVE | public | using ((claimed_by_user_id = ( SELECT auth.uid() AS uid)) OR (( SELECT auth.role() AS role) = 'service_role'::text)) | check -
 policy | public.import_batches | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.import_items | Admin read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
-policy | public.integrations_config | Admins manage config | ALL | PERMISSIVE | public | using (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text)) | check (( SELECT is_admin() AS is_admin) OR (( SELECT auth.role() AS role) = 'service_role'::text))
 policy | public.invoices | Admin invoice read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.maintenance_mode | maintenance_mode_admin_read | SELECT | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.order_bumps | Admins can delete order bumps | DELETE | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check -
@@ -200,7 +199,6 @@ table | public.coupons | authenticated | DELETE,INSERT,SELECT,UPDATE
 table | public.embed_checkout_log | authenticated | DELETE,INSERT,SELECT,UPDATE
 table | public.import_batches | authenticated | SELECT
 table | public.import_items | authenticated | SELECT
-table | public.integrations_config | authenticated | DELETE,INSERT,SELECT,UPDATE
 table | public.invoices | authenticated | SELECT
 table | public.maintenance_mode | authenticated | SELECT
 table | public.order_bumps | anon | SELECT
