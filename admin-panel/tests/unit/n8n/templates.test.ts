@@ -127,3 +127,104 @@ describe.each(WEBHOOK_FILES)('%s: one delivery runs once', (file) => {
     expect(value).toBe(verified.sent.v1);
   });
 });
+
+const HOSTILE = '<a href="x">O\'Neil & co</a>';
+const ENCODED = '&lt;a href=&quot;x&quot;&gt;O&#39;Neil &amp; co&lt;/a&gt;';
+
+describe.each(FILES.filter((f) => has(load(f), 'Append Sale Row')))('%s: the sales sheet keeps buyer data as text', (file) => {
+  const t = load(file);
+  const row = (data: object) => runCode(t, 'Format Row Data', {}, [{ json: { body: { timestamp: '2026-12-23T10:00:00Z', data } } }])[0].json;
+  const order = (over: object = {}) => ({
+    customer: { email: 'jan@example.com', firstName: 'Jan', lastName: 'K' },
+    product: { id: 'p-1', name: 'Course' },
+    order: { amount: 4950, currency: 'PLN', sessionId: 'cs_1', paymentIntentId: 'pi_1', isGuest: true },
+    ...over,
+  });
+
+  it.each(['=', '+', '-', '@', '\t', '\r'])('marks a value starting with %j as text', (first) => {
+    const value = `${first}HYPERLINK("https://x","y")`;
+    const out = row(order({
+      customer: { email: value, firstName: value },
+      product: { id: 'p-1', name: value },
+      bumpProduct: { name: value },
+      order: { ...order().order, couponId: value },
+    }));
+    for (const field of ['email', 'name', 'product', 'bump', 'coupon']) expect(out[field]).toBe(`'${value}`);
+  });
+
+  it('leaves ordinary values, the empty-value dash, numbers and dates as they are', () => {
+    expect(row(order())).toMatchObject({ email: 'jan@example.com', name: 'Jan K', product: 'Course', bump: '-', coupon: '-', amount: 49.5, date: '2026-12-23' });
+    expect(node(t, 'Append Sale Row').parameters.options.cellFormat).toBe('USER_ENTERED');
+  });
+
+  it('gives bank transfer orders, which have no Stripe session, no key that could match an earlier row', () => {
+    const transfer = { amount: 100, currency: 'PLN', paymentIntentId: null, orderId: 'o-2' };
+    expect(row(order({ order: transfer })).stripe_session).toBeUndefined();
+  });
+});
+
+describe.each(FILES.filter((f) => has(load(f), 'Send Thank-you Email')))('%s: the thank-you email shows buyer data as text', (file) => {
+  const t = load(file);
+
+  it('encodes the first name, product name and currency', () => {
+    const refs = { 'Extract Purchase Data': { firstName: HOSTILE, productName: HOSTILE, currency: HOSTILE, amount: 49.5 } };
+    const html = evaluate(node(t, 'Send Thank-you Email').parameters.html, refs);
+    expect(html.split(ENCODED)).toHaveLength(4);
+    expect(html).not.toContain('<a href');
+    expect(html).toContain('<p>Hi ');
+    expect(html).toContain('49.5');
+  });
+});
+
+const TELEGRAM = FILES.filter((f) => load(f).nodes.some((n) => n.type === 'n8n-nodes-base.telegram'));
+const format = (t: Template, data: Record<string, any>) => {
+  if (has(t, 'Format Alert')) return runCode(t, 'Format Alert', {}, [{ json: data }]);
+  if (has(t, 'Format Report')) return runCode(t, 'Format Report', { 'Get Dashboard Stats': data.stats, 'Get Top Products': data.top }, []);
+  return runCode(t, 'Check for Failures', { 'Configuration (EDIT ME)': { sellfUrl: 'https://shop.example/' } }, [{ json: { data: data.logs } }]);
+};
+const textOf = (t: Template, out: any[]) =>
+  evaluate(t.nodes.find((n) => n.type === 'n8n-nodes-base.telegram')!.parameters.text, {}, out[0].json);
+
+describe.each(TELEGRAM)('%s: Telegram shows API values as text', (file) => {
+  const t = load(file);
+  const hostile = {
+    data: [{ customer_email: HOSTILE, product_name: HOSTILE, amount: 100, currency: 'pln' }],
+    stats: { data: { revenue: { today: HOSTILE } } },
+    top: { data: { products: [{ name: HOSTILE, revenue: 1 }] } },
+    logs: [{ id: 'l-1', endpoint_id: HOSTILE, event_type: HOSTILE, created_at: HOSTILE }],
+  };
+
+  it('sends HTML with every value encoded', () => {
+    for (const n of t.nodes.filter((x) => x.type === 'n8n-nodes-base.telegram')) {
+      expect(n.parameters.additionalFields.parse_mode).toBe('HTML');
+    }
+    const text = textOf(t, format(t, hostile));
+    expect(text).toContain(ENCODED);
+    expect(text).toContain('<b>');
+    expect(text).not.toContain('<a href');
+  });
+});
+
+describe.each(FILES.filter((f) => has(load(f), 'Format Alert')))('%s: refund request list', (file) => {
+  const t = load(file);
+  const alert = (count: number, email = 'jan_kowalski@example.com', product = 'Course') => format(t, {
+    data: Array.from({ length: count }, () => ({ customer_email: email, product_name: product, amount: 100, currency: 'pln' })),
+  })[0].json.message as string;
+
+  it('shows an address with an underscore in full', () => {
+    expect(alert(1)).toContain('jan_kowalski@example.com');
+  });
+
+  it('lists at most 20 requests and counts the rest', () => {
+    const message = alert(25);
+    expect(message.match(/jan_kowalski/g)).toHaveLength(20);
+    expect(message).toContain('+5');
+    expect(message).toContain('25');
+  });
+
+  it('stays under the Telegram limit of 4096 characters with long values', () => {
+    const message = alert(30, `${'a'.repeat(64)}@${'b'.repeat(180)}.pl`, 'n'.repeat(250));
+    expect(message.length).toBeLessThan(4000);
+    expect(message).toMatch(/\+\d+/);
+  });
+});

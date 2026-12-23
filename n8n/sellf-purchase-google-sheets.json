@@ -268,7 +268,7 @@
         400
       ],
       "parameters": {
-        "jsCode": "const body = $input.first().json.body;\nconst d = body.data;\nconst ts = new Date(body.timestamp || Date.now()).toISOString();\n\nreturn [{\n  json: {\n    date: ts.split('T')[0],\n    time: ts.split('T')[1].split('.')[0],\n    email: d.customer.email,\n    name: [d.customer.firstName, d.customer.lastName].filter(Boolean).join(' ') || '-',\n    product: d.product.name,\n    product_id: d.product.id,\n    amount: d.order.amount / 100,\n    currency: String(d.order.currency || '').toUpperCase(),\n    bump: (d.bumpProduct && d.bumpProduct.name) || '-',\n    coupon: d.order.couponId || '-',\n    guest: d.order.isGuest ? 'Yes' : 'No',\n    stripe_session: d.order.sessionId,\n    payment_intent: d.order.paymentIntentId\n  }\n}];"
+        "jsCode": "const body = $input.first().json.body;\nconst d = body.data;\nconst ts = new Date(body.timestamp || Date.now()).toISOString();\n\n// Buyer text that a spreadsheet would read as a formula gets an apostrophe, which marks it as text.\nconst cell = (v) => (typeof v === 'string' && /^[=+\\-@\\t\\r]/.test(v) ? `'${v}` : v);\n\nreturn [{\n  json: {\n    date: ts.split('T')[0],\n    time: ts.split('T')[1].split('.')[0],\n    email: cell(d.customer.email),\n    name: cell([d.customer.firstName, d.customer.lastName].filter(Boolean).join(' ')) || '-',\n    product: cell(d.product.name),\n    product_id: d.product.id,\n    amount: d.order.amount / 100,\n    currency: String(d.order.currency || '').toUpperCase(),\n    bump: cell(d.bumpProduct && d.bumpProduct.name) || '-',\n    coupon: cell(d.order.couponId) || '-',\n    guest: d.order.isGuest ? 'Yes' : 'No',\n    stripe_session: d.order.sessionId,\n    payment_intent: d.order.paymentIntentId\n  }\n}];"
       }
     },
     {
@@ -300,7 +300,9 @@
           ],
           "schema": []
         },
-        "options": {}
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
       },
       "notes": "One row per order, matched on stripe_session. Repeated deliveries stop at Skip Repeated Deliveries."
     },

@@ -389,7 +389,7 @@
         "toEmail": "={{ $('Extract Purchase Data').item.json.email }}",
         "subject": "={{ 'Thank you for your purchase: ' + $('Extract Purchase Data').item.json.productName }}",
         "emailType": "html",
-        "html": "={{ '<h2>Thank you for your purchase!</h2><p>Hi' + ($('Extract Purchase Data').item.json.firstName ? ' ' + $('Extract Purchase Data').item.json.firstName : '') + ',</p><p>Your purchase of <strong>' + $('Extract Purchase Data').item.json.productName + '</strong> is confirmed (' + $('Extract Purchase Data').item.json.amount + ' ' + $('Extract Purchase Data').item.json.currency + ').</p><p>You will find the product in your Sellf account. If you requested an invoice, it is on its way separately.</p><p>Enjoy!</p>' }}",
+        "html": "={{ (() => { const d = $('Extract Purchase Data').item.json; const text = (v) => String(v).replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]); return '<h2>Thank you for your purchase!</h2><p>Hi' + (d.firstName ? ' ' + text(d.firstName) : '') + ',</p><p>Your purchase of <strong>' + text(d.productName) + '</strong> is confirmed (' + d.amount + ' ' + text(d.currency) + ').</p><p>You will find the product in your Sellf account. If you requested an invoice, it is on its way separately.</p><p>Enjoy!</p>'; })() }}",
         "options": {}
       },
       "notes": "Connect SMTP credentials and rewrite the copy in your voice. Sellf handles product delivery - this is the personal touch."
