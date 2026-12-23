@@ -70,9 +70,10 @@ fi
 # /tmp/sellf-upgrade-<token/instance> path ahead of time (classic /tmp
 # race). /run is only writable by root by default, so if we're running as
 # root (this script already assumes that — see HOME/PM2_HOME below) a
-# non-root local user cannot create anything under it at all. Falls back
-# to the historical /tmp layout if /run/sellf isn't writable (e.g. a
-# future non-root deployment) rather than a new, unverified scheme.
+# non-root local user cannot create anything under it at all. Root without a
+# writable /run uses /tmp. Another user gets a 0700 directory in the home of
+# the account database (not $HOME, which the panel and its launcher may set
+# differently), so no other account can prepare these paths.
 # Mirrors admin-panel/src/lib/system/upgrade-paths.ts (same resolution,
 # independently computed in bash — both sides agree without passing state).
 # runtime-dir:start — extracted verbatim by tests/unit/scripts/upgrade-runtime-dir.test.ts
@@ -80,19 +81,27 @@ fi
 # already exists regardless of owner, so a non-root run could otherwise
 # "succeed" against a 0700 dir a previous root-owned run left behind and
 # then fail on every read/write inside it (mirrors upgrade-paths.ts).
-if [ "$(id -u)" = "0" ] && mkdir -p -m 700 /run/sellf 2>/dev/null; then
-  RUNTIME_DIR="/run/sellf"
-else
+if [ "$(id -u)" = "0" ]; then
   RUNTIME_DIR="/tmp"
+  if mkdir -p -m 700 /run/sellf 2>/dev/null; then RUNTIME_DIR="/run/sellf"; fi
+else
+  RUNTIME_DIR="$(unset HOME; echo ~)/.sellf-upgrade"
+  if ! mkdir -p -m 700 "$RUNTIME_DIR" || [ -L "$RUNTIME_DIR" ] || [ ! -O "$RUNTIME_DIR" ] || ! chmod 700 "$RUNTIME_DIR"; then
+    echo "ERROR: Cannot prepare the private updater directory $RUNTIME_DIR" >&2
+    exit 1
+  fi
 fi
 # runtime-dir:end
 
 PROGRESS_FILE="${RUNTIME_DIR}/sellf-upgrade-${TOKEN}.json"
 LOG_FILE="${RUNTIME_DIR}/sellf-upgrade-${TOKEN}.log"
 
-# Restrict file permissions — progress/log files contain system info
-touch "$PROGRESS_FILE" "$LOG_FILE"
-chmod 600 "$PROGRESS_FILE" "$LOG_FILE"
+# Restrict file permissions — progress/log files contain system info. Stage 2
+# receives the paths of stage 1 and must not leave empty files here.
+if [ "${3:-}" != "--apply-verified" ]; then
+  touch "$PROGRESS_FILE" "$LOG_FILE"
+  chmod 600 "$PROGRESS_FILE" "$LOG_FILE"
+fi
 
 # ===== HELPERS =====
 
@@ -381,12 +390,14 @@ fi
 GITHUB_BASE="https://github.com/${GITHUB_REPO}"
 GITHUB_HEADERS="$TMP_DIR/github-headers"
 
-# github_get <url> <output file> <max seconds> [follow]
+# github_get <url> <output file> <max seconds> [follow] [limit in KB, default 64]
+# The limit applies to the bytes written, whatever length the server declares.
 # Sets GITHUB_STATUS (000 = no complete response) and GITHUB_LOCATION.
 github_get() {
   local result rc=0
   : > "$GITHUB_HEADERS"
-  result=$(curl -sS ${4:+-L --proto-redir =https} --max-time "$3" -D "$GITHUB_HEADERS" -o "$2" \
+  GITHUB_LIMIT_KB="${5:-64}"
+  result=$(ulimit -f "$GITHUB_LIMIT_KB" && curl -sS ${4:+-L --proto-redir =https} --max-time "$3" -D "$GITHUB_HEADERS" -o "$2" \
     -w '%{http_code} %{redirect_url}' "$1" 2>>"$LOG_FILE") || rc=$?
   GITHUB_STATUS="${result%% *}"
   GITHUB_LOCATION="${result#* }"
@@ -394,6 +405,10 @@ github_get() {
   # An interrupted transfer can follow a 200 status line.
   if [ "$rc" -ne 0 ] && [[ "$GITHUB_STATUS" == 2?? ]]; then GITHUB_STATUS=000; fi
   log "GET $1 -> HTTP $GITHUB_STATUS"
+  # 153: stopped by SIGXFSZ; 23: curl could not write (the signal is ignored).
+  if [ "$rc" -eq 153 ] || [ "$rc" -eq 23 ]; then
+    fail_unchanged release_lookup_invalid "The download from $1 is larger than ${GITHUB_LIMIT_KB} KB or could not be written."
+  fi
   [[ "$GITHUB_STATUS" == 2?? ]]
 }
 
@@ -458,7 +473,7 @@ github_stop() {
 
 # github.com answers /releases/latest with a redirect to the tag page.
 TAG_NAME=""
-github_get "$GITHUB_BASE/releases/latest" "$TMP_DIR/latest-response" 30 || true
+github_get "$GITHUB_BASE/releases/latest" "$TMP_DIR/latest-response" 30 "" 1024 || true
 case "$GITHUB_STATUS" in
   301|302|303|307|308) ;;
   2??|404)
@@ -626,7 +641,7 @@ esac
 write_progress "downloading" 15 "Downloading ${TAG_NAME}..."
 log "Downloading archive..."
 
-github_get "$RELEASE_DOWNLOAD/sellf-build.tar.gz" "$ARCHIVE" 120 follow \
+github_get "$RELEASE_DOWNLOAD/sellf-build.tar.gz" "$ARCHIVE" 120 follow 1048576 \
   || github_stop "the release archive" sellf-build.tar.gz /dev/null
 
 log "Download complete: $(du -h "$ARCHIVE" | cut -f1)"
