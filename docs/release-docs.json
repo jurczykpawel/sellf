@@ -2287,5 +2287,14 @@
   "ef7d2f608316fc73634d778ea36f484e250e9a60": ["configuration.md", "pl/configuration.md"],
   "4bbbc5794be2b4d06d55a361a4f35348ab7e749a": ["none — genuine Stripe events are processed as before"],
   "9fc0e3a666f45812a16ee2ba88294d5439956000": ["none — limits answer as before while Upstash responds"],
-  "c41dfec4fd02c9e3a173c7d1451c96bf121c4d2e": ["deployment-vercel-netlify.md", "pl/deployment-vercel-netlify.md"]
+  "c41dfec4fd02c9e3a173c7d1451c96bf121c4d2e": ["deployment-vercel-netlify.md", "pl/deployment-vercel-netlify.md"],
+  "95d498f41d1a37cd79151224258cbe43aac10933": ["configuration.md", "pl/configuration.md"],
+  "d3d0ba4e8e4d5e29cffe319da97cc2f7b1bf6494": ["license-integration.md", "pl/license-integration.md"],
+  "1683f3c81ee30e4cd4a48d07c2452ce69549e37f": ["api.md", "pl/api.md"],
+  "d75e0dacd70a7fac05c62dcf37744f20c7a7de2f": ["license-integration.md", "pl/license-integration.md"],
+  "91de562ff79142d25432b82c588c10aee2314289": ["api.md", "pl/api.md", "license-integration.md", "pl/license-integration.md"],
+  "265b2e920f18b2fe003fbd41c2e94b693e940bad": ["license-integration.md", "pl/license-integration.md"],
+  "e3b84812a3e9e91c08bc5f6242047129d8f6419c": ["none — the export answers the same to administrators; a request without a login is refused first"],
+  "d712fcf033d3aa57a1d80489a5179f1679d67739": ["license-integration.md", "pl/license-integration.md"],
+  "387914ba456d7abe0085e14ddc240529a5eb026c": ["none — lists serve every page as the API reference already describes"]
 }
