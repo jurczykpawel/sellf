@@ -4,7 +4,7 @@
  * @see scripts/demo-reset.sh
  */
 import { execFile } from 'child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { promisify } from 'util';
@@ -14,7 +14,7 @@ const execFileAsync = promisify(execFile);
 const script = path.resolve(__dirname, '../../../../scripts/demo-reset.sh');
 const directories: string[] = [];
 
-async function runReset(status: string) {
+async function runReset(status: string, extra: (dir: string) => Record<string, string> = () => ({})) {
   const dir = mkdtempSync(path.join(tmpdir(), 'sellf-demo-reset-'));
   directories.push(dir);
   const bin = path.join(dir, 'bin');
@@ -30,10 +30,10 @@ printf '\\n%s' "$FIXTURE_STATUS"
 `, { mode: 0o755 });
   const execution = await execFileAsync('bash', [script], {
     env: { PATH: `${bin}:${process.env.PATH}`, FIXTURE_DIR: dir, FIXTURE_STATUS: status,
-      SUPABASE_URL: 'http://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: 'demo-service-key' },
+      SUPABASE_URL: 'http://fixture.invalid', SUPABASE_SERVICE_ROLE_KEY: 'demo-service-key', HOME: dir, ...extra(dir) },
   }).then(({ stdout }) => ({ stdout, code: 0 })).catch((error: { stdout: string; code: number }) => ({ stdout: error.stdout, code: error.code }));
   const read = (name: string) => readFileSync(path.join(dir, name), 'utf8');
-  return { ...execution, argv: read('argv'), headers: read('headers'), privateHeaders: read('private-headers') };
+  return { ...execution, dir, argv: read('argv'), headers: read('headers'), privateHeaders: read('private-headers') };
 }
 
 afterEach(() => {
@@ -57,5 +57,25 @@ describe('demo-reset.sh', () => {
     const run = await runReset('401');
     expect(run.code).toBe(1);
     expect(run.stdout).toContain('Reset failed (HTTP 401)');
+  });
+
+  it('keeps the alert cooldown in a private directory of the user and accepts only digits from it', async () => {
+    const shared = '/tmp/sellf-demo-reset.ntfy-cooldown';
+    const planted = !existsSync(shared);
+    let state = '';
+    const run = await runReset('500', (dir) => {
+      const ntfy = path.join(dir, 'ntfy');
+      writeFileSync(ntfy, `#!/usr/bin/env bash\necho sent >> "${dir}/sent"\n`, { mode: 0o755 });
+      mkdirSync(path.join(dir, '.local/state/sellf-demo-reset'), { recursive: true });
+      state = path.join(dir, '.local/state/sellf-demo-reset/ntfy-cooldown');
+      writeFileSync(state, `x[$(touch ${dir}/executed)]`);
+      if (planted) writeFileSync(shared, `x[$(touch ${dir}/executed)]`);
+      return { NTFY_BIN: ntfy, NTFY_TOPIC: 'fixture' };
+    });
+    if (planted) rmSync(shared, { force: true });
+    expect(run.code).toBe(1);
+    expect(existsSync(path.join(run.dir, 'executed'))).toBe(false);
+    expect(existsSync(path.join(run.dir, 'sent'))).toBe(true);
+    expect(readFileSync(state, 'utf8').trim()).toMatch(/^\d+$/);
   });
 });
