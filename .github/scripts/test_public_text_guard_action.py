@@ -355,9 +355,9 @@ class PublicText(unittest.TestCase):
                 self.assertEqual(LABEL in fake.calls, labelled)
                 self.assertEqual(SAVE in fake.calls, labelled)
 
-    def test_the_bug_template_promises_removal_of_keys_and_passwords_only(self):
+    def test_the_bug_template_promises_removal_of_keys_and_review_of_passwords(self):
         text = " ".join((Path(__file__).parents[1] / "ISSUE_TEMPLATE/bug_report.yml").read_text().split())
-        self.assertIn("API keys or passwords are removed automatically", text)
+        self.assertIn("API keys are removed automatically; possible passwords are flagged for review.", text)
         self.assertIn("remove it before you submit", text)
 
 
@@ -464,6 +464,34 @@ class TrackedSecrets(unittest.TestCase):
     def test_the_scanner_knows_sellf_and_supabase_keys(self):
         for key in ("sf_" + "test_" + "0f" * 32, "sb_" + "secret_" + "a1B2c3D4e5F6g7H8i9J0k1_L2m3N4o5"):
             self.assertIn("secret", [category for category, _, _ in scan("k " + key)])
+
+
+class AsAProcess(unittest.TestCase):
+    """The workflows run the file, not the module. No keys or tokens, and no route to the network."""
+
+    def process(self, *args, **env):
+        script = Path(__file__).with_name("public_text_guard_action.py")
+        offline = {"PATH": os.environ["PATH"], "GITHUB_REPOSITORY": "o/r", "HTTPS_PROXY": "http://127.0.0.1:1",
+                   "PYTHONDONTWRITEBYTECODE": "1", **env}
+        return subprocess.run(["python3", str(script), *args], env=offline, capture_output=True, text=True)
+
+    def test_every_event_of_the_workflow_runs(self):
+        workflow = (Path(__file__).parents[1] / "workflows/public-text-guard.yml").read_text()
+        names = re.findall(r"^  (\w+):\n    types:", workflow, re.M)
+        self.assertEqual(sorted(names), sorted(NAMES.values()))
+        for kind, name in NAMES.items():
+            with self.subTest(event=name), tempfile.TemporaryDirectory() as root:
+                path = Path(root, "event.json")
+                path.write_text(json.dumps(event(kind, body="hi")))
+                result = self.process(GITHUB_EVENT_NAME=name, GITHUB_EVENT_PATH=str(path))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_sweep_without_network_stops_with_a_message(self):
+        result = self.process("sweep")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("the sweep stopped", result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
 
 
 class Workflow(unittest.TestCase):

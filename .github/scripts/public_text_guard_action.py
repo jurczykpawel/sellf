@@ -241,10 +241,10 @@ def own_address(hit, author):
 
 def moderate(name, event, env, call=api, ask=jev.ask):
     """Return the process exit code."""
-    return handle(entry_of(name, event), env, call, ask, lambda: busy(call, env))
+    return handle_entry(entry_of(name, event), env, call, ask, lambda: busy(call, env))
 
 
-def handle(entry, env, call, ask, limited, once=False):
+def handle_entry(entry, env, call, ask, limited, once=False):
     if entry["author"] in TRUSTED or entry["body"] == PLACEHOLDER and entry["title"] in ("", REDACTED_TITLE):
         return 0
     entry["title"] = entry["title"][:1000]
@@ -338,7 +338,7 @@ def sweep(env, call=api, ask=jev.ask):
             if not entry["body"]:
                 continue
             count = seen[entry["author"]] = seen.get(entry["author"], 0) + 1
-            code = max(code, handle(entry, env, call, ask, lambda: count > RUNS_PER_HOUR, once=True))
+            code = max(code, handle_entry(entry, env, call, ask, lambda: count > RUNS_PER_HOUR, once=True))
     except Exception as error:
         print(f"::error::the sweep stopped ({describe(error)})")
         return 1
