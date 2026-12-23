@@ -35,5 +35,5 @@ export const TAG_SORT_COLUMNS: Record<string, string> = {
 
 export function validateTagSortColumn(sortBy: string | null): string {
   if (!sortBy || typeof sortBy !== 'string') return 'created_at';
-  return TAG_SORT_COLUMNS[sortBy] ?? 'created_at';
+  return Object.hasOwn(TAG_SORT_COLUMNS, sortBy) ? TAG_SORT_COLUMNS[sortBy] : 'created_at';
 }

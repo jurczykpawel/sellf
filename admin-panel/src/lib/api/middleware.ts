@@ -33,7 +33,7 @@ import {
 } from './api-keys';
 import { ApiAuthError, ApiValidationError, ApiPayloadTooLargeError } from './errors';
 import { readBodyWithByteLimit, DEFAULT_MAX_BODY_BYTES } from './body-limit';
-import { checkRateLimit, checkRateLimitForIdentifier } from '@/lib/rate-limiting';
+import { checkRateLimitForIdentifier } from '@/lib/rate-limiting';
 import { extractTrustedClientIp, rateLimitSource } from '@/lib/security/client-ip';
 import { isSessionWriteAllowed } from '@/lib/security/session-write-guard';
 import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
@@ -43,7 +43,8 @@ import { getCanonicalOriginOrNull } from '@/lib/utils/canonical-url';
  * Returns true if request is allowed, false if rate limited
  */
 async function checkApiKeyRateLimit(keyId: string, limitPerMinute: number): Promise<boolean> {
-  return checkRateLimit(`api_key:${keyId}`, limitPerMinute, 1);
+  // Counted for the key, not for the address it calls from.
+  return checkRateLimitForIdentifier(`api_key:${keyId}`, limitPerMinute, 1, `key:${keyId}`);
 }
 
 // Auth method used

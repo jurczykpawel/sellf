@@ -71,7 +71,7 @@ export function validateProductSortColumn(sortBy: string | null): string {
   if (!sortBy || typeof sortBy !== 'string') {
     return 'created_at';
   }
-  return PRODUCT_SORT_COLUMNS[sortBy] || 'created_at';
+  return Object.hasOwn(PRODUCT_SORT_COLUMNS, sortBy) ? PRODUCT_SORT_COLUMNS[sortBy] : 'created_at';
 }
 
 // Validation result type
