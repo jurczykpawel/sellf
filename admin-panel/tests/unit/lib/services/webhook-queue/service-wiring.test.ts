@@ -37,7 +37,7 @@ describe('WebhookService.trigger → queue.enqueue wiring', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fetchEndpointsMock.mockResolvedValue({
-      data: [{ id: 'ep_1', url: 'https://example.com/h', secret: 'whsec_x' }],
+      data: [{ id: 'ep_1', url: 'https://example.com/h', secret: 'whsec_x', product_filter_mode: 'all' }],
       error: null,
     });
     dispatchMock.mockResolvedValue({

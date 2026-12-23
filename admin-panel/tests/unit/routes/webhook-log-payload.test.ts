@@ -5,6 +5,7 @@ import { storeBuyerPayload } from '@/lib/webhooks/buyer-payload-storage';
 const mocks=vi.hoisted(()=>({authenticate:vi.fn(),from:vi.fn()}));
 vi.mock('@/lib/api',async actual=>({...await actual<typeof import('@/lib/api')>(),authenticate:mocks.authenticate}));
 import { GET } from '@/app/api/v1/webhooks/logs/route';
+import { API_SCOPES } from '@/lib/api';
 
 beforeEach(()=>{vi.clearAllMocks();vi.stubEnv('APP_ENCRYPTION_KEY',Buffer.alloc(32,7).toString('base64'));});
 afterEach(()=>vi.unstubAllEnvs());
@@ -12,7 +13,7 @@ it.each(fixtures)('returns a readable $event delivery log',async payload=>{
   const stored=await storeBuyerPayload(payload.event,payload);
   const log={id:payload.id,event_type:payload.event,payload:stored,created_at:payload.timestamp};
   const query={select:vi.fn().mockReturnThis(),order:vi.fn().mockReturnThis(),limit:vi.fn(async()=>({data:[log],error:null}))};
-  mocks.from.mockReturnValue(query);mocks.authenticate.mockResolvedValue({supabase:{from:mocks.from}});
+  mocks.from.mockReturnValue(query);mocks.authenticate.mockResolvedValue({supabase:{from:mocks.from},scopes:[API_SCOPES.USERS_READ]});
   const response=await GET(new NextRequest('http://localhost/api/v1/webhooks/logs'));
   expect(response.status).toBe(200);
   const shown=(await response.json()).data[0].payload;
