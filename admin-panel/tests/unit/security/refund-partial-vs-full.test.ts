@@ -34,7 +34,7 @@ describe('Partial vs Full Refund Security', () => {
     });
 
     it('sets status to refunded only on full refund', () => {
-      expect(webhookSource).toContain('getPaymentRefundStatus(');
+      expect(webhookSource).toContain('getOrderStatusAfterRefund(');
     });
 
     it('skips access revocation on partial refund', () => {

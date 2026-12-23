@@ -19,9 +19,19 @@
  * @see src/lib/services/access-revocation.ts
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { revokeTransactionAccess } from '@/lib/services/access-revocation';
-import type { RevocationTarget } from '@/lib/services/access-revocation';
+import { revokeTransactionAccess as revoke } from '@/lib/services/access-revocation';
+import type { RevocationTarget as Target } from '@/lib/services/access-revocation';
+
+/** `userId` is the account the stored order names; the service reads it itself. */
+type RevocationTarget = Target & { userId: string | null };
+let orderUser: string | null = null;
+const revokeTransactionAccess = (supabase: never, { userId, ...target }: RevocationTarget) => {
+  orderUser = userId;
+  return revoke(supabase, target);
+};
 
 // ===== MOCK SUPABASE CLIENT =====
 
@@ -116,7 +126,10 @@ function createMockSupabase({
     });
 
     // .select() starts a select chain
-    selectChain.select = vi.fn().mockImplementation(() => {
+    selectChain.select = vi.fn().mockImplementation((columns: string) => {
+      // The accounts of the order: its buyer, and whoever claimed its guest purchase.
+      if (columns === 'user_id') return { eq: async () => ({ data: [{ user_id: orderUser }], error: null }) };
+      if (columns === 'claimed_by_user_id') return { eq: async () => ({ data: [], error: null }) };
       call.operation = 'select';
       return { eq: eqHandler };
     });
@@ -211,14 +224,6 @@ describe('revokeTransactionAccess', () => {
 
       expect(result.success).toBe(false);
       expect(result.warnings[0]).toContain('Invalid productId');
-    });
-
-    it('rejects non-UUID userId (when non-null)', async () => {
-      const mock = createMockSupabase();
-      const result = await revokeTransactionAccess(mock as never, { ...fullTarget, userId: 'bad-id' });
-
-      expect(result.success).toBe(false);
-      expect(result.warnings[0]).toContain('Invalid userId');
     });
 
     it('accepts null userId', async () => {
@@ -431,8 +436,6 @@ describe('revokeTransactionAccess', () => {
 
   describe('Source code verification', () => {
     it('every refund path revokes access through the shared service', () => {
-      const { readFileSync } = require('fs');
-      const { join } = require('path');
       const read = (p: string) => readFileSync(join(__dirname, '../../../../', p), 'utf-8');
 
       for (const p of ['src/app/api/webhooks/stripe/route.ts', 'src/lib/refunds/issue.ts']) {
@@ -452,9 +455,6 @@ describe('revokeTransactionAccess', () => {
     });
 
     it('shared service handles both user_product_access and guest_purchases', () => {
-      const { readFileSync } = require('fs');
-      const { join } = require('path');
-
       const source = readFileSync(
         join(__dirname, '../../../../src/lib/services/access-revocation.ts'),
         'utf-8'
@@ -467,9 +467,6 @@ describe('revokeTransactionAccess', () => {
     });
 
     it('shared service queries bump products from payment_line_items', () => {
-      const { readFileSync } = require('fs');
-      const { join } = require('path');
-
       const source = readFileSync(
         join(__dirname, '../../../../src/lib/services/access-revocation.ts'),
         'utf-8'
@@ -481,9 +478,6 @@ describe('revokeTransactionAccess', () => {
     });
 
     it('shared service validates inputs before querying DB', () => {
-      const { readFileSync } = require('fs');
-      const { join } = require('path');
-
       const source = readFileSync(
         join(__dirname, '../../../../src/lib/services/access-revocation.ts'),
         'utf-8'
@@ -492,7 +486,6 @@ describe('revokeTransactionAccess', () => {
       expect(source).toContain('UUID_PATTERN');
       expect(source).toContain('Invalid transactionId');
       expect(source).toContain('Invalid productId');
-      expect(source).toContain('Invalid userId');
     });
   });
 });

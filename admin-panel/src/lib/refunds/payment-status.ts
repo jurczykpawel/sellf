@@ -13,6 +13,15 @@ export function getPaymentRefundStatus(refundedAmount: number, amount: number): 
 }
 
 /**
+ * The order status a refund leaves. A dispute stays on the order until Stripe decides it, unless the whole
+ * amount went back.
+ */
+export function getOrderStatusAfterRefund(currentStatus: string, refundedAmount: number, amount: number) {
+  const next = getPaymentRefundStatus(refundedAmount, amount);
+  return currentStatus === 'disputed' && next !== 'refunded' ? 'disputed' : next;
+}
+
+/**
  * Stripe never moves a refund out of failed or canceled; succeeded can still become failed or
  * requires_action. A different status read for a refund recorded as final is a stale read.
  * @see supabase/migrations/20261118000000_release_2026_12_0.sql (observe_payment_refund)

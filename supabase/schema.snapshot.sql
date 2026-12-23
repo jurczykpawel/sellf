@@ -5198,6 +5198,11 @@ DECLARE
   saved_context text := current_setting('sellf.event_context',true); result json;
 BEGIN
   SELECT email INTO buyer_email FROM auth.users WHERE id=p_user_id AND email_confirmed_at IS NOT NULL;
+  -- Orders before guest purchases, as a refund locks them: each status read below is the one stored.
+  PERFORM 1 FROM public.payment_transactions t WHERE EXISTS(SELECT 1 FROM public.guest_purchases g
+    WHERE g.customer_email=buyer_email AND g.claimed_by_user_id IS NULL
+      AND (t.id=g.transaction_id OR (g.transaction_id IS NULL AND t.session_id=g.session_id)))
+    ORDER BY t.id FOR UPDATE;
   FOR purchase IN SELECT * FROM public.guest_purchases WHERE customer_email=buyer_email AND claimed_by_user_id IS NULL
     AND metadata ? '_dispute_access_terms' FOR UPDATE
   LOOP

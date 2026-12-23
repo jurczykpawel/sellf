@@ -31,7 +31,7 @@ import { revokeLicensesForOrder } from '@/lib/license-keys/revoke';
 import { emitRefundIssuedWebhook, refundInitiatorFromStripe } from '@/lib/services/refund-webhook-payload';
 import { pendingPaymentResult } from '@/lib/stripe/pending-payment';
 import { resolveRefundedPaymentWithoutOrder } from '@/lib/stripe/payment-reconciliation';
-import { getPaymentRefundStatus, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
+import { getOrderStatusAfterRefund, isStaleFinalRefundRead } from '@/lib/refunds/payment-status';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiting';
 import { revokeTransactionAccess } from '@/lib/services/access-revocation';
 import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscription-refund-cancel';
@@ -188,7 +188,7 @@ async function processRefundForTransaction(
   // Determine if this is a full or partial refund
   const isFullRefund = charge.amount_refunded >= charge.amount;
   const previousRefundedAmount = transaction.refunded_amount || 0;
-  const nextStatus = getPaymentRefundStatus(charge.amount_refunded, charge.amount);
+  const nextStatus = getOrderStatusAfterRefund(transaction.status, charge.amount_refunded, charge.amount);
   const refundedAt = new Date().toISOString();
   let latestRefund = eventRefund ?? charge.refunds?.data
     ?.filter((refund) => refund.created <= eventCreated)
@@ -222,6 +222,7 @@ async function processRefundForTransaction(
       updated_at: new Date().toISOString(),
     })
     .eq('id', transaction.id)
+    .eq('status', transaction.status)
     .eq('refunded_amount', previousRefundedAmount);
   const matchRefund = transaction.refund_id
     ? refundUpdate.eq('refund_id', transaction.refund_id) : refundUpdate.is('refund_id', null);
@@ -243,7 +244,6 @@ async function processRefundForTransaction(
     // session_id already fetched in initial query — no re-fetch needed
     const revocation = await revokeTransactionAccess(supabase, {
       transactionId: transaction.id,
-      userId: transaction.user_id,
       productId: transaction.product_id,
       sessionId: transaction.session_id,
     });

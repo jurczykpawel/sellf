@@ -27,7 +27,7 @@ import { scheduleSubscriptionCancelAfterFullRefund } from '@/lib/services/subscr
 import { REFUND_NOTE_MAX_LENGTH, remainingRefundableAmount } from '@/lib/refunds/flow';
 import { unconfirmedRefundError } from '@/lib/refunds/confirmation';
 import { takeRateLimitSlot } from '@/lib/rate-limiting';
-import { getPaymentRefundStatus, isRecordedRefund, isRefundablePaymentStatus, refundMethod } from '@/lib/refunds/payment-status';
+import { getOrderStatusAfterRefund, getPaymentRefundStatus, isRecordedRefund, refundMethod, isRefundablePaymentStatus } from '@/lib/refunds/payment-status';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventActor } from '@/lib/services/business-events';
 import type { RefundMethod } from '@/lib/refunds/payment-status';
@@ -281,7 +281,7 @@ async function recordStripeRefund(
   const refunded = refund.amount ?? refundAmount;
   const totalRefunded = alreadyRefunded + refunded;
   const isFullRefund = totalRefunded >= transaction.amount;
-  const nextStatus = getPaymentRefundStatus(totalRefunded, transaction.amount);
+  const nextStatus = getOrderStatusAfterRefund(transaction.status, totalRefunded, transaction.amount);
   const refundedAt = new Date().toISOString();
 
   // Optimistic lock: the charge.refunded webhook or a concurrent refund may have recorded it already.
@@ -298,6 +298,7 @@ async function recordStripeRefund(
       updated_at: refundedAt,
     })
     .eq('id', transaction.id)
+    .eq('status', transaction.status)
     .eq('refunded_amount', alreadyRefunded)
     .select('id');
   if (updateError) console.error('[refund] Order update failed after the Stripe refund:', updateError.message);
@@ -356,7 +357,7 @@ async function recordStripeRefund(
 /** Ends the access of a fully refunded order (idempotent); false when part of it could not be ended. */
 async function revokeRefundedAccess(input: IssueRefundInput, transaction: PaymentRow): Promise<boolean> {
   const revocation = await revokeTransactionAccess(input.db, {
-    transactionId: transaction.id, userId: transaction.user_id, productId: transaction.product_id, sessionId: transaction.session_id,
+    transactionId: transaction.id, productId: transaction.product_id, sessionId: transaction.session_id,
   });
   if (!revocation.success) console.error('[refund] Revocation warnings:', revocation.warnings);
   return revocation.success;
