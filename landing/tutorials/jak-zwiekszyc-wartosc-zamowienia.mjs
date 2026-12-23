@@ -39,7 +39,7 @@ export default {
         const create = r.page.getByRole('button', { name: m('admin.orderBumps.create') }).first();
         await r.go(`/${locale}/dashboard/order-bumps`, create);
         const buttons = r.page.getByRole('button', { name: m('admin.orderBumps.create') });
-        await r.shot(this.shot.name, r.page.locator('main h1'), buttons.first(), buttons.last());
+        await r.shot(this.shot.name, [r.page.locator('main h1'), buttons.first(), buttons.last().locator('../..')]);
         await r.click(create, { wide: true });
       },
     },
@@ -78,7 +78,7 @@ export default {
       async run(r, { data, m }) {
         await r.click(r.page.locator('#useCustomPrice'));
         await r.type(r.page.locator('input[name="bump_price"]'), data.bump.price);
-        await r.shot(this.shot.name, r.page.locator('form').locator('..'));
+        await r.shot(this.shot.name, [r.page.locator('form').locator('..')], 0);
         const save = r.page.getByRole('button', { name: m('admin.orderBumps.form.save') });
         const act = async () => {
           await save.click();
@@ -111,7 +111,7 @@ export default {
       async run(r, { m, data }) {
         const section = r.page.getByRole('heading', { name: m('checkout.addToYourOrder') }).locator('..');
         await r.click(section.getByRole('button', { name: data.bump.title }));
-        await r.shot(this.shot.name, section);
+        await r.shot(this.shot.name, [section]);
       },
     },
     {
@@ -153,7 +153,11 @@ export default {
         await r.click(toggle.locator('..'), { act: () => toggle.check({ force: true }) });
         await r.type(r.page.locator('#oto-discount-value'), '25');
         await r.type(r.page.locator('#oto-duration'), '15');
-        await r.shot(this.shot.name, r.page.locator('#oto-redirect-product').locator('xpath=ancestor::div[h4][1]'));
+        // The tabs sit right above this section, so its margin comes from the section itself.
+        const section = r.page.locator('#oto-redirect-product').locator('xpath=ancestor::div[h4][1]');
+        await section.evaluate((el) => (el.style.padding = '16px'));
+        await r.shot(this.shot.name, [section], 0);
+        await section.evaluate((el) => (el.style.padding = ''));
         const save = r.page.getByRole('button', { name: m('admin.products.form.updateProduct') });
         const act = async () => {
           await save.click();
@@ -177,7 +181,7 @@ export default {
         const pay = new RegExp(`^${m('checkout.payButton').split(' ')[0]}`);
         await r.buy(slugs.course, { locale, pay, offer: countdown });
         await r.look(countdown);
-        await r.shot(this.shot.name, countdown, r.page.getByPlaceholder('you@example.com'));
+        await r.shot(this.shot.name, [countdown, r.page.getByPlaceholder('you@example.com')]);
       },
     },
   ],

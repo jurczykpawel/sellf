@@ -26,13 +26,14 @@ for (const locale of locales) {
   }
 }
 
+// Before the stack: a missing browser should not leave a database and a panel running.
+const browser = await chromium.launch();
 const env = startStack();
 // The admin-panel test helpers read the environment when they are imported.
 Object.assign(process.env, env);
 const { supabaseAdmin: db, setAuthSession } = await import('../../admin-panel/tests/helpers/admin-auth.ts');
 const { acceptAllCookies } = await import('../../admin-panel/tests/helpers/consent.ts');
 const stopApp = await startApp(env);
-const browser = await chromium.launch();
 try {
   for (const locale of locales) {
     resetData();
@@ -44,6 +45,7 @@ try {
 
     const context = await browser.newContext({ viewport, deviceScaleFactor: scale, locale, timezoneId: 'Europe/Warsaw', baseURL: baseUrl });
     const page = await context.newPage();
+    page.on('requestfailed', (request) => console.error('failed:', request.url().split(/[?#]/)[0], request.failure()?.errorText));
     await acceptAllCookies(page);
     await setAuthSession(page, owner.email, owner.password);
     const shotsDir = `${assets}/${locale}`;
@@ -55,7 +57,8 @@ try {
     for (const [i, step] of scenario.steps.entries()) {
       const signIn = () => setAuthSession(page, owner.email, owner.password);
       await step.run(r, { locale, data, m, signIn }).catch(async (error) => {
-        await page.screenshot({ path: `${work}/failure-${locale}.png` });
+        await page.screenshot({ path: `${work}/failure-${locale}.png`, fullPage: true });
+        console.error('frames:', page.frames().map((frame) => frame.url().split(/[?#]/)[0]));
         throw new Error(`Step ${i + 1} failed, see ${work}/failure-${locale}.png`, { cause: error });
       });
       steps.push({ events: r.take(), pcm: voices[locale][i] });
