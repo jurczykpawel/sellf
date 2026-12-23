@@ -2168,7 +2168,7 @@ DECLARE pt public.payment_transactions; w public.affiliate_work; b public.affili
  prog public.affiliate_programs; rule public.affiliate_rules; cprog public.affiliate_programs; crule public.affiliate_cocreator_rules;
  c public.affiliate_commissions; li record; red public.coupon_redemptions; member_status text;
  base bigint; earned bigint; target bigint; automatic numeric; loss bigint; delta bigint; paid timestamptz;
- self_match boolean; mature timestamptz; waiting boolean:=false; net_missing boolean:=false; blocked boolean:=false; creator_due boolean;
+ excess bigint; self_match boolean; mature timestamptz; waiting boolean:=false; net_missing boolean:=false; blocked boolean:=false; creator_due boolean;
 BEGIN
  SELECT * INTO pt FROM public.payment_transactions WHERE id=p_payment FOR UPDATE;
  SELECT * INTO w FROM public.affiliate_work WHERE payment_id=p_payment FOR UPDATE;
@@ -2211,11 +2211,20 @@ BEGIN
    INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
     VALUES(c.member_id,c.id,CASE WHEN delta>0 THEN 'restoration' ELSE 'reversal' END,delta,c.currency,'sync:'||c.id||':'||p_generation);
   END IF;
+  IF coalesce(pt.refunded_amount,0)>c.observed_refunded_gross AND c.base_minor>0 THEN
+   SELECT coalesce(sum(amount_minor),0)-greatest(0,c.accrued_minor-round(c.accrued_minor::numeric*loss/c.base_minor)::bigint)
+    INTO excess FROM public.affiliate_ledger WHERE commission_id=c.id;
+   IF excess>0 THEN
+    INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key,reason,evidence_reference)
+     VALUES(c.member_id,c.id,'manual_adjustment',-excess,c.currency,'refund:'||c.id||':'||p_generation,
+      'Refund after a manual correction','order:'||p_payment||':refunded:'||pt.refunded_amount::bigint);
+   END IF;
+  END IF;
   UPDATE public.affiliate_commissions SET observed_refunded_gross=coalesce(pt.refunded_amount,0)::bigint,observed_status=pt.status,
    dispute_seen=blocked,version=version+1 WHERE id=c.id;
   PERFORM public.affiliate_audit('affiliate_commissions',to_jsonb(c),(SELECT to_jsonb(updated) FROM public.affiliate_commissions updated WHERE id=c.id),NULL);
  END LOOP;
- IF b.id IS NOT NULL AND prog.enabled AND member_status='approved' AND pt.status IN ('completed','refunded','disputed') THEN
+ IF b.id IS NOT NULL AND prog.enabled AND member_status='approved' AND pt.status IN ('completed','partially_refunded','refunded','disputed') THEN
   SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
    WHERE am.id=b.member_id AND (u.id=pt.user_id OR lower(btrim(u.email))=lower(btrim(pt.customer_email)))) INTO self_match;
   waiting:=pt.fulfillment_pending;
@@ -2257,7 +2266,7 @@ BEGIN
     END IF;
    END LOOP;
   END IF;
- ELSIF b.id IS NOT NULL AND pt.status NOT IN ('completed','refunded','disputed') THEN waiting:=true;
+ ELSIF b.id IS NOT NULL AND pt.status NOT IN ('completed','partially_refunded','refunded','disputed') THEN waiting:=true;
  END IF;
  -- Co-creator shares: no coupon; the rule in force when the checkout session started (never retroactive).
  -- Unpaid orders and pending fulfilment are queued again by the payment change itself.
@@ -2268,7 +2277,7 @@ BEGIN
    AND (r.currency IS NULL OR r.currency=upper(l.currency))
    AND NOT EXISTS(SELECT 1 FROM public.affiliate_commissions x WHERE x.payment_id=p_payment AND x.line_item_id=l.id AND x.livemode=p_livemode AND x.kind='cocreator'))
   INTO creator_due;
- IF creator_due AND NOT waiting AND NOT net_missing AND pt.status IN ('completed','refunded','disputed') AND NOT pt.fulfillment_pending THEN
+ IF creator_due AND NOT waiting AND NOT net_missing AND pt.status IN ('completed','partially_refunded','refunded','disputed') AND NOT pt.fulfillment_pending THEN
   net_missing:=EXISTS(SELECT 1 FROM public.payment_line_items l JOIN public.products p ON p.id=l.product_id
    CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
     WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
@@ -2807,7 +2816,7 @@ BEGIN
  ELSIF TG_TABLE_NAME='payment_line_items' THEN
   pid:=NEW.transaction_id;
   -- Unpaid orders are queued later by the payment status change.
-  IF NOT EXISTS(SELECT 1 FROM public.payment_transactions WHERE id=pid AND status IN ('completed','refunded','disputed'))
+  IF NOT EXISTS(SELECT 1 FROM public.payment_transactions WHERE id=pid AND status IN ('completed','partially_refunded','refunded','disputed'))
    OR NOT EXISTS(SELECT 1 FROM public.products p WHERE p.id=NEW.product_id AND p.product_type='one_time'
     AND EXISTS(SELECT 1 FROM public.affiliate_cocreator_rules r WHERE r.product_id=p.id AND r.member_id IS NOT NULL)) THEN RETURN NEW; END IF;
  ELSE

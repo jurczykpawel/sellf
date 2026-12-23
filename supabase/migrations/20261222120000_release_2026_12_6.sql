@@ -2887,3 +2887,227 @@ BEGIN
   UPDATE public.payment_disputes SET payload=result WHERE stripe_dispute_id=p_dispute_id;
   RETURN result;
 END $$;
+
+-- A partly refunded order is a paid order for commissions. A refund that grew since the last sync also takes
+-- back what manual corrections left above the commission of the money kept.
+CREATE OR REPLACE FUNCTION public.affiliate_apply_sync(p_payment uuid, p_token uuid, p_generation bigint, p_session_created_at timestamp with time zone, p_livemode boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE pt public.payment_transactions; w public.affiliate_work; b public.affiliate_coupon_bindings;
+ prog public.affiliate_programs; rule public.affiliate_rules; cprog public.affiliate_programs; crule public.affiliate_cocreator_rules;
+ c public.affiliate_commissions; li record; red public.coupon_redemptions; member_status text;
+ base bigint; earned bigint; target bigint; automatic numeric; loss bigint; delta bigint; paid timestamptz;
+ excess bigint; self_match boolean; mature timestamptz; waiting boolean:=false; net_missing boolean:=false; blocked boolean:=false; creator_due boolean;
+BEGIN
+ SELECT * INTO pt FROM public.payment_transactions WHERE id=p_payment FOR UPDATE;
+ SELECT * INTO w FROM public.affiliate_work WHERE payment_id=p_payment FOR UPDATE;
+ IF w.payment_id IS NULL OR p_token IS NULL OR p_generation IS NULL OR w.status<>'leased' OR w.lease_token IS DISTINCT FROM p_token OR w.leased_until<=now()
+  OR p_generation>w.requested_generation OR p_generation<=w.processed_generation THEN RETURN false; END IF;
+ IF p_session_created_at IS NULL OR p_session_created_at>now() OR p_livemode IS NULL THEN
+  RAISE EXCEPTION 'Session required' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment
+  AND (session_created_at<>p_session_created_at OR livemode<>p_livemode)) THEN
+  RAISE EXCEPTION 'Session differs' USING ERRCODE='23514'; END IF;
+ SELECT * INTO red FROM public.coupon_redemptions WHERE transaction_id=p_payment ORDER BY redeemed_at,id LIMIT 1;
+ IF red.id IS NOT NULL THEN
+  SELECT * INTO b FROM public.affiliate_coupon_bindings WHERE coupon_id=red.coupon_id
+   AND created_at<=p_session_created_at AND (retired_at IS NULL OR retired_at>p_session_created_at) ORDER BY version DESC LIMIT 1;
+ END IF;
+ IF b.id IS NOT NULL THEN
+  PERFORM pg_advisory_xact_lock(hashtextextended(b.member_id::text||upper(pt.currency),0));
+  SELECT v.program_id,true,v.enabled,v.version,v.hold_days,v.buffer_days,v.terms_version,v.terms,v.thresholds
+   INTO prog FROM public.affiliate_program_versions v WHERE v.created_at<=p_session_created_at
+   ORDER BY v.created_at DESC,v.version DESC LIMIT 1;
+  SELECT e.status INTO member_status FROM public.affiliate_membership_events e
+   WHERE e.member_id=b.member_id AND e.created_at<=p_session_created_at ORDER BY e.created_at DESC,e.version DESC LIMIT 1;
+  IF prog.id IS NULL OR member_status IS NULL THEN
+   UPDATE public.affiliate_work SET status='needs_review',lease_token=NULL,leased_until=NULL,last_error_code='history_unavailable'
+    WHERE payment_id=p_payment;
+   RETURN false;
+  END IF;
+ END IF;
+ IF pt.amount<>trunc(pt.amount) OR coalesce(pt.refunded_amount,0)<>trunc(coalesce(pt.refunded_amount,0)) THEN
+  RAISE EXCEPTION 'Integer amounts required' USING ERRCODE='23514'; END IF;
+ -- Existing corrections remain processable while new lines await fulfillment.
+ FOR c IN SELECT * FROM public.affiliate_commissions WHERE payment_id=p_payment ORDER BY member_id,currency,id FOR UPDATE LOOP
+  PERFORM pg_advisory_xact_lock(hashtextextended(c.member_id::text||c.currency,0));
+  blocked:=c.dispute_seen OR w.dispute_seen OR pt.status='disputed';
+  loss:=CASE WHEN c.base_minor=0 THEN 0 ELSE round(c.base_minor::numeric*least(pt.amount,greatest(0,coalesce(pt.refunded_amount,0)))/pt.amount)::bigint END;
+  target:=CASE WHEN blocked OR c.base_minor=0 THEN 0 ELSE greatest(0,c.accrued_minor-round(c.accrued_minor::numeric*loss/c.base_minor)::bigint) END;
+  SELECT coalesce(sum(amount_minor),0) INTO automatic FROM public.affiliate_ledger WHERE commission_id=c.id AND kind<>'manual_adjustment';
+  delta:=target-automatic;
+  IF delta<>0 THEN
+   INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+    VALUES(c.member_id,c.id,CASE WHEN delta>0 THEN 'restoration' ELSE 'reversal' END,delta,c.currency,'sync:'||c.id||':'||p_generation);
+  END IF;
+  IF coalesce(pt.refunded_amount,0)>c.observed_refunded_gross AND c.base_minor>0 THEN
+   SELECT coalesce(sum(amount_minor),0)-greatest(0,c.accrued_minor-round(c.accrued_minor::numeric*loss/c.base_minor)::bigint)
+    INTO excess FROM public.affiliate_ledger WHERE commission_id=c.id;
+   IF excess>0 THEN
+    INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key,reason,evidence_reference)
+     VALUES(c.member_id,c.id,'manual_adjustment',-excess,c.currency,'refund:'||c.id||':'||p_generation,
+      'Refund after a manual correction','order:'||p_payment||':refunded:'||pt.refunded_amount::bigint);
+   END IF;
+  END IF;
+  UPDATE public.affiliate_commissions SET observed_refunded_gross=coalesce(pt.refunded_amount,0)::bigint,observed_status=pt.status,
+   dispute_seen=blocked,version=version+1 WHERE id=c.id;
+  PERFORM public.affiliate_audit('affiliate_commissions',to_jsonb(c),(SELECT to_jsonb(updated) FROM public.affiliate_commissions updated WHERE id=c.id),NULL);
+ END LOOP;
+ IF b.id IS NOT NULL AND prog.enabled AND member_status='approved' AND pt.status IN ('completed','partially_refunded','refunded','disputed') THEN
+  SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
+   WHERE am.id=b.member_id AND (u.id=pt.user_id OR lower(btrim(u.email))=lower(btrim(pt.customer_email)))) INTO self_match;
+  waiting:=pt.fulfillment_pending;
+  net_missing:=NOT waiting AND EXISTS(
+   SELECT 1 FROM public.payment_line_items l JOIN public.products p ON p.id=l.product_id
+   CROSS JOIN LATERAL (SELECT r.enabled,r.currency FROM public.affiliate_rules r
+    WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
+   WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.enabled
+    AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
+  IF NOT waiting AND NOT net_missing THEN
+   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
+   FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
+    CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
+    p.product_type FROM public.payment_line_items l
+    JOIN public.products p ON p.id=l.product_id WHERE l.transaction_id=p_payment ORDER BY l.id LOOP
+    IF li.product_type<>'one_time' THEN CONTINUE; END IF;
+    SELECT * INTO rule FROM public.affiliate_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
+     ORDER BY created_at DESC,revision DESC LIMIT 1;
+    IF rule.id IS NULL OR NOT rule.enabled OR (rule.currency IS NOT NULL AND rule.currency<>upper(li.currency)) THEN CONTINUE; END IF;
+    IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment AND line_item_id=li.id AND livemode=p_livemode AND kind='referral') THEN CONTINUE; END IF;
+    base:=li.net_amount;
+    earned:=CASE WHEN self_match THEN 0 WHEN rule.percentage_bps IS NOT NULL THEN round(base::numeric*rule.percentage_bps/10000)::bigint ELSE least(base,rule.fixed_minor) END;
+    mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
+     red.redeemed_at+greatest(prog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+prog.buffer_days ELSE 0 END)*interval '1 day' END;
+    INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,rule_id,binding_id,livemode,session_created_at,paid_at,
+     currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
+    VALUES(p_payment,li.id,b.member_id,rule.id,b.id,p_livemode,p_session_created_at,red.redeemed_at,upper(li.currency),base,earned,self_match,
+     li.is_refundable,li.refund_period_days,prog.hold_days,prog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
+    PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
+    IF earned>0 THEN
+     INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+     VALUES(c.member_id,c.id,'accrual',earned,c.currency,'accrual:'||c.id);
+     loss:=CASE WHEN base=0 THEN 0 ELSE round(base::numeric*least(pt.amount,greatest(0,coalesce(pt.refunded_amount,0)))/pt.amount)::bigint END;
+     target:=CASE WHEN c.dispute_seen THEN 0 ELSE greatest(0,earned-round(earned::numeric*loss/base)::bigint) END;
+     IF target<earned THEN
+      INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+      VALUES(c.member_id,c.id,'reversal',target-earned,c.currency,'sync:'||c.id||':'||p_generation);
+     END IF;
+    END IF;
+   END LOOP;
+  END IF;
+ ELSIF b.id IS NOT NULL AND pt.status NOT IN ('completed','partially_refunded','refunded','disputed') THEN waiting:=true;
+ END IF;
+ -- Co-creator shares: no coupon; the rule in force when the checkout session started (never retroactive).
+ -- Unpaid orders and pending fulfilment are queued again by the payment change itself.
+ SELECT EXISTS(SELECT 1 FROM public.payment_line_items l JOIN public.products p ON p.id=l.product_id
+  CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
+   WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
+  WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.member_id IS NOT NULL
+   AND (r.currency IS NULL OR r.currency=upper(l.currency))
+   AND NOT EXISTS(SELECT 1 FROM public.affiliate_commissions x WHERE x.payment_id=p_payment AND x.line_item_id=l.id AND x.livemode=p_livemode AND x.kind='cocreator'))
+  INTO creator_due;
+ IF creator_due AND NOT waiting AND NOT net_missing AND pt.status IN ('completed','partially_refunded','refunded','disputed') AND NOT pt.fulfillment_pending THEN
+  net_missing:=EXISTS(SELECT 1 FROM public.payment_line_items l JOIN public.products p ON p.id=l.product_id
+   CROSS JOIN LATERAL (SELECT r.member_id,r.currency FROM public.affiliate_cocreator_rules r
+    WHERE r.product_id=l.product_id AND r.created_at<=p_session_created_at ORDER BY r.created_at DESC,r.revision DESC LIMIT 1) r
+   WHERE l.transaction_id=p_payment AND p.product_type='one_time' AND r.member_id IS NOT NULL
+    AND (r.currency IS NULL OR r.currency=upper(l.currency)) AND l.net_amount IS NULL);
+  IF NOT net_missing THEN
+   SELECT v.program_id,true,v.enabled,v.version,v.hold_days,v.buffer_days,v.terms_version,v.terms,v.thresholds
+    INTO cprog FROM public.affiliate_program_versions v WHERE v.created_at<=p_session_created_at
+    ORDER BY v.created_at DESC,v.version DESC LIMIT 1;
+   IF cprog.id IS NULL THEN
+    UPDATE public.affiliate_work SET status='needs_review',lease_token=NULL,leased_until=NULL,last_error_code='history_unavailable'
+     WHERE payment_id=p_payment;
+    RETURN false;
+   END IF;
+   paid:=coalesce(red.redeemed_at,pt.paid_at,pt.created_at);
+   -- The hold follows the refund policy the line was bought under (NULL snapshot: saved before 2026.12.0, the product).
+   FOR li IN SELECT l.*,coalesce(l.refund_policy_is_refundable,p.is_refundable) AS is_refundable,
+    CASE WHEN l.refund_policy_is_refundable IS NULL THEN p.refund_period_days ELSE l.refund_policy_period_days END AS refund_period_days,
+    p.product_type FROM public.payment_line_items l
+    JOIN public.products p ON p.id=l.product_id WHERE l.transaction_id=p_payment ORDER BY l.id LOOP
+    IF li.product_type<>'one_time' THEN CONTINUE; END IF;
+    crule:=NULL;
+    SELECT * INTO crule FROM public.affiliate_cocreator_rules WHERE product_id=li.product_id AND created_at<=p_session_created_at
+     ORDER BY created_at DESC,revision DESC LIMIT 1;
+    IF crule.id IS NULL OR crule.member_id IS NULL OR (crule.currency IS NOT NULL AND crule.currency<>upper(li.currency)) THEN CONTINUE; END IF;
+    IF EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=p_payment AND line_item_id=li.id AND livemode=p_livemode AND kind='cocreator') THEN CONTINUE; END IF;
+    member_status:=NULL;
+    SELECT e.status INTO member_status FROM public.affiliate_membership_events e
+     WHERE e.member_id=crule.member_id AND e.created_at<=p_session_created_at ORDER BY e.created_at DESC,e.version DESC LIMIT 1;
+    -- 'pending' here only means a co-creator's own partner application awaits the seller: shares keep accruing.
+    IF member_status IS NULL OR member_status NOT IN ('approved','pending') THEN CONTINUE; END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended(crule.member_id::text||upper(li.currency),0));
+    SELECT EXISTS(SELECT 1 FROM public.affiliate_memberships am JOIN auth.users u ON u.id=am.user_id
+     WHERE am.id=crule.member_id AND (u.id=pt.user_id OR lower(btrim(u.email))=lower(btrim(pt.customer_email)))) INTO self_match;
+    base:=li.net_amount;
+    earned:=CASE WHEN self_match THEN 0 WHEN crule.percentage_bps IS NOT NULL THEN round(base::numeric*crule.percentage_bps/10000)::bigint ELSE least(base,crule.fixed_minor) END;
+    mature:=CASE WHEN li.is_refundable AND li.refund_period_days IS NULL THEN NULL ELSE
+     paid+greatest(cprog.hold_days,CASE WHEN li.is_refundable THEN li.refund_period_days+cprog.buffer_days ELSE 0 END)*interval '1 day' END;
+    INSERT INTO public.affiliate_commissions(payment_id,line_item_id,member_id,kind,cocreator_rule_id,livemode,session_created_at,paid_at,
+     currency,base_minor,accrued_minor,self_referral,is_refundable,refund_period_days,hold_days,buffer_days,eligible_at,observed_refunded_gross,observed_status,dispute_seen)
+    VALUES(p_payment,li.id,crule.member_id,'cocreator',crule.id,p_livemode,p_session_created_at,paid,upper(li.currency),base,earned,self_match,
+     li.is_refundable,li.refund_period_days,cprog.hold_days,cprog.buffer_days,mature,coalesce(pt.refunded_amount,0)::bigint,pt.status,w.dispute_seen OR pt.status='disputed') RETURNING * INTO c;
+    PERFORM public.affiliate_audit('affiliate_commissions',NULL,to_jsonb(c),NULL);
+    IF earned>0 THEN
+     INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+     VALUES(c.member_id,c.id,'accrual',earned,c.currency,'accrual:'||c.id);
+     loss:=CASE WHEN base=0 THEN 0 ELSE round(base::numeric*least(pt.amount,greatest(0,coalesce(pt.refunded_amount,0)))/pt.amount)::bigint END;
+     target:=CASE WHEN c.dispute_seen THEN 0 ELSE greatest(0,earned-round(earned::numeric*loss/base)::bigint) END;
+     IF target<earned THEN
+      INSERT INTO public.affiliate_ledger(member_id,commission_id,kind,amount_minor,currency,economic_key)
+      VALUES(c.member_id,c.id,'reversal',target-earned,c.currency,'sync:'||c.id||':'||p_generation);
+     END IF;
+    END IF;
+   END LOOP;
+  END IF;
+ END IF;
+ UPDATE public.affiliate_work SET processed_generation=CASE WHEN waiting OR net_missing THEN processed_generation ELSE p_generation END,
+  status=CASE WHEN net_missing THEN 'needs_review' WHEN waiting OR requested_generation>p_generation THEN 'pending' ELSE 'done' END,
+  next_attempt_at=CASE WHEN waiting THEN now()+interval '1 minute' ELSE now() END,
+  lease_token=NULL,leased_until=NULL,last_error_code=CASE WHEN net_missing THEN 'net_unavailable' WHEN waiting THEN 'awaiting_fulfillment' ELSE NULL END,
+  attempts=CASE WHEN waiting OR net_missing THEN attempts ELSE 0 END
+ WHERE payment_id=p_payment;
+ RETURN NOT waiting AND NOT net_missing;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.affiliate_enqueue() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE pid uuid; disputed boolean;
+BEGIN
+ IF TG_TABLE_NAME='coupon_redemptions' THEN
+  pid:=NEW.transaction_id;
+  IF NOT EXISTS(SELECT 1 FROM public.affiliate_coupon_bindings WHERE coupon_id=NEW.coupon_id) THEN RETURN NEW; END IF;
+ ELSIF TG_TABLE_NAME='payment_line_items' THEN
+  pid:=NEW.transaction_id;
+  -- Unpaid orders are queued later by the payment status change.
+  IF NOT EXISTS(SELECT 1 FROM public.payment_transactions WHERE id=pid AND status IN ('completed','partially_refunded','refunded','disputed'))
+   OR NOT EXISTS(SELECT 1 FROM public.products p WHERE p.id=NEW.product_id AND p.product_type='one_time'
+    AND EXISTS(SELECT 1 FROM public.affiliate_cocreator_rules r WHERE r.product_id=p.id AND r.member_id IS NOT NULL)) THEN RETURN NEW; END IF;
+ ELSE
+  IF NEW.status IS NOT DISTINCT FROM OLD.status AND NEW.refunded_amount IS NOT DISTINCT FROM OLD.refunded_amount
+    AND NEW.fulfillment_pending IS NOT DISTINCT FROM OLD.fulfillment_pending THEN RETURN NEW; END IF;
+  pid:=NEW.id;
+  IF NOT EXISTS(SELECT 1 FROM public.coupon_redemptions r JOIN public.affiliate_coupon_bindings b ON b.coupon_id=r.coupon_id WHERE r.transaction_id=pid)
+   AND NOT EXISTS(SELECT 1 FROM public.affiliate_commissions WHERE payment_id=pid)
+   AND NOT public.affiliate_cocreator_candidate(pid) THEN RETURN NEW; END IF;
+ END IF;
+ IF pid IS NULL OR public.payment_provider_kind((SELECT t.payment_provider FROM public.payment_transactions t WHERE t.id=pid)) = 'external' THEN
+  RETURN NEW;
+ END IF;
+ SELECT status='disputed' INTO disputed FROM public.payment_transactions WHERE id=pid;
+ INSERT INTO public.affiliate_work(payment_id,status,dispute_seen) VALUES(pid,'pending',disputed)
+ ON CONFLICT(payment_id) DO UPDATE SET requested_generation=public.affiliate_work.requested_generation+1,
+  dispute_seen=public.affiliate_work.dispute_seen OR excluded.dispute_seen,
+  status=CASE WHEN public.affiliate_work.status='leased' THEN 'leased' ELSE 'pending' END,next_attempt_at=now();
+ UPDATE public.affiliate_payouts p SET needs_review=true,version=version+1
+ WHERE p.status='reserved' AND NOT p.needs_review AND EXISTS(
+  SELECT 1 FROM public.affiliate_payout_allocations a JOIN public.affiliate_ledger l ON l.id=a.entry_id
+  JOIN public.affiliate_commissions c ON c.id=l.commission_id
+  WHERE a.payout_id=p.id AND c.payment_id=pid AND a.released_at IS NULL);
+ RETURN NEW;
+END $$;
