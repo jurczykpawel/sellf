@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import Script from 'next/script'
 import { CONSENT_COOKIE_NAME } from '@/lib/constants'
 import { isUntrackedPath } from '@/lib/tracking/should-track'
+import { trackedUrl } from '@/lib/tracking/tracked-url'
 import { gtmLoaderBaseUrl } from '@/lib/tracking/gtm'
 import { releaseConsentTabTrap } from '@/lib/tracking/consent-focus'
 import { markCookieConsentReady } from '@/lib/tracking/consent-ready'
@@ -135,6 +136,14 @@ function pixelBootstrapCode(id: string | null): string {
     'https://connect.facebook.net/en_US/fbevents.js');
     fbq('init', ${JSON.stringify(id)});
     fbq('track', 'PageView');`
+}
+
+type UmamiProps = { referrer?: string } & Record<string, unknown>
+
+/** A referrer inside the shop is a shop address too; another site's is left as it is. */
+function shopReferrer(referrer: string): string {
+  const address = new URL(referrer, window.location.origin)
+  return address.origin === window.location.origin ? trackedUrl(address.href) : referrer
 }
 
 export default function TrackingProvider({ config, nonce }: TrackingProviderProps) {
@@ -475,15 +484,20 @@ export default function TrackingProvider({ config, nonce }: TrackingProviderProp
   // after a public → /dashboard client transition (the React tree unmounts the
   // <Script>, but the already-loaded umami history hook would otherwise keep
   // firing). We send page views manually here and skip the untracked paths.
+  // The address is passed through trackedUrl, so UTM funnels keep working without buyer data in them.
   useEffect(() => {
     if (!umami_website_id || isUntracked) return
     let cancelled = false
     let attempts = 0
     const fire = () => {
       if (cancelled) return
-      const w = window as unknown as { umami?: { track: (payload?: unknown) => void } }
+      const w = window as unknown as { umami?: { track: (payload: (props: UmamiProps) => UmamiProps) => void } }
       if (typeof w.umami?.track === 'function') {
-        w.umami.track()
+        w.umami.track((props) => ({
+          ...props,
+          url: trackedUrl(window.location.href),
+          referrer: props.referrer && shopReferrer(props.referrer),
+        }))
         return
       }
       // The script loads `afterInteractive`; retry briefly until it's ready.

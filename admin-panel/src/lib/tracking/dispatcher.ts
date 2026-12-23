@@ -25,6 +25,7 @@ import {
   type TrackingEvent,
 } from './destinations';
 import { logTrackingEvent } from './server';
+import { trackedUrl } from './tracked-url';
 
 export interface DispatchContext {
   mode: ConversionTrackingMode;
@@ -71,11 +72,13 @@ function commonAuditFields(event: TrackingEvent, ctx: DispatchContext) {
 }
 
 export async function dispatchTrackingEvent(
-  event: TrackingEvent,
+  input: TrackingEvent,
   config: DestinationConfig,
   ctx: DispatchContext,
   deps: DispatchDeps = {}
 ): Promise<DispatchResult> {
+  // One place for every caller: destinations and the log get the address without buyer data.
+  const event = { ...input, eventSourceUrl: trackedUrl(input.eventSourceUrl) };
   const all = deps.destinations ?? ALL_DESTINATIONS;
   const destinations = all.filter((d) => d.isConfigured(config));
 

@@ -11,6 +11,7 @@ import type {
 } from './types';
 import { currentConsentCategories, isExternalConsentMode } from '@/lib/consent/browser';
 import { settleExternalConsent } from '@/lib/consent/external';
+import { trackedUrl } from './tracked-url';
 
 // Event name mapping: GA4 -> Facebook
 const GA4_TO_FB: Partial<Record<GA4EventName, FBEventName>> = {
@@ -113,7 +114,7 @@ async function sendToCAPI(
   const payload: FBCAPIRequestPayload = {
     event_name: eventName,
     event_id: eventId,
-    event_source_url: window.location.href,
+    event_source_url: trackedUrl(window.location.href),
     value: data.value,
     currency: data.currency,
     content_ids: data.items.map((i) => i.item_id),
