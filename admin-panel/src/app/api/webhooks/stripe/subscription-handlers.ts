@@ -185,6 +185,8 @@ interface SubscriptionContext {
    * delivery). `null` for first webhook events.
    */
   priorStatus: string | null;
+  /** The stored price, kept when an ending event arrives with another one; null otherwise. */
+  keptPriceId: string | null;
 }
 
 type SubscriptionContextResult =
@@ -294,7 +296,9 @@ async function resolveSubscriptionContext(
   supabase: AdminClient,
   platformClient: PlatformClient,
   sub: Stripe.Subscription,
-  email: string
+  email: string,
+  // The event only ends a subscription: a stored one ends whatever its price or metadata now say.
+  endOnly = false,
 ): Promise<SubscriptionContextResult> {
   email = normalizePurchaseEmail(email);
   // The first webhook for a given stripe_subscription_id stores the
@@ -315,11 +319,12 @@ async function resolveSubscriptionContext(
     return { ok: false, reason: 'Subscription item is missing a Stripe price id' };
   }
 
+  const ending = endOnly && !!existingSub?.product_id && TERMINAL_STATUSES.has(sub.status);
   let productId: string;
   if (existingSub?.product_id) {
     // Binding exists. Trust it; metadata is informational only.
     productId = existingSub.product_id;
-    if (metaProductId && metaProductId !== productId) {
+    if (!ending && metaProductId && metaProductId !== productId) {
       console.error(
         '[resolveSubscriptionContext] metadata_product_mismatch | sub=%s | bound_product=%s | metadata_product=%s',
         sub.id,
@@ -334,7 +339,7 @@ async function resolveSubscriptionContext(
 
     // If the bound stripe_price_id has changed, the new price must still
     // belong to the same Sellf product (admin rolled the product price).
-    if (existingSub.stripe_price_id && existingSub.stripe_price_id !== subPriceId) {
+    if (!ending && existingSub.stripe_price_id && existingSub.stripe_price_id !== subPriceId) {
       const { data: priceOwner } = await supabase
         .from('products')
         .select('id')
@@ -427,7 +432,7 @@ async function resolveSubscriptionContext(
   const priorStatus = existingSub?.status ?? null;
   return {
     ok: true,
-    ctx: { userId, productId, product, email, stripeCustomerId, priorStatus },
+    ctx: { userId, productId, product, email, stripeCustomerId, priorStatus, keptPriceId: ending ? existingSub!.stripe_price_id : null },
   };
 }
 
@@ -454,7 +459,7 @@ async function upsertSubscriptionRow(
           billing_interval_count: ctx.product.billing_interval_count ?? null,
         },
         // per-sub binding survives product-level price rollover.
-        stripe_price_id: subPriceId,
+        stripe_price_id: ctx.keptPriceId ?? subPriceId,
         status: sub.status,
         current_period_start: periodStart(sub),
         current_period_end: periodEnd(sub),
@@ -536,14 +541,9 @@ interface AccessMutationResult {
 }
 
 /**
- * Revoke or relink `user_product_access` when a specific subscription
- * leaves the access lifecycle. If the access row is currently linked
- * to that subscription:
- *   - relink to a sibling subscription on the same (user, product) that
- *     is still trialing/active (most-recently-paid first), or
- *   - expire at the paid deadline, or delete when no paid deadline is available.
- * If the access row points at a different subscription, it is left
- * untouched.
+ * The subscription leaves the access lifecycle. If the access row is linked to it,
+ * the database decides what follows (release_subscription_access): another running
+ * subscription, any other source of the access, the paid deadline, or removal.
  *
  * Returns `{ ok: false }` on any DB error so callers can decide whether
  * to escalate (force a Stripe retry) or log and continue.
@@ -570,58 +570,12 @@ export async function revokeUserProductAccessForSubscription(
     return { ok: true };
   }
 
-  const { data: siblings, error: siblingErr } = await supabase
-    .from('subscriptions')
-    .select('id, status, current_period_end')
-    .eq('user_id', userId)
-    .eq('product_id', productId)
-    .neq('id', subscriptionRowId)
-    .in('status', ['active', 'trialing'])
-    .order('current_period_end', { ascending: false })
-    .limit(1);
-  if (siblingErr) {
-    console.error('[revokeUserProductAccess] sibling lookup error:', siblingErr);
-    return { ok: false, reason: 'sibling lookup failed' };
-  }
-  const sibling = siblings?.[0];
-
-  if (sibling) {
-    const { error: relinkErr } = await supabase
-      .from('user_product_access')
-      .update({ subscription_id: sibling.id, access_expires_at: null, expiry_notified_at: null })
-      .eq('id', accessRow.id);
-    if (relinkErr) {
-      console.error('[revokeUserProductAccess] relink error:', relinkErr);
-      return { ok: false, reason: 'relink failed' };
-    }
-    return { ok: true };
-  }
-
-  // A component of a bundle granted by hand ends with the bundle too: the database recomputes its end from
-  // every source instead of this handler writing the paid deadline or deleting the row.
-  const released = await supabase.rpc('release_subscription_bundle_component', {
-    p_access_id: accessRow.id, p_subscription_id: subscriptionRowId,
+  const { error } = await supabase.rpc('release_subscription_access', {
+    p_access_id: accessRow.id, p_subscription_id: subscriptionRowId, p_paid_until: paidExpiresAt,
   });
-  if (released.error) {
-    console.error('[revokeUserProductAccess] bundle release error:', released.error);
-    return { ok: false, reason: 'bundle release failed' };
-  }
-  if (released.data) return { ok: true };
-
-  if (paidExpiresAt) {
-    const { error } = await supabase.from('user_product_access').update({ access_expires_at: paidExpiresAt })
-      .eq('id', accessRow.id).eq('subscription_id', subscriptionRowId)
-      .or(`access_expires_at.is.null,access_expires_at.gt.${paidExpiresAt}`);
-    return error ? { ok: false, reason: 'access expiry failed' } : { ok: true };
-  }
-
-  const { error: deleteErr } = await supabase
-    .from('user_product_access')
-    .delete()
-    .eq('id', accessRow.id);
-  if (deleteErr) {
-    console.error('[revokeUserProductAccess] delete error:', deleteErr);
-    return { ok: false, reason: 'delete failed' };
+  if (error) {
+    console.error('[revokeUserProductAccess] release error:', error);
+    return { ok: false, reason: 'access release failed' };
   }
   return { ok: true };
 }
@@ -707,6 +661,29 @@ function customerEmailFromInvoiceOrSub(
   return null;
 }
 
+/**
+ * The buyer's address for an update or deletion. Stripe may no longer have the customer or its address
+ * (a deleted customer ends its subscriptions): an end of a stored subscription then uses the stored account.
+ */
+async function buyerEmail(
+  sub: Stripe.Subscription, supabase: AdminClient, platformClient: PlatformClient, stripe: Stripe,
+): Promise<{ email: string } | { failure: string }> {
+  let email = customerEmailFromInvoiceOrSub(undefined, sub);
+  if (email) return { email };
+  const customer = await stripe.customers.retrieve(typeof sub.customer === 'string' ? sub.customer : sub.customer.id);
+  email = customer.deleted ? null : customer.email ?? null;
+  if (email) return { email };
+  if (TERMINAL_STATUSES.has(sub.status)) {
+    const stored = await supabase.from('subscriptions').select('user_id').eq('stripe_subscription_id', sub.id).maybeSingle();
+    if (stored.error) return { failure: 'Stored subscription unavailable' };
+    if (stored.data?.user_id) {
+      const { data } = await platformClient.auth.admin.getUserById(stored.data.user_id);
+      if (data.user?.email) return { email: data.user.email };
+    }
+  }
+  return { failure: customer.deleted ? 'Customer is deleted' : 'No email on customer' };
+}
+
 // ---------------------------------------------------------------------------
 // customer.subscription.created
 // ---------------------------------------------------------------------------
@@ -767,17 +744,11 @@ export async function handleSubscriptionUpdated(
   stripe: Stripe,
   previousAttributes?: Partial<Stripe.Subscription>
 ): Promise<HandlerResult> {
-  let email = customerEmailFromInvoiceOrSub(undefined, sub);
-  if (!email) {
-    const customer = await stripe.customers.retrieve(
-      typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-    );
-    if (customer.deleted) return { processed: false, message: 'Customer is deleted' };
-    email = customer.email ?? null;
-  }
-  if (!email) return { processed: false, message: 'No email on customer' };
+  const buyer = await buyerEmail(sub, supabase, platformClient, stripe);
+  if ('failure' in buyer) return { processed: false, message: buyer.failure };
+  const email = buyer.email;
 
-  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email);
+  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email, true);
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 
@@ -883,7 +854,9 @@ async function applyCanceledSubscription(
     if (orders.length) {
       // 'license.updated' is captured by the database when expiry changes.
       const licenses = await supabase.from('issued_licenses').update({ expires_at: expiresAt })
-        .eq('product_id', ctx.productId).in('order_id', orders).is('revoked_at', null)
+        .eq('product_id', ctx.productId).in('order_id', orders)
+        // A licence suspended by a dispute gets the end too, so it cannot come back without one.
+        .or('revoked_at.is.null,revoked_by_dispute_id.not.is.null')
         .or(`expires_at.is.null,expires_at.gt.${expiresAt}`);
       if (licenses.error) return { processed: false, message: 'Subscription license expiry failed' };
     }
@@ -914,17 +887,11 @@ export async function handleSubscriptionDeleted(
   platformClient: PlatformClient,
   stripe: Stripe
 ): Promise<HandlerResult> {
-  let email = customerEmailFromInvoiceOrSub(undefined, sub);
-  if (!email) {
-    const customer = await stripe.customers.retrieve(
-      typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-    );
-    if (customer.deleted) return { processed: false, message: 'Customer is deleted' };
-    email = customer.email ?? null;
-  }
-  if (!email) return { processed: false, message: 'No email on customer' };
+  const buyer = await buyerEmail(sub, supabase, platformClient, stripe);
+  if ('failure' in buyer) return { processed: false, message: buyer.failure };
+  const email = buyer.email;
 
-  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email);
+  const ctxResult = await resolveSubscriptionContext(supabase, platformClient, sub, email, true);
   if (!ctxResult.ok) return { processed: false, message: ctxResult.reason };
   const ctx = ctxResult.ctx;
 

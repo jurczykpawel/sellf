@@ -1600,6 +1600,7 @@ BEGIN
       AND ((s.status IN ('active', 'trialing', 'past_due') AND (a.subscription_id = s.id OR a.subscription_id IS NULL)
           AND (s.current_period_end IS NULL OR s.current_period_end > now()))
         OR (s.status = 'canceled' AND s.paid_access_expires_at > now()))
+      AND s.access_revoked_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM public.payment_transactions x WHERE x.subscription_id = s.id
         AND (x.status IN ('refunded', 'disputed') OR coalesce(x.refunded_amount, 0) > 0
           OR EXISTS (SELECT 1 FROM public.payment_disputes d WHERE d.transaction_id = x.id AND NOT public.dispute_kept_by_seller(d.status))))
@@ -3571,7 +3572,8 @@ DECLARE
 BEGIN
   IF (select auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
   IF p_dispute_id IS NULL OR length(p_dispute_id)>255 OR p_status NOT IN
-    ('needs_response','under_review','won','lost','warning_needs_response','warning_under_review','warning_closed')
+    ('needs_response','under_review','won','lost','warning_needs_response','warning_under_review','warning_closed',
+     'prevented','appeal_needs_response','appeal_under_review')
     OR p_amount<0 OR p_currency IS NULL THEN RAISE EXCEPTION 'Invalid dispute'; END IF;
   SELECT * INTO STRICT t FROM public.payment_transactions WHERE id=p_transaction_id FOR UPDATE;
   IF t.status='pending' THEN RAISE EXCEPTION 'Payment awaiting completion' USING ERRCODE='40001'; END IF;
@@ -3675,13 +3677,26 @@ BEGIN
           AND other.order_id=l.order_id AND other.revoked_at IS NOT NULL AND other.revoked_by_dispute_id IS DISTINCT FROM p_dispute_id)
         ORDER BY l.id FOR UPDATE
       LOOP
-        UPDATE public.issued_licenses l SET revoked_at=NULL,revoked_by_dispute_id=NULL WHERE l.id=license.id RETURNING l.* INTO restored_license;
+        UPDATE public.issued_licenses l SET revoked_at=NULL,revoked_by_dispute_id=NULL,
+          -- A licence of a cancelled subscription comes back no longer than its paid period.
+          expires_at=least(l.expires_at,(SELECT s.paid_access_expires_at FROM public.subscriptions s
+            WHERE s.id=t.subscription_id AND s.status='canceled'))
+          WHERE l.id=license.id RETURNING l.* INTO restored_license;
         restored_licenses:=restored_licenses||jsonb_build_array(public.license_event_snapshot(restored_license));
       END LOOP;
     END IF;
     IF t.subscription_id IS NOT NULL THEN
       can_restore := can_restore AND EXISTS(SELECT 1 FROM public.subscriptions s WHERE s.id=t.subscription_id
         AND s.status IN ('active','trialing','past_due') AND (s.current_period_end IS NULL OR s.current_period_end>stamp));
+    END IF;
+    IF can_restore AND t.subscription_id IS NOT NULL THEN
+      -- Access that never opened because of the dispute (confirmation came meanwhile) opens now.
+      INSERT INTO public.user_product_access(user_id,product_id,subscription_id,access_granted_at,grant_source)
+        SELECT s.user_id,s.product_id,s.id,stamp,'subscription' FROM public.subscriptions s
+        WHERE s.id=t.subscription_id AND public.subscription_can_open_access(s.id)
+          AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(d.account_access) i
+            WHERE i->>'user_id'=s.user_id::text AND i->>'product_id'=s.product_id::text)
+        ON CONFLICT (user_id,product_id) DO NOTHING;
     END IF;
     IF can_restore THEN
       FOR item IN SELECT value FROM jsonb_array_elements(d.guest_access) LOOP
@@ -5259,7 +5274,7 @@ BEGIN
   JOIN auth.users u ON u.id=s.user_id AND u.email_confirmed_at IS NOT NULL
   JOIN public.payment_transactions t ON t.subscription_id=s.id AND t.stripe_invoice_id=s.paid_access_invoice_id
     AND t.product_id=s.product_id AND t.status='completed' AND coalesce(t.refunded_amount,0)=0
-  WHERE s.user_id=p_user_id AND s.status='canceled' AND s.paid_access_expires_at>now()
+  WHERE s.user_id=p_user_id AND s.status='canceled' AND s.paid_access_expires_at>now() AND s.access_revoked_at IS NULL
   ORDER BY s.product_id,s.paid_access_expires_at DESC,s.id
   ON CONFLICT (user_id,product_id) DO NOTHING;
 END $$;
@@ -9274,6 +9289,8 @@ BEGIN
   SELECT * INTO a FROM public.user_product_access WHERE user_id = p_user_id AND product_id = p_product_id FOR UPDATE;
   own_end := CASE WHEN days IS NOT NULL THEN greatest(coalesce(a.access_expires_at, now()), now()) + make_interval(days => days) END;
   new_end := least(own_end, term_end); -- LEAST ignores NULL: no own period = the bundle term, no term = the period
+  UPDATE public.subscriptions SET access_revoked_at = NULL
+      WHERE user_id = p_user_id AND product_id = p_product_id AND access_revoked_at IS NOT NULL;
   -- The grant is not an independent period of the component: retain_independent_access leaves it alone.
   PERFORM set_config('sellf.manual_bundle', 'on', true);
   IF a.id IS NULL THEN
@@ -9690,7 +9707,7 @@ BEGIN
   INSERT INTO public.user_product_access(user_id, product_id, subscription_id, access_granted_at)
   SELECT DISTINCT ON (s.product_id) NEW.id, s.product_id, s.id, now()
   FROM public.subscriptions s
-  WHERE s.user_id = NEW.id AND s.status IN ('active', 'trialing')
+  WHERE s.user_id = NEW.id AND public.subscription_can_open_access(s.id)
   ORDER BY s.product_id, s.created_at DESC, s.id DESC
   ON CONFLICT (user_id, product_id) DO UPDATE
     SET subscription_id = EXCLUDED.subscription_id,
@@ -11223,6 +11240,12 @@ BEGIN
     WHERE t.subscription_id=NEW.subscription_id AND t.status='refunded') THEN
     RETURN NULL;
   END IF;
+  IF NEW.subscription_id IS NOT NULL THEN
+    IF TG_OP = 'UPDATE' THEN
+      IF NEW.subscription_id IS NOT DISTINCT FROM OLD.subscription_id THEN RETURN NEW; END IF;
+    END IF;
+    IF public.subscription_access_blocked(NEW.subscription_id) THEN RETURN NULL; END IF;
+  END IF;
   RETURN NEW;
 END $$;
 
@@ -12441,6 +12464,8 @@ BEGIN
   IF (p_values->>'access_duration_days')::integer NOT BETWEEN 1 AND 3650 THEN RAISE EXCEPTION 'Invalid access duration'; END IF;
   PERFORM set_config('sellf.event_context',jsonb_build_object('actor',p_actor,'reason','admin_'||p_action)::text,true);
   IF p_action='grant' THEN
+    UPDATE public.subscriptions SET access_revoked_at = NULL
+      WHERE user_id = p_user_id AND product_id = p_product_id AND access_revoked_at IS NOT NULL;
     RETURN QUERY INSERT INTO public.user_product_access(user_id,product_id,access_duration_days,access_expires_at)
       VALUES(p_user_id,p_product_id,(p_values->>'access_duration_days')::integer,(p_values->>'access_expires_at')::timestamptz) RETURNING *;
   ELSIF p_action='update' THEN
@@ -12449,6 +12474,13 @@ BEGIN
       access_duration_days=CASE WHEN p_values ? 'access_duration_days' THEN (p_values->>'access_duration_days')::integer ELSE a.access_duration_days END
       WHERE a.user_id=p_user_id AND a.id=p_access_id RETURNING *;
   ELSIF p_action='revoke' THEN
+    -- A running subscription, or a cancelled one with a paid period left, must not give the access back.
+    UPDATE public.subscriptions s SET access_revoked_at = now()
+      WHERE s.user_id = p_user_id AND s.product_id IN (
+          SELECT a.product_id FROM public.user_product_access a WHERE a.user_id = p_user_id
+            AND (a.id = p_access_id OR (p_access_id IS NULL AND a.product_id = p_product_id))
+          UNION SELECT p_product_id)
+        AND (s.status NOT IN ('canceled', 'incomplete_expired') OR s.paid_access_expires_at > now());
     RETURN QUERY DELETE FROM public.user_product_access a WHERE a.user_id=p_user_id AND (a.id=p_access_id OR (p_access_id IS NULL AND a.product_id=p_product_id)) RETURNING *;
   ELSE RAISE EXCEPTION 'Invalid access action'; END IF;
 END $$;
@@ -14202,29 +14234,55 @@ END $$;
 ALTER FUNCTION public.release_participant_recordings() OWNER TO postgres;
 
 --
--- Name: release_subscription_bundle_component(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: release_subscription_access(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) RETURNS boolean
+CREATE FUNCTION public.release_subscription_access(p_access_id uuid, p_subscription_id uuid, p_paid_until timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE a public.user_product_access; previous text := current_setting('sellf.access_recompute', true);
+DECLARE a public.user_product_access; e record; successor uuid;
+  previous text := current_setting('sellf.access_recompute', true);
 BEGIN
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Service role required' USING ERRCODE='42501'; END IF;
+  -- Disputes before access, as recompute_product_access locks them.
+  PERFORM 1 FROM public.payment_disputes d WHERE NOT d.closed
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(d.account_access) item WHERE item->>'id' = p_access_id::text)
+    ORDER BY d.stripe_dispute_id FOR UPDATE;
   SELECT * INTO a FROM public.user_product_access WHERE id = p_access_id AND subscription_id = p_subscription_id FOR UPDATE;
-  IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.bundle_manual_components m WHERE m.component_access_id = a.id) THEN
-    RETURN false;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT s.id INTO successor FROM public.subscriptions s
+    WHERE s.user_id = a.user_id AND s.product_id = a.product_id AND s.id <> p_subscription_id
+      AND public.subscription_can_open_access(s.id)
+    ORDER BY s.current_period_end DESC NULLS LAST, s.id LIMIT 1;
+  IF successor IS NOT NULL THEN
+    UPDATE public.user_product_access SET subscription_id = successor, access_expires_at = NULL, expiry_notified_at = NULL
+      WHERE id = a.id;
+    RETURN;
   END IF;
-  PERFORM set_config('sellf.access_recompute', 'on', true);
-  UPDATE public.user_product_access SET subscription_id = NULL WHERE id = a.id;
-  PERFORM set_config('sellf.access_recompute', coalesce(previous, ''), true);
-  PERFORM public.recompute_product_access(a.user_id, a.product_id);
-  RETURN true;
+  SELECT * INTO e FROM public.access_entitled_end(a.user_id, a.product_id, NULL);
+  IF (e.live AND (e.ends IS NULL OR p_paid_until IS NULL OR e.ends > p_paid_until))
+     OR (NOT e.live AND e.manual_set AND p_paid_until IS NULL) THEN
+    PERFORM set_config('sellf.access_recompute', 'on', true);
+    -- The end is written with the unlink, so the row is never open without a source. A cancelled
+    -- subscription whose paid period is that end owns it, so its refund finds the access.
+    UPDATE public.user_product_access SET access_expires_at = e.ends, subscription_id = (
+        SELECT s.id FROM public.subscriptions s WHERE s.user_id = a.user_id AND s.product_id = a.product_id
+          AND s.id <> p_subscription_id AND s.status = 'canceled' AND s.access_revoked_at IS NULL
+          AND s.paid_access_expires_at = e.ends LIMIT 1)
+      WHERE id = a.id;
+    PERFORM set_config('sellf.access_recompute', coalesce(previous, ''), true);
+    PERFORM public.recompute_product_access(a.user_id, a.product_id);
+  ELSIF p_paid_until IS NOT NULL THEN
+    UPDATE public.user_product_access SET access_expires_at = p_paid_until
+      WHERE id = a.id AND (access_expires_at IS NULL OR access_expires_at > p_paid_until);
+  ELSE
+    DELETE FROM public.user_product_access WHERE id = a.id;
+  END IF;
 END $$;
 
 
-ALTER FUNCTION public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) OWNER TO postgres;
+ALTER FUNCTION public.release_subscription_access(p_access_id uuid, p_subscription_id uuid, p_paid_until timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: release_transfer_access(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16421,6 +16479,38 @@ END $$;
 
 
 ALTER FUNCTION public.submit_order_participants(p_order_id uuid, p_people jsonb) OWNER TO postgres;
+
+--
+-- Name: subscription_access_blocked(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.subscription_access_blocked(p_subscription_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT EXISTS(SELECT 1 FROM public.subscriptions s WHERE s.id = p_subscription_id AND s.access_revoked_at IS NOT NULL)
+    OR EXISTS(SELECT 1 FROM public.payment_transactions x WHERE x.subscription_id = p_subscription_id
+      AND (x.status IN ('refunded', 'disputed') OR EXISTS(SELECT 1 FROM public.payment_disputes d
+        WHERE d.transaction_id = x.id AND NOT public.dispute_kept_by_seller(d.status))))
+$$;
+
+
+ALTER FUNCTION public.subscription_access_blocked(p_subscription_id uuid) OWNER TO postgres;
+
+--
+-- Name: subscription_can_open_access(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.subscription_can_open_access(p_subscription_id uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT EXISTS(SELECT 1 FROM public.subscriptions s WHERE s.id = p_subscription_id AND s.status IN ('active', 'trialing'))
+    AND NOT public.subscription_access_blocked(p_subscription_id)
+$$;
+
+
+ALTER FUNCTION public.subscription_can_open_access(p_subscription_id uuid) OWNER TO postgres;
 
 --
 -- Name: sync_manual_bundle_components(uuid, uuid[], text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -19390,11 +19480,19 @@ CREATE TABLE public.subscriptions (
     paid_access_invoice_id text,
     product_name text,
     product_summary jsonb,
+    access_revoked_at timestamp with time zone,
     CONSTRAINT subscriptions_status_check CHECK ((status = ANY (ARRAY['incomplete'::text, 'incomplete_expired'::text, 'trialing'::text, 'active'::text, 'past_due'::text, 'canceled'::text, 'unpaid'::text, 'paused'::text])))
 );
 
 
 ALTER TABLE public.subscriptions OWNER TO postgres;
+
+--
+-- Name: COLUMN subscriptions.access_revoked_at; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.subscriptions.access_revoked_at IS 'Set when the access was revoked by hand: this subscription opens no access until a new grant by hand.';
+
 
 --
 -- Name: tags; Type: TABLE; Schema: public; Owner: postgres
@@ -27566,8 +27664,8 @@ function | public.release_event_order() | postgres | EXECUTE | postgres | -
 function | public.release_event_order() | service_role | EXECUTE | postgres | -
 function | public.release_participant_recordings() | postgres | EXECUTE | postgres | -
 function | public.release_participant_recordings() | service_role | EXECUTE | postgres | -
-function | public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) | postgres | EXECUTE | postgres | -
-function | public.release_subscription_bundle_component(p_access_id uuid, p_subscription_id uuid) | service_role | EXECUTE | postgres | -
+function | public.release_subscription_access(p_access_id uuid, p_subscription_id uuid, p_paid_until timestamp with time zone) | postgres | EXECUTE | postgres | -
+function | public.release_subscription_access(p_access_id uuid, p_subscription_id uuid, p_paid_until timestamp with time zone) | service_role | EXECUTE | postgres | -
 function | public.release_transfer_access() | postgres | EXECUTE | postgres | -
 function | public.release_transfer_access() | service_role | EXECUTE | postgres | -
 function | public.release_unpaid_transfer(p_id uuid, p_now timestamp with time zone) | postgres | EXECUTE | postgres | -
@@ -27694,6 +27792,10 @@ function | public.storefront_config_valid(config jsonb) | postgres | EXECUTE | p
 function | public.storefront_config_valid(config jsonb) | service_role | EXECUTE | postgres | -
 function | public.submit_order_participants(p_order_id uuid, p_people jsonb) | postgres | EXECUTE | postgres | -
 function | public.submit_order_participants(p_order_id uuid, p_people jsonb) | service_role | EXECUTE | postgres | -
+function | public.subscription_access_blocked(p_subscription_id uuid) | postgres | EXECUTE | postgres | -
+function | public.subscription_access_blocked(p_subscription_id uuid) | service_role | EXECUTE | postgres | -
+function | public.subscription_can_open_access(p_subscription_id uuid) | postgres | EXECUTE | postgres | -
+function | public.subscription_can_open_access(p_subscription_id uuid) | service_role | EXECUTE | postgres | -
 function | public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) | postgres | EXECUTE | postgres | -
 function | public.sync_manual_bundle_components(p_user_id uuid, p_access_ids uuid[], p_action text, p_actor jsonb) | service_role | EXECUTE | postgres | -
 function | public.take_guest_details_screen() | authenticated | EXECUTE | postgres | -

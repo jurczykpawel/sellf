@@ -4758,6 +4758,7 @@ export type Database = {
       }
       subscriptions: {
         Row: {
+          access_revoked_at: string | null
           cancel_at_period_end: boolean
           canceled_at: string | null
           created_at: string
@@ -4782,6 +4783,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          access_revoked_at?: string | null
           cancel_at_period_end?: boolean
           canceled_at?: string | null
           created_at?: string
@@ -4806,6 +4808,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          access_revoked_at?: string | null
           cancel_at_period_end?: boolean
           canceled_at?: string | null
           created_at?: string
@@ -7991,9 +7994,13 @@ export type Database = {
         Args: { p_consent: string; p_refs: string[] }
         Returns: number
       }
-      release_subscription_bundle_component: {
-        Args: { p_access_id: string; p_subscription_id: string }
-        Returns: boolean
+      release_subscription_access: {
+        Args: {
+          p_access_id: string
+          p_paid_until?: string
+          p_subscription_id: string
+        }
+        Returns: undefined
       }
       release_unpaid_transfer: {
         Args: { p_id: string; p_now: string }
@@ -8394,6 +8401,14 @@ export type Database = {
       submit_order_participants: {
         Args: { p_order_id: string; p_people: Json }
         Returns: Json
+      }
+      subscription_access_blocked: {
+        Args: { p_subscription_id: string }
+        Returns: boolean
+      }
+      subscription_can_open_access: {
+        Args: { p_subscription_id: string }
+        Returns: boolean
       }
       sync_manual_bundle_components: {
         Args: {
