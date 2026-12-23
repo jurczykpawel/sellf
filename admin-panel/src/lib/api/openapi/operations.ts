@@ -389,7 +389,7 @@ const USERS: ApiOperation[] = [
     query: z.object({ product_id: uuid, revoke_license: z.enum(['true', 'false']).optional() }) },
   { operationId: 'get_user_access', method: 'GET', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_READ, summary: 'Get one access entry' },
   { operationId: 'update_user_access', method: 'PATCH', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, summary: 'Extend or change an access entry',
-    description: 'A license issued with the grant follows the new end: a later end re-signs it (license.updated), an earlier one replaces it with a new key (license.revoked + license.issued).',
+    description: 'A license issued with the grant follows the new end: a later end re-signs it (license.updated), an earlier one replaces it with a new key (license.revoked + license.issued). A key without licenses:write changes the access only; license_warning then says the license was not changed.',
     bodyHint: 'One of: extend_days, access_expires_at (ISO date), access_duration_days',
     errors: { 409: 'Nothing changed: LICENSE_SIGNING_KEY_MISSING (the grant license must be signed and no signing key is active) or CONFLICT (the same access changed at the same time; read it again and repeat)' } },
   { operationId: 'revoke_user_access', method: 'DELETE', path: '/users/{id}/access/{accessId}', tag: 'Users', scope: S.USERS_WRITE, status: [200, 204], summary: 'Revoke one access entry',

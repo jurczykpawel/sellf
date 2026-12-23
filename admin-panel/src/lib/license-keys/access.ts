@@ -107,6 +107,14 @@ async function renewGrantLicense(admin: AdminClient, accessId: string, accessExp
   return { id: license.id, previous_key: license.license_key, license_key: signLicense(signed, key.privateKeyPem), kid: key.kid, expires_at: expiresAt, ...(order ? { order_id: order.orderId } : {}) };
 }
 
+/** True when the grant has an active license whose end is not `accessExpiresAt` (whole seconds, as signed). */
+export async function grantLicenseEndsElsewhere(admin: AdminClient, accessId: string, accessExpiresAt: string | null): Promise<boolean> {
+  const { data, error } = await admin.from('issued_licenses').select('expires_at').eq('access_grant_id', accessId).is('revoked_at', null).maybeSingle();
+  if (error) throw new Error('Access license unavailable');
+  const second = (end: string | null) => end === null ? null : Math.floor(Date.parse(end) / 1000);
+  return data !== null && second(data.expires_at) !== second(accessExpiresAt);
+}
+
 /**
  * Mail the buyer the saved key that replaced (new order) or re-signed (same order, new end) their grant
  * license, with the policy and retry queue of every license mail: once per order, a re-signed key once per
@@ -126,14 +134,14 @@ async function mailChangedGrantLicense(admin: AdminClient, accessId: string, cha
  * Change the end of a manual grant. The license the grant carries ends with the access, saved in the same
  * transaction (mutate_access): re-signed on a later end (license.updated), replaced on an earlier one
  * (license.revoked + license.issued); the new key is mailed to the buyer after the commit in both cases. Without an
- * active signing key nothing changes (LICENSE_SIGNING_KEY_MISSING).
+ * active signing key nothing changes (LICENSE_SIGNING_KEY_MISSING). `keepLicense` changes the access alone.
  */
 export async function updateGrantAccess(
   admin: AdminClient,
-  input: { userId: string; accessId: string; values: { access_expires_at: string | null; access_duration_days?: number | null }; actor: EventActor; audit?: Record<string, Json> },
+  input: { userId: string; accessId: string; values: { access_expires_at: string | null; access_duration_days?: number | null }; actor: EventActor; audit?: Record<string, Json>; keepLicense?: boolean },
 ) {
   const change = async () => {
-    const renewal = await renewGrantLicense(admin, input.accessId, input.values.access_expires_at);
+    const renewal = input.keepLicense ? null : await renewGrantLicense(admin, input.accessId, input.values.access_expires_at);
     if (renewal === LICENSE_SIGNING_KEY_MISSING) return { data: null, error: { code: LICENSE_SIGNING_KEY_MISSING, message: LICENSE_SIGNING_KEY_MISSING_MESSAGE } };
     const values = { ...input.values, ...(renewal ? { grant_license: { ...renewal } } : {}) };
     const { data, error } = input.audit
