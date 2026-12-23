@@ -46,7 +46,7 @@ export function recorder(page, { shotsDir, db }) {
       await email.fill('anna@example.com');
       await page.getByPlaceholder(/Kowalski|Doe|Smith/).fill('Anna Nowak');
       const card = page.frameLocator('iframe[src*="elements-inner-payment"]');
-      await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 60_000 });
+      await card.locator('input[name="number"]').fill('4242424242424242', { timeout: 120_000 });
       await card.locator('input[name="expiry"]').fill('12/34');
       await card.locator('input[name="cvc"]').fill('123');
       await page.getByRole('button', { name: pay }).click();
@@ -97,16 +97,16 @@ export function recorder(page, { shotsDir, db }) {
         events.push({ after: await screen(), box, typing: true });
       }
     },
-    /** A picture for the text: the rectangle around all `targets`, on a screen tall enough for a whole dialog. */
-    async shot(name, ...targets) {
+    /** A picture for the text: the rectangle around all `targets` with a margin of `pad`, on a screen tall enough for a whole dialog. */
+    async shot(name, targets, pad = 16) {
       await page.setViewportSize({ width: viewport.width, height: 1800 });
       await targets[0].first().scrollIntoViewIfNeeded();
       await page.waitForTimeout(500);
       await tidy();
       const boxes = await Promise.all(targets.map((target) => target.first().boundingBox()));
-      const x = Math.min(...boxes.map((b) => b.x));
-      const y = Math.min(...boxes.map((b) => b.y));
-      const clip = { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
+      const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - pad);
+      const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - pad);
+      const clip = { x, y, width: Math.min(viewport.width, Math.max(...boxes.map((b) => b.x + b.width)) + pad) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) + pad - y };
       const png = await page.screenshot({ clip, animations: 'disabled' });
       await sharp(png).resize({ width: 1440, withoutEnlargement: true }).webp({ quality: 86 }).toFile(`${shotsDir}/${name}.webp`);
       await page.setViewportSize(viewport);

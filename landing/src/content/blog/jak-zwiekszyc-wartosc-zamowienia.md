@@ -28,7 +28,7 @@ Najpierw dodaj w Sellfie oba produkty: kurs i szablony. Muszą mieć tę samą w
 
 1. W panelu otwórz **Order Bumps** i kliknij **Utwórz Bump**.
 
-   <figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-1-lista.webp" alt="Panel Order Bumps z przyciskiem Utwórz Bump" width="1440" height="900" loading="lazy"></figure>
+   <figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-1-lista.webp" alt="Panel Order Bumps z przyciskiem Utwórz Bump" width="1440" height="1014" loading="lazy"></figure>
 
 2. W polu **Produkt Główny (Wyzwalacz)** wybierz kurs, a w polu **Produkt Bump (Oferta)** szablony.
 3. Wpisz **Tytuł Bump**, na przykład „Dodaj szablony ustawień”, i krótki **Opis Bump**. Sellf podpowiada tytuł ze zwykłą ceną, więc zastąp go własnym.
@@ -39,7 +39,7 @@ Najpierw dodaj w Sellfie oba produkty: kurs i szablony. Muszą mieć tę samą w
 
 Kupujący zobaczy w koszyku kursu sekcję „Dodaj do zamówienia” z Twoim tytułem i ceną. Jeśli dałeś niższą cenę niż regularna, zobaczy też przekreśloną starą cenę i oszczędność. Jedno kliknięcie „Dodaj” dolicza szablony do tej samej płatności.
 
-<figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-3-koszyk.webp" alt="Koszyk kursu z dodanymi szablonami w sekcji Dodaj do zamówienia" width="1440" height="327" loading="lazy"></figure>
+<figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-3-koszyk.webp" alt="Koszyk kursu z dodanymi szablonami w sekcji Dodaj do zamówienia" width="1440" height="374" loading="lazy"></figure>
 
 ## Oferta po zakupie z licznikiem
 
@@ -50,13 +50,13 @@ Druga propozycja może się pojawić po płatności. Marta ma też konsultację 
 3. Włącz **Dodaj zniżkę czasową**.
 4. Ustaw **Typ zniżki** na **Procentowa (%)**, **Wartość zniżki** na 25 i **Czas trwania oferty**, na przykład 15 minut.
 
-   <figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-4-po-zakupie.webp" alt="Sekcja Po zakupie: konsultacja ze zniżką 25% przez 15 minut" width="1440" height="1656" loading="lazy"></figure>
+   <figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-4-po-zakupie.webp" alt="Sekcja Po zakupie: konsultacja ze zniżką 25% przez 15 minut" width="1440" height="1760" loading="lazy"></figure>
 
 5. Kliknij **Aktualizuj produkt**.
 
 Po zapłaceniu za kurs kupujący trafia do koszyka konsultacji. Adres e-mail ma już wpisany, a nad formularzem widzi rabat i odliczanie. To osobna płatność, więc potwierdza ją jeszcze raz. Kurs ma już kupiony niezależnie od tego, co zrobi dalej.
 
-<figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-5-licznik.webp" alt="Koszyk konsultacji po zakupie kursu, z rabatem i odliczaniem" width="1440" height="941" loading="lazy"></figure>
+<figure><img src="/assets/blog/jak-zwiekszyc-wartosc-zamowienia/pl/krok-5-licznik.webp" alt="Koszyk konsultacji po zakupie kursu, z rabatem i odliczaniem" width="1440" height="962" loading="lazy"></figure>
 
 ## Na co uważać
 
