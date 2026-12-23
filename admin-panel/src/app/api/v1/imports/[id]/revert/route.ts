@@ -10,6 +10,7 @@
  */
 import { NextRequest } from 'next/server';
 import { API_SCOPES, apiError, authenticate, handleApiError, handleCorsPreFlight, jsonResponse, successResponse } from '@/lib/api';
+import { visibleRevertBlockers } from '@/lib/api/api-keys';
 import { deleteImportAccounts } from '@/lib/imports/api';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { validateUUID } from '@/lib/validations/product';
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const result = data as unknown as RevertResult;
     if (!result.reverted) {
       return jsonResponse({ error: { code: 'CONFLICT', message: 'Something was built on this import batch since it was imported; nothing was changed',
-        details: { reason: ['batch_has_blockers'], blockers: result.blockers } } }, request, 409);
+        details: { reason: ['batch_has_blockers'], blockers: visibleRevertBlockers(auth.scopes, result.blockers) } } }, request, 409);
     }
     const accounts = await deleteImportAccounts(admin, result.accounts ?? []);
     const batch = result.batch;

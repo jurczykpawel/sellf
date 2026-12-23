@@ -151,6 +151,12 @@ export function canReadBuyers(scopes: string[]): boolean {
   return hasScope(scopes, API_SCOPES.USERS_READ) || hasScope(scopes, API_SCOPES.PAYMENTS_READ);
 }
 
+/** What blocks an import revert, without the buyer's e-mail for a key that may not read buyer data. */
+export function visibleRevertBlockers(scopes: string[], blockers: unknown): unknown {
+  if (canReadBuyers(scopes) || !Array.isArray(blockers)) return blockers;
+  return blockers.map((blocker: Record<string, unknown>) => Object.fromEntries(Object.entries(blocker).filter(([key]) => key !== 'email')));
+}
+
 /**
  * Expand an input scope list, resolving the wildcard marker to the full
  * concrete scope snapshot of THIS version. Returns a new array of valid

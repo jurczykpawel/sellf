@@ -155,6 +155,7 @@ E-maile kupujących i identyfikatory zamówień wymagają `users:read` albo `pay
 | `GET /coupons/{id}/stats` | `recent_redemptions[].customer_email`, `recent_redemptions[].transaction_id` |
 | `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `name`, `allowed_emails`, `source_transaction_id` kuponów z ofert jednorazowych (`is_oto_coupon: true`). `search` szuka wtedy po nazwie, a `sort=name` listuje, tylko kupony założone przez Ciebie |
 | `GET /imports/{id}` | `revert_blockers[].email` nie jest zwracane |
+| `POST /imports/{id}/revert` (`409`) | `details.blockers[].email` nie jest zwracane |
 | `GET /products/{id}/cocreator` | `cocreator.email` |
 
 Taki klucz nie zapisze też produktu, którego przekierowanie po zakupie prowadzi poza sklep przy włączonym `pass_params_to_redirect`: zmiana któregokolwiek z tych pól na taki wynik zwraca **403**.

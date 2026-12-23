@@ -267,6 +267,7 @@ Buyer e-mails and order ids need `users:read` or `payments:read` (the write scop
 | `GET /coupons/{id}/stats` | `recent_redemptions[].customer_email`, `recent_redemptions[].transaction_id` |
 | `GET/POST /coupons`, `GET/PATCH /coupons/{id}` | `name`, `allowed_emails`, `source_transaction_id` of one-time-offer coupons (`is_oto_coupon: true`). `search` then matches names, and `sort=name` lists, only the coupons you created |
 | `GET /imports/{id}` | `revert_blockers[].email` is left out |
+| `POST /imports/{id}/revert` (`409`) | `details.blockers[].email` is left out |
 | `GET /products/{id}/cocreator` | `cocreator.email` |
 
 Such a key also cannot save a product whose thank-you redirect goes to another site with `pass_params_to_redirect` on: changing either field to that result returns **403**.

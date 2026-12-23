@@ -10,7 +10,7 @@
  */
 import { NextRequest } from 'next/server';
 import { API_SCOPES, apiError, authenticate, handleApiError, handleCorsPreFlight, jsonResponse, successResponse } from '@/lib/api';
-import { canReadBuyers } from '@/lib/api/api-keys';
+import { visibleRevertBlockers } from '@/lib/api/api-keys';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { validateUUID } from '@/lib/validations/product';
 
@@ -51,9 +51,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       console.error('[v1/imports/:id] Report failed:', (report.error ?? blockers.error)?.message);
       return apiError(request, 'INTERNAL_ERROR', 'Failed to fetch the import report');
     }
-    const revertBlockers = canReadBuyers(scopes) ? blockers.data
-      : (blockers.data as Record<string, unknown>[]).map(blocker => Object.fromEntries(Object.entries(blocker).filter(([key]) => key !== 'email')));
-    return jsonResponse(successResponse({ ...fields, ...(report.data as Record<string, unknown>), revert_blockers: revertBlockers }), request);
+    return jsonResponse(successResponse({ ...fields, ...(report.data as Record<string, unknown>), revert_blockers: visibleRevertBlockers(scopes, blockers.data) }), request);
   } catch (error) {
     return handleApiError(error, request);
   }
