@@ -35,11 +35,19 @@ const { supabaseAdmin: db, setAuthSession } = await import('../../admin-panel/te
 const { acceptAllCookies } = await import('../../admin-panel/tests/helpers/consent.ts');
 const stopApp = await startApp(env);
 try {
+  let filmed = 0;
   for (const locale of locales) {
+    // The panel caches a public product page by its slug for 60 s, and the next language reuses the slugs.
+    await new Promise((done) => setTimeout(done, Math.max(0, filmed + 60_000 - Date.now())));
     resetData();
     const owner = { email: 'marta@example.com', password: 'example-password-1' };
-    const { error } = await db.auth.admin.createUser({ ...owner, email_confirm: true });
-    if (error) throw error;
+    // Right after a reset the auth service can still be restarting and answers 502.
+    for (let attempt = 1; ; attempt++) {
+      const { error } = await db.auth.admin.createUser({ ...owner, email_confirm: true });
+      if (!error) break;
+      if (!(error.status >= 500) || attempt === 30) throw error;
+      await new Promise((done) => setTimeout(done, 1000));
+    }
     const data = scenario.data[locale];
     await scenario.seed(db, data);
 
@@ -64,6 +72,7 @@ try {
       steps.push({ events: r.take(), pcm: voices[locale][i] });
     }
     await context.close();
+    filmed = Date.now();
 
     const video = `${assets}/film-${locale}.mp4`;
     const seconds = await film(steps, { video, poster: `${assets}/film-${locale}.webp`, wav: `${work}/voice-${locale}.pcm` });
