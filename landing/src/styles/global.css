@@ -1297,6 +1297,11 @@ dialog h2 {
 .prose figure {
   margin-block: 40px 48px;
 }
+/* A picture taken at phone width stays that narrow, so it is not blown up on a desktop. */
+.prose figure img.phone {
+  max-width: 440px;
+  margin-inline: auto;
+}
 .prose figure img,
 .film player-stack,
 .film video {

@@ -55,7 +55,16 @@ try {
     const page = await context.newPage();
     page.on('requestfailed', (request) => console.error('failed:', request.url().split(/[?#]/)[0], request.failure()?.errorText));
     await acceptAllCookies(page);
-    await setAuthSession(page, owner.email, owner.password);
+    // The same restarting auth service can refuse the first sign-in.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await setAuthSession(page, owner.email, owner.password);
+        break;
+      } catch (error) {
+        if (attempt === 30) throw error;
+        await new Promise((done) => setTimeout(done, 1000));
+      }
+    }
     const shotsDir = `${assets}/${locale}`;
     mkdirSync(shotsDir, { recursive: true });
     const r = recorder(page, { shotsDir, db });
@@ -85,6 +94,7 @@ try {
   console.log(`voice: ${usage.input} text tokens, ${usage.output} audio tokens`);
 } finally {
   await browser.close();
+  await scenario.close?.();
   stopApp();
   if (!process.env.KEEP_STACK) stopStack();
 }

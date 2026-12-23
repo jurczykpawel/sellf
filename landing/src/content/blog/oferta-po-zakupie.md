@@ -38,7 +38,7 @@ Najpierw dodaj w Sellfie oba produkty: kurs i konsultację. Konsultacja musi by�
 4. Ustaw **Typ zniżki** na **Procentowa (%)** i **Wartość zniżki** na 25.
 5. W polu **Czas trwania oferty** wpisz na przykład 15 minut. Możesz wybrać od 1 do 1440 minut, czyli najwyżej dobę.
 
-   <figure><img src="/assets/blog/oferta-po-zakupie/pl/krok-1-po-zakupie.webp" alt="Sekcja Po zakupie: konsultacja ze zniżką 25% przez 15 minut" width="1440" height="1760" loading="lazy"></figure>
+   <figure><img src="/assets/blog/oferta-po-zakupie/pl/krok-1-po-zakupie.webp" alt="Sekcja Po zakupie: konsultacja ze zniżką 25% przez 15 minut" width="864" height="2362" loading="lazy" class="phone"></figure>
 
 6. Kliknij **Aktualizuj produkt**.
 
@@ -46,7 +46,7 @@ Najpierw dodaj w Sellfie oba produkty: kurs i konsultację. Konsultacja musi by�
 
 Po zapłaceniu za kurs kupujący trafia do koszyka konsultacji. Adres e-mail ma już wpisany, a nad formularzem widzi rabat i odliczanie. Kod zniżki jest już zastosowany, więc nie musi niczego przepisywać. W przykładzie zamiast 200 zł widzi 150 zł. To osobna płatność, więc potwierdza ją jeszcze raz.
 
-<figure><img src="/assets/blog/oferta-po-zakupie/pl/krok-2-licznik.webp" alt="Koszyk konsultacji po zakupie kursu, z rabatem i odliczaniem" width="1440" height="962" loading="lazy"></figure>
+<figure><img src="/assets/blog/oferta-po-zakupie/pl/krok-2-licznik.webp" alt="Koszyk konsultacji po zakupie kursu, z rabatem i odliczaniem" width="955" height="1308" loading="lazy" class="phone"></figure>
 
 ## Na co uważać
 

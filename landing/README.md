@@ -67,7 +67,9 @@ Order: scenario → recording → pictures in the text. Write `tutorials/<slug>.
 GEMINI_API_KEY=… bun run tutorial -- <slug> [pl|en]   # e.g. oferta-po-zakupie
 ```
 
-It starts a throwaway Supabase stack (`sellf-film`) and the panel from `../admin-panel`, and writes `film-<lang>.mp4`, its poster and `<lang>/*.webp` to `public/assets/blog/<slug>/`, then prints the `<img>` tags. The two `.mp4` files are ignored by git, so they do not grow the public history: deploy from a folder that has them. Needs Docker, ffmpeg, `bun install` in both folders and Stripe test keys in `admin-panel/.env.local`.
+The voice model allows 100 sentences a day; `TTS_MODEL=gemini-3.8-flash-tts` takes over when they are used up.
+
+It starts a throwaway Supabase stack (`sellf-film`) and the panel from `../admin-panel`, and writes `film-<lang>.mp4`, its poster and `<lang>/*.webp` to `public/assets/blog/<slug>/`, then prints the `<img>` tags. The two `.mp4` files are ignored by git, so they do not grow the public history: deploy from a folder that has them. Needs Docker, ffmpeg, `bun install` in both folders and Stripe test keys in `admin-panel/.env.local`; the webhook film also needs `cloudflared`.
 
 ## Optional analytics
 
