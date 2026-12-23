@@ -2315,5 +2315,6 @@
   "ab61bf4973e9f89e91b0b9be8a001814b689ced0": ["none — a one-time repair of the product owner column on upgrade; nothing to configure"],
   "787ea98442079788ff9763d64ae6ba2515abf0c5": ["configuration.md"],
   "1f7bf7c0d6bc92deb85fc625f2b694e67ef9efec": ["none — repository release and docs publishing jobs; nothing changes in a shop"],
-  "48c3ae1fe2d478495c7897ae4aface6f16a3151d": ["none — moderation of the project's public GitHub repository; nothing changes in a shop"]
+  "48c3ae1fe2d478495c7897ae4aface6f16a3151d": ["none — moderation of the project's public GitHub repository; nothing changes in a shop"],
+  "d8850f0f93887a9227f2a435aa85e77af3c9ddc0": ["none — the moderation script and the bug form of the public GitHub repository; nothing changes in a shop"]
 }
