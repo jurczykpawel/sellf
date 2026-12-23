@@ -49,7 +49,7 @@ let allProductIds: string[] = [];
 // ============================================================================
 
 function generateSessionId(prefix: string): string {
-  return `cs_test_${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return `cs_test_${prefix.replaceAll('_', '')}${Date.now()}${Math.random().toString(36).slice(2, 8)}`;
 }
 
 async function getProductBySlug(slug: string) {
