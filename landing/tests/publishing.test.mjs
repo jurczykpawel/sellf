@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { pageProblems, robotsProblems, allPosts } from '../blog-validation.mjs';
 import { make, text } from './post-fixture.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -15,8 +16,10 @@ after(() => made.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true 
 
 const titles = { pl: 'Jak zebrać maile przed premierą & długo po niej', en: 'How to collect emails before your launch & after' };
 function post(slug, lang, head) {
-  const body = `${text(lang)}\n<player-stack src="/assets/blog/${slug}/film.mp4"></player-stack>\n`;
-  return make(lang, { head: { title: titles[lang], ...head }, body });
+  const body = `${text(lang)}\n<player-stack src="/assets/blog/${slug}/film.mp4" poster="/assets/blog/${slug}/film.webp" title="Film"></player-stack>\n`;
+  const description = /^description: "(.*)"$/m.exec(make(lang))[1];
+  const own = slug === 'gotowy' ? { title: titles[lang] } : { title: titles[lang].replace('&', '-'), keyword: lang === 'pl' ? 'maile przed' : 'emails before', description: description.replace('.', '!') };
+  return make(lang, { head: { ...own, ...head }, body });
 }
 
 /** Copy of the site with these posts; returns a reader of its built `dist`. */
@@ -35,14 +38,14 @@ function build(posts, env = {}) {
     fs.writeFileSync(path.join(dir, `src/content/blog/${slug}.md`), post(slug, 'pl', head));
     fs.writeFileSync(path.join(dir, `src/content/blog/en/${slug}.md`), post(slug, 'en', head));
     fs.mkdirSync(path.join(dir, `public/assets/blog/${slug}`), { recursive: true });
-    fs.writeFileSync(path.join(dir, `public/assets/blog/${slug}/film.mp4`), 'film');
+    fs.writeFileSync(path.join(dir, `public/assets/blog/${slug}/film.mp4`), Buffer.from('6d766864' + '00'.repeat(12) + '000003e800002ee0', 'hex')); // mvhd: 12 s
   }
   for (const args of [['scripts/check-blog.mjs'], ['node_modules/astro/bin/astro.mjs', 'build'], ['scripts/publishing.mjs']]) {
     const run = spawnSync(process.execPath, args, { cwd: dir, env: { ...process.env, BLOG_DRAFTS: '', ...env }, encoding: 'utf8' });
     assert.equal(run.status, 0, `${args.join(' ')}\n${run.stdout}\n${run.stderr}`);
   }
   const file = (name) => path.join(dir, 'dist', name);
-  return { file, has: (name) => fs.existsSync(file(name)), read: (name) => fs.readFileSync(file(name), 'utf8') };
+  return { dir, file, has: (name) => fs.existsSync(file(name)), read: (name) => fs.readFileSync(file(name), 'utf8') };
 }
 
 const locs = (site) => [...site.read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
@@ -119,6 +122,8 @@ test('a published post is found by search engines, feed readers and social cards
     );
     assert.match(html, /"@type":"BreadcrumbList".*"position":3,"name":"[^"]+","item":"[^"]+\/blog\/gotowy\/"/);
     assert.match(html, /class="byline"[^>]*>Sellf</);
+    assert.ok(html.includes(`"@type":"VideoObject","name":"Film"`) && html.includes('"contentUrl":"https://sellf.app/assets/blog/gotowy/film.mp4"'));
+    assert.ok(html.includes('"duration":"PT12S"') && html.includes('"thumbnailUrl":"https://sellf.app/assets/blog/gotowy/film.webp"'));
     assert.match(html, /data-film="[^"]*ctaEnd[^"]*https:\/\/demo\.sellf\.app/, 'a film ends with a step to the demo');
     const { width, height } = await sharp(site.file(`og/blog/gotowy-${lang}.png`)).metadata();
     assert.deepEqual([width, height], [1200, 630]);
@@ -138,4 +143,40 @@ test('a change date moves the sitemap, the feed and the structured data', () => 
   assert.equal(site.read('sitemap.xml').match(/<lastmod>2026-03-05<\/lastmod>/g).length, 4);
   assert.match(site.read('blog/rss.xml'), /<lastBuildDate>Thu, 05 Mar 2026 /);
   assert.match(site.read('blog/gotowy/index.html'), /"dateModified":"2026-03-05"/);
+});
+
+test('a built page or publishing file with a gap is reported', () => {
+  const site = build({ gotowy: {}, szkic: { draft: true } }, { BLOG_DRAFTS: 'true' });
+  const posts = allPosts(path.join(site.dir, 'src/content/blog')).filter((p) => p.lang === 'pl');
+  const [ready, draft] = ['gotowy', 'szkic'].map((slug) => posts.find((p) => p.slug === slug));
+  const files = (slug) => ({ html: site.read(`blog/${slug}/index.html`), sitemap: site.read('sitemap.xml'), rss: site.read('blog/rss.xml'), llms: site.read('llms.txt') });
+  const good = files('gotowy');
+  assert.deepEqual([pageProblems(ready, good), pageProblems(draft, files('szkic'))], [[], []]);
+  for (const [name, part, find, put, expected] of [
+    ['a second h1', 'html', '</h1>', '</h1><h1>x</h1>', /2 nagłówków h1/],
+    ['canonical', 'html', 'rel="canonical"', 'rel="x"', /canonical/],
+    ['hreflang', 'html', /hreflang="en"/g, 'hreflang="x"', /hreflang en/],
+    ['BlogPosting', 'html', '"BlogPosting"', '"X"', /brak BlogPosting/],
+    ['author address', 'html', '"url":"https://sellf.app/"', '"x":""', /author/],
+    ['BreadcrumbList', 'html', 'BreadcrumbList', 'X', /brak BreadcrumbList/],
+    ['VideoObject', 'html', '"VideoObject"', '"X"', /VideoObject/],
+    ['visible author', 'html', 'class="byline"', 'class="x"', /autora/],
+    ['visible date', 'html', '<time datetime="2026-01-02"', '<time datetime="2025-01-02"', /daty/],
+    ['noindex on a published post', 'html', 'content="index, follow"', 'content="noindex"', /index, follow/],
+    ['sitemap', 'sitemap', /<lastmod>[^<]+<\/lastmod>/g, '', /sitemap\.xml/],
+    ['rss', 'rss', /<link>[^<]+gotowy\/<\/link>/, '', /rss\.xml/],
+    ['llms.txt', 'llms', /blog\/gotowy\//g, '', /llms\.txt/],
+  ]) {
+    const broken = { ...good, [part]: good[part].replace(find, put) };
+    assert.match(pageProblems(ready, broken).join('\n'), expected, name);
+  }
+  const shown = { ...good, html: files('szkic').html.replace('content="noindex"', 'content="index, follow"') };
+  assert.match(pageProblems(draft, shown).join(), /noindex/);
+  assert.deepEqual(robotsProblems(site.read('robots.txt')), []);
+  assert.match(robotsProblems('User-agent: *\nAllow: /\n\nUser-agent: PerplexityBot\nDisallow: /\n').join(), /PerplexityBot/);
+
+  fs.writeFileSync(site.file('blog/gotowy/index.html'), good.html.replace('BreadcrumbList', 'X'));
+  const run = spawnSync(process.execPath, ['scripts/publishing.mjs'], { cwd: site.dir, encoding: 'utf8' });
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /blog\/gotowy\/index\.html: brak BreadcrumbList/);
 });

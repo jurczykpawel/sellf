@@ -26,12 +26,44 @@ test('a complete pair passes', () => assert.equal(problems(pair()), ''));
 test('the real blog passes', () => assert.deepEqual(blogProblems(fileURLToPath(new URL('../src/content/blog/', import.meta.url))), []));
 test('a ready post in one language stops the build', () => assert.match(problems({ 'wpis.md': make('pl') }), /gotowy w pl, a w en brakuje pliku/));
 test('a draft translation holds the ready original back', () => assert.match(problems(pair({}, { head: { draft: true } })), /gotowy w pl, a w en ma draft: true/));
-test('a pair of drafts passes', () => assert.equal(problems(pair({ head: { draft: true, title: 'x' } }, { head: { draft: true } })), ''));
+const draft = { head: { draft: true } };
+test('a pair of drafts passes', () => assert.equal(problems(pair(draft, draft)), ''));
+test('a draft meets the same rules', () => assert.match(problems(pair({ head: { draft: true, title: 'x' } }, draft)), /blog\/wpis\.md: tytuł z dopiskiem/));
+test('a draft without its other language is refused', () => assert.match(problems({ 'wpis.md': make('pl', draft) }), /blog\/en\/wpis\.md: .*brakuje pliku/));
+
+const answer = (words) => `maile przed premierą zbierzesz np. 5.12 za 49,99 zł w wersji 2026.12.5. ${filler('Slowo', words - 12)}.`;
+test('a first paragraph of 60 words passes', () => assert.equal(problems(pair({ lead: answer(60) })), ''));
+for (const [name, lead, expected] of [
+  ['61 words', answer(61), /pierwszy akapit ma 61 słów, ma mieć do 60/],
+  ['one sentence', 'maile przed premierą np. 5 za 49,99 zł.', /pierwszy akapit ma 1 zdań/],
+  ['four sentences', 'maile przed premierą. Raz. Dwa. Trzy.', /pierwszy akapit ma 4 zdań/],
+])
+  test(`first paragraph: ${name}`, () => assert.match(problems(pair({ lead })), expected));
+
+// A second post with its own title, description and phrase.
+const other = (lang, head, body = text(lang)) => {
+  const pl = lang === 'pl';
+  const own = { title: pl ? 'Jak zebrać maile przed premierą nowego ebooka' : 'How to collect emails before your ebook launch', keyword: pl ? 'maile przed' : 'emails before' };
+  const description = /^description: "(.*)"$/m.exec(make(lang))[1].replace('.', '!');
+  return make(lang, { head: { ...own, description, ...head }, body });
+};
+const two = (first, second, head) => ({ ...pair(first('pl'), first('en')), 'inny.md': second('pl', head), 'en/inny.md': second('en', head) });
+const linking = (head) => (lang) => ({ head, body: `${text(lang)}\n[Drugi](${lang === 'pl' ? '' : '/en'}/blog/inny/)\n` });
+test('two posts with their own words pass, a draft may link a draft', () => assert.equal(problems(two(linking({ draft: true }), other, { draft: true })), ''));
+test('a published post cannot link a draft', () => assert.match(problems(two(linking({}), other, { draft: true })), /blog\/wpis\.md: link \/blog\/inny\/ prowadzi do szkicu/));
+test('two posts cannot share a title, a description or a phrase', () => {
+  const found = problems(two(() => ({}), (lang) => make(lang)));
+  for (const field of ['tytuł', 'opis', 'fraza'])
+    assert.match(found, new RegExp(`blog/wpis\\.md: ${field} „.+” jest już we wpisie src/content/blog/inny\\.md`));
+});
+
 test('a translation without an original is refused', () => assert.match(problems({ 'en/wpis.md': make('en') }), /brak polskiego oryginału/));
 for (const [name, pl, en, expected] of [
   ['an English link without /en/', {}, { link: '/#pricing' }, /bez prefiksu języka \/en\//],
   ['a link to a place the landing lacks', { link: '/ceny/' }, {}, /nie ma na stronie/],
   ['no link to the offer', { link: '/blog/' }, {}, /żadnego linku do oferty/],
+  ['no heading that asks', { body: text('pl').replace('Jak zebrać', 'Jakość:') }, {}, /blog\/wpis\.md: żaden nagłówek ## z frazą nie jest pytaniem/],
+  ['no question in English', {}, { body: text('en').replace('How to collect', 'Collect') }, /en\/wpis\.md: żaden nagłówek/],
   ['a short title', { head: { title: 'Maile' } }, {}, /tytuł z dopiskiem „· Sellf”/],
   ['a long description', { head: { description: 'x'.repeat(170) } }, {}, /opis ma 170 znaków/],
   ['the phrase missing from the first words', { lead: filler('slowo', 60) }, {}, /pierwszych 40 słowach/],
@@ -52,12 +84,12 @@ for (const [name, pl, en, expected] of [
 const media = (lang, name) => ({ body: `![Panel](/assets/blog/wpis/${lang}/${name}.webp) ![Film](/assets/blog/wpis/film-${lang}.webp)\n${text(lang)}` });
 test('each language may show its own pictures of the same things', () => assert.equal(problems(pair(media('pl', 'krok'), media('en', 'krok'))), ''));
 test('different pictures in the translation are refused', () => assert.match(problems(pair(media('pl', 'krok'), media('en', 'inny'))), /inne obrazy/));
-test('new:post creates a pair of drafts and refuses to overwrite', () => {
+test('new:post creates a pair of drafts to fill in and refuses to overwrite', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blog-new-'));
   try {
     const made = newPost(dir, 'maile', 'maile przed premierą', '2026-12-22');
     assert.equal(made.length, 2);
-    assert.deepEqual(blogProblems(dir), []);
+    assert.match(blogProblems(dir).join(), /nie jest pytaniem/, 'an unfilled draft stops the build');
     assert.throws(() => newPost(dir, 'maile', 'x'), /już istnieje/);
     assert.throws(() => newPost(dir, 'Zły Adres', 'x'), /Adres wpisu/);
   } finally {

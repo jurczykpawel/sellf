@@ -4,7 +4,7 @@ const meta = (o) => Object.entries(o).filter(([, v]) => v !== undefined).map(([k
 export const text = (lang, { link, lead } = {}) => {
   const pl = lang === 'pl';
   const phrase = pl ? 'maile przed premierą' : 'emails before your launch';
-  return `${lead ?? phrase} ${filler(pl ? 'slowo' : 'word', 320)}\n\n## ${phrase}\n\n[${pl ? 'Licencje Sellfa' : 'Sellf licences'}](${link ?? (pl ? '/#pricing' : '/en/#pricing')})\n\n## ${pl ? 'Start' : 'Launch'}\n`;
+  return `${lead ?? `${phrase}. ${pl ? 'To odpowiedź' : 'That is the answer'}.`}\n\n${filler(pl ? 'slowo' : 'word', 320)}\n\n## ${pl ? 'Jak zebrać' : 'How to collect'} ${phrase}\n\n[${pl ? 'Licencje Sellfa' : 'Sellf licences'}](${link ?? (pl ? '/#pricing' : '/en/#pricing')})\n\n## ${pl ? 'Co widzi kupujący' : 'What the buyer sees'}\n`;
 };
 export const make = (lang, { head = {}, body, ...rest } = {}) => {
   const pl = lang === 'pl';

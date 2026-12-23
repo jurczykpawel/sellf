@@ -1,5 +1,6 @@
 ---
 /** One post: header with the cover, text with the film where the text speaks of it, one step to the offer. */
+import fs from 'node:fs';
 import { render } from 'astro:content';
 import Layout from './Layout.astro';
 import Cover from './Cover.astro';
@@ -31,6 +32,29 @@ const url = `https://sellf.app${post.url}`;
 // A draft has no share image of its own: publishing.mjs draws them only for posts that are out.
 const image = post.draft ? undefined : `https://sellf.app/og/blog/${post.slug}-${locale}.png`;
 const day = (date: Date) => date.toISOString().slice(0, 10);
+/** Length of an mp4 from its `mvhd` box (version 0, what ffmpeg writes); films outside git may be absent. */
+function duration(src: string) {
+  const file = `${process.cwd()}/public${src}`;
+  const bytes = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(0);
+  const at = bytes.indexOf('mvhd');
+  if (at < 0 || bytes[at + 4]) return;
+  return `PT${Math.round(bytes.readUInt32BE(at + 20) / bytes.readUInt32BE(at + 16))}S`;
+}
+const absolute = (path?: string) => path && new URL(path, url).href;
+const videos = (post.entry.body?.match(/<player-stack\b[^>]*>/g) ?? []).map((tag) => {
+  const attr = (name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+  const src = attr('src') ?? '';
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'VideoObject',
+    name: attr('title'),
+    description: post.description,
+    thumbnailUrl: absolute(attr('poster')),
+    uploadDate: `${day(post.date)}T08:00:00Z`,
+    contentUrl: absolute(src),
+    duration: duration(src),
+  };
+});
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -55,6 +79,7 @@ const jsonLd = [
       { name: post.title, item: url },
     ].map((crumb, i) => ({ '@type': 'ListItem', position: i + 1, ...crumb })),
   },
+  ...videos,
 ];
 ---
 

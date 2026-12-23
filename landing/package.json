@@ -13,7 +13,7 @@
     "format:check": "prettier --check .",
     "test:browser": "node tests/browser.mjs",
     "test:consent": "node tests/consent.mjs",
-    "build:drafts": "BLOG_DRAFTS=true astro build --outDir artifacts/drafts-dist && PUBLISH_DIR=../artifacts/drafts-dist/ node scripts/publishing.mjs",
+    "build:drafts": "node scripts/check-blog.mjs && BLOG_DRAFTS=true astro build --outDir artifacts/drafts-dist && PUBLISH_DIR=../artifacts/drafts-dist/ node scripts/publishing.mjs",
     "preview:drafts": "PREVIEW_DIR=artifacts/drafts-dist node scripts/preview.mjs",
     "new:post": "node scripts/new-post.mjs",
     "check:blog": "node scripts/check-blog.mjs",
