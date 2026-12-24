@@ -13,7 +13,7 @@ describe('pages that read orders with the account’s own session', () => {
   it('"My purchases" reads its lines and orders', async () => {
     const lines = await buyer.client.from('payment_line_items').select('id, transaction_id, total_price').eq('transaction_id', paid.id);
     expect(lines.data).toHaveLength(1);
-    const orders = await buyer.client.from('payment_transactions').select('id, metadata, refunded_at, order_details').in('id', [paid.id]);
+    const orders = await buyer.client.from('payment_transactions').select('id, refunded_at, order_details').in('id', [paid.id]);
     expect(orders.error).toBeNull();
     expect(orders.data).toHaveLength(1);
   });
@@ -24,9 +24,9 @@ describe('pages that read orders with the account’s own session', () => {
   });
 
   it('the payment status page finds the order by its Stripe ids', async () => {
-    const bySession = await buyer.client.from('payment_transactions').select('metadata').eq('session_id', paid.session).limit(1).maybeSingle();
-    expect(bySession.data?.metadata).toEqual({ full_name: 'Ann Buyer' });
-    expect((await buyer.client.from('payment_transactions').select('metadata').eq('stripe_payment_intent_id', 'pi_none').limit(1).maybeSingle()).error).toBeNull();
+    const bySession = await buyer.client.from('payment_transactions').select('id').eq('session_id', paid.session).limit(1).maybeSingle();
+    expect(bySession.data?.id).toBe(paid.id);
+    expect((await buyer.client.from('payment_transactions').select('id').eq('stripe_payment_intent_id', 'pi_none').limit(1).maybeSingle()).error).toBeNull();
   });
 
   it('the administrator’s currency list reads paid orders', async () => {
@@ -37,7 +37,7 @@ describe('pages that read orders with the account’s own session', () => {
 });
 
 describe('the other columns stay with the server', () => {
-  it.each(['refund_reason', 'refunded_by', 'cancel_note', 'transfer_details', 'participants_mail_retry_at', '*'])('a buyer cannot select %s', async column => {
+  it.each(['metadata', 'refund_reason', 'refunded_by', 'cancel_note', 'transfer_details', 'participants_mail_retry_at', '*'])('a buyer cannot select %s', async column => {
     const found = await buyer.client.from('payment_transactions').select(column).eq('id', paid.id);
     expect(found.error?.code).toBe('42501');
   });

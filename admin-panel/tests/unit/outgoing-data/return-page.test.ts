@@ -1,6 +1,6 @@
 /**
- * The page after payment hands the buyer's e-mail and name to the offer cookie or thank-you address only in
- * the buyer's own browser: signed in, or holding the device cookie saved with the order. An order
+ * The page after payment hands the buyer's e-mail to the offer cookie or thank-you address only in
+ * the buyer's own browser, and the name only to the signed-in owner of the order: signed in, or holding the device cookie saved with the order. An order
  * without that hash (embed, older orders) forwards on the first return within 60 minutes of payment.
  * REQUIRES: Supabase running locally.
  */
@@ -45,6 +45,7 @@ const slug = `outgoing-return-${crypto.randomUUID()}`;
 const name = 'Jan Kowalski';
 const device = 'd'.repeat(43);
 const sessions: string[] = [];
+const accounts: string[] = [];
 
 beforeAll(async () => {
   const product = await db.from('products').insert({ name: 'Return page', slug, price: 10, currency: 'PLN', is_active: true }).select('id').single();
@@ -54,10 +55,11 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.from('payment_transactions').delete().in('session_id', sessions);
   await db.from('products').delete().eq('id', state.productId);
+  await Promise.all(accounts.map(id => db.auth.admin.deleteUser(id)));
 });
 
 /** An order paid `minutesAgo`, then its return address opened by a browser. */
-async function opened(order: { minutesAgo?: number; bound?: boolean }, visitor: { cookie?: string; signedIn?: boolean }) {
+async function opened(order: { minutesAgo?: number; bound?: boolean }, visitor: { cookie?: string; signedIn?: 'owner' | 'other' }) {
   state.email = `outgoing-return-${crypto.randomUUID()}@example.com`;
   state.sessionId = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`;
   sessions.push(state.sessionId);
@@ -65,9 +67,15 @@ async function opened(order: { minutesAgo?: number; bound?: boolean }, visitor: 
   state.created = Math.floor(paid.getTime() / 1000);
   state.binding = order.bound ? deviceBindingFor(device)! : '';
   state.cookie = visitor.cookie ?? '';
-  state.user = visitor.signedIn ? { id: crypto.randomUUID(), email: state.email } : null;
+  state.user = null;
+  if (visitor.signedIn) {
+    const created = await db.auth.admin.createUser({ email: state.email, email_confirm: true });
+    expect(created.error).toBeNull();
+    accounts.push(created.data.user!.id);
+    state.user = { id: created.data.user!.id, email: state.email };
+  }
   const tx = await db.from('payment_transactions').insert({ session_id: state.sessionId, product_id: state.productId, customer_email: state.email,
-    amount: 1000, currency: 'PLN', status: 'completed', metadata: { full_name: name }, created_at: paid.toISOString() });
+    user_id: visitor.signedIn === 'owner' ? state.user!.id : null, amount: 1000, currency: 'PLN', status: 'completed', metadata: { full_name: name }, created_at: paid.toISOString() });
   expect(tx.error).toBeNull();
   const location = await PaymentStatusPage({ params: Promise.resolve({ locale: 'pl', slug }), searchParams: Promise.resolve({ session_id: state.sessionId }) })
     .then(() => '', (error: Error) => error.message);
@@ -76,7 +84,7 @@ async function opened(order: { minutesAgo?: number; bound?: boolean }, visitor: 
   const { email, name: forwardedName } = readOfferPrefill(response.cookies.get(offerCookieName('next-workshop'))?.value);
   return { email: email ?? null, name: forwardedName ?? null };
 }
-const forwarded = () => ({ email: state.email, name });
+const forwarded = () => ({ email: state.email, name: null });
 const withheld = { email: null, name: null };
 
 describe('order with the device hash of its browser', () => {
@@ -92,5 +100,8 @@ describe('order without a device hash', () => {
 });
 
 describe('signed-in buyer', () => {
-  it('gets the details a week after payment', async () => expect(await opened({ minutesAgo: 10_000, bound: true }, { signedIn: true })).toEqual(forwarded()));
+  it('gets the e-mail and the name a week after payment', async () =>
+    expect(await opened({ minutesAgo: 10_000, bound: true }, { signedIn: 'owner' })).toEqual({ email: state.email, name }));
+  it('gets no name from an order that is not on their account', async () =>
+    expect((await opened({ bound: true }, { signedIn: 'other' })).name).toBeNull());
 });
