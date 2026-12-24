@@ -11,7 +11,7 @@ Przerwa w działaniu (tryb serwisowy) zatrzymuje sklep. Gdy jest włączona:
   odpowiada kodem HTTP `503` z nagłówkiem `Retry-After`, więc wyszukiwarki i przeglądarki wrócą później;
 - nie da się rozpocząć nowej płatności: `/api/create-payment-intent`, `/api/embed/*`,
   `/api/orders/bank-transfer`, `/api/orders/{id}/pay`, odbiór darmowych produktów, kupony i dodatki
-  do zamówienia odpowiadają `503` z `{ "code": "MAINTENANCE", "maintenance": { "message", "expected_end_at" } }`;
+  do zamówienia odpowiadają `503` z `{ "code": "MAINTENANCE", "maintenance": { "message", "expected_end_at" } }`. Reguła czyta adres po odkodowaniu (`%69` to `i`), a adres, którego nie da się odkodować, też jest wstrzymany;
 - bez płatności też nic nowego nie wchodzi: darmowy dostęp nie jest nadawany (także z linku w mailu
   ani na stronie powrotu po płatności), a formularze leadów (`/api/leads/*`), zapisy na listę
   oczekujących i prośby o link do darmowego produktu dostają `503`. Zgłoszenie złożone przed przerwą

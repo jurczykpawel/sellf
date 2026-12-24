@@ -42,6 +42,17 @@ const PAUSED_API: RegExp[] = [
 ];
 
 export function classifyMaintenancePath(pathname: string): MaintenanceSurface | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    // An address that cannot be read is held during the break.
+    return pathname.startsWith('/api/') ? 'api' : 'page';
+  }
+  return surfaceOf(pathname) ?? surfaceOf(decoded);
+}
+
+function surfaceOf(pathname: string): MaintenanceSurface | null {
   if (pathname.startsWith('/api/')) {
     return PAUSED_API.some(pattern => pattern.test(pathname)) ? 'api' : null;
   }

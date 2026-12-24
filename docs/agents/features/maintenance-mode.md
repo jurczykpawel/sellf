@@ -36,7 +36,8 @@ paid complete. Products and settings never change.
   `globalThis` and invalidated in-process on change. An unreachable database never switches it on.
 
 **Where:** `src/proxy.ts` (check before the CSP/auth database calls; OPTIONS pass), what is paused in
-`src/lib/maintenance/surfaces.ts` (pure path list: add new payment-starting routes there),
+`src/lib/maintenance/surfaces.ts` (pure path list: add new payment-starting routes there; an address is matched as
+sent and decoded, and one that cannot be decoded is paused),
 `file.ts`, `state.ts`, `response.ts`, `setting.ts`; panel `MaintenanceSettings` (Settings → System),
 action `lib/actions/maintenance.ts`, API `GET/PATCH /api/v1/system/maintenance`, migration
 `20261118000000_release_2026_12_0.sql`. Docs: `docs-site/.../maintenance.md` (PL/EN).
