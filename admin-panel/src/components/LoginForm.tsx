@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { isValidEmailFormat } from '@/lib/validations/custom-checkout-fields'
+import { isValidEmailFormat } from '@/lib/validations/email-format'
 import { submitMagicLink, magicLinkRetryAt } from '@/lib/auth/magic-link/submit'
 import CaptchaWidget from '@/components/captcha/CaptchaWidget'
 import { useCaptcha } from '@/hooks/useCaptcha'
@@ -47,7 +47,7 @@ export default function LoginForm({ redirectTo, onMagicLinkSent }: { redirectTo?
 
   const handleSubmit = async (e: React.SyntheticEvent, useMagicLink = !passwordLoginEnabled) => {
     e.preventDefault()
-    const emailProblem = email.trim().length > 254 ? t('auth.emailTooLong') : !isValidEmailFormat(email) ? t('auth.invalidEmail') : null
+    const emailProblem = email.trim().length > 254 ? t('auth.emailTooLong') : !isValidEmailFormat(email.trim()) ? t('auth.invalidEmail') : null
     setEmailError(emailProblem)
     if (emailProblem) { document.getElementById('email')?.focus(); return }
     if (useMagicLink) {
