@@ -310,6 +310,7 @@ Sellf does not send transactional emails for subscription events. It dispatches 
   - `subscription.renewal_upcoming`
   - `invoice.paid`
   - `invoice.payment_failed`
+  - and more: [Webhooks](https://docs.sellf.app/webhooks/)
 - **Secret key** - HMAC-SHA256 signature
 - **Active/Inactive** - Toggle
 
@@ -689,11 +690,11 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 ## High Priority
 
-### 2. GTM Integration Phase 2
+### 1. GTM Integration Phase 2
 - **Status**: Planned
 - **Description**: Google OAuth App + one-click setup with automatic Container and Tags creation
 
-### 3. Real-time Social Proof
+### 2. Real-time Social Proof
 - **Status**: Planned
 - **Features**:
   - "Just Bought" popup (anonymized notification)
@@ -701,7 +702,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Live Viewer Count
   - Per-product configuration
 
-### 4. Transactional Emails & Logs
+### 3. Transactional Emails & Logs
 - **Status**: Planned
 - **Features**:
   - EmailLabs / AWS SES
@@ -709,7 +710,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Admin UI for browsing
   - React Email / MJML templates
 
-### 5. Follow-up Email Sequences
+### 4. Follow-up Email Sequences
 - **Status**: Planned
 - **Features**:
   - Per-product email automation
@@ -719,14 +720,14 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Types: Welcome, Educational, Upsell, Re-engagement
   - Analytics: open rates, click rates, conversion rates
 
-### 6. Invoicing Integration
+### 5. Invoicing Integration
 - **Status**: Fakturownia shipped; iFirma and KSeF planned
 
 ---
 
 ## Medium Priority
 
-### 9. AI Landing Page Generator
+### 6. AI Landing Page Generator
 - **Status**: Planned
 - **Features**:
   - One-click generation
@@ -734,7 +735,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Design automation
   - Checkout integration
 
-### 10. Automated Review Collection
+### 7. Automated Review Collection
 - **Status**: Planned
 - **Features**:
   - Auto-request emails X days after purchase
@@ -742,7 +743,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Verified buyer badge
   - Checkout widget with top reviews
 
-### 11. Privacy-First Cart Recovery
+### 8. Privacy-First Cart Recovery
 - **Status**: Planned
 - **Features**:
   - Real-time email capture
@@ -751,7 +752,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Automated follow-up
   - Dynamic coupon code
 
-### 12. Subscription Upgrades / Downgrades & MRR Dashboard
+### 9. Subscription Upgrades / Downgrades & MRR Dashboard
 - **Status**: Planned (subscriptions MVP shipped, see section 4a)
 - **Features**:
   - Plan switching (upgrade/downgrade with prorated billing)
@@ -759,7 +760,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - MRR / churn / LTV dashboard
   - Cohort retention curves
 
-### 13. Polish Payment Gateways
+### 10. Polish Payment Gateways
 - **Status**: Planned
 - **Providers**: PayU, Przelewy24, Tpay
 - **Features**:
@@ -767,14 +768,14 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Webhooks
   - Refunds
 
-### 14. Payment Balancer
+### 11. Payment Balancer
 - **Status**: Planned
 - **Features**:
   - Failover switching
   - Smart routing by currency/fees
   - Zero-downtime switching
 
-### 15. Advanced Video Player
+### 12. Advanced Video Player
 - **Status**: Planned (Presto Player inspired)
 - **Features**:
   - Custom styling (colors, buttons, logo)
@@ -784,7 +785,7 @@ configured hostname or a direct subdomain qualifies. Source of truth:
   - Protection (prevent downloads)
   - Analytics (watch %, heatmaps)
 
-### 16. Self-Service Account Deletion
+### 13. Self-Service Account Deletion
 - **Status**: Planned
 - **GDPR requirement**
 - **Features**:
@@ -797,18 +798,18 @@ configured hostname or a direct subdomain qualifies. Source of truth:
 
 ## Low Priority / Ideas
 
-### 18. In-App File Hosting
+### 14. In-App File Hosting
 - Supabase Storage, AWS S3, Cloudinary, Bunny CDN
 - Upload UI
 - Signed URLs, watermarking
 
-### 19. Mux Video Integration
+### 15. Mux Video Integration
 - Alternative video hosting
 
-### 20. Related Products
+### 16. Related Products
 - Cross-selling sections
 
-### 22. Video Course Structure
+### 17. Video Course Structure
 - Chapters & Lessons
 - Progress tracking
 - Sequential unlocking
