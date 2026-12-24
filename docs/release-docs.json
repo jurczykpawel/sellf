@@ -2356,5 +2356,10 @@
   "6d4139c6283e70bf63787257c3a813488dff645a": ["none — the bundle page shows the same list and saving"],
   "352878c879966cbdcb1728400bb8fe614ffa02f2": ["none — an internal cache change with no visible effect"],
   "1c61cf051a48e96f342b2bc4d9fcce51b4ba4463": ["none — hidden products disappear from public lists as they already do from the shop"],
-  "6cbc5f530afb5ec5abe28cd45973b7022983ab57": ["custom-checkout.md"]
+  "6cbc5f530afb5ec5abe28cd45973b7022983ab57": ["custom-checkout.md"],
+  "2fde52f139d4f61037bef7016fcd503ca9e5c338": ["none — an honest buyer sees no change; profile and order details stay with the owner of the order"],
+  "e84e8addcaaa99208c33acde38d5a7d52a676a7e": ["none — ordinary sign-ups and profiles work as before"],
+  "4313dc1284692ff7c40ee2405c77343f74dd3125": ["none — the old return address leads to the same page as before"],
+  "032420df9a07bf0999571501a2da356b0726eaf2": ["buyer-emails.md"],
+  "1619f1ff04ce16be18ee1b75c80bdf9808cb2716": ["buyer-emails.md"]
 }
