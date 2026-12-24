@@ -107,7 +107,7 @@ export default {
         await tab.goto(`/${locale}/dashboard/payments`, { timeout: 180_000 });
         const rows = tab.locator('tbody');
         await rows.getByText('anna@example.com').first().waitFor({ timeout: 120_000 });
-        await tab.addStyleTag({ content: 'nextjs-portal,[data-sonner-toaster]{display:none!important}table{width:360px!important;min-width:0!important}td:nth-child(1),td:nth-child(n+4),th{display:none!important}td{padding:10px 8px!important;white-space:normal!important}tbody tr:nth-child(n+7){display:none!important}' });
+        await tab.addStyleTag({ content: 'nextjs-portal,[data-sonner-toaster]{display:none!important}table{width:360px!important;min-width:0!important}td:nth-child(1),td:nth-child(n+4),th{display:none!important}td{padding:10px 8px!important;white-space:normal!important}tbody tr:nth-child(n+6){display:none!important}' });
         const png = await rows.screenshot({ animations: 'disabled' });
         await sharp(png).webp({ quality: 86 }).toFile(resolve(import.meta.dirname, `../public/assets/blog/zaplac-ile-chcesz/${locale}/${this.shot.name}.webp`));
         await tab.close();

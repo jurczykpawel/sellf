@@ -54,7 +54,7 @@ export default {
     {
       say: {
         pl: 'Na pulpicie masz przychód z pięćdziesięciu sprzedaży: dwa tysiące czterysta pięćdziesiąt złotych. Od tego odejmujesz opłaty za kartę i mały serwer. VAT rozliczasz po swojej stronie.',
-        en: 'The dashboard shows the revenue of fifty sales: nine hundred and fifty dollars. From that you take off the card fees and a small server. You handle sales tax yourself.',
+        en: 'The dashboard shows the revenue of fifty sales: nine hundred and fifty dollars. From that you take off the card fees and a small server. You handle sales tax yourself, and there is no monthly platform plan to pay.',
       },
       shot: { name: 'krok-1-pulpit', alt: { pl: 'Przychód z pięćdziesięciu sprzedaży na pulpicie Sellfa', en: 'The revenue of fifty sales on the Sellf dashboard' } },
       async run(r, { locale, m }) {

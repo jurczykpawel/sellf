@@ -25,11 +25,13 @@ Kuba wrote a first recipe collection as a PDF and does not know whether it shoul
 
 1. In the product, in the price section, enter $20 as the price and tick **Allow customer to choose price**.
 2. In **Minimum Price**, enter $5.
-3. Next to **Show preset amount buttons**, enter the suggestions: $10, $20 and $30. Save the product.
+3. Next to **Show buttons with predefined amounts**, enter the suggestions: $10, $20 and $30. Save the product.
+
+<figure><img src="/assets/blog/zaplac-ile-chcesz/en/krok-1-ustawienie.webp" alt="Allow customer to choose price ticked, a minimum of 5 and suggestions 10, 20, 30" width="802" height="590" loading="lazy" class="phone"></figure>
 
 At checkout the buyer sees **Choose Your Amount**: three buttons, a field for their own amount and a note about the minimum. The price from step 1 is selected to start with, so it works as your hint.
 
-<figure><img src="/assets/blog/zaplac-ile-chcesz/en/krok-2-kwota.webp" alt="The Choose Your Amount block with three suggestions and an own-amount field" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zaplac-ile-chcesz/en/krok-2-kwota.webp" alt="The Choose Your Amount block with three suggestions and an own-amount field" width="1003" height="562" loading="lazy" class="phone"></figure>
 
 ## A worked example with 20 sales
 
@@ -45,6 +47,10 @@ These are made-up payments, to show how to count. For a standard US card Stripe 
 The average payment is $17.50, and after the fee you keep $16.69 per sale. Sellf takes no commission. Your shop runs on your own server, so count that cost separately.
 
 Now a small payment. At $1 Stripe takes 33¢, about a third. At $5 it is 45¢, and at $20 it is 88¢. The fixed 30¢ weighs more the smaller the amount, so give your lowest amount some room.
+
+After the sales you see every payment and its amount in **Payments**.
+
+<figure><img src="/assets/blog/zaplac-ile-chcesz/en/krok-3-platnosci.webp" alt="The payments list with different amounts from buyers" width="864" height="685" loading="lazy" class="phone"></figure>
 
 ## Rules worth knowing
 

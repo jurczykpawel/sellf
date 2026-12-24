@@ -34,6 +34,8 @@ We compare four ways at one price: a $19 file. The card fee is the same everywhe
 | 50 sales ($950) | $162.55 | $90.55 | $141.55 | **$48.55** |
 | 200 sales ($3,800) | $650.20 | $275.20 | $269.20 | **$176.20** |
 
+<figure><img src="/assets/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/en/krok-1-pulpit.webp" alt="The revenue of fifty sales on the Sellf dashboard" width="898" height="506" loading="lazy" class="phone"></figure>
+
 ## What wins when you sell little?
 
 An account with no subscription. Up to 6 sales a month, Payhip’s free plan (5%, $0) costs less than a Sellf shop with its server. From 7 sales, your own shop is cheaper. At 10 sales the free Payhip plan costs $18.01 and Sellf $14.51, a few dollars apart, so pick what you can set up fastest. A Payhip account works right away, while your own shop has to be set up and kept up to date.

@@ -35,6 +35,8 @@ Porównujemy cztery sposoby dla jednej ceny: plik za 49 zł. Opłata za kartę j
 | 50 sztuk (2450 zł) | 233,75 zł | 256,22 zł | 498,02 zł | **111,68 zł** |
 | 200 sztuk (9800 zł) | 935,00 zł | 663,47 zł | 758,27 zł | **371,93 zł** |
 
+<figure><img src="/assets/blog/ile-kosztuje-sprzedaz-produktow-cyfrowych/pl/krok-1-pulpit.webp" alt="Przychód z pięćdziesięciu sprzedaży na pulpicie Sellfa" width="898" height="506" loading="lazy" class="phone"></figure>
+
 Przy naffy liczymy prowizję bez VAT. Jeśli nie odliczasz VAT, płacisz 7,38%, czyli przy 50 sztukach około 268 zł.
 
 ## Co wygrywa przy małej sprzedaży?

@@ -28,9 +28,11 @@ Kuba napisał pierwszy zbiór przepisów w PDF i nie wie, czy ma kosztować 19 z
 2. W polu **Cena minimalna** wpisuje 10 zł.
 3. Przy **Pokaż przyciski z predefiniowanymi kwotami** wpisuje propozycje: 20, 40 i 60 zł. Zapisuje produkt.
 
+<figure><img src="/assets/blog/zaplac-ile-chcesz/pl/krok-1-ustawienie.webp" alt="Zaznaczone „Pozwól klientowi wybrać cenę”, cena minimalna 10 i propozycje 20, 40, 60" width="802" height="552" loading="lazy" class="phone"></figure>
+
 Kupujący na kasie widzi blok **Wybierz kwotę**: trzy przyciski, pole na własną kwotę i dopisek o minimum. Cena z kroku 1 jest zaznaczona na początek, więc to ona działa jak Twoja podpowiedź.
 
-<figure><img src="/assets/blog/zaplac-ile-chcesz/pl/krok-2-kwota.webp" alt="Blok Wybierz kwotę z trzema propozycjami i polem na własną" width="900" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zaplac-ile-chcesz/pl/krok-2-kwota.webp" alt="Blok Wybierz kwotę z trzema propozycjami i polem na własną" width="1003" height="562" loading="lazy" class="phone"></figure>
 
 ## Rachunek na przykładzie 20 zakupów
 
@@ -46,6 +48,10 @@ To wymyślone wpłaty, żeby pokazać, jak liczyć. Stripe za standardową kart�
 Średnio wpłata wynosi 35 zł, a po opłacie zostaje 33,48 zł od sprzedaży. Sellf nie bierze prowizji. Twój sklep działa na Twoim serwerze, a ten koszt liczysz osobno.
 
 Teraz mała wpłata. Przy 2 zł Stripe bierze 1,03 zł, czyli ponad połowę. Przy 10 zł to 1,15 zł, a przy 40 zł 1,60 zł. Stała złotówka waży tym więcej, im mniejsza kwota, dlatego najniższą kwotę ustaw z zapasem.
+
+Po zakupach każdą wpłatę z jej kwotą widzisz w **Płatnościach**.
+
+<figure><img src="/assets/blog/zaplac-ile-chcesz/pl/krok-3-platnosci.webp" alt="Lista płatności z różnymi kwotami od kupujących" width="864" height="685" loading="lazy" class="phone"></figure>
 
 ## Zasady, które warto znać
 
