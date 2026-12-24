@@ -41,8 +41,14 @@ async function signDueLicenses(db: ReturnType<typeof createAdminClient>): Promis
 /**
  * Mails the current key of every license signed again that the mail channel has not taken over yet. A mail
  * queued for later or left to the webhook (buyer emails off) counts as taken over.
+ * The pace is the mailer's: one queued mail ends the run, and while a license mail waits for the sending limit
+ * no new one starts, so a large shop neither wears out the retries nor crowds out sign-in links.
  */
 async function mailNewKeys(db: ReturnType<typeof createAdminClient>): Promise<void> {
+  const waiting = await db.from('auth_mail_retries').select('id').eq('kind', 'license').eq('last_error', 'rate_limited')
+    .is('given_up_at', null).limit(1);
+  if (waiting.error) throw new Error('Mail queue unavailable');
+  if (waiting.data.length) return;
   const { data, error } = await db.from('license_reissues')
     .select('id, issued_licenses!inner(email, user_id, license_key, customer_locale, access_grant_id, issuance_source, product_name, products(slug, name))')
     .is('mailed_at', null).is('issued_licenses.revoked_at', null)
@@ -50,6 +56,7 @@ async function mailNewKeys(db: ReturnType<typeof createAdminClient>): Promise<vo
     .order('created_at').limit(BATCH);
   if (error) throw new Error('New license mails unavailable');
   for (const { id, issued_licenses: license } of data) {
+    let queued = false;
     if (license.email) {
       const slug = license.products?.slug ?? parseLicenseClaims(license.license_key)?.product ?? '';
       const locale = license.customer_locale;
@@ -61,9 +68,11 @@ async function mailNewKeys(db: ReturnType<typeof createAdminClient>): Promise<vo
         ...(locale === 'pl' || locale === 'en' ? { locale } : {}),
       });
       if (delivery === 'failed') continue;
+      queued = delivery === 'pending';
     }
     const saved = await db.from('license_reissues').update({ mailed_at: new Date().toISOString() }).eq('id', id);
     if (saved.error) console.error('[license-reissue] Mail state not saved:', id);
+    if (queued) break;
   }
 }
 

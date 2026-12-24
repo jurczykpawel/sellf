@@ -28,9 +28,9 @@ describe('license.reissued', () => {
     expect(stored).not.toContain(old.token.split('.')[1]);
 
     const trigger = vi.spyOn(WebhookService, 'trigger');
-    for (let i = 0; i < 20 && sql(`SELECT count(*) FROM public.business_events WHERE event_type='license.reissued' AND payload->'licenseRow'->>'id'='${old.id}' AND dispatched_at IS NULL;`) !== '0'; i++) {
-      await runBusinessEvents(shop.client);
-    }
+    // A run claims the 100 oldest events of the shared queue: put this one first.
+    sql(`UPDATE public.business_events SET next_attempt_at='epoch' WHERE event_type='license.reissued' AND payload->'licenseRow'->>'id'='${old.id}';`);
+    await runBusinessEvents(shop.client);
     const sent = trigger.mock.calls.filter(([event, data]) => event === 'license.reissued' && (data as { license: { id: string } }).license.id === old.id);
     trigger.mockRestore();
     expect(sent).toHaveLength(1);

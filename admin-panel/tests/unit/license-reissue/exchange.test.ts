@@ -1,5 +1,4 @@
 /** POST /api/licenses/exchange: an application holding a replaced key gets the current one. */
-import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 import { licenseShop, session, sql } from './shop';

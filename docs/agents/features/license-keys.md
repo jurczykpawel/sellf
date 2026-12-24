@@ -43,6 +43,8 @@ default on, or `request_license_reissue()` later; both write `audit_log`). Invar
 - The mail goes through `sendLicenseMail({ replaced })`, keyed by order, product and `kid`; `mailed_at` is set
   once the mail channel took it (sent, queued or left to the webhook), otherwise the next run repeats it.
   `.Data.license_replaced` adds the "previous key stopped working" sentence to both templates.
+- The pace is the mailer's (`mailNewKeys`): a queued mail ends the run, and while any license mail waits with
+  `rate_limited` no new one starts (signing goes on). One address at its daily limit holds nobody else back.
 - `POST /api/licenses/exchange` `{license_key}` returns the current key for the hash of a replaced token.
   The whole token is the credential (the holder of a leaked key can sign the same claims, not reproduce the
   token). Every refusal is the same 404; 10/min per network, 8 KB, `no-store`, the token is never logged.
