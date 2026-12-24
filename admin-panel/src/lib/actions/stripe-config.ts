@@ -36,6 +36,7 @@ import {
   findExistingWebhookEndpoint,
   buildWebhookParams,
   getWebhookRegistrationStatus,
+  webhookSecretMatchesEnvKey,
 } from '@/lib/stripe/webhook-registration'
 import { STRIPE_API_VERSION } from '@/lib/constants'
 import {
@@ -486,6 +487,10 @@ async function recheckEnvKey(confirmedWrites: readonly string[], userId: string)
   }
   const result = await checkStripeKeyPermissions(envKey, confirmedWrites)
   if (result.uncheckedPermissions.length > 0) return { success: true, data: result }
+  // With the same key the webhook stays; another key has to find the endpoint in its own account.
+  const seenEndpointId = row && !webhookSecretMatchesEnvKey(row, envKey)
+    ? (await webhookCarryEvidence(mode, envKey)).seenEndpointId
+    : row?.webhook_endpoint_id
   const { data, error } = await createAdminClient().rpc('replace_stripe_configuration', {
     p_mode: mode,
     p_encrypted_key: ENV_CONFIG_SENTINEL,
@@ -495,7 +500,7 @@ async function recheckEnvKey(confirmedWrites: readonly string[], userId: string)
     p_key_prefix: envKey.slice(0, 8),
     p_permissions_verified: result.allGranted,
     p_permissions_registry_version: STRIPE_KEY_PERMISSIONS_VERSION,
-    p_seen_endpoint_id: row?.webhook_endpoint_id ?? undefined,
+    p_seen_endpoint_id: seenEndpointId ?? undefined,
     p_webhook_secret_readable: true,
     p_performed_by: userId,
   })
@@ -684,7 +689,10 @@ export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationI
     try { await requireAdminApi(supabase) } catch { return { status: 'not_registered', endpointId: null } }
 
     const { envKey, activeSource, row } = await readActiveStripeSource()
-    const stored = { status: getWebhookRegistrationStatus(row), endpointId: row?.webhook_endpoint_id ?? null }
+    // A registration made with another env key does not count: its secret is not used.
+    const otherKey = !!row && activeSource === 'env' && !!envKey && !webhookSecretMatchesEnvKey(row, envKey)
+    const registered = otherKey ? null : row
+    const stored = { status: getWebhookRegistrationStatus(registered), endpointId: registered?.webhook_endpoint_id ?? null }
     if (stored.endpointId || activeSource !== 'env' || !envKey) return stored
 
     const siteUrl = getCanonicalOriginOrNull()
@@ -692,7 +700,7 @@ export async function getWebhookRegistrationInfo(): Promise<WebhookRegistrationI
     if (!siteUrl || !process.env.STRIPE_WEBHOOK_SECRET) return stored
     const stripe = new Stripe(envKey, { apiVersion: STRIPE_API_VERSION, timeout: 15_000 })
     const { data } = await stripe.webhookEndpoints.list({ limit: 100 })
-    const found = findExistingWebhookEndpoint(data.filter(e => e.status === 'enabled'), `${siteUrl}/api/webhooks/stripe`)
+    const found = findExistingWebhookEndpoint(data.filter(e => e.status === 'enabled' && !(otherKey && e.id === row?.webhook_endpoint_id)), `${siteUrl}/api/webhooks/stripe`)
     return found ? { status: 'registered', endpointId: found.id } : stored
   } catch (error) {
     console.error('[getWebhookRegistrationInfo] Error:', error)
@@ -756,18 +764,21 @@ export async function createStripeWebhookEndpoint(): Promise<RegisterWebhookResp
 
     // UPDATE this mode's active row (DB-config installs); the other mode's row has its own account
     const db = createAdminClient()
-    const { count: activeCount } = await db
+    const { data: active } = await db
       .from('stripe_configurations')
-      .select('*', { count: 'exact', head: true })
+      .select('id, encryption_iv')
       .eq('mode', mode)
       .eq('is_active', true)
+      .maybeSingle()
 
-    if (activeCount && activeCount > 0) {
+    if (active) {
+      // A sentinel row names the env key this webhook was registered with.
       const { error: dbError } = await db
         .from('stripe_configurations')
-        .update(update)
-        .eq('mode', mode)
-        .eq('is_active', true)
+        .update(active.encryption_iv === ENV_CONFIG_SENTINEL
+          ? { ...update, key_last_4: apiKey.slice(-4), key_prefix: apiKey.slice(0, 8) }
+          : update)
+        .eq('id', active.id)
       if (dbError) {
         console.error('[createStripeWebhookEndpoint] DB update failed:', dbError)
         return { success: false, error: 'Failed to save webhook registration', errorCode: 'DATABASE_ERROR' }
