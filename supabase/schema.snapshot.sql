@@ -1355,12 +1355,13 @@ DECLARE
   reservation jsonb;
   coupon_error text;
   hold_id uuid;
+  session_hold boolean;
 BEGIN
     IF coupon_id_param IS NOT NULL THEN
       SELECT * INTO STRICT tx FROM public.payment_transactions WHERE id = transaction_id_var;
       PERFORM 1 FROM public.coupons WHERE id = coupon_id_param FOR UPDATE;
       -- The hold of this session, or the short reservation of this address.
-      SELECT id INTO hold_id FROM public.coupon_reservations
+      SELECT id, session_id IS NOT NULL INTO hold_id, session_hold FROM public.coupon_reservations
         WHERE coupon_id = coupon_id_param AND expires_at > now()
           AND (session_id = tx.session_id OR (session_id IS NULL AND customer_email = customer_email_param))
         ORDER BY (session_id IS NULL) LIMIT 1;
@@ -1370,8 +1371,14 @@ BEGIN
           coupon_error := left(coalesce(reservation->>'error', 'Coupon is not available for this order'), 200);
         END IF;
       END IF;
+      -- A session held without an address: the limit per person is checked for the address that paid.
+      IF session_hold AND tx.payment_provider = 'stripe' AND (SELECT usage_limit_per_user FROM public.coupons WHERE id = coupon_id_param) <=
+          (SELECT count(*) FROM public.coupon_redemptions
+            WHERE coupon_id = coupon_id_param AND lower(trim(customer_email)) = lower(trim(customer_email_param))) THEN
+        coupon_error := 'You have already used this code';
+      END IF;
+      DELETE FROM public.coupon_reservations WHERE id = hold_id;
       IF coupon_error IS NULL THEN
-        DELETE FROM public.coupon_reservations WHERE id = hold_id;
         UPDATE public.coupons
         SET current_usage_count = COALESCE(current_usage_count, 0) + 1
         WHERE id = coupon_id_param
