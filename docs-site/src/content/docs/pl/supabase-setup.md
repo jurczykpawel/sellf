@@ -160,12 +160,13 @@ Przejdź do [Kroku 3: Użyj tego co skonfigurowałeś](#krok-3-użyj-tego-co-sko
    ```
    Każdy otworzy okno przeglądarki proszące o potwierdzenie.
 
-**Za każdym razem gdy chcesz nowy sklep Sellf:**
+**Za każdym razem gdy chcesz nowy sklep Sellf** (instalator pochodzi ze [StackPilot](https://github.com/jurczykpawel/stackpilot); zamień `/sciezka/do/sellf` na swój katalog Sellfa):
 
 ```
 git clone https://github.com/jurczykpawel/sellf.git
-cd sellf
-./scripts/install-vercel.sh
+git clone https://github.com/jurczykpawel/stackpilot.git
+cd stackpilot
+./apps/sellf/install-vercel.sh --repo-path /sciezka/do/sellf
 ```
 
 Skrypt zapyta o dwa klucze Stripe (możesz je dostać z https://dashboard.stripe.com/test/apikeys — szczegóły w przewodniku deploy) i potem zrobi wszystko automatycznie:
@@ -180,7 +181,7 @@ Nie musisz nic kopiować między zakładkami. Skrypt robi wszystko.
 Jeśli wolisz żeby skrypt użył istniejącego projektu Supabase (utworzonego przez Opcję 1 albo 2), przekaż wartości:
 
 ```
-./scripts/install-vercel.sh \
+./apps/sellf/install-vercel.sh --repo-path /sciezka/do/sellf \
     --skip-supabase \
     --supabase-url     https://abcd1234.supabase.co \
     --supabase-anon    "<wklej klucz publiczny>" \
@@ -237,7 +238,7 @@ Darmowy plan Supabase wystarcza dla większości startujących sklepów.
 
 - Twoja baza zbliża się do 500 MB
 - Przekroczysz 50 000 miesięcznie aktywnych użytkowników
-- Potrzebujesz automatycznych codziennych backupów (darmowy plan robi tylko point-in-time recovery w ciągu 7 dni)
+- Potrzebujesz automatycznych codziennych backupów (darmowy plan ich nie ma)
 - Chcesz więcej zapasu — plan Pro również podnosi storage do 100 GB i limity transferu
 
 Nie musisz aktualizować żeby wystartować. Zacznij za darmo, aktualizuj gdy uderzysz w limit (panel Supabase pokazuje wykresy zużycia więc zobaczysz to z wyprzedzeniem).

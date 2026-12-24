@@ -66,11 +66,11 @@ Sellf gives you **complete control** over your digital product business. No mont
 
 - Recurring billing on monthly, yearly, or any Stripe interval (day/week/month/year + count)
 - Optional free trials per product (set `trial_days`, card collected upfront, charge after trial)
-- Anonymous checkout, no forced login at purchase. Account materializes via webhook after first payment, login (magic link) only needed for the customer portal
-- Customer portal in Sellf: cancel/resume, view invoices, update card via Stripe `<PaymentElement>` + SetupIntent. No redirect to a separate Stripe-hosted portal
+- Anonymous checkout, no forced login at purchase. Account materializes via webhook after first payment, login (magic link) only needed to manage the subscription
+- Buyer's subscription list in Sellf: cancel at period end and resume
 - Cancel always at period end (customer keeps access until paid period expires)
-- Refund policy honors `refund_period_days`. Refund of the first invoice auto-cancels at period end
-- Coupons with Stripe-native `duration` (once / repeating N cycles / forever) for promotional pricing
+- Refund policy honors `refund_period_days`. A full refund of a subscription payment ends the subscription at once
+- After a failed renewal, access lasts `payment_grace_days` (0–90, default 14, per product)
 - Outgoing webhooks for every lifecycle event (`subscription.created`, `subscription.updated`, `subscription.canceled`, `subscription.trial_ending`, `subscription.renewal_upcoming`, `invoice.paid`, `invoice.payment_failed`). Plug into n8n, Make, Listmonk, or your own mailer
 
 </details>
@@ -391,7 +391,7 @@ See **[FEATURES.md](./FEATURES.md)** for details on all integrations.
 - [x] Built-in MCP endpoint generated from the OpenAPI description
 - [ ] MCP sign-in with OAuth (Claude.ai / ChatGPT connectors)
 - [x] Simple Funnel System (OTO chaining)
-- [x] Stripe Subscriptions (recurring billing, trials, coupon duration, customer portal)
+- [x] Stripe Subscriptions (recurring billing, trials, cancel and resume)
 - [ ] Zero-Config Setup Wizard (no .env needed)
 - [x] Signed buyer-notification webhooks and optional Supabase email retries
 - [ ] Native email-provider integrations and delivery analytics
@@ -408,7 +408,7 @@ Full roadmap: [BACKLOG.md](./BACKLOG.md)
 
 ```
 ├── Vitest unit/integration tests and Playwright E2E coverage
-├── 154 API routes (v1 REST API + admin + public)
+├── 150+ API routes (v1 REST API + admin + public)
 ├── 98 database tables, all with Row Level Security
 ├── 320+ RPC functions
 ├── 177 RLS policies
@@ -453,7 +453,7 @@ Sellf handles sensitive data (Stripe API keys, payment transactions, user accoun
 
 - **Regular penetration testing** — automated and manual security audits covering OWASP Top 10, with 280+ test cases across authentication, authorization, input validation, CORS, CSRF, injection vectors, business logic, and infrastructure
 - **Row Level Security (RLS)** on every database table — enforced at the PostgreSQL level, not just the application layer
-- **Zero platform access to your keys** — Stripe credentials stay on your server: in `.env.local`, or encrypted (AES-256-GCM) in your own database when you use the setup wizard. Sellf calls Supabase, Stripe, the integrations you turn on (for example GUS, exchange rates, Fakturownia, Facebook CAPI and your webhooks), GitHub (update check and the disposable-email list), the legal document generator when you use it, and an anonymous, opt-out [telemetry](#telemetry) ping (no PII, no revenue, no domain) you can switch off with one env var
+- **Zero platform access to your keys** — Stripe credentials stay on your server: in `.env.local`, or encrypted (AES-256-GCM) in your own database when you use the setup wizard. Sellf calls Supabase, Stripe, the integrations you turn on (for example GUS, exchange rates, Fakturownia, Facebook CAPI and your webhooks), GitHub (update check), the legal document generator when you use it, and an anonymous, opt-out [telemetry](#telemetry) ping (no PII, no revenue, no domain) you can switch off with one env var
 - **Built-in Security Audit panel** — Settings > System runs 20 automated checks against your Supabase and app configuration, with actionable fix instructions for each issue found
 - **Secure defaults** — CORS locked to your domain only, `HttpOnly` + `Secure` cookies, Content-Type validation, rate limiting on all public endpoints, webhook signature verification
 

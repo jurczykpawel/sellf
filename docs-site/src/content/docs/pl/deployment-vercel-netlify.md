@@ -37,7 +37,7 @@ Działający sklep Sellf pod `https://twoj-projekt.vercel.app` (albo `.netlify.a
 
 ---
 
-## Krok 1 — Wygeneruj cztery sekrety lokalnie (1 min)
+## Krok 1 — Wygeneruj trzy sekrety lokalnie (1 min)
 
 Sellf nie wystartuje w produkcji bez nich. Uruchom w terminalu:
 
@@ -174,21 +174,21 @@ Po migracjach odśwież URL deploya. Strona powinna się załadować (już bez 5
 
 1. Otwórz `https://<twoj-deploy>/login` → zarejestruj się emailem. Kliknij magic link ze skrzynki. **Gdy `SELLF_ADMIN_EMAIL` jest ustawiona, adminem może zostać tylko ten adres; gdy jest pusta, pierwsze konto z potwierdzonym adresem.**
 2. W panelu admina otwórz **Ustawienia → Płatności** (albo `/dashboard/settings`).
-3. Znajdź kafelek **Stripe Webhook** i kliknij **Zarejestruj webhook**.
+3. Znajdź sekcję **Webhook Endpoint** i kliknij **Utwórz webhook**.
 4. To wszystko. Sellf wywołuje API Stripe za Ciebie: tworzy webhook endpoint wskazujący na URL Twojego deploya, subskrybuje wszystkie potrzebne eventy i zapisuje signing secret zaszyfrowany w Supabase. Bez kopiowania `whsec_…`, bez wycieczki do Stripe Dashboard.
 
 > **Dlaczego działa:** Sellf czyta signing secret z bazy w pierwszej kolejności, env var jako fallback. Kliknięcie w adminie zapisuje go zaszyfrowanego w `stripe_configurations`, więc env var `STRIPE_WEBHOOK_SECRET` w ogóle nie jest potrzebny.
 
-Jeśli źle zgadnąłeś `SITE_URL` w Kroku 4: popraw teraz w env settings platformy i zrób redeploy. URL webhooka jest budowany z `SITE_URL`, więc musi być poprawny zanim klikniesz **Zarejestruj webhook**.
+Jeśli źle zgadnąłeś `SITE_URL` w Kroku 4: popraw teraz w env settings platformy i zrób redeploy. URL webhooka jest budowany z `SITE_URL`, więc musi być poprawny zanim klikniesz **Utwórz webhook**.
 
 ## Krok 8 — Smoke test (2 min)
 
 Jesteś już zalogowany jako admin z Kroku 7. Teraz weryfikujesz że prawdziwa płatność trafia.
 
 1. Otwórz `https://<twoj-deploy>/` — strona główna Sellfa się ładuje, bez 500.
-2. Idź na **/admin/products** → **New product** → wypełnij produkt testowy z `price = 5` USD → zapisz.
+2. Idź na **/dashboard/products** → **Dodaj produkt** → wypełnij produkt testowy z `price = 5` USD → zapisz.
 3. Kliknij slug produktu żeby otworzyć stronę publiczną, potem **Buy**. Użyj testowej karty Stripe: `4242 4242 4242 4242`, dowolna przyszła data ważności, dowolny CVC.
-4. Po płatności powinieneś trafić na stronę sukcesu, zobaczyć produkt w **/my-products** i transakcję w **/admin/payments** (webhook zarejestrowany w Kroku 7 jest tym co tworzy ten wiersz).
+4. Po płatności powinieneś trafić na stronę sukcesu, zobaczyć produkt w **/my-products** i transakcję w **/dashboard/payments** (webhook zarejestrowany w Kroku 7 jest tym co tworzy ten wiersz).
 
 Jeśli wszystko działa — jesteś live. 🎉
 
@@ -276,7 +276,7 @@ Zmienna `STRIPE_WEBHOOK_SECRET` nie pasuje do sekretu w aktywnym endpoincie webh
 
 Darmowy plan Supabase używa SMTP relay o niskim priorytecie. Dwa fixy:
 - Sprawdź folder spam (Gmail agresywnie filtruje)
-- W Supabase Dashboard → **Authentication → Email Templates** skonfiguruj własny SMTP (Resend, SendGrid, Postmark) — i tak rekomendowane dla produkcji
+- W Supabase Dashboard → **Authentication → Emails → SMTP Settings** skonfiguruj własny SMTP (Resend, SendGrid, Postmark) — i tak rekomendowane dla produkcji
 
 ### Projekt Supabase pauzuje się po tygodniu
 
@@ -301,7 +301,7 @@ Baza Supabase zostaje ta sama — płatności testowe i live są obok siebie w `
 
 ## Dodatek: w pełni zautomatyzowany deploy (dla agentów / CI)
 
-> **Uwaga:** Skryptowana ścieżka poniżej ustawia `STRIPE_WEBHOOK_SECRET` przez env vars bo Stripe CLI zwraca secret w plain text po `webhook_endpoints create`. To działa, ale w manualnym flow powyżej używamy prostszej ścieżki DB-config (admin klika **Zarejestruj webhook** i secret jest trzymany zaszyfrowany w Supabase). Obie kończą się tak samo — wybierz która Ci pasuje do kontekstu.
+> **Uwaga:** Skryptowana ścieżka poniżej ustawia `STRIPE_WEBHOOK_SECRET` przez env vars bo Stripe CLI zwraca secret w plain text po `webhook_endpoints create`. To działa, ale w manualnym flow powyżej używamy prostszej ścieżki DB-config (admin klika **Utwórz webhook** i secret jest trzymany zaszyfrowany w Supabase). Obie kończą się tak samo — wybierz która Ci pasuje do kontekstu.
 
 
 ### Najkrótsza ścieżka — użyj skryptów StackPilot
@@ -336,12 +336,16 @@ Pełna sekwencja komend bash w wersji angielskiej tego dokumentu ([DEPLOYMENT-VE
 
 ## A co z plikiem `.env.example`?
 
-[`.env.example`](https://github.com/jurczykpawel/sellf/blob/main/admin-panel/.env.example) wymienia każdą opcjonalną zmienną którą Sellf wspiera (~30 ich). Te 11 powyżej to minimum wymagane do działającego deploya produkcyjnego. Opcjonalne rzeczy które możesz chcieć później:
+[`.env.example`](https://github.com/jurczykpawel/sellf/blob/main/admin-panel/.env.example) wymienia każdą opcjonalną zmienną którą Sellf wspiera (~30 ich). Zmienne powyżej to minimum wymagane do działającego deploya produkcyjnego. Opcjonalne rzeczy które możesz chcieć później:
 
 | Zmienna | Co dodaje |
 |----------|--------------|
 | `ALTCHA_HMAC_KEY` | Samodzielnie hostowana CAPTCHA na checkoucie i przy logowaniu magic-linkiem (bez Cloudflare) — `openssl rand -hex 32` |
 | `CLOUDFLARE_TURNSTILE_SITE_KEY` + `CLOUDFLARE_TURNSTILE_SECRET_KEY` | Cloudflare Turnstile CAPTCHA zamiast ALTCHA |
+| `GUS_API_KEY` | Auto-uzupełnianie danych firm GUS na checkoucie (rynek PL) |
+| `OAUTH_PROVIDERS` | Dodaj logowanie Google/GitHub/Discord obok magic linków |
+| `SELLF_EMBED_ALLOWED_ORIGINS` | Jeśli osadzasz checkout na zewnętrznych stronach, wypisz tu domeny |
+| `NEXT_PUBLIC_SELLF_ALLOWED_DOWNLOAD_DOMAINS` | Jeśli hostujesz pliki produktów na własnym CDN |
 
 ### Jak działa captcha i magic linki
 
@@ -352,9 +356,5 @@ admin-panel/scripts/verify-auth-captcha.sh https://twoj-projekt.supabase.co <ano
 ```
 
 Jeśli używasz własnego szablonu emaila do magic-linka lub potwierdzenia rejestracji, link musi być budowany z `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=magiclink` (lub `type=signup`), nie z `{{ .ConfirmationURL }}`.
-| `GUS_API_KEY` | Auto-uzupełnianie danych firm GUS na checkoucie (rynek PL) |
-| `OAUTH_PROVIDERS` | Dodaj logowanie Google/GitHub/Discord obok magic linków |
-| `SELLF_EMBED_ALLOWED_ORIGINS` | Jeśli osadzasz checkout na zewnętrznych stronach, wypisz tu domeny |
-| `NEXT_PUBLIC_SELLF_ALLOWED_DOWNLOAD_DOMAINS` | Jeśli hostujesz pliki produktów na własnym CDN |
 
-Dodaj później przez panel env vars Vercel/Netlify — bez redeploya dla runtime envów, tylko restart.
+Dodaj później przez panel env vars Vercel/Netlify — potem zrób redeploy: Vercel i Netlify stosują nowe wartości dopiero w nowym wdrożeniu.

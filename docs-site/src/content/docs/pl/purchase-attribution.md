@@ -15,7 +15,7 @@ później, więc raport za zeszły miesiąc za rok da tę samą odpowiedź.
 | `first.*`, `first_channel` | Pierwsza znana wizyta — tylko za zgodą analityczną odwiedzającego |
 | `sessions_count`, `first_seen_at`, `days_to_purchase` | Liczba wizyt i czas od pierwszej wizyty do zakupu (za zgodą) |
 | `click` | Typ identyfikatora kliknięcia reklamy (`gclid`, `fbclid` i inne) i sam identyfikator — **tylko za zgodą marketingową**, usuwany po ustawionym okresie (domyślnie 30 dni; typ zostaje) |
-| `device_class`, `country` | Komputer / telefon / tablet / bot z User-Agent; kraj z nagłówka CDN (`cf-ipcountry`), gdy jest. Kraj jest pewny, gdy sklep przyjmuje ruch tylko od swojego CDN, a `CLIENT_IP_HEADER` wskazuje jego nagłówek: przy `cf-connecting-ip` liczy się tylko `cf-ipcountry`, przy innym nagłówku `cf-ipcountry` jest pomijany |
+| `device_class`, `country` | Komputer / telefon / tablet / bot z User-Agent; kraj z nagłówka CDN (`cf-ipcountry`), gdy jest. Kraj jest pewny, gdy sklep przyjmuje ruch tylko od swojego CDN, a `CLIENT_IP_HEADER` wskazuje jego nagłówek: przy `cf-connecting-ip` liczy się tylko `cf-ipcountry`, przy innym nagłówku `cf-ipcountry` jest pomijany. Na Vercel liczy się też `x-vercel-ip-country` (nie przy `cf-connecting-ip`) |
 | `kind` | `payment`, `subscription`, `renewal`, `bank_transfer`, `free` |
 | `mode`, `consent` | `url` (tylko z linku do koszyka), `stored` (pierwszy i ostatni kontakt), `none` (nie zebrano); poziom zgody |
 

@@ -131,6 +131,10 @@ Przy `STRIPE_SECRET_KEY` Ustawienia → Płatności pokazują ten sam stan, co p
 - **Webhook**: zarejestrowany z Ustawień albo znaleziony w Stripe po adresie sklepu, gdy dodałeś go
   samodzielnie (endpoint jest włączony, a `STRIPE_WEBHOOK_SECRET` ustawiony). „Stan webhooka
   nieznany” oznacza, że Stripe nie odpowiedział na sprawdzenie.
+- **Inny klucz w `STRIPE_SECRET_KEY`**: sekret podpisu webhooka zapisany w Sellf należy do klucza, z którym
+  go zarejestrowano. Nowy klucz tego samego konta, który może odczytać endpoint webhooka, zachowuje
+  sekret. W innym przypadku Sellf używa `STRIPE_WEBHOOK_SECRET` i pokazuje webhook jako
+  niezarejestrowany: kliknij **Utwórz webhook** albo wpisz w zmiennej sekret endpointu dodanego w Stripe.
 - **Klucz ograniczony (`rk_`)**: ostrzeżenie o uprawnieniach widać, dopóki nie klikniesz
   **Sprawdź uprawnienia ponownie** dla obecnego klucza.
 

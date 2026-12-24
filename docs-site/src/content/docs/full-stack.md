@@ -180,7 +180,7 @@ to whatever host/port you bound in `docker-compose.yml`'s `SELLF_PORT`.)
 ## Stripe webhook
 
 After first login (see below), go to **Settings → Payments** in the Sellf
-admin and click **Register webhook** — Sellf creates the Stripe endpoint,
+admin and click **Create Webhook** (Webhook Endpoint section) — Sellf creates the Stripe endpoint,
 subscribes to the events it needs, and stores the signing secret encrypted in
 the database. No manual Stripe Dashboard step needed.
 

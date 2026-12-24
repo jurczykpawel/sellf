@@ -15,7 +15,7 @@ never changes later, so a report for last month gives the same answer next year.
 | `first.*`, `first_channel` | First known visit — only with the visitor's analytics consent |
 | `sessions_count`, `first_seen_at`, `days_to_purchase` | Visits and time from the first visit to the purchase (with consent) |
 | `click` | Ad click id type (`gclid`, `fbclid`, `gbraid`, `wbraid`, `msclkid`, `ttclid`, `twclid`, `li_fat_id`) and the id itself — **only with marketing consent**, erased after the retention you set (default 30 days; the type stays) |
-| `device_class`, `country` | `desktop` / `mobile` / `tablet` / `bot` from the User-Agent; country from the CDN header (`cf-ipcountry`) when present. The country is certain when the shop accepts traffic from its CDN only and `CLIENT_IP_HEADER` names the CDN's header: with `cf-connecting-ip` only `cf-ipcountry` counts, with another header `cf-ipcountry` is ignored |
+| `device_class`, `country` | `desktop` / `mobile` / `tablet` / `bot` from the User-Agent; country from the CDN header (`cf-ipcountry`) when present. The country is certain when the shop accepts traffic from its CDN only and `CLIENT_IP_HEADER` names the CDN's header: with `cf-connecting-ip` only `cf-ipcountry` counts, with another header `cf-ipcountry` is ignored. On Vercel, `x-vercel-ip-country` is used too (not with `cf-connecting-ip`) |
 | `kind` | `payment`, `subscription`, `renewal`, `bank_transfer`, `free` |
 | `mode`, `consent` | `url` (from the checkout link only), `stored` (first and last touch), `none` (nothing collected); visitor consent level |
 

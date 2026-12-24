@@ -102,15 +102,15 @@ Poczekaj na propagację DNS, a potem użyj przycisku weryfikacji domeny u dostaw
 
 ## 5. Wgraj szablony Sellfa
 
-Użyj plików HTML z [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) w swojej kopii Sellfa. Tekst szablonów jest po polsku; możesz dostosować go do sklepu.
+Użyj plików HTML z [`supabase/templates/`](https://github.com/jurczykpawel/sellf/tree/main/supabase/templates) w swojej kopii Sellfa. `magic-link.html` i `confirmation.html` mają tekst po polsku i po angielsku, pozostałe trzy tylko po polsku; możesz dostosować go do sklepu.
 
 ### Dashboard
 
 Otwórz **Authentication → Emails → Templates** ([układ menu](https://github.com/supabase/supabase/blob/master/apps/studio/components/layouts/AuthLayout/AuthEmailsLayout.tsx), [dokumentacja Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates)). Dla każdego szablonu wklej **cały plik HTML** do edytora treści, ustaw temat i zapisz.
 
-Od 2026.12.0 mail o zakupie dziękuje za zakup (także istniejącemu kontu) zamiast witać nową rejestrację, a subskrypcja pokazuje okres rozliczenia i datę następnego odnowienia. Po aktualizacji wklej ponownie oba pliki HTML i ustaw tematy z [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Tematy od 2026.12.0 biorą nazwę produktu z `.Data.purchase_product_subject`: Supabase Auth zapisałby w temacie znaki `& + ' " < >` jako encje HTML (`A&#43;B`), więc Sellf podaje tę nazwę ze znakami-odpowiednikami (`＆ ＋ ‹ ›`, a cudzysłowy jako parę typograficzną: `'C'` → `‘C’`, `"D"` → `“D”`); treść maila pokazuje dokładną nazwę.
+Od 2026.12.0 mail o zakupie dziękuje za zakup (także istniejącemu kontu) zamiast witać nową rejestrację, a subskrypcja pokazuje okres rozliczenia i datę następnego odnowienia. Po aktualizacji wklej ponownie te dwa pliki HTML (`confirmation.html`, `magic-link.html`) i ustaw tematy z [`supabase/templates/README.md`](https://github.com/jurczykpawel/sellf/blob/main/supabase/templates/README.md). Tematy od 2026.12.0 biorą nazwę produktu z `.Data.purchase_product_subject`: Supabase Auth zapisałby w temacie znaki `& + ' " < >` jako encje HTML (`A&#43;B`), więc Sellf podaje tę nazwę ze znakami-odpowiednikami (`＆ ＋ ‹ ›`, a cudzysłowy jako parę typograficzną: `'C'` → `‘C’`, `"D"` → `“D”`); treść maila pokazuje dokładną nazwę.
 
-Sellf nie może odczytać Twoich szablonów Supabase Auth, dlatego po aktualizacji, która je zmieniła (od 2026.12.1, dla szablonów z 2026.12.0), **Panel** administratora pokazuje **Zaktualizuj szablony maili Supabase Auth**: linki do obu plików HTML udostępnianych przez Twój sklep (`/auth-email-templates/confirmation.html`, `/auth-email-templates/magic-link.html`), ich tematy z przyciskiem kopiowania i link do tej instrukcji. Po wklejeniu kliknij **Szablony są zaktualizowane**; panel potwierdzi zapis, a komunikat zniknie do czasu, gdy kolejne wydanie znów zmieni szablony, a potwierdzenie trafi do dziennika audytu.
+Sellf nie może odczytać Twoich szablonów Supabase Auth, dlatego po aktualizacji, która je zmieniła (2026.12.6 znów je zmienia), **Panel** administratora pokazuje **Zaktualizuj szablony maili Supabase Auth**: linki do pięciu plików HTML udostępnianych przez Twój sklep (`/auth-email-templates/<plik>`, nazwy w tabeli niżej), ich tematy z przyciskiem kopiowania i link do tej instrukcji. Po wklejeniu kliknij **Szablony są zaktualizowane**; panel potwierdzi zapis, a komunikat zniknie do czasu, gdy kolejne wydanie znów zmieni szablony. Potwierdzenie trafi do dziennika audytu.
 
 | Plik | Szablon uwierzytelniania | Pole Management API |
 |---|---|---|

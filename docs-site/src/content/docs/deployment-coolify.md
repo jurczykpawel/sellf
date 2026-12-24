@@ -180,7 +180,7 @@ After deploy, your app is at `https://<your-coolify-app-domain>`.
 1. Open the URL → sign up with your email → click the magic link from your inbox. **With `SELLF_ADMIN_EMAIL` set, only that address can become admin; without it, the first account with a confirmed address does.**
 2. In the admin, go to **Settings → Payments** (or `/dashboard/settings`).
 3. **API keys card:** paste your Stripe Publishable Key and Secret Key. Saved encrypted to your Supabase DB.
-4. **Stripe Webhook card:** click **Register webhook**. Sellf calls Stripe for you — creates the endpoint pointing at `https://<your-domain>/api/webhooks/stripe`, subscribes to all the events it needs, and stores the signing secret encrypted in `stripe_configurations`. No Stripe Dashboard hopping, no env var dance.
+4. **Webhook Endpoint section:** click **Create Webhook**. Sellf calls Stripe for you — creates the endpoint pointing at `https://<your-domain>/api/webhooks/stripe`, subscribes to all the events it needs, and stores the signing secret encrypted in `stripe_configurations`. No Stripe Dashboard hopping, no env var dance.
 
 > **Env-config alt:** If you'd rather keep secrets in Coolify env vars (e.g. for CI-driven redeploys), use the legacy flow — create the webhook manually at https://dashboard.stripe.com/test/webhooks, paste the `whsec_…` into Coolify's `STRIPE_WEBHOOK_SECRET`, restart. Same outcome.
 

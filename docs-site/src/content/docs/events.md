@@ -9,9 +9,9 @@ In the product editor, open the **Dates and seats** section and enable **Event m
 
 Add a session with start/end dates, time zone, title, venue, optional additional days and total seats. Date inputs use UTC; the selected time zone controls buyer presentation. Leave capacity empty for unlimited seats. The online link must use HTTPS and is shown only in purchased-event access and access emails. Close sales to stop new purchases without removing the session.
 
-Every session needs at least one price tier. For example, offer **30 seats at PLN 47** until a chosen date, followed by **PLN 67** with no tier limit. Tier seats and total session seats are separate limits. Sellf selects the cheapest available tier; reserved seats count against availability for 30 minutes. Schedule `/api/cron?job=seat-reservations-expire` every minute with the existing `CRON_SECRET` so expired reservations return their seats. Enter each tier's label, price, seat limit, optional sale end and unique order.
+Every session needs at least one price tier. For example, offer **30 seats at PLN 47** until a chosen date, followed by **PLN 67** with no tier limit. Tier seats and total session seats are separate limits. Sellf selects the cheapest available tier; reserved seats count against availability for 30 minutes. A bank transfer order holds its seats longer, see [Traditional bank transfers](/bank-transfers/). Schedule `/api/cron?job=seat-reservations-expire` every minute with the existing `CRON_SECRET` so expired reservations return their seats. Enter each tier's label, price, seat limit, optional sale end and unique order.
 
-Seats held for unfinished payments are limited per session: 3 per e-mail address and network, 5 per network and 10 per e-mail address in total.
+The number of unpaid orders holding seats is limited per session: 3 per e-mail address and network, 5 per network and 10 per e-mail address in total.
 
 Save the product, reopen its settings and select **What buyers will see / orders**. The preview uses the same availability calculation as checkout and shows remaining seats at the current price, the next price and the sale deadline. The session overview shows sold, reserved and available seats, and pages of orders with participants. **Export participants CSV** exports confirmed participants and requires the same Sellf license as payment CSV exports.
 

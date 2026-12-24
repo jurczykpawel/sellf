@@ -91,7 +91,7 @@ W koszyku subskrypcji dodatkowe odpowiedzi (w tym wymagana domena licencji) są 
 
 ### TypeScript / Node
 
-Jeden plik, bez zależności, Node 18+ albo Bun. Skopiuj go do projektu jako `sellf-license.ts`. Komentarze w kodzie są po angielsku, tak jak w wersji angielskiej tej strony.
+Jeden plik, bez zależności, Node 18+ albo Bun. Skopiuj go do projektu jako `sellf-license.ts`. Komentarze w pliku są po angielsku, tak jak w wersji angielskiej tej strony.
 
 ```ts
 // sellf-license.ts — verify a Sellf license key inside your app.
@@ -213,9 +213,9 @@ export async function getPublicKeys(opts: { force?: boolean } = {}): Promise<Sel
 }
 
 /**
- * Sprzedawca unieważnił klucz, którym podpisano tę licencję (wyciekł), i mógł wystawić nową.
- * Zwraca nowy klucz licencyjny albo null. Wywołuj tylko przy `unknown_key`; pyta najwyżej raz na godzinę.
- * Zapisz zwrócony klucz w miejsce starego.
+ * The seller revoked the key that signed this license (it leaked) and may have issued a new one.
+ * Returns the new license key, or null. Call it for `unknown_key` only; it asks at most once an hour.
+ * Save the returned key in place of the old one.
  */
 export async function exchangeLicenseKey(token: string): Promise<string | null> {
   if (Date.now() - lastExchange < EXCHANGE_MS) return null;
@@ -441,8 +441,8 @@ Podpis klucza nigdy nie wygasa sam z siebie, dlatego Sellf publikuje listę cofn
 - pełnym zwrocie pieniędzy albo anulowaniu zamówienia (częściowy zwrot nie cofa licencji); gdy Stripe później odrzuci albo anuluje ten zwrot, licencja wraca (`license.restored`),
 - chargebacku (sporze) albo zapytaniu banku; wygrany spór lub zapytanie zamknięte bez chargebacku może przywrócić licencję, jeśli nie została cofnięta z innego powodu, na przykład po pełnym zwrocie albo ręcznej decyzji sprzedawcy,
 - ręcznym cofnięciu w zakładce **Licencje** albo przez `DELETE /api/v1/licenses/{id}`,
-- zakończeniu subskrypcji bez zapłaty albo po upływie opłaconego okresu po jej anulowaniu.
-- odebraniu dostępu razem z licencją, także dostępu odebranego za darmo (od 2026.12.6). Gdy kupujący odbierze produkt ponownie, Sellf wystawi i wyśle nowy klucz.
+- zakończeniu subskrypcji bez zapłaty albo po upływie opłaconego okresu po jej anulowaniu (także po usunięciu produktu),
+- odebraniu dostępu razem z licencją, także do produktu odebranego za darmo (od 2026.12.6). Gdy kupujący odbierze produkt ponownie, Sellf wystawi i wyśle nowy klucz.
 
 **Jedna licencja z zamówienia z kilkoma licencjami.** Klucz niesie numer zamówienia, a nie pojedynczą licencję, więc cofnięcie jednej licencji takiego zamówienia wyłącza też pozostałe licencje tego zamówienia. Panel ostrzega o tym i przed potwierdzeniem pokazuje, ile innych licencji to dotknie.
 
@@ -480,7 +480,7 @@ Zapytanie bez `prefix` kończy się odpowiedzią `400`. `crlUrl`, które Sellf p
 | `wrong_domain` | Aplikacja działa pod inną domeną niż ta w kluczu | Wystaw klucz na właściwą domenę |
 | `revoked` | Zwrot, chargeback, ręczne cofnięcie albo koniec subskrypcji | To zamierzone; pokaż kupującemu, jak kupić ponownie |
 | JWKS zwraca `{"keys": []}` | Zły identyfikator sprzedawcy albo brak klucza podpisującego | Wygeneruj klucz w Sellfie; sprawdź identyfikator |
-| `429` z Sellfa | Ponad 60 zapytań na minutę | Zapamiętuj klucze i wyniki sprawdzania listy |
+| `429` z Sellfa | Ponad 60 zapytań na minutę o listę kluczy albo listę cofniętych, albo ponad 10 wymian klucza | Zapamiętuj klucze i wyniki sprawdzania listy |
 
 ## Najczęstsze pytania
 
