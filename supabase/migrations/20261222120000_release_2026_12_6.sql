@@ -4057,7 +4057,7 @@ END $$;
 
 -- Access comes after the payment unless the seller turns immediate access on; placed orders keep their promise.
 ALTER TABLE public.bank_transfer_config ALTER COLUMN bank_transfer_grant_access_on_placement SET DEFAULT false;
-UPDATE public.bank_transfer_config SET bank_transfer_grant_access_on_placement=false;
+UPDATE public.bank_transfer_config SET bank_transfer_grant_access_on_placement=false WHERE bank_transfer_grant_access_on_placement;
 INSERT INTO public.audit_log(table_name,operation,new_values) SELECT 'bank_transfer_config','UPDATE',
   jsonb_build_object('action','bank_transfer.access_after_payment') FROM public.bank_transfer_config WHERE bank_transfer_enabled;
 
