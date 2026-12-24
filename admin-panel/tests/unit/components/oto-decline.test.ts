@@ -27,6 +27,7 @@ it('uses the standard destination for an unrelated origin', () => {
 });
 it('takes the way back from the offer cookie and puts neither it nor the e-mail in the downsell address', () => {
   const back = '/pl/p/guide/payment-status?session_id=cs_test_order&offer_declined=1';
+  // eslint-disable-next-line react/no-children-prop -- the provider's children are a required prop
   const button = () => React.createElement(OfferPrefillProvider, { value: { email: 'jan@example.com', back }, children: React.createElement(OtoDeclineButton) });
   state.query = new URLSearchParams({ oto: '1', downsell_slug: 'toolkit', downsell_coupon: 'SAVE' });
   const view = render(button());
