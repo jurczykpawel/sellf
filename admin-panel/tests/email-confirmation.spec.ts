@@ -10,6 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { acceptAllCookies } from './helpers/consent';
 import { supabaseAdmin, setAuthSession } from './helpers/admin-auth';
 import { extractMagicLink, waitForEmail, openMagicLink } from './helpers/mailpit';
+import { waitForHydration } from './helpers/hydration';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -75,11 +76,10 @@ for (const flow of ['login', 'post_checkout', 'password', 'subscription'] as con
       await expect(page.getByText('Confirmed Buyer')).toBeVisible();
       const unconfirmed = await supabaseAdmin.from('profiles').select('full_name').eq('id', userId!).single();
       expect(unconfirmed.data?.full_name).toBeFalsy();
-      // The button answers once the page is hydrated.
-      await expect(async () => {
-        await page.getByRole('button', { name: /^(Confirm details|Potwierdzam dane)$/ }).click({ timeout: 2000 });
-        await expect(page).not.toHaveURL(/guest-details/, { timeout: 5000 });
-      }).toPass();
+      const confirm = page.getByRole('button', { name: /^(Confirm details|Potwierdzam dane)$/ });
+      await waitForHydration(confirm);
+      await confirm.click();
+      await expect(page).not.toHaveURL(/guest-details/, { timeout: 60000 });
       await expect(page).toHaveURL(flow === 'post_checkout' || flow === 'subscription' ? /\/(p|checkout)\// : /\/(my-products|dashboard)/, { timeout: 30000 });
       const after = await supabaseAdmin.auth.admin.getUserById(userId!);
       expect(after.data.user?.email_confirmed_at).toBeTruthy();

@@ -4,6 +4,7 @@
  * @see supabase/templates/email-change.html
  * @see src/app/[locale]/auth/callback/route.ts
  */
+import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -13,6 +14,8 @@ import { GET, POST } from '@/app/[locale]/auth/callback/route';
 const URL_ = process.env.SUPABASE_URL!;
 const ANON = process.env.SUPABASE_ANON_KEY!;
 const SITE = process.env.SITE_URL!;
+/** Auth writes its own site_url into the mails; the app under test may listen on another port. */
+const MAIL_SITE = readFileSync('../supabase/config.toml', 'utf8').match(/^site_url = "(.+)"/m)![1];
 const db = createClient(URL_, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
 const run = crypto.randomUUID().slice(0, 8);
 const address = (name: string) => `acc-${name}-${run}@example.com`;
@@ -38,7 +41,7 @@ async function mailTo(email: string) {
 function button(html: string, type: string): URL {
   expect(html).not.toContain('/auth/v1/verify');
   const link = new URL(html.match(/href="([^"]*token_hash=[^"]*)"/)![1]);
-  expect(`${link.origin}${link.pathname}`).toBe(`${SITE}/auth/callback`);
+  expect(`${link.origin}${link.pathname}`).toBe(`${MAIL_SITE}/auth/callback`);
   expect(link.searchParams.get('type')).toBe(type);
   return link;
 }

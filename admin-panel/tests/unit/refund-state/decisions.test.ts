@@ -25,10 +25,22 @@ async function card() {
   return { stripe, o, id: await request(o) };
 }
 
+/** Holds the next two decisions until both callers have read the request as pending. */
+function decideTogether() {
+  let waiting = 0, open = () => {};
+  const both = new Promise<void>(resolve => { open = resolve; });
+  h.beforeRpc = async name => {
+    if (name !== 'decide_refund_request') return;
+    if (++waiting === 2) { h.beforeRpc = null; open(); }
+    await both;
+  };
+}
+
 describe('one decision per refund request', () => {
   it('approve and reject at the same time: one decision, the other gets 409', async () => {
     const { stripe, o, id } = await card();
     stripe.state.delayMs = 500;
+    decideTogether();
     const [a, b] = await Promise.all([patch(id, { action: 'approve' }), patch(id, { action: 'reject' })]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect(saved(id).status).toBe(a.status === 200 ? 'approved' : 'rejected');
@@ -51,6 +63,7 @@ describe('one decision per refund request', () => {
   it('two approvals with different amounts: one refund, the request stays approved', async () => {
     const { stripe, o, id } = await card();
     stripe.state.delayMs = 500;
+    decideTogether();
     const [a, b] = await Promise.all([patch(id, { action: 'approve', amount: 3000 }), patch(id, { action: 'approve', amount: 4000 })]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     expect(stripe.refunds(o.pi)).toHaveLength(1);

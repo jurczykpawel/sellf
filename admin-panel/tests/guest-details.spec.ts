@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { acceptAllCookies } from './helpers/consent';
 import { supabaseAdmin } from './helpers/admin-auth';
 import { openMagicLink } from './helpers/mailpit';
+import { waitForHydration } from './helpers/hydration';
 
 /**
  * Details of a guest order reach the profile only after the buyer confirms them after signing in.
@@ -13,6 +14,7 @@ test.describe('Guest order details', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('buyer confirms them on the way to the product and finds them in the profile', async ({ page, baseURL }) => {
+    test.setTimeout(120000);
     const run = crypto.randomUUID().slice(0, 8);
     const email = `guest-details-e2e-${run}@example.com`;
     const session = `cs_test_${crypto.randomUUID().replaceAll('-', '')}`;
@@ -51,11 +53,10 @@ test.describe('Guest order details', () => {
         await page.goto(screen);
       }
 
-      // The button answers once the page is hydrated.
-      await expect(async () => {
-        await page.getByRole('button', { name: 'Potwierdzam dane' }).click({ timeout: 2000 });
-        await expect(page).toHaveURL(new RegExp(`/p/${slug}|product=${slug}`), { timeout: 5000 });
-      }).toPass();
+      const confirm = page.getByRole('button', { name: 'Potwierdzam dane' });
+      await waitForHydration(confirm);
+      await confirm.click();
+      await expect(page).toHaveURL(new RegExp(`/p/${slug}|product=${slug}`), { timeout: 60000 });
       await expect(page.getByRole('status').filter({ hasText: 'Dane zapisane w profilu.' })).toBeVisible();
 
       await page.goto('/pl/profile');
