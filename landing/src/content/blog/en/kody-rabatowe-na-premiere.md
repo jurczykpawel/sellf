@@ -27,7 +27,7 @@ Ola opens sales of a $50 course and wants newsletter readers to pay 20% less, bu
 1. **Coupon Code:** START20.
 2. Type **Percentage**, value 20.
 3. **Global Usage Limit:** 30. **Per User Limit** is one use by default.
-4. **Valid Until:** Monday. The code stops at midnight UTC at the start of that date, so pick the day after your last full day.
+4. **Valid Until:** Monday. The code stops when Monday begins in UTC, which is Sunday evening in the US. To cover all of Sunday there, pick Tuesday.
 5. **Product Restriction:** she ticks her course and clicks **Save Coupon**.
 
 <figure><img src="/assets/blog/kody-rabatowe-na-premiere/en/krok-1-kupon.webp" alt="The coupon form with code START20, a limit of 30 and an end date" width="800" height="600" loading="lazy" class="phone"></figure>

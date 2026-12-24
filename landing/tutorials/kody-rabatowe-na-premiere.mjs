@@ -40,7 +40,7 @@ export default {
     {
       say: {
         pl: 'Wpisz kod START20 i dwadzieścia procent. Ustaw limit trzydziestu użyć i datę końca. Data to poniedziałek, więc cała niedziela jest jeszcze w promocji. Zaznacz swój kurs i zapisz kupon.',
-        en: 'Type the code START20 and twenty percent. Set a limit of thirty uses and an end date. The date is Monday, so all of Sunday is still included. Tick your course and save the coupon.',
+        en: 'Type the code START20 and twenty percent. Set a limit of thirty uses and an end date. The end date is Monday: the code stops as Monday begins, UTC time. Tick your course and save the coupon.',
       },
       shot: { name: 'krok-1-kupon', alt: { pl: 'Formularz kuponu z kodem START20, limitem 30 i datą końca', en: 'The coupon form with code START20, a limit of 30 and an end date' } },
       async run(r, { data, m }) {

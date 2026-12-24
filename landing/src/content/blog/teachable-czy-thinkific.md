@@ -37,7 +37,7 @@ Ceny z [cennika Teachable](https://www.teachable.com/pricing) sprawdzone 24.12.2
 | Teachable Growth | tak | 139 $ | 0 $ | 92,42 $ | 2748,58 $ |
 | Thinkific Start | tak | 82 $ | 0 $ | 92,42 $ | 2805,58 $ |
 
-Przy kursie z certyfikatem Thinkific Start zostawia o 57 $ miesięcznie więcej niż Teachable Growth. Bez certyfikatu Teachable Builder wypada o 13 $ lepiej niż Thinkific Start. Płacąc co miesiąc, dostajesz 2798,58 $ w Builder, 2698,58 $ w Growth, 2778,58 $ w Thinkific Start i 2625,08 $ w Starter.
+Przy kursie z certyfikatem Thinkific Start zostawia o 57 $ miesięcznie więcej niż Teachable Growth. Bez certyfikatu Teachable Builder wypada o 13 $ lepiej niż Thinkific Start. Przy płatności co miesiąc z certyfikatem zostaje 2698,58 $ w Growth i 2778,58 $ w Thinkific Start. Bez certyfikatu Builder daje 2798,58 $.
 
 Kurs 1 $ to 4,1542 zł (NBP, 23.12.2026). Koszt przy płatności za rok, razem z kartą: Thinkific Start około 725 zł, Teachable Growth około 961 zł, Teachable Builder około 671 zł.
 
@@ -52,7 +52,6 @@ Jeśli w Thinkific podłączysz własnego Stripe’a zamiast ich płatności, [w
 | Aplikacja dla kursantów | iOS i Android w każdym planie | własna aplikacja pod marką za 199 $ miesięcznie dodatkowo |
 | Maile do kursantów | wbudowane od Builder | automatyczne w każdym planie, masowe od Grow |
 | Społeczność | od Builder | 1 w Start, 3 w Grow |
-| Blokada pomijania lekcji | planu nie ustaliłem | w każdym planie |
 | Bez logo platformy | od Growth | od Grow |
 
 Próba trwa 7 dni w Teachable i 30 dni w Thinkific. Żadna nie ma planu darmowego. Egzaminy z limitem podejść i SCORM są w Thinkific dopiero w planie wycenianym indywidualnie.
@@ -68,7 +67,7 @@ VAT od kupujących z UE [według pomocy Thinkific](https://support.thinkific.com
 ## Dla kogo Thinkific
 
 - Po kursie ma być certyfikat, a nie chcesz płacić za plan za 139 $.
-- Zależy Ci na blokadzie, która nie pozwala przeskakiwać lekcji.
+- Masz wiele kursów: w Thinkific nie ma limitu, a w Teachable Growth jest 50 produktów.
 - Chcesz mieć dłuższą próbę, żeby sprawdzić cały program na żywo.
 
 ## Trzecia droga: Sellf, ale tylko dla prostego kursu

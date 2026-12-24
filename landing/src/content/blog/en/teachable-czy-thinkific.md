@@ -36,7 +36,7 @@ Prices from the [Teachable pricing page](https://www.teachable.com/pricing), che
 | Teachable Growth | yes | $139 | $0 | $92.42 | $2,748.58 |
 | Thinkific Start | yes | $82 | $0 | $92.42 | $2,805.58 |
 
-With certificates, Thinkific Start leaves $57 a month more than Teachable Growth. Without them, Teachable Builder comes out $13 ahead of Thinkific Start. Billed monthly you keep $2,798.58 on Builder, $2,698.58 on Growth, $2,778.58 on Thinkific Start and $2,625.08 on Starter.
+With certificates, Thinkific Start leaves $57 a month more than Teachable Growth. Without them, Teachable Builder comes out $13 ahead of Thinkific Start. Billed monthly, with certificates you keep $2,698.58 on Growth and $2,778.58 on Thinkific Start. Without them, Builder leaves $2,798.58.
 
 Starter, with its 7.5% fee, stops paying off against Builder from 4 sales a month (5 billed monthly). It also has a limit of 5 products, against 10 on Builder and 50 on Growth. On Teachable the 0% fee applies when you use Teachable Payments. International cards there cost 3.9% plus 30¢.
 
@@ -49,7 +49,6 @@ If you connect your own Stripe in Thinkific instead of their payments, [accordin
 | Student app | iOS and Android on every plan | a branded app for $199 a month extra |
 | Email to students | built in from Builder | automated on every plan, bulk from Grow |
 | Community | from Builder | 1 on Start, 3 on Grow |
-| Stopping students skipping lessons | plan not confirmed | on every plan |
 | No platform logo | from Growth | from Grow |
 
 The trial is 7 days on Teachable and 30 days on Thinkific. Neither has a free plan. Exams with a limit of attempts and SCORM are on Thinkific only in the plan with a custom quote.
@@ -65,7 +64,7 @@ For buyers in the EU, [according to Thinkific’s help center](https://support.t
 ## When Thinkific fits
 
 - There is a certificate at the end and you would rather not pay for a $139 plan.
-- You want a setting that stops students from jumping over lessons.
+- You have many courses: Thinkific has no limit, while Teachable Growth stops at 50 products.
 - You want a longer trial to check the whole program live.
 
 ## A third way: Sellf, for a simple course only

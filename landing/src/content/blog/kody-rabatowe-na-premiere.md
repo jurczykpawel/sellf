@@ -28,7 +28,7 @@ Ola otwiera sprzedaż kursu za 200 zł i chce dać czytelnikom newslettera 20% t
 1. **Kod kuponu:** START20.
 2. Typ **Procent**, wartość 20.
 3. **Globalny limit użycia:** 30. **Limit na użytkownika** to domyślnie jedno użycie.
-4. **Ważny do:** poniedziałek. Kod przestaje działać na początku tego dnia (w Polsce około 1:00 lub 2:00 w nocy), więc niedziela jest jeszcze cała.
+4. **Ważny do:** poniedziałek. Kod przestaje działać w nocy z niedzieli na poniedziałek, więc cała niedziela jest jeszcze w promocji.
 5. **Ograniczenie produktu:** zaznacza swój kurs i klika **Zapisz kupon**.
 
 <figure><img src="/assets/blog/kody-rabatowe-na-premiere/pl/krok-1-kupon.webp" alt="Formularz kuponu z kodem START20, limitem 30 i datą końca" width="800" height="600" loading="lazy" class="phone"></figure>
