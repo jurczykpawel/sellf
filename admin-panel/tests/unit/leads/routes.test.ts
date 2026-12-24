@@ -194,11 +194,11 @@ describe('lead submit', () => {
     expect((await submit(req(payload()))).status).toBe(429); expect(rows.lead_nonces).toEqual([]);
   });
   it.each([
-    ['Viewer+promo@gmail.com', 'email:viewer@gmail.com'],
-    ['Viewer+promo@custom.example', 'email:viewer+promo@custom.example'],
-  ])('counts the per-email daily limit for %s against the inbox the address reaches', async (email, bucket) => {
+    ['Viewer+promo@gmail.com', 'email:viewer@gmail.com', 'email:viewer@gmail.com'],
+    ['Viewer+promo@custom.example', 'email:viewer+promo@custom.example', 'email:viewer@custom.example'],
+  ])('counts the per-email daily limit for %s against the inbox the address reaches', async (email, bucket, total) => {
     await submit(req({ ...payload(), email, marketingConsent: true, consentVersion: '1:pl' }));
-    expect(m.emailRate).toHaveBeenCalledWith('leads_email', bucket, 'ip:203.0.113.7', { perNetwork: 5, total: 20 }, 1440);
+    expect(m.emailRate).toHaveBeenCalledWith('leads_email', bucket, 'ip:203.0.113.7', { perNetwork: 5, total: 20 }, 1440, total);
   });
   it('rejects unlisted origins and does not reflect their CORS header', async () => {
     const r = await submit(req(payload(), 'https://other.example')); expect(r.status).toBe(403); expect(r.headers.get('access-control-allow-origin')).toBeNull(); expect(rows.lead_nonces).toEqual([]);
