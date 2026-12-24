@@ -52,8 +52,8 @@ export default {
         const email = r.page.locator('#email');
         await r.go(`/${locale}/p/${slug}`, email);
         await r.type(email, 'ania@example.com');
-        const terms = r.page.getByRole('checkbox');
-        await r.click(terms, { act: () => terms.first().check() });
+        // The real checkbox is hidden under the drawn one, so the click goes to the drawn one.
+        await r.click(r.page.locator('#terms-checkbox').locator('xpath=..'));
         const notify = r.page.getByRole('button', { name: m('waitlist.notifyMe') });
         const done = r.page.getByText(m('waitlist.signupSuccess'));
         await r.click(notify, { act: async () => { await notify.click(); await done.waitFor({ timeout: 120_000 }); }, wide: true });
