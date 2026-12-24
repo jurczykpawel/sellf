@@ -2400,5 +2400,17 @@
   "d3635242172914e40f37062dbc8c38404c413a8b": ["custom-checkout.md"],
   "edcaac1008fc28089da635bb57e819997f3e99de": ["none — the audit log also records which API key ran the operation; the operations behave as before"],
   "51ba646072ea21101f4c519251267ca8c72c0db2": ["none — buyer pages show the same data; order metadata is read by the server"],
-  "fe5c8feedbb4a236d48a7f298617fd016c0e9d76": ["configuration.md"]
+  "fe5c8feedbb4a236d48a7f298617fd016c0e9d76": ["configuration.md"],
+  "bda09f23b4898e03157e6a85d15a97d4e851bed4": ["none — the theme editor no longer stops on an unfinished colour; saving and import are unchanged"],
+  "4f02f61c420e375e909d73b4e4e46e1bab5fded3": ["playerstack-leads.md"],
+  "319c32a7457669ffd7cbd02a1fe8c87bb61e35e2": ["api.md"],
+  "4463f3d7251b24b41d3c4fb8c191934f6e999f33": ["none — control characters and overlong names are trimmed in payment metadata"],
+  "c0359305425951c9a8a649132f172c8c505e9ea5": ["bank-transfers.md"],
+  "8774d49c5ec34b357ac9f3fcf553c348eb25dd47": ["none — such addresses now behave like every other page address"],
+  "67125305f0f8fadd91a1e128da2bece8a0bec275": ["none — a malformed analytics address is left out of the page policy; valid addresses work as before"],
+  "4e54b2f0396bdf5b49b269a003c890aedafc1b0b": ["api.md"],
+  "b4017e3c2be812351dd0523c14e74c8f1d56f163": ["api.md"],
+  "9f8795b1fd40cb8afa94c366f26f902ba51dcfef": ["none — demo mode only; the panel already hides the audit there"],
+  "9eff50c03e4767e99e0dc6b18ebd954f6c17dc8d": ["none — an unusual icon value now gets the default supporter text"],
+  "e1865f870ccb06e60f8feac7bd59ac067bf2133d": ["custom-checkout.md"]
 }

@@ -55,7 +55,7 @@ originów instancji i domyślnej treści PL/EN z wersją `1:pl` / `1:en` z pliku
 
 Wszystkie trasy leadów, także `OPTIONS`, przyjmują 120 żądań na minutę z jednej sieci, potem odpowiadają 429.
 Wyzwanie (30 na minutę), zgłoszenie (5 na 5 minut) i konfiguracja (60 na minutę) mają też własne limity.
-Adres e-mail liczy się dopiero przy zgłoszeniu z poprawnym rozwiązaniem ALTCHA: 5 na dobę z jednej sieci, łącznie 20 na dobę.
+Adres e-mail liczy się dopiero przy zgłoszeniu z poprawnym rozwiązaniem ALTCHA: 5 na dobę z jednej sieci, łącznie 20 na dobę; warianty `+tag` jednego adresu dzielą ten limit.
 
 Gdy widz zaznaczy zgodę, mail pokazuje zdanie „Klikając link, potwierdzasz też zgodę:” i treść zgody w jego języku.
 Kliknięcie linku ją potwierdza. Sklep na Supabase Cloud wgrywa ponownie szablony `magic-link.html` i `confirmation.html`,
