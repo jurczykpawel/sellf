@@ -85,6 +85,7 @@ INSERT INTO public.products(name,slug,price,currency,product_type,recurring_pric
  ('Core catalogue zero subscription','core-catalogue-sub',0,'USD','subscription',0,'month',1,false,true),
  ('Core catalogue pwyw','core-catalogue-pwyw',0,'USD','one_time',null,null,null,true,false),
  ('Core catalogue paid','core-catalogue-paid',10,'USD','one_time',null,null,null,false,false);
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true, pg_temp.invalid_page TO PUBLIC;
 SET LOCAL ROLE service_role;
 SELECT pg_temp.assert_true((SELECT count(*)=1 AND bool_and(value->>'slug'='core-catalogue-free') FROM public.storefront_catalogue_page('{"search":"Core catalogue","group":"free"}',null,null,null) value), 'free excludes zero subscription and PWYW');
 SELECT pg_temp.assert_true((SELECT count(*)=3 FROM public.storefront_catalogue_page('{"search":"Core catalogue","group":"paid"}',null,null,null)), 'paid includes subscription and PWYW');

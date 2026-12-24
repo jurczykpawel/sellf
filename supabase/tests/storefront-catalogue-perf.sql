@@ -31,6 +31,7 @@ SELECT id,'92000000-0000-4000-8000-000000000001' FROM public.products WHERE slug
 SELECT pg_temp.assert_true((SELECT count(*)=0 FROM public.storefront_catalogue_categories(ARRAY['92000000-0000-4000-8000-000000000001','92000000-0000-4000-8000-000000000002']::uuid[])), 'categories omit empty and ineligible products');
 INSERT INTO public.product_categories(product_id,category_id)
 SELECT id,'92000000-0000-4000-8000-000000000001' FROM public.products WHERE slug='perf-boundary-arrival';
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true TO PUBLIC;
 SET LOCAL ROLE service_role;
 SELECT pg_temp.assert_true((SELECT count(*)=1 AND min(name)='Available products' FROM public.storefront_catalogue_categories(ARRAY['92000000-0000-4000-8000-000000000001','92000000-0000-4000-8000-000000000002']::uuid[])), 'category lookup finds an eligible product after ineligible links');
 RESET ROLE;

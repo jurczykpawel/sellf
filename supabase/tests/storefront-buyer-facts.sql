@@ -4,6 +4,7 @@ CREATE FUNCTION pg_temp.assert_true(value boolean, label text) RETURNS void LANG
 BEGIN IF value IS DISTINCT FROM true THEN RAISE EXCEPTION 'Assertion failed: %',label; END IF; RAISE NOTICE 'PASS: %',label; END; $$;
 INSERT INTO public.products(name,slug,description,price,currency,is_active,is_listed,auto_grant_duration_days,available_until)
 VALUES ('Buyer facts SQL fixture','buyer-facts-sql-fixture',repeat('ą😀',180),20,'USD',true,true,30,now()+interval '1 day');
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true TO PUBLIC;
 SET LOCAL ROLE service_role;
 SELECT pg_temp.assert_true((SELECT value->>'description'=left(repeat('ą😀',180),280)
   AND char_length(value->>'description')=280

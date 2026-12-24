@@ -11,6 +11,7 @@ BEGIN EXECUTE statement; RETURN false; EXCEPTION WHEN insufficient_privilege THE
 SELECT pg_temp.assert_true((SELECT count(*) = 2 FROM pg_class WHERE oid IN ('public.product_offer_config'::regclass,'public.product_offer_history'::regclass) AND relrowsecurity), 'RLS enabled');
 SELECT pg_temp.assert_true((SELECT count(*) = 3 FROM public.product_offer_config), 'three per-product examples');
 SELECT pg_temp.assert_true((SELECT count(*) = 3 FROM public.product_offer_history h JOIN public.product_offer_config c USING(product_id,revision) WHERE h.draft IS NOT DISTINCT FROM c.draft AND h.published IS NOT DISTINCT FROM c.published), 'bootstrap pairs agree');
+GRANT EXECUTE ON FUNCTION pg_temp.assert_true, pg_temp.denied TO PUBLIC;
 SET LOCAL ROLE anon;
 SELECT pg_temp.assert_true(pg_temp.denied('SELECT draft FROM public.product_offer_config'), 'anon draft denied');
 SELECT pg_temp.assert_true(pg_temp.denied('SELECT * FROM public.product_offer_history'), 'anon history denied');

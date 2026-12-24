@@ -9,6 +9,7 @@ CREATE FUNCTION pg_temp.rejects(statement text, expected_code text DEFAULT NULL)
 BEGIN EXECUTE statement; RETURN false; EXCEPTION WHEN OTHERS THEN RETURN expected_code IS NULL OR SQLSTATE=expected_code; END $$;
 SELECT pg_temp.check_that((SELECT count(*)=13 FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'affiliate_%'),'thirteen affiliate tables');
 SELECT set_config('request.jwt.claims','{"role":"service_role","sub":"dddddddd-0000-4000-a000-000000000000"}',true);
+GRANT EXECUTE ON FUNCTION pg_temp.check_that, pg_temp.rejects TO PUBLIC;
 SET LOCAL ROLE service_role;
 SELECT pg_temp.check_that(pg_temp.rejects('UPDATE public.affiliate_rules SET enabled=false'),'rules remain immutable');
 SELECT pg_temp.check_that(pg_temp.rejects('DELETE FROM public.affiliate_ledger'),'ledger remains immutable');

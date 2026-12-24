@@ -80,7 +80,9 @@ CREATE TEMP TABLE presentation_before AS SELECT jsonb_build_array(
   (SELECT jsonb_agg(h ORDER BY revision) FROM public.storefront_config_history h)) AS state;
 SELECT pg_temp.assert_true(pg_temp.save()->'status'='{"templateId":"storefront-a","state":"unknown","verifiedAt":null}', 'session write returns status only');
 UPDATE public.template_credentials SET state='valid',verified_at=now() WHERE template_id='storefront-a';
-SELECT pg_temp.assert_true(pg_temp.save('dddddddd-0000-4000-a000-000000000000','api_key','aaaaaaaa-1111-4111-a111-111111111111')->>'success'='true','WRITE-only key accepted');
+SELECT pg_temp.reject('dddddddd-0000-4000-a000-000000000000','api_key','aaaaaaaa-1111-4111-a111-111111111111','ACTIVATE_REQUIRED');
+UPDATE public.api_keys SET scopes='["templates:write","templates:activate"]' WHERE key_hash='template-credential-test';
+SELECT pg_temp.assert_true(pg_temp.save('dddddddd-0000-4000-a000-000000000000','api_key','aaaaaaaa-1111-4111-a111-111111111111')->>'success'='true','WRITE and ACTIVATE key replaces a working key');
 SELECT pg_temp.assert_true((SELECT state='unknown' AND verified_at IS NULL FROM public.template_credentials WHERE template_id='storefront-a'), 'replacement clears verification');
 SELECT pg_temp.assert_true(pg_temp.save(template=>'default')->>'code'='INVALID','unsupported template denied');
 SELECT pg_temp.assert_true((SELECT count(*)=2 FROM public.audit_log WHERE table_name='template_credentials'), 'each successful write audited');
