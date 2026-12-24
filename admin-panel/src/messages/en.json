@@ -1152,7 +1152,7 @@
   },
   "authEmailTemplates": {
     "title": "Update the Supabase Auth mail templates",
-    "intro": "Sellf {version} changed the sign-in and purchase mail templates. An update cannot change them in your Supabase project, so paste the two templates and their subjects. Until then buyers get the old mail text, and product names with special characters (such as & or +) may show as HTML codes in the subject.",
+    "intro": "Sellf {version} changed the sign-in and purchase mail templates. An update cannot change them in your Supabase project, so paste every template below with its subject. Until then buyers get the old mail text, and product names with special characters (such as & or +) may show as HTML codes in the subject.",
     "steps": "In Supabase open Authentication → Email Templates. For each template below, paste the content of the file and the subject, then save.",
     "templates": {
       "confirmation": "Confirm signup",

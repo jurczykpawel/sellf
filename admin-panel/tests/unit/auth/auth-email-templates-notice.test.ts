@@ -85,6 +85,11 @@ describe('dashboard notice', () => {
     expect(screen.getByRole('button', { name: pl.authEmailTemplates.confirm })).toBeTruthy();
   });
 
+  it('asks for every listed template, without a count that can go stale', () => {
+    expect(en.authEmailTemplates.intro).toContain('paste every template below');
+    expect(pl.authEmailTemplates.intro).toContain('wklej wszystkie szablony z listy poniżej');
+  });
+
   it('links the English guide in English', () => {
     show('en');
     expect(document.querySelector('a[href="https://docs.sellf.app/email-setup/"]')).not.toBeNull();

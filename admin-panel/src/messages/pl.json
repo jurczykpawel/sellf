@@ -1152,7 +1152,7 @@
   },
   "authEmailTemplates": {
     "title": "Zaktualizuj szablony maili Supabase Auth",
-    "intro": "Sellf {version} zmienił szablony maili logowania i zakupu. Aktualizacja nie może ich zmienić w Twoim projekcie Supabase, więc wklej dwa szablony i ich tematy. Do tego czasu kupujący dostają stary tekst maila, a nazwy produktów ze znakami specjalnymi (np. & albo +) mogą się pokazać w temacie jako kody HTML.",
+    "intro": "Sellf {version} zmienił szablony maili logowania i zakupu. Aktualizacja nie może ich zmienić w Twoim projekcie Supabase, więc wklej wszystkie szablony z listy poniżej razem z tematami. Do tego czasu kupujący dostają stary tekst maila, a nazwy produktów ze znakami specjalnymi (np. & albo +) mogą się pokazać w temacie jako kody HTML.",
     "steps": "W Supabase otwórz Authentication → Email Templates. Dla każdego szablonu poniżej wklej treść pliku i temat, potem zapisz.",
     "templates": {
       "confirmation": "Confirm signup",
