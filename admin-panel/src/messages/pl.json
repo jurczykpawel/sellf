@@ -5760,7 +5760,7 @@
       "urlPlaceholder": "https://twoj-kurs.example/modul-4",
       "unlockedHighlight": "Witaj z powrotem — Twój dostęp aktywny do 31.12.2026.",
       "unlockedSubtle": "Bez wpisywania karty. Sellf pamięta Twój zakup.",
-      "demoNote": "W produkcji Sellf sprawdza zakup po swojej stronie zanim treść się odblokuje — snippet działa na dowolnej Twojej stronie (Astro, WordPress, zwykły HTML). Premium content jest chroniony.",
+      "demoNote": "W produkcji Sellf sprawdza zakup po swojej stronie, zanim treść się odblokuje — snippet działa na dowolnej Twojej stronie (Astro, WordPress, zwykły HTML). Snippet chowa stronę w przeglądarce odwiedzającego; do pobierania plików i płatnych materiałów użyj blokowania elementów, które Twój serwer może zweryfikować.",
       "endCta": "Chcesz tak zablokować swój premium content? Postaw u siebie →",
       "endCtaLink": "Postaw Sellfa"
     },

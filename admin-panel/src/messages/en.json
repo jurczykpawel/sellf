@@ -5760,7 +5760,7 @@
       "urlPlaceholder": "https://your-course.example/module-4",
       "unlockedHighlight": "Welcome back — your access is active until 2026-12-31.",
       "unlockedSubtle": "No card re-entry. Sellf remembers your purchase.",
-      "demoNote": "In production, Sellf checks the buyer's purchase before the page unlocks — the snippet works on any of your pages (Astro, WordPress, plain HTML). Protected content stays protected.",
+      "demoNote": "In production, Sellf checks the buyer's purchase before the page unlocks — the snippet works on any of your pages (Astro, WordPress, plain HTML). The snippet hides the page in the visitor's browser; for downloads and paid files, use element gating, which your server can verify.",
       "endCta": "Want to lock your premium content? Self-host →",
       "endCtaLink": "Set up Sellf"
     },
