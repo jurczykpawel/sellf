@@ -232,6 +232,23 @@ describe('ending the charges', () => {
     expect(events()).toBe('1');
   });
 
+  it.each(['user_product_access', 'subscriptions'])('stops before Stripe when %s cannot be read', async (table) => {
+    const { s, sub } = await subscriber();
+    const cancelled = stripeWith([sub]);
+    // The second read happens only once the access row is gone.
+    if (table === 'subscriptions') sql(`DELETE FROM public.user_product_access WHERE user_id='${s.buyer}'`);
+    const before = [access(s), audit(s)];
+    sql(`REVOKE SELECT ON public.${table} FROM service_role`);
+    let refused;
+    try {
+      refused = await end(s);
+    } finally {
+      sql(`GRANT SELECT ON public.${table} TO service_role`);
+    }
+    expect([refused.status, refused.body.error]).toEqual([500, 'Failed to remove access']);
+    expect([cancelled, access(s), audit(s)]).toEqual([[], ...before]);
+  });
+
   it('answers 404 for a person with neither access nor a subscription of the product', async () => {
     const s = shop(); await signIn(s.admin); stripeWith([]);
     expect((await end(s)).status).toBe(404);

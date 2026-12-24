@@ -327,8 +327,14 @@ export async function DELETE(
       .single();
 
     // Ending the charges may itself remove the access (the Stripe webhook), also before a retry.
-    const subscribed = endSubscription && !existingAccess
+    const noRow = !existingError || existingError.code === 'PGRST116';
+    const subscribed = endSubscription && !existingAccess && noRow
       ? await adminClient.from('subscriptions').select('id').eq('user_id', userId).eq('product_id', productId).limit(1) : null;
+    // A failed read is not a missing row: nothing is cancelled on it.
+    if (endSubscription && (!noRow || subscribed?.error)) {
+      console.error('Error removing access:', existingError ?? subscribed?.error);
+      return NextResponse.json({ error: 'Failed to remove access' }, { status: 500 });
+    }
     if (!subscribed?.data?.length && (existingError || !existingAccess)) {
       return NextResponse.json({ error: 'Access not found' }, { status: 404 });
     }
