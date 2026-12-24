@@ -42,9 +42,9 @@ W Sellfie pole na kod pojawia się dopiero wtedy, gdy jest co w nim pokazać.
 
 Link z kodem to adres produktu z dopiskiem `?coupon=WIOSNA20`, na przykład `twojsklep.pl/p/kurs-o-ogrodzie?coupon=WIOSNA20`. Kupujący niczego nie przepisuje. Jeśli stały klient nie jest zalogowany, wyślij mu taki sam link: wpisze swój e-mail i kliknie **Zastosuj**.
 
-<figure><img src="/assets/blog/pole-na-kod-rabatowy/pl/krok-1-bez-pola.webp" alt="Kasa ze zwykłego linku, cena 150 zł i brak pola na kod" width="880" height="1100" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pole-na-kod-rabatowy/pl/krok-1-bez-pola.webp" alt="Kasa ze zwykłego linku, cena 150 zł i brak pola na kod" width="905" height="1130" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/pole-na-kod-rabatowy/pl/krok-2-z-kodem.webp" alt="Kasa z linku z kodem WIOSNA20 i ceną 120 zł" width="880" height="1100" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pole-na-kod-rabatowy/pl/krok-2-z-kodem.webp" alt="Kasa z linku z kodem WIOSNA20 i ceną 120 zł" width="905" height="1462" loading="lazy" class="phone"></figure>
 
 ## Przykład: kurs za 150 zł
 

@@ -42,9 +42,9 @@ In Sellf the code box shows up only when there is something to put in it.
 
 A link with a code is the product address with `?coupon=SPRING20` added, for example `yourshop.com/p/gardening-course?coupon=SPRING20`. The buyer types nothing. If your returning customer is not signed in, send them the same kind of link: they enter their email and click **Apply**.
 
-<figure><img src="/assets/blog/pole-na-kod-rabatowy/en/krok-1-bez-pola.webp" alt="Checkout from a plain link, price $40 and no code box" width="880" height="1100" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pole-na-kod-rabatowy/en/krok-1-bez-pola.webp" alt="Checkout from a plain link, price $40 and no code box" width="905" height="1130" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/pole-na-kod-rabatowy/en/krok-2-z-kodem.webp" alt="Checkout from a link with the code SPRING20 and a price of $32" width="880" height="1100" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pole-na-kod-rabatowy/en/krok-2-z-kodem.webp" alt="Checkout from a link with the code SPRING20 and a price of $32" width="905" height="1462" loading="lazy" class="phone"></figure>
 
 ## An example: a $40 course
 

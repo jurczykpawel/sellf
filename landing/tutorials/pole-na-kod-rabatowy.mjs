@@ -25,7 +25,7 @@ export default {
       async run(r, { locale, data, m }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
         await hideEmptyFrame(r.page);
-        await openCheckout(r, `/${locale}/p/${slug}`, m);
+        await openCheckout(r, `/${locale}/p/${slug}`, data, m);
         await frameTotal(r, data, m, this.shot.name);
       },
     },
@@ -36,7 +36,7 @@ export default {
       },
       shot: { name: 'krok-2-z-kodem', alt: { pl: 'Kasa z linku z kodem WIOSNA20 i ceną 120 zł', en: 'Checkout from a link with the code SPRING20 and a price of $32' } },
       async run(r, { locale, data, m }) {
-        await openCheckout(r, `/${locale}/p/${slug}?coupon=${data.code}`, m, r.page.getByText(m('checkout.discountApplied').replace('{discount}', '20%')));
+        await openCheckout(r, `/${locale}/p/${slug}?coupon=${data.code}`, data, m, r.page.getByText(m('checkout.discountApplied').replace('{discount}', '20%')));
         await frameTotal(r, data, m, this.shot.name);
       },
     },
@@ -56,17 +56,20 @@ export default {
 
 const payButton = (m) => new RegExp(`^${m('checkout.payButton').split(' ')[0]}`);
 
-async function openCheckout(r, path, m, ready) {
-  const pay = r.page.getByRole('button', { name: payButton(m) });
-  await r.go(path, ready ?? pay);
-  await pay.first().waitFor({ timeout: 120_000 });
+async function openCheckout(r, path, data, m, ready) {
+  await r.page.goto(path, { timeout: 180_000 });
+  await r.page.getByRole('button', { name: payButton(m) }).first().waitFor({ timeout: 120_000 });
+  if (ready) await ready.first().waitFor({ timeout: 60_000 });
+  // The first frame shows the name and the price, the same for both links.
+  await r.arrive(r.page.getByRole('heading', { name: data.name }));
 }
 
 /** Both checkouts are framed on the same line of the summary, so the difference is what changes on screen. */
 async function frameTotal(r, data, m, shot) {
-  const total = r.page.getByText(m('checkout.total'), { exact: true }).last().locator('xpath=..');
+  const total = r.page.getByText(m('checkout.total'), { exact: true }).last().locator('xpath=ancestor::div[contains(@class,"justify-between")][1]');
   await r.look(total);
-  await r.shot(shot, [r.page.getByRole('heading', { name: data.name }).first(), total], 16, 440);
+  // The email field below the total gives the picture the full width of the form.
+  await r.shot(shot, [r.page.getByRole('heading', { name: data.name }).first(), total, r.page.getByPlaceholder('you@example.com').first()], 16, 440);
 }
 
 /** A product without a picture would fill half of the screen with its empty frame. */

@@ -30,14 +30,14 @@ Anna kupuje planer tygodnia do druku za 29 zł.
 
 1. Na stronie produktu wpisuje e-mail i imię, podaje kartę albo wybiera inną włączoną metodę i płaci.
 2. Widzi komunikat **Magiczny link wysłany!**.
-3. Otwiera maila i klika link. Jeśli otworzy go w innej przeglądarce, klika jeszcze **Zaloguj się**.
+3. Otwiera maila od sklepu i klika **Potwierdź email**. Jeśli otworzy go w innej przeglądarce, klika jeszcze **Zaloguj się**.
 4. Ma swój planer. Od teraz znajdzie go też w **Moich produktach**.
 
-<figure><img src="/assets/blog/zakup-bez-zakladania-konta/pl/krok-1-kasa.webp" alt="Kasa z polami na e-mail i imię, bez hasła" width="880" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zakup-bez-zakladania-konta/pl/krok-1-kasa.webp" alt="Kasa z polami na e-mail i imię, bez hasła" width="893" height="641" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/zakup-bez-zakladania-konta/pl/krok-2-mail.webp" alt="Mail z linkiem do kupionego produktu" width="880" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zakup-bez-zakladania-konta/pl/krok-2-mail.webp" alt="Mail z przyciskiem Potwierdź email" width="1056" height="1476" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/zakup-bez-zakladania-konta/pl/krok-3-produkt.webp" alt="Otwarty planer po kliknięciu linku z maila" width="880" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zakup-bez-zakladania-konta/pl/krok-3-produkt.webp" alt="Otwarty planer po kliknięciu linku z maila" width="1056" height="307" loading="lazy" class="phone"></figure>
 
 ## Co ma kupująca, a co masz Ty
 

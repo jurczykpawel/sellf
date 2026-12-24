@@ -30,14 +30,14 @@ Anna buys a printable weekly planner for $9.
 
 1. On the product page she enters her email and name, adds a card or picks another method you turned on, and pays.
 2. She sees the message **Magic link sent!**.
-3. She opens the email and clicks the link. If she opens it in another browser, she also clicks **Sign in**.
+3. She opens the email from the shop and clicks **Confirm email**. If she opens it in another browser, she also clicks **Sign in**.
 4. She has her planner. From now on it is also in **My Products**.
 
-<figure><img src="/assets/blog/zakup-bez-zakladania-konta/en/krok-1-kasa.webp" alt="Checkout with fields for email and name, no password" width="880" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zakup-bez-zakladania-konta/en/krok-1-kasa.webp" alt="Checkout with fields for email and name, no password" width="893" height="641" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/zakup-bez-zakladania-konta/en/krok-2-mail.webp" alt="The email with the link to the purchase" width="880" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zakup-bez-zakladania-konta/en/krok-2-mail.webp" alt="The email with the Confirm email button" width="1056" height="1414" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/zakup-bez-zakladania-konta/en/krok-3-produkt.webp" alt="The open planner after clicking the link in the email" width="880" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/zakup-bez-zakladania-konta/en/krok-3-produkt.webp" alt="The open planner after clicking the link in the email" width="1056" height="307" loading="lazy" class="phone"></figure>
 
 ## What the buyer has, and what you have
 
