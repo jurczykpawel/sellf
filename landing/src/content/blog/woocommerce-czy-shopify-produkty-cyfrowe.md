@@ -6,7 +6,7 @@ date: 2026-12-24
 topic: products
 cover:
   product: "E-book za 49 zł"
-  price: "1200 sprzedaży"
+  price: "1200 sztuk"
   button: "Porównaj koszty"
   result: "WooCommerce czy Shopify"
 draft: true
