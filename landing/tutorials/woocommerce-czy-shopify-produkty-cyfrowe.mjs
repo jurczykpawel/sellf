@@ -27,7 +27,7 @@ export default {
         en: 'WooCommerce or Shopify, when all you want is to sell a file? There is a third way. In Sellf you click Add product, then type a name and a price.',
       },
       async run(r, { locale, data, m }) {
-        const add = r.page.getByRole('button', { name: m('admin.products.addProduct') });
+        const add = r.page.getByRole('button', { name: m('admin.products.add') });
         await r.go(`/${locale}/dashboard/products`, add);
         const name = r.page.locator('input#name');
         await r.click(add, { act: async () => { await add.click(); await name.waitFor(); }, wide: true });
