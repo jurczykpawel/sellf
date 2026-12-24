@@ -35,7 +35,7 @@ Marta sprzedaje szkolenia firmom. Klientka z działu księgowości pisze z firmo
 
 Tak samo wygląda link z maila, który sklep wysyła sam, na przykład po zaksięgowaniu przelewu. Automat może otworzyć taką stronę, ale przycisku za klienta nie naciska, więc link zostaje ważny.
 
-<figure><img src="/assets/blog/maile-logowania-w-firmowej-poczcie/pl/krok-1-przycisk.webp" alt="Strona z przyciskiem Zaloguj się po otwarciu linku w innej przeglądarce" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/maile-logowania-w-firmowej-poczcie/pl/krok-1-przycisk.webp" alt="Strona z przyciskiem Zaloguj się po otwarciu linku w innej przeglądarce" width="1018" height="634" loading="lazy" class="phone"></figure>
 
 ## Gdy link naprawdę nie działa
 

@@ -36,11 +36,9 @@ export default {
         pl: '„Kliknęłam link i pisze, że wygasł, a dostałam go minutę temu”. Firmowa poczta często otwiera link pierwsza, żeby go sprawdzić.',
         en: '“I clicked the link and it says it expired, but I got it a minute ago.” A company mail system often opens the link first, to check it.',
       },
-      async run(r, { locale }) {
+      async run(r, { locale, data }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
-        const field = r.page.locator('#email');
-        await r.go(`/${locale}/p/${slug}`, field);
-        await r.look(field);
+        await r.go(`/${locale}/p/${slug}`, r.page.getByRole('heading', { name: data.name }).first());
       },
     },
     {
@@ -81,7 +79,7 @@ export default {
         other = recorder(page, { shotsDir: resolve(import.meta.dirname, `../public/assets/blog/maile-logowania-w-firmowej-poczcie/${locale}`), db: r.db });
         await page.goto(link);
         const button = page.getByRole('button', { name: m('auth.emailLinkConfirm.button') });
-        await other.look(button);
+        await other.look(page.locator('body'));
         await other.shot(this.shot.name, [page.getByRole('heading', { name: m('auth.emailLinkConfirm.title') }), button, page.getByText(m('auth.emailLinkConfirm.hint'))], 24, 440);
         splice(r, other);
       },
@@ -94,7 +92,8 @@ export default {
       async run(r, { data, m }) {
         const button = other.page.getByRole('button', { name: m('auth.emailLinkConfirm.button') });
         const open = other.page.getByText(m('paymentStatus.openPurchase'), { exact: true });
-        await other.click(button, { act: () => button.click(), wide: true });
+        // The whole page stays in the frame, so the heading is not cut while the button is pressed.
+        await other.click(other.page.locator('body'), { act: () => button.click(), wide: true });
         await other.arrive(open);
         const text = other.page.getByText(data.text);
         await other.click(open, { act: async () => { await open.click(); await text.waitFor({ timeout: 120_000 }); }, wide: true });

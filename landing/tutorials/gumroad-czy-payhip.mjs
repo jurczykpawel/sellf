@@ -8,15 +8,15 @@ const link = 'https://drive.google.com/file/d/1aB2c3D4e5/view';
 
 export default {
   data: {
-    pl: { name: 'Presety: ciepłe światło', others: ['Presety: miasto nocą', 'Szablony na relacje'] },
-    en: { name: 'Presets: warm light', others: ['Presets: city at night', 'Story templates'] },
+    pl: { name: 'Presety: ciepłe światło', others: ['Presety: miasto nocą', 'Szablony na relacje'], note: 'Plik ZIP do pobrania po zakupie' },
+    en: { name: 'Presets: warm light', others: ['Presets: city at night', 'Story templates'], note: 'A ZIP file to download after purchase' },
   },
 
-  async seed(db, { name, others }) {
+  async seed(db, { name, others, note }) {
     const rows = [name, ...others].map((title, i) => ({
-      name: title, slug: i ? `pack-${i}` : slug, price: 15, currency: 'USD', description: title, is_active: true, vat_rate: 23,
+      name: title, slug: i ? `pack-${i}` : slug, price: 15, currency: 'USD', description: note, is_active: true, vat_rate: 23,
       content_delivery_type: 'content',
-      content_config: { content_items: [{ id: 'file', type: 'download_link', title, order: 0, is_active: true, config: { download_url: link, file_name: 'presets.zip' } }] },
+      content_config: { content_items: [{ id: 'file', type: 'download_link', title: 'ZIP', order: 0, is_active: true, config: { download_url: link, file_name: 'presets.zip' } }] },
     }));
     const { error } = await db.from('products').insert(rows);
     if (error) throw error;
@@ -34,11 +34,12 @@ export default {
       },
       async run(r, { locale, data }) {
         await r.page.context().clearCookies({ name: /^sb-/ });
-        const card = (n) => r.page.getByRole('link').filter({ hasText: n }).first();
+        const card = (n) => r.page.getByRole('article').filter({ hasText: n });
         await r.go(`/${locale}`, card(data.name));
         await r.look(card(data.name));
         const cards = [data.name, ...data.others].map(card);
-        await r.shot(this.shot.name, cards, 16, 440);
+        const group = r.page.getByText(locale === 'pl' ? 'Płatne produkty' : 'Paid products', { exact: true });
+        await r.shot(this.shot.name, [group, ...cards], 16, 440);
       },
     },
     {
@@ -47,15 +48,16 @@ export default {
         en: 'The buyer picks a pack and sees that it costs fifteen dollars.',
       },
       async run(r, { data }) {
-        const card = r.page.getByRole('link').filter({ hasText: data.name }).first();
+        const details = r.page.getByRole('article').filter({ hasText: data.name }).getByRole('link');
         const field = r.page.getByPlaceholder('you@example.com');
-        await r.click(card, { act: async () => { await card.click(); await field.first().waitFor({ timeout: 120_000 }); }, wide: true });
+        await r.click(details, { act: async () => { await details.click(); await field.first().waitFor({ timeout: 120_000 }); }, wide: true });
+        await r.look(r.page.getByRole('heading', { name: data.name }).first());
       },
     },
     {
       say: {
-        pl: 'Płaci kartą, a pieniądze idą na Twoje konto Stripe. Na e-mail dostaje link logowania.',
-        en: 'She pays by card and the money goes to your Stripe account. She gets a sign-in link by email.',
+        pl: 'Płaci kartą, bez zakładania konta, a pieniądze idą na Twoje konto Stripe. Na e-mail dostaje link logowania.',
+        en: 'She pays by card, without creating an account first, and the money goes to your Stripe account. She gets a sign-in link by email.',
       },
       async run(r, { locale, m }) {
         const sent = r.page.getByText(m('paymentStatus.magicLinkSent'));
@@ -65,8 +67,8 @@ export default {
     },
     {
       say: {
-        pl: 'Potem pobiera plik. Sellf nie bierze prowizji od sprzedaży. Osobno płacisz Stripe za obsługę karty i kilka dolarów miesięcznie za serwer.',
-        en: 'Then she downloads the file. Sellf takes no commission on the sale. You pay Stripe for card processing and a few dollars a month for a server.',
+        pl: 'Potem pobiera plik i wraca po niego, kiedy chce, bo zakup zostaje w Moich produktach. Sellf nie bierze prowizji od sprzedaży. Osobno płacisz Stripe za obsługę karty i kilka dolarów miesięcznie za serwer.',
+        en: 'Then she downloads the file and can come back for it whenever she likes, because the purchase stays under My Products. Sellf takes no commission on the sale. You pay Stripe for card processing and a few dollars a month for a server.',
       },
       shot: {
         name: 'krok-2-pobierz',

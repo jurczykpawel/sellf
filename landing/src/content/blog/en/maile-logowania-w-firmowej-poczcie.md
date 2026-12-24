@@ -34,7 +34,7 @@ Martha sells training to companies. A customer from accounting writes from work 
 
 A link in a message the shop sends by itself works the same way, for example after a bank transfer is booked. A scanner may open that page, but it does not press the button for the customer, so the link stays valid.
 
-<figure><img src="/assets/blog/maile-logowania-w-firmowej-poczcie/en/krok-1-przycisk.webp" alt="The page with a Sign in button after opening the link in another browser" width="800" height="600" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/maile-logowania-w-firmowej-poczcie/en/krok-1-przycisk.webp" alt="The page with a Sign in button after opening the link in another browser" width="1018" height="634" loading="lazy" class="phone"></figure>
 
 ## When the link really does not work
 
