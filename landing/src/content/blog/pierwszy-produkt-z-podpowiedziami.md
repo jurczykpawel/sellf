@@ -43,21 +43,21 @@ Dodaj plik przed publikacją, żeby pierwszy klient od razu miał co pobrać.
 | Darmowy materiał | chcesz zebrać adresy e-mail | cena 0 | lista zakupów na tydzień |
 | Abonament | klient płaci co miesiąc | płatność co miesiąc i cena cykliczna | klub z nowymi przepisami, [sprzedaż abonamentu](/blog/sprzedaz-abonamentu/) |
 | Wpłata | kupujący sam wybiera kwotę | od 1 zł, propozycje 5, 10 i 25 | „postaw mi kawę”, [zapłać ile chcesz](/blog/zaplac-ile-chcesz/) |
-| Pakiet | chcesz sprzedać kilka rzeczy razem | lista składników zestawu | trzy e-booki taniej niż osobno |
+| Pakiet | chcesz sprzedać kilka rzeczy razem | lista składników zestawu | trzy e-booki taniej niż osobno, [zestaw produktów taniej](/blog/zestaw-produktow-taniej/) |
 | Wydarzenie | masz termin i miejsca | terminy i ponowny zakup | warsztaty z pieczenia, [miejsca na warsztaty](/blog/sprzedaz-miejsc-na-warsztaty/) |
 
 Możesz też kliknąć **Ustawię sam** i wypełnić wszystko po swojemu.
 
 ## Co, gdy zmienisz zdanie?
 
-Wybór na niczym Cię nie zamyka, bo nic się nie zapisuje, dopóki sam nie zapiszesz produktu. Gdy nowy wybór miałby zmienić coś, co już wpisane, zobaczysz listę zmian i klikniesz **Tak, zmień** albo **Nie zmieniaj**.
+Wybór do niczego Cię nie zobowiązuje, bo nic się nie zapisuje, dopóki sam nie zapiszesz produktu. Gdy nowy wybór miałby zmienić coś, co już wpisane, zobaczysz listę zmian i klikniesz **Tak, zmień** albo **Nie zmieniaj**.
 
 <figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/pl/krok-2-zmiany.webp" alt="Lista zmian przed przełączeniem na darmowy materiał, z przyciskami „Tak, zmień” i „Nie zmieniaj”" width="1440" height="900" loading="lazy" class="phone"></figure>
 
-Sposobu płatności nie zmienisz, gdy produkt ma już sprzedaż. Wtedy dodajesz nowy produkt.
+Produktu płaconego raz nie zamienisz na abonament (ani odwrotnie), gdy ktoś go już kupił albo dostał. Wtedy dodajesz nowy produkt.
 
 ## Co może poczekać na później
 
 Opis, zdjęcie i kody rabatowe możesz dodać po publikacji. Najpierw niech klient może kupić i pobrać plik. Potem zrób zakup próbny i zobacz swoją stronę oczami kupującego.
 
-Sam dodatek pliku krok po kroku opisuje [sprzedaż e-booków na własnej stronie](/blog/sprzedaz-plikow-i-ebookow/). Sprawdź też, [co Sellf daje za darmo i w Pro](/#pricing).
+Dodawanie pliku krok po kroku opisuje [sprzedaż e-booków na własnej stronie](/blog/sprzedaz-plikow-i-ebookow/). Sprawdź też, [co Sellf daje za darmo i w Pro](/#pricing).

@@ -42,18 +42,18 @@ Add the file before you publish, so your first buyer has something to download.
 | Free material | you want email addresses | price 0 | a weekly shopping list |
 | Subscription | the buyer pays every month | monthly payment and recurring price | a recipe club, [selling memberships](/en/blog/sprzedaz-abonamentu/) |
 | Donation | the buyer chooses the amount | from 1, suggestions 5, 10 and 25 | “buy me a coffee”, [pay what you want](/en/blog/zaplac-ile-chcesz/) |
-| Bundle | you sell several things together | the list of bundle items | three e-books for less than apart |
+| Bundle | you sell several things together | the list of bundle items | three e-books for less than apart, [product bundles](/en/blog/zestaw-produktow-taniej/) |
 | Event | you have a date and seats | dates and repeat purchase | a baking class, [workshop seats](/en/blog/sprzedaz-miejsc-na-warsztaty/) |
 
 You can also click **I’ll set it up myself** and fill in everything your way.
 
 ## What if you change your mind?
 
-A choice does not lock you in, because nothing is saved until you save the product. When a new choice would change something already filled in, you see a list of changes and click **Yes, switch** or **Don't switch**.
+A choice does not lock you in, because nothing is saved until you save the product. When a new choice would change something already filled in, you see a list of changes and click **Yes, switch** or **Don’t switch**.
 
-<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/en/krok-2-zmiany.webp" alt="The list of changes before switching to free material, with the “Yes, switch” and “Don't switch” buttons" width="1440" height="900" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/pierwszy-produkt-z-podpowiedziami/en/krok-2-zmiany.webp" alt="The list of changes before switching to free material, with the “Yes, switch” and “Don’t switch” buttons" width="1440" height="900" loading="lazy" class="phone"></figure>
 
-You cannot change how a product is paid once it has sales. Add a new product instead.
+Once someone has bought or been given the product, you cannot turn a one-time product into a subscription, or the other way round. Add a new product instead.
 
 ## What can wait until later
 

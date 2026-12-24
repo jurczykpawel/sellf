@@ -30,7 +30,7 @@ Olivia runs an Instagram account about planning. She has a PDF planner for $20 a
 | Stan Store Creator Pro | $99 | $0 | $44 | $857 |
 | Sellf, a third way | about $6 server | $0 | $44 | $950 |
 
-Gumroad takes 10% plus 50¢ per sale, and 2.9% plus 30¢ for the card on top. On Stan Store and Sellf you pay the payment provider. We used the same card rate in the table, because Stan does not list its own for these accounts. Taxes and currency conversion are left out.
+Gumroad takes 10% plus 50¢ per sale, and 2.9% plus 30¢ for the card on top. That is the rate for sales from your own link; on sales from the Discover marketplace Gumroad takes 30%, card fees included. On Stan Store and Sellf you pay the payment provider. We used the same card rate in the table, because Stan does not list its own for these accounts. Taxes and currency conversion are left out.
 
 ## When does Stan Store pay off?
 

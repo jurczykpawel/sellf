@@ -31,11 +31,11 @@ Ola prowadzi na Instagramie konto o planowaniu. Ma planer w PDF za 20 $ i sprzed
 | Stan Store Creator Pro | 99 $ | 0 $ | 44 $ | 857 $ (ok. 3560 zł) |
 | Sellf, trzecia droga | serwer ok. 6 $ | 0 $ | 44 $ | 950 $ (ok. 3946 zł) |
 
-Gumroad bierze 10% i 0,50 $ od sprzedaży, a osobno 2,9% i 0,30 $ za kartę. W Stan Store i Sellfie płacisz operatorowi płatności. W tabeli przyjęliśmy tę samą stawkę za kartę, bo Stan nie podaje jej przy swoich kontach. Rachunek pomija podatki i przewalutowanie.
+Gumroad bierze 10% i 0,50 $ od sprzedaży, a osobno 2,9% i 0,30 $ za kartę. To stawka od sprzedaży z własnego linku; od sprzedaży z katalogu Discover Gumroad bierze 30%, z kartą w cenie. W Stan Store i Sellfie płacisz operatorowi płatności. W tabeli przyjęliśmy tę samą stawkę za kartę, bo Stan nie podaje jej przy swoich kontach. Rachunek pomija podatki i przewalutowanie.
 
 ## Od ilu sprzedaży opłaca się Stan Store?
 
-Prowizja Gumroad od planera za 20 $ to 2,50 $. Abonament 29 $ zwraca się więc **od 12 sprzedaży w miesiącu**, a plan za 99 $ od 40. Przy 5 sprzedażach (100 $) Gumroad bierze 12,50 $ prowizji, a Stan Store 29 $ abonamentu, więc wygrywa Gumroad. Płacąc za rok z góry, Stan Creator kosztuje 25 $ miesięcznie.
+Prowizja Gumroad od planera za 20 $ to 2,50 $. Abonament 29 $ zwraca się więc **od 12 sprzedaży w miesiącu**, a plan za 99 $ od 40. Przy 5 sprzedażach (100 $) Gumroad bierze 12,50 $ prowizji, a Stan Store 29 $ abonamentu, więc wygrywa Gumroad. Przy płatności za rok z góry Stan Creator kosztuje 25 $ miesięcznie.
 
 ## Co w którym planie Stan Store
 
