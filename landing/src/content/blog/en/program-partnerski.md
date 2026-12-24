@@ -29,6 +29,10 @@ Before you start, switch on the job that works out commissions. It is one line f
 2. **Approve your partner.** Kate fills in the application at your shop address followed by `/en/affiliates/apply`. In **Partners**, click **Approve**.
 3. **Give her a link with a code.** Create a coupon such as `KATE10` with 10% off, save it, and in the same window assign Kate with **Assign coupon**. Send Kate the course page address followed by `?coupon=KATE10`.
 
+<figure><img src="/assets/blog/program-partnerski/en/krok-1-prowizja.webp" alt="Affiliate commission of 20% enabled on the product" width="902" height="1178" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/program-partnerski/en/krok-2-kupon.webp" alt="The KATE10 coupon assigned to the partner" width="893" height="811" loading="lazy" class="phone"></figure>
+
 ## How much is left after the commission?
 
 An example for a seller who charges no sales tax, a US card, [Stripe rates](https://stripe.com/pricing) checked on 24 December 2026:
@@ -50,9 +54,13 @@ Kate’s friend clicks her link, sees the code already entered at checkout and p
 
 The commission shows up a moment later, once the shop has worked out the order. Ola sees it under **Earnings** in the affiliate program.
 
+<figure><img src="/assets/blog/program-partnerski/en/krok-3-kasa.webp" alt="Checkout with the partner’s code and the lower price" width="974" height="1140" loading="lazy" class="phone"></figure>
+
 ## What does the partner see?
 
 Kate signs in and opens **Partner earnings**. She sees her code, her rate, the list of commissions, what is still waiting and what is ready to be paid. She does not see who bought.
+
+<figure><img src="/assets/blog/program-partnerski/en/krok-4-prowizje.webp" alt="Partner earnings on the partner’s account" width="859" height="689" loading="lazy" class="phone"></figure>
 
 ## What should you remember?
 

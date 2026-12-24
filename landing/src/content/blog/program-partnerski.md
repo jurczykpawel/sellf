@@ -30,6 +30,10 @@ Przed startem włącz w sklepie zadanie, które nalicza prowizje. Kopiujesz jedn
 2. **Przyjmij partnera.** Kasia wypełnia zgłoszenie pod adresem Twojego sklepu z końcówką `/pl/affiliates/apply`. W widoku **Partnerzy** klikasz **Akceptuj**.
 3. **Daj jej link z kodem.** Utwórz kupon, na przykład `KASIA10` z rabatem 10%, zapisz go i w tym samym oknie przypisz Kasię przyciskiem **Przypisz kupon**. Kasi wyślij adres strony kursu z końcówką `?coupon=KASIA10`.
 
+<figure><img src="/assets/blog/program-partnerski/pl/krok-1-prowizja.webp" alt="Prowizja partnerska 20% włączona przy produkcie" width="902" height="1226" loading="lazy" class="phone"></figure>
+
+<figure><img src="/assets/blog/program-partnerski/pl/krok-2-kupon.webp" alt="Kupon KASIA10 przypisany do partnerki" width="893" height="811" loading="lazy" class="phone"></figure>
+
 ## Ile zostaje z kursu po prowizji?
 
 Przykład dla sprzedawczyni zwolnionej z VAT, płatność kartą z Europy, [stawki Stripe](https://stripe.com/en-pl/pricing) sprawdzone 24.12.2026:
@@ -51,9 +55,13 @@ Znajomy Kasi klika jej link, widzi kod już wpisany na kasie i płaci 180 zł za
 
 Prowizja pojawia się po chwili, gdy sklep przeliczy zamówienie. Ola widzi ją w widoku **Prowizje** w programie partnerskim, razem z produktem i datą zakupu.
 
+<figure><img src="/assets/blog/program-partnerski/pl/krok-3-kasa.webp" alt="Kasa z kodem partnerki i niższą ceną" width="974" height="1140" loading="lazy" class="phone"></figure>
+
 ## Co widzi partner?
 
 Kasia loguje się i otwiera **Moje prowizje**. Widzi tam swój kod, stawkę, listę prowizji z produktami i datami oraz to, ile jeszcze czeka, a ile jest już do wypłaty. Nie widzi, kto kupił. Nie musi więc pytać Oli, czy ktoś już skorzystał z jej kodu.
+
+<figure><img src="/assets/blog/program-partnerski/pl/krok-4-prowizje.webp" alt="Moje prowizje na koncie partnerki" width="859" height="689" loading="lazy" class="phone"></figure>
 
 ## O czym pamiętać?
 
