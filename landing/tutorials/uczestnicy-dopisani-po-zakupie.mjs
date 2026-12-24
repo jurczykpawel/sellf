@@ -102,7 +102,7 @@ export default {
         await r.arrive(disclosure);
         await r.click(disclosure);
         const list = r.page.locator('textarea');
-        const rows = data.people.map(([first, last]) => `${first}, ${last}, ${first.toLowerCase()}.${last.toLowerCase()}@example.com`);
+        const rows = data.people.map(([first, last]) => `${first}, ${last}, ${ascii(first)}.${ascii(last)}@example.com`);
         await r.click(list, { act: () => list.fill(rows.join('\n')) });
         const apply = r.page.getByRole('button', { name: m('checkout.profile.pasteApply') });
         await r.click(apply, { wide: true });
@@ -131,6 +131,9 @@ export default {
     },
   ],
 };
+
+/** E-mail addresses take no Polish letters. */
+const ascii = (name) => name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 /** The buyer's account has no password; the film gives it one instead of opening the mail. */
 async function signInBuyer(r, email) {
