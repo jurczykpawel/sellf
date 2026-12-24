@@ -2396,5 +2396,9 @@
   "f311b81f0cd51a1d7cd5e9d557ca9293951f7553": ["email-setup.md"],
   "38c1228747f4ab88741f110f6ec421567d33d8eb": ["quick-start.md", "deployment-vercel-netlify.md"],
   "30bc8ee424c7c423d8813d1ce62cbfc4c0f86bda": ["none — layout of long text in the security audit on a narrow screen"],
-  "055f9993b602f66f2ebe0097dec89ebebe0dd31d": ["none — the browser releases the request of a conversion event; nothing changes for the seller"]
+  "055f9993b602f66f2ebe0097dec89ebebe0dd31d": ["none — the browser releases the request of a conversion event; nothing changes for the seller"],
+  "d3635242172914e40f37062dbc8c38404c413a8b": ["custom-checkout.md"],
+  "edcaac1008fc28089da635bb57e819997f3e99de": ["none — the audit log also records which API key ran the operation; the operations behave as before"],
+  "51ba646072ea21101f4c519251267ca8c72c0db2": ["none — buyer pages show the same data; order metadata is read by the server"],
+  "fe5c8feedbb4a236d48a7f298617fd016c0e9d76": ["configuration.md"]
 }
