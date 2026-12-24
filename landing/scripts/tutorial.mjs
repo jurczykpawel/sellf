@@ -53,7 +53,8 @@ try {
     }
     const data = scenario.data[locale];
     // The panel shows amounts in the shop's currency: a Polish seller sees złoty, an English one dollars.
-    const shop = await db.from('shop_config').update({ default_currency: locale === 'pl' ? 'PLN' : 'USD' }).not('id', 'is', null);
+    // A fresh database has no settings row yet, and the reset just emptied it.
+    const shop = await db.from('shop_config').insert({ default_currency: locale === 'pl' ? 'PLN' : 'USD' });
     if (shop.error) throw shop.error;
     await scenario.seed(db, data);
 

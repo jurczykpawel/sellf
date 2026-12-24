@@ -65,8 +65,8 @@ Do opłaty 10% dochodzi obsługa płatności, przy wypłacie w dolarach 2,9% i 0
 
 W Sellfie Tomek ma stronę z ceną miesięczną i materiały dla wspierających, bez prowizji. W zamian potrzebuje własnego serwera (ok. 6 $) i sam rozlicza podatki. Czatów, postów i aplikacji tam nie ma. Kartę obsługuje Stripe (2,9% i 0,30 $ przy karcie z USA, plus 0,7% za płatności cykliczne, [cennik Stripe](https://stripe.com/pricing), [cennik Billing](https://stripe.com/billing/pricing)).
 
-<figure><img src="/assets/blog/patreon-czy-ko-fi/pl/krok-1-strona.webp" alt="Strona członkostwa z ceną miesięczną" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patreon-czy-ko-fi/pl/krok-1-strona.webp" alt="Strona członkostwa z ceną miesięczną" width="895" height="1121" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/patreon-czy-ko-fi/pl/krok-2-material.webp" alt="Materiał dla wspierających otwarty po płatności" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patreon-czy-ko-fi/pl/krok-2-material.webp" alt="Materiał dla wspierających otwarty po płatności" width="917" height="900" loading="lazy" class="phone"></figure>
 
 Kroki od ustawienia ceny do rezygnacji członka opisuje [sprzedaż subskrypcji](/blog/sprzedaz-abonamentu/). Zobacz też, [jak Sellf obsługuje abonamenty](/#feature-subscriptions).

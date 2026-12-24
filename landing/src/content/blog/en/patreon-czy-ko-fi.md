@@ -64,8 +64,8 @@ Payment processing comes on top of the 10%: 2.9% and 30¢ when paid out in dolla
 
 In Sellf, Tom has a page with a monthly price and content for supporters, with no platform fee. In return he needs his own server (about $6) and handles taxes himself. There are no chats, posts or app. Cards go through Stripe (2.9% and 30¢ for US cards, plus 0.7% for recurring billing, [Stripe pricing](https://stripe.com/pricing), [Billing pricing](https://stripe.com/billing/pricing)).
 
-<figure><img src="/assets/blog/patreon-czy-ko-fi/en/krok-1-strona.webp" alt="A membership page with a monthly price" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patreon-czy-ko-fi/en/krok-1-strona.webp" alt="A membership page with a monthly price" width="895" height="1121" loading="lazy" class="phone"></figure>
 
-<figure><img src="/assets/blog/patreon-czy-ko-fi/en/krok-2-material.webp" alt="Content for supporters opened after payment" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/patreon-czy-ko-fi/en/krok-2-material.webp" alt="Content for supporters opened after payment" width="917" height="922" loading="lazy" class="phone"></figure>
 
 The steps from setting a price to a member leaving are in [how to sell memberships online](/en/blog/sprzedaz-abonamentu/). See also [how Sellf handles subscriptions](/en/#feature-subscriptions).

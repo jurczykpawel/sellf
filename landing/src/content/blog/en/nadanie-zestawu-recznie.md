@@ -28,7 +28,7 @@ Example: Emma sells a bundle of three sewing courses at a craft fair for $59. A 
 3. Click **Add New Access** and pick the bundle under **Select Product**.
 4. Set the **Access Type** and click **Grant Access**.
 
-   <figure><img src="/assets/blog/nadanie-zestawu-recznie/en/krok-1-nadanie.webp" alt="The access window with the bundle picked, permanent access and the Grant Access button" width="800" height="800" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/nadanie-zestawu-recznie/en/krok-1-nadanie.webp" alt="The access window with the bundle picked, permanent access and the Grant Access button" width="840" height="564" loading="lazy" class="phone"></figure>
 
 Then write to them that they can sign in and start. Sellf sends no message about it (the exception is a product that issues a license key). The receipt or invoice for the cash is yours to issue separately.
 
@@ -36,7 +36,7 @@ Then write to them that they can sign in and start. Sellf sends no message about
 
 Once signed in, they open **My Products**. The bundle and each of the three courses are there, so they can start with the first one right away.
 
-<figure><img src="/assets/blog/nadanie-zestawu-recznie/en/krok-2-moje-produkty.webp" alt="The customer’s My Products page: the bundle and three sewing courses" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nadanie-zestawu-recznie/en/krok-2-moje-produkty.webp" alt="The customer’s My Products page: the bundle and three sewing courses" width="1440" height="1624" loading="lazy"></figure>
 
 ## How long access lasts and how to take it back
 
@@ -48,7 +48,7 @@ Once signed in, they open **My Products**. The bundle and each of the three cour
 
 Made a mistake? In the same window click **Remove** next to the bundle. What that grant gave goes away. A course they bought separately before stays with them.
 
-<figure><img src="/assets/blog/nadanie-zestawu-recznie/en/krok-3-cofniecie.webp" alt="The customer’s current access with the Remove button on the bundle" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nadanie-zestawu-recznie/en/krok-3-cofniecie.webp" alt="The customer’s current access with the Remove button on the bundle" width="912" height="264" loading="lazy" class="phone"></figure>
 
 ## Letting someone in without a regular payment
 

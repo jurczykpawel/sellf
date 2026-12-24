@@ -29,7 +29,7 @@ Przykład: Ewa sprzedaje na targach rękodzieła zestaw trzech kursów szycia za
 3. Kliknij **Dodaj nowy dostęp** i w polu **Wybierz produkt** wskaż zestaw.
 4. Ustaw **Typ dostępu** i kliknij **Przyznaj dostęp**.
 
-   <figure><img src="/assets/blog/nadanie-zestawu-recznie/pl/krok-1-nadanie.webp" alt="Okno dostępu z wybranym zestawem, stałym dostępem i przyciskiem Przyznaj dostęp" width="800" height="800" loading="lazy" class="phone"></figure>
+   <figure><img src="/assets/blog/nadanie-zestawu-recznie/pl/krok-1-nadanie.webp" alt="Okno dostępu z wybranym zestawem, stałym dostępem i przyciskiem Przyznaj dostęp" width="840" height="612" loading="lazy" class="phone"></figure>
 
 Potem napisz do niej, że może się zalogować i zacząć. Sellf nie wysyła o tym wiadomości (wyjątkiem jest produkt, który wydaje klucz licencji). Paragon lub fakturę za gotówkę wystawiasz osobno.
 
@@ -37,7 +37,7 @@ Potem napisz do niej, że może się zalogować i zacząć. Sellf nie wysyła o 
 
 Po zalogowaniu otwiera **Moje produkty**. Ma tam zestaw i każdy z trzech kursów, więc może od razu zacząć od pierwszego.
 
-<figure><img src="/assets/blog/nadanie-zestawu-recznie/pl/krok-2-moje-produkty.webp" alt="Moje produkty klientki: zestaw i trzy kursy szycia" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nadanie-zestawu-recznie/pl/krok-2-moje-produkty.webp" alt="Moje produkty klientki: zestaw i trzy kursy szycia" width="1440" height="1624" loading="lazy"></figure>
 
 ## Na ile dać dostęp i jak go cofnąć
 
@@ -49,7 +49,7 @@ W polu **Typ dostępu** masz trzy opcje:
 
 Pomyłka? W tym samym oknie przy zestawie kliknij **Usuń**. Zniknie to, co dało to nadanie. Kurs, który klientka kupiła wcześniej osobno, zostaje jej.
 
-<figure><img src="/assets/blog/nadanie-zestawu-recznie/pl/krok-3-cofniecie.webp" alt="Obecny dostęp klientki z przyciskiem Usuń przy zestawie" width="800" height="800" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/nadanie-zestawu-recznie/pl/krok-3-cofniecie.webp" alt="Obecny dostęp klientki z przyciskiem Usuń przy zestawie" width="912" height="264" loading="lazy" class="phone"></figure>
 
 ## Jak wpuścić kogoś bez zwykłej płatności
 

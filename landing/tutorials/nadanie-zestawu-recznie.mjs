@@ -57,7 +57,7 @@ export default {
         const titles = [data.name, ...data.courses.map(([title]) => title)].map((title) => r.page.getByRole('heading', { name: title, exact: true }));
         await r.go(`/${locale}/my-products`, titles[0]);
         for (const title of titles.slice(1)) await r.look(title);
-        await r.shot(this.shot.name, titles.map((title) => title.locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]')), 8, 440);
+        await r.shot(this.shot.name, titles.map((title) => title.locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]')), 8, 800);
       },
     },
     {
@@ -75,7 +75,8 @@ export default {
         const title = r.page.getByRole('dialog').getByRole('heading', { name: data.name, exact: true });
         const card = title.locator('xpath=ancestor::div[contains(@class,"group")][1]');
         const remove = card.getByRole('button', { name: m('admin.users.accessModal.remove') });
-        await r.look(remove);
+        await r.look(card);
+        await r.click(remove, { act: () => remove.hover() });
         await r.shot(this.shot.name, [card], 10, 440);
       },
     },
