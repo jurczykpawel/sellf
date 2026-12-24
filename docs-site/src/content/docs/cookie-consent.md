@@ -71,7 +71,9 @@ If the Pro license lapses, a running "Banner from your site" keeps working; its 
 3. Fill in the names your system needs (table below) and **Save**.
 4. **Check live** opens a shop page in a hidden frame of your browser and shows which system it found, your decision as the shop reads it, and addresses the browser blocked. Decide in your banner on your website first. With TrackStack the frame gets your configuration without tools, so no GTM or Pixel loads there. **Allow** adds a blocked address; save again to apply it (within 5 minutes).
 
-| System | How the shop reads it | What you enter | Footer "Cookie preferences" opens it | Server can read its cookie |
+In this mode the footer link is called "Cookie settings" (Polish: „Ustawienia cookies”), so your banner can refer to it by that name. With the Sellf banner it stays "Cookie preferences".
+
+| System | How the shop reads it | What you enter | Footer "Cookie settings" opens it | Server can read its cookie |
 |--------|----------------------|----------------|-----------|------------|
 | TrackStack | visitor-prefs | configuration block | yes | yes |
 | vanilla-cookieconsent | its API | cookie name if not `cc_cookie` | yes | yes |

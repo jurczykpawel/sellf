@@ -2349,5 +2349,6 @@
   "19ef6a89723e3fa6ba075c14d36bc6d4cdf59828": ["license-integration.md"],
   "09661e225b8211cebed91e44af6fd5b05ac2eb4f": ["license-integration.md"],
   "afcf346cd43f92d38b5c02caf8b21e713f05a3fd": ["license-integration.md"],
-  "f331d972acc2080f8469f7e819bbbeee0edc7608": ["none — wording of two panel texts; the revocation steps are documented in license-integration.md"]
+  "f331d972acc2080f8469f7e819bbbeee0edc7608": ["none — wording of two panel texts; the revocation steps are documented in license-integration.md"],
+  "e180c6cc09c78a68c046e0d7b15050750117707a": ["cookie-consent.md"]
 }

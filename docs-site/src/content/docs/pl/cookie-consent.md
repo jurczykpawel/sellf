@@ -36,7 +36,9 @@ Po wygaśnięciu Pro działający „Baner z Twojej strony” pracuje dalej, ale
 3. Uzupełnij nazwy wymagane przez system (tabela niżej) i **Zapisz**.
 4. **Sprawdź na żywo** otwiera stronę sklepu w ukrytej ramce Twojej przeglądarki i pokazuje wykryty system, Twoją decyzję widzianą przez sklep i zablokowane adresy. Najpierw zdecyduj w banerze na swojej stronie. Przy TrackStack ramka dostaje Twoją konfigurację bez narzędzi, więc nie ładuje się w niej GTM ani Pixel. **Dodaj do dozwolonych** dopisuje zablokowany adres; zapisz ponownie (działa najpóźniej po 5 minutach).
 
-| System | Jak czyta go sklep | Co wpisujesz | Link „Preferencje ciasteczek” go otwiera | Serwer czyta ciasteczko |
+W tym trybie link w stopce nazywa się „Ustawienia cookies” (po angielsku "Cookie settings"), więc Twój baner może odsyłać do niego po tej nazwie. Przy banerze Sellfa zostają „Preferencje ciasteczek”.
+
+| System | Jak czyta go sklep | Co wpisujesz | Link „Ustawienia cookies” go otwiera | Serwer czyta ciasteczko |
 |--------|--------------------|--------------|-----------|------------|
 | TrackStack | visitor-prefs | blok konfiguracji | tak | tak |
 | vanilla-cookieconsent | API | nazwę ciasteczka, jeśli nie `cc_cookie` | tak | tak |
