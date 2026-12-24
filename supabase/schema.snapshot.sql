@@ -334,6 +334,12 @@ BEGIN
     metadata = coalesce(metadata, '{}'::jsonb) || ver.metadata,
     updated_at = now()
   WHERE id = p_transaction_id;
+  UPDATE public.payment_transactions t
+  SET order_details = (t.order_details - 'participants') || jsonb_build_object('quantity', jsonb_build_object('v', 1, 'value', l.quantity))
+  FROM public.payment_line_items l
+  WHERE t.id = p_transaction_id AND l.transaction_id = t.id AND l.item_type = 'main_product'
+    AND (t.order_details->'quantity'->>'value')::integer IS DISTINCT FROM l.quantity
+    AND t.order_details ? 'quantity';
 END;
 $$;
 
@@ -448,7 +454,9 @@ BEGIN
     BEGIN
       PERFORM set_config('sellf.transfer_order',coalesce(claim.transaction_id::text,''),true);
       UPDATE public.guest_purchases SET claimed_by_user_id=p_user_id,claimed_at=now() WHERE id=claim.id;
-      result:=public.grant_product_and_bundle_components(p_user_id,claim.product_id,NULL,claim.transaction_id);
+      result:=public.grant_product_and_bundle_components(p_user_id,claim.product_id,
+        (SELECT l.access_duration_override FROM public.payment_line_items l WHERE l.transaction_id=claim.transaction_id
+          AND l.product_id=claim.product_id AND l.item_type='order_bump' AND claim.product_id<>claim.main_product_id LIMIT 1),claim.transaction_id);
       IF (result->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed'; END IF;
       claimed:=claimed+1;
       UPDATE public.payment_transactions SET user_id=p_user_id,updated_at=now()
@@ -7334,10 +7342,10 @@ BEGIN
       INNER JOIN public.products p ON o.oto_product_id = p.id
      WHERE o.source_product_id = source_product_id_param
        AND c.is_oto_coupon = true
-       AND c.source_transaction_id IS NULL
        AND c.allowed_emails = email_array
        AND c.coupon_role = 'upsell'
        AND o.is_active = true
+     ORDER BY c.created_at DESC
      LIMIT 1;
 
     SELECT c.id, c.code, c.discount_type, c.discount_value, c.expires_at,
@@ -7352,10 +7360,10 @@ BEGIN
       INNER JOIN public.products dp ON o.downsell_product_id = dp.id
      WHERE o.source_product_id = source_product_id_param
        AND c.is_oto_coupon = true
-       AND c.source_transaction_id IS NULL
        AND c.allowed_emails = email_array
        AND c.coupon_role = 'downsell'
        AND o.is_active = true
+     ORDER BY c.created_at DESC
      LIMIT 1;
   END IF;
 
@@ -11629,6 +11637,7 @@ CREATE TABLE public.payment_transactions (
     provider_payment_ref text,
     held_coupon_id uuid,
     held_sale_quantity integer DEFAULT 0 NOT NULL,
+    participants_mail_retry_at timestamp with time zone,
     CONSTRAINT payment_transactions_access_terms_check CHECK ((jsonb_typeof(access_terms) = 'object'::text)),
     CONSTRAINT payment_transactions_access_terms_shape CHECK (((NOT jsonb_path_exists(access_terms, 'strict $.*?(@.type() != "object")'::jsonpath)) AND (NOT jsonb_path_exists(access_terms, '$.*?(!(((exists (@."own"?(@ == true)) && @."own".type() == "boolean") && @."grantedAt".type() == "string") && @."accessId".type() == "string"))'::jsonpath)) AND private.access_terms_dates_valid(access_terms))),
     CONSTRAINT payment_transactions_amount_check CHECK (((amount <= (99999999)::numeric) AND ((amount > (0)::numeric) OR ((amount = (0)::numeric) AND (subscription_id IS NOT NULL) AND (stripe_invoice_id IS NOT NULL))))),
@@ -11833,6 +11842,7 @@ BEGIN
     FROM public.payment_transactions t JOIN public.products p ON p.id = t.product_id
     WHERE public.order_awaits_participants(t.order_details, p.checkout_profile, t.status)
       AND public.payment_provider_kind(t.payment_provider) IS DISTINCT FROM 'external'
+      AND (t.participants_mail_retry_at IS NULL OR t.participants_mail_retry_at <= p_now)
   )
   SELECT w.id, CASE
       WHEN w.event_at IS NOT NULL AND w.second_sent IS NULL AND p_now >= w.event_at - interval '2 days' AND p_now < w.event_at THEN 2
@@ -12272,15 +12282,17 @@ DECLARE
   details jsonb := coalesce(NEW.order_details, '{}'::jsonb);
   missing boolean := false;
   missing_modules jsonb := '[]'::jsonb;
+  -- Only the shop's own checkout sets checkout_holds: there, Pay saves the form before the payment.
+  no_form boolean := coalesce(NEW.metadata ? 'checkout_holds' AND NOT NEW.metadata ? 'form_confirmed', false);
 BEGIN
   SELECT checkout_profile INTO profile FROM public.products WHERE id = NEW.product_id;
-  IF profile IS NULL THEN
+  IF profile IS NULL AND NOT no_form THEN
     IF NEW.order_details ? 'details_missing' OR NEW.order_details ? 'missing_modules' THEN
       NEW.order_details := NEW.order_details - 'details_missing' - 'missing_modules';
     END IF;
     RETURN NEW;
   END IF;
-  FOR module IN SELECT value FROM jsonb_array_elements(profile->'modules') LOOP
+  FOR module IN SELECT value FROM jsonb_array_elements(coalesce(profile->'modules', '[]'::jsonb)) LOOP
     missing := false;
     CASE module->>'id'
       WHEN 'buyer' THEN
@@ -12307,6 +12319,7 @@ BEGIN
     END CASE;
     IF missing THEN missing_modules := missing_modules || jsonb_build_array(module->>'id'); END IF;
   END LOOP;
+  IF no_form THEN missing_modules := missing_modules || '["form"]'::jsonb; END IF;
   NEW.order_details := details - 'details_missing' - 'missing_modules';
   IF jsonb_array_length(missing_modules) > 0 THEN
     NEW.order_details := NEW.order_details || jsonb_build_object('details_missing', true, 'missing_modules', missing_modules);
@@ -16057,6 +16070,7 @@ BEGIN
 
   UPDATE public.payment_transactions
   SET order_details = coalesce(order_details, '{}'::jsonb) || jsonb_build_object('buyer', p_buyer),
+      metadata = CASE WHEN p_only_if_missing THEN metadata ELSE coalesce(metadata, '{}'::jsonb) || '{"form_confirmed": true}'::jsonb END,
       updated_at = now()
   WHERE (session_id = p_session_id OR stripe_payment_intent_id = p_payment_intent_id)
     AND CASE
@@ -16104,6 +16118,7 @@ BEGIN
   UPDATE public.payment_transactions
   SET order_details = v_merged,
       custom_field_values = coalesce(p_custom_field_values, custom_field_values),
+      metadata = coalesce(metadata, '{}'::jsonb) || '{"form_confirmed": true}'::jsonb,
       updated_at = now()
   WHERE id = tx.id;
   RETURN 1;
@@ -16836,7 +16851,8 @@ BEGIN
   IF coalesce(jsonb_array_length(tx.order_details->'participants'->'people'), 0) > 0 THEN
     RETURN jsonb_build_object('ok', false, 'code', 'already_complete');
   END IF;
-  qty := coalesce((tx.order_details->'quantity'->>'value')::integer, 1);
+  qty := coalesce((SELECT quantity FROM public.payment_line_items WHERE transaction_id = tx.id AND item_type = 'main_product'),
+    (tx.order_details->'quantity'->>'value')::integer, 1);
   IF p_people IS NULL OR jsonb_typeof(p_people) <> 'array' OR jsonb_array_length(p_people) <> qty THEN
     RETURN jsonb_build_object('ok', false, 'code', 'participant_count');
   END IF;

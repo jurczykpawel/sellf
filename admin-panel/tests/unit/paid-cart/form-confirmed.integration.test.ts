@@ -60,7 +60,7 @@ describe('a payment without the form', () => {
   it('flags nothing for an order of a checkout without the mark (embed, earlier orders)', async () => {
     const s = await start();
     const { metadata } = await orderOf(s.sessionId);
-    const { checkout_holds: _mark, ...rest } = metadata as Record<string, unknown>;
+    const rest = Object.fromEntries(Object.entries(metadata as Record<string, unknown>).filter(([key]) => key !== 'checkout_holds'));
     await db.from('payment_transactions').update({ metadata: rest as never }).eq('session_id', s.sessionId);
     expect(missing(await settle(s.sessionId, s.email))).toEqual([]);
   });
