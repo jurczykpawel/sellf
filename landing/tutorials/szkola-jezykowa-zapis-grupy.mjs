@@ -4,7 +4,7 @@ const buyer = 'kadry@example.com';
 
 export default {
   data: {
-    pl: { name: 'Angielski dla firm', price: 600, currency: 'PLN', company: ['Firma Przykładowa', 'Rynek 1', '00-001', 'Przykładowo'], first: 'Ewa', last: 'Kowal', people: [['Anna', 'Nowak'], ['Piotr', 'Lis'], ['Ola', 'Wójcik'], ['Jan', 'Kos'], ['Marta', 'Sowa']] },
+    pl: { name: 'Angielski dla firm', price: 600, currency: 'PLN', company: ['Firma Przykładowa', 'Rynek 1', '00-001', 'Przykładowo'], first: 'Ewa', last: 'Kowal', people: [['Anna', 'Nowak'], ['Piotr', 'Lis'], ['Ola', 'Wilk'], ['Jan', 'Kos'], ['Marta', 'Sowa']] },
     en: { name: 'Business English course', price: 150, currency: 'USD', company: ['Sample Company', 'Rynek 1', '00-001', 'Sampleton'], first: 'Emma', last: 'Cole', people: [['Anna', 'Novak'], ['Peter', 'Fox'], ['Olivia', 'Wood'], ['John', 'Hawk'], ['Martha', 'Owl']] },
   },
 
