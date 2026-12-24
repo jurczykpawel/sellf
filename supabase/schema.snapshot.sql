@@ -3156,7 +3156,8 @@ CREATE FUNCTION public.affiliate_portal_summary(p_member uuid, p_as_of timestamp
   JOIN public.coupons c ON c.id=b.coupon_id WHERE b.member_id=p_member AND b.retired_at IS NULL
  ), rules AS (
   SELECT DISTINCT ON (r.product_id) r.*,p.name FROM public.affiliate_rules r JOIN public.products p ON p.id=r.product_id
-  WHERE p.is_active AND p.product_type='one_time' AND EXISTS(SELECT 1 FROM bindings b WHERE b.is_active
+  WHERE p.is_active AND p.archived_at IS NULL AND (p.available_from IS NULL OR p.available_from <= now()) AND (p.available_until IS NULL OR p.available_until >= now())
+   AND p.product_type='one_time' AND EXISTS(SELECT 1 FROM bindings b WHERE b.is_active
    AND (coalesce(jsonb_array_length(b.allowed_product_ids),0)=0 OR b.allowed_product_ids ? r.product_id::text))
   ORDER BY r.product_id,r.revision DESC
  ), creator_rules AS (
@@ -8844,6 +8845,7 @@ CREATE FUNCTION public.get_variant_group(p_group_id uuid) RETURNS TABLE(id uuid,
   WHERE pvg.group_id = p_group_id
     AND p.is_active = true
     AND vg.is_active = true
+    AND p.archived_at IS NULL AND (p.available_from IS NULL OR p.available_from <= now()) AND (p.available_until IS NULL OR p.available_until >= now())
   ORDER BY pvg.display_order ASC, p.price ASC;
 $$;
 
@@ -8890,6 +8892,7 @@ CREATE FUNCTION public.get_variant_group_by_slug(p_slug text) RETURNS TABLE(id u
   WHERE vg.slug = p_slug
     AND p.is_active = true
     AND vg.is_active = true
+    AND p.archived_at IS NULL AND (p.available_from IS NULL OR p.available_from <= now()) AND (p.available_until IS NULL OR p.available_until >= now())
   ORDER BY pvg.display_order ASC, p.price ASC;
 $$;
 
@@ -18666,7 +18669,7 @@ CREATE VIEW public.omnibus_price_history AS
     pph.effective_from
    FROM (public.product_price_history pph
      JOIN public.products p ON ((p.id = pph.product_id)))
-  WHERE ((p.is_active = true) AND (p.is_listed = true));
+  WHERE ((p.is_active = true) AND (p.is_listed = true) AND (p.archived_at IS NULL) AND ((p.available_from IS NULL) OR (p.available_from <= now())) AND ((p.available_until IS NULL) OR (p.available_until >= now())));
 
 
 ALTER TABLE public.omnibus_price_history OWNER TO postgres;
@@ -25542,9 +25545,11 @@ CREATE POLICY "Public read access for product_tags" ON public.product_tags FOR S
 -- Name: product_variant_groups Public read access for product_variant_groups; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY "Public read access for product_variant_groups" ON public.product_variant_groups FOR SELECT USING ((EXISTS ( SELECT 1
+CREATE POLICY "Public read access for product_variant_groups" ON public.product_variant_groups FOR SELECT USING (((EXISTS ( SELECT 1
    FROM public.variant_groups g
-  WHERE ((g.id = product_variant_groups.group_id) AND g.is_active))));
+  WHERE ((g.id = product_variant_groups.group_id) AND g.is_active))) AND (EXISTS ( SELECT 1
+   FROM public.products p
+  WHERE (p.id = product_variant_groups.product_id)))));
 
 
 --
@@ -26976,6 +26981,14 @@ storage.vector_indexes | t | f
 cron.job | cron_job_policy | PERMISSIVE | {public} | ALL | (username = CURRENT_USER) | -
 cron.job_run_details | cron_job_run_details_policy | PERMISSIVE | {public} | ALL | (username = CURRENT_USER) | -
 -- privileges (object kind | object | grantee | privilege | grantor | grant option)
+column | public.oto_offers.id | anon | SELECT | postgres | -
+column | public.oto_offers.id | authenticated | SELECT | postgres | -
+column | public.oto_offers.is_active | anon | SELECT | postgres | -
+column | public.oto_offers.is_active | authenticated | SELECT | postgres | -
+column | public.oto_offers.oto_product_id | anon | SELECT | postgres | -
+column | public.oto_offers.oto_product_id | authenticated | SELECT | postgres | -
+column | public.oto_offers.source_product_id | anon | SELECT | postgres | -
+column | public.oto_offers.source_product_id | authenticated | SELECT | postgres | -
 column | public.products.allow_custom_price | anon | SELECT | postgres | -
 column | public.products.allow_custom_price | authenticated | SELECT | postgres | -
 column | public.products.archived_at | anon | SELECT | postgres | -
@@ -29570,9 +29583,7 @@ table | public.order_payment_attempts | service_role | SELECT | postgres | -
 table | public.order_payment_attempts | service_role | TRIGGER | postgres | -
 table | public.order_payment_attempts | service_role | TRUNCATE | postgres | -
 table | public.order_payment_attempts | service_role | UPDATE | postgres | -
-table | public.oto_offers | anon | SELECT | postgres | -
 table | public.oto_offers | authenticated | INSERT | postgres | -
-table | public.oto_offers | authenticated | SELECT | postgres | -
 table | public.oto_offers | authenticated | UPDATE | postgres | -
 table | public.oto_offers | postgres | DELETE | postgres | -
 table | public.oto_offers | postgres | INSERT | postgres | -

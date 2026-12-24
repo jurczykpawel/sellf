@@ -3639,7 +3639,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE UPDATE ON SEQ
 -- A switched-off variant group is for administrators only (their own policies stay).
 ALTER POLICY "Public read access for variant_groups" ON public.variant_groups USING (is_active);
 ALTER POLICY "Public read access for product_variant_groups" ON public.product_variant_groups
-  USING (EXISTS (SELECT 1 FROM public.variant_groups g WHERE g.id = group_id AND g.is_active));
+  USING (EXISTS (SELECT 1 FROM public.variant_groups g WHERE g.id = group_id AND g.is_active)
+    AND EXISTS (SELECT 1 FROM public.products p WHERE p.id = product_id));
 
 -- ===========================================================================
 -- Ownership repair.
@@ -4186,3 +4187,119 @@ GRANT EXECUTE ON FUNCTION public.reissue_license(uuid, text, text, text, text) T
 -- Public data.
 -- The after-purchase address belongs to the buyer: the server reads it with the service role.
 REVOKE SELECT (success_redirect_url, pass_params_to_redirect) ON public.products FROM anon, authenticated;
+
+-- Offer terms are read by the server; a browser learns only which product follows which.
+REVOKE SELECT ON public.oto_offers FROM anon, authenticated;
+GRANT SELECT (id, source_product_id, oto_product_id, is_active) ON public.oto_offers TO anon, authenticated;
+
+-- One visibility rule, the one of the products policy: active, not archived, inside the sale window.
+CREATE OR REPLACE FUNCTION public.get_variant_group(p_group_id uuid) RETURNS TABLE(id uuid, name text, slug text, variant_name character varying, display_order integer, is_featured boolean, price numeric, currency text, description text, image_url text, icon text, is_active boolean, allow_custom_price boolean, custom_price_min numeric, sale_price numeric, sale_price_until timestamp with time zone, sale_quantity_limit integer, sale_quantity_sold integer)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT
+    p.id,
+    p.name,
+    p.slug,
+    pvg.variant_name,
+    pvg.display_order,
+    pvg.is_featured,
+    p.price,
+    p.currency,
+    p.description,
+    p.image_url,
+    p.icon,
+    p.is_active,
+    p.allow_custom_price,
+    p.custom_price_min,
+    p.sale_price,
+    p.sale_price_until,
+    p.sale_quantity_limit,
+    p.sale_quantity_sold
+  FROM public.products p
+  INNER JOIN public.product_variant_groups pvg ON pvg.product_id = p.id
+  INNER JOIN public.variant_groups vg ON vg.id = pvg.group_id
+  WHERE pvg.group_id = p_group_id
+    AND p.is_active = true
+    AND vg.is_active = true
+    AND p.archived_at IS NULL AND (p.available_from IS NULL OR p.available_from <= now()) AND (p.available_until IS NULL OR p.available_until >= now())
+  ORDER BY pvg.display_order ASC, p.price ASC;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_variant_group_by_slug(p_slug text) RETURNS TABLE(id uuid, name text, slug text, variant_name character varying, display_order integer, is_featured boolean, price numeric, currency text, description text, image_url text, icon text, is_active boolean, allow_custom_price boolean, custom_price_min numeric, sale_price numeric, sale_price_until timestamp with time zone, sale_quantity_limit integer, sale_quantity_sold integer)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT
+    p.id,
+    p.name,
+    p.slug,
+    pvg.variant_name,
+    pvg.display_order,
+    pvg.is_featured,
+    p.price,
+    p.currency,
+    p.description,
+    p.image_url,
+    p.icon,
+    p.is_active,
+    p.allow_custom_price,
+    p.custom_price_min,
+    p.sale_price,
+    p.sale_price_until,
+    p.sale_quantity_limit,
+    p.sale_quantity_sold
+  FROM public.products p
+  INNER JOIN public.product_variant_groups pvg ON pvg.product_id = p.id
+  INNER JOIN public.variant_groups vg ON vg.id = pvg.group_id
+  WHERE vg.slug = p_slug
+    AND p.is_active = true
+    AND vg.is_active = true
+    AND p.archived_at IS NULL AND (p.available_from IS NULL OR p.available_from <= now()) AND (p.available_until IS NULL OR p.available_until >= now())
+  ORDER BY pvg.display_order ASC, p.price ASC;
+$$;
+
+CREATE OR REPLACE FUNCTION public.affiliate_portal_summary(p_member uuid, p_as_of timestamp with time zone, p_livemode boolean DEFAULT true) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ WITH balances AS (
+  SELECT c.currency,v.* FROM (SELECT DISTINCT currency FROM public.affiliate_commissions WHERE member_id=p_member AND livemode=p_livemode) c
+  CROSS JOIN LATERAL public.affiliate_preview(p_member,c.currency,p_as_of,p_livemode) v
+ ), bindings AS MATERIALIZED (
+  SELECT b.coupon_id,c.code,c.is_active,c.allowed_product_ids FROM public.affiliate_coupon_bindings b
+  JOIN public.coupons c ON c.id=b.coupon_id WHERE b.member_id=p_member AND b.retired_at IS NULL
+ ), rules AS (
+  SELECT DISTINCT ON (r.product_id) r.*,p.name FROM public.affiliate_rules r JOIN public.products p ON p.id=r.product_id
+  WHERE p.is_active AND p.archived_at IS NULL AND (p.available_from IS NULL OR p.available_from <= now()) AND (p.available_until IS NULL OR p.available_until >= now())
+   AND p.product_type='one_time' AND EXISTS(SELECT 1 FROM bindings b WHERE b.is_active
+   AND (coalesce(jsonb_array_length(b.allowed_product_ids),0)=0 OR b.allowed_product_ids ? r.product_id::text))
+  ORDER BY r.product_id,r.revision DESC
+ ), creator_rules AS (
+  SELECT cr.*,p.name FROM (SELECT DISTINCT ON (r.product_id) r.* FROM public.affiliate_cocreator_rules r
+   WHERE r.product_id IN (SELECT product_id FROM public.affiliate_cocreator_rules WHERE member_id=p_member)
+   ORDER BY r.product_id,r.revision DESC) cr JOIN public.products p ON p.id=cr.product_id WHERE cr.member_id=p_member
+ ), member AS (SELECT * FROM public.affiliate_memberships WHERE id=p_member),
+ terms AS (SELECT * FROM public.affiliate_creator_terms ORDER BY id DESC LIMIT 1)
+ SELECT jsonb_build_object(
+  'is_partner',coalesce((SELECT is_partner FROM member),true),
+  'balances',coalesce((SELECT jsonb_agg(jsonb_build_object('currency',currency,'accrued',accrued,'reversed',reversed,'paid',paid,'reserved',reserved,
+   'held',held_minor,'eligible',greatest(payable_minor::numeric,0)::text,'debt',greatest(-payable_minor::numeric,0)::text,'balance',balance) ORDER BY currency) FROM balances),'[]'::jsonb),
+  'codes',coalesce((SELECT jsonb_agg(jsonb_build_object('code',code,'active',is_active) ORDER BY code) FROM bindings),'[]'::jsonb),
+  'rules',coalesce((SELECT jsonb_agg(jsonb_build_object('product',name,'percentage_bps',percentage_bps,'fixed_minor',fixed_minor::text,'currency',currency,'enabled',enabled) ORDER BY name) FROM rules),'[]'::jsonb),
+  'creator',jsonb_build_object(
+   'active',EXISTS(SELECT 1 FROM public.affiliate_cocreator_rules WHERE member_id=p_member),
+   'rules',coalesce((SELECT jsonb_agg(jsonb_build_object('product',name,'percentage_bps',percentage_bps,'fixed_minor',fixed_minor::text,'currency',currency) ORDER BY name) FROM creator_rules),'[]'::jsonb),
+   'accepted_version',(SELECT creator_terms_version FROM member),'accepted_at',(SELECT creator_accepted_at FROM member),
+   'terms',(SELECT jsonb_build_object('version',terms_version,'en',terms->>'en','pl',terms->>'pl') FROM terms)),
+  'sync_pending',EXISTS(SELECT 1 FROM balances WHERE sync_required),
+  'needs_review',EXISTS(SELECT 1 FROM public.affiliate_payouts WHERE member_id=p_member AND livemode=p_livemode AND needs_review)
+   OR EXISTS(SELECT 1 FROM public.affiliate_commissions c LEFT JOIN public.affiliate_work w ON w.payment_id=c.payment_id
+    WHERE c.member_id=p_member AND c.livemode=p_livemode AND (w.status='needs_review' OR (c.dispute_seen AND c.dispute_reviewed_at IS NULL))))
+$$;
+
+CREATE OR REPLACE VIEW public.omnibus_price_history AS
+ SELECT pph.product_id, pph.price, pph.sale_price, pph.currency, pph.effective_from
+   FROM public.product_price_history pph
+     JOIN public.products p ON p.id = pph.product_id
+  WHERE p.is_active = true AND p.is_listed = true AND p.archived_at IS NULL AND (p.available_from IS NULL OR p.available_from <= now()) AND (p.available_until IS NULL OR p.available_until >= now());

@@ -2,6 +2,8 @@
 # One line per privilege. Add a line only when these roles need the access, in the same commit as the
 # migration that grants it: anon = every visitor, authenticated = every signed-in buyer.
 # A row policy that admins alone pass reads "( SELECT is_admin() AS is_admin)".
+columns | public.oto_offers | anon | SELECT | id,is_active,oto_product_id,source_product_id
+columns | public.oto_offers | authenticated | SELECT | id,is_active,oto_product_id,source_product_id
 columns | public.products | anon | SELECT | allow_custom_price,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,license_duration_days,long_description,marketing_fields,name,omnibus_exempt,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate
 columns | public.products | authenticated | SELECT | allow_custom_price,archived_at,auto_grant_duration_days,available_from,available_until,billing_interval,billing_interval_count,checkout_profile,checkout_template,content_delivery_type,created_at,currency,custom_checkout_fields,custom_price_min,custom_price_presets,description,enable_waitlist,event_mode,features,icon,id,image_url,is_active,is_bundle,is_featured,is_listed,is_refundable,issue_license_on_purchase,layout_template,license_duration_days,long_description,marketing_fields,name,omnibus_exempt,preview_video_config,preview_video_url,price,price_includes_vat,product_type,recurring_price,refund_period_days,sale_price,sale_price_until,sale_quantity_limit,sale_quantity_sold,seller_id,show_price_presets,slug,stripe_price_id,thumbnail_url,trial_days,updated_at,vat_exempt,vat_exempt_note,vat_rate
 columns | public.shop_config | anon | SELECT | automatic_tax_enabled,checkout_billing_address,checkout_collect_terms,checkout_expires_hours,checkout_theme,contact_email,created_at,default_currency,font_family,id,logo_url,omnibus_enabled,privacy_policy_url,shop_name,stripe_tax_rate_cache,tax_id_collection_enabled,tax_mode,tax_rate,terms_of_service_url,updated_at
@@ -139,7 +141,7 @@ policy | public.product_sessions | event_sessions_admin | ALL | PERMISSIVE | aut
 policy | public.product_tags | Admins full access for product_tags | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
 policy | public.product_tags | Public read access for product_tags | SELECT | PERMISSIVE | public | using true | check -
 policy | public.product_variant_groups | Admins full access for product_variant_groups | ALL | PERMISSIVE | public | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
-policy | public.product_variant_groups | Public read access for product_variant_groups | SELECT | PERMISSIVE | public | using (EXISTS ( SELECT 1 FROM variant_groups g WHERE ((g.id = product_variant_groups.group_id) AND g.is_active))) | check -
+policy | public.product_variant_groups | Public read access for product_variant_groups | SELECT | PERMISSIVE | public | using ((EXISTS ( SELECT 1 FROM variant_groups g WHERE ((g.id = product_variant_groups.group_id) AND g.is_active))) AND (EXISTS ( SELECT 1 FROM products p WHERE (p.id = product_variant_groups.product_id)))) | check -
 policy | public.products | Allow admin users to delete products | DELETE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check -
 policy | public.products | Allow admin users to insert products | INSERT | PERMISSIVE | authenticated | using - | check ( SELECT is_admin() AS is_admin)
 policy | public.products | Allow admin users to update products | UPDATE | PERMISSIVE | authenticated | using ( SELECT is_admin() AS is_admin) | check ( SELECT is_admin() AS is_admin)
@@ -204,8 +206,7 @@ table | public.maintenance_mode | authenticated | SELECT
 table | public.order_bumps | anon | SELECT
 table | public.order_bumps | authenticated | DELETE,INSERT,SELECT,UPDATE
 table | public.order_payment_attempts | authenticated | SELECT
-table | public.oto_offers | anon | SELECT
-table | public.oto_offers | authenticated | INSERT,SELECT,UPDATE
+table | public.oto_offers | authenticated | INSERT,UPDATE
 table | public.payment_line_items | authenticated | SELECT
 table | public.payment_providers | authenticated | SELECT
 table | public.payment_transactions | authenticated | SELECT,UPDATE

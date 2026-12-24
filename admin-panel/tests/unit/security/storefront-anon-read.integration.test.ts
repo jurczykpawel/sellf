@@ -34,7 +34,6 @@ const STOREFRONT_ANON_READ_TABLES = [
   'categories',
   'tags',
   'order_bumps',
-  'oto_offers',
   'variant_groups',
   'product_variant_groups',
   'product_categories',
@@ -65,6 +64,13 @@ describe('Storefront anon read access', () => {
       ).toBeLessThan(300);
     },
   );
+
+  // oto_offers: only the product pair is public; the offer terms stay on the server.
+  it('anon CAN read which product follows which (no 42501)', async () => {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/oto_offers?select=id,source_product_id,oto_product_id,is_active&limit=1`,
+      { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` } });
+    expect(res.status, res.ok ? '' : await res.text()).toBeLessThan(300);
+  });
 
   // shop_config uses COLUMN-LEVEL grants (seller PII — nip/regon/address/dpo — is
   // admin-only, migration 20260621000000). So anon MUST read the public-safe
