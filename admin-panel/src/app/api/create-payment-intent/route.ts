@@ -56,6 +56,7 @@ import { ATTRIBUTION_REF_KEY, attributionRequestContext, recordFreeAttribution, 
 import { orderDeviceMetadata } from '@/lib/auth/magic-link/device-binding';
 import { isBelowMinimumCharge } from '@/lib/currency/minor-units';
 import { isStripeAmountTooSmall } from '@/lib/payment/minimum-charge';
+import { sanitizeMetadataField } from '@/lib/stripe/security';
 import { isOwnPageWrite } from '@/lib/security/session-write-guard';
 
 const OWNED_PRODUCT_FREE_COUPON_ERROR = 'This coupon cannot be used for a product you already have access to';
@@ -755,8 +756,8 @@ export async function POST(request: NextRequest) {
       product_name: product.name,
       user_id: user?.id || '',
       email: finalEmail || '',
-      first_name: stripeMetadataValue(firstName),
-      last_name: stripeMetadataValue(lastName),
+      first_name: sanitizeMetadataField(firstName, 100),
+      last_name: sanitizeMetadataField(lastName, 100),
       terms_accepted: termsAccepted ? 'true' : '',
       // Multi-bump: comma-separated IDs (truncated to stay within Stripe 500-char metadata limit)
       bump_product_ids: truncatedBumpIds,

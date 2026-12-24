@@ -233,6 +233,17 @@ describe('POST /api/create-payment-intent — buyer email', () => {
     expect(params.metadata.email).toBe('account@example.com');
   });
 
+  it.each([
+    ['Zażółć', "O'Brien-Żółć", 'Zażółć', "O'Brien-Żółć"],
+    ['  Jan\u0000\n ', 'x'.repeat(600), 'Jan', 'x'.repeat(100)],
+  ])('puts the buyer name on the session by the order form rule (%#)', async (firstName, lastName, first, last) => {
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+
+    await POST(makeRequest({ email: 'guest@example.com', firstName, lastName }));
+
+    expect(mocks.sessionsCreate.mock.calls[0][0].metadata).toMatchObject({ first_name: first, last_name: last });
+  });
+
   it('uses the form email for a guest', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: null } });
 
