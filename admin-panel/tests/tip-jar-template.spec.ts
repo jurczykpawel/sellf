@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { test, startNativeCheckout } from './helpers/checkout-intent';
+import { acceptAllCookies } from './helpers/consent';
+import { declineLinkSignup } from './helpers/stripe-link';
 
 // /checkout/{slug} renders the tip-jar layout when product.checkout_template
 // = 'tip-jar'. BMC-style two-column: left = About + Recent supporters, right
@@ -130,4 +133,66 @@ test.describe('Tip-jar checkout template', () => {
       await supabaseAdmin.from('products').delete().eq('id', p.id);
     }
   });
+});
+
+test.describe('Tip-jar supporter list consent', () => {
+  const run = randomUUID().slice(0, 8);
+  const products: string[] = [];
+  test.afterEach(async () => {
+    for (const id of products.splice(0)) {
+      await supabaseAdmin.from('payment_transactions').delete().eq('product_id', id);
+      await supabaseAdmin.from('guest_purchases').delete().eq('product_id', id);
+      await supabaseAdmin.from('products').delete().eq('id', id);
+    }
+  });
+
+  for (const [consent, label] of [[true, 'checked'], [false, 'unchecked']] as const) {
+    test(`a tip with the box ${label} ${consent ? 'shows the first name' : 'stays anonymous'} on the list`, async ({ page }) => {
+      test.setTimeout(240000);
+      const { data: product, error } = await supabaseAdmin.from('products').insert({ name: `Consent ${label} ${run}`, slug: `tj-consent-${label}-${run}`, price: 10, currency: 'PLN', is_active: true, vat_exempt: true,
+        checkout_template: 'tip-jar', allow_custom_price: true, custom_price_min: 5, show_price_presets: false }).select('id, slug').single();
+      if (error) throw error;
+      products.push(product.id);
+
+      await acceptAllCookies(page);
+      await page.goto(`/en/checkout/${product.slug}`);
+      await startNativeCheckout(page);
+      await page.locator('#checkoutEmail').fill(`tj-${label}-${run}@example.com`);
+      await page.locator('#checkoutEmail').blur();
+      await page.getByRole('textbox', { name: 'Full Name' }).fill('Zofia Testowa');
+      const box = page.getByRole('checkbox', { name: 'Show my first name in the supporters list' });
+      await expect(box).not.toBeChecked();
+      if (consent) await box.check();
+      const frame = page.frameLocator('iframe[src*="elements-inner-payment"]');
+      await frame.locator('input[name=number]').fill('4242424242424242');
+      await frame.locator('input[name=expiry]').fill('12 / 34');
+      await frame.locator('input[name=cvc]').fill('123');
+      await declineLinkSignup(frame);
+      const country = frame.locator('select[name=country]');
+      if (await country.count()) await country.selectOption('PL');
+      const terms = page.getByRole('checkbox', { name: /I agree/ });
+      if (await terms.count()) await terms.check();
+      const pay = page.getByRole('button', { name: /^Pay / });
+      await expect(pay).toBeEnabled({ timeout: 30000 });
+      await pay.click({ timeout: 30000 });
+      await page.waitForURL(/payment-status/, { timeout: 120000 });
+
+      const order = () => supabaseAdmin.from('payment_transactions').select('id').eq('product_id', product.id).eq('status', 'completed').maybeSingle();
+      await expect.poll(async () => (await order()).data?.id ?? null, { timeout: 90000 }).not.toBeNull();
+      // The shop refreshes the list on the Stripe webhook, which does not reach a local run, and the
+      // checkout above already cached an empty list: read the paid order under a jar nobody has opened.
+      const { data: view, error: viewError } = await supabaseAdmin.from('products').insert({ name: `View ${label} ${run}`, slug: `tj-view-${label}-${run}`, price: 10, currency: 'PLN', is_active: true,
+        checkout_template: 'tip-jar', allow_custom_price: true, custom_price_min: 5, show_price_presets: false }).select('id, slug').single();
+      if (viewError) throw viewError;
+      products.unshift(view.id);
+      const moved = await supabaseAdmin.from('payment_transactions').update({ product_id: view.id }).eq('id', (await order()).data!.id);
+      expect(moved.error).toBeNull();
+      await page.goto(`/en/checkout/${view.slug}`);
+      const recent = page.locator('section[aria-labelledby="tipjar-recent-heading"]');
+      await expect(recent).toContainText('today');
+      if (consent) await expect(recent).toContainText('Zofia');
+      else await expect(recent).not.toContainText('Zofia');
+      await expect(recent).not.toContainText('Testowa');
+    });
+  }
 });
