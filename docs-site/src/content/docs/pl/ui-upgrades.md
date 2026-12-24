@@ -78,7 +78,9 @@ odpowiadał przed aktualizacją, a z aplikacją na `127.0.0.1` nie odpowiada (pr
 z zewnątrz, np. po IPv6 albo z sieci Dockera), skrypt wraca do poprzedniego adresu, zapisuje
 ostrzeżenie w logu aktualizacji i kończy ją sukcesem. Tak samo postępuje, gdy `SITE_URL` nie
 odpowiadał już przed aktualizacją. Po nieudanej aktualizacji przywrócona poprzednia wersja, która
-nie odpowie na `127.0.0.1` w ciągu minuty, też startuje na poprzednim adresie.
+nie odpowie na `127.0.0.1` w ciągu minuty, też startuje na poprzednim adresie. Gdy skrypt wraca
+do poprzedniego adresu, ogranicz dostęp do portu aplikacji zaporą (zobacz
+[Firewall](/pm2-vps/#3-firewall), po angielsku).
 
 ## Dwustopniowy aktualizator standalone
 

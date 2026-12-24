@@ -78,7 +78,9 @@ before the update but not with the app on `127.0.0.1` (a proxy that connects fro
 example over IPv6 or from a Docker network), the updater uses the previous address again, writes a
 warning to the update log and finishes successfully. It does the same when `SITE_URL` did not
 answer before the update. A restored previous version that does not answer on `127.0.0.1` within a
-minute after a failed update is also started on the previous address.
+minute after a failed update is also started on the previous address. When the updater goes back to
+the previous address, limit access to the application port with your firewall (see
+[Firewall](/pm2-vps/#3-firewall)).
 
 ## Two-stage standalone updater
 
