@@ -52,6 +52,9 @@ try {
       await new Promise((done) => setTimeout(done, 1000));
     }
     const data = scenario.data[locale];
+    // The panel shows amounts in the shop's currency: a Polish seller sees złoty, an English one dollars.
+    const shop = await db.from('shop_config').update({ default_currency: locale === 'pl' ? 'PLN' : 'USD' }).not('id', 'is', null);
+    if (shop.error) throw shop.error;
     await scenario.seed(db, data);
 
     if (locale === 'en') region('write', 'en_US');
