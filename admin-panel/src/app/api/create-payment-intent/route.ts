@@ -712,6 +712,7 @@ export async function POST(request: NextRequest) {
             dataClient.rpc('grant_product_and_bundle_components', {
               user_id_param: user.id,
               product_id_param: vb.product.id,
+              override_duration_days_param: accessOverrides[vb.product.id] ?? undefined,
             })
           )
         );

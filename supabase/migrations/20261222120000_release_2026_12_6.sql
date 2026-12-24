@@ -4478,3 +4478,48 @@ BEGIN
   ON CONFLICT (deduplication_key) DO NOTHING;
   RETURN jsonb_build_object('ok', true);
 END $$;
+
+-- Paid cart: a claimed order bump keeps the period it was sold for.
+CREATE OR REPLACE FUNCTION public._claim_guest_purchases_before_disputes(p_user_id uuid) RETURNS json
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    SET statement_timeout TO '30s'
+    AS $$
+DECLARE email text; claim record; bump record; result jsonb; claimed integer:=0;
+BEGIN
+  IF NOT public.check_rate_limit('claim_guest_purchases_for_user',10,3600) THEN
+    RETURN json_build_object('success',false,'error','Rate limit exceeded. Please wait before trying again.'); END IF;
+  SELECT u.email INTO email FROM auth.users u WHERE u.id=p_user_id AND email_confirmed_at IS NOT NULL;
+  IF email IS NULL OR NOT public.validate_email_format(email) THEN RETURN json_build_object('success',false,'error','User not found'); END IF;
+  PERFORM pg_advisory_xact_lock(hashtext(email));
+  FOR claim IN SELECT gp.id, gp.product_id, gp.session_id, pt.id as transaction_id,pt.product_id main_product_id
+    FROM public.guest_purchases gp LEFT JOIN public.payment_transactions pt ON pt.id=gp.transaction_id
+      OR (gp.transaction_id IS NULL AND pt.session_id=gp.session_id)
+    WHERE gp.customer_email=email AND gp.claimed_by_user_id IS NULL AND gp.claimed_at IS NULL
+      AND (pt.id IS NULL OR (pt.status NOT IN ('refunded','disputed','cancelled')
+        AND (pt.amount=0 OR coalesce(pt.refunded_amount,0)<pt.amount))) ORDER BY gp.transaction_id, (gp.product_id = pt.product_id) DESC, gp.id FOR UPDATE OF gp SKIP LOCKED LOOP
+    BEGIN
+      PERFORM set_config('sellf.transfer_order',coalesce(claim.transaction_id::text,''),true);
+      UPDATE public.guest_purchases SET claimed_by_user_id=p_user_id,claimed_at=now() WHERE id=claim.id;
+      result:=public.grant_product_and_bundle_components(p_user_id,claim.product_id,
+        (SELECT l.access_duration_override FROM public.payment_line_items l WHERE l.transaction_id=claim.transaction_id
+          AND l.product_id=claim.product_id AND l.item_type='order_bump' AND claim.product_id<>claim.main_product_id LIMIT 1),claim.transaction_id);
+      IF (result->>'success')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Access grant failed'; END IF;
+      claimed:=claimed+1;
+      UPDATE public.payment_transactions SET user_id=p_user_id,updated_at=now()
+        WHERE id=claim.transaction_id AND user_id IS NULL AND lower(customer_email)=lower(email);
+      IF claim.product_id=claim.main_product_id THEN
+        FOR bump IN SELECT product_id,access_duration_override FROM public.payment_line_items
+          WHERE transaction_id=claim.transaction_id AND item_type='order_bump' LOOP
+          PERFORM public.grant_product_and_bundle_components(p_user_id,bump.product_id,bump.access_duration_override,claim.transaction_id);
+          claimed:=claimed+1;
+        END LOOP;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      PERFORM public.log_admin_action('guest_claim_grant_failure','guest_purchases',claim.id::text,
+        jsonb_build_object('user_id',p_user_id,'product_id',claim.product_id,'transaction_id',claim.transaction_id));
+    END;
+    PERFORM set_config('sellf.transfer_order','',true);
+  END LOOP;
+  RETURN json_build_object('success',true,'claimed_count',claimed,'user_email',email);
+END $$;
