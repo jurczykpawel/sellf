@@ -1,6 +1,6 @@
 /** One scenario, one run: the film with a voice-over, its poster and the pictures for a post, in Polish and English. */
 import { chromium } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
@@ -29,15 +29,14 @@ for (const locale of locales) {
 
 // Before the stack: a missing browser should not leave a database and a panel running.
 const browser = await chromium.launch();
-// On macOS date fields follow the system region (day first here), whatever the page language; this preference is the test browser's only.
-const region = (verb, ...value) => process.platform === 'darwin' && execFileSync('defaults', [verb, 'chrome-headless-shell', 'AppleLocale', ...value]);
-region('write', 'en_US');
 const env = startStack();
 // The admin-panel test helpers read the environment when they are imported.
 Object.assign(process.env, env);
 const { supabaseAdmin: db, setAuthSession } = await import('../../admin-panel/tests/helpers/admin-auth.ts');
 const { acceptAllCookies } = await import('../../admin-panel/tests/helpers/consent.ts');
 const stopApp = await startApp(env);
+// macOS formats date fields by the system region (day first here), whatever the page language; only a preference of the test browser overrides it.
+const region = (verb, ...value) => process.platform === 'darwin' && spawnSync('defaults', [verb, 'chrome-headless-shell', 'AppleLocale', ...value]);
 try {
   let filmed = 0;
   for (const locale of locales) {
@@ -55,6 +54,7 @@ try {
     const data = scenario.data[locale];
     await scenario.seed(db, data);
 
+    if (locale === 'en') region('write', 'en_US');
     const context = await browser.newContext({ viewport, deviceScaleFactor: scale, locale: locale === 'en' ? 'en-US' : locale, timezoneId: 'Europe/Warsaw', baseURL: baseUrl });
     const page = await context.newPage();
     page.on('requestfailed', (request) => console.error('failed:', request.url().split(/[?#]/)[0], request.failure()?.errorText));
@@ -85,6 +85,7 @@ try {
       steps.push({ events: r.take(), pcm: voices[locale][i] });
     }
     await context.close();
+    region('delete');
     filmed = Date.now();
 
     const video = `${assets}/film-${locale}.mp4`;
@@ -97,8 +98,8 @@ try {
   }
   console.log(`voice: ${usage.input} text tokens, ${usage.output} audio tokens`);
 } finally {
-  await browser.close();
   region('delete');
+  await browser.close();
   await scenario.close?.();
   stopApp();
   if (!process.env.KEEP_STACK) stopStack();

@@ -30,7 +30,7 @@ Ola chce nagrać kurs ceramiki, ale to 40 godzin pracy. Najpierw sprawdza, czy k
 3. W sekcji **Sprzedaż i rozliczenia** włącza **Włącz zapis na listę oczekujących**.
 4. Odznacza **Produkt jest aktywny i widoczny dla użytkowników**, zapisuje i wysyła link znajomym klientkom.
 
-<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/pl/krok-1-przelacznik.webp" alt="Włączony zapis na listę oczekujących w ustawieniach produktu" width="800" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/pl/krok-1-przelacznik.webp" alt="Włączony zapis na listę oczekujących i odznaczony aktywny produkt" width="800" height="400" loading="lazy" class="phone"></figure>
 
 Kto wejdzie na stronę, widzi nazwę i opis kursu oraz formularz. Wpisuje e-mail, akceptuje regulamin i klika **Powiadom mnie**.
 
@@ -49,7 +49,7 @@ Po zebraniu zapisów Ola włącza produkt, a w **Co dostaje klient** wpisuje kr�
 | Zapisała się na listę | Temat ją ciekawi, nic jej to nie kosztowało |
 | Zapłaciła w przedsprzedaży | Chce ten kurs za tę cenę |
 
-Jeśli miejsc nie ma dość, oddajesz pieniądze w **Płatnościach** przyciskiem **Zwrot** i nie nagrywasz. Napisz o tym kupującym jeszcze przed zapłatą.
+Jeśli miejsc nie ma dość, oddajesz pieniądze w **Płatnościach** przyciskiem **Zwrot** i nie nagrywasz. Napisz o tym kupującym jeszcze przed zapłatą. Opłata Stripe za płatność nie wraca przy zwrocie, więc to jedyny koszt takiej próby.
 
 ## Ile miejsc musi się sprzedać?
 

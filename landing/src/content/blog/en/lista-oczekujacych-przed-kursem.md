@@ -29,7 +29,7 @@ Ola wants to record a pottery course, but that is 40 hours of work. First she ch
 3. Under **Sales and settlement** she ticks **Enable Waitlist Signup**.
 4. She unticks **Product is active and visible to users**, saves and sends the link to her regulars.
 
-<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/en/krok-1-przelacznik.webp" alt="Waitlist signup switched on in the product settings" width="800" height="400" loading="lazy" class="phone"></figure>
+<figure><img src="/assets/blog/lista-oczekujacych-przed-kursem/en/krok-1-przelacznik.webp" alt="The waitlist signup switched on and the active product box unticked" width="800" height="400" loading="lazy" class="phone"></figure>
 
 Visitors see the course name, the description and a form. They type their email, accept the terms and click **Notify Me**.
 
@@ -48,7 +48,7 @@ Once the list has names, Ola activates the product and writes a short note under
 | Joined the waitlist | The topic interests them and it cost them nothing |
 | Paid in the presale | They want this course at this price |
 
-If too few seats sell, you give the money back under **Payments** with **Refund** and you do not record. Say so before people pay.
+If too few seats sell, you give the money back under **Payments** with **Refund** and you do not record. Say so before people pay. Stripe does not return its fee on a refund, so that fee is the only cost of the test.
 
 ## How many seats have to sell?
 
