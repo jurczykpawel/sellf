@@ -10,7 +10,7 @@ BEGIN
   ASSERT NOT has_function_privilege('authenticated','public.release_unpaid_transfer(uuid,timestamptz)','execute');
   ASSERT NOT has_function_privilege('anon','public.declare_transfer(uuid,text,timestamptz)','execute');
   ASSERT NOT has_function_privilege('authenticated','public.hold_transfer_for_invoice(uuid,timestamptz)','execute');
-  ASSERT NOT has_function_privilege('authenticated','public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean,boolean)','execute');
+  ASSERT NOT has_function_privilege('authenticated','public.admin_bank_transfer_order(uuid,text,numeric,timestamptz,text,uuid,boolean,boolean,uuid)','execute');
   ASSERT NOT has_function_privilege('authenticated','public.event_order_seats(uuid,timestamptz)','execute');
   ASSERT NOT has_function_privilege('anon','public.event_order_seats(uuid,timestamptz)','execute');
   SELECT user_id INTO admin_id FROM public.admin_users LIMIT 1;

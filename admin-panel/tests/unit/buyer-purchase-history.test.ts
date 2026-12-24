@@ -36,11 +36,11 @@ vi.mock('@/contexts/AuthContext', () => {
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({
   rpc: async (name: string) => name === 'create_refund_request' ? { data: { success: true } } : ({ data: [{ transaction_id: 'tx', product_name: 'Order', purchase_date: date, amount: 12970, currency: 'PLN',
     status: fixture.status, is_refundable: fixture.refundable, refund_eligible: fixture.eligible, refund_request_status: null,
-    refunded_amount: fixture.status === 'refunded' ? 12970 : fixture.refundedAmount }] }),
+    refunded_amount: fixture.status === 'refunded' ? 12970 : fixture.refundedAmount, coupon_discount: fixture.coupon }] }),
   from: (table: string) => ({ select: (columns: string) => ({ in: async () => {
     const records = table === 'payment_line_items' ? rows : table === 'products'
       ? rows.map(row => ({ id: row.product_id, is_refundable: fixture.refundable, refund_period_days: null }))
-      : [{ id: 'tx', metadata: { coupon_discount: fixture.coupon }, refunded_at: refundDate }];
+      : [{ id: 'tx', refunded_at: refundDate }];
     return { data: records.map(record => Object.fromEntries(columns.split(',').map(key => [key.trim(), record[key.trim() as keyof typeof record]]))) };
   } }) }),
 }) }));
