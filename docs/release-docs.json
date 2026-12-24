@@ -2379,5 +2379,15 @@
   "c1ac187be501d90da7640a47eb0a76617a9a28b5": ["none — an offer still lasts the time the seller set"],
   "bd781abe1c3f28b116088b6694a801d5960dd324": ["configuration.md"],
   "5e4d123e39ac13adc3888b499f342edbf8755d82": ["none — cleanup detail"],
-  "40a5b0f5d15ee8f662710f50b1780012195d22b1": ["none — database policy performance, same access"]
+  "40a5b0f5d15ee8f662710f50b1780012195d22b1": ["none — database policy performance, same access"],
+  "b7415aa14f535d5143539de5e6e21bea7f235bb6": ["custom-checkout.md"],
+  "43866b042e6bbff299a33a75dc3e6a666448b103": ["maintenance.md"],
+  "7d88303925ddc3aaadaf1eaa64e9aba25e16ad66": ["none — the shop's own pages send these requests as before"],
+  "43b71baf7df54a014b2fdf7d63f651ccb56367e5": ["none — a buyer who pays from one address gets the same coupon result"],
+  "289c53bd6bfeb07b29e097f4df14fcca4bb5a2e1": ["taxes.md"],
+  "1d89ee8e317ec5bcc89731deac17c77de0c6aa69": ["none — the panel already shows whether the webhook is registered"],
+  "d95f58389738bd89663e1f607762d96c4adf3b51": ["none — recovery after a temporary failure"],
+  "479986e3db5106ace691e3e86d96cdfd27534942": ["none — input validation detail"],
+  "b1c3b3b63ece2f492a372bc5e26336d55201248f": ["bank-transfers.md"],
+  "229b3dd750dd7ff566dfc1a3b3ec25deb018fc64": ["none — a key change on the same account keeps working without a new check"]
 }

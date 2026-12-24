@@ -76,3 +76,5 @@ Transfer instructions go out only while the order awaits payment. An order paid 
 The API v1 payment list and details include notice reservation times: `transfer_mail_sent_at`, `reminder_mail_sent_at`, `cancelled_mail_sent_at` and `transfer_paid_mail_sent_at`. Together with the `*_delivery_unknown` flags and current status, these determine whether a retry is available.
 
 Declining a late transfer shows one confirmation that the order remains cancelled. **Accept after all** reopens the acceptance form. Payment operation errors appear in the transfer section.
+
+When the mail service refuses a message about a transfer order (order placed, reminder, cancellation), Sellf sends it again on the next job run and then waits longer between tries. After the 30th refusal it stops; you can retry it from the order.

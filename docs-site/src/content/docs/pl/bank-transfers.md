@@ -76,3 +76,5 @@ Dane do przelewu wychodzą tylko do zamówienia, które czeka na wpłatę. Zamó
 Lista i szczegóły płatności w API v1 zwracają czasy rezerwacji powiadomień: `transfer_mail_sent_at`, `reminder_mail_sent_at`, `cancelled_mail_sent_at` i `transfer_paid_mail_sent_at`. W połączeniu z flagami `*_delivery_unknown` i aktualnym statusem pozwalają ustalić dostępność ponowienia.
 
 Po odmowie przyjęcia spóźnionego przelewu panel pokazuje jedno potwierdzenie, że zamówienie pozostaje anulowane. Przycisk **Jednak przyjmij** otwiera formularz przyjęcia wpłaty. Błędy operacji pojawiają się w sekcji przelewu.
+
+Gdy usługa pocztowa odmówi wysłania wiadomości o zamówieniu przelewem (złożenie, przypomnienie, anulowanie), Sellf ponawia ją przy następnym przebiegu zadania, a potem robi coraz dłuższe przerwy. Po 30. odmowie przestaje; możesz ponowić wysyłkę z poziomu zamówienia.
